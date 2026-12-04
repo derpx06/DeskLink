@@ -23,13 +23,25 @@ pub struct DesklinkWindow {
     #[template_child]
     pub drop_hint: TemplateChild<gtk::Label>,
     #[template_child]
+    pub content_header: TemplateChild<gtk::Box>,
+    #[template_child]
+    pub content_back: TemplateChild<gtk::Button>,
+    #[template_child]
     pub content_search: TemplateChild<gtk::Button>,
+    #[template_child]
+    pub sidebar_menu: TemplateChild<gtk::MenuButton>,
+    #[template_child]
+    pub content_menu: TemplateChild<gtk::MenuButton>,
+    #[template_child]
+    pub sidebar_transfer: TemplateChild<gtk::DrawingArea>,
     #[template_child]
     pub sidebar_search: TemplateChild<gtk::Button>,
     #[template_child]
     pub device_card: TemplateChild<gtk::MenuButton>,
     #[template_child]
     pub nav_list: TemplateChild<gtk::ListBox>,
+    #[template_child]
+    pub sidebar_foot: TemplateChild<gtk::Box>,
     #[template_child]
     pub footer_list: TemplateChild<gtk::ListBox>,
     #[template_child]
@@ -43,12 +55,28 @@ pub struct DesklinkWindow {
     #[template_child]
     pub compact_breakpoint: TemplateChild<adw::Breakpoint>,
     #[template_child]
+    pub wide_breakpoint: TemplateChild<adw::Breakpoint>,
+    #[template_child]
+    pub rail_breakpoint: TemplateChild<adw::Breakpoint>,
+    #[template_child]
     pub toast_overlay: TemplateChild<adw::ToastOverlay>,
+    /// The header's title and the slot for the shown page's own actions
+    /// (`build_header`, `set_page_actions`).
+    pub header_title: RefCell<Option<gtk::Label>>,
+    pub page_title: RefCell<Option<gtk::Label>>,
+    pub header_actions: RefCell<Option<gtk::Box>>,
+    /// The slot at the end of the serif title's row: a page's own actions
+    /// (`set_title_actions`), the filled one last.
+    pub title_actions: RefCell<Option<gtk::Box>>,
     /// The window is phone-narrow: grids go one to a line.
     pub narrow: Cell<bool>,
     /// The page area is under 760sp wide (window narrow, or the sidebar
     /// takes the room): rows stack.
     pub compact: Cell<bool>,
+    /// The page area is 1200sp or wider: Home goes to two columns.
+    pub wide: Cell<bool>,
+    /// The window is under 1000sp but not collapsed: the sidebar is a rail.
+    pub rail: Cell<bool>,
     pub daemon: RefCell<Option<DaemonHandle>>,
     pub selected_device_id: RefCell<Option<String>>,
     /// The device the person chose (or the remembered one); see
@@ -56,6 +84,12 @@ pub struct DesklinkWindow {
     pub chosen_device_id: RefCell<Option<String>>,
     /// The page shown, one of [`PAGES`]' names.
     pub page: RefCell<String>,
+    /// The pages shown before this one (the mouse's Back, Alt+Left), and the
+    /// ones Back left (Forward, Alt+Right). `moving` is set while one of
+    /// those is being shown, so it is not recorded as a new visit.
+    pub back_pages: RefCell<Vec<String>>,
+    pub forward_pages: RefCell<Vec<String>>,
+    pub moving: std::cell::Cell<bool>,
     /// What each page was last drawn from; a page is redrawn only when
     /// this changes.
     pub snapshots: RefCell<HashMap<String, String>>,
@@ -90,6 +124,9 @@ pub struct DesklinkWindow {
     pub sticky_dismissed: RefCell<std::collections::HashSet<&'static str>>,
     /// The last error toast and when, so a repeating error toasts once.
     pub last_error_toast: RefCell<Option<(String, std::time::Instant)>>,
+    /// The last feature toast ("Asking X to ring") and when: a click that
+    /// then fails takes it down and is answered in its place.
+    pub last_feature_toast: RefCell<Option<(glib::WeakRef<adw::Toast>, std::time::Instant)>>,
     pub notified_pair_requests: RefCell<HashSet<String>>,
     pub notified_remote_notifications: RefCell<announce::Tracker>,
     /// Ringing calls ("device:callId") whose notification is up.
@@ -163,6 +200,13 @@ impl ObjectImpl for DesklinkWindow {
             };
             fit(&settings);
             settings.connect_gtk_decoration_layout_notify(fit);
+            let window = obj.downgrade();
+            settings.connect_gtk_decoration_layout_notify(move |_| {
+                if let Some(window) = window.upgrade() {
+                    sidebar::sync_header(&window);
+                    window.sync_back();
+                }
+            });
         }
 
         calls::install_shortcuts(&obj);
@@ -194,14 +238,111 @@ impl ObjectImpl for DesklinkWindow {
                 self.compact_breakpoint.connect_unapply(changed);
             }
         }
+        for rail in [true, false] {
+            let window = obj.downgrade();
+            let changed = move |_: &adw::Breakpoint| {
+                if let Some(window) = window.upgrade() {
+                    window.imp().rail.set(rail);
+                    window.apply_layout();
+                }
+            };
+            if rail {
+                self.rail_breakpoint.connect_apply(changed);
+            } else {
+                self.rail_breakpoint.connect_unapply(changed);
+            }
+        }
+        for wide in [true, false] {
+            let window = obj.downgrade();
+            let changed = move |_: &adw::Breakpoint| {
+                if let Some(window) = window.upgrade() {
+                    window.imp().wide.set(wide);
+                    window.apply_layout();
+                }
+            };
+            if wide {
+                self.wide_breakpoint.connect_apply(changed);
+            } else {
+                self.wide_breakpoint.connect_unapply(changed);
+            }
+        }
 
-        // The sidebar has the search field; with the sidebar folded away
-        // the page's own header does.
+        // The sidebar is the whole window while collapsed: it carries the
+        // main menu then (the content header has it otherwise).
         self.split_view
-            .bind_property("collapsed", &*self.content_search, "visible")
+            .bind_property("collapsed", &*self.sidebar_menu, "visible")
             .sync_create()
             .build();
+        // Back: to the pages while the sidebar is folded away, and from a
+        // page that is a step down (All actions) to Home (`go_back`).
+        {
+            let window = obj.downgrade();
+            self.content_back.connect_clicked(move |_| {
+                if let Some(window) = window.upgrade() {
+                    window.go_back();
+                }
+            });
+        }
+        // F10 opens the menu that is on screen: the sidebar's while it is the
+        // whole window, the page header's otherwise.
+        {
+            let (content, sidebar) = (self.content_menu.get(), self.sidebar_menu.get());
+            let window = obj.downgrade();
+            self.split_view.connect_collapsed_notify(move |split| {
+                let collapsed = split.is_collapsed();
+                content.set_primary(!collapsed);
+                sidebar.set_primary(collapsed);
+                if let Some(window) = window.upgrade() {
+                    sidebar::sync_header(&window);
+                }
+            });
+        }
+        obj.build_header();
+        obj.sync_back();
+        // The mouse's side buttons (8 Back, 9 Forward) and Alt+Left / Alt+Right
+        // walk the pages visited, as in a browser.
+        {
+            let click = gtk::GestureClick::builder()
+                .button(0)
+                .propagation_phase(gtk::PropagationPhase::Capture)
+                .build();
+            let window = obj.downgrade();
+            click.connect_pressed(move |gesture, _, _, _| {
+                let forward = match gesture.current_button() {
+                    8 => false,
+                    9 => true,
+                    _ => return,
+                };
+                if let Some(window) = window.upgrade() {
+                    if window.step_through_pages(forward) {
+                        gesture.set_state(gtk::EventSequenceState::Claimed);
+                    }
+                }
+            });
+            obj.add_controller(click);
+            let keys = gtk::ShortcutController::new();
+            keys.set_scope(gtk::ShortcutScope::Managed);
+            for (trigger, forward) in [("<Alt>Left", false), ("<Alt>Right", true)] {
+                let window = obj.downgrade();
+                keys.add_shortcut(gtk::Shortcut::new(
+                    gtk::ShortcutTrigger::parse_string(trigger),
+                    Some(gtk::CallbackAction::new(move |_, _| {
+                        window
+                            .upgrade()
+                            .map_or(glib::Propagation::Proceed, |window| {
+                                if window.step_through_pages(forward) {
+                                    glib::Propagation::Stop
+                                } else {
+                                    glib::Propagation::Proceed
+                                }
+                            })
+                    })),
+                ));
+            }
+            obj.add_controller(keys);
+        }
         self.sidebar.replace(Some(sidebar::Sidebar::new(&obj)));
+        sidebar::sync_header(&obj);
         sidebar::install_window_drop(&obj);
         obj.hold_redraws_while_pressed();
         // The tile row follows the window as it is resized.
@@ -209,7 +350,8 @@ impl ObjectImpl for DesklinkWindow {
             let window = window.downgrade();
             glib::idle_add_local_once(move || {
                 if let Some(window) = window.upgrade() {
-                    window.apply_tile_columns();
+                    // Home's grid and device card follow the page's width.
+                    window.apply_layout();
                 }
             });
         });
@@ -228,32 +370,24 @@ impl ObjectImpl for DesklinkWindow {
                     root
                 }
                 "files" => {
-                    // The Bucket above, the send zone and the recent
-                    // transfers below, in one scrolling page. The Bucket
-                    // fills its own slot like any simple page's body.
+                    // What moves, then the Bucket and the phone's photos
+                    // (the slot), then what fails and the history,
+                    // in one scrolling column. The whole window takes
+                    // drops (`sidebar::install_window_drop`).
                     let transfers = transfers::Page::new(&obj);
-                    let slot = gtk::Box::builder()
-                        .orientation(gtk::Orientation::Vertical)
+                    let slot = transfers.slot.clone();
+                    let clamp = adw::Clamp::builder()
+                        .maximum_size(FILES_WIDTH)
+                        .child(&transfers.content)
+                        .css_classes(["files-page"])
                         .build();
-                    let body = gtk::Box::builder()
-                        .orientation(gtk::Orientation::Vertical)
-                        .spacing(18)
-                        .margin_top(8)
-                        .margin_bottom(28)
-                        .build();
-                    body.append(&slot);
-                    body.append(
-                        &adw::Clamp::builder()
-                            .maximum_size(1000)
-                            .child(&transfers.content)
-                            .build(),
-                    );
+                    clamp.set_widget_name("files-clamp");
+                    ui_kit::page_frame::apply(&clamp, ui_kit::page_frame::PageKind::Grid);
                     let scroll = gtk::ScrolledWindow::builder()
                         .hscrollbar_policy(gtk::PolicyType::Never)
                         .vexpand(true)
-                        .child(&body)
+                        .child(&clamp)
                         .build();
-                    transfers.accept_drops_on(&scroll);
                     self.bodies
                         .borrow_mut()
                         .insert("bucket".to_string(), (scroll.clone(), slot));
@@ -271,6 +405,29 @@ impl ObjectImpl for DesklinkWindow {
                     let root = page.root.clone();
                     self.contacts.replace(Some(page));
                     root
+                }
+                "actions" => {
+                    // A search bar above the list (the header's toggle and
+                    // Ctrl+F open it; `everything::update` puts the entry in).
+                    let body = gtk::Box::builder()
+                        .orientation(gtk::Orientation::Vertical)
+                        .build();
+                    let scroll = gtk::ScrolledWindow::builder()
+                        .hscrollbar_policy(gtk::PolicyType::Never)
+                        .vexpand(true)
+                        .child(&body)
+                        .build();
+                    let bar = gtk::SearchBar::new();
+                    bar.set_widget_name("actions-searchbar");
+                    let root = gtk::Box::builder()
+                        .orientation(gtk::Orientation::Vertical)
+                        .build();
+                    root.append(&bar);
+                    root.append(&scroll);
+                    self.bodies
+                        .borrow_mut()
+                        .insert(name.to_string(), (scroll, body));
+                    root.upcast()
                 }
                 _ => {
                     let body = gtk::Box::builder()
@@ -325,11 +482,10 @@ impl ObjectImpl for DesklinkWindow {
                             .open_containing_folder(
                                 Some(window),
                                 gio::Cancellable::NONE,
-                                |result| {
-                                    if let Err(error) = result {
-                                        eprintln!("[UI] Could not show the download: {error}");
-                                    }
-                                },
+                                super::launched(
+                                    Some(window.clone().upcast()),
+                                    "the folder of the download",
+                                ),
                             );
                     }
                 })
@@ -394,7 +550,7 @@ impl ObjectImpl for DesklinkWindow {
                         return;
                     }
                     let (Some(daemon), Some(id)) = (window.daemon(), window.selected_id()) else {
-                        window.show_feature_toast("Pair a phone to send files");
+                        window.show_feature_toast("Pair a device to send files");
                         return;
                     };
                     let device = window
@@ -414,7 +570,7 @@ impl ObjectImpl for DesklinkWindow {
                                 None => pick_and_send_files(&daemon, &id, window),
                             }
                         }
-                        _ => window.show_feature_toast("Pair a phone to send files"),
+                        _ => window.show_feature_toast("Pair a device to send files"),
                     }
                 })
                 .build(),
@@ -455,26 +611,9 @@ impl ObjectImpl for DesklinkWindow {
                     }
                 })
                 .build(),
-            // Ctrl+F: the terminal search on the Terminals page; anywhere
-            // else (and not while typing, where Ctrl+F is the text's)
-            // "Find anything".
+            // Ctrl+F: search this page (`find`).
             gio::ActionEntry::builder("toggle-search")
-                .activate(|window: &super::DesklinkWindow, _, _| {
-                    // Not over a dialog (the palette is one: Ctrl+K closes it).
-                    if palette::is_open() || window.visible_dialog().is_some() {
-                        return;
-                    }
-                    if window.imp().page.borrow().as_str() == "terminals"
-                        && window.imp().main_stack.visible_child_name().as_deref()
-                            == Some("devices")
-                    {
-                        if let Some(page) = window.imp().terminals.borrow().as_ref() {
-                            page.focus_search();
-                        }
-                    } else if !palette::typing_in(window) {
-                        palette::toggle(window, "");
-                    }
-                })
+                .activate(|window: &super::DesklinkWindow, _, _| find::search_this_page(window))
                 .build(),
             // Ctrl+K: "Find anything".
             gio::ActionEntry::builder("palette")

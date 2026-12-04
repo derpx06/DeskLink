@@ -13,7 +13,7 @@ use std::time::{Duration, Instant};
 
 use serde_json::Value;
 
-use super::config::{AppSettings, Config};
+use super::config::{AppSettings, Config, PeerPref};
 use super::connection_log::{record_detail, ConnectionEvent};
 use super::core::DeviceManager;
 use super::device::{DeviceStatus, DeviceView};
@@ -288,8 +288,8 @@ const DROP_NOTICE_EVERY: Duration = Duration::from_secs(30);
 /// What the user is told when requests were dropped.
 pub(crate) fn drop_notice(count: u64) -> String {
     match count {
-        1 => "DeskLink was busy and ignored a request from a phone. Try again.".to_string(),
-        count => format!("DeskLink was busy and ignored {count} requests from phones. Try again."),
+        1 => "DeskLink was busy and ignored a request from a device. Try again.".to_string(),
+        count => format!("DeskLink was busy and ignored {count} requests from devices. Try again."),
     }
 }
 
@@ -336,6 +336,8 @@ pub(crate) fn on_feature_ready(device_id: &str) {
         // Folder sync (F8): runs only while connected. Without this the
         // Bucket's worker never counts the phone as ready and nothing syncs.
         super::folders::link(&device_id, true);
+        // Notes attachments (notes-att-v1): only with a phone that has the capability.
+        super::notes::att_open(&device_id);
         match super::sync::begin_wait(&device_id) {
             // Their `have` came before our ready: send now.
             None => send_initial_snapshots(&device_id),
@@ -435,10 +437,20 @@ fn initial_snapshots(
     if wanted("settings", settings.get_str("rev").unwrap_or_default()) {
         packets.push(settings);
     }
+    // What this computer allows the peer to do to it (any-to-any).
+    if permissions_accepted(device_id) {
+        let permissions = super::permissions::local::packet(device_id);
+        if wanted(
+            "permissions",
+            permissions.get_str("rev").unwrap_or_default(),
+        ) {
+            packets.push(permissions);
+        }
+    }
     let media = super::mpris::state_snapshot()
         .filter(|snapshot| wanted("media", snapshot.0.get_str("rev").unwrap_or_default()));
     // This computer's notifications (C1): the snapshot, then bodies.
-    let notifications = super::desk_notifications::snapshot_packets();
+    let notifications = super::desk_notifications::snapshot_packets(device_id);
     let rev = notifications
         .first()
         .and_then(|packet| packet.get_str("rev"))
@@ -448,7 +460,7 @@ fn initial_snapshots(
         packets.extend(notifications);
     }
     // Snippets and notes (F6): what is here; the phone fetches.
-    for mut group in super::notes::indexes() {
+    for mut group in super::notes::indexes(device_id) {
         let Some(first) = group.first() else {
             continue;
         };
@@ -492,7 +504,7 @@ pub(crate) fn settings_packet(settings: &AppSettings, device_id: &str) -> Networ
     // Whether this phone may change it (off until turned on at the desk):
     // the phone shows its switch disabled, "Turn on at <computer>", else.
     packet.set("keepAwakeAllowed", settings.lets_keep_awake(device_id));
-    packet.set("clipboard", settings.clipboard_sync);
+    packet.set("clipboard", settings.shares_clipboard_with(device_id));
     packet.set("notifications", settings.shows_notifications(device_id));
     // Derived from RELAY_ENABLED (no switch exists): kept on the wire for
     // builds that still read them.
@@ -534,11 +546,23 @@ pub(crate) fn push_declined(device_id: &str, key: &str) {
     send(device_id, &packet);
 }
 
-/// Sends every connected phone the desk's settings. Called after any change.
+/// Whether `device_id`'s handover says it takes `desklink.permissions` (an
+/// older build does not, and is sent nothing).
+fn permissions_accepted(device_id: &str) -> bool {
+    super::features::peer_accepts(device_id, super::packet::PACKET_TYPE_PERMISSIONS)
+}
+
+/// Sends every connected phone the desk's settings, and what this computer
+/// allows it to do (`desklink.permissions`, whose `rev` changes only when the
+/// content does). Called after any change: every switch that is part of
+/// either report ends here.
 pub(crate) fn push_settings() {
     let settings = super::config::app_settings();
     for device_id in ready_devices() {
         send(&device_id, &settings_packet(&settings, &device_id));
+        if permissions_accepted(&device_id) {
+            send(&device_id, &super::permissions::local::packet(&device_id));
+        }
     }
 }
 
@@ -571,7 +595,7 @@ pub(crate) fn parse_settings_request(
 fn current_value(settings: &AppSettings, device_id: &str, key: &str) -> Option<bool> {
     Some(match key {
         "keepAwake" => settings.stay_awake,
-        "clipboard" => settings.clipboard_sync,
+        "clipboard" => settings.shares_clipboard_with(device_id),
         "notifications" => settings.shows_notifications(device_id),
         "commandAlerts" => settings.alerts_commands_to(device_id),
         _ => return None,
@@ -595,7 +619,7 @@ fn real_changes(
 fn apply_change(settings: &mut AppSettings, device_id: &str, key: &str, value: bool) {
     match key {
         "keepAwake" => settings.stay_awake = value,
-        "clipboard" => settings.clipboard_sync = value,
+        "clipboard" => settings.set_peer_pref(device_id, PeerPref::Clipboard, value),
         "notifications" => {
             if value {
                 settings.hidden_notifications.remove(device_id);
@@ -617,7 +641,7 @@ fn apply_change(settings: &mut AppSettings, device_id: &str, key: &str, value: b
 /// What the person is told when a setting a phone changed could not be kept
 /// (the phone sees its switch go back and has no way to say why).
 fn setting_not_saved_words(error: &str) -> String {
-    format!("A setting changed from your phone could not be saved, so it stays as it was: {error}")
+    format!("A setting changed from your device could not be saved, so it stays as it was: {error}")
 }
 
 /// A phone changed some of the desk's settings: apply, log, and tell every
@@ -658,7 +682,7 @@ pub(crate) fn handle_settings_request(device_id: &str, packet: &NetworkPacket) {
                 }
             }
             Err(error) => {
-                eprintln!("[DeskLink] Could not save a setting from the phone: {error}");
+                eprintln!("[DeskLink] Could not save a setting from the device: {error}");
                 super::daemon::push_user_error(&daemon.errors, setting_not_saved_words(&error));
             }
         }
@@ -676,7 +700,7 @@ pub(crate) fn send_folder_file(
     let daemon = DAEMON.get().ok_or("DeskLink is starting")?;
     let transport = FeatureTransport::for_device(&daemon.sessions, device_id)?;
     if !transport.is_ready() {
-        return Err("The phone is not connected".into());
+        return Err("The device is not connected".into());
     }
     transport.send_folder_file(path, folder, content_sha256)
 }
@@ -766,18 +790,21 @@ pub(crate) fn handle_unlock_request(device_id: &str, packet: &NetworkPacket) {
 
 /// The phone approved an unlock (`setLocked: false` with the nonce).
 pub(crate) fn handle_unlock_approval(device_id: &str, nonce: Option<&str>) {
-    // The same flood damper as locking: one operation per settle window.
-    if !super::daemon::admit_lock_operation() {
+    // The same flood damper as locking: one operation per settle window. A
+    // damped approval is answered (it used to vanish, leaving the phone
+    // waiting); its nonce is not spent, so trying again works.
+    if !super::daemon::lock_slot_is_free() {
+        refuse(device_id, Refusal::NotReady);
         return;
     }
     match unlock::approve(device_id, nonce, conditions(device_id)) {
-        Ok(()) => match crate::desktop_env::unlock() {
+        Ok(()) => match unlock_taking_the_slot() {
             Ok(route) => {
                 record_detail(device_id, ConnectionEvent::UnlockedByPhone, "nearby");
                 confirm_unlocked(device_id, route);
             }
             Err(crate::desktop_env::UnlockError::Unsupported(locker)) => {
-                eprintln!("[DeskLink] {locker} cannot be unlocked from the phone");
+                eprintln!("[DeskLink] {locker} cannot be unlocked from the device");
                 refuse(device_id, Refusal::Unsupported);
             }
             Err(crate::desktop_env::UnlockError::Failed(error)) => {
@@ -787,6 +814,13 @@ pub(crate) fn handle_unlock_approval(device_id: &str, nonce: Option<&str>) {
         },
         Err(refusal) => refuse(device_id, refusal),
     }
+}
+
+/// Only an applied unlock takes the settle window; a refused approval must
+/// not shut out the next lock or unlock.
+fn unlock_taking_the_slot() -> Result<crate::desktop_env::Route, crate::desktop_env::UnlockError> {
+    super::daemon::claim_lock_slot();
+    crate::desktop_env::unlock()
 }
 
 /// How long a lock screen gets to go away before the phone is told it did not.
@@ -912,7 +946,7 @@ fn hand_off(
         sent += 1;
     }
     if sent == 0 {
-        return Err("Locked. No phone with terminal access is connected".into());
+        return Err("Locked. No device with terminal access is connected".into());
     }
     Ok(())
 }
@@ -958,11 +992,18 @@ mod tests {
             .and_then(|p| p.get_str("rev"))
             .map(str::to_string)
             .unwrap();
+        let permissions_rev = all
+            .iter()
+            .find(|p| p.packet_type == super::super::packet::PACKET_TYPE_PERMISSIONS)
+            .and_then(|p| p.get_str("rev"))
+            .map(str::to_string)
+            .expect("the permissions snapshot");
         // The phone holds this very settings and notifications of this process.
         let theirs = crate::device_links::sync::Theirs {
             peer_instance: own.to_string(),
             have: [
                 ("settings".to_string(), settings_rev),
+                ("permissions".to_string(), permissions_rev),
                 ("notifications".to_string(), notifications_rev),
             ]
             .into(),
@@ -997,6 +1038,62 @@ mod tests {
         assert!(
             !types(&without).contains(&super::super::packet::PACKET_TYPE_NOTIFICATION.to_string())
         );
+    }
+
+    /// Permissions ride the delta resync like settings: held by the peer's
+    /// `have` they are not sent again, a different rev or a new epoch sends
+    /// them, and a peer whose handover lacks the type is sent nothing.
+    #[test]
+    fn the_permissions_snapshot_follows_the_peers_have() {
+        use super::super::packet::PACKET_TYPE_PERMISSIONS;
+        let device = "delta-permissions-phone";
+        let own = "desk-process-p";
+        let has_permissions = |packets: &[NetworkPacket]| {
+            packets
+                .iter()
+                .filter(|p| p.packet_type == PACKET_TYPE_PERMISSIONS)
+                .count()
+        };
+        let (all, _) = initial_snapshots(device, None, own, true);
+        assert_eq!(has_permissions(&all), 1, "no `have`: sent");
+        let rev = all
+            .iter()
+            .find(|p| p.packet_type == PACKET_TYPE_PERMISSIONS)
+            .and_then(|p| p.get_str("rev"))
+            .unwrap()
+            .to_string();
+        let held = crate::device_links::sync::Theirs {
+            peer_instance: own.to_string(),
+            have: [("permissions".to_string(), rev)].into(),
+        };
+        let (delta, _) = initial_snapshots(device, Some(&held), own, true);
+        assert_eq!(has_permissions(&delta), 0, "held: not sent");
+        let stale = crate::device_links::sync::Theirs {
+            have: [("permissions".to_string(), "older".to_string())].into(),
+            ..held.clone()
+        };
+        assert_eq!(
+            has_permissions(&initial_snapshots(device, Some(&stale), own, true).0),
+            1
+        );
+        assert_eq!(
+            has_permissions(&initial_snapshots(device, Some(&held), "desk-process-q", true).0),
+            1,
+            "a new epoch sends everything"
+        );
+        // An older build never advertised it: nothing is sent to it.
+        crate::device_links::features::record_peer_profile(
+            device,
+            &[PACKET_TYPE_SETTINGS.to_string()],
+            &[PACKET_TYPE_SETTINGS.to_string()],
+        );
+        assert_eq!(
+            has_permissions(&initial_snapshots(device, None, own, true).0),
+            0
+        );
+        assert!(!permissions_accepted(device));
+        crate::device_links::features::forget_peer_profile(device);
+        assert!(permissions_accepted(device));
     }
 
     #[test]
@@ -1078,10 +1175,17 @@ mod tests {
         for (key, value) in changes {
             apply_change(&mut settings, "phone", &key, value);
         }
-        assert!(!settings.stay_awake, "a phone cannot turn keep-awake on");
-        assert!(!settings.clipboard_sync);
+        assert!(!settings.stay_awake, "a device cannot turn keep-awake on");
+        // A phone's clipboard switch is that phone's own (the computer-wide
+        // one is the default for the others).
+        assert!(!settings.shares_clipboard_with("phone"));
+        assert!(
+            settings.clipboard_sync,
+            "the computer-wide switch is untouched"
+        );
+        assert!(settings.shares_clipboard_with("another phone"));
         assert!(!settings.shows_notifications("phone"));
-        assert!(!settings.unlocks_from("phone"), "never from the phone");
+        assert!(!settings.unlocks_from("phone"), "never from the device");
 
         // A phone the person let may switch keep-awake; one that was not may not.
         let allowed = parse_settings_request(&packet, true);
@@ -1132,6 +1236,7 @@ mod tests {
                 protocol_version: 9,
                 incoming_capabilities: Vec::new(),
                 outgoing_capabilities: Vec::new(),
+                caps: Vec::new(),
                 instance_id: None,
                 app_version: None,
             },
@@ -1228,6 +1333,7 @@ mod tests {
             exit_status: None,
             desk_window: false,
             phone_size: false,
+            phone_holder: None,
             cwd: Some("~/api".into()),
             started_at: 0,
             shell: None,
@@ -1284,6 +1390,18 @@ mod tests {
     }
 
     #[test]
+    fn an_approval_inside_the_settle_window_is_answered_not_dropped() {
+        let device = format!("{TEST_OUTBOX_PREFIX}damped-unlock");
+        // A lock operation just happened: the approval is damped.
+        super::super::daemon::claim_lock_slot();
+        handle_unlock_approval(&device, Some("nonce"));
+        let sent = test_sent(&device);
+        assert_eq!(sent.len(), 1, "one answer: {sent:?}");
+        assert_eq!(sent[0].packet_type, PACKET_TYPE_LOCK);
+        assert_eq!(sent[0].get_str("unlockRefused"), Some("not-ready"));
+    }
+
+    #[test]
     fn the_same_refusal_is_logged_once_per_window() {
         let now = Instant::now();
         let mut last = None;
@@ -1337,7 +1455,7 @@ mod tests {
         assert_eq!(dropped(), (QUEUE * 4 - accepted) as u64);
         assert_eq!(
             drop_notice(1),
-            "DeskLink was busy and ignored a request from a phone. Try again."
+            "DeskLink was busy and ignored a request from a device. Try again."
         );
         assert!(drop_notice(5).contains("5 requests"));
         // Review finding F: work the sync cannot do without is waited for,

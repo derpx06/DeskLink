@@ -1,0 +1,205 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+  <string name="app_name">DeskLink</string>
+  <string name="manifest_label_share">장치로 보내기</string>
+  <string name="foreground_notification_no_devices">연결된 장치 없음</string>
+  <string name="foreground_notification_devices">연결됨: %s</string>
+  <string name="foreground_notification_send_clipboard">클립보드 보내기</string>
+  <string name="pref_plugin_battery">배터리 보고</string>
+  <string name="pref_plugin_battery_desc">주기적으로 배터리 상태 보고</string>
+  <string name="pref_plugin_clipboard">클립보드 동기화</string>
+  <string name="pref_plugin_clipboard_desc">클립보드 내용 동기화</string>
+  <string name="pref_plugin_clipboard_sent">클립보드 보냄</string>
+  <string name="pref_plugin_mousepad">원격 입력</string>
+  <string name="pref_plugin_mousepad_desc_nontv">내 휴대폰이나 태블릿을 터치패드와 키보드로 사용하기</string>
+  <string name="pref_plugin_mpris">멀티미디어 제어</string>
+  <string name="pref_plugin_mpris_desc">내 미디어 재생기 원격 제어</string>
+  <string name="pref_plugin_contacts">연락처 동기화 도구</string>
+  <string name="pref_plugin_contacts_desc">장치의 주소록에 있는 연락처 동기화</string>
+  <string name="pref_plugin_ping">핑</string>
+  <string name="pref_plugin_ping_desc">핑 보내고 받기</string>
+  <string name="pref_plugin_notifications">알림 동기화</string>
+  <string name="pref_plugin_notifications_desc">다른 장치에서 알림 보기</string>
+  <string name="pref_plugin_receive_notifications">알림 받기</string>
+  <string name="pref_plugin_receive_notifications_desc">다른 장치의 알림을 받아서 안드로이드 알림에 표시</string>
+  <string name="pref_plugin_sharereceiver">공유하고 받기</string>
+  <string name="pref_plugin_sharereceiver_desc">장치끼리 파일과 URL 공유</string>
+  <string name="pref_plugin_inputdevicesreceiver">입력 장치 공유</string>
+  <string name="pref_plugin_inputdevicesreceiver_desc">원격 장치와 마우스와 키보드 공유</string>
+  <string name="device_list_empty">장치 없음</string>
+  <string name="ok">확인</string>
+  <string name="cancel">취소</string>
+  <string name="open_settings">설정 열기</string>
+  <string name="no_permissions">알림 접근 권한이 필요합니다</string>
+  <string name="no_permission_mprisreceiver">미디어 재생기를 제어하려면 알림 접근 권한이 필요합니다</string>
+  <string name="send_ping">핑 보내기</string>
+  <string name="open_mousepad">원격 입력</string>
+  <string name="mousepad_sensitivity_settings_title">터치패드 감도 설정</string>
+  <string name="mousepad_scroll_direction_title">스크롤 방향 뒤집기</string>
+  <string-array name="mousepad_sensitivity_entries">
+    <item>느리게</item>
+    <item>느리게 이상</item>
+    <item>기본값</item>
+    <item>기본값 이상</item>
+    <item>빠르게</item>
+  </string-array>
+  <string name="mouse_receiver_plugin_description">원격 마우스 움직임 받기</string>
+  <string name="mouse_receiver_plugin_name">마우스 수신기</string>
+  <string name="mouse_receiver_no_permissions">원격으로 터치 입력을 받으려면 장치 제어를 위해서 접근성 권한을 허용해야 합니다</string>
+  <string name="device_menu_unpair">페어링 해제</string>
+  <string name="unknown_sender">알 수 없는 발신자</string>
+  <string name="error_not_reachable">장치에 접근할 수 없음</string>
+  <string name="error_already_paired">장치가 이미 페어링됨</string>
+  <string name="error_timed_out">시간 초과됨</string>
+  <string name="error_clocks_not_match">장치 시계가 맞지 않음</string>
+  <string name="error_canceled_by_user">사용자가 취소함</string>
+  <string name="error_canceled_by_other_peer">다른 쪽에서 취소함</string>
+  <string name="my_device_fingerprint">내 장치 인증서의 SHA256 지문:</string>
+  <string name="remote_device_fingerprint">원격 장치 인증서의 SHA256 지문:</string>
+  <string name="pair_requested">페어링 요청됨</string>
+  <string name="pairing_request_from">\'%1s\'에서 페어링 요청</string>
+  <plurals name="incoming_file_title">
+    <item quantity="other">%2$s에서 보낸 파일 %1$d개 받음</item>
+  </plurals>
+  <plurals name="incoming_files_text">
+    <item quantity="other">(파일 %3$d개 중 %2$d개): %1$s</item>
+  </plurals>
+  <plurals name="outgoing_file_title">
+    <item quantity="other">%2$s(으)로 파일 %1$d개 보내는 중</item>
+  </plurals>
+  <plurals name="outgoing_files_text">
+    <item quantity="other">(파일 %3$d개 중 %2$d개): %1$s</item>
+  </plurals>
+  <plurals name="received_files_title">
+    <item quantity="other">%1$s에서 파일 %2$d개 받음</item>
+  </plurals>
+  <plurals name="received_files_fail_title">
+    <item quantity="other">%1$s에서 보낸 파일 %3$d개 중 %2$d개를 받을 수 없음</item>
+  </plurals>
+  <plurals name="sent_files_title">
+    <item quantity="other">%1$s(으)로 파일 %2$d개 보냄</item>
+  </plurals>
+  <plurals name="send_files_fail_title">
+    <item quantity="other">%1$s(으)로 파일 %3$d개 중 %2$d개를 보낼 수 없음</item>
+  </plurals>
+  <string name="tap_to_open">열려면 누르십시오</string>
+  <string name="received_file_text">\'%1s\'을(를) 열려면 누르십시오</string>
+  <string name="cannot_create_file">파일 %s을(를) 만들 수 없음</string>
+  <string name="request_pairing">페어링 요청</string>
+  <string name="pairing_accept">수락</string>
+  <string name="pairing_reject">거부</string>
+  <string name="settings">설정</string>
+  <string name="mpris_play">재생</string>
+  <string name="mpris_pause">일시 정지</string>
+  <string name="mpris_previous">이전</string>
+  <string name="mpris_next">다음</string>
+  <string name="mpris_volume">음량</string>
+  <string name="mpris_notifications_explanation">알림 서랍에 원격 미디어를 표시하려면 알림 권한이 필요합니다</string>
+  <string name="share_to">다음으로 공유…</string>
+  <string name="unreachable_device_dynamic_shortcut">%s(✕)</string>
+  <string name="unreachable_device_url_share_text">접근할 수 없는 장치와 공유한 URL은 장치에 다시 접근할 수 있게 될 때 전달됩니다.\n\n</string>
+  <string name="unreachable_share_toast">다음에 장치를 연결할 때 URL을 공유합니다.</string>
+  <string name="protocol_version">프로토콜 버전:</string>
+  <string name="protocol_version_newer">이 장치의 프로토콜 버전이 더 새롭습니다</string>
+  <string name="invalid_device_name">잘못된 장치 이름</string>
+  <string name="shareplugin_text_saved">텍스트 수신, 클립보드에 복사됨</string>
+  <string name="custom_devices_settings">사용자 정의 장치 목록</string>
+  <string name="custom_devices_settings_summary">장치 %d개를 수동으로 추가함</string>
+  <string name="custom_device_list">IP로 장치 추가</string>
+  <string name="custom_device_deleted">사용자 정의 장치 삭제됨</string>
+  <string name="custom_device_list_help">장치가 자동으로 감지되지 않았다면 아래 단추를 클릭해서 IP 주소나 호스트 이름으로 장치를 수동으로 추가할 수 있습니다</string>
+  <string name="custom_device_fab_hint">장치 추가</string>
+  <string name="undo">실행 취소</string>
+  <string name="share_destination_folder_preference">대상 디렉터리</string>
+  <string name="share">공유</string>
+  <string name="share_received_file">\"%s\" 공유</string>
+  <string name="title_activity_notification_filter">알림 필터</string>
+  <string name="filter_apps_info">선택한 앱의 알림을 동기화합니다.</string>
+  <string name="show_notification_if_screen_off">화면이 꺼져 있을 때에만 알림 보내기</string>
+  <string name="add_device_dialog_title">장치 추가</string>
+  <string name="add_device_hint">호스트 이름이나 IP 주소</string>
+  <string name="send_files">파일 보내기</string>
+  <string name="block_notification_contents">알림 내용 숨기기</string>
+  <string name="block_notification_images">알림 이미지 숨기기</string>
+  <string name="device_rename_title">장치 이름 바꾸기</string>
+  <string name="device_rename_confirm">이름 바꾸기</string>
+  <string name="refresh">새로 고침</string>
+  <string name="no_file_browser">설치된 파일 탐색기가 없습니다.</string>
+  <string name="findmyphone_title">내 휴대폰 찾기</string>
+  <string name="findmyphone_title_tablet">내 태블릿 찾기</string>
+  <string name="findmyphone_title_tv">내 TV 찾기</string>
+  <string name="findmyphone_description">이 장치에서 소리를 울려서 찾는 데 도움을 줍니다</string>
+  <string name="findmyphone_found">찾았음</string>
+  <string name="permission_explanation">이 플러그인을 사용하려면 권한이 필요합니다</string>
+  <string name="optional_permission_explanation">모든 기능을 사용하려면 추가 권한이 필요합니다</string>
+  <string name="share_optional_permission_explanation">공유된 파일을 받으려면 저장소 접근을 허가해야 합니다</string>
+  <string name="share_notifications_explanation">파일을 보내거나 받을 때 진행 상황을 보려면 알림을 허용해야 합니다</string>
+  <string name="contacts_permission_explanation">데스크톱과 주소록을 공유하려면 주소록 접근 권한이 필요합니다</string>
+  <string name="select_ringtone">벨소리 선택</string>
+  <string name="pref_plugin_mprisreceiver">미디어 재생기 제어</string>
+  <string name="pref_plugin_mprisreceiver_desc">다른 장치에서 휴대폰의 미디어 재생기 제어</string>
+  <string name="notification_channel_media_control">미디어 제어</string>
+  <string name="device_not_reachable">장치에 접근할 수 없음</string>
+  <string name="pref_plugin_findremotedevice">원격 장치 찾기</string>
+  <string name="pref_plugin_findremotedevice_desc">원격 장치 알림 울리기</string>
+  <string name="ring">울리기</string>
+  <string name="all">모두</string>
+  <string name="settings_export_logs">DeskLink 로그 내보내기</string>
+  <string name="settings_export_logs_text">문제 해결을 위해서 실행 정보를 포함하는 파일을 생성합니다.</string>
+  <string name="setting_persistent_notification_oreo">항상 표시되는 알림</string>
+  <string name="setting_persistent_notification_description">알림 설정에서 활성화/비활성화하려면 누르십시오</string>
+  <string name="extra_options">추가 설정</string>
+  <string name="privacy_options">프라이버시 설정</string>
+  <string name="set_privacy_options">프라이버시 설정 변경</string>
+  <string name="block_contents">알림 내용 숨기기</string>
+  <string name="block_images">알림 이미지 숨기기</string>
+  <string name="no_app_for_opening">이 파일을 열 수 있는 앱을 찾을 수 없음</string>
+  <string name="trusted_networks">신뢰할 수 있는 네트워크</string>
+  <string name="trusted_networks_desc">신뢰할 수 있는 네트워크에서만 자동 발견 사용</string>
+  <string name="add_trusted_network">%1s 추가</string>
+  <string name="empty_trusted_networks_list_text">신뢰할 수 있는 네트워크를 추가하지 않았습니다</string>
+  <string name="allow_all_networks_text">모두 허용</string>
+  <string name="location_permission_needed_title">권한이 필요함</string>
+  <string name="location_permission_needed_desc">DeskLink에서 현재 연결된 Wi-Fi 네트워크 정보를 얻으려면 앱이 백그라운드에서 실행 중일 때에도 백그라운드 권한이 필요합니다. DeskLink에서는 사용자의 위치를 찾지 않지만, 내 주변에 있는 Wi-Fi 네트워크의 이름으로도 위치를 찾을 수 있기 때문입니다.</string>
+  <string-array name="theme_list">
+    <item>배터리 세이버에 의해 설정됨</item>
+    <item>밝음</item>
+    <item>어두움</item>
+  </string-array>
+  <string-array name="theme_list_v28">
+    <item>시스템 기본값</item>
+    <item>밝음</item>
+    <item>어두움</item>
+  </string-array>
+  <string name="report_bug">버그 보고</string>
+  <string name="donate">기부하기</string>
+  <string name="source_code">소스 코드</string>
+  <string name="licenses">라이선스</string>
+  <string name="about">정보</string>
+  <string name="authors">작성자</string>
+  <string name="easter_egg">이스터 에그</string>
+  <string name="version">버전 %s</string>
+  <string name="click_here_to_type">입력하려면 누르십시오</string>
+  <string name="maintainer_and_developer">관리자 및 개발자</string>
+  <string name="developer">개발자</string>
+  <string name="apple_support">macOS 지원. iOS 지원 작업 중</string>
+  <string name="bug_fixes_and_general_improvements">버그 수정과 개선</string>
+  <string name="samoilenko_yuri_task">SFTP 구현, 버그 수정과 개선</string>
+  <string name="aniket_kumar_task">SMS 플러그인 개선</string>
+  <string name="alex_fiestas_task">연락처 플러그인 개선</string>
+  <string name="maxim_leshchenko_task">UI 개선과 정보 페이지</string>
+  <string name="holger_kaelberer_task">원격 키보드 플러그인과 버그 수정</string>
+  <string name="saikrishna_arcot_task">원격 입력 플러그인에서 키보드 사용 지원, 버그 수정과 개선</string>
+  <string name="shellwen_chen_task">SFTP 보안 개선, 프로젝트 관리 편의성 개선, 버그 수정과 개선</string>
+  <string name="everyone_else">그 외 오랫동안 DeskLink에 기여한 사람들</string>
+  <string name="send_clipboard">클립보드 보내기</string>
+  <string name="receive_notifications_permission_explanation">다른 장치에서 알림을 받으려면 알림을 허용해야 합니다</string>
+  <string name="findmyphone_notifications_explanation">앱이 백그라운드에서 실행 중일 때 장치를 울리게 하려면 알림 권한이 필요합니다</string>
+  <string name="mpris_keepwatching">계속 재생</string>
+  <string name="notification_channel_keepwatching">계속 재생</string>
+  <string name="ping_result">핑 시간: %1$d 밀리초</string>
+  <string name="ping_failed">장치에 핑을 보낼 수 없음</string>
+  <string name="ping_in_progress">핑 진행 중…</string>
+  <string name="device_host_invalid">호스트가 잘못되었습니다. 올바른 호스트 이름, IPv4, IPv6 주소를 지정하십시오</string>
+  <string name="device_host_duplicate">호스트가 목록에 이미 있음</string>
+</resources>

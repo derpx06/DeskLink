@@ -28,20 +28,6 @@ fn byte_filled(value: &Value, key: &str) -> u8 {
 }
 
 #[test]
-fn the_qr_proof_is_the_phones() {
-    let f = load(include_str!("../testdata/qr_proof.json"));
-    let proof = crate::device_links::pairing_qr::proof(
-        &[byte_filled(&f, "secretByte"); 32],
-        f["desk"].as_str().unwrap(),
-        f["phone"].as_str().unwrap(),
-        &[byte_filled(&f, "nonceDeskByte"); 32],
-        &[byte_filled(&f, "noncePhoneByte"); 32],
-    )
-    .unwrap();
-    assert_eq!(hex(&proof), f["proofHex"].as_str().unwrap());
-}
-
-#[test]
 fn the_relay_end_to_end_vector_is_the_phones() {
     use crate::device_links::relay_link::crypto::{
         derive_keys, seal, transcript, Ephemeral, Role, Transcript,
@@ -183,9 +169,9 @@ fn the_webrtc_profile_is_the_phones_and_the_removed_types_stay_out() {
         .map(|name| name.to_string())
         .collect();
     ours.sort();
-    assert_eq!(ours.len(), 33);
+    assert_eq!(ours.len(), 37);
     assert_eq!(ours, strings(&f["desk"]), "the desk's profile");
-    assert_eq!(ours, strings(&f["phone"]), "and the phone's, equal today");
+    assert_eq!(ours, strings(&f["phone"]), "and the device's, equal today");
 
     let removed = load(include_str!("../testdata/removed_types.json"));
     let mut theirs = strings(&removed["types"]);
@@ -225,6 +211,7 @@ fn glide_bodies_are_classified_as_written() {
                 entered: case["entered"].as_bool().unwrap(),
                 locked: case["reason"].as_str() == Some("locked"),
                 declined: case["reason"].as_str() == Some("declined"),
+                service_off: case["reason"].as_str() == Some("accessibility"),
             },
             "handedBack" => PhoneReport::HandedBack,
             "release" => PhoneReport::Release,
@@ -257,21 +244,6 @@ fn screen_requests_are_served_as_written() {
                 case["maxDimension"].as_i64().unwrap(),
                 case["fps"].as_i64().unwrap()
             ),
-            "{}",
-            case["name"]
-        );
-    }
-}
-
-#[test]
-fn notes_merge_as_written() {
-    let f = load(include_str!("../testdata/notes_merge.json"));
-    for case in f["cases"].as_array().unwrap() {
-        let outcome =
-            crate::device_links::notes::merge_for_fixture(&case["local"], &case["incoming"]);
-        assert_eq!(
-            outcome,
-            case["outcome"].as_str().unwrap(),
             "{}",
             case["name"]
         );
@@ -392,6 +364,41 @@ fn the_wire_values_are_the_desks() {
     .map(|refusal| refusal.code())
     .collect();
     assert_eq!(ours, strings(&f["unlockRefusals"]));
+
+    // Typing refusals from the phone: each has the Phone Screen window's own
+    // words ("text-refused" is the catch-all), and they are the desk's codes.
+    use crate::device_links::packet::{
+        TYPING_ACCESSIBILITY_OFF, TYPING_LOCKED, TYPING_NOT_EDITABLE, TYPING_NO_TEXT_FIELD,
+        TYPING_TEXT_REFUSED,
+    };
+    let codes = strings(&f["typingRefusals"]);
+    assert_eq!(
+        codes,
+        [
+            TYPING_ACCESSIBILITY_OFF,
+            TYPING_NO_TEXT_FIELD,
+            TYPING_NOT_EDITABLE,
+            TYPING_TEXT_REFUSED,
+            TYPING_LOCKED
+        ]
+    );
+    // The phone's control denials for a service that is not running: never
+    // turned on, or stopped by Android after it ran. Each worded apart.
+    let denials = &f["controlDenials"];
+    for (key, stopped) in [("accessibilityOff", false), ("stoppedByAndroid", true)] {
+        let notice = crate::remote_control::denial_words(denials[key].as_str().unwrap(), "P");
+        assert_eq!(
+            notice.contains("is not running"),
+            stopped,
+            "{key}: {notice}"
+        );
+        assert!(notice.contains("accessibility service"), "{key}: {notice}");
+    }
+    let catch_all = crate::remote_control::typing_words("?", "P");
+    for code in codes {
+        let words = crate::remote_control::typing_words(&code, "P");
+        assert_eq!(words == catch_all, code == TYPING_TEXT_REFUSED, "{code}");
+    }
 
     // Telephony: states read, actions sent, errors explained, numbers refused.
     let t = &f["telephony"];

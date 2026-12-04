@@ -126,7 +126,7 @@ pub(super) fn bars(daemon: &DaemonHandle, device: &DeviceView) -> Vec<gtk::Box> 
             device,
             icon,
             format!("{} hears {what}", device.name),
-            "Sound is being recorded here and sent to the phone".to_string(),
+            "Sound is being recorded here and sent to the device".to_string(),
             "desk-sound",
         ));
     }
@@ -138,7 +138,7 @@ pub(super) fn bars(daemon: &DaemonHandle, device: &DeviceView) -> Vec<gtk::Box> 
             (_, false) => format!("Asking {} for its sound…", device.name),
         };
         let detail = if !sound.hearing_live {
-            "Allow it on the phone".to_string()
+            "Allow it on the device".to_string()
         } else if mic {
             format!(
                 "As “{}” for apps here",

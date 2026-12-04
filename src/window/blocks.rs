@@ -49,61 +49,6 @@ pub(super) fn wrapped(label: &str, classes: &[&str]) -> gtk::Label {
     label
 }
 
-/// A rounded square with an icon in it: a card's or row's badge.
-pub(super) fn icon_square(icon: &str, size: i32, class: &str) -> gtk::Box {
-    let square = gtk::Box::builder()
-        .width_request(size)
-        .height_request(size)
-        .valign(gtk::Align::Center)
-        .halign(gtk::Align::Center)
-        .css_classes([class])
-        .build();
-    square.set_hexpand(false);
-    square.append(
-        &gtk::Image::builder()
-            .icon_name(icon)
-            .hexpand(true)
-            .halign(gtk::Align::Center)
-            .valign(gtk::Align::Center)
-            .accessible_role(gtk::AccessibleRole::Presentation)
-            .build(),
-    );
-    square
-}
-
-/// A button with an icon and a label.
-pub(super) fn icon_button(icon: &str, label: &str, classes: &[&str]) -> gtk::Button {
-    let content = gtk::Box::builder()
-        .spacing(7)
-        .halign(gtk::Align::Center)
-        .build();
-    content.append(&gtk::Image::from_icon_name(icon));
-    content.append(&gtk::Label::new(Some(label)));
-    let button = gtk::Button::builder()
-        .child(&content)
-        .valign(gtk::Align::Center)
-        .css_classes(classes.to_vec())
-        .build();
-    button.update_property(&[gtk::accessible::Property::Label(label)]);
-    button
-}
-
-/// "View All ›": an accent link to another page.
-pub(super) fn page_link(label: &str, page: &str) -> gtk::Button {
-    let content = gtk::Box::builder().spacing(2).build();
-    content.append(&gtk::Label::new(Some(label)));
-    content.append(&gtk::Image::from_icon_name("go-next-symbolic"));
-    let button = gtk::Button::builder()
-        .child(&content)
-        .valign(gtk::Align::Center)
-        .action_name("win.show-page")
-        .action_target(&page.to_variant())
-        .css_classes(["link-button"])
-        .build();
-    button.update_property(&[gtk::accessible::Property::Label(label)]);
-    button
-}
-
 /// Asks before `confirm`ing something that cuts the phone off.
 pub(crate) fn confirm(
     parent: &impl IsA<gtk::Widget>,
@@ -112,7 +57,7 @@ pub(crate) fn confirm(
     action: &str,
     confirm: impl Fn() + 'static,
 ) {
-    let dialog = adw::AlertDialog::new(Some(heading), Some(body));
+    let dialog = crate::window::ui_kit::alert(Some(heading), Some(body));
     dialog.add_responses(&[("cancel", "_Cancel"), ("go", action)]);
     dialog.set_response_appearance("go", adw::ResponseAppearance::Destructive);
     dialog.set_default_response(Some("cancel"));
@@ -162,7 +107,7 @@ pub(super) fn pick_and_send_files(daemon: &DaemonHandle, id: &str, widget: &impl
     let Some(root) = widget.root().and_downcast::<gtk::Window>() else {
         return;
     };
-    let dialog = send_files_dialog("Select Files to Send");
+    let dialog = send_files_dialog("Select files to send");
     let (daemon, id) = (daemon.clone(), id.to_string());
     dialog.open_multiple(Some(&root), gio::Cancellable::NONE, move |result| {
         let Ok(files) = result else {
@@ -179,17 +124,10 @@ pub(super) fn pick_and_send_files(daemon: &DaemonHandle, id: &str, widget: &impl
 }
 
 /// Lets files be dropped on `target`, sent to the device `resolve` names
-/// (with the daemon), or refused with a word why when it names none.
-/// Folders are refused too: only files travel.
-pub(super) fn accept_dropped_files(
-    target: &impl IsA<gtk::Widget>,
-    resolve: impl Fn() -> Option<(DaemonHandle, String)> + 'static,
-) {
-    accept_dropped_files_hover(target, resolve, |_| {});
-}
-
-/// [`accept_dropped_files`], and `hover(true)` while files are dragged over
-/// `target` and a phone can take them, `hover(false)` when they leave or drop.
+/// (with the daemon), or refused with a word why when it names none. Folders
+/// are refused too: only files travel. `hover(true)` while files are dragged
+/// over `target` and a phone can take them, `hover(false)` when they leave
+/// or drop.
 pub(super) fn accept_dropped_files_hover(
     target: &impl IsA<gtk::Widget>,
     resolve: impl Fn() -> Option<(DaemonHandle, String)> + 'static,
@@ -224,10 +162,12 @@ pub(super) fn accept_dropped_files_hover(
             }
         };
         let Some((daemon, id)) = resolve() else {
-            say("Files can be sent once the phone is connected.");
-            return false;
+            say("Files can be sent once the device is connected.");
+            // Said: handled. (false would pass the drop to a target around
+            // this one, which says it again.)
+            return true;
         };
-        let (mut sent, mut folders, mut remote) = (0, 0, 0);
+        let (mut folders, mut remote) = (0, 0);
         for file in files.files() {
             match file.path() {
                 // A local stat only; a remote location has no path at all.
@@ -236,7 +176,6 @@ pub(super) fn accept_dropped_files_hover(
                 }
                 Some(path) => {
                     daemon.send(DaemonCommand::SendFile(id.clone(), path));
-                    sent += 1;
                 }
                 None => remote += 1,
             }
@@ -246,7 +185,7 @@ pub(super) fn accept_dropped_files_hover(
         } else if remote > 0 {
             say("Only files stored on this computer can be sent.");
         }
-        sent > 0
+        true
     });
     target.add_controller(drop);
 }

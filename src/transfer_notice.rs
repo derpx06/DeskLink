@@ -318,7 +318,7 @@ fn finish(device: &str, phone: &str, state: &mut Phone) -> Option<Action> {
         return Some(Action::Ended {
             device: device.to_string(),
             title: format!(
-                "Couldn't {verb} {}: {}",
+                "Could not {verb} {}: {}",
                 plain_name(&failed.name),
                 plain(why)
             ),
@@ -576,7 +576,7 @@ mod tests {
             notices.look(at(t0, 4.0), &[], &failed, &name, &none),
             [Action::Ended {
                 device: "p".into(),
-                title: "Couldn't send a.bin: Pixel's storage is full".into(),
+                title: "Could not send a.bin: Pixel's storage is full".into(),
                 path: None
             }]
         );

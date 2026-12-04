@@ -1,0 +1,41 @@
+{
+  "_note": "desklink.introduce (docs/ANY-TO-ANY.md section 5). The introducer B sends one to each of A and C about the other, over the WebRTC feature transport only. 'to' = the id of the device the RECIPIENT is invited to connect to (the introduced one); the recipient is whoever receives the packet and is bound into the signature as recipientId, so a copy cannot be forwarded. fingerprint = lowercase hex SHA-256 of the introduced device's certificate DER. nonce = '<unix seconds>.<32 lowercase hex>'. sig = base64 (standard, padded) of the introducer's pairing-key signature (its TLS key, SHA-256; DER ECDSA for an EC key) over signInput. Here the introducer's own certificate stands in for the introduced one, so the fingerprint equals the certificate's. The EC signature is not deterministic: verify, do not compare.",
+  "signLabel": "desklink-introduce-v1",
+  "packet": {
+    "type": "desklink.introduce",
+    "body": {
+      "to": "phone-3",
+      "name": "Pixel 8",
+      "fingerprint": "dc731556c54fa8b94a9c697be8621eac495fee0a3c9f217e0340bb3b4805cec3",
+      "nonce": "1790000000.00112233445566778899aabbccddeeff",
+      "sig": "MEUCIQDUI3MiXiBToX3vv9I1LPMSsT/rE0af4DtJAdoYt02IDAIgBrPk1dmKvWtcesFvIDjQtV+1b6kZOgqsG0X9MdUSJwo="
+    }
+  },
+  "introducerId": "bridge-1",
+  "recipientId": "desk-2",
+  "signInput": "desklink-introduce-v1\nbridge-1\ndesk-2\nphone-3\nPixel 8\ndc731556c54fa8b94a9c697be8621eac495fee0a3c9f217e0340bb3b4805cec3\n1790000000.00112233445566778899aabbccddeeff",
+  "introducerCertPem": "-----BEGIN CERTIFICATE-----\nMIIBhjCCAS2gAwIBAgIUGQYkPiwkFVLKoL4KxHIKjC2YdaMwCgYIKoZIzj0EAwIw\nGDEWMBQGA1UEAwwNaW50cm8tZml4dHVyZTAgFw0yNjExMjQxMDIwMDdaGA8yMTI2\nMTAzMTEwMjAwN1owGDEWMBQGA1UEAwwNaW50cm8tZml4dHVyZTBZMBMGByqGSM49\nAgEGCCqGSM49AwEHA0IABA59bxcnAuWQm2ecl+CBYe24792HNpMn5MjR6UtlgmQo\nSzR5FQD8OK2K6jmyYYy+cOA3vyk00J5ThW/x68L9IgSjUzBRMB0GA1UdDgQWBBT4\n7X38Aflslk6xvzhImye6WmdSdDAfBgNVHSMEGDAWgBT47X38Aflslk6xvzhImye6\nWmdSdDAPBgNVHRMBAf8EBTADAQH/MAoGCCqGSM49BAMCA0cAMEQCIForKLILMgfb\nLKYJofpoa3TO9C9ydVVbmtKTuTPy14XYAiBIwJLrqrRF/hYljKFb1/MjkHyNubh/\nLX3FQJULkESN6A==\n-----END CERTIFICATE-----\n",
+  "freshness": {
+    "maxAgeSeconds": 600,
+    "maxFutureSeconds": 120,
+    "now": 1790000100,
+    "fresh": "1790000000.00112233445566778899aabbccddeeff",
+    "stale": "1789999000.00112233445566778899aabbccddeeff",
+    "future": "1790000500.00112233445566778899aabbccddeeff"
+  },
+  "limits": {
+    "maxNameChars": 64,
+    "offerWaitSeconds": 120,
+    "acceptedValiditySeconds": 300
+  },
+  "refused": [
+    "unsigned or bad signature",
+    "introducer not paired (certificate not stored)",
+    "recipientId or introducerId different from the real ones",
+    "to equals the recipient or the introducer",
+    "to already paired",
+    "nonce stale, from the future, malformed or already seen",
+    "fingerprint not 64 lowercase hex characters",
+    "name empty or longer than maxNameChars"
+  ]
+}

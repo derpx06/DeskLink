@@ -1,0 +1,1359 @@
+{
+ "_note": "Notes meta v1 (docs/protocol/notes-meta-v1.md). Written by the phone, read by both. canonical = canonical JSON of meta (keys sorted by UTF-8 bytes, no whitespace, integers only, escapes only for quote, backslash and control chars); mh = first 8 bytes of SHA-256 of that, 16 lowercase hex. Merge cases hold in both argument orders. parse: canonical null = the whole meta is ignored. Note cases: local meets incoming through the normal note merge (outcome as in notes_merge.json); meta/extra/copyMeta are what is held afterwards (meta null = none). 'extra' = unknown top-level note keys.",
+ "canonical": [
+  {
+   "name": "empty",
+   "meta": {
+    "v": 1
+   },
+   "canonical": "{\"v\":1}",
+   "mh": "afbf9d0f3560b0fd"
+  },
+  {
+   "name": "key order",
+   "meta": {
+    "x": {
+     "b": 1,
+     "a": 2
+    },
+    "f": {
+     "icon": [
+      "📌",
+      5
+     ],
+     "archived": [
+      true,
+      9
+     ]
+    },
+    "v": 1
+   },
+   "canonical": "{\"f\":{\"archived\":[true,9],\"icon\":[\"📌\",5]},\"v\":1,\"x\":{\"a\":2,\"b\":1}}",
+   "mh": "758908436d15c9b1"
+  },
+  {
+   "name": "escapes",
+   "meta": {
+    "v": 1,
+    "f": {
+     "future": [
+      "a\"b\\c\n\t\u0001/ ",
+      1
+     ]
+    }
+   },
+   "canonical": "{\"f\":{\"future\":[\"a\\\"b\\\\c\\n\\t\\u0001/ \",1]},\"v\":1}",
+   "mh": "2b4f5e69efbbf594"
+  },
+  {
+   "name": "utf8 key order bmp vs supplementary",
+   "meta": {
+    "v": 1,
+    "x": {
+     "😀": 1,
+     "～": 2,
+     "é": 3,
+     "z": 4
+    }
+   },
+   "canonical": "{\"v\":1,\"x\":{\"z\":4,\"é\":3,\"～\":2,\"😀\":1}}",
+   "mh": "acac893a0c40f442"
+  },
+  {
+   "name": "nested value",
+   "meta": {
+    "v": 1,
+    "f": {
+     "remind": [
+      {
+       "rep": "daily",
+       "at": 1700000000000
+      },
+      3
+     ]
+    }
+   },
+   "canonical": "{\"f\":{\"remind\":[{\"at\":1700000000000,\"rep\":\"daily\"},3]},\"v\":1}",
+   "mh": "d38c7c17a959cf6e"
+  },
+  {
+   "name": "attachment",
+   "meta": {
+    "v": 1,
+    "att": {
+     "0000000000000000000000000000000000000000000000000000000000000001": {
+      "w": "AAAA",
+      "n": "voice.m4a",
+      "s": 1234,
+      "m": "audio/mp4",
+      "d": 5000
+     }
+    }
+   },
+   "canonical": "{\"att\":{\"0000000000000000000000000000000000000000000000000000000000000001\":{\"d\":5000,\"m\":\"audio/mp4\",\"n\":\"voice.m4a\",\"s\":1234,\"w\":\"AAAA\"}},\"v\":1}",
+   "mh": "8595b675aefb8227"
+  }
+ ],
+ "merge": [
+  {
+   "name": "disjoint fields",
+   "a": {
+    "v": 1,
+    "f": {
+     "archived": [
+      true,
+      100
+     ]
+    }
+   },
+   "b": {
+    "v": 1,
+    "f": {
+     "icon": [
+      "📌",
+      150
+     ]
+    }
+   },
+   "merged": {
+    "v": 1,
+    "f": {
+     "archived": [
+      true,
+      100
+     ],
+     "icon": [
+      "📌",
+      150
+     ]
+    }
+   }
+  },
+  {
+   "name": "same field, newer ts wins",
+   "a": {
+    "v": 1,
+    "f": {
+     "archived": [
+      true,
+      100
+     ]
+    }
+   },
+   "b": {
+    "v": 1,
+    "f": {
+     "archived": [
+      false,
+      200
+     ]
+    }
+   },
+   "merged": {
+    "v": 1,
+    "f": {
+     "archived": [
+      false,
+      200
+     ]
+    }
+   }
+  },
+  {
+   "name": "equal ts, larger canonical value wins (string)",
+   "a": {
+    "v": 1,
+    "f": {
+     "icon": [
+      "a",
+      100
+     ]
+    }
+   },
+   "b": {
+    "v": 1,
+    "f": {
+     "icon": [
+      "b",
+      100
+     ]
+    }
+   },
+   "merged": {
+    "v": 1,
+    "f": {
+     "icon": [
+      "b",
+      100
+     ]
+    }
+   }
+  },
+  {
+   "name": "equal ts, larger canonical value wins (bool: true > false)",
+   "a": {
+    "v": 1,
+    "f": {
+     "locked": [
+      false,
+      7
+     ]
+    }
+   },
+   "b": {
+    "v": 1,
+    "f": {
+     "locked": [
+      true,
+      7
+     ]
+    }
+   },
+   "merged": {
+    "v": 1,
+    "f": {
+     "locked": [
+      true,
+      7
+     ]
+    }
+   }
+  },
+  {
+   "name": "equal ts, larger canonical value wins (object)",
+   "a": {
+    "v": 1,
+    "f": {
+     "remind": [
+      {
+       "at": 5
+      },
+      9
+     ]
+    }
+   },
+   "b": {
+    "v": 1,
+    "f": {
+     "remind": [
+      {
+       "at": 6
+      },
+      9
+     ]
+    }
+   },
+   "merged": {
+    "v": 1,
+    "f": {
+     "remind": [
+      {
+       "at": 6
+      },
+      9
+     ]
+    }
+   }
+  },
+  {
+   "name": "absent never clears",
+   "a": {
+    "v": 1,
+    "f": {
+     "archived": [
+      true,
+      100
+     ]
+    }
+   },
+   "b": {
+    "v": 1
+   },
+   "merged": {
+    "v": 1,
+    "f": {
+     "archived": [
+      true,
+      100
+     ]
+    }
+   }
+  },
+  {
+   "name": "unknown fields and x kept verbatim",
+   "a": {
+    "v": 1,
+    "f": {
+     "future": [
+      {
+       "k": [
+        1,
+        2
+       ]
+      },
+      50
+     ]
+    },
+    "x": {
+     "z": 1,
+     "k": "a"
+    }
+   },
+   "b": {
+    "v": 1,
+    "f": {
+     "archived": [
+      true,
+      1
+     ]
+    },
+    "x": {
+     "y": "s",
+     "k": "b"
+    }
+   },
+   "merged": {
+    "v": 1,
+    "f": {
+     "future": [
+      {
+       "k": [
+        1,
+        2
+       ]
+      },
+      50
+     ],
+     "archived": [
+      true,
+      1
+     ]
+    },
+    "x": {
+     "z": 1,
+     "y": "s",
+     "k": "b"
+    }
+   }
+  },
+  {
+   "name": "attachments union",
+   "a": {
+    "v": 1,
+    "att": {
+     "0000000000000000000000000000000000000000000000000000000000000001": {
+      "n": "a.png",
+      "s": 1,
+      "m": "image/png"
+     }
+    }
+   },
+   "b": {
+    "v": 1,
+    "att": {
+     "0000000000000000000000000000000000000000000000000000000000000002": {
+      "n": "b.png",
+      "s": 2,
+      "m": "image/png"
+     }
+    }
+   },
+   "merged": {
+    "v": 1,
+    "att": {
+     "0000000000000000000000000000000000000000000000000000000000000001": {
+      "n": "a.png",
+      "s": 1,
+      "m": "image/png"
+     },
+     "0000000000000000000000000000000000000000000000000000000000000002": {
+      "n": "b.png",
+      "s": 2,
+      "m": "image/png"
+     }
+    }
+   }
+  },
+  {
+   "name": "same hash, larger canonical entry wins",
+   "a": {
+    "v": 1,
+    "att": {
+     "0000000000000000000000000000000000000000000000000000000000000001": {
+      "n": "a.png",
+      "s": 1,
+      "m": "image/png"
+     }
+    }
+   },
+   "b": {
+    "v": 1,
+    "att": {
+     "0000000000000000000000000000000000000000000000000000000000000001": {
+      "n": "b.png",
+      "s": 1,
+      "m": "image/png"
+     }
+    }
+   },
+   "merged": {
+    "v": 1,
+    "att": {
+     "0000000000000000000000000000000000000000000000000000000000000001": {
+      "n": "b.png",
+      "s": 1,
+      "m": "image/png"
+     }
+    }
+   }
+  },
+  {
+   "name": "more than 20 attachments: the 20 smallest hashes stay",
+   "a": {
+    "v": 1,
+    "att": {
+     "0000000000000000000000000000000000000000000000000000000000000001": {
+      "n": "f1.png",
+      "s": 10,
+      "m": "image/png"
+     },
+     "0000000000000000000000000000000000000000000000000000000000000002": {
+      "n": "f2.png",
+      "s": 10,
+      "m": "image/png"
+     },
+     "0000000000000000000000000000000000000000000000000000000000000003": {
+      "n": "f3.png",
+      "s": 10,
+      "m": "image/png"
+     },
+     "0000000000000000000000000000000000000000000000000000000000000004": {
+      "n": "f4.png",
+      "s": 10,
+      "m": "image/png"
+     },
+     "0000000000000000000000000000000000000000000000000000000000000005": {
+      "n": "f5.png",
+      "s": 10,
+      "m": "image/png"
+     },
+     "0000000000000000000000000000000000000000000000000000000000000006": {
+      "n": "f6.png",
+      "s": 10,
+      "m": "image/png"
+     },
+     "0000000000000000000000000000000000000000000000000000000000000007": {
+      "n": "f7.png",
+      "s": 10,
+      "m": "image/png"
+     },
+     "0000000000000000000000000000000000000000000000000000000000000008": {
+      "n": "f8.png",
+      "s": 10,
+      "m": "image/png"
+     },
+     "0000000000000000000000000000000000000000000000000000000000000009": {
+      "n": "f9.png",
+      "s": 10,
+      "m": "image/png"
+     },
+     "000000000000000000000000000000000000000000000000000000000000000a": {
+      "n": "f10.png",
+      "s": 10,
+      "m": "image/png"
+     },
+     "000000000000000000000000000000000000000000000000000000000000000b": {
+      "n": "f11.png",
+      "s": 10,
+      "m": "image/png"
+     }
+    }
+   },
+   "b": {
+    "v": 1,
+    "att": {
+     "000000000000000000000000000000000000000000000000000000000000000c": {
+      "n": "f12.png",
+      "s": 10,
+      "m": "image/png"
+     },
+     "000000000000000000000000000000000000000000000000000000000000000d": {
+      "n": "f13.png",
+      "s": 10,
+      "m": "image/png"
+     },
+     "000000000000000000000000000000000000000000000000000000000000000e": {
+      "n": "f14.png",
+      "s": 10,
+      "m": "image/png"
+     },
+     "000000000000000000000000000000000000000000000000000000000000000f": {
+      "n": "f15.png",
+      "s": 10,
+      "m": "image/png"
+     },
+     "0000000000000000000000000000000000000000000000000000000000000010": {
+      "n": "f16.png",
+      "s": 10,
+      "m": "image/png"
+     },
+     "0000000000000000000000000000000000000000000000000000000000000011": {
+      "n": "f17.png",
+      "s": 10,
+      "m": "image/png"
+     },
+     "0000000000000000000000000000000000000000000000000000000000000012": {
+      "n": "f18.png",
+      "s": 10,
+      "m": "image/png"
+     },
+     "0000000000000000000000000000000000000000000000000000000000000013": {
+      "n": "f19.png",
+      "s": 10,
+      "m": "image/png"
+     },
+     "0000000000000000000000000000000000000000000000000000000000000014": {
+      "n": "f20.png",
+      "s": 10,
+      "m": "image/png"
+     },
+     "0000000000000000000000000000000000000000000000000000000000000015": {
+      "n": "f21.png",
+      "s": 10,
+      "m": "image/png"
+     },
+     "0000000000000000000000000000000000000000000000000000000000000016": {
+      "n": "f22.png",
+      "s": 10,
+      "m": "image/png"
+     }
+    }
+   },
+   "merged": {
+    "v": 1,
+    "att": {
+     "0000000000000000000000000000000000000000000000000000000000000001": {
+      "n": "f1.png",
+      "s": 10,
+      "m": "image/png"
+     },
+     "0000000000000000000000000000000000000000000000000000000000000002": {
+      "n": "f2.png",
+      "s": 10,
+      "m": "image/png"
+     },
+     "0000000000000000000000000000000000000000000000000000000000000003": {
+      "n": "f3.png",
+      "s": 10,
+      "m": "image/png"
+     },
+     "0000000000000000000000000000000000000000000000000000000000000004": {
+      "n": "f4.png",
+      "s": 10,
+      "m": "image/png"
+     },
+     "0000000000000000000000000000000000000000000000000000000000000005": {
+      "n": "f5.png",
+      "s": 10,
+      "m": "image/png"
+     },
+     "0000000000000000000000000000000000000000000000000000000000000006": {
+      "n": "f6.png",
+      "s": 10,
+      "m": "image/png"
+     },
+     "0000000000000000000000000000000000000000000000000000000000000007": {
+      "n": "f7.png",
+      "s": 10,
+      "m": "image/png"
+     },
+     "0000000000000000000000000000000000000000000000000000000000000008": {
+      "n": "f8.png",
+      "s": 10,
+      "m": "image/png"
+     },
+     "0000000000000000000000000000000000000000000000000000000000000009": {
+      "n": "f9.png",
+      "s": 10,
+      "m": "image/png"
+     },
+     "000000000000000000000000000000000000000000000000000000000000000a": {
+      "n": "f10.png",
+      "s": 10,
+      "m": "image/png"
+     },
+     "000000000000000000000000000000000000000000000000000000000000000b": {
+      "n": "f11.png",
+      "s": 10,
+      "m": "image/png"
+     },
+     "000000000000000000000000000000000000000000000000000000000000000c": {
+      "n": "f12.png",
+      "s": 10,
+      "m": "image/png"
+     },
+     "000000000000000000000000000000000000000000000000000000000000000d": {
+      "n": "f13.png",
+      "s": 10,
+      "m": "image/png"
+     },
+     "000000000000000000000000000000000000000000000000000000000000000e": {
+      "n": "f14.png",
+      "s": 10,
+      "m": "image/png"
+     },
+     "000000000000000000000000000000000000000000000000000000000000000f": {
+      "n": "f15.png",
+      "s": 10,
+      "m": "image/png"
+     },
+     "0000000000000000000000000000000000000000000000000000000000000010": {
+      "n": "f16.png",
+      "s": 10,
+      "m": "image/png"
+     },
+     "0000000000000000000000000000000000000000000000000000000000000011": {
+      "n": "f17.png",
+      "s": 10,
+      "m": "image/png"
+     },
+     "0000000000000000000000000000000000000000000000000000000000000012": {
+      "n": "f18.png",
+      "s": 10,
+      "m": "image/png"
+     },
+     "0000000000000000000000000000000000000000000000000000000000000013": {
+      "n": "f19.png",
+      "s": 10,
+      "m": "image/png"
+     },
+     "0000000000000000000000000000000000000000000000000000000000000014": {
+      "n": "f20.png",
+      "s": 10,
+      "m": "image/png"
+     }
+    }
+   }
+  }
+ ],
+ "parse": [
+  {
+   "name": "version 2 is ignored",
+   "in": {
+    "v": 2,
+    "f": {
+     "archived": [
+      true,
+      1
+     ]
+    }
+   },
+   "canonical": null
+  },
+  {
+   "name": "no version is ignored",
+   "in": {
+    "f": {
+     "archived": [
+      true,
+      1
+     ]
+    }
+   },
+   "canonical": null
+  },
+  {
+   "name": "wrong type drops that field only",
+   "in": {
+    "v": 1,
+    "f": {
+     "archived": [
+      "yes",
+      5
+     ],
+     "locked": [
+      true,
+      5
+     ]
+    }
+   },
+   "canonical": "{\"f\":{\"locked\":[true,5]},\"v\":1}"
+  },
+  {
+   "name": "negative trashed dropped",
+   "in": {
+    "v": 1,
+    "f": {
+     "trashed": [
+      -5,
+      1
+     ],
+     "small": [
+      true,
+      2
+     ]
+    }
+   },
+   "canonical": "{\"f\":{\"small\":[true,2]},\"v\":1}"
+  },
+  {
+   "name": "icon over 8 code points dropped",
+   "in": {
+    "v": 1,
+    "f": {
+     "icon": [
+      "123456789",
+      1
+     ],
+     "font": [
+      "serif",
+      1
+     ]
+    }
+   },
+   "canonical": "{\"f\":{\"font\":[\"serif\",1]},\"v\":1}"
+  },
+  {
+   "name": "float ts drops the field",
+   "in": {
+    "v": 1,
+    "f": {
+     "archived": [
+      true,
+      1.5
+     ],
+     "locked": [
+      true,
+      2
+     ]
+    }
+   },
+   "canonical": "{\"f\":{\"locked\":[true,2]},\"v\":1}"
+  },
+  {
+   "name": "float anywhere in x drops the key",
+   "in": {
+    "v": 1,
+    "x": {
+     "a": 1.5,
+     "b": 2
+    }
+   },
+   "canonical": "{\"v\":1,\"x\":{\"b\":2}}"
+  },
+  {
+   "name": "unknown top-level meta keys are dropped",
+   "in": {
+    "v": 1,
+    "zzz": 1,
+    "f": {
+     "locked": [
+      true,
+      2
+     ]
+    }
+   },
+   "canonical": "{\"f\":{\"locked\":[true,2]},\"v\":1}"
+  },
+  {
+   "name": "over 4096 bytes is ignored whole",
+   "in": {
+    "v": 1,
+    "x": {
+     "k": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+    }
+   },
+   "canonical": null
+  },
+  {
+   "name": "bad attachment entries dropped",
+   "in": {
+    "v": 1,
+    "att": {
+     "abc": {
+      "n": "a",
+      "s": 1,
+      "m": "x/y"
+     },
+     "0000000000000000000000000000000000000000000000000000000000000001": {
+      "n": "a",
+      "s": -1,
+      "m": "x/y"
+     },
+     "0000000000000000000000000000000000000000000000000000000000000002": {
+      "n": "ok",
+      "s": 1,
+      "m": "x/y"
+     }
+    }
+   },
+   "canonical": "{\"att\":{\"0000000000000000000000000000000000000000000000000000000000000002\":{\"m\":\"x/y\",\"n\":\"ok\",\"s\":1}},\"v\":1}"
+  }
+ ],
+ "notes": [
+  {
+   "name": "meta-only change: same version, meta merged",
+   "local": {
+    "id": "n",
+    "body": "A",
+    "created": 1,
+    "modified": 200,
+    "parent": 100,
+    "meta": {
+     "v": 1,
+     "f": {
+      "archived": [
+       true,
+       5
+      ]
+     }
+    }
+   },
+   "incoming": {
+    "id": "n",
+    "body": "A",
+    "created": 1,
+    "modified": 200,
+    "parent": 100,
+    "meta": {
+     "v": 1,
+     "f": {
+      "icon": [
+       "x",
+       6
+      ]
+     }
+    }
+   },
+   "outcome": "same",
+   "meta": "{\"f\":{\"archived\":[true,5],\"icon\":[\"x\",6]},\"v\":1}"
+  },
+  {
+   "name": "edit vs trash: body from the edit, trash kept",
+   "local": {
+    "id": "n",
+    "body": "B",
+    "created": 1,
+    "modified": 200,
+    "parent": 100,
+    "meta": {
+     "v": 1,
+     "f": {
+      "archived": [
+       true,
+       5
+      ]
+     }
+    }
+   },
+   "incoming": {
+    "id": "n",
+    "body": "A",
+    "created": 1,
+    "modified": 100,
+    "parent": 0,
+    "meta": {
+     "v": 1,
+     "f": {
+      "trashed": [
+       1000,
+       500
+      ]
+     }
+    }
+   },
+   "outcome": "keptOurs",
+   "body": "B",
+   "meta": "{\"f\":{\"archived\":[true,5],\"trashed\":[1000,500]},\"v\":1}"
+  },
+  {
+   "name": "edit taken, local meta kept (peer without meta)",
+   "local": {
+    "id": "n",
+    "body": "A",
+    "created": 1,
+    "modified": 100,
+    "parent": 0,
+    "meta": {
+     "v": 1,
+     "f": {
+      "archived": [
+       true,
+       5
+      ]
+     }
+    }
+   },
+   "incoming": {
+    "id": "n",
+    "body": "B",
+    "created": 1,
+    "modified": 200,
+    "parent": 100
+   },
+   "outcome": "taken",
+   "body": "B",
+   "meta": "{\"f\":{\"archived\":[true,5]},\"v\":1}"
+  },
+  {
+   "name": "concurrent meta fields, same content",
+   "local": {
+    "id": "n",
+    "body": "A",
+    "created": 1,
+    "modified": 200,
+    "parent": 100,
+    "meta": {
+     "v": 1,
+     "f": {
+      "font": [
+       "mono",
+       9
+      ]
+     }
+    }
+   },
+   "incoming": {
+    "id": "n",
+    "body": "A",
+    "created": 1,
+    "modified": 200,
+    "parent": 100,
+    "meta": {
+     "v": 1,
+     "f": {
+      "width": [
+       "wide",
+       3
+      ],
+      "font": [
+       "serif",
+       8
+      ]
+     }
+    }
+   },
+   "outcome": "same",
+   "meta": "{\"f\":{\"font\":[\"mono\",9],\"width\":[\"wide\",3]},\"v\":1}"
+  },
+  {
+   "name": "deletion drops meta",
+   "local": {
+    "id": "n",
+    "body": "A",
+    "created": 1,
+    "modified": 100,
+    "parent": 0,
+    "meta": {
+     "v": 1,
+     "f": {
+      "archived": [
+       true,
+       5
+      ]
+     }
+    }
+   },
+   "incoming": {
+    "id": "n",
+    "body": "",
+    "created": 1,
+    "modified": 200,
+    "parent": 100,
+    "deleted": true
+   },
+   "outcome": "taken",
+   "deleted": true,
+   "meta": null
+  },
+  {
+   "name": "meta on a tombstone is ignored",
+   "local": {
+    "id": "n",
+    "body": "",
+    "created": 1,
+    "modified": 200,
+    "parent": 100,
+    "deleted": true
+   },
+   "incoming": {
+    "id": "n",
+    "body": "",
+    "created": 1,
+    "modified": 200,
+    "parent": 100,
+    "deleted": true,
+    "meta": {
+     "v": 1,
+     "f": {
+      "archived": [
+       true,
+       5
+      ]
+     }
+    }
+   },
+   "outcome": "same",
+   "deleted": true,
+   "meta": null
+  },
+  {
+   "name": "unknown top-level keys are preserved",
+   "local": null,
+   "incoming": {
+    "id": "n",
+    "body": "A",
+    "created": 1,
+    "modified": 200,
+    "parent": 0,
+    "future": {
+     "a": [
+      1,
+      2.5
+     ]
+    },
+    "meta": {
+     "v": 1,
+     "f": {
+      "icon": [
+       "x",
+       1
+      ]
+     }
+    }
+   },
+   "outcome": "taken",
+   "extra": {
+    "future": {
+     "a": [
+      1,
+      2.5
+     ]
+    }
+   },
+   "meta": "{\"f\":{\"icon\":[\"x\",1]},\"v\":1}"
+  },
+  {
+   "name": "old peer edit keeps unknown keys and meta",
+   "local": {
+    "id": "n",
+    "body": "A",
+    "created": 1,
+    "modified": 100,
+    "parent": 0,
+    "future": 1,
+    "meta": {
+     "v": 1,
+     "f": {
+      "icon": [
+       "x",
+       1
+      ]
+     }
+    }
+   },
+   "incoming": {
+    "id": "n",
+    "body": "B",
+    "created": 1,
+    "modified": 200,
+    "parent": 100
+   },
+   "outcome": "taken",
+   "body": "B",
+   "extra": {
+    "future": 1
+   },
+   "meta": "{\"f\":{\"icon\":[\"x\",1]},\"v\":1}"
+  },
+  {
+   "name": "conflict: the id keeps merged meta, the copy the loser's",
+   "local": {
+    "id": "n",
+    "body": "L",
+    "created": 1,
+    "modified": 200,
+    "parent": 100,
+    "meta": {
+     "v": 1,
+     "f": {
+      "archived": [
+       true,
+       5
+      ]
+     }
+    }
+   },
+   "incoming": {
+    "id": "n",
+    "body": "I",
+    "created": 1,
+    "modified": 210,
+    "parent": 100,
+    "meta": {
+     "v": 1,
+     "f": {
+      "icon": [
+       "x",
+       6
+      ]
+     }
+    }
+   },
+   "outcome": "conflict",
+   "body": "I",
+   "meta": "{\"f\":{\"archived\":[true,5],\"icon\":[\"x\",6]},\"v\":1}",
+   "copyMeta": "{\"f\":{\"archived\":[true,5]},\"v\":1}"
+  }
+ ],
+ "wanted": [
+  {
+   "name": "same modified, same mh",
+   "ours": {
+    "modified": 100,
+    "mh": "57372a1328ae24c9"
+   },
+   "entry": {
+    "id": "n",
+    "modified": 100,
+    "mh": "57372a1328ae24c9"
+   },
+   "capable": true,
+   "fetch": false
+  },
+  {
+   "name": "same modified, other mh",
+   "ours": {
+    "modified": 100,
+    "mh": "57372a1328ae24c9"
+   },
+   "entry": {
+    "id": "n",
+    "modified": 100,
+    "mh": "158864ca464f7184"
+   },
+   "capable": true,
+   "fetch": true
+  },
+  {
+   "name": "same modified, mh unknown to a peer without the capability",
+   "ours": {
+    "modified": 100,
+    "mh": "57372a1328ae24c9"
+   },
+   "entry": {
+    "id": "n",
+    "modified": 100,
+    "mh": "158864ca464f7184"
+   },
+   "capable": false,
+   "fetch": false
+  },
+  {
+   "name": "peer lists no mh, ours has meta",
+   "ours": {
+    "modified": 100,
+    "mh": "57372a1328ae24c9"
+   },
+   "entry": {
+    "id": "n",
+    "modified": 100
+   },
+   "capable": true,
+   "fetch": true
+  },
+  {
+   "name": "peer lists mh, ours has none",
+   "ours": {
+    "modified": 100
+   },
+   "entry": {
+    "id": "n",
+    "modified": 100,
+    "mh": "57372a1328ae24c9"
+   },
+   "capable": true,
+   "fetch": true
+  },
+  {
+   "name": "neither has meta",
+   "ours": {
+    "modified": 100
+   },
+   "entry": {
+    "id": "n",
+    "modified": 100
+   },
+   "capable": true,
+   "fetch": false
+  },
+  {
+   "name": "malformed mh counts as absent",
+   "ours": {
+    "modified": 100
+   },
+   "entry": {
+    "id": "n",
+    "modified": 100,
+    "mh": "XYZ"
+   },
+   "capable": true,
+   "fetch": false
+  },
+  {
+   "name": "modified differs",
+   "ours": {
+    "modified": 100,
+    "mh": "57372a1328ae24c9"
+   },
+   "entry": {
+    "id": "n",
+    "modified": 200,
+    "mh": "57372a1328ae24c9"
+   },
+   "capable": true,
+   "fetch": true
+  },
+  {
+   "name": "unknown note",
+   "ours": null,
+   "entry": {
+    "id": "n",
+    "modified": 100
+   },
+   "capable": false,
+   "fetch": true
+  }
+ ],
+ "rev": [
+  {
+   "name": "old peer (no mh)",
+   "entries": [
+    {
+     "id": "a",
+     "modified": 1
+    },
+    {
+     "id": "b",
+     "modified": 2,
+     "deleted": true
+    }
+   ],
+   "parts": [
+    "a@1@false",
+    "b@2@true"
+   ],
+   "rev": "9a63405f83803fbfbd4b64ca1f1734ae"
+  },
+  {
+   "name": "capable peer (mh appended when listed)",
+   "entries": [
+    {
+     "id": "a",
+     "modified": 1
+    },
+    {
+     "id": "b",
+     "modified": 2,
+     "mh": "57372a1328ae24c9"
+    }
+   ],
+   "parts": [
+    "a@1@false",
+    "b@2@false@57372a1328ae24c9"
+   ],
+   "rev": "76207919f3ba660616e2c2e64fdf2d3b"
+  }
+ ],
+ "tsRule": {
+  "note": "new ts = max(now, previous ts of that field + 1)",
+  "cases": [
+   {
+    "now": 1000,
+    "previous": null,
+    "ts": 1000
+   },
+   {
+    "now": 1000,
+    "previous": 1000,
+    "ts": 1001
+   },
+   {
+    "now": 1000,
+    "previous": 5000,
+    "ts": 5001
+   },
+   {
+    "now": 9000,
+    "previous": 5000,
+    "ts": 9000
+   }
+  ]
+ },
+ "worstCase": {
+  "note": "The longest escape-heavy body that is still syncable (quoted JSON <= MAX_SYNCABLE_NOTE_BYTES), a 200 code point 4-byte title, 8 ancestors, a full meta (4096 canonical bytes: 20 attachments + fields) and extra of 256 bytes: the one note item serialised stays within itemBudget.",
+  "bodyUnit": "\"\n",
+  "maxSyncableNoteBytes": 34816,
+  "packetBudget": 40960,
+  "itemBudget": 40704,
+  "maxMetaBytes": 4096,
+  "maxExtraBytes": 256,
+  "maxAttachments": 20
+ },
+ "fullMeta": {
+  "meta": {
+   "v": 1,
+   "f": {
+    "archived": [
+     true,
+     1700000000001
+    ],
+    "trashed": [
+     1700000000000,
+     1700000000002
+    ],
+    "icon": [
+     "📌",
+     1700000000003
+    ],
+    "cover": [
+     "sunset",
+     1700000000004
+    ],
+    "font": [
+     "serif",
+     1700000000005
+    ],
+    "width": [
+     "wide",
+     1700000000006
+    ],
+    "small": [
+     true,
+     1700000000007
+    ],
+    "template": [
+     false,
+     1700000000008
+    ],
+    "remind": [
+     {
+      "at": 1700000000000,
+      "rep": "daily"
+     },
+     1700000000009
+    ],
+    "remindDone": [
+     1700000000000,
+     1700000000010
+    ],
+    "locked": [
+     false,
+     1700000000011
+    ]
+   }
+  },
+  "canonical": "{\"f\":{\"archived\":[true,1700000000001],\"cover\":[\"sunset\",1700000000004],\"font\":[\"serif\",1700000000005],\"icon\":[\"📌\",1700000000003],\"locked\":[false,1700000000011],\"remind\":[{\"at\":1700000000000,\"rep\":\"daily\"},1700000000009],\"remindDone\":[1700000000000,1700000000010],\"small\":[true,1700000000007],\"template\":[false,1700000000008],\"trashed\":[1700000000000,1700000000002],\"width\":[\"wide\",1700000000006]},\"v\":1}",
+  "mh": "995c16c4301979d6"
+ }
+}

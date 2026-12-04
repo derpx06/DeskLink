@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Illustration "permission", fill layer (flat accent-container tint, offset from the lines on purpose). Drawn for DeskLink; see illus_permission_line. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="160dp"
+    android:height="120dp"
+    android:tint="?attr/colorControlNormal"
+    android:viewportWidth="160"
+    android:viewportHeight="120">
+    <path android:fillColor="@android:color/white" android:pathData="M70,18H98A10,10 0 0 1 108,28V98A10,10 0 0 1 98,108H70A10,10 0 0 1 60,98V28A10,10 0 0 1 70,18Z" />
+    <path android:fillColor="@android:color/white" android:pathData="M77.5,60H90.5A7.5,7.5 0 0 1 98,67.5V67.5A7.5,7.5 0 0 1 90.5,75H77.5A7.5,7.5 0 0 1 70,67.5V67.5A7.5,7.5 0 0 1 77.5,60Z" />
+</vector>

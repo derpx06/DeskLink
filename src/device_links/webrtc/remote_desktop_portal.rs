@@ -273,7 +273,7 @@ pub(crate) fn plain_portal_error(error: &str) -> String {
         || lower.contains("pipewire")
         || lower.contains("invalidargument")
     {
-        return "This computer couldn't start screen sharing".to_string();
+        return "This computer could not start screen sharing".to_string();
     }
     // GStreamer's own words ("Failed to sync state with parent", a pad, an
     // element) mean nothing to the person holding the phone.
@@ -297,7 +297,7 @@ pub(crate) fn plain_portal_error(error: &str) -> String {
 }
 
 /// A capture that would not start, in words for the person holding the phone.
-pub(crate) const CAPTURE_FAILED: &str = "The computer couldn't start sharing its screen. Try again; if it keeps happening, restart DeskLink on the computer.";
+pub(crate) const CAPTURE_FAILED: &str = "The computer could not start sharing its screen. Try again; if it keeps happening, restart DeskLink on the computer.";
 
 /// The ScreenCast portal's `(AvailableSourceTypes, AvailableCursorModes)`;
 /// `None` when the portal does not answer.
@@ -543,7 +543,7 @@ impl RemoteDesktopPortal {
         // A new monitor needs RemoteDesktop's input socket, so not there.
         let remote = offers(&connection, REMOTE_INTERFACE);
         if !remote && virtual_size.is_some() {
-            return Err("This desktop cannot add a screen for the phone".to_string());
+            return Err("This desktop cannot add a screen for the device".to_string());
         }
         let session_interface = if remote {
             REMOTE_INTERFACE
@@ -925,6 +925,14 @@ impl Drop for RemoteDesktopPortal {
     }
 }
 
+/// Set by the window's Cancel while [`preauthorize_remote_control`] waits for the dialog.
+static CANCEL_APPROVAL: AtomicBool = AtomicBool::new(false);
+
+/// Ends a pending [`preauthorize_remote_control`] wait.
+pub(crate) fn cancel_preauthorize() {
+    CANCEL_APPROVAL.store(true, Ordering::Release);
+}
+
 /// Asks at the desk, now, for the grant a phone will later resume silently —
 /// so the person holding only the phone never meets a dialog. Returns whether
 /// control (not just the picture) was granted; only then is it remembered.
@@ -939,8 +947,8 @@ pub(crate) fn preauthorize_remote_control(device_id: &str) -> Result<bool, Strin
         );
         return Ok(desk.can_control());
     }
-    let cancel = AtomicBool::new(false);
-    let (portal, source) = RemoteDesktopPortal::start("", &cancel, None)?;
+    CANCEL_APPROVAL.store(false, Ordering::Release);
+    let (portal, source) = RemoteDesktopPortal::start("", &CANCEL_APPROVAL, None)?;
     let token = source.token_to_remember();
     crate::device_links::config::set_remote_desktop_token(device_id, token);
     drop(portal);
@@ -1403,7 +1411,7 @@ mod tests {
         );
         assert_eq!(
             plain_portal_error("Desktop portal Start failed: GDBus.Error:org.freedesktop.portal.Error.Failed: boom"),
-            "This computer couldn't start screen sharing"
+            "This computer could not start screen sharing"
         );
         assert_eq!(
             plain_portal_error("The desktop share was cancelled"),

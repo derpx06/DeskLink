@@ -15,8 +15,10 @@ pub(super) struct Report {
     pub(crate) bad_names: usize,
     pub(crate) over_items: usize,
     pub(crate) over_bytes: usize,
-    /// The Bucket would pass 10 GiB.
+    /// The Bucket would pass its limit.
     pub(crate) full: bool,
+    /// This computer's disk would be left nearly full.
+    pub(crate) disk_full: bool,
     pub(crate) not_moved: usize,
     /// Hidden, `.git`, `*.tmp`... items the Bucket never syncs: left out at
     /// add time rather than copied and then never sent.
@@ -59,7 +61,15 @@ impl Report {
             ));
         }
         if self.full {
-            parts.push("The Bucket is full (10 GiB)".to_string());
+            parts.push(format!(
+                "The Bucket is full ({})",
+                space::limit_words(space::limit())
+            ));
+        }
+        if self.disk_full {
+            parts.push(
+                "This computer is low on disk space, so some items were left out".to_string(),
+            );
         }
         if self.over_items > 0 {
             parts.push(format!(
@@ -90,7 +100,7 @@ impl Report {
         }
         if self.failed > 0 {
             parts.push(format!(
-                "{} couldn't be copied",
+                "{} could not be copied",
                 match self.failed {
                     1 => "1 item".to_string(),
                     count => format!("{count} items"),
@@ -99,7 +109,7 @@ impl Report {
         }
         if self.not_moved > 0 {
             parts.push(format!(
-                "{} couldn't be moved: they would be more than {MAX_BUCKET_DEPTH} folders deep",
+                "{} could not be moved: they would be more than {MAX_BUCKET_DEPTH} folders deep",
                 match self.not_moved {
                     1 => "1 item".to_string(),
                     count => format!("{count} items"),

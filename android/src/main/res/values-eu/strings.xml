@@ -1,0 +1,213 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+  <string name="app_name">DeskLink</string>
+  <string name="manifest_label_share">Bidali gailura</string>
+  <string name="foreground_notification_no_devices">Ez dago ezein gailuetara konektaturik</string>
+  <string name="foreground_notification_devices">Honetara konektatua: %s</string>
+  <string name="foreground_notification_send_clipboard">Bidali arbelekoa</string>
+  <string name="pref_plugin_battery">Bateriaren txostena</string>
+  <string name="pref_plugin_battery_desc">Bidali bateriaren egoera aldiro</string>
+  <string name="pref_plugin_clipboard">Arbelaren sinkronizazioa</string>
+  <string name="pref_plugin_clipboard_desc">Partekatu arbelaren edukia</string>
+  <string name="pref_plugin_clipboard_sent">Arbelekoa bidali da</string>
+  <string name="pref_plugin_mousepad">Urrutiko sarrera</string>
+  <string name="pref_plugin_mousepad_desc_nontv">Erabili zure telefonoa edo tableta ukimen-sagu eta teklatu gisa</string>
+  <string name="pref_plugin_mpris">Multimedia kontrolak</string>
+  <string name="pref_plugin_mpris_desc">Zure euskarri-jotzailearen urruneko kontrola ematen dizu</string>
+  <string name="pref_plugin_contacts">Kontaktuen sinkronizatzailea</string>
+  <string name="pref_plugin_contacts_desc">Utzi gailuaren kontaktuen liburuak sinkronizatzen</string>
+  <string name="pref_plugin_ping">Ping</string>
+  <string name="pref_plugin_ping_desc">Bidali eta jaso pingak</string>
+  <string name="pref_plugin_notifications">Jakinarazpenen sinkronizazioa</string>
+  <string name="pref_plugin_notifications_desc">Atzitu zure jakinarazpenak beste gailuetatik</string>
+  <string name="pref_plugin_receive_notifications">Jaso jakinarazpenak</string>
+  <string name="pref_plugin_receive_notifications_desc">Jaso jakinarazpenak beste gailutik eta bistaratu Androiden</string>
+  <string name="pref_plugin_sharereceiver">Partekatu eta jaso</string>
+  <string name="pref_plugin_sharereceiver_desc">Partekatu fitxategiak eta URLak gailuen artean</string>
+  <string name="pref_plugin_inputdevicesreceiver">Partekatu sarrerako gailuak</string>
+  <string name="pref_plugin_inputdevicesreceiver_desc">Partekatu sagua eta teklatua urrutiko gailuekin</string>
+  <string name="device_list_empty">Gailurik ez</string>
+  <string name="ok">Ados</string>
+  <string name="cancel">Utzi</string>
+  <string name="open_settings">Ireki ezarpenak</string>
+  <string name="no_permissions">Jakinarazpenak atzitzeko baimena eman behar duzu</string>
+  <string name="no_permission_mprisreceiver">Zure euskarri-jotzaileak kontrolatu ahal izateko jakinarazpenetara atzipena eman behar diozu</string>
+  <string name="send_ping">Bidali ping</string>
+  <string name="open_mousepad">Urruneko sarrera</string>
+  <string name="mousepad_sensitivity_settings_title">Ezarri ukimen-saguaren sentikortasuna</string>
+  <string name="mousepad_scroll_direction_title">Alderantzikatu korritzearen norabidea</string>
+  <string-array name="mousepad_sensitivity_entries">
+    <item>Motelena</item>
+    <item>Motelena baino azkarrago</item>
+    <item>Lehenetsia</item>
+    <item>Batezbestekoa baino azkarrago</item>
+    <item>Azkarrena</item>
+  </string-array>
+  <string name="mouse_receiver_plugin_description">Jaso urrutiko saguaren mugimenduak</string>
+  <string name="mouse_receiver_plugin_name">Sagu jasotzailea</string>
+  <string name="mouse_receiver_no_permissions">Urrutiko ukipen sarrerak jasotzeko, zure gailua erabat agintzeko Irisgarritasun baimenak eman behar dituzu</string>
+  <string name="device_menu_unpair">Desparekatu</string>
+  <string name="unknown_sender">Igorle ezezaguna</string>
+  <string name="error_not_reachable">Gailua ez dago eskuragarri</string>
+  <string name="error_already_paired">Gailua dagoeneko parekatuta</string>
+  <string name="error_timed_out">Denbora-muga agortu da</string>
+  <string name="error_clocks_not_match">Gailuetako erlojuak ez daude sinkronizatuta</string>
+  <string name="error_canceled_by_user">Erabiltzaileak utzita</string>
+  <string name="error_canceled_by_other_peer">Beste kideak utzita</string>
+  <string name="my_device_fingerprint">Zure gailuaren ziurtagiriaren SHA256 hatz-marka:</string>
+  <string name="remote_device_fingerprint">Urruneko gailuaren ziurtagiriaren SHA256 hatz-marka hau da:</string>
+  <string name="pair_requested">Parekatzea eskatu da</string>
+  <string name="pairing_request_from">\'%1s\'(e)ren parekatzeko eskaria</string>
+  <plurals name="incoming_file_title">
+    <item quantity="one">%2$s(e)tik fitxategi %1$d jasotzen</item>
+    <item quantity="other">%2$s(e)tik %1$d fitxategi jasotzen</item>
+  </plurals>
+  <plurals name="incoming_files_text">
+    <item quantity="one">Fitxategia: %1s</item>
+    <item quantity="other">(%3$d(e)tik %2$d fitxategia) : %1$s</item>
+  </plurals>
+  <plurals name="outgoing_file_title">
+    <item quantity="one">"%2$s(r)i  %1$d fitxategi bidaltzea"</item>
+    <item quantity="other">"%2$s(r)i  %1$d fitxategi bidaltzea"</item>
+  </plurals>
+  <plurals name="outgoing_files_text">
+    <item quantity="one">Fitxategia: %1$s</item>
+    <item quantity="other">(%3$d(e)tik %2$d. fitxategia) : %1$s</item>
+  </plurals>
+  <plurals name="received_files_title">
+    <item quantity="one">Fitxategi bat jaso da %1$s-tik</item>
+    <item quantity="other">%2$d fitxategi jaso dira %1$s-tik</item>
+  </plurals>
+  <plurals name="received_files_fail_title">
+    <item quantity="one">Huts egin du fitxategi bat %1$s-tik jasotzeak</item>
+    <item quantity="other">Huts egin du %2$d/%3$d fitxategi %1$s-tik jasotzeak</item>
+  </plurals>
+  <plurals name="sent_files_title">
+    <item quantity="one">Fitxategia %1$s(e)ra bidali da</item>
+    <item quantity="other">%2$d fitxategi %1$s(e)ra bidali dira</item>
+  </plurals>
+  <plurals name="send_files_fail_title">
+    <item quantity="one">Huts egin du fitxategia %1$s(e)ra bidaltzea</item>
+    <item quantity="other">"Huts egin du %3$d(e)tik  %2$d fitxategi %1$s(e)ra bidaltzea"</item>
+  </plurals>
+  <string name="tap_to_open">Tak egin irekitzeko</string>
+  <string name="received_file_text">Tak egin \'%1s\' irekitzeko</string>
+  <string name="cannot_create_file">Ezin da sortu %s fitxategia</string>
+  <string name="request_pairing">Eskatu parekatzea</string>
+  <string name="pairing_accept">Onartu</string>
+  <string name="pairing_reject">Errefusatu</string>
+  <string name="settings">Ezarpenak</string>
+  <string name="mpris_play">Jo</string>
+  <string name="mpris_pause">Eten</string>
+  <string name="mpris_previous">Aurrekoa</string>
+  <string name="mpris_next">Hurrengoa</string>
+  <string name="mpris_volume">Bolumena</string>
+  <string name="mpris_notifications_explanation">Urruneko euskarria jakinarazpen tiraderan erakusteko jakinarazpen-baimena behar da</string>
+  <string name="share_to">Partekatu honekin…</string>
+  <string name="unreachable_device_dynamic_shortcut">%s (✕)</string>
+  <string name="unreachable_device_url_share_text">Gailu eskuraezinekin partekatutako URLak, hartara bidaliko dira eskuragarri dagoenean.\n\n</string>
+  <string name="unreachable_share_toast">URLa gailua konektatuta dagoen hurrengo aldian partekatuko da.</string>
+  <string name="protocol_version">Protokoloaren bertsioa:</string>
+  <string name="protocol_version_newer">Gailu honek protokoloaren bertsio berriago bat erabiltzen du</string>
+  <string name="invalid_device_name">Gailuaren izen baliogabea</string>
+  <string name="shareplugin_text_saved">Testua jaso da, arbelean kopiatu da</string>
+  <string name="custom_devices_settings">Gailuen zerrenda pertsonalizatua</string>
+  <string name="custom_devices_settings_summary">%d gailua eskuz gehitu dira</string>
+  <string name="custom_device_list">Gehitu gailuak IP bidez</string>
+  <string name="custom_device_deleted">Norberak finkatutako gailua ezabatu da</string>
+  <string name="custom_device_list_help">Zure gailua automatikoki detektatzen ez bada, beko botoian klik eginez IP helbidea edo ostalari-izena gehitu dezakezu</string>
+  <string name="custom_device_fab_hint">Gehitu gailu bat</string>
+  <string name="undo">Desegin</string>
+  <string name="share_destination_folder_preference">Direktorio xedea</string>
+  <string name="share">Partekatu</string>
+  <string name="share_received_file">Partekatu \"%s\"</string>
+  <string name="title_activity_notification_filter">Jakinarazpenen iragazkia</string>
+  <string name="filter_apps_info">Aukeratutako aplikazioen jakinarazpenak sinkronizatuko dira</string>
+  <string name="show_notification_if_screen_off">Bidali jakinarazpenak bakarrik pantaila itzalita badago</string>
+  <string name="add_device_dialog_title">Gehitu gailua</string>
+  <string name="add_device_hint">Ostalari-izena edo IP helbidea</string>
+  <string name="send_files">Bidali fitxategiak</string>
+  <string name="block_notification_contents">Oztopatu jakinarazpenen edukia</string>
+  <string name="block_notification_images">Oztopatu jakinarazpenen irudiak</string>
+  <string name="device_rename_title">Aldatu izena gailuari</string>
+  <string name="device_rename_confirm">Aldatu izena</string>
+  <string name="refresh">Freskatu</string>
+  <string name="no_file_browser">Ez dago fitxategi arakatzailerik instalatuta.</string>
+  <string name="findmyphone_title">Bilatu nire telefonoa</string>
+  <string name="findmyphone_title_tablet">Bilatu nire tableta</string>
+  <string name="findmyphone_title_tv">Aurkitu nire TB</string>
+  <string name="findmyphone_description">Gailuaren dei-doinua jotzen du aurki dezazun</string>
+  <string name="findmyphone_found">Aurkitu du</string>
+  <string name="permission_explanation">Plugin honek baimena behar du funtzionatzeko</string>
+  <string name="optional_permission_explanation">Baimen gehiago eman behar dituzu funtzio guztiak gaitzeko</string>
+  <string name="share_optional_permission_explanation">Fitxategiak jasotzeko biltegiratze sarbidea baimendu behar duzu</string>
+  <string name="share_notifications_explanation">Fitxategiak bidaltzean eta jasotzean aurrerapena ikusteko, jakinarazpenak baimendu behar dituzu</string>
+  <string name="contacts_permission_explanation">Zure kontaktuen liburuak mahaigainarekin partekatzeko, kontaktuetara baimena eman behar duzu</string>
+  <string name="select_ringtone">Hautatu dei-tonu bat</string>
+  <string name="pref_plugin_mprisreceiver">Euskarri-jotzailearen kontrola</string>
+  <string name="pref_plugin_mprisreceiver_desc">Kontrolatu zure telefonoaren euskarri-jotzaileak beste gailu batetik</string>
+  <string name="notification_channel_media_control">Euskarrien kontrola</string>
+  <string name="device_not_reachable">Gailua ez dago eskuragarri</string>
+  <string name="pref_plugin_findremotedevice">Aurkitu urruneko gailua</string>
+  <string name="pref_plugin_findremotedevice_desc">Jo zure urruneko gailuaren tonua</string>
+  <string name="ring">Tonua jo</string>
+  <string name="all">Guztiak</string>
+  <string name="settings_export_logs">Esportatu DeskLink-en egunkariak</string>
+  <string name="settings_export_logs_text">Sortu arazoak konpontzen lagun dezakeen exekuzio informazioa duen fitxategi bat.</string>
+  <string name="setting_persistent_notification_oreo">Jakinarazpen iraunkorra</string>
+  <string name="setting_persistent_notification_description">Tak egin jakinarazpen ezarpenetan gaitzeko/ezgaitzeko</string>
+  <string name="extra_options">Aukera gehigarriak</string>
+  <string name="privacy_options">Pribatutasun aukerak</string>
+  <string name="set_privacy_options">Ezarri zure pribatutasun aukerak</string>
+  <string name="block_contents">Oztopatu jakinarazpenen edukiak</string>
+  <string name="block_images">Oztopatu jakinarazpenen irudiak</string>
+  <string name="no_app_for_opening">Ez da fitxategi hau irekitzeko aplikazio egokirik aurkitu</string>
+  <string name="trusted_networks">Konfiantza duten sareak</string>
+  <string name="trusted_networks_desc">Mugatu aurkitze automatikoa sare ezagunetara</string>
+  <string name="add_trusted_network">Gehitu %1s</string>
+  <string name="empty_trusted_networks_list_text">Oraindik ez duzu gehitu konfiantza duen sarerik</string>
+  <string name="allow_all_networks_text">Baimendu guztiak</string>
+  <string name="location_permission_needed_title">Baimena beharrezkoa da</string>
+  <string name="location_permission_needed_desc">DeskLink-ek konektatuta zauden Wi-Fi sarea zein den jakiteko atzeko planoko kokapen baimena behar du, baita aplikazioa atzeko planoan dagoenean ere. Hori horrela da, zure inguruko Wi-Fi sareen izenak zure kokalekua aurkitzeko erabil daitezkeelako, nahiz eta hori ez izan DeskLink-ek egiten duena.</string>
+  <string-array name="theme_list">
+    <item>Ezarri bateria aurrezteko</item>
+    <item>Argia</item>
+    <item>Iluna</item>
+  </string-array>
+  <string-array name="theme_list_v28">
+    <item>Sistemako lehenetsia</item>
+    <item>Argia</item>
+    <item>Iluna</item>
+  </string-array>
+  <string name="report_bug">Akats baten berri eman</string>
+  <string name="donate">Egin dohaintza</string>
+  <string name="source_code">Sorburu kodea</string>
+  <string name="licenses">Lizentziak</string>
+  <string name="about">Honi buruz</string>
+  <string name="authors">Egileak</string>
+  <string name="easter_egg">Pazkoko arrautza</string>
+  <string name="version">%s bertsioa</string>
+  <string name="click_here_to_type">Tak egin hemen tekleatzeko</string>
+  <string name="maintainer_and_developer">Arduraduna eta garatzailea</string>
+  <string name="developer">Garatzailea</string>
+  <string name="apple_support">macOS-ren euskarria. iOS-en euskarria lantzen</string>
+  <string name="bug_fixes_and_general_improvements">Akatsen konponketa eta hobekuntza orokorrak</string>
+  <string name="samoilenko_yuri_task">SFTP inplementatzea, akatsen konponketa eta hobekuntza orokorrak</string>
+  <string name="aniket_kumar_task">SMS pluginaren hobekuntzak</string>
+  <string name="alex_fiestas_task">Kontaktuen pluginaren hobekuntzak</string>
+  <string name="maxim_leshchenko_task">Erabiltzaile-interfazean hobekuntzak eta Honi buru orria hau</string>
+  <string name="holger_kaelberer_task">Urruneko teklatuaren plugina eta akatsen konponketa</string>
+  <string name="saikrishna_arcot_task">Urruneko sarrerako pluginean teklatua erabiltzeko euskarria, akatsen konponketa eta hobekuntza orokorrak</string>
+  <string name="shellwen_chen_task">SFTPren segurtasuna hobetu, proiektu honen mantentze-gaitasuna hobetu, akatsak konpondu eta hobekuntza orokorrak</string>
+  <string name="everyone_else">Urteetan DeskLink-ekin lagundu duten gainerako guztiak</string>
+  <string name="send_clipboard">Bidali arbelekoa</string>
+  <string name="receive_notifications_permission_explanation">Jakinarazpenak baimendu behar dira beste gailuetatik haiek jasotzeko</string>
+  <string name="findmyphone_notifications_explanation">Aplikazioa atzeko planoan dagoenean telefonoak jo dezan jakinarazpen-baimena behar da</string>
+  <string name="mpris_keepwatching">Jarraitu jotzen</string>
+  <string name="notification_channel_keepwatching">Jarraitu jotzen</string>
+  <string name="ping_result">«Ping» %1$d milisegundotan egin da</string>
+  <string name="ping_failed">Ezin izan dio gailuari «ping» egin</string>
+  <string name="ping_in_progress">«Ping» egiten…</string>
+  <string name="device_host_invalid">Ostalaria baliogabea da. Erabili balio duen ostalari-izen bat, IPv4, edo IPv6</string>
+  <string name="device_host_duplicate">Ostalaria jada zerrendan dago</string>
+</resources>

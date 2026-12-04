@@ -6,10 +6,25 @@
     <file>style.css</file>
     <file>ui-kit.css</file>
     <file>files-ui.css</file>
+    <file>wave-c.css</file>
+    <file>home.css</file>
+    <file>audit-c.css</file>
     <file>fonts/JetBrainsMono.ttf</file>
     <file>fonts/JetBrainsMono-OFL.txt</file>
+    <file>fonts/Fraunces.ttf</file>
+    <file>fonts/Fraunces-OFL.txt</file>
+    <file>fonts/Geist-Regular.ttf</file>
+    <file>fonts/Geist-Medium.ttf</file>
+    <file>fonts/Geist-SemiBold.ttf</file>
+    <file>fonts/GeistMono-Regular.ttf</file>
+    <file>fonts/GeistMono-Medium.ttf</file>
+    <file>fonts/InstrumentSerif-Regular.ttf</file>
+    <file>fonts/InstrumentSerif-Italic.ttf</file>
+    <file>fonts/Geist-OFL.txt</file>
+    <file>fonts/InstrumentSerif-OFL.txt</file>
     <!-- The app's own icon, found even when it is not installed (a binary run
          from where it was built, an AppImage). -->
+    <file alias="icons/scalable/apps/desklink-mark.svg">marks/desklink-mark.svg</file>
     <file alias="icons/scalable/apps/derx06.desklink.com.svg">../data/icons/hicolor/scalable/apps/derx06.desklink.com.svg</file>
     <file alias="icons/scalable/devices/desklink-device-phone-symbolic.svg">icons/desklink-device-phone-symbolic.svg</file>
     <file alias="icons/scalable/devices/desklink-device-tablet-symbolic.svg">icons/desklink-device-tablet-symbolic.svg</file>
@@ -22,6 +37,9 @@
     <!-- material-symbols:begin -->
     <file alias="icons/scalable/actions/desklink-accessibility-new-symbolic.svg">icons/desklink-accessibility-new-symbolic.svg</file>
     <file alias="icons/scalable/actions/desklink-add-symbolic.svg">icons/desklink-add-symbolic.svg</file>
+    <file alias="icons/scalable/actions/desklink-grid-view-symbolic.svg">icons/desklink-grid-view-symbolic.svg</file>
+    <file alias="icons/scalable/actions/desklink-view-list-symbolic.svg">icons/desklink-view-list-symbolic.svg</file>
+    <file alias="icons/scalable/actions/desklink-archive-symbolic.svg">icons/desklink-archive-symbolic.svg</file>
     <file alias="icons/scalable/actions/desklink-arrow-back-symbolic.svg">icons/desklink-arrow-back-symbolic.svg</file>
     <!-- Right to left, GTK picks this mirror on its own (the "-rtl" suffix). -->
     <file alias="icons/scalable/actions/desklink-arrow-back-symbolic-rtl.svg">icons/desklink-arrow-back-symbolic-rtl.svg</file>
@@ -30,11 +48,15 @@
     <!-- Right to left, GTK picks this mirror on its own (the "-rtl" suffix). -->
     <file alias="icons/scalable/actions/desklink-arrow-forward-symbolic-rtl.svg">icons/desklink-arrow-forward-symbolic-rtl.svg</file>
     <file alias="icons/scalable/actions/desklink-arrow-upward-symbolic.svg">icons/desklink-arrow-upward-symbolic.svg</file>
+    <file alias="icons/scalable/actions/desklink-aspect-ratio-symbolic.svg">icons/desklink-aspect-ratio-symbolic.svg</file>
     <file alias="icons/scalable/actions/desklink-badge-symbolic.svg">icons/desklink-badge-symbolic.svg</file>
     <file alias="icons/scalable/actions/desklink-battery-full-symbolic.svg">icons/desklink-battery-full-symbolic.svg</file>
+    <file alias="icons/scalable/actions/desklink-bolt-symbolic.svg">icons/desklink-bolt-symbolic.svg</file>
     <file alias="icons/scalable/actions/desklink-broken-image-symbolic.svg">icons/desklink-broken-image-symbolic.svg</file>
     <file alias="icons/scalable/actions/desklink-call-symbolic.svg">icons/desklink-call-symbolic.svg</file>
+    <file alias="icons/scalable/actions/desklink-chat-symbolic.svg">icons/desklink-chat-symbolic.svg</file>
     <file alias="icons/scalable/actions/desklink-check-symbolic.svg">icons/desklink-check-symbolic.svg</file>
+    <file alias="icons/scalable/actions/desklink-check-box-symbolic.svg">icons/desklink-check-box-symbolic.svg</file>
     <file alias="icons/scalable/actions/desklink-check-circle-symbolic.svg">icons/desklink-check-circle-symbolic.svg</file>
     <file alias="icons/scalable/actions/desklink-chevron-right-symbolic.svg">icons/desklink-chevron-right-symbolic.svg</file>
     <!-- Right to left, GTK picks this mirror on its own (the "-rtl" suffix). -->
@@ -62,6 +84,8 @@
     <file alias="icons/scalable/actions/desklink-folder-symbolic.svg">icons/desklink-folder-symbolic.svg</file>
     <file alias="icons/scalable/actions/desklink-folder-zip-symbolic.svg">icons/desklink-folder-zip-symbolic.svg</file>
     <file alias="icons/scalable/actions/desklink-front-hand-symbolic.svg">icons/desklink-front-hand-symbolic.svg</file>
+    <file alias="icons/scalable/actions/desklink-fullscreen-symbolic.svg">icons/desklink-fullscreen-symbolic.svg</file>
+    <file alias="icons/scalable/actions/desklink-gesture-symbolic.svg">icons/desklink-gesture-symbolic.svg</file>
     <file alias="icons/scalable/actions/desklink-history-symbolic.svg">icons/desklink-history-symbolic.svg</file>
     <file alias="icons/scalable/actions/desklink-home-symbolic.svg">icons/desklink-home-symbolic.svg</file>
     <file alias="icons/scalable/actions/desklink-image-symbolic.svg">icons/desklink-image-symbolic.svg</file>
@@ -72,15 +96,19 @@
     <file alias="icons/scalable/actions/desklink-keyboard-symbolic.svg">icons/desklink-keyboard-symbolic.svg</file>
     <file alias="icons/scalable/actions/desklink-keyboard-hide-symbolic.svg">icons/desklink-keyboard-hide-symbolic.svg</file>
     <file alias="icons/scalable/actions/desklink-keyboard-return-symbolic.svg">icons/desklink-keyboard-return-symbolic.svg</file>
+    <file alias="icons/scalable/actions/desklink-light-mode-symbolic.svg">icons/desklink-light-mode-symbolic.svg</file>
     <file alias="icons/scalable/actions/desklink-link-symbolic.svg">icons/desklink-link-symbolic.svg</file>
     <file alias="icons/scalable/actions/desklink-link-off-symbolic.svg">icons/desklink-link-off-symbolic.svg</file>
     <file alias="icons/scalable/actions/desklink-lock-symbolic.svg">icons/desklink-lock-symbolic.svg</file>
     <file alias="icons/scalable/actions/desklink-lock-open-symbolic.svg">icons/desklink-lock-open-symbolic.svg</file>
+    <file alias="icons/scalable/actions/desklink-mail-symbolic.svg">icons/desklink-mail-symbolic.svg</file>
+    <file alias="icons/scalable/actions/desklink-menu-symbolic.svg">icons/desklink-menu-symbolic.svg</file>
     <file alias="icons/scalable/actions/desklink-mic-symbolic.svg">icons/desklink-mic-symbolic.svg</file>
     <file alias="icons/scalable/actions/desklink-mobile-screen-share-symbolic.svg">icons/desklink-mobile-screen-share-symbolic.svg</file>
     <file alias="icons/scalable/actions/desklink-more-horiz-symbolic.svg">icons/desklink-more-horiz-symbolic.svg</file>
     <file alias="icons/scalable/actions/desklink-more-vert-symbolic.svg">icons/desklink-more-vert-symbolic.svg</file>
     <file alias="icons/scalable/actions/desklink-mouse-symbolic.svg">icons/desklink-mouse-symbolic.svg</file>
+    <file alias="icons/scalable/actions/desklink-move-up-symbolic.svg">icons/desklink-move-up-symbolic.svg</file>
     <file alias="icons/scalable/actions/desklink-movie-symbolic.svg">icons/desklink-movie-symbolic.svg</file>
     <file alias="icons/scalable/actions/desklink-music-note-symbolic.svg">icons/desklink-music-note-symbolic.svg</file>
     <file alias="icons/scalable/actions/desklink-notifications-symbolic.svg">icons/desklink-notifications-symbolic.svg</file>
@@ -103,10 +131,15 @@
     <file alias="icons/scalable/actions/desklink-search-symbolic.svg">icons/desklink-search-symbolic.svg</file>
     <file alias="icons/scalable/actions/desklink-settings-symbolic.svg">icons/desklink-settings-symbolic.svg</file>
     <file alias="icons/scalable/actions/desklink-share-symbolic.svg">icons/desklink-share-symbolic.svg</file>
+    <file alias="icons/scalable/actions/desklink-shield-symbolic.svg">icons/desklink-shield-symbolic.svg</file>
     <file alias="icons/scalable/actions/desklink-skip-next-symbolic.svg">icons/desklink-skip-next-symbolic.svg</file>
     <file alias="icons/scalable/actions/desklink-skip-previous-symbolic.svg">icons/desklink-skip-previous-symbolic.svg</file>
     <file alias="icons/scalable/actions/desklink-snooze-symbolic.svg">icons/desklink-snooze-symbolic.svg</file>
+    <file alias="icons/scalable/actions/desklink-speed-symbolic.svg">icons/desklink-speed-symbolic.svg</file>
+    <file alias="icons/scalable/actions/desklink-star-symbolic.svg">icons/desklink-star-symbolic.svg</file>
+    <file alias="icons/scalable/actions/desklink-stars-symbolic.svg">icons/desklink-stars-symbolic.svg</file>
     <file alias="icons/scalable/actions/desklink-stop-circle-symbolic.svg">icons/desklink-stop-circle-symbolic.svg</file>
+    <file alias="icons/scalable/actions/desklink-store-symbolic.svg">icons/desklink-store-symbolic.svg</file>
     <file alias="icons/scalable/actions/desklink-swap-vert-symbolic.svg">icons/desklink-swap-vert-symbolic.svg</file>
     <file alias="icons/scalable/actions/desklink-terminal-symbolic.svg">icons/desklink-terminal-symbolic.svg</file>
     <file alias="icons/scalable/actions/desklink-touch-app-symbolic.svg">icons/desklink-touch-app-symbolic.svg</file>
@@ -121,6 +154,11 @@
     <file alias="icons/scalable/actions/desklink-warning-symbolic.svg">icons/desklink-warning-symbolic.svg</file>
     <file alias="icons/scalable/actions/desklink-waving-hand-symbolic.svg">icons/desklink-waving-hand-symbolic.svg</file>
     <file alias="icons/scalable/actions/desklink-wifi-symbolic.svg">icons/desklink-wifi-symbolic.svg</file>
+    <file alias="icons/scalable/actions/desklink-format-bold-symbolic.svg">icons/desklink-format-bold-symbolic.svg</file>
+    <file alias="icons/scalable/actions/desklink-format-italic-symbolic.svg">icons/desklink-format-italic-symbolic.svg</file>
+    <file alias="icons/scalable/actions/desklink-format-list-bulleted-symbolic.svg">icons/desklink-format-list-bulleted-symbolic.svg</file>
+    <file alias="icons/scalable/actions/desklink-checklist-symbolic.svg">icons/desklink-checklist-symbolic.svg</file>
+    <file alias="icons/scalable/actions/desklink-format-size-symbolic.svg">icons/desklink-format-size-symbolic.svg</file>
     <!-- material-symbols:end -->
   </gresource>
 </gresources>

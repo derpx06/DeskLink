@@ -85,7 +85,7 @@ impl World {
     fn connect(&mut self) {
         self.linked = true;
         for side in [Side::Desk, Side::Phone] {
-            let packets = index_packets(self.shelf(side), Kind::Notes);
+            let packets = index_packets(self.shelf(side), Kind::Notes, false);
             self.deliver(side, packets);
         }
     }
@@ -123,7 +123,7 @@ impl World {
         let ids: Vec<String> = ids.iter().map(|id| id.to_string()).collect();
         // What a push records (see `push`).
         sent_to(self.shelf(side), Kind::Notes, &ids, side.other().id());
-        let values = item_values(self.shelf(side), Kind::Notes, &ids);
+        let values = item_values(self.shelf(side), Kind::Notes, &ids, false);
         let packets = items_packets(Kind::Notes, values);
         self.deliver(side, packets);
     }
@@ -420,7 +420,7 @@ fn rapid_autosaves_while_a_snapshot_arrives() {
         world.push(Side::Desk, &[&id]);
         if n % 5 == 0 {
             // A snapshot of the phone's notes (a reconnect burst) crosses.
-            let index = index_packets(&world.phone, Kind::Notes);
+            let index = index_packets(&world.phone, Kind::Notes, false);
             world.deliver(Side::Phone, index);
         }
     }
@@ -638,9 +638,9 @@ fn nap() {
 
 /// The desk and one phone exchange their indexes, and what they ask for.
 fn sync_with(desk: &mut Shelf, phone: &mut Shelf, phone_id: &str) {
-    let packets = index_packets(desk, Kind::Notes);
+    let packets = index_packets(desk, Kind::Notes, false);
     pump(desk, "desk", phone, phone_id, packets, false);
-    let packets = index_packets(phone, Kind::Notes);
+    let packets = index_packets(phone, Kind::Notes, false);
     pump(phone, phone_id, desk, "desk", packets, false);
 }
 
@@ -648,7 +648,7 @@ fn sync_with(desk: &mut Shelf, phone: &mut Shelf, phone_id: &str) {
 fn push_to(desk: &mut Shelf, phone: &mut Shelf, phone_id: &str, id: &str) {
     let ids = vec![id.to_string()];
     sent_to(desk, Kind::Notes, &ids, phone_id);
-    let packets = items_packets(Kind::Notes, item_values(desk, Kind::Notes, &ids));
+    let packets = items_packets(Kind::Notes, item_values(desk, Kind::Notes, &ids, false));
     pump(desk, "desk", phone, phone_id, packets, false);
 }
 
@@ -747,7 +747,7 @@ fn a_late_acknowledgement_names_an_older_version_of_the_chain_and_conflicts_stay
     let d1 = desk.notes[&id].modified;
     let ids = vec![id.clone()];
     sent_to(&mut desk, Kind::Notes, &ids, "p");
-    let items = items_packets(Kind::Notes, item_values(&desk, Kind::Notes, &ids));
+    let items = items_packets(Kind::Notes, item_values(&desk, Kind::Notes, &ids, false));
     // The phone takes d1 and answers; the answer is held back.
     let (mut answers, _) = handle_from(&mut phone, Kind::Notes, &items[0], "desk");
     let ack = answers.pop().unwrap();
@@ -782,7 +782,7 @@ fn the_acknowledgement_travels_the_real_handle_path() {
     let modified = desk.notes[&id].modified;
     let items = items_packets(
         Kind::Notes,
-        item_values(&desk, Kind::Notes, std::slice::from_ref(&id)),
+        item_values(&desk, Kind::Notes, std::slice::from_ref(&id), false),
     );
     let wire =
         |packet: &NetworkPacket| NetworkPacket::deserialize(&packet.serialize().unwrap()).unwrap();
@@ -838,7 +838,7 @@ fn text_typed_over_a_note_deleted_underneath_is_kept_and_brings_it_back() {
     assert!(copy.is_none(), "no copy of a tombstone");
     let note = &shelf.notes[&id];
     assert!(!note.deleted && note.body == "typed after");
-    assert_eq!(shelf.notes.len(), 1, "no junk 'New Note (conflicted copy)'");
+    assert_eq!(shelf.notes.len(), 1, "no junk 'New note (conflicted copy)'");
     // Deleting again an already deleted note stays a deletion.
     edit_from_in_shelf(&mut shelf, &id, None, |note| note.deleted = true).unwrap();
     nap();
@@ -870,7 +870,7 @@ fn an_empty_never_edited_note_is_not_in_the_index_until_it_is_written_in() {
     let spaces = create_in_shelf(&mut shelf, " \n").unwrap();
     let written = create_in_shelf(&mut shelf, "text").unwrap();
     let listed = |shelf: &Shelf| -> Vec<String> {
-        index_entries(shelf, Kind::Notes)
+        index_entries(shelf, Kind::Notes, false)
             .iter()
             .filter_map(|entry| entry["id"].as_str().map(str::to_string))
             .collect()
@@ -878,7 +878,7 @@ fn an_empty_never_edited_note_is_not_in_the_index_until_it_is_written_in() {
     assert_eq!(listed(&shelf), vec![written.clone()]);
     // Fetching it by id still answers, and its first edit lists it.
     assert_eq!(
-        item_values(&shelf, Kind::Notes, std::slice::from_ref(&blank)).len(),
+        item_values(&shelf, Kind::Notes, std::slice::from_ref(&blank), false).len(),
         1
     );
     edit_body(&mut shelf, &blank, "now it has words");
@@ -1009,5 +1009,137 @@ fn finding_duplicates_in_a_big_shelf_is_quick() {
         start.elapsed() < std::time::Duration::from_millis(900),
         "took {:?}",
         start.elapsed()
+    );
+}
+
+// ── Notes meta (docs/protocol/notes-meta-v1.md) ────────────────────────────
+
+/// Two shelves whose phones both have the capability, under ids unique to the
+/// test (the recorded handovers are process-wide).
+fn capable_pair(tag: &str) -> (Shelf, String, Shelf, String) {
+    let (a, b) = (format!("{tag}-desk"), format!("{tag}-phone"));
+    super::meta_tests::make_capable(&[&a, &b]);
+    (Shelf::default(), a, Shelf::default(), b)
+}
+
+/// Both sides send their index and everything it causes is carried to quiet.
+fn exchange(x: &mut Shelf, x_id: &str, y: &mut Shelf, y_id: &str) {
+    let index = index_packets(x, Kind::Notes, true);
+    pump(x, x_id, y, y_id, index, false);
+    let index = index_packets(y, Kind::Notes, true);
+    pump(y, y_id, x, x_id, index, false);
+}
+
+fn set_meta(shelf: &mut Shelf, id: &str, field: &str, value: Value) {
+    edit_from_in_shelf(shelf, id, None, |note| {
+        let mut meta = note.meta.take().unwrap_or_default();
+        meta.set(field, value, now_ms());
+        note.meta = Some(meta);
+    })
+    .unwrap();
+}
+
+fn mhs(x: &Shelf, y: &Shelf, id: &str) -> (Option<String>, Option<String>) {
+    (
+        meta::mh_of(&x.notes[id].meta),
+        meta::mh_of(&y.notes[id].meta),
+    )
+}
+
+#[test]
+fn concurrent_meta_fields_converge_in_two_rounds_with_no_copy() {
+    let (mut x, xid, mut y, yid) = capable_pair("conc");
+    let id = create_in_shelf(&mut x, "same").unwrap();
+    exchange(&mut x, &xid, &mut y, &yid);
+    set_meta(&mut x, &id, "archived", json!(true));
+    set_meta(&mut y, &id, "icon", json!("x"));
+    // Round one: x lists, y fetches, merges and sends its merge back.
+    let index = index_packets(&x, Kind::Notes, true);
+    pump(&mut x, &xid, &mut y, &yid, index, false);
+    let (mx, my) = mhs(&x, &y, &id);
+    assert_eq!(mx, my, "one round of x's index already agrees");
+    // Round two: y lists; nothing is left to fetch.
+    let index = index_packets(&y, Kind::Notes, true);
+    assert!(handle_from(&mut x, Kind::Notes, &index[0], &yid)
+        .0
+        .is_empty());
+    for shelf in [&x, &y] {
+        let meta = shelf.notes[&id].meta.as_ref().unwrap();
+        assert_eq!(meta.f.len(), 2);
+        assert_eq!(shelf.notes.len(), 1, "no conflicted copy");
+    }
+    assert_eq!(x.notes[&id].modified, y.notes[&id].modified);
+}
+
+#[test]
+fn an_edit_and_a_trash_or_archive_both_survive_without_a_copy() {
+    for (field, value) in [("trashed", json!(1000)), ("archived", json!(true))] {
+        let (mut x, xid, mut y, yid) = capable_pair(&format!("evt-{field}"));
+        let id = create_in_shelf(&mut x, "first").unwrap();
+        exchange(&mut x, &xid, &mut y, &yid);
+        std::thread::sleep(std::time::Duration::from_millis(2));
+        edit_from_in_shelf(&mut x, &id, None, |n| n.body = "second".into()).unwrap();
+        set_meta(&mut y, &id, field, value.clone());
+        exchange(&mut x, &xid, &mut y, &yid);
+        for shelf in [&x, &y] {
+            assert_eq!(shelf.notes.len(), 1, "{field}: no copy");
+            assert_eq!(shelf.notes[&id].body, "second", "{field}");
+            assert_eq!(shelf.notes[&id].meta.as_ref().unwrap().f[field].0, value);
+        }
+        assert_eq!(mhs(&x, &y, &id).0, mhs(&x, &y, &id).1);
+    }
+}
+
+#[test]
+fn a_deletion_beats_a_concurrent_meta_edit_and_drops_it() {
+    let (mut x, xid, mut y, yid) = capable_pair("del");
+    let id = create_in_shelf(&mut x, "first").unwrap();
+    exchange(&mut x, &xid, &mut y, &yid);
+    std::thread::sleep(std::time::Duration::from_millis(2));
+    edit_from_in_shelf(&mut x, &id, None, |n| n.deleted = true).unwrap();
+    set_meta(&mut y, &id, "archived", json!(true));
+    exchange(&mut x, &xid, &mut y, &yid);
+    for shelf in [&x, &y] {
+        assert!(shelf.notes[&id].deleted);
+        assert!(shelf.notes[&id].meta.is_none(), "a tombstone has no meta");
+    }
+}
+
+#[test]
+fn a_meta_only_push_reaches_the_peer_and_is_saved_there() {
+    let (mut x, xid, mut y, yid) = capable_pair("push");
+    let id = create_in_shelf(&mut x, "first").unwrap();
+    exchange(&mut x, &xid, &mut y, &yid);
+    set_meta(&mut x, &id, "archived", json!(true));
+    let ids = vec![id.clone()];
+    let packets = items_packets(Kind::Notes, item_values(&x, Kind::Notes, &ids, true));
+    let (answers, changed) = handle_from(&mut y, Kind::Notes, &packets[0], &xid);
+    assert!(changed, "the receiver saves a meta-only change");
+    assert!(
+        answers.iter().all(|a| a.get_str("op") == Some("ack")),
+        "nothing to push back: the merge added nothing"
+    );
+    assert_eq!(mhs(&x, &y, &id).0, mhs(&x, &y, &id).1);
+}
+
+#[test]
+fn a_peer_that_reads_meta_differently_cannot_start_an_endless_exchange() {
+    // y keeps a field x drops: every merge differs from what the other sent.
+    let (mut x, xid, mut y, yid) = capable_pair("loop");
+    let id = create_in_shelf(&mut x, "same").unwrap();
+    exchange(&mut x, &xid, &mut y, &yid);
+    set_meta(&mut y, &id, "icon", json!("x"));
+    let item = |shelf: &Shelf| item_values(shelf, Kind::Notes, std::slice::from_ref(&id), true);
+    let mut packet = NetworkPacket::new(PACKET_TYPE_NOTES);
+    packet.set("op", "items");
+    packet.set("items", item(&y));
+    for _ in 0..3 {
+        let (answers, _) = handle_from(&mut x, Kind::Notes, &packet, &yid);
+        assert!(answers.len() <= 1, "bounded answers");
+    }
+    let (again, _) = handle_from(&mut x, Kind::Notes, &packet, &yid);
+    assert!(
+        again.iter().all(|a| a.get_str("op") != Some("items")),
+        "the same merge is pushed back once"
     );
 }

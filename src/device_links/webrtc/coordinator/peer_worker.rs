@@ -25,11 +25,16 @@ pub(super) fn install_responder(
     config: Arc<Mutex<Config>>,
     devices: Arc<Mutex<HashMap<String, DeviceView>>>,
     events: Arc<Mutex<Vec<DaemonEvent>>>,
-) -> Result<Arc<DesktopWebRtcPeer>, String> {
+) -> Result<Arc<dyn PeerBackend>, String> {
     let wire = WebRtcWireBinding::from_attempt(local_device_id, remote_device_id, &attempt_id)?;
     let transfer_manager = new_transfer_manager(&config)?;
     let (sender, receiver) = mpsc::channel();
-    let peer = DesktopWebRtcPeer::new(false, sender, &ice_config_for(&binding, &config))?;
+    let peer = create_peer(
+        false,
+        sender,
+        &ice_config_for(&binding, &config),
+        remote_device_id,
+    )?;
     let replaced = sessions
         .install_webrtc_peer(
             &binding,
@@ -152,6 +157,7 @@ pub(super) fn spawn_event_worker(
             ) {
                 last_inbound = std::time::Instant::now();
                 note_data_inbound(&binding.device_id);
+                crate::device_links::daemon::state::clear_quiet(&devices, &binding.device_id);
             }
             let ready = sessions
                 .webrtc_features_ready(&binding, &attempt_id)
@@ -162,6 +168,7 @@ pub(super) fn spawn_event_worker(
                 note_data_inbound(&binding.device_id);
             }
             if ready && !was_ready {
+                clear_leaving(&binding.device_id);
                 ready_at = Some(std::time::Instant::now());
             } else if !ready {
                 ready_at = None;
@@ -210,15 +217,43 @@ pub(super) fn spawn_event_worker(
                         eprintln!("[DeskLink] WebRTC wake probe failed: {error}");
                     }
                 }
-                let silence = effective_silence(
+                if take_probe_asap(&binding.device_id) {
+                    last_probe = std::time::Instant::now();
+                    if let Err(error) =
+                        send_keepalive(&binding, &attempt_id, &wire, &sessions, false)
+                    {
+                        eprintln!("[DeskLink] WebRTC asked probe failed: {error}");
+                    }
+                }
+                let leaving = is_leaving(&binding.device_id);
+                // `None`: the LAN socket is closed (the retained-FIN case).
+                let lan = (!binding.link.is_closed())
+                    .then(|| sessions.silence(&binding.device_id))
+                    .flatten();
+                let silence = effective_silence(last_inbound.elapsed(), lan, dozing);
+                let dead_fast = fast_dead(
                     last_inbound.elapsed(),
-                    sessions.silence(&binding.device_id),
+                    lan,
+                    probe_unanswered(last_probe > last_inbound, last_probe.elapsed()),
                     dozing,
+                    leaving,
                 );
-                match liveness(silence, last_probe.elapsed(), dozing) {
+                let verdict = if dead_fast {
+                    Liveness::Dead
+                } else {
+                    liveness(silence, last_probe.elapsed(), dozing)
+                };
+                match verdict {
                     Liveness::Fine => {}
                     Liveness::Probe => {
                         last_probe = std::time::Instant::now();
+                        debug_log!(
+                            "[DL-LIVE] {} probe {}: data silent {:?}, lan {:?}",
+                            stamp(),
+                            binding.device_id,
+                            last_inbound.elapsed(),
+                            lan
+                        );
                         if let Err(error) =
                             send_keepalive(&binding, &attempt_id, &wire, &sessions, false)
                         {
@@ -226,18 +261,26 @@ pub(super) fn spawn_event_worker(
                         }
                     }
                     Liveness::Dead => {
+                        debug_log!(
+                            "[DL-LIVE] {} dead {}: data silent {:?}, lan {:?}, fast {dead_fast}",
+                            stamp(),
+                            binding.device_id,
+                            last_inbound.elapsed(),
+                            lan
+                        );
                         rebuild_peer(
                             &binding,
                             &attempt_id,
                             format!(
                                 "WebRTC peer silent for {}s on every data channel{}",
+                                last_inbound.elapsed().as_secs(),
                                 if dozing {
-                                    PEER_DEAD_AFTER_DOZING
+                                    " (dozing)"
+                                } else if dead_fast {
+                                    " (corroborated)"
                                 } else {
-                                    PEER_DEAD_AFTER
+                                    ""
                                 }
-                                .as_secs(),
-                                if dozing { " (dozing)" } else { "" }
                             ),
                             &sessions,
                             &config,
@@ -428,10 +471,7 @@ pub(super) fn spawn_event_worker(
                             "[DeskLink] Screen stream received from {}",
                             binding.device_id
                         );
-                        crate::device_links::webrtc::screen::publish_stream(
-                            &binding.device_id,
-                            stream,
-                        );
+                        show_phone_stream(&binding.device_id, stream);
                     }
                     // Most peer errors are not fatal (an oversized candidate, an
                     // empty message); a negotiation that truly cannot finish is
@@ -627,7 +667,11 @@ impl Drop for PeerWorkerGuard {
             self.sessions.active_webrtc_attempt(&self.binding),
             Ok(Some(ref active)) if active != &self.attempt_id
         );
-        if superseded {
+        // Or a redial registered a newer generation that already has its own
+        // peer: the device-keyed state (a Phone Screen share, a remote
+        // session, transfers) is that peer's now. With no newer peer yet it
+        // is still this one's to reset (a stale Controlling lease, the portal).
+        if superseded || self.sessions.newer_generation_has_peer(&self.binding) {
             return;
         }
         reset_device_webrtc_state(&self.binding.device_id);
@@ -660,7 +704,7 @@ pub(super) fn rebuild_peer(
 ) {
     match sessions.clear_webrtc_if_current(binding, attempt_id, reason.clone()) {
         Ok(Some(peer)) => {
-            note_channels_of(&binding.device_id, &peer);
+            note_channels_of(&binding.device_id, &*peer);
             peer.close();
         }
         Ok(None) => {}

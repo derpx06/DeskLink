@@ -49,15 +49,15 @@ use super::remote_desktop_portal::{
     input_actions, DesktopSession, PortalInputAction, RemoteDesktopPortal,
 };
 use super::remote_session;
-use super::screen::DesktopSource;
 use super::terminal_bridge::{self, TerminalEvent};
 use super::terminal_protocol::{TERMINAL_CHUNK_MESSAGE_TYPE, TERMINAL_CONTROL_MESSAGE_TYPE};
 use super::transfer_manager::{FileLink, WebRtcTransferManager};
 use super::{
-    AuthenticationTranscript, DesktopWebRtcPeer, HandoverControlKind, HandoverControlMessage,
-    PeerEvent, SignalingMessageType, WebRtcChannel, WebRtcEnvelope, WebRtcPacketBridge,
-    WebRtcSignalingMessage, WebRtcWireBinding, HANDOVER_MESSAGE_TYPE,
+    create_peer, AuthenticationTranscript, HandoverControlKind, HandoverControlMessage,
+    PeerBackend, PeerEvent, SignalingMessageType, WebRtcChannel, WebRtcEnvelope,
+    WebRtcPacketBridge, WebRtcSignalingMessage, WebRtcWireBinding, HANDOVER_MESSAGE_TYPE,
 };
+use crate::core::media::ScreenSource;
 use crate::device_links::daemon::state::mark_error;
 
 mod desktop_input;
@@ -91,24 +91,38 @@ pub(crate) use desktop_input::debug_inject_desktop_input;
 pub(crate) use desktop_input::dispatch_desktop_remote_input;
 pub(crate) use desktop_share::{
     desktop_extended, desktop_session, end_phone_sessions, phones_awaiting_approval,
-    take_share_failures,
+    screen_view_status, take_share_failures,
 };
+pub(crate) use envelopes::flush_pending_features;
 pub(crate) use file_link::{
     cancel_file_transfer, start_clipboard_transfer, start_file_transfer, start_folder_transfer,
 };
 pub(crate) use ice_setup::ice_config_for;
+#[cfg(test)]
+pub(crate) use liveness::note_data_inbound_ago;
 pub(crate) use liveness::{
-    classify_peer_state, data_silence, is_dozing, link_silence, liveness, note_heartbeat,
-    probe_soon, Liveness, PeerStateAction, NEGOTIATION_TIMEOUT, PEER_DEAD_AFTER,
-    PEER_DEAD_AFTER_DOZING, PEER_PROBE_AFTER, TRANSIENT_DISCONNECT_GRACE,
+    await_proof, classify_peer_state, clear_leaving, data_silence, fast_dead, is_dozing,
+    is_leaving, is_quiet, link_silence, liveness, note_heartbeat, note_preflight_failed,
+    preflight_failed_recently, probe_asap, probe_soon, probe_unanswered, stamp, Liveness,
+    PeerStateAction, DESK_PROBE_AFTER, FAST_DEAD_AFTER, LEAVING_DEAD_AFTER, NEGOTIATION_TIMEOUT,
+    PEER_PROBE_AFTER, PREFLIGHT_WAIT, TRANSIENT_DISCONNECT_GRACE,
 };
+#[cfg(test)]
+pub(crate) use liveness::{
+    LAN_FIN_DEAD_AFTER, PEER_DEAD_AFTER, PEER_DEAD_AFTER_DOZING, QUIET_AFTER,
+};
+#[cfg(test)]
+pub(crate) fn reports_leaving_for_test(packet: &NetworkPacket) -> bool {
+    liveness::reports_leaving(packet)
+}
 pub(crate) use peer_worker::rebuild_peers_off_the_network;
 pub(crate) use phone_remote::{
     audio_switch, capture_request, has_remote_control_lease, request_phone_control,
     stamp_remote_input, start_phone_remote_control, stop_phone_remote_control,
 };
 pub(crate) use recovery::{
-    claim_start, is_unavailable, reconnect, recovery_delay, recovery_sign, update_words,
+    claim_start, is_unavailable, reconnect, recovery_delay, recovery_sign,
+    recovery_sign_from_beacon, update_words,
 };
 #[cfg(test)]
 pub(crate) use recovery::{unavailable_words, HEALTHY_AFTER};
@@ -173,10 +187,11 @@ fn start_claimed(
         return Ok(());
     }
     let attempt_id = Uuid::new_v4().to_string();
+    let impair_id = remote_device_id.clone();
     let wire = WebRtcWireBinding::from_attempt(local_device_id, remote_device_id, &attempt_id)?;
     let transfer_manager = new_transfer_manager(&config)?;
     let (sender, receiver) = mpsc::channel();
-    let peer = DesktopWebRtcPeer::new(true, sender, &ice_config_for(&binding, &config))?;
+    let peer = create_peer(true, sender, &ice_config_for(&binding, &config), &impair_id)?;
     // Only if the session still has none, under the install's own lock.
     let replaced = match sessions
         .install_webrtc_peer_if_none(
@@ -287,6 +302,13 @@ pub(crate) fn handle_signaling_packet(
         ) {
             RestartAction::Ignore => Ok(()),
             RestartAction::Restart => {
+                // A signed ask from the phone itself: it is here and wants an
+                // offer, so a "Can't reach" that only said the ladder ran out
+                // is not true any more (the ladder stays capped: if the offer
+                // fails too, the words come back).
+                if recovery::shows_unavailable(&devices, &binding.device_id) {
+                    crate::device_links::daemon::state::clear_error(&devices, &binding.device_id);
+                }
                 restart_as_initiator(binding, sessions, config, devices, events)
             }
         };
@@ -460,7 +482,7 @@ pub(crate) fn send_feature_packet(
     }
     if !peer_accepts(&transport.binding.device_id, &packet.packet_type) {
         return Err(format!(
-            "{} is not in the feature profile this phone confirmed",
+            "{} is not in the feature profile this device confirmed",
             packet.packet_type
         ));
     }
@@ -510,7 +532,7 @@ pub(super) fn device_name(
         .lock()
         .ok()
         .and_then(|devices| devices.get(device_id).map(|device| device.name.clone()))
-        .unwrap_or_else(|| "the phone".to_string())
+        .unwrap_or_else(|| "the device".to_string())
 }
 
 /// Whether the session behind `binding` is a paired one.

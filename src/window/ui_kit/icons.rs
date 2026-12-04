@@ -58,6 +58,31 @@ pub(crate) const DESIGN_NAMES: &[(&str, &str)] = &[
     ("info", "desklink-info-symbolic"),
     ("bucket", "desklink-inventory-symbolic"),
     ("folder-sync", "desklink-directory-sync-symbolic"),
+    // The names of the redesign prototype (`.tools/design/proto/icons.js`)
+    // that no name above covers.
+    ("archive", "desklink-archive-symbolic"),
+    ("back", "desklink-arrow-back-symbolic"),
+    ("bolt", "desklink-bolt-symbolic"),
+    ("call", "desklink-call-symbolic"),
+    ("chat", "desklink-chat-symbolic"),
+    ("checkbox", "desklink-check-box-symbolic"),
+    ("clock", "desklink-schedule-symbolic"),
+    ("download", "desklink-download-symbolic"),
+    ("eye", "desklink-visibility-symbolic"),
+    ("file", "desklink-description-symbolic"),
+    ("fullscreen", "desklink-fullscreen-symbolic"),
+    ("glide", "desklink-gesture-symbolic"),
+    ("globe", "desklink-globe-symbolic"),
+    ("handoff", "desklink-move-up-symbolic"),
+    ("image", "desklink-image-symbolic"),
+    ("keyboard", "desklink-keyboard-symbolic"),
+    ("mail", "desklink-mail-symbolic"),
+    ("menu", "desklink-menu-symbolic"),
+    ("music", "desklink-music-note-symbolic"),
+    ("shield", "desklink-shield-symbolic"),
+    ("sparkle", "desklink-stars-symbolic"),
+    ("store", "desklink-store-symbolic"),
+    ("sun", "desklink-light-mode-symbolic"),
 ];
 
 /// The icon file for a design name ("bell" is `desklink-notifications-symbolic`).

@@ -2,9 +2,9 @@
 //
 // The top-bar menu's content, drawn from model.js and kept small: the phone's
 // name with its link and a battery ring, a phone switcher with two or more
-// phones, six quick actions as pills, one row for the phone's music (its
-// timeline on request), a row for each thing going on now (only while one
-// is), every area folded into More, and a footer. Stock St/PopupMenu widgets
+// phones, a row for each thing going on now (only while one is), four large
+// quick tiles (3x2), one row for the phone's music (its timeline on request), every
+// area folded into More, and a footer. Stock St/PopupMenu widgets
 // and the shell's own button and quick-toggle styles, so it follows
 // light/dark, the accent colour and high contrast; only the mint and coral
 // status marks are DeskLink's own.
@@ -21,7 +21,7 @@ import * as PopupMenu from 'resource:///org/gnome/shell/ui/popupMenu.js';
 import {Slider} from 'resource:///org/gnome/shell/ui/slider.js';
 
 import {
-    bodyHeight, footer, headerLine, liveWords, mediaClock, mediaPosition, menuBlocks, moreSummary, quickTiles, sections, seekReason,
+    EMPTY, NOW_ROWS, bodyHeight, has, tilesNote, chipState, footer, headerGlyph, headerLine, liveWords, offlineHint, mediaClock, mediaPosition, menuBlocks, moreSummary, quickTiles, sections, seekReason, updateInfo,
     seekThrottle, statusLine, timer, duration,
 } from './model.js';
 
@@ -38,6 +38,13 @@ export function styleVariant() {
 function label(text, styleClass, params = {}) {
     const actor = new St.Label({text, style_class: styleClass, y_align: Clutter.ActorAlign.CENTER, ...params});
     actor.clutter_text.ellipsize = 3; // Pango.EllipsizeMode.END
+    return actor;
+}
+
+/// A label that wraps onto more lines instead of being cut.
+function wrapped(actor) {
+    actor.clutter_text.ellipsize = 0; // Pango.EllipsizeMode.NONE
+    actor.clutter_text.line_wrap = true;
     return actor;
 }
 
@@ -83,8 +90,20 @@ function box(params = {}) {
     return new St.BoxLayout({x_expand: true, ...params});
 }
 
+/// A vertical St.BoxLayout on every supported shell: GNOME Shell 51 removed the
+/// `vertical` property (the extension then failed to enable, "No property
+/// vertical on StBoxLayout"), `orientation` is what 46 and later take, and
+/// 45 only knows `vertical`.
+function verticalBox(params = {}) {
+    try {
+        return new St.BoxLayout({orientation: Clutter.Orientation.VERTICAL, ...params});
+    } catch (_error) {
+        return new St.BoxLayout({vertical: true, ...params});
+    }
+}
+
 function column(params = {}) {
-    return new St.BoxLayout({vertical: true, x_expand: true, y_align: Clutter.ActorAlign.CENTER, ...params});
+    return verticalBox({x_expand: true, y_align: Clutter.ActorAlign.CENTER, ...params});
 }
 
 /// The battery as a ring around its percentage: mint, coral when low.
@@ -140,20 +159,23 @@ class BatteryRing extends St.Widget {
     }
 });
 
-/// One pill of the action grid: a 16 px icon and a short label that is cut
+/// One large tile of the action row: an icon over a short label that is cut
 /// short rather than widening the menu.
-function tile(icon, text, {name = text, enabled = true, variant = '', onClick}) {
-    const content = new St.BoxLayout({x_expand: true, x_align: Clutter.ActorAlign.CENTER, style_class: 'desklink-tile-content'});
-    content.add_child(new St.Icon({icon_name: icon, style_class: 'desklink-tile-icon', y_align: Clutter.ActorAlign.CENTER}));
-    content.add_child(label(text, 'desklink-tile-label'));
+function tile(icon, text, {name = text, enabled = true, variant = '', on = null, onClick}) {
+    const content = verticalBox({x_expand: true, x_align: Clutter.ActorAlign.CENTER, style_class: 'desklink-tile-content'});
+    content.add_child(new St.Icon({icon_name: icon, style_class: 'desklink-tile-icon', x_align: Clutter.ActorAlign.CENTER}));
+    content.add_child(label(text, 'desklink-tile-label', {x_align: Clutter.ActorAlign.CENTER}));
     const button = new St.Button({
         child: content,
         style_class: `button desklink-tile ${variant}`,
+        // A switch tile says on or off to a screen reader too.
         can_focus: enabled,
         reactive: enabled,
         x_expand: true,
-        accessible_name: name,
+        accessible_name: (enabled ? name : `${name}, not available`) + (on === null ? '' : (on ? ', on' : ', off')),
     });
+    if (on)
+        button.add_style_class_name('on');
     if (!enabled)
         button.add_style_pseudo_class('insensitive');
     button.connect('clicked', onClick);
@@ -575,8 +597,8 @@ function seekRow(selected, media, reason, ctx) {
 /// and next. The title opens the timeline under it (when the app has one),
 /// and it stays open across rebuilds while the menu is.
 function mediaCard(selected, media, ctx, variant) {
-    const can = action => selected.actions.includes(action);
-    const card = column({style_class: 'desklink-media-card'});
+    const can = action => has(selected, action);
+    const card = column({style_class: 'desklink-media-card'}); // joined to the header above it
     const line = box({style_class: 'desklink-media'});
     card.add_child(line);
     line.add_child(new St.Icon({icon_name: 'audio-x-generic-symbolic', style_class: `desklink-art ${variant}`, y_align: Clutter.ActorAlign.CENTER}));
@@ -631,17 +653,24 @@ function mediaCard(selected, media, ctx, variant) {
 export function fillMenu(menu, ctx) {
     const {devices, selected, desk, transfers, invoke} = ctx;
     const variant = `desklink-${styleVariant()}`;
-    const can = (device, action) => device?.actions.includes(action);
     const activities = (ctx.activities ?? []).filter(item => item.device === selected?.id);
     if (menu.setHeader) {
-        menu.setHeader('phone-symbolic', selected?.name ?? 'DeskLink', headerLine(selected));
+        menu.setHeader(headerGlyph(selected).icon, selected?.name ?? 'DeskLink', headerLine(selected));
         ctx.ring?.set(selected?.ready ? selected.battery : -1, !!selected?.charging);
+        // The header's line wraps instead of being cut (the ring takes width, most in RTL).
+        const line = headerLine(selected);
+        const find = actor => actor instanceof St.Label && actor.text === line
+            ? actor : actor.get_children?.().map(find).find(Boolean);
+        const sub = find(menu.box);
+        if (sub)
+            wrapped(sub);
     }
     menu.removeAll();
     if (!menu.setHeader && selected) {
         // A plain popup menu has no header: a title row in its place.
         const head = box({style_class: 'desklink-head'});
-        const title = column();
+        head.add_child(new St.Icon({icon_name: headerGlyph(selected).icon, style_class: 'desklink-glyph', y_align: Clutter.ActorAlign.CENTER}));
+        const title = column({x_expand: true});
         title.add_child(label(selected.name, 'desklink-head-title'));
         title.add_child(dim(label(headerLine(selected), 'desklink-row-detail')));
         head.add_child(title);
@@ -651,32 +680,53 @@ export function fillMenu(menu, ctx) {
         menu.addMenuItem(row(head));
     }
 
-    const blocks = menuBlocks(selected, devices, activities);
+    // A short screen (1080p at 200 %): tiles first, one row of "now".
+    const short = (Main.layoutManager.primaryMonitor?.height ?? 1000) < 700;
+    const update = updateInfo(desk);
+    const blocks = menuBlocks(selected, devices, activities, short, update);
     if (blocks.includes('empty')) {
-        menu.addMenuItem(row(dim(label('Pair a phone in DeskLink to see it here.', 'desklink-empty')), 'desklink-inset-row'));
-        menu.addAction('Open DeskLink', () => invoke('', 'open'), 'focus-windows-symbolic');
+        const empty = column({style_class: 'desklink-empty'});
+        empty.add_child(label(EMPTY.title, 'desklink-row-title'));
+        empty.add_child(wrapped(dim(label(EMPTY.hint, 'desklink-row-detail'))));
+        const pair = textButton(EMPTY.button, () => invoke('', 'open'), variant);
+        pair.x_expand = false;
+        pair.x_align = Clutter.ActorAlign.START;
+        empty.add_child(pair);
+        menu.addMenuItem(row(empty, 'desklink-inset-row'));
         return;
     }
 
     // Everything between the phone's name and the footer scrolls when the
     // screen is too short for it.
     const body = scrolledSection(menu);
+    // "Now" rows are capped (NOW_ROWS); the rest are counted into "+N more".
+    // On a short screen (1080p at 200 %) one row, so the tiles stay near the top.
+    const nowLimit = short ? 1 : NOW_ROWS;
+    let nowShown = 0, nowHidden = 0;
+    const room = () => (nowShown < nowLimit ? ++nowShown : (++nowHidden, 0));
     for (const block of blocks) {
         switch (block) {
         case 'switcher': {
             // Phones: one chip each, the shown one checked.
             const chips = box({style_class: 'desklink-chips'});
             for (const device of devices) {
+                const state = chipState(device);
                 const phoneChip = new St.Button({
                     style_class: `button desklink-chip ${variant}`,
                     toggle_mode: true,
                     checked: device.id === selected.id,
                     can_focus: true,
-                    accessible_name: `${device.name}, ${statusLine(device)}`,
+                    accessible_name: [`${device.name}, ${statusLine(device)}`,
+                        state.unread ? `${state.unread} new` : '', state.live ? 'using this computer' : ''].filter(Boolean).join(', '),
                 });
                 const content = box({style_class: 'desklink-chip-content'});
-                content.add_child(new St.Widget({style_class: `desklink-dot ${device.ready ? 'mint' : ''}`, y_align: Clutter.ActorAlign.CENTER}));
+                const dot = {ready: 'mint', connecting: 'amber', away: ''}[state.state];
+                content.add_child(new St.Widget({style_class: `desklink-dot ${dot}`, y_align: Clutter.ActorAlign.CENTER}));
                 content.add_child(label(device.name, 'desklink-chip-label'));
+                if (state.unread)
+                    content.add_child(label(`${state.unread > 99 ? '99+' : state.unread}`, 'desklink-chip-count'));
+                if (state.live)
+                    content.add_child(new St.Widget({style_class: 'desklink-dot coral', y_align: Clutter.ActorAlign.CENTER}));
                 phoneChip.child = content;
                 phoneChip.connect('clicked', () => ctx.select(device.id));
                 chips.add_child(phoneChip);
@@ -687,9 +737,12 @@ export function fillMenu(menu, ctx) {
         case 'offline': {
             // Not connected (the header says since when): a way to try again.
             const card = box({style_class: `desklink-card ${variant}`});
-            card.add_child(new St.Icon({icon_name: 'network-offline-symbolic', style_class: 'desklink-row-icon', y_align: Clutter.ActorAlign.CENTER}));
-            card.add_child(label(selected.reachable ? 'Connecting…' : 'Not connected', 'desklink-row-title', {x_expand: true}));
-            card.add_child(can(selected, 'try-again')
+            card.add_child(new St.Icon({icon_name: 'network-wireless-offline-symbolic', style_class: 'desklink-row-icon', y_align: Clutter.ActorAlign.CENTER}));
+            const words = column();
+            words.add_child(label(selected.reachable ? 'Connecting…' : 'Not connected', 'desklink-row-title'));
+            words.add_child(wrapped(dim(label(offlineHint(selected), 'desklink-row-detail'))));
+            card.add_child(words);
+            card.add_child(has(selected, 'try-again')
                 ? textButton('Try again', () => invoke(selected.id, 'try-again'))
                 : textButton('Reconnect', () => invoke('', 'reconnect')));
             ctx.appear(card, `offline:${selected.id}`);
@@ -717,16 +770,16 @@ export function fillMenu(menu, ctx) {
             words.add_child(detail);
             card.add_child(words);
             if (ringing) {
-                if (can(selected, 'call-decline'))
+                if (has(selected, 'call-decline'))
                     card.add_child(iconButton('call-stop-symbolic', 'Decline', () => invoke(selected.id, 'call-decline'), 'desklink-decline'));
-                if (can(selected, 'call-answer'))
+                if (has(selected, 'call-answer'))
                     card.add_child(iconButton('call-start-symbolic', 'Answer', () => invoke(selected.id, 'call-answer'), 'desklink-answer'));
             } else {
-                if (can(selected, 'call-mute'))
+                if (has(selected, 'call-mute'))
                     card.add_child(iconButton('microphone-sensitivity-muted-symbolic', 'Mute', () => invoke(selected.id, 'call-mute'), variant));
-                if (can(selected, 'call-unmute'))
+                if (has(selected, 'call-unmute'))
                     card.add_child(iconButton('audio-input-microphone-symbolic', 'Unmute', () => invoke(selected.id, 'call-unmute'), variant));
-                if (can(selected, 'call-end'))
+                if (has(selected, 'call-end'))
                     card.add_child(iconButton('call-stop-symbolic', 'End call', () => invoke(selected.id, 'call-end'), 'desklink-decline'));
             }
             ctx.appear(card, `call:${call.id}:${call.state}`);
@@ -734,19 +787,51 @@ export function fillMenu(menu, ctx) {
             break;
         }
         case 'tiles': {
-            // Six quick actions, three pills to a row, all the same width.
+            if (nowHidden > 0) {
+                const rest = new PopupMenu.PopupImageMenuItem(`+${nowHidden} more`, 'view-more-horizontal-symbolic');
+                rest.add_style_class_name('desklink-inset-row');
+                rest.add_child(trailing('in DeskLink'));
+                rest.accessible_name = `${nowHidden} more going on. Opens DeskLink.`;
+                rest.connect('activate', () => invoke('', 'open'));
+                body.addMenuItem(rest);
+            }
+            // The quick actions: three tiles a row, all the same width.
             const grid = column({style_class: 'desklink-grid'});
-            const tiles = quickTiles(selected).map(entry => tile(entry.icon, entry.label, {
+            const tiles = quickTiles(selected, desk).map(entry => tile(entry.icon, entry.label, {
                 variant, name: entry.name, enabled: entry.enabled,
-                onClick: () => invoke(selected.id, entry.action),
+                on: entry.kind === 'switch' ? entry.on : null,
+                onClick: () => entry.kind === 'switch'
+                    ? ctx.setSwitch(selected.id, entry.key, !entry.on)
+                    : invoke(selected.id, entry.action),
             }));
-            for (let i = 0; i < tiles.length; i += 3) {
+            for (let at = 0; at < tiles.length; at += 3) {
                 const line = box({style_class: 'desklink-grid-row'});
                 line.layout_manager.homogeneous = true;
-                tiles.slice(i, i + 3).forEach(t => line.add_child(t));
+                const group = tiles.slice(at, at + 3);
+                group.forEach(t => line.add_child(t));
+                // A short last row keeps the same tile width.
+                for (let pad = group.length; pad < 3; pad++)
+                    line.add_child(new St.Widget({x_expand: true}));
                 grid.add_child(line);
             }
+            const why = tilesNote(selected);
+            if (why)
+                grid.add_child(wrapped(dim(label(why, 'desklink-row-detail'))));
             body.addMenuItem(row(grid));
+            break;
+        }
+        case 'update': {
+            // One quiet row under the tiles; it only asks the app to show its update window.
+            const item = new PopupMenu.PopupBaseMenuItem({style_class: 'desklink-row desklink-inset-row desklink-update'});
+            item.add_child(new St.Icon({icon_name: 'software-update-available-symbolic', style_class: 'desklink-row-icon', y_align: Clutter.ActorAlign.CENTER}));
+            const words = column();
+            words.add_child(wrapped(label(update.title, 'desklink-row-title')));
+            words.add_child(wrapped(dim(label(update.detail, 'desklink-row-detail'))));
+            item.add_child(words);
+            item.accessible_name = update.name;
+            item.connect('activate', () => ctx.call('ShowUpdate', []));
+            ctx.track?.(item, 'update');
+            body.addMenuItem(item);
             break;
         }
         case 'media':
@@ -754,7 +839,7 @@ export function fillMenu(menu, ctx) {
             break;
         case 'transfers': {
             // Files moving: their progress moves every second, in place.
-            const bars = selected.transfers.slice(0, 3).map((transfer, index) => {
+            const bars = selected.transfers.slice(0, 3).filter(() => room()).map((transfer, index) => {
                 const bar = progressItem(transfer.incoming ? 'folder-download-symbolic' : 'document-send-symbolic', false);
                 bar.show = now => bar.update(`${now.incoming ? 'Receiving' : 'Sending'} ${now.name}`,
                     [now.paused ? 'Paused' : (now.fraction > 0 ? `${Math.round(now.fraction * 100)}%` : 'Preparing'), now.lane]
@@ -769,6 +854,8 @@ export function fillMenu(menu, ctx) {
         }
         case 'bucket': {
             // The Files sync.
+            if (!room())
+                break;
             const bucket = selected.bucket;
             const bar = progressItem('folder-symbolic', true);
             bar.update(bucket.line, bucket.detail, bucket.fraction);
@@ -781,6 +868,8 @@ export function fillMenu(menu, ctx) {
         case 'activities':
             // The phone's timers, downloads, navigation.
             for (const activity of activities.slice(0, 2)) {
+                if (!room())
+                    continue;
                 const line = box({style_class: 'desklink-line'});
                 line.add_child(new St.Icon({icon_name: 'alarm-symbolic', style_class: 'desklink-row-icon', y_align: Clutter.ActorAlign.CENTER}));
                 line.add_child(label(activity.title || activity.app, 'desklink-row-title', {x_expand: true}));
@@ -794,6 +883,8 @@ export function fillMenu(menu, ctx) {
             // A phone using this computer, with End.
             const live = devices.filter(device => device.screen || device.terminals > 0);
             for (const device of live) {
+                if (!room())
+                    continue;
                 const card = box({style_class: `desklink-card ${variant} desklink-live`});
                 card.add_child(new St.Widget({style_class: 'desklink-dot coral', y_align: Clutter.ActorAlign.CENTER}));
                 card.add_child(new St.Icon({
@@ -809,14 +900,18 @@ export function fillMenu(menu, ctx) {
                     ctx.tick(() => (since.text = detail()));
                 words.add_child(since);
                 card.add_child(words);
-                const end = textButton('End', () => invoke(device.id, 'end-sessions'), 'desklink-end');
-                end.accessible_name = `End what ${device.name} is doing here`;
-                card.add_child(end);
+                // Glide ends from the phone or with its own keys; "end-sessions" is not offered for it
+                // (the app refuses it), so a button here would do nothing.
+                if (device.screen !== 'glide') {
+                    const end = textButton('End', () => invoke(device.id, 'end-sessions'), 'desklink-end');
+                    end.accessible_name = `End what ${device.name} is doing here`;
+                    card.add_child(end);
+                }
                 ctx.appear(card, `live:${device.id}`);
                 body.addMenuItem(row(card));
             }
             if (live.length > 1)
-                body.addAction('End Everything', () => invoke('', 'end-sessions'));
+                body.addAction('End everything', () => invoke('', 'end-sessions'));
             break;
         }
         case 'more':

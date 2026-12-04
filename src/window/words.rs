@@ -33,17 +33,17 @@ pub(super) fn friendly_error(raw: &str) -> (String, bool) {
         )
     } else if has(&["trusted device certificate changed"]) {
         (
-            "This phone's identity changed. If DeskLink was reinstalled on it, pair it again \
+            "This device's identity changed. If DeskLink was reinstalled on it, pair it again \
              by scanning the QR code: the old pairing is replaced.",
             true,
         )
     } else if has(&[
-        "clocks of this computer and the phone",
+        "clocks of this computer and the device",
         "expired desklink webrtc signaling",
     ]) {
         (
-            "This computer's clock and the phone's clock are more than 5 minutes apart. Set the \
-             clock of the phone or computer to automatic, then try again.",
+            "This computer's clock and the device's clock are more than 5 minutes apart. Set the \
+             clock of the device or computer to automatic, then try again.",
             false,
         )
     } else if has(&["too many wrong qr", "malformed qr"]) {
@@ -132,7 +132,7 @@ pub(super) fn friendly_error(raw: &str) -> (String, bool) {
         "unable to get local issuer",
     ]) {
         (
-            "This phone's identity could not be checked. If DeskLink was reinstalled on it, \
+            "This device's identity could not be checked. If DeskLink was reinstalled on it, \
              pair it again by scanning the QR code.",
             true,
         )

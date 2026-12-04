@@ -3,7 +3,7 @@ use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::Duration;
 
-use super::clipboard::{apply_phone_packet, set_clipboard_text_from_remote};
+use super::clipboard::apply_phone_packet;
 use super::dispatcher::{PacketSource, SharedPacketDispatcher};
 use super::handle::DaemonEvent;
 use super::state::{
@@ -156,29 +156,52 @@ fn open_link_from_phone(
     phone: &str,
     events: &Arc<Mutex<Vec<DaemonEvent>>>,
 ) -> Result<(), String> {
+    let now = std::time::Instant::now();
     if !openable_link(url) {
-        return Err("DeskLink refused a link it does not open from a phone".to_string());
+        if LINKS
+            .lock()
+            .is_ok_and(|mut gate| gate.notice_due(device_id, now))
+        {
+            crate::device_links::webrtc::capture::notify(DaemonEvent::DeskNotice {
+                message: "DeskLink does not open that kind of link".into(),
+            });
+        }
+        return Err("DeskLink refused a link it does not open from a device".to_string());
     }
     if opens_silently(url) {
         let held = LINKS
             .lock()
             .ok()
-            .and_then(|mut gate| gate.admit(device_id, phone, url, std::time::Instant::now()));
+            .and_then(|mut gate| gate.admit(device_id, phone, url, now));
         if held.is_some() {
-            if let Ok(mut events) = events.lock() {
-                events.push(DaemonEvent::LinksHeld {
+            super::state::push_event(
+                events,
+                DaemonEvent::LinksHeld {
                     device_id: device_id.to_string(),
-                });
-            }
+                },
+            );
             return Ok(());
         }
-    }
-    if !opens_silently(url) {
-        if let Ok(mut events) = events.lock() {
-            events.push(DaemonEvent::LinkRequest {
-                phone: phone.to_string(),
-                url: url.to_string(),
+    } else {
+        // Every kind shares one window per phone: a mail, call or map link is
+        // a question to the person, and a phone must not be able to stack them.
+        let (allowed, say) = LINKS.lock().map_or((false, false), |mut gate| {
+            let allowed = gate.allow(device_id, now);
+            (allowed, !allowed && gate.notice_due(device_id, now))
+        });
+        if say {
+            crate::device_links::webrtc::capture::notify(DaemonEvent::DeskNotice {
+                message: format!("{phone} is sending links too quickly; extra ones were ignored"),
             });
+        }
+        if allowed {
+            super::state::push_event(
+                events,
+                DaemonEvent::LinkRequest {
+                    phone: phone.to_string(),
+                    url: url.to_string(),
+                },
+            );
         }
         return Ok(());
     }
@@ -198,11 +221,42 @@ const HELD_LINKS_MAX: usize = 20;
 pub(crate) struct LinkGate {
     opened: HashMap<String, std::collections::VecDeque<std::time::Instant>>,
     held: HashMap<String, (String, Vec<String>)>,
+    /// When each phone last raised a refusal or "too quick" notice.
+    noticed: HashMap<String, std::time::Instant>,
 }
 
 static LINKS: std::sync::LazyLock<Mutex<LinkGate>> = std::sync::LazyLock::new(Default::default);
 
 impl LinkGate {
+    /// Whether `device_id` may act on another link now (counted if so).
+    fn allow(&mut self, device_id: &str, now: std::time::Instant) -> bool {
+        let opened = self.opened.entry(device_id.to_string()).or_default();
+        while opened
+            .front()
+            .is_some_and(|at| now.saturating_duration_since(*at) >= LINK_WINDOW)
+        {
+            opened.pop_front();
+        }
+        let allowed = opened.len() < LINKS_PER_WINDOW;
+        if allowed {
+            opened.push_back(now);
+        }
+        allowed
+    }
+
+    /// At most one notice per window per phone, so refusals cannot raise
+    /// unlimited toasts.
+    fn notice_due(&mut self, device_id: &str, now: std::time::Instant) -> bool {
+        let due = self
+            .noticed
+            .get(device_id)
+            .is_none_or(|at| now.saturating_duration_since(*at) >= LINK_WINDOW);
+        if due {
+            self.noticed.insert(device_id.to_string(), now);
+        }
+        due
+    }
+
     /// `None`: `url` opens now. `Some(n)`: it is held, `n` held in all.
     fn admit(
         &mut self,
@@ -211,15 +265,7 @@ impl LinkGate {
         url: &str,
         now: std::time::Instant,
     ) -> Option<usize> {
-        let opened = self.opened.entry(device_id.to_string()).or_default();
-        while opened
-            .front()
-            .is_some_and(|at| now.saturating_duration_since(*at) >= LINK_WINDOW)
-        {
-            opened.pop_front();
-        }
-        if opened.len() < LINKS_PER_WINDOW {
-            opened.push_back(now);
+        if self.allow(device_id, now) {
             return None;
         }
         let (name, held) = self.held.entry(device_id.to_string()).or_default();
@@ -251,6 +297,7 @@ pub(crate) fn forget_links(device_id: &str) {
     if let Ok(mut gate) = LINKS.lock() {
         gate.opened.remove(device_id);
         gate.held.remove(device_id);
+        gate.noticed.remove(device_id);
     }
 }
 
@@ -269,14 +316,17 @@ pub(crate) fn take_held_link(device_id: &str, url: &str) -> bool {
 /// Opens `url` in its default handler (after the check, or the person's yes).
 pub(crate) fn open_link_now(url: &str) -> Result<(), String> {
     if !openable_link(url) {
-        return Err("DeskLink refused a link it does not open from a phone".to_string());
+        return Err("DeskLink refused a link it does not open from a device".to_string());
     }
     let url = url.to_string();
     gtk::glib::MainContext::default().invoke(move || {
         if let Err(error) =
             gtk::gio::AppInfo::launch_default_for_uri(&url, gtk::gio::AppLaunchContext::NONE)
         {
-            eprintln!("[DeskLink] Could not open the phone's link: {error}");
+            eprintln!("[DeskLink] Could not open the device's link: {error}");
+            crate::device_links::webrtc::capture::notify(DaemonEvent::DeskNotice {
+                message: "Could not open the link".into(),
+            });
         }
     });
     Ok(())
@@ -306,6 +356,7 @@ pub(super) fn apply_lan_packet(
     // so every other path that dispatches a packet — the two-peer harness, and
     // any future transport — silently lost it.
     sessions.note_inbound(&device_id);
+    super::state::clear_quiet(&devices, &device_id);
 
     // A heartbeat is liveness and nothing else: it carries no body, expects no
     // reply, and must never reach the feature path. Falling through would let
@@ -324,8 +375,21 @@ pub(super) fn apply_lan_packet(
         if !paired {
             return;
         }
+        // Two computers send no beats of their own, so the one that hears a
+        // beat answers it once (a reply is never answered): the sender's LAN
+        // silence clock then sees the link alive. Whoever the peer is, the
+        // answer is one small packet per beat.
+        if !packet.get_bool("reply").unwrap_or(false) {
+            let mut answer = NetworkPacket::new(PACKET_TYPE_HEARTBEAT);
+            answer.set("reply", true);
+            let _ = binding.link.send_packet(&answer);
+        }
         // Its one field is a state report: whether the phone is dozing.
-        if crate::device_links::webrtc::coordinator::note_heartbeat(&device_id, &packet) {
+        let woke = crate::device_links::webrtc::coordinator::note_heartbeat(&device_id, &packet);
+        if crate::device_links::webrtc::coordinator::is_leaving(&device_id) {
+            super::state::set_quiet(&devices, &device_id);
+        }
+        if woke {
             // The phone woke: a sign of it, so a link that dropped while it
             // slept comes back at once.
             crate::device_links::webrtc::coordinator::recovery_sign(
@@ -540,6 +604,11 @@ pub(super) fn apply_lan_packet(
                 crate::device_links::peers::forget_peer(&device_id);
             }
             update_pair_state(&devices, &device_id, state, verification_key);
+            if state == PairState::RequestedByPeer {
+                // The device is asking to pair again: whatever unpair this desk
+                // still owed it is moot (a stranger cancelling it is harmless).
+                super::pairing_commands::clear_owed_not_paired(&device_id);
+            }
             if pairing_just_completed(previous_state, state) {
                 super::pairing_commands::note_proven_pairing(&device_id);
                 // Pairing by code ends like pairing by QR: the dialog closes,
@@ -919,7 +988,13 @@ pub(crate) fn dispatch_webrtc_feature_packet(
             Ok(())
         }
         PACKET_TYPE_CLIPBOARD | PACKET_TYPE_CLIPBOARD_CONNECT => {
-            let outcome = apply_phone_packet(&packet, &binding.link.info.name)?;
+            // Off for this phone means off both ways.
+            let outcome =
+                if crate::device_links::config::app_settings().shares_clipboard_with(device_id) {
+                    apply_phone_packet(&packet, &binding.link.info.name)?
+                } else {
+                    "ignored: clipboard sync is off for this device"
+                };
             // The Clipboard page shows it now, not at its next look.
             super::state::nudge_tickers();
             debug_log!(
@@ -931,8 +1006,10 @@ pub(crate) fn dispatch_webrtc_feature_packet(
         PACKET_TYPE_SHARE_REQUEST => {
             if let Some(text) = packet.get_str("text") {
                 // Off means off both ways, here as for clipboard packets.
-                if crate::device_links::config::app_settings().clipboard_sync {
-                    set_clipboard_text_from_remote(text);
+                if crate::device_links::config::app_settings().shares_clipboard_with(device_id) {
+                    crate::platform::Platform::current()
+                        .clipboard
+                        .set_text_from_peer(text);
                 } else {
                     debug_log!("[Clipboard] Shared text from {device_id} ignored: sync is off");
                 }
@@ -944,7 +1021,17 @@ pub(crate) fn dispatch_webrtc_feature_packet(
             }
         }
         PACKET_TYPE_MPRIS => {
-            update_media_from_packet(devices, device_id, &packet);
+            if let Some((player, url)) = update_media_from_packet(devices, device_id, &packet) {
+                // The phone sends a cover only when asked for its URL.
+                if let Ok(transport) =
+                    crate::device_links::transport::FeatureTransport::for_binding(sessions, binding)
+                {
+                    let mut ask = NetworkPacket::new(PACKET_TYPE_MPRIS_REQUEST);
+                    ask.set("player", player.as_str());
+                    ask.set("albumArtUrl", url.as_str());
+                    let _ = transport.send(&ask);
+                }
+            }
             if packet.get_str("rev").is_some() {
                 crate::device_links::sync::note_received(
                     device_id,
@@ -994,7 +1081,7 @@ pub(crate) fn dispatch_webrtc_feature_packet(
         PACKET_TYPE_NOTIFICATION_REQUEST => {
             // The phone asks once on load (`request: true`): the snapshot.
             match packet.get_str("cancel") {
-                Some(id) => crate::device_links::desk_notifications::close_from_phone(id),
+                Some(id) => crate::platform::Platform::current().notifier.close(id),
                 None if packet.get_bool("request") == Some(true) => {
                     crate::device_links::desk_notifications::send_snapshot(Some(device_id))
                 }
@@ -1172,7 +1259,10 @@ pub(crate) fn dispatch_webrtc_feature_packet(
                 });
                 return Ok(());
             }
-            let wants_state = packet.body.contains_key("requestLocked");
+            // A lock command damped by the settle window (`apply_lock_request`
+            // gives None) is answered with the current state, not dropped.
+            let wants_state = packet.body.contains_key("requestLocked")
+                || packet.get_bool("setLocked") == Some(true);
             let requested_lock = apply_lock_request(&packet);
             let first = (wants_state || requested_lock.is_some())
                 && LOCK_ANSWERS.lock().is_ok_and(|mut answers| {
@@ -1266,6 +1356,27 @@ pub(crate) fn dispatch_webrtc_feature_packet(
             crate::device_links::asks::on_phone_report(device_id, &packet);
             Ok(())
         }
+        // Any-to-any: what the peer allows this computer to do to it. A
+        // report: it changes the permissions store and nothing else.
+        crate::device_links::packet::PACKET_TYPE_PERMISSIONS => {
+            crate::device_links::permissions::on_report(
+                device_id,
+                binding.link.info.instance_id.as_deref(),
+                &packet,
+            );
+            Ok(())
+        }
+        // An introduction: a report that a paired device offers another one.
+        // It is checked against the introducer's stored certificate and only
+        // asks this computer's person (`daemon::introductions`).
+        crate::device_links::packet::PACKET_TYPE_INTRODUCE => super::introductions::on_packet(
+            crate::device_links::introductions::global(),
+            config,
+            events,
+            device_id,
+            &packet,
+            crate::device_links::introductions::now_secs(),
+        ),
         PACKET_TYPE_SETTINGS_REQUEST => {
             let (device_id, packet) = (device_id.clone(), packet.clone());
             crate::device_links::desk_features::run_later(move || {
@@ -1360,19 +1471,37 @@ pub(crate) fn apply_lock_request(packet: &NetworkPacket) -> Option<bool> {
 /// One lock or unlock operation per settle window, process-wide: whether
 /// this one may go ahead.
 pub(crate) fn admit_lock_operation() -> bool {
+    lock_slot(true)
+}
+
+/// Whether the settle window is free, without taking it: for an operation
+/// that takes the slot only once it is actually applied (an unlock approval
+/// that is refused must not block the next lock or unlock).
+pub(crate) fn lock_slot_is_free() -> bool {
+    lock_slot(false)
+}
+
+/// Takes the settle window (after an operation was applied).
+pub(crate) fn claim_lock_slot() {
+    if let Ok(mut last) = LAST_LOCK_ACTION.lock() {
+        *last = Some(std::time::Instant::now());
+    }
+}
+
+fn lock_slot(claim: bool) -> bool {
     // A peer repeating lock or unlock packets would otherwise flap the
     // screensaver and hammer logind. A timestamp rather than an in-flight
     // flag: a flag has to be released by hand, and a wedged logind would leak
     // it and disable locking for good. An elapsed-time check cannot leak.
-    {
-        let now = std::time::Instant::now();
-        let Ok(mut last) = LAST_LOCK_ACTION.lock() else {
-            return false;
-        };
-        if last.is_some_and(|last| now.duration_since(last) < LOCK_MIN_INTERVAL) {
-            debug_log!("[Daemon] Ignoring a lock request received too soon after the last one");
-            return false;
-        }
+    let now = std::time::Instant::now();
+    let Ok(mut last) = LAST_LOCK_ACTION.lock() else {
+        return false;
+    };
+    if last.is_some_and(|last| now.duration_since(last) < LOCK_MIN_INTERVAL) {
+        debug_log!("[Daemon] Ignoring a lock request received too soon after the last one");
+        return false;
+    }
+    if claim {
         *last = Some(now);
     }
     true
@@ -1390,9 +1519,7 @@ pub(crate) fn lock_desktop() {
 /// `setLocked`) are the phone's state and are never acted on.
 pub(crate) fn lock_report_notice(packet: &NetworkPacket, phone: &str) -> Option<String> {
     (packet.get_bool("lockResult") == Some(false)).then(|| {
-        format!(
-            "Couldn\u{2019}t lock {phone}: turn on DeskLink\u{2019}s accessibility service there"
-        )
+        format!("Could not lock {phone}: turn on DeskLink\u{2019}s accessibility service there")
     })
 }
 
@@ -1455,9 +1582,7 @@ mod tests {
         };
         assert_eq!(
             report("lockResult", false).as_deref(),
-            Some(
-                "Couldn\u{2019}t lock Pixel: turn on DeskLink\u{2019}s accessibility service there"
-            )
+            Some("Could not lock Pixel: turn on DeskLink\u{2019}s accessibility service there")
         );
         assert_eq!(report("lockResult", true), None);
         assert_eq!(report("isLocked", false), None);
@@ -1577,6 +1702,23 @@ mod tests {
         let events = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
         assert!(super::open_link_from_phone("p", "file:///etc/passwd", "Pixel", &events).is_err());
         assert!(events.lock().unwrap().is_empty());
+    }
+
+    #[test]
+    fn asked_links_share_the_window_and_refusals_notice_once() {
+        let events = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+        for n in 0..10 {
+            assert!(
+                super::open_link_from_phone("flood", &format!("tel:{n}"), "Pixel", &events).is_ok()
+            );
+        }
+        assert_eq!(events.lock().unwrap().len(), super::LINKS_PER_WINDOW);
+        let t0 = std::time::Instant::now();
+        let at = |s: u64| t0 + std::time::Duration::from_secs(s);
+        let mut gate = super::LinkGate::default();
+        assert!(gate.notice_due("p", at(0)));
+        assert!(!gate.notice_due("p", at(1)));
+        assert!(gate.notice_due("p", at(11)));
     }
 
     #[test]

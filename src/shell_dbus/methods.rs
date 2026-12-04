@@ -21,6 +21,16 @@ pub(super) fn call(
             perform(app, device, &action);
             Ok(())
         }
+        "ShowUpdate" => {
+            // No arguments, nothing read from the caller, nothing started:
+            // it only brings DeskLink's window (and its update popup) up.
+            // With no update on offer (or no update service in this build)
+            // it only brings the window up. One request keeps one wait.
+            if let Some(window) = main_window(app).and_downcast::<crate::DesklinkWindow>() {
+                crate::window::show_requested(&window);
+            }
+            Ok(())
+        }
         "SeekMedia" => {
             let (device_id, position_ms) = params.get::<(String, i64)>().unwrap_or_default();
             let devices = current(app);
@@ -174,6 +184,11 @@ fn perform(app: &DesklinkApplication, device: Option<&ShellDevice>, action: &str
         ("new-terminal", _, _) => {
             if let Err(error) = crate::device_links::pty::desk::new_desk_session() {
                 eprintln!("[Shell] Could not start a terminal: {error}");
+                crate::device_links::webrtc::capture::notify(
+                    crate::device_links::daemon::DaemonEvent::DeskNotice {
+                        message: "Could not start a terminal".into(),
+                    },
+                );
             }
         }
         ("send-files", Some(id), Some(_)) => {

@@ -133,6 +133,7 @@ pub(super) fn verify_remote_capabilities(
     if !handover_list_is_consistent(&message.outgoing_capabilities, &info.outgoing_capabilities) {
         return Err("WebRTC outgoing capabilities do not match the paired identity".to_string());
     }
+    crate::device_links::caps::record_peer(info);
     record_peer_profile(
         &info.id,
         &message.incoming_capabilities,

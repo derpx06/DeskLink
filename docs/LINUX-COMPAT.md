@@ -1,4 +1,4 @@
-# DeskLink 1.3 on Linux: distributions and desktops
+# DeskLink 0.3 on Linux: distributions and desktops
 
 What builds and runs where, and what each feature does on each desktop. Rows
 that cannot work say so in **Settings → Advanced → System check** and in
@@ -119,6 +119,33 @@ title clipped by Xfce's window icon; Start at login offered on sway and shown
 on when its entry was gone; wrong tray advice for MATE and Cinnamon; the
 view-only refusal on sway naming a GNOME switch. Details and evidence:
 `phone_connect/docs/LINUX-SUPPORT.md`, `.tools/screenshots/p26-de/INDEX.md`.
+
+## Real desktop sessions, desktop to desktop (VirtualBox, 2026-12-01)
+
+Ubuntu 24.04 (GStreamer 1.24.2) in a VirtualBox VM with autologin into each of: GNOME 46 on Wayland and on Xorg,
+Plasma 5.27 on Wayland and on X11 (Ubuntu 24.04's KDE is Plasma 5, not 6), and Xfce 4.18 on X11. Desk A was the live
+session, desk B a second fresh identity in a network namespace over a private veth. Every row below was done with the
+real portal dialog or X11 path of that session, with screenshots (`~/.cache/vm-sessions/` at the time).
+
+- Start, autologin, session type, `desklink --check`, onboarding, every page and Settings section, the pairing dialog
+  and its matching code, Your devices, notifications, tray and its menu, start at login, clipboard both ways, files both
+  ways (sha256 equal), reconnect after killing one side (about 4 s): pass on all five sessions.
+- Screen share through the portal (GNOME Wayland, GNOME Xorg, Plasma Wayland), with control through the RemoteDesktop
+  portal: pass, 4-6 fps on a mostly static desktop, nothing lost. Plasma X11 and Xfce use the X11 path (`ximagesrc`,
+  XTest) after approval at the desk.
+- Lock from the peer: pass on GNOME, Plasma Wayland and Xfce. Keep-awake held a logind inhibitor.
+- Not testable in a VM: sound (no audio device), Extend and Glide (rows only, correctly "missing" on Plasma 5),
+  unlock with the peer, phone-only features (the peer was a computer, so they read "Not available on <peer>").
+
+Fixed because of this run: DeskLink aborted (SIGABRT) the moment a portal share was granted on GStreamer 1.24,
+because `videorate drop-only` asserts a duration that PipeWire screen-cast buffers do not carry (a frame now gets one
+first); Plasma on X11 could neither share nor be controlled, because the KDE portal answers and then refuses the session
+(Plasma on X11 now always takes the X11 path); the tray menu said "Ring phone" and "Insert from phone" for any peer;
+Home asked to turn on Terminal access and Unlock for a computer peer that cannot use either.
+
+Known and left: the screen window shows the Android Back/Home/Recents bar when the peer is a computer; Settings >
+Appearance cards overlap at about 1100x700 with a GTK warning; a second desklink instance prints a
+`g_application_get_is_remote` critical; killed instances leave a `wl-paste --watch` helper running.
 
 ## Next to KDE Connect and GSConnect
 

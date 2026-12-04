@@ -36,7 +36,7 @@ import * as PanelMenu from 'resource:///org/gnome/shell/ui/panelMenu.js';
 import {QuickMenuToggle, SystemIndicator} from 'resource:///org/gnome/shell/ui/quickSettings.js';
 
 import {BatteryRing, fillMenu, shortStatus, statusLine, styleVariant} from './menu.js';
-import {looksLikeLink} from './model.js';
+import {has, looksLikeLink, panelBadge, pillVisible, updateInfo, visibilityGate} from './model.js';
 import {PhoneCalls, PhoneNotifications} from './notifications.js';
 
 const BUS_NAME = 'derx06.desklink.com';
@@ -87,6 +87,7 @@ const ShellProxy = Gio.DBusProxy.makeProxyWrapper(`<node>
       <arg name="device_id" type="s" direction="in"/>
       <arg name="link" type="s" direction="in"/>
     </method>
+    <method name="ShowUpdate"/>
     <method name="Hello">
       <arg name="version" type="u" direction="in"/>
       <arg name="capabilities" type="as" direction="in"/>
@@ -96,6 +97,15 @@ const ShellProxy = Gio.DBusProxy.makeProxyWrapper(`<node>
 
 function centered(params) {
     return {y_align: Clutter.ActorAlign.CENTER, ...params};
+}
+
+/// Shows `dot` for a `panelBadge` kind ('live' coral, 'accent'), hides it for null.
+function showBadge(dot, badge) {
+    dot.visible = badge !== null;
+    if (badge === 'accent')
+        dot.add_style_class_name('accent');
+    else
+        dot.remove_style_class_name('accent');
 }
 
 const DeskLinkToggle = GObject.registerClass(
@@ -133,10 +143,12 @@ class DeskLinkIndicator extends SystemIndicator {
         this.quickSettingsItems.push(this.toggle);
     }
 
-    showConnected(connected, live) {
+    /// `summary` is `panelBadge(devices)`: a coral dot while a phone uses this
+    /// computer, an accent one for news or a transfer, none when quiet.
+    showConnected(connected, summary) {
         this._icon.visible = connected;
-        this._dot.visible = connected && live;
-        this._icon.accessible_name = live ? 'Phone connected, using this computer' : 'Phone connected';
+        showBadge(this._dot, connected ? summary.badge : null);
+        this._icon.accessible_name = summary.words;
     }
 });
 
@@ -168,14 +180,14 @@ class DeskLinkButton extends PanelMenu.Button {
             part.style = part.has_style_class_name('live') ? null : paint(0.3);
     }
 
-    showState(online, live, words) {
+    showState(online, badge, words) {
         for (const part of [this._wire, this._phone]) {
             if (online)
                 part.add_style_class_name('live');
             else
                 part.remove_style_class_name('live');
         }
-        this._dot.visible = live;
+        showBadge(this._dot, badge);
         if (this._pill.get_stage())
             this._tint();
         this.accessible_name = `DeskLink: ${words}`;
@@ -324,6 +336,20 @@ export default class DeskLinkExtension extends Extension {
         Main.panel.statusArea.quickSettings.addExternalIndicator(this._indicator);
 
         this._button = new DeskLinkButton();
+        this._button.visible = false; // no flash of an empty glyph at login
+        // Closing the menu first: a hidden button must not keep a menu grab.
+        this._pillGate = visibilityGate({
+            show: () => (this._button.visible = true),
+            hide: () => {
+                this._button.menu.close();
+                this._button.visible = false;
+            },
+            schedule: (ms, fn) => GLib.timeout_add(GLib.PRIORITY_DEFAULT, ms, () => {
+                fn();
+                return GLib.SOURCE_REMOVE;
+            }),
+            cancel: id => GLib.source_remove(id),
+        });
         // About as wide as the Quick Settings menu, in ems (desklink-pill-menu).
         this._button.menu.box.add_style_class_name('desklink-menu');
         this._button.menu.box.add_style_class_name('desklink-pill-menu');
@@ -362,6 +388,8 @@ export default class DeskLinkExtension extends Extension {
         this._indicator.quickSettingsItems.forEach(item => item.destroy());
         this._indicator.destroy();
         this._indicator = null;
+        this._pillGate.cancel();
+        this._pillGate = null;
         this._button.destroy();
         this._button = null;
     }
@@ -441,7 +469,7 @@ export default class DeskLinkExtension extends Extension {
         toggle.checked = !!selected?.ready;
         toggle._setTitle(selected?.name ?? 'DeskLink', selected ? shortStatus(selected) : 'Pair a phone');
         this._indicator.showConnected(running && !locked && devices.some(device => device.ready),
-            live.length > 0);
+            panelBadge(devices, updateInfo(desk)));
         if (!locked)
             this._fillMenu(toggle.menu, this._qs, devices, selected, desk);
 
@@ -636,11 +664,11 @@ export default class DeskLinkExtension extends Extension {
         if (locked) {
             menu.removeAll();
             this._pill.key = null;
-            const unlockers = devices.filter(device => device.actions.includes('unlock-via-phone'));
-            this._button.visible = running && unlockers.length > 0;
+            const unlockers = devices.filter(device => has(device, 'unlock-via-phone'));
+            this._pillGate.now(running && unlockers.length > 0);
             this._chipItems = [];
             this._stopChipTimer();
-            this._button.showState(true, false, 'unlock with your phone');
+            this._button.showState(true, null, 'unlock with your phone');
             this._button.showLabel(unlockers.length === 1 ? `Unlock with ${unlockers[0].name}` : 'Unlock');
             for (const device of unlockers)
                 menu.addAction(`Unlock with ${device.name}`, () => this._invoke(device.id, 'unlock-via-phone'));
@@ -649,12 +677,14 @@ export default class DeskLinkExtension extends Extension {
         // Ongoing items on the phone (timers, downloads, navigation): the pill
         // shows the first one's live countdown or progress, even when the
         // pill is otherwise off, and goes when nothing is ongoing.
-        const items = running ? liveItems(this._read('Activities', []), Date.now()) : [];
+        // Only a connected phone's items: an away phone's timer must not show the pill.
+        const readyIds = new Set(devices.filter(device => device.ready).map(device => device.id));
+        const items = running ? liveItems(this._read('Activities', []).filter(item => readyIds.has(item.device)), Date.now()) : [];
         this._chipItems = items;
-        this._button.visible = running && (!!desk.pill || items.length > 0) && devices.length > 0;
+        this._pillGate.set(pillVisible({running, pillOn: desk.pill, items, devices}));
         this._button.showLabel(this._chipText());
         const ongoing = items[0] ? `, ${items[0].title || items[0].app}` : '';
-        this._button.showState(!!selected?.ready, live.length > 0,
+        this._button.showState(!!selected?.ready, panelBadge(devices, updateInfo(desk)).badge,
             selected ? `${selected.name}, ${statusLine(selected)}${ongoing}` : 'no phone connected');
         if (items.length > 0)
             this._startChipTimer();

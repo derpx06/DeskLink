@@ -260,15 +260,21 @@ fn snapshot_packet(ids: &[String]) -> NetworkPacket {
     packet
 }
 
-/// Whether `note` goes to phones now: the feature on and its app allowed.
+/// Whether `note` may go to some phone now: the feature on for someone and
+/// its app allowed. Which phones is `to_phones` and `snapshot_for`.
 fn allowed(settings: &super::config::AppSettings, note: &DeskNote) -> bool {
-    settings.forward_notifications && settings.forward_apps.contains(&note.app_key)
+    settings.peer_pref_anywhere(super::config::PeerPref::ForwardNotifications)
+        && settings.forward_apps.contains(&note.app_key)
 }
 
 fn to_phones(packet: NetworkPacket) {
     super::desk_features::run_later(move || {
+        let settings = super::config::app_settings();
         for device_id in super::desk_features::ready_devices() {
-            if super::features::peer_accepts(&device_id, PACKET_TYPE_NOTIFICATION) {
+            // Each phone's own switch (else the computer-wide one).
+            if settings.forwards_notifications_to(&device_id)
+                && super::features::peer_accepts(&device_id, PACKET_TYPE_NOTIFICATION)
+            {
                 super::desk_features::send(&device_id, &packet);
             }
         }
@@ -276,11 +282,11 @@ fn to_phones(packet: NetworkPacket) {
 }
 
 /// What the phone should hold now: the snapshot, then every allowed body.
-fn snapshot_for(settings: &super::config::AppSettings) -> Vec<NetworkPacket> {
+fn snapshot_for(settings: &super::config::AppSettings, device_id: &str) -> Vec<NetworkPacket> {
     let notes: Vec<DeskNote> = with_state(|state| state.notes.clone())
         .unwrap_or_default()
         .into_iter()
-        .filter(|note| allowed(settings, note))
+        .filter(|note| settings.forwards_notifications_to(device_id) && allowed(settings, note))
         .collect();
     let ids: Vec<String> = notes.iter().map(|note| note.id.clone()).collect();
     std::iter::once(snapshot_packet(&ids))
@@ -290,12 +296,12 @@ fn snapshot_for(settings: &super::config::AppSettings) -> Vec<NetworkPacket> {
 
 /// The notifications snapshot (the id list, then the bodies), every part
 /// carrying the same `rev` (delta resync).
-pub(crate) fn snapshot_packets() -> Vec<NetworkPacket> {
+pub(crate) fn snapshot_packets(device_id: &str) -> Vec<NetworkPacket> {
     let settings = super::config::app_settings();
-    if settings.forward_notifications {
+    if settings.peer_pref_anywhere(super::config::PeerPref::ForwardNotifications) {
         start();
     }
-    let mut packets = snapshot_for(&settings);
+    let mut packets = snapshot_for(&settings, device_id);
     let rev = super::sync::rev_of(&packets, &[]);
     super::sync::stamp(&mut packets, &rev);
     packets
@@ -304,7 +310,6 @@ pub(crate) fn snapshot_packets() -> Vec<NetworkPacket> {
 /// After the switch or the allowlist changed (to every phone), or to one
 /// phone that asked: the snapshot, unconditionally.
 pub(crate) fn send_snapshot(device_id: Option<&str>) {
-    let packets = snapshot_packets();
     let device_id = device_id.map(str::to_string);
     super::desk_features::run_later(move || {
         let devices = match device_id {
@@ -315,7 +320,7 @@ pub(crate) fn send_snapshot(device_id: Option<&str>) {
             if !super::features::peer_accepts(&device_id, PACKET_TYPE_NOTIFICATION) {
                 continue;
             }
-            for packet in &packets {
+            for packet in &snapshot_packets(&device_id) {
                 super::desk_features::send(&device_id, packet);
             }
         }
@@ -343,7 +348,7 @@ fn forward(note: &DeskNote) {
         note.id,
         note.app_key,
         if allowed {
-            "sent to the phones"
+            "sent to the devices"
         } else {
             "not chosen, kept here"
         }
@@ -386,7 +391,7 @@ pub(crate) fn close_from_phone(id: &str) {
     .flatten() else {
         return;
     };
-    debug_log!("[Notifications] {id} dismissed on the phone: closing it here");
+    debug_log!("[Notifications] {id} dismissed on the device: closing it here");
     // On the desk-features thread, blocking: this runs on a peer's event
     // worker, where gio's async call panics (GTK owns the main context).
     super::desk_features::run_later(move || close_on_the_server(&note));
@@ -902,7 +907,7 @@ mod tests {
         ]);
         assert!(
             from_gtk(&ours, |_| None).is_none(),
-            "the phone's own, mirrored here"
+            "the device's own, mirrored here"
         );
     }
 
@@ -1007,6 +1012,47 @@ mod tests {
         let snapshot = snapshot_packet(&["desk:1".into()]);
         assert_eq!(snapshot.get_bool("snapshot"), Some(true));
         assert_eq!(cancel_packet("desk:1").get_bool("isCancel"), Some(true));
+    }
+
+    #[test]
+    fn a_snapshot_holds_the_notes_only_for_a_device_that_gets_them() {
+        let mut settings = super::super::config::AppSettings::default();
+        settings.forward_apps.insert("snap.test.App".into());
+        settings.set_peer_pref(
+            "wanted",
+            super::super::config::PeerPref::ForwardNotifications,
+            true,
+        );
+        let note = DeskNote {
+            id: "desk:snap-test".into(),
+            app_key: "snap.test.App".into(),
+            app_name: "App".into(),
+            title: "t".into(),
+            text: String::new(),
+            time: 0,
+            origin: Origin::Gtk {
+                app_id: "snap".into(),
+                id: "snap-test".into(),
+            },
+        };
+        with_state(|state| state.notes.push(note)).unwrap();
+        // The computer-wide switch is off: only the device with its own yes
+        // is sent the note (the others get an empty snapshot).
+        assert_eq!(snapshot_for(&settings, "wanted").len(), 2);
+        assert_eq!(snapshot_for(&settings, "other").len(), 1);
+        settings.forward_notifications = true;
+        assert_eq!(
+            snapshot_for(&settings, "other").len(),
+            2,
+            "follows the default"
+        );
+        settings.set_peer_pref(
+            "other",
+            super::super::config::PeerPref::ForwardNotifications,
+            false,
+        );
+        assert_eq!(snapshot_for(&settings, "other").len(), 1, "its own no wins");
+        with_state(|state| state.notes.retain(|n| n.id != "desk:snap-test")).unwrap();
     }
 
     #[test]

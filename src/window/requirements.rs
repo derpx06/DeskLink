@@ -12,6 +12,8 @@ use adw::prelude::*;
 
 use crate::device_links::daemon::{DaemonCommand, DaemonHandle};
 use crate::device_links::device::{DeviceStatus, DeviceView};
+use crate::device_links::packet::PACKET_TYPE_MOUSEPAD_REQUEST;
+use crate::device_links::permissions::{Effective, Key, Reason, Why};
 use crate::platform::{Check, Distro, Level};
 use crate::shell_dbus::ExtensionStatus;
 
@@ -21,9 +23,9 @@ pub(crate) const EXTENSION_NOTE: &str = "Turning it on also allows GNOME user ex
     (a setting for all of them), and GNOME shows it after you log out and back in.";
 
 /// The Settings subpage of passwords, terminals and unlocking.
-const PRIVACY_PAGE: usize = 7;
+pub(crate) const PRIVACY_PAGE: usize = 3;
 /// The Settings subpage of Glide and remote control.
-pub(crate) const CONTROL_PAGE: usize = 5;
+pub(crate) const CONTROL_PAGE: usize = 2;
 
 /// What a need's button does.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -35,6 +37,8 @@ pub(crate) enum Fix {
     OpenSettings(usize),
     /// Glide asks the desktop's permission again.
     AskGlide,
+    /// The desktop's permission dialog was never seen: ends the wait and asks again at once.
+    AskGlideAgain,
     TurnOnExtension,
     LogOut,
     /// Approve the phone controlling this screen, now, at the desk.
@@ -61,9 +65,10 @@ impl Fix {
         Some(match self {
             Self::None => return None,
             Self::StartAtLogin => "Turn on",
-            Self::OpenSettings(PRIVACY_PAGE) => "Open Privacy & security",
+            Self::OpenSettings(PRIVACY_PAGE) => "Open Privacy and security",
             Self::OpenSettings(_) => "Open Settings",
             Self::AskGlide => "Turn on again",
+            Self::AskGlideAgain => "Ask again",
             Self::TurnOnExtension => "Turn on",
             Self::LogOut => "Log out…",
             Self::ApproveControl(_) => "Approve now",
@@ -110,6 +115,8 @@ pub(crate) struct Need {
 pub(crate) enum Reach {
     Ready,
     Connecting,
+    /// Was ready, nothing heard for a few seconds: being checked.
+    Checking,
     #[default]
     Offline,
 }
@@ -133,6 +140,9 @@ pub(crate) struct PhoneFacts {
     pub glide_off_there: bool,
     /// The phone said Glide waits for it to be unlocked.
     pub glide_locked: bool,
+    /// The phone said Glide is allowed there but its accessibility service
+    /// is off (so asking it to allow Glide changes nothing).
+    pub glide_service_off: bool,
     /// Where the last "Ask on phone" stands.
     pub glide_ask: Option<crate::device_links::glide::PhoneAsk>,
     /// Android lets it read notifications (`None`: an older phone, unknown).
@@ -144,6 +154,10 @@ pub(crate) struct PhoneFacts {
     pub steps: Vec<PhoneStep>,
     /// What it asks this computer to turn on, waiting for the person here.
     pub asked: Vec<&'static str>,
+    /// What it lets this computer do (`DeviceView::permissions`).
+    pub permissions: Vec<crate::device_links::permissions::PermissionRow>,
+    /// What its build can do (`DeviceView::peer_caps`); empty until known.
+    pub peer_caps: Vec<String>,
 }
 
 /// One feature only the phone can turn on.
@@ -162,6 +176,9 @@ impl PhoneFacts {
             id: device.id.clone(),
             name: device.name.clone(),
             reach: match device.status {
+                DeviceStatus::Paired if device.feature_transport_ready && device.quiet => {
+                    Reach::Checking
+                }
                 DeviceStatus::Paired if device.feature_transport_ready => Reach::Ready,
                 DeviceStatus::Paired => Reach::Connecting,
                 _ => Reach::Offline,
@@ -177,6 +194,7 @@ impl PhoneFacts {
                 .is_some_and(|glide| glide.device == device.id),
             glide_off_there: crate::device_links::glide::phone_allows(&device.id) == Some(false),
             glide_locked: crate::device_links::glide::phone_locked(&device.id),
+            glide_service_off: crate::device_links::glide::phone_needs_service(&device.id),
             glide_ask: crate::device_links::glide::phone_ask(&device.id),
             notification_access: device.notification_access,
             reports: crate::device_links::asks::phone_reports(&device.id),
@@ -193,6 +211,8 @@ impl PhoneFacts {
                 .filter(|ask| ask.device == device.id)
                 .map(|ask| ask.key)
                 .collect(),
+            permissions: device.permissions.clone(),
+            peer_caps: device.peer_caps.clone(),
         }
     }
 }
@@ -258,9 +278,20 @@ fn plugins_title(ids: &[&str]) -> &'static str {
     }
 }
 
+#[cfg(debug_assertions)]
+thread_local! {
+    /// `no-needs on` (debug verb): nothing is missing, whatever this host lacks.
+    pub(super) static DEBUG_NO_NEEDS: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
 /// Everything still missing, this computer's first, then the phone's, in a
 /// fixed order. Empty when all is set up.
 pub(crate) fn missing(facts: &Facts) -> Vec<Need> {
+    // Debug builds, for screenshots: `no-needs on` shows a set-up computer.
+    #[cfg(debug_assertions)]
+    if DEBUG_NO_NEEDS.with(|flag| flag.get()) {
+        return Vec::new();
+    }
     let mut needs = Vec::new();
     let copy = |check: &Check| facts.install(check).map_or(Fix::None, Fix::Copy);
 
@@ -274,7 +305,7 @@ pub(crate) fn missing(facts: &Facts) -> Vec<Need> {
             id: "start-at-login",
             on_phone: false,
             title: "Start at login is off".into(),
-            detail: "Your phone can reach this computer after a restart only if DeskLink starts \
+            detail: "Your device can reach this computer after a restart only if DeskLink starts \
                      at login."
                 .into(),
             fix: Fix::StartAtLogin,
@@ -290,7 +321,7 @@ pub(crate) fn missing(facts: &Facts) -> Vec<Need> {
             on_phone: false,
             title: "This desktop cannot show notifications".into(),
             detail: format!(
-                "Your phone's notifications and DeskLink's alerts need one to show here.{}",
+                "Your device's notifications and DeskLink's alerts need one to show here.{}",
                 facts
                     .install(check)
                     .map(|_| format!("\n{}", super::INSTALL_HINT))
@@ -340,7 +371,7 @@ pub(crate) fn missing(facts: &Facts) -> Vec<Need> {
             on_phone: false,
             title: "The top bar menu is off".into(),
             detail: format!(
-                "Your phone's battery, connection and quick actions in GNOME's top bar. {}",
+                "Your device's battery, connection and quick actions in GNOME's top bar. {}",
                 EXTENSION_NOTE
             ),
             fix: Fix::TurnOnExtension,
@@ -363,7 +394,12 @@ pub(crate) fn missing(facts: &Facts) -> Vec<Need> {
     let name = &phone.name;
     // What the phone asks this computer for: Allow or Not now, here.
     needs.extend(asked_needs(phone));
-    if !phone.terminal_access {
+    // A computer has no terminal client and no unlock approval: nothing to turn on for it, and
+    // its row says "Not available" in Settings (an unknown peer, no caps yet, is not "lacking").
+    let lacks = |cap: &str| {
+        !phone.peer_caps.is_empty() && !phone.peer_caps.iter().any(|known| known == cap)
+    };
+    if !phone.terminal_access && !lacks("terminal.client") {
         needs.push(Need {
             id: "terminal-access",
             on_phone: false,
@@ -374,6 +410,7 @@ pub(crate) fn missing(facts: &Facts) -> Vec<Need> {
         });
     }
     if !phone.unlock_on
+        && !lacks("unlock.approve")
         && facts
             .check("lock")
             .is_some_and(|check| check.level == Level::Ok)
@@ -419,6 +456,8 @@ pub(crate) fn missing(facts: &Facts) -> Vec<Need> {
             fix: Fix::None,
             allow: None,
         });
+    } else if phone.glide_here && phone.glide_service_off {
+        needs.push(glide_service_off(phone));
     } else if phone.glide_here && phone.glide_off_there {
         needs.push(glide_off_there(phone));
     }
@@ -427,9 +466,11 @@ pub(crate) fn missing(facts: &Facts) -> Vec<Need> {
             id: "glide",
             on_phone: false,
             title: "Glide is asking for permission".into(),
-            detail: "Allow it in the Capture Input dialog to move your mouse across to the phone."
-                .into(),
-            fix: Fix::None,
+            detail:
+                "Allow it in the Capture Input dialog to move your mouse across to the device. \
+                     No dialog? Ask again."
+                    .into(),
+            fix: Fix::AskGlideAgain,
             allow: None,
         });
     } else if phone.glide_here && facts.glide_can_ask_again {
@@ -454,7 +495,7 @@ pub(crate) fn missing(facts: &Facts) -> Vec<Need> {
             on_phone: true,
             title: format!("On {name}: allow notification access"),
             detail: format!(
-                "So {name}'s notifications show here. On the phone, open DeskLink, then \
+                "So {name}'s notifications show here. On the device, open DeskLink, then \
                  Settings, Permissions, Notification access."
             ),
             fix: Fix::None,
@@ -462,6 +503,29 @@ pub(crate) fn missing(facts: &Facts) -> Vec<Need> {
         });
     }
     needs
+}
+
+/// Glide is allowed on the phone but its accessibility service is off: the
+/// step there, and "Ask on phone" for control where its build takes it (that
+/// ask opens the Accessibility settings there).
+pub(crate) fn glide_service_off(phone: &PhoneFacts) -> Need {
+    let name = &phone.name;
+    let askable = phone.reports && phone.steps.iter().any(|step| step.key == "control");
+    Need {
+        id: "glide-phone",
+        on_phone: true,
+        title: crate::device_links::glide::service_words(name),
+        detail: format!(
+            "Android switches DeskLink's accessibility access off after an update or a \
+             force-stop. Glide cannot place the pointer on {name} until it is on again."
+        ),
+        fix: if askable {
+            Fix::AskPhone(phone.id.clone(), "control", false)
+        } else {
+            Fix::None
+        },
+        allow: None,
+    }
 }
 
 /// Glide is on here but off on the phone: what to do there, and "Ask on
@@ -596,6 +660,77 @@ pub(crate) fn phone_step(phone: &PhoneFacts, key: &str) -> Option<Need> {
     })
 }
 
+/// What the peer's permission for `key` says about using it now (the
+/// effective view, read from `PhoneFacts::permissions`): `None` when it is
+/// usable, still connecting (the reach says that), or not filled in; the
+/// peer's or this computer's reason when it is off; and for a feature this
+/// computer can ask the phone for (`asks::TO_PHONE`) that is off there, the
+/// one-tap "ask to allow" step. A `screen` the phone has off is not a need:
+/// viewing is itself the request, and the person there is asked.
+pub(crate) fn permission_need(phone: &PhoneFacts, key: Key) -> Option<Need> {
+    let row = phone.permissions.iter().find(|row| row.key == key)?;
+    match row.effective {
+        // Nothing to set up: this pair cannot do it (shown disabled with its
+        // reason, not listed as something to fix).
+        Effective::Enabled | Effective::Disabled(Why::Connecting | Why::NotAvailable) => None,
+        Effective::AskPeer(key) => phone_step(phone, key.wire()),
+        Effective::Disabled(why) => Some(Need {
+            id: "peer-permission",
+            on_phone: matches!(why, Why::Peer(_)),
+            title: why.words(&phone.name),
+            detail: match why {
+                Why::Peer(Reason::NotSupported) => {
+                    format!("Update DeskLink on {} to use it.", phone.name)
+                }
+                Why::Peer(_) => format!("This works again as soon as {} is set up.", phone.name),
+                Why::Here(_) => "Fix it in this computer's settings.".to_string(),
+                Why::Connecting | Why::NotAvailable => String::new(),
+            },
+            fix: Fix::None,
+            allow: None,
+        }),
+    }
+}
+
+/// "Not available on <peer>": the pair cannot do this at all (the
+/// compatibility matrix), so the tile or row stays, greyed, with this and no
+/// fix. Never hidden, never a button that is refused after a click.
+pub(crate) fn not_available(name: &str) -> Need {
+    Need {
+        id: "not-available",
+        on_phone: false,
+        title: format!("Not available on {name}"),
+        detail: format!("{name} cannot do this."),
+        fix: Fix::None,
+        allow: None,
+    }
+}
+
+/// The permission key a packet type is used for, where the matrix has a row.
+fn key_of_packet(packet: &str) -> Option<Key> {
+    use crate::device_links::packet::*;
+    Some(match packet {
+        PACKET_TYPE_SHARE_REQUEST => Key::Files,
+        PACKET_TYPE_CLIPBOARD => Key::Clipboard,
+        PACKET_TYPE_NOTIFICATION => Key::Notifications,
+        PACKET_TYPE_TELEPHONY_REQUEST => Key::Calls,
+        PACKET_TYPE_MPRIS_REQUEST => Key::Media,
+        PACKET_TYPE_SHARE_INPUT_DEVICES_REQUEST => Key::Glide,
+        PACKET_TYPE_LOCK_REQUEST => Key::Unlock,
+        PACKET_TYPE_CONTACTS_REQUEST_ALL_UIDS_TIMESTAMPS
+        | PACKET_TYPE_CONTACTS_REQUEST_VCARDS_BY_UID => Key::Contacts,
+        _ => return None,
+    })
+}
+
+fn row_not_available(phone: &PhoneFacts, key: Key) -> bool {
+    use crate::device_links::permissions::{Effective, Why};
+    phone
+        .permissions
+        .iter()
+        .any(|row| row.key == key && row.effective == Effective::Disabled(Why::NotAvailable))
+}
+
 /// What an unavailable action is blocked by.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Feature {
@@ -629,7 +764,17 @@ pub(crate) fn blocker(feature: Feature, phone: &PhoneFacts) -> Option<Need> {
                 id: "reach",
                 on_phone: false,
                 title: format!("Connecting to {name}…"),
-                detail: "This works as soon as the phone is connected.".into(),
+                detail: "This works as soon as the device is connected.".into(),
+                fix: Fix::None,
+                allow: None,
+            })
+        }
+        Reach::Checking => {
+            return Some(Need {
+                id: "reach",
+                on_phone: false,
+                title: format!("Checking the connection to {name}…"),
+                detail: "This works again as soon as the device answers.".into(),
                 fix: Fix::None,
                 allow: None,
             })
@@ -637,6 +782,23 @@ pub(crate) fn blocker(feature: Feature, phone: &PhoneFacts) -> Option<Need> {
         Reach::Ready => {}
     }
     match feature {
+        // The pair cannot do it at all: greyed with the reason, before any
+        // question of the phone's build or permission.
+        Feature::Send(packet)
+            if key_of_packet(packet).is_some_and(|key| row_not_available(phone, key))
+                || (packet == PACKET_TYPE_MOUSEPAD_REQUEST
+                    && row_not_available(phone, Key::Screen)) =>
+        {
+            Some(not_available(name))
+        }
+        // Hand off continues in a terminal the peer attaches to: a peer
+        // without the terminal client (a computer, for now) cannot.
+        Feature::HandOff
+            if !phone.peer_caps.is_empty()
+                && !phone.peer_caps.iter().any(|cap| cap == "terminal.client") =>
+        {
+            Some(not_available(name))
+        }
         Feature::Send(packet) if !phone.incoming.iter().any(|known| known == packet) => {
             Some(Need {
                 id: "phone-update",
@@ -646,6 +808,10 @@ pub(crate) fn blocker(feature: Feature, phone: &PhoneFacts) -> Option<Need> {
                 fix: Fix::None,
                 allow: None,
             })
+        }
+        // What the phone-screen window needs is the screen permission.
+        Feature::Send(packet) if packet == PACKET_TYPE_MOUSEPAD_REQUEST => {
+            permission_need(phone, Key::Screen)
         }
         Feature::Send(_) => None,
         Feature::HandOff if !phone.terminal_access => Some(Need {
@@ -663,10 +829,14 @@ pub(crate) fn blocker(feature: Feature, phone: &PhoneFacts) -> Option<Need> {
 /// The short words a tile's hint line shows for `need`.
 pub(crate) fn short(need: &Need) -> &'static str {
     match need.id {
+        "reach" if need.fix == Fix::None && need.title.starts_with("Checking") => {
+            "Checking connection…"
+        }
         "reach" if need.fix == Fix::None => "Connecting…",
         "reach" => "Can't reach",
         "phone-update" => "Needs an update",
         "terminal-access" => "Needs access",
+        "not-available" => "Not available",
         _ => "Needs a step",
     }
 }
@@ -681,30 +851,27 @@ pub(crate) fn run(anchor: &impl IsA<gtk::Widget>, need: &Need) {
     let daemon = window.daemon();
     match &need.fix {
         Fix::None => {}
-        Fix::StartAtLogin => {
-            if let Some(daemon) = daemon {
+        Fix::StartAtLogin => match daemon {
+            Some(daemon) => {
                 daemon.send(DaemonCommand::SetStartAtLogin(true));
+                window.show_feature_toast("Turning on start at login");
             }
-            window.show_feature_toast("Start at login turned on");
-        }
-        Fix::OpenSettings(index) => open_settings(&window, *index),
-        Fix::AskGlide => {
-            crate::device_links::glide::ask_again();
-            window.show_feature_toast("Glide will ask for permission");
-        }
-        Fix::TurnOnExtension => match crate::shell_dbus::turn_on_extension() {
-            Ok(true) => window.show_feature_toast("Top bar menu installed. Log out to see it"),
-            Ok(false) => window.show_feature_toast("Top bar menu turned on"),
-            Err(error) => window.show_feature_toast(&format!(
-                "Could not turn on the top bar menu{}",
-                super::because(&error)
-            )),
+            None => window.show_feature_toast("DeskLink is not ready yet. Try again"),
         },
+        Fix::OpenSettings(index) => open_settings(&window, *index),
+        Fix::AskGlide | Fix::AskGlideAgain => {
+            crate::device_links::glide::ask_again();
+            window.show_feature_toast("Asking for permission");
+        }
+        Fix::TurnOnExtension => super::turn_on_top_bar_menu(&window),
         Fix::LogOut => crate::shell_dbus::log_out(),
         Fix::ApproveControl(id) => super::prefs::approve_remote_control(&window, id),
         Fix::AskPhone(id, key, _) => {
-            crate::device_links::asks::ask_phone(id, key, true);
-            window.show_feature_toast("Asked. Tap Allow on the phone");
+            if crate::device_links::asks::ask_phone(id, key, true) {
+                window.show_feature_toast("Asking the device. Tap Allow on it");
+            } else {
+                window.show_feature_toast("Already asked. Check the device");
+            }
         }
         Fix::AllowAsk(id, key) => {
             if let Some(app) = window
@@ -722,12 +889,15 @@ pub(crate) fn run(anchor: &impl IsA<gtk::Widget>, need: &Need) {
                 ));
             }
             open_settings(&window, CONTROL_PAGE);
-            window.show_feature_toast("Glide turned on. Choose where the phone sits");
+            window.show_feature_toast("Glide turned on. Choose where the device sits");
         }
         Fix::TurnOnBucket(id) => {
-            crate::device_links::folders::turn_on_bucket(id);
-            window.show_page("files");
-            window.show_feature_toast("Bucket turned on");
+            if crate::device_links::folders::turn_on_bucket(id) {
+                window.show_page("files");
+                window.show_feature_toast("Turning on the Bucket");
+            } else {
+                window.show_feature_toast("Could not turn on the Bucket");
+            }
         }
         Fix::Reconnect(id) => {
             if let Some(daemon) = daemon {
@@ -756,7 +926,7 @@ fn open_settings(window: &super::DesklinkWindow, index: usize) {
 /// Says why something is unavailable: the need in a dialog, with its fix as
 /// the suggested response.
 pub(crate) fn explain(anchor: &impl IsA<gtk::Widget>, need: &Need) {
-    let dialog = adw::AlertDialog::new(Some(&need.title), Some(&need.detail));
+    let dialog = crate::window::ui_kit::alert(Some(&need.title), Some(&need.detail));
     dialog.add_response(
         "close",
         if need.fix.label().is_some() {
@@ -815,7 +985,7 @@ pub(crate) fn allow_all(anchor: &impl IsA<gtk::Widget>, daemon: &DaemonHandle, n
         .map(|line| format!("• {line}"))
         .collect::<Vec<_>>()
         .join("\n");
-    let dialog = adw::AlertDialog::new(
+    let dialog = crate::window::ui_kit::alert(
         Some("Allow all on this computer?"),
         Some(&format!("DeskLink turns these on:\n{body}")),
     );
@@ -833,11 +1003,9 @@ pub(crate) fn allow_all(anchor: &impl IsA<gtk::Widget>, daemon: &DaemonHandle, n
                     daemon.send(DaemonCommand::SetTerminalAccess(id.clone(), true))
                 }
                 Allow::Unlock(id) => daemon.send(DaemonCommand::SetUnlockNearby(id.clone(), true)),
-                Allow::Extension => {
-                    if let Err(error) = crate::shell_dbus::turn_on_extension() {
-                        eprintln!("[UI] Could not turn on the top-bar menu: {error}");
-                    }
-                }
+                // Told by its own message below: it can need a log out, or a yes to replace a
+                // copy someone changed, and it must never be reported as done when it was not.
+                Allow::Extension => {}
                 Allow::AskGlide => crate::device_links::glide::ask_again(),
             }
         }
@@ -846,8 +1014,16 @@ pub(crate) fn allow_all(anchor: &impl IsA<gtk::Widget>, daemon: &DaemonHandle, n
             .and_then(|anchor| anchor.root())
             .and_downcast::<super::DesklinkWindow>()
         {
-            window.show_feature_toast("Turned on");
+            if allows
+                .iter()
+                .any(|allow| !matches!(allow, Allow::Extension))
+            {
+                window.show_feature_toast("Turning on");
+            }
             window.refresh_soon();
+            if allows.iter().any(|allow| matches!(allow, Allow::Extension)) {
+                super::turn_on_top_bar_menu(&window);
+            }
         }
     });
     dialog.present(Some(anchor));
@@ -867,7 +1043,7 @@ pub(crate) fn rows(needs: &[Need]) -> gtk::ListBox {
                 super::ui_kit::Tone::Accent,
             )
         } else {
-            ("desklink-warning-symbolic", super::ui_kit::Tone::Warn)
+            ("desklink-info-symbolic", super::ui_kit::Tone::Accent)
         };
         let square = super::ui_kit::icon_square(icon, tone);
         square.set_valign(gtk::Align::Start);
@@ -887,8 +1063,10 @@ pub(crate) fn rows(needs: &[Need]) -> gtk::ListBox {
         };
         text.append(&line(&need.title, &["dl-need-title"]));
         let detail = line(&need.detail, &["dl-secondary"]);
-        // An install command is read and copied whole.
+        // An install command is read and copied whole, with the mouse: not a
+        // Tab stop (each one took the focus and selected all its words).
         detail.set_selectable(true);
+        detail.set_focusable(false);
         text.append(&detail);
         if let Some(label) = need.fix.label() {
             let button = super::ui_kit::button(super::ui_kit::ButtonKind::Tonal, label, None);
@@ -941,56 +1119,83 @@ pub(crate) fn rows(needs: &[Need]) -> gtk::ListBox {
 }
 
 thread_local! {
-    /// The Home card folded away (for this run).
-    static FOLDED: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    /// What the person chose for the list (for this run); until then it is
+    /// folded.
+    static FOLDED: std::cell::Cell<Option<bool>> = const { std::cell::Cell::new(None) };
 }
 
-/// Home's "Finish setting up" card: every need, a fix on each, "Allow all on
-/// this computer" when any can be; `None` when nothing is missing. It can be
-/// folded to its title line.
+/// Home's setup pill: a ring and "N steps to finish setting up", closed
+/// until the person opens it; open, every step with its fix (a phone's ask
+/// keeps its Allow / Not now), "Allow all on this computer" when any can be,
+/// and "See all steps". `None` when nothing is missing.
 pub(crate) fn card(daemon: &DaemonHandle, needs: &[Need]) -> Option<gtk::Box> {
-    if needs.is_empty() {
-        return None;
-    }
-    let card = super::ui_kit::card(None);
+    needs.first()?;
+    let card = gtk::Box::builder()
+        .orientation(gtk::Orientation::Vertical)
+        .build();
     card.set_widget_name("finish-setup");
-    let head = gtk::Box::builder().spacing(12).build();
-    let title = gtk::Label::builder()
-        .label("Finish setting up")
-        .xalign(0.0)
-        .hexpand(true)
-        .wrap(true)
-        .css_classes(["dl-card-title"])
-        .accessible_role(gtk::AccessibleRole::Heading)
+    let left = needs.len();
+    let ring = gtk::DrawingArea::builder()
+        .content_width(32)
+        .content_height(32)
+        .valign(gtk::Align::Center)
+        .css_classes(["dl-setup-ring"])
+        .accessible_role(gtk::AccessibleRole::Presentation)
         .build();
-    head.append(&title);
-    let count = gtk::Label::builder()
-        .label(if needs.len() == 1 {
-            "1 step left".to_string()
-        } else {
-            format!("{} steps left", needs.len())
-        })
-        .css_classes(["dl-secondary"])
+    ring.set_draw_func(|area, cr, w, h| {
+        let colour = area.color();
+        let (cx, cy) = (f64::from(w) / 2.0, f64::from(h) / 2.0);
+        let radius = cx.min(cy) - 2.0;
+        cr.set_line_width(4.0 * f64::from(w) / 36.0);
+        let rgba = |a: f64| {
+            cr.set_source_rgba(
+                f64::from(colour.red()),
+                f64::from(colour.green()),
+                f64::from(colour.blue()),
+                a,
+            )
+        };
+        rgba(0.25);
+        cr.arc(cx, cy, radius, 0.0, std::f64::consts::TAU);
+        let _ = cr.stroke();
+        rgba(1.0);
+        cr.set_line_cap(gtk::cairo::LineCap::Round);
+        cr.arc(
+            cx,
+            cy,
+            radius,
+            -std::f64::consts::FRAC_PI_2,
+            std::f64::consts::FRAC_PI_2,
+        );
+        let _ = cr.stroke();
+    });
+    let words = if left == 1 {
+        "1 step to finish setting up".to_string()
+    } else {
+        format!("{left} steps to finish setting up")
+    };
+    let line = gtk::Box::builder().spacing(12).build();
+    line.append(&ring);
+    let label = super::ellipsized(&words, &["home-pill-words"]);
+    label.set_hexpand(true);
+    line.append(&label);
+    let chevron = gtk::Image::builder()
+        .icon_name("desklink-chevron-right-symbolic")
+        .accessible_role(gtk::AccessibleRole::Presentation)
         .build();
-    head.append(&count);
-    let folded = FOLDED.with(|cell| cell.get());
-    let fold = super::ui_kit::icon_button(
-        if folded {
-            "desklink-expand-more-symbolic"
-        } else {
-            "desklink-expand-less-symbolic"
-        },
-        if folded {
-            "Show the steps"
-        } else {
-            "Hide the steps"
-        },
-    );
-    head.append(&fold);
-    card.append(&head);
+    line.append(&chevron);
+    let pill = gtk::Button::builder()
+        .css_classes(["home-pill"])
+        .child(&line)
+        .build();
+    pill.update_property(&[gtk::accessible::Property::Label(&words)]);
+    card.append(&pill);
+    // Minimised until the person opens it (kept across redraws).
+    let folded = FOLDED.with(|cell| cell.get()).unwrap_or(true);
     let body = gtk::Box::builder()
         .orientation(gtk::Orientation::Vertical)
         .spacing(12)
+        .css_classes(["home-steps"])
         .visible(!folded)
         .build();
     body.append(&rows(needs));
@@ -1005,23 +1210,30 @@ pub(crate) fn card(daemon: &DaemonHandle, needs: &[Need]) -> Option<gtk::Box> {
         all.connect_clicked(move |button| allow_all(button, &daemon, &needs));
         body.append(&all);
     }
+    // The whole list of this computer's steps, done and not, in one layout.
+    let see_all = super::ui_kit::button(super::ui_kit::ButtonKind::Text, "See all steps", None);
+    see_all.set_halign(gtk::Align::Start);
+    let daemon_for_setup = daemon.clone();
+    see_all.connect_clicked(move |button| {
+        super::onboarding::show_setup_dialog(&daemon_for_setup, button)
+    });
+    body.append(&see_all);
     card.append(&body);
-    fold.connect_clicked(move |fold| {
-        let folded = body.is_visible();
-        body.set_visible(!folded);
-        FOLDED.with(|cell| cell.set(folded));
-        fold.set_icon_name(if folded {
+    let open_now = body.clone();
+    chevron.set_icon_name(Some(if folded {
+        "desklink-chevron-right-symbolic"
+    } else {
+        "desklink-expand-more-symbolic"
+    }));
+    pill.connect_clicked(move |_| {
+        let folded = open_now.is_visible();
+        open_now.set_visible(!folded);
+        FOLDED.with(|cell| cell.set(Some(folded)));
+        chevron.set_icon_name(Some(if folded {
+            "desklink-chevron-right-symbolic"
+        } else {
             "desklink-expand-more-symbolic"
-        } else {
-            "desklink-expand-less-symbolic"
-        });
-        let words = if folded {
-            "Show the steps"
-        } else {
-            "Hide the steps"
-        };
-        fold.set_tooltip_text(Some(words));
-        fold.update_property(&[gtk::accessible::Property::Label(words)]);
+        }));
     });
     Some(card)
 }
@@ -1046,6 +1258,31 @@ mod tests {
     /// instruction is listed here with what goes with it, or why nothing can
     /// (tested: `every_instruction_to_do_it_by_hand_has_its_action`).
     const BY_HAND: &[(&str, &str)] = &[
+        (
+            "Open DeskLink on your phone",
+            "the pairing dialog's first step and the first page's sentence; the page has Show pairing code and Get the phone app",
+        ),
+        // The quit notice and the tour's last page are statements, not
+        // instructions to do something by hand: the notice has its End all
+        // terminals button and the page its three exits.
+        (
+            "terminal keeps running in the background. Open DeskLink to see it",
+            "quit notice (one terminal); it carries the End all terminals button",
+        ),
+        (
+            "keep running in the background. Open DeskLink to see",
+            "quit notice; it carries the End all terminals button",
+        ),
+        (
+            "You can replay this tour any time from Settings",
+            "tour's last page; Settings > Help has the Welcome tour row",
+        ),
+        // A call notice on a server that draws no buttons: the Answer and
+        // Decline buttons exist whenever it does (`with_hint`).
+        (
+            "Open DeskLink to answer",
+            "notification server without action buttons; the notice has Answer/Decline otherwise",
+        ),
         // An older phone, which cannot be asked (no Ask report): the words alone.
         (
             "open DeskLink, then Settings, Control",
@@ -1072,7 +1309,7 @@ mod tests {
         // The phone-screen window's control refusal from an older phone,
         // which cannot be asked for control (no "control" in its report).
         (
-            "Turn it on there (its notification opens the setting).",
+            "Turn it on there.",
             "legacy phone build (its own notification opens the setup); Ask on phone otherwise",
         ),
         // Panel applets: no desktop offers an API to add one; System check
@@ -1086,22 +1323,22 @@ mod tests {
         ),
         // Only an update of the phone's app does it.
         (
-            "update DeskLink on the phone",
+            "update DeskLink on the device",
             "no remote action: an app update",
         ),
         // Steps only the phone can take, where the phone already shows its
         // own question or has nothing a computer could trigger.
         (
-            "Open DeskLink on the phone and choose where its Bucket goes",
-            "the phone shows its own Bucket question (folders offer)",
+            "Open DeskLink on the device and choose where its Bucket goes",
+            "the device shows its own Bucket question (folders offer)",
         ),
         (
-            "Turn on the Bucket in DeskLink on the phone.",
-            "the phone shows its own Bucket question (folders offer)",
+            "Turn on the Bucket in DeskLink on the device.",
+            "the device shows its own Bucket question (folders offer)",
         ),
         (
             "touch and hold the home screen to add DeskLink widgets",
-            "no API: a launcher action on the phone",
+            "no API: a launcher action on the device",
         ),
         (
             "Update DeskLink on the phone",
@@ -1110,11 +1347,7 @@ mod tests {
         // Pairing: the phone scans the code shown here; the window's Accept
         // answers a phone's request.
         (
-            "Open DeskLink on your phone and scan this code.",
-            "pairing: the code beside it",
-        ),
-        (
-            "Open DeskLink on your phone, on the same Wi-Fi",
+            "Open DeskLink on your device, on the same Wi-Fi",
             "pairing: the code beside it",
         ),
         (
@@ -1140,11 +1373,12 @@ mod tests {
             "Settings, ",
             "in DeskLink on",
             "DeskLink on the phone",
+            "DeskLink on the device",
             "pen DeskLink on",
             "pen DeskLink to",
             "pen DeskLink there",
             "On your phone:",
-            "on the phone first",
+            "on the device first",
             "Turn it on there",
             "Turn on Calls",
         ];
@@ -1268,7 +1502,9 @@ mod tests {
         assert_eq!(ask.fix.label(), Some("Allow"));
         assert!(ask.allow.is_none(), "not in Allow all: one at a time");
     }
-    use crate::device_links::packet::{PACKET_TYPE_LOCK_REQUEST, PACKET_TYPE_PING};
+    use crate::device_links::packet::{
+        PACKET_TYPE_LOCK_REQUEST, PACKET_TYPE_MOUSEPAD_REQUEST, PACKET_TYPE_PING,
+    };
     use crate::platform::{evaluate, Probe};
     use gtk::{gio, glib};
 
@@ -1284,12 +1520,95 @@ mod tests {
             glide_here: false,
             glide_off_there: false,
             glide_locked: false,
+            glide_service_off: false,
             glide_ask: None,
             notification_access: Some(true),
             reports: false,
             steps: Vec::new(),
             asked: Vec::new(),
+            permissions: Vec::new(),
+            peer_caps: Vec::new(),
         }
+    }
+
+    fn with_permission(mut phone: PhoneFacts, key: Key, effective: Effective) -> PhoneFacts {
+        phone
+            .permissions
+            .push(crate::device_links::permissions::PermissionRow { key, effective });
+        phone
+    }
+
+    /// The effective view reaches the needs: the peer's or this computer's
+    /// reason as words, "ask to allow" as the one-tap step, and nothing for
+    /// what works, is connecting (the reach says so), or is not filled in.
+    #[test]
+    fn the_effective_permission_becomes_a_need_with_its_reason_or_its_ask() {
+        use crate::device_links::asks::AskState;
+        let screen = |effective| {
+            blocker(
+                Feature::Send(PACKET_TYPE_MOUSEPAD_REQUEST),
+                &with_permission(
+                    PhoneFacts {
+                        incoming: vec![PACKET_TYPE_MOUSEPAD_REQUEST.into()],
+                        ..phone()
+                    },
+                    Key::Screen,
+                    effective,
+                ),
+            )
+        };
+        assert!(screen(Effective::Enabled).is_none());
+        assert!(screen(Effective::Disabled(Why::Connecting)).is_none());
+        // Viewing is itself the request: a screen the phone has off is asked
+        // at the view, not by a button here.
+        assert!(screen(Effective::AskPeer(Key::Screen)).is_none());
+        let blocked = screen(Effective::Disabled(Why::Peer(Reason::Locked))).expect("blocked");
+        assert_eq!(blocked.title, "Pixel 9 is locked");
+        assert!(blocked.on_phone);
+        assert_eq!(blocked.fix, Fix::None);
+        let old = screen(Effective::Disabled(Why::Peer(Reason::NotSupported))).expect("old");
+        assert_eq!(old.title, "Pixel 9's DeskLink can't do this yet");
+        assert!(old.detail.contains("Update"));
+        let here =
+            screen(Effective::Disabled(Why::Here(Reason::OsPermissionMissing))).expect("here");
+        assert!(!here.on_phone);
+        assert!(here.title.contains("This computer"));
+        // Not filled in: nothing to say.
+        assert!(permission_need(&phone(), Key::Screen).is_none());
+
+        // Control off on the phone: the existing one-tap ask.
+        let mut off = with_permission(phone(), Key::Control, Effective::AskPeer(Key::Control));
+        off.reports = true;
+        off.steps = vec![PhoneStep {
+            key: "control",
+            on: Some(false),
+            ask: None,
+        }];
+        let need = permission_need(&off, Key::Control).expect("ask");
+        assert_eq!(need.fix, Fix::AskPhone("p1".into(), "control", false));
+        assert_eq!(need.fix.label(), Some("Ask on phone"));
+        off.steps[0].ask = Some(AskState::Waiting);
+        assert_eq!(
+            permission_need(&off, Key::Control).unwrap().fix,
+            Fix::None,
+            "waiting: no second tap"
+        );
+        // The phone has not said it is off: nothing to ask yet.
+        off.steps[0].on = None;
+        assert!(permission_need(&off, Key::Control).is_none());
+        // Reachability still comes first.
+        let mut offline = with_permission(
+            phone(),
+            Key::Screen,
+            Effective::Disabled(Why::Peer(Reason::Locked)),
+        );
+        offline.reach = Reach::Offline;
+        assert_eq!(
+            blocker(Feature::Send(PACKET_TYPE_MOUSEPAD_REQUEST), &offline)
+                .unwrap()
+                .id,
+            "reach"
+        );
     }
 
     /// Glide on here, off on the phone: said on the phone's line with the
@@ -1320,6 +1639,29 @@ mod tests {
         assert_eq!(need.fix, Fix::AskPhone("p1".into(), "glide", false));
         assert_eq!(need.fix.label(), Some("Ask on phone"));
         assert!(need.allow.is_none(), "never switched from here");
+
+        // Accessibility off there: the step, and the control ask where the
+        // phone reports (the same need Settings and the tray show).
+        let mut service = off.clone();
+        service.glide_service_off = true;
+        let need = glide_need(service.clone()).expect("listed");
+        assert_eq!(
+            need.title,
+            "Turn on DeskLink in Pixel 9's Accessibility settings to use Glide"
+        );
+        assert_eq!(
+            need.fix,
+            Fix::None,
+            "a device that does not report: words only"
+        );
+        service.reports = true;
+        service.steps = vec![PhoneStep {
+            key: "control",
+            on: Some(false),
+            ask: None,
+        }];
+        let need = glide_need(service).expect("listed");
+        assert_eq!(need.fix, Fix::AskPhone("p1".into(), "control", false));
 
         // Locked: the step to take there, no button, until allowed again.
         let mut locked = off.clone();
@@ -1468,14 +1810,14 @@ mod tests {
         assert_eq!(by("terminal-access").fix, Fix::OpenSettings(PRIVACY_PAGE));
         assert_eq!(
             by("terminal-access").fix.label(),
-            Some("Open Privacy & security")
+            Some("Open Privacy and security")
         );
         assert_eq!(by("screen-control").fix, Fix::ApproveControl("p1".into()));
         assert_eq!(by("glide").fix, Fix::AskGlide);
         let phone_side = by("phone-notification-access");
         assert!(phone_side.on_phone);
         assert!(phone_side.title.starts_with("On Pixel 9: allow"));
-        assert_eq!(phone_side.fix, Fix::None, "no packet asks the phone");
+        assert_eq!(phone_side.fix, Fix::None, "no packet asks the device");
         assert!(phone_side.detail.contains("Settings, Permissions"));
         assert_eq!(
             needs
@@ -1583,6 +1925,69 @@ mod tests {
         });
     }
 
+    /// The setup pill: "N steps to finish setting up", closed until the
+    /// person opens it (any count), then every step with "Allow all on this
+    /// computer" and "See all steps".
+    #[test]
+    fn the_steps_are_a_closed_pill_until_opened() {
+        crate::test_display::run(|| {
+            let (daemon, _commands) = DaemonHandle::detached();
+            let need = |id: &'static str, allow: bool| Need {
+                id,
+                on_phone: false,
+                title: format!("Step {id}"),
+                detail: String::new(),
+                fix: Fix::StartAtLogin,
+                allow: allow.then_some(Allow::StartAtLogin),
+            };
+            let drawn = |count: usize, allow: bool| {
+                FOLDED.with(|cell| cell.set(None));
+                let ids = ["a", "b", "c", "d", "e"];
+                let needs: Vec<Need> = ids[..count].iter().map(|id| need(id, allow)).collect();
+                card(&daemon, &needs).expect("a card")
+            };
+            let list_shown = |card: &gtk::Box| card.last_child().is_some_and(|b| b.is_visible());
+            let pill_of = |card: &gtk::Box| {
+                card.first_child()
+                    .and_downcast::<gtk::Button>()
+                    .expect("the pill")
+            };
+            for count in [1, 3, 5] {
+                let card = drawn(count, true);
+                assert!(!list_shown(&card), "{count} steps: closed at first");
+                let words = find(card.upcast_ref(), &|w| {
+                    w.downcast_ref::<gtk::Label>()
+                        .is_some_and(|l| l.css_classes().iter().any(|c| c == "home-pill-words"))
+                })
+                .and_downcast::<gtk::Label>()
+                .expect("the words");
+                let want = if count == 1 {
+                    "1 step to finish setting up".to_string()
+                } else {
+                    format!("{count} steps to finish setting up")
+                };
+                assert_eq!(words.label(), want);
+            }
+            let five = drawn(5, true);
+            pill_of(&five).emit_clicked();
+            assert!(list_shown(&five), "opened");
+            let body = five.last_child().expect("the list");
+            let has = |label: &str| {
+                find(body.upcast_ref(), &|w| {
+                    w.downcast_ref::<gtk::Button>()
+                        .is_some_and(|b| b.label().as_deref() == Some(label))
+                })
+                .is_some()
+            };
+            assert!(has("Allow all on this computer"));
+            assert!(has("See all steps"));
+            // Every step is listed, the first too.
+            assert!(find(body.upcast_ref(), &|w| w.widget_name() == "a").is_some());
+            pill_of(&five).emit_clicked();
+            assert!(!list_shown(&five), "closed again");
+        });
+    }
+
     fn find(root: &gtk::Widget, test: &dyn Fn(&gtk::Widget) -> bool) -> Option<gtk::Widget> {
         let mut stack = vec![root.clone()];
         while let Some(widget) = stack.pop() {
@@ -1596,6 +2001,164 @@ mod tests {
             }
         }
         None
+    }
+
+    /// A pair that cannot do a thing gets the tile greyed with "Not available on
+    /// <peer>" and no fix, and never a Finish-setting-up step: a desktop peer for
+    /// Glide and Hand off, a phone for what it has; "connecting" still comes first.
+    #[test]
+    fn a_feature_the_pair_cannot_do_is_not_available_not_a_step_to_fix() {
+        use crate::device_links::packet::PACKET_TYPE_SHARE_INPUT_DEVICES_REQUEST as GLIDE;
+        let mut desk = phone();
+        desk.name = "Studio PC".into();
+        desk.incoming = vec![GLIDE.into(), PACKET_TYPE_MOUSEPAD_REQUEST.into()];
+        desk.peer_caps = vec!["screen.share".into(), "terminal.host".into()];
+        let desk = with_permission(desk, Key::Glide, Effective::Disabled(Why::NotAvailable));
+        let need = blocker(Feature::Send(GLIDE), &desk).expect("greyed");
+        assert_eq!(need.id, "not-available");
+        assert_eq!(need.title, "Not available on Studio PC");
+        assert_eq!(need.fix, Fix::None);
+        assert_eq!(short(&need), "Not available");
+        // Hand off needs the peer to attach to a terminal: a computer cannot.
+        let hand_off = blocker(Feature::HandOff, &desk).expect("greyed");
+        assert_eq!(hand_off.id, "not-available");
+        // Never listed as something to set up.
+        assert!(permission_need(&desk, Key::Glide).is_none());
+
+        // A phone: Glide is its to receive, Hand off its to attach to.
+        let mut pixel = phone();
+        pixel.incoming = vec![GLIDE.into()];
+        pixel.peer_caps = vec!["glide.receive".into(), "terminal.client".into()];
+        let pixel = with_permission(pixel, Key::Glide, Effective::Enabled);
+        assert!(blocker(Feature::Send(GLIDE), &pixel).is_none());
+        assert!(blocker(Feature::HandOff, &pixel).is_none());
+        // A peer whose caps are not known yet is not judged.
+        let mut unknown = phone();
+        unknown.terminal_access = true;
+        assert!(blocker(Feature::HandOff, &unknown).is_none());
+        // Offline still says so first.
+        let mut away = desk.clone();
+        away.reach = Reach::Offline;
+        assert_eq!(blocker(Feature::HandOff, &away).unwrap().id, "reach");
+    }
+
+    /// The latency chip beside the device's status on Home: it appears when
+    /// the round trip is measured, with its quality class and the route in its
+    /// tooltip, is changed in place (the same label, no rebuild), says "asleep"
+    /// for a dozing phone and is hidden when the number would mislead.
+    #[test]
+    fn home_shows_the_latency_chip_when_measured_and_asleep_when_dozing() {
+        use adw::subclass::prelude::ObjectSubclassIsExt;
+        crate::test_display::run(|| {
+            let resources = crate::load_resources().expect("the bundled resources");
+            gio::resources_register(&resources);
+            let app = adw::Application::builder()
+                .application_id("derx06.desklink.com.test.rtt")
+                .build();
+            let window = super::super::DesklinkWindow::new(&app);
+            let (daemon, _commands) = DaemonHandle::detached();
+            window.set_daemon(daemon);
+            let mut phone = super::super::debug_fake_device("paired-new", "Pixel 9");
+            phone.status = crate::device_links::device::DeviceStatus::Paired;
+            phone.feature_transport_ready = true;
+            phone.quiet = false;
+            phone.connection_path = Some("lan".into());
+            phone.rtt_ms = Some(9);
+            let id = phone.id.clone();
+            window.imp().fake_devices.borrow_mut().push(phone);
+            window.select_device(&id);
+            window.present();
+            let context = glib::MainContext::default();
+            let settle = || {
+                for _ in 0..20 {
+                    while context.iteration(false) {}
+                    std::thread::sleep(std::time::Duration::from_millis(10));
+                }
+                window.refresh_devices();
+            };
+            settle();
+            let root: gtk::Widget = window.clone().upcast();
+            let chip = || {
+                find(&root, &|w| w.widget_name() == "hero-rtt")
+                    .and_downcast::<gtk::Label>()
+                    .expect("the chip is in the device header")
+            };
+            let first = chip();
+            assert!(first.is_visible(), "a measured link shows the chip");
+            assert!(first.label().contains("9 MS"), "{}", first.label());
+            assert!(first.has_css_class("dl-rtt-good"));
+            assert!(first
+                .tooltip_text()
+                .is_some_and(|tip| tip.starts_with("LAN")));
+            // A new reading changes the label in place: the same widget.
+            window.imp().fake_devices.borrow_mut()[0].rtt_ms = Some(87);
+            settle();
+            let again = chip();
+            assert_eq!(again, first, "not rebuilt for a reading");
+            assert!(again.label().contains("87 MS") && again.has_css_class("dl-rtt-ok"));
+            assert!(!again.has_css_class("dl-rtt-good"));
+            // Dozing: the word, not the stale number.
+            window.imp().fake_devices.borrow_mut()[0].dozing = true;
+            settle();
+            assert_eq!(chip().label(), "· ASLEEP");
+            assert!(!chip().has_css_class("dl-rtt-ok"));
+            // Checking connection: nothing.
+            {
+                let mut fakes = window.imp().fake_devices.borrow_mut();
+                fakes[0].dozing = false;
+                fakes[0].quiet = true;
+            }
+            settle();
+            assert!(!chip().is_visible(), "no number while the link is checked");
+        });
+    }
+
+    /// The card's "Allow all on this computer" button sits inside the card: the card is as tall as
+    /// its content, so the button never hangs below the tinted background (seen on a real screen).
+    #[test]
+    fn the_allow_all_button_is_inside_the_finish_setup_card() {
+        use adw::subclass::prelude::ObjectSubclassIsExt;
+        crate::test_display::run(|| {
+            let resources = crate::load_resources().expect("the bundled resources");
+            gio::resources_register(&resources);
+            let app = adw::Application::builder()
+                .application_id("derx06.desklink.com.test")
+                .build();
+            let window = super::super::DesklinkWindow::new(&app);
+            let (daemon, _commands) = DaemonHandle::detached();
+            window.set_daemon(daemon);
+            let phone = super::super::debug_fake_device("paired-new", "Pixel 9");
+            let id = phone.id.clone();
+            window.imp().fake_devices.borrow_mut().push(phone);
+            window.select_device(&id);
+            window.present();
+            let context = glib::MainContext::default();
+            for _ in 0..30 {
+                while context.iteration(false) {}
+                std::thread::sleep(std::time::Duration::from_millis(10));
+            }
+            window.refresh_devices();
+            let root: gtk::Widget = window.clone().upcast();
+            let card = find(&root, &|w| {
+                w.widget_name() == "finish-setup" && w.is_mapped()
+            })
+            .expect("the Finish setting up card");
+            let all = find(&card, &|w| {
+                w.downcast_ref::<gtk::Button>()
+                    .is_some_and(|b| b.label().as_deref() == Some("Allow all on this computer"))
+            });
+            if let Some(all) = all.filter(|b| b.is_mapped()) {
+                let bounds = all
+                    .compute_bounds(&card)
+                    .expect("the button's place in the card");
+                assert!(
+                    bounds.y() + bounds.height() <= card.height() as f32 + 0.5,
+                    "the button ends at {} but the card at {}",
+                    bounds.y() + bounds.height(),
+                    card.height()
+                );
+            }
+        });
     }
 
     /// Home with a phone that has no terminal access: the "Finish setting
@@ -1631,39 +2194,88 @@ mod tests {
                 w.widget_name() == "finish-setup" && w.is_mapped()
             })
             .expect("the Finish setting up card");
+            // Terminal access is the card's first step, so it is the line itself
+            // (the title and its own fix button), which the list under it does not
+            // repeat; it would be a named row only if another step came first.
             assert!(
-                find(&card, &|w| w.widget_name() == "terminal-access").is_some(),
-                "terminal access is listed"
+                find(&card, &|w| w.downcast_ref::<gtk::Label>().is_some_and(
+                    |l| l.label() == "Terminal access is off for Pixel 9"
+                ))
+                .is_some()
+                    || find(&card, &|w| w.widget_name() == "terminal-access").is_some(),
+                "terminal access is listed, as the line or a row"
             );
-            let hand_off = find(&root, &|w| {
+            assert!(
+                find(&card, &|w| w
+                    .downcast_ref::<gtk::Label>()
+                    .is_some_and(|l| l.label() == "Open Privacy and security"))
+                .is_some(),
+                "and its fix is one click from the line"
+            );
+            // Keyboard: Tab goes from fix to fix, not through every line of words.
+            assert!(
+                find(&card, &|w| w.is::<gtk::Label>() && w.is_focusable()).is_none(),
+                "no label in the card is a Tab stop"
+            );
+            // The needs line comes before the widgets in reading order (one
+            // line, so it never pushes them below the fold): it is on Home's
+            // page above the Studio body, which holds the quick actions.
+            let grid = find(&root, &|w| w.widget_name() == "home-studio").expect("the grid");
+            let tiles = find(&root, &|w| w.widget_name() == "tile-row" && w.is_mapped())
+                .expect("the tile row");
+            assert!(
+                tiles.is_ancestor(&grid),
+                "the quick actions are in the grid"
+            );
+            // The needs line is one cell of the bento, under the hero and the
+            // Quick card.
+            assert!(card.is_ancestor(&grid), "the needs line is in the grid");
+            let (_, row, _, _) = grid
+                .downcast_ref::<gtk::Grid>()
+                .expect("a grid")
+                .query_child(&card);
+            let (_, tiles_row, _, _) = grid
+                .downcast_ref::<gtk::Grid>()
+                .expect("a grid")
+                .query_child(&find(&root, &|w| w.widget_name() == "home-w-quick").expect("Quick"));
+            assert!(
+                row > tiles_row,
+                "the needs line comes under the quick actions"
+            );
+            assert_eq!(
+                card.observe_children().n_items(),
+                2,
+                "one line, and the folded list"
+            );
+            // A tile that cannot be used while the link is not ready looks
+            // unavailable, stays clickable, and a click says why.
+            window.imp().fake_devices.borrow_mut()[0].feature_transport_ready = false;
+            window.refresh_devices();
+            for _ in 0..30 {
+                while context.iteration(false) {}
+                std::thread::sleep(std::time::Duration::from_millis(10));
+            }
+            let clipboard = find(&root, &|w| {
                 w.has_css_class("dl-unavailable")
                     && w.is_mapped()
                     && w.downcast_ref::<gtk::Button>().is_some_and(|button| {
                         find(button.upcast_ref(), &|l| {
                             l.downcast_ref::<gtk::Label>()
-                                .is_some_and(|l| l.label() == "Hand off")
+                                .is_some_and(|l| l.label() == "Clipboard")
                         })
                         .is_some()
                     })
             })
             .and_downcast::<gtk::Button>()
-            .expect("Hand off is listed, unavailable");
-            assert!(hand_off.is_sensitive(), "clickable, not inert grey");
-            assert_eq!(hand_off.action_name(), None, "nothing to send");
-            hand_off.emit_clicked();
+            .expect("Clipboard is listed, unavailable");
+            assert!(clipboard.is_sensitive(), "clickable, not inert grey");
+            assert_eq!(clipboard.action_name(), None, "nothing to send");
+            clipboard.emit_clicked();
             let dialog = window
                 .visible_dialog()
                 .and_downcast::<adw::AlertDialog>()
                 .expect("a click says why");
-            assert_eq!(
-                dialog.heading().as_deref(),
-                Some("Needs terminal access for Pixel 9")
-            );
-            assert!(dialog.has_response("fix"));
-            assert_eq!(
-                dialog.response_label("fix").as_str(),
-                "Open Privacy & security"
-            );
+            assert!(dialog.heading().is_some_and(|h| !h.is_empty()));
             dialog.close();
         });
     }

@@ -20,14 +20,26 @@ pub enum DaemonCommand {
     AcceptPair(String, Option<String>),
     RejectPair(String),
     Unpair(String),
+    /// "Connect <A> and <B>": offers two paired devices to each other (a
+    /// signed `desklink.introduce` to each). Grants nothing by itself.
+    Introduce(String, String),
+    /// The person's answer to an introduction offered to this computer (by nonce).
+    AcceptIntroduction(String),
+    DeclineIntroduction(String),
     /// "Try again" for a phone that can't be reached: the recovery ladder
     /// starts over and the phone is tried now.
     Reconnect(String),
+    /// "Add by address": try an address or host name the person typed for a
+    /// paired phone. A candidate only: trusted once the pinned handshake works.
+    DialAddress(String, super::typed_address::TypedAddress),
     /// Show a fresh QR pairing code (see `pairing_qr`); the UI reads it back
     /// with `pairing_qr::current_uri`.
     StartQrPairing,
     CancelQrPairing,
     SendPing(String),
+    /// The Contacts page's refresh: a user click, so it is preflighted and
+    /// a dead phone is answered like any other click.
+    RequestContacts(String),
     SendMousepadRequest(String, serde_json::Map<String, serde_json::Value>),
     StartPhoneRemoteControl(String),
     StopPhoneRemoteControl(String),
@@ -41,6 +53,7 @@ pub enum DaemonCommand {
     SendClipboard(String),
     /// Show the phone as its own top-bar item too.
     SetTopBarPill(bool),
+    SetFileManagerSend(bool),
     /// A call request (T2): the phone ("" = the connected one that can
     /// call), the action, and the number to dial.
     Telephony(String, String, Option<String>),
@@ -50,7 +63,9 @@ pub enum DaemonCommand {
     /// Preferences → Sound: phones may hear this computer's microphone.
     SetDeskMicToPhone(bool),
     /// Sound (F1): `desk-sound` (this computer's sound to the phone),
-    /// `phone-sound` or `phone-mic` (the phone's, here), on or off.
+    /// `phone-sound` or `phone-mic` (the peer's, here), on or off; `screen-mute`
+    /// (on = muted) silences the sound that came with a viewed screen without
+    /// ending it.
     Sound(String, String, bool),
     /// Send this computer's notifications to the phones.
     SetForwardNotifications(bool),
@@ -63,11 +78,18 @@ pub enum DaemonCommand {
     SetStayAwake(bool),
     /// Share the clipboard with paired phones.
     SetClipboardSync(bool),
+    /// One device's own clipboard / notification forwarding / microphone
+    /// choice (the computer-wide switch is the default for the others).
+    SetPeerPref(String, crate::device_links::config::PeerPref, bool),
     /// Settings -> Calls: this computer's players pause during a call.
     SetPauseMediaOnCall(bool),
     SetCallsOnComputer(bool),
     SetCallerOnLockScreen(bool),
     SetRingOnComputer(bool),
+    /// Settings -> Updates: ask the update server once a day.
+    SetUpdateCheck(bool),
+    /// Settings -> Updates: "beta" or "stable".
+    SetUpdateChannel(String),
     /// Show a phone's notifications here (device id, shown).
     SetShowNotifications(String, bool),
     /// The user answered "Not now" to the top-bar extension offer.
@@ -98,6 +120,10 @@ pub enum DaemonCommand {
     LockAndHandOff,
     /// The network changed: reconnect the relay now.
     NetworkChanged,
+    /// The OS says the network changed: acted on as [`Self::NetworkChanged`]
+    /// only when an interface a phone's link can depend on changed
+    /// (`network::network_view`), never for a container's veth or bridge.
+    NetworkMaybeChanged,
     /// Set, change (`Some`) or remove (`None`) the session password.
     SetSessionPassword(Option<String>),
     /// Stop phones viewing/controlling this screen and detach their
@@ -152,6 +178,10 @@ impl DaemonWorker {
                         &self.errors,
                         format!("Could not create a pairing code: {error}"),
                     );
+                } else {
+                    // A scan is a pairing: an unpair still owed to a phone must
+                    // not decline it.
+                    super::pairing_commands::clear_all_owed_not_paired();
                 }
             }
             DaemonCommand::CancelQrPairing => crate::device_links::pairing_qr::cancel(),
@@ -164,6 +194,21 @@ impl DaemonWorker {
                 self.reject_pair(&device_id);
             }
             DaemonCommand::Unpair(device_id) => self.unpair(&device_id),
+            DaemonCommand::Introduce(a, b) => self.introduce(&a, &b),
+            DaemonCommand::AcceptIntroduction(nonce) => super::introductions::answer(
+                &self.pairing(),
+                crate::device_links::introductions::global(),
+                &nonce,
+                true,
+                crate::device_links::introductions::now_secs(),
+            ),
+            DaemonCommand::DeclineIntroduction(nonce) => super::introductions::answer(
+                &self.pairing(),
+                crate::device_links::introductions::global(),
+                &nonce,
+                false,
+                crate::device_links::introductions::now_secs(),
+            ),
             DaemonCommand::Reconnect(device_id) => {
                 crate::device_links::webrtc::coordinator::reconnect(
                     &device_id,
@@ -173,6 +218,7 @@ impl DaemonWorker {
                     &self.events,
                 )
             }
+            DaemonCommand::DialAddress(id, target) => self.dial_typed(&id, target),
             DaemonCommand::SendPing(id) => self.send_ping(&id),
             DaemonCommand::SendMousepadRequest(id, payload) => {
                 self.send_mousepad_request(&id, payload)
@@ -191,6 +237,9 @@ impl DaemonWorker {
             DaemonCommand::SetTopBarPill(on) => {
                 self.update_settings(|settings| settings.top_bar_pill = on)
             }
+            DaemonCommand::SetFileManagerSend(on) => {
+                self.update_settings(|settings| settings.file_manager_send = on)
+            }
             DaemonCommand::Telephony(id, action, number) => {
                 self.send_telephony(&id, &action, number.as_deref())
             }
@@ -200,7 +249,7 @@ impl DaemonWorker {
                 crate::device_links::webrtc::capture::notify(
                     super::handle::DaemonEvent::CaptureNotice {
                         device_id: id,
-                        message: "This phone cannot read text from a picture".to_string(),
+                        message: "This device cannot read text from a picture".to_string(),
                     },
                 );
             }
@@ -309,6 +358,15 @@ impl DaemonWorker {
                 }
             }
             DaemonCommand::NetworkChanged => self.network_changed(),
+            DaemonCommand::NetworkMaybeChanged => {
+                let changed = super::network::note_network_view(self.network_view());
+                if changed.is_empty() {
+                    debug_log!("[Daemon] Network signal ignored: no interface a link uses changed");
+                } else {
+                    debug_log!("[Daemon] Network changed on {}", changed.join(", "));
+                    self.network_changed();
+                }
+            }
             DaemonCommand::SetStayAwake(on) => {
                 self.update_settings(|settings| settings.stay_awake = on)
             }
@@ -318,6 +376,18 @@ impl DaemonWorker {
             DaemonCommand::SetCallsOnComputer(on) => {
                 self.update_settings(|settings| settings.calls_on_computer = on)
             }
+            DaemonCommand::SetUpdateCheck(on) => {
+                self.update_settings(|settings| settings.update_check = on)
+            }
+            DaemonCommand::SetUpdateChannel(channel) => {
+                // Only the two names; anything else means "the default".
+                let channel = if matches!(channel.as_str(), "beta" | "stable") {
+                    channel
+                } else {
+                    String::new()
+                };
+                self.update_settings(|settings| settings.update_channel = channel)
+            }
             DaemonCommand::SetRingOnComputer(on) => {
                 self.update_settings(|settings| settings.ring_on_computer = on)
             }
@@ -326,6 +396,14 @@ impl DaemonWorker {
             }
             DaemonCommand::SetClipboardSync(on) => {
                 self.update_settings(|settings| settings.clipboard_sync = on)
+            }
+            DaemonCommand::SetPeerPref(id, pref, on) => {
+                self.update_settings(|settings| settings.set_peer_pref(&id, pref, on));
+                // A device that now (or no longer) gets notifications is
+                // sent its snapshot.
+                if pref == crate::device_links::config::PeerPref::ForwardNotifications {
+                    crate::device_links::desk_notifications::send_snapshot(Some(&id));
+                }
             }
             DaemonCommand::SetShowNotifications(id, shown) => self.update_settings(|settings| {
                 if shown {
@@ -341,6 +419,11 @@ impl DaemonWorker {
                 self.update_settings(|settings| settings.onboarding_seen = on)
             }
             DaemonCommand::SendFindPhone(id) => self.send_find_phone(&id),
+            DaemonCommand::RequestContacts(id) => {
+                self.with_feature_transport(&id, |transport| {
+                    transport.send(&crate::device_links::contacts::refresh_request())
+                });
+            }
             DaemonCommand::SendMprisAction(id, player, action) => {
                 self.send_mpris_action(&id, &player, &action)
             }
@@ -372,10 +455,40 @@ impl DaemonWorker {
     /// a `DaemonWorker`, and therefore without sockets.
     fn pairing(&self) -> PairingContext {
         PairingContext {
+            events: Arc::clone(&self.events),
             sessions: Arc::clone(&self.sessions),
             devices: Arc::clone(&self.devices),
             config: Arc::clone(&self.config),
             errors: Arc::clone(&self.errors),
+        }
+    }
+
+    /// Offers `a` and `b` to each other. Each must be able to take it (an
+    /// older build does not), or nothing is sent to either.
+    fn introduce(&self, a: &str, b: &str) {
+        use crate::device_links::packet::PACKET_TYPE_INTRODUCE;
+        if ![a, b]
+            .iter()
+            .all(|id| crate::device_links::features::peer_accepts(id, PACKET_TYPE_INTRODUCE))
+        {
+            push_error(
+                &self.errors,
+                "Both devices must be connected and take introductions".to_string(),
+            );
+            return;
+        }
+        match super::introductions::build_introductions(
+            &self.config,
+            a,
+            b,
+            crate::device_links::introductions::now_secs(),
+        ) {
+            Ok(packets) => {
+                for (recipient, packet) in packets {
+                    crate::device_links::desk_features::send(&recipient, &packet);
+                }
+            }
+            Err(error) => push_error(&self.errors, error),
         }
     }
 
@@ -692,12 +805,30 @@ impl DaemonWorker {
         });
     }
 
+    /// The network as a phone's link sees it now (see `network::network_view`).
+    pub(super) fn network_view(&self) -> super::network::NetworkView {
+        let bootstrap: Vec<std::net::IpAddr> = self
+            .sessions
+            .current_bindings()
+            .iter()
+            .filter_map(|binding| binding.link.local_ip())
+            .collect();
+        super::network::network_view(
+            &super::network::local_interfaces(),
+            &super::network::default_route_interfaces(),
+            &bootstrap,
+        )
+    }
+
     /// The network changed (Wi-Fi switched, a cable plugged): recover in
     /// about two seconds instead of waiting for silence. Announce again, drop
     /// LAN links on addresses this computer no longer has, and rebuild peers
     /// whose addresses all went; the redialer and the phones' answers to the
     /// beacons bring the links back.
     fn network_changed(&self) {
+        // Whoever asked (the OS signal, the explicit command, a resume), the
+        // view acted on is now this one: a later signal compares with it.
+        let _ = super::network::note_network_view(self.network_view());
         // A network change (or the computer waking) is never a walk away:
         // the count of a minute out of reach starts again.
         crate::device_links::walk_away::reset();
@@ -751,9 +882,18 @@ impl DaemonWorker {
     }
 
     fn send_clipboard(&self, device_id: &str) {
-        let text = arboard::Clipboard::new()
-            .and_then(|mut clipboard| clipboard.get_text())
-            .unwrap_or_default();
+        let text = match arboard::Clipboard::new().and_then(|mut clipboard| clipboard.get_text()) {
+            Ok(text) => text,
+            // Not text (a picture, or nothing) is the "no text" case below; anything else is a failure.
+            Err(arboard::Error::ContentNotAvailable) => String::new(),
+            Err(error) => {
+                push_error(
+                    &self.errors,
+                    format!("Could not read the clipboard: {error}"),
+                );
+                return;
+            }
+        };
         if text.is_empty() {
             push_error(
                 &self.errors,
@@ -802,8 +942,14 @@ impl DaemonWorker {
         device_id: &str,
         f: impl FnOnce(&FeatureTransport) -> Result<(), String>,
     ) -> bool {
-        let result = FeatureTransport::for_device(&self.sessions, device_id)
-            .and_then(|transport| f(&transport));
+        let result = run_on_fresh_transport(
+            &self.sessions,
+            device_id,
+            // Runs on the command thread, which may wait a moment for proof
+            // of life; the window's thread never does.
+            |transport| transport.preflight(),
+            f,
+        );
         let Err(error) = result else {
             return true;
         };
@@ -811,17 +957,21 @@ impl DaemonWorker {
             CommandFailure::Recovering => {
                 eprintln!("[DeskLink] Feature send deferred during WebRTC recovery: {error}");
             }
-            failure @ (CommandFailure::NotConnected | CommandFailure::Unsupported) => {
+            failure @ (CommandFailure::NotConnected
+            | CommandFailure::Unsupported
+            | CommandFailure::Unreachable) => {
                 let name = self
                     .devices
                     .lock()
                     .ok()
                     .and_then(|devices| devices.get(device_id).map(|device| device.name.clone()))
-                    .unwrap_or_else(|| "The phone".to_string());
+                    .unwrap_or_else(|| "The device".to_string());
                 push_error(
                     &self.errors,
                     if failure == CommandFailure::Unsupported {
-                        format!("{name} doesn't support this yet (update DeskLink on the phone).")
+                        format!("{name} doesn't support this yet (update DeskLink on the device).")
+                    } else if failure == CommandFailure::Unreachable {
+                        format!("Can't reach {name}. Check that it's on and on your network.")
                     } else {
                         format!("{name} is not connected. Try again once it is.")
                     },
@@ -836,6 +986,32 @@ impl DaemonWorker {
     }
 }
 
+/// Takes a transport for `device_id`, runs `preflight` on it (it may wait),
+/// then runs `f` on a FRESH one: the session may have been replaced during
+/// the wait (the phone reconnected), and the old snapshot would fail the
+/// click as a recovery with no word.
+fn run_on_fresh_transport(
+    sessions: &Arc<crate::device_links::core::DeviceManager>,
+    device_id: &str,
+    preflight: impl FnOnce(&FeatureTransport) -> Result<(), String>,
+    f: impl FnOnce(&FeatureTransport) -> Result<(), String>,
+) -> Result<(), String> {
+    let transport = FeatureTransport::for_device(sessions, device_id)?;
+    preflight(&transport)?;
+    let fresh = FeatureTransport::for_device(sessions, device_id)?;
+    f(&fresh)
+}
+
+#[cfg(test)]
+pub(crate) fn run_on_fresh_transport_for_test(
+    sessions: &Arc<crate::device_links::core::DeviceManager>,
+    device_id: &str,
+    preflight: impl FnOnce(&FeatureTransport) -> Result<(), String>,
+    f: impl FnOnce(&FeatureTransport) -> Result<(), String>,
+) -> Result<(), String> {
+    run_on_fresh_transport(sessions, device_id, preflight, f)
+}
+
 /// How a failed user command is reported.
 #[derive(Debug, PartialEq, Eq)]
 enum CommandFailure {
@@ -844,6 +1020,8 @@ enum CommandFailure {
     Recovering,
     /// No link to the phone: the user is told so.
     NotConnected,
+    /// The phone does not answer: the user is told so, at once.
+    Unreachable,
     /// The phone's DeskLink does not take this feature (an older build, or
     /// the feature is off between the two): the user is told to update.
     Unsupported,
@@ -852,7 +1030,9 @@ enum CommandFailure {
 }
 
 fn command_failure(error: &str) -> CommandFailure {
-    if error.contains("replaced by a newer session generation")
+    if error == crate::device_links::transport::NOT_REACHABLE {
+        CommandFailure::Unreachable
+    } else if error.contains("replaced by a newer session generation")
         || error.contains("Stale DeskLink session")
     {
         CommandFailure::Recovering
@@ -1020,6 +1200,12 @@ mod tests {
         assert_eq!(
             command_failure("The paired device does not accept desklink.x"),
             CommandFailure::Unsupported
+        );
+        // A phone that does not answer: its own toast, with the name; not
+        // recovery noise and not a device error.
+        assert_eq!(
+            command_failure(crate::device_links::transport::NOT_REACHABLE),
+            CommandFailure::Unreachable
         );
     }
 

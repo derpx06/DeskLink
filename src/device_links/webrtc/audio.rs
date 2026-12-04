@@ -39,23 +39,7 @@ pub(crate) const MICROPHONE_NODE_DESCRIPTION: &str = "DeskLink Microphone";
 /// A 10 ms PipeWire quantum: small buffers, low latency.
 const NODE_LATENCY: &str = "480/48000";
 
-/// Where incoming audio goes.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum Output {
-    /// The default output (the phone's own sound).
-    Speakers,
-    /// A PipeWire `Audio/Source` every app can pick ("DeskLink Microphone").
-    Microphone,
-}
-
-/// What outgoing audio is.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum Source {
-    /// Everything this computer plays (the default sink's monitor).
-    System,
-    /// This computer's default microphone.
-    Mic,
-}
+pub(crate) use crate::core::media::{AudioOutput as Output, AudioSource as Source};
 
 fn make(factory: &str) -> Result<gst::Element, String> {
     gst::ElementFactory::make(factory)
@@ -105,6 +89,9 @@ pub(crate) struct AudioPlayback {
     pad: gst::Pad,
     elements: Vec<gst::Element>,
     received: Arc<AtomicU64>,
+    /// Mutes the stream without ending it (the viewer's mute button): the
+    /// session, the pad and the sender are untouched.
+    volume: gst::Element,
     pub(crate) output: Output,
     pub(crate) phone: String,
 }
@@ -136,8 +123,9 @@ impl AudioPlayback {
             .map_err(|error| format!("DeskLink sound needs GStreamer's opusdec: {error}"))?;
         let convert = make("audioconvert")?;
         let resample = make("audioresample")?;
+        let volume = make("volume")?;
         let sink = output_sink(output, phone)?;
-        let elements = vec![depay, decode, convert, resample, sink];
+        let elements = vec![depay, decode, convert, resample, volume.clone(), sink];
         pipeline
             .add_many(elements.iter())
             .map_err(|error| format!("Could not build DeskLink sound: {error}"))?;
@@ -176,9 +164,18 @@ impl AudioPlayback {
             pad: pad.clone(),
             elements,
             received,
+            volume,
             output,
             phone: phone.to_string(),
         })
+    }
+
+    pub(crate) fn set_muted(&self, muted: bool) {
+        self.volume.set_property("mute", muted);
+    }
+
+    pub(crate) fn muted(&self) -> bool {
+        self.volume.property::<bool>("mute")
     }
 
     /// Decoded buffers that reached the output.
@@ -270,7 +267,25 @@ fn audio_sink_pad(webrtcbin: &gst::Element) -> Option<gst::Pad> {
         let mline = transceiver.property::<u32>("mlineindex");
         (transceiver.kind() == gst_webrtc::WebRTCKind::Audio && mline != u32::MAX).then_some(mline)
     })?;
-    webrtcbin.request_pad_simple(&format!("sink_{mline}"))
+    let name = format!("sink_{mline}");
+    // The pad is already there (a chain from an earlier share that never let go, or one made for the
+    // offer and still linked): asking for its name again is undefined in GStreamer and, on Ubuntu's
+    // 1.24, gave no pad at all, so a share began without sound ("This connection has no sound
+    // track"). It is taken over, as the screen's section pad is; never a video section's.
+    if let Some(pad) = webrtcbin.static_pad(&name) {
+        let kind = pad
+            .find_property("transceiver")
+            .and_then(|_| pad.property::<Option<gst_webrtc::WebRTCRTPTransceiver>>("transceiver"))
+            .map(|transceiver| transceiver.kind());
+        if kind == Some(gst_webrtc::WebRTCKind::Video) {
+            return None;
+        }
+        if let Some(peer) = pad.peer() {
+            let _ = peer.unlink(&pad);
+        }
+        return Some(pad);
+    }
+    webrtcbin.request_pad_simple(&name)
 }
 
 /// Whether this connection negotiated the audio section at all (an older

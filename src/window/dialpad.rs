@@ -71,6 +71,47 @@ pub(crate) struct Pad {
     pub(crate) call: gtk::Button,
 }
 
+/// A flat row that is one button: an icon, a line (and a smaller one), `accessible`
+/// as its name for a screen reader.
+fn list_button(icon: &str, title: &str, detail: Option<&str>, accessible: &str) -> gtk::Button {
+    let line = gtk::Box::builder().spacing(12).build();
+    line.append(
+        &gtk::Image::builder()
+            .icon_name(icon)
+            .css_classes(["dl-term-glyph"])
+            .accessible_role(gtk::AccessibleRole::Presentation)
+            .build(),
+    );
+    let words = gtk::Box::builder()
+        .orientation(gtk::Orientation::Vertical)
+        .hexpand(true)
+        .valign(gtk::Align::Center)
+        .build();
+    let title = gtk::Label::builder()
+        .label(title)
+        .xalign(0.0)
+        .ellipsize(gtk::pango::EllipsizeMode::End)
+        .build();
+    words.append(&title);
+    if let Some(detail) = detail {
+        words.append(
+            &gtk::Label::builder()
+                .label(crate::bidi::ltr_run(detail))
+                .xalign(0.0)
+                .ellipsize(gtk::pango::EllipsizeMode::End)
+                .css_classes(["dl-number"])
+                .build(),
+        );
+    }
+    line.append(&words);
+    let button = gtk::Button::builder()
+        .child(&line)
+        .css_classes(["dl-list-button"])
+        .build();
+    button.update_property(&[gtk::accessible::Property::Label(accessible)]);
+    button
+}
+
 /// Builds the pad. `on_call` gets the typed number when Call (or Enter) is
 /// used; it is not called for an empty field.
 pub(crate) fn pad(
@@ -78,6 +119,7 @@ pub(crate) fn pad(
     recents: Vec<String>,
     on_call: impl Fn(String) + 'static,
     on_clear: impl Fn() + 'static,
+    on_close: impl Fn() + 'static,
 ) -> Pad {
     let root = gtk::Box::builder()
         .orientation(gtk::Orientation::Vertical)
@@ -88,12 +130,26 @@ pub(crate) fn pad(
         .margin_end(12)
         .build();
     let entry = gtk::Entry::builder()
-        .placeholder_text("Number or contact name")
+        .placeholder_text("Number or name")
         .input_purpose(gtk::InputPurpose::Phone)
+        .css_classes(["dl-dial-entry"])
         .max_length(MAX_CHARS as i32)
         .build();
     entry.update_property(&[gtk::accessible::Property::Label("Number or contact name")]);
-    root.append(&entry);
+    // A cross inside the field wipes what was typed; it shows only with text.
+    entry.set_secondary_icon_name(Some("desklink-close-symbolic"));
+    entry.set_secondary_icon_tooltip_text(Some("Clear the number"));
+    entry.set_secondary_icon_activatable(true);
+    entry.set_secondary_icon_sensitive(false);
+    entry.connect_icon_press(|entry, _| entry.set_text(""));
+    // A cross beside it closes the pad.
+    let close = ui_kit::icon_button("desklink-close-symbolic", "Close the dial pad");
+    close.connect_clicked(move |_| on_close());
+    entry.set_hexpand(true);
+    let top = gtk::Box::builder().spacing(8).build();
+    top.append(&entry);
+    top.append(&close);
+    root.append(&top);
 
     let suggested = gtk::Box::builder()
         .orientation(gtk::Orientation::Vertical)
@@ -111,8 +167,9 @@ pub(crate) fn pad(
     for (index, key) in KEYS.iter().enumerate() {
         let button = gtk::Button::builder()
             .label(*key)
-            .width_request(64)
-            .height_request(48)
+            .width_request(72)
+            .height_request(52)
+            .css_classes(["dl-key"])
             .build();
         button.set_widget_name(&format!("key-{key}"));
         if matches!(*key, "*" | "#") {
@@ -141,8 +198,11 @@ pub(crate) fn pad(
     root.append(&call);
 
     let fire = {
-        let (entry, on_call) = (entry.clone(), on_call.clone());
+        // Weak: the entry's own `activate` handler holds this, and a strong
+        // reference would keep the entry (and the dialog's widgets) alive.
+        let (entry, on_call) = (entry.downgrade(), on_call.clone());
         move || {
+            let Some(entry) = entry.upgrade() else { return };
             let text = entry.text().to_string();
             if !text.trim().is_empty() {
                 on_call(text)
@@ -157,23 +217,27 @@ pub(crate) fn pad(
 
     // Suggestions follow what is typed; the Call button waits for text.
     {
-        let (call, suggested, entry2) = (call.clone(), suggested.clone(), entry.clone());
+        let (call, suggested, entry2) = (call.clone(), suggested.clone(), entry.downgrade());
         entry.connect_changed(move |entry| {
             let text = entry.text();
             call.set_sensitive(!text.trim().is_empty());
+            entry.set_secondary_icon_sensitive(!text.is_empty());
             while let Some(child) = suggested.first_child() {
                 suggested.remove(&child);
             }
             for (name, number) in suggestions(&contacts, &text, 4) {
-                let row = gtk::Button::builder()
-                    .label(format!("{name} · {number}"))
-                    .css_classes(["flat"])
-                    .halign(gtk::Align::Start)
-                    .build();
+                let row = list_button(
+                    "desklink-person-symbolic",
+                    &name,
+                    Some(&number),
+                    &format!("{name}, {number}"),
+                );
                 let entry = entry2.clone();
                 row.connect_clicked(move |_| {
-                    entry.set_text(&number);
-                    entry.set_position(-1);
+                    if let Some(entry) = entry.upgrade() {
+                        entry.set_text(&number);
+                        entry.set_position(-1);
+                    }
                 });
                 suggested.append(&row);
             }
@@ -181,30 +245,41 @@ pub(crate) fn pad(
     }
 
     if !recents.is_empty() {
-        root.append(
+        // Recent: the numbers dialled from here, each a row that calls it
+        // again, and one way to forget them all.
+        let head = gtk::Box::builder().spacing(8).build();
+        head.append(
             &gtk::Label::builder()
                 .label("Recent")
                 .xalign(0.0)
-                .css_classes(["dl-secondary"])
+                .hexpand(true)
+                .valign(gtk::Align::Center)
+                .css_classes(["dl-section"])
+                .accessible_role(gtk::AccessibleRole::Heading)
                 .build(),
         );
+        let clear = ui_kit::button(ButtonKind::Text, "Clear recent", None);
+        clear.connect_clicked(move |_| on_clear());
+        head.append(&clear);
+        root.append(&head);
+        let list = gtk::Box::builder()
+            .orientation(gtk::Orientation::Vertical)
+            .build();
+        list.update_property(&[gtk::accessible::Property::Label("Recent numbers")]);
         for number in recents {
-            let row = gtk::Button::builder()
-                .label(format!("Call back {number}"))
-                .css_classes(["flat"])
-                .halign(gtk::Align::Start)
-                .build();
+            let row = list_button(
+                "desklink-schedule-symbolic",
+                &crate::bidi::ltr_run(&number),
+                None,
+                &format!("Call back {number}"),
+            );
+            row.set_widget_name(&format!("recent:{number}"));
+            row.set_tooltip_text(Some(&format!("Call back {number}")));
             let on_call = on_call.clone();
             row.connect_clicked(move |_| on_call(number.clone()));
-            root.append(&row);
+            list.append(&row);
         }
-        let clear = gtk::Button::builder()
-            .label("Clear recent")
-            .css_classes(["flat"])
-            .halign(gtk::Align::Start)
-            .build();
-        clear.connect_clicked(move |_| on_clear());
-        root.append(&clear);
+        root.append(&list);
     }
     Pad {
         root,
@@ -226,6 +301,7 @@ pub(super) fn show(win: &DesklinkWindow) {
         .build();
     let (weak_dialog, weak_win) = (dialog.downgrade(), win.downgrade());
     let (clear_dialog,) = (dialog.downgrade(),);
+    let close_dialog = dialog.downgrade();
     let pad = pad(
         contacts,
         crate::device_links::dial_recents::load(),
@@ -234,12 +310,20 @@ pub(super) fn show(win: &DesklinkWindow) {
                 dialog.close();
             }
             if let Some(win) = weak_win.upgrade() {
-                super::confirm_dial(&win, &number, None);
+                // The pad suggests the selected phone's contacts: it dials with
+                // that phone, as it is when the button is pressed.
+                let caller = super::calls::selected_caller(&win);
+                super::confirm_dial(&win, &number, caller.as_deref());
             }
         },
         move || {
             crate::device_links::dial_recents::clear();
             if let Some(dialog) = clear_dialog.upgrade() {
+                dialog.close();
+            }
+        },
+        move || {
+            if let Some(dialog) = close_dialog.upgrade() {
                 dialog.close();
             }
         },
@@ -306,6 +390,7 @@ mod tests {
                 vec!["5550123".into()],
                 move |n| seen.borrow_mut().push(n),
                 || {},
+                || {},
             );
             assert_eq!(pad.keys.len(), 12);
             assert!(!pad.call.is_sensitive(), "nothing typed");
@@ -328,15 +413,13 @@ mod tests {
             pad.call.emit_clicked();
             assert_eq!(called.borrow().as_slice(), ["1234567890"]);
             // A recent number calls back through the same path.
-            let mut child = pad.root.first_child();
-            while let Some(widget) = child {
-                if let Some(button) = widget.downcast_ref::<gtk::Button>() {
-                    if button.label().is_some_and(|l| l.starts_with("Call back")) {
-                        button.emit_clicked();
-                    }
-                }
-                child = widget.next_sibling();
-            }
+            let recent = super::super::named_widgets(pad.root.upcast_ref(), "recent:");
+            assert_eq!(recent.len(), 1, "one recent number, one row");
+            assert_eq!(recent[0].widget_name(), "recent:5550123");
+            recent[0]
+                .downcast_ref::<gtk::Button>()
+                .expect("a row is one button")
+                .emit_clicked();
             assert_eq!(called.borrow().last().map(String::as_str), Some("5550123"));
         });
     }

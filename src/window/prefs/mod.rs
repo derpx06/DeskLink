@@ -1,5 +1,5 @@
 //! The Preferences page, for the selected phone and this computer: Access,
-//! Connection and Appearance, and Unpair. With no phone paired yet the
+//! Connection, Appearance and Desktop integration, and Unpair. With no phone paired yet the
 //! computer-wide part is offered as a dialog instead.
 //!
 //! Layout: this file holds the live switches, the pages and their navigation,
@@ -12,22 +12,29 @@ use adw::subclass::prelude::*;
 use gtk::{gio, glib};
 
 use super::ui_kit::{self, ButtonKind, Tone};
-use super::{clipboard, DesklinkWindow};
+use super::DesklinkWindow;
 use crate::device_links::config::AppSettings;
 use crate::device_links::daemon::{DaemonCommand, DaemonHandle};
 use crate::device_links::device::DeviceView;
 use crate::device_links::relay_link::RELAY_ENABLED;
 
+mod appearance;
 mod computer_rows;
 mod groups;
 mod phone_rows;
 mod search;
+mod your_devices;
+use appearance::tabs;
+pub(in crate::window) use appearance::{accent_row, appearance_row, live_preview};
 use computer_rows::*;
 use groups::*;
 use phone_rows::*;
 use search::*;
 
 // What the rest of the window uses (everything else stays inside).
+/// Repaints the style cards and swatches (the debug `accent` verb).
+#[cfg(debug_assertions)]
+pub(in crate::window) use appearance::{choose_accent, choose_system_look, choose_theme};
 pub(crate) use groups::show_dialog;
 pub(super) use phone_rows::approve_remote_control;
 #[cfg(test)]
@@ -83,6 +90,8 @@ fn sync_live(device_id: &str) {
     });
 }
 
+pub(in crate::window) use your_devices::offers_failed;
+
 pub(super) fn update(win: &DesklinkWindow, daemon: &DaemonHandle, device: &DeviceView) {
     sync_live(&device.id);
     let imp = win.imp();
@@ -97,12 +106,14 @@ pub(super) fn update(win: &DesklinkWindow, daemon: &DaemonHandle, device: &Devic
     let key = serde_json::to_string(&(
         super::requirements::key(&needs),
         format!(
-            "{:?}{:?}{}{}{:?}",
+            "{:?}{:?}{}{}{:?}{}{}",
             glide_status.availability,
             glide_status.problem,
             glide_status.asking,
             glide_status.can_ask_again,
-            glide_status.ready
+            glide_status.ready,
+            crate::device_links::glide::phone_needs_service(&device.id),
+            device.feature_transport_ready
         ),
         // The phone's "allowed" report changes the glide row's words.
         crate::device_links::glide::phone_allows(&device.id),
@@ -118,117 +129,359 @@ pub(super) fn update(win: &DesklinkWindow, daemon: &DaemonHandle, device: &Devic
         approving,
         approved,
         device.terminal_access,
-        top_bar_key(),
+        // The overview's lines ride with the top bar's.
+        (
+            top_bar_key(),
+            (0..5)
+                .map(|index| section_status(index, &settings, device, &glide_status))
+                .collect::<Vec<_>>(),
+            connection_line(device),
+        ),
         settings.forward_notifications,
         &settings.forward_apps,
         crate::device_links::desk_notifications::seen_apps(),
-        settings.desk_mic_to_phone,
-        crate::device_links::folders::bucket_on(&device.id),
+        (
+            settings.desk_mic_to_phone,
+            settings.session_password.is_some(),
+        ),
+        // The per-device choices and the "Your devices" lines (no round
+        // trip: it changes with every reading).
+        (
+            &settings.peer_prefs,
+            your_devices::signature(daemon),
+            crate::device_links::folders::bucket_on(&device.id),
+        ),
     ))
     .unwrap_or_default();
     if !win.page_changed("settings", key) {
         return;
     }
     LIVE.with(|live| live.borrow_mut().clear());
-    clipboard::ensure_css();
-    let scroll = imp
-        .bodies
-        .borrow()
-        .get("settings")
-        .map(|(scroll, _)| scroll.vadjustment());
-    let view = build_view(scroll, daemon, &settings, device, &glide_status, approving);
-    win.replace_body(
-        "settings",
+    // The page scrolls in a scroller of its own, beside the side list: the
+    // list stays where it is while the page moves (the window's own scroller
+    // has nothing to scroll then: the split is exactly its height).
+    let kept = INNER.with(|slot| slot.borrow().upgrade().map(|s| s.vadjustment().value()));
+    let inner = gtk::ScrolledWindow::builder()
+        .hscrollbar_policy(gtk::PolicyType::Never)
+        .propagate_natural_height(false)
+        .vexpand(true)
+        .hexpand(true)
+        .build();
+    let view = build_view(
+        Some(inner.vadjustment()),
+        daemon,
+        &settings,
+        device,
+        &glide_status,
+        approving,
+    );
+    // On a big window the pages are listed beside the open one
+    // (`apply_layout` shows the list); the page keeps its 720 px measure.
+    inner.set_child(Some(
         &adw::Clamp::builder()
-            .maximum_size(720)
+            .maximum_size(super::ui_kit::page_frame::SETTINGS_CONTENT)
+            .tightening_threshold(super::ui_kit::page_frame::SETTINGS_CONTENT)
+            .hexpand(true)
             .child(&view.root)
             .build(),
+    ));
+    INNER.with(|slot| slot.replace(inner.downgrade()));
+    if let Some(value) = kept {
+        // After the page is laid out, or the offset would be clamped.
+        let adjustment = inner.vadjustment();
+        adjustment.set_value(value);
+        glib::idle_add_local_once(move || adjustment.set_value(value));
+    }
+    // The 24 px between the list and the page is the divider's grab zone
+    // with 8 px either side.
+    let split = gtk::Box::builder().spacing(8).vexpand(true).build();
+    let side = side_list(&view.root);
+    // The list and the page together, centred: not the list at the far
+    // left and the page in the middle of what is left.
+    let clamp = adw::Clamp::builder()
+        .maximum_size(super::ui_kit::page_frame::settings_group_width(260))
+        .tightening_threshold(super::ui_kit::page_frame::settings_group_width(260))
+        .vexpand(true)
+        .child(&split)
+        .build();
+    let handle = {
+        let (box_width, weak_side, clamp) =
+            (split.downgrade(), side.downgrade(), clamp.downgrade());
+        super::ui_kit::split::inline(
+            &super::ui_kit::split::SETTINGS,
+            &side,
+            move || box_width.upgrade().map_or(0, |b| b.width()),
+            move |width| {
+                if let (Some(side), Some(clamp)) = (weak_side.upgrade(), clamp.upgrade()) {
+                    side.set_width_request(width);
+                    let group = super::ui_kit::page_frame::settings_group_width(width);
+                    clamp.set_maximum_size(group);
+                    clamp.set_tightening_threshold(group);
+                }
+            },
+        )
+    };
+    split.append(&side);
+    split.append(&handle);
+    split.append(&inner);
+    win.replace_body("settings", &clamp);
+}
+
+/// Hides an `AdwPreferencesGroup`'s heading box (title and description),
+/// the first child of its content box.
+fn hide_group_header(group: &adw::PreferencesGroup) {
+    if let Some(header) = group.first_child().and_then(|inner| inner.first_child()) {
+        header.set_visible(false);
+    }
+}
+
+/// What a section is set to now, in one short line for its card.
+fn section_status(
+    index: usize,
+    settings: &AppSettings,
+    device: &DeviceView,
+    glide: &crate::device_links::glide::Status,
+) -> String {
+    use crate::device_links::glide::Availability;
+    let on = |value: bool| if value { "on" } else { "off" };
+    match index {
+        0 => format!(
+            "{} · {} style",
+            if settings.start_at_login.unwrap_or(true) {
+                "Starts at login"
+            } else {
+                "Does not start at login"
+            },
+            match crate::application::load_appearance().as_str() {
+                "light" => "Light",
+                "dark" => "Dark",
+                _ => "System",
+            }
+        ),
+        1 => format!(
+            "Notifications {} · Clipboard {}",
+            on(settings.shows_notifications(&device.id)),
+            on(settings.clipboard_sync)
+        ),
+        2 => match glide.availability {
+            Availability::Available => "Glide is available".to_string(),
+            Availability::Checking => "Checking Glide…".to_string(),
+            Availability::Unavailable(_) => "Glide is not available here".to_string(),
+        },
+        3 => format!("Terminal access is {}", on(device.terminal_access)),
+        4 => if settings.update_check {
+            "Checks for updates by itself"
+        } else {
+            "Checks only when you ask"
+        }
+        .to_string(),
+        _ => String::new(),
+    }
+}
+
+/// The phone and how it is reached, as the top of the overview says it.
+fn connection_line(device: &DeviceView) -> String {
+    use crate::device_links::device::DeviceStatus;
+    if super::unavailable_reason(device).is_none() {
+        "Connected".to_string()
+    } else if device.status == DeviceStatus::Paired && device.quiet {
+        "Checking connection…".to_string()
+    } else if device.status == DeviceStatus::Paired {
+        "Connecting…".to_string()
+    } else {
+        "Offline".to_string()
+    }
+}
+
+/// The overview's top: the phone these settings are for, whether it is
+/// reachable, and what is left to set up.
+fn overview_header(device: &DeviceView, to_set_up: usize) -> gtk::Box {
+    let header = gtk::Box::builder()
+        .orientation(gtk::Orientation::Vertical)
+        .spacing(2)
+        .build();
+    header.append(&super::wrapped(&device.name, &["dl-card-title"]));
+    let mut line = connection_line(device);
+    if to_set_up > 0 {
+        line.push_str(&format!(" · {to_set_up} to set up"));
+    }
+    header.append(&super::wrapped(&line, &["dl-secondary"]));
+    header.append(&super::wrapped(
+        "Changes apply right away.",
+        &["dl-secondary"],
+    ));
+    header
+}
+
+/// A section's card on the overview: a one-row list (glyph, name, a line of
+/// status, a chevron); activating it opens the section.
+fn overview_card(icon: &str, title: &str, status: &str) -> (gtk::ListBox, adw::ActionRow) {
+    let row = ui_kit::list_row(icon, Tone::Neutral, title, Some(status));
+    row.set_activatable(true);
+    row.add_suffix(
+        &gtk::Image::builder()
+            .icon_name("desklink-chevron-right-symbolic")
+            .accessible_role(gtk::AccessibleRole::Presentation)
+            .build(),
     );
+    (ui_kit::row_group(std::slice::from_ref(&row)), row)
 }
 
-/// Where the ten groups sit in the list (`UI-REDESIGN.md` 3.17): the section,
-/// the group (an index into [`GROUPS`]), its glyph and its one line.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Section {
-    Computer,
-    Phone,
-    Privacy,
+/// The pages of Settings as a side list, for a big window: choosing one
+/// opens it beside the list (Back still leads to the full list). Follows the
+/// page open in `nav`.
+fn side_list(nav: &adw::NavigationView) -> gtk::Widget {
+    let list = gtk::ListBox::builder()
+        .selection_mode(gtk::SelectionMode::Single)
+        .css_classes(["navigation-sidebar", "dl-settings-nav"])
+        .build();
+    list.update_property(&[gtk::accessible::Property::Label("Settings pages")]);
+    // The row for the full list (Setup, quick switches, search results) comes
+    // first, so some row is always the one open.
+    let mut entries = vec![("list".to_string(), "desklink-settings-symbolic", "Overview")];
+    entries.extend(
+        PAGES
+            .iter()
+            .map(|(index, icon, _)| (tag(*index), *icon, GROUPS[*index])),
+    );
+    for (name, icon, title) in entries {
+        let line = gtk::Box::builder().spacing(12).build();
+        line.append(
+            &gtk::Image::builder()
+                .icon_name(icon)
+                .accessible_role(gtk::AccessibleRole::Presentation)
+                .build(),
+        );
+        line.append(
+            &gtk::Label::builder()
+                .label(title)
+                .xalign(0.0)
+                .ellipsize(gtk::pango::EllipsizeMode::End)
+                .css_classes(["nav-label"])
+                .build(),
+        );
+        let row = gtk::ListBoxRow::builder().child(&line).build();
+        row.set_widget_name(&name);
+        row.update_property(&[gtk::accessible::Property::Label(title)]);
+        list.append(&row);
+    }
+    // The page open is the row marked, and the row marked is the page open:
+    // arrowing to a row opens it (as the main sidebar does), and a page opened
+    // another way marks its row without opening anything again.
+    let syncing = std::rc::Rc::new(std::cell::Cell::new(false));
+    {
+        let (nav, syncing) = (nav.downgrade(), syncing.clone());
+        list.connect_row_selected(move |_, row| {
+            let (Some(nav), Some(row)) = (nav.upgrade(), row) else {
+                return;
+            };
+            if syncing.get() {
+                return;
+            }
+            let wanted = row.widget_name();
+            let shown = nav.visible_page().and_then(|page| page.tag());
+            if shown.as_deref() != Some(wanted.as_str()) {
+                if wanted == "list" {
+                    nav.replace_with_tags(&["list"]);
+                } else {
+                    nav.replace_with_tags(&["list", wanted.as_str()]);
+                }
+            }
+        });
+    }
+    let select = {
+        let (list, syncing) = (list.downgrade(), syncing.clone());
+        move |nav: &adw::NavigationView| {
+            let (Some(list), Some(tag)) = (
+                list.upgrade(),
+                nav.visible_page().and_then(|page| page.tag()),
+            ) else {
+                return;
+            };
+            let mut child = list.first_child();
+            while let Some(row) = child {
+                if row.widget_name() == tag {
+                    if let Some(row) = row.downcast_ref::<gtk::ListBoxRow>() {
+                        syncing.set(true);
+                        list.select_row(Some(row));
+                        syncing.set(false);
+                    }
+                }
+                child = row.next_sibling();
+            }
+        }
+    };
+    select(nav);
+    nav.connect_visible_page_notify(select);
+    // Search from any page: it opens the full list and types into its search.
+    let search = gtk::SearchEntry::builder()
+        .placeholder_text("Search settings")
+        .build();
+    search.update_property(&[gtk::accessible::Property::Label("Search settings")]);
+    super::find::register(&search);
+    {
+        let nav = nav.downgrade();
+        search.connect_search_changed(move |entry| {
+            let (Some(nav), text) = (nav.upgrade(), entry.text()) else {
+                return;
+            };
+            if text.trim().is_empty() {
+                return;
+            }
+            if nav.visible_page().and_then(|page| page.tag()).as_deref() != Some("list") {
+                nav.replace_with_tags(&["list"]);
+            }
+            if let Some(main) = SEARCH.with(|slot| slot.borrow().upgrade()) {
+                main.set_text(&text);
+            }
+            entry.set_text("");
+        });
+    }
+    let side = gtk::Box::builder()
+        .orientation(gtk::Orientation::Vertical)
+        .spacing(8)
+        .width_request(260)
+        .valign(gtk::Align::Start)
+        .margin_top(8)
+        .margin_start(32)
+        .visible(false)
+        .build();
+    side.set_widget_name("settings-side");
+    side.append(&search);
+    side.append(&list);
+    side.upcast()
 }
 
-const PAGES: [(Section, usize, &str, &str); 10] = [
+/// The six sections of Settings, in order: the index into [`GROUPS`], the
+/// glyph and the one line the list shows under the title.
+const PAGES: [(usize, &str, &str); 6] = [
     (
-        Section::Computer,
         0,
-        "desklink-wifi-symbolic",
-        "Stay awake, start at login",
+        "desklink-device-desktop-symbolic",
+        "Stay awake, start at login, style, tray icon",
     ),
     (
-        Section::Phone,
         1,
-        "desklink-notifications-symbolic",
-        "Show, forward and silence",
+        "desklink-share-symbolic",
+        "Notifications, clipboard, calls, sound, files",
     ),
+    (2, "desklink-mouse-symbolic", "Glide and remote control"),
     (
-        Section::Phone,
-        2,
-        "desklink-content-paste-symbolic",
-        "Share what you copy",
-    ),
-    (
-        Section::Phone,
         3,
-        "desklink-call-symbolic",
-        "Names and music",
-    ),
-    (
-        Section::Phone,
-        4,
-        "desklink-volume-up-symbolic",
-        "Microphone",
-    ),
-    (
-        Section::Phone,
-        5,
-        "desklink-mouse-symbolic",
-        "Glide and remote control",
-    ),
-    (
-        Section::Phone,
-        6,
-        "desklink-folder-symbolic",
-        "Bucket, downloads, photos",
-    ),
-    (
-        Section::Privacy,
-        7,
         "desklink-lock-symbolic",
         "Password, terminals, unlock, unpair",
     ),
+    (4, "desklink-refresh-symbolic", "Check for updates, channel"),
     (
-        Section::Privacy,
-        8,
-        "desklink-palette-symbolic",
-        "Style and tray icon",
-    ),
-    (
-        Section::Privacy,
-        9,
+        5,
         "desklink-tune-symbolic",
         if RELAY_ENABLED {
             "Away from home, history, checks"
         } else {
-            "History, checks"
+            "History, checks, crash reports, about"
         },
     ),
 ];
-
-fn section_label(section: Section, phone: &str) -> String {
-    match section {
-        Section::Computer => "This computer".to_string(),
-        Section::Phone => format!("Share with {phone}"),
-        Section::Privacy => "Privacy and safety".to_string(),
-    }
-}
 
 thread_local! {
     /// The subpage open (an index into [`GROUPS`]) and the view it is in:
@@ -243,6 +496,118 @@ thread_local! {
         std::cell::RefCell::new(glib::WeakRef::new());
     static SEARCH: std::cell::RefCell<glib::WeakRef<gtk::SearchEntry>> =
         std::cell::RefCell::new(glib::WeakRef::new());
+    /// The scroller of the open page (the side list does not scroll with it).
+    static INNER: std::cell::RefCell<glib::WeakRef<gtk::ScrolledWindow>> =
+        std::cell::RefCell::new(glib::WeakRef::new());
+}
+
+/// A sub-group's box, by (section, part).
+type PartHome = ((usize, usize), glib::WeakRef<gtk::Box>);
+
+/// A tab's button, by (section, part).
+type TabButton = ((usize, usize), glib::WeakRef<gtk::ToggleButton>);
+
+thread_local! {
+    /// The part chosen in each section of several, by section.
+    static TAB: std::cell::RefCell<std::collections::HashMap<usize, usize>> =
+        std::cell::RefCell::new(std::collections::HashMap::new());
+    /// The tab buttons by (section, part), for a deep link.
+    static TABS: std::cell::RefCell<Vec<TabButton>> =
+        const { std::cell::RefCell::new(Vec::new()) };
+}
+
+thread_local! {
+    /// The part (a sub-group's place in its section) a deep link asked for:
+    /// scrolled to once the page is laid out.
+    static PART: std::cell::Cell<Option<(usize, usize)>> = const { std::cell::Cell::new(None) };
+    /// Each sub-group's box by (section, part), for scrolling to it.
+    static HOMES: std::cell::RefCell<Vec<PartHome>> =
+        const { std::cell::RefCell::new(Vec::new()) };
+}
+
+/// The parts of the sections that have several, in the order they are built.
+pub(in crate::window) const SECTION_PARTS: [&[&str]; 6] = [
+    &["Connection", "Appearance", "Desktop integration"],
+    &["Notifications", "Clipboard", "Calls", "Sound", "Files"],
+    &[],
+    &[],
+    &[],
+    &[],
+];
+
+/// A link to `section` ([`GROUPS`]) or, with `part` one of its
+/// [`SECTION_PARTS`], to that part: the one number `Target::Settings` and
+/// [`show_group`] carry. A part nobody built is the section itself.
+pub(in crate::window) fn deep(section: usize, part: &str) -> usize {
+    match SECTION_PARTS[section].iter().position(|p| *p == part) {
+        Some(part) => section | ((part + 1) << 8),
+        None => {
+            debug_assert!(false, "no part {part} in section {section}");
+            section
+        }
+    }
+}
+
+/// The section of a link made by [`deep`] (or a plain section index).
+pub(in crate::window) fn section_of(link: usize) -> usize {
+    link & 0xff
+}
+
+fn part_of(link: usize) -> Option<usize> {
+    (link >> 8).checked_sub(1)
+}
+
+/// Scrolls the part asked for to the top of the window's scroller, once the
+/// page is laid out (and again after a rebuild put it back).
+fn scroll_to_part() {
+    let Some((section, part)) = PART.with(|slot| slot.get()) else {
+        return;
+    };
+    glib::timeout_add_local_once(std::time::Duration::from_millis(200), move || {
+        PART.with(|slot| slot.set(None));
+        // The part's tab first: a part that is not shown cannot be scrolled to.
+        let tab = TABS.with(|tabs| {
+            tabs.borrow()
+                .iter()
+                .rev()
+                .find(|(key, tab)| *key == (section, part) && tab.upgrade().is_some())
+                .and_then(|(_, tab)| tab.upgrade())
+        });
+        if let Some(tab) = tab {
+            tab.set_active(true);
+        }
+        let home = HOMES.with(|homes| {
+            homes
+                .borrow()
+                .iter()
+                .find(|(key, _)| *key == (section, part))
+                .and_then(|(_, home)| home.upgrade())
+        });
+        if let Some(home) = home {
+            scroll_into_view(&home);
+        }
+    });
+}
+
+/// Puts `target` at the top of the scroller it is in (a little below, so
+/// its heading is whole).
+pub(in crate::window) fn scroll_into_view(target: &gtk::Box) {
+    let Some(scroller) = target
+        .ancestor(gtk::ScrolledWindow::static_type())
+        .and_downcast::<gtk::ScrolledWindow>()
+    else {
+        return;
+    };
+    let Some(content) = scroller
+        .child()
+        .and_downcast::<gtk::Viewport>()
+        .and_then(|viewport| viewport.child())
+    else {
+        return;
+    };
+    if let Some(point) = target.compute_point(&content, &gtk::graphene::Point::new(0.0, 0.0)) {
+        scroller.vadjustment().set_value(f64::from(point.y()) - 8.0);
+    }
 }
 
 fn tag(index: usize) -> String {
@@ -277,24 +642,58 @@ fn build_view(
     glide_status: &crate::device_links::glide::Status,
     approving: bool,
 ) -> View {
-    let groups = groups(daemon, settings, device, glide_status, approving);
-    // Markup, to set back while searching. libadwaita 1.5 (Ubuntu 24.04)
-    // hands back the shown text, which set as markup drew no heading for
-    // "Privacy & security"; later releases hand back the markup.
+    let sections = groups(daemon, settings, device, glide_status, approving);
+    // Every group, flat, with the section it is on: the search moves each
+    // between its page and the results.
+    let groups: Vec<adw::PreferencesGroup> = sections.iter().flatten().cloned().collect();
+    let section_of: Vec<usize> = sections
+        .iter()
+        .enumerate()
+        .flat_map(|(index, parts)| std::iter::repeat_n(index, parts.len()))
+        .collect();
+    // A result's heading (markup, to set back while searching: libadwaita
+    // 1.5 (Ubuntu 24.04) hands back the shown text, which set as markup drew
+    // no heading for "&"): the section, and the part of it for a section of
+    // several ("Sharing · Calls").
     let titles: Vec<String> = groups
         .iter()
-        .map(|group| glib::markup_escape_text(&plain(&group.title())).to_string())
+        .zip(&section_of)
+        .map(|(group, section)| {
+            let part = plain(&group.title());
+            let shown = if sections[*section].len() > 1 {
+                format!("{} · {part}", GROUPS[*section])
+            } else {
+                part
+            };
+            glib::markup_escape_text(&shown).to_string()
+        })
+        .collect();
+    // On its page a part keeps its own small heading; a section of one has
+    // the page's title instead.
+    let own_titles: Vec<String> = groups
+        .iter()
+        .zip(&section_of)
+        .map(|(group, section)| {
+            if sections[*section].len() > 1 {
+                glib::markup_escape_text(&plain(&group.title())).to_string()
+            } else {
+                String::new()
+            }
+        })
         .collect();
     let nav = adw::NavigationView::builder()
         .animate_transitions(true)
         .build();
     let searchables = searchable(&groups);
+    // What is still missing, the same list as Home's card: at the top of
+    // This device while something is.
+    let needs = super::requirements::missing(&super::requirements::Facts::now(Some(device)));
 
-    // Subpages: a way back, the title, the phone it is for, then the group.
+    // Subpages: a way back, the title, the phone it is for, then the groups.
     let mut pages = Vec::new();
     let mut homes = Vec::new();
-    for (index, group) in groups.iter().enumerate() {
-        let section = PAGES[index].0;
+    let mut registry = Vec::new();
+    for (index, parts) in sections.iter().enumerate() {
         let content = gtk::Box::builder()
             .orientation(gtk::Orientation::Vertical)
             .spacing(12)
@@ -309,6 +708,8 @@ fn build_view(
         );
         back.set_halign(gtk::Align::Start);
         back.set_tooltip_text(Some("Back to Settings (Esc)"));
+        // Hidden on a big window: the side list is the way to the others.
+        back.set_widget_name("settings-back");
         {
             let nav = nav.downgrade();
             back.connect_clicked(move |_| {
@@ -318,28 +719,113 @@ fn build_view(
             });
         }
         content.append(&back);
-        let title = gtk::Label::builder()
-            .label(GROUPS[index])
-            .xalign(0.0)
-            .wrap(true)
-            .css_classes(["dl-title"])
-            .accessible_role(gtk::AccessibleRole::Heading)
-            .build();
-        title.update_property(&[gtk::accessible::Property::Level(1)]);
+        let title = crate::window::ui_kit::serif_title(GROUPS[index], "dl-page-title");
         content.append(&title);
-        let whose = match section {
-            Section::Phone => format!("For {}", device.name),
-            Section::Privacy if index == 7 => format!("For {}", device.name),
+        // Rows about the one phone are told apart from the computer's own.
+        let whose = match index {
+            1 | 2 => format!("For {}", device.name),
+            // The password row is the computer's, the rest the phone's.
+            3 => format!("For this computer and {}", device.name),
             _ => "For this computer".to_string(),
         };
         content.append(&super::wrapped(&whose, &["dl-page-sub"]));
-        let home = gtk::Box::builder()
-            .orientation(gtk::Orientation::Vertical)
-            .build();
-        group.set_title("");
-        group.add_css_class("dl-settings-group");
-        home.append(group);
-        content.append(&home);
+        if index == 0 && !needs.is_empty() {
+            // One line: how many steps are pending, and a button that opens
+            // the same rows Home has (they are not all about this device,
+            // so they do not push the page's own rows down until asked).
+            let setup = gtk::Box::builder()
+                .orientation(gtk::Orientation::Vertical)
+                .spacing(8)
+                .build();
+            setup.set_widget_name("settings-setup");
+            let line = gtk::Box::builder().spacing(12).build();
+            line.append(
+                &gtk::Image::builder()
+                    .icon_name("desklink-info-symbolic")
+                    .accessible_role(gtk::AccessibleRole::Presentation)
+                    .build(),
+            );
+            let count = needs.len();
+            let words = super::wrapped(&format!("{count} to set up"), &["dl-need-title"]);
+            words.set_hexpand(true);
+            line.append(&words);
+            let toggle = ui_kit::button(ButtonKind::Tonal, "Show steps", None);
+            toggle.set_valign(gtk::Align::Center);
+            line.append(&toggle);
+            setup.append(&line);
+            let steps = gtk::Box::builder()
+                .orientation(gtk::Orientation::Vertical)
+                .spacing(8)
+                .visible(false)
+                .build();
+            steps.append(&super::requirements::rows(&needs));
+            if needs.iter().any(|need| need.allow.is_some()) {
+                let all = ui_kit::button(ButtonKind::Tonal, "Allow all on this computer", None);
+                all.set_halign(gtk::Align::Start);
+                let (daemon, needs) = (daemon.clone(), needs.clone());
+                all.connect_clicked(move |button| {
+                    super::requirements::allow_all(button, &daemon, &needs)
+                });
+                steps.append(&all);
+            }
+            setup.append(&steps);
+            toggle.connect_clicked({
+                let steps = steps.downgrade();
+                move |button| {
+                    if let Some(steps) = steps.upgrade() {
+                        let show = !steps.is_visible();
+                        steps.set_visible(show);
+                        button.set_label(if show { "Hide steps" } else { "Show steps" });
+                    }
+                }
+            });
+            content.append(&setup);
+        }
+        // A section of several parts shows one at a time under underlined
+        // tabs; the tab chosen is kept across a rebuild.
+        let shown = std::rc::Rc::new(std::cell::RefCell::new(Vec::<gtk::Box>::new()));
+        let chosen = TAB.with(|slot| slot.borrow().get(&index).copied().unwrap_or(0));
+        let chosen = chosen.min(parts.len() - 1);
+        if parts.len() > 1 {
+            let homes = shown.clone();
+            let (bar, buttons) = tabs(SECTION_PARTS[index], chosen, move |part| {
+                TAB.with(|slot| slot.borrow_mut().insert(index, part));
+                for (at, home) in homes.borrow().iter().enumerate() {
+                    home.set_visible(at == part);
+                }
+            });
+            TABS.with(|slot| {
+                let mut slot = slot.borrow_mut();
+                slot.retain(|(_, tab)| tab.upgrade().is_some());
+                slot.extend(
+                    buttons
+                        .iter()
+                        .enumerate()
+                        .map(|(part, tab)| ((index, part), tab.downgrade())),
+                );
+            });
+            content.append(&bar);
+        }
+        // One box per group: the search takes a group out and puts it back.
+        let first = section_of.iter().position(|s| *s == index).unwrap_or(0);
+        for (part, group) in parts.iter().enumerate() {
+            let home = gtk::Box::builder()
+                .orientation(gtk::Orientation::Vertical)
+                .visible(parts.len() == 1 || part == chosen)
+                .build();
+            shown.borrow_mut().push(home.clone());
+            group.set_title(&own_titles[first + part]);
+            group.add_css_class("dl-settings-group");
+            if parts.len() > 1 {
+                // The tab is the heading: the group's own title and line
+                // (still set, for search and screen readers) are not drawn.
+                hide_group_header(group);
+            }
+            home.append(group);
+            content.append(&home);
+            registry.push(((index, part), home.downgrade()));
+            homes.push(home);
+        }
         let keys = gtk::EventControllerKey::new();
         {
             let nav = nav.downgrade();
@@ -364,84 +850,52 @@ fn build_view(
             .build();
         nav.add(&page);
         pages.push(page);
-        homes.push(home);
     }
 
-    // The list.
+    // The list: who this is for, then a card for each section with a line of
+    // what it is set to now (the side list on a big window is only names).
     let list = gtk::Box::builder()
         .orientation(gtk::Orientation::Vertical)
         .spacing(16)
         .build();
-    // Setup: what is still missing, the same list as Home's card.
-    let needs = super::requirements::missing(&super::requirements::Facts::now(Some(device)));
-    if !needs.is_empty() {
-        let setup = gtk::Box::builder()
-            .orientation(gtk::Orientation::Vertical)
-            .spacing(8)
-            .build();
-        setup.set_widget_name("settings-setup");
-        setup.append(&ui_kit::section_header("Setup"));
-        setup.append(&super::requirements::rows(&needs));
-        if needs.iter().any(|need| need.allow.is_some()) {
-            let all = ui_kit::button(ButtonKind::Tonal, "Allow all on this computer", None);
-            all.set_halign(gtk::Align::Start);
-            let (daemon, needs) = (daemon.clone(), needs.clone());
-            all.connect_clicked(move |button| {
-                super::requirements::allow_all(button, &daemon, &needs)
-            });
-            setup.append(&all);
-        }
-        list.append(&setup);
-    }
-    let quick = gtk::Box::builder()
-        .orientation(gtk::Orientation::Vertical)
-        .spacing(8)
+    list.append(&overview_header(device, needs.len()));
+    let cards = gtk::FlowBox::builder()
+        .selection_mode(gtk::SelectionMode::None)
+        .homogeneous(true)
+        .min_children_per_line(1)
+        .max_children_per_line(3)
+        .column_spacing(12)
+        .row_spacing(12)
+        .css_classes(["dl-overview-cards"])
         .build();
-    quick.append(&ui_kit::section_header("Quick switches"));
-    let switches: Vec<adw::ActionRow> = vec![
-        show_notifications_row(daemon, settings, device).upcast(),
-        clipboard_row(daemon, settings).upcast(),
-        keep_awake_row(daemon, settings).upcast(),
-    ];
-    quick.append(&ui_kit::row_group(&switches));
-    list.append(&quick);
-    for section in [Section::Computer, Section::Phone, Section::Privacy] {
-        let label = section_label(section, &device.name);
-        let header = ui_kit::section_header(&label);
-        header.set_wrap(false);
-        header.set_ellipsize(gtk::pango::EllipsizeMode::End);
-        header.set_tooltip_text(Some(&label));
-        let mut rows = Vec::new();
-        for (page_section, index, icon, summary) in PAGES {
-            if page_section != section {
-                continue;
+    super::ui_kit::grid::follow_width(&cards, 260, 3);
+    cards.set_widget_name("settings-overview-cards");
+    for (index, icon, summary) in PAGES {
+        let status = if index == 5 {
+            summary.to_string()
+        } else {
+            section_status(index, settings, device, glide_status)
+        };
+        let status = if index == 0 && !needs.is_empty() {
+            format!("{} to set up · {status}", needs.len())
+        } else {
+            status
+        };
+        let (card, row) = overview_card(icon, GROUPS[index], &status);
+        let nav = nav.downgrade();
+        row.connect_activated(move |_| {
+            // A second activation while the push animates (a double
+            // click) would push it again: Adwaita-CRITICAL, not a page.
+            if let Some(nav) = nav.upgrade().filter(|nav| !shows(nav, index)) {
+                nav.push_by_tag(&tag(index));
             }
-            let row = ui_kit::list_row(icon, Tone::Neutral, GROUPS[index], Some(summary));
-            row.set_activatable(true);
-            row.add_suffix(
-                &gtk::Image::builder()
-                    .icon_name("desklink-chevron-right-symbolic")
-                    .accessible_role(gtk::AccessibleRole::Presentation)
-                    .build(),
-            );
-            let nav = nav.downgrade();
-            row.connect_activated(move |_| {
-                // A second activation while the push animates (a double
-                // click) would push it again: Adwaita-CRITICAL, not a page.
-                if let Some(nav) = nav.upgrade().filter(|nav| !shows(nav, index)) {
-                    nav.push_by_tag(&tag(index));
-                }
-            });
-            rows.push(row);
+        });
+        cards.append(&card);
+        if let Some(child) = cards.last_child() {
+            child.set_focusable(false);
         }
-        let block = gtk::Box::builder()
-            .orientation(gtk::Orientation::Vertical)
-            .spacing(8)
-            .build();
-        block.append(&header);
-        block.append(&ui_kit::row_group(&rows));
-        list.append(&block);
     }
+    list.append(&cards);
     // Help: the Get started guide (also in the main menu and Find anything).
     let guide = ui_kit::list_row(
         "desklink-info-symbolic",
@@ -465,7 +919,25 @@ fn build_view(
         .spacing(8)
         .build();
     help.append(&ui_kit::section_header("Help"));
-    help.append(&ui_kit::row_group(&[guide]));
+    // The first-run tour, to see again.
+    let tour = ui_kit::list_row(
+        "desklink-info-symbolic",
+        Tone::Neutral,
+        "Welcome tour",
+        Some("The short tour of what DeskLink does, and how to look and start"),
+    );
+    tour.set_widget_name("settings-tour");
+    tour.set_activatable(true);
+    tour.add_suffix(
+        &gtk::Image::builder()
+            .icon_name("desklink-chevron-right-symbolic")
+            .accessible_role(gtk::AccessibleRole::Presentation)
+            .build(),
+    );
+    tour.connect_activated(|row| {
+        row.activate_action("win.welcome-tour", None).ok();
+    });
+    help.append(&ui_kit::row_group(&[guide, tour]));
     list.append(&help);
 
     // Search: the matching rows themselves, under their group's name.
@@ -483,6 +955,7 @@ fn build_view(
         .placeholder_text("Search settings")
         .build();
     search.update_property(&[gtk::accessible::Property::Label("Search settings")]);
+    super::find::register(&search);
     {
         let (groups, results, stack, nothing) = (
             groups.clone(),
@@ -501,7 +974,11 @@ fn build_view(
                         old.remove(group);
                     }
                     target.append(group);
-                    group.set_title(if searching { &titles[index] } else { "" });
+                    group.set_title(if searching {
+                        &titles[index]
+                    } else {
+                        &own_titles[index]
+                    });
                 }
             }
             let any = filter_groups(&searchables, &query);
@@ -526,19 +1003,30 @@ fn build_view(
         .margin_bottom(28)
         .css_classes(["page-margins"])
         .build();
-    root_content.append(&super::wrapped(
-        "Changes apply right away.",
-        &["dl-page-sub"],
+    // The side list has its own search, so a wide window shows one.
+    // (In a box of its own: the entry's own name is how Ctrl+F finds it.)
+    let search_slot = gtk::Box::builder().build();
+    search_slot.set_widget_name("settings-overview-search");
+    search.set_hexpand(true);
+    search_slot.append(&search);
+    root_content.append(&crate::window::ui_kit::serif_title(
+        "Your settings",
+        "dl-page-title",
     ));
-    root_content.append(&search);
+    root_content.append(&search_slot);
     root_content.append(&stack);
     let root_page = adw::NavigationPage::builder()
         .title("Settings")
         .tag("list")
         .child(&root_content)
         .build();
+    HOMES.with(|slot| slot.replace(registry));
+    // The first page added is the one the view starts on, and a page that is
+    // already in the stack cannot be pushed: so the stack is set to the list
+    // alone (before, "Connection", added first, sat under it and could not
+    // be opened).
     nav.add(&root_page);
-    nav.push(&root_page);
+    nav.replace(std::slice::from_ref(&root_page));
 
     // Go back to the subpage that was open before a rebuild, then remember
     // the one open from now on, and where each page was scrolled to: the
@@ -552,6 +1040,24 @@ fn build_view(
         nav.push_by_tag(&tag(index));
         nav.set_animate_transitions(true);
     }
+    // A section opened while a search is typed (the side list's rows, a
+    // push) would show its group still in the results box, or hidden for
+    // matching nothing: only the title and "For this computer". Opening a
+    // section ends the search, whichever way it was opened.
+    nav.connect_visible_page_notify(|nav| {
+        let on_section = nav
+            .visible_page()
+            .and_then(|page| page.tag())
+            .is_some_and(|tag| tag.starts_with("page-"));
+        if on_section {
+            if let Some(search) = SEARCH.with(|slot| slot.borrow().upgrade()) {
+                if !search.text().is_empty() {
+                    search.set_text("");
+                    search.emit_by_name::<()>("search-changed", &[]);
+                }
+            }
+        }
+    });
     nav.connect_visible_page_notify(move |nav| {
         let now: Option<usize> = nav.visible_page().and_then(|page| {
             page.tag()
@@ -576,13 +1082,14 @@ fn build_view(
     });
     NAV.with(|slot| slot.replace(nav.downgrade()));
     SEARCH.with(|slot| slot.replace(search.downgrade()));
+    scroll_to_part();
     View { root: nav, pages }
 }
 
-/// Opens Privacy & security (from "Terminal access is off for <phone>"): the
+/// Opens Privacy and security (from "Terminal access is off for <phone>"): the
 /// next time Settings shows, or now when it is built.
 pub(super) fn show_privacy() {
-    show_group(7);
+    show_group(3);
 }
 
 /// The subpages "Find anything" lists: those a phone has, or the computer-wide
@@ -590,9 +1097,9 @@ pub(super) fn show_privacy() {
 pub(super) fn subpages(paired: bool) -> Vec<super::palette_model::SettingsPage> {
     PAGES
         .iter()
-        .filter(|(_, index, _, _)| paired || [0, 7, 8, 9].contains(index))
+        .filter(|(index, _, _)| paired || [0, 3, 4, 5].contains(index))
         .map(
-            |(_, index, icon, summary)| super::palette_model::SettingsPage {
+            |(index, icon, summary)| super::palette_model::SettingsPage {
                 index: *index,
                 title: GROUPS[*index],
                 summary,
@@ -604,7 +1111,23 @@ pub(super) fn subpages(paired: bool) -> Vec<super::palette_model::SettingsPage> 
 
 /// Opens subpage `index` (an index into [`GROUPS`]) the next time Settings
 /// shows, or now when it is built.
-pub(super) fn show_group(index: usize) {
+pub(super) fn show_group(link: usize) {
+    let index = section_of(link);
+    PART.with(|slot| slot.set(part_of(link).map(|part| (index, part))));
+    if let Some(part) = part_of(link) {
+        // The tab at once, so the part is the one shown whenever the page is.
+        TAB.with(|slot| slot.borrow_mut().insert(index, part));
+        let tab = TABS.with(|tabs| {
+            tabs.borrow()
+                .iter()
+                .rev()
+                .find(|(key, tab)| *key == (index, part) && tab.upgrade().is_some())
+                .and_then(|(_, tab)| tab.upgrade())
+        });
+        if let Some(tab) = tab {
+            tab.set_active(true);
+        }
+    }
     QUERY.with(|slot| slot.borrow_mut().clear());
     OPEN.with(|slot| slot.set(Some(index)));
     if let Some(search) = SEARCH.with(|slot| slot.borrow().upgrade()) {
@@ -618,6 +1141,40 @@ pub(super) fn show_group(index: usize) {
         nav.pop_to_tag("list");
         nav.push_by_tag(&tag(index));
         nav.set_animate_transitions(true);
+        scroll_to_part();
+    }
+}
+
+/// Debug e2e: `dialog password|flatpak|unpair` over `anchor`.
+#[cfg(debug_assertions)]
+pub(super) fn debug_dialog(anchor: &impl IsA<gtk::Widget>, name: &str) {
+    match name {
+        "password" => computer_rows::ask_for_password(anchor, |_| {}),
+        "password-mismatch" => computer_rows::debug_password(anchor, "hunter22", "hunter2"),
+        "password-ok" => computer_rows::debug_password(anchor, "hunter22", "hunter22"),
+        "flatpak" => computer_rows::flatpak_commands_dialog(anchor),
+        "unpair" => phone_rows::ask_unpair(anchor, "Pixel 9", || {}),
+        // The Appearance rows alone, in a tall dialog (shots of the whole group).
+        "appearance" => {
+            let page = adw::PreferencesPage::new();
+            let group = adw::PreferencesGroup::builder()
+                .title("Appearance")
+                .description("How DeskLink looks on this computer")
+                .build();
+            group.add(&appearance::appearance_row());
+            group.add(&appearance::accent_row());
+            for row in appearance::look_rows() {
+                group.add(&row);
+            }
+            page.add(&group);
+            let dialog = adw::Dialog::builder()
+                .child(&page)
+                .content_width(640)
+                .content_height(900)
+                .build();
+            dialog.present(Some(anchor));
+        }
+        _ => {}
     }
 }
 
@@ -631,14 +1188,36 @@ pub(super) fn debug_open(id: &str, arg: &str) {
         "list" => {
             nav.pop_to_tag("list");
         }
+        // "scroll Y": the open page scrolled to Y pixels (shots of a long page).
+        "scroll" => {
+            let mut stack = vec![nav.clone().upcast::<gtk::Widget>()];
+            while let Some(widget) = stack.pop() {
+                if let Some(scroll) = widget
+                    .downcast_ref::<gtk::ScrolledWindow>()
+                    .filter(|scroll| scroll.is_mapped())
+                {
+                    scroll.vadjustment().set_value(arg.parse().unwrap_or(0.0));
+                }
+                let mut child = widget.first_child();
+                while let Some(next) = child {
+                    child = next.next_sibling();
+                    stack.push(next);
+                }
+            }
+        }
         "search" => {
             nav.pop_to_tag("list");
             if let Some(search) = SEARCH.with(|slot| slot.borrow().upgrade()) {
                 search.set_text(&arg.replace('_', " "));
             }
         }
+        // "N" opens a section, "N.P" its part P (a link, as a deep link does).
         number => {
-            if let Ok(index) = number.parse::<usize>() {
+            if let Some((section, part)) = number.split_once('.') {
+                if let (Ok(section), Ok(part)) = (section.parse::<usize>(), part.parse::<usize>()) {
+                    show_group(section | ((part + 1) << 8));
+                }
+            } else if let Ok(index) = number.parse::<usize>() {
                 nav.push_by_tag(&tag(index));
             }
         }
@@ -684,15 +1263,97 @@ fn material(icon: &str) -> (&str, Tone) {
     }
 }
 
-/// A row's 40 px icon square (the old `row-icon` badge, in the kit's look).
-fn icon_square(icon: &str, _size: i32, _class: &str) -> gtk::CenterBox {
+/// A row's prefix: the kit's 40 px icon square for a stock icon name (see
+/// [`material`] for the mapping).
+pub(in crate::window) fn with_icon(row: &impl IsA<adw::ActionRow>, icon: &str) {
     let (name, tone) = material(icon);
-    ui_kit::icon_square(name, tone)
+    row.add_prefix(&ui_kit::icon_square(name, tone));
 }
 
-fn with_icon(row: &impl IsA<adw::ActionRow>, icon: &str) {
-    row.add_prefix(&icon_square(icon, 30, "row-icon"));
-}
+/// What opens or closes one folded group.
+type Fold = std::rc::Rc<dyn Fn(bool)>;
 
 #[cfg(test)]
 mod tests;
+
+/// Settings as a searchable `AdwPreferencesDialog` (libadwaita 1.5, the
+/// build floor): one page per section, the same groups and rows the inline
+/// page is built from ([`groups`]), so every setting is in both.
+pub(in crate::window) fn build_dialog(
+    daemon: &DaemonHandle,
+    device: &DeviceView,
+) -> (adw::PreferencesDialog, Vec<Fold>) {
+    let settings = crate::device_links::config::app_settings();
+    let glide_status = crate::device_links::glide::status();
+    let sections = groups(daemon, &settings, device, &glide_status, false);
+    let dialog = adw::PreferencesDialog::builder()
+        .title("Settings")
+        .search_enabled(true)
+        .content_width(800)
+        .content_height(640)
+        .css_classes(["dl-prefs-dialog"])
+        .build();
+    let mut folds: Vec<Fold> = Vec::new();
+    for (index, parts) in sections.iter().enumerate() {
+        if parts.is_empty() {
+            continue;
+        }
+        let icon = PAGES
+            .iter()
+            .find(|page| page.0 == index)
+            .map_or("desklink-settings-symbolic", |page| page.1);
+        let page = adw::PreferencesPage::builder()
+            .title(GROUPS[index])
+            .name(tag(index))
+            .icon_name(icon)
+            .build();
+        for (at, group) in parts.iter().enumerate() {
+            group.add_css_class("dl-settings-group");
+            page.add(group);
+            // The first group of a page is open, the rest fold: the page
+            // is a few things to look at, and the rest is a press away.
+            if at > 0 {
+                folds.extend(fold(group));
+            }
+        }
+        dialog.add(&page);
+    }
+    (dialog, folds)
+}
+
+/// Searching opens every folded group, so a result is never behind a closed
+/// one. The search entry exists once the dialog is presented.
+fn open_all_on_search(dialog: &adw::PreferencesDialog, folds: Vec<Fold>) {
+    for widget in super::named_widgets(dialog.upcast_ref(), "") {
+        if let Some(entry) = widget.downcast_ref::<gtk::SearchEntry>() {
+            let folds = folds.clone();
+            entry.connect_search_changed(move |entry| {
+                if !entry.text().is_empty() {
+                    folds.iter().for_each(|open| open(true));
+                }
+            });
+        }
+    }
+}
+
+/// The stock "No Results Found" says it in the palette's words. The dialog
+/// builds that page when it is presented, so this runs after `present`.
+fn say_nothing_matches(dialog: &adw::PreferencesDialog) {
+    for widget in super::named_widgets(dialog.upcast_ref(), "") {
+        if let Some(empty) = widget.downcast_ref::<adw::StatusPage>() {
+            empty.set_title("Nothing matches");
+            empty.set_description(Some("Try another word, or a part of a setting's name."));
+        }
+    }
+}
+
+pub(in crate::window) fn present_dialog(
+    parent: &impl IsA<gtk::Widget>,
+    daemon: &DaemonHandle,
+    device: &DeviceView,
+) {
+    let (dialog, folds) = build_dialog(daemon, device);
+    dialog.present(Some(parent));
+    say_nothing_matches(&dialog);
+    open_all_on_search(&dialog, folds);
+}

@@ -1,7 +1,7 @@
 //! Photos and screenshots from a phone (W12), kept for a while under the state
 //! folder (never Downloads): a phone that the person let sends each new image
 //! as a v2 transfer whose offer says `gallery: true`; the Files page shows the
-//! latest as "From your phone". Contract: `docs/protocol/stageD-protocol.md`.
+//! latest as "From your device". Contract: `docs/protocol/stageD-protocol.md`.
 
 use std::collections::{HashMap, VecDeque};
 use std::path::{Path, PathBuf};

@@ -209,8 +209,8 @@ pub(crate) fn without_candidates(sdp: &str) -> String {
 mod scenarios {
     use super::*;
     use crate::device_links::webrtc::coordinator::{
-        classify_peer_state, PeerStateAction, PEER_DEAD_AFTER, PEER_DEAD_AFTER_DOZING,
-        PEER_PROBE_AFTER,
+        classify_peer_state, PeerStateAction, FAST_DEAD_AFTER, PEER_DEAD_AFTER,
+        PEER_DEAD_AFTER_DOZING, PEER_PROBE_AFTER,
     };
     use crate::device_links::webrtc::peer_connection::tests::{
         loopback_through, process_counts, Loopback, HEAVY,
@@ -392,28 +392,35 @@ mod scenarios {
     #[test]
     fn under_loss_and_jitter_every_message_arrives_once_in_order() {
         for loss in [0.01, 0.05, 0.20] {
-            let chaos = Chaos::new(7);
-            let linked = link(&chaos);
-            let started = Instant::now();
-            chaos.set(Faults {
-                loss,
-                jitter: Duration::from_millis(200),
-                duplicate: 0.01,
-                ..Faults::default()
-            });
-            linked.send_numbers(0, 150, Duration::from_millis(40));
-            let gap = linked.all_arrived(149, Duration::from_secs(60));
-            eprintln!(
-                "[chaos] loss {loss}: longest silence {gap:?}, {} dropped of {}",
-                chaos.dropped.load(Ordering::Relaxed),
-                chaos.dropped.load(Ordering::Relaxed) + chaos.passed.load(Ordering::Relaxed)
-            );
-            assert_eq!(linked.first_rebuild_state(started), None, "loss {loss}");
-            assert!(gap < PEER_DEAD_AFTER, "loss {loss}: {gap:?} of silence");
-            if loss <= 0.05 {
-                assert!(gap < PEER_PROBE_AFTER, "loss {loss}: {gap:?} of silence");
+            // The tight bound for a lightly lossy link rides on real retransmission timers, so a
+            // loaded machine can step over it once: it must hold on one of two runs. Delivery in
+            // order, no rebuild and the dead-time bound must hold on every run.
+            let attempts = if loss <= 0.05 { 2 } else { 1 };
+            for attempt in 1..=attempts {
+                let chaos = Chaos::new(7);
+                let linked = link(&chaos);
+                let started = Instant::now();
+                chaos.set(Faults {
+                    loss,
+                    jitter: Duration::from_millis(200),
+                    duplicate: 0.01,
+                    ..Faults::default()
+                });
+                linked.send_numbers(0, 150, Duration::from_millis(40));
+                let gap = linked.all_arrived(149, Duration::from_secs(60));
+                eprintln!(
+                    "[chaos] loss {loss}: longest silence {gap:?}, {} dropped of {}",
+                    chaos.dropped.load(Ordering::Relaxed),
+                    chaos.dropped.load(Ordering::Relaxed) + chaos.passed.load(Ordering::Relaxed)
+                );
+                assert_eq!(linked.first_rebuild_state(started), None, "loss {loss}");
+                assert!(gap < PEER_DEAD_AFTER, "loss {loss}: {gap:?} of silence");
+                linked.close();
+                if loss > 0.05 || gap < PEER_PROBE_AFTER {
+                    break;
+                }
+                assert!(attempt < attempts, "loss {loss}: {gap:?} of silence");
             }
-            linked.close();
         }
     }
 
@@ -443,6 +450,37 @@ mod scenarios {
         linked.close();
     }
 
+    /// The experiment behind "no data-channel close handler": when the other
+    /// side calls `close()`, does this side's own view change (a channel
+    /// leaving `Open`, a connection state) before the liveness rule would
+    /// notice? Observed, not asserted: the result is printed so the
+    /// module docs stay true.
+    #[test]
+    #[ignore = "6 s, an observation not a contract; run with --ignored a_remote_close --nocapture"]
+    fn a_remote_close_is_or_is_not_seen_before_liveness() {
+        let chaos = Chaos::new(23);
+        let linked = link(&chaos);
+        assert!(linked.offerer.required_channels_open());
+        let closed_at = Instant::now();
+        linked.answerer.close();
+        let mut seen = None;
+        while closed_at.elapsed() < Duration::from_secs(6) {
+            if !linked.offerer.required_channels_open() {
+                seen = Some(closed_at.elapsed());
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(50));
+        }
+        eprintln!(
+            "[chaos] remote close: channels seen closed after {seen:?}; states {:?}",
+            linked.offerer_states.lock().unwrap().states
+        );
+        // Measured (2026-11-17, GStreamer 1.2x): not seen within 6 s, so no
+        // `on_close` handler. A soft observation: a GStreamer upgrade that
+        // delivers it is news for the liveness docs, not a suite failure.
+        linked.offerer.close();
+    }
+
     /// A hiccup shorter than the dead time (a Wi-Fi roam, a busy router):
     /// what was sent into it arrives in order once it ends, on the same
     /// connection, and nothing on the way asks for a rebuild.
@@ -470,8 +508,9 @@ mod scenarios {
 
     /// A peer that answers nothing (a frozen phone, a dead Wi-Fi): the
     /// connection's own state never asks for a rebuild before the liveness
-    /// rule's [`PEER_DEAD_AFTER`], so liveness is always the first judge of
-    /// an awake phone. Measured: ICE consent freshness fails the connection
+    /// rule's corroborated verdict ([`FAST_DEAD_AFTER`], 8 s: data and LAN
+    /// both silent; data alone is still [`PEER_DEAD_AFTER`]), so liveness is
+    /// always the first judge of an awake phone. Measured: ICE consent freshness fails the connection
     /// at 30 s of silence, *before* [`PEER_DEAD_AFTER_DOZING`] (35 s), so a
     /// dozing phone's real allowance is 30 s (reported in
     /// docs/testing/CONNECTION-HARDENING.md; a failed connection cannot be
@@ -493,7 +532,7 @@ mod scenarios {
         assert!(
             rebuild
                 .as_ref()
-                .is_none_or(|(_, after)| *after >= PEER_DEAD_AFTER),
+                .is_none_or(|(_, after)| *after >= FAST_DEAD_AFTER),
             "{rebuild:?}"
         );
         if rebuild

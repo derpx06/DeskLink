@@ -17,7 +17,7 @@ fn clipboard_and_notifications_default_on_for_older_settings() {
     assert!(old.alerts_commands_to("phone"), "command alerts default on");
     assert!(
         !old.unlocks_from("phone"),
-        "unlocking from a phone defaults off"
+        "unlocking from a device defaults off"
     );
     assert!(!written.contains("unlock_devices") && !written.contains("muted_command_alerts"));
     let mut one = AppSettings::default();
@@ -65,7 +65,7 @@ fn no_relay_is_wanted_until_one_is_set_up() {
     );
 }
 
-/// 1.3 ships LAN-only: with the switch off, even a stored relay address,
+/// 0.3 ships LAN-only: with the switch off, even a stored relay address,
 /// "on" and "Use TURN" (kept untouched in config.json) reach nothing.
 #[test]
 fn the_relay_compiled_out_ignores_every_stored_relay_setting() {
@@ -197,7 +197,7 @@ fn terminal_access_is_off_by_default_and_for_configs_that_predate_it() {
     let _ = fs::remove_dir_all(dir);
 }
 
-/// 1.3: what removed features stored is deleted on the first start, quietly;
+/// 0.3: what removed features stored is deleted on the first start, quietly;
 /// pairing records, the certificate and every other preference stay.
 #[test]
 fn the_stored_data_of_removed_features_goes_on_first_start_and_nothing_else() {
@@ -257,6 +257,7 @@ fn pairing_a_lookalike_queues_a_candidate_and_deletes_nothing() {
         protocol_version: 9,
         incoming_capabilities: Vec::new(),
         outgoing_capabilities: Vec::new(),
+        caps: Vec::new(),
         instance_id: None,
         app_version: None,
     };
@@ -306,6 +307,41 @@ fn pairing_a_lookalike_queues_a_candidate_and_deletes_nothing() {
         "only the same name and type"
     );
     assert_eq!(ours(take_replacement_candidates()), 0, "taken once");
+    let _ = fs::remove_dir_all(dir);
+}
+
+/// Two computers with one name (a default hostname) are two machines: neither
+/// is a candidate to replace the other.
+#[test]
+fn two_same_named_desktops_do_not_collide() {
+    let dir = std::env::temp_dir().join(format!("desklink-twins-{}", Uuid::new_v4()));
+    let mut config = Config::load_from_dir(dir.clone()).unwrap();
+    let tag = Uuid::new_v4().simple().to_string();
+    let name = format!("localhost-{tag}");
+    let info = |id: &str, kind: &str| DeviceInfo {
+        id: id.to_string(),
+        name: name.clone(),
+        device_type: kind.to_string(),
+        protocol_version: 9,
+        incoming_capabilities: Vec::new(),
+        outgoing_capabilities: Vec::new(),
+        caps: Vec::new(),
+        instance_id: None,
+        app_version: None,
+    };
+    for kind in ["laptop", "desktop"] {
+        let (a, b) = (format!("a-{kind}-{tag}"), format!("b-{kind}-{tag}"));
+        config
+            .trust_device(&info(&a, kind), "cert-a".into())
+            .unwrap();
+        config
+            .trust_device(&info(&b, kind), "cert-b".into())
+            .unwrap();
+        assert!(config.is_trusted(&a) && config.is_trusted(&b));
+    }
+    assert!(take_replacement_candidates()
+        .iter()
+        .all(|candidate| candidate.name != name));
     let _ = fs::remove_dir_all(dir);
 }
 
@@ -520,6 +556,7 @@ fn untrusting_a_device_forgets_the_snapshot_revs_it_sent() {
         protocol_version: 9,
         incoming_capabilities: Vec::new(),
         outgoing_capabilities: Vec::new(),
+        caps: Vec::new(),
         instance_id: None,
         app_version: None,
     };
@@ -568,7 +605,7 @@ fn a_corrupt_settings_file_is_set_aside_and_explained() {
     );
     assert!(
         notice.contains("unpair") && notice.contains("pair again"),
-        "tells the person to remove the old entry on the phone: {notice}"
+        "tells the person to remove the old entry on the device: {notice}"
     );
     let kept: Vec<_> = fs::read_dir(&dir)
         .unwrap()
@@ -808,7 +845,7 @@ fn a_failed_save_at_start_is_not_fatal() {
     let _ = fs::remove_dir_all(dir);
 }
 
-/// 1.3 cleans up after itself: the old restore-token file and the old
+/// 0.3 cleans up after itself: the old restore-token file and the old
 /// transfer folder go, quietly, once.
 #[test]
 fn leftover_tokens_and_old_transfer_state_are_removed() {
@@ -1035,16 +1072,150 @@ fn a_new_certificate_forgets_the_old_ones_session_state() {
     let _ = fs::remove_dir_all(dir);
 }
 
+/// Runs on its own mirror: poisoning (or reading around) the process-wide
+/// one raced every test that loads or saves settings.
 #[test]
 fn a_poisoned_settings_mirror_still_answers_with_what_it_held() {
-    let before = app_settings();
-    let poisoner = std::thread::spawn(|| {
-        let _held = settings_mirror().lock().unwrap();
+    let held = AppSettings {
+        clipboard_sync: !AppSettings::default().clipboard_sync,
+        ..AppSettings::default()
+    };
+    let mirror = std::sync::Arc::new(std::sync::Mutex::new(held.clone()));
+    let m = mirror.clone();
+    let poisoner = std::thread::spawn(move || {
+        let _held = m.lock().unwrap();
         panic!("poisoning the settings mirror on purpose");
     });
     assert!(poisoner.join().is_err());
-    assert!(settings_mirror().lock().is_err(), "the mirror is poisoned");
+    assert!(mirror.lock().is_err(), "the mirror is poisoned");
     // Defaults here would read as "no session password" and open the gate it guards.
-    assert_eq!(app_settings(), before);
-    settings_mirror().clear_poison(); // other tests share the mirror
+    assert_eq!(super::settings::read_mirror(&mirror), held);
+}
+
+// ---- Per-device clipboard, notification forwarding and microphone ----
+
+/// A config written before per-device choices existed behaves exactly as it
+/// did: every device follows the computer-wide switch, and loading and saving
+/// writes nothing new.
+#[test]
+fn an_existing_config_keeps_its_behaviour_for_every_device() {
+    for (clipboard, forward, mic) in [(true, false, false), (false, true, true)] {
+        let old = serde_json::json!({
+            "clipboard_sync": clipboard,
+            "forward_notifications": forward,
+            "desk_mic_to_phone": mic,
+            "hidden_notifications": ["muted"],
+        });
+        let settings: AppSettings = serde_json::from_value(old).unwrap();
+        assert_eq!(settings.peer_prefs_version, 0);
+        for device in ["a-phone", "another", "muted"] {
+            assert_eq!(settings.shares_clipboard_with(device), clipboard);
+            assert_eq!(settings.forwards_notifications_to(device), forward);
+            assert_eq!(settings.lets_hear_microphone(device), mic);
+        }
+        assert!(
+            !settings.shows_notifications("muted"),
+            "other per-device state is untouched"
+        );
+        // Nothing of the new fields is written until a device has its own choice.
+        let written = serde_json::to_value(&settings).unwrap();
+        assert!(written.get("peer_prefs").is_none() && written.get("peer_prefs_version").is_none());
+        // The shared watchers run exactly when the computer-wide switch is on.
+        assert_eq!(settings.peer_pref_anywhere(PeerPref::Clipboard), clipboard);
+        assert_eq!(
+            settings.peer_pref_anywhere(PeerPref::ForwardNotifications),
+            forward
+        );
+        assert_eq!(settings.peer_pref_anywhere(PeerPref::DeskMic), mic);
+    }
+}
+
+#[test]
+fn a_device_choice_overrides_only_that_device_and_survives_a_reload() {
+    let dir = std::env::temp_dir().join(format!("desklink-peerprefs-{}", Uuid::new_v4()));
+    let mut config = Config::load_from_dir(dir.clone()).unwrap();
+    // (Written to the store directly: `update_settings` also replaces the
+    // process-wide mirror, which other tests read.)
+    config.stored.settings.clipboard_sync = true;
+    config
+        .stored
+        .settings
+        .set_peer_pref("work-laptop", PeerPref::Clipboard, false);
+    config
+        .stored
+        .settings
+        .set_peer_pref("phone", PeerPref::DeskMic, true);
+    config.save().unwrap();
+    let settings = config.app_settings_for_tests();
+    assert!(!settings.shares_clipboard_with("work-laptop"));
+    assert!(
+        settings.shares_clipboard_with("phone"),
+        "others follow the default"
+    );
+    assert!(settings.lets_hear_microphone("phone"));
+    assert!(
+        !settings.lets_hear_microphone("work-laptop"),
+        "the default is off"
+    );
+    assert!(
+        settings.peer_pref_anywhere(PeerPref::DeskMic),
+        "the mic watcher is needed"
+    );
+    assert_eq!(settings.peer_prefs_version, PEER_PREFS_VERSION);
+    // The computer-wide switch is still the default for a device with no choice.
+    let mut flipped = settings.clone();
+    flipped.clipboard_sync = false;
+    assert!(!flipped.shares_clipboard_with("phone"));
+    assert!(!flipped.shares_clipboard_with("work-laptop"));
+    drop(config);
+    let reloaded = Config::load_from_dir(dir.clone())
+        .unwrap()
+        .app_settings_for_tests();
+    assert_eq!(reloaded.peer_prefs, settings.peer_prefs);
+    // Applying the default again changes nothing.
+    assert_eq!(reloaded.peer_prefs_version, PEER_PREFS_VERSION);
+    let _ = fs::remove_dir_all(dir);
+}
+
+#[test]
+fn a_newer_builds_per_device_fields_are_kept_and_an_unpair_forgets_the_choices() {
+    let stored = serde_json::json!({ "x": { "clipboard": false, "futureThing": 7 } });
+    let mut settings: AppSettings = serde_json::from_value(
+        serde_json::json!({ "peer_prefs": stored, "peer_prefs_version": 2 }),
+    )
+    .unwrap();
+    assert!(!settings.shares_clipboard_with("x"));
+    let written = serde_json::to_value(&settings).unwrap();
+    assert_eq!(written["peer_prefs"]["x"]["futureThing"], 7);
+    assert_eq!(
+        written["peer_prefs_version"], 2,
+        "a newer version is not lowered by reading"
+    );
+    // An unpair (untrust_device) removes a device's entry.
+    let dir = std::env::temp_dir().join(format!("desklink-peerprefs2-{}", Uuid::new_v4()));
+    let mut config = Config::load_from_dir(dir.clone()).unwrap();
+    let info = DeviceInfo {
+        id: "gone".into(),
+        name: "Gone".into(),
+        device_type: "phone".into(),
+        protocol_version: 9,
+        incoming_capabilities: Vec::new(),
+        outgoing_capabilities: Vec::new(),
+        caps: Vec::new(),
+        instance_id: None,
+        app_version: None,
+    };
+    config.trust_device(&info, "cert".into()).unwrap();
+    config
+        .stored
+        .settings
+        .set_peer_pref("gone", PeerPref::Clipboard, false);
+    config.save().unwrap();
+    config.untrust_device("gone").unwrap();
+    assert!(!config
+        .app_settings_for_tests()
+        .peer_prefs
+        .contains_key("gone"));
+    settings.set_peer_pref("x", PeerPref::DeskMic, true);
+    let _ = fs::remove_dir_all(dir);
 }

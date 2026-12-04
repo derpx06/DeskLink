@@ -31,8 +31,25 @@ impl DesklinkApplication {
                 let id = target
                     .and_then(|target| target.get::<String>())
                     .filter(|id| !id.is_empty());
+                let everything = id.is_none();
                 if let Some(daemon) = app.daemon_handle() {
                     daemon.send(crate::device_links::daemon::DaemonCommand::EndPhoneSessions(id));
+                }
+                // "End everything" also ends the terminals: asked first, since
+                // it is the one thing here that costs work.
+                if everything {
+                    let running = crate::device_links::pty::remote::running_terminals();
+                    if running > 0 {
+                        app.confirm_end_terminals(running, true);
+                    }
+                }
+            })
+            .build();
+        let end_terminals_action = gio::ActionEntry::builder("end-all-terminals")
+            .activate(move |app: &Self, _, _| {
+                let running = crate::device_links::pty::remote::running_terminals();
+                if running > 0 {
+                    app.confirm_end_terminals(running, false);
                 }
             })
             .build();
@@ -57,7 +74,7 @@ impl DesklinkApplication {
                 window.show_page("files");
             })
             .build();
-        // "Turn On" on the notification that says a phone asked for a Bucket.
+        // "Turn on" on the notification that says a phone asked for a Bucket.
         let turn_on_bucket_action = gio::ActionEntry::builder("bucket-turn-on")
             .parameter_type(Some(glib::VariantTy::STRING))
             .activate(move |app: &Self, _, target| {
@@ -67,7 +84,9 @@ impl DesklinkApplication {
                     if !bucket_ask_pending(&crate::device_links::folders::offers(), &device) {
                         return;
                     }
-                    crate::device_links::folders::turn_on_bucket(&device);
+                    crate::window::folder_queued(crate::device_links::folders::turn_on_bucket(
+                        &device,
+                    ));
                     app.withdraw_notification(&format!("bucket-ask-{device}"));
                 }
             })
@@ -136,6 +155,26 @@ impl DesklinkApplication {
                 super::present_window(&window);
                 if let Some(page) = target.and_then(|target| target.get::<String>()) {
                     window.show_page(&page);
+                }
+            })
+            .build();
+        // A note reminder's notification: its buttons and its click.
+        let note_open_action = gio::ActionEntry::builder("note-open")
+            .parameter_type(Some(glib::VariantTy::STRING))
+            .activate(move |app: &Self, _, target| {
+                let window = app.main_window();
+                super::present_window(&window);
+                if let Some(id) = target.and_then(|target| target.get::<String>()) {
+                    window.open_note(&id);
+                }
+            })
+            .build();
+        let note_snooze_action = gio::ActionEntry::builder("note-snooze")
+            .parameter_type(Some(glib::VariantTy::STRING))
+            .activate(move |app: &Self, _, target| {
+                if let Some(id) = target.and_then(|target| target.get::<String>()) {
+                    crate::window::snooze_note_reminder(&id, 10);
+                    app.main_window().refresh_soon();
                 }
             })
             .build();
@@ -218,10 +257,13 @@ impl DesklinkApplication {
             preferences_action,
             shortcuts_action,
             end_sessions_action,
+            end_terminals_action,
             lock_hand_off_action,
             history_action,
             show_window_action,
             show_page_action,
+            note_open_action,
+            note_snooze_action,
             open_bucket_action,
             turn_on_bucket_action,
             walk_away_cancel_action,
@@ -244,15 +286,32 @@ impl DesklinkApplication {
         let known = crate::device_links::transfer_log::recent()
             .iter()
             .any(|file| file.path == path);
-        if !known || !path.exists() {
+        if !known {
+            return;
+        }
+        let window = self.active_window();
+        // A file that was moved or deleted since the notification came: say so, do not do nothing.
+        if !path.exists() {
+            if let Some(window) =
+                window.and_then(|w| w.downcast::<crate::window::DesklinkWindow>().ok())
+            {
+                window.show_feature_toast("That file is no longer there");
+            }
             return;
         }
         let launcher = gtk::FileLauncher::new(Some(&gio::File::for_path(&path)));
-        let window = self.active_window();
         if show_folder {
-            launcher.open_containing_folder(window.as_ref(), gio::Cancellable::NONE, |_| {});
+            launcher.open_containing_folder(
+                window.as_ref(),
+                gio::Cancellable::NONE,
+                crate::window::launched(window.clone(), "the folder"),
+            );
         } else {
-            launcher.launch(window.as_ref(), gio::Cancellable::NONE, |_| {});
+            launcher.launch(
+                window.as_ref(),
+                gio::Cancellable::NONE,
+                crate::window::launched(window.clone(), "the file"),
+            );
         }
     }
 
@@ -261,18 +320,18 @@ impl DesklinkApplication {
     /// recovery runs as for a network change.
     pub(super) fn watch_resume(&self) {
         let app = self.downgrade();
-        crate::device_links::logind::watch_resume(move || {
+        self.platform().lock.watch_resume(Box::new(move || {
             let app = app.clone();
             glib::timeout_add_seconds_local_once(2, move || {
                 if let Some(daemon) = app.upgrade().and_then(|app| app.daemon_handle()) {
                     daemon.send(crate::device_links::daemon::DaemonCommand::NetworkChanged);
                 }
             });
-        });
+        }));
     }
 
-    /// Reconnects the relay whenever the network changes (debounced: one
-    /// switch fires several signals).
+    /// Tells the daemon whenever the OS says the network changed (debounced:
+    /// one switch fires several signals); it acts only on a real change.
     pub(super) fn watch_network(&self) {
         let pending: std::rc::Rc<std::cell::Cell<Option<glib::SourceId>>> = Default::default();
         let app = self.downgrade();
@@ -284,8 +343,9 @@ impl DesklinkApplication {
             let pending_inner = pending.clone();
             pending.set(Some(glib::timeout_add_seconds_local_once(2, move || {
                 pending_inner.set(None);
+                // The daemon decides whether it touched a phone's link.
                 if let Some(daemon) = app.upgrade().and_then(|app| app.daemon_handle()) {
-                    daemon.send(crate::device_links::daemon::DaemonCommand::NetworkChanged);
+                    daemon.send(crate::device_links::daemon::DaemonCommand::NetworkMaybeChanged);
                 }
             })));
         });
@@ -343,7 +403,12 @@ impl DesklinkApplication {
         let Some(parent) = self.window_for_dialog() else {
             return;
         };
-        if adw::minor_version() >= 8 {
+        // Debug builds can force the list (`DESKLINK_DEBUG_OLD_SHORTCUTS=1`) to see it
+        // on a libadwaita that has the stock dialog.
+        let stock = adw::minor_version() >= 8
+            && !(cfg!(debug_assertions)
+                && std::env::var_os("DESKLINK_DEBUG_OLD_SHORTCUTS").is_some());
+        if stock {
             let builder = gtk::Builder::new();
             match builder.add_from_resource("/derx06/desklink/com/shortcuts-dialog.ui") {
                 Ok(()) => {
@@ -355,40 +420,60 @@ impl DesklinkApplication {
                 Err(error) => eprintln!("[UI] No shortcuts dialog: {error}"),
             }
         }
-        let list = gtk::ListBox::builder()
-            .selection_mode(gtk::SelectionMode::None)
-            .css_classes(["boxed-list"])
+        // The same file the stock dialog loads: one list, two presentations.
+        let xml = gio::resources_lookup_data(
+            "/derx06/desklink/com/shortcuts-dialog.ui",
+            gio::ResourceLookupFlags::NONE,
+        )
+        .map(|bytes| String::from_utf8_lossy(&bytes).into_owned())
+        .unwrap_or_default();
+        let page = gtk::Box::builder()
+            .orientation(gtk::Orientation::Vertical)
+            .spacing(18)
             .build();
-        for (title, shortcut) in [
-            ("Home, Files, Notes & clipboard", "Ctrl+1 to 3"),
-            ("Notifications, Terminals, Contacts", "Ctrl+4 to 6"),
-            ("Pair another phone", "Ctrl+N"),
-            ("Send files", "Ctrl+O"),
-            ("Find anything", "Ctrl+K"),
-            ("Search terminals", "Ctrl+F"),
-            ("Connection history", "Ctrl+H"),
-            ("Settings", "Ctrl+,"),
-            ("Keyboard shortcuts", "Ctrl+?"),
-            ("Close window", "Ctrl+W"),
-            ("Quit", "Ctrl+Q"),
-        ] {
-            // Plain text: a row title is markup, and the "&" in the first
-            // one left it blank.
-            let row = adw::ActionRow::builder()
-                .title(title)
-                .use_markup(false)
+        for section in super::shortcuts::sections(&xml) {
+            let list = gtk::ListBox::builder()
+                .selection_mode(gtk::SelectionMode::None)
+                .css_classes(["boxed-list"])
                 .build();
-            row.add_suffix(
+            for item in section.items {
+                // Plain text: a row title is markup, and the "&" in
+                // "Notes & clipboard" left it blank.
+                let row = adw::ActionRow::builder()
+                    .title(glib::markup_escape_text(&item.title))
+                    .subtitle(
+                        item.subtitle
+                            .as_deref()
+                            .map(glib::markup_escape_text)
+                            .unwrap_or_default(),
+                    )
+                    .build();
+                row.add_suffix(
+                    &gtk::Label::builder()
+                        .label(&item.keys)
+                        .valign(gtk::Align::Center)
+                        .css_classes(["dim-label", "monospace"])
+                        .build(),
+                );
+                list.append(&row);
+            }
+            page.append(
                 &gtk::Label::builder()
-                    .label(shortcut)
-                    .valign(gtk::Align::Center)
-                    .css_classes(["dim-label", "monospace"])
+                    .label(&section.title)
+                    .xalign(0.0)
+                    .css_classes(["heading"])
                     .build(),
             );
-            list.append(&row);
+            page.append(&list);
         }
         let content = adw::Clamp::builder()
-            .child(&list)
+            .child(
+                &gtk::ScrolledWindow::builder()
+                    .hscrollbar_policy(gtk::PolicyType::Never)
+                    .propagate_natural_height(true)
+                    .child(&page)
+                    .build(),
+            )
             .margin_top(12)
             .margin_bottom(24)
             .margin_start(12)
@@ -400,5 +485,41 @@ impl DesklinkApplication {
             .child(&with_header(&content))
             .build()
             .present(Some(&parent));
+    }
+}
+
+impl DesklinkApplication {
+    /// Asks before ending `running` terminals and the host that keeps them.
+    fn confirm_end_terminals(&self, running: usize, everything: bool) {
+        let window = self.main_window();
+        super::present_window(&window);
+        let heading = if everything {
+            "End everything?"
+        } else {
+            "End all terminals?"
+        };
+        let body = format!(
+            "{} running. Ending them closes every program in them.",
+            match running {
+                1 => "1 terminal is".to_string(),
+                n => format!("{n} terminals are"),
+            }
+        );
+        let dialog = adw::AlertDialog::new(Some(heading), Some(&body));
+        dialog.add_response("cancel", "Cancel");
+        dialog.add_response("end", "End all terminals");
+        dialog.set_response_appearance("end", adw::ResponseAppearance::Destructive);
+        dialog.set_default_response(Some("cancel"));
+        dialog.set_close_response("cancel");
+        let app = self.downgrade();
+        dialog.connect_response(None, move |_, response| {
+            if response == "end" {
+                crate::device_links::pty::remote::end_all();
+                if let Some(app) = app.upgrade() {
+                    app.withdraw_notification("terminals-running");
+                }
+            }
+        });
+        dialog.present(Some(&window));
     }
 }

@@ -257,10 +257,10 @@ impl DesklinkWindow {
                 } => {
                     self.send_feature_notification(
                         &format!("desklink-ping-{device_id}-{}", glib::monotonic_time()),
-                        &format!("Nudge from {device_name}"),
+                        &crate::application::notice_text::title(&device_name, "Nudge"),
                         message
                             .as_deref()
-                            .unwrap_or("Your phone sent a nudge through DeskLink."),
+                            .unwrap_or("Your device sent a nudge through DeskLink."),
                     );
                     self.show_feature_toast(&format!("Nudge from {device_name}"));
                 }
@@ -270,16 +270,19 @@ impl DesklinkWindow {
                 } => {
                     self.send_feature_notification(
                         &format!("desklink-find-phone-{device_id}-{}", glib::monotonic_time()),
-                        &format!("Find Phone request from {device_name}"),
-                        "Your phone asked DeskLink to ring this computer.",
+                        &crate::application::notice_text::title(
+                            &device_name,
+                            "Looking for this computer",
+                        ),
+                        "Your device asked this computer to ring.",
                     );
-                    self.show_feature_toast(&format!("Find Phone request from {device_name}"));
+                    self.show_feature_toast(&format!("Find phone request from {device_name}"));
                 }
                 DaemonEvent::PairedByQr {
                     device_id,
                     device_name,
                 } => {
-                    // The scan is done: leave "Pair another phone" for the phone
+                    // The scan is done: leave "Pair another device" for the phone
                     // it just paired. The page renders later in this refresh.
                     let mut was_pairing = false;
                     if let Some(dialog) = self.visible_dialog() {
@@ -319,9 +322,9 @@ impl DesklinkWindow {
                     caller,
                     number,
                 } => calls::missed(self, &device_id, &device_name, caller, number),
-                DaemonEvent::CallRefused { message } | DaemonEvent::LockRefused { message } => {
-                    self.show_feature_toast(&message)
-                }
+                DaemonEvent::CallRefused { message }
+                | DaemonEvent::LockRefused { message }
+                | DaemonEvent::DeskNotice { message } => self.show_feature_toast(&message),
                 DaemonEvent::PairingReplaced { name } => {
                     let text = format!(
                         "The earlier pairing of {name} was replaced. If that was a different phone, pair it again."
@@ -337,6 +340,11 @@ impl DesklinkWindow {
                 | DaemonEvent::CaptureNotice { message, .. }
                 | DaemonEvent::GlideNotice { message, .. } => self.show_feature_toast(&message),
                 DaemonEvent::LinkRequest { phone, url } => self.ask_to_open_link(&phone, &url),
+                DaemonEvent::IntroductionOffered {
+                    nonce,
+                    introducer_name,
+                    name,
+                } => self.ask_to_connect(&nonce, &introducer_name, &name),
                 DaemonEvent::LinksHeld { device_id } => {
                     if let Some(app) = self
                         .application()
@@ -360,7 +368,15 @@ impl DesklinkWindow {
         let connected = devices
             .iter()
             .any(|device| matches!(device.status, DeviceStatus::Paired));
-        if let Some(error) = errors.last() {
+        // Each distinct message, not only the last: two different failures in one
+        // second must both be told (the newest 3 at most).
+        let mut distinct: Vec<&String> = Vec::new();
+        for error in &errors {
+            if !distinct.contains(&error) {
+                distinct.push(error);
+            }
+        }
+        for error in distinct.iter().skip(distinct.len().saturating_sub(3)) {
             self.report_error(error, connected);
         }
         {
@@ -459,6 +475,8 @@ impl DesklinkWindow {
             if imp.welcome_qr.borrow().is_none() {
                 let shown = pairing::welcome_page(self, &daemon);
                 imp.welcome_qr.replace(Some(shown));
+                // Built after the last resize: lay it out for the width now.
+                self.apply_layout();
                 if imp.onboarding_to_pairing.get() {
                     imp.welcome_body.prepend(&self.onboarding_last_step());
                 }
@@ -520,9 +538,17 @@ impl DesklinkWindow {
                 bucket::update(self, device);
                 if let Some(transfers) = imp.transfers.borrow().as_ref() {
                     transfers.update(self, daemon, device);
+                    // The header's actions: the open Bucket's, or the page's.
+                    if bucket::browsing() {
+                        bucket::install_actions(self);
+                        bucket::keep_selection_title();
+                    } else {
+                        transfers.install_actions(self);
+                    }
                 }
             }
             "home" => overview::update(self, daemon, device),
+            "actions" => everything::update(self, daemon, device),
             "notes" => {
                 if let Some(notes) = imp.notes.borrow().as_ref() {
                     notes.update(device);
@@ -577,22 +603,15 @@ impl DesklinkWindow {
         });
     }
 
-    /// Sets how many tiles the Home row holds from the page's width (the
-    /// page's margins off), now and once the layout has settled.
-    pub(super) fn apply_tile_columns(&self) {
+    /// Cards a line in a Files or Bucket grid: `normal`, or eight on a big
+    /// window (a grid drawn while it is big starts so, not at the next resize).
+    pub(super) fn card_columns(&self, normal: u32) -> u32 {
         let imp = self.imp();
-        let width = imp.page_stack.width();
-        if width <= 0 {
-            return;
-        }
-        let margins = if imp.narrow.get() { 24 } else { 64 };
-        let columns = overview::tile_columns((width - margins).min(880));
-        for widget in named_widgets(imp.page_stack.upcast_ref(), "tile-row") {
-            if let Some(flow) = widget.downcast_ref::<gtk::FlowBox>() {
-                if flow.max_children_per_line() != columns {
-                    flow.set_max_children_per_line(columns);
-                }
-            }
+        let compact = imp.narrow.get() || imp.compact.get();
+        if imp.wide.get() && !compact {
+            8
+        } else {
+            normal
         }
     }
 
@@ -602,47 +621,126 @@ impl DesklinkWindow {
     pub(super) fn apply_layout(&self) {
         let narrow = self.imp().narrow.get();
         let compact = narrow || self.imp().compact.get();
+        let wide = !compact && self.imp().wide.get();
+        // Large text in a window that is not compact (a big font, not a text
+        // scale): rows that would be cut stack their parts.
+        let large = large_text();
         // Tighter page edges, for `style.css`.
         if narrow {
             self.add_css_class("narrow");
         } else {
             self.remove_css_class("narrow");
         }
+        self.hide_for_narrow();
         let mut stack = vec![self.imp().main_stack.get().upcast::<gtk::Widget>()];
         while let Some(widget) = stack.pop() {
             match widget.widget_name().as_str() {
                 "responsive" => {
                     if let Some(row) = widget.downcast_ref::<gtk::Box>() {
-                        row.set_orientation(if compact {
+                        row.set_orientation(if compact || large {
                             gtk::Orientation::Vertical
                         } else {
                             gtk::Orientation::Horizontal
                         });
                     }
                 }
-                "terminal-grid" => {
+                // Notes list rows: the time under the title when the text is large.
+                "note-line" => {
+                    if let Some(line) = widget.downcast_ref::<gtk::Box>() {
+                        line.set_orientation(if large {
+                            gtk::Orientation::Vertical
+                        } else {
+                            gtk::Orientation::Horizontal
+                        });
+                    }
+                }
+                // Home: the shelves are rows that scroll sideways, or lists when narrow.
+                "home-studio" => {
+                    if let Some(shelves) = widget.downcast_ref::<gtk::Grid>() {
+                        overview::relayout_shelves(shelves, overview::content_width(self), large);
+                        // A size that changes how the hero and the strip are
+                        // built: Home is built again, at once.
+                        if !shelves.has_css_class(&overview::arrangement_tag(self)) {
+                            self.imp().snapshots.borrow_mut().remove("home");
+                            self.refresh_soon();
+                        }
+                    }
+                }
+                // Settings: the pages listed beside the open one on a big window.
+                "settings-side" => widget.set_visible(wide),
+                // The Bucket's "modified" column goes on a narrow window.
+                "files-modified" => widget.set_visible(!narrow),
+                "settings-back" => widget.set_visible(!wide),
+                // ... and the overview does not repeat the six sections or
+                // the search that the side list has.
+                "settings-overview-rows" | "settings-overview-search" => widget.set_visible(!wide),
+                // The open terminal's bar: one line on a wide window, the name
+                // over the actions (which wrap) otherwise.
+                "term-bar" => {
+                    if let Some(bar) = widget.downcast_ref::<gtk::Box>() {
+                        bar.set_orientation(if wide && !large {
+                            gtk::Orientation::Horizontal
+                        } else {
+                            gtk::Orientation::Vertical
+                        });
+                    }
+                }
+                // Contacts: the list and the chosen contact side by side, or one
+                // at a time (with Back) when the page is compact.
+                "contacts-split" => {
+                    if let Some(split) = widget.downcast_ref::<adw::NavigationSplitView>() {
+                        // The list's width is the divider's (`ui_kit::split`).
+                        split.set_collapsed(compact);
+                    }
+                }
+                "home-clamp" => {
+                    if let Some(clamp) = widget.downcast_ref::<adw::Clamp>() {
+                        clamp.set_maximum_size(if wide {
+                            overview::HOME_WIDE_WIDTH
+                        } else {
+                            overview::HOME_WIDTH
+                        });
+                    }
+                }
+                // Files and the Bucket: one column at any window size.
+                "files-clamp" => {
+                    if let Some(clamp) = widget.downcast_ref::<adw::Clamp>() {
+                        clamp.set_maximum_size(FILES_WIDTH);
+                    }
+                }
+                "card-grid" | "bucket-grid" => {
                     if let Some(grid) = widget.downcast_ref::<gtk::FlowBox>() {
-                        grid.set_max_children_per_line(if narrow { 1 } else { 3 });
+                        let normal = if widget.widget_name() == "card-grid" {
+                            5
+                        } else {
+                            6
+                        };
+                        grid.set_max_children_per_line(self.card_columns(normal));
                     }
                 }
                 // Right-aligned beside the hero's name; under it when the
                 // hero stacks.
-                "hero-actions" => widget.set_halign(if compact {
-                    gtk::Align::Fill
-                } else {
-                    gtk::Align::End
-                }),
-                // Notes: the list or the note, one at a time, when narrow.
+                "hero-actions" => widget.set_halign(gtk::Align::Start),
+                // Notes: the list or the note, one at a time, when narrow;
+                // on a big window a wider list (the note keeps its measure).
                 "notes-split" => {
                     if let Some(split) = widget.downcast_ref::<adw::NavigationSplitView>() {
-                        split.set_collapsed(compact);
+                        // The grid of cards is one pane at any width.
+                        split.set_collapsed(compact || split.has_css_class("dl-grid-mode"));
                     }
                 }
                 // Notes and Snippets with no phone: the switcher.
-                "solo-switcher" | "tabs-switcher" => widget.set_visible(!narrow),
-                "solo-bar" | "tabs-bar" => {
+                "solo-switcher" => widget.set_visible(!narrow),
+                "solo-bar" => {
                     if let Some(bar) = widget.downcast_ref::<adw::ViewSwitcherBar>() {
                         bar.set_reveal(narrow);
+                    }
+                }
+                // A notification row keeps room for Reply and Dismiss beside its
+                // time, except on a narrow window (the "..." menu serves there).
+                "note-end" => {
+                    if let Some(end) = widget.downcast_ref::<gtk::Stack>() {
+                        end.set_hhomogeneous(!narrow);
                     }
                 }
                 "hero-wrap" => widget.set_halign(if compact {
@@ -658,13 +756,9 @@ impl DesklinkWindow {
                 stack.push(next);
             }
         }
-        self.apply_tile_columns();
-        let window = self.downgrade();
-        glib::idle_add_local_once(move || {
-            if let Some(window) = window.upgrade() {
-                window.apply_tile_columns();
-            }
-        });
+        if let Some(sidebar) = self.imp().sidebar.borrow().as_ref() {
+            sidebar.set_rail(self, self.imp().rail.get());
+        }
     }
 
     /// Runs `refresh_devices` once the current handler has returned, e.g.
@@ -717,7 +811,7 @@ impl DesklinkWindow {
         })));
     }
 
-    pub(super) fn refresh_soon(&self) {
+    pub(crate) fn refresh_soon(&self) {
         let window = self.downgrade();
         // Guarded like the tick: events (`wake_ui`) refresh through here, and a
         // panic cannot unwind into GLib.
@@ -729,4 +823,17 @@ impl DesklinkWindow {
             });
         });
     }
+}
+
+/// Whether the UI font is large (over 19 px: the default is about 15).
+pub(crate) fn large_text() -> bool {
+    let Some(settings) = gtk::Settings::default() else {
+        return false;
+    };
+    let Some(name) = settings.gtk_font_name() else {
+        return false;
+    };
+    let points =
+        gtk::pango::FontDescription::from_string(&name).size() as f64 / gtk::pango::SCALE as f64;
+    points * f64::from(settings.gtk_xft_dpi()) / 1024.0 / 72.0 > 19.0
 }

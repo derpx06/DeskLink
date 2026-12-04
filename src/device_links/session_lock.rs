@@ -28,7 +28,7 @@ const FIRST_LOCKOUT: Duration = Duration::from_secs(60);
 const MAX_LOCKOUT: Duration = Duration::from_secs(60 * 60);
 /// Passwords longer than this are refused before hashing (PBKDF2 cost is
 /// per byte only marginally, but nothing legitimate is this long).
-pub const MAX_PASSWORD_BYTES: usize = 256;
+pub use crate::core::wire::MAX_PASSWORD_BYTES;
 
 /// Denial reasons sent to the phone. Stable wire values.
 pub const PASSWORD_REQUIRED: &str = "password-required";

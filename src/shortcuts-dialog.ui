@@ -18,7 +18,7 @@
         </child>
         <child>
           <object class="AdwShortcutsItem">
-            <property name="title" translatable="yes" context="shortcut window">Notes &amp; clipboard</property>
+            <property name="title" translatable="yes" context="shortcut window">Notes</property>
             <property name="accelerator">&lt;Control&gt;3</property>
           </object>
         </child>
@@ -53,7 +53,7 @@
         <property name="title" translatable="yes">General</property>
         <child>
           <object class="AdwShortcutsItem">
-            <property name="title" translatable="yes" context="shortcut window">Pair another phone</property>
+            <property name="title" translatable="yes" context="shortcut window">Pair another device</property>
             <property name="action-name">win.pair-new</property>
           </object>
         </child>
@@ -66,14 +66,14 @@
         <child>
           <object class="AdwShortcutsItem">
             <property name="title" translatable="yes" context="shortcut window">Find anything</property>
-            <property name="subtitle" translatable="yes" context="shortcut window">Actions, pages, phones, files, notes, settings</property>
+            <property name="subtitle" translatable="yes" context="shortcut window">Actions, pages, devices, files, notes, settings</property>
             <property name="action-name">win.palette</property>
           </object>
         </child>
         <child>
           <object class="AdwShortcutsItem">
-            <property name="title" translatable="yes" context="shortcut window">Search terminals</property>
-            <property name="subtitle" translatable="yes" context="shortcut window">On other pages Ctrl+F finds anything</property>
+            <property name="title" translatable="yes" context="shortcut window">Search this page</property>
+            <property name="subtitle" translatable="yes" context="shortcut window">On a page without its own search box it searches everything</property>
             <property name="action-name">win.toggle-search</property>
           </object>
         </child>

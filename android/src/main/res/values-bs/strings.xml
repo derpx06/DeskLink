@@ -1,0 +1,57 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+  <string name="pref_plugin_battery">Baterijski izvještaj</string>
+  <string name="pref_plugin_battery_desc">Periodično javi baterijski status</string>
+  <string name="pref_plugin_clipboard">Sinhronizovanje sandučića</string>
+  <string name="pref_plugin_clipboard_desc">Podijeli sadržaj sandučića</string>
+  <string name="pref_plugin_mousepad">Daljinska kontrola ulaza</string>
+  <string name="pref_plugin_ping">Ping</string>
+  <string name="pref_plugin_ping_desc">Šalji i primaj ping-ove</string>
+  <string name="pref_plugin_notifications">Sinhronizovano obavještenje</string>
+  <string name="pref_plugin_notifications_desc">Pristupite vašim notifikacijama sa drugog uređaja</string>
+  <string name="device_list_empty">Nema uređaja</string>
+  <string name="ok">OK</string>
+  <string name="cancel">Prekini</string>
+  <string name="open_settings">Otvori postavke</string>
+  <string name="no_permissions">Morate odobriti dopuštenje da pristupite notifikacijama</string>
+  <string name="send_ping">Pošalji ping</string>
+  <string-array name="mousepad_sensitivity_entries">
+    <item>Slowest</item>
+    <item>Above Slowest</item>
+    <item>Default</item>
+    <item>Above Default</item>
+    <item>Fastest</item>
+  </string-array>
+  <string name="device_menu_unpair">Razdvoji</string>
+  <string name="error_not_reachable">Uređaj nije dostupan</string>
+  <string name="error_already_paired">Uređaj već uparen</string>
+  <string name="error_timed_out">Isteklo</string>
+  <string name="error_canceled_by_user">Prekinuo korisnik</string>
+  <string name="error_canceled_by_other_peer">Prekinuo drugi korisnik</string>
+  <string name="pair_requested">Uparivanje zatraženo</string>
+  <string name="received_file_text">Kucni za otvaranje \'%1s\'</string>
+  <string name="request_pairing">Zatraži uparivanje</string>
+  <string name="pairing_accept">Prihvati</string>
+  <string name="pairing_reject">Odbij</string>
+  <string name="mpris_play">Reprodukuj</string>
+  <string name="mpris_previous">Prethodni</string>
+  <string name="mpris_next">Sljedeći</string>
+  <string name="mpris_volume">Glasnoća</string>
+  <string name="protocol_version_newer">Ovaj uređaj koristi noviju verziju protokola</string>
+  <string name="invalid_device_name">Pogrešnan naziv uređaja</string>
+  <string name="shareplugin_text_saved">Primljeni tekst, spašen u ormarić</string>
+  <string name="custom_devices_settings">Lista vlastitih uređaja</string>
+  <string name="custom_device_list">Dodaj uređaje po IP</string>
+  <string name="title_activity_notification_filter">Filter napomena</string>
+  <string name="filter_apps_info">Notifikacije će biti sinhronizovane s izabranim aplikacijama.</string>
+  <string-array name="theme_list">
+    <item>Set by Battery Saver</item>
+    <item/>
+    <item>Dark</item>
+  </string-array>
+  <string-array name="theme_list_v28">
+    <item>System Default</item>
+    <item/>
+    <item>Dark</item>
+  </string-array>
+</resources>

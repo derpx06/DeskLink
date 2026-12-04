@@ -168,7 +168,7 @@ fn tiles() -> gtk::Box {
     line.append(&tile(
         "desklink-content-paste-symbolic",
         "Paste",
-        Some("From the phone"),
+        Some("From the device"),
         TileKind::Normal,
     ));
     line.append(&tile(
@@ -206,7 +206,7 @@ fn lists() -> gtk::Box {
         "desklink-notifications-symbolic",
         Tone::Accent,
         "Notifications",
-        Some("Show what the phone shows, and reply from here"),
+        Some("Show what the device shows, and reply from here"),
     );
     notifications.add_suffix(&gtk::Switch::builder().valign(gtk::Align::Center).build());
     let files = list_row(
@@ -299,14 +299,47 @@ fn banners() -> gtk::Box {
         "No files yet",
         "Files you send or receive show up here.",
     );
-    empty.append(&button(
+    empty.root.append(&button(
         ButtonKind::Primary,
         "Send files",
         Some("desklink-upload-file-symbolic"),
     ));
     let out = column(16);
     out.append(&captioned("Banners", &all));
-    out.append(&captioned("Empty state", &empty));
+    out.append(&captioned("Empty state", &empty.root));
+    out
+}
+
+/// The redesign's skeletons: header bar, quick actions, device band.
+fn skeletons() -> gtk::Box {
+    let header = super::header_bar(
+        "Files",
+        &[
+            super::icon_button("desklink-search-symbolic", "Search").upcast(),
+            button(ButtonKind::Primary, "Send files", None).upcast(),
+        ],
+    );
+    let quick = gtk::Box::builder().spacing(8).build();
+    for (icon, label) in [
+        ("desklink-upload-file-symbolic", "Send files"),
+        ("desklink-content-paste-symbolic", "Paste"),
+        ("desklink-ring-volume-symbolic", "Find phone"),
+    ] {
+        quick.append(&super::quick_action(icon, label));
+    }
+    let band = super::device_band(
+        "desklink-device-phone-symbolic",
+        "Pixel 9",
+        super::Status::Ok,
+        "Connected",
+        "Battery 80% - same Wi-Fi",
+    );
+    band.actions
+        .append(&button(ButtonKind::Tonal, "Open Bucket", None));
+    let out = column(16);
+    out.append(&captioned("Header bar", &header));
+    out.append(&captioned("Quick actions", &quick));
+    out.append(&captioned("Device band", &band.root));
     out
 }
 
@@ -332,6 +365,7 @@ pub(crate) fn sheet() -> gtk::ScrolledWindow {
         lists(),
         cards(),
         banners(),
+        skeletons(),
     ] {
         page.append(&part);
     }
@@ -350,6 +384,157 @@ pub(crate) fn present_sheet(parent: &impl IsA<gtk::Window>, width: i32, height: 
         .default_height(height)
         .transient_for(parent)
         .content(&sheet())
+        .build();
+    window.present();
+}
+
+/// Every illustrated empty, offline and error state at both sizes, in its own
+/// window (the `empty-gallery` verb of a debug build; the screenshot harness).
+pub(crate) fn present_empties(
+    parent: &impl IsA<gtk::Window>,
+    width: i32,
+    height: i32,
+    compact: bool,
+) {
+    use super::banner::{empty_state_sized, EmptySize};
+    use super::empty_scenes::EmptyKind as K;
+    let words: [(K, &str, &str); 20] = [
+        (
+            K::Files,
+            "No files yet",
+            "Files you send or receive show up here.",
+        ),
+        (
+            K::Bucket,
+            "Nothing in the Bucket yet",
+            "Add files or drop them here. They show up on Pixel 9 too.",
+        ),
+        (
+            K::Notes,
+            "No notes yet",
+            "Notes you write here also appear on your device.",
+        ),
+        (K::NoResults, "No matching notes", "Try other words."),
+        (
+            K::NotificationsQuiet,
+            "You're all caught up",
+            "Your device's notifications show up here.",
+        ),
+        (
+            K::NotificationsOff,
+            "Notifications are off",
+            "Turn them on to read and reply here.",
+        ),
+        (
+            K::NotificationsLocked,
+            "Allow notification access",
+            "Pixel 9 needs your OK before it can share them.",
+        ),
+        (
+            K::Terminals,
+            "No terminals open",
+            "Start one here and pick it up on the device.",
+        ),
+        (
+            K::TerminalsLocked,
+            "Terminal access is off",
+            "Turn on access to open terminals from the device.",
+        ),
+        (
+            K::Contacts,
+            "No contacts yet",
+            "Contacts from the device show here.",
+        ),
+        (
+            K::ContactsLocked,
+            "Contacts are off",
+            "Allow contacts on the device to see them here.",
+        ),
+        (
+            K::Clipboard,
+            "Nothing copied yet",
+            "Text you copy here or on the device appears here.",
+        ),
+        (
+            K::NoPhone,
+            "No device paired",
+            "Pair a device to send files and more.",
+        ),
+        (
+            K::Searching,
+            "Looking for devices\u{2026}",
+            "Open DeskLink on your device, on the same Wi-Fi.",
+        ),
+        (
+            K::Offline,
+            "Pixel 9 is offline",
+            "DeskLink reconnects by itself when it is back.",
+        ),
+        (
+            K::CantReach,
+            "Can't reach Pixel 9",
+            "Check that it is on and nearby, then try again.",
+        ),
+        (
+            K::TransferFailed,
+            "photo.jpg wasn't sent",
+            "The device went to sleep. Wake it and try again.",
+        ),
+        (
+            K::UpdateFailed,
+            "Could not check for updates",
+            "Check your connection and try again.",
+        ),
+        (
+            K::FileMissing,
+            "This file is gone",
+            "It was moved or deleted on the device.",
+        ),
+        (
+            K::Activity,
+            "No activity yet",
+            "Connections from your devices are listed here.",
+        ),
+    ];
+    let flow = gtk::FlowBox::builder()
+        .selection_mode(gtk::SelectionMode::None)
+        .min_children_per_line(1)
+        .max_children_per_line(5)
+        .homogeneous(true)
+        .margin_top(16)
+        .margin_bottom(16)
+        .margin_start(16)
+        .margin_end(16)
+        .build();
+    for (kind, title, body) in words {
+        let size = if compact {
+            EmptySize::Compact
+        } else {
+            EmptySize::Hero
+        };
+        let state = empty_state_sized(kind, size, title, body);
+        if matches!(
+            kind,
+            K::CantReach | K::Offline | K::UpdateFailed | K::TransferFailed
+        ) {
+            state
+                .root
+                .append(&button(ButtonKind::Primary, "Try again", None));
+        }
+        flow.insert(&state.root, -1);
+    }
+    let window = adw::Window::builder()
+        .title("Empty states")
+        .default_width(width)
+        .default_height(height)
+        .transient_for(parent)
+        .content(
+            &gtk::ScrolledWindow::builder()
+                .child(&flow)
+                .hscrollbar_policy(gtk::PolicyType::Never)
+                .css_classes(["dl-sheet"])
+                .build(),
+        )
         .build();
     window.present();
 }

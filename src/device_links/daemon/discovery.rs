@@ -114,7 +114,7 @@ fn unpersist_endpoint(device_id: &str) {
 /// What a paired phone last said about itself and the TCP port it listens
 /// on, from its identity (a beacon, or an incoming connection's first line).
 /// The address comes from its `DeviceView`.
-fn known_endpoints() -> &'static Mutex<HashMap<String, (DeviceInfo, u16)>> {
+pub(super) fn known_endpoints() -> &'static Mutex<HashMap<String, (DeviceInfo, u16)>> {
     static KNOWN: std::sync::OnceLock<Mutex<HashMap<String, (DeviceInfo, u16)>>> =
         std::sync::OnceLock::new();
     KNOWN.get_or_init(Default::default)
@@ -166,6 +166,13 @@ pub(super) fn persist_paired_endpoint(
         return;
     };
     note_address(device_id, ip);
+    // Tests share one endpoints file per process and prune it to the paired
+    // set they give: a handshake test's own set erased the discovery tests'
+    // entries mid-run (the flaky `concurrent_persist_and_unpersist...`).
+    // Those call `persist_endpoint` themselves; a handshake writes nothing.
+    if cfg!(test) {
+        return;
+    }
     let device_id = device_id.to_string();
     let _ = thread::Builder::new()
         .name("desklink-endpoints".into())
@@ -197,6 +204,27 @@ fn endpoints_path() -> Option<std::path::PathBuf> {
             .join("desklink")
             .join("endpoints.json"),
     )
+}
+
+/// The address and port remembered for one phone.
+pub(super) fn persisted_ip_port(device_id: &str) -> Option<SocketAddr> {
+    persisted_snapshot().get(device_id).copied()
+}
+
+/// What the trust store and the card say about a paired phone that has not
+/// announced itself this run.
+pub(super) fn paired_info(device: &DeviceView) -> DeviceInfo {
+    DeviceInfo {
+        id: device.id.clone(),
+        name: device.name.clone(),
+        device_type: device.device_type.clone(),
+        protocol_version: device.protocol_version,
+        incoming_capabilities: Vec::new(),
+        outgoing_capabilities: Vec::new(),
+        caps: Vec::new(),
+        instance_id: None,
+        app_version: None,
+    }
 }
 
 /// The remembered addresses, by device id, read from the file.
@@ -257,7 +285,7 @@ fn write_endpoints(all: &HashMap<String, SocketAddr>) {
                 .map_err(|error| error.to_string())
         });
     if let Err(error) = written {
-        eprintln!("[Daemon] Could not remember the phones' addresses: {error}");
+        eprintln!("[Daemon] Could not remember the devices' addresses: {error}");
     }
 }
 
@@ -342,7 +370,7 @@ impl Address {
     }
 }
 
-fn unusable(ip: std::net::IpAddr) -> bool {
+pub(super) fn unusable(ip: std::net::IpAddr) -> bool {
     // An IPv6 link-local (fe80::/10) needs its interface's scope id, which an
     // `IpAddr` cannot carry: every dial of one failed with EINVAL (seen on
     // the real desk, 17 times in an hour on a phone hotspot).
@@ -602,6 +630,19 @@ impl AddressBook {
         }
     }
 
+    /// For the log: how many addresses `device_id` has, their failures in all,
+    /// and how long until the earliest retry.
+    pub(super) fn summary(&self, device_id: &str, now: Instant) -> (usize, u32, Option<Duration>) {
+        let list = self.phones.get(device_id).map_or(&[][..], Vec::as_slice);
+        let failures = list.iter().map(|known| known.failures).sum();
+        let next = list
+            .iter()
+            .filter_map(|known| known.retry_at)
+            .map(|at| at.saturating_duration_since(now))
+            .min();
+        (list.len(), failures, next)
+    }
+
     /// Forgets `device_id` (unpaired).
     pub(super) fn forget(&mut self, device_id: &str) {
         self.phones.remove(device_id);
@@ -703,19 +744,7 @@ fn redial_targets(
         // what the trust store and the remembered address say.
         let (info, port) = match (known.get(&device.id), persisted.get(&device.id)) {
             (Some((info, port)), _) => (info.clone(), *port),
-            (None, Some(address)) => (
-                DeviceInfo {
-                    id: device.id.clone(),
-                    name: device.name.clone(),
-                    device_type: device.device_type.clone(),
-                    protocol_version: device.protocol_version,
-                    incoming_capabilities: Vec::new(),
-                    outgoing_capabilities: Vec::new(),
-                    instance_id: None,
-                    app_version: None,
-                },
-                address.port(),
-            ),
+            (None, Some(address)) => (paired_info(device), address.port()),
             (None, None) => continue,
         };
         // Every address it was seen on, newest first. The address on its
@@ -789,6 +818,14 @@ impl DaemonWorker {
                 };
                 for (info, ip, port) in targets {
                     let Some(slot) = super::network::HandshakeSlot::claim(ip) else {
+                        crate::device_links::limits::log_limited_every(
+                            "slot-refused-dial",
+                            &format!(
+                                "{} Not dialling a device: too many handshakes in progress to {ip}",
+                                crate::device_links::webrtc::coordinator::stamp(),
+                            ),
+                            Duration::from_secs(30),
+                        );
                         // No dial started: the lease goes back at once.
                         if let Ok(mut book) = addresses().lock() {
                             book.release(&info.id, ip);
@@ -814,13 +851,31 @@ impl DaemonWorker {
                             sessions,
                             events,
                         );
-                        if let Ok(mut book) = addresses().lock() {
-                            book.dial_ended(&id, ip, &outcome, Instant::now());
-                        }
+                        let summary = addresses().lock().ok().map(|mut book| {
+                            let now = Instant::now();
+                            book.dial_ended(&id, ip, &outcome, now);
+                            book.summary(&id, now)
+                        });
                         if let Err(error) = outcome {
                             debug_log!(
-                                "[DL-WRTC-BOOT] redial of {id} at {ip}:{port} failed: {error}"
+                                "[DL-WRTC-BOOT] {} redial of {id} at {ip}:{port} failed: {error}",
+                                crate::device_links::webrtc::coordinator::stamp()
                             );
+                            // The normal log's one-line account of a phone that
+                            // keeps failing: how many addresses, how many failures,
+                            // when the next try is. One line per 30 s.
+                            if let Some((addresses, failures, next)) = summary {
+                                crate::device_links::limits::log_limited_every(
+                                    "redial-failing",
+                                    &format!(
+                                        "{} Redialling {}: {addresses} address(es), {failures} failure(s), next try in {}s",
+                                        crate::device_links::webrtc::coordinator::stamp(),
+                                        id.chars().take(8).collect::<String>(),
+                                        next.map_or(0, |next| next.as_secs())
+                                    ),
+                                    Duration::from_secs(30),
+                                );
+                            }
                         }
                     });
                     if spawned.is_err() {
@@ -1139,7 +1194,7 @@ fn handle_identity_packet(
             book.candidate(&info.id, address.ip());
             book.wake(Some(&info.id));
         }
-        crate::device_links::webrtc::coordinator::recovery_sign(
+        crate::device_links::webrtc::coordinator::recovery_sign_from_beacon(
             &info.id, sessions, config, devices, events,
         );
         probe_silent_link(sessions, &info.id);
@@ -1286,6 +1341,25 @@ mod tests {
         );
     }
 
+    /// The log's one-line account of a phone that keeps failing.
+    #[test]
+    fn the_failure_summary_counts_addresses_failures_and_the_next_try() {
+        let (now, a, b) = (
+            Instant::now(),
+            "10.0.0.8".parse().unwrap(),
+            "10.0.0.9".parse().unwrap(),
+        );
+        let mut book = AddressBook::default();
+        assert_eq!(book.summary("p", now), (0, 0, None));
+        book.seen("p", a);
+        book.seen("p", b);
+        book.failed("p", a, now);
+        book.failed("p", a, now);
+        let (count, failures, next) = book.summary("p", now);
+        assert_eq!((count, failures), (2, 2));
+        assert_eq!(next, Some(address_backoff(2)));
+    }
+
     #[test]
     fn paired_phones_without_a_live_link_are_redialled_at_their_last_address() {
         let info = |id: &str| DeviceInfo {
@@ -1295,6 +1369,7 @@ mod tests {
             protocol_version: 9,
             incoming_capabilities: Vec::new(),
             outgoing_capabilities: Vec::new(),
+            caps: Vec::new(),
             instance_id: None,
             app_version: None,
         };
@@ -1561,6 +1636,7 @@ mod tests {
             protocol_version: 9,
             incoming_capabilities: Vec::new(),
             outgoing_capabilities: Vec::new(),
+            caps: Vec::new(),
             instance_id: None,
             app_version: None,
         };
@@ -1690,6 +1766,7 @@ mod tests {
             protocol_version: 9,
             incoming_capabilities: Vec::new(),
             outgoing_capabilities: Vec::new(),
+            caps: Vec::new(),
             instance_id: None,
             app_version: None,
         }
@@ -1843,6 +1920,7 @@ mod tests {
             protocol_version: crate::device_links::packet::PROTOCOL_VERSION,
             incoming_capabilities: Vec::new(),
             outgoing_capabilities: Vec::new(),
+            caps: Vec::new(),
             instance_id: None,
             app_version: None,
         };
@@ -1909,6 +1987,7 @@ mod tests {
             protocol_version: 9,
             incoming_capabilities: Vec::new(),
             outgoing_capabilities: Vec::new(),
+            caps: Vec::new(),
             instance_id: None,
             app_version: None,
         };

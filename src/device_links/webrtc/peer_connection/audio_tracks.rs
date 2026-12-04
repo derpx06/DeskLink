@@ -49,10 +49,27 @@ impl DesktopWebRtcPeer {
             output,
             phone,
         )?;
+        playback.set_muted(self.audio_muted.load(std::sync::atomic::Ordering::Relaxed));
         if let Ok(mut current) = self.audio_playback.lock() {
             *current = Some(playback);
         }
         Ok(())
+    }
+
+    /// Mutes or unmutes the received sound (the screen share's mute button).
+    pub(crate) fn set_audio_muted(&self, muted: bool) {
+        self.audio_muted
+            .store(muted, std::sync::atomic::Ordering::Relaxed);
+        if let Ok(playback) = self.audio_playback.lock() {
+            if let Some(playback) = playback.as_ref() {
+                playback.set_muted(muted);
+            }
+        }
+    }
+
+    /// Whether the received sound is muted (it may still be flowing).
+    pub(crate) fn audio_muted(&self) -> bool {
+        self.audio_muted.load(std::sync::atomic::Ordering::Relaxed)
     }
 
     /// Whether the phone's audio plays here now, and where.

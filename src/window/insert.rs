@@ -13,23 +13,23 @@ pub(crate) const CAPTURES: [(&str, &str, &str, &str); 5] = [
     (
         "photo",
         "clipboard",
-        "Take a Photo",
+        "Take a photo",
         "camera-photo-symbolic",
     ),
     (
         "photo",
         "file",
-        "Take a Photo as a File",
+        "Take a photo as a file",
         "document-save-symbolic",
     ),
-    ("scan", "file", "Scan a Document (PDF)", "scanner-symbolic"),
+    ("scan", "file", "Scan a document (PDF)", "scanner-symbolic"),
     (
         "text",
         "clipboard",
-        "Copy Text from a Picture",
+        "Copy text from a picture",
         "format-text-plain-symbolic",
     ),
-    ("qr", "clipboard", "Scan a QR Code", "view-grid-symbolic"),
+    ("qr", "clipboard", "Scan a QR code", "view-grid-symbolic"),
 ];
 
 /// The rows to offer for a phone: its index in [`CAPTURES`] (the tray's verb)
@@ -130,7 +130,7 @@ pub(super) fn bar(daemon: &DaemonHandle, device: &DeviceView) -> Option<gtk::Box
     } else {
         (
             format!("Asking {} for {what}…", device.name),
-            "Continue on the phone".to_string(),
+            "Continue on the device".to_string(),
         )
     };
     let bar = super::ui_kit::banner::banner(
@@ -168,5 +168,21 @@ mod tests {
         assert_eq!(kinds(false), ["photo", "photo", "scan", "qr"]);
         // The tray's verbs keep their place in CAPTURES.
         assert_eq!(offered_for(false).last().unwrap().0, 4);
+    }
+
+    /// Sentence case, like the rest of the app (QA4-19): the five rows, exactly.
+    #[test]
+    fn the_insert_rows_are_sentence_case() {
+        let labels: Vec<&str> = CAPTURES.iter().map(|(_, _, label, _)| *label).collect();
+        assert_eq!(
+            labels,
+            [
+                "Take a photo",
+                "Take a photo as a file",
+                "Scan a document (PDF)",
+                "Copy text from a picture",
+                "Scan a QR code",
+            ]
+        );
     }
 }

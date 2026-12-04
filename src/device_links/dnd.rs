@@ -260,6 +260,14 @@ pub(crate) fn desk_state() -> Option<bool> {
     DESK.lock().ok().and_then(|state| *state)
 }
 
+/// Debug builds, for screenshots: the desk's Do Not Disturb as said.
+#[cfg(debug_assertions)]
+pub(crate) fn debug_set_desk_state(state: Option<bool>) {
+    if let Ok(mut desk) = DESK.lock() {
+        *desk = state;
+    }
+}
+
 #[cfg(test)]
 pub(crate) fn set_desk_state_for_tests(state: Option<bool>) {
     if let Ok(mut desk) = DESK.lock() {
@@ -548,7 +556,7 @@ mod tests {
         engine.look(t0, &p, &p, &mut banners, &mut note);
         banners.shown = Some(true);
         let out = engine.look(t0, &p, &p, &mut banners, &mut note);
-        assert_eq!(out.desk_changed, Some(false), "the phone is told");
+        assert_eq!(out.desk_changed, Some(false), "the device is told");
         assert_eq!(banners.writes, [false], "and DeskLink does not fight back");
         engine.on_phone("p", Some(false));
         engine.look(t0, &p, &p, &mut banners, &mut note);

@@ -100,7 +100,19 @@ pub(crate) fn run(body: impl FnOnce() + Send + 'static) {
         .expect("the GTK test thread is gone");
     match finished.recv() {
         Ok(Ok(())) => {}
-        Ok(Err(panic)) => std::panic::resume_unwind(panic),
+        // Say what failed in the calling test's own captured output. The shared GTK thread inherited the output capture of whichever
+        // test started it, so its panic message is filed under that test, and `resume_unwind` prints nothing: a failure on CI read
+        // only "FAILED" with no assertion text.
+        Ok(Err(panic)) => {
+            let text = panic
+                .downcast_ref::<String>()
+                .cloned()
+                .or_else(|| panic.downcast_ref::<&str>().map(|text| (*text).to_string()));
+            match text {
+                Some(text) => panic!("{text}"),
+                None => std::panic::resume_unwind(panic),
+            }
+        }
         Err(_) => panic!("the GTK test thread died before the test finished"),
     }
 }

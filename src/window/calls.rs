@@ -550,11 +550,21 @@ pub(super) fn notify(win: &DesklinkWindow, devices: &[DeviceView]) {
             call.number.as_deref(),
             call.contact_name.is_some(),
             &device.name,
-            crate::device_links::logind::locked().unwrap_or(false),
+            crate::platform::Platform::current()
+                .lock
+                .locked()
+                .unwrap_or(false),
             crate::device_links::config::app_settings().caller_on_lock_screen,
         );
-        let notification = gio::Notification::new(&title);
-        notification.set_body(Some(&body));
+        use crate::application::notice_text as text;
+        let markup = crate::device_links::asks::body_markup();
+        let buttons = crate::device_links::asks::prompts_shown();
+        let notification = gio::Notification::new(&text::safe(&title, text::MAX_TITLE, markup));
+        notification.set_body(Some(&text::safe(
+            &text::with_hint(&body, "Open DeskLink to answer", buttons),
+            text::MAX_BODY,
+            markup,
+        )));
         notification.set_priority(gio::NotificationPriority::Urgent);
         notification.set_icon(&gio::ThemedIcon::new("call-start-symbolic"));
         if can_send_feature(device, PACKET_TYPE_TELEPHONY_REQUEST) {
@@ -583,7 +593,7 @@ pub(super) fn notify(win: &DesklinkWindow, devices: &[DeviceView]) {
     }
 }
 
-/// "Missed call from Alice", with Call Back when the number came.
+/// "Missed call from Alice", with Call back when the number came.
 pub(super) fn missed(
     win: &DesklinkWindow,
     device_id: &str,
@@ -598,27 +608,32 @@ pub(super) fn missed(
     if !settings.calls_on_computer {
         return;
     }
-    let (caller, number) = if crate::device_links::logind::locked().unwrap_or(false)
+    let (caller, number) = if crate::platform::Platform::current()
+        .lock
+        .locked()
+        .unwrap_or(false)
         && !settings.caller_on_lock_screen
     {
         (None, None)
     } else {
         (caller, number)
     };
+    use crate::application::notice_text as text;
+    let markup = crate::device_links::asks::body_markup();
     let title = match caller.as_ref().or(number.as_ref()) {
         Some(who) => format!("Missed call from {who}"),
         None => "Missed call".to_string(),
     };
-    let notification = gio::Notification::new(&title);
+    let notification = gio::Notification::new(&text::safe(&title, text::MAX_TITLE, markup));
     let mut body = format!("On {device_name}");
     if let (Some(_), Some(number)) = (&caller, &number) {
         body.push_str(&format!(" · {number}"));
     }
-    notification.set_body(Some(&body));
+    notification.set_body(Some(&text::safe(&body, text::MAX_BODY, markup)));
     notification.set_icon(&gio::ThemedIcon::new("call-missed-symbolic"));
     if let Some(number) = &number {
         notification.add_button_with_target_value(
-            "Call Back",
+            "Call back",
             "app.call",
             Some(&(device_id, "dial", number.as_str()).to_variant()),
         );
@@ -676,12 +691,36 @@ thread_local! {
     static DIAL_DIALOG: RefCell<Option<glib::WeakRef<adw::AlertDialog>>> = const { RefCell::new(None) };
 }
 
+/// The phone a call or message goes out from: with `wanted`, that phone (or
+/// none: a contact belongs to its phone); without, the first that can, by
+/// name then id, so the choice is the same every time.
+pub(super) fn pick_phone(mut devices: Vec<DeviceView>, wanted: Option<&str>) -> Option<DeviceView> {
+    devices.retain(|device| {
+        device.trusted
+            && device.feature_transport_ready
+            && wanted.is_none_or(|id| id == device.id)
+            && can_send_feature(device, PACKET_TYPE_TELEPHONY_REQUEST)
+    });
+    devices.sort_by(|a, b| (&a.name, &a.id).cmp(&(&b.name, &b.id)));
+    devices.into_iter().next()
+}
+
+/// The selected phone's id if it can place calls now: what a pad opened on
+/// that phone dials with (otherwise any phone that can, `pick_phone`).
+pub(super) fn selected_caller(win: &DesklinkWindow) -> Option<String> {
+    use adw::subclass::prelude::ObjectSubclassIsExt;
+    let id = win.selected_id()?;
+    let daemon = win.imp().daemon.borrow().clone()?;
+    pick_phone(daemon.devices(), Some(&id)).map(|device| device.id)
+}
+
 /// Asks before calling `number` from a link (`tel:`), `desklink --dial`, the
 /// search provider, a missed-call button or a contact: a web page, or any
 /// process on the session bus, can start a call request without the user
 /// meaning to. Every dial goes through here and nowhere else. The default
 /// answer is Cancel, so a stray Enter never places a call. With `phone`, that
-/// phone places the call; else the first that can.
+/// phone places the call; else the first that can,
+/// by name then id.
 pub(crate) fn confirm_dial(win: &DesklinkWindow, number: &str, phone: Option<&str>) {
     confirm_telephony(win, number, phone, "dial");
 }
@@ -729,16 +768,22 @@ fn confirm_telephony(
     };
     // Only a request that will be asked uses up the allowance.
     DIAL_ASKED.with(|last| last.set(Some(now)));
-    let phone = daemon
-        .devices()
-        .into_iter()
-        .filter(|device| device.trusted && device.feature_transport_ready)
-        .filter(|device| phone.is_none_or(|id| id == device.id))
-        .find(|device| can_send_feature(device, PACKET_TYPE_TELEPHONY_REQUEST));
+    let wanted = phone;
+    let devices = daemon.devices();
+    let phone = pick_phone(devices.clone(), wanted);
     let Some(phone) = phone else {
-        let dialog = adw::AlertDialog::new(
-            Some("No Phone to Call With"),
-            Some("Connect a phone with DeskLink to make calls from this computer."),
+        let dialog = crate::window::ui_kit::alert(
+            Some("No phone to call with"),
+            Some(
+                &match wanted.and_then(|id| devices.iter().find(|device| device.id == id)) {
+                    Some(device) => format!(
+                        "{} cannot place calls right now. Check that it is connected.",
+                        device.name
+                    ),
+                    None => "Connect a phone with DeskLink to make calls from this computer."
+                        .to_string(),
+                },
+            ),
         );
         dialog.add_response("close", "_Close");
         dialog.present(Some(win));
@@ -762,7 +807,7 @@ fn confirm_telephony(
             "_Call",
         )
     };
-    let dialog = adw::AlertDialog::new(Some(&title), Some(&body));
+    let dialog = crate::window::ui_kit::alert(Some(&title), Some(&body));
     dialog.add_response("cancel", "_Cancel");
     dialog.add_response("go", button);
     dialog.set_response_appearance("go", adw::ResponseAppearance::Suggested);

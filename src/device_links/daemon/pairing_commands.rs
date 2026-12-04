@@ -86,6 +86,7 @@ pub(crate) struct PairingContext {
     pub(crate) devices: Arc<Mutex<HashMap<String, DeviceView>>>,
     pub(crate) config: Arc<Mutex<Config>>,
     pub(crate) errors: Arc<Mutex<Vec<String>>>,
+    pub(crate) events: Arc<Mutex<Vec<super::handle::DaemonEvent>>>,
 }
 
 impl PairingContext {
@@ -94,11 +95,15 @@ impl PairingContext {
         let Some((binding, snapshot, _, state)) = self.finish(device_id, result) else {
             return;
         };
+        // The user started a pairing (and it was sent): an unpair this desk
+        // still owed the device must not decline it on a link flap right
+        // after "Pair".
+        clear_owed_not_paired(device_id);
         if state == PairState::Paired {
-            // The peer had already accepted: this request was the acknowledgement.
-            if self.persist_trust(device_id, &binding, snapshot, state) {
-                update_pair_state(&self.devices, device_id, PairState::Paired, None);
-            }
+            // The peer had already asked: this request was the acceptance
+            // (`request_packet` in `RequestedByPeer`), the same transition as
+            // `accept_pair`, and it must do the same things.
+            self.complete_acceptance(device_id, &binding, snapshot, state);
             return;
         }
         let timestamp = self
@@ -111,6 +116,35 @@ impl PairingContext {
             state,
             Some(binding.link.verification_key(timestamp)),
         );
+    }
+
+    /// Every way this desk accepts a peer's pair request ends here (the
+    /// Accept button, and Pair pressed while the peer's request is pending):
+    /// persist trust, end any owed unpair, show Paired, and start the WebRTC
+    /// negotiation, which the peer's own `pair` packet starts only in the
+    /// orientation where this desk asked first. Whether trust was persisted.
+    fn complete_acceptance(
+        &self,
+        device_id: &str,
+        binding: &SessionBinding,
+        snapshot: PairingHandler,
+        state: PairState,
+    ) -> bool {
+        // Persisting trust can still fail. Revert rather than leave the
+        // session `Paired` against an empty trust store (see `persist_trust`).
+        if !self.persist_trust(device_id, binding, snapshot, state) {
+            return false;
+        }
+        clear_owed_not_paired(device_id);
+        update_pair_state(&self.devices, device_id, PairState::Paired, None);
+        super::handshake::begin_webrtc_after_accept(
+            binding,
+            &self.sessions,
+            &self.config,
+            &self.devices,
+            &self.events,
+        );
+        true
     }
 
     pub(crate) fn accept_pair(&self, device_id: &str, shown_key: Option<&str>) {
@@ -154,9 +188,7 @@ impl PairingContext {
         // time it sends anything — `notify_peer_not_paired` answers it with
         // `pair:false`. That is the same self-healing path a missed unpair
         // uses, which is why no queue is needed here either.
-        if self.persist_trust(device_id, &binding, snapshot, state) {
-            update_pair_state(&self.devices, device_id, PairState::Paired, None);
-        }
+        self.complete_acceptance(device_id, &binding, snapshot, state);
     }
 
     /// Advances the pairing state and builds its packet under the session
@@ -301,7 +333,12 @@ impl PairingContext {
             crate::device_links::peers::forget_peer(device_id);
         }
         // Unpairing a device that is not connected succeeded: it is told the
-        // next time it reaches us (it gets pair:false for its signaling).
+        // next time it reaches us. An unpaired device only heartbeats (which
+        // the desk ignores on purpose), so it is owed the `pair:false` on its
+        // next IDENTITY instead (F-QA2-4); a delivered one owes nothing.
+        if remove_trust && (offline || result.is_err()) {
+            owe_not_paired(device_id);
+        }
         if let Err(error) = if offline { Ok(()) } else { result } {
             report(&self.devices, &self.errors, device_id, error);
         }
@@ -320,6 +357,76 @@ fn proven_pairings() -> &'static Mutex<std::collections::HashSet<String>> {
 pub(super) fn note_proven_pairing(device_id: &str) {
     if let Ok(mut proven) = proven_pairings().lock() {
         proven.insert(device_id.to_string());
+    }
+    clear_owed_not_paired(device_id);
+}
+
+/// How long, and how many times, an unpair that could not be delivered is
+/// still answered (F-QA2-4). Bounded so a stranger who connects first with a
+/// phone's id cannot make it permanent, nor consume it for the real phone in
+/// one try.
+pub(crate) const OWED_MAX_AGE: std::time::Duration = std::time::Duration::from_secs(600);
+pub(crate) const OWED_MAX_ANSWERS: u8 = 3;
+const OWED_MAX_DEVICES: usize = 16;
+
+/// Devices this desk unpaired without being able to tell them (the link was
+/// gone or the write failed), with when and how many times they were answered.
+fn owed_not_paired() -> &'static Mutex<HashMap<String, (std::time::Instant, u8)>> {
+    static OWED: std::sync::OnceLock<Mutex<HashMap<String, (std::time::Instant, u8)>>> =
+        std::sync::OnceLock::new();
+    OWED.get_or_init(Default::default)
+}
+
+/// Records that `device_id` was unpaired here and never heard it.
+pub(crate) fn owe_not_paired(device_id: &str) {
+    if let Ok(mut owed) = owed_not_paired().lock() {
+        if owed.len() >= OWED_MAX_DEVICES && !owed.contains_key(device_id) {
+            // The oldest makes room.
+            if let Some(oldest) = owed
+                .iter()
+                .min_by_key(|(_, (at, _))| *at)
+                .map(|(id, _)| id.clone())
+            {
+                owed.remove(&oldest);
+            }
+        }
+        owed.insert(device_id.to_string(), (std::time::Instant::now(), 0));
+    }
+}
+
+/// Whether `device_id` is owed a `pair:false` at `now` (counting this answer).
+/// Asked on a new link's IDENTITY only, never on heartbeats, and only for a
+/// device that is not paired.
+pub(crate) fn take_owed_not_paired(device_id: &str, now: std::time::Instant) -> bool {
+    let Ok(mut owed) = owed_not_paired().lock() else {
+        return false;
+    };
+    let Some((at, answered)) = owed.get_mut(device_id) else {
+        return false;
+    };
+    if now.saturating_duration_since(*at) >= OWED_MAX_AGE {
+        owed.remove(device_id);
+        return false;
+    }
+    *answered += 1;
+    if *answered >= OWED_MAX_ANSWERS {
+        owed.remove(device_id);
+    }
+    true
+}
+
+/// Memory only (lost when the desk restarts) and little more than
+/// `notify_peer_not_paired` already tells a device that sends a feature.
+/// A pairing (any way) ends the debt: the device is paired again.
+pub(crate) fn clear_all_owed_not_paired() {
+    if let Ok(mut owed) = owed_not_paired().lock() {
+        owed.clear();
+    }
+}
+
+pub(crate) fn clear_owed_not_paired(device_id: &str) {
+    if let Ok(mut owed) = owed_not_paired().lock() {
+        owed.remove(device_id);
     }
 }
 
@@ -352,7 +459,7 @@ fn carry_waiting_over(old_id: &str, new_id: &str, name: &str) -> Option<String> 
     } else {
         super::file_transfer::forget_waiting(old_id);
         Some(format!(
-            "{count} file{} waiting for the replaced phone {} dropped",
+            "{count} file{} waiting for the replaced device {} dropped",
             if count == 1 { "" } else { "s" },
             if count == 1 { "was" } else { "were" }
         ))
@@ -437,7 +544,12 @@ pub(super) fn consider_replacement(
     let removed = config
         .lock()
         .map_err(|_| "Config lock poisoned".to_string())
-        .and_then(|mut config| config.untrust_device(&candidate.old_id));
+        // The same phone paired again: Glide onto it moves to the new pairing
+        // (a preference only; the phone's own allow is still needed), in the
+        // one save that drops the old record.
+        .and_then(|mut config| {
+            config.untrust_device_for(&candidate.old_id, Some(&candidate.new_id))
+        });
     if let Err(error) = removed {
         super::state::push_error(errors, error);
         return;
@@ -536,6 +648,7 @@ mod replaced_tests {
             protocol_version: 9,
             incoming_capabilities: Vec::new(),
             outgoing_capabilities: Vec::new(),
+            caps: Vec::new(),
             instance_id: None,
             app_version: None,
         }
@@ -618,6 +731,81 @@ mod replaced_tests {
         ));
     }
 
+    /// Glide onto a replaced pairing moves to the new one (the preference
+    /// only); a kept twin does not move it; a setting for some other phone is
+    /// untouched; a plain unpair still clears it.
+    #[test]
+    fn glide_follows_a_replaced_pairing() {
+        let setup = replacing("10.5.0.7", "10.5.0.7");
+        let edge = crate::device_links::glide::Edge::Left;
+        setup
+            .config
+            .lock()
+            .unwrap()
+            .update_settings(|settings| {
+                settings.glide = Some(crate::device_links::glide::GlideSetting {
+                    device: "old-phone".into(),
+                    edge,
+                })
+            })
+            .unwrap();
+        run(&setup);
+        let glide = setup.config.lock().unwrap().app_settings_for_tests().glide;
+        assert_eq!(
+            glide.map(|g| (g.device, g.edge)),
+            Some(("new-phone".to_string(), edge))
+        );
+    }
+
+    fn set_glide(setup: &Replacing, device: &str) {
+        setup
+            .config
+            .lock()
+            .unwrap()
+            .update_settings(|settings| {
+                settings.glide = Some(crate::device_links::glide::GlideSetting {
+                    device: device.into(),
+                    edge: crate::device_links::glide::Edge::Top,
+                })
+            })
+            .unwrap();
+    }
+
+    fn glide_device(setup: &Replacing) -> Option<String> {
+        setup
+            .config
+            .lock()
+            .unwrap()
+            .app_settings_for_tests()
+            .glide
+            .map(|g| g.device)
+    }
+
+    #[test]
+    fn a_kept_twin_does_not_take_glide_and_another_phones_setting_is_untouched() {
+        let twin = replacing("10.5.0.7", "10.5.0.99");
+        set_glide(&twin, "old-phone");
+        run(&twin);
+        assert_eq!(glide_device(&twin).as_deref(), Some("old-phone"));
+        let other = replacing("10.5.0.7", "10.5.0.7");
+        set_glide(&other, "some-other-phone");
+        run(&other);
+        assert_eq!(glide_device(&other).as_deref(), Some("some-other-phone"));
+    }
+
+    #[test]
+    fn a_plain_unpair_still_clears_glide() {
+        let setup = replacing("10.5.0.7", "10.5.0.7");
+        set_glide(&setup, "old-phone");
+        setup
+            .config
+            .lock()
+            .unwrap()
+            .untrust_device("old-phone")
+            .unwrap();
+        assert_eq!(glide_device(&setup), None);
+    }
+
     /// Review finding C: two phones of one model must not delete each other.
     #[test]
     fn an_offline_twin_elsewhere_is_kept() {
@@ -684,6 +872,7 @@ mod replaced_tests {
             protocol_version: 9,
             incoming_capabilities: Vec::new(),
             outgoing_capabilities: Vec::new(),
+            caps: Vec::new(),
             instance_id: None,
             app_version: None,
         };

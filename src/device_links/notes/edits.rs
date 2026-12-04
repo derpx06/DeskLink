@@ -82,7 +82,7 @@ pub(super) fn add_in_shelf(shelf: &mut Shelf, text: &str) -> Result<String, Stri
     Ok(id)
 }
 
-pub(crate) fn delete_snippet(id: &str) {
+pub(crate) fn delete_snippet(id: &str) -> bool {
     let done = with_shelf(|shelf| match shelf.snippets.get_mut(id) {
         Some(snippet) if !snippet.deleted => {
             snippet.deleted = true;
@@ -96,16 +96,29 @@ pub(crate) fn delete_snippet(id: &str) {
     if done == Some(true) {
         push(Kind::Snippets, vec![id.to_string()]);
     }
+    done == Some(true)
 }
 
-/// Live notes: pinned first, then newest first (N3).
+/// Live notes that are not in the trash: pinned first, then newest first
+/// (N3). Archived notes are included; callers that hide them say so.
 pub(crate) fn notes() -> Vec<Note> {
+    notes_where(|note| !note.is_trashed())
+}
+
+/// The notes in the trash (live, `meta.f.trashed` > 0), newest first.
+pub(crate) fn trashed_notes() -> Vec<Note> {
+    let mut list = notes_where(Note::is_trashed);
+    list.sort_by_key(|note| std::cmp::Reverse(note.trashed_at()));
+    list
+}
+
+fn notes_where(keep: impl Fn(&Note) -> bool) -> Vec<Note> {
     let mut list: Vec<Note> = with_shelf(|shelf| {
         (
             shelf
                 .notes
                 .values()
-                .filter(|note| !note.deleted)
+                .filter(|note| !note.deleted && keep(note))
                 .cloned()
                 .collect(),
             false,
@@ -147,8 +160,31 @@ pub(crate) fn new_note(body: &str) -> Option<String> {
     Some(id)
 }
 
+/// Why a new note with `body` would be refused for its size, in the words
+/// the editor uses: the same bound as an edit (20 KiB, one packet), so a
+/// note that could never sync or be edited is not created.
+pub(crate) fn new_note_refusal(body: &str) -> Option<&'static str> {
+    if body.len() > MAX_NOTE_BYTES {
+        return Some(TOO_LONG);
+    }
+    let probe = Note {
+        id: uuid::Uuid::nil().to_string(),
+        title: String::new(),
+        body: body.to_string(),
+        pinned: false,
+        created: 0,
+        modified: 0,
+        parent: 0,
+        ancestors: Vec::new(),
+        ..Default::default()
+    };
+    (!fits_one_packet(&probe)).then_some(TOO_LONG)
+}
+
 pub(super) fn create_in_shelf(shelf: &mut Shelf, body: &str) -> Option<String> {
-    if shelf.notes.values().filter(|note| !note.deleted).count() >= MAX_NOTES {
+    if shelf.notes.values().filter(|note| !note.deleted).count() >= MAX_NOTES
+        || new_note_refusal(body).is_some()
+    {
         return None;
     }
     let now = now_ms();
@@ -164,7 +200,7 @@ pub(super) fn create_in_shelf(shelf: &mut Shelf, body: &str) -> Option<String> {
             modified: now,
             parent: 0,
             ancestors: Vec::new(),
-            deleted: false,
+            ..Default::default()
         },
     );
     Some(id)
@@ -247,4 +283,99 @@ pub(crate) fn remove_duplicate_copies() -> usize {
         push(Kind::Notes, removed);
     }
     count
+}
+
+// ── Meta edits (archive, trash, icon, ...) ─────────────────────────────────
+
+/// How long a note stays in the trash before any device deletes it: 30 days
+/// and an hour of grace (`docs/protocol/notes-meta-v1.md` section 8).
+pub(crate) const TRASH_KEEP_MS: i64 = (30 * 24 + 1) * 3600 * 1000;
+
+/// Writes meta field `name` of note `id` (`ts = max(now, previous + 1)`);
+/// it syncs like any meta edit and never moves `modified`. A value equal to
+/// the stored one is not written (so nothing is sent for it).
+pub(crate) fn set_field(id: &str, name: &str, value: Value) -> Result<(), String> {
+    edit_note(id, |note| {
+        if note.field(name) == Some(&value) {
+            return;
+        }
+        // The neutral value of a field nobody wrote needs no entry either.
+        let neutral = matches!(value, Value::Bool(false))
+            || value.as_i64() == Some(0)
+            || value.as_str() == Some("");
+        if neutral && note.field(name).is_none() {
+            return;
+        }
+        let mut meta = note.meta.clone().unwrap_or_default();
+        meta.set(name, value, now_ms());
+        note.meta = Some(meta);
+    })
+}
+
+pub(crate) fn archive(id: &str, on: bool) -> Result<(), String> {
+    set_field(id, "archived", Value::Bool(on))
+}
+
+/// Moves a note to the trash (it stays live with its text and syncs).
+pub(crate) fn trash(id: &str) -> Result<(), String> {
+    set_field(id, "trashed", Value::from(now_ms()))
+}
+
+pub(crate) fn restore(id: &str) -> Result<(), String> {
+    set_field(id, "trashed", Value::from(0))
+}
+
+/// Deletes a trashed note for good (the normal delete path: a tombstone).
+pub(crate) fn delete_forever(id: &str) -> Result<(), String> {
+    edit_note(id, |note| note.deleted = true)
+}
+
+/// Empties the trash; how many notes went.
+pub(crate) fn empty_trash() -> usize {
+    let ids: Vec<String> = trashed_notes().into_iter().map(|note| note.id).collect();
+    ids.iter().filter(|id| delete_forever(id).is_ok()).count()
+}
+
+/// Deletes the notes that have been in the trash for [`TRASH_KEEP_MS`]; how
+/// many went. Every device does this on its own; the tombstones are equal.
+pub(crate) fn purge_expired(now: i64) -> usize {
+    let ids: Vec<String> = trashed_notes()
+        .into_iter()
+        .filter(|note| now - note.trashed_at() >= TRASH_KEEP_MS)
+        .map(|note| note.id)
+        .collect();
+    ids.iter().filter(|id| delete_forever(id).is_ok()).count()
+}
+
+/// Whole days before a trashed note is deleted for good (at least 1 while it
+/// is still here).
+pub(crate) fn trash_days_left(note: &Note, now: i64) -> i64 {
+    let left = (note.trashed_at() + TRASH_KEEP_MS - now).max(0);
+    (left + 24 * 3600 * 1000 - 1) / (24 * 3600 * 1000)
+}
+
+/// A copy of note `id` ("Title (copy)", same text, same page options, not
+/// pinned, not archived or trashed); its id.
+pub(crate) fn duplicate(id: &str) -> Option<String> {
+    let note = self::note(id)?;
+    let copy = new_note(&note.body)?;
+    let title = if note.title.is_empty() {
+        String::new()
+    } else {
+        format!("{} (copy)", note.title)
+    };
+    let meta = note.meta.clone().map(|mut meta| {
+        // The copy is its own note: its attachments are re-added by hash with
+        // the text, its status fields start fresh.
+        for field in ["trashed", "archived", "remind", "remindDone"] {
+            meta.f.remove(field);
+        }
+        meta
+    });
+    edit_note(&copy, |n| {
+        n.title = title;
+        n.meta = meta.filter(|meta| !meta.is_empty());
+    })
+    .ok()?;
+    Some(copy)
 }

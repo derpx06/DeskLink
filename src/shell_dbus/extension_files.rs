@@ -68,12 +68,32 @@ pub(super) fn files_digest<'a>(files: impl Iterator<Item = (&'a str, Option<&'a 
         .collect()
 }
 
-/// Every extension DeskLink has shipped, by [`files_digest`] over the
-/// `EXTENSION_FILES` names (a file a build lacked counts as empty), from the
-/// git history of `gnome-shell-extension/` with
-/// `~/.cache/desklink-work/ext-digests.py`: a copy installed by hand, with no
-/// stamp, is still ours and safe to update.
-pub(super) const KNOWN_BUILDS: [&str; 26] = [
+/// Every extension DeskLink has shipped, by [`files_digest`] (SHA-256 of
+/// name, NUL, content, NUL per file) over the `EXTENSION_FILES` names, one per
+/// version in the git history of `gnome-shell-extension/` (a file a build
+/// lacked counts as empty). The test `a_copy_is_ours_when_stamped_or_a_shipped_build`
+/// prints the digest to add. A copy installed by hand, with no stamp, is
+/// still ours and safe to update.
+pub(super) const KNOWN_BUILDS: [&str; 36] = [
+    // A Glide card no longer shows an End button the app would refuse.
+    "99164887d8b748511f73af675879617fe7e8440bba374e5c5159eab83a2ee081",
+    // Copy pass: sentence case and "and" in the menu words.
+    "ba5372fca1c919b08fb74df8a60a273a10012951b51b1df268ab30a75fea391f",
+    // The music row sits directly under the header.
+    "39661bd37e429dd1a177b0b7f73b96c14ddeaf8d7fd19f4cbefefe3ca42cc3ec",
+    // The plain header gets the device's tinted glyph tile.
+    "0b9feb8b3595763cbef9f4f264b4e3a0470524e78b3210700c7da9c07ba65a4c",
+    // Six quick tiles (3x2, Photo and Sound added), 18 px cards.
+    "59098b9455ba1e4613673d12ee216d59da78aa211892ac27bb8fe9966f45e0bb",
+    // One quiet update row and a dot (ShowUpdate), the narrower Checking... subtitle.
+    "b02adfa5665f98d43b86b4356180c3b80e7f2d8804f1f314e4873a3fe89d0e2a",
+    // Checking connection...: a ready but quiet phone says so, its tiles grey out.
+    "325ddf89e082f4d55b0864c03d11ea563df2e86a81c465e81f7ae33b0d951fef",
+    // Batch 2: old-app safe, offline glyph, short-screen order, tiles note, wrapped header.
+    "5eafa7fc3c291f27400e8c4fc76169fd35217fa13a04dc3f43801368fccad697",
+    // Top-bar redesign: what is happening now first, four large tiles, a
+    // plain offline/empty state, chip and panel badges, the pill hides offline.
+    "76b5364d49dd6e55fd515cff36b51ac0855e6d5be128ad55897666122d71ce4c",
     // Top-bar UI pass: rows line up, icons that exist, the footer stays on a
     // short screen, readable in the light style, focus rings.
     "885de5bb337209bbfb06918befc3b63cf70c3f89e463bab105098d0b133f22aa",
@@ -128,6 +148,8 @@ pub(super) const KNOWN_BUILDS: [&str; 26] = [
     "cff05ba7d6f7e20074ae6fa7406177e58ac4bf8901d07faace5f131f07da8878",
     // 1f8c0a4, 2026-10-20.
     "1fedcbddc921c5b1a5ebe46fd73127d6a732c0f67d74e78f24fa06402abbafe9",
+    // GNOME Shell 51: vertical boxes by orientation (the `vertical` property is gone).
+    "4654705330354872bb844d2822f77b153d11faaecb06d6a1e3f0593e809b937b",
 ];
 
 /// Whether an installed copy (by digest) is DeskLink's own and may be
@@ -147,6 +169,23 @@ fn write_atomically(path: &std::path::Path, content: &str) -> Result<(), String>
 /// when missing or an older copy of ours. Whether anything was written. A
 /// copy someone changed is left alone, with an error saying so.
 pub(super) fn install_extension_files(dir: &std::path::Path) -> Result<bool, String> {
+    install_extension_files_with(dir, None)
+}
+
+/// The start of the error for a copy someone changed ([`is_changed_copy`]).
+pub(crate) const CHANGED_COPY: &str = "A changed copy of the DeskLink extension";
+
+/// Whether `error` is the refusal to overwrite a changed copy: the one the person may overrule.
+pub(crate) fn is_changed_copy(error: &str) -> bool {
+    error.starts_with(CHANGED_COPY)
+}
+
+/// As [`install_extension_files`]; with `keep_changed_in` a changed copy is moved there first
+/// (never deleted) and DeskLink's own is written, which is what "Replace" asks for.
+pub(super) fn install_extension_files_with(
+    dir: &std::path::Path,
+    keep_changed_in: Option<&std::path::Path>,
+) -> Result<bool, String> {
     let present: Vec<(&str, Option<String>)> = EXTENSION_FILES
         .iter()
         .map(|(name, _)| (*name, std::fs::read_to_string(dir.join(name)).ok()))
@@ -168,10 +207,18 @@ pub(super) fn install_extension_files(dir: &std::path::Path) -> Result<bool, Str
         return Ok(false);
     }
     if present.iter().any(|(_, have)| have.is_some()) && !ours(&current, stamped, &KNOWN_BUILDS) {
-        return Err(format!(
-            "A changed copy of the DeskLink extension is in {}; it was left as it is",
-            dir.display()
-        ));
+        let Some(backup) = keep_changed_in else {
+            return Err(format!(
+                "{CHANGED_COPY} is in {}; it was left as it is",
+                dir.display()
+            ));
+        };
+        std::fs::create_dir_all(backup).map_err(|error| error.to_string())?;
+        for (name, have) in &present {
+            if let Some(text) = have {
+                std::fs::write(backup.join(name), text).map_err(|error| error.to_string())?;
+            }
+        }
     }
     std::fs::create_dir_all(dir).map_err(|error| error.to_string())?;
     for (name, content) in EXTENSION_FILES {

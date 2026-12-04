@@ -12,15 +12,16 @@ use super::*;
 pub(super) fn sound_group(daemon: &DaemonHandle, settings: &AppSettings) -> adw::PreferencesGroup {
     let group = adw::PreferencesGroup::builder().title("Sound").build();
     let mic = adw::SwitchRow::builder()
-        .title("Phones may hear this computer's microphone")
-        .subtitle("Only when a phone asks. A coral bar shows while it listens.")
+        .title("Devices may hear this computer's microphone")
+        .subtitle("Only when a device asks. A coral bar shows while it listens.")
         .active(settings.desk_mic_to_phone)
         .build();
     with_icon(&mic, "audio-input-microphone-symbolic");
     let sender = daemon.clone();
-    mic.connect_active_notify(move |row| {
+    toggled(&mic, move |row| {
         sender.send(DaemonCommand::SetDeskMicToPhone(row.is_active()))
     });
+    follow(&mic, |settings, _| settings.desk_mic_to_phone);
     // No PipeWire (or its GStreamer plugin): off, with the reason.
     if let Some(reason) = crate::platform::reason("sound") {
         mic.set_sensitive(false);
@@ -39,9 +40,9 @@ pub(super) fn add_forward_rows(
     daemon: &DaemonHandle,
     settings: &AppSettings,
 ) {
-    if let Some(reason) = crate::device_links::desk_notifications::unavailable() {
+    if let Some(reason) = crate::platform::Platform::current().notifier.unavailable() {
         let row = adw::ActionRow::builder()
-            .title("Send this computer's notifications to the phone")
+            .title("Send this computer's notifications to the device")
             .subtitle(esc(reason))
             .build();
         with_icon(&row, "preferences-system-notifications-symbolic");
@@ -49,8 +50,8 @@ pub(super) fn add_forward_rows(
         return;
     }
     let on = adw::SwitchRow::builder()
-        .title("Send this computer's notifications to the phone")
-        .subtitle("Only from the apps you choose. The phone's own are never sent back.")
+        .title("Send this computer's notifications to the device")
+        .subtitle("Only from the apps you choose. The device's own are never sent back.")
         .active(settings.forward_notifications)
         .build();
     with_icon(&on, "preferences-system-notifications-symbolic");
@@ -105,7 +106,7 @@ pub(super) fn calls_group(
     for (title, subtitle, icon, on, send, read) in [
         (
             "Show calls on this computer",
-            "Applies to every paired phone. A call bar, a notification with Answer and Decline, and missed calls. Off: calls only ring on the phone.",
+            "Applies to every paired phone. A call bar, a notification with Answer and Decline, and missed calls. Off: calls only ring on the device.",
             "call-start-symbolic",
             settings.calls_on_computer,
             DaemonCommand::SetCallsOnComputer as fn(bool) -> DaemonCommand,
@@ -121,7 +122,7 @@ pub(super) fn calls_group(
         ),
         (
             "Ring on this computer",
-            "A soft sound here while a phone rings. Quiet in Do Not Disturb.",
+            "A soft sound here while a device rings. Quiet in Do Not Disturb.",
             "audio-volume-low-symbolic",
             settings.ring_on_computer,
             DaemonCommand::SetRingOnComputer,
@@ -142,7 +143,7 @@ pub(super) fn calls_group(
     // F5 K4: names from the contacts the phone shares, off until asked.
     let names = adw::SwitchRow::builder()
         .title(esc(format!("Name callers from {}'s contacts", device.name)))
-        .subtitle("Uses the contacts the phone shares with this computer")
+        .subtitle("Uses the contacts the device shares with this computer")
         .active(settings.names_callers_from(&device.id))
         .build();
     with_icon(&names, "avatar-default-symbolic");
@@ -178,9 +179,9 @@ fn pause_music_row(daemon: &DaemonHandle, settings: &AppSettings) -> adw::Switch
 /// A computer-wide switch on a per-phone page says so (J18): it was read as
 /// belonging to the phone whose page it sits on.
 pub(super) const COMPUTER_WIDE_CLIPBOARD_TITLE: &str =
-    "Share this computer's clipboard with phones";
+    "Share this computer's clipboard with devices";
 pub(super) const COMPUTER_WIDE_CLIPBOARD_SUBTITLE: &str =
-    "Applies to every paired phone. Copy on one device, paste on the other. Passwords are never shared.";
+    "Applies to every paired device. Copy on one device, paste on the other. Passwords are never shared.";
 pub(super) const COMPUTER_WIDE_MUSIC_SUBTITLE: &str =
     "Applies to every paired phone. This computer's players pause while a call rings or runs, and carry on after";
 
@@ -203,7 +204,7 @@ pub(super) fn clipboard_row(daemon: &DaemonHandle, settings: &AppSettings) -> ad
 pub(super) fn downloads_row() -> adw::ActionRow {
     let row = adw::ActionRow::builder()
         .title("Downloads folder")
-        .subtitle("Files from your phone are saved in your Downloads folder. Click to open it.")
+        .subtitle("Files from your device are saved in Downloads/DeskLink. Click to open it.")
         .activatable(true)
         .build();
     with_icon(&row, "folder-download-symbolic");
@@ -217,24 +218,101 @@ pub(super) fn downloads_row() -> adw::ActionRow {
         let Some(dir) = crate::device_links::transfer_log::downloads_dir() else {
             return;
         };
+        let _ = std::fs::create_dir_all(&dir);
         gtk::FileLauncher::new(Some(&gio::File::for_path(dir))).launch(
             row.root().and_downcast_ref::<gtk::Window>(),
             gio::Cancellable::NONE,
-            |result| {
-                if let Err(error) = result {
-                    eprintln!("[UI] Could not open Downloads: {error}");
-                }
-            },
+            crate::window::launched(
+                row.root().and_downcast::<gtk::Window>(),
+                "the Downloads folder",
+            ),
         );
     });
     row
+}
+
+/// The script a Flatpak user saves for their file manager (the sandbox cannot
+/// write the host's menus itself).
+pub(super) const FLATPAK_SCRIPT: &str =
+    "#!/bin/sh\nexec flatpak run derx06.desklink.com --send-files -- \"$@\"\n";
+
+/// The commands a Flatpak user copies (the sandbox cannot write the host's
+/// menus itself): the command first, then where the script goes. The words
+/// are short; the code is in a monospace, selectable panel.
+pub(in crate::window) fn flatpak_commands_dialog(anchor: &impl IsA<gtk::Widget>) {
+    let dialog = crate::window::ui_kit::alert(
+        Some("Send to phone from a Flatpak"),
+        Some(
+            "Run the command to send files from a terminal. For a file manager, save the script as an executable file named \u{201c}Send to phone\u{201d} in ~/.local/share/nautilus/scripts (Nemo: ~/.local/share/nemo/scripts). In Dolphin, a service menu runs the same command.",
+        ),
+    );
+    let code = gtk::Label::builder()
+        .label(format!(
+            "flatpak run derx06.desklink.com --send-files -- FILES\n\n{}",
+            FLATPAK_SCRIPT.trim_end()
+        ))
+        .selectable(true)
+        .wrap(true)
+        .wrap_mode(gtk::pango::WrapMode::WordChar)
+        .xalign(0.0)
+        .use_markup(false)
+        .width_request(340)
+        .css_classes(["monospace", "dl-code-panel"])
+        .build();
+    code.update_property(&[gtk::accessible::Property::Label("Command and script")]);
+    dialog.set_extra_child(Some(&code));
+    dialog.add_responses(&[("close", "_Close"), ("copy", "_Copy the script")]);
+    dialog.set_response_appearance("copy", adw::ResponseAppearance::Suggested);
+    dialog.set_close_response("close");
+    dialog.connect_response(Some("copy"), |_, _| {
+        if let Some(display) = gtk::gdk::Display::default() {
+            display.clipboard().set_text(FLATPAK_SCRIPT);
+        }
+    });
+    dialog.present(Some(anchor));
+}
+
+/// "Show Send to phone in the file manager": a switch; in a Flatpak (which
+/// cannot write the host's menus) a row that shows the commands to copy.
+pub(super) fn file_manager_row(
+    daemon: &DaemonHandle,
+    settings: &AppSettings,
+) -> adw::PreferencesRow {
+    if crate::device_links::pty::host::in_flatpak() {
+        let row = adw::ActionRow::builder()
+            .title("Show Send to phone in the file manager")
+            .subtitle("This Flatpak can't add it to your file manager. Copy the commands to add it yourself.")
+            .subtitle_lines(0)
+            .build();
+        with_icon(&row, "document-send-symbolic");
+        let button = gtk::Button::builder()
+            .label("Copy the commands…")
+            .valign(gtk::Align::Center)
+            .build();
+        button.connect_clicked(flatpak_commands_dialog);
+        row.add_suffix(&button);
+        return row.upcast();
+    }
+    let row = adw::SwitchRow::builder()
+        .title("Show Send to phone in the file manager")
+        .subtitle("Adds Send to phone to the right-click menu of Files, Dolphin, Nemo and Thunar. In Files, restart it once (nautilus -q) after turning this on. Turning it off removes every entry. \"Open With\" entries follow this switch.")
+        .subtitle_lines(0)
+        .active(settings.file_manager_send)
+        .build();
+    with_icon(&row, "document-send-symbolic");
+    let daemon = daemon.clone();
+    toggled(&row, move |row| {
+        daemon.send(DaemonCommand::SetFileManagerSend(row.is_active()))
+    });
+    follow(&row, |settings, _| settings.file_manager_send);
+    row.upcast()
 }
 
 /// "Connection history": the log of connections and sessions, in a dialog.
 pub(super) fn history_row() -> adw::ActionRow {
     let row = adw::ActionRow::builder()
         .title("Connection history")
-        .subtitle("Every connection and session from a phone, kept for 30 days")
+        .subtitle("Every connection and session from a device, kept for 30 days")
         .activatable(true)
         .build();
     with_icon(&row, "document-open-recent-symbolic");
@@ -344,8 +422,8 @@ pub(super) fn about_row() -> adw::ActionRow {
 
 pub(super) fn keep_awake_row(daemon: &DaemonHandle, settings: &AppSettings) -> adw::SwitchRow {
     let row = adw::SwitchRow::builder()
-        .title("Keep this computer awake while a phone is connected")
-        .subtitle("Stops this computer going to sleep, even with the lid closed, while a paired phone is connected. It sleeps again when the phone goes away.")
+        .title("Keep this computer awake while a device is connected")
+        .subtitle("Stays awake, lid closed too, while a device is connected")
         .active(settings.stay_awake)
         .build();
     with_icon(&row, "weather-clear-night-symbolic");
@@ -361,7 +439,11 @@ pub(super) fn start_at_login_row(daemon: &DaemonHandle, settings: &AppSettings) 
     let row = adw::SwitchRow::builder()
         .title("Start at login")
         .subtitle(crate::platform::note("autostart").map_or_else(
-            || glib::GString::from("Opens DeskLink in the background when you log in, so your phone can reach this computer"),
+            || {
+                glib::GString::from(
+                    "Opens in the background so your devices can reach this computer",
+                )
+            },
             esc,
         ))
         .subtitle_lines(0)
@@ -369,9 +451,10 @@ pub(super) fn start_at_login_row(daemon: &DaemonHandle, settings: &AppSettings) 
         .build();
     with_icon(&row, "system-shutdown-symbolic");
     let daemon = daemon.clone();
-    row.connect_active_notify(move |row| {
+    toggled(&row, move |row| {
         daemon.send(DaemonCommand::SetStartAtLogin(row.is_active()))
     });
+    follow(&row, |settings, _| settings.start_at_login.unwrap_or(true));
     row
 }
 
@@ -379,7 +462,7 @@ pub(super) fn start_at_login_row(daemon: &DaemonHandle, settings: &AppSettings) 
 fn top_bar_pill_row(daemon: &DaemonHandle, settings: &AppSettings) -> adw::SwitchRow {
     let row = adw::SwitchRow::builder()
         .title("Phone in the top bar")
-        .subtitle("Also show the phone as its own item, not only in Quick Settings")
+        .subtitle("Also show the device as its own item, not only in Quick Settings")
         .active(settings.top_bar_pill)
         .build();
     with_icon(&row, "phone-symbolic");
@@ -407,7 +490,7 @@ pub(super) fn top_bar_key() -> String {
     )
 }
 
-/// "Log Out Now…" (GNOME asks to confirm).
+/// "Log out now…" (GNOME asks to confirm).
 fn log_out_button() -> gtk::Button {
     let button = gtk::Button::builder()
         .label("Log out now…")
@@ -475,19 +558,19 @@ pub(super) fn add_top_bar_rows(
     match crate::shell_dbus::extension_status() {
         ExtensionStatus::Active => {
             menu.set_subtitle(
-                "Active — your phone, live sessions and quick actions in the top bar",
+                "Active — your device, live sessions and quick actions in the top bar",
             );
             let off = gtk::Button::builder()
                 .label("Turn off")
                 .valign(gtk::Align::Center)
                 .build();
             off.update_property(&[gtk::accessible::Property::Label(
-                "Turn off the top-bar menu",
+                "Turn off the top bar menu",
             )]);
             off.connect_clicked(|button| match crate::shell_dbus::turn_off_extension() {
                 Ok(()) => {
                     button.set_sensitive(false);
-                    crate::window::toast_from(button, "Top-bar menu turned off");
+                    crate::window::toast_from(button, "Top bar menu turned off");
                 }
                 Err(error) => crate::window::toast_from(
                     button,
@@ -502,79 +585,19 @@ pub(super) fn add_top_bar_rows(
         }
         ExtensionStatus::Off => {
             menu.set_subtitle(
-                "Off — your phone, live sessions and quick actions in the top bar, and Unlock on the lock screen. Turning it on also allows GNOME user extensions (a setting for all of them); turning it off disables only this one.",
+                "Off — your device, live sessions and quick actions in the top bar, and Unlock on the lock screen. Turning it on also allows GNOME user extensions (a setting for all of them); turning it off disables only this one.",
             );
             let button = gtk::Button::builder()
                 .label("Turn on")
                 .valign(gtk::Align::Center)
                 .build();
-            button.update_property(&[gtk::accessible::Property::Label("Turn on the top-bar menu")]);
-            button.connect_clicked(|button| match crate::shell_dbus::turn_on_extension() {
-                Ok(true) => {
-                    let dialog = adw::AlertDialog::new(
-                        Some("Top bar menu installed"),
-                        Some(crate::shell_dbus::RELOGIN_NOTE),
-                    );
-                    dialog.add_response("later", "_Later");
-                    dialog.add_response("log-out", "_Log out now…");
-                    dialog.set_close_response("later");
-                    dialog.connect_response(Some("log-out"), |_, _| crate::shell_dbus::log_out());
-                    dialog.present(Some(button));
-                }
-                Ok(false) => crate::window::toast_from(button, "Top-bar menu turned on"),
-                Err(error) => {
-                    eprintln!("[UI] Could not turn on the top-bar menu: {error}");
-                    let dialog = adw::AlertDialog::new(
-                        Some("Could not turn on the top bar menu"),
-                        Some(&error),
-                    );
-                    dialog.add_response("ok", "OK");
-                    dialog.present(Some(button));
-                }
-            });
+            button.update_property(&[gtk::accessible::Property::Label("Turn on the top bar menu")]);
+            button.connect_clicked(crate::window::turn_on_top_bar_menu);
             menu.add_suffix(&button);
         }
     }
     group.add(&menu);
     group.add(&top_bar_pill_row(daemon, settings));
-}
-
-/// System, Light or Dark.
-/// A row with the menu as its suffix rather than an `AdwComboRow`, whose
-/// value label ellipsizes first: at large text it read "S…". Here the
-/// title and subtitle wrap and the choice keeps its full width.
-pub(super) fn appearance_row() -> adw::ActionRow {
-    use crate::application::{appearance_scheme, load_appearance, save_appearance};
-    let choices = ["system", "light", "dark"];
-    let row = adw::ActionRow::builder()
-        .title("Style")
-        .subtitle("Light, dark, or the same as your system")
-        .build();
-    row.add_prefix(&icon_square(
-        "preferences-desktop-appearance-symbolic",
-        30,
-        "row-icon",
-    ));
-    let menu = gtk::DropDown::from_strings(&["System", "Light", "Dark"]);
-    menu.set_valign(gtk::Align::Center);
-    menu.set_selected(
-        choices
-            .iter()
-            .position(|choice| *choice == load_appearance())
-            .unwrap_or(0) as u32,
-    );
-    menu.update_property(&[gtk::accessible::Property::Label("Style")]);
-    menu.connect_selected_notify(move |menu| {
-        let choice = choices
-            .get(menu.selected() as usize)
-            .copied()
-            .unwrap_or("system");
-        save_appearance(choice);
-        adw::StyleManager::default().set_color_scheme(appearance_scheme(choice));
-    });
-    row.add_suffix(&menu);
-    row.set_activatable_widget(Some(&menu));
-    row
 }
 
 /// With the relay compiled in (`relay_enabled`, i.e. `RELAY_ENABLED`): one
@@ -590,13 +613,13 @@ pub(super) fn relay_status_row(relay_enabled: bool) -> Option<adw::ActionRow> {
         .use_markup(false)
         .activatable(false)
         .build();
-    row.add_prefix(&icon_square("desklink-globe-symbolic", 30, "row-icon"));
+    with_icon(&row, "desklink-globe-symbolic");
     let update = |row: &adw::ActionRow| {
         use crate::device_links::relay_link::client::{status, RelayStatus};
         let settings = crate::device_links::config::app_settings();
         let state = match status() {
             _ if !settings.relay_configured() => "no relay server built in".to_string(),
-            RelayStatus::Off => "waiting for a paired phone".to_string(),
+            RelayStatus::Off => "waiting for a paired device".to_string(),
             RelayStatus::Connecting => "connecting…".to_string(),
             RelayStatus::Online => "ready · end-to-end encrypted".to_string(),
             RelayStatus::Unavailable(reason) => format!("unavailable: {reason}"),
@@ -627,9 +650,9 @@ pub(super) fn relay_host(url: &str) -> &str {
 
 fn password_subtitle(set: bool) -> &'static str {
     if set {
-        "On: a phone enters this computer's password once per connection before it opens a terminal or sees the screen"
+        "On: a device enters this computer's password once per connection before it opens a terminal or sees the screen"
     } else {
-        "Off: pairing alone lets a phone open a terminal or see the screen"
+        "Off: pairing alone lets a device open a terminal or see the screen"
     }
 }
 
@@ -641,7 +664,7 @@ pub(super) fn password_row(daemon: &DaemonHandle, settings: &AppSettings) -> adw
         .title("Ask before terminal and screen access")
         .subtitle(password_subtitle(set))
         .build();
-    row.add_prefix(&icon_square("auth-fingerprint-symbolic", 30, "row-icon"));
+    with_icon(&row, "auth-fingerprint-symbolic");
     let change = gtk::Button::builder()
         .label("Change…")
         .valign(gtk::Align::Center)
@@ -659,25 +682,15 @@ pub(super) fn password_row(daemon: &DaemonHandle, settings: &AppSettings) -> adw
     row.add_suffix(&switch);
     row.set_activatable_widget(Some(&switch));
 
-    // Weak references: the controls live inside the row they update.
-    let (shown_row, shown_change) = (row.downgrade(), change.downgrade());
-    let show = move |set: bool| {
-        if let Some(row) = shown_row.upgrade() {
-            row.set_subtitle(password_subtitle(set));
-        }
-        if let Some(change) = shown_change.upgrade() {
-            change.set_visible(set);
-        }
-    };
-    let show = std::rc::Rc::new(show);
+    // Drawn from the saved setting on the next refresh (the key carries it),
+    // so a hash or save that fails never reads as On.
     {
-        let (daemon, show) = (daemon.clone(), show.clone());
+        let daemon = daemon.clone();
         change.connect_clicked(move |button| {
-            let (daemon, show) = (daemon.clone(), show.clone());
+            let daemon = daemon.clone();
             ask_for_password(button, move |password| {
                 if let Some(password) = password {
                     daemon.send(DaemonCommand::SetSessionPassword(Some(password)));
-                    show(true);
                 }
             });
         });
@@ -691,22 +704,19 @@ pub(super) fn password_row(daemon: &DaemonHandle, settings: &AppSettings) -> adw
                 .is_some()
             {
                 daemon.send(DaemonCommand::SetSessionPassword(None));
+                // Stays On until the setting is seen to be cleared.
+                return glib::Propagation::Stop;
             }
-            show(false);
             return glib::Propagation::Proceed;
         }
-        // On only once a password is chosen; cancelling leaves it off.
-        let (daemon, show, shown) = (daemon.clone(), show.clone(), switch.downgrade());
+        // On only once the password is saved; cancelling leaves it off.
+        let (daemon, shown) = (daemon.clone(), switch.downgrade());
         ask_for_password(switch, move |password| {
             let Some(switch) = shown.upgrade() else {
                 return;
             };
             match password {
-                Some(password) => {
-                    daemon.send(DaemonCommand::SetSessionPassword(Some(password)));
-                    switch.set_state(true);
-                    show(true);
-                }
+                Some(password) => daemon.send(DaemonCommand::SetSessionPassword(Some(password))),
                 None => {
                     switch.set_state(false);
                     switch.set_active(false);
@@ -718,9 +728,36 @@ pub(super) fn password_row(daemon: &DaemonHandle, settings: &AppSettings) -> adw
     row
 }
 
+#[cfg(debug_assertions)]
+thread_local! {
+    static DEBUG_FILL: std::cell::Cell<Option<(String, String)>> = const { std::cell::Cell::new(None) };
+}
+
+/// Debug e2e: the session password dialog with the two entries filled in.
+#[cfg(debug_assertions)]
+pub(super) fn debug_password(anchor: &impl IsA<gtk::Widget>, first: &str, second: &str) {
+    DEBUG_FILL.with(|fill| fill.set(Some((first.into(), second.into()))));
+    ask_for_password(anchor, |_| {});
+}
+
+/// What is wrong with the two entries, once the person has typed in the
+/// second one (or the first is too long): the words shown with the fields.
+pub(super) fn password_problem(password: &str, again: &str) -> Option<&'static str> {
+    if password.len() > crate::device_links::session_lock::MAX_PASSWORD_BYTES {
+        Some("That password is too long")
+    } else if !again.is_empty() && password != again {
+        Some("The passwords don\u{2019}t match")
+    } else {
+        None
+    }
+}
+
 /// Asks for a new session password twice; `done` gets it when both match,
 /// or `None` when the dialog is cancelled.
-fn ask_for_password(parent: &impl IsA<gtk::Widget>, done: impl Fn(Option<String>) + 'static) {
+pub(super) fn ask_for_password(
+    parent: &impl IsA<gtk::Widget>,
+    done: impl Fn(Option<String>) + 'static,
+) {
     let entry = adw::PasswordEntryRow::builder()
         .title("New password")
         .build();
@@ -734,34 +771,60 @@ fn ask_for_password(parent: &impl IsA<gtk::Widget>, done: impl Fn(Option<String>
         .build();
     list.append(&entry);
     list.append(&confirm);
+    // Said as soon as the two differ, so a disabled
+    // "Set password" is never unexplained.
+    let problem = gtk::Label::builder()
+        .xalign(0.0)
+        .wrap(true)
+        .visible(false)
+        .accessible_role(gtk::AccessibleRole::Alert)
+        .css_classes(["dl-field-error"])
+        .build();
+    let fields = gtk::Box::builder()
+        .orientation(gtk::Orientation::Vertical)
+        .spacing(8)
+        .build();
+    // Above the fields: in a tall dialog (large text) the extra child
+    // scrolls, and a line under the fields would be out of sight.
+    fields.append(&problem);
+    fields.append(&list);
+    // Wide enough that Cancel and Set password sit side by side.
+    fields.set_width_request(340);
 
-    let dialog = adw::AlertDialog::new(
+    let dialog = crate::window::ui_kit::alert(
         Some("Session password"),
-        Some("Your phone asks for this once per connection before it can view or control the screen or open a terminal."),
+        Some("Your device asks for this once per connection before it can view or control the screen or open a terminal."),
     );
     dialog.add_responses(&[("cancel", "Cancel"), ("ok", "Set password")]);
     dialog.set_response_appearance("ok", adw::ResponseAppearance::Suggested);
     dialog.set_default_response(Some("ok"));
     dialog.set_close_response("cancel");
     dialog.set_response_enabled("ok", false);
-    dialog.set_extra_child(Some(&list));
+    dialog.set_extra_child(Some(&fields));
 
     // Weak: `check` is connected on the entries and enables the dialog.
     let check = {
         let dialog = dialog.downgrade();
         let entry = entry.downgrade();
         let confirm = confirm.downgrade();
+        let problem = problem.downgrade();
         move || {
-            let (Some(dialog), Some(entry), Some(confirm)) =
-                (dialog.upgrade(), entry.upgrade(), confirm.upgrade())
-            else {
+            let (Some(dialog), Some(entry), Some(confirm), Some(problem)) = (
+                dialog.upgrade(),
+                entry.upgrade(),
+                confirm.upgrade(),
+                problem.upgrade(),
+            ) else {
                 return;
             };
-            let password = entry.text();
-            let usable = !password.is_empty()
-                && password.len() <= crate::device_links::session_lock::MAX_PASSWORD_BYTES
-                && password == confirm.text();
-            dialog.set_response_enabled("ok", usable);
+            let (password, again) = (entry.text(), confirm.text());
+            let said = password_problem(&password, &again);
+            problem.set_label(said.unwrap_or_default());
+            problem.set_visible(said.is_some());
+            dialog.set_response_enabled(
+                "ok",
+                !password.is_empty() && said.is_none() && password == again,
+            );
         }
     };
     entry.connect_changed({
@@ -769,6 +832,12 @@ fn ask_for_password(parent: &impl IsA<gtk::Widget>, done: impl Fn(Option<String>
         move |_| check()
     });
     confirm.connect_changed(move |_| check());
+    // Debug e2e (`dialog password-mismatch`): the entries typed in already.
+    #[cfg(debug_assertions)]
+    if let Some((first, second)) = DEBUG_FILL.with(|fill| fill.take()) {
+        entry.set_text(&first);
+        confirm.set_text(&second);
+    }
 
     dialog.choose(parent, gio::Cancellable::NONE, move |response| {
         done((response == "ok").then(|| entry.text().to_string()));

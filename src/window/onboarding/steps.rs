@@ -7,33 +7,13 @@
 
 use super::*;
 
-/// The very first screen: what DeskLink does and how to start, at a glance.
-/// The phone's first screen says the same words.
-pub(in crate::window) const GLANCE_KICKER: &str = "Welcome to DeskLink";
-pub(in crate::window) const GLANCE_TITLE: &str = "Your phone and computer, together";
-pub(in crate::window) const GLANCE_LINES: [(&str, &str); 3] = [
-    (
-        "desklink-desktop-windows-symbolic",
-        "See and control one screen from the other",
-    ),
-    (
-        "desklink-upload-file-symbolic",
-        "Send files, and copy on one, paste on the other",
-    ),
-    (
-        "desklink-notifications-symbolic",
-        "Phone notifications and terminals on both",
-    ),
-];
-pub(in crate::window) const GLANCE_STEPS_TITLE: &str = "Start in 3 steps";
-pub(in crate::window) const GLANCE_STEPS: [&str; 3] = [
-    "Install DeskLink on both",
-    "Pair once with a code",
-    "Done: they connect on their own",
-];
-pub(in crate::window) const GLANCE_FOOTER: &str =
-    "No account. Only your paired devices can connect.";
-pub(in crate::window) const GLANCE_START: &str = "Get started";
+/// The very first screen, as the board has it ("2 Welcome"): the serif line,
+/// one sentence, and the two ways on.
+pub(in crate::window) const GLANCE_TITLE: &str = "Your phone, on your desk.";
+pub(in crate::window) const GLANCE_BODY: &str =
+    "Files, clipboard, screen and terminals, between your devices. Private, on your Wi-Fi.";
+pub(in crate::window) const GLANCE_PAIR: &str = "Pair a phone";
+pub(in crate::window) const GLANCE_START: &str = "Take the tour";
 
 /// One page of the tour: the small line above the title, the title, the body.
 pub(in crate::window) struct TourPage {
@@ -62,14 +42,130 @@ pub(in crate::window) const TOUR: [TourPage; 3] = [
     },
 ];
 
-/// The step after the tour: what this computer needs.
-/// Step 0 is the glance, then the tour's pages, then this.
-pub(in crate::window) const SETUP: usize = TOUR.len() + 1;
-pub(in crate::window) const SETUP_KICKER: &str = "Set up";
+// ---- Desktop-only steps (the phone does not have these) -----------------------
+//
+// The glance and `TOUR` above are the words the phone shares, pinned equal by
+// `the_glance_and_tour_match_the_phone`. Everything below is the computer's
+// own: when the phone catches up it can mirror these lists, and the test can
+// then include them.
+
+/// Pages of the tour that only the computer has, in the same shape.
+pub(in crate::window) struct DeskPage {
+    pub kicker: &'static str,
+    pub title: &'static str,
+    pub body: &'static str,
+    /// One quiet line under the body, if the page has one.
+    pub note: Option<&'static str>,
+}
+
+/// Notifications, Files and the Bucket, Notes and reminders, shortcuts.
+/// Desktop-only.
+pub(in crate::window) const DESKTOP_TOUR: [DeskPage; 4] = [
+    DeskPage {
+        kicker: "Notifications",
+        title: "Your phone's notifications, here",
+        body: "See them as they arrive, and reply to messages without picking up your phone.",
+        note: Some("Calls can hide the caller's name while this computer is locked."),
+    },
+    DeskPage {
+        kicker: "Files",
+        title: "Files land in one folder",
+        body: "Files from your phone are saved in Downloads/DeskLink, and the Bucket keeps files ready to send back.",
+        note: Some("Drop a file on DeskLink to add it to the Bucket."),
+    },
+    DeskPage {
+        kicker: "Notes",
+        title: "Notes with reminders",
+        body: "Keep notes beside your phone's, pin the ones you need, and add a reminder.",
+        note: None,
+    },
+    DeskPage {
+        kicker: "Try it",
+        title: "Shortcuts worth knowing",
+        body: "A few keys that save time, and the first two work right now.",
+        note: None,
+    },
+];
+
+/// The shortcuts of the "Try it" step: the keys and what they do.
+/// Desktop-only. They are the real ones (`ACCELS`, `PALETTE_ACCEL`).
+pub(in crate::window) const DESKTOP_KEYS: [(&[&str], &str); 3] = [
+    (&["Ctrl", "K"], "Find anything"),
+    (&["Ctrl", "O"], "Send files to your phone"),
+    (&["Drop"], "Drag a file onto the phone card to send it"),
+];
+
+/// "Choose your look". Desktop-only.
+pub(in crate::window) const LOOK_KICKER: &str = "Choose your look";
+pub(in crate::window) const LOOK_TITLE: &str = "Make it yours";
+pub(in crate::window) const LOOK_BODY: &str =
+    "Pick a theme, a style and an accent colour. The preview changes as you choose.";
+
+/// "Privacy". Desktop-only.
+pub(in crate::window) const PRIVACY_KICKER: &str = "Privacy";
+pub(in crate::window) const PRIVACY_TITLE: &str = "It stays on your Wi-Fi";
+pub(in crate::window) const PRIVACY_BODY: &str =
+    "Only the phones you pair can connect, and there is no account to make.";
+
+/// "You're all set". Desktop-only.
+pub(in crate::window) const ALL_SET_KICKER: &str = "All set";
+pub(in crate::window) const ALL_SET_TITLE: &str = "You're all set";
+pub(in crate::window) const ALL_SET_BODY: &str = "Pair a device to start, or look around first.";
+pub(in crate::window) const ALL_SET_PAIR: &str = "Pair a device";
+pub(in crate::window) const ALL_SET_SETTINGS: &str = "Open Settings";
+pub(in crate::window) const ALL_SET_AROUND: &str = "Take a look around";
+pub(in crate::window) const ALL_SET_REPLAY: &str =
+    "You can replay this tour any time from Settings, under Help.";
+
+/// What one step of the whole tour is.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(in crate::window) enum Step {
+    Glance,
+    /// A page of [`TOUR`] (the phone has it too).
+    Shared(usize),
+    /// A page of [`DESKTOP_TOUR`] (desktop-only).
+    Desktop(usize),
+    Look,
+    Privacy,
+    Setup,
+    AllSet,
+}
+
+/// The steps in order: Welcome, the features, Choose your look, Privacy, the
+/// computer's setup, All set.
+pub(in crate::window) const ORDER: [Step; 12] = [
+    Step::Glance,
+    Step::Shared(0),
+    Step::Shared(1),
+    Step::Shared(2),
+    Step::Desktop(0),
+    Step::Desktop(1),
+    Step::Desktop(2),
+    Step::Desktop(3),
+    Step::Look,
+    Step::Privacy,
+    Step::Setup,
+    Step::AllSet,
+];
+
+/// The "Set up this computer" step's index; Skip lands here from before it.
+pub(in crate::window) const SETUP: usize = ORDER.len() - 2;
+/// The last step, "You're all set".
+pub(in crate::window) const LAST: usize = ORDER.len() - 1;
 pub(in crate::window) const SETUP_TITLE: &str = "Set up this computer";
-pub(in crate::window) const SETUP_BODY: &str =
-    "DeskLink checked what it needs on this computer. Fix what \
-    you like now, or later in Settings. You can go on either way.";
+
+/// The title a step's progress bar and "Step n of m" announce.
+pub(in crate::window) fn step_title(step: Step) -> &'static str {
+    match step {
+        Step::Glance => GLANCE_TITLE,
+        Step::Shared(i) => TOUR[i].title,
+        Step::Desktop(i) => DESKTOP_TOUR[i].title,
+        Step::Look => LOOK_TITLE,
+        Step::Privacy => PRIVACY_TITLE,
+        Step::Setup => SETUP_TITLE,
+        Step::AllSet => ALL_SET_TITLE,
+    }
+}
 
 /// The tour is for someone who has not paired and has not seen it; a paired
 /// person never sees it unasked.
@@ -77,10 +173,10 @@ pub(in crate::window) fn show_on_start(seen: bool, any_paired: bool) -> bool {
     !seen && !any_paired
 }
 
-/// How many segments the progress shows: the glance, the tour, the setup step and, when
-/// it ends in pairing, the pairing page.
+/// How many segments the progress shows: every step and, when it ends in
+/// pairing, the pairing page.
 pub(in crate::window) fn segment_count(for_pairing: bool) -> usize {
-    SETUP + 1 + usize::from(for_pairing)
+    ORDER.len() + usize::from(for_pairing)
 }
 
 /// A move through the steps.
@@ -91,12 +187,12 @@ pub(in crate::window) enum Nav {
     Skip,
 }
 
-/// Where `nav` goes from `step`: another step, or `None` to leave (to the
-/// pairing page, or back to the phones on a replay). Skip leaves the glance or
-/// the tour for the setup step; from the setup step it leaves.
+/// Where `nav` goes from `step`: another step, or `None` to leave. Skip
+/// jumps from any step before the setup step to it; from the setup step and
+/// "All set" it leaves.
 pub(in crate::window) fn go(step: usize, nav: Nav) -> Option<usize> {
     match nav {
-        Nav::Next if step < SETUP => Some(step + 1),
+        Nav::Next if step < LAST => Some(step + 1),
         Nav::Back => Some(step.saturating_sub(1)),
         Nav::Skip if step < SETUP => Some(SETUP),
         Nav::Next | Nav::Skip => None,
@@ -126,7 +222,8 @@ pub(in crate::window) fn next_label(step: usize, for_pairing: bool) -> &'static 
     match step {
         0 => GLANCE_START,
         step if step < SETUP => "Next",
-        _ if for_pairing => "Continue",
+        SETUP => "Continue",
+        _ if for_pairing => ALL_SET_PAIR,
         _ => "Done",
     }
 }

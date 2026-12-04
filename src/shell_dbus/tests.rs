@@ -6,11 +6,19 @@ use super::*;
 
 #[test]
 fn a_running_menu_with_its_files_gone_reads_off() {
-    assert_eq!(status_of(true, true, true), ExtensionStatus::Active);
-    assert_eq!(status_of(true, true, false), ExtensionStatus::Off);
-    assert_eq!(status_of(false, false, true), ExtensionStatus::NeedsLogin);
-    assert_eq!(status_of(false, true, true), ExtensionStatus::Off);
-    assert_eq!(status_of(false, false, false), ExtensionStatus::Off);
+    assert_eq!(status_of(true, true, true, false), ExtensionStatus::Active);
+    assert_eq!(status_of(true, true, false, false), ExtensionStatus::Off);
+    assert_eq!(
+        status_of(false, false, true, false),
+        ExtensionStatus::NeedsLogin
+    );
+    assert_eq!(status_of(false, true, true, false), ExtensionStatus::Off);
+    // Loaded once and failed (the old copy threw): only a log-in loads it again.
+    assert_eq!(
+        status_of(false, true, true, true),
+        ExtensionStatus::NeedsLogin
+    );
+    assert_eq!(status_of(false, false, false, false), ExtensionStatus::Off);
 }
 
 /// W13: the top bar gets a phone's shown items with `base` on this
@@ -69,6 +77,7 @@ fn phone() -> DeviceView {
         protocol_version: 9,
         incoming_capabilities: Vec::new(),
         outgoing_capabilities: Vec::new(),
+        caps: Vec::new(),
         instance_id: None,
         app_version: None,
     };
@@ -132,6 +141,17 @@ fn a_device_maps_to_the_documented_dict() {
     });
     let mapped = shell_device(&device, &AppSettings::default());
     assert!(mapped.paired && mapped.reachable && mapped.ready && mapped.charging);
+    assert!(!mapped.quiet);
+    // Silent for a few seconds: `quiet` is on the wire for the top bar.
+    device.quiet = true;
+    assert!(shell_device(&device, &AppSettings::default()).quiet);
+    device.feature_transport_ready = false;
+    assert!(
+        !shell_device(&device, &AppSettings::default()).quiet,
+        "only a ready phone is checking"
+    );
+    device.feature_transport_ready = true;
+    device.quiet = false;
     assert_eq!(
         (mapped.battery, mapped.screen, mapped.terminals),
         (81, "control", 2)
@@ -344,6 +364,21 @@ fn the_extension_is_written_once_and_enabled_once() {
     assert_eq!(
         std::fs::read_to_string(dir.join("extension.js")).unwrap(),
         "// my tweaks"
+    );
+    // The refusal is the one the person may overrule ("Replace"): their copy is kept aside first.
+    let error = install_extension_files(&dir).unwrap_err();
+    assert!(is_changed_copy(&error), "{error}");
+    let backup = dir.join("kept");
+    assert!(install_extension_files_with(&dir, Some(&backup)).unwrap());
+    assert_eq!(
+        std::fs::read_to_string(backup.join("extension.js")).unwrap(),
+        "// my tweaks",
+        "their copy is kept"
+    );
+    assert_ne!(
+        std::fs::read_to_string(dir.join("extension.js")).unwrap(),
+        "// my tweaks",
+        "DeskLink's own is written"
     );
     let metadata = std::fs::read_to_string(dir.join("metadata.json")).unwrap();
     assert!(metadata.contains(EXTENSION_UUID) && metadata.contains("unlock-dialog"));
@@ -600,7 +635,7 @@ fn music_gets_a_previous_track_too() {
     assert!(list.contains(&"media-seek"));
     let shown = shell_media(&device).unwrap();
     assert_eq!((shown.position_ms, shown.length_ms), (30_000, 200_000));
-    assert_eq!(VERSION, 10);
+    assert_eq!(VERSION, 11);
 }
 
 /// The one table behind `SetSwitch`: every key resolves, a switch that is
@@ -689,6 +724,7 @@ fn the_settings_sound_and_counts_are_published() {
         sending: Some("system".into()),
         hearing: Some("mic".into()),
         hearing_live: true,
+        muted: false,
     });
     let mapped = shell_device(&device, &settings);
     let list = devices_variant(&[mapped]);
@@ -725,6 +761,9 @@ fn the_settings_sound_and_counts_are_published() {
         sound_available: true,
         dnd_supported: false,
         has_password: true,
+        update_available: false,
+        update_version: String::new(),
+        update_required: false,
     }
     .to_variant();
     let desk = glib::VariantDict::new(Some(&desk));
@@ -851,4 +890,79 @@ fn the_top_bar_gets_a_notifications_words_as_one_paragraph() {
         body,
         "Hours left! Choose: ♦ Home ♦ The Last Train Happy writing!"
     );
+}
+
+/// Notification buttons speak sentence case, like every other label
+/// (UI-REDESIGN 5.1): "Log out now", "Turn on", "Call back", never "Log Out
+/// Now". Every `add_button` of the files that post notifications is read; a
+/// label that is not a literal (a loop over a list, a `format!` with a host
+/// name) is counted and pinned per file, so a new one gets looked at.
+#[test]
+fn notification_buttons_are_sentence_case() {
+    // (file, its text, buttons whose label is a variable: what they say)
+    let files: [(&str, &str, usize); 5] = [
+        ("shell_dbus/extension.rs", include_str!("extension.rs"), 0),
+        (
+            "application/indicator.rs",
+            include_str!("../application/indicator.rs"),
+            1,
+        ), // "Allow", "Not now"
+        (
+            "application/mod.rs",
+            include_str!("../application/mod.rs"),
+            0,
+        ),
+        ("window/calls.rs", include_str!("../window/calls.rs"), 1), // "Answer", "Decline", "Silence"
+        (
+            "bucket_progress.rs",
+            include_str!("../bucket_progress.rs"),
+            0,
+        ),
+    ];
+    let mut checked = 0;
+    for (name, text, variables) in files {
+        let source = crate::source_scan::production(text);
+        let mut found_variables = 0;
+        for call in source.split("add_button").skip(1) {
+            let Some(args) = call
+                .strip_prefix('(')
+                .or_else(|| call.strip_prefix("_with_target_value("))
+            else {
+                continue;
+            };
+            let args = args.trim_start();
+            let literal = args
+                .strip_prefix("&format!(\"")
+                .or_else(|| args.strip_prefix('"'))
+                .and_then(|rest| rest.split('"').next());
+            let Some(label) = literal else {
+                found_variables += 1;
+                continue;
+            };
+            checked += 1;
+            let title_case = label
+                .split_whitespace()
+                .skip(1)
+                // Names: GNOME's Files app and DeskLink's Bucket.
+                .filter(|word| !["Files", "Bucket"].contains(word))
+                .any(|word| word.chars().next().is_some_and(char::is_uppercase));
+            assert!(!title_case, "{name}: \"{label}\" is Title Case");
+        }
+        assert_eq!(
+            found_variables, variables,
+            "{name}: buttons labelled from a variable"
+        );
+    }
+    assert!(checked >= 12, "the scan found the buttons ({checked})");
+}
+
+/// Interface 11: the Desk dict carries the three read-only update values
+/// under the names the extension reads, and `ShowUpdate` takes no argument.
+#[test]
+fn the_desk_dict_carries_the_update_values_and_show_update_has_no_arguments() {
+    let dict = glib::VariantDict::new(Some(&desk(&[]).to_variant()));
+    for key in ["update_available", "update_version", "update_required"] {
+        assert!(dict.contains(key), "{key}");
+    }
+    assert!(XML.contains("<method name=\"ShowUpdate\"/>"));
 }

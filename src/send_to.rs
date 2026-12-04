@@ -1,15 +1,20 @@
-//! "Send to <phone>" from Files: `desklink --send-files [--to <device>]
-//! <paths…>`, a script per paired phone for Nautilus, Nemo and Caja, a
-//! Dolphin service menu and Thunar "Send To" entries.
+//! "Send to <phone>" from the file manager: `desklink --send-files [--to
+//! <device>] <paths…>`, and the entries DeskLink writes for it under the
+//! user's own directories (nothing to install): a nautilus-python extension
+//! (top-level entry in Files, when python-nautilus is there) or a script per
+//! paired phone for Nautilus, Nemo and Caja, a static Nemo action for one
+//! phone, a Dolphin service menu and Thunar "Send To" entries. The entries
+//! follow the paired phones and Settings > Files > "Show Send to phone in the
+//! file manager"; switched off, or with the last phone unpaired, every one is
+//! removed (`desklink --remove-integration` does the same for a package hook).
 //!
 //! The command runs before GTK starts: it asks the running DeskLink (over
 //! its own D-Bus name, the `app.send-files` action) to send the files,
-//! starting it first if it is not running. The scripts and the service menu
-//! are written by the app itself, under the user's data dir: nothing to
-//! install. A script is removed when its phone is unpaired. DeskLink is never
-//! the default application for any file type: its "Open With" entries list
-//! only types that something else already opens, and the hijacking entries
-//! older builds wrote are removed (`refresh_open_with`).
+//! starting it first if it is not running, and says every refusal out loud
+//! (`file_manager`, which also holds the validation and the file writers).
+//! DeskLink is never the default application for any file type: its "Open
+//! With" entries list only types that something else already opens, and the
+//! hijacking entries older builds wrote are removed (`refresh_open_with`).
 
 use std::path::{Path, PathBuf};
 
@@ -18,6 +23,9 @@ use gtk::glib::{self, Variant};
 use gtk::prelude::*;
 
 use crate::application::DesklinkApplication;
+
+mod file_manager;
+pub use file_manager::run_remove_cli;
 
 const APP_ID: &str = "derx06.desklink.com";
 const APP_PATH: &str = "/derx06/desklink/com";
@@ -62,12 +70,29 @@ const BUCKET_SCRIPT_MARK: &str = "# desklink-bucket";
 pub(crate) struct Request {
     pub(crate) device: Option<String>,
     pub(crate) paths: Vec<PathBuf>,
+    /// Locations that are not files on this computer (smb://, trash://, …)
+    /// and could not be resolved to one.
+    pub(crate) remote: usize,
+}
+
+/// `scheme://…`: a URI, as opposed to a path that happens to hold `://`.
+fn is_uri(text: &str) -> bool {
+    text.split_once("://").is_some_and(|(scheme, _)| {
+        scheme
+            .chars()
+            .next()
+            .is_some_and(|c| c.is_ascii_alphabetic())
+            && scheme
+                .chars()
+                .all(|c| c.is_ascii_alphanumeric() || matches!(c, '+' | '-' | '.'))
+    })
 }
 
 /// Parses what follows `--send-files`. Relative paths are taken from `cwd`.
 pub(crate) fn parse(args: &[String], cwd: &Path) -> Request {
     let mut device = None;
     let mut paths = Vec::new();
+    let mut remote = 0;
     let mut options = true;
     let mut rest = args.iter();
     while let Some(arg) = rest.next() {
@@ -75,15 +100,16 @@ pub(crate) fn parse(args: &[String], cwd: &Path) -> Request {
             "--" if options => options = false,
             "--to" if options => device = rest.next().cloned(),
             path => {
-                // Files may hand over URIs (`%U`); local ones only.
-                let path = if path.starts_with("file://") {
+                // Files may hand over URIs (`%U`). A remote one counts when
+                // GVfs has it as a local (FUSE) path; else it is refused.
+                let path = if is_uri(path) {
                     match gio::File::for_uri(path).path() {
                         Some(path) => path,
-                        None => continue,
+                        None => {
+                            remote += 1;
+                            continue;
+                        }
                     }
-                } else if path.contains("://") {
-                    // A remote location (smb://, sftp://): not a local file.
-                    continue;
                 } else {
                     PathBuf::from(path)
                 };
@@ -95,22 +121,38 @@ pub(crate) fn parse(args: &[String], cwd: &Path) -> Request {
             }
         }
     }
-    Request { device, paths }
+    Request {
+        device,
+        paths,
+        remote,
+    }
 }
 
 /// `desklink --send-files …`: hands the files to the running DeskLink.
+/// Every refusal is said on stderr and, with no terminal (a file manager
+/// started this), as a desktop notification.
 pub fn run_cli(args: &[String]) -> glib::ExitCode {
     let cwd = std::env::current_dir().unwrap_or_default();
     let request = parse(args, &cwd);
-    let paths: Vec<String> = request
-        .paths
-        .iter()
-        .filter(|path| path.is_file())
-        .map(|path| path.to_string_lossy().into_owned())
-        .collect();
-    if paths.is_empty() {
-        eprintln!("desklink --send-files: no files to send (folders are not sent)");
+    let title = "Can't send to phone";
+    if request.paths.len() + request.remote > file_manager::MAX_ENTRIES {
+        file_manager::tell(
+            title,
+            &file_manager::too_many_message(request.paths.len() + request.remote),
+        );
         return glib::ExitCode::FAILURE;
+    }
+    let (paths, mut skipped) = file_manager::classify(&request.paths);
+    skipped.remote = request.remote;
+    if paths.is_empty() {
+        let body = skipped
+            .message()
+            .unwrap_or_else(|| "Select one or more files to send.".into());
+        file_manager::tell(title, &body);
+        return glib::ExitCode::FAILURE;
+    }
+    if let Some(body) = skipped.message() {
+        file_manager::tell("Some items weren't sent", &body);
     }
     let parameter = (request.device.unwrap_or_default(), paths).to_variant();
     activate_running("send-files", parameter, "--send-files")
@@ -538,7 +580,7 @@ fn look_for_phone(
         Step::GiveUp => say(
             &app,
             "No phone is connected",
-            "Connect your phone to DeskLink first (or it does not support this).",
+            "Connect your phone to DeskLink first. It may not support this.",
         ),
     }
 }
@@ -627,8 +669,9 @@ fn to_bucket(app: &DesklinkApplication, device: &str, paths: Vec<PathBuf>) {
             // Folders go in whole (2 levels); what was left out is told
             // afterwards, when the copy is done.
             let count = paths.len();
-            crate::device_links::folders::import(&device, paths, "");
+            let queued = crate::device_links::folders::import(&device, paths, "");
             gio::Notification::new(&match count {
+                _ if !queued => "Folder sync is busy. Try again".to_string(),
                 0 => "Nothing was added to the Bucket".to_string(),
                 1 => "Adding to the Bucket".to_string(),
                 count => format!("Adding {count} items to the Bucket"),
@@ -639,15 +682,96 @@ fn to_bucket(app: &DesklinkApplication, device: &str, paths: Vec<PathBuf>) {
     app.send_notification(Some("bucket"), &notification);
 }
 
+thread_local! {
+    static BURST: std::cell::RefCell<file_manager::Burst> = std::cell::RefCell::default();
+    static RECENT: std::cell::RefCell<file_manager::Recent> = std::cell::RefCell::default();
+}
+
+/// The `send-files` action's work: capped, rate limited, every path checked
+/// again (the action is reachable by any process of this user's session) on a
+/// worker thread (a stalled network mount must not freeze the window), then
+/// queued, and always announced.
 fn send(app: &DesklinkApplication, device: &str, paths: &[String]) {
+    if app.daemon_handle().is_none() {
+        return;
+    }
+    if paths.len() > file_manager::MAX_ENTRIES {
+        say(
+            app,
+            "Can't send to phone",
+            &file_manager::too_many_message(paths.len()),
+        );
+        return;
+    }
+    if !BURST.with(|burst| burst.borrow_mut().allow(std::time::Instant::now())) {
+        say(
+            app,
+            "Too many send requests",
+            "Wait a few seconds and try again.",
+        );
+        return;
+    }
+    let requested: Vec<PathBuf> = paths.iter().map(PathBuf::from).collect();
+    let (app, device) = (app.clone(), device.to_string());
+    glib::spawn_future_local(async move {
+        let checked = gio::spawn_blocking(move || {
+            let (paths, skipped) = file_manager::classify(&requested);
+            let keyed: Vec<(String, (u64, i64))> = paths
+                .into_iter()
+                .map(|path| {
+                    let key = file_manager::fingerprint(&path);
+                    (path, key)
+                })
+                .collect();
+            (keyed, skipped)
+        })
+        .await;
+        if let Ok((keyed, skipped)) = checked {
+            queue_checked(&app, &device, keyed, skipped);
+        }
+    });
+}
+
+/// The second half of [`send`], back on the UI thread.
+fn queue_checked(
+    app: &DesklinkApplication,
+    device: &str,
+    keyed: Vec<(String, (u64, i64))>,
+    skipped: file_manager::Skipped,
+) {
     let Some(daemon) = app.daemon_handle() else {
         return;
     };
+    let now = std::time::Instant::now();
+    let before = keyed.len();
+    let paths: Vec<String> = keyed
+        .into_iter()
+        .filter(|(path, (size, mtime))| {
+            RECENT.with(|recent| {
+                recent
+                    .borrow_mut()
+                    .fresh((path.clone(), *size, *mtime), now)
+            })
+        })
+        .map(|(path, _)| path)
+        .collect();
+    let again = before - paths.len();
+    if paths.is_empty() {
+        let body = skipped.message().unwrap_or_else(|| {
+            if again > 0 {
+                "Those files were just sent.".into()
+            } else {
+                "Select one or more files to send.".into()
+            }
+        });
+        say(app, "Can't send to phone", &body);
+        return;
+    }
     let devices = daemon.devices();
     let target = choose_phone(&devices, device);
     let notification = match target {
         Some(phone) => {
-            for path in paths {
+            for path in &paths {
                 daemon.send(crate::device_links::daemon::DaemonCommand::SendFile(
                     phone.id.clone(),
                     PathBuf::from(path),
@@ -661,17 +785,27 @@ fn send(app: &DesklinkApplication, device: &str, paths: &[String]) {
                 count => format!("{count} files"),
             };
             let notification = gio::Notification::new(&format!("Sending {what} to {}", phone.name));
+            let mut body = Vec::new();
             if !phone.feature_transport_ready {
-                notification.set_body(Some(&format!(
-                    "Waiting for {}: it is sent as soon as the phone is connected.",
-                    phone.name
-                )));
+                body.push(file_manager::waiting_body(&phone.name));
+            }
+            if again > 0 {
+                body.push(format!("{again} were just sent and are not sent twice."));
+            }
+            body.extend(skipped.message());
+            if !body.is_empty() {
+                notification.set_body(Some(&body.join(" ")));
             }
             notification
         }
         None => {
             let notification = gio::Notification::new("No phone to send to");
-            notification.set_body(Some("Pair a phone in DeskLink first."));
+            let body = if device.is_empty() {
+                "Pair a device in DeskLink first."
+            } else {
+                "That phone isn't paired with this computer."
+            };
+            notification.set_body(Some(body));
             notification
         }
     };
@@ -786,13 +920,18 @@ fn script_folders(
     if nautilus_wanted(current_desktop, installed("nautilus")) {
         folders.push((Base::Data, "nautilus/scripts"));
     }
-    if has_desktop(current_desktop, &["X-Cinnamon", "Cinnamon"]) || installed("nemo") {
+    if nemo_wanted(current_desktop, &installed) {
         folders.push((Base::Data, "nemo/scripts"));
     }
     if has_desktop(current_desktop, &["MATE"]) || installed("caja") {
         folders.push((Base::Config, "caja/scripts"));
     }
     folders
+}
+
+/// Whether Nemo is the file manager here.
+fn nemo_wanted(current_desktop: &str, installed: &dyn Fn(&str) -> bool) -> bool {
+    has_desktop(current_desktop, &["X-Cinnamon", "Cinnamon"]) || installed("nemo")
 }
 
 /// Whether `program` is on `$PATH`.
@@ -808,11 +947,11 @@ pub(crate) fn dolphin_menu(exe: &Path, phones: &[(String, String)]) -> String {
         .map(|index| format!("phone{index}"))
         .collect();
     let mut menu = format!(
-        "[Desktop Entry]\nType=Service\nMimeType=application/octet-stream;\nActions={};\nX-KDE-Priority=TopLevel\nX-KDE-Submenu=Send to Phone\n",
+        "[Desktop Entry]\nType=Service\nMimeType=application/octet-stream;inode/directory;\nX-KDE-Protocols=file\nActions={};\nX-KDE-Priority=TopLevel\nX-KDE-Submenu=Send to Phone\nX-DeskLink-Generated=send-to\n",
         ids.join(";")
     );
     for ((id, name), action) in phones.iter().zip(&ids) {
-        let name: String = name.chars().filter(|c| !c.is_control()).collect();
+        let name = file_manager::keyfile_value(&file_manager::clean_name(name));
         menu.push_str(&format!(
             "\n[Desktop Action {action}]\nName=Send to {name}\nIcon=derx06.desklink.com\nExec={exe} --send-files --to {id} -- %F\n"
         ));
@@ -1047,20 +1186,13 @@ fn update_desktop_database(applications: &Path) {
         .status();
 }
 
-/// Writes `content` to `path` when it differs; `executable` sets mode 0755.
+/// Writes `content` to `path` when it differs (atomically); `executable`
+/// sets mode 0755, else 0644.
 fn write_if_changed(path: &Path, content: &str, executable: bool) -> std::io::Result<()> {
     if std::fs::read_to_string(path).ok().as_deref() == Some(content) {
         return Ok(());
     }
-    if let Some(dir) = path.parent() {
-        std::fs::create_dir_all(dir)?;
-    }
-    std::fs::write(path, content)?;
-    if executable {
-        use std::os::unix::fs::PermissionsExt;
-        std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o755))?;
-    }
-    Ok(())
+    file_manager::write_atomic(path, content, executable)
 }
 
 /// One script per paired phone (`(id, name)`), and none for any other.
@@ -1071,7 +1203,7 @@ fn sync_scripts(dir: &Path, exe: &Path, phones: &[(String, String)]) -> std::io:
 /// Thunar's "Send To" entry for a phone (`$XDG_DATA_HOME/Thunar/sendto`):
 /// a desktop file outside `applications/`, so it shows in no app menu.
 pub(crate) fn thunar_sendto(exe: &Path, device_id: &str, phone: &str) -> String {
-    let name: String = phone.chars().filter(|c| !c.is_control()).collect();
+    let name = file_manager::keyfile_value(&file_manager::clean_name(phone));
     format!(
         "[Desktop Entry]\n# Written by DeskLink; removed when this phone is unpaired.\n{SCRIPT_MARK}{device_id}\nType=Application\nVersion=1.0\nName={name}\nIcon=derx06.desklink.com\nExec={} --send-files --to {device_id} -- %F\n",
         desktop_exec_quoted(exe),
@@ -1100,9 +1232,13 @@ fn sync_per_phone(
             }
         }
     }
+    // One phone's failure never stops the others: the first is returned.
+    let mut first_error = None;
     for (path, id) in &existing {
         if !phones.iter().any(|(phone, _)| phone == id) {
-            std::fs::remove_file(path)?;
+            if let Err(error) = std::fs::remove_file(path) {
+                first_error.get_or_insert(error);
+            }
         }
     }
     for (id, name) in phones {
@@ -1119,9 +1255,17 @@ fn sync_per_phone(
                 let _ = std::fs::remove_file(path);
             }
         }
-        write_if_changed(&dir.join(file), &content(id, name), executable)?;
+        let written = file_manager::write_marked(
+            &dir.join(file),
+            &content(id, name),
+            executable,
+            &[SCRIPT_MARK],
+        );
+        if let Err(error) = written {
+            first_error.get_or_insert(error);
+        }
     }
-    Ok(())
+    first_error.map_or(Ok(()), Err)
 }
 
 /// Whether the file-manager integration (Nautilus scripts, the Dolphin menu)
@@ -1130,7 +1274,8 @@ fn writes_host_integration(in_flatpak: bool) -> bool {
     !in_flatpak
 }
 
-/// Keeps the scripts in step with the paired phones while the app runs.
+/// Keeps the file-manager integration in step with the paired phones and the
+/// "Show Send to phone in the file manager" switch while the app runs.
 pub fn start(app: &DesklinkApplication) {
     // Inside a Flatpak these files would land in the app's private data
     // directory, which the host's file managers never read, with an `Exec=`
@@ -1138,45 +1283,35 @@ pub fn start(app: &DesklinkApplication) {
     if !writes_host_integration(crate::device_links::pty::host::in_flatpak()) {
         return;
     }
-    let Ok(exe) = std::env::current_exe() else {
-        return;
+    // Not ".../desklink (deleted)" after an update replaced the binary, and the
+    // AppImage's own path inside an AppImage.
+    let exe = std::env::var_os("APPIMAGE")
+        .map(PathBuf::from)
+        .filter(|path| path.is_file())
+        .unwrap_or_else(|| crate::device_links::pty::host::own_executable(false));
+    let dirs = file_manager::Dirs {
+        data: glib::user_data_dir(),
+        config: glib::user_config_dir(),
     };
-    let data = glib::user_data_dir();
-    // Off the UI thread: file IO, the MIME database and a child process.
-    let (open_data, open_config, open_exe) = (data.clone(), glib::user_config_dir(), exe.clone());
-    std::thread::spawn(move || {
-        // Only a default some mimeapps.list pins. One that is merely the
-        // first application found (Debian's Plasma, Xfce and others ship no
-        // defaults) loses to anything in ~/.local/share/applications, which
-        // is where these entries go: listing the type made DeskLink's
-        // Bucket the default for text, images and PDFs there.
-        let lists = default_lists();
-        let default_for_type = |mime: &str| {
-            gio::AppInfo::default_for_type(mime, false)
-                .and_then(|app| app.id())
-                .map(|id| id.to_string())
-                .filter(|id| pinned_defaults(&lists, mime).contains(id))
-        };
-        if refresh_open_with(&open_data, &open_config, &open_exe, default_for_type) {
-            update_desktop_database(&open_data.join("applications"));
-        }
-    });
-    let service_menu = data.join("kio").join("servicemenus").join(SERVICE_MENU);
-    let thunar = data.join("Thunar").join("sendto");
-    let desktop = std::env::var("XDG_CURRENT_DESKTOP").unwrap_or_default();
-    // Each file manager's extra only where it is used. Nemo (Cinnamon) and
-    // Caja (MATE) run Nautilus-style scripts from their own folders.
-    let script_dirs: Vec<PathBuf> = script_folders(&desktop, on_path)
-        .into_iter()
-        .map(|(base, path)| match base {
-            Base::Data => data.join(path),
-            Base::Config => glib::user_config_dir().join(path),
-        })
-        .collect();
-    let dolphin = crate::kde::is_kde(&desktop) || on_path("dolphin");
-    let thunar_wanted = has_desktop(&desktop, &["XFCE"]) || on_path("thunar");
-    // The paired phones the scripts were last written for.
-    let last = std::cell::RefCell::new(None::<Vec<(String, String)>>);
+    // nautilus-python is looked for once, off the UI thread (a child process).
+    let python = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+    {
+        let python = python.clone();
+        std::thread::spawn(move || {
+            let found = file_manager::python_nautilus_present(
+                &file_manager::extension_dirs(),
+                file_manager::python_loads_nautilus,
+            );
+            python.store(found, std::sync::atomic::Ordering::Relaxed);
+        });
+    }
+    // What the files were last written for: the phones, the switch, python.
+    type Written = (Vec<(String, String)>, bool, bool);
+    let last = std::cell::RefCell::new(None::<Written>);
+    let opened = std::cell::Cell::new(false);
+    // Paired phones load a moment after start: "none" must be seen twice in a
+    // row before the entries are removed (and written again).
+    let empty_once = std::cell::Cell::new(false);
     let weak = app.downgrade();
     crate::ticker::every_tick(move || {
         let Some(app) = weak.upgrade().filter(|app| !app.is_remote()) else {
@@ -1185,6 +1320,7 @@ pub fn start(app: &DesklinkApplication) {
         let Some(daemon) = app.daemon_handle() else {
             return glib::ControlFlow::Continue;
         };
+        let enabled = crate::device_links::config::app_settings().file_manager_send;
         let mut phones: Vec<(String, String)> = daemon
             .devices()
             .into_iter()
@@ -1192,42 +1328,52 @@ pub fn start(app: &DesklinkApplication) {
             .map(|device| (device.id, device.name))
             .collect();
         phones.sort();
-        if last.borrow().as_ref() != Some(&phones) {
-            for scripts in &script_dirs {
-                if let Err(error) = sync_scripts(scripts, &exe, &phones) {
-                    eprintln!("[DeskLink] Could not update the Files scripts: {error}");
-                }
-                // F8b: "Add to DeskLink Bucket", while a phone is paired.
-                let bucket = scripts.join(BUCKET_SCRIPT);
-                let _ = if phones.is_empty() {
-                    std::fs::remove_file(&bucket)
-                } else {
-                    write_if_changed(&bucket, &bucket_script(&exe), true)
-                };
-            }
-            if thunar_wanted {
-                let written = sync_per_phone(&thunar, &phones, ".desktop", false, |id, name| {
-                    thunar_sendto(&exe, id, name)
-                });
-                if let Err(error) = written {
-                    eprintln!("[DeskLink] Could not update Thunar's Send To menu: {error}");
-                }
-            }
-            if dolphin {
-                let written = if phones.is_empty() {
-                    match std::fs::remove_file(&service_menu) {
-                        Err(error) if error.kind() != std::io::ErrorKind::NotFound => Err(error),
-                        _ => Ok(()),
-                    }
-                } else {
-                    write_if_changed(&service_menu, &dolphin_menu(&exe, &phones), true)
-                };
-                if let Err(error) = written {
-                    eprintln!("[DeskLink] Could not update the Dolphin menu: {error}");
-                }
-            }
-            last.replace(Some(phones));
+        let python = python.load(std::sync::atomic::Ordering::Relaxed);
+        let now = (phones, enabled, python);
+        if last.borrow().as_ref() == Some(&now) {
+            return glib::ControlFlow::Continue;
         }
+        if now.0.is_empty() && enabled && last.borrow().is_none() && !empty_once.replace(true) {
+            return glib::ControlFlow::Continue;
+        }
+        let desktop = std::env::var("XDG_CURRENT_DESKTOP").unwrap_or_default();
+        let env = file_manager::Env {
+            desktop: &desktop,
+            installed: &on_path,
+            python_nautilus: python,
+        };
+        for error in file_manager::sync(&dirs, &exe, &now.0, enabled, &env) {
+            eprintln!("[DeskLink] Could not update the file-manager integration: {error}");
+        }
+        // "Open With" helpers: off with the switch.
+        let (data, config, open_exe) = (dirs.data.clone(), dirs.config.clone(), exe.clone());
+        if enabled && !opened.replace(true) {
+            // Off the UI thread: file IO, the MIME database and a child process.
+            std::thread::spawn(move || {
+                // Only a default some mimeapps.list pins. One that is merely
+                // the first application found (Debian's Plasma, Xfce and
+                // others ship no defaults) loses to anything in
+                // ~/.local/share/applications, which is where these entries
+                // go: listing the type made DeskLink's Bucket the default for
+                // text, images and PDFs there.
+                let lists = default_lists();
+                let default_for_type = |mime: &str| {
+                    gio::AppInfo::default_for_type(mime, false)
+                        .and_then(|app| app.id())
+                        .map(|id| id.to_string())
+                        .filter(|id| pinned_defaults(&lists, mime).contains(id))
+                };
+                if refresh_open_with(&data, &config, &open_exe, default_for_type) {
+                    update_desktop_database(&data.join("applications"));
+                }
+            });
+        } else if !enabled {
+            opened.set(false);
+            for error in file_manager::remove_open_with(&data.join("applications")) {
+                eprintln!("[DeskLink] Could not remove the Open With entries: {error}");
+            }
+        }
+        last.replace(Some(now));
         glib::ControlFlow::Continue
     });
 }
@@ -1491,6 +1637,7 @@ mod tests {
                 protocol_version: 9,
                 incoming_capabilities: Vec::new(),
                 outgoing_capabilities: Vec::new(),
+                caps: Vec::new(),
                 instance_id: None,
                 app_version: None,
             };
@@ -1861,7 +2008,12 @@ mod tests {
         }
         let exe = Path::new(EXE);
         let menu = dolphin_menu(exe, &[("p1".into(), "Pixel".into())]);
-        assert_eq!(mime_lines(&menu), ["MimeType=application/octet-stream;"]);
+        // A Type=Service menu is never an application handler; folders are
+        // listed so the entry shows for a mixed selection.
+        assert_eq!(
+            mime_lines(&menu),
+            ["MimeType=application/octet-stream;inode/directory;"]
+        );
         assert!(
             menu.starts_with("[Desktop Entry]\nType=Service\n"),
             "not an Application"

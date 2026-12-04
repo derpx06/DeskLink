@@ -964,7 +964,7 @@ impl Engine {
                     Some(if too_big {
                         "That file is over 4 GiB, which DeskLink does not receive."
                     } else {
-                        "The phone sent a file DeskLink could not accept."
+                        "The device sent a file DeskLink could not accept."
                     }),
                 );
                 let mut refusal = net.msg(
@@ -1088,6 +1088,7 @@ impl Engine {
                 .is_some_and(|incoming| incoming.token == token)
             {
                 if let Some(incoming) = self.incoming.remove(&key) {
+                    incoming.notes_att_ended();
                     incoming.discard(&self.store);
                 }
                 self.note_closed(key, "ended by the peer");
@@ -1123,6 +1124,7 @@ impl Engine {
             if let Some(incoming) = self.incoming.remove(&key) {
                 self.note_closed(key, "cancelled here");
                 tell(&self.net, &self.last_peer, &incoming.token);
+                incoming.notes_att_ended();
                 incoming.discard(&self.store);
                 board::finish(id, Outcome::Cancelled);
                 return Ok(());

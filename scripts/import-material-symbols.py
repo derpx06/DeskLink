@@ -21,6 +21,9 @@ EXTRA = [
     "check", "content_copy", "directory_sync", "document_scanner", "error",
     "history", "more_horiz", "photo_camera", "reply", "ring_volume", "schedule",
     "snooze", "wifi",
+    # The new look's prototype (UI redesign v2).
+    "archive", "bolt", "chat", "check_box", "fullscreen", "gesture",
+    "light_mode", "mail", "menu", "move_up", "shield", "stars", "store",
 ]
 
 def path_data(xml):
@@ -48,6 +51,10 @@ for name, (d, view_box) in sorted(found.items()):
            f'viewBox="{view_box}"><path fill="#222" d="{d}"/></svg>\n')
     open(os.path.join(icons, stem + ".svg"), "w").write(svg)
     entries.append(f'    <file alias="icons/scalable/actions/{stem}.svg">icons/{stem}.svg</file>')
+    # The hand-drawn right-to-left mirrors (-rtl suffix) stay registered.
+    if os.path.exists(os.path.join(icons, stem[: -len("-symbolic")] + "-symbolic-rtl.svg")):
+        entries.append('    <!-- Right to left, GTK picks this mirror on its own (the "-rtl" suffix). -->')
+        entries.append(f'    <file alias="icons/scalable/actions/{stem}-rtl.svg">icons/{stem}-rtl.svg</file>')
 
 block = "\n".join(entries)
 if "--write" in sys.argv:

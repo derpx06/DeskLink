@@ -45,7 +45,7 @@ pub(super) fn handle_terminal_envelope(
 /// would silence the terminal for good. A message that cannot be *sent* ends
 /// the pump, because the channel itself is gone.
 fn send_terminal_events(
-    peer: &DesktopWebRtcPeer,
+    peer: &dyn PeerBackend,
     wire: &WebRtcWireBinding,
     events: Vec<TerminalEvent>,
 ) -> Result<(), String> {
@@ -155,7 +155,7 @@ fn run_terminal_pump(
             quiet = true;
             continue;
         }
-        if let Err(error) = send_terminal_events(&peer, wire, events) {
+        if let Err(error) = send_terminal_events(&*peer, wire, events) {
             if crate::device_links::transport::should_surface_send_error(&error) {
                 eprintln!("[DeskLink] Terminal pump stopped: {error}");
             }

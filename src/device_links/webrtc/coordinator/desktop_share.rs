@@ -246,17 +246,52 @@ pub(super) fn extend_size_ok(width: i32, height: i32) -> bool {
         && i64::from(width) * i64::from(height) <= MAX_EXTEND_PIXELS
 }
 
-/// What `device_id` is doing with this computer's screen, for the UI.
+/// What `device_id` is doing with this computer's screen, for the UI: viewing
+/// only once the share is live (`screen-ready` sent). A request still waiting
+/// for the person here to allow it in GNOME's dialog is nobody viewing yet:
+/// read from the registry alone, the card said "viewing your screen" beside
+/// the notice asking to approve it.
 pub(crate) fn desktop_session(device_id: &str) -> crate::device_links::device::DesktopSession {
     use crate::device_links::device::DesktopSession;
+    use remote_session::{ScreenDirection, SessionState};
     let sharing = desktop_portal_services()
         .lock()
         .is_ok_and(|services| services.contains_key(device_id));
-    match (sharing, peer_input_active(device_id)) {
-        (false, _) => DesktopSession::None,
-        (true, false) => DesktopSession::Viewing,
-        (true, true) => DesktopSession::Controlling,
+    if !sharing {
+        return DesktopSession::None;
     }
+    let state = remote_session::sessions().lock().ok().and_then(|open| {
+        open.get(device_id)
+            .filter(|session| session.direction() == Some(ScreenDirection::DesktopToPhone))
+            .map(|session| session.state())
+    });
+    match state {
+        Some(SessionState::PeerControlling) => DesktopSession::Controlling,
+        Some(SessionState::Viewing | SessionState::AuthorizingPeerControl) => {
+            DesktopSession::Viewing
+        }
+        _ => DesktopSession::None,
+    }
+}
+
+/// What this computer shows of `device_id`'s screen (the viewer states), for
+/// the UI; `None` when it is not viewing.
+pub(crate) fn screen_view_status(
+    device_id: &str,
+) -> Option<crate::device_links::device::ScreenViewStatus> {
+    use remote_session::ViewerState;
+    let state = remote_session::sessions().lock().ok().and_then(|open| {
+        open.get(device_id)
+            .and_then(|session| session.viewer_state())
+    })?;
+    let reason = match &state {
+        ViewerState::Declined(reason) | ViewerState::Stopped(reason) => reason.clone(),
+        _ => None,
+    };
+    Some(crate::device_links::device::ScreenViewStatus {
+        state: state.name().to_string(),
+        reason,
+    })
 }
 
 /// Whether `device_id`'s share of this desk is a second display (F2).

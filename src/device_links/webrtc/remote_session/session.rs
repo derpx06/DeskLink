@@ -96,7 +96,65 @@ pub struct RemoteSession {
     /// when its person taps Allow (Android's own sheet comes next), so the
     /// window keeps waiting while they answer (F25).
     granted_at: Option<Instant>,
+    /// Why the keys typed in the Phone Screen window last reached no text
+    /// field on the phone, and when it said so (its `input-focus
+    /// {editable: false, reason}`; `editable: true` clears it).
+    typing_refusal: Option<(String, Instant)>,
+    /// The holder said `screen-ready` for the current session (frames are
+    /// about to flow): what turns `WaitingForApproval` into `Live`.
+    ready: bool,
+    /// How the last view ended, until the next one starts: what the viewer
+    /// shows after `Stopped`/`Declined`/`TimedOut`.
+    viewer_end: Option<ViewerEnd>,
+    /// This view's `request-view` carried `wantControl`: the holder answers with
+    /// control-granted / control-denied right after `screen-ready`, until then
+    /// (and for [`CONTROL_GRACE`]) this side asks for nothing of its own.
+    control_wanted: bool,
+    /// When `screen-ready` for the current view arrived.
+    ready_at: Option<Instant>,
 }
+
+/// How long after `screen-ready` a viewer that sent `wantControl` waits for the
+/// holder's answer before asking as before (an older holder never answers).
+/// `viewerGraceSeconds` of `testdata/screen_exchange.json`.
+pub const CONTROL_GRACE: Duration = Duration::from_secs(3);
+
+/// What the viewer of a peer's screen shows (`docs/ANY-TO-ANY.md` section 4,
+/// pinned to `testdata/screen_exchange.json`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ViewerState {
+    Requesting,
+    WaitingForApproval,
+    Live,
+    Declined(Option<String>),
+    TimedOut,
+    Stopped(Option<String>),
+}
+
+impl ViewerState {
+    pub const fn name(&self) -> &'static str {
+        match self {
+            Self::Requesting => "Requesting",
+            Self::WaitingForApproval => "WaitingForApproval",
+            Self::Live => "Live",
+            Self::Declined(_) => "Declined",
+            Self::TimedOut => "TimedOut",
+            Self::Stopped(_) => "Stopped",
+        }
+    }
+}
+
+/// How a viewed screen ended.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ViewerEnd {
+    Declined(Option<String>),
+    TimedOut,
+    Stopped(Option<String>),
+}
+
+/// How long a granted view may wait for `screen-ready` (the holder's person
+/// is still answering a system prompt, or it never comes).
+pub const GRANTED_WITHOUT_READY_TIMEOUT: Duration = Duration::from_secs(30);
 
 impl Default for RemoteSession {
     fn default() -> Self {
@@ -121,7 +179,53 @@ impl RemoteSession {
             ended_reason: None,
             ended: std::collections::VecDeque::new(),
             granted_at: None,
+            typing_refusal: None,
+            ready: false,
+            viewer_end: None,
+            control_wanted: false,
+            ready_at: None,
         }
+    }
+
+    /// What the viewer shows now, `None` when this computer is not viewing
+    /// a peer's screen (nothing asked, or it is the holder).
+    pub fn viewer_state(&self) -> Option<ViewerState> {
+        match (&self.state, self.direction) {
+            (SessionState::RequestingView, Some(ScreenDirection::PhoneToDesktop)) => {
+                Some(if self.granted_at.is_some() {
+                    ViewerState::WaitingForApproval
+                } else {
+                    ViewerState::Requesting
+                })
+            }
+            (
+                SessionState::Viewing
+                | SessionState::RequestingControl
+                | SessionState::Controlling
+                | SessionState::PausedLocked,
+                Some(ScreenDirection::PhoneToDesktop),
+            ) => Some(if self.ready {
+                ViewerState::Live
+            } else {
+                ViewerState::WaitingForApproval
+            }),
+            (SessionState::Stopped | SessionState::Idle, None) => {
+                self.viewer_end.clone().map(|end| match end {
+                    ViewerEnd::Declined(reason) => ViewerState::Declined(reason),
+                    ViewerEnd::TimedOut => ViewerState::TimedOut,
+                    ViewerEnd::Stopped(reason) => ViewerState::Stopped(reason),
+                })
+            }
+            _ => None,
+        }
+    }
+
+    /// The phone's last word on the keys typed at it: a `TYPING_*` code, and
+    /// when it came.
+    pub fn typing_refusal(&self) -> Option<(&str, Instant)> {
+        self.typing_refusal
+            .as_ref()
+            .map(|(code, at)| (code.as_str(), *at))
     }
 
     pub fn granted_at(&self) -> Option<Instant> {
@@ -160,6 +264,12 @@ impl RemoteSession {
     pub fn shows_phone_screen(&self, id: &str) -> bool {
         self.remote_session_id.as_deref() == Some(id)
             && self.direction == Some(ScreenDirection::PhoneToDesktop)
+            && !matches!(self.state, SessionState::Idle | SessionState::Stopped)
+    }
+
+    /// Whether this computer is showing (or asking for) a peer's screen.
+    pub fn viewing_peer(&self) -> bool {
+        self.direction == Some(ScreenDirection::PhoneToDesktop)
             && !matches!(self.state, SessionState::Idle | SessionState::Stopped)
     }
 
@@ -202,7 +312,13 @@ impl RemoteSession {
         let id = Uuid::new_v4().to_string();
         self.remote_session_id = Some(id.clone());
         self.control_denial = None;
+        self.typing_refusal = None;
         self.ended_reason = None;
+        self.ready = false;
+        self.granted_at = None;
+        self.viewer_end = None;
+        self.control_wanted = false;
+        self.ready_at = None;
         self.direction = Some(direction);
         self.lease = None;
         self.peer_input_lease = None;
@@ -223,11 +339,39 @@ impl RemoteSession {
         }
         self.remote_session_id = Some(id.to_string());
         self.control_denial = None;
+        self.typing_refusal = None;
+        self.ready = false;
+        self.granted_at = None;
+        self.viewer_end = None;
+        self.control_wanted = false;
+        self.ready_at = None;
         self.direction = Some(ScreenDirection::PhoneToDesktop);
         self.lease = None;
         self.peer_input_lease = None;
         self.set_state(SessionState::RequestingView);
         Ok(())
+    }
+
+    /// The `request-view` just begun asks for control with the view.
+    pub fn want_control_with_view(&mut self) {
+        self.control_wanted = true;
+    }
+
+    /// The holder is still expected to push its control answer: wanted, not yet
+    /// answered, and within [`CONTROL_GRACE`] of `screen-ready`. Nothing is asked
+    /// of the holder meanwhile.
+    pub fn control_pending_push(&self) -> bool {
+        self.control_wanted && self.ready_at.is_none_or(|at| at.elapsed() < CONTROL_GRACE)
+    }
+
+    /// The holder said no for good (`not_allowed` / `not_supported`): asking again
+    /// would only repeat it. The window says why.
+    pub fn control_refused_for_good(&self) -> bool {
+        matches!(
+            self.control_denial.as_deref(),
+            Some(crate::core::remote_message::CONTROL_NOT_ALLOWED)
+                | Some(crate::core::remote_message::CONTROL_NOT_SUPPORTED)
+        )
     }
 
     pub fn begin_control(&mut self) -> Result<(), String> {
@@ -251,10 +395,16 @@ impl RemoteSession {
         let mismatched =
             self.remote_session_id.as_deref() != Some(message.remote_session_id.as_str());
         match message.kind {
-            // The desktop reports its own focus; a phone claiming it is not a
-            // report about anything this side can act on.
+            // The sharing side reports its own focus: the phone, only about
+            // its screen shown here (whether this window's keys reached a
+            // text field there), never about the desktop's.
             ControlKind::InputFocus => {
-                return Err("input-focus is reported by the desktop only".to_string());
+                if mismatched || self.direction != Some(ScreenDirection::PhoneToDesktop) {
+                    return Err(
+                        "input-focus from the device is only about its screen shown here"
+                            .to_string(),
+                    );
+                }
             }
             // A request starts a session, and a heartbeat is checked against the
             // lease it quotes. An offer is answered by the coordinator.
@@ -285,14 +435,18 @@ impl RemoteSession {
         ) && !matches!(
             self.state,
             SessionState::RequestingControl | SessionState::Controlling
-        ) {
+        ) && !(self.control_wanted && self.state == SessionState::Viewing)
+        {
             return Err("Remote-control lease was not requested".to_string());
         }
 
         match message.kind {
-            // Refused above; never applied. An offer is taken up with
-            // `adopt_offer`, not here.
-            ControlKind::InputFocus | ControlKind::OfferView => {}
+            ControlKind::InputFocus => {
+                self.typing_refusal = (message.editable == Some(false))
+                    .then(|| (message.reason.clone().unwrap_or_default(), Instant::now()));
+            }
+            // An offer is taken up with `adopt_offer`, not here.
+            ControlKind::OfferView => {}
             // Sound and capture are not the screen session.
             ControlKind::AudioRequest
             | ControlKind::AudioReady
@@ -315,7 +469,10 @@ impl RemoteSession {
             ControlKind::RequestView => {
                 self.remote_session_id = Some(message.remote_session_id.clone());
                 self.control_denial = None;
-                self.direction = message.direction;
+                self.direction = message.local_direction();
+                self.ready = false;
+                self.granted_at = None;
+                self.viewer_end = None;
                 self.lease = None;
                 self.peer_input_lease = None;
                 self.set_state(SessionState::RequestingView);
@@ -324,11 +481,13 @@ impl RemoteSession {
                 if message.kind == ControlKind::ViewGranted {
                     self.granted_at = Some(Instant::now());
                 }
-                self.direction = message.direction.or(self.direction);
+                self.direction = message.local_direction().or(self.direction);
                 // The phone says what its screen is *now*: a rotation sends
                 // another `screen-ready` with the new size, which moves the
                 // mapping of every later tap but does not end control.
                 if message.kind == ControlKind::ScreenReady {
+                    self.ready = true;
+                    self.ready_at.get_or_insert_with(Instant::now);
                     if let (Some(width), Some(height)) =
                         (message.screen_width, message.screen_height)
                     {
@@ -355,6 +514,7 @@ impl RemoteSession {
                 self.lease = Some(ControlLease { id, expires_at });
                 self.peer_input_lease = None;
                 self.control_denial = None;
+                self.control_wanted = false;
                 self.set_state(SessionState::Controlling);
             }
             ControlKind::Heartbeat => {
@@ -386,12 +546,25 @@ impl RemoteSession {
             // view left to show. (Mapping these to `Viewing` left the desktop's
             // dialog reading "Screen connected" after the phone said no.)
             ControlKind::ViewDenied | ControlKind::ScreenError => {
+                // Before the stop: it decides Declined (nothing shown yet)
+                // from Stopped (the picture was live or being prepared).
+                let end = if message.kind == ControlKind::ViewDenied
+                    && self.direction == Some(ScreenDirection::PhoneToDesktop)
+                    && !self.ready
+                {
+                    Some(ViewerEnd::Declined(message.reason.clone()))
+                } else if self.direction == Some(ScreenDirection::PhoneToDesktop) {
+                    Some(ViewerEnd::Stopped(message.reason.clone()))
+                } else {
+                    None
+                };
                 self.stop();
+                self.viewer_end = end;
                 self.ended_reason = Some(
                     message
                         .reason
                         .clone()
-                        .unwrap_or_else(|| "The phone declined".to_string()),
+                        .unwrap_or_else(|| "The device declined".to_string()),
                 );
             }
             // Failing to grant *control* must not take a working view with it.
@@ -413,15 +586,22 @@ impl RemoteSession {
                 }
                 self.lease = None;
                 self.peer_input_lease = None;
+                self.control_wanted = false;
                 self.control_denial = Some(
                     message
                         .reason
                         .clone()
-                        .unwrap_or_else(|| "The phone refused control".to_string()),
+                        .unwrap_or_else(|| "The device refused control".to_string()),
                 );
                 self.set_state(SessionState::Viewing);
             }
-            ControlKind::Release | ControlKind::ScreenStopped => self.stop(),
+            ControlKind::Release | ControlKind::ScreenStopped => {
+                let viewing = self.direction == Some(ScreenDirection::PhoneToDesktop);
+                self.stop();
+                if viewing {
+                    self.viewer_end = Some(ViewerEnd::Stopped(message.reason.clone()));
+                }
+            }
             ControlKind::RequestControl | ControlKind::TakeoverRequest => {
                 // A phone may ask to control this desktop only while viewing
                 // the desktop's screen. The caller must still obtain a local
@@ -452,6 +632,43 @@ impl RemoteSession {
         self.state = state;
     }
 
+    /// Debug e2e (the `phone-screen` verb): a session in `state` as if the phone
+    /// had said so, with the control denial, the typing refusal and the
+    /// reason the view ended it would have reported.
+    #[cfg(debug_assertions)]
+    pub fn debug_set(
+        &mut self,
+        state: SessionState,
+        denial: Option<&str>,
+        typing: Option<&str>,
+        ended: Option<&str>,
+    ) {
+        self.set_state(state);
+        self.remote_session_id = Some("debug".into());
+        self.direction = Some(ScreenDirection::PhoneToDesktop);
+        self.control_denial = denial.map(str::to_string);
+        self.typing_refusal = typing.map(|code| (code.to_string(), Instant::now()));
+        self.ended_reason = ended.map(str::to_string);
+        self.phone_screen = Some((1080, 2400));
+    }
+
+    /// Tests: `screen-ready` arrived `by` ago.
+    #[cfg(test)]
+    pub(super) fn age_ready(&mut self, by: Duration) {
+        if let Some(at) = &mut self.ready_at {
+            *at -= by;
+        }
+    }
+
+    /// Tests: this session's clocks as if `by` more had passed.
+    #[cfg(test)]
+    pub(super) fn age(&mut self, by: Duration) {
+        self.state_since -= by;
+        if let Some(at) = &mut self.granted_at {
+            *at -= by;
+        }
+    }
+
     /// Ends a request the other side never answered, returning the state it was
     /// stuck in.
     ///
@@ -462,7 +679,25 @@ impl RemoteSession {
         let waited = now.saturating_duration_since(self.state_since);
         let previous = self.state;
         match previous {
-            SessionState::RequestingView if waited >= VIEW_REQUEST_TIMEOUT => self.stop(),
+            SessionState::RequestingView if waited >= VIEW_REQUEST_TIMEOUT => {
+                let viewing = self.direction == Some(ScreenDirection::PhoneToDesktop);
+                self.stop();
+                if viewing {
+                    self.viewer_end = Some(ViewerEnd::TimedOut);
+                }
+            }
+            // Approved but no `screen-ready` for too long (the viewer never
+            // waits forever on "approved").
+            SessionState::Viewing
+                if self.direction == Some(ScreenDirection::PhoneToDesktop)
+                    && !self.ready
+                    && self.granted_at.is_some_and(|at| {
+                        now.saturating_duration_since(at) >= GRANTED_WITHOUT_READY_TIMEOUT
+                    }) =>
+            {
+                self.stop();
+                self.viewer_end = Some(ViewerEnd::TimedOut);
+            }
             SessionState::RequestingControl | SessionState::AuthorizingPeerControl
                 if waited >= CONTROL_REQUEST_TIMEOUT =>
             {
@@ -497,10 +732,23 @@ impl RemoteSession {
             self.ended.push_back(id);
         }
         self.direction = None;
+        self.ready = false;
         self.lease = None;
         self.peer_input_lease = None;
         self.control_denial = None;
+        self.typing_refusal = None;
         self.ended_reason = None;
+        self.control_wanted = false;
+        self.ready_at = None;
+    }
+
+    /// Ends the view this computer asked for as the person closing it.
+    pub fn stop_viewing(&mut self) {
+        let viewing = self.direction == Some(ScreenDirection::PhoneToDesktop);
+        self.stop();
+        if viewing {
+            self.viewer_end = Some(ViewerEnd::Stopped(None));
+        }
     }
 
     /// Converts a pending host authorization into a revocable peer-owned lease.

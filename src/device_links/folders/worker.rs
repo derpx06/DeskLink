@@ -53,6 +53,9 @@ pub(super) struct Live {
     pub(super) send_queue: VecDeque<String>,
     /// Files being sent now, and since when.
     pub(super) flight: HashMap<String, Instant>,
+    /// Files whose last transfer failed (either way), until they are tried
+    /// again or have arrived: what the window shows as "failed".
+    pub(super) failed: HashSet<String>,
 }
 
 pub(super) struct Worker {
@@ -67,10 +70,12 @@ pub(super) struct Worker {
     pub(super) dirty: std::rc::Rc<std::cell::RefCell<HashSet<String>>>,
     /// Old folder pairs dropped (see [`Pairs::dropped`]).
     pub(super) dropped: u32,
+    /// This computer's device id: its version-vector counter.
+    pub(super) desk: String,
 }
 
 /// Loads the pairs from `dir` (`<config>/folders`) and starts the worker.
-pub(crate) fn start(dir: PathBuf) {
+pub(crate) fn start(dir: PathBuf, desk: String) {
     let (sender, receiver) = mpsc::sync_channel(QUEUE);
     if queue().set(sender).is_err() {
         return;
@@ -79,7 +84,7 @@ pub(crate) fn start(dir: PathBuf) {
         .name("desklink-folders".into())
         .spawn(move || {
             let context = gtk::glib::MainContext::new();
-            let _ = context.with_thread_default(|| run(&context, dir, &receiver));
+            let _ = context.with_thread_default(|| run(&context, dir, desk, &receiver));
         });
 }
 
@@ -102,8 +107,10 @@ pub(super) fn keep_buckets(dir: &Path, stored: Pairs) -> (Vec<Pair>, u32, bool) 
     )
 }
 
-fn run(context: &gtk::glib::MainContext, dir: PathBuf, messages: &Receiver<Message>) {
+fn run(context: &gtk::glib::MainContext, dir: PathBuf, desk: String, messages: &Receiver<Message>) {
     let _ = fs::create_dir_all(&dir);
+    space::load(&dir);
+    resume_moves(&dir.join("bucket-move.json"));
     let stored: Pairs = load(&dir, PAIRS_FILE, PAIRS_AAD);
     let mut worker = Worker {
         pairs: Vec::new(),
@@ -112,12 +119,14 @@ fn run(context: &gtk::glib::MainContext, dir: PathBuf, messages: &Receiver<Messa
         offered: Vec::new(),
         dirty: Default::default(),
         dropped: 0,
+        desk,
         dir,
     };
     let (buckets, dropped, changed) = keep_buckets(&worker.dir, stored);
     worker.dropped = dropped;
     for pair in buckets {
-        let book: Book = load(&worker.dir, &book_file(&pair.device, &pair.id), BOOK_AAD);
+        let mut book: Book = load(&worker.dir, &book_file(&pair.device, &pair.id), BOOK_AAD);
+        book.migrate(&Ctx::desk(&worker.desk, &pair.device));
         worker.pairs.push(Live::new(pair, book));
     }
     if changed {
@@ -173,6 +182,7 @@ impl Live {
             remote_clashes: Vec::new(),
             send_queue: VecDeque::new(),
             flight: HashMap::new(),
+            failed: HashSet::new(),
         }
     }
 
@@ -231,8 +241,10 @@ impl Live {
                     ItemState::Synced
                 } else if self.sending.contains_key(path) && !there {
                     ItemState::Sending
+                } else if !there && self.failed.contains(path) {
+                    ItemState::Failed
                 } else if !there {
-                    // "On the phone too" only once the phone's own manifest
+                    // "On the device too" only once the phone's own manifest
                     // lists this exact content: online, not sending, and not
                     // there yet is waiting (queued, paused or declined), not
                     // synced (S2-5).
@@ -245,13 +257,14 @@ impl Live {
                     path: path.clone(),
                     size: entry.size,
                     mtime: entry.mtime,
-                    from: self.book.from.get(path).copied().unwrap_or(
-                        if entry.vv.desk >= entry.vv.phone {
+                    from: self.book.from.get(path).copied().unwrap_or_else(|| {
+                        let (others, phone) = entry.vv.legacy(&self.pair.device);
+                        if others >= phone {
                             Side::Desk
                         } else {
                             Side::Phone
-                        },
-                    ),
+                        }
+                    }),
                     state,
                 }
             })
@@ -266,7 +279,11 @@ impl Live {
                     size: entry.size,
                     mtime: entry.mtime,
                     from: Side::Phone,
-                    state: ItemState::Receiving,
+                    state: if self.failed.contains(path) && !self.outstanding.contains(path) {
+                        ItemState::Failed
+                    } else {
+                        ItemState::Receiving
+                    },
                 }),
         );
         items.sort_by_key(|item| std::cmp::Reverse(item.mtime));
@@ -315,6 +332,13 @@ impl Worker {
                 .iter()
                 .map(|(offer, _)| offer.clone())
                 .collect();
+            // Nothing the window shows changed: leave the generation, so its
+            // pages are not torn down and redrawn (the flicker).
+            let print = format!("{:?}", (&shown.pairs, &shown.offers, shown.dropped));
+            if print == shown.fingerprint {
+                return;
+            }
+            shown.fingerprint = print;
         }
         GENERATION.fetch_add(1, Ordering::Relaxed);
     }
@@ -350,6 +374,7 @@ impl Worker {
         match message {
             Message::Link(device, ready) => {
                 if ready {
+                    self.migrate_buckets(&device);
                     self.ready.insert(device.clone());
                     let ids: Vec<String> = self
                         .pairs
@@ -364,7 +389,11 @@ impl Worker {
                         .filter(|live| live.pair.device == device)
                     {
                         // Scan now; the manifest follows the scan.
-                        live.dirty = Some(Instant::now() - SETTLE);
+                        live.dirty = Some(
+                            Instant::now()
+                                .checked_sub(SETTLE)
+                                .unwrap_or_else(Instant::now),
+                        );
                         live.scanned = None;
                     }
                 } else {
@@ -458,7 +487,11 @@ impl Worker {
                 }
                 send(&device, &folders_packet("accept", json!({"id": id})));
                 if let Some(index) = self.index_of(&device, &id) {
-                    self.pairs[index].dirty = Some(Instant::now() - SETTLE);
+                    self.pairs[index].dirty = Some(
+                        Instant::now()
+                            .checked_sub(SETTLE)
+                            .unwrap_or_else(Instant::now),
+                    );
                 }
                 self.publish();
             }
@@ -496,7 +529,11 @@ impl Worker {
                 if let Some(index) = self.index_of(&device, &id) {
                     let live = &mut self.pairs[index];
                     live.allow_empty = true;
-                    live.dirty = Some(Instant::now() - SETTLE);
+                    live.dirty = Some(
+                        Instant::now()
+                            .checked_sub(SETTLE)
+                            .unwrap_or_else(Instant::now),
+                    );
                 }
             }
             Message::TurnOnBucket { device } => self.turn_on_bucket(&device),
@@ -514,11 +551,20 @@ impl Worker {
             Message::Touched(device) => self.touched(&device),
             Message::SendFailed { device, path } => {
                 if let Some(index) = self.index_of(&device, BUCKET_ID) {
+                    // Not sent for now (not connected, no room on the phone):
+                    // a wait, not a failure. It is tried again by itself.
+                    // ponytail: a permanent error retries every tick (log is
+                    // rate-limited); add a retry cap if one ever shows up.
                     self.pairs[index].flight.remove(&path);
-                    self.pump_sends(index, &[]);
+                    self.pairs[index].send_queue.push_front(path);
                 }
             }
-            Message::NewFolder { device, parent } => self.new_folder(&device, &parent),
+            Message::RetryFailed(device) => self.retry_failed(&device),
+            Message::NewFolder {
+                device,
+                parent,
+                name,
+            } => self.new_folder(&device, &parent, &name),
             Message::MoveItems {
                 device,
                 paths,
@@ -550,6 +596,13 @@ impl Worker {
                 .map(|end| end.name.as_str())
                 .collect();
             let live = &mut self.pairs[index];
+            for end in ended.iter().filter(|end| end.device == device) {
+                if end.ok {
+                    live.failed.remove(&end.name);
+                } else {
+                    live.failed.insert(end.name.clone());
+                }
+            }
             if !failed.is_empty() {
                 live.outstanding
                     .retain(|path| !failed.contains(&path.as_str()));
@@ -578,6 +631,14 @@ impl Worker {
                 changed = true;
             }
         }
+        // Files held for room (the limit, the disk) go on by themselves.
+        if space::recheck_due() {
+            for index in 0..self.pairs.len() {
+                if space::held(&self.pairs[index].pair.device).is_some() {
+                    self.request_more(index);
+                }
+            }
+        }
         if changed {
             self.publish();
         }
@@ -587,6 +648,7 @@ impl Worker {
     /// when something changed (or it never went out on this link).
     pub(super) fn rescan(&mut self, index: usize) {
         let first = self.pairs[index].scanned.is_none();
+        let desk = self.desk.clone();
         let live = &mut self.pairs[index];
         // Spent by this scan, whatever it finds: a later empty scan (an
         // unmounted drive) is held again.
@@ -626,7 +688,7 @@ impl Worker {
         let root = pair.root.clone();
         keep_existing(&mut found, &live.book.manifest, &root);
         let changed = apply_scan(
-            Side::Desk,
+            &Ctx::desk(&desk, &pair.device),
             &mut live.book.manifest,
             &found,
             &mut |path| sha256_of(&root.join(path)),

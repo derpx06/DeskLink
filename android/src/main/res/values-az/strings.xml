@@ -1,0 +1,190 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+  <string name="app_name">DeskLink</string>
+  <string name="manifest_label_share">Cihaza göndərin</string>
+  <string name="foreground_notification_no_devices">Hər hansı bir cihaz qoşulmayıb</string>
+  <string name="foreground_notification_devices">Qoşulub: %s</string>
+  <string name="foreground_notification_send_clipboard">Mübadilə buferindəkini göndərmək</string>
+  <string name="pref_plugin_battery">Batareya məlumatı</string>
+  <string name="pref_plugin_battery_desc">Batareya vəziyyətini vaxtaşırı bildirmək</string>
+  <string name="pref_plugin_clipboard">Mübadilə Buferini eyniləşdirmək</string>
+  <string name="pref_plugin_clipboard_desc">Mübadilə buferi tərkiblərini paylaşmaq</string>
+  <string name="pref_plugin_clipboard_sent">Mübadilə buferini göndərmək</string>
+  <string name="pref_plugin_mousepad">Məsafədən giriş</string>
+  <string name="pref_plugin_mpris">Multimedia idarəsi</string>
+  <string name="pref_plugin_mpris_desc">Media oynadıcınızı idarə etməyə imkan verir</string>
+  <string name="pref_plugin_contacts">Əlaqələri eyniləşdirin</string>
+  <string name="pref_plugin_contacts_desc">Cihazın kontak kitabçasını eyniləşdirməyə icazə vermək</string>
+  <string name="pref_plugin_ping">Dümsükləmək</string>
+  <string name="pref_plugin_ping_desc">Siqnal göndərmək və almaq</string>
+  <string name="pref_plugin_notifications">Bildiriş eyniləşdirməsi</string>
+  <string name="pref_plugin_notifications_desc">Bildirişləri digər cihazlardan əldə etmək</string>
+  <string name="pref_plugin_receive_notifications">Bildirişləri almaq</string>
+  <string name="pref_plugin_receive_notifications_desc">Bildirişləri digər cihazlardan almaq və onları Android\'də göstərmək</string>
+  <string name="pref_plugin_sharereceiver">Paylaşmaq və Almaq</string>
+  <string name="pref_plugin_sharereceiver_desc">Faylları və URL\'ları cihazlarla paylaşmaq</string>
+  <string name="device_list_empty">Cihaz yoxdur</string>
+  <string name="ok">OK</string>
+  <string name="cancel">İmtina</string>
+  <string name="open_settings">Ayarları açmaq</string>
+  <string name="no_permissions">Bildirişlər almağa icazə verməniz lazımdır</string>
+  <string name="no_permission_mprisreceiver">Media oynadıcını idarə etmək üçün bildirişlərə girişə icazə verməniz lazımdır</string>
+  <string name="send_ping">Dümsükləmək</string>
+  <string name="open_mousepad">Məsafədən giriş</string>
+  <string name="mousepad_sensitivity_settings_title">Toxunma panelinin həsassləğını təyin edin</string>
+  <string name="mousepad_scroll_direction_title">Sürüşdürmənin əks istiqaməti</string>
+  <string-array name="mousepad_sensitivity_entries">
+    <item>Ən yavaş</item>
+    <item>Ən yavaşın üstü</item>
+    <item>Standart</item>
+    <item>Standartın üstü</item>
+    <item>Ən tez</item>
+  </string-array>
+  <string name="mouse_receiver_plugin_description">Uzaqdakı siçanın hərəkətini qəbul etmək</string>
+  <string name="mouse_receiver_plugin_name">Siçanı qəbul edən</string>
+  <string name="mouse_receiver_no_permissions">Cihazı tam idarə edə bilməklə toxunuşları məsafədən ala bilmək üçün \"Xüsusi imkanlar\" funksiyasına icazələri qəbul etməlisiniz</string>
+  <string name="device_menu_unpair">Ayırmaq</string>
+  <string name="error_not_reachable">Cihaz əlçatmazdır</string>
+  <string name="error_already_paired">Cihaz artıq qoşulub</string>
+  <string name="error_timed_out">Vaxt bitdi</string>
+  <string name="error_canceled_by_user">İstifadəçi ləğv etdi</string>
+  <string name="error_canceled_by_other_peer">Digər istifadəçi ləğv etdi</string>
+  <string name="my_device_fingerprint">Cihazınızın sertifikatının SHA256 şifrə izi:</string>
+  <string name="remote_device_fingerprint">Uzaq cihaz sertifikatının SHA256 şifrə izi:</string>
+  <string name="pair_requested">Qoşulma soruşuldu</string>
+  <plurals name="incoming_file_title">
+    <item quantity="one">%1$d fayl %2$s\'dn alınır</item>
+    <item quantity="other">%1$d fayl %2$s\'dn alınır</item>
+  </plurals>
+  <plurals name="incoming_files_text">
+    <item quantity="one">Fayl: %1s</item>
+    <item quantity="other">(Fayl %2$d %3$d) : %1$s</item>
+  </plurals>
+  <plurals name="outgoing_file_title">
+    <item quantity="one">%1$d fayl %2$s\'a(ə) göndərilir</item>
+    <item quantity="other">%1$d fayl %2$s\'a(ə) göndərilir</item>
+  </plurals>
+  <plurals name="outgoing_files_text">
+    <item quantity="one">Fayl: %1$s</item>
+    <item quantity="other">(Fayl %2$d %3$d) : %1$s</item>
+  </plurals>
+  <plurals name="received_files_title">
+    <item quantity="one">Fayl %1$s\'dn alındı</item>
+    <item quantity="other">%2$d fayl %1$s\'dn alındı</item>
+  </plurals>
+  <plurals name="received_files_fail_title">
+    <item quantity="one">Faylın %1$sdn alınması baş tutmadı</item>
+    <item quantity="other">%3$d-n %2$d faylının %1$s\'dn alınması baş tutmadı</item>
+  </plurals>
+  <plurals name="sent_files_title">
+    <item quantity="one">Faylı %1$s\'a(ə) göndərmək</item>
+    <item quantity="other">%2$d faylı %1$s göndərmək</item>
+  </plurals>
+  <plurals name="send_files_fail_title">
+    <item quantity="one">faylı %1$s\'a(ə) göndərmək baş tutmadı</item>
+    <item quantity="other">%3$d-n %2$d faylını %1$s\'a(ə) göndərək baş tutmadı</item>
+  </plurals>
+  <string name="tap_to_open">Açmaq üçün toxunun</string>
+  <string name="received_file_text">\'%1s\' açmaq üçün toxunun</string>
+  <string name="cannot_create_file">%s faylı yaradıla bilmir</string>
+  <string name="request_pairing">Qoşulma tələbi</string>
+  <string name="pairing_accept">Qəbul etmək</string>
+  <string name="pairing_reject">İmtina etmək</string>
+  <string name="settings">Ayarlar</string>
+  <string name="mpris_play">Səsləndirmək</string>
+  <string name="mpris_pause">Fasilə</string>
+  <string name="mpris_previous">Əvvəlki</string>
+  <string name="mpris_next">Sonrakı</string>
+  <string name="mpris_volume">Səs səviyyəsi</string>
+  <string name="mpris_notifications_explanation">Bildirişlər çəkməcəsində məsafədəki medianı göstərmək üçün bildiriş icazələri lazımdır</string>
+  <string name="protocol_version_newer">Bu cihaz yeni protokol versiyası istifadə edir</string>
+  <string name="invalid_device_name">Səhv cihaz adı</string>
+  <string name="shareplugin_text_saved">Mətn alındı, mübadilə buferində saxlanıldı</string>
+  <string name="custom_devices_settings">Fərdi cihaz siyahısı</string>
+  <string name="custom_device_list">Cihazı İP ilə əlavə etmək</string>
+  <string name="custom_device_deleted">Fərdi cihaz silindi</string>
+  <string name="custom_device_fab_hint">Cihaz əlavə etmək</string>
+  <string name="undo">Geriyə qaytarmaq</string>
+  <string name="share_destination_folder_preference">Hədəf qovluğu</string>
+  <string name="share">Paylaşmaq</string>
+  <string name="share_received_file">\"%s\" paylaşmaq</string>
+  <string name="title_activity_notification_filter">Bildiriş filtri</string>
+  <string name="filter_apps_info">Bildirişlər seçilmiş tətbiqlər üçün eyniləşdiriləcəkdir</string>
+  <string name="show_notification_if_screen_off">Yalnız ekran söndükdə bildiriş göndərmək</string>
+  <string name="add_device_dialog_title">Cihaz əlavə etmək</string>
+  <string name="add_device_hint">Host_adı və ya İP ünvanı</string>
+  <string name="send_files">Faylları göndərmək</string>
+  <string name="block_notification_contents">Bildirilərin tərkiblərini kilidləmək</string>
+  <string name="block_notification_images">Bildiriş şəlkillərini kilidləmək</string>
+  <string name="device_rename_title">Cihazın adını dəyişmək</string>
+  <string name="device_rename_confirm">Adını Dəyişmək</string>
+  <string name="refresh">Təzələmək</string>
+  <string name="no_file_browser">Fayllara baxma vasitəsi quraşdırılmayıb.</string>
+  <string name="findmyphone_title">Telefonumu tapmaq</string>
+  <string name="findmyphone_title_tablet">Planşetimi tapmaq</string>
+  <string name="findmyphone_title_tv">TV-ni tapmaq</string>
+  <string name="findmyphone_description">Cihaz zəng çalır, beləliklə onu tapırsınız</string>
+  <string name="findmyphone_found">Onu tapmaq</string>
+  <string name="permission_explanation">Bu qoşmanın işləməsi üçün icazələr lazımdır</string>
+  <string name="optional_permission_explanation">Bütün funksiyaların işləməsi üçün əlavə icazələr verməlisiniz</string>
+  <string name="share_optional_permission_explanation">Faylları qəbul etmək üçün yaddaşa girişə icazə verilməlidirü</string>
+  <string name="share_notifications_explanation">Göndərmə və qəbul etmə gedişatını görə bilmək üçün bildirişlərə icazə verməlisiniz</string>
+  <string name="contacts_permission_explanation">İş masası vasitəsi ilə əlaqələr kitabçasını paylaşmaq üçün əlaqələra girişə icazə verməlisiniz</string>
+  <string name="select_ringtone">Zəng səsini seçmək</string>
+  <string name="pref_plugin_mprisreceiver">Media Pleyer İdarəsi</string>
+  <string name="pref_plugin_mprisreceiver_desc">Telefonunuzun media pleyerlərini digər cihazdan idarə edin</string>
+  <string name="notification_channel_media_control">Media İdarəsi</string>
+  <string name="device_not_reachable">Cihaz əlçatan deyil</string>
+  <string name="pref_plugin_findremotedevice">Uzaq cihazı tapmaq</string>
+  <string name="pref_plugin_findremotedevice_desc">Uzaq cihazınıza zəng göndərin</string>
+  <string name="ring">Zəng</string>
+  <string name="all">Hamısı</string>
+  <string name="setting_persistent_notification_oreo">Daimi bildiriş</string>
+  <string name="setting_persistent_notification_description">Bildiriş ayarlarında aktiv/deaktiv etmək üçün toxunun</string>
+  <string name="extra_options">Əlavə seçimlər</string>
+  <string name="privacy_options">Məxfilik seçimləri</string>
+  <string name="set_privacy_options">Məxfilik seçimlərini quraşdırın</string>
+  <string name="block_contents">Bildirişlərin məzmununu bloklamaq</string>
+  <string name="block_images">Bildirişlərin şəkillərini bloklamaq</string>
+  <string name="no_app_for_opening">Bu faylı açmaq üçün uyğun tətbiq tapılmadı</string>
+  <string name="trusted_networks">Etibarlı şəbəkələr</string>
+  <string name="trusted_networks_desc">Bilinən şəbəkələrin avtomatik aşkar edilməsini məhdudlaşdırmaq</string>
+  <string name="add_trusted_network">%1s əlavə etmək</string>
+  <string name="empty_trusted_networks_list_text">Hələlik hər hansı bir etibarlı şəbəkə əlavə edilməyib</string>
+  <string name="allow_all_networks_text">Hamısına icazə vermək</string>
+  <string name="location_permission_needed_title">İcazə tələb edlir</string>
+  <string name="location_permission_needed_desc">DeskLink üçün, hətta tətbiq arxa fonda işlədikdə belə qoşulduğunuz WiFi şəbəkəsini tanımaq üçün ona arxa planda məkandan istifadə etmə icazəsi tələb olunur. Bu onunla bağlıdır ki, hətta DeskLink bunu istifadə etməsə də ətrafınızdakı WiFi şəbəkəsi ilə yerinizi təyin etmək üçün istifadə edə biləsiniz.</string>
+  <string-array name="theme_list">
+    <item>Batareyaya Qənaət tərəfindən təyin edilr</item>
+    <item>İşıqlı</item>
+    <item>Qaranlıq</item>
+  </string-array>
+  <string-array name="theme_list_v28">
+    <item>Standart Sistem</item>
+    <item>İşıqlı</item>
+    <item>Qaranlıq</item>
+  </string-array>
+  <string name="report_bug">Xəta hesabatı</string>
+  <string name="donate">Maddi Dəstək</string>
+  <string name="source_code">Qaynaq Kodu</string>
+  <string name="licenses">Lisenziyalar</string>
+  <string name="about">Haqqında</string>
+  <string name="authors">Müəlliflər</string>
+  <string name="easter_egg">Pasxa yumurtası</string>
+  <string name="version">Versiya %s</string>
+  <string name="click_here_to_type">Yazmaq üçün toxunun</string>
+  <string name="maintainer_and_developer">Müşayətçi və tərtibatçı</string>
+  <string name="developer">Tərtibatçı</string>
+  <string name="apple_support">macOS dəstəyi. İOS dəstəklənməsi üzərində işləyirik</string>
+  <string name="bug_fixes_and_general_improvements">Xəta sazlamaları və əsas yaxşılaşdırmalar</string>
+  <string name="samoilenko_yuri_task">SFTP tətbiqi, xəta sazlamaları və əsas yaxşılaşdırmalar</string>
+  <string name="aniket_kumar_task">SMS əlavəsi yaxşılaşdırılması</string>
+  <string name="alex_fiestas_task">Əlaqələr əlavəsi yaxşılaşdırılması</string>
+  <string name="maxim_leshchenko_task">İİ yaxşılaşdırmaları və bu haqda səhifə</string>
+  <string name="holger_kaelberer_task">Uzaq klaviatura əlavəsi və xəta sazlamaları</string>
+  <string name="saikrishna_arcot_task">Uzaq daxiletmə əlavəsində klaviaturanın istifadəsini dəstəklənməsi, xəta sazlamaları və əsas yaxşılaşdırmalar</string>
+  <string name="everyone_else">İllər boyu DeskLink\'ə töhfə verən hər kəs</string>
+  <string name="send_clipboard">Mübadilə yaddaşını göndərin</string>
+  <string name="receive_notifications_permission_explanation">Başqa cihazdan bildirişlər almaq üçün onlara icazə vermək lazımdır</string>
+  <string name="findmyphone_notifications_explanation">Tətbiq arxa planda işləyən zaman telefonun zəng çala bilməsi üçün bildirişlərə icazə vermək lazımdır</string>
+</resources>

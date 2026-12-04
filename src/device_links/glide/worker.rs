@@ -44,8 +44,8 @@ fn person_is_here(device: &str) -> bool {
         return true;
     }
     let _ = device;
-    crate::device_links::logind::locked() != Some(true)
-        && crate::device_links::logind::idle_hint() != Some(true)
+    let lock = crate::platform::Platform::current().lock;
+    lock.locked() != Some(true) && lock.idle_hint() != Some(true)
 }
 
 /// The barrier is armed only for a phone whose link is ready, that is not
@@ -80,9 +80,9 @@ fn deliver(device: &str, packet: &NetworkPacket) {
     #[cfg(debug_assertions)]
     if test_device(device) {
         debug_log!(
-            "[Glide] → {} {}",
+            "[Glide] → {} ({} fields)",
             packet.packet_type,
-            serde_json::Value::Object(packet.body.clone())
+            packet.body.len()
         );
         return;
     }
@@ -102,7 +102,7 @@ pub(super) fn clipboard_packet(text: String) -> Option<NetworkPacket> {
 /// G6, off the worker thread (a clipboard read may wait on another app).
 fn send_clipboard(device: &str) {
     static BUSY: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
-    if !crate::device_links::config::app_settings().clipboard_sync
+    if !crate::device_links::config::app_settings().shares_clipboard_with(device)
         || BUSY.swap(true, std::sync::atomic::Ordering::AcqRel)
     {
         return;
@@ -113,7 +113,7 @@ fn send_clipboard(device: &str) {
         .spawn(move || {
             // The same guard as the clipboard sync: a password manager's
             // secret never follows the pointer (I6).
-            let text = if crate::device_links::daemon::clipboard::clipboard_is_password() {
+            let text = if crate::platform::Platform::current().clipboard.is_password() {
                 String::new()
             } else {
                 arboard::Clipboard::new()
@@ -225,12 +225,15 @@ fn perform(device: Option<&str>, outs: Vec<Out>, portal: Option<&mut Portal>) {
                 crate::device_links::webrtc::capture::notify(
                     crate::device_links::daemon::handle::DaemonEvent::GlideNotice {
                         device_id: device.to_string(),
-                        message: format!("{phone} did not accept the pointer"),
+                        message: format!(
+                            "{phone} did not accept the pointer. Check that its screen is on and \
+                             unlocked."
+                        ),
                     },
                 );
             }
             Out::Gliding(on) => {
-                debug_log!("[Glide] {}", if on { "on the phone" } else { "back" });
+                debug_log!("[Glide] {}", if on { "on the device" } else { "back" });
                 set_status(|status| status.gliding = on.then(|| device.to_string()));
             }
         }
@@ -483,7 +486,9 @@ fn run(
     connection: &gio::DBusConnection,
     state: &mut State,
 ) {
-    let mut checked = Instant::now() - CHECK_EVERY;
+    let mut checked = Instant::now()
+        .checked_sub(CHECK_EVERY)
+        .unwrap_or_else(Instant::now);
     loop {
         if SHUTDOWN.load(std::sync::atomic::Ordering::Acquire) {
             break;
@@ -763,7 +768,7 @@ fn check(
         let ask = auto_ask(
             state.auto_ask.as_deref() == Some(device),
             phone_allows(device),
-            phone_locked(device),
+            phone_locked(device) || phone_needs_service(device),
         );
         if ask != AutoAsk::Later {
             state.auto_ask = None;

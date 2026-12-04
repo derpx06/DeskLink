@@ -41,6 +41,8 @@ struct Collector<'a> {
     used_bytes: u64,
     used_items: usize,
     bytes: u64,
+    /// Free bytes on the Bucket's disk (unknown is not a refusal).
+    free: Option<u64>,
 }
 
 impl Collector<'_> {
@@ -51,8 +53,13 @@ impl Collector<'_> {
             self.report.over_items += 1;
         } else if self.bytes + size > MAX_ADD_BYTES {
             self.report.over_bytes += 1;
-        } else if self.used_bytes + self.bytes + size > BUCKET_FULL_BYTES {
+        } else if self.used_bytes + self.bytes + size > space::limit() {
             self.report.full = true;
+        } else if self
+            .free
+            .is_some_and(|free| free < (self.bytes + size).saturating_add(space::DISK_MARGIN))
+        {
+            self.report.disk_full = true;
         } else {
             return true;
         }
@@ -126,12 +133,33 @@ pub(super) fn collect(
     used: (u64, usize),
     report: &mut Report,
 ) -> Vec<Add> {
+    collect_with_free(
+        sources,
+        dest_root,
+        into,
+        used,
+        space::free_on(dest_root),
+        report,
+    )
+}
+
+/// `collect` with the free disk space given (`None` = unknown), so a test
+/// does not depend on the disk it runs on.
+pub(super) fn collect_with_free(
+    sources: &[PathBuf],
+    dest_root: &Path,
+    into: &str,
+    used: (u64, usize),
+    free: Option<u64>,
+    report: &mut Report,
+) -> Vec<Add> {
     let mut collector = Collector {
         adds: Vec::new(),
         report,
         used_bytes: used.0,
         used_items: used.1,
         bytes: 0,
+        free,
     };
     let dest = if into.is_empty() {
         dest_root.to_path_buf()

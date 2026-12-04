@@ -17,17 +17,17 @@ pub(crate) fn show_dialog(
     let clamp = adw::Clamp::builder().build();
     let shown = std::rc::Rc::new(std::cell::Cell::new(PAGE));
     fill(&clamp, types, only, &shown);
-    let dialog = adw::Dialog::builder()
-        .title("Connection history")
-        .content_width(520)
-        .content_height(620)
-        .child(&crate::application::with_header(
-            &gtk::ScrolledWindow::builder()
-                .hscrollbar_policy(gtk::PolicyType::Never)
-                .child(&clamp)
-                .build(),
-        ))
-        .build();
+    let dialog = crate::application::close_dialog(
+        adw::Dialog::builder()
+            .title("Connection history")
+            .content_width(520)
+            .content_height(620)
+            .build(),
+        &gtk::ScrolledWindow::builder()
+            .hscrollbar_policy(gtk::PolicyType::Never)
+            .child(&clamp)
+            .build(),
+    );
     dialog.present(Some(parent));
 }
 
@@ -80,14 +80,14 @@ pub(crate) fn history_content(
         .filter(|entry| only.is_none_or(|id| entry.device_id == id))
         .collect();
     if entries.is_empty() {
-        let (empty, _, _) = super::transfers::empty_state(
-            "desklink-history-symbolic",
+        let empty = super::ui_kit::banner::empty_state_illustrated(
+            super::ui_kit::empty_scenes::EmptyKind::Activity,
             "No activity yet",
-            "Connections from your phones are listed here for 30 days.",
+            "Connections from your devices are listed here for 30 days.",
         );
-        empty.set_vexpand(true);
-        empty.set_valign(gtk::Align::Center);
-        return empty.upcast();
+        empty.root.set_vexpand(true);
+        empty.root.set_valign(gtk::Align::Center);
+        return empty.root.upcast();
     }
     let now = glib::DateTime::now_local().ok();
     let page = gtk::Box::builder()

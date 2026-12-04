@@ -58,6 +58,7 @@ pub(super) fn install_webrtcbin_callbacks(
     audio_pad: Arc<Mutex<Option<gst::Pad>>>,
     audio_playback: Arc<Mutex<Option<crate::device_links::webrtc::audio::AudioPlayback>>>,
     audio_wanted: Arc<Mutex<Option<(crate::device_links::webrtc::audio::Output, String)>>>,
+    audio_muted: Arc<AtomicBool>,
     held: Arc<Mutex<Held>>,
 ) -> Result<(), String> {
     // `on-negotiation-needed` deliberately does nothing.
@@ -138,7 +139,10 @@ pub(super) fn install_webrtcbin_callbacks(
                         output,
                         &phone,
                     ) {
-                        Ok(moved) => *playing = Some(moved),
+                        Ok(moved) => {
+                            moved.set_muted(audio_muted.load(Ordering::Relaxed));
+                            *playing = Some(moved);
+                        }
                         Err(error) => eprintln!("[DeskLink] {error}"),
                     }
                 }

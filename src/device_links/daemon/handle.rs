@@ -43,6 +43,9 @@ pub enum DaemonEvent {
     SoundNotice { device_id: String, message: String },
     /// Insert from the phone (F3): what came back or why it did not.
     CaptureNotice { device_id: String, message: String },
+    /// Something at this computer failed with no device involved (no terminal app to show a
+    /// session): told in a toast.
+    DeskNotice { message: String },
     /// Glide (W6): the phone did not accept the pointer.
     GlideNotice { device_id: String, message: String },
     /// A phone asks to open a link that is not a web page (mail, SMS, map,
@@ -63,6 +66,13 @@ pub enum DaemonEvent {
     /// A new pairing replaced an older record of the same name that was
     /// offline and looked like the same phone reinstalled.
     PairingReplaced { name: String },
+    /// A paired device offers another one ("Connect to <name>?"): the person
+    /// answers with `AcceptIntroduction` or `DeclineIntroduction`.
+    IntroductionOffered {
+        nonce: String,
+        introducer_name: String,
+        name: String,
+    },
 }
 
 struct DaemonStopGuard(Sender<DaemonCommand>);
@@ -115,7 +125,7 @@ pub enum PairedPhones {
 }
 
 impl DaemonHandle {
-    pub fn start() -> Self {
+    pub fn start(platform: crate::platform::Platform) -> Self {
         let (command_tx, command_rx) = mpsc::channel();
         let devices = Arc::new(Mutex::new(HashMap::new()));
         let errors = Arc::new(Mutex::new(Vec::new()));
@@ -148,6 +158,7 @@ impl DaemonHandle {
                 worker_events,
                 command_rx,
                 &worker_loaded,
+                platform,
             );
             drop(mark);
             if let Err(error) = worker.and_then(DaemonWorker::run) {
@@ -213,6 +224,20 @@ impl DaemonHandle {
             device.terminal_sessions_attached = terminal_bridge::attached_count(&device.id);
             device.desktop_session = coordinator::desktop_session(&device.id);
             device.desktop_extended = coordinator::desktop_extended(&device.id);
+            device.peer_caps = crate::device_links::caps::peer_caps(&device.id)
+                .map(|caps| caps.into_iter().collect())
+                .unwrap_or_default();
+            device.dozing = coordinator::is_dozing(&device.id);
+            device.screen_view = coordinator::screen_view_status(&device.id);
+            device.screen_view_unsupported =
+                crate::device_links::caps::screen_unsupported(&device.id, true);
+            device.screen_share_unsupported =
+                crate::device_links::caps::screen_unsupported(&device.id, false);
+            device.permissions = if device.trusted {
+                crate::device_links::permissions::view::rows(&device.id)
+            } else {
+                Vec::new()
+            };
             device.capture =
                 crate::device_links::webrtc::capture::status(&device.id).map(|capture| {
                     crate::device_links::device::CaptureUse {
@@ -220,6 +245,7 @@ impl DaemonHandle {
                         receiving: capture.receiving,
                     }
                 });
+            let muted = crate::device_links::webrtc::audio_session::muted(&device.id);
             device.sound = match crate::device_links::webrtc::audio_session::status(&device.id) {
                 (None, None) => None,
                 (sending, hearing) => {
@@ -230,6 +256,7 @@ impl DaemonHandle {
                             .map(|session| source_name(session.source).to_string()),
                         hearing_live: hearing.as_ref().is_some_and(|session| session.live),
                         hearing: hearing.map(|session| source_name(session.source).to_string()),
+                        muted,
                     })
                 }
             };
@@ -238,7 +265,7 @@ impl DaemonHandle {
         if let Ok(fake) = DEBUG_SHELL_DEVICES.lock() {
             devices.extend(fake.iter().cloned());
         }
-        devices.sort_by(|a, b| a.name.to_lowercase().cmp(&b.name.to_lowercase()));
+        devices.sort_by_cached_key(|device| device.name.to_lowercase());
         devices
     }
 
@@ -250,7 +277,15 @@ impl DaemonHandle {
     }
 
     pub fn send(&self, command: DaemonCommand) {
-        let _ = self.command_tx.send(command);
+        // A stopped worker answers nothing: say so once instead of every click doing nothing.
+        static TOLD: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+        if self.command_tx.send(command).is_err()
+            && !TOLD.swap(true, std::sync::atomic::Ordering::Relaxed)
+        {
+            crate::device_links::webrtc::capture::notify(DaemonEvent::DeskNotice {
+                message: "DeskLink\u{2019}s background service stopped. Restart DeskLink".into(),
+            });
+        }
     }
 
     /// Every file transfer in progress, for a progress view.

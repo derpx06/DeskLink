@@ -1,4 +1,4 @@
-// Run with: node --test gnome-shell-extension/tests/
+// Run with: node --test gnome-shell-extension/tests/*.test.mjs (or `npm test` in gnome-shell-extension/)
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {existsSync, readFileSync, readdirSync} from 'node:fs';
@@ -6,7 +6,7 @@ import {fileURLToPath} from 'node:url';
 
 import {
     bodyHeight, everythingSent, footer, headerLine, lastSeen, mediaClock, mediaPosition, menuBlocks, moreSummary, seekReason, seekThrottle,
-    looksLikeLink, quickTiles, sections, sessionLine, shortStatus, statusLine, timer, duration,
+    looksLikeLink, quickTiles, headerGlyph, offlineHint, EMPTY, chipState, panelBadge, pillVisible, visibilityGate, has, tilesNote, sections, sessionLine, shortStatus, updateInfo, statusLine, timer, duration, checking,
 } from '../desklink@derx06.github.io/model.js';
 
 const ALL_ACTIONS = ['open', 'ring', 'lock', 'send-files', 'send-link', 'send-clipboard', 'ping', 'show-screen',
@@ -38,6 +38,8 @@ test('the status line says it in plain words', () => {
     assert.equal(statusLine(phone({ready: false, reachable: false})), 'Not connected');
     assert.equal(statusLine(null), 'No phone connected');
     assert.equal(shortStatus(phone({charging: false, path: 'turn'})), 'Relay · 82%');
+    assert.equal(shortStatus(phone({ready: false, reachable: false})), 'Not connected');
+    assert.equal(shortStatus(phone({ready: false})), 'Connecting…');
 });
 
 test('last seen shows the time today and the day before', () => {
@@ -58,12 +60,22 @@ test('the header line: the link, the route with its round trip, charging', () =>
 });
 
 test('the six tiles follow what the phone takes and whether it is connected', () => {
-    const tiles = quickTiles(phone());
-    assert.deepEqual(ids(tiles), ['send-files', 'send-clipboard', 'ring', 'lock', 'show-screen', 'insert-photo']);
+    const tiles = quickTiles(phone(), desk());
+    assert.deepEqual(ids(tiles), ['send-files', 'send-clipboard', 'show-screen', 'ring', 'insert-photo', 'sound']);
+    assert.deepEqual(tiles.map(t => t.label), ['Send files', 'Clipboard', 'Phone screen', 'Ring phone', 'Photo', 'Sound']);
     assert.ok(tiles.every(tile => tile.enabled));
-    const without = quickTiles(phone({actions: ['open', 'ring']}));
-    assert.deepEqual(without.filter(t => t.enabled).map(t => t.id), ['ring']);
-    assert.ok(quickTiles(phone({ready: false})).every(tile => !tile.enabled));
+    const without = quickTiles(phone({actions: ['open', 'ring']}), desk());
+    assert.deepEqual(without.filter(t => t.enabled).map(t => t.id), ['ring', 'sound']);
+    assert.ok(quickTiles(phone({ready: false}), desk()).every(tile => !tile.enabled));
+});
+
+test('the Sound tile is the existing phone-sound switch, with its gating', () => {
+    const sound = list => list.find(t => t.id === 'sound');
+    assert.equal(sound(quickTiles(phone(), desk())).key, 'phoneSound');
+    assert.equal(sound(quickTiles(phone({sound: undefined}), desk())), undefined);        // an old app: no tile
+    assert.equal(sound(quickTiles(phone(), desk({soundAvailable: false}))).enabled, false); // no sound system here
+    const on = phone({sound: {deskSound: false, phoneMic: false, phoneSound: true}, ready: false});
+    assert.equal(sound(quickTiles(on, desk())).enabled, true);                             // a running one can always be turned off
 });
 
 test('a connected phone gets every section, in a fixed order', () => {
@@ -219,7 +231,7 @@ test('every action the menu sends is in the table that serves it', () => {
         transfers: [{id: '/f', name: 'f', incoming: true, deviceName: 'Pixel'}],
         linkInClipboard: true,
     }).flatMap(entry => entry.rows).filter(row => row.kind === 'action');
-    const forDevice = [...quickTiles(phone()), ...rows].filter(row => row.device !== false).map(row => row.action);
+    const forDevice = [...quickTiles(phone(), desk()).filter(tile => tile.kind === 'action'), ...rows].filter(row => row.device !== false).map(row => row.action);
     const forDesk = rows.filter(row => row.device === false).map(row => row.action);
     assert.deepEqual(forDesk.sort(), ['lock-hand-off', 'new-note', 'reconnect']);
     for (const action of forDesk)
@@ -279,11 +291,11 @@ test('rows for what is going on come only while it is', () => {
         transfers: [{name: 'a', fraction: 0.5}], bucket: {line: 'Files', fraction: 0.2}, screen: 'view',
     });
     assert.deepEqual(menuBlocks(busy, [busy], [{device: 'p1', title: 'Pasta'}]),
-        ['call', 'tiles', 'media', 'transfers', 'bucket', 'activities', 'live', 'more', 'footer']);
+        ['media', 'call', 'live', 'transfers', 'bucket', 'activities', 'tiles', 'more', 'footer']);
     // Another phone's timer is not this one's; another phone using this computer is.
     const other = phone({id: 'p2', terminals: 1});
     assert.deepEqual(menuBlocks(phone(), [phone(), other], [{device: 'p2', title: 'x'}]),
-        ['switcher', 'tiles', 'live', 'more', 'footer']);
+        ['switcher', 'live', 'tiles', 'more', 'footer']);
     // Music from a phone that is away is not playing here.
     assert.ok(!menuBlocks(phone({ready: false, media: {title: 't'}}), [phone()]).includes('media'));
 });
@@ -313,7 +325,7 @@ test('every action and switch is still reachable', () => {
         'galleryAccept', 'glide', 'keepAwake', 'namesCallers', 'pauseMediaOnCall', 'phoneKeepAwake', 'phoneMic', 'phoneSound',
         'showNotifications', 'terminalAccess', 'unlockNearby', 'walkAway']);
     const rows = sections(phone(), desk(), {...extras, linkInClipboard: true}).flatMap(s => s.rows);
-    assert.equal(rows.length, 44, 'every row of every area is in More');
+    assert.equal(rows.length, 45, 'every row of every area is in More');
     // The blocks that draw the rest are all there for a phone that has them.
     const busy = phone({media: {title: 't'}, call: {id: 'c'}, transfers: [{}], bucket: {}, screen: 'view'});
     for (const block of ['tiles', 'media', 'call', 'transfers', 'bucket', 'live', 'more', 'footer'])
@@ -411,4 +423,164 @@ test('the scrolled body gives way to the footer on a short screen', () => {
     assert.equal(bodyHeight(400, 100), 300);
     assert.equal(bodyHeight(400, 380), 40, 'at least one row stays');
     assert.equal(bodyHeight(400, 900), 40);
+});
+
+test('the header glyph turns into the screen while the screen is shared', () => {
+    assert.deepEqual(headerGlyph(phone()), {icon: 'phone-symbolic', live: false});
+    assert.deepEqual(headerGlyph(phone({screen: 'view'})), {icon: 'video-display-symbolic', live: true});
+    assert.equal(headerGlyph(phone({screen: 'view', ready: false})).live, false);
+    assert.equal(headerGlyph(null).icon, 'phone-symbolic');
+});
+
+test('the offline card says what to do next, the empty menu how to start', () => {
+    assert.equal(offlineHint(phone()), '');
+    assert.equal(offlineHint(phone({ready: false})), 'Waiting for the phone to answer.');
+    assert.match(offlineHint(phone({ready: false, reachable: false})), /^Open DeskLink on Pixel and keep it on the same Wi-Fi/);
+    assert.equal(EMPTY.button, 'Open DeskLink to pair');
+});
+
+test('a chip says connected, connecting or away, and what wants a look', () => {
+    assert.deepEqual(chipState(phone()), {state: 'ready', unread: 3, live: false});
+    assert.equal(chipState(phone({ready: false})).state, 'connecting');
+    assert.equal(chipState(phone({ready: false, reachable: false, unread: 0})).state, 'away');
+    assert.equal(chipState(phone({terminals: 1})).live, true);
+});
+
+test('the panel badge: coral when a phone uses this computer, accent for news, none when quiet', () => {
+    assert.deepEqual(panelBadge([]), {badge: null, words: 'No phone connected'});
+    assert.deepEqual(panelBadge([phone({unread: 0})]), {badge: null, words: 'Pixel connected'});
+    assert.deepEqual(panelBadge([phone()]), {badge: 'accent', words: 'Pixel connected, 3 new notifications'});
+    assert.equal(panelBadge([phone({unread: 1})]).words, 'Pixel connected, 1 new notification');
+    assert.equal(panelBadge([phone({unread: 0, transfers: [{}]})]).badge, 'accent');
+    const live = panelBadge([phone({screen: 'view'}), phone({id: 'p2'})]);
+    assert.equal(live.badge, 'live');
+    assert.match(live.words, /^2 phones connected, using this computer/);
+    assert.equal(panelBadge([phone({ready: false, unread: 5})]).badge, null);
+});
+
+test('the pill hides unless a phone is connected and it has something to show', () => {
+    const on = {running: true, pillOn: true, items: [], devices: [phone()]};
+    assert.equal(pillVisible(on), true);
+    assert.equal(pillVisible({...on, devices: []}), false);
+    assert.equal(pillVisible({...on, devices: [phone({ready: false})]}), false);
+    assert.equal(pillVisible({...on, devices: [phone({ready: false, reachable: false})], items: [{}]}), false);
+    assert.equal(pillVisible({...on, pillOn: false}), false);
+    assert.equal(pillVisible({...on, pillOn: false, items: [{}]}), true);
+    assert.equal(pillVisible({...on, running: false}), false);
+});
+
+test('the visibility gate shows at once, hides after the delay, closing before hiding', () => {
+    const log = [], timers = new Map();
+    let next = 1;
+    const gate = visibilityGate({
+        show: () => log.push('show'), hide: () => log.push('close+hide'),
+        schedule: (ms, fn) => { timers.set(next, fn); return next++; },
+        cancel: id => { timers.delete(id); log.push('cancel'); },
+    });
+    gate.set(false);                       // starts hidden: nothing to do
+    assert.deepEqual(log, []);
+    gate.set(true); gate.set(true);
+    assert.deepEqual(log, ['show']);
+    gate.set(false); gate.set(false);      // one pending hide, not two
+    assert.equal(timers.size, 1);
+    gate.set(true);                        // a flap: the hide is dropped, no second show
+    assert.deepEqual(log, ['show', 'cancel']);
+    assert.equal(timers.size, 0);
+    gate.set(false);
+    const [id, fire] = [...timers][0]; timers.delete(id); fire(); // the delay passes
+    assert.deepEqual(log, ['show', 'cancel', 'close+hide']);
+    gate.set(true);
+    gate.now(false);                       // the lock screen: at once
+    assert.deepEqual(log.slice(-2), ['show', 'close+hide']);
+    gate.set(true); gate.set(false); gate.cancel();
+    assert.equal(timers.size, 0);
+});
+
+// An older app (interface below 9/10) lacks fields: nothing throws, the menu simply shows less.
+test('an old app\'s bare device still gives a menu', () => {
+    const bare = {id: 'old', name: 'Old', paired: true, reachable: true, ready: true, battery: 50, path: 'lan', screen: '', terminals: 0};
+    const list = sections(bare, {}, {});
+    assert.deepEqual(list.map(entry => entry.id), ['notes', 'computer']);          // only what needs no action or setting
+    assert.ok(quickTiles(bare).every(tile => !tile.enabled));                       // nothing offered: all greyed
+    assert.deepEqual(menuBlocks(bare, [bare]), ['tiles', 'more', 'footer']);
+    assert.equal(chipState(bare).unread, 0);
+    assert.deepEqual(panelBadge([bare]), {badge: null, words: 'Old connected'});
+    assert.equal(headerLine(bare), 'Connected · Wi-Fi');                           // no rtt: no latency
+    assert.equal(seekReason(bare, {title: 't', playing: true}), null);             // no timeline before interface 10
+    assert.equal(seekReason(bare, {title: 't', lengthMs: 100}), 'Can\'t seek right now');
+    assert.deepEqual(footer(bare, {}).map(button => button.id), ['open']);
+});
+
+test('one helper says whether the app offers an action, and no file reads the list unguarded', () => {
+    assert.equal(has(phone(), 'ring'), true);
+    assert.equal(has(phone({actions: ['open']}), 'ring'), false);
+    assert.equal(has({id: 'old'}, 'ring'), false);   // an old app sends no list
+    assert.equal(has(null, 'ring'), false);
+    for (const file of ['menu.js', 'extension.js', 'notifications.js']) {
+        const text = readFileSync(fileURLToPath(new URL(`../desklink@derx06.github.io/${file}`, import.meta.url)), 'utf8');
+        assert.ok(!/\.actions\.includes/.test(text), `${file} reads .actions without a guard`);
+    }
+});
+
+test('a connected phone that takes no tile says why; a short screen puts the tiles first', () => {
+    assert.equal(tilesNote(phone()), '');
+    assert.equal(tilesNote(phone({ready: false})), '');
+    assert.equal(tilesNote(phone({actions: ['open']})), 'This version of DeskLink on Pixel can\'t do this yet');
+    const busy = phone({media: {title: 't'}, transfers: [{name: 'a'}], screen: 'view'});
+    assert.deepEqual(menuBlocks(busy, [busy], [], true), ['media', 'tiles', 'live', 'transfers', 'more', 'footer']);
+    assert.deepEqual(menuBlocks(phone({ready: false}), [phone()], [], true), ['offline', 'more', 'footer']);
+});
+
+test('a ready but quiet phone reads "Checking connection…" and its tiles grey out; an old app never sends quiet', () => {
+    const quiet = phone({quiet: true});
+    assert.ok(checking(quiet));
+    assert.equal(statusLine(quiet), 'Checking connection…');
+    assert.equal(headerLine(quiet), 'Checking connection…');
+    assert.equal(shortStatus(quiet), 'Checking…');
+    assert.ok(quickTiles(quiet).every(tile => !tile.enabled));
+    assert.match(tilesNote(quiet), /Checking the connection to/);
+    assert.equal(chipState(quiet).state, 'connecting');
+    // Old app: no `quiet` property at all, and a non-boolean is not quiet.
+    assert.ok(!checking(phone()));
+    assert.ok(!checking(phone({quiet: 'yes'})));
+    assert.ok(quickTiles(phone()).some(tile => tile.enabled));
+    // Not ready: the old words win.
+    assert.equal(statusLine(phone({ready: false, quiet: true})), 'Connecting…');
+});
+
+// The update row and dot: only for a desk that says `update_available === true`; an old desk sends nothing.
+test('the update row reads the desk, hides when absent, and treats the version as plain text', () => {
+    assert.equal(updateInfo({}), null);
+    assert.equal(updateInfo(undefined), null);
+    assert.equal(updateInfo({update_available: false, update_version: '0.4.0'}), null);
+    assert.equal(updateInfo({update_available: 'yes'}), null);
+    const found = updateInfo({update_available: true, update_version: '0.4.0', update_required: false});
+    assert.deepEqual(found, {required: false, version: '0.4.0', title: 'Update available',
+        detail: 'DeskLink 0.4.0 · Show', name: 'Update available · DeskLink 0.4.0 · Show'});
+    assert.equal(updateInfo({update_available: true, update_version: '0.4.0', update_required: true}).title, 'Update needed');
+    assert.equal(updateInfo({update_available: true}).detail, 'Show'); // an app that sent no version
+    assert.equal(updateInfo({update_available: true, update_version: 7}).version, '');
+    assert.equal(updateInfo({update_available: true, update_version: '0.4.0-beta.1'}).version, '0.4.0-beta.1');
+    for (const bad of ['0.4.0<b>x</b>', '0.4.0 "&', '9'.repeat(25), '', 'latest', '0.4.0\n'])
+        assert.equal(updateInfo({update_available: true, update_version: bad}).detail, 'Show', JSON.stringify(bad));
+});
+
+test('the update row sits under the tiles, shows for an away phone, and tints the badge accent', () => {
+    const update = updateInfo({update_available: true, update_version: '0.4.0'});
+    assert.deepEqual(menuBlocks(phone(), [phone()], [], false, update), ['tiles', 'update', 'more', 'footer']);
+    assert.deepEqual(menuBlocks(phone(), [phone()], [], true, update), ['tiles', 'update', 'more', 'footer']);
+    assert.deepEqual(menuBlocks(phone({ready: false}), [phone()], [], false, update), ['offline', 'update', 'more', 'footer']);
+    assert.deepEqual(menuBlocks(phone(), [phone()], [], false, null), ['tiles', 'more', 'footer']);
+    const quiet = phone({unread: 0});
+    assert.deepEqual(panelBadge([quiet], update), {badge: 'accent', words: 'Pixel connected, update available'});
+    assert.equal(panelBadge([quiet], {required: true}).words, 'Pixel connected, update needed');
+    assert.equal(panelBadge([phone({screen: 'view'})], update).badge, 'live'); // coral still wins
+    assert.equal(panelBadge([], update).badge, null); // no phone connected: no dot
+});
+
+test('the extension asks for ShowUpdate only through the update row, which the Shell proxy declares', () => {
+    const dir = '../desklink@derx06.github.io/';
+    const read = f => readFileSync(fileURLToPath(new URL(dir + f, import.meta.url)), 'utf8');
+    assert.ok(read('extension.js').includes('<method name="ShowUpdate"/>'));
+    assert.equal([...read('menu.js').matchAll(/'ShowUpdate'/g)].length, 1);
 });

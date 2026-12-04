@@ -1,49 +1,69 @@
 /* DeskLink UI kit (docs/UI-REDESIGN.md section 2): the shared look of the
  * phone and the desk, as classes. Colours are only `@dl_*` names (see
  * window/ui_kit/tokens.rs; none is written here), sizes are `em` of the
- * window font (15 px base) or the shape/spacing scale below, so text scaling
+ * window font (14 px base) or the shape/spacing scale below, so text scaling
  * works. Loaded by application/styles.rs above style.css; the builders that put
  * these classes on widgets are in window/ui_kit/mod.rs.
  *
- * Shape scale (px):  8 thumbnails, 12 buttons/fields/segmented/toasts/icon
- *                    squares, 16 cards/tiles/banners/lists, 24 dialogs,
- *                    28 sheets, 999 chips/pills/dots.   (3 = progress bar)
+ * Shape scale (px):  8 inputs/chips/sidebar rows, 12 rows/tiles/banners, 16 cards/groups/popovers,
+ *                    24 hero card/content panel, 999 buttons/pills
+ *                    /dots.   (3 = progress bar; 1, 2 = marks)
  * Spacing scale:     4 8 12 16 24 32 48
  * Hit targets (desk, UI-REDESIGN 2.4): 40 x 40 minimum for buttons, rows,
  *                    chips, segments; tiles 64 high.
- * Type (em of 15 px): hero 1.87/700, title 1.47/600, card title 1.07/600,
- *                    body 1, secondary .87, label .93/600, section .87/600,
- *                    caption .8 (never below 12 px), mono .8.
+ * Type scale (em of 14 px; the ONLY sizes, weights 400/500/600, enforced by
+ * the test `every_stylesheet_stays_on_the_type_scale`):
+ *   Display        Instrument Serif 3.14  400  hero, splash (44 px)
+ *   Numeral        Geist            4     500  big counters (56 px)
+ *   Page title     Instrument Serif 2     400  window and page titles (28 px)
+ *   Section/card   Instrument Serif 1.43  400  section headings, card titles (20 px)
+ *   Row title/body Geist            1     500 titles, 400 body (14 px)
+ *   Description    Geist            0.93  400  row descriptions, secondary (13 px)
+ *   Caption/hint   Geist            0.86  400  captions, hints (12 px)
+ *   Mono caps      Geist Mono       0.8   500  labels, letter-spacing 0.08em (11 px)
+ * Geist is bundled in 400, 500 and 600 only; 600 is the emphasis weight.
+ * Exceptions (a canvas element needs the exact size): 0 (text hidden),
+ * 0.7 (the rail's 14 px count badge), 4.857 (Home hero title, 68 px).
  * States: hover = text at 6%, pressed = 10% (100 ms linear), focus-visible
  *         = 2 px ring in dl_accent_text, 2 px off, disabled = 38%.
  */
 
 /* ── Type ──────────────────────────────────────────────────────────────── */
-.dl-hero { font-size: 1.87em; font-weight: 700; letter-spacing: -0.02em; }
-.dl-title { font-size: 1.47em; font-weight: 600; }
-.dl-card-title { font-size: 1.07em; font-weight: 600; }
-.dl-secondary { font-size: 0.87em; color: @dl_text_dim; }
+/* Geist is the interface face, Instrument Serif the page title. Both are
+ * registered at startup (application/styles.rs); the stacks are the fallback
+ * when registration fails. */
+window, popover { font-family: "Geist", system-ui, "Cantarell", sans-serif; }
+.dl-serif {
+  font-family: "Instrument Serif", "Iowan Old Style", Georgia, "DejaVu Serif", serif;
+  font-weight: 400;
+  letter-spacing: -0.02em;
+}
+.dl-page-title { font-size: 3.14em; line-height: 1.0; color: @dl_text; }
+.dl-hero { font-size: 2em; font-weight: 600; letter-spacing: -0.02em; }
+.dl-title { font-size: 1.43em; font-weight: 600; }
+.dl-card-title { font-size: 1em; font-weight: 600; }
+.dl-secondary { font-size: 0.93em; color: @dl_text_dim; }
 .dl-label { font-size: 0.93em; font-weight: 600; }
-.dl-caption { font-size: 0.8em; font-weight: 500; color: @dl_hint; }
-.dl-mono { font-family: "JetBrains Mono", monospace; font-size: 0.8em; font-feature-settings: "tnum"; }
-.dl-section { font-size: 0.87em; font-weight: 600; color: @dl_text_dim; }
+.dl-caption { font-size: 0.86em; font-weight: 500; color: @dl_hint; }
+.dl-mono { font-family: "Geist Mono", "JetBrains Mono", monospace; font-size: 0.86em; font-feature-settings: "tnum"; }
+.dl-section { font-size: 0.93em; font-weight: 600; color: @dl_text_dim; }
 
 /* ── Focus, hover, pressed, disabled (shared) ──────────────────────────── */
-.dl-btn, .dl-icon-btn, .dl-tile, .dl-chip, .dl-segment {
+.dl-btn, .dl-icon-btn, .dl-tile, .dl-quick, .dl-chip, .dl-segment {
   transition: background-color 100ms linear, background-image 100ms linear;
 }
-.dl-btn:focus-visible, .dl-icon-btn:focus-visible, .dl-tile:focus-visible,
+.dl-btn:focus-visible, .dl-icon-btn:focus-visible, .dl-tile:focus-visible, .dl-quick:focus-visible,
 .dl-segment:focus-visible, .dl-row:focus-visible {
   outline: 2px solid @dl_accent_text;
   outline-offset: 2px;
 }
-.dl-btn:hover, .dl-icon-btn:hover, .dl-tile:hover, .dl-segment:hover {
+.dl-btn:hover, .dl-icon-btn:hover, .dl-tile:hover, .dl-quick:hover, .dl-segment:hover {
   background-image: linear-gradient(alpha(currentColor, 0.06), alpha(currentColor, 0.06));
 }
-.dl-btn:active, .dl-icon-btn:active, .dl-tile:active, .dl-segment:active {
+.dl-btn:active, .dl-icon-btn:active, .dl-tile:active, .dl-quick:active, .dl-segment:active {
   background-image: linear-gradient(alpha(currentColor, 0.1), alpha(currentColor, 0.1));
 }
-.dl-btn:disabled, .dl-icon-btn:disabled, .dl-tile:disabled, .dl-chip:disabled, .dl-segment:disabled {
+.dl-btn:disabled, .dl-icon-btn:disabled, .dl-tile:disabled, .dl-quick:disabled, .dl-chip:disabled, .dl-segment:disabled {
   opacity: 0.38;
 }
 
@@ -53,27 +73,36 @@
   min-width: 88px;
   padding: 0 20px;
   border: none;
-  border-radius: 12px;
+  border-radius: 999px;
   box-shadow: none;
-  font-size: 0.93em;
-  font-weight: 600;
+  font-size: 1em;
+  font-weight: 500;
 }
 .dl-btn-primary { background-color: @dl_accent; color: @dl_on_accent; }
-.dl-btn-tonal { background-color: @dl_accent_container; color: @dl_on_accent_container; }
+/* Send files, the sidebar's one primary button: a 42 px pill (after `.dl-btn`, which sets 40 and 6). */
+/* Off, but still a button with a readable label (not the 38% of the rest). */
+button.dl-btn.dl-side-send:disabled { opacity: 0.62; }
+button.dl-btn.dl-side-send { min-height: 42px; border-radius: 999px; font-size: 0.93em; font-weight: 600; }
+/* Off: no phone can take files. Quiet, but the words stay readable (3:1). */
+button.dl-btn.dl-side-send:disabled { opacity: 1; background-image: none; background-color: alpha(@dl_text, 0.08); color: @dl_text_dim; box-shadow: none; }
+button.dl-btn.dl-side-send.rail { padding: 0; min-width: 0; }
+.dl-btn-tonal { background-color: alpha(@dl_text, 0.07); color: @dl_text; }
+.dl-btn-tonal:hover { background-color: alpha(@dl_text, 0.12); }
 .dl-btn-outline {
   background-color: transparent;
-  color: @dl_accent_text;
-  box-shadow: inset 0 0 0 1.5px @dl_outline;
+  color: @dl_text;
+  box-shadow: inset 0 0 0 2px @dl_outline;
 }
 .dl-btn-text {
   min-width: 40px;
   padding: 0 12px;
   background-color: transparent;
-  color: @dl_accent_text;
+  color: @dl_text_dim;
 }
+.dl-btn-text:hover, .dl-btn-text:focus-visible { color: @dl_accent_text; }
 .dl-btn-danger { background-color: @dl_error_container; color: @dl_on_error_container; }
 /* The confirm button of a destructive dialog. */
-.dl-btn-danger.solid { background-color: @dl_error; color: @dl_on_error; }
+.dl-btn-danger.solid { background-color: @dl_error_fill; color: @dl_on_error; }
 .dl-btn-content { min-height: 40px; }
 .dl-btn-content image { -gtk-icon-size: 20px; }
 
@@ -104,9 +133,9 @@
   min-height: 32px;
   padding: 0 12px;
   border-radius: 999px;
-  background-color: @dl_surface;
-  box-shadow: inset 0 0 0 1px @dl_edge;
-  font-size: 0.87em;
+  background-color: @dl_surface_2;
+  box-shadow: none;
+  font-size: 0.86em;
   font-weight: 600;
 }
 .dl-chip-face image { -gtk-icon-size: 18px; }
@@ -116,19 +145,19 @@
 
 .dl-segmented {
   padding: 4px;
-  border-radius: 12px;
+  border-radius: 999px;
   background-color: @dl_surface_2;
 }
 .dl-segment {
   min-height: 40px;
   padding: 0 16px;
   border: none;
-  border-radius: 8px;
+  border-radius: 999px;
   background-color: transparent;
   box-shadow: none;
   color: @dl_text_dim;
-  font-size: 0.93em;
-  font-weight: 600;
+  font-size: 1em;
+  font-weight: 500;
 }
 .dl-segment:checked { background-color: @dl_surface; color: @dl_text; box-shadow: 0 0 0 1px @dl_edge; }
 
@@ -137,7 +166,7 @@
    you, triangle failed (an icon), square live. */
 .dl-dot { min-width: 8px; min-height: 8px; border-radius: 999px; }
 .dl-dot.ok { background-color: @dl_success; }
-.dl-dot.idle { box-shadow: inset 0 0 0 1.5px @dl_text_faint; }
+.dl-dot.idle { box-shadow: inset 0 0 0 2px @dl_text_faint; }
 .dl-dot.warn { background-color: @dl_warn; border-radius: 1px; transform: rotate(45deg); }
 .dl-dot.live { background-color: @dl_live; border-radius: 2px; }
 .dl-dot.err { min-width: 12px; min-height: 12px; background: none; color: @dl_error; }
@@ -147,7 +176,7 @@
   min-height: 28px;
   padding: 0 12px;
   border-radius: 999px;
-  font-size: 0.87em;
+  font-size: 0.93em;
   font-weight: 600;
   background-color: @dl_surface_2;
   color: @dl_text_dim;
@@ -163,14 +192,14 @@
   min-height: 64px;
   padding: 12px;
   border: none;
-  border-radius: 16px;
+  border-radius: 12px;
   background-color: @dl_surface;
   color: @dl_text;
   box-shadow: inset 0 0 0 1px @dl_edge;
 }
-.dl-tile .dl-tile-title { font-size: 0.87em; font-weight: 600; }
-.dl-tile .dl-tile-hint { font-size: 0.8em; color: @dl_text_dim; }
-.dl-tile image.dl-tile-icon { -gtk-icon-size: 22px; }
+.dl-tile .dl-tile-title { font-size: 0.93em; font-weight: 500; }
+.dl-tile .dl-tile-hint { font-size: 0.86em; color: @dl_text_dim; }
+.dl-tile image.dl-tile-icon { -gtk-icon-size: 24px; }
 /* The one primary tile of a screen. */
 .dl-tile.primary { background-color: @dl_accent; color: @dl_on_accent; box-shadow: none; }
 .dl-tile.primary .dl-tile-hint { color: @dl_on_accent; opacity: 0.8; }
@@ -186,7 +215,7 @@
   color: @dl_text_dim;
 }
 .dl-icon-square image { -gtk-icon-size: 24px; }
-.dl-icon-square.accent { background-color: @dl_accent_container; color: @dl_on_accent_container; }
+.dl-icon-square.accent { background-color: alpha(@dl_text, 0.07); color: @dl_text_dim; }
 .dl-icon-square.success { background-color: @dl_success_container; color: @dl_on_success_container; }
 .dl-icon-square.warn { background-color: @dl_warn_container; color: @dl_on_warn_container; }
 .dl-icon-square.error { background-color: @dl_error_container; color: @dl_on_error_container; }
@@ -199,11 +228,11 @@
 }
 .dl-row-group > row { background: none; border-radius: 0; }
 .dl-row-group > row + row { border-top: 1px solid @dl_hairline; }
-.dl-row-group > row:first-child { border-top-left-radius: 16px; border-top-right-radius: 16px; }
-.dl-row-group > row:last-child { border-bottom-left-radius: 16px; border-bottom-right-radius: 16px; }
+.dl-row-group > row:first-child { border-top-left-radius: 14px; border-top-right-radius: 14px; }
+.dl-row-group > row:last-child { border-bottom-left-radius: 14px; border-bottom-right-radius: 14px; }
 .dl-row { min-height: 52px; padding: 8px 12px; }
-.dl-row label.title { font-size: 1em; font-weight: 600; }
-.dl-row label.subtitle { font-size: 0.87em; color: @dl_text_dim; opacity: 1; }
+.dl-row label.title { font-size: 1em; font-weight: 500; }
+.dl-row label.subtitle { font-size: 0.93em; color: @dl_text_dim; opacity: 1; }
 .dl-row:hover { background-image: linear-gradient(alpha(currentColor, 0.06), alpha(currentColor, 0.06)); }
 
 /* ── Cards ─────────────────────────────────────────────────────────────── */
@@ -220,29 +249,35 @@
 /* ── Banner and empty state (UI-REDESIGN 2.8.11, 2.8.15) ───────────────── */
 .dl-banner {
   padding: 12px 16px;
-  border-radius: 16px;
-  background-color: @dl_surface_2;
+  border-radius: 12px;
+  background-color: @dl_surface;
+  box-shadow: inset 0 0 0 1px @dl_edge;
   color: @dl_text;
 }
-.dl-banner.success { background-color: @dl_success_container; }
-.dl-banner.warn { background-color: @dl_warn_container; }
-.dl-banner.error { background-color: @dl_error_container; }
-.dl-banner.live { background-color: @dl_live_container; }
+.dl-banner.success { background-color: @dl_success_container; box-shadow: none; }
+.dl-banner.warn { background-color: @dl_warn_container; box-shadow: none; }
+.dl-banner.error { background-color: @dl_error_container; box-shadow: none; }
+/* A live session is calm: the surface, a green icon tile. */
+.dl-banner.live { background-color: @dl_surface; }
+/* The slim form: one line of words and a smaller tile, for a page's status. */
+.dl-banner.slim { padding: 8px 12px; border-radius: 12px; }
+.dl-banner.slim .dl-banner-icon { min-width: 28px; min-height: 28px; }
 .dl-banner-title { font-size: 0.93em; font-weight: 600; }
-.dl-banner-detail { font-size: 0.87em; color: @dl_text_dim; }
-/* A 32 px square on the banner's ground, in the role's own text colour. */
+.dl-banner-detail { font-size: 0.93em; color: @dl_text_dim; }
+.dl-banner.warn .dl-banner-detail { color: @dl_on_warn_container; }
+.dl-banner.error .dl-banner-detail { color: @dl_on_error_container; }
+/* A 34 px tinted tile at the start. */
 .dl-banner .dl-banner-icon {
-  min-width: 32px;
-  min-height: 32px;
-  border-radius: 8px;
-  background-color: @dl_surface;
+  min-width: 34px;
+  min-height: 34px;
+  border-radius: 12px;
+  background-color: @dl_surface_2;
   color: @dl_text_dim;
 }
-.dl-banner .dl-banner-icon image { -gtk-icon-size: 20px; }
-.dl-banner.success .dl-banner-icon { color: @dl_success_text; }
-.dl-banner.warn .dl-banner-icon { color: @dl_warn_text; }
-.dl-banner.error .dl-banner-icon { color: @dl_error_text; }
-.dl-banner.live .dl-banner-icon { color: @dl_live_text; }
+.dl-banner .dl-banner-icon image { -gtk-icon-size: 18px; }
+.dl-banner.success .dl-banner-icon, .dl-banner.live .dl-banner-icon { background-color: @dl_tint_green; color: @dl_tint_green_fg; }
+.dl-banner.warn .dl-banner-icon { background-color: @dl_tint_amber; color: @dl_tint_amber_fg; }
+.dl-banner.error .dl-banner-icon { background-color: @dl_tint_pink; color: @dl_tint_pink_fg; }
 
 .dl-empty { padding: 24px; }
 .dl-empty-circle {
@@ -253,7 +288,18 @@
   color: @dl_text_dim;
 }
 .dl-empty-circle image { -gtk-icon-size: 28px; }
-.dl-empty-title { font-size: 1.13em; font-weight: 600; }
+/* The page empty states (the board's six cards): the tile is the accent at a low
+   alpha over the surface, so it follows the accent, the theme and light/dark. */
+.dl-empty-tile {
+  min-width: 84px;
+  min-height: 84px;
+  border-radius: 24px;
+  background-color: mix(@dl_surface, @dl_accent, 0.14);
+  color: @dl_accent_text;
+  box-shadow: 0 0 56px alpha(@dl_accent, 0.2);
+}
+.dl-empty-title.dl-empty-serif { font-family: "Instrument Serif", Georgia, serif; font-weight: 400; font-size: 2em; line-height: 1.05; letter-spacing: -0.02em; }
+.dl-empty-title { font-size: 1em; font-weight: 600; }
 .dl-empty-body { font-size: 0.93em; color: @dl_text_dim; }
 
 /* ── "Find anything" (window/palette.rs) ───────────────────────────────── */
@@ -266,27 +312,53 @@
   background: none;
 }
 .dl-palette > row.dl-row { min-height: 52px; }
+/* The selected result is a neutral overlay (spec v2), not an accent fill; the
+   outline keeps it visible in high contrast. */
 .dl-palette > row:selected {
-  background-color: @dl_accent_container;
-  color: @dl_on_accent_container;
+  background-color: alpha(@dl_text, 0.08);
+  color: inherit;
+  box-shadow: inset 0 0 0 1px @dl_edge;
 }
-.dl-palette > row:selected label.subtitle { color: @dl_on_accent_container; opacity: 0.8; }
-.dl-palette > row:selected .dl-icon-square { background-color: @dl_surface; color: @dl_accent_text; }
 .dl-palette > row:selected:hover { background-image: none; }
 .dl-palette-keys { opacity: 0.8; }
 .dl-palette-foot { padding: 8px 16px; border-top: 1px solid @dl_hairline; }
-/* The sidebar's way in: a button drawn as a search field. */
-.dl-search-field {
-  min-height: 40px;
-  padding: 0 12px;
-  border: none;
+/* Dialogs: fields flat on the dialog's own ground, errors in the error text colour,
+   code in a quiet monospace panel. */
+/* Cancel (any response that is neither the action nor destructive) is the
+   tinted secondary pill, like the kit's tonal button, not flat grey. */
+.alert button:not(.suggested):not(.destructive):not(.suggested-action):not(.destructive-action) {
+  background-color: alpha(@dl_text, 0.07);
+  background-image: none;
+  color: @dl_text;
+  font-weight: 600;
+}
+.alert .boxed-list {
+  background-color: @dl_surface_2;
+  box-shadow: inset 0 0 0 1px @dl_edge;
+  border-radius: 12px;
+}
+.dl-field-error { color: @dl_error_text; font-size: 0.93em; font-weight: 600; }
+.dl-code-panel {
+  padding: 8px 12px;
   border-radius: 12px;
   background-color: @dl_surface_2;
+  box-shadow: inset 0 0 0 1px @dl_edge;
+  font-size: 0.93em;
+}
+/* The sidebar's way in: a row like the pages' (Find anything, with its key). */
+.dl-search-field {
+  min-height: 36px;
+  padding: 0 12px;
+  border: none;
+  border-radius: 999px;
+  background-color: alpha(@dl_text, 0.06);
+  background-image: none;
   box-shadow: none;
   color: @dl_text_dim;
-  font-weight: normal;
+  font-weight: 400;
   transition: background-color 100ms linear, background-image 100ms linear;
 }
+.dl-search-field .dl-search-placeholder { font-size: 0.93em; }
 .dl-search-field:hover { background-image: linear-gradient(alpha(currentColor, 0.06), alpha(currentColor, 0.06)); }
 .dl-search-field:active { background-image: linear-gradient(alpha(currentColor, 0.1), alpha(currentColor, 0.1)); }
 .dl-search-field:focus-visible { outline: 2px solid @dl_accent_text; outline-offset: 2px; }
@@ -301,9 +373,15 @@
   font-size: 0.93em;
 }
 .dl-toasts toast label { color: @dl_on_inverse; }
+/* Above the page's bottom edge, clear of its last row and the primary
+ * buttons there. */
+.dl-toasts toast { margin: 0 12px 24px 12px; }
 
 /* ── Progress ──────────────────────────────────────────────────────────── */
 progressbar.dl-progress > trough {
+  /* A bar takes what it is given: libadwaita's 150 px floor made a row with
+   * one wider than a narrow window. */
+  min-width: 0;
   min-height: 6px;
   border-radius: 3px;
   background-color: @dl_surface_2;
@@ -314,7 +392,7 @@ progressbar.dl-progress > trough > progress {
   background-color: @dl_accent;
 }
 progressbar.dl-progress.done > trough > progress { background-color: @dl_success; }
-.dl-progress-text { font-family: "JetBrains Mono", monospace; font-size: 0.8em; font-feature-settings: "tnum"; color: @dl_text_dim; }
+.dl-progress-text { font-family: "Geist Mono", "JetBrains Mono", monospace; font-size: 0.86em; font-feature-settings: "tnum"; color: @dl_text_dim; }
 
 /* ── The component sheet (developer gallery) ───────────────────────────── */
 .dl-sheet { background-color: @dl_bg; color: @dl_text; }
@@ -329,3 +407,499 @@ progressbar.dl-progress.done > trough > progress { background-color: @dl_success
 }
 #finish-setup .dl-needs > row { border-radius: 0; }
 #finish-setup .dl-needs > row:first-child { border-top: 1px solid @dl_hairline; }
+
+/* ── Header bar, quick action, device band ─────────────────────────────── */
+/* Skeletons of the redesign (`header_bar`, `quick_action`, `device_band` in
+   ui_kit/mod.rs): pages adopt them in the later slices. */
+.dl-header { min-height: 46px; padding: 8px 16px; }
+.dl-header-title { font-size: 1em; font-weight: 600; }
+/* The window's header (46 px, `window.ui`): the kit's header bar inside it. */
+.dl-page-header {
+  min-height: 54px;
+  padding: 0 12px 0 0;
+  background: none;
+}
+.dl-page-header .dl-header { min-height: 0; padding: 0 8px 0 20px; }
+
+/* ── Sidebar: link quality and the transfer line ───────────────────────── */
+.dl-bars > box { min-width: 3px; border-radius: 1px; background-color: @dl_hairline_strong; }
+.dl-bars > box:nth-child(1) { min-height: 6px; }
+.dl-bars > box:nth-child(2) { min-height: 9px; }
+.dl-bars > box:nth-child(3) { min-height: 12px; }
+.dl-bars > box.on { background-color: @dl_success; }
+/* The latency chip: colour plus a mark that needs no colour (slow is underlined). */
+.dl-rtt { padding: 0 8px; border-radius: 999px; border: 1px solid @dl_hairline_strong; }
+.dl-rtt.dl-rtt-good { color: @dl_success; border-color: @dl_success; }
+.dl-rtt.dl-rtt-ok { color: @dl_text_dim; }
+.dl-rtt.dl-rtt-slow { color: @dl_warn; border-color: @dl_warn; text-decoration: underline; font-weight: 600; }
+.dl-bars.idle > box.on { background-color: @dl_text_dim; }
+menubutton.device-card.drop-target > button { box-shadow: inset 0 0 0 2px @dl_accent; }
+.dl-quick {
+  min-height: 40px;
+  padding: 0 16px;
+  border: none;
+  border-radius: 12px;
+  background-color: transparent;
+  background-image: none;
+  box-shadow: inset 0 0 0 1px @dl_edge;
+  color: @dl_text;
+}
+.dl-quick .dl-quick-label { font-size: 0.93em; font-weight: 500; }
+.dl-quick image.dl-quick-icon { -gtk-icon-size: 18px; color: @dl_text_dim; }
+.dl-quick.on { background-color: @dl_accent_container; color: @dl_on_accent_container; box-shadow: none; }
+.dl-quick.on image.dl-quick-icon { color: @dl_on_accent_container; }
+.dl-band {
+  padding: 16px;
+  border-radius: 16px;
+  background-color: @dl_surface;
+  box-shadow: inset 0 0 0 1px @dl_edge;
+}
+.dl-band .dl-band-name { font-size: 1.43em; font-weight: 600; }
+.dl-band .dl-pill { background: none; padding: 0; min-height: 0; }
+.dl-band image.dl-band-glyph {
+  padding: 12px;
+  border-radius: 16px;
+  background-color: @dl_accent_container;
+  color: @dl_on_accent_container;
+}
+
+/* Quick-action tiles (Home): a surface tile with a soft-tinted icon square. */
+.dl-quick-tile {
+  min-height: 40px;
+  padding: 12px;
+  border: none;
+  border-radius: 12px;
+  background-image: none;
+  background-color: @dl_surface;
+  box-shadow: inset 0 0 0 1px @dl_edge;
+  color: @dl_text;
+}
+.dl-quick-tile { transition: background-color 140ms ease; }
+.dl-quick-tile:hover { background-color: mix(@dl_surface, @dl_text, 0.06); }
+.dl-quick-tile:active { background-color: mix(@dl_surface, @dl_text, 0.10); }
+.dl-quick-tile:focus-visible { outline: 2px solid @dl_accent_text; outline-offset: 2px; }
+.dl-quick-tile .dl-quick-label { font-size: 0.93em; font-weight: 500; }
+.dl-quick-tile.on { background-color: @dl_accent_container; color: @dl_on_accent_container; }
+/* File-type tiles (Bucket, Home's recent files): the type is the
+ * information, so the kinds keep their hue, at reduced chroma (the tint
+ * eased towards the surface; the glyph keeps its 4.5:1 or gains on it). */
+.dl-tint-blue { background-color: mix(@dl_tint_blue, @dl_surface, 0.35); color: @dl_tint_blue_fg; }
+.dl-tint-pink { background-color: mix(@dl_tint_pink, @dl_surface, 0.35); color: @dl_tint_pink_fg; }
+.dl-tint-green { background-color: mix(@dl_tint_green, @dl_surface, 0.35); color: @dl_tint_green_fg; }
+.dl-tint-amber { background-color: mix(@dl_tint_amber, @dl_surface, 0.35); color: @dl_tint_amber_fg; }
+.dl-tint-purple { background-color: mix(@dl_tint_purple, @dl_surface, 0.35); color: @dl_tint_purple_fg; }
+.dl-tint-grey { background-color: mix(@dl_tint_grey, @dl_surface, 0.35); color: @dl_tint_grey_fg; }
+/* An icon square (quick actions, card heads) is not a file type: one tonal
+ * tile of the accent family whatever tint it was given. */
+.dl-tint-square { min-width: 34px; min-height: 34px; border-radius: 12px; }
+.dl-tint-square, .dl-tint-square.dl-tint-blue, .dl-tint-square.dl-tint-pink, .dl-tint-square.dl-tint-green,
+.dl-tint-square.dl-tint-amber, .dl-tint-square.dl-tint-purple, .dl-tint-square.dl-tint-grey {
+  background-color: alpha(@dl_text, 0.07);
+  color: @dl_text_dim;
+}
+.dl-tint-square image { -gtk-icon-size: 18px; }
+
+/* A notification's avatar on Home: the app's icon, or its initial on a
+ * stable colour of six. */
+.home-av { min-width: 36px; min-height: 36px; border-radius: 12px; color: @dl_av_text; font-weight: 600; font-size: 1em; }
+.home-av-0 { background-color: @dl_av_0; }
+.home-av-1 { background-color: @dl_av_1; }
+.home-av-2 { background-color: @dl_av_2; }
+.home-av-3 { background-color: @dl_av_3; }
+.home-av-4 { background-color: @dl_av_4; }
+.home-av-5 { background-color: @dl_av_5; }
+.home-av-plate { min-width: 36px; min-height: 36px; border-radius: 12px; background-color: @dl_surface_2; box-shadow: inset 0 0 0 1px @dl_edge; }
+
+/* A header's actions on a narrow window: no 88 px floor, so a filled button
+ * with only its icon does not push the title out. */
+.narrow .dl-header .dl-btn { min-width: 0; padding: 0 8px; }
+
+/* ── Premium polish: one corner language, soft depth, calm motion ──────── */
+/* Panels 14, tiles and rows 10-12, buttons and fields 8, chips round. Depth
+ * is the 1 px edge plus, on raised panels only, a very soft shadow. */
+.dl-band, .home-panel, .files-bucket {
+  box-shadow: inset 0 0 0 1px @dl_edge, 0 1px 3px alpha(@dl_terminal_bg, 0.14);
+}
+.dl-quick-tile { transition: background-color 140ms ease-out, box-shadow 140ms ease-out; }
+.dl-quick-tile:hover { box-shadow: inset 0 0 0 1px @dl_hairline_strong, 0 2px 6px alpha(@dl_terminal_bg, 0.16); }
+button.files-cardbtn { transition: background-color 140ms ease-out; }
+.files-strip-item { transition: background-color 140ms ease-out; }
+.navigation-sidebar > row { transition: background-color 140ms ease-out; }
+.dl-flat-row, .home-note { transition: background-color 140ms ease-out; }
+.numeric, .dl-mono { font-feature-settings: "tnum"; }
+
+/* ── One accent family: fields, toasts, the tint of every surface ──────── */
+/* Fields sit on the tinted surface, not on libadwaita's neutral grey wash. */
+entry, spinbutton, textview.dl-field { background-color: @dl_surface_2; }
+/* The focus ring of a field and a selection are the accent text colour. */
+entry:focus-within, spinbutton:focus-within { outline-color: alpha(@dl_accent_text, 0.6); }
+.dl-toast, .dl-toasts toast { background-color: mix(@dl_inverse, @dl_accent, 0.14); }
+
+/* ── Device card (Home): preview, words and the phone's music ──────────── */
+.dl-device-card {
+  padding: 20px;
+  border-radius: 16px;
+  background-color: @dl_surface;
+  box-shadow: inset 0 0 0 1px @dl_edge;
+}
+.dl-device-card .dl-band-name { font-size: 1.43em; font-weight: 600; }
+.dl-device-card .dl-pill { background: none; padding: 0; min-height: 0; }
+.dl-device-card flowbox { margin: 0; padding: 0; }
+.dl-device-card flowboxchild { padding: 0 8px 4px 0; }
+.dl-device-hint { margin-top: 2px; }
+.dl-now-playing {
+  padding: 8px 12px;
+  border-radius: 12px;
+  background-color: alpha(@dl_text, 0.06);
+}
+.dl-now-playing .dl-np-title { font-size: 1em; font-weight: 600; }
+.dl-now-playing .album-art { border-radius: 12px; }
+.dl-now-playing .album-art image { -gtk-icon-size: 24px; }
+.dl-now-playing .album-art { box-shadow: inset 0 0 0 1px @dl_edge; }
+.dl-now-playing button.circular { min-width: 32px; min-height: 32px; padding: 0; }
+.dl-now-playing button.play-button { min-width: 40px; min-height: 40px; background-color: @dl_accent; color: @dl_on_accent; background-image: none; }
+.dl-now-playing scale.track > trough > highlight { background-color: @dl_accent; }
+.dl-now-playing scale.track > trough > slider { background-color: @dl_accent; }
+.dl-now-playing scale.track > trough { background-color: alpha(@dl_text, 0.14); }
+
+/* ── Home widgets: one card language (radius 18, a wash of the feature's tint) ── */
+.home-widget {
+  padding: 16px;
+  border-radius: 16px;
+  background-color: @dl_surface;
+  box-shadow: inset 0 0 0 1px @dl_edge;
+}
+.home-widget.stale { opacity: 0.6; }
+.home-widget-head { min-height: 36px; }
+flowbox#tile-row > flowboxchild { padding: 0; }
+.home-widget-tile { min-width: 32px; min-height: 32px; border-radius: 12px; }
+.home-widget-tile image { -gtk-icon-size: 18px; }
+.home-widget-title { font-size: 1em; font-weight: 600; }
+.home-count-pill {
+  padding: 0 8px;
+  border-radius: 999px;
+  background-color: alpha(@dl_text, 0.08);
+  color: @dl_text_dim;
+  font-size: 0.86em;
+  font-weight: 600;
+}
+.home-tall { min-height: 0; }
+.home-empty { margin: 4px 0; }
+.home-clip-earlier { padding: 8px 12px; background-color: alpha(@dl_text, 0.04); color: @dl_text_dim; }
+.home-clip { padding: 8px 12px; border-radius: 12px; background-color: alpha(@dl_text, 0.06); font-size: 0.93em; }
+.home-term { padding: 12px; border-radius: 12px; background-color: @dl_terminal_bg; }
+.home-term label { font-size: 0.86em; color: @dl_terminal_fg; }
+.home-term .home-term-title { color: @dl_terminal_dim; margin-bottom: 2px; }
+.home-term .home-term-prompt { color: @dl_terminal_prompt; }
+.home-term .home-term-error { color: @dl_terminal_coral; }
+.home-term .home-term-dim { color: @dl_terminal_dim; }
+button.home-term-open { padding: 0; border: none; border-radius: 12px; background: none; box-shadow: none; }
+button.home-term-open:focus-visible { outline: 2px solid @dl_accent_text; outline-offset: 2px; }
+.home-last-file { min-height: 36px; }
+.home-files-summary { color: @dl_text_dim; font-size: 0.86em; }
+
+/* The Files widget's rows: one tile size, names at one x, the source at the end. */
+.home-card-files .bucket-recent .home-file-tile { min-width: 36px; min-height: 36px; border-radius: 12px; padding: 0; }
+.home-card-files .bucket-recent .home-file-tile image { -gtk-icon-size: 18px; }
+
+/* Resizable dividers (ui_kit::split): a hairline at rest, an 8 px grab zone
+   that shows its handle on hover, focus and drag. No animation. */
+.dl-split-handle { min-width: 8px; background: none; }
+.dl-split-handle .dl-split-line { min-width: 1px; background-color: @dl_hairline; }
+.dl-split-handle:hover .dl-split-line,
+.dl-split-handle:focus-visible .dl-split-line { min-width: 2px; background-color: alpha(@dl_accent, 0.5); }
+.dl-split-handle.dragging .dl-split-line { min-width: 2px; background-color: @dl_accent; }
+.dl-split-handle:focus-visible { outline: 2px solid @dl_accent; outline-offset: -2px; }
+.dl-split-grip { min-width: 4px; min-height: 28px; border-radius: 2px; background-color: @dl_accent; opacity: 0; }
+.dl-split-handle:hover .dl-split-grip,
+.dl-split-handle.dragging .dl-split-grip { opacity: 1; }
+.dl-split-handle.dl-hc .dl-split-line { min-width: 2px; background-color: @dl_hairline_strong; }
+
+/* Home: the quick-note field is a 12 px field like every inset block there. */
+entry#home-note-entry { border-radius: 12px; min-height: 36px; }
+/* One cursor and one calm hover for the widgets' tap targets. */
+.home-note, .dl-quick-tile, button.home-term-open { transition: background-color 140ms ease; }
+/* A folder in Home's Files is the same tonal accent tile as every other mark
+ * there, not a blue one beside the green family. */
+.home-card-files .bucket-recent .home-file-tile { background-color: alpha(@dl_text, 0.07); color: @dl_text_dim; }
+
+/* The strip's face opens the player: a soft hover, a chevron that follows. */
+.dl-np-head { padding: 4px; border-radius: 12px; transition: background-color 140ms ease; }
+.dl-np-head:hover { background-color: alpha(@dl_text, 0.05); }
+.dl-np-expand image { -gtk-icon-size: 16px; }
+
+/* The expanded player (a popover on the strip): large cover, round primary. */
+popover.dl-player-pop > contents { border-radius: 24px; padding: 4px; }
+.dl-player { padding: 12px; }
+.dl-art-big { border-radius: 16px; box-shadow: inset 0 0 0 1px @dl_edge; }
+.dl-art-big image { -gtk-icon-size: 48px; }
+.dl-now-playing .dl-art-big, .dl-player .dl-art-big { border-radius: 16px; }
+.dl-player-title { font-size: 1.43em; font-weight: 600; }
+/* The player's own window: a roomy column, a larger cover with a soft lift, calm controls. */
+.dl-player-window .dl-player { padding: 8px 32px 24px; }
+.dl-player-window .dl-art-big { border-radius: 24px; box-shadow: 0 18px 40px alpha(@dl_terminal_bg, 0.38), inset 0 0 0 1px @dl_edge; }
+.dl-player-window .dl-player-title { font-size: 1.43em; font-weight: 600; }
+.dl-player-window .dl-big button.circular { min-width: 52px; min-height: 52px; }
+.dl-player-window .dl-big button.circular image { -gtk-icon-size: 24px; }
+.dl-player .dl-big button.circular { min-width: 44px; min-height: 44px; }
+.dl-player .dl-big button.circular image { -gtk-icon-size: 20px; }
+.dl-player .dl-big button.play-button { min-width: 64px; min-height: 64px; }
+.dl-player .dl-big button.play-button image { -gtk-icon-size: 28px; }
+.dl-player button.circular { transition: background-color 140ms ease; }
+
+/* ── One flat card surface everywhere ────────────────────────────────────── */
+/* No hue gradient on cards, rows, groups or dialogs: the surface and its 1 px
+ * edge. The only soft glow is the hero's (`dl_card_glow`, below). */
+.home-widget, .dl-quick-tile, .dl-banner, .home-note { background-image: none; }
+
+/* ── Home, Studio: a hero without a box, a round dock, shelves of cards ───── */
+/* The hero is not a card: a soft glow from the top left (the theme's glow
+ * token) behind it, no edge. */
+.dl-device-card {
+  background-color: transparent;
+  background-image: radial-gradient(ellipse at 14% 30%, @dl_card_glow, transparent 55%);
+  box-shadow: none;
+  border-radius: 24px;
+  padding: 24px;
+}
+/* The phone's name uses the normal app font, only larger. */
+.dl-device-card .dl-band-name { font-size: 2em; font-weight: 600; letter-spacing: -0.02em; }
+.dl-device-card .dl-band-name.dl-serif { font-size: 4em; font-weight: 400; line-height: 1; letter-spacing: -0.02em; }
+/* The percentage is the UI face, bold, 20 px. */
+.dl-device-card .battery-percent { font-size: 1.43em; font-weight: 600; }
+/* The music: a glass card. */
+.dl-now-playing { background-color: alpha(@dl_text, 0.07); box-shadow: inset 0 0 0 1px alpha(@dl_text, 0.08); border-radius: 16px; }
+.dl-now-playing .album-art { border-radius: 12px; }
+
+/* The dock: six round buttons with their words under them. */
+.dl-quick-tile {
+  min-height: 0;
+  padding: 8px 4px;
+  border-radius: 16px;
+  background-color: transparent;
+  background-image: none;
+  box-shadow: none;
+}
+.dl-quick-tile:hover { background-color: alpha(@dl_text, 0.05); background-image: none; }
+.dl-quick-tile:active { background-color: alpha(@dl_text, 0.09); }
+.dl-quick-tile .dl-tint-square { min-width: 52px; min-height: 52px; border-radius: 999px; box-shadow: inset 0 0 0 1px @dl_edge; }
+.dl-quick-tile .dl-tint-square image { -gtk-icon-size: 20px; }
+.dl-quick-tile .dl-quick-label { font-size: 0.93em; font-weight: 500; }
+
+/* Shelves. */
+.home-shelf-title { font-size: 1em; font-weight: 600; }
+.home-shelf.stale { opacity: 0.6; }
+scrolledwindow.home-shelf-scroll { background: none; }
+scrolledwindow.home-shelf-scroll undershoot.left { background-image: linear-gradient(to right, @dl_panel, transparent); }
+scrolledwindow.home-shelf-scroll undershoot.right { background-image: linear-gradient(to left, @dl_panel, transparent); }
+.home-shelf-card {
+  padding: 12px;
+  border: none;
+  border-radius: 16px;
+  background-color: @dl_surface;
+  background-image: none;
+  box-shadow: inset 0 0 0 1px @dl_edge;
+  color: @dl_text;
+  font-weight: 400;
+  transition: background-color 140ms ease;
+}
+.home-shelf-card:hover { background-color: mix(@dl_surface, @dl_text, 0.05); }
+.home-shelf-card:active { background-color: mix(@dl_surface, @dl_text, 0.09); }
+.home-shelf-card:focus-visible { outline: 2px solid @dl_accent_text; outline-offset: 2px; }
+.home-shelf-card .home-reply { opacity: 0; transition: opacity 140ms ease; }
+.home-shelf-card:hover .home-reply, .home-shelf-card:focus-within .home-reply, .home-shelf-card .home-reply:focus-visible { opacity: 1; }
+.home-shelf-empty { padding: 16px; }
+.home-thumb { border-radius: 12px; background-color: @dl_surface_2; }
+.home-thumb-tile { background-color: alpha(@dl_text, 0.07); color: @dl_text_dim; }
+.home-thumb-tile image { -gtk-icon-size: 24px; }
+.vertical .home-shelf-card { min-width: 0; }
+
+/* Studio row one: the raised Notifications card; row two: files, notes, terminals. */
+.home-notif-card {
+  padding: 12px 16px;
+  border-radius: 24px;
+  background-color: transparent;
+  background-image: linear-gradient(to bottom, alpha(@dl_surface, 0.7), alpha(@dl_surface, 0.25));
+  box-shadow: none;
+}
+.home-notif-card.stale { opacity: 0.6; }
+.home-notif-actions { opacity: 0; transition: opacity 140ms ease; padding: 0 4px; border-radius: 999px; background-color: @dl_surface; box-shadow: inset 0 0 0 1px @dl_edge; }
+.home-notif-row:hover .home-notif-actions, .home-notif-row:focus-within .home-notif-actions { opacity: 1; }
+.home-clip-chip { padding: 8px 12px; border-radius: 12px; background-color: alpha(@dl_text, 0.06); }
+.home-clip-chip image { color: @dl_text_dim; }
+.home-rows { }
+.home-rows button.home-row {
+  min-height: 0;
+  padding: 8px 8px;
+  border: none;
+  border-radius: 12px;
+  background: none;
+  background-color: transparent;
+  box-shadow: none;
+  font-weight: 400;
+  transition: background-color 140ms ease;
+}
+.home-rows button.home-row + button.home-row { border-top: 1px solid alpha(@dl_text, 0.07); border-top-left-radius: 0; border-top-right-radius: 0; }
+.home-rows button.home-row:hover { background-color: alpha(@dl_text, 0.05); }
+.home-rows button.home-row:focus-visible { outline: 2px solid @dl_accent_text; outline-offset: -2px; }
+.home-row-thumb { border-radius: 12px; }
+.home-row-thumb .files-thumb { background-color: alpha(@dl_text, 0.07); }
+.home-row-thumb .files-glyph { color: @dl_text_dim; }
+button.home-file-card {
+  padding: 0;
+  border: none;
+  border-radius: 12px;
+  background: none;
+  box-shadow: none;
+  font-weight: 400;
+}
+button.home-file-card:hover { background-color: alpha(@dl_text, 0.05); }
+button.home-file-card:focus-visible { outline: 2px solid @dl_accent_text; outline-offset: 2px; }
+.home-moving { padding: 0 4px; }
+.dl-quick-tile .dl-tint-square { background-color: @dl_surface; color: @dl_text; }
+
+/* ── Calm colour on Home ─────────────────────────────────────────────────── */
+/* Colour is for status (green connected, amber/red warnings) and the one
+ * primary action. Marks are a quiet tint of the text colour, links are the
+ * secondary text colour (the accent on hover and focus), secondary buttons
+ * are neutral. All through tokens, so every theme and accent follows. */
+.dl-tint-square.dl-tile-neutral { background-color: alpha(@dl_text, 0.07); color: @dl_text_dim; }
+.dl-end-link, .home-widget .dl-btn-text, .home-notif-card .dl-btn-text { color: @dl_text_dim; }
+.dl-end-link:hover, .dl-end-link:focus-visible,
+.home-widget .dl-btn-text:hover, .home-widget .dl-btn-text:focus-visible,
+.home-notif-card .dl-btn-text:hover, .home-notif-card .dl-btn-text:focus-visible { color: @dl_accent_text; }
+.dl-device-card .dl-btn-tonal, .home-widget .dl-btn-tonal, .home-notif-card .dl-btn-tonal {
+  background-color: alpha(@dl_text, 0.07);
+  color: @dl_text;
+}
+.dl-device-card .dl-btn-tonal:hover, .home-widget .dl-btn-tonal:hover { background-color: alpha(@dl_text, 0.12); }
+/* The player's play button is a control, not the screen's primary action:
+ * the inverse pair (the one dark/light disc), so Send files stays the accent. */
+.dl-now-playing button.play-button { background-color: @dl_inverse; color: @dl_on_inverse; }
+/* The About dialog's version pill: neutral, not an accent block. */
+.app-version { background-color: alpha(@dl_text, 0.08); color: @dl_text; }
+
+/* ── The setup card: the "finish setting up" notice is a plain card with an
+ * accent square, not an amber banner (the warning colour is for failures). ── */
+.dl-banner.warn { background-color: @dl_surface; box-shadow: inset 0 0 0 1px @dl_edge; }
+.dl-banner.warn .dl-banner-icon { background-color: @dl_accent_container; color: @dl_on_accent_container; }
+.dl-banner.warn .dl-banner-detail { color: @dl_text_dim; }
+.dl-dialog-title { font-size: 2em; line-height: 1.1; }
+.dl-needline .dl-icon-square.warn { background-color: @dl_accent_container; color: @dl_on_accent_container; }
+.dl-setup-ring { color: @dl_accent_text; }
+.dl-swatch, .dl-swatch:focus-visible { border-radius: 999px; }
+.dl-art-glow { border-radius: 999px; background-image: radial-gradient(circle at 50% 50%, alpha(@dl_accent, 0.14), transparent 70%); }
+
+/* The bars are flat: the header is exactly the page's colour and the sidebar's
+ * footer the sidebar's, no tint step and no hairline (the sidebar's own tone
+ * is the only separation). */
+.dl-page-header { background: none; box-shadow: none; }
+.sidebar-footer { background: none; box-shadow: none; }
+.dl-quick-panel { padding: 16px; border-radius: 16px; background-color: @dl_surface; box-shadow: inset 0 0 0 1px @dl_edge; }
+.dl-quick-title { font-size: 1.43em; line-height: 1; }
+
+/* ── Sidebar (canvas 21): key hints at the rows' ends, the card's chevron ── */
+.nav-key { font-size: 0.86em; color: @dl_text_dim; }
+.navigation-sidebar > row:selected .nav-key { opacity: 0; }
+.dl-card-chevron { color: @dl_text_dim; }
+/* The switcher's rows: the device's art, 44 px tile. */
+.dl-switcher-art { min-width: 44px; min-height: 44px; border-radius: 12px; background-color: alpha(@dl_text, 0.07); }
+.dl-switcher-art.current { background-color: @dl_accent_container; }
+
+/* ── Home bento (canvas 6): one card language, radius 24-28 ─────────────── */
+.dl-device-card {
+  padding: 24px;
+  border-radius: 24px;
+  background-color: @dl_surface;
+  background-image: radial-gradient(ellipse at 22% 18%, @dl_card_glow, transparent 62%);
+  box-shadow: inset 0 0 0 1px @dl_edge;
+}
+.dl-device-card .dl-band-name.dl-serif { font-size: 3.14em; }
+.home-widget, .home-notif-card {
+  padding: 8px 4px;
+  border-radius: 24px;
+  background-color: @dl_surface;
+  background-image: none;
+  box-shadow: inset 0 0 0 1px @dl_edge;
+}
+.home-widget-head { padding: 8px 16px 0; }
+.home-widget > :not(.home-widget-head) { margin: 0 8px; }
+.home-notif-card > * { margin: 0 12px; }
+.home-widget-title, .home-shelf-title {
+  font-family: "Instrument Serif", "Iowan Old Style", Georgia, "DejaVu Serif", serif;
+  font-size: 1.43em;
+  font-weight: 400;
+  letter-spacing: -0.02em;
+}
+.dl-end-link, .home-widget .dl-btn-text, .home-notif-card .dl-btn-text { color: @dl_accent_text; font-weight: 600; }
+.dl-quick-panel { padding: 16px 20px 20px; border-radius: 24px; }
+.dl-quick-title { font-size: 1.43em; }
+/* The Quick tiles: rounded squares that share the card's width. */
+.dl-quick-tile.dl-quick-icon {
+  min-height: 84px;
+  border-radius: 24px;
+  background-color: @dl_surface_2;
+  box-shadow: none;
+}
+.dl-quick-tile.dl-quick-icon:hover { background-color: mix(@dl_surface_2, @dl_text, 0.08); }
+.dl-quick-tile.dl-quick-icon.lead { background-color: @dl_accent_container; color: @dl_on_accent_container; }
+.dl-quick-tile.dl-quick-icon .dl-tint-square { background: none; box-shadow: none; }
+.dl-quick-tile.dl-quick-icon .dl-tint-square image { -gtk-icon-size: 26px; }
+.cols-12 .dl-quick-tile.dl-quick-icon { min-height: 104px; }
+
+/* ── Now playing window (canvas 18): the theme's own colours, an accent glow ── */
+window.dl-player-window {
+  background-color: @dl_bg;
+  background-image: radial-gradient(ellipse at 50% 0%, alpha(@dl_accent, 0.28), transparent 62%);
+  color: @dl_text;
+}
+.dl-player-window headerbar, .dl-player-window toolbarview { background: none; box-shadow: none; color: @dl_text; }
+.dl-player-window windowtitle .title { font-size: 0.93em; font-weight: 600; }
+.dl-player-window windowtitle .subtitle { font-family: "Geist Mono", monospace; font-size: 0.8em; font-weight: 500; letter-spacing: 0.08em; color: @dl_text_faint; }
+.dl-player-window .dl-player { padding: 8px 32px 24px; }
+.dl-player-window .dl-art-big {
+  border-radius: 24px;
+  box-shadow: 0 34px 70px alpha(@dl_accent, 0.35);
+  background-image: linear-gradient(145deg, @dl_accent_container, @dl_accent 75%);
+  color: @dl_on_accent;
+}
+.dl-player-window .dl-player-title { font-size: 3.14em; font-weight: 400; line-height: 1.05; letter-spacing: -0.02em; }
+.dl-player-window .dl-player .dl-secondary { font-size: 1em; }
+.dl-player-window scale.track > trough { background-color: alpha(@dl_text, 0.14); min-height: 5px; }
+.dl-player-window scale.track > trough > highlight { background-color: @dl_accent; }
+.dl-player-window scale.track > trough > slider { background-color: @dl_text; }
+.dl-player-window .dl-big button.play-button {
+  min-width: 68px; min-height: 68px;
+  background-image: none;
+  background-color: @dl_inverse;
+  color: @dl_on_inverse;
+  box-shadow: 0 16px 34px alpha(@dl_accent, 0.3);
+}
+.dl-player-window .dl-big button.play-button image { -gtk-icon-size: 26px; }
+
+/* Tinted marks follow the accent and the theme (never a fixed hue); green is
+ * the one meaning (linked, ok), grey the neutral. */
+.dl-tint-blue, .dl-tint-pink, .dl-tint-amber, .dl-tint-purple,
+.dl-tint-square.dl-tint-blue, .dl-tint-square.dl-tint-pink, .dl-tint-square.dl-tint-amber, .dl-tint-square.dl-tint-purple {
+  background-color: @dl_accent_container;
+  color: @dl_on_accent_container;
+}
+.dl-tint-green, .dl-tint-square.dl-tint-green { background-color: @dl_success_container; color: @dl_on_success_container; }
+.dl-banner.warn .dl-banner-icon { background-color: @dl_accent_container; color: @dl_on_accent_container; }
+
+/* ── Command palette (canvas 15) ─────────────────────────────────────────── */
+.dl-palette-head { padding: 16px 16px 12px; }
+.dl-palette-head entry, .dl-palette-head searchentry { font-size: 1.43em; background: none; box-shadow: none; }
+.dl-palette-esc { padding: 4px 8px; border-radius: 8px; background-color: @dl_surface_2; color: @dl_text_dim; }
+.dl-palette-group { font-family: "Geist Mono", monospace; font-size: 0.8em; font-weight: 500; letter-spacing: 0.08em; color: @dl_text_faint; }
+.dl-palette > row { border-radius: 16px; }
+.dl-palette > row:selected { background-color: @dl_accent_container; box-shadow: none; color: @dl_on_accent_container; }
+.dl-palette > row:selected .dl-icon-square { background-color: alpha(@dl_accent, 0.28); color: @dl_on_accent_container; }
+.dl-palette > row:selected label, .dl-palette > row:selected .subtitle { color: @dl_on_accent_container; }
+.dl-palette-foot { font-family: "Geist Mono", monospace; font-size: 0.86em; }
+.dl-palette-foot label { font-family: "Geist Mono", monospace; }
+
+
+/* Now playing: square artwork, no curved frame, no hairline border. */
+.dl-art-big, .dl-player-window .dl-art-big, .dl-now-playing .album-art { border-radius: 0; box-shadow: none; }
+.dl-player-window .dl-art-big { box-shadow: 0 18px 40px alpha(@dl_terminal_bg, 0.38); }

@@ -1,0 +1,1686 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+SPDX-FileCopyrightText: 2026 DeskLink contributors
+
+SPDX-License-Identifier: GPL-2.0-only OR GPL-3.0-only OR LicenseRef-KDE-Accepted-GPL
+-->
+<!-- Strings of the redesigned screens. The device states, paths and feature names are the shared
+     vocabulary of both apps (desktop in Title Case, Android in sentence case). -->
+<resources xmlns:tools="http://schemas.android.com/tools" tools:ignore="MissingTranslation">
+    <!-- Device states and paths -->
+    <string name="connection_connected">Connected</string>
+    <string name="connection_connecting">Connecting…</string>
+    <string name="connection_offline">Offline</string>
+    <string name="connection_unavailable">Can\'t connect</string>
+    <string name="connection_wants_to_pair">Wants to pair</string>
+    <string name="connection_local">Local network</string>
+    <string name="remote_path_direct">Over the internet</string>
+    <string name="remote_path_turn">Through a relay server</string>
+    <string name="remote_path_with_rtt">%1$s · %2$d ms</string>
+
+    <string name="battery_percent">%1$d%%</string>
+    <string name="battery_percent_charging">%1$d%% charging</string>
+
+    <!-- Home -->
+    <string name="home_your_computers">Your computers</string>
+    <string name="home_computers_chip">Computers</string>
+    <string name="home_devices_chip">Devices</string>
+    <string name="home_phones_chip">Phones</string>
+    <string name="home_tablets_chip">Tablets</string>
+    <string name="home_your_devices_title">Your devices</string>
+    <string name="home_your_phones">Your phones</string>
+    <string name="home_your_tablets">Your tablets</string>
+    <string name="home_pair">Pair</string>
+    <string name="navigate_up">Back</string>
+    <string name="licenses_scroll_top">Scroll to top</string>
+    <string name="licenses_scroll_bottom">Scroll to bottom</string>
+
+    <!-- Device -->
+    <string name="device_encryption">Encryption</string>
+    <string name="device_tap_permission">Tap to allow</string>
+    <string name="device_unpair_title">Unpair %1$s?</string>
+    <string name="device_unpair_message">The two devices will stop trusting each other until you pair them again.</string>
+    <string name="device_try_again">Try again</string>
+    <string name="active_session_end">End</string>
+
+    <!-- Pairing -->
+    <string name="pair_request_hint">Only pair computers you own.</string>
+    <string name="pair_code_description">Verification code %1$s</string>
+    <string name="pair_paired_with">Paired with %1$s</string>
+    <string name="qr_close">Close</string>
+
+    <!-- Terminal -->
+    <string name="terminal_session_size">%1$d×%2$d</string>
+    <string name="terminal_section">Terminals</string>
+    <string name="terminal_preview_open">Open to see its output</string>
+    <string name="terminal_empty_hint">Start a shell on your computer</string>
+    <string name="terminal_session_options">Options for %1$s</string>
+    <string name="terminal_restart">Restart</string>
+
+    <!-- Remote screen -->
+    <string name="remote_connecting_to">Connecting to %1$s…</string>
+    <string name="remote_not_shown">Couldn\'t show %1$s\'s screen</string>
+
+    <!-- Settings -->
+    <string name="settings_category_connection">Connection</string>
+    <string name="settings_category_notifications">Notifications</string>
+    <string name="settings_category_help">Help and privacy</string>
+    <string name="settings_category_access">Access and Quick Settings</string>
+    <string name="setting_dynamic_colors">Use wallpaper colours</string>
+    <string name="setting_advanced_network">Helper servers</string>
+    <string name="setting_advanced_network_summary">For experts. Leave as it is for home use</string>
+    <!-- UI v4: Home -->
+    <string name="home_unavailable_connecting">Still connecting to %1$s</string>
+    <string name="home_unavailable_unreachable">Can\'t set up the connection to %1$s yet. DeskLink keeps trying.</string>
+    <string name="home_unavailable_offline">%1$s is offline</string>
+    <string name="home_switch_computer">%1$s, %2$s. Switch computer</string>
+    <string name="home_connected_wifi">Connected over Wi-Fi</string>
+    <string name="home_connected_relay">Connected through the relay</string>
+    <string name="home_connected_turn">Connected through a relay server</string>
+    <string name="home_connected_internet">Connected over the internet</string>
+    <string name="home_short_wifi">Connected · Wi-Fi</string>
+    <string name="home_short_relay">Connected · Relay</string>
+    <string name="share_unreadable_toast">Couldn\'t read that file to share it. Try sharing it again or send it from DeskLink\'s Files page.</string>
+    <string name="share_unavailable_toast">This computer can\'t receive shares right now. Try again in a moment.</string>
+    <string name="share_nothing_toast">There was nothing in that to share.</string>
+    <string name="home_short_internet">Connected · Internet</string>
+    <string name="home_meta_connecting">Wi-Fi, then the internet</string>
+    <string name="home_meta_rtt">%1$d ms</string>
+    <string name="home_meta_relay">%1$d ms · encrypted</string>
+    <string name="home_meta_encrypted">encrypted</string>
+    <string name="home_offline_body">%1$s may be asleep or off the network. Your terminals keep running there.</string>
+    <string name="home_trying_paths">Trying Wi-Fi, then the relay</string>
+    <string name="home_looking_on_wifi">Looking for %1$s on this Wi-Fi</string>
+    <string name="home_meta_connecting_lan">Wi-Fi</string>
+    <string name="home_live_screen">you\'re viewing your computer\'s screen</string>
+    <plurals name="home_live_terminals">
+        <item quantity="one">%1$d terminal open</item>
+        <item quantity="other">%1$d terminals open</item>
+    </plurals>
+    <string name="home_live_phone_screen">your computer sees this device\'s screen</string>
+    <string name="home_desk_screen">Computer screen</string>
+    <!-- The same actions named for the connected device: args: %1$s the name, %2$s the lower-case kind word, %3$s the capitalised one ("Computer", "Tablet", "Phone"). -->
+    <string name="peer_word_computer">Computer</string>
+    <string name="peer_word_tablet">Tablet</string>
+    <string name="peer_word_phone">Phone</string>
+    <string name="home_screen_of">%3$s screen</string>
+    <string name="home_lock_of">Lock %2$s</string>
+    <string name="home_ring_of">Ring %2$s</string>
+    <string name="home_unlock_of">Unlock %2$s</string>
+    <string name="home_live_screen_of">you\'re viewing your %1$s\'s screen</string>
+    <string name="home_live_phone_screen_of">your %1$s sees this device\'s screen</string>
+    <string name="home_live_mic_to">microphone to the %1$s</string>
+    <string name="home_live_sound_to">phone sound to the %1$s</string>
+    <string name="home_live_hearing_from">%1$s sound playing here</string>
+    <string name="home_feature_off_for">That feature is turned off for %1$s</string>
+    <string name="settings_scroll_reverse_summary">Flip scroll direction when this device is the touchpad</string>
+    <string name="home_action_unavailable">Not available right now</string>
+    <string name="home_send_files">Send files</string>
+    <string name="home_send_link">Send a link</string>
+    <string name="home_lock_desk">Lock computer</string>
+    <string name="home_share_screen">Phone screen</string>
+    <string name="home_stop_sharing">Stop sharing</string>
+    <string name="home_ping_desk">Send a nudge</string>
+    <string name="home_ring_desk">Ring computer</string>
+    <string name="home_rang">Ringing %1$s</string>
+    <string name="home_send_clipboard">Send clipboard to %1$s</string>
+    <string name="home_clipboard_sent">Clipboard sent to %1$s</string>
+    <string name="home_clipboard_on">Copies on either side arrive on the other at once</string>
+    <string name="home_clipboard_on_auto">Both ways at once: %1$s\'s copies and this device\'s (automatic sync)</string>
+    <string name="home_clipboard_on_q">Copies from %1$s arrive at once. Yours go when you open DeskLink or tap Send clipboard</string>
+    <string name="desk_notifications_channel">From %1$s</string>
+    <string name="settings_desk_notifications_here">Show %1$s\'s notifications here</string>
+    <string name="settings_desk_notifications_here_summary">Swiping one away here closes it on %1$s</string>
+    <string name="link_from_desk">Open link from %1$s</string>
+    <string name="link_open">Open</string>
+    <string name="link_copy">Copy</string>
+    <string name="audio_mic_denied">Microphone access is off for DeskLink, so sound can\'t be shared.</string>
+    <string name="audio_unavailable">Android did not let DeskLink start sharing sound. Try again in a moment.</string>
+    <string name="audio_unsupported">This device cannot share its sound (it needs Android 10).</string>
+    <string name="audio_busy">This device\'s sound is already going to another computer.</string>
+    <string name="audio_tap_answer">Tap to answer</string>
+    <string name="audio_allow">Allow</string>
+    <string name="audio_deny">Don\'t allow</string>
+    <string name="audio_stop">Stop</string>
+    <string name="audio_request_mic">%1$s wants to hear this device\'s microphone</string>
+    <string name="audio_request_sound">%1$s wants to hear this device\'s sound</string>
+    <string name="audio_consent_mic">Let %1$s hear this device\'s microphone?</string>
+    <string name="audio_consent_mic_text">%1$s hears this microphone until you or it stops. A notification shows while it\'s on, and DeskLink remembers your answer for %1$s.</string>
+    <string name="audio_consent_sound">Let %1$s hear this device\'s sound?</string>
+    <string name="audio_consent_sound_text">%1$s plays what this device plays (music, videos, games) until you or it stops. Some apps don\'t allow their sound to be captured. Android asks next whether to start capturing.</string>
+    <string name="audio_live_mic">%1$s is hearing this microphone</string>
+    <string name="audio_live_mic_text">Stop here or on the computer</string>
+    <string name="audio_live_sound">%1$s is playing this device\'s sound</string>
+    <string name="audio_live_sound_text">Some apps don\'t allow capture. Stop here or on the computer</string>
+    <string name="settings_desk_sound">Play %1$s\'s sound here</string>
+    <string name="settings_desk_sound_summary">%1$s plays through this device\'s speaker or earbuds</string>
+    <string name="settings_desk_sound_volume">Volume</string>
+    <string name="home_live_mic">microphone to the computer</string>
+    <string name="home_live_sound">phone sound to the computer</string>
+    <string name="remote_sound_on">Play its sound here</string>
+    <string name="remote_sound_off">Stop its sound</string>
+    <string name="remote_display_mirror">Mirror</string>
+    <string name="remote_display_extend">Extend</string>
+    <string name="remote_extend_connecting_to">Adding a display on %1$s…</string>
+    <string name="remote_extend_failed">Couldn\'t add a display on %1$s</string>
+    <string name="remote_extend_stopped">Extend isn\'t running on %1$s</string>
+    <string name="remote_extend_hint">This device becomes a second screen. Drag windows onto it.</string>
+    <string name="remote_extend_unsupported">%1$s can\'t add a display — showing a mirror</string>
+    <string name="capture_ask_photo">%1$s wants a photo</string>
+    <string name="capture_ask_scan">%1$s wants a scanned document</string>
+    <string name="capture_ask_text">%1$s wants the text in a picture</string>
+    <string name="capture_ask_qr">%1$s wants a QR code</string>
+    <string name="capture_tap">Tap to open the camera</string>
+    <string name="capture_to_clipboard">It goes to the computer\'s clipboard</string>
+    <string name="capture_to_pdf">It goes to the computer as a PDF</string>
+    <string name="capture_to_text">The text goes to the computer, nothing else</string>
+    <string name="capture_send">Send</string>
+    <string name="capture_retake">Retake</string>
+    <string name="capture_crop">Crop page</string>
+    <string name="capture_add_page">Add page</string>
+    <string name="capture_scan_again">Scan again</string>
+    <string name="capture_filter_colour">Colour</string>
+    <string name="capture_filter_grey">Greyscale</string>
+    <string name="capture_filter_bw">Black &amp; white</string>
+    <string name="capture_photo_description">The photo to send</string>
+    <string name="capture_page_description">Page %1$d</string>
+    <string name="capture_corners_description">The photo with the page\'s four corners. Drag a corner to where the page\'s corner is.</string>
+    <string name="capture_text_hint">Check the text and fix anything misread before it goes</string>
+    <string name="capture_text_none">No text found. Type it, or retake the photo</string>
+    <string name="capture_qr_read">QR code</string>
+    <string name="capture_qr_wifi">Wi-Fi network — the computer can join it</string>
+    <string name="capture_not_sent">Not sent: the computer is not connected</string>
+    <plurals name="capture_send_pages">
+        <item quantity="one">Send %1$d page</item>
+        <item quantity="other">Send %1$d pages</item>
+    </plurals>
+    <string name="home_live_hearing">computer sound playing here</string>
+    <string name="settings_desk_may_play">Let %1$s play sound here</string>
+    <string name="settings_desk_may_play_summary">Lets %1$s send sound here without asking</string>
+    <string name="clipboard_nothing_sent">The clipboard has no text to send</string>
+    <string name="clipboard_desk_off">%1$s has clipboard sharing turned off, so it would ignore this.</string>
+    <string name="clipboard_too_large">That copy is too large to send to your computer</string>
+    <string name="settings_clipboard_auto">Automatic sync</string>
+    <string name="settings_clipboard_auto_grant">Sends each copy without a tap. Tap to copy the one-time adb setup command.</string>
+    <string name="settings_clipboard_auto_grant_oem">OPPO, realme, OnePlus: turn on Disable permission monitoring first. Xiaomi: USB debugging (security).</string>
+    <string name="settings_clipboard_auto_copied">Command copied. Run it, then turn this on</string>
+    <string name="settings_clipboard_auto_on">Each copy goes to %1$s on its own. Choose Allow if Android asks about logs</string>
+    <string name="settings_clipboard_overlay">Allow display over other apps</string>
+    <string name="settings_clipboard_overlay_summary">Automatic sync needs it; Android may block it otherwise</string>
+    <string name="settings_clipboard_auto_off">Off. Copies wait for a tap or DeskLink open</string>
+    <string name="home_clipboard_off">Off · nothing is shared</string>
+    <string name="home_pair_another">Pair another device</string>
+    <string name="home_send_link_title">Send a link</string>
+    <string name="home_send">Send</string>
+    <string name="home_transfer_sending">Sending</string>
+    <string name="home_transfer_receiving">Receiving</string>
+    <string name="home_transfer_sent">Sent</string>
+    <string name="home_transfer_received">Received</string>
+    <string name="home_transfer_failed">Failed</string>
+    <string name="home_share_screen_title">Share your screen with %1$s</string>
+    <string name="home_share_screen_body">On %1$s, choose Show phone screen in DeskLink. Stop is always in the notification.</string>
+    <string name="home_feature_off">That feature is turned off for this computer</string>
+    <string name="home_looking_for">Looking for %1$s…</string>
+    <string name="home_link_sent">Link sent to %1$s</string>
+    <string name="home_locked">Locked %1$s</string>
+    <string name="home_pinged">Nudge sent to %1$s</string>
+
+    <!-- UI v4: pairing -->
+    <string name="welcome_title">Your devices,\nworking as one.</string>
+    <string name="welcome_body">Pair once. Then it is all one tap away.</string>
+    <string name="welcome_terminals">Terminals that follow you</string>
+    <string name="welcome_screens">Screens in both directions</string>
+    <string name="welcome_encrypted">No account, encrypted end to end</string>
+    <string name="welcome_show_code">Show my code</string>
+    <string name="welcome_pair">Pair with a computer</string>
+    <string name="home_screen_sub">See it and control it</string>
+    <string name="appearance_background">Background</string>
+    <string name="appearance_background_summary">Paper, midnight (dark only) or a hint of your accent.</string>
+    <string name="appearance_background_paper">Paper</string>
+    <string name="appearance_background_midnight">Midnight</string>
+    <string name="appearance_background_tinted">Tinted</string>
+    <string name="home_offline_title">Can\'t reach %1$s.</string>
+    <string name="appearance_serif_titles">Serif titles</string>
+    <string name="appearance_serif_titles_summary">Big titles in a serif face</string>
+    <string name="scan_title">Scan the code</string>
+    <string name="scan_torch_on">Turn the flashlight on</string>
+    <string name="scan_torch_off">Turn the flashlight off</string>
+    <string name="scan_again">Scan again</string>
+    <string name="scan_hint">Point your camera at the QR code on your computer (DeskLink → Pair another device)</string>
+    <string name="scan_camera_needed">The camera reads the code DeskLink shows on your computer</string>
+    <string name="scan_allow_camera">Allow camera</string>
+    <string name="scan_camera_denied">Without the camera, pair with a computer on this network below</string>
+    <string name="scan_on_this_network">On this network</string>
+    <string name="scan_pair_named">Pair with %1$s</string>
+    <string name="pair_code_title">Does your computer\nshow this code?</string>
+    <string name="pair_code_waiting_title">Confirm on your computer</string>
+    <string name="pair_code_idle_title">Pair with this computer?</string>
+    <string name="pair_code_with">Pairing with\u0020</string>
+    <string name="pair_code_mismatch">If the codes don\'t match, cancel.</string>
+    <string name="pair_code_waiting">Waiting for %1$s to accept…</string>
+    <string name="pair_codes_match">They match</string>
+    <string name="pair_codes_no_match">They don\'t</string>
+
+    <!-- Appearance page -->
+    <string name="settings_theme_title">Theme</string>
+    <string name="appearance_subtitle">Theme and accent colour</string>
+    <string name="appearance_theme_summary">Follows the system by default</string>
+    <string name="appearance_theme_system">System</string>
+    <string name="appearance_theme_dark">Dark</string>
+    <string name="appearance_theme_light">Light</string>
+    <string name="appearance_accent">Accent colour</string>
+    <string name="appearance_accent_summary">%1$s · buttons, links, glow and the current tab</string>
+    <string name="appearance_accent_dynamic">Following your wallpaper colours</string>
+    <string name="appearance_accent_contrast">High contrast uses its own colours</string>
+    <string name="appearance_wallpaper">Match wallpaper colours</string>
+    <string name="appearance_wallpaper_summary">Android 12 and later</string>
+    <string name="appearance_reduce_motion">Reduce motion</string>
+    <string name="appearance_reduce_motion_summary">Follows the system setting</string>
+    <string name="settings_style_summary">%1$s · %2$s</string>
+    <string name="allow_missing_named">Allow %1$s</string>
+
+    <!-- UI v4: settings -->
+    <string name="settings_phone_name">Device name</string>
+    <string name="settings_theme">Style</string>
+    <string name="settings_dynamic_colors_summary">Off keeps DeskLink\'s own colours</string>
+    <string name="settings_connect_on_startup">Connect on startup</string>
+    <string name="settings_connect_on_startup_summary">Start and connect after this device restarts</string>
+    <string name="settings_permissions">Permissions</string>
+    <plurals name="settings_permissions_waiting">
+        <item quantity="one">%1$d needs your OK</item>
+        <item quantity="other">%1$d need your OK</item>
+    </plurals>
+    <string name="settings_permission_named">%1$s needs your OK</string>
+    <plurals name="settings_permission_named_more">
+        <item quantity="one">%1$s and %2$d more need your OK</item>
+        <item quantity="other">%1$s and %2$d more need your OK</item>
+    </plurals>
+    <string name="settings_allowed">Allowed</string>
+    <string name="settings_allow">Allow</string>
+    <string name="settings_your_computer">your computer</string>
+    <string name="settings_perm_notifications">Notifications</string>
+    <string name="settings_perm_notifications_summary">Transfers, pairing and live sessions</string>
+    <string name="settings_open_fallback_hint">This device could not open that page. Opened DeskLink\'s settings instead. If a switch is greyed out, tap the three dots and choose Allow restricted settings.</string>
+    <string name="settings_perm_notification_access">Notification access</string>
+    <string name="settings_perm_notification_access_summary">Mirror and reply from %1$s</string>
+    <string name="settings_perm_files">Photos and files</string>
+    <string name="settings_perm_files_summary">Save what %1$s sends</string>
+    <string name="settings_perm_battery">Unrestricted battery</string>
+    <string name="settings_perm_battery_summary">Stay reachable in the background</string>
+    <string name="settings_perm_accessibility">Accessibility</string>
+    <string name="settings_perm_accessibility_summary">Let %1$s control this device</string>
+    <string name="accessibility_setup_title">Turn on DeskLink in Accessibility</string>
+    <string name="accessibility_setup_step">Open Accessibility settings → Installed apps (or Downloaded apps) → DeskLink, and turn it on.</string>
+    <string name="accessibility_setup_restart">Accessibility settings have DeskLink on, but Android has not started it. Open them, turn DeskLink off and on again.</string>
+    <string name="settings_a11y_keep_off">Keep accessibility off when not in use</string>
+    <string name="settings_a11y_keep_off_summary">On only while the computer controls this device; off after a minute of no use</string>
+    <string name="settings_a11y_payment_title">Accessibility is on</string>
+    <string name="settings_a11y_payment_note">Some banking apps refuse to run while accessibility is on. Switch DeskLink off when not in use.</string>
+    <string name="accessibility_setup_payment_note">Some banking apps refuse to run while accessibility is on. Switch DeskLink off when done.</string>
+    <string name="accessibility_setup_restricted">If Android says \"Restricted setting\" and greys DeskLink out: open App info and find Allow restricted settings (stock Android: the ⋮ menu at the top right; ColorOS and realme have no such menu: tap the greyed switch, then App info, and look on that page or under Permissions), confirm, then turn DeskLink on in Accessibility settings.</string>
+    <string name="accessibility_setup_open">Accessibility settings</string>
+    <string name="accessibility_setup_app_info">App info</string>
+    <string name="accessibility_setup_done">DeskLink\'s accessibility service is on</string>
+    <string name="accessibility_stopped_title">DeskLink\'s accessibility service is not running</string>
+    <string name="accessibility_stopped_text">Android turned it off. Tap to turn it on again.</string>
+    <string name="settings_desk_notifications_summary">See and reply to them on the computer</string>
+    <string name="settings_paired_key">Paired · key %1$s</string>
+
+    <!-- UI v4: live sessions -->
+    <string name="screen_share_live_title">%1$s sees your screen</string>
+    <string name="screen_share_live_text">Stop sharing at any time</string>
+    <string name="screen_share_stop">Stop</string>
+    <string name="screen_share_stopped">Screen sharing stopped</string>
+    <string name="screen_share_desk_stopped_waiting">%1$s stopped waiting for your screen. Ask again from the computer.</string>
+    <string name="session_live_title">Using %1$s</string>
+    <string name="session_live_screen">Viewing your computer\'s screen</string>
+    <plurals name="session_live_terminals">
+        <item quantity="one">%1$d terminal open</item>
+        <item quantity="other">%1$d terminals open</item>
+    </plurals>
+    <!-- UI v4: terminals -->
+    <plurals name="terminal_count_on">
+        <item quantity="one">%1$d terminal on %2$s</item>
+        <item quantity="other">%1$d terminals on %2$s</item>
+    </plurals>
+    <string name="terminal_search">Search terminals</string>
+    <string name="terminal_search_hint">Name</string>
+    <string name="terminal_new_terminal">New terminal</string>
+    <string name="terminal_new_runs_on">Runs on %1$s. Open it from either device.</string>
+    <string name="terminal_new_start">Start</string>
+    <string name="terminal_open_session">open</string>
+    <string name="terminal_new_start_button">Start terminal</string>
+    <string name="terminal_running_on">Running on %1$s</string>
+    <string name="terminal_show_system_bars">Show the status bar</string>
+    <string name="terminal_compose_hint">Type a command</string>
+    <string name="terminal_compose_send">Send with Enter</string>
+    <string name="terminal_compose_show">Compose a command</string>
+    <string name="terminal_compose_hide">Type straight into the terminal</string>
+    <!-- UI v4: desk screen -->
+    <string name="remote_mode_view">View</string>
+    <string name="remote_live_badge">Live</string>
+    <string name="capture_corner_move">Move %1$s corner %2$s</string>
+    <string name="capture_corner_top_left">top left</string>
+    <string name="capture_corner_top_right">top right</string>
+    <string name="capture_corner_bottom_right">bottom right</string>
+    <string name="capture_corner_bottom_left">bottom left</string>
+    <string name="capture_dir_left">left</string>
+    <string name="capture_dir_right">right</string>
+    <string name="capture_dir_up">up</string>
+    <string name="capture_dir_down">down</string>
+    <string name="remote_control_asking">Asking %1$s for control…</string>
+    <string name="remote_control_view_only">View only on %1$s</string>
+    <string name="remote_ask_again">Ask again</string>
+    <string name="remote_notice_dismiss">Dismiss</string>
+    <string name="remote_view_only_hint">Watching only. Switch to Touch or Touchpad to control.</string>
+    <string name="remote_toolbar_label">Controls for %1$s: mouse buttons, keyboard and Super key</string>
+    <string name="remote_toolbar_hint">These buttons control %1$s, not this device</string>
+    <string name="remote_left_click">Left</string>
+    <string name="remote_right_click">Right</string>
+    <string name="remote_left_click_description">Left click</string>
+    <string name="remote_right_click_description">Right click</string>
+    <string name="remote_toolbar_label_touch">Controls for %1$s: Back, Home, Recents and keyboard</string>
+    <string name="remote_key_back">Back</string>
+    <string name="remote_key_home">Home</string>
+    <string name="remote_key_recents">Recents</string>
+    <string name="remote_key_back_description">Back on %1$s</string>
+    <string name="remote_key_home_description">Home on %1$s</string>
+    <string name="remote_key_recents_description">Recents on %1$s</string>
+    <string name="remote_key_super">Super key</string>
+    <string name="remote_zoom_reset">Reset zoom</string>
+    <!-- UI v4: transfers -->
+    <string name="transfers_speed">%1$s/s</string>
+    <string name="transfers_empty_title">No files yet</string>
+    <string name="transfers_empty_body">Send a file, or share one to DeskLink from any app.</string>
+    <string name="transfers_item_received">%1$s, %2$s, received from %3$s %4$s</string>
+    <string name="transfers_item_sent">%1$s, %2$s, sent to %3$s %4$s</string>
+    <string name="transfers_missing">File moved or deleted</string>
+    <string name="transfers_not_allowed">Still on this device. DeskLink can no longer open it</string>
+    <string name="transfers_more">More options for %1$s</string>
+    <string name="transfers_share">Share</string>
+    <string name="transfers_open_with">Open with</string>
+    <string name="transfers_remove">Remove from list</string>
+    <string name="transfers_today">Today</string>
+    <string name="transfers_yesterday">Yesterday</string>
+    <string name="transfers_cancelled">Transfer cancelled</string>
+    <string name="transfers_no_app">No app here opens this file</string>
+
+    <!-- Stage D: desk features from the phone -->
+    <string name="pref_plugin_desk_settings">Computer settings</string>
+    <string name="pref_plugin_desk_settings_desc">Change the computer\'s DeskLink switches from this device</string>
+    <string name="pref_plugin_permissions">What this device allows</string>
+    <string name="pref_plugin_introduce">Introductions</string>
+    <string name="pref_plugin_introduce_desc">Let a paired device offer you another one to connect to; you always decide</string>
+    <string name="pref_plugin_permissions_desc">Tell paired devices what you allow them to do here, and read what they allow you</string>
+    <string name="pref_plugin_desk_unlock">Unlock with this device</string>
+    <string name="pref_plugin_desk_unlock_desc">Confirm with your fingerprint to unlock the computer when it asks</string>
+    <string name="pref_plugin_handoff">Hand off</string>
+    <string name="pref_plugin_handoff_desc">Continue a terminal on this device when you lock the computer</string>
+
+    <string name="unlock_title">Unlock %1$s?</string>
+    <string name="unlock_body_button">Someone at your desk asked to unlock it with this device.</string>
+    <string name="unlock_body_phone">Confirm it\'s you to unlock it.</string>
+    <string name="unlock_prompt_subtitle">Your fingerprint or screen lock</string>
+    <string name="unlock_touch">Touch to unlock</string>
+    <string name="unlock_decline">Not me · keep locked</string>
+    <string name="unlock_expired">That request expired. Ask again from the computer.</string>
+    <string name="unlock_no_screen_lock">Set up a screen lock on this device to unlock the computer with it.</string>
+    <string name="unlock_refused_pref_off">%1$s doesn\'t allow unlocking with this device yet.</string>
+    <string name="unlock_refused_not_lan">%1$s unlocks only when this device is on the same network.</string>
+    <string name="unlock_refused_not_locked">%1$s isn\'t locked.</string>
+    <string name="unlock_refused_not_ready">%1$s isn\'t ready yet. Try again in a moment.</string>
+    <string name="unlock_refused_expired">The unlock request expired. Try again.</string>
+    <string name="unlock_refused_wrong_device">That unlock request was for another phone.</string>
+    <string name="unlock_refused_unsupported">%1$s\'s lock screen can\'t be unlocked from the phone. Unlock it at the computer.</string>
+    <string name="unlock_refused_other">%1$s stayed locked.</string>
+    <string name="home_unlock_desk">Unlock %1$s</string>
+    <string name="home_unlock_asking">Asking %1$s…</string>
+
+    <string name="handoff_title">You locked %1$s</string>
+    <string name="handoff_text">Continue %1$s on your phone?</string>
+    <string name="handoff_not_now">Not now</string>
+    <string name="handoff_continue">Continue</string>
+
+
+    <string name="home_share_offered">Sharing with %1$s. Confirm on this device when asked.</string>
+    <string name="screen_offer_busy">%1$s is already in a screen session.</string>
+
+    <string name="terminal_bad_cwd">That folder is no longer on %1$s.</string>
+    <string name="terminal_new_start_in">Start in</string>
+    <string name="terminal_open_elsewhere">Open on another device</string>
+    <string name="terminal_job_default">A command</string>
+    <string name="terminal_job_finished_after">%1$s finished after %2$s</string>
+    <string name="terminal_job_finished">%1$s finished</string>
+
+    <string name="settings_keep_awake">Keep %1$s awake while connected</string>
+    <string name="settings_keep_awake_summary">Stops the computer sleeping while connected</string>
+    <string name="settings_command_alerts">Command alerts</string>
+    <string name="settings_command_alerts_summary">Tells you when a long terminal command finishes</string>
+    <string name="settings_unlock_nearby">Unlock with this device</string>
+    <string name="settings_unlock_nearby_on">On. Turn it off on %1$s</string>
+    <string name="settings_unlock_nearby_off">Off on %1$s</string>
+    <string name="settings_phone_media">Show this device\'s media on %1$s</string>
+    <string name="settings_phone_media_summary">Needs notification access</string>
+    <string name="settings_session_gate">Fingerprint before terminals</string>
+    <string name="settings_session_gate_summary">Also before the computer screen, once per connection</string>
+    <string name="settings_session_gate_no_lock">Set up a screen lock to use this</string>
+
+    <string name="gate_title">Open %1$s</string>
+    <string name="gate_stored_subtitle">Your fingerprint unlocks the saved session password</string>
+    <string name="gate_type_password">Type password</string>
+    <string name="gate_remember_title">Remember the password for %1$s?</string>
+    <string name="gate_remember_subtitle">Your fingerprint will unlock it next time</string>
+    <string name="gate_not_now">Not now</string>
+
+    <string name="settings_open">Open</string>
+    <string name="settings_perm_oem">Keep DeskLink running</string>
+    <string name="settings_perm_oem_summary">Allow background activity and auto-launch so %1$s stays connected</string>
+
+    <string name="home_media_on">On %1$s</string>
+    <string name="home_media_now_playing">Now playing on %1$s</string>
+    <string name="home_media_open">Open the player</string>
+    <string name="home_media_position">Position</string>
+    <string name="home_media_position_value">%1$s of %2$s</string>
+    <string name="home_media_seek_live">Can\'t seek: this has no fixed length (a live stream)</string>
+    <string name="home_media_seek_refused">Can\'t seek: this player does not allow it</string>
+    <string name="home_media_player">Player</string>
+    <string name="home_media_close">Close the player</string>
+
+    <!-- Phase 1: one writer per setting -->
+    <string name="settings_phone_clipboard">Share this device\'s clipboard</string>
+    <string name="settings_phone_notifications">Send this device\'s notifications to %1$s</string>
+    <string name="settings_desk_clipboard_summary">%1$s shares its clipboard with this device</string>
+    <string name="settings_waiting_for">Waiting for %1$s…</string>
+    <string name="settings_saving">Saving…</string>
+    <string name="settings_session_password">Ask before terminal and screen access</string>
+    <string name="settings_session_password_set">Set on %1$s. Asked once per connection</string>
+    <string name="settings_session_password_unset">Off. Set one on %1$s</string>
+    <plurals name="queued_actions_expired">
+        <item quantity="one">%2$s was offline: %1$d action was not sent</item>
+        <item quantity="other">%2$s was offline: %1$d actions were not sent</item>
+    </plurals>
+    <string name="outbound_not_sent">%1$s is busy: an action was not sent. Try again in a moment.</string>
+    <string name="transfer_resuming">%1$s is paused. It continues when %2$s is back.</string>
+    <string name="home_transfer_resuming">Resumes when back</string>
+    <string name="qr_progress_connecting">Connecting to the computer…</string>
+    <string name="qr_progress_verifying">Verifying %1$s…</string>
+    <string name="qr_progress_paired">Paired with %1$s</string>
+    <string name="qr_progress_timeout">The computer didn\'t accept the code. It may have expired: show a new one and scan again.</string>
+    <string name="qr_error_expired">This code has expired. Ask the computer for a new one.</string>
+    <string name="qr_error_not_reached">Couldn\'t reach the computer. Check you are on the same Wi-Fi, then scan again.</string>
+    <string name="qr_error_already_paired">This device is already paired with %1$s.</string>
+
+    <!-- Phase 2: tiles and the desk widget -->
+    <string name="tile_lock_desk">Lock computer</string>
+    <string name="tile_keep_awake">Keep awake</string>
+    <string name="tile_send_clipboard">Clipboard</string>
+    <string name="tile_ring_desk">Ring computer</string>
+    <string name="surfaces_not_connected">Not connected</string>
+    <string name="surfaces_not_paired">No computer paired</string>
+    <string name="surfaces_add_tiles">Quick Settings tiles</string>
+    <string name="surfaces_add_tiles_summary">Lock, keep awake, ring, send clipboard</string>
+    <string name="surfaces_tile_added">Tile added</string>
+    <string name="widget_desk_label">DeskLink</string>
+    <string name="widget_desk_description">Your computer at a glance: its link, terminals and music, with Lock, Send clipboard and Ring.</string>
+    <string name="widget_desk_preview_name">arch-desk</string>
+    <string name="widget_desk_preview_status">Connected · Phone 82%</string>
+    <string name="widget_desk_preview_battery">82%</string>
+    <string name="widget_desk_preview_terminals">2 terminals</string>
+    <string name="widget_desk_preview_media">Night Drive</string>
+    <string name="widget_battery">Phone %1$d%%</string>
+    <string name="widget_battery_charging">Phone %1$d%%, charging</string>
+    <string name="widget_last_seen">Offline · last seen %1$s</string>
+    <string name="widget_no_terminals">No terminals</string>
+    <string name="widget_terminal_attached">one is open on this device</string>
+    <string name="widget_open_terminals">Open terminals</string>
+    <string name="widget_lock">Lock</string>
+    <string name="widget_clipboard">Clipboard</string>
+    <string name="widget_ring">Ring</string>
+    <string name="widget_terminals">Terminals</string>
+    <plurals name="widget_terminals">
+        <item quantity="one">%1$d terminal</item>
+        <item quantity="other">%1$d terminals</item>
+    </plurals>
+    <plurals name="widget_finished">
+        <item quantity="one">%1$d command finished</item>
+        <item quantity="other">%1$d commands finished</item>
+    </plurals>
+
+    <!-- The widget family: status, quick actions, notes, transfers, terminals -->
+    <string name="widget_status_label">Computer status</string>
+    <string name="widget_status_description">Which computer you are linked to, whether it is reachable, and its battery.</string>
+    <string name="widget_actions_label">Quick actions</string>
+    <string name="widget_actions_description">Screen, Files, Clipboard, Ring and Lock, one tap each.</string>
+    <string name="widget_notes_label">Notes</string>
+    <string name="widget_notes_description">Your newest notes and a button for a new one. Titles stay hidden while the phone is locked.</string>
+    <string name="widget_transfers_label">Transfers</string>
+    <string name="widget_transfers_description">The file going to or from your computer now, or the last one, and the size of the Bucket.</string>
+    <string name="widget_terminals_label">New terminal</string>
+    <string name="widget_terminals_description">Start a terminal on your computer. Shows when terminal access is off.</string>
+    <string name="widget_cant_reach">Can\'t reach</string>
+    <string name="widget_pc_preview_battery">84%</string>
+    <string name="widget_pc_battery">%1$d%%</string>
+    <string name="widget_pc_battery_charging">%1$d%%, charging</string>
+    <string name="widget_status_preview_detail">12 ms · 14:05</string>
+    <string name="widget_status_updated">Updated %1$s</string>
+    <string name="widget_status_last_seen">Last seen %1$s</string>
+    <string name="time_just_now">just now</string>
+    <string name="widget_join">%1$s · %2$s</string>
+    <string name="widget_action_off">%1$s, unavailable. %2$s</string>
+    <string name="widget_notes_preview_1">Shopping list</string>
+    <string name="widget_notes_preview_2">Meeting notes</string>
+    <string name="widget_notes_preview_3">Ideas for the weekend</string>
+    <string name="widget_notes_preview_4">Wi-Fi passwords</string>
+    <string name="widget_notes_preview_5">Reading list</string>
+    <string name="widget_notes_locked">Unlock your phone to see your notes</string>
+    <string name="widget_notes_locked_hint">Tap to open</string>
+    <string name="widget_notes_none">No notes yet. Tap + to write one.</string>
+    <string name="widget_notes_unavailable">Notes are not available right now</string>
+    <plurals name="widget_notes_more">
+        <item quantity="one">+%1$d more</item>
+        <item quantity="other">+%1$d more</item>
+    </plurals>
+    <string name="widget_notes_open">Open note: %1$s</string>
+    <string name="widget_transfers_preview_name">holiday-photos.zip</string>
+    <string name="widget_transfers_preview_sub">Sending · 42%</string>
+    <string name="widget_transfers_preview_bucket">Bucket · 120 MB</string>
+    <string name="widget_transfers_idle">No transfers yet</string>
+    <string name="widget_transfers_idle_hint">Files you send or get show up here</string>
+    <string name="widget_bucket_size">Bucket · %1$s</string>
+    <string name="widget_terminals_new">New terminal</string>
+    <string name="widget_terminals_access_off">Terminal access is off</string>
+    <string name="widget_terminals_access_hint">Tap to retry</string>
+    <string name="widget_terminals_access_off_short">Access is off</string>
+    <string name="widget_unpaired">This widget\'s computer is no longer paired</string>
+    <!-- Widget redesign: short action labels, spoken names that say what a tap does and on which computer. -->
+    <string name="widget_screen">Screen</string>
+    <string name="widget_files">Files</string>
+    <string name="widget_not_paired_hint">Tap to pair a computer</string>
+    <string name="widget_not_paired_short">Not paired</string>
+    <string name="widget_terminal_open_here">open here</string>
+    <string name="widget_notes_open_list">Open notes</string>
+    <string name="widget_pc_battery_spoken">Battery %1$d%%</string>
+    <string name="widget_pc_battery_charging_spoken">Battery %1$d%%, charging</string>
+    <string name="widget_cd_open">Open %1$s in DeskLink</string>
+    <string name="widget_cd_open_app">Open DeskLink</string>
+    <string name="widget_cd_screen">Show the screen of %1$s</string>
+    <string name="widget_cd_files">Send files to %1$s</string>
+    <string name="widget_cd_clipboard">Send clipboard to %1$s</string>
+    <string name="widget_cd_ring">Ring %1$s</string>
+    <string name="widget_cd_lock">Lock %1$s</string>
+    <string name="widget_cd_terminals">Open terminals on %1$s</string>
+    <string name="widget_cd_new_terminal">Start a new terminal on %1$s</string>
+    <string name="widget_cd_play">Play music on %1$s</string>
+    <string name="widget_cd_pause">Pause music on %1$s</string>
+    <string name="widget_cd_transfers">Transfers with %1$s. Tap to open Files</string>
+    <string name="widget_transfer_sending_to">Sending to %1$s</string>
+    <string name="widget_transfer_receiving_from">Receiving from %1$s</string>
+    <string name="widget_transfer_sent_to">Sent to %1$s</string>
+    <string name="widget_transfer_received_from">Received from %1$s</string>
+
+    <!-- Phase 3: calls -->
+    <string name="pref_plugin_calls">Calls on the computer</string>
+    <string name="pref_plugin_calls_desc">See, answer and place this device\'s calls from the computer</string>
+    <string name="telephony_answered_on">Answered on %1$s</string>
+    <string name="settings_calls_on">Calls on %1$s</string>
+    <string name="settings_calls_on_summary">Ringing, answer, decline and dial from %1$s</string>
+    <string name="settings_show_caller">Show caller on %1$s</string>
+    <string name="settings_show_caller_summary">Names and numbers; off shows \"Incoming call\"</string>
+    <string name="settings_contacts_share">Share contacts with %1$s</string>
+    <string name="settings_contacts_share_on">Kept up to date on %1$s</string>
+    <string name="settings_contacts_share_off">Off. %1$s can\'t search your contacts or name callers</string>
+    <string name="settings_contacts_share_permission">Allow access to contacts so %1$s gets them</string>
+    <string name="contacts_share_title">Share contacts with %1$s?</string>
+    <string name="contacts_share_text">%1$s gets a copy of this device\'s contacts (names, numbers, email addresses, organisations, notes and small photos) and keeps it up to date while connected. Turning this off deletes the copy there.\n\nAndroid asks next for access to your contacts.</string>
+    <string name="contacts_share_confirm">Share</string>
+    <string name="telephony_message_title">Message %1$s</string>
+    <string name="telephony_message_text">%1$s asked to write to this number. Tap to open your messaging app</string>
+    <!-- F6: snippets and notes -->
+    <string name="notes_title">Notes</string>
+    <plurals name="notes_count_synced">
+        <item quantity="one">%1$d note&#160;· synced with %2$s</item>
+        <item quantity="other">%1$d notes&#160;· synced with %2$s</item>
+    </plurals>
+    <plurals name="notes_count_local">
+        <item quantity="one">%1$d note&#160;· on this device</item>
+        <item quantity="other">%1$d notes&#160;· on this device</item>
+    </plurals>
+    <string name="notes_subtitle">Synced with your computer, encrypted on this device</string>
+    <string name="pref_plugin_notes_desc">Snippets and notes, synced with the computer and encrypted on this device</string>
+    <string name="notes_tab_notes">Notes</string>
+    <string name="notes_tab_snippets">Snippets</string>
+    <string name="notes_search">Search notes</string>
+    <string name="notes_new">New note</string>
+    <string name="notes_empty_title">No notes yet</string>
+    <string name="notes_no_match">No matching notes</string>
+    <string name="notes_no_match_body">Try fewer or different words. The search reads titles and text.</string>
+    <string name="notes_select_title">Pick a note</string>
+    <string name="snippets_select_title">Pick a snippet</string>
+    <string name="clips_select_title">Pick a copied item</string>
+    <string name="notes_select_list_body">Choose one from the list.</string>
+    <string name="notes_select_body">Open a note, or start a new one.</string>
+    <string name="files_live_retry">Share again</string>
+    <string name="files_live_dismiss">Dismiss</string>
+    <string name="files_live_failed">Didn\'t finish</string>
+    <string name="files_live_failed_download">Didn\'t finish. Ask %1$s to send it again.</string>
+    <string name="files_live_paused">Paused. Continues when %1$s is back.</string>
+    <string name="files_preview_close">Close preview</string>
+    <string name="files_select_title">Pick a file</string>
+    <string name="pdf_page_of">Page %1$d of %2$d</string>
+    <string name="pdf_maximize">Open full screen</string>
+    <string name="pdf_close_viewer">Close full screen</string>
+    <string name="pdf_page_jump">Go to page</string>
+    <string name="pdf_page_go">Go</string>
+    <string name="pdf_page_previous">Previous page</string>
+    <string name="pdf_page_next">Next page</string>
+    <string name="pdf_page_invalid">Enter a page from 1 to %1$d</string>
+    <string name="files_select_body">Choose a file from the list to see it here.</string>
+    <string name="files_preview_open">Open</string>
+    <string name="terminals_none_title">No terminals yet</string>
+    <string name="terminals_none_body">They show up here as soon as you start one.</string>
+    <string name="terminals_none_detail_title">Nothing running yet</string>
+    <string name="terminals_none_detail_body">Start a shell on %1$s and it shows live here.</string>
+    <string name="terminals_select_title">Pick a terminal</string>
+    <string name="terminals_select_body">Choose a session on %1$s to see its latest output here.</string>
+    <string name="terminals_recent_output">Latest output</string>
+    <string name="terminals_open_terminal">Open terminal</string>
+    <string name="share_none_title">No computer to send to</string>
+    <string name="share_none_body">None of your paired computers is reachable. Check that it is on and on the same Wi-Fi, then refresh.</string>
+    <string name="share_preparing">Preparing to send…</string>
+    <string name="capture_denied_title">DeskLink can\'t use the camera</string>
+    <string name="capture_denied_body">Camera access is off for DeskLink, so it can\'t scan, photograph or read a code for your computer.</string>
+    <string name="capture_open_settings">Open settings</string>
+    <string name="notes_empty_body">Notes sync with your computer while it is connected.</string>
+    <string name="notes_pinned">pinned</string>
+    <string name="notes_pin">Pin note</string>
+    <string name="notes_unpin">Unpin note</string>
+    <string name="notes_preview">Read</string>
+    <string name="notes_edit">Edit</string>
+    <string name="notes_delete">Delete note</string>
+    <string name="notes_deleted">Note deleted</string>
+    <string name="notes_deleted_named">Note deleted: %1$s</string>
+    <string name="snippets_deleted_named">Snippet deleted: %1$s</string>
+    <string name="undo_restored_note">Note back</string>
+    <string name="notes_delete_kept">A newer version arrived, the note was kept</string>
+    <string name="notes_tidy">Remove duplicate copies</string>
+    <string name="notes_tidy_title">Remove duplicate copies?</string>
+    <string name="notes_tidy_body">%1$d conflicted copies have the same text as another note and will be deleted, here and on your computer. %2$d with different text will be kept.</string>
+    <string name="notes_tidy_none">No duplicate copies. %1$d with different text kept.</string>
+    <string name="notes_tidy_done">Removed %1$d duplicate copies</string>
+    <string name="notes_tidy_confirm">Remove</string>
+    <string name="notes_title_hint">Title</string>
+    <string name="notes_body_hint">Write something…</string>
+    <string name="notes_saved_shared">Saved to notes</string>
+    <string name="notes_too_long">Too long to sync: a note holds 20 KB at most. Shorten it to save.</string>
+    <string name="notes_full">Too many notes (2,000 at most)</string>
+    <string name="notes_share_label">Save to notes</string>
+    <string name="snippets_tab_label">Snippet</string>
+    <string name="snippets_pin_clipboard">Pin clipboard</string>
+    <string name="snippets_empty_title">No snippets yet</string>
+    <string name="snippets_empty_body">Copy text, then Pin clipboard. Tap a snippet to copy it.</string>
+    <string name="snippets_copied">Copied</string>
+    <string name="snippets_delete">Delete snippet %1$s</string>
+    <string name="snippets_pinned">Pinned as a snippet</string>
+    <string name="snippets_clipboard_empty">The clipboard has no text</string>
+    <string name="snippets_too_long">Too long for a snippet (16 KB at most)</string>
+    <string name="terminal_insert_snippet">Insert snippet %1$s</string>
+    <!-- F4: glide -->
+    <string name="received_file_public">File received</string>
+    <string name="filter_no_apps">No apps that send notifications were found.</string>
+    <string name="filter_no_match">No app matches \u201c%1$s\u201d.</string>
+    <string name="filter_private_chip">Private</string>
+    <string name="privacy_options_for">Privacy options for %1$s</string>
+    <string name="glide_stop">Stop Glide</string>
+    <string name="glide_took_over">%1$s took over Glide from %2$s</string>
+    <string name="glide_refused_off">%1$s tried to glide here, but Glide is off for it</string>
+    <string name="glide_refused_locked">%1$s tried to glide here, but the phone is locked or its screen is off</string>
+    <string name="glide_fix_title">Glide needs one more step</string>
+    <string name="glide_fix_text">%1$s tried to glide here, but DeskLink\'s accessibility service is off</string>
+    <string name="glide_fix_action">Fix Glide</string>
+    <string name="session_live_glide">Controlled by %1$s</string>
+    <string name="home_live_glide">its pointer is on this device</string>
+    <string name="glide_setup_title">Turn on DeskLink in Accessibility so %1$s can control this device</string>
+    <string name="glide_setup_why">Android hides this switch behind two screens. Follow the steps in order.</string>
+    <string name="glide_setup_step_open">Turn DeskLink on in Accessibility</string>
+    <string name="glide_setup_route_open">Accessibility → Installed apps → DeskLink → On. ColorOS: Additional settings → Accessibility → Downloaded apps.</string>
+    <string name="glide_setup_open_accessibility">Open Accessibility settings</string>
+    <string name="glide_setup_step_restricted">DeskLink greyed out, or \"Restricted setting\"? Allow it first</string>
+    <string name="glide_setup_route_restricted">Settings → Apps → DeskLink (ColorOS: App management → DeskLink) → Allow restricted settings (stock Android: the ⋮ menu at the top right of App info; ColorOS: tap the greyed switch in Accessibility, then App info, and look on that page or under Permissions) → confirm. Then do step 1 again.</string>
+    <string name="glide_setup_open_app_info">Open App info</string>
+    <string name="glide_setup_status_waiting">Waiting for DeskLink to be turned on…</string>
+    <string name="glide_setup_status_restart">It is on in Settings but Android has not started it: switch DeskLink off and on again.</string>
+    <string name="settings_glide">Let %1$s control this device</string>
+    <string name="settings_glide_title">Glide</string>
+    <string name="settings_glide_explain">Move %1$s\'s mouse past its screen edge to carry on here.</string>
+    <string name="settings_glide_on">On here. Move %1$s\'s pointer past its screen edge onto this device</string>
+    <string name="settings_glide_off">Off. Move %1$s\'s pointer past its screen edge onto this device</string>
+    <string name="settings_glide_accessibility">Tap to turn on DeskLink\'s accessibility service so %1$s can point and type here</string>
+    <!-- F8b: Bucket progress -->
+    <string name="bucket_of_total" formatted="false">%1$s of %2$s</string>
+    <string name="bucket_joined" formatted="false">%1$s · %2$s</string>
+    <string name="bucket_eta_seconds" formatted="false">%d s left</string>
+    <string name="bucket_eta_minutes" formatted="false">%d min left</string>
+    <string name="bucket_eta_hours" formatted="false">%1$d h %2$d min left</string>
+    <string name="bucket_waiting" formatted="false">Waiting…</string>
+    <string name="bucket_paused" formatted="false">Paused</string>
+    <string name="bucket_per_second" formatted="false">%s/s</string>
+    <string name="bucket_about" formatted="false">about %s</string>
+    <string name="bucket_note_title_one" formatted="false">Syncing Bucket · 1 file</string>
+    <string name="bucket_note_title_many" formatted="false">Syncing Bucket · %d files</string>
+    <string name="bucket_note_line" formatted="false">%1$s — %2$s</string>
+    <string name="bucket_note_percent" formatted="false">%1$s · %2$d%%</string>
+    <string name="bucket_note_more" formatted="false">+%d more</string>
+    <string name="bucket_note_paused" formatted="false">Paused · waiting for %s</string>
+    <string name="bucket_note_sending" formatted="false">Sending to %s</string>
+    <string name="bucket_note_receiving" formatted="false">Receiving from %s</string>
+    <string name="bucket_note_both" formatted="false">Sending to and receiving from %s</string>
+    <string name="bucket_done_one" formatted="false">Bucket up to date · 1 file synced</string>
+    <string name="bucket_done_many" formatted="false">Bucket up to date · %d files synced</string>
+    <string name="transfer_note_title" translatable="false">DeskLink</string>
+    <string name="transfer_note_sending">Sending</string>
+    <string name="transfer_note_receiving">Receiving</string>
+    <string name="transfer_note_transferring">Transferring</string>
+    <string name="transfer_note_saving" formatted="false">Saving %s</string>
+    <string name="transfer_note_files" formatted="false">%1$s %2$d files</string>
+    <string name="transfer_note_of" formatted="false">%1$d of %2$d</string>
+    <string name="transfer_note_waiting" formatted="false">Waiting for %s</string>
+    <string name="transfer_note_paused">Paused</string>
+    <string name="transfer_note_storage_full">Storage is full</string>
+    <string name="transfer_lane_fast">fast, over Wi-Fi</string>
+    <string name="transfer_lane_webrtc">over the secure link</string>
+    <string name="transfer_lane_relay">through the internet (slower)</string>
+    <string name="transfer_note_public">DeskLink · transferring files</string>
+    <string name="bucket_open_action" formatted="false">Open Bucket</string>
+    <string name="bucket_pause" formatted="false">Pause sync</string>
+    <string name="bucket_resume" formatted="false">Resume</string>
+    <string name="bucket_header_syncing_one" formatted="false">Syncing 1 file</string>
+    <string name="bucket_header_syncing_many" formatted="false">Syncing %d files</string>
+    <string name="bucket_up_to_date" formatted="false">Up to date · Last synced %1$s</string>
+    <string name="bucket_paused_by_you" formatted="false">Sync paused</string>
+    <string name="bucket_add_folder" formatted="false">Folder</string>
+    <string name="bucket_new_folder" formatted="false">New folder</string>
+    <string name="bucket_create" formatted="false">Create</string>
+    <string name="bucket_new_folder_failed" formatted="false">Can\'t make that folder here: name taken, or too deep</string>
+    <string name="bucket_select" formatted="false">Select</string>
+    <string name="bucket_select_all" formatted="false">Select all</string>
+    <string name="bucket_selection_done" formatted="false">Done selecting</string>
+    <string name="bucket_save_copy" formatted="false">Save a copy</string>
+    <string name="bucket_move_to" formatted="false">Move to folder…</string>
+    <string name="bucket_move_nowhere" formatted="false">There is no other folder these can go in.</string>
+    <string name="bucket_share_files_only" formatted="false">Only files can be shared. Pick files, or use Save a copy.</string>
+    <string name="bucket_too_large" formatted="false">Files over 1 GiB can\'t go in the Bucket</string>
+    <string name="bucket_full" formatted="false">The Bucket is full (10 GiB)</string>
+    <string name="bucket_over_add_limit" formatted="false">%1$d left out: one add takes 500 items or 5 GiB at most</string>
+    <string name="bucket_too_deep_left_out" formatted="false">Some items were more than 2 folders deep and were left out (%1$d)</string>
+    <string name="bucket_add_cancelled" formatted="false">Stopped</string>
+    <string name="bucket_nothing_added" formatted="false">Nothing was added</string>
+    <string name="bucket_not_synced" formatted="false">Not synced (%1$d)</string>
+    <string name="bucket_skip_too_deep" formatted="false">%1$d more than 2 folders deep</string>
+    <string name="bucket_skip_name_long" formatted="false">%1$d with names over 255 bytes</string>
+    <string name="bucket_skip_invalid" formatted="false">%1$d with names the computer cannot hold</string>
+    <string name="bucket_skip_case" formatted="false">%1$d differing only in capital letters</string>
+    <string name="bucket_skip_large" formatted="false">%1$d over 1 GiB</string>
+    <plurals name="bucket_selected">
+        <item quantity="one">%1$d selected</item>
+        <item quantity="other">%1$d selected</item>
+    </plurals>
+    <plurals name="bucket_folder_count">
+        <item quantity="one">%1$d item</item>
+        <item quantity="other">%1$d items</item>
+    </plurals>
+    <plurals name="bucket_saved">
+        <item quantity="one">Saved %1$d file</item>
+        <item quantity="other">Saved %1$d files</item>
+    </plurals>
+    <plurals name="bucket_moved">
+        <item quantity="one">Moved %1$d item</item>
+        <item quantity="other">Moved %1$d items</item>
+    </plurals>
+    <plurals name="bucket_move_refused">
+        <item quantity="one">%1$d item could not move: it would go past two folders, or the name is taken</item>
+        <item quantity="other">%1$d items could not move: they would go past two folders, or a name is taken</item>
+    </plurals>
+    <plurals name="bucket_remove_many_title">
+        <item quantity="one">Remove %1$d item from both?</item>
+        <item quantity="other">Remove %1$d items from both?</item>
+    </plurals>
+    <!-- F8b: the Bucket -->
+    <string name="bucket_title">Bucket</string>
+    <string name="bucket_subtitle">Anything you put here shows up on %1$s too</string>
+    <string name="bucket_subtitle_short">Anything put in it, on either side, shows up on both</string>
+    <string name="bucket_no_desk">Pair a computer first</string>
+    <string name="bucket_more">More Bucket options</string>
+    <string name="bucket_sync_now">Sync now</string>
+    <string name="bucket_turn_off">Turn off the Bucket</string>
+    <string name="bucket_turn_on">Turn on the Bucket</string>
+    <string name="bucket_not_now">Not now</string>
+    <string name="bucket_hero_title">One place for anything you want on %1$s</string>
+    <string name="bucket_offered_title">%1$s turned on the Bucket</string>
+    <string name="bucket_recent">Recently used</string>
+    <string name="bucket_all">All files</string>
+    <string name="bucket_used_of">%1$s of %2$s</string>
+    <string name="bucket_hero_body">One shared folder, the same here and on %1$s.</string>
+    <string name="bucket_pick_hint">Android asks once: pick Documents/DeskLink Bucket.</string>
+    <string name="bucket_asking">Waiting for %1$s to set up its side…</string>
+    <string name="bucket_folder_failed">Android did not let DeskLink keep access to that folder</string>
+    <string name="bucket_add">Add</string>
+    <string name="bucket_add_files">Files</string>
+    <string name="bucket_add_photo">Take photo</string>
+    <string name="bucket_add_paste">Paste</string>
+    <string name="bucket_no_camera">No camera app is available</string>
+    <string name="bucket_skipped" tools:ignore="PluralsCandidate">%1$d could not be added (too large, or the Bucket is full)</string>
+    <string name="bucket_text_added">Saved to the Bucket</string>
+    <string name="bucket_text_failed">That text is too long for the Bucket (1 MB at most)</string>
+    <string name="bucket_waiting_for">Waiting for %1$s</string>
+    <string name="bucket_syncing">Syncing…</string>
+    <string name="bucket_with">With %1$s</string>
+    <string name="bucket_adding">Adding %1$d of %2$d…</string>
+    <string name="bucket_held_empty">The Bucket folder looks empty. Nothing was deleted on %1$s. Confirm if you emptied it.</string>
+    <string name="bucket_held_confirm">It\'s empty on purpose</string>
+    <string name="bucket_no_access">DeskLink can\'t open the Bucket folder. Nothing was deleted on %1$s. Choose it again.</string>
+    <string name="bucket_fix">Fix</string>
+    <string name="bucket_fix_other_folder">Choose the same folder as before to carry on</string>
+    <string name="bucket_not_on_desk">The Bucket is not set up on %1$s: paused</string>
+    <string name="bucket_storage_full">Phone storage is full: files from the computer wait until there is room</string>
+    <string name="bucket_too_many">The Bucket holds 10,000 items at most</string>
+    <string name="bucket_large" formatted="false">The Bucket is %1$s of 10 GiB: new items stop at 10 GiB</string>
+    <string name="bucket_empty_title">Drop anything here</string>
+    <string name="bucket_empty_body">It shows up on %1$s too.</string>
+    <string name="bucket_ways_in">Share to DeskLink Bucket from any app, or tap Add.</string>
+    <string name="bucket_rename">Rename</string>
+    <string name="bucket_rename_failed">That name cannot be used, or it is taken</string>
+    <string name="bucket_remove">Remove from both</string>
+    <string name="bucket_remove_title">Remove “%1$s”?</string>
+    <string name="bucket_remove_body">It is removed from this device for good, and on %1$s it goes to the trash.</string>
+    <string name="bucket_conflict_title">Changed on both</string>
+    <string name="bucket_conflict_body">This device\'s version of a file was kept as “%1$s” because %2$s changed it too.</string>
+    <string name="bucket_keep_both">Keep both</string>
+    <string name="bucket_keep_phone">Keep this device\'s</string>
+    <string name="bucket_keep_desk">Keep %1$s\'s</string>
+    <string name="bucket_from">From %1$s</string>
+    <string name="bucket_from_this_phone">From this device</string>
+    <string name="bucket_state_synced">Synced</string>
+    <string name="bucket_state_sending">Sending to %1$s</string>
+    <string name="bucket_state_receiving">Coming from %1$s</string>
+    <string name="bucket_state_conflict">Changed on both: tap to resolve</string>
+    <string name="bucket_item_menu">Options for %1$s</string>
+    <string name="bucket_open">Open</string>
+    <string name="bucket_share">Share</string>
+    <string name="bucket_copy">Copy</string>
+    <string name="bucket_no_app">No app can open this</string>
+    <string name="bucket_offer_title">%1$s turned on the Bucket</string>
+    <string name="bucket_offer_text">Tap to choose this device\'s folder</string>
+    <string name="bucket_share_label">DeskLink Bucket</string>
+    <string name="bucket_home_empty">Drop anything here: it shows up on %1$s too</string>
+    <string name="bucket_home_off">Turn it on to share anything with %1$s</string>
+    <string name="notes_home_empty">Write something: notes sync with your computer</string>
+    <string name="shortcut_new_note">New note</string>
+    <string name="shortcut_add_to_bucket">Add to Bucket</string>
+    <string name="more_bucket">Bucket</string>
+    <string name="more_bucket_summary">Anything put in it shows up on the computer too</string>
+    <plurals name="bucket_added">
+        <item quantity="one">Added %1$d item to the Bucket</item>
+        <item quantity="other">Added %1$d items to the Bucket</item>
+    </plurals>
+    <string name="files_recent_transfers">Recent transfers</string>
+    <string name="files_show_all">Show all %1$d</string>
+    <string name="capture_pages_full" tools:ignore="PluralsCandidate">A scan holds up to %1$d pages. Send this one, then scan the rest.</string>
+    <string name="capture_no_camera">This device has no camera DeskLink can use right now.</string>
+    <string name="capture_camera_denied">Camera access is off for DeskLink, so this can\'t be used.</string>
+    <string name="files_received_notification">Received %1$s from %2$s</string>
+    <string name="files_save_failed_notification">%1$s arrived but could not be saved. It is kept: open Files to try again.</string>
+    <string name="files_saved_in">Saved to %1$s</string>
+    <string name="files_saved_in_downloads">Downloads</string>
+    <string name="files_unsaved_title">%1$s couldn\'t be saved</string>
+    <string name="files_unsaved_body">It arrived whole and is kept here. Free some space, then try again.</string>
+    <string name="files_unsaved_retry">Try again</string>
+    <string name="files_unsaved_discard">Delete</string>
+    <string name="files_unsaved_done">Saved %1$s</string>
+    <string name="home_more_actions">More actions</string>
+    <!-- W5: Settings, grouped by feature in the desk's order -->
+    <string name="sg_device">This device</string>
+    <string name="kw_sg_device" translatable="false">computer pc laptop desktop phone</string>
+    <string name="sg_device_summary">Name, startup, style</string>
+    <string name="sg_sharing">Sharing</string>
+    <string name="sg_sharing_summary">Notifications, clipboard, calls, sound, files</string>
+    <string name="sg_clipboard">Clipboard</string>
+    <string name="sg_calls">Calls</string>
+    <string name="sg_sound">Sound</string>
+    <string name="sg_sound_summary">%1$s\'s sound here, this device\'s media there</string>
+    <string name="sg_control">Screen and control</string>
+    <string name="sg_control_summary">Glide, accessibility, pointer</string>
+    <string name="sg_files">Files</string>
+    <string name="sg_privacy">Privacy and security</string>
+    <string name="sg_privacy_summary">Password, fingerprint, unlock</string>
+    <string name="sg_appearance">Appearance</string>
+    <string name="sg_advanced">Advanced</string>
+    <string name="sg_advanced_summary">Servers, networks, permissions, logs</string>
+    <string name="sg_advanced_summary_local">Networks, permissions, logs</string>
+    <string name="sg_updates">Updates</string>
+    <string name="sg_updates_summary">Checks, channel, Wi-Fi only</string>
+    <string name="sg_updates_summary_on">Version %1$s · checks daily</string>
+    <string name="sg_updates_summary_unset">Version %1$s · update checks are off in this build</string>
+    <string name="sg_updates_summary_off">Version %1$s · manual checks</string>
+    <string name="sg_needs_computer">Pair a computer to see these settings.</string>
+    <string name="sg_notifications_phone">This device\'s notifications on %1$s</string>
+    <string name="sg_notifications_desk">%1$s\'s notifications here</string>
+    <string name="sg_choose_apps">Choose apps</string>
+    <string name="sg_choose_apps_summary">Which apps\' notifications are shared</string>
+    <string name="sg_calls_permission">Calls need permission</string>
+    <string name="sg_calls_permission_summary">Phone access so %1$s can show and answer calls</string>
+    <string name="sg_control_phone">%1$s controlling this device</string>
+    <string name="sg_control_desk_screen">When you control %1$s</string>
+    <string name="sg_files_default_folder">Use the Downloads folder again</string>
+    <string name="sg_contacts_permission">Contacts permission</string>
+    <string name="sg_permissions_all_set">Everything DeskLink needs is allowed</string>
+    <string name="settings_desk_clipboard">Receive %1$s\'s clipboard</string>
+    <!-- W5: the Files, Notes and Terminals tabs -->
+    <string name="files_title">Files</string>
+    <string name="files_subtitle">The Bucket and what you sent and received</string>
+    <string name="notes_tab_clipboard">Clipboard</string>
+    <string name="notes_clipboard_sync">Clipboard sync</string>
+    <string name="notes_clipboard_history_title">No clipboard history</string>
+    <string name="notes_clipboard_history_body">Android hides earlier copies. What is shared arrives here; pin one to keep it.</string>
+    <string name="notes_clipboard_pin">Pin the clipboard as a snippet</string>
+    <string name="terminals_subtitle_none">No terminals on %1$s yet</string>
+    <string name="terminals_unavailable">Terminals show once %1$s is connected. Open ones keep running.</string>
+    <string name="terminals_gate_message">Confirm it is you to see the terminals on this computer.</string>
+    <string name="terminals_unlock">Unlock</string>
+    <string name="terminal_start_timeout">Could not start a terminal on %1$s. Try again.</string>
+    <string name="terminals_no_match">No terminal named “%1$s”</string>
+    <!-- W5: the tab bar -->
+    <string name="tab_home">Home</string>
+    <string name="tab_files">Files</string>
+    <string name="tab_notes">Notes</string>
+    <string name="tab_terminals">Terminals</string>
+    <string name="tab_settings">Settings</string>
+    <string name="tab_files_syncing">syncing</string>
+    <string name="tab_files_syncing_percent" tools:ignore="PluralsCandidate">syncing, %1$d percent</string>
+    <string name="tab_terminals_attention">a command finished or needs you</string>
+    <string name="tab_settings_attention">a permission is missing</string>
+    <string name="tab_quick_switch">Switch computer</string>
+    <string name="tab_quick_send_files">Send files…</string>
+    <string name="tab_quick_new_note">New note</string>
+    <string name="tab_quick_new_terminal">New terminal</string>
+    <string name="files_saving_title">Saving %1$s</string>
+    <string name="files_saving_text">From %1$s</string>
+    <string name="files_fell_back">The folder you chose isn\'t available; saved in Downloads.</string>
+    <string name="files_save_failed_full">%1$s not saved: no space left. It is kept for a retry.</string>
+    <string name="files_storage_free_up">Free up about %1$s, then try again.</string>
+    <string name="files_saving_label">Saving…</string>
+    <string name="files_unsaved_body_full">There wasn\'t enough space on this device. Free some up, then try again.</string>
+    <string name="send_failed_unknown">The computer did not take the file. Try again.</string>
+    <string name="send_again_title">%1$s couldn\'t be sent again</string>
+    <string name="send_again_body_unreadable">Android no longer lets DeskLink read it. Share it again.</string>
+    <string name="send_again_body_changed">It changed or was removed. Share it again.</string>
+    <string name="send_again_notification_unreadable">%1$s couldn\'t be sent again because Android no longer lets DeskLink read it. Share it again.</string>
+    <string name="send_again_notification_changed">%1$s couldn\'t be sent again because it changed or was removed. Share it again.</string>
+    <string name="send_again_button">Send again</string>
+    <string name="send_again_dismiss">Dismiss</string>
+    <string name="share_confirm_title">Send to %1$s?</string>
+    <string name="share_confirm_send">Send</string>
+    <string name="share_confirm_text">%1$s</string>
+    <string name="share_confirm_nothing">Nothing readable was shared.</string>
+    <plurals name="share_confirm_files">
+        <item quantity="one">%1$d file</item>
+        <item quantity="other">%1$d files</item>
+    </plurals>
+    <string name="telephony_call_ask_title">%1$s wants to call %2$s</string>
+    <string name="telephony_call_ask_text">Nothing is dialled unless you allow it.</string>
+    <string name="telephony_call_allow">Allow</string>
+    <string name="telephony_call_deny">Deny</string>
+    <string name="notification_private_hidden">Private notification</string>
+    <string name="settings_private_notifications">Show private contents on %1$s</string>
+    <string name="settings_private_notifications_summary">Private notifications are sent without their text unless on</string>
+    <string name="bucket_listing_failed">Couldn\'t read the Bucket folder. Trying again; nothing is deleted.</string>
+    <string name="accessibility_disclosure_title">Let DeskLink use Accessibility?</string>
+    <string name="accessibility_disclosure_body">DeskLink\'s accessibility service lets a computer you paired control this device: it moves a pointer, taps, swipes and types, and can lock the screen.\n\nTo do that the service can see what is on this device\'s screen (the windows and the text field you are typing into) while it is on. It acts only on what a paired computer asks for, and only for the features you turned on in DeskLink\'s Settings. DeskLink does not store what it sees or send it anywhere.\n\nYou can turn it off at any time in Android\'s Accessibility settings.</string>
+    <string name="accessibility_disclosure_agree">Agree</string>
+    <string name="accessibility_disclosure_deny">No thanks</string>
+    <string name="notes_saved_shared_cut">Saved, but only the first part fits: a note is limited to 20 KB</string>
+    <string name="snippets_full">500 snippets are pinned: unpin one first</string>
+    <string name="first_share_title">What should DeskLink share with %1$s?</string>
+    <string name="first_share_body">Nothing is shared until you say so. You can change both at any time.</string>
+    <string name="first_share_clipboard">Clipboard: what you copy on one device can be pasted on the other</string>
+    <string name="first_share_notifications">Notifications: this device\'s notifications (not secret ones) appear on %1$s, and you can reply from there</string>
+    <string name="first_share_later">Files and links are always sent only when you choose to send them.</string>
+    <string name="first_share_done">Done</string>
+    <string name="settings_mic_consent">%1$s may use the microphone without asking</string>
+    <string name="settings_mic_consent_summary">Switch off and %1$s has to ask again</string>
+    <string name="screen_share_live_controlling">%1$s can also control this device</string>
+    <string name="screen_share_live_hearing">%1$s hears its sound</string>
+    <string name="permission_blocked_hint">Android will not ask again. Open Permissions here and allow it.</string>
+    <string name="settings_perm_calls">Calls</string>
+    <string name="settings_perm_calls_summary">Show and answer calls on %1$s</string>
+    <string name="settings_perm_contacts">Contacts</string>
+    <string name="settings_perm_contacts_summary">Share contacts with %1$s</string>
+    <string name="qr_error_generic">Pairing did not work. Check you are on the same Wi-Fi, then scan again.</string>
+    <string name="welcome_install_title">Install DeskLink on your computer</string>
+    <string name="welcome_install_text">DeskLink needs its Linux app on your computer too: %1$s</string>
+    <string name="welcome_install_copy">Copy link</string>
+    <string name="welcome_install_share">Send to my computer</string>
+    <string name="welcome_install_copied">Link copied</string>
+    <string name="welcome_install_message">Install DeskLink on your computer: %1$s</string>
+    <string name="settings_desk_shows_notifications">%1$s shows them</string>
+    <string name="settings_desk_shows_notifications_summary">Turn off to stop %1$s showing them</string>
+    <string name="share_queue_full">Only %1$d files are kept waiting for the computer. Send the rest again afterwards.</string>
+    <string name="unlock_first">Unlock your phone first.</string>
+    <string name="export_logs_failed">The log could not be saved.</string>
+    <string name="scan_camera_error">The camera could not start. Close other apps that use it, or pair with a nearby computer below.</string>
+    <string name="remote_control_ask_again">Ask for control again</string>
+    <string name="settings_unpair_row">Unpair %1$s…</string>
+    <string name="bucket_restored_note">Restored: %1$s changed it after you deleted it</string>
+    <string name="home_update_deskLink">Update DeskLink on %1$s</string>
+    <string name="feature_stopped_title">Something stopped. Tap to restart</string>
+    <string name="feature_stopped_summary">%1$s stopped and was turned off. Tap to start it again</string>
+    <plurals name="bucket_confirm_add_title">
+        <item quantity="one">Add %1$d item to the Bucket?</item>
+        <item quantity="other">Add %1$d items to the Bucket?</item>
+    </plurals>
+    <string name="bucket_confirm_add_body">Another app wants to put this in the Bucket. Whatever is added is also sent to your computer.</string>
+    <string name="bucket_confirm_add_text_title">Save this text in the Bucket?</string>
+    <string name="bucket_confirm_add">Add</string>
+    <string name="notes_confirm_save_title">Save this text to your notes?</string>
+    <string name="notes_confirm_save">Save</string>
+    <plurals name="share_queue_gave_up">
+        <item quantity="one">%1$d file could not be sent</item>
+        <item quantity="other">%1$d files could not be sent</item>
+    </plurals>
+    <plurals name="share_queue_unreadable">
+        <item quantity="one">%1$d file could not be read any more. Share it again.</item>
+        <item quantity="other">%1$d files could not be read any more. Share them again.</item>
+    </plurals>
+    <string name="settings_not_available_on">Not available on %1$s</string>
+    <string name="settings_turn_on_at">Off on %1$s</string>
+    <string name="bucket_skip_fetch">Couldn\'t fetch</string>
+    <string name="settings_activity_on">Show ongoing items on %1$s</string>
+    <string name="settings_activity_on_summary">Timers, navigation and calls running here</string>
+    <string name="settings_gallery_send">Send new screenshots and photos to %1$s</string>
+    <string name="settings_gallery_send_summary">New pictures only, at most 20 an hour</string>
+    <string name="settings_gallery_screenshots">Screenshots folder</string>
+    <string name="settings_gallery_camera">Camera folder</string>
+    <string name="settings_gallery_folder_none">Not chosen</string>
+    <string name="settings_gallery_folder_lost">Can no longer be read. Tap to choose it again</string>
+    <string name="gallery_lost_shots">DeskLink can no longer read your screenshots folder</string>
+    <string name="gallery_lost_camera">DeskLink can no longer read your camera folder</string>
+    <string name="gallery_lost_text">Choose it again so new pictures keep going to %1$s.</string>
+    <string name="gallery_lost_action">Choose folder</string>
+    <string name="settings_contacts_share_failed">Couldn\'t read contacts just now. %1$s may be out of date</string>
+    <string name="settings_dnd_share">Share Do Not Disturb with %1$s</string>
+    <string name="settings_dnd_share_on">Do Not Disturb follows %1$s, both ways</string>
+    <string name="settings_dnd_access">Do Not Disturb access</string>
+    <string name="settings_dnd_access_summary">Lets %1$s turn Do Not Disturb on and off here</string>
+    <string name="send_selected_label">Send to computer</string>
+    <string name="send_selected_pick">Send to which computer?</string>
+    <string name="send_selected_sent">Sent to %1$s</string>
+    <string name="send_selected_too_long">That text is too long for this action. Select less than 2,000 characters</string>
+    <plurals name="send_selected_length">
+        <item quantity="one">%d character</item>
+        <item quantity="other">%d characters</item>
+    </plurals>
+    <string name="send_selected_nothing">There is no text to send</string>
+    <string name="send_selected_no_computer">No connected computer is sharing its clipboard</string>
+    <string name="send_selected_too_large">That text is too large to send</string>
+    <string name="clipboard_offer_title">Copied something</string>
+    <string name="clipboard_offer_action">Send to %1$s</string>
+    <string name="settings_clipboard_offer">Offer to send copied text to %1$s</string>
+    <string name="settings_clipboard_offer_summary">Shows a Send button when you copy. Nothing is sent until you tap it</string>
+    <string name="settings_clipboard_status_never">Nothing sent yet</string>
+    <string name="settings_clipboard_status_last">Last sent %1$s</string>
+    <string name="settings_clipboard_status_off">Not sending: clipboard sharing is off for %1$s</string>
+    <string name="settings_clipboard_status_offline">Not sending: %1$s is not connected</string>
+    <string name="clipboard_many_computers">your computers</string>
+    <string name="shortcut_send_clipboard">Send clipboard</string>
+    <string name="shortcut_send_clipboard_long">Send the clipboard to the computer</string>
+    <string name="settings_bucket_with">Bucket with %1$s</string>
+    <string name="settings_downloads_folder">Downloads folder</string>
+    <string name="bucket_retry_fetch">Try the files that could not be fetched again</string>
+    <string name="notes_draft_discarded">This note was changed on the computer, so the unsaved text from before was dropped.</string>
+    <!-- Home: the redesigned dashboard -->
+    <string name="home_cant_reach">Can\'t reach %1$s</string>
+    <string name="home_tile_update">Update needed</string>
+    <string name="home_send_clipboard_short">Send clipboard</string>
+    <string name="home_tile_clipboard">Clipboard</string>
+    <string name="home_tile_unlock">Unlock computer</string>
+    <string name="home_tile_clipboard_hint">Send what you copied</string>
+    <string name="home_tile_clipboard_preview">Clipboard: “%1$s”</string>
+    <string name="home_tile_clipboard_off">Clipboard sharing is off</string>
+    <string name="home_tile_screen_hint">See and control it</string>
+    <string name="home_tile_ring_hint">Make it ring</string>
+    <string name="home_tile_lock_hint">Lock its screen</string>
+    <string name="home_tile_terminals_hint">Run commands</string>
+    <string name="home_happening_now">Happening now</string>
+    <string name="home_recent_files">Recent files</string>
+    <string name="home_see_all">See all</string>
+    <string name="home_open_file">Open</string>
+    <string name="home_recent_files_empty">Files you send to or get from %1$s show up here.</string>
+    <plurals name="home_mirrored">
+        <item quantity="one">Showing %1$d notification from %2$s here</item>
+        <item quantity="other">Showing %1$d notifications from %2$s here</item>
+    </plurals>
+    <string name="welcome_qr_title">Where to find the QR code</string>
+    <string name="welcome_qr_1">Open DeskLink on your computer.</string>
+    <string name="welcome_qr_2">Choose Pair another device.</string>
+    <string name="welcome_qr_3">Scan the code with this device.</string>
+    <!-- Home, wave 2 -->
+    <string name="home_greeting_morning">Good morning</string>
+    <string name="home_greeting_afternoon">Good afternoon</string>
+    <string name="home_greeting_evening">Good evening</string>
+    <string name="home_search">Find anything</string>
+    <string name="home_quick_actions">Quick actions</string>
+    <string name="home_all_actions">All actions</string>
+    <string name="home_terminal_needs">A terminal needs you</string>
+    <string name="home_terminal_needs_detail">A command finished or is waiting</string>
+    <string name="home_live_also">Also live: %1$s</string>
+    <string name="home_open">Open</string>
+    <!-- Find anything -->
+    <string name="palette_hint">Send, ring, lock, terminal…</string>
+    <string name="palette_close">Close search</string>
+    <string name="palette_clear">Clear</string>
+    <string name="palette_nothing">Nothing matches “%1$s”.</string>
+    <string name="palette_group_actions">Actions</string>
+    <string name="palette_group_files">Recent files</string>
+    <string name="palette_group_notes">Notes</string>
+    <string name="palette_group_snippets">Snippets</string>
+    <string name="palette_group_settings">Settings</string>
+    <string name="palette_group_computers">Your computers</string>
+    <string name="palette_open_bucket">Open the Bucket</string>
+    <string name="palette_open_terminals">Open the terminals</string>
+    <string name="palette_copy_snippet">Copies it</string>
+    <string name="palette_computer_here">This one</string>
+    <string name="palette_keywords_clipboard">copy paste</string>
+    <string name="palette_keywords_files">upload share send</string>
+    <string name="palette_keywords_screen">remote mouse keyboard touchpad control</string>
+    <string name="palette_keywords_ring">find computer</string>
+    <string name="palette_keywords_terminal">shell command console ssh</string>
+    <string name="palette_keywords_pair">add new computer</string>
+    <!-- Offline -->
+    <string name="home_things_to_check">Things to check</string>
+    <string name="home_still_works">While it\'s offline</string>
+    <string name="home_check_awake">Is %1$s awake?</string>
+    <string name="home_check_awake_body">DeskLink needs to be running on it.</string>
+    <string name="home_check_wifi">On the same Wi-Fi?</string>
+    <string name="home_check_wifi_body">This device and %1$s need to be on the same network.</string>
+    <string name="home_check_away">Away from home?</string>
+    <string name="home_check_away_relay_on">The relay is on. DeskLink tries it as well.</string>
+    <string name="home_check_update">%1$s runs another DeskLink version</string>
+    <string name="home_check_update_body">Update DeskLink on %1$s, or on this device, so both match.</string>
+    <string name="home_offline_cant_reach">Can\'t reach it</string>
+    <string name="home_offline_works">Works offline</string>
+
+    <!-- First run: tour, permissions checklist -->
+    <string name="ob_skip">Skip</string>
+    <string name="ob_next">Next</string>
+    <string name="ob_back">Back</string>
+    <string name="ob_done">Done</string>
+    <string name="ob_page_of">Page %1$d of %2$d</string>
+    <string name="ob_go_to_page">Go to page %1$d</string>
+    <string name="ob_chip_screen">Computer screen</string>
+    <string name="ob_chip_terminals">Terminals</string>
+    <string name="ob_chip_files">Files</string>
+    <string name="ob_chip_clipboard">Clipboard</string>
+    <string name="ob_chip_wifi">Over Wi-Fi</string>
+    <string name="ob_chip_touchpad">Touchpad</string>
+    <string name="ob_chip_same_terminal">Same terminal, both screens</string>
+    <string name="ob_chip_saved">Photo saved</string>
+    <string name="about_welcome_tour">Welcome tour</string>
+    <string name="welcome_no_desklink">No DeskLink on your computer yet?</string>
+    <string name="welcome_send_install_link">Send it the install link</string>
+    <string name="welcome_install_sheet_title">Install DeskLink on your computer</string>
+    <string name="sum_show_code">Let another device pair by scanning a code</string>
+    <string name="your_devices_title">Your devices</string>
+    <string name="sum_your_devices">Every paired device, how it is connected and what it allows</string>
+    <string name="your_devices_empty">No paired devices yet</string>
+    <string name="your_devices_allows">%1$d of %2$d features ready</string>
+    <string name="your_devices_not_here">Not available on %1$s: %2$s</string>
+    <string name="your_devices_offer">Offer to connect %1$s and %2$s</string>
+    <string name="your_devices_offer_sent">Offered. %1$s and %2$s will each be asked.</string>
+    <string name="your_devices_offer_why">Both must be connected on one network.</string>
+    <string name="your_devices_ms">%1$d ms</string>
+    <string name="your_devices_introduce">Introduce two devices</string>
+    <string name="your_devices_feat_screen">Screen</string>
+    <string name="your_devices_feat_control">Remote control</string>
+    <string name="your_devices_feat_notifications">Notifications</string>
+    <string name="your_devices_feat_clipboard">Clipboard</string>
+    <string name="your_devices_feat_files">Files</string>
+    <string name="your_devices_feat_terminals">Terminals</string>
+    <string name="your_devices_feat_glide">Glide</string>
+    <string name="your_devices_feat_unlock">Unlock</string>
+    <string name="your_devices_feat_photos">Photos</string>
+    <string name="your_devices_feat_contacts">Contacts</string>
+    <string name="your_devices_feat_calls">Calls</string>
+    <string name="your_devices_feat_media">Media</string>
+    <string name="your_devices_feat_dnd">Do Not Disturb</string>
+    <string name="your_devices_feat_keepawake">Keep awake</string>
+    <string name="scan_show_code">Show a pairing code instead</string>
+    <string name="show_code_title">Show pairing code</string>
+    <string name="show_code_lead">On the device that should pair, choose Pair and scan this code. Same Wi-Fi.</string>
+    <string name="show_code_description">Pairing code for %1$s. Scan it to pair.</string>
+    <string name="show_code_pin">No camera? Pick \u201c%1$s\u201d in its nearby list, and compare the six digits.</string>
+    <string name="show_code_new">New code</string>
+    <string name="show_code_approve_title">Pair with %1$s?</string>
+    <string name="show_code_approve_body">It scanned your code. Pair only if you started this.</string>
+    <string name="show_code_approve">Pair</string>
+    <string name="qr_error_other_scanner">This code is for a different device.</string>
+    <string name="introduce_title">Connect to %1$s?</string>
+    <string name="introduce_body">%1$s suggests that this device and %2$s connect. Nothing is shared until you both agree.</string>
+    <string name="introduce_connect">Connect</string>
+    <string name="introduce_decline">Decline</string>
+    <string name="scan_type_address">Type the computer\'s address instead</string>
+    <string name="perm_title">Turn on what you\'ll use</string>
+    <string name="perm_body">Each one asks only when you tap it. You can change any of them later.</string>
+    <string name="perm_on">On</string>
+    <string name="perm_continue">Continue</string>
+    <string name="perm_skip">Skip for now</string>
+    <string name="perm_open_settings">Open settings</string>
+    <string name="perm_camera">Camera</string>
+    <string name="perm_camera_summary">Scan the code to pair</string>
+    <string name="perm_microphone">Microphone</string>
+    <string name="perm_microphone_summary">Use this device as a microphone for %1$s</string>
+    <string name="setup_kicker">Before you pair</string>
+    <string name="setup_progress">%1$d of %2$d allowed</string>
+    <string name="setup_title">Set up this device</string>
+    <string name="setup_body">Allow what features need. All optional; change any later.</string>
+    <string name="setup_group_connect">To pair and stay connected</string>
+    <string name="setup_group_features">For the features you use</string>
+    <string name="setup_group_later">Asked when you use it</string>
+    <string name="setup_later_screen">Screen sharing</string>
+    <string name="setup_later_screen_summary">When you share this screen or sound</string>
+    <string name="setup_later_accessibility_summary">When you first let a computer control this device</string>
+    <string name="setup_later_location">Location</string>
+    <string name="setup_later_location_summary">Only to read the Wi-Fi name, for trusted networks</string>
+    <string name="setup_later_dnd">Do Not Disturb access</string>
+    <string name="setup_later_dnd_summary">Asked when Share Do Not Disturb is on</string>
+    <string name="setup_allow_all">Allow all</string>
+    <string name="setup_not_now">Not now</string>
+    <string name="setup_step_notification_access">On the next screen, turn on DeskLink. Your computer then shows this device\'s notifications, and you can reply from it.</string>
+    <string name="setup_step_battery">Allow background running so your computer can reach this device with the screen off.</string>
+    <string name="perm_location_summary">Read the Wi-Fi name for trusted networks</string>
+    <string name="home_setup_title">Finish setting up</string>
+    <string name="home_turn_on">Turn on</string>
+    <string name="terminals_disconnected_title">%1$s isn\'t connected</string>
+    <string name="terminals_disconnected_message">Terminals show once it\'s connected. Open ones keep running.</string>
+    <string name="terminal_input_not_sent">Not sent: %1$s isn\'t connected.</string>
+    <string name="terminals_load_failed_title">Couldn\'t load terminals</string>
+    <string name="terminals_load_failed_message">%1$s didn\'t answer. Try again.</string>
+    <string name="terminal_needs_link">New terminals start on %1$s, which is not connected. Looking for it again…</string>
+    <string name="home_blocked_update">%1$s needs the same DeskLink version on this device and %2$s. Update the older one.</string>
+    <string name="home_blocked_connecting">%1$s works once %2$s is connected. Still connecting…</string>
+    <string name="home_blocked_unreachable">%1$s needs %2$s, and it cannot be reached. Check that both are on the same network.</string>
+    <string name="home_blocked_offline">%1$s needs %2$s, and it is offline. Try again once it is on.</string>
+    <string name="home_blocked_phone_off">%1$s is turned off on this device.</string>
+    <string name="home_blocked_permission">%1$s needs a permission on this device.</string>
+    <string name="home_blocked_desk_off">%1$s isn\'t available on %2$s.</string>
+    <string name="home_blocked_same_wifi">%1$s works only on the same Wi-Fi as %2$s.</string>
+    <string name="home_blocked_unlock_off">%1$s is off on %2$s.</string>
+    <string name="home_blocked_ask_peer">%1$s is off on %2$s. Only its owner can allow it there.</string>
+    <string name="home_blocked_peer">%1$s can\'t be used on %2$s right now.</string>
+    <string name="peer_blocked_accessibility_off">%1$s needs Accessibility turned on at %2$s.</string>
+    <string name="peer_blocked_os_permission_missing">%1$s needs a permission that %2$s hasn\'t given DeskLink.</string>
+    <string name="peer_blocked_locked">%1$s waits until %2$s is unlocked.</string>
+    <string name="peer_blocked_needs_user_present">%1$s needs someone at %2$s to approve it.</string>
+    <string name="peer_blocked_not_supported">%2$s can\'t do %1$s.</string>
+    <string name="ask_peer_to_allow">Ask %1$s to allow</string>
+    <string name="home_needs_ask_peer">Needs %1$s to allow it</string>
+    <string name="home_needs_peer_fix">Needs a fix at %1$s</string>
+    <string name="device_kind_phone">Phone</string>
+    <string name="device_kind_tablet">Tablet</string>
+    <string name="device_kind_desktop">Desktop</string>
+    <string name="device_kind_laptop">Laptop</string>
+    <string name="device_kind_tv">TV</string>
+    <plurals name="home_computer_allows">
+        <item quantity="one">Allows %d thing</item>
+        <item quantity="other">Allows %d things</item>
+    </plurals>
+    <string name="home_needs_update">Needs an update</string>
+    <string name="home_needs_link">Needs %1$s connected</string>
+    <string name="home_needs_turning_on">Needs turning on here</string>
+    <string name="home_needs_permission">Needs a permission</string>
+    <string name="home_needs_desk">Needs turning on at %1$s</string>
+    <string name="home_needs_same_wifi">Needs the same Wi-Fi</string>
+    <string name="home_setup_expanded">Expanded</string>
+    <string name="home_setup_collapsed">Collapsed</string>
+    <plurals name="home_setup_left">
+        <item quantity="one">%1$d permission left. What needs it stays off until you allow it.</item>
+        <item quantity="other">%1$d permissions left. What needs them stays off until you allow them.</item>
+    </plurals>
+    <string name="setup_step_oem">This device stops apps in the background. On the next screens, allow DeskLink background activity and auto-launch.</string>
+    <string name="files_filter_all">All</string>
+    <string name="files_filter_images">Images</string>
+    <string name="files_filter_documents">Documents</string>
+    <string name="files_filter_archives">Archives</string>
+    <string name="files_filter_none">Nothing here matches this filter.</string>
+    <string name="files_filters">Filter files</string>
+    <string name="files_bucket_open">Open</string>
+    <string name="files_bucket_count">%1$d files · %2$s</string>
+    <string name="files_bucket_images">Images %1$s</string>
+    <string name="files_bucket_documents">Docs %1$s</string>
+    <string name="files_bucket_other">Other %1$s</string>
+    <string name="files_bucket_in_step">In step</string>
+    <string name="files_bucket_off">Off</string>
+    <plurals name="files_bucket_items">
+        <item quantity="one">%1$d item</item>
+        <item quantity="other">%1$d items</item>
+    </plurals>
+    <string name="files_bucket_row_in_step">Up to date&#160;· %1$s&#160;· same on both</string>
+    <string name="files_bucket_row_other">%1$s&#160;· %2$s</string>
+    <string name="files_bucket_row_cd">%1$s, %2$s</string>
+    <plurals name="files_attention">
+        <item quantity="one">%1$d file needs you</item>
+        <item quantity="other">%1$d files need you</item>
+    </plurals>
+    <string name="files_show_details">Show details</string>
+    <string name="files_hide_details">Hide details</string>
+    <string name="files_from_meta">%2$s&#160;· from %1$s</string>
+    <string name="files_to_meta">%2$s&#160;· to %1$s</string>
+    <string name="bucket_turn_on_title">Turn on the Bucket?</string>
+    <string name="bucket_turn_on_body">One folder that stays the same on this device and on %1$s.</string>
+    <string name="bucket_feat_drop_title">Drop a file in</string>
+    <string name="bucket_feat_drop_body">It shows up on both</string>
+    <string name="bucket_feat_sync_title">Edits sync by themselves</string>
+    <string name="bucket_feat_sync_body">Whenever both are connected</string>
+    <string name="bucket_feat_conflict_title">Changed on both?</string>
+    <string name="bucket_feat_conflict_body">You choose which copy to keep</string>
+    <string name="files_sent_meta">Sent · %1$s · %2$s</string>
+    <string name="files_received_meta">Received · %1$s · %2$s</string>
+    <string name="files_open">Open</string>
+    <string name="notes_checklist_progress">%1$d of %2$d</string>
+    <string name="notes_checklist_more">+%1$d more</string>
+    <string name="snippets_copy_named">Copy %1$s</string>
+    <string name="notes_search_all">Search notes and snippets</string>
+    <string name="terminals_keep_running">Terminals keep running on %1$s after you close this screen.</string>
+    <string name="settings_search">Search settings</string>
+    <string name="settings_search_none">Nothing matches “%1$s”.</string>
+    <!-- Settings search: words people look for that a row's title does not say (never shown) -->
+    <string name="kw_settings_phone_name" translatable="false">rename device name phone name call it</string>
+    <string name="kw_settings_connect_on_startup" translatable="false">autostart boot start launch reconnect startup login start at login restart</string>
+    <string name="kw_settings_keep_awake" translatable="false">sleep suspend caffeine wake idle battery power lid</string>
+    <string name="kw_show_code" translatable="false">show pairing code qr pin scan other phone tablet</string>
+    <string name="kw_your_devices" translatable="false">your devices paired list introduce connect two latency</string>
+    <string name="kw_home_pair_another" translatable="false">add pair new device second computer qr code</string>
+    <string name="kw_settings_phone_notifications" translatable="false">mirror sync alerts push messages</string>
+    <string name="kw_sg_choose_apps" translatable="false">apps filter which allow block</string>
+    <string name="kw_settings_desk_shows_notifications" translatable="false">popups toasts alerts</string>
+    <string name="kw_settings_private_notifications" translatable="false">hide content privacy lock screen sensitive</string>
+    <string name="kw_settings_desk_notifications_here" translatable="false">reverse show computer alerts on phone</string>
+    <string name="kw_settings_command_alerts" translatable="false">terminal finished done command</string>
+    <string name="kw_settings_activity_on" translatable="false">ongoing progress media sticky</string>
+    <string name="kw_settings_dnd_share" translatable="false">silent quiet mute do not disturb dnd focus</string>
+    <string name="kw_select_ringtone" translatable="false">sound tone ring find my phone ringtone</string>
+    <string name="kw_setting_persistent_notification_oreo" translatable="false">foreground service status bar icon always on</string>
+    <string name="kw_settings_phone_clipboard" translatable="false">copy paste sync</string>
+    <string name="kw_settings_clipboard_offer" translatable="false">copy paste send ask prompt</string>
+    <string name="kw_settings_desk_clipboard" translatable="false">copy paste receive</string>
+    <string name="kw_home_send_clipboard" translatable="false">copy paste push now</string>
+    <string name="kw_settings_calls_on" translatable="false">phone call ring answer dial telephony</string>
+    <string name="kw_settings_show_caller" translatable="false">caller id incoming number</string>
+    <string name="kw_settings_desk_sound" translatable="false">audio speaker volume stream music sound</string>
+    <string name="kw_settings_desk_may_play" translatable="false">audio sound allow</string>
+    <string name="kw_settings_mic_consent" translatable="false">microphone mic voice record sound</string>
+    <string name="kw_settings_phone_media" translatable="false">music player now playing controls</string>
+    <string name="kw_settings_glide" translatable="false">glide mouse keyboard pointer cursor trackpad touchpad edge screen edge share mouse share keyboard barrier synergy control</string>
+    <string name="kw_mousepad_sensitivity_settings_title" translatable="false">pointer speed mouse sensitivity touchpad trackpad cursor</string>
+    <string name="kw_mousepad_scroll_direction_title" translatable="false">reverse scroll natural direction mouse wheel touchpad trackpad</string>
+    <string name="kw_settings_bucket_with" translatable="false">folder sync shared folder files drop</string>
+    <string name="kw_settings_downloads_folder" translatable="false">save location download location storage received files directory where</string>
+    <string name="kw_sg_files_default_folder" translatable="false">reset downloads default</string>
+    <string name="kw_settings_gallery_send" translatable="false">photos pictures gallery screenshots auto upload camera roll</string>
+    <string name="kw_settings_gallery_screenshots" translatable="false">screenshot folder photos auto</string>
+    <string name="kw_settings_gallery_camera" translatable="false">camera folder photos dcim auto</string>
+    <string name="kw_settings_contacts_share" translatable="false">contacts address book people phone book</string>
+    <string name="kw_settings_session_password" translatable="false">password pin lock passcode secret security</string>
+    <string name="kw_settings_session_gate" translatable="false">ask permission confirm approve terminal screen access prompt share screen screen sharing mirror cast biometric</string>
+    <string name="kw_settings_unlock_nearby" translatable="false">unlock lock screen login proximity password</string>
+    <string name="kw_device_encryption" translatable="false">key fingerprint certificate security tls</string>
+    <string name="kw_privacy_policy" translatable="false">data legal terms</string>
+    <string name="kw_settings_unpair_row" translatable="false">forget remove disconnect delete device unpair</string>
+    <string name="kw_settings_theme" translatable="false">dark light mode style night system theme appearance accent colour color blue teal violet rose amber green reduce motion animation</string>
+    <string name="kw_setting_dynamic_colors" translatable="false">wallpaper material you colour color</string>
+    <string name="kw_setting_advanced_network" translatable="false">stun server port network internet</string>
+    <string name="kw_trusted_networks" translatable="false">wifi wi-fi ssid autodiscovery</string>
+    <string name="kw_custom_device_list" translatable="false">ip address manual add device</string>
+    <string name="kw_settings_permissions" translatable="false">allow access accessibility battery overlay notification camera storage permissions privacy</string>
+    <string name="kw_surfaces_add_tiles" translatable="false">quick settings tile tiles widget widgets shortcut shade</string>
+    <string name="kw_settings_export_logs" translatable="false">debug report bug diagnostics</string>
+    <string name="kw_about" translatable="false">version licence license credits authors</string>
+    <!-- Settings: what a row does, in one sentence (search results, and rows whose own line is only a value) -->
+    <string name="sum_settings_phone_name">The name your computers see for this device</string>
+    <string name="sum_home_pair_another">Connect to another computer with its QR code</string>
+    <string name="sum_settings_dnd_share">When one goes quiet, so does the other. Turned on at %1$s</string>
+    <string name="sum_select_ringtone">The sound this device plays when %1$s rings it</string>
+    <string name="sum_settings_phone_clipboard">Paste on %1$s what you copy here</string>
+    <string name="sum_home_send_clipboard">Send what this device has copied right now</string>
+    <string name="sum_settings_glide">Use %1$s\'s mouse and keyboard on this device</string>
+    <string name="sum_mousepad_sensitivity">Pointer speed when this device is the touchpad</string>
+    <string name="sum_settings_downloads_folder">Where files from your computer are saved</string>
+    <string name="sum_sg_files_default_folder">Save received files in Downloads again</string>
+    <string name="sum_settings_gallery_send">New screenshots and photos go to %1$s on their own</string>
+    <string name="sum_settings_gallery_screenshots">The folder watched for new screenshots</string>
+    <string name="sum_settings_gallery_camera">The folder watched for new photos</string>
+    <string name="sum_settings_contacts_share">Lets %1$s name callers and search your contacts</string>
+    <string name="sum_settings_session_password">A password %1$s asks for before terminals and screen access. Set on %1$s</string>
+    <string name="sum_settings_session_gate">Fingerprint or screen lock before terminals and screen</string>
+    <string name="sum_settings_unlock_nearby">Unlock %1$s from here when nearby. Turned on at %1$s</string>
+    <string name="sum_settings_unpair_row">Disconnect and forget %1$s. You can pair again later</string>
+    <string name="sum_settings_theme">Light, dark, or the same as your phone</string>
+    <string name="sum_settings_permissions">What DeskLink may use, and what needs allowing</string>
+    <string name="sum_about">Version, licenses and credits</string>
+    <string name="sum_update_check">See whether a newer DeskLink is available</string>
+    <string name="sum_update_wifi">Wait for Wi-Fi before looking for a new version</string>
+    <string name="sum_update_channel">Beta gets new features first</string>
+    <string name="kw_update_check" translatable="false">update upgrade newer version release latest</string>
+    <string name="kw_update_auto" translatable="false">update automatic daily upgrade check</string>
+    <string name="kw_update_wifi" translatable="false">update wifi cellular mobile data metered</string>
+    <string name="kw_update_channel" translatable="false">update beta stable release track</string>
+    <string name="settings_quick_switches">Quick switches</string>
+    <string name="settings_quick_clipboard">Share clipboard</string>
+    <string name="settings_quick_clipboard_on">Synced with %1$s</string>
+    <string name="settings_quick_notifications">Send notifications</string>
+    <string name="settings_quick_notifications_summary">Shown on %1$s, reply from there</string>
+    <string name="settings_quick_calls">Calls</string>
+    <string name="settings_quick_calls_summary">Answer and dial from %1$s</string>
+    <string name="settings_quick_sound">Play sound here</string>
+    <string name="settings_quick_sound_summary">What %1$s plays comes out of this device</string>
+    <string name="settings_switch_computer">Switch computer</string>
+    <string name="settings_version">DeskLink %1$s</string>
+    <string name="home_notifications_off">Notifications are off</string>
+    <string name="home_notifications_turn_on">Turn on</string>
+
+    <!-- Ask on phone / Ask on computer: the words are asks.json's (pinned by AsksTest) -->
+    <string name="ask_prompt">%1$s asks to %2$s</string>
+    <string name="ask_allow">Allow</string>
+    <string name="ask_not_now">Not now</string>
+    <string name="ask_on_phone">Ask on phone</string>
+    <string name="ask_on_computer">Ask on computer</string>
+    <string name="trusted_allow_all_summary">Find computers on any network</string>
+    <string name="settings_needs_ok">Needs your OK</string>
+    <string name="settings_perm_hint">Allow only what you use.</string>
+    <string name="settings_allowed_count">%1$d allowed</string>
+    <string name="settings_desk_allows">%1$s allows it</string>
+    <string name="ask_short">Ask</string>
+    <string name="settings_control_desk">Control %1$s</string>
+    <string name="ask_again">Ask again</string>
+    <string name="ask_waiting">Waiting for %1$s: tap Allow there</string>
+    <string name="ask_declined">%1$s said not now</string>
+    <string name="ask_timed_out">%1$s didn\'t answer</string>
+    <string name="ask_undelivered">Couldn\'t reach %1$s</string>
+    <string name="ask_blocked">Notifications are off on %1$s: open DeskLink there to allow</string>
+    <string name="ask_feature_glide">use Glide on this device</string>
+    <string name="ask_feature_contacts">see your contacts</string>
+    <string name="ask_feature_notifications">show your notifications</string>
+    <string name="ask_feature_calls">show and answer your calls</string>
+    <string name="ask_feature_media">show and control your music</string>
+    <string name="ask_feature_photos">get your new photos and screenshots</string>
+    <string name="ask_feature_dnd">share Do Not Disturb</string>
+    <string name="ask_feature_clipboard">share the clipboard</string>
+    <string name="ask_feature_control">control this device</string>
+    <string name="ask_prompt_text">Nothing changes unless you tap Allow.</string>
+    <string name="ask_public_title">A request from your computer</string>
+    <string name="ask_public_text">Unlock to answer it</string>
+    <string name="ask_consent_permission">Android asks next: tap Allow there.</string>
+    <string name="ask_consent_special">Android\'s page for it opens next: switch DeskLink on there, then come back.</string>
+    <string name="ask_consent_done">Done</string>
+    <string name="ask_off_on">Off on %1$s</string>
+    <!-- Notes and Terminals, redesigned -->
+    <string name="notes_new_short">New</string>
+    <string name="notes_saving">Saving…</string>
+    <string name="notes_saved_phone">Saved on this device</string>
+    <string name="notes_saved_both">Saved on both</string>
+    <string name="notes_yesterday">Yesterday</string>
+    <string name="snippets_copy_hint">Tap a snippet to copy it</string>
+    <string name="terminal_pill_computer">Only on the computer</string>
+    <string name="terminal_pill_this_phone">Open on this device</string>
+    <string name="terminal_pill_waiting">Waiting for input</string>
+    <string name="terminals_on_desk">on %1$s</string>
+    <string name="terminal_new_choose">Choose where to start a terminal</string>
+    <string name="terminal_origin_desk">On %1$s</string>
+
+    <!-- Permission primer: shown before Android's own prompt (PermissionPrimer.kt). -->
+    <string name="primer_continue">Continue</string>
+    <string name="primer_will">DeskLink will</string>
+    <string name="primer_will_not">DeskLink will not</string>
+    <string name="primer_blocked_title">%1$s is off</string>
+    <string name="primer_blocked_body">Android will not ask again. The button opens this app\'s permission page, where you can allow it.</string>
+    <string name="primer_camera_name">Camera access</string>
+    <string name="primer_camera_title">Allow the camera?</string>
+    <string name="primer_camera_reason">So your computer can use this device\'s camera when you tap Insert from phone.</string>
+    <string name="primer_camera_will_1">Open the camera only for a photo, scan or code you start</string>
+    <string name="primer_camera_will_2">Send the result to your computer</string>
+    <string name="primer_camera_not_1">Record or take pictures in the background</string>
+    <string name="primer_notifications_name">Notifications permission</string>
+    <string name="primer_notifications_title">Allow notifications?</string>
+    <string name="primer_notifications_reason">So DeskLink can show you alerts, like your computer ringing this device.</string>
+    <string name="primer_notifications_will_1">Show alerts for ringing, transfers and the connection</string>
+    <string name="primer_notifications_not_1">Send you promotions</string>
+    <string name="primer_microphone_name">Microphone access</string>
+    <string name="primer_microphone_title">Allow the microphone?</string>
+    <string name="primer_microphone_reason">So your computer can listen through this device\'s microphone when you allow it.</string>
+    <string name="primer_microphone_will_1">Listen only after you allow each request</string>
+    <string name="primer_microphone_will_2">Send the sound to your computer only</string>
+    <string name="primer_microphone_not_1">Keep a recording on this device</string>
+    <string name="primer_contacts_name">Contacts access</string>
+    <string name="primer_contacts_title">Allow contacts?</string>
+    <string name="primer_contacts_reason">So your computer can show and dial the people in your contacts.</string>
+    <string name="primer_contacts_will_1">Send names and numbers to your computer only</string>
+    <string name="primer_contacts_will_2">Read them only while sharing is on</string>
+    <string name="primer_contacts_not_1">Change or delete a contact</string>
+    <string name="primer_calls_name">Phone call access</string>
+    <string name="primer_calls_title">Allow phone calls?</string>
+    <string name="primer_calls_reason">So your computer can show, answer and place calls from this device.</string>
+    <string name="primer_calls_will_1">Tell your computer when a call comes in</string>
+    <string name="primer_calls_will_2">Answer or dial only when you ask on the computer</string>
+    <string name="primer_calls_not_1">Record calls</string>
+    <string name="primer_location_name">Location access</string>
+    <string name="primer_location_title">Allow location?</string>
+    <string name="primer_location_reason">So DeskLink can tell which Wi-Fi network you are on and connect only on the ones you trust.</string>
+    <string name="primer_location_will_1">Read the name of the Wi-Fi network</string>
+    <string name="primer_location_not_1">Track, store or send where you are</string>
+    <string name="primer_files_name">File saving access</string>
+    <string name="primer_files_title">Allow saving files?</string>
+    <string name="primer_files_reason">So files from your computer can be saved on this device.</string>
+    <string name="primer_files_will_1">Save received files in a folder</string>
+    <string name="primer_files_not_1">Read your other files</string>
+    <string name="primer_will_a11y">DeskLink will: %1$s</string>
+    <string name="primer_will_not_a11y">DeskLink will not: %1$s</string>
+
+    <!-- Find my phone: the call-style ring screen and its notification. -->
+    <string name="ring_from">Ringing from %1$s</string>
+    <string name="ring_phone_is_ringing">Your phone is ringing so you can find it.</string>
+    <string name="ring_stop">Stop ringing</string>
+    <string name="ring_notification_text">Your phone is ringing so you can find it.</string>
+    <string name="notif_access_setup_title">Turn on notification access</string>
+    <string name="notif_access_setup_steps">1. Tap App info.\n2. Tap the three dots (top right), then Allow restricted settings, and confirm.\n3. Come back and tap Notification access, then switch DeskLink on.\n\nOn some phones the switch stays grey until step 2.</string>
+    <string name="notif_access_setup_open">Notification access</string>
+    <string name="notif_access_setup_done">Notification access is on</string>
+    <string name="watchdog_stopped_title">DeskLink was stopped</string>
+    <string name="watchdog_stopped_text">Tap to reopen so your computer stays connected.</string>
+    <string name="settings_lan_down_title">Computer connections unavailable</string>
+    <string name="settings_lan_down_summary">No network port opened. Tap to try again</string>
+    <string name="greeting_night">Good night</string>
+    <string name="greeting_morning">Good morning</string>
+    <string name="greeting_afternoon">Good afternoon</string>
+    <string name="greeting_evening">Good evening</string>
+    <string name="greeting_welcome_back">Welcome back</string>
+    <string name="greeting_search">Search</string>
+    <string name="greeting_profile">This device</string>
+    <string name="app_mark_description">DeskLink</string>
+    <string name="accent_blue">Blue</string>
+    <string name="accent_teal">Teal</string>
+    <string name="accent_violet">Violet</string>
+    <string name="accent_rose">Rose</string>
+    <string name="accent_amber">Amber</string>
+    <string name="accent_green">Green</string>
+    <string name="terminal_preview_cursor_hint">Terminal preview</string>
+    <string name="remote_screen_not_allowed">%1$s does not allow screen sharing. Ask it to allow it, then try again.</string>
+    <string name="remote_screen_declined">%1$s said no to sharing its screen.</string>
+    <string name="remote_control_peer_off">%1$s has not allowed control. Ask it to allow control.</string>
+    <string name="remote_control_blocked_accessibility_off">Control is blocked: accessibility is off on %1$s.</string>
+    <string name="screen_offered_by">%1$s offers its screen. Open its screen to watch.</string>
+    <string name="viewer_requesting">Asking %1$s to share its screen</string>
+    <string name="viewer_waiting_for_approval">Waiting for %1$s to allow…</string>
+    <string name="viewer_live">Showing the screen of %1$s</string>
+    <string name="viewer_declined">%1$s declined</string>
+    <string name="viewer_timed_out">%1$s did not answer in time</string>
+    <string name="viewer_stopped">%1$s stopped sharing its screen</string>
+    <string name="viewer_stopped_title">%1$s stopped sharing</string>
+    <string name="viewer_stopped_locked">%1$s was locked, so Android ended the share</string>
+    <string name="viewer_stopped_user">%1$s ended the share</string>
+    <string name="viewer_stopped_system">Android ended the share on %1$s</string>
+    <string name="viewer_stopped_generic">The share ended. Ask %1$s to share again when you want to see it.</string>
+    <string name="viewer_ask_again">Ask again</string>
+    <string name="viewer_back">Back</string>
+    <string name="viewer_waiting_frames">Waiting for %1$s…</string>
+    <string name="screen_share_stopped_locked">Sharing stopped because the screen locked. Share again from %1$s when ready.</string>
+    <string name="viewer_sound_on">Sound on</string>
+    <string name="viewer_sound_muted">Sound muted</string>
+    <string name="bucket_open_with">Open with…</string>
+    <string name="bucket_not_yet_title">%1$s is not on this device yet</string>
+    <string name="bucket_not_yet_body">It opens as soon as %1$s has sent it. Keep DeskLink connected, or try again now.</string>
+    <string name="bucket_not_yet_wait">Wait</string>
+    <string name="bucket_not_yet_retry">Try again</string>
+    <string name="bucket_no_app_title">No app can open this</string>
+    <string name="bucket_no_app_body">Install an app that opens %1$s, or save a copy and open it from there.</string>
+    <string name="bucket_open_failed">%1$s could not be opened. Check that it is still in the Bucket and try again.</string>
+    <string name="bucket_preview_failed">This file cannot be shown here.</string>
+    <string name="bucket_preview_close">Close</string>
+    <string name="bucket_preview_loading">Opening %1$s</string>
+    <string name="pair_choose_step">Step 1 of 2</string>
+    <string name="pair_choose_title_a">Pair your\u0020</string>
+    <string name="pair_choose_title_b">computer.</string>
+    <string name="pair_choose_body">Open DeskLink on it, then choose how to connect.</string>
+    <string name="pair_choose_scan">Scan its code</string>
+    <string name="pair_choose_scan_sub">Fastest. Use the camera.</string>
+    <string name="pair_choose_type">Type its address</string>
+    <string name="pair_choose_type_sub">No camera? Enter it by hand.</string>
+    <string name="pair_choose_show_sub">Let it scan this device.</string>
+    <string name="pair_choose_foot">Both on the same Wi-Fi. Nothing leaves your network.</string>
+    <string name="camera_primer_title_a">One look at\u0020</string>
+    <string name="camera_primer_title_b">the code.</string>
+    <string name="camera_primer_body">DeskLink uses the camera only to read the pairing code. Nothing is recorded or saved.</string>
+    <string name="camera_primer_type">Type the address instead</string>
+    <string name="pair_success_eyebrow">Paired \u00b7 end-to-end encrypted</string>
+    <string name="pair_success_title_a">You\'re\u0020</string>
+    <string name="pair_success_title_b">connected.</string>
+    <string name="pair_success_body">%1$s is ready. Send a file or open its screen.</string>
+    <string name="pair_success_home">Go to Home</string>
+    <string name="access_guide_eyebrow">One-time setup \u00b7 3 steps</string>
+    <string name="access_guide_title_a">Let a computer\u0020</string>
+    <string name="access_guide_title_b">take control.</string>
+    <string name="access_guide_body">Android needs you to switch this on yourself.</string>
+    <string name="access_guide_step1">Open Accessibility settings.</string>
+    <string name="access_guide_step2">Find DeskLink under Installed apps.</string>
+    <string name="access_guide_step3">Turn it on.</string>
+    <string name="access_guide_restart2">Turn DeskLink off.</string>
+    <string name="access_guide_restart3">Turn it on again.</string>
+    <string name="access_guide_hint">Switch greyed out? Open App info, find Allow restricted settings, then try again.</string>
+    <string name="type_address_title_a">Type its\u0020</string>
+    <string name="type_address_title_b">address.</string>
+    <string name="type_address_body">It is shown under the code on your computer.</string>
+    <string name="type_address_connect">Connect</string>
+    <plurals name="setup_steps_left">
+        <item quantity="one">%d step left</item>
+        <item quantity="other">%d steps left</item>
+    </plurals>
+    <string name="setup_sheet_sub">Allow only what you use.</string>
+    <string name="your_devices_paired">%d paired</string>
+</resources>

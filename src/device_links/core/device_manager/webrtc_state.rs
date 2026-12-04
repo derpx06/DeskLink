@@ -16,9 +16,9 @@ impl DeviceManager {
         binding: &SessionBinding,
         attempt_id: String,
         wire_binding: WebRtcWireBinding,
-        peer: DesktopWebRtcPeer,
+        peer: Box<dyn PeerBackend>,
         transfer_manager: Arc<WebRtcTransferManager>,
-    ) -> Result<Option<Arc<DesktopWebRtcPeer>>, SessionError> {
+    ) -> Result<Option<Arc<dyn PeerBackend>>, SessionError> {
         match self.install_webrtc_peer_with(
             binding,
             attempt_id,
@@ -42,7 +42,7 @@ impl DeviceManager {
         binding: &SessionBinding,
         attempt_id: String,
         wire_binding: WebRtcWireBinding,
-        peer: DesktopWebRtcPeer,
+        peer: Box<dyn PeerBackend>,
         transfer_manager: Arc<WebRtcTransferManager>,
     ) -> Result<Installed, SessionError> {
         self.install_webrtc_peer_with(
@@ -60,7 +60,7 @@ impl DeviceManager {
         binding: &SessionBinding,
         attempt_id: String,
         wire_binding: WebRtcWireBinding,
-        peer: DesktopWebRtcPeer,
+        peer: Box<dyn PeerBackend>,
         transfer_manager: Arc<WebRtcTransferManager>,
         only_if_none: bool,
     ) -> Result<Installed, SessionError> {
@@ -78,7 +78,7 @@ impl DeviceManager {
             {
                 crate::device_links::connection_log::note_ready(&session.device_id, false);
             }
-            let replaced = session.active_webrtc.replace(Arc::new(peer));
+            let replaced = session.active_webrtc.replace(Arc::from(peer));
             session.transfer_manager = Some(transfer_manager);
             session.webrtc_handover = Some(HandoverRuntime::new(attempt_id.clone(), wire_binding));
             session.webrtc_attempt_id = Some(attempt_id);
@@ -91,7 +91,7 @@ impl DeviceManager {
     /// The feature-ready WebRTC peer for `device_id`, and whether its
     /// bootstrap link is the relay (so a host-to-host pair is an internet
     /// IPv6 path, not the LAN).
-    pub fn ready_peer(&self, device_id: &str) -> Option<(Arc<DesktopWebRtcPeer>, bool)> {
+    pub fn ready_peer(&self, device_id: &str) -> Option<(Arc<dyn PeerBackend>, bool)> {
         let sessions = self.sessions.lock().ok()?;
         let session = sessions.get(device_id)?;
         if !session
@@ -112,7 +112,7 @@ impl DeviceManager {
         &self,
         binding: &SessionBinding,
         attempt_id: &str,
-    ) -> Result<Arc<DesktopWebRtcPeer>, SessionError> {
+    ) -> Result<Arc<dyn PeerBackend>, SessionError> {
         self.with_session(binding, |session| {
             if session.webrtc_attempt_id.as_deref() != Some(attempt_id) {
                 return Err(SessionError::StaleBinding);
@@ -164,7 +164,7 @@ impl DeviceManager {
         binding: &SessionBinding,
         attempt_id: &str,
         reason: String,
-    ) -> Result<Option<Arc<DesktopWebRtcPeer>>, SessionError> {
+    ) -> Result<Option<Arc<dyn PeerBackend>>, SessionError> {
         self.with_session(binding, |session| {
             if session.webrtc_attempt_id.as_deref() != Some(attempt_id) {
                 return Err(SessionError::StaleBinding);
@@ -178,7 +178,7 @@ impl DeviceManager {
     /// done while it was offline cannot be undone by its session on return.
     /// Returns the session's WebRTC peer, if any, for the caller to close
     /// outside this lock — a revoked pairing must not leave a peer running.
-    pub fn forget_pairing(&self, device_id: &str) -> Option<Arc<DesktopWebRtcPeer>> {
+    pub fn forget_pairing(&self, device_id: &str) -> Option<Arc<dyn PeerBackend>> {
         let mut sessions = self.sessions.lock().ok()?;
         let session = sessions.get_mut(device_id)?;
         session.pairing = PairingHandler::new(false);
@@ -203,21 +203,96 @@ impl DeviceManager {
             {
                 return false;
             }
-            if session.pending_features.len()
-                >= crate::device_links::core::device_session::PENDING_FEATURE_LIMIT
-            {
-                session.pending_features.pop_front();
-            }
-            session.pending_features.push_back((Instant::now(), packet));
+            push_pending(session, Instant::now(), packet);
             true
         })
     }
 
-    /// Drains the queue, dropping anything older than `PENDING_FEATURE_MAX_AGE`.
+    /// Queues a feature for a link that is feature-ready but quiet (silent on
+    /// both paths for a few seconds): the same bounded queue (64 entries,
+    /// 30 s, in order), drained by the daemon's tick once the phone answers
+    /// again, or by the next feature-ready edge if it was rebuilt instead.
+    pub fn queue_feature_while_quiet(
+        &self,
+        binding: &SessionBinding,
+        packet: crate::device_links::packet::NetworkPacket,
+    ) -> Result<(), SessionError> {
+        self.with_session(binding, |session| {
+            push_pending(session, Instant::now(), packet);
+        })
+    }
+
+    /// Puts entries a flush could not send back at the FRONT, in order, with
+    /// their original times (the 30 s bound counts from the first queueing).
+    pub fn requeue_front(
+        &self,
+        binding: &SessionBinding,
+        entries: Vec<(Instant, crate::device_links::packet::NetworkPacket)>,
+    ) -> Result<(), SessionError> {
+        // The queue belongs to the session, not a generation (a rebuild keeps
+        // it), so a binding replaced since the flush took these must not lose
+        // them: only a gone or terminated session does.
+        let mut sessions = self.sessions.lock().map_err(|_| SessionError::Poisoned)?;
+        let session = sessions
+            .get_mut(&binding.device_id)
+            .filter(|session| session.state != SessionState::Terminated)
+            .ok_or(SessionError::UnknownSession)?;
+        {
+            for entry in entries.into_iter().rev() {
+                session.pending_features.push_front(entry);
+                if session.pending_features.len()
+                    > crate::device_links::core::device_session::PENDING_FEATURE_LIMIT
+                {
+                    // Newer entries are the ones that go (the flush's entries are older).
+                    session.pending_features.pop_back();
+                }
+            }
+        }
+        Ok(())
+    }
+
+    /// Whether anything is queued for this session (a send that finds a queue
+    /// goes behind it, so order holds).
+    pub fn has_pending_features(&self, binding: &SessionBinding) -> Result<bool, SessionError> {
+        self.with_session(binding, |session| !session.pending_features.is_empty())
+    }
+
+    /// Whether a feature may be queued for the handover now: one is under
+    /// way and younger than the negotiation timeout, or there is none yet and
+    /// the bootstrap link is open. A stalled attempt, or a closed link with
+    /// no attempt, is a phone that is not coming: say so, do not queue. A stale
+    /// binding is the session error, as for every other send (recovery).
+    pub fn handover_window_open(&self, binding: &SessionBinding) -> Result<bool, SessionError> {
+        self.with_session(binding, |session| match session.webrtc_handover.as_ref() {
+            Some(handover) => {
+                handover.started_at.elapsed()
+                    < crate::device_links::webrtc::coordinator::NEGOTIATION_TIMEOUT
+            }
+            None => session
+                .active_link
+                .as_ref()
+                .is_some_and(|link| !link.is_closed()),
+        })
+    }
+
+    /// [`Self::take_pending_features_stamped`] without the times.
+    #[cfg(test)]
     pub fn take_pending_features(
         &self,
         binding: &SessionBinding,
     ) -> Vec<crate::device_links::packet::NetworkPacket> {
+        self.take_pending_features_stamped(binding)
+            .into_iter()
+            .map(|(_, packet)| packet)
+            .collect()
+    }
+
+    /// Drains the queue with each entry's first queueing time, dropping
+    /// anything older than `PENDING_FEATURE_MAX_AGE`.
+    pub fn take_pending_features_stamped(
+        &self,
+        binding: &SessionBinding,
+    ) -> Vec<(Instant, crate::device_links::packet::NetworkPacket)> {
         self.with_session(binding, |session| {
             session
                 .pending_features
@@ -230,7 +305,6 @@ impl DeviceManager {
                     }
                     fresh
                 })
-                .map(|(_, packet)| packet)
                 .collect()
         })
         .unwrap_or_default()
@@ -247,7 +321,7 @@ impl DeviceManager {
     ) -> Result<
         (
             crate::device_links::packet::NetworkPacket,
-            Option<Arc<DesktopWebRtcPeer>>,
+            Option<Arc<dyn PeerBackend>>,
         ),
         SessionError,
     > {
@@ -290,7 +364,7 @@ impl DeviceManager {
         binding: &SessionBinding,
         attempt_id: &str,
         request_id: String,
-    ) -> Result<Arc<DesktopWebRtcPeer>, SessionError> {
+    ) -> Result<Arc<dyn PeerBackend>, SessionError> {
         self.with_session(binding, |session| {
             if session.pairing.state != crate::device_links::pairing::PairState::Paired {
                 return Err(SessionError::NotPaired);
@@ -346,4 +420,24 @@ impl DeviceManager {
             Ok(())
         })?
     }
+}
+
+/// The one place the pending queue grows: bounded to `PENDING_FEATURE_LIMIT`
+/// (the oldest goes, and is logged), in order.
+fn push_pending(
+    session: &mut crate::device_links::core::device_session::DeviceSession,
+    at: Instant,
+    packet: crate::device_links::packet::NetworkPacket,
+) {
+    if session.pending_features.len()
+        >= crate::device_links::core::device_session::PENDING_FEATURE_LIMIT
+    {
+        if let Some((_, dropped)) = session.pending_features.pop_front() {
+            debug_log!(
+                "[DeskLink] Queue full: dropped the oldest queued {}",
+                dropped.packet_type
+            );
+        }
+    }
+    session.pending_features.push_back((at, packet));
 }

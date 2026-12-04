@@ -143,8 +143,12 @@ fn a_standing_problem_stays_in_the_banner_until_it_is_dismissed_or_fixed() {
             }
             crate::platform::set_report_for_tests(evaluate(&probe));
         };
-        // A read-only home: shown, and still shown at the next poll.
+        // A read-only home: shown on Home, and still shown at the next poll.
         broken(false, true);
+        window.imp().page.replace("notes".into());
+        assert!(!window.assert_sticky_notice(), "other pages stay quiet");
+        assert!(!banner.is_revealed());
+        window.imp().page.replace("home".into());
         assert!(window.assert_sticky_notice());
         assert!(banner.is_revealed() && banner.title().contains("configuration folder"));
         assert_eq!(banner.button_label().as_deref(), Some("Dismiss"));
@@ -164,7 +168,7 @@ fn a_standing_problem_stays_in_the_banner_until_it_is_dismissed_or_fixed() {
         // Another problem still shows, and a fix hides its banner.
         broken(true, false);
         assert!(window.assert_sticky_notice());
-        assert!(banner.title().contains("Phones cannot connect"));
+        assert!(banner.title().contains("Devices cannot connect"));
         // What to install is behind the button, never in the words.
         assert!(!banner.title().contains("Install:") && !banner.title().contains("sudo"));
         assert!(banner.title().contains(INSTALL_HINT));
@@ -201,6 +205,7 @@ fn phone() -> DeviceView {
         protocol_version: 9,
         incoming_capabilities: vec![PACKET_TYPE_PING.to_string()],
         outgoing_capabilities: Vec::new(),
+        caps: Vec::new(),
         instance_id: None,
         app_version: None,
     };
@@ -244,6 +249,53 @@ fn feature_tiles_require_both_a_local_sender_and_peer_receiver() {
     let device = phone();
     assert!(can_send_feature(&device, PACKET_TYPE_PING));
     assert!(!can_send_feature(&device, PACKET_TYPE_MOUSEPAD_REQUEST));
+}
+
+/// The phone-screen tile follows the effective screen permission: a refusal
+/// (its build lacks it after the handover, it reports the screen blocked, or
+/// this computer cannot) takes it away; connecting, enabled and "ask" keep it.
+#[test]
+fn the_phone_screen_tile_follows_the_effective_screen_permission() {
+    use crate::device_links::permissions::{Effective, Key, PermissionRow, Reason, Why};
+    let mut device = phone();
+    device
+        .incoming_capabilities
+        .push(PACKET_TYPE_MOUSEPAD_REQUEST.to_string());
+    assert!(
+        can_send_feature(&device, PACKET_TYPE_MOUSEPAD_REQUEST),
+        "views not filled in"
+    );
+    let with = |effective: Effective| {
+        let mut device = device.clone();
+        device.permissions = vec![PermissionRow {
+            key: Key::Screen,
+            effective,
+        }];
+        can_send_feature(&device, PACKET_TYPE_MOUSEPAD_REQUEST)
+    };
+    assert!(with(Effective::Enabled));
+    assert!(with(Effective::AskPeer(Key::Screen)));
+    assert!(
+        with(Effective::Disabled(Why::Connecting)),
+        "the tile says Connecting…"
+    );
+    assert!(!with(Effective::Disabled(Why::Peer(Reason::NotSupported))));
+    assert!(!with(Effective::Disabled(Why::Peer(Reason::Locked))));
+    assert!(!with(Effective::Disabled(Why::Here(
+        Reason::OsPermissionMissing
+    ))));
+    // A refusal of the screen never takes another feature away.
+    let mut device = device;
+    device.permissions = vec![PermissionRow {
+        key: Key::Screen,
+        effective: Effective::Disabled(Why::Peer(Reason::Locked)),
+    }];
+    assert!(can_send_feature(&device, PACKET_TYPE_PING));
+    assert_eq!(
+        device.permission(Key::Screen),
+        Some(Effective::Disabled(Why::Peer(Reason::Locked)))
+    );
+    assert_eq!(device.permission(Key::Control), None);
 }
 
 /// The page used to render a hardcoded green "● Connected" for every
@@ -401,7 +453,7 @@ fn every_device_type_has_its_own_glyph_and_name() {
         .map(|kind| device_kind(kind))
         .collect();
     let glyphs: std::collections::HashSet<_> = kinds.iter().map(|(glyph, _)| glyph).collect();
-    assert_eq!(glyphs.len(), 6, "a tablet must not look like a phone");
+    assert_eq!(glyphs.len(), 6, "a tablet must not look like a device");
     assert_eq!(device_kind("tablet").1, "Tablet");
     assert_eq!(device_kind("TV").1, "TV");
     assert_eq!(device_kind("toaster"), device_kind("unknown"));
@@ -425,15 +477,17 @@ fn the_sidebar_lists_the_six_pages_then_settings() {
         [
             "Home",
             "Files",
-            "Notes & clipboard",
+            "Notes",
             "Notifications",
             "Terminals",
             "Contacts",
-            "Settings"
+            "Settings",
+            // No sidebar row: Home's "See all", the menu and Find anything open it.
+            "All actions"
         ]
     );
     let names: Vec<_> = PAGES.iter().map(|(name, _, _)| *name).collect();
-    assert_eq!(&names[MAIN_PAGES..], ["settings"]);
+    assert_eq!(&names[MAIN_PAGES..], ["settings", "actions"]);
     assert_eq!(MAIN_PAGES, 6);
 }
 
@@ -463,7 +517,7 @@ fn the_page_shortcuts_follow_the_sidebar_and_the_dialog_lists_them() {
         "Send files",
         "&lt;Control&gt;o",
         "&lt;Control&gt;comma",
-        "Pair another phone",
+        "Pair another device",
     ] {
         assert!(dialog.contains(words), "{words}");
     }
@@ -552,28 +606,39 @@ fn the_shortcuts_dialog_lists_the_keys_the_application_binds() {
                 .is_some_and(|own| own.contains("win.palette"))
         })
         .collect();
-    assert_eq!(buttons.len(), 4, "{buttons:?}");
+    // The welcome page, the sidebar's own row and the content header (the
+    // sidebar header carries only the app name since the redesign).
+    assert_eq!(buttons.len(), 3, "{buttons:?}");
     for button in &buttons {
         assert!(button.contains("Find anything (Ctrl+K)"), "{button}");
     }
-    // The field sits at the bottom of the sidebar, just above Settings.
+    // The pill sits under the phone card, above the page list (the shell's
+    // design: card, Find anything, PHONE / TOOLS pages, Send files, Settings).
     let at = |id: &str| ui.find(&format!("id=\"{id}\"")).unwrap_or_default();
-    assert!(at("nav_list") < at("sidebar_search") && at("sidebar_search") < at("footer_list"));
+    assert!(
+        at("device_card") < at("sidebar_search")
+            && at("sidebar_search") < at("nav_list")
+            && at("nav_list") < at("sidebar_foot")
+            && at("sidebar_foot") < at("footer_list")
+    );
     // The field shows the key it is opened by, and is read as the same name.
     let field = ui
         .split("id=\"sidebar_search\"")
         .nth(1)
         .expect("the sidebar has a search field");
-    let field = field.split("footer_list").next().unwrap_or_default();
+    let field = field.split("nav_list").next().unwrap_or_default();
     assert!(field.contains(
         "<property name=\"label\" translatable=\"yes\">Find anything (Ctrl+K)</property>"
     ));
-    assert!(field.contains(&format!(
-        "<property name=\"accelerator\">{}</property>",
-        PALETTE_ACCEL.replace('<', "&lt;").replace('>', "&gt;")
-    )));
-    // The plain list of older libadwaita says it too.
-    assert!(include_str!("../application/actions.rs").contains("(\"Find anything\", \"Ctrl+K\")"));
+    // One chip, "Ctrl K" (a shortcut label would draw two).
+    assert!(field.contains("<property name=\"label\">Ctrl K</property>"));
+    assert!(!field.contains("GtkShortcutLabel"));
+    // The plain list of older libadwaita is read from the same file (one
+    // source: `application/shortcuts.rs` has a test for what it reads), not
+    // typed a second time in `actions.rs`.
+    let actions = include_str!("../application/actions.rs");
+    assert!(actions.contains("shortcuts-dialog.ui"));
+    assert!(!actions.contains("(\"Find anything\", \"Ctrl+K\")"));
 }
 
 #[test]
@@ -621,14 +686,18 @@ fn a_saved_file_says_downloads_even_when_downloads_is_a_link() {
     use std::path::Path;
     let base = std::env::temp_dir().join(format!("desklink-saved-{}", uuid::Uuid::new_v4()));
     let real = base.join("disk/files");
-    std::fs::create_dir_all(&real).unwrap();
+    std::fs::create_dir_all(real.join("DeskLink")).unwrap();
     let link = base.join("Downloads");
     std::os::unix::fs::symlink(&real, &link).unwrap();
-    let file = std::fs::canonicalize(&real).unwrap().join("a.pdf");
-    assert_eq!(saved_in_with(&file, Some(&link)), "Downloads");
-    assert_eq!(saved_in_with(&file, None), "files");
+    let received = link.join("DeskLink");
+    let file = std::fs::canonicalize(&real).unwrap().join("DeskLink/a.pdf");
+    assert_eq!(saved_in_with(&file, Some(&received)), "Downloads/DeskLink");
+    // An older file, loose in Downloads, still says Downloads.
+    let old = std::fs::canonicalize(&real).unwrap().join("old.pdf");
+    assert_eq!(saved_in_with(&old, Some(&received)), "Downloads");
+    assert_eq!(saved_in_with(&file, None), "DeskLink");
     assert_eq!(
-        saved_in_with(Path::new("/home/u/Music/a.pdf"), Some(&link)),
+        saved_in_with(Path::new("/home/u/Music/a.pdf"), Some(&received)),
         "Music"
     );
     let _ = std::fs::remove_dir_all(&base);
@@ -746,11 +815,572 @@ fn the_sidebar_search_word_is_never_cut() {
     let field = ui
         .split("id=\"sidebar_search\"")
         .nth(1)
-        .and_then(|field| field.split("footer_list").next())
+        .and_then(|field| field.split("nav_list").next())
         .expect("the sidebar has a search field");
     let placeholder = field
         .split("<object class=\"GtkLabel\">")
         .find(|label| label.contains("dl-search-placeholder"))
         .expect("the placeholder label");
     assert!(!placeholder.contains("ellipsize"), "{placeholder}");
+}
+
+/// Drawn: a banner 420 px wide, and again at a 1.5 text scale, shows every
+/// sentence whole (F-QA-3: "...(off and\u{2026}" was cut). (Needs a display.)
+#[test]
+fn the_banner_shows_every_sentence_whole_at_420_px() {
+    fn ellipsized(widget: &gtk::Widget) -> bool {
+        let mut found = widget
+            .downcast_ref::<gtk::Label>()
+            .is_some_and(|label| label.layout().is_ellipsized());
+        let mut child = widget.first_child();
+        while let Some(next) = child {
+            found |= ellipsized(&next);
+            child = next.next_sibling();
+        }
+        found
+    }
+    crate::test_display::run(|| {
+        let texts: Vec<String> = [
+            "Enable DeskLink accessibility control on this Android device",
+            "Android turned off DeskLink accessibility control on this Android device (after an update or a force stop)",
+            "something else",
+        ]
+        .into_iter()
+        .flat_map(|denial| {
+            [false, true].into_iter().filter_map(move |askable| {
+                crate::remote_control::status_notice(crate::remote_control::Seen {
+                    state: Some(crate::device_links::webrtc::remote_session::SessionState::Viewing),
+                    has_picture: true,
+                    denial: Some(denial),
+                    phone: "Pixel 9",
+                    askable,
+                    ..crate::remote_control::Seen::default()
+                })
+                .map(|notice| notice.text)
+            })
+        })
+        .collect();
+        assert!(texts.len() >= 4);
+        // The probe sees a cut when there is one: the old, long sentence.
+        let long = "View only: DeskLink\u{2019}s accessibility service is not running on Pixel 9 (some devices turn it off after an update or a force stop). Turn it on again there (off and on, if it still shows on).";
+        {
+            let banner = adw::Banner::builder()
+                .use_markup(false)
+                .title(long)
+                .button_label("Ask on phone")
+                .revealed(true)
+                .build();
+            let window = gtk::Window::builder()
+                .default_width(420)
+                .child(&banner)
+                .build();
+            window.present();
+            let context = gtk::glib::MainContext::default();
+            for _ in 0..30 {
+                while context.iteration(false) {}
+                std::thread::sleep(std::time::Duration::from_millis(5));
+            }
+            assert!(
+                ellipsized(banner.upcast_ref()),
+                "the probe must see the old sentence cut"
+            );
+            window.close();
+        }
+        let settings = gtk::Settings::default().unwrap();
+        // However the asserts end, the text scale goes back for later tests.
+        struct ResetDpi(gtk::Settings);
+        impl Drop for ResetDpi {
+            fn drop(&mut self) {
+                self.0.set_gtk_xft_dpi(-1);
+            }
+        }
+        let _reset = ResetDpi(settings.clone());
+        for scale in [1.0, 1.5] {
+            settings.set_gtk_xft_dpi((96.0 * 1024.0 * scale) as i32);
+            for text in &texts {
+                let banner = adw::Banner::builder()
+                    .use_markup(false)
+                    .title(text.as_str())
+                    .button_label("Ask on phone")
+                    .revealed(true)
+                    .build();
+                let window = gtk::Window::builder()
+                    .default_width(420)
+                    .child(&banner)
+                    .build();
+                window.present();
+                let context = gtk::glib::MainContext::default();
+                for _ in 0..30 {
+                    while context.iteration(false) {}
+                    std::thread::sleep(std::time::Duration::from_millis(5));
+                }
+                assert!(
+                    !ellipsized(banner.upcast_ref()),
+                    "cut at 420 px, text scale {scale}: {text}"
+                );
+                window.close();
+            }
+        }
+    });
+}
+
+/// The answer to a click on a phone that does not answer reaches the person in
+/// its own words (no jargon fallback), as a message that goes away by itself.
+#[test]
+fn the_unreachable_answer_to_a_click_is_shown_as_written() {
+    let raw = crate::device_links::transport::NOT_REACHABLE;
+    let (words, lasting) = friendly_error(raw);
+    assert_eq!(words, raw);
+    assert!(!lasting);
+    let named = "Can't reach Pixel 9. Check that it's on and on your network.";
+    assert_eq!(friendly_error(named).0, named);
+}
+
+/// The same "Can't reach" answer twice, 15 s apart: shown again when the
+/// person clicked in between (they pressed it again because nothing
+/// happened), left out when nothing was clicked (a background repeat).
+#[test]
+fn a_click_answer_is_never_swallowed_by_the_repeat_filter() {
+    use super::notices::{is_unreachable_message, suppress_repeat};
+    let answer = "Can't reach Pixel. Check that it's on and on your network.";
+    let fifteen = std::time::Duration::from_secs(15);
+    assert!(is_unreachable_message(answer));
+    assert!(!is_unreachable_message("Something went wrong"));
+    // No click since: the repeat is suppressed.
+    assert!(suppress_repeat(answer, fifteen, answer, false));
+    // A click since: shown.
+    assert!(!suppress_repeat(answer, fifteen, answer, true));
+    // Other errors keep the half-minute rule, clicked or not (`clicked_again`
+    // is only ever true for the click answer).
+    assert!(!suppress_repeat(
+        answer,
+        std::time::Duration::from_secs(31),
+        answer,
+        false
+    ));
+    assert!(!suppress_repeat(answer, fifteen, "Another error", false));
+}
+
+/// The failing click takes the optimistic toast down (only a fresh one).
+#[test]
+fn a_failing_click_dismisses_its_optimistic_toast() {
+    crate::test_display::run(|| {
+        use std::cell::RefCell;
+        let toast = adw::Toast::new("Asking Pixel to ring");
+        let now = std::time::Instant::now();
+        let slot = RefCell::new(Some((toast.downgrade(), now)));
+        assert!(super::notices::dismiss_optimistic(&slot, now));
+        assert!(slot.borrow().is_none(), "taken");
+        assert!(
+            !super::notices::dismiss_optimistic(&slot, now),
+            "nothing left"
+        );
+        let old = RefCell::new(Some((toast.downgrade(), now)));
+        assert!(!super::notices::dismiss_optimistic(
+            &old,
+            now + std::time::Duration::from_secs(7)
+        ));
+    });
+}
+
+/// The dial pad dials with the selected phone, not an arbitrary one: with two
+/// phones that can call, `pick_phone` takes the wanted one, and without a
+/// wish it is the same phone every time (by name, then id).
+#[test]
+fn a_call_goes_out_from_the_wanted_phone_and_otherwise_deterministically() {
+    use crate::device_links::packet::PACKET_TYPE_TELEPHONY_REQUEST;
+    let phone = |name: &str, id: &str| {
+        let mut device = super::debug_fake_device("paired", name);
+        device.id = id.into();
+        device.trusted = true;
+        device.feature_transport_ready = true;
+        device
+            .incoming_capabilities
+            .push(PACKET_TYPE_TELEPHONY_REQUEST.to_string());
+        device
+    };
+    let devices = || vec![phone("Pixel", "p2"), phone("Galaxy", "g1")];
+    let name = |device: Option<DeviceView>| device.map(|device| device.name);
+    assert_eq!(
+        name(super::calls::pick_phone(devices(), Some("p2"))),
+        Some("Pixel".into()),
+        "the wanted phone, though another sorts first"
+    );
+    assert_eq!(
+        name(super::calls::pick_phone(devices(), None)),
+        Some("Galaxy".into()),
+        "no wish: by name"
+    );
+    assert_eq!(
+        name(super::calls::pick_phone(
+            devices().into_iter().rev().collect(),
+            None
+        )),
+        Some("Galaxy".into()),
+        "whatever order the map gave"
+    );
+    assert_eq!(
+        super::calls::pick_phone(devices(), Some("gone")).map(|d| d.name),
+        None
+    );
+}
+
+/// The banner's Details shows the error the banner shows: a passing error
+/// that arrives while it is up does not replace the text behind it.
+#[test]
+fn details_opens_the_banners_error_not_a_later_passing_one() {
+    crate::test_display::run(|| {
+        let resources = crate::load_resources().expect("the bundled resources");
+        gio::resources_register(&resources);
+        let app = adw::Application::builder()
+            .application_id("derx06.desklink.com.test")
+            .build();
+        let window = DesklinkWindow::new(&app);
+        let (daemon, _commands) = DaemonHandle::detached();
+        window.set_daemon(daemon);
+        window.report_error("Trusted device certificate changed", false);
+        window.report_error("something small and passing went wrong", false);
+        assert!(window.imp().error_banner.is_revealed());
+        assert_eq!(
+            window.imp().last_raw_error.borrow().as_str(),
+            "Trusted device certificate changed",
+            "the banner's own raw error"
+        );
+        // Details opens the banner's own error.
+        window
+            .imp()
+            .error_banner
+            .emit_by_name::<()>("button-clicked", &[]);
+        let dialog = window
+            .visible_dialog()
+            .and_downcast::<adw::AlertDialog>()
+            .expect("Details opens the error");
+        assert!(
+            dialog.body().contains("identity changed"),
+            "{}",
+            dialog.body()
+        );
+        assert!(!dialog.body().contains("passing"), "{}", dialog.body());
+        dialog.close();
+    });
+}
+
+/// The Files page's moving cards come from the selected phone's transfers
+/// only: its refresh goes through `rows_for` with the selected phone's id
+/// (the filter itself is `only_the_selected_phones_transfers_are_its_own`).
+#[test]
+fn the_files_page_asks_for_the_selected_phones_rows_only() {
+    let production = crate::source_scan::production(include_str!("transfers/live.rs"));
+    assert!(
+        production.contains("rows_for(&selected.0, rows(daemon))"),
+        "the Files cards are filtered by the selected phone"
+    );
+    assert!(
+        !production.contains("let rows = rows(daemon);"),
+        "no unfiltered list of every phone's transfers"
+    );
+}
+
+/// The Phone Screen window builds and shows each named state over a made-up
+/// session (a picture for live, the waiting scene otherwise). With
+/// `DESKLINK_SHOT_DIR` set it also saves `phone-screen-<mode>.png` there.
+/// (Skipped without a display.)
+#[test]
+fn the_phone_screen_window_shows_each_state() {
+    crate::test_display::run(|| {
+        let resources = crate::load_resources().expect("the bundled resources");
+        gio::resources_register(&resources);
+        let app = adw::Application::builder()
+            .application_id("derx06.desklink.com.test")
+            .build();
+        // The app's look, as `install_brand_styles` loads it.
+        let display = gtk::gdk::Display::default().expect("a display");
+        for (name, priority) in [("style.css", 600), ("ui-kit.css", 600)] {
+            let sheet = gtk::CssProvider::new();
+            sheet.load_from_resource(&format!("/derx06/desklink/com/{name}"));
+            gtk::style_context_add_provider_for_display(&display, &sheet, priority);
+        }
+        let palette = gtk::CssProvider::new();
+        let dark = std::env::var_os("DESKLINK_SHOT_LIGHT").is_none();
+        adw::StyleManager::default().set_color_scheme(if dark {
+            adw::ColorScheme::ForceDark
+        } else {
+            adw::ColorScheme::ForceLight
+        });
+        palette.load_from_string(&crate::window::ui_kit::tokens::css(dark, true, false));
+        gtk::style_context_add_provider_for_display(&display, &palette, 601);
+        let window = DesklinkWindow::new(&app);
+        let (daemon, _commands) = DaemonHandle::detached();
+        window.present();
+        let pump = |ms: u64| {
+            let context = glib::MainContext::default();
+            for _ in 0..ms / 10 {
+                while context.iteration(false) {}
+                std::thread::sleep(std::time::Duration::from_millis(10));
+            }
+        };
+        let shot_dir = std::env::var_os("DESKLINK_SHOT_DIR").map(std::path::PathBuf::from);
+        for (mode, wait) in [
+            ("live", 300),
+            ("connecting", 300),
+            ("viewonly", 300),
+            ("denied", 3600),
+            ("stopped", 3600),
+        ] {
+            crate::remote_control::debug_show(
+                daemon.clone(),
+                "shot-phone".into(),
+                &window,
+                "close",
+            );
+            let opened = std::time::Instant::now();
+            crate::remote_control::debug_show(daemon.clone(), "shot-phone".into(), &window, mode);
+            // First paint: mapped (a scene with the name is up) within a
+            // few main-loop turns, long before any video frame or tick.
+            let context = glib::MainContext::default();
+            let mapped = || {
+                gtk::Window::list_toplevels()
+                    .into_iter()
+                    .any(|w| w.has_css_class("remote-window") && w.is_mapped())
+            };
+            while !mapped() && opened.elapsed() < std::time::Duration::from_secs(2) {
+                context.iteration(false);
+            }
+            let first_paint = opened.elapsed();
+            eprintln!("[test] phone screen {mode}: mapped after {first_paint:?}");
+            assert!(
+                first_paint < std::time::Duration::from_millis(500),
+                "{mode} opened slowly"
+            );
+            pump(wait);
+            let remote = gtk::Window::list_toplevels()
+                .into_iter()
+                .filter_map(|w| w.downcast::<gtk::Window>().ok())
+                .find(|w| w.has_css_class("remote-window"))
+                .expect("the device screen window");
+            if let (Some(dir), Some(renderer)) = (&shot_dir, remote.renderer()) {
+                let paintable = gtk::WidgetPaintable::new(Some(&remote));
+                let snapshot = gtk::Snapshot::new();
+                paintable.snapshot(
+                    &snapshot,
+                    f64::from(remote.width()),
+                    f64::from(remote.height()),
+                );
+                let node = snapshot.to_node().expect("a render node");
+                renderer
+                    .render_texture(node, None)
+                    .save_to_png(dir.join(format!("phone-screen-{mode}.png")))
+                    .expect("the screenshot is saved");
+            }
+        }
+        crate::remote_control::debug_show(daemon, "shot-phone".into(), &window, "close");
+    });
+}
+
+/// Every descendant of `root`.
+fn descendants(root: &gtk::Widget) -> Vec<gtk::Widget> {
+    let mut found = Vec::new();
+    let mut stack = vec![root.clone()];
+    while let Some(widget) = stack.pop() {
+        let mut child = widget.first_child();
+        while let Some(next) = child {
+            child = next.next_sibling();
+            stack.push(next);
+        }
+        found.push(widget);
+    }
+    found
+}
+
+/// The header's name and subtitle fit beside the route chip and the buttons
+/// at the default width, and at 1.3x text, without an ellipsis; the mute and
+/// full screen buttons answer a click; the phone's keys, with no control
+/// lease, are off and send nothing. (Skipped without a display.)
+#[test]
+fn the_phone_screen_header_fits_and_its_buttons_answer() {
+    use crate::device_links::daemon::DaemonCommand;
+    crate::test_display::run(|| {
+        let resources = crate::load_resources().expect("the bundled resources");
+        gio::resources_register(&resources);
+        let app = adw::Application::builder()
+            .application_id("derx06.desklink.com.test")
+            .build();
+        let display = gtk::gdk::Display::default().expect("a display");
+        for name in ["style.css", "ui-kit.css"] {
+            let sheet = gtk::CssProvider::new();
+            sheet.load_from_resource(&format!("/derx06/desklink/com/{name}"));
+            gtk::style_context_add_provider_for_display(&display, &sheet, 600);
+        }
+        let palette = gtk::CssProvider::new();
+        palette.load_from_string(&crate::window::ui_kit::tokens::css(true, true, false));
+        gtk::style_context_add_provider_for_display(&display, &palette, 601);
+        let window = DesklinkWindow::new(&app);
+        let (daemon, commands) = DaemonHandle::detached();
+        window.present();
+        let pump = |ms: u64| {
+            let context = glib::MainContext::default();
+            for _ in 0..ms / 10 {
+                while context.iteration(false) {}
+                std::thread::sleep(std::time::Duration::from_millis(10));
+            }
+        };
+        let settings = gtk::Settings::default().expect("settings");
+        let dpi = settings.gtk_xft_dpi();
+        for scale in [1.0, 1.3] {
+            settings.set_gtk_xft_dpi((f64::from(dpi) * scale) as i32);
+            crate::remote_control::debug_show(daemon.clone(), "fit-phone".into(), &window, "live");
+            pump(400);
+            let remote = gtk::Window::list_toplevels()
+                .into_iter()
+                .filter_map(|w| w.downcast::<gtk::Window>().ok())
+                .find(|w| w.has_css_class("remote-window"))
+                .expect("the device screen window");
+            let all = descendants(remote.upcast_ref());
+            let subtitle = all
+                .iter()
+                .filter_map(|w| w.downcast_ref::<gtk::Label>())
+                .find(|l| l.has_css_class("subtitle") && l.label().contains("12:41"))
+                .expect("the subtitle");
+            assert!(
+                !subtitle.layout().is_ellipsized(),
+                "subtitle {:?} is cut at {scale}x in {} px",
+                subtitle.label(),
+                remote.width()
+            );
+            let title = all
+                .iter()
+                .filter_map(|w| w.downcast_ref::<gtk::Label>())
+                .find(|l| l.widget_name() == "Pixel 9")
+                .expect("the name");
+            assert!(!title.layout().is_ellipsized(), "name cut at {scale}x");
+            if scale == 1.0 {
+                // Mute: the click flips it and tells the daemon.
+                let mute = all
+                    .iter()
+                    .filter_map(|w| w.downcast_ref::<gtk::ToggleButton>())
+                    .next()
+                    .expect("the mute button");
+                while commands.try_recv().is_ok() {}
+                mute.emit_clicked();
+                assert!(mute.is_active());
+                assert!(matches!(
+                    commands.try_recv(),
+                    Ok(DaemonCommand::Sound(_, _, true))
+                ));
+                mute.emit_clicked();
+                while commands.try_recv().is_ok() {}
+                // Full screen: its handler asks the window (a window manager
+                // may refuse, and the test display has none, so the request
+                // itself is not observable; the button is there and enabled).
+                let full = all
+                    .iter()
+                    .filter_map(|w| w.downcast_ref::<gtk::Button>())
+                    .find(|b| b.tooltip_text().as_deref() == Some("Full screen (F11)"))
+                    .expect("the full screen button");
+                assert!(full.is_sensitive());
+                full.emit_clicked();
+                full.emit_clicked();
+                // The phone's keys: off without control, and silent.
+                let keys: Vec<_> = all
+                    .iter()
+                    .filter_map(|w| w.downcast_ref::<gtk::Button>())
+                    .filter(|b| b.has_css_class("phone-key"))
+                    .collect();
+                assert_eq!(keys.len(), 3);
+                for key in keys {
+                    assert!(!key.is_sensitive());
+                    key.emit_clicked();
+                }
+                assert!(commands.try_recv().is_err(), "no input without control");
+            }
+            crate::remote_control::debug_show(daemon.clone(), "fit-phone".into(), &window, "close");
+            pump(50);
+        }
+        settings.set_gtk_xft_dpi(dpi);
+    });
+}
+
+/// Not a check: `DESKLINK_SHOT_DIR=… cargo test shot_main_window -- --ignored`
+/// saves the main window (the Home page) as `main-<mode>.png`.
+#[test]
+#[ignore]
+fn shot_main_window() {
+    crate::test_display::run(|| {
+        let Some(dir) = std::env::var_os("DESKLINK_SHOT_DIR").map(std::path::PathBuf::from) else {
+            return;
+        };
+        let resources = crate::load_resources().expect("the bundled resources");
+        gio::resources_register(&resources);
+        let app = adw::Application::builder()
+            .application_id("derx06.desklink.com.test")
+            .build();
+        let display = gtk::gdk::Display::default().expect("a display");
+        for name in [
+            "style.css",
+            "ui-kit.css",
+            "files-ui.css",
+            "wave-c.css",
+            "home.css",
+            "audit-c.css",
+        ] {
+            let sheet = gtk::CssProvider::new();
+            sheet.load_from_resource(&format!("/derx06/desklink/com/{name}"));
+            gtk::style_context_add_provider_for_display(&display, &sheet, 600);
+        }
+        let palette = gtk::CssProvider::new();
+        gtk::style_context_add_provider_for_display(&display, &palette, 601);
+        let window = DesklinkWindow::new(&app);
+        let (daemon, _commands) = DaemonHandle::detached();
+        window.set_daemon(daemon);
+        let mut phone = debug_fake_device("playing", "Xiaomi Pad 7");
+        phone.device_type = "tablet".into();
+        let id = phone.id.clone();
+        {
+            use adw::subclass::prelude::ObjectSubclassIsExt;
+            window.imp().fake_devices.borrow_mut().push(phone);
+            window.select_device(&id);
+            window.imp().split_view.set_show_content(true);
+        }
+        debug_verbs::debug_ui_verb(&window, "fake-art", "", "");
+        window.set_default_size(1180, 760);
+        window.present();
+        for dark in [true, false] {
+            adw::StyleManager::default().set_color_scheme(if dark {
+                adw::ColorScheme::ForceDark
+            } else {
+                adw::ColorScheme::ForceLight
+            });
+            palette.load_from_string(&crate::window::ui_kit::tokens::css(dark, true, false));
+            let context = glib::MainContext::default();
+            for _ in 0..150 {
+                while context.iteration(false) {}
+                std::thread::sleep(std::time::Duration::from_millis(10));
+            }
+            for page in ["home", "files", "notifications"] {
+                window.show_page(page);
+                for _ in 0..80 {
+                    while context.iteration(false) {}
+                    std::thread::sleep(std::time::Duration::from_millis(10));
+                }
+                if let Some(renderer) = window.renderer() {
+                    let paintable = gtk::WidgetPaintable::new(Some(&window));
+                    let snapshot = gtk::Snapshot::new();
+                    paintable.snapshot(
+                        &snapshot,
+                        f64::from(window.width()),
+                        f64::from(window.height()),
+                    );
+                    if let Some(node) = snapshot.to_node() {
+                        let _ = renderer
+                            .render_texture(node, None)
+                            .save_to_png(dir.join(format!(
+                                "main-{page}-{}.png",
+                                if dark { "dark" } else { "light" }
+                            )));
+                    }
+                }
+            }
+        }
+        window.close();
+    });
 }

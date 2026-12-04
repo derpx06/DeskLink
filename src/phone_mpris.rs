@@ -217,7 +217,7 @@ pub(crate) fn request_for(
 /// One phone's exported player.
 struct Export {
     connection: gio::DBusConnection,
-    owner: gio::OwnerId,
+    owner: crate::dbus_names::NameHandle,
     shown: Rc<RefCell<Shown>>,
 }
 
@@ -297,13 +297,9 @@ impl Export {
                 .build()
                 .map_err(|error| error.to_string())?;
         }
-        let owner = gio::bus_own_name_on_connection(
-            &connection,
-            &bus_name_for(device_id),
-            gio::BusNameOwnerFlags::NONE,
-            |_, _| {},
-            |_, name| eprintln!("[DeskLink] Could not own {name}"),
-        );
+        let owner = crate::dbus_names::own_name(&connection, &bus_name_for(device_id), |name| {
+            eprintln!("[DeskLink] Could not own {name}")
+        });
         Ok(Self {
             connection,
             owner,
@@ -353,7 +349,7 @@ impl Export {
     }
 
     fn stop(self) {
-        gio::bus_unown_name(self.owner);
+        self.owner.release();
         let _ = self.connection.close_sync(gio::Cancellable::NONE);
     }
 }
@@ -419,6 +415,7 @@ mod tests {
             protocol_version: 9,
             incoming_capabilities: Vec::new(),
             outgoing_capabilities: Vec::new(),
+            caps: Vec::new(),
             instance_id: None,
             app_version: None,
         };
@@ -472,7 +469,7 @@ mod tests {
         assert_eq!(shown.length_us, 281_000_000);
         assert_eq!(shown.position_us, 12_000_000);
         assert!((shown.volume - 0.4).abs() < 1e-9);
-        assert_eq!(shown.art_url, None, "a phone-side URL means nothing here");
+        assert_eq!(shown.art_url, None, "a device-side URL means nothing here");
         assert_eq!(
             player_property(&shown, "PlaybackStatus")
                 .unwrap()

@@ -15,6 +15,18 @@ use super::remote_session::{ControlKind, ControlMessage};
 
 pub(crate) const DESK_TO_PHONE: &str = "desk-to-phone";
 pub(crate) const PHONE_TO_DESK: &str = "phone-to-desk";
+/// Between two desktops the legacy labels name nobody: `you` on a request
+/// ("send me your sound") and `me` on `audio-ready` ("this is my sound")
+/// say it from the sender's side, as `screenOf` does. A phone or an unknown
+/// peer gets the legacy labels.
+/// The `audio-stop` reason when the share the sound went with ends.
+pub(crate) const SCREEN_SHARE_ENDED: &str = "screen-share-ended";
+pub(crate) const YOU: &str = "you";
+pub(crate) const ME: &str = "me";
+
+fn legacy(device_id: &str) -> bool {
+    crate::device_links::caps::legacy_peer(device_id)
+}
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Session {
@@ -22,6 +34,9 @@ pub(crate) struct Session {
     pub(crate) source: Source,
     /// Sound flows (else asked, waiting).
     pub(crate) live: bool,
+    /// Started while a screen share was live: it ends with the share, and is
+    /// the one audio path of that share.
+    pub(crate) with_screen: bool,
 }
 
 #[derive(Debug, Default)]
@@ -31,6 +46,10 @@ struct Phone {
     /// The phone's sound coming here.
     hearing: Option<Session>,
     sequence: i64,
+    /// A screen share with this peer is live (either direction).
+    screen_live: bool,
+    /// The viewer's mute button for the received sound.
+    muted: bool,
 }
 
 static SESSIONS: Mutex<Option<HashMap<String, Phone>>> = Mutex::new(None);
@@ -93,12 +112,20 @@ pub(crate) fn ask_phone(device_id: &str, source: Source, build: Build) -> Vec<Co
         }
         let id = uuid::Uuid::new_v4().to_string();
         let mut request = message(phone, build, ControlKind::AudioRequest, &id);
-        request.audio_direction = Some(PHONE_TO_DESK.to_string());
+        request.audio_direction = Some(
+            if legacy(device_id) {
+                PHONE_TO_DESK
+            } else {
+                YOU
+            }
+            .to_string(),
+        );
         request.source = Some(source_name(source).to_string());
         phone.hearing = Some(Session {
             id,
             source,
             live: false,
+            with_screen: phone.screen_live,
         });
         out.push(request);
         out
@@ -120,6 +147,7 @@ pub(crate) fn offer_desk_sound(device_id: &str, build: Build) -> (String, Option
             id: id.clone(),
             source: Source::System,
             live: false,
+            with_screen: phone.screen_live,
         });
         (id, replaced)
     })
@@ -134,7 +162,8 @@ pub(crate) fn sending_started(device_id: &str, id: &str, build: Build) -> Option
         session.live = true;
         let source = session.source;
         let mut ready = message(phone, build, ControlKind::AudioReady, id);
-        ready.audio_direction = Some(DESK_TO_PHONE.to_string());
+        ready.audio_direction =
+            Some(if legacy(device_id) { DESK_TO_PHONE } else { ME }.to_string());
         ready.source = Some(source_name(source).to_string());
         ready.sample_rate = Some(48_000);
         ready.channels = Some(2);
@@ -175,6 +204,56 @@ pub(crate) fn stop(device_id: &str, sending: bool, build: Build) -> Option<Contr
         Some(stop_message(phone, build, &ended.id, "stopped"))
     })
     .flatten()
+}
+
+/// A screen share with `device_id` is live: sound started now ends with it.
+pub(crate) fn begin_screen(device_id: &str) {
+    with(device_id, |phone| phone.screen_live = true);
+}
+
+/// What ending the share's sound did.
+#[derive(Debug, Default, PartialEq, Eq)]
+pub(crate) struct ScreenSoundEnded {
+    /// This computer's sound to the peer ended: stop the capture.
+    pub(crate) sending: bool,
+    /// The peer's sound here ended: stop the playback.
+    pub(crate) hearing: bool,
+    /// The `audio-stop`s to send.
+    pub(crate) messages: Vec<ControlMessage>,
+}
+
+/// The share ended: its sound (and only that) ends with it. A sound the
+/// person started apart from any screen goes on.
+pub(crate) fn end_screen(device_id: &str, build: Build) -> ScreenSoundEnded {
+    with(device_id, |phone| {
+        phone.screen_live = false;
+        let mut ended = ScreenSoundEnded::default();
+        if phone.sending.as_ref().is_some_and(|s| s.with_screen) {
+            let old = phone.sending.take().expect("checked");
+            ended.sending = true;
+            ended
+                .messages
+                .push(stop_message(phone, build, &old.id, SCREEN_SHARE_ENDED));
+        }
+        if phone.hearing.as_ref().is_some_and(|s| s.with_screen) {
+            let old = phone.hearing.take().expect("checked");
+            ended.hearing = true;
+            ended
+                .messages
+                .push(stop_message(phone, build, &old.id, SCREEN_SHARE_ENDED));
+        }
+        ended
+    })
+    .unwrap_or_default()
+}
+
+/// The viewer's mute button: the received sound is silenced, not ended.
+pub(crate) fn set_muted(device_id: &str, muted: bool) {
+    with(device_id, |phone| phone.muted = muted);
+}
+
+pub(crate) fn muted(device_id: &str) -> bool {
+    with(device_id, |phone| phone.muted).unwrap_or(false)
 }
 
 /// Whether the phone's sound (not its microphone) is asked for or plays here.
@@ -236,9 +315,20 @@ pub(crate) fn handle(
             let Some(source) = parse_source(message.source.as_deref()) else {
                 return Step::Deny(Box::new(deny(device_id, id, "unsupported", build)));
             };
-            if message.audio_direction.as_deref() != Some(DESK_TO_PHONE) {
+            if !matches!(
+                message.audio_direction.as_deref(),
+                Some(DESK_TO_PHONE | YOU)
+            ) {
                 // The requester hears; this desk is never asked to hear.
                 return Step::Deny(Box::new(deny(device_id, id, "unsupported", build)));
+            }
+            // Between computers a request is about a share's sound: refused
+            // when this computer's screen is not the video.
+            if source == Source::System
+                && !legacy(device_id)
+                && !with(device_id, |phone| phone.screen_live).unwrap_or(false)
+            {
+                return Step::Deny(Box::new(deny(device_id, id, "no_share", build)));
             }
             if source == Source::Mic && !mic_allowed {
                 return Step::Deny(Box::new(deny(device_id, id, "declined", build)));
@@ -255,6 +345,7 @@ pub(crate) fn handle(
                         id: id.to_string(),
                         source,
                         live: false,
+                        with_screen: phone.screen_live,
                     })
                     .map(|old| old.id)
             })
@@ -316,6 +407,7 @@ pub(crate) fn reason_words(phone: &str, reason: &str) -> String {
         }
         "permission" => format!("DeskLink may not record sound on {phone}"),
         "unsupported" => format!("{phone} cannot share its sound (it needs Android 10)"),
+        "no_share" => format!("{phone} is not sharing its screen, so there is no sound to hear"),
         _ => format!("{phone} did not share its sound"),
     }
 }
@@ -478,6 +570,147 @@ mod tests {
             "system",
         );
         match handle(device, &request, false, &build) {
+            Step::Deny(denied) => assert_eq!(denied.reason.as_deref(), Some("busy")),
+            other => panic!("{other:?}"),
+        }
+    }
+
+    /// A known desktop peer (neutral labels), recorded under `id`.
+    fn desktop_peer(id: &str) {
+        let mut info =
+            crate::device_links::device_info::DeviceInfo::local(id.into(), "Desk".into());
+        info.device_type = "desktop".into();
+        crate::device_links::caps::record_peer(&info);
+    }
+
+    #[test]
+    fn between_two_computers_sound_is_asked_with_you_answered_with_me_and_refused_without_a_share()
+    {
+        let device = "sound-desk-a";
+        desktop_peer(device);
+        // The hearing side asks with `you`.
+        let asked = ask_phone(device, Source::System, &build);
+        assert_eq!(asked[0].audio_direction.as_deref(), Some(YOU));
+        // The holder: no share, no sound.
+        let id = uuid::Uuid::new_v4().to_string();
+        let request = from_phone(ControlKind::AudioRequest, &id, YOU, "system");
+        match handle(device, &request, false, &build) {
+            Step::Deny(denied) => assert_eq!(denied.reason.as_deref(), Some("no_share")),
+            other => panic!("{other:?}"),
+        }
+        // With its screen live it sends, and answers with `me` and the format.
+        // (A device that is not also being heard: that would be a loop.)
+        let holder = "sound-desk-holder";
+        desktop_peer(holder);
+        match handle(holder, &request, false, &build) {
+            Step::Deny(denied) => assert_eq!(denied.reason.as_deref(), Some("no_share")),
+            other => panic!("{other:?}"),
+        }
+        begin_screen(holder);
+        let Step::Send { .. } = handle(holder, &request, false, &build) else {
+            panic!("a share's sound is sent")
+        };
+        let ready = sending_started(holder, &id, &build).unwrap();
+        assert_eq!(ready.audio_direction.as_deref(), Some(ME));
+        assert_eq!((ready.sample_rate, ready.channels), (Some(48_000), Some(2)));
+        // The hearing side takes `me` as the sender's own sound.
+        let heard = ask_phone("sound-desk-b", Source::System, &build);
+        desktop_peer("sound-desk-b");
+        let hid = heard[0].remote_session_id.clone();
+        let theirs = from_phone(ControlKind::AudioReady, &hid, ME, "system");
+        assert_eq!(
+            handle("sound-desk-b", &theirs, false, &build),
+            Step::Hear(Source::System)
+        );
+        // The legacy names mean nothing between computers' requests.
+        let old = from_phone(ControlKind::AudioRequest, &id, PHONE_TO_DESK, "system");
+        assert!(matches!(handle(device, &old, false, &build), Step::Deny(_)));
+    }
+
+    #[test]
+    fn a_phone_keeps_the_legacy_names_and_needs_no_share_for_the_desks_sound() {
+        let device = "sound-phone-legacy";
+        let asked = ask_phone(device, Source::System, &build);
+        assert_eq!(asked[0].audio_direction.as_deref(), Some(PHONE_TO_DESK));
+        let id = uuid::Uuid::new_v4().to_string();
+        let request = from_phone(ControlKind::AudioRequest, &id, DESK_TO_PHONE, "system");
+        // (Hearing the phone's system sound is asked above: busy, as before.)
+        match handle(device, &request, false, &build) {
+            Step::Deny(denied) => assert_eq!(denied.reason.as_deref(), Some("busy")),
+            other => panic!("{other:?}"),
+        }
+        let other_phone = "sound-phone-legacy-2";
+        let request = from_phone(ControlKind::AudioRequest, &id, DESK_TO_PHONE, "system");
+        assert!(matches!(
+            handle(other_phone, &request, false, &build),
+            Step::Send { .. }
+        ));
+        let ready = sending_started(other_phone, &id, &build).unwrap();
+        assert_eq!(ready.audio_direction.as_deref(), Some(DESK_TO_PHONE));
+    }
+
+    #[test]
+    fn only_the_sound_that_went_with_the_share_ends_with_it_and_mute_is_not_an_end() {
+        let device = "sound-share-end";
+        // A sound the person started apart from any share goes on.
+        let apart = ask_phone(device, Source::Mic, &build);
+        let apart_id = apart[0].remote_session_id.clone();
+        assert_eq!(end_screen(device, &build), ScreenSoundEnded::default());
+        assert!(status(device)
+            .1
+            .is_some_and(|s| s.id == apart_id && !s.with_screen));
+        // One that started with the share (one audio path: a second ask replaces it).
+        begin_screen(device);
+        let with = ask_phone(device, Source::System, &build);
+        let with_id = with.last().unwrap().remote_session_id.clone();
+        assert!(status(device)
+            .1
+            .is_some_and(|s| s.id == with_id && s.with_screen));
+        set_muted(device, true);
+        assert!(muted(device));
+        assert!(status(device).1.is_some(), "mute ends nothing");
+        let ended = end_screen(device, &build);
+        assert!(ended.hearing && !ended.sending);
+        assert_eq!(ended.messages.len(), 1);
+        assert_eq!(ended.messages[0].kind, ControlKind::AudioStop);
+        assert_eq!(
+            ended.messages[0].reason.as_deref(),
+            Some(SCREEN_SHARE_ENDED)
+        );
+        assert_eq!(ended.messages[0].remote_session_id, with_id);
+        assert!(status(device).1.is_none());
+        // Ending twice is nothing.
+        assert_eq!(end_screen(device, &build), ScreenSoundEnded::default());
+    }
+
+    #[test]
+    fn a_share_never_hears_the_peer_it_sends_system_sound_to() {
+        // Loop guard in both orders: the sound heard from a peer is not
+        // sent back to it through the monitor, and the reverse.
+        let device = "sound-loop";
+        begin_screen(device);
+        let request = from_phone(
+            ControlKind::AudioRequest,
+            &uuid::Uuid::new_v4().to_string(),
+            DESK_TO_PHONE,
+            "system",
+        );
+        assert!(matches!(
+            handle(device, &request, false, &build),
+            Step::Send { .. }
+        ));
+        assert!(sending_system(device));
+        assert!(!hearing_system(device));
+        let heard = ask_phone("sound-loop-2", Source::System, &build);
+        assert_eq!(heard.len(), 1);
+        assert!(hearing_system("sound-loop-2"));
+        let again = from_phone(
+            ControlKind::AudioRequest,
+            &uuid::Uuid::new_v4().to_string(),
+            DESK_TO_PHONE,
+            "system",
+        );
+        match handle("sound-loop-2", &again, false, &build) {
             Step::Deny(denied) => assert_eq!(denied.reason.as_deref(), Some("busy")),
             other => panic!("{other:?}"),
         }

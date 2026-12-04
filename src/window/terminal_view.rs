@@ -52,12 +52,12 @@ impl Ended {
                 "Restart opens a new terminal in the same folder.",
             ),
             Self::Disconnected => (
-                "Disconnected from this terminal".to_string(),
-                "It is still running. Restart connects to it again.",
+                "Disconnected".to_string(),
+                "The terminal is still running. Restart connects to it again.",
             ),
             Self::CouldNotStart => (
-                "Could not open the terminal here".to_string(),
-                "Try Restart, or Open in terminal window.",
+                "Could not open".to_string(),
+                "DeskLink could not start the terminal here. Try Restart, or Open in terminal window.",
             ),
         }
     }
@@ -260,7 +260,7 @@ impl TerminalView {
         let restart = gtk::Button::builder()
             .label("Restart")
             .tooltip_text("Restart this terminal")
-            .css_classes(["dark-chip"])
+            .css_classes(["dark-chip", "restart"])
             .build();
         restart.set_widget_name("terminal-restart");
         let close = gtk::Button::builder()
@@ -353,6 +353,20 @@ impl TerminalView {
         });
         close.connect_clicked(super::terminals::close_detail_from);
         view
+    }
+
+    /// Debug builds: the ended state for `why` ("ended", "disconnected" or
+    /// "couldnot"), for screenshots.
+    #[cfg(debug_assertions)]
+    pub(crate) fn debug_show_ended(&self, why: &str) {
+        show_ended(
+            &self.inner,
+            &match why {
+                "disconnected" => Ended::Disconnected,
+                "couldnot" => Ended::CouldNotStart,
+                _ => Ended::Finished(Some(1)),
+            },
+        );
     }
 
     /// Keeps Restart's folder current.
@@ -711,6 +725,7 @@ mod tests {
             exit_status,
             desk_window: false,
             phone_size: false,
+            phone_holder: None,
             cwd: Some("~/api".into()),
             started_at: 0,
             shell: Some("bash".into()),
@@ -772,6 +787,8 @@ mod tests {
         assert_eq!(ended(Some(&info(Some(1)))), Ended::Finished(Some(1)));
         assert_eq!(ended(Some(&info(None))), Ended::Disconnected);
         assert_eq!(Ended::Finished(Some(1)).words().0, "Session ended (exit 1)");
+        assert_eq!(Ended::Disconnected.words().0, "Disconnected");
+        assert_eq!(Ended::CouldNotStart.words().0, "Could not open");
         assert!(Ended::Disconnected.words().1.contains("still running"));
         // A client that never started says nothing about the session.
         assert!(!Ended::CouldNotStart.words().1.contains("running"));

@@ -3,7 +3,7 @@
 //! two-way folder sync").
 //!
 //! Each side keeps a manifest per pair — every path it has seen, with its
-//! size, mtime, sha256 and a two-counter version vector — and sends it to
+//! size, mtime, sha256 and a version vector (one counter per device id) — and sends it to
 //! the other. Each side plans from the other's manifest ([`plan`], pure and
 //! property-tested): take what dominates, keep what wins, a concurrent edit
 //! is a conflict (the desk's version keeps the name; the phone renames its
@@ -45,9 +45,11 @@ mod bucket;
 mod disk;
 mod engine;
 mod import;
-mod model;
+use crate::core::folders_model as model;
+pub(crate) use model::{MAX_BUCKET_DEPTH, MAX_FILES, MAX_NAME_BYTES};
 mod report;
 mod scan;
+mod space;
 mod state;
 mod store;
 mod wire;
@@ -72,19 +74,16 @@ pub(crate) use report::take_report;
 #[cfg(test)]
 pub(crate) use scan::drop_case_clashes_for_tests;
 pub(crate) use scan::{recreate_root, FOLDER_MISSING};
+pub(crate) use space::{held, limit, limit_words, set_limit, warn_at, Held, LIMIT_CHOICES_GIB};
 pub(crate) use state::{rollup, totals, Conflict, Item, ItemState, Offer, Pair, PairView, Phase};
 pub(crate) use worker::start;
 
 // Limits. Each bounds what a peer, or a huge folder, can make this hold or do.
 /// Pairs per phone.
 pub(crate) const MAX_PAIRS_PER_DEVICE: usize = 8;
-/// Manifest entries per pair (live and tombstones).
-const MAX_FILES: usize = 20_000;
 /// F8c: a file larger than this can't go in the Bucket (1 GiB; "1 GiB" to
 /// the user).
 pub(crate) const MAX_FILE_BYTES: u64 = 1 << 30;
-/// F8c: folder levels in a Bucket: folders `A` and `A/B`, with files in any.
-pub(crate) const MAX_BUCKET_DEPTH: usize = 2;
 /// F8c: transfers in flight per direction; the rest read "Waiting…". One:
 /// the other slot of the two per direction is kept for what the person
 /// chose (a share, insert-from-phone), and the phone mirrors it.
@@ -93,8 +92,6 @@ pub(crate) const MAX_IN_FLIGHT: usize = super::webrtc::file_protocol::BUCKET_SLO
 /// items and bytes; the rest are left out and the user is told.
 pub(crate) const MAX_ADD_ITEMS: usize = 500;
 pub(crate) const MAX_ADD_BYTES: u64 = 5 << 30;
-/// F8c: a name (one path segment) is at most this many bytes.
-pub(crate) const MAX_NAME_BYTES: usize = 255;
 /// F8c: a file is sent once its size and mtime have held this long (a
 /// download still being written is not).
 pub(crate) const STABLE_FOR: Duration = Duration::from_secs(2);
@@ -106,7 +103,6 @@ const MAX_PARTS: usize = 256;
 /// Paths per `request`, and outstanding requested paths per pair.
 const REQUEST_PATHS: usize = 64;
 const MAX_OUTSTANDING: usize = 256;
-const TOMBSTONE_DAYS: i64 = 30;
 /// Directories watched per pair (beyond it, the periodic rescan covers).
 const MAX_WATCHED_DIRS: usize = 2048;
 /// A leftover `.desklink-*.tmp` in a synced folder older than this is
@@ -131,10 +127,12 @@ const QUEUE: usize = 512;
 pub(crate) const BUCKET_ID: &str = "bucket";
 /// Items in one Bucket (the scan lists no more).
 pub(crate) const MAX_BUCKET_ITEMS: usize = 10_000;
-/// A Bucket larger than this shows a warning (8 GiB)...
-pub(crate) const BUCKET_WARN_BYTES: u64 = 8 << 30;
-/// ...and takes no more additions past this (10 GiB).
-pub(crate) const BUCKET_FULL_BYTES: u64 = 10 << 30;
+/// The default limit of a Bucket (10 GiB; the user can change it, see
+/// [`limit`]); it warns from four fifths of it and takes no more past it.
+#[cfg(test)]
+pub(crate) const BUCKET_FULL_BYTES: u64 = space::DEFAULT_LIMIT;
+#[cfg(test)]
+pub(crate) const BUCKET_WARN_BYTES: u64 = BUCKET_FULL_BYTES / 5 * 4;
 /// A pasted text or link item.
 pub(crate) const MAX_TEXT_ITEM_BYTES: usize = 1024 * 1024;
 /// Packets accepted per phone per minute (a full manifest is ≤ 256).
@@ -145,12 +143,16 @@ struct Shown {
     pairs: Vec<PairView>,
     offers: Vec<Offer>,
     dropped: u32,
+    /// What was last published, so a publish that changed nothing does not
+    /// bump `GENERATION` (every bump redraws the Bucket and Home pages).
+    fingerprint: String,
 }
 
 static SHOWN: Mutex<Shown> = Mutex::new(Shown {
     pairs: Vec::new(),
     offers: Vec::new(),
     dropped: 0,
+    fingerprint: String::new(),
 });
 static GENERATION: AtomicU64 = AtomicU64::new(0);
 
@@ -200,7 +202,7 @@ pub(crate) fn debug_show(pairs: Vec<PairView>, offers: Vec<Offer>) {
 
 // ── Messages to the worker ─────────────────────────────────────────────────
 
-/// Conflicts for which "Keep the phone's" was refused for want of a trash:
+/// Conflicts for which "Keep the device's" was refused for want of a trash:
 /// only then is "Replace Anyway" offered.
 fn refused_trash() -> &'static Mutex<HashSet<(String, String)>> {
     static REFUSED: OnceLock<Mutex<HashSet<(String, String)>>> = OnceLock::new();
@@ -214,7 +216,7 @@ pub(crate) fn replace_anyway_offered(device: &str, path: &str) -> bool {
         .is_ok_and(|set| set.contains(&(device.to_string(), path.to_string())))
 }
 
-/// Tests of the Bucket page: as if "Keep the phone's" had been refused for
+/// Tests of the Bucket page: as if "Keep the device's" had been refused for
 /// want of a trash.
 #[cfg(test)]
 pub(crate) fn mark_trash_refused(device: &str, path: &str) {
@@ -293,9 +295,13 @@ enum Message {
         device: String,
         path: String,
     },
+    /// "Retry": the files that failed are asked for or sent again.
+    RetryFailed(String),
     NewFolder {
         device: String,
         parent: String,
+        /// The name the person typed (made unique if it was taken meanwhile).
+        name: String,
     },
     MoveItems {
         device: String,
@@ -320,6 +326,7 @@ fn queue() -> &'static OnceLock<SyncSender<Message>> {
     &SENDER
 }
 
+#[allow(clippy::result_large_err)] // the error is thrown away at once
 fn send_message(message: Message) -> bool {
     match queue().get().map(|sender| sender.try_send(message)) {
         Some(Ok(())) => true,
@@ -335,7 +342,10 @@ fn send_message(message: Message) -> bool {
 pub(crate) fn on_packet(device_id: &str, packet: &NetworkPacket) {
     static PACKETS: Buckets = Buckets::new(PACKETS_PER_MINUTE, Duration::from_secs(60));
     if !PACKETS.allow(device_id) {
-        log_limited("rate", "Too many folder-sync packets from a phone; dropped");
+        log_limited(
+            "rate",
+            "Too many folder-sync packets from a device; dropped",
+        );
         return;
     }
     send_message(Message::Packet(device_id.to_string(), packet.clone()));
@@ -345,6 +355,7 @@ pub(crate) fn on_packet(device_id: &str, packet: &NetworkPacket) {
 /// and requested-file records are forgotten. The files in its Bucket folder
 /// are kept (a phone paired again starts a fresh Bucket over the same folder).
 pub(crate) fn forget_device(device_id: &str) {
+    space::set_held(device_id, None);
     if let Ok(mut wanted) = WANTED.lock() {
         wanted.retain(|(owner, _, _), _| owner != device_id);
     }
@@ -367,18 +378,18 @@ pub(crate) fn link(device_id: &str, ready: bool) {
 #[cfg(test)]
 static TEST_LINKS: Mutex<Vec<(String, bool)>> = Mutex::new(Vec::new());
 
-pub(crate) fn decline(device_id: &str, id: &str) {
+pub(crate) fn decline(device_id: &str, id: &str) -> bool {
     send_message(Message::Decline {
         device: device_id.to_string(),
         id: id.to_string(),
-    });
+    })
 }
 
 /// F8b: turns on `device_id`'s Bucket (the phone is asked to pick its side).
-pub(crate) fn turn_on_bucket(device_id: &str) {
+pub(crate) fn turn_on_bucket(device_id: &str) -> bool {
     send_message(Message::TurnOnBucket {
         device: device_id.to_string(),
-    });
+    })
 }
 
 /// F8c: copies `sources` (files and folders, within the depth limit) into
@@ -392,11 +403,17 @@ pub(crate) fn import(device_id: &str, sources: Vec<PathBuf>, into: &str) -> bool
     })
 }
 
+/// "Retry" on a sync problem: every failed file is tried again.
+pub(crate) fn retry_failed(device_id: &str) -> bool {
+    send_message(Message::RetryFailed(device_id.to_string()))
+}
+
 /// F8c: a new folder in `parent` ("" the top).
-pub(crate) fn new_folder(device_id: &str, parent: &str) -> bool {
+pub(crate) fn new_folder(device_id: &str, parent: &str, name: &str) -> bool {
     send_message(Message::NewFolder {
         device: device_id.to_string(),
         parent: parent.to_string(),
+        name: name.to_string(),
     })
 }
 
@@ -420,28 +437,28 @@ pub(crate) fn remove_items(device_id: &str, paths: Vec<String>) -> bool {
 }
 
 /// The user confirms a pair's folder is meant to be empty now.
-pub(crate) fn confirm_empty(device_id: &str, id: &str) {
+pub(crate) fn confirm_empty(device_id: &str, id: &str) -> bool {
     send_message(Message::ConfirmEmpty {
         device: device_id.to_string(),
         id: id.to_string(),
-    });
+    })
 }
 
 /// Stops syncing a pair (the Bucket too: its folder and files stay).
-pub(crate) fn remove(device_id: &str, id: &str) {
+pub(crate) fn remove(device_id: &str, id: &str) -> bool {
     send_message(Message::Remove {
         device: device_id.to_string(),
         id: id.to_string(),
-    });
+    })
 }
 
-pub(crate) fn resolve(device_id: &str, pair: &str, path: &str, how: Resolve) {
+pub(crate) fn resolve(device_id: &str, pair: &str, path: &str, how: Resolve) -> bool {
     send_message(Message::Resolve {
         device: device_id.to_string(),
         pair: pair.to_string(),
         path: path.to_string(),
         how,
-    });
+    })
 }
 
 /// Takes the request `key` if it is for exactly `sha256` and `size`; any
@@ -525,3 +542,5 @@ static WANTED: Mutex<BTreeMap<(String, String, String), Entry>> = Mutex::new(BTr
 mod property_tests;
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod vv_tests;

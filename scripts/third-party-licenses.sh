@@ -1,6 +1,6 @@
 #!/bin/sh
 # Writes THIRD_PARTY_LICENSES: every crate in Cargo.lock (the app and the
-# relay types it links) with its licence expression and the licence texts
+# relay types and core crate it links) with its licence expression and the licence texts
 # found in its source, each distinct text once. Offline: `cargo metadata`
 # reads the crates already in ~/.cargo/registry (run `cargo fetch` first on a
 # fresh machine). Usage: scripts/third-party-licenses.sh [output]
@@ -31,7 +31,7 @@ meta = {"packages": list(packages.values())}
 texts = {}      # sha -> (text, [crates])
 rows = []
 for pkg in sorted(meta["packages"], key=lambda p: (p["name"], p["version"])):
-    if pkg["name"] in ("desklink", "desklink-relay"):
+    if pkg["name"] in ("desklink", "desklink-relay", "desklink-core"):
         continue
     directory = os.path.dirname(pkg["manifest_path"])
     files = []
@@ -62,8 +62,12 @@ for text, crates in sorted(texts.values(), key=lambda t: t[1][0]):
     print("Used by: " + ", ".join(crates))
     print("-" * 72)
     print(text)
-# Not crates: assets the app bundles.
+# Not crates: assets and fonts the app bundles.
 print("\n== Bundled assets ==\n")
 print(open("src/icons/MATERIAL-SYMBOLS-LICENSE.txt").read().rstrip())
+print("\n== Fonts ==\n")
+print("JetBrains Mono (SIL OFL 1.1), bundled for technical text: src/fonts/JetBrainsMono-OFL.txt")
+print("Fraunces (SIL OFL 1.1, Copyright 2018 The Fraunces Project Authors), bundled as the display face")
+print("of the phone name on Home: src/fonts/Fraunces-OFL.txt (https://github.com/undercasetype/Fraunces)")
 ' > "$out"
 echo "wrote $out ($(wc -l < "$out") lines)"

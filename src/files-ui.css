@@ -3,146 +3,97 @@
  * and the connection history. Loaded after ui-kit.css, so it restyles the
  * older classes these pages still use (`.file-card`, `.bucket-*`, ...)
  * without touching style.css, which other pages share. Colours are `@dl_*`
- * tokens; the viewer's stage is the one exception (dark in both themes, as
- * the terminal is), and is named once below. Sizes are `em` of the window
+ * tokens; the viewer's stage (`dl_stage*`, dark in both themes, as the
+ * terminal is) is defined in ui_kit/tokens.rs with the rest. Sizes are `em` of the window
  * font or the kit's scales (shape 8/12/16/999, spacing 4/8/12/16/24).
  */
 
-@define-color dl_stage #111214;
-@define-color dl_on_stage #f2f2f3;
-@define-color dl_on_stage_dim #b4b4bd;
-@define-color dl_stage_raised #1d1e22;
-@define-color dl_stage_ring #a9b8ff;
-
-/* ── Transfer rows (moving now, failed) ────────────────────────────────── */
-.files-row {
-  padding: 12px 16px;
-  border-radius: 16px;
-  background-color: @dl_surface;
-  box-shadow: inset 0 0 0 1px @dl_edge;
-}
-.files-row .files-name { font-weight: 600; }
-.files-row.failed { background-color: @dl_error_container; box-shadow: none; }
-.files-row.failed .files-name,
-.files-row.failed .dl-secondary { color: @dl_on_error_container; }
-
-/* ── Empty state: a 28 glyph in a 72 circle, title, words ──────────────── */
-.files-empty { padding: 0 16px; }
-.files-empty-art {
-  min-width: 72px;
-  min-height: 72px;
-  border-radius: 999px;
-  background-color: @dl_surface_2;
-  color: @dl_text_dim;
-}
-.files-empty-title { font-size: 1.13em; font-weight: 600; }
-
-/* ── File cards: preview on top, then name, size and time, direction ───── */
-.file-card {
-  padding: 0;
-  border-radius: 16px;
-  background-color: @dl_surface;
-  background-image: none;
-  box-shadow: inset 0 0 0 1px @dl_edge;
-}
-button.file-card:hover {
-  background-color: @dl_surface;
-  background-image: linear-gradient(alpha(currentColor, 0.06), alpha(currentColor, 0.06));
-}
-button.file-card:hover .file-preview { background-color: @dl_surface_2; }
-button.file-card:focus-visible {
-  outline: 2px solid @dl_accent_text;
-  outline-offset: 2px;
-}
-.file-preview-clip { border-radius: 16px 16px 0 0; }
-.file-preview { background-color: @dl_surface_2; }
-.file-card-words { padding: 12px 16px 16px 16px; }
-.file-name { font-size: 0.93em; font-weight: 600; }
-.type-label { font-size: 0.8em; font-weight: 600; letter-spacing: 0.06em; color: @dl_text_dim; }
-.files-glyph { color: @dl_text_dim; }
-.files-direction { color: @dl_hint; }
-.file-card.missing .file-name { color: @dl_text_dim; }
-.dl-skeleton { background-color: @dl_surface_2; background-image: none; }
-.duration-chip { font-size: 0.8em; }
-.file-card.selected {
-  outline: 2px solid @dl_accent_text;
-  outline-offset: -2px;
-  background-color: @dl_accent_container;
-  color: @dl_on_accent_container;
-}
-
-/* ── Banners on this page (problems, waiting, selection actions) ───────── */
-.state-banner.files-banner {
-  padding: 12px 16px;
-  border-radius: 16px;
-  background-color: @dl_surface_2;
-  color: @dl_text;
-}
-.state-banner.files-banner.warn { background-color: @dl_warn_container; color: @dl_on_warn_container; }
-.state-banner.files-banner.error { background-color: @dl_error_container; color: @dl_on_error_container; }
-.state-banner.files-banner.selection-bar {
-  background-color: @dl_accent_container;
-  color: @dl_on_accent_container;
-}
-.files-banner .dl-secondary { color: inherit; }
-.files-banner-title { font-weight: 600; }
-
-/* ── The Bucket: card (off, asked), header, tiles, drop zone ───────────── */
-.files-bucket-card { padding: 16px; }
-.files-bucket-title { font-size: 1.07em; font-weight: 600; }
-.bucket-heading { font-size: 1.47em; font-weight: 600; letter-spacing: 0; }
-.bucket-crumb {
+/* ── The Files page: flat rows, one hairline between ───────────────────── */
+/* The column's own edges: 24 px, 12 when the window is narrow. */
+.files-page { padding: 8px 8px 28px 8px; }
+.narrow .files-page { padding: 8px 0 24px 0; }
+.files-list > .files-item + .files-item,
+.files-list > flowboxchild + flowboxchild { border-top: 1px solid @dl_hairline; }
+/* Rows are 52 px (a 40 px tile and 6 above and below); the open Bucket's are
+ * 44 (a file manager's list). Text sits on the column's edges, the hover
+ * and selection tint is the row's. */
+button.files-li {
   min-height: 40px;
+  padding: 6px 0;
+  border: none;
+  border-radius: 8px;
+  background: none;
+  box-shadow: none;
+  font-weight: 400;
+}
+button.files-li:hover { background-color: alpha(@dl_text, 0.05); }
+button.files-li:focus-visible { outline: 2px solid @dl_accent_text; outline-offset: -2px; }
+box.files-li { min-height: 40px; padding: 6px 0; }
+.files-list.compact button.files-li { padding: 2px 0; }
+.files-name { font-size: 1em; font-weight: 500; }
+.files-size { min-width: 72px; }
+.files-modified { min-width: 84px; }
+.files-glyph, .bucket-folder-icon { color: @dl_text_dim; }
+.files-thumb { background-color: @dl_surface_2; }
+.files-thumb-clip { border-radius: 8px; }
+.dl-skeleton { background-color: @dl_surface_2; background-image: none; }
+.files-item.missing .files-name { color: @dl_text_dim; }
+.files-hover-action { background-color: @dl_bg; box-shadow: 0 0 0 1px @dl_hairline; border-radius: 8px; }
+.home-region-head .dl-section { font-size: 0.93em; }
+.files-conflict { color: @dl_warn_text; }
+
+/* What is moving: the same rows, a thin bar under the name. */
+.files-row.moving { padding: 8px 0; }
+.files-row.moving .files-glyph { min-width: 40px; }
+.files-list > flowboxchild { padding: 0; }
+.files-row .files-name { font-weight: 500; }
+
+/* Notices: flat, a tint and no edge (failed transfers, waiting, problems). */
+.files-notice { border-radius: 12px; }
+
+/* Turn on the Bucket?: a flat panel with a hairline edge. */
+.files-offer {
+  padding: 18px;
+  border-radius: 24px;
+  background-color: @dl_surface;
+  box-shadow: inset 0 0 0 1px @dl_edge;
+}
+.files-bucket-title { font-size: 1em; font-weight: 600; }
+.bucket-empty { padding: 24px; }
+
+/* The open Bucket: breadcrumb, selection toolbar, check marks. */
+.files-crumbs { min-height: 36px; margin-left: -8px; }
+.files-crumbs:dir(rtl) { margin-left: 0; margin-right: -8px; }
+button.files-crumb {
+  min-height: 32px;
   padding: 0 8px;
   border-radius: 8px;
-  font-size: 0.93em;
-  font-weight: 600;
+  font-weight: 500;
   color: @dl_accent_text;
 }
-.bucket-crumb:focus-visible { outline: 2px solid @dl_accent_text; outline-offset: 2px; }
-.bucket-last-crumb { font-size: 1.07em; font-weight: 700; }
-.bucket-drop {
-  border-radius: 16px;
-  border: none;
-  background-color: @dl_surface;
-  box-shadow: inset 0 0 0 1px @dl_edge;
+button.files-crumb:focus-visible { outline: 2px solid @dl_accent_text; outline-offset: 0; }
+.files-crumb-here { padding: 0 8px; font-weight: 600; }
+.files-crumb-sep { color: @dl_text_dim; }
+.files-toolbar { margin-left: -12px; }
+.files-toolbar:dir(rtl) { margin-left: 0; margin-right: -12px; }
+.files-check {
+  min-width: 18px;
+  min-height: 18px;
+  border-radius: 4px;
+  box-shadow: inset 0 0 0 2px @dl_outline;
+  color: transparent;
+  -gtk-icon-size: 14px;
 }
-.bucket-drop-hover .bucket-drop,
-.bucket-drop.bucket-drop-hover,
-.bucket-drop-hover.file-card {
-  background-color: alpha(@dl_accent_container, 0.5);
-}
-.bucket-drop-hover { box-shadow: inset 0 0 0 2px @dl_accent_text; border-radius: 16px; }
-.bucket-badge {
-  min-width: 28px;
-  min-height: 28px;
-  padding: 0;
-  border-radius: 999px;
-  background-color: @dl_surface;
-  box-shadow: inset 0 0 0 1px @dl_edge;
-  -gtk-icon-size: 16px;
-}
-.bucket-badge > image, .bucket-badge > spinner { margin: 6px; }
-.bucket-badge.synced { color: @dl_success_text; }
-.bucket-badge.moving { color: @dl_accent_text; }
-.bucket-badge.waiting { color: @dl_text_dim; }
-.bucket-badge.conflict { background-color: @dl_warn_container; color: @dl_on_warn_container; }
-.bucket-check { color: @dl_text_dim; }
-.bucket-check.on { background-color: @dl_accent; color: @dl_on_accent; }
-.bucket-words { padding-right: 44px; }
-.bucket-words:dir(rtl) { padding-right: 16px; padding-left: 44px; }
-.bucket-menu { min-width: 40px; min-height: 40px; border-radius: 999px; color: @dl_text_dim; }
-.bucket-folder-icon { color: @dl_text_dim; }
-.bucket-recent {
-  padding: 12px 16px;
-  border-radius: 12px;
-  background-color: @dl_surface_2;
-}
-.bucket-sync-state { color: @dl_text_dim; }
+.files-check > image { margin: 2px; }
+.files-check.on { background-color: @dl_accent; box-shadow: none; color: @dl_on_accent; }
+button.files-li.selected { background-color: alpha(@dl_accent, 0.12); }
+.bucket-drop-hover { background-color: alpha(@dl_accent_container, 0.5); border-radius: 8px; box-shadow: inset 0 0 0 2px @dl_accent_text; }
+.bucket-menu { min-width: 32px; min-height: 32px; border-radius: 999px; color: @dl_text_dim; }
+.dl-icon-btn.bucket-menu:hover { background-color: alpha(currentColor, 0.08); }
 /* A MenuButton wears the class on its wrapper; its inner button is the flat one. */
 menubutton.dl-icon-btn > button {
-  min-width: 40px;
-  min-height: 40px;
+  min-width: 32px;
+  min-height: 32px;
   padding: 0;
   border: none;
   border-radius: 999px;
@@ -156,7 +107,8 @@ menubutton.dl-icon-btn > button:hover {
 menubutton.dl-icon-btn > button:focus-visible { outline: 2px solid @dl_accent_text; outline-offset: 2px; }
 /* The Select toggle: on is the accent container. */
 .dl-icon-btn:checked { background-color: @dl_accent_container; color: @dl_on_accent_container; }
-.dl-icon-btn.bucket-menu:hover { background-color: alpha(currentColor, 0.08); }
+.type-label { font-size: 0.8em; font-weight: 500; letter-spacing: 0.08em; color: @dl_text_dim; }
+.duration-chip { font-size: 0.8em; }
 
 /* ── Gallery strip ("From your phone") ─────────────────────────────────── */
 .files-gallery-tile .file-preview { border-radius: 8px; }
@@ -219,7 +171,7 @@ menubutton.dl-icon-btn > button:focus-visible { outline: 2px solid @dl_accent_te
 }
 .viewer-bar button:hover { background-color: alpha(@dl_on_stage, 0.12); }
 .viewer-bar separator { background-color: alpha(@dl_on_stage, 0.16); min-width: 1px; margin: 8px 4px; }
-.viewer-other-title { font-size: 1.33em; font-weight: 600; color: @dl_on_stage; }
+.viewer-other-title { font-size: 1.43em; font-weight: 600; color: @dl_on_stage; }
 .viewer-other-glyph {
   min-width: 96px;
   min-height: 96px;
@@ -227,10 +179,262 @@ menubutton.dl-icon-btn > button:focus-visible { outline: 2px solid @dl_accent_te
   background-color: @dl_stage_raised;
   color: @dl_on_stage_dim;
 }
-.viewer-shell .dl-btn-outline { color: @dl_stage_ring; box-shadow: inset 0 0 0 1.5px alpha(@dl_on_stage, 0.4); }
+.viewer-shell .dl-btn-outline { color: @dl_stage_ring; box-shadow: inset 0 0 0 2px alpha(@dl_on_stage, 0.4); }
 .viewer-shell .dl-btn-primary { background-color: @dl_stage_ring; color: @dl_stage; }
-.viewer-area .files-empty-art { background-color: @dl_stage_raised; color: @dl_on_stage_dim; }
-.viewer-area .files-empty-title { color: @dl_on_stage; }
+.viewer-area .dl-empty-circle { background-color: @dl_stage_raised; color: @dl_on_stage_dim; }
+.viewer-area .dl-empty-body { color: @dl_on_stage_dim; }
+.viewer-area .dl-empty-title { color: @dl_on_stage; }
 
 /* ── Connection history (dialog, and the same list inside Settings) ────── */
 .history-row-time { color: @dl_hint; font-size: 0.8em; }
+
+/* ── The open Bucket as a file manager (search, toolbar, tiles, table) ──── */
+/* Panels 14, tiles 10-12, fields and buttons round, spacing 4/8/12/16/24. */
+.bucket-search {
+  min-height: 40px;
+  padding: 0 14px;
+  border-radius: 999px;
+  background-color: @dl_surface_2;
+  box-shadow: inset 0 0 0 1px @dl_edge;
+}
+.bucket-search:focus-within { box-shadow: inset 0 0 0 2px @dl_accent_text; }
+.bucket-tools { margin: 4px 0 0 0; }
+menubutton.bucket-sort > button {
+  min-height: 36px;
+  padding: 0 14px;
+  border: none;
+  border-radius: 999px;
+  background-color: @dl_surface_2;
+  background-image: none;
+  box-shadow: inset 0 0 0 1px @dl_edge;
+  font-weight: 500;
+}
+menubutton.bucket-sort > button:hover { background-color: mix(@dl_surface_2, @dl_text, 0.06); }
+menubutton.bucket-sort > button:focus-visible { outline: 2px solid @dl_accent_text; outline-offset: 2px; }
+button.bucket-sort-item { min-width: 180px; }
+.bucket-seg { border-radius: 12px; box-shadow: inset 0 0 0 1px @dl_edge; background-color: @dl_surface_2; }
+.bucket-seg > button {
+  min-width: 36px;
+  min-height: 36px;
+  padding: 0;
+  border: none;
+  border-radius: 12px;
+  background: none;
+  box-shadow: none;
+  color: @dl_text_dim;
+}
+.bucket-seg > button:checked { background-color: @dl_accent_container; color: @dl_on_accent_container; }
+.bucket-seg > button:focus-visible { outline: 2px solid @dl_accent_text; outline-offset: -2px; }
+.bucket-section { margin-top: 4px; }
+.bucket-section-title { font-size: 1em; font-weight: 600; }
+.bucket-shelf { padding: 2px 2px 14px 2px; }
+.bucket-panel {
+  padding: 0 8px 4px 8px;
+  border-radius: 16px;
+  background-color: @dl_surface;
+  box-shadow: inset 0 0 0 1px @dl_edge;
+}
+.bucket-head { padding: 6px 8px; border-bottom: 1px solid @dl_hairline; }
+button.bucket-col {
+  min-height: 28px;
+  padding: 0 4px;
+  border: none;
+  border-radius: 8px;
+  background: none;
+  box-shadow: none;
+  color: @dl_text_dim;
+  font-size: 0.93em;
+  font-weight: 500;
+}
+button.bucket-col:hover, button.bucket-col.sorted { color: @dl_text; }
+button.bucket-col:focus-visible { outline: 2px solid @dl_accent_text; outline-offset: 0; }
+.bucket-panel .files-list.compact button.files-li { padding: 4px 8px; min-height: 44px; }
+.bucket-panel .files-list > .files-item + .files-item { border-top: 1px solid @dl_hairline; }
+.bucket-ico { border-radius: 8px; min-width: 28px; min-height: 28px; }
+.files-check.some { background-color: transparent; box-shadow: inset 0 0 0 2px @dl_accent; color: @dl_accent; }
+.files-check.on { box-shadow: none; }
+.files-item.missing .files-name,
+.files-item.missing .bucket-ico { opacity: 0.55; }
+button.bucket-remove-gone { min-height: 32px; margin: 0 8px; padding: 0 12px; }
+/* Tiles: Recently used, and the grid. */
+button.bucket-tile { padding: 8px; border-radius: 16px; }
+button.bucket-tile.selected { box-shadow: inset 0 0 0 2px @dl_accent_text; }
+.bucket-tile-preview { border-radius: 12px; }
+.bucket-tile-preview .files-thumb { background-color: transparent; }
+.bucket-tile-preview .files-glyph { color: inherit; }
+.bucket-tile-preview .type-label { font-size: 0; }
+.bucket-tile-name { font-size: 0.93em; }
+.bucket-tile-box .bucket-menu {
+  min-width: 28px;
+  min-height: 28px;
+  background-color: alpha(@dl_surface, 0.8);
+}
+.bucket-tile-box .bucket-menu:hover { background-color: @dl_surface; }
+.tile-check { background-color: @dl_surface; opacity: 0; transition: opacity 120ms ease-out; }
+.bucket-tile-box:hover .tile-check,
+.bucket-tile-box:focus-within .tile-check,
+.tile-check.shown,
+.tile-check.on { opacity: 1; }
+.bucket-grid > flowboxchild { padding: 0; }
+.tile-check.on { background-color: @dl_accent; }
+/* Bulk actions while rows are chosen. */
+.bucket-bulk {
+  padding: 8px 12px;
+  border-radius: 12px;
+  background-color: @dl_surface;
+  box-shadow: inset 0 0 0 2px @dl_accent_text;
+}
+.bucket-bulk-count { font-weight: 600; }
+/* One accent family: a file's tile is the quiet surface with an accent glyph
+ * (the folder tile keeps the accent tint); the type is the label, not a hue. */
+.bucket-tile-preview.dl-tint-grey,
+.bucket-ico.dl-tint-grey,
+.home-file-tile.dl-tint-grey { background-color: @dl_surface_2; color: @dl_accent_text; }
+
+/* A card's menu shows with its select mark: on hover or focus, and on the
+ * chosen cards (a quiet grid of previews, not a field of buttons). */
+.bucket-tile-box .bucket-menu { opacity: 0; transition: opacity 120ms ease-out; }
+.bucket-tile-box:hover .bucket-menu,
+.bucket-tile-box:focus-within .bucket-menu,
+.bucket-tile-box.chosen .bucket-menu { opacity: 1; }
+/* The chip row scrolls sideways when narrow: its scrollbar (the cue) takes
+ * the room under the chips instead of covering them. */
+.narrow .files-chips-row { padding-bottom: 14px; }
+.files-strip { padding-bottom: 18px; }
+
+.bucket-naming { padding: 6px 8px; }
+.bucket-name-entry { min-height: 32px; }
+splitbutton.bucket-add > button,
+splitbutton.bucket-add > menubutton > button { background-color: alpha(@dl_text, 0.07); color: @dl_text; background-image: none; box-shadow: none; font-weight: 600; }
+splitbutton.bucket-add > button:hover,
+splitbutton.bucket-add > menubutton > button:hover { background-image: linear-gradient(alpha(currentColor, 0.1), alpha(currentColor, 0.1)); }
+splitbutton.bucket-add > separator { background-color: alpha(@dl_text, 0.2); }
+splitbutton.bucket-add > button:focus-visible,
+splitbutton.bucket-add > menubutton > button:focus-visible { outline: 2px solid @dl_accent_text; outline-offset: 2px; }
+.bucket-tile-preview image.bucket-badge.failed { color: @dl_error_text; }
+.bucket-tile-preview image.bucket-badge.moving { color: @dl_accent_text; }
+
+/* ── The canvas's Files (board 8): title row, chips and sort, the Bucket, the
+ *    dark sending card, picture cards with a mono caption ────────────────── */
+/* Mono micro-labels: 11 px, letter-spaced, for sizes, states and shortcuts. */
+.dl-micro {
+  font-family: "Geist Mono", "JetBrains Mono", monospace;
+  font-size: 0.8em;
+  font-weight: 500;
+  letter-spacing: 0.08em;
+  font-feature-settings: "tnum";
+  color: @dl_hint;
+}
+/* The page's own serif title is 56 px on the pages that carry actions at its
+ * end (the canvas); the shared 44 px stays for the others. */
+.dl-title-row .dl-page-title { font-size: 4em; letter-spacing: -0.03em; }
+/* The grid and list switch beside the title: two icons in one track. */
+.dl-view-switch { padding: 3px; }
+.dl-view-switch .dl-segment { min-height: 30px; min-width: 34px; padding: 0 6px; }
+.dl-view-switch .dl-segment-icon image { -gtk-icon-size: 16px; }
+.dl-kbd-hint { color: inherit; opacity: 0.75; }
+.dl-files-controls { min-height: 34px; }
+/* A card: 24 px corners, the surface and a hairline edge. */
+.dl-bento {
+  padding: 18px;
+  border-radius: 24px;
+  background-color: @dl_surface;
+  box-shadow: inset 0 0 0 1px @dl_edge;
+}
+.files-bucket.dl-bento { padding: 18px; }
+.dl-bucket-tile { border-radius: 12px; background-color: @dl_accent_container; color: @dl_accent_text; }
+.dl-card-serif { font-size: 2em; line-height: 1.05; letter-spacing: -0.02em; }
+button.dl-link-btn {
+  min-height: 32px;
+  padding: 0 8px;
+  border: none;
+  border-radius: 999px;
+  background: none;
+  box-shadow: none;
+  color: @dl_accent_text;
+  font-weight: 600;
+}
+button.dl-link-btn:hover { background-color: alpha(@dl_accent_text, 0.1); }
+button.dl-link-btn:focus-visible { outline: 2px solid @dl_accent_text; outline-offset: 2px; }
+progressbar.dl-bucket-bar > trough { min-height: 8px; border-radius: 4px; }
+progressbar.dl-bucket-bar > trough > progress { min-height: 8px; border-radius: 4px; background-image: linear-gradient(90deg, @dl_hero_1, @dl_accent_fill); }
+/* What moves: the dark card, on the stage tokens (dark in both styles). */
+.dl-moving-column { min-width: 300px; }
+.dl-files-top > .dl-moving-column { margin-top: 0; }
+.files-row.moving.dl-sending {
+  padding: 18px;
+  margin-bottom: 8px;
+  border-radius: 24px;
+  background-color: @dl_stage;
+  background-image: linear-gradient(155deg, mix(@dl_stage, @dl_hero_2, 0.58), mix(@dl_stage, @dl_hero_2, 0.33));
+  color: @dl_on_stage;
+  box-shadow: 0 12px 28px alpha(@dl_stage, 0.3);
+}
+.dl-sending .dl-micro { color: @dl_on_stage_dim; }
+.dl-sending .dl-sending-name { font-size: 1em; font-weight: 600; color: @dl_on_stage; }
+.dl-sending .dl-sending-words { color: @dl_on_stage_dim; font-size: 0.86em; }
+.dl-sending progressbar > trough { min-height: 6px; border-radius: 3px; background-color: alpha(@dl_on_stage, 0.18); }
+.dl-sending progressbar > trough > progress { min-height: 6px; border-radius: 3px; background-color: @dl_stage_ring; background-image: none; }
+.dl-sending .dl-pill { background-color: alpha(@dl_on_stage, 0.14); color: @dl_on_stage; }
+.dl-sending .dl-icon-btn { color: @dl_on_stage; }
+button.dl-sending-cancel {
+  min-height: 28px;
+  padding: 0 14px;
+  border: none;
+  border-radius: 999px;
+  background-image: none;
+  background-color: alpha(@dl_terminal_coral, 0.22);
+  color: @dl_terminal_coral;
+  box-shadow: none;
+  font-size: 0.86em;
+  font-weight: 600;
+}
+button.dl-sending-cancel:hover { background-color: alpha(@dl_terminal_coral, 0.32); }
+button.dl-sending-cancel:focus-visible { outline: 2px solid @dl_stage_ring; outline-offset: 2px; }
+/* The file cards: 24 px corners, a 104 px picture with the extension on it. */
+button.dl-file-card { padding: 0; border-radius: 22px; transition: background-color 140ms ease-out, box-shadow 140ms ease-out; }
+button.dl-file-card:hover { box-shadow: inset 0 0 0 1px @dl_hairline_strong, 0 6px 16px alpha(@dl_terminal_bg, 0.12); }
+button.dl-file-card .files-thumb-clip { border-radius: 22px 22px 0 0; }
+/* A card with no preview: the canvas's tone for the kind of file, the
+ * extension on its corner. */
+.dl-ft-image .files-thumb { background-image: linear-gradient(135deg, @dl_tint_amber, @dl_tint_pink 55%, @dl_hero_1); }
+.dl-ft-video .files-thumb { background-image: linear-gradient(135deg, mix(@dl_stage, @dl_hero_2, 0.3), @dl_hero_2 70%, @dl_hero_screen_1); }
+.dl-ft-pdf .files-thumb { background-image: linear-gradient(135deg, @dl_surface_2, mix(@dl_surface_2, @dl_text, 0.1)); }
+.dl-ft-archive .files-thumb { background-image: linear-gradient(135deg, @dl_tint_green, mix(@dl_tint_green, @dl_tint_green_fg, 0.4)); }
+.dl-ft-image .files-glyph, .dl-ft-video .files-glyph { color: alpha(white, 0.9); }
+.dl-ft-archive .files-glyph { color: @dl_tint_green_fg; }
+button.dl-file-card .dl-file-words { padding: 10px 14px 12px 14px; }
+button.dl-file-card .files-name { font-weight: 600; font-size: 1em; }
+.dl-ext-badge {
+  margin: 0 0 10px 10px;
+  padding: 2px 9px;
+  border-radius: 10px;
+  background-color: alpha(@dl_terminal_bg, 0.55);
+  color: @dl_on_stage;
+  font-family: "Geist Mono", "JetBrains Mono", monospace;
+  font-size: 0.8em; font-weight: 500;
+  letter-spacing: 0.08em;
+}
+/* The picture already says what it is: the typed card drops its own word. */
+button.dl-file-card .type-label { opacity: 0; min-height: 0; font-size: 0; }
+.dl-file-list button.dl-file-card { border-radius: 16px; }
+.dl-file-list button.dl-file-card .files-thumb-clip { border-radius: 12px; margin: 8px 0 8px 8px; }
+.dl-file-list button.dl-file-card .dl-file-words { padding: 8px 14px 8px 0; }
+
+/* Tint tiles follow the accent and the background theme (never a fixed hue);
+ * green stays: it means "linked" or "done". */
+.dl-tint-blue, .dl-tint-pink, .dl-tint-amber, .dl-tint-purple, .dl-tint-grey,
+.dl-tint-square.dl-tint-blue, .dl-tint-square.dl-tint-pink, .dl-tint-square.dl-tint-amber,
+.dl-tint-square.dl-tint-purple, .dl-tint-square.dl-tint-grey {
+  background-color: @dl_accent_container;
+  color: @dl_on_accent_container;
+}
+/* The app's initial on its own colour (`home-av-N`, white text), as the canvas. */
+.dl-app-tile {
+  border-radius: 12px;
+  color: @dl_av_text;
+  font-weight: 600;
+}
+
+/* Appearance: "Serif titles" off sets the big names in the interface face. */
+.dl-plain-titles .dl-serif { font-family: "Geist", system-ui, sans-serif; font-weight: 600; letter-spacing: -0.03em; }

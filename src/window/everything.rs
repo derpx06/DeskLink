@@ -1,7 +1,9 @@
-//! Home's last section, "Everything DeskLink does": every feature this build
-//! offers for the selected phone, in a few plain groups, each with what it
-//! does, whether it is ready, and the one button that opens it or takes the
-//! step it needs. Nothing is greyed out: what cannot run says why.
+//! The All actions page ("Everything DeskLink does"): every feature this build
+//! offers for the selected phone, in a few plain groups of flat rows in one
+//! 720 px column, each with what it does, a pill only when it needs a step,
+//! and the whole row opening it (a step's own button takes the step).
+//! A search entry in the header filters them. Nothing is greyed out: what
+//! cannot run says why.
 //!
 //! [`rows`] is pure (the facts come in a [`Facts`]). The steps are
 //! `requirements`' needs and blockers (the same as the Finish setting up
@@ -11,12 +13,14 @@
 //! (tests).
 
 use adw::prelude::*;
+use std::cell::RefCell;
+use std::rc::Rc;
 use std::sync::OnceLock;
 
 use super::guide::{self, Do};
 use super::palette_model::{feature_of, Action, Target};
 use super::requirements::{self, blocker, Feature, Fix, Need, PhoneFacts, Reach};
-use super::ui_kit::{self, ButtonKind, Status, Tone};
+use super::ui_kit::{self, ButtonKind, Status};
 use super::DesklinkWindow;
 use crate::device_links::daemon::{DaemonCommand, DaemonHandle};
 use crate::device_links::device::DeviceView;
@@ -31,8 +35,13 @@ use crate::device_links::packet::{
 use crate::platform::Level;
 use crate::shell_dbus::ExtensionStatus;
 
-pub(super) const TITLE: &str = "Everything DeskLink does";
-pub(super) const SUBTITLE: &str = "Where each thing is, and the one step it needs, if any.";
+/// The page's column, px.
+const COLUMN: i32 = 720;
+
+/// Shows the rows a search finds.
+type Filter = Rc<dyn Fn(&str)>;
+/// A group's block, and each of its rows with their folded search words.
+type Block = (gtk::Box, Vec<(gtk::ListBoxRow, String)>);
 
 /// The groups, in the order they are shown.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -80,13 +89,13 @@ pub(super) enum State {
 }
 
 impl State {
-    /// The pill: its look and its word.
-    fn pill(&self) -> (Status, &'static str) {
+    /// The pill: its look and its word. Only a pending step has one; what is
+    /// off says why in the row, and a feature done on the phone says so in
+    /// its line.
+    fn pill(&self) -> Option<(Status, &'static str)> {
         match self {
-            Self::Ready => (Status::Ok, "Ready"),
-            Self::Step(_) => (Status::Warn, "One step"),
-            Self::Off(_) => (Status::Idle, "Not available"),
-            Self::OnPhone => (Status::Idle, "On the phone"),
+            Self::Step(_) => Some((Status::Warn, "One step")),
+            Self::Ready | Self::Off(_) | Self::OnPhone => None,
         }
     }
 
@@ -187,13 +196,10 @@ fn open(words: &str, target: Target) -> Gate {
 }
 
 /// Off by choice: the step is to turn it on, in its Settings subpage.
-fn turned_off(page: &str) -> Gate {
+fn turned_off(target: Target) -> Gate {
     (
         State::Step("It is off".into()),
-        Some((
-            "Turn on in Settings".into(),
-            Go::Do(Do::Run(guide::settings(page))),
-        )),
+        Some(("Turn on in Settings".into(), Go::Do(Do::Run(target)))),
     )
 }
 
@@ -324,7 +330,7 @@ pub(super) fn rows(facts: &Facts) -> Vec<Row> {
         if facts.photos {
             step("photos").unwrap_or_else(|| open("Open Files", Target::Page("files")))
         } else {
-            turned_off("Files")
+            turned_off(guide::settings_part("Sharing", "Files"))
         },
     );
     add(
@@ -344,7 +350,7 @@ pub(super) fn rows(facts: &Facts) -> Vec<Row> {
             Group::Screen,
             "desklink-mobile-screen-share-symbolic",
             format!("{} screen", facts.kind),
-            format!("See and control {name} in a window here. The phone asks you first."),
+            format!("See and control {name} in a window here. The device asks you first."),
             screen
                 .clone()
                 .or_else(|| need("plugins"))
@@ -399,7 +405,7 @@ pub(super) fn rows(facts: &Facts) -> Vec<Row> {
         share_off()
             .or_else(|| need("plugins"))
             .or_else(|| need("screen-control"))
-            .unwrap_or_else(|| open("Control settings", guide::settings("Control"))),
+            .unwrap_or_else(|| open("Control settings", guide::settings("Screen and control"))),
     );
     add(
         "extend",
@@ -411,7 +417,7 @@ pub(super) fn rows(facts: &Facts) -> Vec<Row> {
             if facts.displays {
                 ready("Arrange displays", Go::Do(Do::Displays))
             } else {
-                open("Control settings", guide::settings("Control"))
+                open("Control settings", guide::settings("Screen and control"))
             }
         }),
     );
@@ -446,9 +452,12 @@ pub(super) fn rows(facts: &Facts) -> Vec<Row> {
             format!("Notifications from apps here show on {name} too."),
             gate(Feature::Send(PACKET_TYPE_NOTIFICATION)).unwrap_or_else(|| {
                 if facts.forward {
-                    open("Notification settings", guide::settings("Notifications"))
+                    open(
+                        "Notification settings",
+                        guide::settings_part("Sharing", "Notifications"),
+                    )
                 } else {
-                    turned_off("Notifications")
+                    turned_off(guide::settings_part("Sharing", "Notifications"))
                 }
             }),
         );
@@ -535,7 +544,7 @@ pub(super) fn rows(facts: &Facts) -> Vec<Row> {
                     .or_else(|| step("clipboard"))
                     .unwrap_or_else(|| on_phone(Action::SendClipboard, "Send clipboard now"))
             } else {
-                turned_off("Clipboard")
+                turned_off(guide::settings_part("Sharing", "Clipboard"))
             },
         );
     }
@@ -592,19 +601,24 @@ pub(super) fn rows(facts: &Facts) -> Vec<Row> {
         format!("Lock this computer from {name}, and unlock it with {name} once that is on."),
         broken("lock")
             .or_else(|| need("unlock"))
-            .unwrap_or_else(|| open("Privacy & security", guide::settings("Privacy & security"))),
+            .unwrap_or_else(|| {
+                open(
+                    "Privacy and security",
+                    guide::settings("Privacy and security"),
+                )
+            }),
     );
     add(
         "walk-away",
         Group::Computer,
         "desklink-front-hand-symbolic",
         "Lock when you walk away".into(),
-        format!("This computer locks when {name} has been out of reach for a minute."),
+        format!("This computer locks about a minute after {name} goes out of reach (a few minutes if it was asleep)."),
         broken("lock").unwrap_or_else(|| {
             if facts.walk_away {
-                open("Privacy & security", guide::settings("Privacy & security"))
+                open("Privacy and security", guide::settings("Privacy and security"))
             } else {
-                turned_off("Privacy & security")
+                turned_off(guide::settings("Privacy and security"))
             }
         }),
     );
@@ -612,7 +626,7 @@ pub(super) fn rows(facts: &Facts) -> Vec<Row> {
         "top-bar",
         Group::Computer,
         "desklink-more-horiz-symbolic",
-        "Top-bar menu".into(),
+        "Top bar menu".into(),
         "DeskLink in GNOME's top bar: send files, ring or lock in one click.".into(),
         match facts.base.extension {
             None => (
@@ -620,10 +634,10 @@ pub(super) fn rows(facts: &Facts) -> Vec<Row> {
                 None,
             ),
             Some(ExtensionStatus::Active) => {
-                open("Appearance settings", guide::settings("Appearance"))
+                open("Appearance settings", guide::settings("This device"))
             }
             Some(_) => need("extension")
-                .unwrap_or_else(|| open("Appearance settings", guide::settings("Appearance"))),
+                .unwrap_or_else(|| open("Appearance settings", guide::settings("This device"))),
         },
     );
     add(
@@ -633,13 +647,13 @@ pub(super) fn rows(facts: &Facts) -> Vec<Row> {
         "Start at login".into(),
         format!("So {name} can reach this computer after a restart."),
         need("start-at-login")
-            .unwrap_or_else(|| open("Connection settings", guide::settings("Connection"))),
+            .unwrap_or_else(|| open("Connection settings", guide::settings("This device"))),
     );
     add(
         "widgets",
         Group::Computer,
         "desklink-device-phone-symbolic",
-        "Tiles and widgets (on the phone)".into(),
+        "Tiles and widgets (on the device)".into(),
         format!(
             "On {name}: touch and hold the home screen to add DeskLink widgets, and edit Quick \
              Settings to add its tiles."
@@ -652,8 +666,8 @@ pub(super) fn rows(facts: &Facts) -> Vec<Row> {
         "pair",
         Group::Help,
         "desklink-qr-code-scanner-symbolic",
-        "Pair another phone".into(),
-        "Add a phone or tablet: this computer shows a code to scan.".into(),
+        "Pair another device".into(),
+        "Add a device: this computer shows a code to scan.".into(),
         open("Show a code", Target::Action(Action::PairAnother)),
     );
     add(
@@ -669,14 +683,14 @@ pub(super) fn rows(facts: &Facts) -> Vec<Row> {
         Group::Help,
         "desklink-wifi-symbolic",
         "Can't connect?".into(),
-        "Put both on the same Wi-Fi and keep DeskLink open on the phone.".into(),
+        "Put both on the same Wi-Fi and keep DeskLink open on the device.".into(),
         if phone.reach == Reach::Offline {
             ready(
                 "Try again",
                 Go::Do(Do::Fix(Fix::Reconnect(phone.id.clone()))),
             )
         } else {
-            ready("Search for phones", Go::Do(Do::Discover))
+            ready("Search for devices", Go::Do(Do::Discover))
         },
     );
     add(
@@ -684,7 +698,7 @@ pub(super) fn rows(facts: &Facts) -> Vec<Row> {
         Group::Help,
         "desklink-schedule-symbolic",
         "Connection history".into(),
-        "When your phones connected.".into(),
+        "When your devices connected.".into(),
         open("Open history", Target::Action(Action::History)),
     );
     add(
@@ -729,7 +743,7 @@ fn glide(facts: &Facts, phone: &PhoneFacts, needs: &[Need]) -> Gate {
             )),
         );
     }
-    let settings = || open("Glide settings", guide::settings("Control"));
+    let settings = || open("Glide settings", guide::settings("Screen and control"));
     if let Some(need) = needs
         .iter()
         .find(|need| need.id == "glide-phone" || need.id == "glide")
@@ -803,7 +817,7 @@ fn go(button: &gtk::Button, what: &Go, daemon: &DaemonHandle, device: &DeviceVie
                             player.clone(),
                             "PlayPause".into(),
                         ));
-                        window.show_feature_toast(&format!("Play or pause sent to {name}"));
+                        window.show_feature_toast(&format!("Asking {name} to play or pause"));
                     }
                     None => window.show_feature_toast(&format!(
                         "Play music on {name} and its controls show at the top of Home"
@@ -814,23 +828,29 @@ fn go(button: &gtk::Button, what: &Go, daemon: &DaemonHandle, device: &DeviceVie
     }
 }
 
-fn row_widget(row: &Row, daemon: &DaemonHandle, device: &DeviceView) -> gtk::ListBoxRow {
-    let tone = match row.state {
-        State::Ready | State::OnPhone => Tone::Accent,
-        State::Step(_) => Tone::Warn,
-        State::Off(_) => Tone::Neutral,
-    };
-    let square = ui_kit::icon_square(row.icon, tone);
-    square.set_valign(gtk::Align::Start);
+/// One row: icon, title, what it does (and, for a step or a "not here", what
+/// to do or why), a pill only for a pending step, then its button: the step's
+/// own, or a chevron for a feature that opens. Returns the row and the button
+/// a click on the whole row presses.
+fn action_row(
+    row: &Row,
+    daemon: &DaemonHandle,
+    device: &DeviceView,
+) -> (gtk::ListBoxRow, Option<gtk::Button>) {
+    let square = ui_kit::icon(row.icon, 20);
+    square.add_css_class("dl-action-icon");
+    square.set_valign(gtk::Align::Center);
     let text = gtk::Box::builder()
         .orientation(gtk::Orientation::Vertical)
-        .spacing(4)
+        .spacing(2)
         .hexpand(true)
+        .valign(gtk::Align::Center)
         .build();
     text.append(&label(&row.title, &["dl-need-title"]));
     text.append(&label(&row.line, &["dl-secondary"]));
-    let (status, word) = row.state.pill();
-    let mut spoken = format!("{}. {word}.", row.title);
+    // Said once, in the row: not in a tooltip nobody hovers.
+    let pill = row.state.pill();
+    let mut spoken = format!("{}. {}.", row.title, row.line);
     if let State::Step(why) | State::Off(why) = &row.state {
         let note = gtk::Box::builder()
             .spacing(6)
@@ -851,82 +871,253 @@ fn row_widget(row: &Row, daemon: &DaemonHandle, device: &DeviceView) -> gtk::Lis
         text.append(&note);
         spoken = format!("{spoken} {why}");
     }
-    // The pill and the button wrap under each other when the row is narrow.
-    let end = gtk::FlowBox::builder()
-        .selection_mode(gtk::SelectionMode::None)
-        .homogeneous(false)
-        .max_children_per_line(2)
-        .column_spacing(10)
-        .row_spacing(6)
-        .halign(gtk::Align::Start)
-        .margin_top(4)
+    // The row's words, then (a step) its pill and button, which go under
+    // the words when the page is narrow (`responsive`, `apply_layout`); a
+    // feature that opens has its chevron at the end of the words instead.
+    let head = gtk::Box::builder().spacing(12).hexpand(true).build();
+    head.append(&square);
+    head.append(&text);
+    let content = gtk::Box::builder().spacing(12).build();
+    let end = gtk::Box::builder()
+        .spacing(10)
+        .halign(gtk::Align::End)
+        .valign(gtk::Align::Center)
         .build();
-    if let Some((words, what)) = &row.button {
-        let button = ui_kit::button(ButtonKind::Tonal, words, None);
+    if let Some((status, word)) = pill {
+        let chip = ui_kit::status_pill(status, word);
+        chip.set_valign(gtk::Align::Center);
+        chip.set_width_request(96);
+        chip.set_halign(gtk::Align::Center);
+        end.append(&chip);
+        spoken = format!("{spoken} {word}.");
+        content.set_widget_name("responsive");
+    }
+    // A step: its own tonal button. A feature that opens: a chevron the row
+    // presses (not a Tab stop of its own: the row is).
+    let button = row.button.as_ref().map(|(words, what)| {
+        let button = if pill.is_some() {
+            let step = ui_kit::button(ButtonKind::Tonal, words, None);
+            // One width for every step's button.
+            step.set_width_request(150);
+            step
+        } else {
+            let chevron = ui_kit::icon_button("desklink-chevron-right-symbolic", words);
+            chevron.set_focusable(false);
+            chevron
+        };
         button.set_widget_name(&format!("everything-{}", row.id));
+        button.set_tooltip_text(Some(&row.line));
+        button.set_valign(gtk::Align::Center);
         button.update_property(&[
             gtk::accessible::Property::Label(&format!("{words}: {}", row.title)),
-            gtk::accessible::Property::Description(&spoken),
+            gtk::accessible::Property::Description(&format!("{spoken} {}", row.line)),
         ]);
         go(&button, what, daemon, device);
-        super::transfers::add_card(&end, &button);
+        if pill.is_some() {
+            end.append(&button);
+        } else {
+            head.append(&button);
+        }
+        button
+    });
+    content.append(&head);
+    if pill.is_some() {
+        content.append(&end);
     }
-    let pill = ui_kit::status_pill(status, word);
-    super::transfers::add_card(&end, &pill);
-    text.append(&end);
-    let content = gtk::Box::builder()
-        .spacing(12)
-        .css_classes(["dl-need"])
-        .build();
-    content.append(&square);
-    content.append(&text);
     let widget = gtk::ListBoxRow::builder()
-        .activatable(false)
-        .focusable(false)
+        .activatable(button.is_some())
         .child(&content)
         .build();
     widget.set_widget_name(row.id);
-    widget.update_property(&[gtk::accessible::Property::Label(&spoken)]);
-    widget
+    widget.update_property(&[
+        gtk::accessible::Property::Label(&spoken),
+        gtk::accessible::Property::Description(&row.line),
+    ]);
+    (widget, button)
 }
 
-/// The section: its title, then each group's rows in a card.
-pub(super) fn section(daemon: &DaemonHandle, device: &DeviceView, rows: &[Row]) -> gtk::Box {
-    let section = gtk::Box::builder()
+/// Words that find a row besides its own: its group and `FEATURE_WORDS`.
+fn search_text(row: &Row) -> String {
+    let words = super::palette_model::FEATURE_WORDS
+        .iter()
+        .find(|(id, _)| *id == row.id)
+        .map_or("", |(_, words)| *words);
+    super::palette_model::fold(&format!(
+        "{} {} {} {}",
+        row.title,
+        row.line,
+        row.group.title(),
+        words
+    ))
+}
+
+/// Whether `query` (words, all of which must occur) finds `text` (folded).
+fn matches(text: &str, query: &str) -> bool {
+    super::palette_model::fold(query)
+        .split_whitespace()
+        .all(|word| text.contains(word))
+}
+
+/// The page body: each group's title and its rows in one flat list, in a
+/// 720 px column. The returned filter shows only the rows `query` finds (and
+/// only the groups that still have one).
+fn page(daemon: &DaemonHandle, device: &DeviceView, rows: &[Row]) -> (adw::Clamp, Filter) {
+    let column = gtk::Box::builder()
         .orientation(gtk::Orientation::Vertical)
-        .spacing(8)
+        .spacing(24)
         .margin_top(16)
+        .margin_bottom(32)
+        .margin_start(16)
+        .margin_end(16)
         .css_classes(["dl-everything"])
         .build();
-    section.set_widget_name("everything");
-    let title = label(TITLE, &["dl-card-title"]);
-    title.set_accessible_role(gtk::AccessibleRole::Heading);
-    title.update_property(&[gtk::accessible::Property::Level(2)]);
-    section.append(&title);
-    section.append(&label(SUBTITLE, &["dl-secondary"]));
+    column.set_widget_name("everything");
+    // (the group's block, each row and its folded words)
+    let mut blocks: Vec<Block> = Vec::new();
     for group in Group::ALL {
         let list = gtk::ListBox::builder()
             .selection_mode(gtk::SelectionMode::None)
-            .css_classes(["dl-row-group", "dl-needs"])
+            .css_classes(["dl-actions-list"])
             .build();
+        list.update_property(&[gtk::accessible::Property::Label(group.title())]);
+        let mut found = Vec::new();
+        let mut buttons: Vec<Option<gtk::Button>> = Vec::new();
         for row in rows.iter().filter(|row| row.group == group) {
-            list.append(&row_widget(row, daemon, device));
+            let (widget, button) = action_row(row, daemon, device);
+            list.append(&widget);
+            buttons.push(button);
+            found.push((widget, search_text(row)));
         }
-        if list.first_child().is_none() {
+        if found.is_empty() {
             continue;
         }
-        let header = ui_kit::section_header(group.title());
-        header.set_margin_top(12);
-        list.update_property(&[gtk::accessible::Property::Label(group.title())]);
-        section.append(&header);
-        section.append(&list);
+        // Pressing the row presses its button (a menu opens under it).
+        list.connect_row_activated(move |_, row| {
+            let button = usize::try_from(row.index())
+                .ok()
+                .and_then(|at| buttons.get(at))
+                .and_then(Option::as_ref);
+            if let Some(button) = button {
+                button.emit_clicked();
+            }
+        });
+        let block = gtk::Box::builder()
+            .orientation(gtk::Orientation::Vertical)
+            .spacing(8)
+            .build();
+        block.append(&ui_kit::section_header(group.title()));
+        block.append(&list);
+        column.append(&block);
+        blocks.push((block, found));
     }
-    section
+    let none = label("No action matches. Try another word.", &["dl-secondary"]);
+    none.set_widget_name("everything-none");
+    none.set_visible(false);
+    column.append(&none);
+    let filter = move |query: &str| {
+        let mut any = false;
+        for (block, rows) in &blocks {
+            let mut shown = false;
+            for (row, text) in rows {
+                let hit = matches(text, query);
+                row.set_visible(hit);
+                shown |= hit;
+            }
+            block.set_visible(shown);
+            any |= shown;
+        }
+        none.set_visible(!any);
+    };
+    let clamp = adw::Clamp::builder()
+        .maximum_size(COLUMN)
+        .tightening_threshold(COLUMN)
+        .child(&column)
+        .build();
+    (clamp, Rc::new(filter))
+}
+
+thread_local! {
+    /// The shown page's filter, for the header's entry.
+    static FILTER: RefCell<Option<Filter>> = const { RefCell::new(None) };
+}
+
+/// The header's search toggle and the entry in the bar under it, made once:
+/// the toggle (a page action) opens the bar, Ctrl+F opens it too (`find`),
+/// Escape closes it and clears the filter.
+fn ensure_search(win: &DesklinkWindow) -> Option<gtk::SearchEntry> {
+    let bar = win.actions_bar()?;
+    let entry = match bar.child().and_downcast::<gtk::SearchEntry>() {
+        Some(entry) => entry,
+        None => {
+            let entry = gtk::SearchEntry::builder()
+                .placeholder_text("Search actions")
+                .hexpand(true)
+                .width_chars(30)
+                .build();
+            entry.update_property(&[gtk::accessible::Property::Label("Search actions")]);
+            // Ctrl+F finds it by name; Escape clears it.
+            super::find::register(&entry);
+            entry.connect_search_changed(|entry| {
+                let query = entry.text();
+                if let Some(filter) = FILTER.with(|filter| filter.borrow().clone()) {
+                    filter(&query);
+                }
+            });
+            bar.set_child(Some(&entry));
+            bar.connect_entry(&entry);
+            // Closed: nothing stays filtered.
+            bar.connect_search_mode_enabled_notify({
+                let entry = entry.downgrade();
+                move |bar| {
+                    if let (false, Some(entry)) = (bar.is_search_mode(), entry.upgrade()) {
+                        entry.set_text("");
+                    }
+                }
+            });
+            entry
+        }
+    };
+    // The toggle is the page's action in the header (it leaves with the page).
+    if win.header_has_actions() {
+        return Some(entry);
+    }
+    let toggle = gtk::ToggleButton::builder()
+        .icon_name("desklink-search-symbolic")
+        .tooltip_text("Search actions (Ctrl+F)")
+        .css_classes(["flat"])
+        .build();
+    toggle.update_property(&[gtk::accessible::Property::Label("Search actions")]);
+    toggle
+        .bind_property("active", &bar, "search-mode-enabled")
+        .bidirectional()
+        .sync_create()
+        .build();
+    win.set_page_actions(&[toggle.upcast()]);
+    Some(entry)
+}
+
+/// Draws the All actions page when what it shows changed, and puts the
+/// search toggle in the header.
+pub(super) fn update(win: &DesklinkWindow, daemon: &DaemonHandle, device: &DeviceView) {
+    let rows = rows(&Facts::now(requirements::Facts::now(Some(device)), device));
+    let Some(entry) = ensure_search(win) else {
+        return;
+    };
+    let key = format!("{}|{}", key(&rows), device.id);
+    if !win.page_changed("actions", key) {
+        return;
+    }
+    let (clamp, filter) = page(daemon, device, &rows);
+    // A rebuild keeps what was typed.
+    filter(&entry.text());
+    FILTER.with(|slot| slot.replace(Some(filter)));
+    win.replace_body("actions", &clamp);
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
     use crate::device_links::packet::PACKET_TYPE_SETTINGS_REQUEST;
     use crate::platform::{evaluate, Distro, Probe};
 
@@ -1161,10 +1352,13 @@ mod tests {
                     super::super::onboarding::assert_plain(words);
                     match go {
                         Go::Do(Do::Run(Target::Settings(index))) => {
+                            let index = &super::super::prefs::section_of(*index);
                             assert!(*index < super::super::prefs::GROUPS.len());
-                            // 0 is also what a misspelt name falls back to.
+                            // 0 is also what a misspelt name falls back to
+                            // (debug builds panic on one): only the rows of
+                            // This device may open it.
                             assert!(
-                                *index != 0 || id == "start-at-login",
+                                *index != 0 || ["start-at-login", "top-bar"].contains(&id),
                                 "{id}: a named page, not the first"
                             );
                         }
@@ -1263,7 +1457,7 @@ mod tests {
         );
         assert_eq!(
             row(&off, "clipboard").button.unwrap().1,
-            Go::Do(Do::Run(guide::settings("Clipboard")))
+            Go::Do(Do::Run(guide::settings_part("Sharing", "Clipboard")))
         );
         // A step the phone takes: the words, no button.
         let access = row(
@@ -1296,7 +1490,7 @@ mod tests {
                 State::Ready,
                 Some((
                     "Glide settings".into(),
-                    Go::Do(Do::Run(guide::settings("Control")))
+                    Go::Do(Do::Run(guide::settings("Screen and control")))
                 ))
             )
         );
@@ -1341,10 +1535,12 @@ mod tests {
         // The desktop's dialog is up: answer it.
         let mut asking = facts();
         asking.base.glide_asking = true;
-        let (State::Step(words), None) = glide(&asking) else {
+        // ... and when it never shows, "Ask again" ends the wait and asks anew.
+        let (State::Step(words), action) = glide(&asking) else {
             panic!("{:?}", glide(&asking))
         };
-        assert!(words.contains("Capture Input"), "{words}");
+        assert_eq!(action, fix("Ask again", Fix::AskGlideAgain));
+        assert!(words.contains("asking for permission"), "{words}");
         // Refused or unanswered: turn on again.
         let mut paused = facts();
         paused.base.glide_can_ask_again = true;
@@ -1375,6 +1571,141 @@ mod tests {
     }
 
     // ---- On Home (the dedicated test display) ---------------------------------
+
+    /// Every label's text under `widget`, and every status pill's word.
+    fn texts(widget: &gtk::Widget, out: &mut Vec<String>) {
+        if let Some(label) = widget.downcast_ref::<gtk::Label>() {
+            out.push(label.label().to_string());
+        }
+        let mut child = widget.first_child();
+        while let Some(c) = child {
+            texts(&c, out);
+            child = c.next_sibling();
+        }
+    }
+
+    fn drawn(facts: &Facts, id: &str) -> (gtk::ListBoxRow, Vec<String>, i32) {
+        let (daemon, _commands) = DaemonHandle::detached();
+        let device = super::super::debug_fake_device("paired", "Pixel 9");
+        let (widget, _button) = action_row(&row(facts, id), &daemon, &device);
+        let mut words = Vec::new();
+        texts(widget.upcast_ref(), &mut words);
+        let height = widget.measure(gtk::Orientation::Vertical, 760).0;
+        (widget, words, height)
+    }
+
+    /// The All actions page: no "Ready" chip when all is fine (it is still
+    /// said to a screen reader), the one-line explanation is in the row and
+    /// the row is compact; a step shows the one pill ("One step") and says
+    /// why; a feature that is off says why in the row and has no pill.
+    #[test]
+    fn a_ready_row_is_quiet_and_compact_and_a_step_row_says_why() {
+        crate::test_display::run(|| {
+            let resources = crate::load_resources().expect("the bundled resources");
+            gtk::gio::resources_register(&resources);
+            let (widget, words, height) = drawn(&facts(), "send");
+            assert!(!words.iter().any(|w| w == "Ready"), "{words:?}");
+            assert!(
+                words.iter().any(|w| w.contains("They land on")),
+                "the line is in the row: {words:?}"
+            );
+            assert!(widget.is_activatable(), "the whole row opens it");
+            assert!(height <= 64, "a compact row, not {height}px");
+            let mut off = facts();
+            off.bucket = false;
+            let (widget, words, _) = drawn(&off, "bucket");
+            assert!(words.iter().any(|w| w == "It is off"), "{words:?}");
+            assert!(words.iter().any(|w| w == "One step"), "{words:?}");
+            assert!(widget.is_activatable());
+            let (widget, words, _) = drawn(&with_phone(|p| p.incoming.clear()), "ring");
+            assert!(!words.iter().any(|w| w == "Not available"), "{words:?}");
+            assert!(
+                words.iter().any(|w| w.contains("can't do this yet")),
+                "it says why: {words:?}"
+            );
+            assert!(!widget.is_activatable(), "nothing to press");
+        });
+    }
+
+    /// Search finds a row by its title, its line, its group and the words
+    /// people use for it; every word must occur; nothing typed finds all.
+    #[test]
+    fn a_search_finds_rows_by_title_group_and_synonym() {
+        let rows = rows(&facts());
+        let glide = rows.iter().find(|row| row.id == "glide").unwrap();
+        let text = search_text(glide);
+        for hit in ["glide", "Mouse", "touchpad edge", "screen and control", ""] {
+            assert!(matches(&text, hit), "{hit}");
+        }
+        for miss in ["bucket", "glide zzz"] {
+            assert!(!matches(&text, miss), "{miss}");
+        }
+    }
+
+    /// The header's search entry narrows the All actions page to the rows it
+    /// finds and hides a group left with none; clearing it brings them back,
+    /// and leaving the page takes the entry out of the header.
+    #[test]
+    fn the_header_search_filters_the_all_actions_page() {
+        crate::test_display::run(|| {
+            let resources = crate::load_resources().expect("the bundled resources");
+            gtk::gio::resources_register(&resources);
+            let app = adw::Application::builder()
+                .application_id("derx06.desklink.com.test")
+                .build();
+            let window = DesklinkWindow::new(&app);
+            let (daemon, _commands) = DaemonHandle::detached();
+            window.set_daemon(daemon);
+            let phone = super::super::debug_fake_device("paired", "Pixel 9");
+            let id = phone.id.clone();
+            use adw::subclass::prelude::ObjectSubclassIsExt;
+            window.imp().fake_devices.borrow_mut().push(phone);
+            window.select_device(&id);
+            window.present();
+            pump();
+            assert!(window.show_page("actions"));
+            window.refresh_devices();
+            pump();
+            let entry = window.page_search_entry().expect("the entry in the bar");
+            let visible = |name: &str| {
+                super::super::named_widgets(window.upcast_ref(), name)
+                    .into_iter()
+                    .any(|w| w.widget_name() == name && w.is_mapped())
+            };
+            assert!(visible("glide") && visible("send"), "everything at first");
+            entry.set_text("glide");
+            for _ in 0..4 {
+                pump();
+            }
+            assert!(visible("glide") && !visible("send"), "only Glide");
+            entry.set_text("zzzz");
+            for _ in 0..4 {
+                pump();
+            }
+            assert!(!visible("glide") && visible("everything-none"), "says so");
+            entry.set_text("");
+            for _ in 0..4 {
+                pump();
+            }
+            assert!(visible("glide") && visible("send"), "all back");
+            window.show_page("home");
+            pump();
+            assert!(
+                !window.header_has_actions(),
+                "the toggle left with the page"
+            );
+            window.close();
+        });
+    }
+
+    /// The pill is for a pending step only (the All actions page).
+    #[test]
+    fn only_a_step_has_a_pill() {
+        assert!(State::Ready.pill().is_none());
+        assert!(State::Step("x".into()).pill().is_some());
+        assert!(State::Off("x".into()).pill().is_none());
+        assert!(State::OnPhone.pill().is_none());
+    }
 
     fn pump() {
         let context = gtk::glib::MainContext::default();
@@ -1469,7 +1800,7 @@ mod tests {
             ("copy on one", "Clipboard"),
             ("notes on both", "Notes"),
             ("terminals on both", "Terminals"),
-            ("quick settings tiles", "Tiles and widgets (on the phone)"),
+            ("quick settings tiles", "Tiles and widgets (on the device)"),
             ("alerts on", "This computer's notifications on Pixel 9"),
             ("music", "Music and videos"),
             ("ping", "Send a nudge"),
@@ -1483,11 +1814,11 @@ mod tests {
         }
     }
 
-    /// Home ends with the section: a row for each feature, and a button
-    /// that does something: Turn on Glide sends the setting and opens
-    /// Settings; New note opens a note to type in.
+    /// The All actions page (it was Home's last section): a row for each
+    /// feature, and a button that does something: Turn on Glide sends the
+    /// setting and opens Settings; New note opens a note to type in.
     #[test]
-    fn home_ends_with_every_feature_and_each_button_acts() {
+    fn the_all_actions_page_has_every_feature_and_each_button_acts() {
         use adw::subclass::prelude::ObjectSubclassIsExt;
         crate::test_display::run(|| {
             let resources = crate::load_resources().expect("the bundled resources");
@@ -1505,13 +1836,14 @@ mod tests {
             window.select_device(&id);
             window.present();
             pump();
+            assert!(window.show_page("actions"));
             window.refresh_devices();
             pump();
             let root: gtk::Widget = window.clone().upcast();
             let section = super::super::named_widgets(&root, "everything")
                 .into_iter()
                 .find(|w| w.widget_name() == "everything")
-                .expect("the section on Home");
+                .expect("the list on the All actions page");
             let expected = rows(&Facts::now(requirements::Facts::now(Some(&phone)), &phone));
             for row in &expected {
                 assert!(
@@ -1568,13 +1900,13 @@ mod tests {
                     "{sent:?}"
                 );
                 assert_eq!(window.imp().page.borrow().as_str(), "settings");
-                window.show_page("home");
+                window.show_page("actions");
                 pump();
             }
             let section = super::super::named_widgets(&window.clone().upcast(), "everything")
                 .into_iter()
                 .find(|w| w.widget_name() == "everything")
-                .expect("the section on Home");
+                .expect("the list on the All actions page");
             super::super::named_widgets(&section, "everything-notes")
                 .into_iter()
                 .next()

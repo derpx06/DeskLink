@@ -31,10 +31,13 @@ const WATCHER: &str = "org.kde.StatusNotifierWatcher";
 const WATCHER_PATH: &str = "/StatusNotifierWatcher";
 const PROPERTIES: &str = "org.freedesktop.DBus.Properties";
 
-/// The tray icon: DeskLink's link glyph — a phone connected, none, or a
-/// phone using this computer (with a red dot).
+/// The tray icon: DeskLink's link glyph, in four states: connected, connecting
+/// (half faded), offline (faded) and attention (with a red dot). All symbolic
+/// (monochrome, recoloured by the host).
 pub const ICON_CONNECTED: &str = "desklink-tray-connected-symbolic";
 pub const ICON_OFFLINE: &str = "desklink-tray-offline-symbolic";
+pub const ICON_CONNECTING: &str = "desklink-tray-connecting-symbolic";
+/// A phone using this computer, or a question waiting here ("attention").
 pub const ICON_LIVE: &str = "desklink-tray-live-symbolic";
 
 const GLYPH: &str = "M2.5 1H9.5A1.5 1.5 0 0 1 11 2.5V6.5A1.5 1.5 0 0 1 9.5 8H2.5A1.5 1.5 0 0 1 1 6.5V2.5A1.5 1.5 0 0 1 2.5 1ZM10.5 4H12.5A1.5 1.5 0 0 1 14 5.5V12.5A1.5 1.5 0 0 1 12.5 14H10.5A1.5 1.5 0 0 1 9 12.5V5.5A1.5 1.5 0 0 1 10.5 4ZM4.5 9H7.5A0.5 0.5 0 0 1 8 9.5V9.5A0.5 0.5 0 0 1 7.5 10H4.5A0.5 0.5 0 0 1 4 9.5V9.5A0.5 0.5 0 0 1 4.5 9Z";
@@ -52,6 +55,7 @@ fn icon_svg(name: &str) -> String {
     };
     let body = match name {
         ICON_OFFLINE => glyph("0.45"),
+        ICON_CONNECTING => glyph("0.7"),
         ICON_LIVE => format!(
             r##"<mask id="m"><rect width="16" height="16" fill="#fff"/><circle cx="13" cy="3" r="3.5" fill="#000"/></mask><g mask="url(#m)">{}</g><circle class="error" cx="13" cy="3" r="2.5" fill="#e5533d"/>"##,
             glyph("1")
@@ -72,7 +76,7 @@ fn install_icons() -> Option<std::path::PathBuf> {
     let root = glib::user_data_dir().join("icons");
     let dir = root.join("hicolor").join("scalable").join("apps");
     std::fs::create_dir_all(&dir).ok()?;
-    for name in [ICON_CONNECTED, ICON_OFFLINE, ICON_LIVE] {
+    for name in [ICON_CONNECTED, ICON_CONNECTING, ICON_OFFLINE, ICON_LIVE] {
         let svg = icon_svg(name);
         let path = dir.join(format!("{name}.svg"));
         if std::fs::read_to_string(&path).ok().as_deref() != Some(svg.as_str()) {
@@ -307,13 +311,9 @@ impl Tray {
 
         // Hosts look for items under this name; the object paths stay as they are.
         let service = item_bus_name(std::process::id());
-        let _owner = gio::bus_own_name_on_connection(
-            &connection,
-            &service,
-            gio::BusNameOwnerFlags::NONE,
-            |_, _| {},
-            |_, name| debug_log!("[Tray] Could not own {name}; registering by unique name"),
-        );
+        let _owner = crate::dbus_names::own_name(&connection, &service, |name| {
+            debug_log!("[Tray] Could not own {name}; registering by unique name")
+        });
 
         let hosted = Hosted::default();
         // Any change in which hosts exist: ask the watcher again rather than
@@ -342,15 +342,14 @@ impl Tray {
         let appeared = hosted.clone();
         let vanished = hosted.clone();
         // Watching lasts as long as the process; the tray is never torn down.
-        let _watch = gio::bus_watch_name_on_connection(
+        let _watch = crate::dbus_names::watch_name(
             &connection,
             WATCHER,
-            gio::BusNameWatcherFlags::NONE,
-            move |connection, _, _| {
-                register(&connection, &service, &appeared);
-                refresh_host(&connection, &appeared);
+            move |connection| {
+                register(connection, &service, &appeared);
+                refresh_host(connection, &appeared);
             },
-            move |_, _| {
+            move || {
                 vanished.registered.set(false);
                 vanished.host.set(false);
             },
@@ -524,7 +523,12 @@ fn item_property(name: &str, state: &State) -> Variant {
             )
                 .to_variant()
         }
-        "ItemIsMenu" => true.to_variant(),
+        // Plasma opens an "is a menu" item's menu on a left click and never sends `Activate`, so the
+        // window could only be raised from a menu entry that carries no activation token (KWin may
+        // then only flash it). On Plasma a left click activates (with the token); right opens the menu.
+        "ItemIsMenu" => {
+            (crate::desktop_env::current() != crate::desktop_env::Desktop::Kde).to_variant()
+        }
         "Menu" => glib::variant::ObjectPath::try_from(MENU_PATH.to_string())
             .map(|path| path.to_variant())
             .unwrap_or_else(|_| "/".to_variant()),
@@ -655,16 +659,49 @@ fn flatten(items: &[Numbered]) -> Vec<&Numbered> {
         .collect()
 }
 
-fn node(item: &Numbered) -> Variant {
-    let children: Vec<Variant> = item.children.iter().map(node).collect();
+/// `item` and its children down `depth` levels (`-1`: all of them; `0`: none). An item cut off here
+/// still says `children-display: submenu`, which is how a host knows to ask for them.
+fn node(item: &Numbered, depth: i32) -> Variant {
+    let children: Vec<Variant> = if depth == 0 {
+        Vec::new()
+    } else {
+        item.children
+            .iter()
+            .map(|child| node(child, if depth < 0 { depth } else { depth - 1 }))
+            .collect()
+    };
     (item.id, item.props.clone(), children).to_variant()
 }
 
-fn layout(state: &State) -> Variant {
-    let children: Vec<Variant> = numbered(state).iter().map(node).collect();
-    let mut root = HashMap::new();
-    root.insert("children-display".to_string(), "submenu".to_variant());
-    (0i32, root, children).to_variant()
+/// `GetLayout(parent, depth)`: the tree under `parent` (`0` is the root), `depth` levels deep, as the
+/// dbusmenu spec says. Plasma asks for one level at a time (`GetLayout(0, 1)`, then `GetLayout(submenu, 1)`
+/// when a submenu opens); GNOME's AppIndicator asks for everything at once (`GetLayout(0, -1)`). Answering
+/// the whole root tree to every question gave a Plasma submenu the top-level entries again.
+fn layout(state: &State, parent: i32, depth: i32) -> Variant {
+    let items = numbered(state);
+    if parent == 0 {
+        let children: Vec<Variant> = if depth == 0 {
+            Vec::new()
+        } else {
+            items
+                .iter()
+                .map(|item| node(item, if depth < 0 { depth } else { depth - 1 }))
+                .collect()
+        };
+        let mut root = HashMap::new();
+        root.insert("children-display".to_string(), "submenu".to_variant());
+        return (0i32, root, children).to_variant();
+    }
+    match flatten(&items).into_iter().find(|item| item.id == parent) {
+        Some(item) => node(item, depth),
+        // An id that is gone (the menu changed under the host): an empty item, not an error.
+        None => (
+            parent,
+            HashMap::<String, Variant>::new(),
+            Vec::<Variant>::new(),
+        )
+            .to_variant(),
+    }
 }
 
 fn menu_call(
@@ -674,10 +711,20 @@ fn menu_call(
     actions: &TrayActions,
 ) -> Option<Variant> {
     match method {
-        "GetLayout" => Some(Variant::tuple_from_iter([
-            state.revision.to_variant(),
-            layout(state),
-        ])),
+        "GetLayout" => {
+            let parent: i32 = params
+                .try_child_value(0)
+                .and_then(|value| value.get())
+                .unwrap_or(0);
+            let depth: i32 = params
+                .try_child_value(1)
+                .and_then(|value| value.get())
+                .unwrap_or(-1);
+            Some(Variant::tuple_from_iter([
+                state.revision.to_variant(),
+                layout(state, parent, depth),
+            ]))
+        }
         "GetGroupProperties" => {
             let wanted: Vec<i32> = params
                 .try_child_value(0)
@@ -765,9 +812,34 @@ mod tests {
             theme_path: "/tmp/icons".into(),
             passive: false,
         };
-        assert_eq!(layout(&state).type_().as_str(), "(ia{sv}av)");
+        assert_eq!(layout(&state, 0, -1).type_().as_str(), "(ia{sv}av)");
         let reply = menu_call("GetLayout", &().to_variant(), &state, &actions).unwrap();
         assert_eq!(reply.type_().as_str(), "(u(ia{sv}av))");
+
+        // Plasma's way: one level at a time. The root at depth 1 has its 6 entries and none of their
+        // children; asking for the "Recent Files" submenu gives that submenu's own file, not the root's.
+        let one = layout(&state, 0, 1);
+        assert_eq!(one.child_value(2).n_children(), 6);
+        let root_items = numbered(&state);
+        let recent = root_items
+            .iter()
+            .find(|item| !item.children.is_empty())
+            .unwrap();
+        let cut = (0..one.child_value(2).n_children())
+            .map(|index| one.child_value(2).child_value(index))
+            .map(|entry| entry.as_variant().unwrap_or(entry))
+            .find(|entry| entry.child_value(0).get::<i32>() == Some(recent.id))
+            .unwrap();
+        assert_eq!(cut.child_value(2).n_children(), 0, "cut at the depth asked");
+        let sub = layout(&state, recent.id, 1);
+        assert_eq!(sub.child_value(0).get::<i32>(), Some(recent.id));
+        assert_eq!(sub.child_value(2).n_children(), 1, "the submenu's own file");
+        assert_eq!(layout(&state, 0, 0).child_value(2).n_children(), 0);
+        assert_eq!(
+            layout(&state, 123_456_789, 1).child_value(2).n_children(),
+            0,
+            "an id that is gone is an empty item"
+        );
         let ids = (Vec::<i32>::new(), Vec::<String>::new()).to_variant();
         let reply = menu_call("GetGroupProperties", &ids, &state, &actions).unwrap();
         assert_eq!(reply.type_().as_str(), "(a(ia{sv}))");
@@ -845,7 +917,7 @@ mod tests {
             item_property("IconThemePath", &state).str(),
             Some("/tmp/icons")
         );
-        for name in [ICON_CONNECTED, ICON_OFFLINE, ICON_LIVE] {
+        for name in [ICON_CONNECTED, ICON_CONNECTING, ICON_OFFLINE, ICON_LIVE] {
             let svg = icon_svg(name);
             assert!(svg.starts_with("<svg") && svg.contains(GLYPH), "{name}");
         }
@@ -854,7 +926,7 @@ mod tests {
             "the red dot"
         );
         // Recolourable everywhere, and light where nothing recolours (swaybar).
-        for name in [ICON_CONNECTED, ICON_OFFLINE, ICON_LIVE] {
+        for name in [ICON_CONNECTED, ICON_CONNECTING, ICON_OFFLINE, ICON_LIVE] {
             let svg = icon_svg(name);
             assert!(svg.contains("fill=\"currentColor\""), "{name}");
             assert!(svg.contains("class=\"ColorScheme-Text\""), "{name}");

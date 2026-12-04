@@ -1,78 +1,174 @@
 /* Wave C of the desk redesign (docs/UI-REDESIGN.md 3.13 to 3.17): the little
  * that Notes & clipboard, Notifications, Contacts, Terminals and Settings need
- * beyond ui-kit.css. Colours are the kit's `@dl_*` tokens only. Loaded by
- * window/clipboard.rs `ensure_css`, above the kit. */
+ * beyond ui-kit.css. Colours are the kit's `@dl_*` tokens only. Loaded after
+ * the kit (application::STYLESHEETS). */
 
 /* ── Page chrome ───────────────────────────────────────────────────────── */
 .dl-page-head { padding: 12px 16px 8px 16px; }
-.dl-page-sub { font-size: 0.87em; color: @dl_text_dim; }
-.dl-empty-circle {
-  min-width: 72px;
-  min-height: 72px;
-  border-radius: 999px;
-  background-color: @dl_surface_2;
-  color: @dl_text_dim;
-}
-.dl-empty-circle image { -gtk-icon-size: 28px; }
-.dl-empty-title { font-size: 1.13em; font-weight: 600; }
-.dl-empty-body { font-size: 0.93em; color: @dl_text_dim; }
+.dl-page-sub { font-size: 0.93em; color: @dl_text_dim; }
+/* The empty state (.dl-empty*) is the kit's, in ui-kit.css. */
 
 /* A toggle icon button (pin) that is on. */
 .dl-icon-btn:checked { background-color: @dl_accent_container; color: @dl_on_accent_container; }
 
 /* ── Notes ─────────────────────────────────────────────────────────────── */
+/* The list: flat rows, a hairline between, a neutral selection. */
 .dl-note-list { background: none; }
 .dl-note-list > row {
   min-height: 52px;
-  margin: 2px 8px;
-  border-radius: 12px;
+  margin: 0 8px;
+  padding: 8px 12px;
+  border-radius: 8px;
 }
-.dl-note-list > row:selected { background-color: @dl_accent_container; color: @dl_on_accent_container; }
-.dl-note-list > row:selected .dl-secondary { color: @dl_on_accent_container; opacity: 0.8; }
+.dl-note-list > row + row { border-top: 1px solid @dl_hairline; border-top-left-radius: 0; border-top-right-radius: 0; }
+.dl-note-list > row:hover { background-color: alpha(@dl_text, 0.04); }
+.dl-note-list > row:selected { background-color: alpha(@dl_text, 0.08); color: @dl_text; }
+.dl-note-list > row:selected + row { border-top-color: transparent; }
 .dl-note-list > row:focus-visible { outline: 2px solid @dl_accent_text; outline-offset: -2px; }
-.dl-saved { font-size: 0.8em; font-weight: 500; color: @dl_hint; }
-entry.note-title { font-size: 1.47em; font-weight: 600; }
+.dl-when { font-size: 0.93em; font-feature-settings: "tnum"; }
+.dl-saved { font-size: 0.93em; font-weight: 500; color: @dl_text_dim; }
+entry.note-title { font-size: 2em; font-weight: 600; padding-left: 0; padding-right: 0; min-height: 40px; }
+/* The list beside the note: one hairline between them. */
+.dl-note-list-pane { box-shadow: inset -1px 0 0 @dl_hairline; }
+.dl-note-list-pane:dir(rtl) { box-shadow: inset 1px 0 0 @dl_hairline; }
 
 /* ── Clipboard and snippets ────────────────────────────────────────────── */
 .dl-row-group > row.dl-activatable:focus-visible { outline: 2px solid @dl_accent_text; outline-offset: -2px; }
-row.dl-mono-row label.title { font-family: "JetBrains Mono", monospace; font-size: 0.87em; font-weight: 500; }
+row.dl-mono-row label.title { font-family: "Geist Mono", "JetBrains Mono", monospace; font-size: 0.93em; font-weight: 500; }
+/* Flat lists: rows on the page itself, a hairline between, no card. */
+.dl-row-group.dl-flat { border-radius: 0; background: none; box-shadow: none; }
+.dl-row-group.dl-flat > row { padding: 0; }
+.dl-row-group.dl-flat > row:first-child,
+.dl-row-group.dl-flat > row:last-child { border-radius: 0; }
+.dl-row-group.dl-flat > row:first-child { border-top: none; }
+.dl-row-group.dl-flat .dl-icon-square { background: none; color: @dl_text_dim; }
+.dl-row-group.dl-flat .dl-icon-square.accent { color: @dl_accent_text; }
+/* The header's switcher is slimmer than a page's. */
+.dl-header .dl-segmented { padding: 2px; }
+.dl-header .dl-segment { min-height: 28px; padding: 0 12px; }
+.dl-header .dl-segment.dl-segment-icon { min-width: 28px; padding: 0 6px; }
 
 /* ── Notifications ─────────────────────────────────────────────────────── */
-.dl-note-card:focus-visible { outline: 2px solid @dl_accent_text; outline-offset: 2px; }
-.dl-note-card .dl-app { font-size: 0.8em; color: @dl_text_dim; }
-.dl-note-card .dl-who { font-size: 0.93em; font-weight: 700; }
-/* Compact buttons in a row under the words, and Dismiss in the top corner. */
-.dl-note-actions .dl-btn, .dl-btn.dl-note-action { min-height: 32px; min-width: 64px; padding: 0 14px; border-radius: 10px; }
-.dl-note-actions .dl-btn-content, .dl-note-action .dl-btn-content { min-height: 32px; }
-.dl-note-actions .dl-btn-content image, .dl-note-action .dl-btn-content image { -gtk-icon-size: 18px; }
-.dl-note-dismiss { min-width: 32px; min-height: 32px; margin: -6px -6px 0 0; }
-.dl-note-dismiss image { -gtk-icon-size: 20px; }
+/* Flat rows on the page, a hairline between; the pointer and focus tint one. */
+.dl-note-list-flat { margin-top: 4px; }
+.dl-note-list-flat > .dl-group-head { margin-top: 20px; margin-bottom: 4px; padding: 0 4px; min-height: 32px; }
+.dl-note-list-flat > .dl-group-head:first-child { margin-top: 8px; }
+.dl-group-name { font-size: 0.93em; font-weight: 600; color: @dl_text; }
+.dl-group-count { font-size: 0.8em; font-weight: 600; padding: 1px 8px; border-radius: 999px; background-color: alpha(@dl_text, 0.08); color: @dl_text_dim; }
+.dl-group-clear { min-height: 28px; padding: 0 10px; font-size: 0.93em; opacity: 0; }
+.dl-group-head:hover .dl-group-clear, .dl-group-head:focus-within .dl-group-clear { opacity: 1; }
+.dl-note-hidden { font-style: italic; color: @dl_text_dim; opacity: 0.85; }
+.dl-note-row { padding: 10px 4px; border-radius: 12px; }
+.dl-note-row + .dl-note-row { border-top: 1px solid @dl_hairline; border-top-left-radius: 0; border-top-right-radius: 0; }
+.dl-note-row:hover { background-color: alpha(@dl_text, 0.04); }
+.dl-note-row:focus-visible { outline: 2px solid @dl_accent_text; outline-offset: -2px; }
+.dl-note-offline { color: @dl_warn_text; }
+/* The key beside a word ("Reply  R"): small, dim, boxed. */
+.dl-kbd {
+  min-width: 14px;
+  padding: 0 5px;
+  border-radius: 4px;
+  box-shadow: inset 0 0 0 1px @dl_hairline_strong;
+  font-family: "Geist Mono", "JetBrains Mono", monospace;
+  font-size: 0.8em;
+  color: @dl_text_dim;
+}
+.dl-note-key { min-height: 28px; padding: 0 8px; }
+button.dl-menu-item { padding: 6px 10px; border-radius: 8px; min-height: 32px; }
+/* The row's "..." button: round, quiet. */
+menubutton.dl-note-more > button { color: @dl_text_dim; }
+/* The phone's own actions, under the reply entry. */
+.dl-note-actions .dl-btn, .dl-btn.dl-note-action { min-height: 32px; min-width: 64px; padding: 0 14px; border-radius: 999px; }
 .dl-reply-bar {
   min-height: 40px;
   padding: 0 4px 0 12px;
-  border-radius: 12px;
+  border-radius: 8px;
   background-color: @dl_bg;
-  box-shadow: inset 0 0 0 1.5px @dl_outline;
+  box-shadow: inset 0 0 0 2px @dl_outline;
 }
 .dl-reply-bar entry { background: none; box-shadow: none; outline: none; }
 .dl-reply-bar:focus-within { box-shadow: inset 0 0 0 2px @dl_accent_text; }
 
 /* ── Contacts ──────────────────────────────────────────────────────────── */
-.dl-letter { font-size: 0.87em; font-weight: 600; color: @dl_text_dim; padding: 12px 12px 4px 12px; }
-.dl-number { font-family: "JetBrains Mono", monospace; font-size: 0.8em; font-feature-settings: "tnum"; color: @dl_text_dim; }
+/* Initials on one of the six initial-tile colours (`dl_av_*`, white text
+ * 4.5:1), the same for a name every time. */
+.dl-avatar { border-radius: 999px; background-color: @dl_av_5; color: @dl_av_text; font-weight: 600; }
+.dl-avatar-c0 { background-color: @dl_av_0; }
+.dl-avatar-c1 { background-color: @dl_av_1; }
+.dl-avatar-c2 { background-color: @dl_av_2; }
+.dl-avatar-c3 { background-color: @dl_av_3; }
+.dl-avatar-c4 { background-color: @dl_av_4; }
+.dl-avatar-c5 { background-color: @dl_av_5; }
+.dl-avatar-sm { font-size: 0.93em; }
+.dl-avatar-lg { font-size: 2em; }
+.dl-avatar-none { border-radius: 999px; background-color: alpha(@dl_text, 0.1); color: @dl_text_dim; }
+.dl-contact-list { background: none; }
+.dl-contact-list > row.dl-contact { border-radius: 12px; padding: 2px 4px; }
+.dl-contact-list > row.dl-contact:hover { background-color: alpha(@dl_text, 0.04); }
+.dl-contact-list > row.dl-contact:selected { background-color: alpha(@dl_text, 0.09); color: @dl_text; }
+.dl-contact-list > row.dl-contact:focus-visible { outline: 2px solid @dl_accent_text; outline-offset: -2px; }
+/* The row's Call: its room is always there; it shows with the pointer, the
+   keyboard focus or the selection. */
+.dl-contact-list .dl-row-call { opacity: 0; }
+.dl-contact-list > row.dl-contact:hover .dl-row-call,
+.dl-contact-list > row.dl-contact:focus-within .dl-row-call,
+.dl-contact-list > row.dl-contact:selected .dl-row-call { opacity: 1; }
+.dl-contact-why { font-size: 0.93em; }
+/* Skeleton rows while the phone is asked. */
+/* The dial pad: round keys, a big number, flat recent rows. */
+.dl-key { border-radius: 12px; font-size: 1.43em; font-weight: 500; background-color: alpha(@dl_text, 0.06); box-shadow: none; }
+.dl-key:hover { background-color: alpha(@dl_text, 0.11); }
+.dl-key:focus-visible { outline: 2px solid @dl_accent_text; outline-offset: 2px; }
+entry.dl-dial-entry { font-size: 1.43em; min-height: 44px; }
+button.dl-list-button { min-height: 44px; padding: 4px 8px; border-radius: 8px; background: none; box-shadow: none; border: none; font-weight: 400; }
+button.dl-list-button:hover { background-color: alpha(@dl_text, 0.05); }
+button.dl-list-button:focus-visible { outline: 2px solid @dl_accent_text; outline-offset: -2px; }
+.dl-skeleton { background-color: alpha(@dl_text, 0.08); border-radius: 8px; }
+.dl-skeleton-dot { border-radius: 999px; }
+.dl-letter { font-size: 0.93em; font-weight: 600; color: @dl_text_dim; padding: 12px 12px 4px 12px; }
+.dl-number { font-family: "Geist Mono", "JetBrains Mono", monospace; font-size: 0.8em; font-feature-settings: "tnum"; color: @dl_text_dim; }
 
 /* ── Terminals ─────────────────────────────────────────────────────────── */
-.terminal-tile .dl-ask {
-  margin: 4px -16px -12px -16px;
-  padding: 8px 16px;
-  border-radius: 0 0 16px 16px;
-  background-color: @dl_live_container;
-  color: @dl_live_text;
-  font-size: 0.87em;
-  font-weight: 600;
+/* Flat rows, 64 px at least: one button each, a hairline between; the pointer
+   and the focus tint one. Nothing in a row is hover-only. */
+.dl-term-list { margin-top: 4px; }
+.dl-term-list > flowboxchild { padding: 0; background: none; border-radius: 24px; }
+button.dl-term-card {
+  padding: 16px;
+  border-radius: 24px;
+  border: none;
+  background: none;
+  background-color: @dl_surface;
+  box-shadow: inset 0 0 0 1px @dl_edge;
+  font-weight: 400;
+  color: @dl_text;
 }
-.terminal-tile:focus-visible { outline: 2px solid @dl_accent_text; outline-offset: 2px; }
-.dl-hint-line { font-size: 0.87em; color: @dl_hint; }
+.dl-term-open { font-size: 0.93em; font-weight: 600; color: @dl_text_dim; }
+button.dl-term-card:hover .dl-term-open, button.dl-term-card:focus-visible .dl-term-open { color: @dl_accent_text; }
+.dl-term-screen { min-height: 96px; }
+button.dl-term-card:hover { background-image: linear-gradient(alpha(@dl_text, 0.04), alpha(@dl_text, 0.04)); }
+button.dl-term-card:focus-visible { outline: 2px solid @dl_accent_text; outline-offset: 2px; }
+/* The mini terminal: dark in both styles (the palette is tuned to it). */
+.dl-term-screen { background-color: @dl_terminal_bg; border-radius: 12px; padding: 10px 12px; box-shadow: inset 0 0 0 1px alpha(white, 0.06); }
+.dl-term-line { font-family: "JetBrains Mono", monospace; font-size: 0.93em; color: @dl_terminal_fg; }
+button.dl-term-card.ended .dl-term-line { color: @dl_terminal_dim; }
+button.dl-term-card.ended .dl-term-name { color: @dl_text_dim; }
+.dl-term-empty { padding: 36px 24px; }
+.dl-term-name { font-weight: 600; }
+/* The header's New terminal: the one accent fill, like every primary button. */
+splitbutton.dl-split > button,
+splitbutton.dl-split > menubutton > button { background-color: @dl_accent; color: @dl_on_accent; background-image: none; box-shadow: none; font-weight: 600; }
+splitbutton.dl-split > button:hover,
+splitbutton.dl-split > menubutton > button:hover { background-image: linear-gradient(alpha(currentColor, 0.1), alpha(currentColor, 0.1)); }
+splitbutton.dl-split > separator { background-color: alpha(@dl_on_accent, 0.35); }
+splitbutton.dl-split > button:focus-visible,
+splitbutton.dl-split > menubutton > button:focus-visible { outline: 2px solid @dl_accent_text; outline-offset: 2px; }
+/* The terminal's own bar: slim, on the page, over the dark screen. */
+.dl-term-bar { min-height: 40px; }
+.dl-term-bar flowboxchild, .dl-contact-detail flowboxchild { padding: 0; }
+.dl-term-frame { background-color: @terminal_bg; border-radius: 12px; }
+.dl-term-frame > * { border-radius: 12px; }
+.dl-hint-line { font-size: 0.93em; color: @dl_hint; }
 
 /* ── Settings ──────────────────────────────────────────────────────────── */
 .dl-settings-group { margin-bottom: 0; }
@@ -87,11 +183,368 @@ row.dl-mono-row label.title { font-family: "JetBrains Mono", monospace; font-siz
 .dl-settings-group list.boxed-list > row:focus-visible { outline: 2px solid @dl_accent_text; outline-offset: -2px; }
 .dl-settings-group list.boxed-list > row:first-child { border-top-left-radius: 16px; border-top-right-radius: 16px; }
 .dl-settings-group list.boxed-list > row:last-child { border-bottom-left-radius: 16px; border-bottom-right-radius: 16px; }
-.dl-settings-group list.boxed-list > row label.title { font-weight: 600; }
+.dl-settings-group list.boxed-list > row label.title { font-weight: 500; }
 .dl-settings-group list.boxed-list > row label.subtitle { color: @dl_text_dim; opacity: 1; }
+/* Every switch takes the accent (the system accent goes through the same
+   tonal mapping, so it is the buttons' colour); high
+   contrast has its own rule (`HIGH_CONTRAST_RULES`). */
+switch:checked { background-color: @dl_accent; }
+switch:checked > slider { background-color: @dl_on_accent; }
 .dl-settings-list > row { padding: 0; }
 .dl-quick-switch { min-height: 52px; }
 .dl-send { background-color: @dl_accent; color: @dl_on_accent; min-width: 36px; min-height: 36px; }
 .dl-send:hover { background-image: linear-gradient(alpha(currentColor, 0.1), alpha(currentColor, 0.1)); }
-row.dl-contact label.subtitle { font-family: "JetBrains Mono", monospace; font-size: 0.8em; font-feature-settings: "tnum"; }
-.dl-settings-group > box > label.description, .dl-settings-group .description { color: @dl_text_dim; opacity: 1; }
+row.dl-contact label.subtitle { font-family: "Geist Mono", "JetBrains Mono", monospace; font-size: 0.8em; font-feature-settings: "tnum"; }
+/* A group's line under its title: full-strength dim text (libadwaita fades
+   `.description`, which left it under 4.5:1), the same size as a row's. */
+.dl-settings-group > box > label.description, .dl-settings-group .description,
+preferencesgroup.dl-settings-group label.description,
+preferencesgroup.dl-settings-group box.labels > label:not(.heading) { color: @dl_text_dim; opacity: 1; font-size: 0.93em; font-weight: 400; }
+
+/* ── Notes: cards, quick links, editor (the notes redesign) ──────────────── */
+.dl-list-title { font-family: "Geist Mono", "JetBrains Mono", monospace; font-size: 0.8em; font-weight: 500; letter-spacing: 0.08em; color: @dl_hint; }
+.dl-title-button { padding: 2px 6px; border-radius: 12px; }
+.dl-cards { background: none; padding: 4px 12px 12px 12px; }
+.dl-cards > row { background: none; padding: 0; margin: 0; outline-offset: 2px; }
+.dl-cards > row.dl-note-card { background-color: @dl_surface_2; border-radius: 16px; margin: 0 0 8px 0; padding: 12px; box-shadow: inset 0 0 0 1px @dl_edge; color: @dl_text; }
+.dl-cards > row.dl-note-card:hover { background-image: linear-gradient(alpha(@dl_text, 0.04), alpha(@dl_text, 0.04)); }
+.dl-cards > row.dl-note-card:selected { background-color: @dl_surface_2; box-shadow: inset 0 0 0 2px @dl_accent_fill; color: @dl_text; }
+.dl-cards > row.dl-note-card:focus-visible { outline: 2px solid @dl_accent_text; }
+.dl-note-title { font-size: 1em; font-weight: 600; }
+.dl-note-preview { font-size: 0.93em; }
+.dl-task-done { text-decoration: line-through; color: @dl_text_dim; font-size: 1em; }
+.dl-hl-text { background-color: @dl_warn_container; color: @dl_on_warn_container; border-radius: 8px; padding: 2px 8px; }
+/* Tinted chips: tags, colour labels, reminders. */
+.dl-tag { font-size: 0.86em; font-weight: 600; padding: 2px 9px; min-height: 0; min-width: 0; border-radius: 99px; background-color: @dl_surface; color: @dl_text_dim; box-shadow: inset 0 0 0 1px @dl_edge; }
+button.dl-tag { background-image: none; border: none; }
+button.dl-tag:hover { background-image: linear-gradient(alpha(currentColor, 0.1), alpha(currentColor, 0.1)); }
+.dl-tag.accent { background-color: @dl_accent_container; color: @dl_on_accent_container; box-shadow: none; }
+.dl-tag.success { background-color: @dl_success_container; color: @dl_on_success_container; box-shadow: none; }
+.dl-tag.warn { background-color: @dl_warn_container; color: @dl_on_warn_container; box-shadow: none; }
+.dl-tag.error { background-color: @dl_error_container; color: @dl_on_error_container; box-shadow: none; }
+.dl-tag.live { background-color: @dl_live_container; color: @dl_on_live_container; box-shadow: none; }
+/* The editor: the wrapping toolbar, find, the boxes over task lines. */
+.dl-md-toolbar { background-color: @dl_surface; border-radius: 23px; padding: 4px 6px; box-shadow: 0 14px 34px alpha(@dl_terminal_bg, 0.14), inset 0 0 0 1px @dl_edge; }
+.dl-md-toolbar flowboxchild { padding: 0; }
+.dl-md-toolbar separator { margin: 6px 4px; background-color: @dl_hairline; }
+.dl-fmt { min-width: 30px; min-height: 34px; padding: 0 4px; border-radius: 17px; background: none; border: none; box-shadow: none; color: @dl_text_dim; font-weight: 500; }
+.dl-fmt:hover { background-color: alpha(@dl_text, 0.08); color: @dl_text; }
+.dl-btn-text:checked { background-color: @dl_accent_container; color: @dl_on_accent_container; }
+.dl-fmt:checked { background-color: @dl_accent_container; color: @dl_on_accent_container; }
+.dl-fmt:disabled { opacity: 0.4; }
+.dl-fmt:focus-visible { outline: 2px solid @dl_accent_text; outline-offset: -2px; }
+.dl-fmt-menu { padding: 0 8px; }
+label.dl-note-dot { color: @dl_accent_text; font-weight: 600; }
+checkbutton.dl-note-check { padding: 0; margin: 0; min-height: 0; min-width: 0; }
+checkbutton.dl-note-check > check:checked { background-color: @dl_accent_fill; background-image: none; color: @dl_on_fill; border-color: transparent; }
+checkbutton.dl-note-check:focus-visible { outline: 2px solid @dl_accent_text; outline-offset: 2px; }
+.dl-complete { background-color: @dl_surface; border-radius: 12px; padding: 4px; min-width: 220px; box-shadow: inset 0 0 0 1px @dl_edge, 0 8px 24px alpha(black, 0.22); }
+.dl-complete-list { background: none; }
+.dl-complete-list > row { padding: 6px 10px; border-radius: 8px; }
+.dl-complete-list > row:selected { background-color: @dl_accent_container; color: @dl_on_accent_container; }
+.dl-find-row { padding: 4px 0 2px 0; }
+button.dl-menu-item { padding: 6px 10px; min-height: 0; border-radius: 8px; }
+button.dl-menu-item.destructive-action { color: @dl_error_text; }
+.dl-swatch { min-width: 24px; min-height: 24px; padding: 0; border-radius: 99px; border: none; box-shadow: none; background-image: none; color: @dl_on_fill; font-size: 0.93em; font-weight: 600; }
+.dl-swatch.accent { background-color: @dl_accent_fill; }
+.dl-swatch.success { background-color: @dl_success; }
+.dl-swatch.warn { background-color: @dl_warn; }
+.dl-swatch.error { background-color: @dl_error_fill; }
+.dl-swatch.live { background-color: @dl_live; }
+.dl-swatch.neutral { background-color: @dl_outline; }
+.dl-swatch:checked { box-shadow: 0 0 0 2px @dl_surface, 0 0 0 4px @dl_text; }
+.dl-swatch:focus-visible { outline: 2px solid @dl_accent_text; outline-offset: 2px; }
+.dl-icon-btn.on { color: @dl_accent_text; }
+textview.note-body, textview.note-body text { background: none; color: @dl_text; font-size: 1em; }
+/* Page options of a note (meta): font, small text, cover band, icon. */
+textview.note-body.note-font-serif, textview.note-body.note-font-serif text { font-family: serif; }
+textview.note-body.note-font-mono, textview.note-body.note-font-mono text { font-family: monospace; }
+textview.note-body.note-small, textview.note-body.note-small text { font-size: 1em; }
+.dl-cover { min-height: 56px; margin: 0 16px; border-radius: 12px; background: alpha(@dl_text, 0.08); }
+.dl-cover-red { background: alpha(@dl_error_text, 0.30); }
+.dl-cover-orange { background: alpha(@dl_warn_text, 0.30); }
+.dl-cover-yellow { background: alpha(@dl_tint_amber_fg, 0.30); }
+.dl-cover-green { background: alpha(@dl_success_text, 0.30); }
+.dl-cover-blue { background: alpha(@dl_tint_blue_fg, 0.30); }
+.dl-cover-purple { background: alpha(@dl_tint_purple_fg, 0.30); }
+.dl-cover-grey { background: alpha(@dl_text, 0.18); }
+.note-icon { font-size: 1.43em; }
+/* The colours the editor's text styling reads (colour is the value). */
+.dl-md-probe { min-width: 0; min-height: 0; padding: 0; margin: 0; opacity: 0; }
+.dl-md-p-dim { color: @dl_hint; }
+.dl-md-p-accent { color: @dl_accent_text; }
+.dl-md-p-code-bg { color: @dl_surface_2; }
+.dl-md-p-quote-bg { color: alpha(@dl_text, 0.06); }
+.dl-md-p-find-bg { color: @dl_accent_container; }
+.dl-md-p-hl { color: @dl_warn_container; }
+.dl-md-p-c-red { color: @dl_error_text; }
+.dl-md-p-c-orange { color: @dl_warn_text; }
+.dl-md-p-c-yellow { color: @dl_tint_amber_fg; }
+.dl-md-p-c-green { color: @dl_success_text; }
+.dl-md-p-c-blue { color: @dl_tint_blue_fg; }
+.dl-md-p-c-purple { color: @dl_tint_purple_fg; }
+.dl-trash-bar { padding: 6px 10px; border-radius: 8px; background: @dl_warn_container; color: @dl_on_warn_container; }
+
+/* ── Settings look (ui2): title, underlined tabs, cards, style and accent ── */
+
+/* The section list beside the page: soft rounded rows, the open one tinted. */
+.dl-settings-nav { background: none; }
+.dl-settings-nav > row { border-radius: 12px; min-height: 40px; margin: 1px 0; padding: 0 12px; }
+.dl-settings-nav > row:selected { background-color: alpha(@dl_text, 0.08); color: @dl_text; }
+.dl-settings-nav > row:selected label { color: @dl_text; }
+.dl-settings-nav > row:selected image { color: @dl_accent_text; }
+.dl-settings-nav > row:selected label { font-weight: 600; }
+/* Tabs: text with a 2 px line under the open one, on a hairline. */
+.dl-tabs { border-bottom: 1px solid @dl_hairline; margin-bottom: 6px; }
+.dl-tab {
+  min-height: 24px; padding: 10px 0 9px; border: none; border-radius: 0;
+  background: none; box-shadow: none; outline: none;
+  font-weight: 500; color: @dl_text_dim;
+}
+.dl-tab:hover { color: @dl_text; }
+.dl-tab:checked { color: @dl_text; box-shadow: inset 0 -2px 0 @dl_accent; }
+.dl-tab:focus-visible { outline: 2px solid @dl_accent_text; outline-offset: -2px; border-radius: 8px; }
+/* A group: a bold title, a muted line, then the rounded card. */
+.dl-settings-group list.boxed-list { border-radius: 16px; }
+.dl-settings-group list.boxed-list > row:first-child { border-top-left-radius: 18px; border-top-right-radius: 18px; }
+.dl-settings-group list.boxed-list > row:last-child { border-bottom-left-radius: 18px; border-bottom-right-radius: 18px; }
+.dl-settings-group > box > box > label.heading, .dl-settings-group .heading,
+preferencesgroup.dl-settings-group label.heading {
+  font-family: "Instrument Serif", "Iowan Old Style", Georgia, serif;
+  font-weight: 400; font-size: 1.43em; letter-spacing: -0.02em; color: @dl_text;
+}
+/* Rhythm: title, 2 px, description, 12 px, card. */
+preferencesgroup.dl-settings-group label.heading { margin-bottom: 2px; }
+preferencesgroup.dl-settings-group box.labels > label:not(.heading) { margin-bottom: 4px; }
+.dl-set-title { font-weight: 600; }
+.dl-set-desc { font-size: 0.93em; color: @dl_text_dim; }
+/* Style: thumbnail cards with an accent ring and a check badge. */
+checkbutton.dl-theme-card { padding: 0; margin: 3px; min-height: 0; min-width: 0; background: none; border-spacing: 0; }
+checkbutton.dl-swatch { padding: 0; margin: 0; min-height: 0; min-width: 0; background: none; border-spacing: 0; }
+checkbutton.dl-theme-card > check, checkbutton.dl-swatch > check,
+checkbutton.dl-theme-card > radio, checkbutton.dl-swatch > radio {
+  min-width: 0; min-height: 0; margin: 0; padding: 0; border: none; background: none; box-shadow: none; opacity: 0; -gtk-icon-size: 0;
+}
+checkbutton.dl-theme-card:hover, checkbutton.dl-swatch:hover { background: none; }
+.dl-theme-thumb { border-radius: 16px; box-shadow: 0 0 0 1px @dl_edge; }
+checkbutton.dl-theme-card:checked .dl-theme-thumb { box-shadow: 0 0 0 2.5px @dl_accent; }
+checkbutton.dl-theme-card:focus-visible .dl-theme-thumb { outline: 2px solid @dl_accent_text; outline-offset: 3px; }
+.dl-badge { min-width: 20px; min-height: 20px; border-radius: 999px; background-color: @dl_accent; color: @dl_on_accent; opacity: 0; }
+.dl-badge image { color: @dl_on_accent; }
+checkbutton.dl-theme-card:checked .dl-badge { opacity: 1; }
+.dl-theme-caption { font-size: 0.93em; font-weight: 500; }
+checkbutton.dl-theme-card:checked .dl-theme-caption { font-weight: 600; }
+checkbutton.dl-swatch { border-radius: 999px; }
+checkbutton.dl-swatch:focus-visible { outline: 2px solid @dl_accent_text; outline-offset: 0; }
+/* The preview sits under the swatches in the same card, parted by a hairline (not a card inside a card). */
+.dl-match-row { padding-top: 16px; border-top: 1px solid @dl_hairline; }
+.dl-accent-sample { padding: 16px 0 0; margin-top: 16px; border-top: 1px solid @dl_hairline; background: none; }
+.dl-accent-sample flowboxchild { padding: 0; }
+.dl-choices > flowboxchild { padding: 0; }
+
+/* ── Notes grid ────────────────────────────────────────────────────────── */
+.dl-error-text { color: @dl_error_text; font-weight: 500; }
+.dl-grid { background: none; }
+.dl-gcard {
+  background-color: @dl_surface;
+  border-radius: 16px;
+  padding: 14px 14px 12px 16px;
+  box-shadow: inset 0 0 0 1px @dl_edge;
+  color: @dl_text;
+}
+.dl-gcard:hover { background-image: linear-gradient(alpha(@dl_text, 0.04), alpha(@dl_text, 0.04)); }
+.dl-gcard-preview { color: @dl_text_dim; font-size: 0.93em; }
+/* Preview, Pin and the menu take the footer's right end over the time on hover and focus; nothing moves. */
+.dl-gcard .dl-gcard-acts { opacity: 0; }
+.dl-gcard:hover .dl-gcard-acts, .dl-gcard:focus-within .dl-gcard-acts { opacity: 1; }
+.dl-gcard:hover .dl-when, .dl-gcard:focus-within .dl-when { opacity: 0; }
+.dl-gcard .dl-gcard-act { min-width: 28px; min-height: 28px; padding: 0; }
+.dl-gcard:focus-visible { outline: 2px solid @dl_accent_text; outline-offset: 2px; }
+.dl-gcard .dl-note-title { font-size: 1em; font-weight: 600; }
+.dl-gcard-empty { font-size: 0.93em; font-style: italic; color: @dl_text_dim; opacity: 0.6; }
+.dl-gcard-fade { background-image: linear-gradient(to bottom, alpha(@dl_surface, 0), @dl_surface); }
+flowbox.dl-overview-cards > flowboxchild { padding: 0; }
+
+/* ── Notes attachments (notes-att-v1): pictures and file chips in the note's text column ── */
+.dl-att-card { border-radius: 16px; background-color: @dl_surface; box-shadow: inset 0 0 0 1px @dl_edge; }
+.dl-att-card:focus-visible { outline: 2px solid @dl_accent_text; outline-offset: 2px; }
+.dl-att-card.dl-att-image { background-color: @dl_surface; }
+.dl-att-card.dl-att-chip { padding: 0 14px; }
+.dl-att-card.dl-att-muted, .dl-att-card.dl-att-muted image, .dl-att-card.dl-att-muted label { color: @dl_text_dim; }
+textview.dl-att-drop { box-shadow: inset 0 0 0 2px @dl_accent_text; }
+
+/* ── Notifications as cards (board 10) ───────────────────────────────── */
+.dl-note-list-flat { margin-top: 0; }
+.dl-note-row {
+  margin: 0 0 12px 0;
+  padding: 14px 16px;
+  border-radius: 24px;
+  background-color: @dl_surface;
+  box-shadow: inset 0 0 0 1px @dl_edge;
+}
+.dl-note-row + .dl-note-row { border-top: none; border-radius: 24px; }
+.dl-note-row:hover { background-color: mix(@dl_surface, @dl_text, 0.03); }
+.dl-reply-bar {
+  min-height: 38px;
+  padding: 0 4px 0 14px;
+  border-radius: 999px;
+  background-color: @dl_bg;
+  box-shadow: inset 0 0 0 1px @dl_edge;
+}
+.dl-reply-bar:focus-within { box-shadow: inset 0 0 0 2px @dl_accent_text; }
+.dl-btn.dl-dnd { background-color: @dl_accent_container; color: @dl_on_accent_container; }
+.dl-btn.dl-dnd:checked { background-color: @dl_accent; color: @dl_on_accent; }
+.dl-btn.dl-reply-send { min-height: 38px; min-width: 0; padding: 0 16px; font-weight: 600; font-size: 0.93em; }
+.dl-title-row + * .dl-note-list-flat > .dl-group-head:first-child { margin-top: 0; }
+
+/* ── Terminals (board 11): tabs, a dark panel with a foot ────────────── */
+.dl-term-tabs { min-height: 34px; }
+/* The open terminal's left edge is the title's. */
+.dl-term-edge { margin-left: 32px; }
+.narrow .dl-term-edge { margin-left: 12px; }
+.dl-term-tab {
+  min-height: 34px;
+  padding: 0 14px;
+  border: none;
+  border-radius: 999px;
+  background-image: none;
+  background-color: alpha(@dl_text, 0.07);
+  color: @dl_text_dim;
+  box-shadow: none;
+  font-weight: 600;
+}
+.dl-term-tab:checked { background-color: @dl_accent_container; color: @dl_on_accent_container; }
+.dl-term-tab:hover { background-color: alpha(@dl_text, 0.12); }
+.dl-term-tab:checked:hover { background-color: @dl_accent_container; }
+.dl-term-tab:focus-visible { outline: 2px solid @dl_accent_text; outline-offset: 2px; }
+.dl-term-frame { border-radius: 24px; box-shadow: 0 16px 36px alpha(@dl_terminal_bg, 0.3); }
+.dl-term-frame > * { border-radius: 0; }
+.dl-term-frame .dl-term-bar { border-bottom: 1px solid alpha(@dl_terminal_fg, 0.12); margin-left: 0; margin-right: 0; padding: 0 16px; }
+.dl-term-frame .dl-term-bar label, .dl-term-frame .dl-term-bar .dl-btn-text { color: @dl_terminal_lines; }
+.dl-term-frame .dl-term-bar .dl-btn-text:hover { color: @dl_terminal_fg; }
+.dl-term-foot { padding: 10px 16px; border-top: 1px solid alpha(@dl_terminal_fg, 0.12); }
+.dl-term-foot .dl-micro { color: @dl_terminal_lines; }
+button.dl-term-use-desk {
+  min-height: 26px;
+  padding: 0 12px;
+  border: none;
+  border-radius: 10px;
+  background-image: none;
+  background-color: alpha(@dl_terminal_fg, 0.12);
+  color: @dl_terminal_fg;
+  box-shadow: none;
+  font-size: 0.8em;
+}
+button.dl-term-use-desk:hover { background-color: alpha(@dl_terminal_fg, 0.2); }
+button.dl-term-use-desk:focus-visible { outline: 2px solid @dl_stage_ring; outline-offset: 2px; }
+.dl-term-frame .dl-term-bar .dl-btn-danger { background-color: alpha(@dl_terminal_coral, 0.2); color: @dl_terminal_coral; min-height: 32px; }
+.dl-term-frame .dl-term-bar .dl-btn { min-height: 32px; }
+.dl-term-frame .dl-term-bar .dl-btn-content { min-height: 32px; }
+.dl-term-frame .dl-term-bar .dl-term-name { color: @dl_terminal_fg; font-family: "Geist Mono", "JetBrains Mono", monospace; font-size: 0.86em; }
+
+/* ── Contacts (board 12): coloured initials, a serif name, a roomy detail ── */
+.dl-avatar.dl-avatar-lg {
+  background-image: linear-gradient(145deg, mix(@dl_accent, @dl_surface, 0.12), @dl_accent);
+  background-color: @dl_accent;
+  color: @dl_on_accent;
+  font-family: "Instrument Serif", Georgia, serif;
+  font-size: 3.14em;
+  font-weight: 400;
+  box-shadow: 0 16px 32px alpha(@dl_accent, 0.3);
+}
+/* The fields card: 24 px corners, the label dim at the start, the value in mono. */
+.dl-row-group.dl-contact-fields { border-radius: 24px; background-color: @dl_surface; box-shadow: inset 0 0 0 1px @dl_edge; }
+.dl-row-group.dl-contact-fields > row { padding: 4px 6px; }
+.dl-row-group.dl-contact-fields > row + row { border-top: 1px solid @dl_edge; }
+.dl-contact-fields > row .title { color: @dl_text_dim; }
+.dl-contact-value { font-family: "Geist Mono", "JetBrains Mono", monospace; font-size: 0.93em; }
+.dl-contact-name { font-size: 4em; letter-spacing: -0.03em; line-height: 1; }
+.dl-contact-list > row.dl-contact { border-radius: 18px; padding: 4px 8px; }
+.dl-contact-list > row.dl-contact:selected { background-color: @dl_accent_container; color: @dl_on_accent_container; }
+
+/* ── Notes (board 9): the cards, search and chips in the canvas's shapes ─ */
+.dl-gcard, .dl-cards > row.dl-note-card { border-radius: 24px; }
+.dl-gcard:hover { box-shadow: inset 0 0 0 1px @dl_hairline_strong; }
+.dl-gcard .dl-note-title { font-size: 1em; }
+.dl-view-switch { margin-right: 4px; }
+entry.note-title { font-family: "Instrument Serif", Georgia, serif; font-weight: 400; font-size: 4em; letter-spacing: -0.03em; background-color: transparent; box-shadow: none; }
+/* The list beside the editor, as the canvas draws it: flat rows, the picked
+ * one in the accent's container, the time in mono at the end of the title. */
+.dl-cards > row.dl-note-card {
+  margin: 0 0 2px 0;
+  padding: 11px 14px;
+  border-radius: 18px;
+  background-color: transparent;
+  box-shadow: none;
+}
+.dl-cards > row.dl-note-card:hover { background-color: alpha(@dl_text, 0.05); background-image: none; }
+.dl-cards > row.dl-note-card:selected { background-color: @dl_accent_container; box-shadow: none; }
+.dl-cards > row.dl-note-card .dl-when { font-family: "Geist Mono", "JetBrains Mono", monospace; font-size: 0.8em; color: @dl_hint; }
+.dl-cards > row.dl-note-card .dl-note-preview { margin-top: 0; }
+
+/* ── Appearance (board 14): tight swatches, equal cards, one rhythm ──── */
+.dl-choices { margin: 0; }
+checkbutton.dl-theme-card { margin: 0; }
+.dl-theme-thumb { border-radius: 16px; box-shadow: 0 0 0 1px @dl_edge; }
+checkbutton.dl-theme-card:checked .dl-theme-thumb { box-shadow: 0 0 0 3px @dl_accent; }
+.dl-theme-caption { margin-top: 2px; }
+.dl-match-row { padding-top: 12px; border-top: 1px solid @dl_hairline; }
+.dl-accent-sample { padding: 12px 0 0; margin-top: 12px; border-top: 1px solid @dl_hairline; }
+/* Settings' bottom tabs: six names across 720 px; "Privacy and security" is
+   the longest, so the buttons give up their padding and keep the caption size. */
+.dl-prefs-dialog viewswitcherbar button.toggle,
+.dl-prefs-dialog viewswitcher button.toggle { padding-left: 2px; padding-right: 2px; min-width: 0; }
+.dl-prefs-dialog viewswitcherbar button.toggle label { font-size: 0.86em; }
+
+/* ── Screens audit A: welcome, pair a first device, pairing, system check,
+      offline, empty states ──────────────────────────────────────────────
+   These sit last because GTK lets a later stylesheet win over an earlier one
+   whatever the selectors' weight (`.dl-btn` in ui-kit.css beat `.dl-btn.ob-big`
+   in style.css, and `.dl-serif` its letter-spacing). */
+/* A wrapped serif title: GTK's line-height multiplies the face's own line, which
+   is about 1.36 x the size for Instrument Serif, so the board's 1.0 is 0.76. */
+.ob-hero, .pair-title, .ob-title, .away-title { line-height: 0.76; }
+/* The tight line box leaves the body touching the title: the board's gap. */
+.ob-title { margin-bottom: 12px; }
+.ob-hero { letter-spacing: -0.03em; }
+.dl-btn.ob-big { min-height: 52px; padding: 0 30px; border-radius: 999px; }
+.dl-btn-primary.ob-big { box-shadow: 0 14px 30px alpha(@dl_accent, 0.30); }
+.ob-arrow { font-size: 0.8em; color: @dl_hint; }
+.ob-art-card { transform: rotate(-4deg); animation: ob-float-a 5s ease-in-out infinite; }
+.ob-art-phone { border-radius: 34px; transform: rotate(5deg); animation: ob-float-b 6s ease-in-out infinite; }
+.ob-art-screen { border-radius: 26px; }
+.ob-art-phone { box-shadow: 0 34px 64px alpha(black, 0.38); }
+@keyframes ob-float-a { 0%, 100% { transform: translateY(0) rotate(-4deg); } 50% { transform: translateY(-8px) rotate(-4deg); } }
+@keyframes ob-float-b { 0%, 100% { transform: translateY(0) rotate(5deg); } 50% { transform: translateY(-8px) rotate(5deg); } }
+/* Pair your first device: the sidebar greyed beside the page, two soft glows. */
+.ghost-side { padding: 16px 14px; background-color: @dl_sidebar; }
+.ghost-card { padding: 12px; border-radius: 18px; background-color: @dl_surface; box-shadow: inset 0 0 0 1px @dl_edge; border: 1px dashed @dl_outline; }
+.ghost-tile { min-width: 40px; min-height: 40px; border-radius: 13px; background-color: @dl_surface_2; color: @dl_hint; }
+.ghost-name { font-weight: 600; }
+.ghost-find { min-height: 38px; padding: 0 12px; border-radius: 999px; background-color: @dl_surface_2; color: @dl_hint; }
+.ghost-keys { padding: 2px 7px; border-radius: 7px; background-color: @dl_surface; color: @dl_text_dim; }
+.ghost-pages { opacity: 0.45; }
+.ghost-page { min-height: 40px; padding: 0 12px; border-radius: 999px; color: @dl_text_dim; font-weight: 500; }
+.ghost-glyph { min-width: 19px; min-height: 19px; border-radius: 6px; background-color: alpha(@dl_text, 0.14); }
+.welcome-ground {
+  background-image:
+    radial-gradient(circle 300px at 100% 0%, alpha(@dl_accent_fill, 0.16), transparent),
+    radial-gradient(circle 280px at 0% 100%, @dl_card_glow, transparent);
+}
+/* The pairing dialog: the code in a rounded white card, quiet buttons. */
+.qr-card { padding: 16px; border-radius: 24px; box-shadow: 0 20px 44px alpha(@dl_accent, 0.20), inset 0 0 0 1px @dl_edge; }
+.dl-btn.pair-chip { min-height: 32px; min-width: 0; padding: 0 14px; background-color: @dl_surface; color: @dl_text; box-shadow: inset 0 0 0 1px @dl_edge; font-weight: 600; }
+.dl-btn.pair-chip:hover { background-image: linear-gradient(alpha(currentColor, 0.06), alpha(currentColor, 0.06)); }
+/* System check: the board's green and amber, a card of paper on a white sheet. */
+.sc-page { background-color: @dl_surface; }
+.sc-list { border-radius: 22px; }
+.sc-dot { border-radius: 4px; }
+.sc-dot.ok { background-color: @dl_success; }
+.sc-dot.limited { background-color: @dl_warn; }
+.sc-chip.ok { background-color: @dl_success_container; color: @dl_on_success_container; }
+.sc-chip.limited { background-color: @dl_warn_container; color: @dl_on_warn_container; }
+.dl-btn.sc-action { min-height: 28px; min-width: 0; padding: 0 14px; background-color: @dl_accent_container; color: @dl_on_accent_container; font-weight: 600; }
+/* Offline: the device's outline sits on a 30 px tile. */
+.away-art { border-radius: 30px; opacity: 1; }
+/* Empty states: the board's 28 px tile. */
+.dl-empty-tile { border-radius: 28px; }

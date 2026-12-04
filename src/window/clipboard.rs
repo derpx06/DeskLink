@@ -5,34 +5,15 @@
 //! (`notes_clipboard`).
 //!
 //! Also the few widgets the pages of redesign wave C share: the stylesheet
-//! (`wave-c.css`), the empty state and the tab chips.
+//! (`wave-c.css`, loaded with the others, see `application::STYLESHEETS`) and the empty state.
+
+use std::rc::Rc;
 
 use adw::prelude::*;
 
 use super::overview::preview_line;
 use super::toast_from;
 use super::ui_kit::{self, Tone};
-
-/// Loads `wave-c.css` once (above the kit, `ui-kit.css`). Every page of the
-/// wave calls this when it is built.
-pub(super) fn ensure_css() {
-    thread_local! {
-        static LOADED: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
-    }
-    let Some(display) = gtk::gdk::Display::default() else {
-        return;
-    };
-    if LOADED.with(|loaded| loaded.replace(true)) {
-        return;
-    }
-    let provider = gtk::CssProvider::new();
-    provider.load_from_string(include_str!("../wave-c.css"));
-    gtk::style_context_add_provider_for_display(
-        &display,
-        &provider,
-        gtk::STYLE_PROVIDER_PRIORITY_APPLICATION + 1,
-    );
-}
 
 /// An empty state (`UI-REDESIGN.md` 2.8.15): a 72 px circle with a glyph, a
 /// title, up to three lines; the caller appends at most one filled button.
@@ -64,47 +45,17 @@ impl EmptyState {
     }
 }
 
-pub(super) fn empty_state(icon: &str, title: &str, body: &str) -> EmptyState {
-    let root = gtk::Box::builder()
-        .orientation(gtk::Orientation::Vertical)
-        .spacing(12)
-        .halign(gtk::Align::Center)
-        .valign(gtk::Align::Center)
-        .margin_top(32)
-        .margin_bottom(32)
-        .margin_start(16)
-        .margin_end(16)
-        .build();
-    let circle = gtk::CenterBox::builder()
-        .halign(gtk::Align::Center)
-        .css_classes(["dl-empty-circle"])
-        .accessible_role(gtk::AccessibleRole::Presentation)
-        .center_widget(
-            &gtk::Image::builder()
-                .icon_name(icon)
-                .accessible_role(gtk::AccessibleRole::Presentation)
-                .build(),
-        )
-        .build();
-    root.append(&circle);
-    let title = gtk::Label::builder()
-        .label(title)
-        .wrap(true)
-        .justify(gtk::Justification::Center)
-        .max_width_chars(32)
-        .css_classes(["dl-empty-title"])
-        .accessible_role(gtk::AccessibleRole::Heading)
-        .build();
-    title.update_property(&[gtk::accessible::Property::Level(2)]);
-    let body = gtk::Label::builder()
-        .label(body)
-        .wrap(true)
-        .justify(gtk::Justification::Center)
-        .max_width_chars(40)
-        .css_classes(["dl-empty-body"])
-        .build();
-    root.append(&title);
-    root.append(&body);
+pub(super) fn empty_state(
+    kind: ui_kit::empty_scenes::EmptyKind,
+    title: &str,
+    body: &str,
+) -> EmptyState {
+    let kit = ui_kit::banner::empty_state_illustrated(kind, title, body);
+    let (root, title, body) = (kit.root, kit.title, kit.body);
+    root.set_margin_top(32);
+    root.set_margin_bottom(32);
+    root.set_margin_start(16);
+    root.set_margin_end(16);
     let action = super::ui_kit::button(super::ui_kit::ButtonKind::Tonal, "Ask on phone", None);
     action.set_halign(gtk::Align::Center);
     action.set_visible(false);
@@ -127,9 +78,11 @@ pub(super) fn empty_state(icon: &str, title: &str, body: &str) -> EmptyState {
 }
 
 /// What the history tab was drawn from: it is redrawn only when this changes.
-pub(super) fn history_key(on: bool) -> String {
+/// `step` is what the phone still has to allow (its title), if anything.
+pub(super) fn history_key(on: bool, step: Option<&super::requirements::Need>) -> String {
     serde_json::to_string(&(
         on,
+        step.map(|need| (&need.title, need.fix.label())),
         crate::device_links::daemon::clipboard::password_detection(),
         crate::device_links::daemon::clipboard::clipboard_unchecked(),
         crate::device_links::daemon::clipboard::history()
@@ -182,18 +135,20 @@ pub(super) fn refresh_times(root: &gtk::Widget) {
 /// The line under the sharing switch: what is shared and what is not.
 pub(super) fn sharing_note() -> &'static str {
     match crate::device_links::daemon::clipboard::password_detection() {
-        Some(true) => "Copy on one device, paste on the other. Passwords are never shared.",
+        Some(true) => "Copy on the device, paste on the computer, and back. Passwords are never shared.",
         Some(false) => {
-            "Copy on one device, paste on the other. Password detection isn't available in \
+            "Copy on the device, paste on the computer, and back. Password detection isn't available in \
              this session, so copied passwords are shared too."
         }
-        None => "Copy on one device, paste on the other.",
+        None => "Copy on the device, paste on the computer, and back.",
     }
 }
 
 /// A list of kit rows with a name for screen readers.
 fn group(label: &str, rows: &[adw::ActionRow]) -> gtk::ListBox {
     let list = ui_kit::row_group(rows);
+    // Flat rows with a hairline between, not a card.
+    list.add_css_class("dl-flat");
     list.update_property(&[gtk::accessible::Property::Label(label)]);
     list
 }
@@ -216,15 +171,35 @@ fn full_text_tip(row: &adw::ActionRow, text: &str) {
 
 /// The clipboard history: a quiet line about what could not be checked, then
 /// the list (the sharing switch and its words are above it, in the tab).
-pub(super) fn history_box(on: bool) -> gtk::Box {
-    let items = crate::device_links::daemon::clipboard::history();
+/// Empty it teaches: sharing off has "Turn on sharing" (`turn_on`); on, it
+/// carries "Ask on phone" while the phone has yet to allow it (`step`).
+pub(super) fn history_box(
+    on: bool,
+    step: Option<&super::requirements::Need>,
+    turn_on: Rc<dyn Fn()>,
+) -> gtk::Box {
+    history_rows(
+        crate::device_links::daemon::clipboard::history(),
+        on,
+        step,
+        turn_on,
+    )
+}
+
+/// [`history_box`] for these `items` (newest first).
+pub(super) fn history_rows(
+    items: Vec<crate::device_links::daemon::clipboard::ClipboardItem>,
+    on: bool,
+    step: Option<&super::requirements::Need>,
+    turn_on: Rc<dyn Fn()>,
+) -> gtk::Box {
     let rows = gtk::Box::builder()
         .orientation(gtk::Orientation::Vertical)
         .spacing(12)
         .build();
     if crate::device_links::daemon::clipboard::clipboard_unchecked() {
         let quiet = gtk::Label::builder()
-            .label("Clipboard not shared: couldn't check it.")
+            .label("Clipboard not shared: could not check it.")
             .xalign(0.0)
             .wrap(true)
             .css_classes(["dl-secondary"])
@@ -232,15 +207,26 @@ pub(super) fn history_box(on: bool) -> gtk::Box {
         rows.append(&quiet);
     }
     if items.is_empty() {
-        let empty = empty_state(
-            "desklink-content-paste-symbolic",
-            "Nothing copied yet",
-            if on {
-                "Text you copy here or on the phone appears here."
-            } else {
-                "Sharing is off. Turn it on above to copy between the devices."
-            },
-        );
+        let empty = if on {
+            let empty = empty_state(
+                ui_kit::empty_scenes::EmptyKind::Clipboard,
+                "Nothing copied yet",
+                "Text you copy here or on the device appears here, ready to copy again.",
+            );
+            empty.set_step(step);
+            empty
+        } else {
+            let empty = empty_state(
+                ui_kit::empty_scenes::EmptyKind::Clipboard,
+                "Clipboard sharing is off",
+                "Turn it on to copy on one device and paste on the other. Nothing is shared until you do.",
+            );
+            let turn = ui_kit::button(ui_kit::ButtonKind::Primary, "Turn on sharing", None);
+            turn.set_halign(gtk::Align::Center);
+            turn.connect_clicked(move |_| turn_on());
+            empty.root.append(&turn);
+            empty
+        };
         rows.append(&empty.root);
         return rows;
     }
@@ -307,34 +293,51 @@ pub(super) fn snippets_section() -> gtk::Box {
         .orientation(gtk::Orientation::Vertical)
         .spacing(12)
         .build();
-    // Typed in, with or without a phone.
-    let add = adw::EntryRow::builder()
-        .title("Add a snippet")
-        .show_apply_button(true)
+    // Typed in, with or without a phone: a field and Add, on the page.
+    let add = gtk::Entry::builder()
+        .placeholder_text("Add a snippet")
+        .hexpand(true)
         .build();
-    add.connect_apply(
-        |row| match crate::device_links::notes::add_snippet(&row.text()) {
-            Ok(()) => {
-                row.set_text("");
-                toast_from(row, "Snippet added");
+    add.set_widget_name("snippet-entry");
+    add.update_property(&[gtk::accessible::Property::Label("Add a snippet")]);
+    let submit = ui_kit::button(ui_kit::ButtonKind::Tonal, "Add", None);
+    let save = {
+        let entry = add.downgrade();
+        move || {
+            let Some(entry) = entry.upgrade() else {
+                return;
+            };
+            if entry.text().trim().is_empty() {
+                toast_from(&entry, "Type the text to keep first");
+                entry.grab_focus();
+                return;
             }
-            Err(error) => toast_from(row, &error),
-        },
-    );
-    let adding = gtk::ListBox::builder()
-        .selection_mode(gtk::SelectionMode::None)
-        .css_classes(["dl-row-group"])
-        .build();
+            match crate::device_links::notes::add_snippet(&entry.text()) {
+                Ok(()) => {
+                    entry.set_text("");
+                    toast_from(&entry, "Snippet added");
+                }
+                Err(error) => toast_from(&entry, &error),
+            }
+        }
+    };
+    add.connect_activate({
+        let save = save.clone();
+        move |_| save()
+    });
+    submit.connect_clicked(move |_| save());
+    let adding = gtk::Box::builder().spacing(8).margin_bottom(4).build();
     adding.append(&add);
+    adding.append(&submit);
     section.append(&adding);
 
     let snippets = crate::device_links::notes::snippets();
     if snippets.is_empty() {
         let empty = empty_state(
-            "desklink-keep-symbolic",
-            "No snippets yet",
-            "Add text above, or pin it from the clipboard history, to keep it here and on \
-             your phone.",
+            ui_kit::empty_scenes::EmptyKind::Clipboard,
+            "Keep the text you paste often",
+            "An address, a sign-off, a meeting link. Add it above, or pin it from the \
+             clipboard history, and it is here and on your phone.",
         );
         section.append(&empty.root);
         return section;
@@ -361,8 +364,11 @@ pub(super) fn snippets_section() -> gtk::Box {
         ))]);
         let id = snippet.id.clone();
         remove.connect_clicked(move |button| {
-            crate::device_links::notes::delete_snippet(&id);
-            toast_from(button, "Snippet removed");
+            if crate::device_links::notes::delete_snippet(&id) {
+                toast_from(button, "Snippet removed");
+            } else {
+                toast_from(button, "Could not remove the snippet");
+            }
         });
         for button in [&copy, &remove] {
             button.set_valign(gtk::Align::Center);
@@ -373,47 +379,6 @@ pub(super) fn snippets_section() -> gtk::Box {
     }
     section.append(&group("Snippets", &list_rows));
     section
-}
-
-/// A page's chip row (Notes, Snippets, Clipboard), one chosen at a time.
-/// `on_pick` gets the name of the chip chosen. Returns the row and the chips
-/// by name, so code can move the choice ([`pick_chip`]).
-pub(super) fn tab_chips(
-    tabs: &[(&str, &str, &str)],
-    selected: &str,
-    on_pick: impl Fn(&str) + 'static,
-) -> (gtk::Box, Vec<(String, gtk::ToggleButton)>) {
-    let row = gtk::Box::builder()
-        .spacing(8)
-        .accessible_role(gtk::AccessibleRole::Group)
-        .build();
-    let on_pick = std::rc::Rc::new(on_pick);
-    let mut chips: Vec<(String, gtk::ToggleButton)> = Vec::new();
-    for (name, label, icon) in tabs {
-        let chip = ui_kit::chip(label, Some(icon), *name == selected);
-        if let Some((_, first)) = chips.first() {
-            chip.set_group(Some(first));
-        }
-        let name = name.to_string();
-        chip.connect_toggled({
-            let (name, on_pick) = (name.clone(), on_pick.clone());
-            move |chip| {
-                if chip.is_active() {
-                    on_pick(&name);
-                }
-            }
-        });
-        row.append(&chip);
-        chips.push((name, chip));
-    }
-    (row, chips)
-}
-
-/// Moves the choice of a chip row made by [`tab_chips`].
-pub(super) fn pick_chip(chips: &[(String, gtk::ToggleButton)], name: &str) {
-    if let Some((_, chip)) = chips.iter().find(|(chip, _)| chip == name) {
-        chip.set_active(true);
-    }
 }
 
 #[cfg(test)]

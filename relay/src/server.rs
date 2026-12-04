@@ -363,6 +363,8 @@ fn forwarded_for(request: &Request) -> Option<IpAddr> {
 }
 
 /// Returns whether the socket authenticated, for the global slot's books.
+// The handshake callback must return the library's own large error response.
+#[allow(clippy::result_large_err)]
 fn websocket(stream: TcpStream, peer_ip: IpAddr, shared: &Shared) -> bool {
     let trusted = shared.config.trusted_proxies.contains(&peer_ip);
     let mut forwarded = None;

@@ -1,4 +1,4 @@
-# Improvements (1.3, phase 3.5): desk audit
+# Improvements (0.3, phase 3.5): desk audit
 
 A per-module reliability and performance pass over the desk after the
 module split (693cf8f). Each module group was audited read-only by an
@@ -32,6 +32,8 @@ locks are recovered, queues are bounded and blocking reads have deadlines.
 | W10 | S4 | `daemon/mod.rs` | The 1 Hz reconciler waits for `get-stats` (up to 2 s) and LAN probes inline. | listed |
 | W11 | S4 | `daemon/packet_handler.rs` | The LAN reader reads one byte per lock round. | listed: LAN carries only signalling |
 | W12 | S4 | `peer_connection/mod.rs` | A pipeline that fails to start is dropped without going to Null (ICE sockets and threads linger). | **fixed**: set to Null on failure |
+| W13 | S2 | `application/actions.rs`, `daemon/network.rs` | Every OS network signal was a network change: a restart-looping container (veth/bridge every ~35 s) woke every redialer, beacon burst and recovery ladder, 30 times in a day, seen just before peer silences. | **fixed**: acted on only when an interface with a default route, a bootstrap address, or a non-virtual name changed (`a_container_restarting_is_not_a_network_change`, `default_routes_are_read_from_the_kernel_tables`) |
+| W14 | S2 upstream | `peer_connection/mod.rs` `close` | A segfault in libnice 0.1.24 / GLib 2.88.3 when a peer is torn down while the far side still sends: libnice's socket-source callback on libgstnice's own loop thread calls `g_weak_ref_get` on freed memory (`g_pointer_bit_lock_and_get` <- `g_datalist_id_dup_data` <- `g_weak_ref_get` <- libnice <- GSource dispatch, the same stack in 8 core dumps). Reproduced 6 of 200 runs of `real_peers_torn_down_with_traffic_in_flight_never_abort_the_process` (100 real pairs each) pinned to ONE core under CPU load, 0 of 60 on two cores; the process aborts. DeskLink's order (inbound data shut, channels closed, NULL state) is the one GStreamer needs; keeping the element alive 200 ms longer cut it to 2 of 200, not zero, so it was not adopted | listed: upstream libnice/GLib race; the test stays as the detector. Ceiling: about one teardown in 3000 on a starved single core; none seen in the live desk's logs or the 30-minute soak. A fix is a libnice update or removing the agent's sockets before the NULL state (needs the agent's main context) |
 
 ## Transfers and files
 
@@ -45,7 +47,7 @@ locks are recovered, queues are bounded and blocking reads have deadlines.
 | X6 | S3 | `transfer_manager.rs` `cancel_transfer` | Blocks its caller up to 10 s; the Bucket worker calls it per row. | listed |
 | X7 | S3 | `transfer_manager/store.rs` `place_file` | A cross-filesystem publish copies on the per-peer file thread. | listed |
 | X8 | S3 | `transfer_manager/recv.rs` `restart_at` | A restart below the checkpoint leaves the on-disk checkpoint claiming blocks until the next one (2 s). | listed: needs damage plus a crash in that window |
-| X9 | S3 | `transfer_manager/recv.rs` | A finished transfer offered again (its `complete` lost) is received twice. | listed: needs an on-disk done record |
+| X9 | S3 | `transfer_manager/recv.rs`, `store.rs` | A finished transfer whose `complete` was lost (any link loss between the receiver placing the file and the sender processing `complete`, or a restart there): the sender repeated `done` (answered by nothing) or offered the same id again, which opened a fresh transfer from block 1 and placed a second copy (`name (2)`), at worst with a stall in `place` (X7). Seen as the flaky `a_transfer_cut_mid_file_resumes_and_arrives_whole`. Rare, annoying, never data loss. | **fixed**: before the `complete` goes out, the receiver writes a small record (`.desklink-<id>.done`: id, token, device, name, size, blocks, file hash; fsync, on the `desklink-file` thread; the newest 50, none older than 7 days, dropped with the phone on unpair) and answers from it, in any later manager or run: a repeated `done` gets `complete` (a `done` for another file under that id, an error `hash-mismatch`), and a re-offer of the same id, token, name and size is accepted at the last block with the file hash as prefix (the sender re-hashes, so a different file under that id restarts at block 0). Same key set and behaviour as the phone's `DeliveredTransfers`. Tests: `a_finished_transfer_offered_or_closed_again_after_a_reconnect_is_answered_not_received_twice` (a new manager for the same directories), `only_the_newest_finished_transfers_are_remembered_and_none_older_than_a_week`. Ceiling: a different file under the same random id cannot happen in practice; its stale frames would be dropped by the unknown-transfer path. The cut test no longer cuts after the receiver finished |
 | X10 | S3 | `transfer_manager/recv.rs` | A part that could not be placed counts toward the 16 GiB per phone for 7 days. | listed |
 | X11 | S3 perf | `recv.rs` / `store.rs` | About 8 fsyncs and two directory scans per new incoming file. | listed: not measured |
 | X12 | S4 | `store.rs` `enforce_partial_cap` | The global partial cap could remove another phone's live part. | listed |
@@ -60,7 +62,7 @@ locks are recovered, queues are bounded and blocking reads have deadlines.
 | T2 | S2 | `pty/session.rs`, `pty/desk.rs` (F40) | One shared session in two desk windows: when the one that set the size closed, the other kept showing the program at the closed window's size. | **fixed** (each window keeps its size; `closing_one_of_two_desk_windows_gives_the_size_to_the_other`) |
 | T3 | S2 | `pty/registry.rs` `reap_idle` | The idle reaper closed a session shown in a desk window (an editor left open over a weekend). | **fixed** (`a_session_shown_at_the_desk_is_not_closed_as_idle`) |
 | T4 | S3 | `pty/desk.rs` | A full input queue (a large paste into a busy program) closed the desk window's connection. | **fixed**: waited out for as long as the session lives, never dropped (a dropped middle could run a truncated command; review) (`a_full_input_queue_is_waited_out_never_dropped`) |
-| T5 | S3 | `terminal_bridge/bridge.rs` | The pump serves attached terminals in a fixed order: a flooding one can starve another. | listed |
+| T5 | S3 | `terminal_bridge/bridge.rs` | The pump serves attached terminals in a fixed order: a flooding one can starve another. | **fixed**: each pump starts one further on (`a_flooding_terminal_does_not_starve_another`) |
 | T6 | S3 | `pty/desk.rs` `pump_output` | `finished()` is read after the output, so the last line can be lost at exit. | **fixed**: read before the output, as the phone bridge does |
 | T7 | S3 perf | `pty/session.rs` | One global condvar wakes every pump on every 4 KiB read. | listed: not measured |
 | T8 | S3 | `pty/session.rs` | A reaped session whose background job keeps the slave leaks its reader and writer threads. | listed |
@@ -83,9 +85,9 @@ locks are recovered, queues are bounded and blocking reads have deadlines.
 |---|---|---|---|---|
 | F1 | S1 | `desk_notifications.rs` `close_from_phone` | An async gio D-Bus call on a peer's event worker: gio panics on a thread that does not own the main context, so dismissing a desk notification on the phone killed the worker and dropped the peer. | **fixed** (blocking call on the desk thread; `the_daemon_never_makes_an_async_bus_call` pins all of `device_links/`) |
 | F2 | S2 | `mpris.rs`, `daemon/packet_handler.rs` | A seek-bar drag queued one job per step on the one desk thread (300 ms sleep each): stale seeks replayed for seconds and the full queue dropped the final one. | **fixed** (newest absolute request per phone, player and kind; one settle thread per phone; `a_burst_of_seeks_runs_only_the_newest`, `a_burst_of_changes_waits_on_one_settle_thread_per_phone`) |
-| F3 | S3 | `calls.rs` `MediaHold` | A call that ends before its pause job ran leaves the players paused. | listed |
+| F3 | S3 | `calls.rs` `MediaHold` | A call that ends before its pause job ran leaves the players paused. | **fixed**: the resume job takes the list when it runs (`a_call_that_ends_before_its_pause_ran_still_resumes_what_it_paused`) |
 | F4 | S3 | `session_lock.rs` | One phone reconnecting voids another phone's correct password being hashed (it asks again). | **fixed**: the epoch is per device (`another_phones_reconnect_does_not_void_a_right_password`; the straddle test still holds) |
-| F5 | S3 | `desk_features.rs` unlock | An approval inside the 500 ms settle window is dropped without an `unlockRefused` answer. | listed: needs the check reordered and its own review (security path) |
+| F5 | S3 | `desk_features.rs` unlock | An approval inside the 500 ms settle window is dropped without an `unlockRefused` answer. | **fixed**: answered `not-ready`, nonce not spent (`an_approval_inside_the_settle_window_is_answered_not_dropped`). A flood that fills the desk queue still drops silently (16 waiting) |
 | F6 | S3 | `phone_mpris.rs`, `mpris.rs` | `Position` is announced in `PropertiesChanged`, waking the desk's own reader. | listed |
 | F7 | S3 | `media_art.rs` | A failed art fetch is cached until evicted. | **fixed**: tried again after 60 s (`a_failed_fetch_is_tried_again_after_a_while`) |
 | F8 | S3 | `window/calls.rs`, `walk_away.rs` | Sync logind calls on the GTK thread per call event. | listed |
@@ -96,7 +98,9 @@ locks are recovered, queues are bounded and blocking reads have deadlines.
 | F13 | S4 | `dial_recents.rs` | Written with default modes, not atomic. | **fixed** (`private_fs`) |
 | F14 | S4 | `unlock.rs` | Nonce compared with `==`. | listed: reachable only after the pref check, negligible |
 | F15 | S4 | `media_art.rs`, `mpris.rs` | Two stale doc texts. | listed |
+| F16 | S1 | `daemon/clipboard.rs` | Restarting the desk put the phone's old clipboard over the laptop's: a fresh desk had no time for its own copy, so any `clipboard.connect` was "newer" (and pre-1.3 phones stamp the read time). Seen on the owner's laptop at 00:04. | **fixed**: `clipboard.connect` only fills an empty clipboard; DeskLink's start counts as the last local copy for plain packets (`a_connect_snapshot_only_fills_an_empty_clipboard`, `a_live_copy_is_placed_but_not_one_made_before_the_desk_started`). Trade-off: a phone copy made while the desk was off is sent again by hand |
 | - | note | `pairing.rs` | Prompt pairing compares 6 digits; QR pairing is the strong path. | design, wire-level: no change |
+| - | note | `window/overview/notes_card.rs` | Home shows the title and first body line of the 3 newest notes; there is no private-note concept. | follow-up: a "Show note previews on Home" toggle (default on) |
 
 ## Unlock, session lock, logind
 
@@ -115,7 +119,7 @@ the Shell1 sender gate is right and PropertiesChanged is sent only on change.
 | U2 | S2 | `autostart.rs` | An AppImage registered its mount's binary (`/tmp/.mount_*`) to start at login. | **fixed** (`$APPIMAGE`; pinned in the autostart test) |
 | U3 | S3 | `window/refresh.rs` | While a mouse button is held, events (call alerts, pings) wait for the release. | listed: the event arm also rebuilds lists, so the gate cannot simply move |
 | U4 | S3 perf | `shell_dbus/mod.rs` | The top-bar properties are rebuilt each tick on desktops that are not GNOME. | listed |
-| U5 | S3 | `device_links/asks.rs` | `probe_buttons` makes sync D-Bus calls on the GTK thread once a minute (500 ms each). | listed |
+| U5 | S3 | `device_links/asks.rs` | `probe_buttons` makes sync D-Bus calls on the GTK thread once a minute (500 ms each). | **fixed**: on its own thread, blocking calls only (no unit test: the answer logic keeps its tests) |
 | U6 | S4 | `search_provider.rs`, `kde.rs` | `ActivateResult` / `Run` have no caller gate. | listed: any process that can call them already runs as the user and can read DeskLink's key |
 | U7 | S3 perf | `platform/mod.rs` | `/etc/os-release` was read on the GTK thread every Home tick. | **fixed** (read once) |
 | U8 | S4 | `window/overview/mod.rs` | Home's rebuild key holds all 25 notifications. | listed |
@@ -139,3 +143,24 @@ the Shell1 sender gate is right and PropertiesChanged is sent only on change.
 ## For other phases
 
 - Screen (3.4): nothing reliability-relevant on the desk side.
+
+## Security audit (0.3, SEC-1 to SEC-6)
+
+- **SEC-1 fixed** (own branch): the TCP listener serves local sources only (`lan_scope::inbound_source_ok`, pinned with the phone by `testdata/lan_source_vectors.json`).
+- **SEC-2 fixed, partly**: unpaired links are counted per /24 or /64 as well as per address (six per network). Not done: reserving
+  slots for a link that presents a live QR proof (it needs the QR admission path to claim a slot before the check: listed).
+- **SEC-3** (`--talk-name=org.freedesktop.Flatpak`): needed, shared terminals start the user's shell on the host with
+  `flatpak-spawn --host`. Kept, and said plainly in SECURITY.md ("The Flatpak is not a sandbox"), `flatpak/README.md`, and enforced by
+  `flatpak/check-manifest.py` (every finish-arg is justified in SECURITY.md). A store build would have to drop terminals.
+- **SEC-4** (documentation only, by the "no migration of pairing records" invariant): the phone's private key is in plain app-private
+  SharedPreferences, not the Keystore; the desk's vault key sits beside the sealed data, so sealing is not encryption at rest. In SECURITY.md.
+  A versioned Keystore / Secret Service migration is a follow-up.
+- **SEC-5**: JitPack is limited to its two groups (the phone's `settings.gradle.kts`), the Gradle wrapper has `distributionSha256Sum`,
+  the relay's images are pinned to releases (`rust:1.93.0-bookworm`, `debian:12.11-slim`, `caddy:2.9.1`, `coturn/coturn:4.6.2`;
+  all four tags exist on Docker Hub, and coturn's start line was run: `turnserver` is at /usr/bin and the secret expands from the
+  environment; the base images do not refresh themselves: bump the tags on purpose and `docker compose build --pull`) and coturn's secret is read from its environment, not passed on its command line. **Not
+  done**: Gradle `verification-metadata.xml` (a large generated file: `./gradlew --write-verification-metadata sha256`, then review it).
+- **SEC-6 listed**: `media_art.rs` resolves the host once to check it and `souphttpsrc` resolves it again, a DNS-rebinding window
+  for one blind GET to a LAN address (the answer is not readable by the page). Connecting to the checked IP would break TLS name
+  verification for https art (most art), so it is not a simple change: it needs a resolver hook or a pinned-address GIO socket client.
+

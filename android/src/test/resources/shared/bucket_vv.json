@@ -1,0 +1,35 @@
+{
+  "note": "Bucket version vectors (P6, docs/ANY-TO-ANY.md section 9). A vector is {deviceId: n}, absent = 0, zeros never stored. On the wire an entry carries `vv2` (the map); for a peer without cap `bucket.vv2` it also carries the legacy `vv` {desk, phone}: `phone` = that peer's own counter, `desk` = the sum of every other counter. Reading, `vv2` wins; a legacy `vv` is read against what we hold for the path (`known`): the peer's counter is `phone`; whatever `desk` says beyond the sum of the others we already counted goes to the desk id (all of it, when we hold nothing); a `desk` below that sum replaces the others by {desk id: desk}. Migration of a stored pre-P6 vector {desk, phone} keys them by the desk id and the peer id of the pair, zeros dropped; a vector with any other key is left alone.",
+  "desk": "desk-1",
+  "peer": "phone-1",
+  "read": [
+    {"name": "old pair", "known": {}, "wire": {"vv": {"desk": 2, "phone": 1}}, "vv2": {"desk-1": 2, "phone-1": 1}},
+    {"name": "old pair, phone only", "known": {}, "wire": {"vv": {"desk": 0, "phone": 3}}, "vv2": {"phone-1": 3}},
+    {"name": "new pair", "known": {}, "wire": {"vv2": {"desk-1": 2, "phone-1": 1}}, "vv2": {"desk-1": 2, "phone-1": 1}},
+    {"name": "mixed: both present, vv2 wins", "known": {}, "wire": {"vv": {"desk": 9, "phone": 9}, "vv2": {"desk-1": 2, "phone-1": 1}}, "vv2": {"desk-1": 2, "phone-1": 1}},
+    {"name": "old phone returns what it was sent after a tablet edit", "known": {"desk-1": 1, "phone-1": 1, "tablet-1": 2}, "wire": {"vv": {"desk": 3, "phone": 1}}, "vv2": {"desk-1": 1, "phone-1": 1, "tablet-1": 2}},
+    {"name": "old phone bumped the desk slot (its conflict winner)", "known": {"desk-1": 1, "phone-1": 1, "tablet-1": 2}, "wire": {"vv": {"desk": 4, "phone": 1}}, "vv2": {"desk-1": 2, "phone-1": 1, "tablet-1": 2}}
+  ],
+  "write": [
+    {"name": "old peer gets both", "modern": false, "vv2": {"desk-1": 1, "phone-1": 1, "tablet-1": 2}, "wire": {"vv": {"desk": 3, "phone": 1}, "vv2": {"desk-1": 1, "phone-1": 1, "tablet-1": 2}}},
+    {"name": "old pair", "modern": false, "vv2": {"desk-1": 2, "phone-1": 1}, "wire": {"vv": {"desk": 2, "phone": 1}, "vv2": {"desk-1": 2, "phone-1": 1}}},
+    {"name": "new peer gets only the map", "modern": true, "vv2": {"desk-1": 1, "phone-1": 1, "tablet-1": 2}, "wire": {"vv2": {"desk-1": 1, "phone-1": 1, "tablet-1": 2}}}
+  ],
+  "migrate": [
+    {"name": "both counters", "input": {"desk": 3, "phone": 2}, "output": {"desk-1": 3, "phone-1": 2}},
+    {"name": "zero dropped", "input": {"desk": 0, "phone": 2}, "output": {"phone-1": 2}},
+    {"name": "already migrated is untouched (idempotent)", "input": {"desk-1": 3, "phone-1": 2}, "output": {"desk-1": 3, "phone-1": 2}},
+    {"name": "empty stays empty", "input": {}, "output": {}}
+  ],
+  "compare": [
+    {"name": "equal", "a": {"desk-1": 1, "phone-1": 1}, "b": {"phone-1": 1, "desk-1": 1}, "result": "equal"},
+    {"name": "a dominates", "a": {"desk-1": 2, "phone-1": 1}, "b": {"desk-1": 1, "phone-1": 1}, "result": "dominates"},
+    {"name": "absent is zero", "a": {"desk-1": 1, "phone-1": 1, "tablet-1": 1}, "b": {"desk-1": 1, "phone-1": 1}, "result": "dominates"},
+    {"name": "b dominates", "a": {"desk-1": 1}, "b": {"desk-1": 1, "tablet-1": 1}, "result": "dominated"},
+    {"name": "two devices concurrent", "a": {"desk-1": 2, "phone-1": 1}, "b": {"desk-1": 1, "phone-1": 2}, "result": "concurrent"},
+    {"name": "three devices concurrent", "a": {"desk-1": 1, "phone-1": 1}, "b": {"desk-1": 1, "tablet-1": 1}, "result": "concurrent"}
+  ],
+  "winner": [
+    {"name": "concurrent edits: the desk's version keeps the name; the phone takes it under max(a, b) with the desk counter bumped", "ours": {"desk-1": 1, "phone-1": 1}, "theirs": {"desk-1": 1, "tablet-1": 1}, "taken_vv": {"desk-1": 2, "phone-1": 1, "tablet-1": 1}}
+  ]
+}

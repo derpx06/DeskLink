@@ -56,10 +56,12 @@ pub(super) fn watch(live: Live) {
     }
 }
 
+/// Says `text`; a label with nothing to say takes no room.
 fn set_text(label: &gtk::Label, text: &str) {
     if label.label() != text {
         label.set_label(text);
     }
+    label.set_visible(!text.is_empty());
 }
 
 fn set_bar(bar: &gtk::ProgressBar, fraction: f64, text: &str) {

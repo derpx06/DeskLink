@@ -46,6 +46,12 @@ fn key(dir: &Path) -> Result<[u8; 32], String> {
     Ok(key)
 }
 
+/// `dir`'s key, for files of another layout sealed under it (the attachment
+/// blobs, which must not be less protected than the notes naming them).
+pub(crate) fn key_of(dir: &Path) -> Result<[u8; 32], String> {
+    key(dir)
+}
+
 fn create_private_dir(dir: &Path) -> Result<(), String> {
     use std::os::unix::fs::PermissionsExt;
     std::fs::create_dir_all(dir).map_err(|error| error.to_string())?;
@@ -71,6 +77,15 @@ fn is_unreadable(path: &Path) -> bool {
 pub(crate) fn start_fresh(path: &Path) {
     if let Ok(mut paths) = UNREADABLE.lock() {
         paths.retain(|known| known != path);
+    }
+}
+
+/// Debug builds (screenshots): pretends a file under `folder` could not be
+/// read, so the page shows its banner.
+#[cfg(debug_assertions)]
+pub(crate) fn debug_block(folder: &str) {
+    if let Ok(mut paths) = UNREADABLE.lock() {
+        paths.push(Path::new("/nonexistent").join(folder).join("fake.sealed"));
     }
 }
 
@@ -273,7 +288,7 @@ where
                 }
                 if let Ok(mut notices) = NOTICES.lock() {
                     notices.push(format!(
-                        "A saved file ({}) could not be read just now, so its contents are not shown and changes to it are not saved. Nothing was lost: use Try Again on the page, or restart DeskLink.",
+                        "A saved file ({}) could not be read just now, so its contents are not shown and changes to it are not saved. Nothing was lost: use Try again on the page, or restart DeskLink.",
                         path.file_name().unwrap_or_default().to_string_lossy()
                     ));
                 }

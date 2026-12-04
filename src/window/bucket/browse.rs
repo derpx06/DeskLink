@@ -23,9 +23,20 @@ pub(super) struct Browse {
     /// Items in this folder that are not drawn.
     pub(super) hidden: usize,
     pub(super) tiles: Vec<TileRef>,
+    /// Whether the Bucket is open (its list, breadcrumb and toolbar) rather
+    /// than shown as a region of the Files page.
+    pub(super) open: bool,
+    pub(super) win: Option<glib::WeakRef<DesklinkWindow>>,
+    /// The toolbar of what can be done to the selection, shown while selecting.
     pub(super) bar: Option<glib::WeakRef<gtk::Box>>,
+    /// The page's own toolbar, which the bulk bar replaces while selecting.
+    pub(super) tools: Option<glib::WeakRef<gtk::Box>>,
+    /// "3 selected" on that toolbar.
     pub(super) count: Option<glib::WeakRef<gtk::Label>>,
-    pub(super) toggle: Option<glib::WeakRef<gtk::ToggleButton>>,
+    /// The table head's checkbox: none, some or all of the rows.
+    pub(super) head_check: Option<glib::WeakRef<gtk::Box>>,
+    /// What the live filter field holds.
+    pub(super) query: String,
 }
 
 pub(super) struct TileRef {
@@ -60,11 +71,19 @@ pub(super) fn selected_paths() -> Vec<String> {
     BROWSE.with(|browse| browse.borrow().selected.iter().cloned().collect())
 }
 
-/// Shows the folder `path` ("" the top); selection ends.
-pub(super) fn go_to(win: &DesklinkWindow, path: &str) {
+/// Whether the Bucket is open on the Files page.
+pub(in crate::window) fn browsing() -> bool {
+    BROWSE.with(|browse| browse.borrow().open)
+}
+
+/// Opens the Bucket (`open`) or goes back to the Files page's overview; the
+/// folder shown is the top either way, and selection ends.
+pub(super) fn set_open(win: &DesklinkWindow, open: bool) {
     BROWSE.with(|browse| {
         let mut browse = browse.borrow_mut();
-        browse.current = path.to_string();
+        browse.open = open;
+        browse.current.clear();
+        browse.query.clear();
         browse.selecting = false;
         browse.selected.clear();
         browse.anchor = None;
@@ -72,14 +91,28 @@ pub(super) fn go_to(win: &DesklinkWindow, path: &str) {
     win.refresh_soon();
 }
 
-pub(super) fn set_selecting(on: bool) {
+/// Shows the folder `path` ("" the top), opening the Bucket if it was not;
+/// selection ends.
+pub(super) fn go_to(win: &DesklinkWindow, path: &str) {
     BROWSE.with(|browse| {
         let mut browse = browse.borrow_mut();
-        browse.selecting = on;
-        if !on {
-            browse.selected.clear();
-            browse.anchor = None;
-        }
+        browse.open = true;
+        browse.current = path.to_string();
+        browse.query.clear();
+        browse.selecting = false;
+        browse.selected.clear();
+        browse.anchor = None;
+    });
+    win.refresh_soon();
+}
+
+/// Ends the selection (Clear, or after an action on it).
+pub(super) fn clear_selection() {
+    BROWSE.with(|browse| {
+        let mut browse = browse.borrow_mut();
+        browse.selecting = false;
+        browse.selected.clear();
+        browse.anchor = None;
     });
     refresh_selection();
 }
@@ -91,14 +124,7 @@ pub(super) fn opens_on_click(selecting: bool) -> bool {
 
 /// Ctrl-click: one more in or out of the selection.
 pub(super) fn toggle_item(path: &str) {
-    BROWSE.with(|browse| {
-        let mut browse = browse.borrow_mut();
-        browse.selecting = true;
-        if !browse.selected.remove(path) {
-            browse.selected.insert(path.to_string());
-        }
-        browse.anchor = Some(path.to_string());
-    });
+    BROWSE.with(|browse| browse.borrow_mut().toggle(path));
     refresh_selection();
 }
 
@@ -122,12 +148,30 @@ pub(super) fn range_to(path: &str) {
     refresh_selection();
 }
 
+/// Ctrl+A: everything drawn, but only in the open Bucket. On the overview it
+/// would leave the page "selecting" with nothing to select, and a click on a
+/// row would then no longer open it.
 pub(super) fn select_all() {
-    BROWSE.with(|browse| browse.borrow_mut().select_all());
+    BROWSE.with(|browse| {
+        let mut browse = browse.borrow_mut();
+        if browse.open {
+            browse.select_all();
+        }
+    });
     refresh_selection();
 }
 
 impl Browse {
+    /// One more in or out of the selection; selecting lasts while anything
+    /// is chosen (the last one unchecked ends it).
+    pub(super) fn toggle(&mut self, path: &str) {
+        if !self.selected.remove(path) {
+            self.selected.insert(path.to_string());
+        }
+        self.selecting = !self.selected.is_empty();
+        self.anchor = Some(path.to_string());
+    }
+
     /// A level of the Bucket is drawn: what Select All and Shift-click reach
     /// is the part that got a tile, and a selection keeps only what is drawn.
     pub(super) fn show_level<'a>(&mut self, paths: impl Iterator<Item = &'a str>) {
@@ -145,23 +189,43 @@ impl Browse {
     }
 }
 
-/// Makes the widgets say what the selection is (outside the borrow:
-/// setting the toggle runs its handler).
+/// Says the selection again when the page is shown once more (the header's
+/// title was reset on the way).
+pub(in crate::window) fn keep_selection_title() {
+    if selecting() {
+        refresh_selection();
+    }
+}
+
+/// The header's title while selecting: how many are chosen.
+pub(super) fn selection_title(selected: usize) -> String {
+    match selected {
+        0 => "Select items".to_string(),
+        1 => "1 selected".to_string(),
+        count => format!("{count} selected"),
+    }
+}
+
+/// Makes the widgets say what the selection is (outside the borrow).
 pub(super) fn refresh_selection() {
-    type Shown = (
-        bool,
-        Vec<(bool, glib::WeakRef<gtk::Button>, glib::WeakRef<gtk::Box>)>,
-        Option<glib::WeakRef<gtk::Box>>,
-        Option<glib::WeakRef<gtk::Label>>,
-        Option<glib::WeakRef<gtk::ToggleButton>>,
-        usize,
-    );
-    let (on, tiles, bar, count, toggle, selected): Shown = BROWSE.with(|browse| {
+    type Row = (bool, glib::WeakRef<gtk::Button>, glib::WeakRef<gtk::Box>);
+    struct Shown {
+        on: bool,
+        tiles: Vec<Row>,
+        bar: Option<glib::WeakRef<gtk::Box>>,
+        tools: Option<glib::WeakRef<gtk::Box>>,
+        count: Option<glib::WeakRef<gtk::Label>>,
+        head: Option<glib::WeakRef<gtk::Box>>,
+        selected: usize,
+        drawn: usize,
+        win: Option<glib::WeakRef<DesklinkWindow>>,
+    }
+    let shown = BROWSE.with(|browse| {
         let mut browse = browse.borrow_mut();
         browse.tiles.retain(|tile| tile.button.upgrade().is_some());
-        (
-            browse.selecting,
-            browse
+        Shown {
+            on: browse.selecting && !browse.selected.is_empty(),
+            tiles: browse
                 .tiles
                 .iter()
                 .map(|tile| {
@@ -172,13 +236,17 @@ pub(super) fn refresh_selection() {
                     )
                 })
                 .collect(),
-            browse.bar.clone(),
-            browse.count.clone(),
-            browse.toggle.clone(),
-            browse.selected.len(),
-        )
+            bar: browse.bar.clone(),
+            tools: browse.tools.clone(),
+            count: browse.count.clone(),
+            head: browse.head_check.clone(),
+            selected: browse.selected.len(),
+            drawn: browse.order.len(),
+            win: browse.win.clone(),
+        }
     });
-    for (chosen, button, check) in tiles {
+    let on = shown.on;
+    for (chosen, button, check) in shown.tiles {
         if let (Some(button), Some(check)) = (button.upgrade(), check.upgrade()) {
             if chosen {
                 button.add_css_class("selected");
@@ -187,27 +255,53 @@ pub(super) fn refresh_selection() {
                 button.remove_css_class("selected");
                 check.remove_css_class("on");
             }
-            check.set_visible(on);
-            button.update_state(&[gtk::accessible::State::Selected(if on {
-                Some(chosen)
+            // A card's mark shows on hover or focus, and on every card once
+            // anything is chosen.
+            if on {
+                check.add_css_class("shown");
             } else {
-                None
-            })]);
+                check.remove_css_class("shown");
+            }
+            if let Some(box_) = button.parent() {
+                if chosen {
+                    box_.add_css_class("chosen");
+                } else {
+                    box_.remove_css_class("chosen");
+                }
+            }
+            button.update_state(&[gtk::accessible::State::Selected(Some(chosen))]);
         }
     }
-    if let Some(bar) = bar.and_then(|bar| bar.upgrade()) {
+    if let Some(bar) = shown.bar.and_then(|bar| bar.upgrade()) {
         bar.set_visible(on);
     }
-    if let Some(label) = count.and_then(|label| label.upgrade()) {
-        label.set_label(&match selected {
-            0 => "Select items".to_string(),
-            1 => "1 selected".to_string(),
-            count => format!("{count} selected"),
-        });
+    if let Some(tools) = shown.tools.and_then(|tools| tools.upgrade()) {
+        tools.set_visible(!on);
     }
-    if let Some(toggle) = toggle.and_then(|toggle| toggle.upgrade()) {
-        if toggle.is_active() != on {
-            toggle.set_active(on);
+    if let Some(count) = shown.count.and_then(|count| count.upgrade()) {
+        count.set_label(&selection_title(shown.selected));
+    }
+    if let Some(head) = shown.head.and_then(|head| head.upgrade()) {
+        let state = chosen_of(shown.selected, shown.drawn);
+        for (class, wanted) in [
+            ("on", state == Chosen::All),
+            ("some", state == Chosen::Some),
+        ] {
+            if wanted {
+                head.add_css_class(class);
+            } else {
+                head.remove_css_class(class);
+            }
+        }
+    }
+    // While selecting the header says how many.
+    if let Some(win) = shown.win.and_then(|win| win.upgrade()) {
+        if on {
+            if let Some(label) = win.imp().header_title.borrow().as_ref() {
+                label.set_label(&selection_title(shown.selected));
+            }
+        } else {
+            win.update_title();
         }
     }
 }

@@ -122,6 +122,17 @@ fn class_of(name: &str) -> Class {
     }
 }
 
+/// The picture's tone on a card with no preview (`dl-ft-*` in files-ui.css).
+pub(in crate::window) fn tone_class(name: &str) -> &'static str {
+    match class_of(name) {
+        Class::Image => "dl-ft-image",
+        Class::Video => "dl-ft-video",
+        Class::Pdf => "dl-ft-pdf",
+        Class::Archive => "dl-ft-archive",
+        Class::Audio | Class::Document | Class::Other => "dl-ft-other",
+    }
+}
+
 /// The kit glyph for a file of this name.
 pub(in crate::window) fn glyph_for(name: &str) -> &'static str {
     match class_of(name) {
@@ -152,17 +163,15 @@ pub(in crate::window) enum Filter {
     Sent,
     Images,
     Documents,
-    Archives,
 }
 
 impl Filter {
-    pub(super) const CHIPS: [Filter; 6] = [
+    pub(super) const CHIPS: [Filter; 5] = [
         Self::All,
         Self::Received,
         Self::Sent,
         Self::Images,
         Self::Documents,
-        Self::Archives,
     ];
 
     pub(super) fn label(self) -> &'static str {
@@ -170,9 +179,8 @@ impl Filter {
             Self::All => "All",
             Self::Received => "Received",
             Self::Sent => "Sent",
-            Self::Images => "Images",
+            Self::Images => "Pictures",
             Self::Documents => "Documents",
-            Self::Archives => "Archives",
         }
     }
 
@@ -184,21 +192,20 @@ impl Filter {
             Self::Images => class_of(&entry.name) == Class::Image,
             // A PDF is a document.
             Self::Documents => matches!(class_of(&entry.name), Class::Document | Class::Pdf),
-            Self::Archives => class_of(&entry.name) == Class::Archive,
         }
     }
 }
 
 /// The empty state's title and words: nothing at all yet, or nothing under
-/// this chip.
+/// this chip. It teaches the two ways in: drop files anywhere in the window,
+/// or press Ctrl+V (which puts them in the Bucket once that is on).
 pub(super) fn empty_words(filter: Filter, any: bool, device: &str) -> (String, String) {
     if filter == Filter::All || !any {
         (
             "No files yet".to_string(),
+            // The name never breaks across lines ("Pixel" / "9").
             format!(
-                "Files you send to or receive from {} show up here for 30 days. Drop files \
-                 on this page, or press Send files.",
-                // The name never breaks across lines ("Pixel" / "9").
+                "Drop a file here or send one from {}. It shows up in a second.",
                 device.replace(' ', "\u{a0}")
             ),
         )
@@ -206,9 +213,8 @@ pub(super) fn empty_words(filter: Filter, any: bool, device: &str) -> (String, S
         let none = match filter {
             Filter::Received => "No received files",
             Filter::Sent => "No sent files",
-            Filter::Images => "No images",
+            Filter::Images => "No pictures",
             Filter::Documents => "No documents",
-            Filter::Archives => "No archives",
             Filter::All => "No files yet",
         };
         (
@@ -219,24 +225,51 @@ pub(super) fn empty_words(filter: Filter, any: bool, device: &str) -> (String, S
     }
 }
 
-/// Files in the order given, grouped under "Today", "Yesterday", a weekday
-/// or a date; a day that comes again later in the list starts a new group.
-pub(super) fn day_groups<T>(
-    items: impl IntoIterator<Item = (u64, T)>,
-    now: &glib::DateTime,
-) -> Vec<(String, Vec<T>)> {
-    let mut groups: Vec<(String, Vec<T>)> = Vec::new();
-    for (ts, item) in items {
-        let day = glib::DateTime::from_unix_local(ts as i64)
-            .ok()
-            .map(|when| crate::window::history::day_label(now, &when))
-            .unwrap_or_default();
-        match groups.last_mut() {
-            Some((last, members)) if *last == day => members.push(item),
-            _ => groups.push((day, vec![item])),
-        }
+/// When a file came or went, for a row of the list: "12 min ago" for the
+/// last hours, else the clock time today, or the day and the time ("Yesterday
+/// 18:32", "Friday 09:10", "1 October 14:05").
+pub(in crate::window) fn when_words(now: &glib::DateTime, when: &glib::DateTime) -> String {
+    let near = crate::window::history::time_label(now, when);
+    if now.difference(when).as_seconds() < 4 * 3600 {
+        return near;
     }
-    groups
+    let day = crate::window::history::day_label(now, when);
+    if day == "Today" {
+        near
+    } else {
+        format!("{day} {near}")
+    }
+}
+
+/// [`when_words`] for a card, which has no room for a clock time past today:
+/// "12 min ago", "Yesterday", "Friday".
+pub(in crate::window) fn when_short(now: &glib::DateTime, when: &glib::DateTime) -> String {
+    if now.difference(when).as_seconds() < 4 * 3600 {
+        return crate::window::history::time_label(now, when);
+    }
+    match crate::window::history::day_label(now, when) {
+        day if day == "Today" => crate::window::history::time_label(now, when),
+        day => day,
+    }
+}
+
+/// What to do about a failed transfer, from its reason, in a sentence that
+/// follows it: "Free up some space, then try again." Whatever the reason
+/// does not name, a plain retry.
+pub(super) fn fix_for(reason: &str) -> &'static str {
+    let reason = reason.to_lowercase();
+    if reason.contains("space") || reason.contains("full") {
+        "Free up some space, then try again."
+    } else if ["connection", "lost", "reach", "away", "network"]
+        .iter()
+        .any(|word| reason.contains(word))
+    {
+        "Check that both are on and close by, then try again."
+    } else if reason.contains("changed") || reason.contains("moved") || reason.contains("gone") {
+        "Check the file is still there, then try again."
+    } else {
+        "Try again."
+    }
 }
 
 /// "3.1 MB/s · 12 s left"; empty until there is a rate to speak of.

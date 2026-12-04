@@ -22,14 +22,76 @@ use super::*;
 ///   `fake-clear` removes them.
 /// - `ui-kit [W H]`: the UI kit's component sheet in its own window.
 /// - `page NAME`, `select N` (the Nth fake device), `open-terminal N`,
-///   `open-switcher`, `window-size W H`, `color-scheme dark|light|default`,
-///   `open-pair`, `open-codes`, `nav content|sidebar`,
+///   `open-switcher`, `no-needs on|off`, `window-size W H`, `color-scheme dark|light|default`,
+///   `open-pair`, `open-codes`, `nav content|sidebar`, `text-scale F`,
 ///   `fake-transfer NAME DONE/TOTAL` (a leading `-` on DONE makes it
-///   incoming; TOTAL 0 is still preparing).
+///   incoming; TOTAL 0 is still preparing), `fake-file N in|out AGO BYTES NAME`
+///   (a file in the history, AGO minutes ago), `drop-hint NAME|off`.
 #[cfg(debug_assertions)]
 pub(super) fn debug_ui_verb(win: &DesklinkWindow, verb: &str, id: &str, arg: &str) -> bool {
     match verb {
         "screenshot" => debug_screenshot(win, id),
+        // "fake-battery PCT charging|idle": the newest fake device's battery.
+        "fake-battery" => {
+            if let Some(device) = win.imp().fake_devices.borrow_mut().last_mut() {
+                if let Some(battery) = device.battery_status.as_mut() {
+                    battery.current_charge = id.parse().unwrap_or(50);
+                    battery.is_charging = arg == "charging";
+                }
+            }
+            win.imp().snapshots.borrow_mut().clear();
+            win.refresh_devices();
+        }
+        // "fake-title TEXT": the newest fake device's track title (and
+        // `fake-pause`): for the long-title and paused shots.
+        "fake-title" | "fake-pause" => {
+            if let Some(device) = win.imp().fake_devices.borrow_mut().last_mut() {
+                if let Some(media) = device.media_status.as_mut() {
+                    if verb == "fake-title" {
+                        media.title = format!("{id} {arg}").trim().replace('_', " ");
+                    } else {
+                        media.is_playing = false;
+                    }
+                }
+            }
+            win.imp().snapshots.borrow_mut().clear();
+            win.refresh_devices();
+        }
+        // "fake-art": the newest fake device's track has a cover (a gradient).
+        "fake-art" => {
+            if let Some(media) = win
+                .imp()
+                .fake_devices
+                .borrow_mut()
+                .last_mut()
+                .and_then(|device| device.media_status.as_mut())
+            {
+                // A wide thumbnail with black bars, as a video's cover is.
+                let (w, h) = (640usize, 360usize);
+                let mut rgb = Vec::with_capacity(w * h * 3);
+                for y in 0..h {
+                    for x in 0..w {
+                        let bar = y < 30 || y >= h - 30;
+                        rgb.extend_from_slice(&if bar {
+                            [0, 0, 0]
+                        } else {
+                            [(120 + x / 5) as u8, (40 + y / 3) as u8, (160 + x / 8) as u8]
+                        });
+                    }
+                }
+                media.album_art = Some(crate::device_links::media_art::PhoneArt {
+                    id: "fake".into(),
+                    width: w as i32,
+                    height: h as i32,
+                    has_alpha: false,
+                    stride: w * 3,
+                    pixels: gtk::glib::Bytes::from_owned(rgb),
+                    file: None,
+                });
+            }
+            win.imp().snapshots.borrow_mut().clear();
+            win.refresh_devices();
+        }
         "fake-device" => {
             let device = debug_fake_device(id, arg);
             // Shown as already seen: no toasts in the screenshots.
@@ -76,6 +138,18 @@ pub(super) fn debug_ui_verb(win: &DesklinkWindow, verb: &str, id: &str, arg: &st
             win.imp().snapshots.borrow_mut().clear();
             win.refresh_devices();
         }
+        // "fake-decline": every fake phone we asked to pair did not accept
+        // (it is nearby again, with the reason), as when a request lapses.
+        "fake-decline" => {
+            for device in win.imp().fake_devices.borrow_mut().iter_mut() {
+                if device.status == DeviceStatus::PairRequested {
+                    device.status = DeviceStatus::Discovered;
+                    device.verification_key = None;
+                }
+            }
+            win.imp().snapshots.borrow_mut().clear();
+            win.refresh_devices();
+        }
         "select" => {
             let device = id
                 .parse::<usize>()
@@ -95,6 +169,34 @@ pub(super) fn debug_ui_verb(win: &DesklinkWindow, verb: &str, id: &str, arg: &st
                 if let Some(page) = win.imp().terminals.borrow().as_ref() {
                     page.open_detail(win, &info.id);
                 }
+            }
+        }
+        // "terminal-back": the open detail closes. "terminal-search WORDS":
+        // the Terminals search.
+        "terminal-back" => {
+            if let Some(page) = win.imp().terminals.borrow().as_ref() {
+                page.close_detail();
+            }
+            win.update_title();
+            win.refresh_soon();
+        }
+        "terminal-search" => {
+            if let Some(page) = win.imp().terminals.borrow().as_ref() {
+                page.debug_search(&format!("{id} {arg}").trim().replace('_', " "));
+            }
+        }
+        // "terminal-overlay ended|disconnected|couldnot": the open detail's
+        // ended state, as if that had happened.
+        #[cfg(feature = "vte")]
+        "terminal-overlay" => {
+            if let Some(terminal) = win
+                .imp()
+                .terminals
+                .borrow()
+                .as_ref()
+                .and_then(|page| page.live_terminal())
+            {
+                terminal.debug_show_ended(id);
             }
         }
         // "terminal-type WORDS": typed into the open detail's terminal, then Enter.
@@ -165,7 +267,22 @@ pub(super) fn debug_ui_verb(win: &DesklinkWindow, verb: &str, id: &str, arg: &st
             };
             onboarding::DEBUG_EXTENSION.with(|slot| slot.replace(fake));
         }
+        // "setup-dialog": Home's "See all steps" dialog.
+        "setup-dialog" => {
+            if let Some(daemon) = win.daemon() {
+                onboarding::show_setup_dialog(&daemon, win);
+            }
+        }
         "open-switcher" => win.imp().device_card.popup(),
+        // "open-main-menu": the header bar's menu button, as a click on it.
+        "open-main-menu" => win.imp().content_menu.popup(),
+        // "no-needs on|off": a computer with nothing missing (Home with no
+        // "Finish setting up" line).
+        "no-needs" => {
+            requirements::DEBUG_NO_NEEDS.with(|flag| flag.set(id == "on"));
+            win.imp().snapshots.borrow_mut().clear();
+            win.refresh_devices();
+        }
         // "fake-shell-device KIND NAME": a made-up device for the GNOME
         // integration (extension, media, search), not this window.
         "fake-shell-device" => {
@@ -199,7 +316,13 @@ pub(super) fn debug_ui_verb(win: &DesklinkWindow, verb: &str, id: &str, arg: &st
         // "scroll-to PAGE Y": that page scrolled to Y pixels.
         "scroll-to" => {
             if let Some((scroll, _)) = win.imp().bodies.borrow().get(id).cloned() {
-                scroll.vadjustment().set_value(arg.parse().unwrap_or(0.0));
+                // A number: that offset; else a widget name: its top, in view.
+                let top = arg.parse().ok().or_else(|| {
+                    let child = scroll.child()?;
+                    let widget = named_widgets(child.upcast_ref(), arg).into_iter().next()?;
+                    Some(f64::from(widget.compute_bounds(&child)?.y()) - 12.0)
+                });
+                scroll.vadjustment().set_value(top.unwrap_or(0.0));
             }
         }
         // "where PREFIX": the centre of each shown widget named PREFIX...,
@@ -218,6 +341,42 @@ pub(super) fn debug_ui_verb(win: &DesklinkWindow, verb: &str, id: &str, arg: &st
                         (dx + f64::from(at.x() + at.width() / 2.0)) as i32,
                         (dy + f64::from(at.y() + at.height() / 2.0)) as i32
                     );
+                }
+            }
+        }
+        // "settings-dialog N|search WORDS|scroll Y": the open Settings dialog's
+        // page N, its search typed with WORDS (underscores for spaces), or the
+        // shown page scrolled to Y pixels.
+        "settings-dialog" => {
+            if let Some(dialog) = win.visible_dialog() {
+                if let Some(prefs) = dialog.downcast_ref::<adw::PreferencesDialog>() {
+                    match id {
+                        "scroll" => {
+                            for scroll in named_widgets(dialog.upcast_ref(), "")
+                                .iter()
+                                .filter_map(|w| w.downcast_ref::<gtk::ScrolledWindow>())
+                                .filter(|scroll| scroll.is_mapped())
+                            {
+                                scroll.vadjustment().set_value(arg.parse().unwrap_or(0.0));
+                            }
+                        }
+                        "search" => {
+                            prefs.set_search_enabled(true);
+                            for widget in named_widgets(dialog.upcast_ref(), "") {
+                                if let Some(toggle) = widget.downcast_ref::<gtk::ToggleButton>() {
+                                    if toggle.icon_name().is_some_and(|name| {
+                                        name.contains("find") || name.contains("search")
+                                    }) {
+                                        toggle.set_active(true);
+                                    }
+                                }
+                                if let Some(entry) = widget.downcast_ref::<gtk::SearchEntry>() {
+                                    entry.set_text(&arg.replace('_', " "));
+                                }
+                            }
+                        }
+                        page => prefs.set_visible_page_name(&format!("page-{page}")),
+                    }
                 }
             }
         }
@@ -257,11 +416,7 @@ pub(super) fn debug_ui_verb(win: &DesklinkWindow, verb: &str, id: &str, arg: &st
         // New Terminal's menu, with its "Start in" folders.
         "open-new-terminal" => {
             if let Some(page) = win.imp().terminals.borrow().as_ref() {
-                for widget in named_widgets(&page.root, "new-terminal") {
-                    if let Some(button) = widget.downcast_ref::<adw::SplitButton>() {
-                        button.popup();
-                    }
-                }
+                page.open_new_menu();
             }
         }
         // "open-reply ID": notification ID's reply entry.
@@ -272,6 +427,108 @@ pub(super) fn debug_ui_verb(win: &DesklinkWindow, verb: &str, id: &str, arg: &st
             }
             // As after a key press: the ring shows.
             gtk::prelude::GtkWindowExt::set_focus_visible(win, true);
+        }
+        // "fake-notification APP TITLE [reply]": one more notification on the
+        // selected fake phone (underscores for spaces), newest first.
+        "fake-notification" => {
+            let selected = win.selected_id().unwrap_or_default();
+            let mut fakes = win.imp().fake_devices.borrow_mut();
+            if let Some(device) = fakes.iter_mut().find(|device| device.id == selected) {
+                let (title, reply) = match arg.strip_suffix(" reply") {
+                    Some(title) => (title, true),
+                    None => (arg, false),
+                };
+                let n = device.notifications.len() + 100;
+                device.notifications.insert(
+                    0,
+                    crate::device_links::device::DeviceNotification {
+                        id: n.to_string(),
+                        app_name: id.replace('_', " "),
+                        title: title.replace('_', " "),
+                        text: "Sent just now".into(),
+                        ticker: String::new(),
+                        is_clearable: true,
+                        request_reply_id: reply.then(|| format!("r{n}")),
+                        actions: Vec::new(),
+                        silent: false,
+                        time: gtk::glib::real_time() / 1000,
+                        app_icon: None,
+                    },
+                );
+            }
+            drop(fakes);
+            win.imp().snapshots.borrow_mut().clear();
+            win.refresh_devices();
+        }
+        // "fake-dnd on|off|none": the desk's Do Not Disturb, as the desktop has it.
+        "fake-dnd" => {
+            crate::device_links::dnd::debug_set_desk_state(match id {
+                "on" => Some(true),
+                "off" => Some(false),
+                _ => None,
+            });
+            win.refresh_soon();
+        }
+        // "notif-filter N": the Notifications page's Nth filter chip (0 All).
+        "notif-filter" => {
+            if let Some(chips) = named_widgets(win.upcast_ref(), "notification-filter").first() {
+                let mut child = chips.first_child();
+                let mut n: usize = id.parse().unwrap_or(0);
+                while let Some(chip) = child {
+                    if n == 0 {
+                        if let Some(chip) = chip.downcast_ref::<gtk::ToggleButton>() {
+                            chip.set_active(true);
+                        }
+                        break;
+                    }
+                    n -= 1;
+                    child = chip.next_sibling();
+                }
+            }
+        }
+        // "notes-tab notes|snippets|clipboard": the Notes page's tab.
+        "notes-tab" => {
+            if let Some(page) = win.imp().notes.borrow().as_ref() {
+                page.show_tab(id);
+            }
+        }
+        // "clip-share on|off": the Share clipboard switch, as its handler does.
+        "clip-share" => {
+            if let Some(daemon) = win.daemon() {
+                daemon.send(DaemonCommand::SetClipboardSync(id == "on"));
+                win.refresh_soon();
+            }
+        }
+        // "fake-vault-block": the notes file could not be read (the banner).
+        "fake-vault-block" => crate::device_links::vault::debug_block("notes"),
+        // "fake-notifications clear|access-off": the selected fake phone has
+        // none (and, for access-off, never got the access).
+        "fake-notifications" => {
+            let selected = win.selected_id().unwrap_or_default();
+            let mut fakes = win.imp().fake_devices.borrow_mut();
+            if let Some(device) = fakes.iter_mut().find(|device| device.id == selected) {
+                device.notifications.clear();
+                if id == "access-off" {
+                    device.notification_access = Some(false);
+                }
+            }
+            drop(fakes);
+            win.imp().snapshots.borrow_mut().clear();
+            win.refresh_devices();
+        }
+        // "notif-show on|off": Turn on / hide the selected phone's
+        // notifications here, as the page's button does.
+        "notif-show" => {
+            if let (Some(daemon), Some(device)) = (win.daemon(), win.selected_id()) {
+                daemon.send(DaemonCommand::SetShowNotifications(device, id == "on"));
+                win.refresh_soon();
+            }
+        }
+        // "open-menu N": the Nth notification row's "..." menu.
+        "open-menu" => {
+            if let Some(page) = win.imp().notifications.borrow().as_ref() {
+                page.open_menu(id.parse().unwrap_or(0));
+            }
         }
         "open-reply" => {
             if let Some(page) = win.imp().notifications.borrow().as_ref() {
@@ -286,6 +543,8 @@ pub(super) fn debug_ui_verb(win: &DesklinkWindow, verb: &str, id: &str, arg: &st
                 .and_then(|mut registry| registry.create(None, 24, 80, "desk"));
             debug_log!("[E2E] spawn-terminal: {:?}", created.map(|info| info.id));
         }
+        // The app's "End all terminals" without the confirmation (rig proof).
+        "terminals-end-all" => crate::device_links::pty::remote::end_all(),
         // "fake-attach N": the selected device attached to terminal N.
         "fake-attach" => {
             let sessions = crate::terminal_previews::sessions();
@@ -302,7 +561,7 @@ pub(super) fn debug_ui_verb(win: &DesklinkWindow, verb: &str, id: &str, arg: &st
         }
         // "desk-note-close ID": the phone dismissing this computer's
         // notification ID (C1, the real path).
-        "desk-note-close" => crate::device_links::desk_notifications::close_from_phone(id),
+        "desk-note-close" => crate::platform::Platform::current().notifier.close(id),
         // "clip-image-in PATH": a phone's copied PNG arriving (the real path).
         "clip-image-in" => crate::device_links::daemon::clipboard::debug_receive_image(id),
         // "clip-in TEXT": a phone's clipboard arriving (the real path).
@@ -405,7 +664,7 @@ pub(super) fn debug_ui_verb(win: &DesklinkWindow, verb: &str, id: &str, arg: &st
                 dir: false,
                 path: path.into(),
                 size,
-                mtime: 1_761_130_000_000 - ago * 60_000,
+                mtime: glib::real_time() / 1000 - ago * 60_000,
                 from,
                 state,
             };
@@ -470,6 +729,69 @@ pub(super) fn debug_ui_verb(win: &DesklinkWindow, verb: &str, id: &str, arg: &st
                     ItemState::Synced,
                 ),
             ];
+            let mut items = items;
+            if id == "failed" {
+                for item in items.iter_mut().filter(|item| {
+                    matches!(
+                        item.path.as_str(),
+                        "Quarterly report.pdf" | "github.com 2026-10-22.url"
+                    )
+                }) {
+                    item.state = ItemState::Failed;
+                }
+            }
+            // A file that was moved away outside DeskLink: no file on disk.
+            items.push(item(
+                "Old tickets.pdf",
+                54_000,
+                700,
+                Side::Phone,
+                ItemState::Synced,
+            ));
+            // "fake-bucket many": a long list, for scrolling and sorting.
+            if id == "many" {
+                for n in 0..70u64 {
+                    items.push(item(
+                        &format!("Scan {n:03}.jpg"),
+                        40_000 + n * 9_000,
+                        1_000 + n as i64 * 90,
+                        Side::Phone,
+                        ItemState::Synced,
+                    ));
+                }
+            }
+            // Real (sparse) files, so the page has pictures and sizes to read;
+            // the samples' pictures stand in for photos.
+            let samples = std::env::var_os("TMPDIR").map(std::path::PathBuf::from);
+            for item in items
+                .iter()
+                .filter(|item| item.state != ItemState::Receiving && item.path != "Old tickets.pdf")
+            {
+                let path = root.join(&item.path);
+                if item.dir {
+                    let _ = std::fs::create_dir_all(&path);
+                    continue;
+                }
+                if let Some(dir) = path.parent() {
+                    let _ = std::fs::create_dir_all(dir);
+                }
+                let sample = samples.as_ref().and_then(|dir| {
+                    let from = if item.path.ends_with(".jpg") {
+                        dir.join("plasma.jpg")
+                    } else {
+                        dir.join("photo.png")
+                    };
+                    (item.path.ends_with(".jpg") || item.path.ends_with(".png")).then_some(from)
+                });
+                match sample {
+                    Some(from) if std::fs::copy(&from, &path).is_ok() => {}
+                    _ => {
+                        if let Ok(file) = std::fs::File::create(&path) {
+                            let _ = file.set_len(item.size.min(50_000_000));
+                        }
+                    }
+                }
+            }
             let bytes = items.iter().map(|item| item.size).sum();
             let items: Vec<Item> = if id == "empty" { Vec::new() } else { items };
             folders::debug_show(
@@ -483,7 +805,11 @@ pub(super) fn debug_ui_verb(win: &DesklinkWindow, verb: &str, id: &str, arg: &st
                         ignore: Vec::new(),
                         bucket: true,
                     },
-                    phase: Phase::UpToDate,
+                    phase: if id == "syncing" {
+                        Phase::Syncing(9)
+                    } else {
+                        Phase::UpToDate
+                    },
                     files: items.len(),
                     last_sync: Some(glib::real_time() / 1000 - 120_000),
                     conflicts: vec![folders::Conflict {
@@ -540,9 +866,54 @@ pub(super) fn debug_ui_verb(win: &DesklinkWindow, verb: &str, id: &str, arg: &st
                 glib::ControlFlow::Continue
             });
         }
+        // "fake-bucket-offer": the selected phone asks for a Bucket ("Turn on
+        // the Bucket?").
+        "fake-bucket-offer" => {
+            if let Some(device) = win.selected_id() {
+                crate::device_links::folders::debug_show(
+                    Vec::new(),
+                    vec![crate::device_links::folders::Offer {
+                        device,
+                        id: crate::device_links::folders::BUCKET_ID.into(),
+                        name: "DeskLink Bucket".into(),
+                        bucket: true,
+                    }],
+                );
+                win.refresh_soon();
+            }
+        }
         // "bucket-open Trips/Rome": the Bucket page inside that folder ("top"
         // for the top); "bucket-select a|b": those items, selecting.
         "bucket-open" => bucket::debug_open(win, if id == "top" { "" } else { id }),
+        // "bucket-find TEXT", "bucket-sort name|modified|size asc|desc",
+        // "bucket-mode list|grid": the open Bucket's search, sort and view.
+        "bucket-find" | "bucket-sort" | "bucket-mode" => {
+            bucket::debug_view(verb, format!("{id} {arg}").trim())
+        }
+        // "bucket-ui hover|split": the Files page's Bucket card as it looks
+        // with files dragged over it, or with its Add menu open.
+        "bucket-ui" => {
+            let mut stack = vec![win.clone().upcast::<gtk::Widget>()];
+            while let Some(widget) = stack.pop() {
+                if widget.has_css_class("files-bucket") && id == "hover" {
+                    widget.add_css_class("bucket-drop-hover");
+                }
+                if let Some(split) = widget.downcast_ref::<adw::SplitButton>() {
+                    if id == "split" && split.is_mapped() && split.has_css_class("dl-split") {
+                        if let Some(popover) = split.popover() {
+                            popover.popup();
+                        }
+                    }
+                }
+                let mut child = widget.first_child();
+                while let Some(next) = child {
+                    stack.push(next.clone());
+                    child = next.next_sibling();
+                }
+            }
+        }
+        // "bucket-name new|new-error|rename|rename-error": a name being typed.
+        "bucket-name" => bucket::debug_name(id),
         "bucket-select" => bucket::debug_select(id.split('|').map(str::to_string).collect()),
         "bucket-on" => {
             if let Some(device) = win.selected_id() {
@@ -565,6 +936,13 @@ pub(super) fn debug_ui_verb(win: &DesklinkWindow, verb: &str, id: &str, arg: &st
         }
         "fake-note" => {
             let verb_id = id;
+            // "fake-note Some_words|second_line": that text (shots of a list).
+            if !id.is_empty() && id != "pinned" {
+                let _ =
+                    crate::device_links::notes::new_note(&id.replace('_', " ").replace('|', "\n"));
+                win.refresh_soon();
+                return true;
+            }
             let id = crate::device_links::notes::new_note(
                 "# Release checklist\nShip **F6** after the *real-phone* run.\n\n\
                  - [x] contract\n- [ ] Android side\n- `cargo test` green\n1. tag\n2. push",
@@ -573,6 +951,46 @@ pub(super) fn debug_ui_verb(win: &DesklinkWindow, verb: &str, id: &str, arg: &st
                 let _ = crate::device_links::notes::edit_note(&note, |note| note.pinned = true);
             }
             win.refresh_soon();
+        }
+        // "fake-titled-note TITLE|line|line": a note with a title of its own
+        // (underscores for spaces; the first part is the title, the rest the words).
+        "fake-titled-note" => {
+            let text = format!("{id} {arg}").replace('_', " ");
+            let (title, body) = text.trim().split_once('|').unwrap_or((text.trim(), ""));
+            if let Some(note) = crate::device_links::notes::new_note("") {
+                let (title, body) = (title.to_string(), body.replace('|', "\n"));
+                let _ = crate::device_links::notes::edit_note(&note, |note| {
+                    note.title = title;
+                    note.body = body;
+                });
+            }
+            win.refresh_soon();
+        }
+        // "notes-ui WHAT ARG": the Notes page's own state for shots (`view`, `search`,
+        // `preview`, `outline`, `find`, `select`, `colour`, `remind`, `switcher`).
+        "notes-ui" => {
+            let solo = win.imp().main_stack.visible_child_name().as_deref() == Some("solo");
+            if solo {
+                if let Some(solo) = win.imp().solo.borrow().as_ref() {
+                    solo.notes.debug(id, arg);
+                }
+            } else if let Some(page) = win.imp().notes.borrow().as_ref() {
+                page.notes.debug(id, arg);
+            }
+        }
+        // "fake-note-file PATH": a note from a file, its first line the title.
+        "fake-note-file" => {
+            if let Ok(text) = std::fs::read_to_string(id) {
+                let (title, body) = text.split_once('\n').unwrap_or((&text, ""));
+                if let Some(note) = crate::device_links::notes::new_note("") {
+                    let (title, body) = (title.to_string(), body.to_string());
+                    let _ = crate::device_links::notes::edit_note(&note, |note| {
+                        note.title = title;
+                        note.body = body;
+                    });
+                }
+                win.refresh_soon();
+            }
         }
         // "open-note N": the Nth note in the list, as if clicked.
         "open-note" => {
@@ -585,6 +1003,20 @@ pub(super) fn debug_ui_verb(win: &DesklinkWindow, verb: &str, id: &str, arg: &st
                 page.notes.open_nth(id.parse().unwrap_or(0));
             }
         }
+        // "contacts-ask": Refresh pressed on the Contacts page (the asking state).
+        "contacts-ask" => {
+            if let Some(page) = win.imp().contacts.borrow().as_ref() {
+                page.debug_ask();
+            }
+        }
+        "contacts-search" => {
+            if let Some(page) = win.imp().contacts.borrow().as_ref() {
+                page.debug_search(&format!("{id} {arg}").trim().replace('_', " "));
+            }
+        }
+        // "fake-dial-recent NUMBER": a number dialled from here lately.
+        "fake-dial-recent" => crate::device_links::dial_recents::add(id),
+        "dial-pad" => win.show_dial_pad(),
         // "open-contact UID": the selected device's contact, as from search.
         "open-contact" => {
             if let Some(device) = win.selected_id() {
@@ -637,6 +1069,48 @@ pub(super) fn debug_ui_verb(win: &DesklinkWindow, verb: &str, id: &str, arg: &st
                     crate::device_links::transfer_log::record_received(&device.id, &name, &path);
                 }
             }
+        }
+        // "fake-file N in|out MINUTES_AGO BYTES NAME": a file of that name
+        // (made empty in the temp folder when it is not there) in the history
+        // of fake device N, as it was MINUTES_AGO minutes ago.
+        "fake-file" => {
+            let device = id
+                .parse::<usize>()
+                .ok()
+                .and_then(|index| win.imp().fake_devices.borrow().get(index).cloned());
+            let mut words = arg.split_whitespace();
+            let (way, ago, bytes, name) = (
+                words.next().unwrap_or("in"),
+                words.next().and_then(|n| n.parse().ok()).unwrap_or(0),
+                words.next().and_then(|n| n.parse().ok()).unwrap_or(0),
+                words.next().unwrap_or("file.txt"),
+            );
+            let path = std::env::temp_dir().join(name);
+            if !path.exists() {
+                let _ = std::fs::write(&path, b"");
+            }
+            if let Some(device) = device {
+                crate::device_links::transfer_log::record_ago(
+                    &device.id,
+                    name,
+                    &path,
+                    bytes,
+                    way == "in",
+                    ago,
+                );
+            }
+        }
+        // "drop-hint [NAME]": the words shown over the window while files are
+        // dragged over it (`drop-hint off` hides them).
+        "drop-hint" => {
+            let imp = win.imp();
+            let on = id != "off";
+            imp.drop_hint.set_label(&sidebar::drop_words(&if on {
+                id.replace('_', " ")
+            } else {
+                String::new()
+            }));
+            imp.drop_hint.set_visible(on);
         }
         // "click TEXT": clicks the visible button whose tooltip starts with
         // TEXT (underscores for spaces), e.g. to open the Camera popover.
@@ -717,11 +1191,24 @@ pub(super) fn debug_ui_verb(win: &DesklinkWindow, verb: &str, id: &str, arg: &st
                         any
                     };
                     if !wide_child {
+                        let mut parts = Vec::new();
+                        let mut child = widget.first_child();
+                        while let Some(next) = child {
+                            if next.is_visible() {
+                                parts.push(format!(
+                                    "{}:{}",
+                                    next.type_().name(),
+                                    next.measure(gtk::Orientation::Horizontal, -1).0
+                                ));
+                            }
+                            child = next.next_sibling();
+                        }
                         found.push(format!(
-                            "{min}px {} {:?} {:?}",
+                            "{min}px {} {:?} {:?} [{}]",
                             widget.type_().name(),
                             widget.widget_name(),
-                            widget.css_classes()
+                            widget.css_classes(),
+                            parts.join(" ")
                         ));
                     }
                 }
@@ -738,6 +1225,16 @@ pub(super) fn debug_ui_verb(win: &DesklinkWindow, verb: &str, id: &str, arg: &st
             let size = |text: &str, default| text.parse().unwrap_or(default);
             ui_kit::present_sheet(win, size(id, 1100), size(arg, 1500));
         }
+        // "empty-gallery[-compact] [W H]": every illustrated empty state.
+        "empty-gallery" | "empty-gallery-compact" => {
+            let size = |text: &str, default| text.parse().unwrap_or(default);
+            ui_kit::present_empties(
+                win,
+                size(id, 1100),
+                size(arg, 1500),
+                verb.ends_with("compact"),
+            );
+        }
         "window-size" => {
             if let (Ok(width), Ok(height)) = (id.parse(), arg.parse()) {
                 win.unmaximize();
@@ -749,7 +1246,35 @@ pub(super) fn debug_ui_verb(win: &DesklinkWindow, verb: &str, id: &str, arg: &st
             "light" => adw::ColorScheme::ForceLight,
             _ => adw::ColorScheme::Default,
         }),
+        // "accent ID": the accent colour, as a swatch in Settings does.
+        "accent" => {
+            prefs::choose_accent(id);
+        }
+        // "systemlook on|off": Match the system look, as its switch does.
+        "systemlook" => prefs::choose_system_look(id == "on"),
+        // "theme mango|classic|neutral|system": the Theme card of that name.
+        "theme" => prefs::choose_theme(id),
         "open-pair" => win.show_discovery_dialog(true),
+        // "phone-screen MODE": the Phone Screen window over a made-up
+        // session (`connecting`, `live`, `viewonly`, `typing`, `stopped`, `denied`).
+        "phone-screen" => {
+            if let (Some(daemon), Some(device)) = (win.daemon(), win.selected_id()) {
+                crate::remote_control::debug_show(daemon, device, win, id);
+            }
+        }
+        // "dialog NAME [ARG]": one of the app's dialogs over the window with
+        // made-up content (`unpair`, `password`, `flatpak`, `rename`, `move`,
+        // `remove`, `details`, `openlink`, `link`, `handoff`, `nophone`,
+        // `history`); the same code the app runs.
+        "dialog" => debug_dialog(win, id, arg),
+        // "press TEXT": the first mapped button (or activatable row) whose
+        // label, tooltip or title starts with TEXT (underscores are spaces),
+        // searched in the open dialog, else the window.
+        "press" => debug_press(win, &id.replace('_', " ")),
+        // "update-popup STATE [SOURCE]": the update popup with a made-up
+        // offer (`available`, `required`, `guide`; `debian`, `arch`,
+        // `fedora`, `flatpak`, `appimage`, `manual`).
+        "update-popup" => updates::debug_show(win, id, if arg.is_empty() { "debian" } else { arg }),
         // "guide [scroll N|end]": the Get started guide, open or scrolled.
         "guide" if id == "scroll" => {
             if let Some(dialog) = win.visible_dialog() {
@@ -774,8 +1299,12 @@ pub(super) fn debug_ui_verb(win: &DesklinkWindow, verb: &str, id: &str, arg: &st
         }
         // "fake-error TEXT": a daemon error, as the banner shows it.
         "fake-error" => win.report_error(&format!("{id} {arg}").trim().replace('_', " "), false),
+        // "toast TEXT": a feature toast, as a click raises it.
+        "toast" => win.show_feature_toast(&format!("{id} {arg}").trim().replace('_', " ")),
         "open-codes" => win.show_discovery_dialog(false),
         // "fake-transfer NAME DONE/TOTAL": a transfer row.
+        // "fake-transfer-clear": the fake moving and failed rows go.
+        "fake-transfer-clear" => transfers::FAKE_ROWS.with(|rows| rows.borrow_mut().clear()),
         "fake-transfer" => {
             let (done, total) = arg.split_once('/').unwrap_or(("0", "0"));
             transfers::FAKE_ROWS.with(|rows| {
@@ -791,6 +1320,16 @@ pub(super) fn debug_ui_verb(win: &DesklinkWindow, verb: &str, id: &str, arg: &st
                         paused: false,
                     })
             });
+        }
+        // "open-player": the music strip's chevron, as a click on it.
+        "open-player" => {
+            for widget in named_widgets(win.upcast_ref(), "") {
+                if let Some(button) = widget.downcast_ref::<gtk::Button>() {
+                    if button.has_css_class("home-np-open") {
+                        button.emit_clicked();
+                    }
+                }
+            }
         }
         "size-info" => {
             let imp = win.imp();
@@ -814,7 +1353,17 @@ pub(super) fn debug_ui_verb(win: &DesklinkWindow, verb: &str, id: &str, arg: &st
                     body.height()
                 );
             }
-            for widget in named_widgets(&imp.page_stack.get().upcast(), "hero-") {
+            for prefix in ["hero-", "tile-row", "home-", "device-"] {
+                for widget in named_widgets(&imp.page_stack.get().upcast(), prefix) {
+                    let (min, nat, _, _) = widget.measure(gtk::Orientation::Horizontal, -1);
+                    debug_log!(
+                        "[E2E] {}: {} wide, min {min}, natural {nat}",
+                        widget.widget_name(),
+                        widget.width()
+                    );
+                }
+            }
+            for widget in named_widgets(&imp.page_stack.get().upcast(), "hero-x") {
                 let (min, nat, _, _) = widget.measure(gtk::Orientation::Horizontal, -1);
                 debug_log!(
                     "[E2E] {}: {} wide, min {min}, natural {nat}",
@@ -893,6 +1442,15 @@ pub(super) fn debug_ui_verb(win: &DesklinkWindow, verb: &str, id: &str, arg: &st
                 );
             }
         }
+        // "text-scale 2.0": the system text scale (what GNOME's setting does
+        // through gtk-xft-dpi), for shots of large text.
+        "text-scale" => {
+            if let (Some(settings), Ok(scale)) = (gtk::Settings::default(), id.parse::<f64>()) {
+                settings.set_gtk_xft_dpi((96.0 * 1024.0 * scale) as i32);
+            }
+        }
+        // "split KEY ACTION": a page divider's key press, hover or focus.
+        "split" => ui_kit::split::debug(win.upcast_ref(), id, arg),
         // "nav content|sidebar": which pane a collapsed window shows.
         "nav" => win.imp().split_view.set_show_content(id == "content"),
         _ => return false,
@@ -1050,6 +1608,7 @@ pub(super) fn debug_fake_device(kind: &str, name: &str) -> DeviceView {
         device_type: device_type.to_string(),
         protocol_version: 9,
         incoming_capabilities: FeatureRegistry::desktop().outgoing_capabilities().to_vec(),
+        caps: Vec::new(),
         outgoing_capabilities: FeatureRegistry::desktop().incoming_capabilities().to_vec(),
         instance_id: None,
         app_version: None,
@@ -1177,6 +1736,25 @@ pub(super) fn debug_fake_device(kind: &str, name: &str) -> DeviceView {
                 device.terminal_sessions_attached = 1;
                 device.desktop_session = DesktopSession::Viewing;
             }
+            // "playing": the phone plays a track (Home's Now playing).
+            if kind == "playing" {
+                device.media_status = Some(crate::device_links::device::MediaStatus {
+                    player: "Spotify".into(),
+                    player_list: vec!["Spotify".into()],
+                    title: "Kesariya".into(),
+                    artist: "Arijit Singh".into(),
+                    album: "Brahmastra".into(),
+                    is_playing: true,
+                    volume: Some(60),
+                    position: Some(72_000),
+                    length: Some(281_000),
+                    can_seek: true,
+                    position_at: None,
+                    seek_hold: None,
+                    album_art_url: None,
+                    album_art: None,
+                });
+            }
             // "extended": a second display, with sound going and a capture
             // asked for — every bar the overview can show.
             if kind == "extended" {
@@ -1185,6 +1763,7 @@ pub(super) fn debug_fake_device(kind: &str, name: &str) -> DeviceView {
                     sending: Some("system".into()),
                     hearing: Some("mic".into()),
                     hearing_live: true,
+                    muted: false,
                 });
                 device.capture = Some(crate::device_links::device::CaptureUse {
                     kind: "scan".into(),
@@ -1249,4 +1828,61 @@ fn fake_app_icon(rgba: u32) -> Option<String> {
         &base64::engine::general_purpose::STANDARD.encode(&png),
     )
     .then_some(hash)
+}
+
+#[cfg(debug_assertions)]
+fn debug_dialog(win: &DesklinkWindow, name: &str, arg: &str) {
+    let (phone, device) = ("Pixel 9", win.selected_id().unwrap_or_default());
+    match name {
+        "unpair" | "password" | "password-mismatch" | "password-ok" | "flatpak" | "appearance" => {
+            prefs::debug_dialog(win, name)
+        }
+        "rename" | "move" | "remove" => bucket::debug_dialog(win, name),
+        "details" => win.show_error_details(&arg.replace('_', " ")),
+        "openlink" => win.ask_to_open_link(phone, "geo:48.8584,2.2945"),
+        "link" => {
+            if let Some(daemon) = win.daemon() {
+                overview::show_send_link_dialog(daemon, device, phone, win);
+            }
+        }
+        "handoff" | "nophone" => overview::hand_off(win, phone),
+        "history" => {
+            history::show_dialog(win, &std::collections::HashMap::new(), None);
+        }
+        _ => {}
+    }
+}
+
+#[cfg(debug_assertions)]
+fn debug_press(win: &DesklinkWindow, wanted: &str) {
+    let root: gtk::Widget = win
+        .visible_dialog()
+        .map_or_else(|| win.clone().upcast(), |dialog| dialog.upcast());
+    let mut stack = vec![root];
+    while let Some(widget) = stack.pop() {
+        if widget.is_mapped() {
+            if let Some(button) = widget.downcast_ref::<gtk::Button>() {
+                let label = button.label().map(|l| l.replace('_', ""));
+                if label.as_deref().is_some_and(|l| l.starts_with(wanted))
+                    || button
+                        .tooltip_text()
+                        .is_some_and(|tip| tip.starts_with(wanted))
+                {
+                    button.emit_clicked();
+                    return;
+                }
+            }
+            if let Some(row) = widget.downcast_ref::<adw::ActionRow>() {
+                if row.is_activatable() && row.title().starts_with(wanted) {
+                    adw::prelude::ActionRowExt::activate(row);
+                    return;
+                }
+            }
+        }
+        let mut child = widget.first_child();
+        while let Some(next) = child {
+            child = next.next_sibling();
+            stack.push(next);
+        }
+    }
 }

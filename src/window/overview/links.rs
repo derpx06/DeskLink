@@ -22,8 +22,9 @@ pub(in crate::window) fn show_send_link_dialog(
         .css_classes(["boxed-list"])
         .build();
     list.append(&entry);
-    let dialog = adw::AlertDialog::new(
-        Some("Send a Link"),
+    list.set_width_request(340);
+    let dialog = crate::window::ui_kit::alert(
+        Some("Send a link"),
         Some(&format!("It opens on {device_name}.")),
     );
     dialog.add_responses(&[("cancel", "_Cancel"), ("send", "_Send")]);
@@ -47,7 +48,7 @@ pub(in crate::window) fn show_send_link_dialog(
         }
         if let Some(link) = link_to_send(&entry.text()) {
             daemon.send(DaemonCommand::SendShareText(device_id.clone(), link));
-            toast_from(&toast_target, "Link sent");
+            toast_from(&toast_target, "Sending the link");
         }
     });
 }

@@ -47,7 +47,9 @@ pub(crate) fn detect(current_desktop: &str) -> Desktop {
         .map(|name| name.trim().to_ascii_lowercase())
         .find_map(|name| {
             Some(match name.as_str() {
-                "gnome" | "gnome-classic" | "gnome-flashback" => Desktop::Gnome,
+                "gnome" | "gnome-classic" => Desktop::Gnome,
+                // Lists `GNOME` too, but has no GNOME Shell (so no top bar menu): the generic tray hint.
+                "gnome-flashback" => Desktop::Other,
                 "kde" => Desktop::Kde,
                 "cosmic" => Desktop::Cosmic,
                 "xfce" => Desktop::Xfce,
@@ -233,10 +235,13 @@ pub(crate) fn unlock() -> Result<Route, UnlockError> {
         Route::Cannot(name) => return Err(UnlockError::Unsupported(name.clone())),
         Route::Signal { pid, name } => {
             // hypridle/swayidle `unlock` hooks hear it too.
-            let _ = crate::device_links::logind::unlock();
+            let _ = crate::platform::Platform::current().lock.unlock();
             signal_locker(*pid, name).map_err(UnlockError::Failed)?;
         }
-        Route::Logind => crate::device_links::logind::unlock().map_err(UnlockError::Failed)?,
+        Route::Logind => crate::platform::Platform::current()
+            .lock
+            .unlock()
+            .map_err(UnlockError::Failed)?,
     }
     Ok(route)
 }
@@ -324,7 +329,7 @@ fn screensaver_active() -> bool {
 /// Whether this session is locked: logind's `LockedHint`, a standalone
 /// locker running, or the desktop's screensaver saying so.
 pub(crate) fn locked() -> bool {
-    crate::device_links::logind::locked() == Some(true)
+    crate::platform::Platform::current().lock.locked() == Some(true)
         || !running_lockers().is_empty()
         || screensaver_active()
 }
@@ -348,7 +353,7 @@ const LOCK_CHECK_AFTER: Duration = Duration::from_millis(1_500);
 /// else the session-bus screensavers; and on a bare compositor that ignored
 /// both (no swayidle/hypridle/xss-lock `lock` hook), a locker started here.
 pub(crate) fn lock() {
-    let mut asked = match crate::device_links::logind::lock() {
+    let mut asked = match crate::platform::Platform::current().lock.lock() {
         Ok(()) => true,
         Err(error) => {
             debug_log!("[Desktop] logind could not lock the session: {error}");
@@ -397,6 +402,7 @@ mod tests {
         for (name, desktop) in [
             ("GNOME", Desktop::Gnome),
             ("ubuntu:GNOME", Desktop::Gnome),
+            ("GNOME-Flashback:GNOME", Desktop::Other),
             ("KDE", Desktop::Kde),
             ("COSMIC", Desktop::Cosmic),
             ("XFCE", Desktop::Xfce),

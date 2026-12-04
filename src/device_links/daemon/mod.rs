@@ -21,7 +21,14 @@ fn unix_secs() -> i64 {
 /// Only silence is probed, so an active link never sends one of these.
 /// How long a link that is not paired, and not pairing, may stay open.
 pub(super) const UNPAIRED_LINK_MAX: std::time::Duration = std::time::Duration::from_secs(60);
+/// How long a stranger's session lingers once its link is gone.
+const STALE_SESSION_MAX: std::time::Duration = std::time::Duration::from_secs(300);
 pub(crate) const HEARTBEAT_IDLE: std::time::Duration = std::time::Duration::from_secs(10);
+
+/// The LAN probe cadence once a phone that is not dozing has gone suspiciously
+/// quiet on the data channel ([`LAN_ESCALATE_AFTER`]); otherwise, and while it
+/// dozes (the deliberate thaw), [`HEARTBEAT_IDLE`].
+pub(crate) const HEARTBEAT_IDLE_AWAKE: std::time::Duration = std::time::Duration::from_secs(2);
 
 /// A link quiet this long gives way to one the phone dials (it dials only
 /// when it has no link of its own) and is probed when the phone beacons: a
@@ -51,6 +58,72 @@ pub(super) fn heartbeat_dead(dozing: bool) -> std::time::Duration {
     } else {
         HEARTBEAT_DEAD
     }
+}
+
+/// Data-channel silence past which a LAN probe goes up from 10 s to 2 s: the
+/// desk's own data probe (sent after 2 s) has had a second to be answered and
+/// was not, so the silence is suspicious. A healthy phone answers it in
+/// milliseconds, never reaches this, and sees the old LAN rate.
+pub(crate) const LAN_ESCALATE_AFTER: std::time::Duration = std::time::Duration::from_secs(3);
+
+/// The data channel's silence as the LAN rules may read it: only while a peer
+/// is feature-ready. A stale clock (the ladder ran out, a negotiation is under
+/// way) would escalate the LAN heartbeat and cut its budget for a phone that
+/// has no data channel at all.
+pub(super) fn scoped_data_silence(
+    ready: bool,
+    data: Option<std::time::Duration>,
+) -> Option<std::time::Duration> {
+    data.filter(|_| ready)
+}
+
+/// The LAN probe cadence: [`HEARTBEAT_IDLE`] for a dozing phone (the thaw) and
+/// for one whose data channel is answering, [`HEARTBEAT_IDLE_AWAKE`] once the
+/// data channel has been silent past [`LAN_ESCALATE_AFTER`].
+pub(super) fn heartbeat_idle(
+    dozing: bool,
+    data_silence: Option<std::time::Duration>,
+) -> std::time::Duration {
+    if !dozing && data_silence.is_some_and(|silence| silence >= LAN_ESCALATE_AFTER) {
+        HEARTBEAT_IDLE_AWAKE
+    } else {
+        HEARTBEAT_IDLE
+    }
+}
+
+/// How long the LAN link may be silent before the phone is declared gone.
+/// Dozing is never shortened. Awake, the 30 s budget gives way when the data
+/// channel has been silent too ([`FAST_DEAD_AFTER`]: silence on both paths is
+/// the evidence) or when the phone said it is leaving.
+pub(super) fn lan_dead_after(
+    dozing: bool,
+    leaving: bool,
+    data_silence: Option<std::time::Duration>,
+) -> std::time::Duration {
+    use crate::device_links::webrtc::coordinator::{FAST_DEAD_AFTER, LEAVING_DEAD_AFTER};
+    if !dozing && leaving {
+        LEAVING_DEAD_AFTER
+    } else if !dozing && data_silence.is_some_and(|silence| silence >= FAST_DEAD_AFTER) {
+        FAST_DEAD_AFTER
+    } else {
+        heartbeat_dead(dozing)
+    }
+}
+
+/// The sorted ids of devices the UI shows as "Checking connection…".
+fn quiet_devices(devices: &Mutex<HashMap<String, DeviceView>>) -> Vec<String> {
+    let mut quiet: Vec<String> = devices
+        .lock()
+        .map(|devices| {
+            devices
+                .iter()
+                .filter(|(_, device)| device.quiet)
+                .map(|(id, _)| id.clone())
+                .collect()
+        })
+        .unwrap_or_default();
+    quiet.sort();
+    quiet
 }
 
 /// Whether a DeskLink window is on screen: the route and round trip are then
@@ -149,12 +222,50 @@ fn run_liveness_tick(
     devices: &Arc<Mutex<HashMap<String, DeviceView>>>,
     config: &Arc<Mutex<Config>>,
 ) {
-    let dead_after = |device_id: &str| {
-        heartbeat_dead(crate::device_links::webrtc::coordinator::is_dozing(
-            device_id,
-        ))
+    use crate::device_links::webrtc::coordinator::{
+        data_silence as clock, flush_pending_features, is_dozing, is_leaving,
     };
-    let tick = sessions.liveness_tick(std::time::Instant::now(), HEARTBEAT_IDLE, dead_after);
+    // The data clock means something only while a peer is feature-ready: a
+    // stale one (the ladder ran out, a negotiation is under way) must not
+    // escalate the LAN heartbeat to 2 s or cut its budget to 8 s.
+    let connections = sessions.connection_snapshot();
+    let ready: std::collections::HashSet<&str> = connections
+        .iter()
+        .filter(|connection| connection.feature_transport_ready)
+        .map(|connection| connection.device_id.as_str())
+        .collect();
+    let data_silence =
+        |device_id: &str| scoped_data_silence(ready.contains(device_id), clock(device_id));
+    let dead_after = |device_id: &str| {
+        lan_dead_after(
+            is_dozing(device_id),
+            is_leaving(device_id),
+            data_silence(device_id),
+        )
+    };
+    let tick = sessions.liveness_tick(
+        std::time::Instant::now(),
+        |device_id| heartbeat_idle(is_dozing(device_id), data_silence(device_id)),
+        dead_after,
+    );
+    // Features queued while a ready phone was quiet go out, in order, once it
+    // answers again (any packet clears quiet): the queue never waits for a
+    // feature-ready edge that a mere hiccup does not make.
+    for id in &ready {
+        let quiet = devices
+            .lock()
+            .ok()
+            .and_then(|devices| devices.get(*id).map(|device| device.quiet))
+            .unwrap_or(true);
+        if quiet {
+            continue;
+        }
+        if let Some(binding) = sessions.current_binding(id) {
+            if sessions.has_pending_features(&binding).unwrap_or(false) {
+                flush_pending_features(&binding, sessions);
+            }
+        }
+    }
 
     for binding in tick.probe {
         let packet = super::packet::NetworkPacket::new(super::packet::PACKET_TYPE_HEARTBEAT);
@@ -176,9 +287,15 @@ fn run_liveness_tick(
         handshake::handle_disconnect(&binding, devices, sessions, "Not paired".to_string());
     }
 
+    // A stranger's id leaves no session behind for ever.
+    sessions.reap_stale_sessions(std::time::Instant::now(), STALE_SESSION_MAX, |id| {
+        config.lock().is_ok_and(|config| config.is_trusted(id))
+    });
+
     for binding in tick.dead {
         eprintln!(
-            "[Daemon] No traffic from {} in {}s; treating the link as dead",
+            "[Daemon] {} No traffic from {} in {}s; treating the link as dead",
+            crate::device_links::webrtc::coordinator::stamp(),
             binding.device_id,
             dead_after(&binding.device_id).as_secs()
         );
@@ -194,8 +311,8 @@ fn run_liveness_tick(
 pub use commands::DaemonCommand;
 pub use handle::{DaemonEvent, DaemonHandle};
 pub(crate) use packet_handler::{
-    admit_lock_operation, held_links, is_desktop_locked as desktop_locked, lock_desktop,
-    open_link_now, take_held_link,
+    claim_lock_slot, held_links, is_desktop_locked as desktop_locked, lock_desktop,
+    lock_slot_is_free, open_link_now, take_held_link,
 };
 pub(crate) use state::{push_error as push_user_error, push_event};
 
@@ -207,11 +324,13 @@ pub mod dispatcher;
 pub mod file_transfer;
 pub mod handle;
 pub mod handshake;
+pub mod introductions;
 pub mod network;
 pub mod packet_handler;
 pub mod pairing_commands;
 mod power;
 pub mod state;
+pub mod typed_address;
 pub mod validation;
 
 pub(super) struct DaemonWorker {
@@ -223,6 +342,8 @@ pub(super) struct DaemonWorker {
     pub(super) events: Arc<Mutex<Vec<handle::DaemonEvent>>>,
     pub(super) command_rx: Receiver<DaemonCommand>,
     pub(super) tcp_port: u16,
+    /// The OS services, built once at start-up (see `platform::Platform`).
+    pub(super) platform: crate::platform::Platform,
 }
 
 impl DaemonWorker {
@@ -232,6 +353,7 @@ impl DaemonWorker {
         events: Arc<Mutex<Vec<handle::DaemonEvent>>>,
         command_rx: Receiver<DaemonCommand>,
         paired_known: &std::sync::atomic::AtomicU8,
+        platform: crate::platform::Platform,
     ) -> Result<Self, String> {
         let mut loaded = Config::load()?;
         // A damaged settings file set aside, or a newer one kept read-only:
@@ -259,7 +381,7 @@ impl DaemonWorker {
         paired_known.store(handle::LOAD_KNOWN, std::sync::atomic::Ordering::Release);
         crate::startup("paired phones known");
         // What this computer must have for a link to work, said once and
-        // plainly (not as "Can't reach the phone", six rungs later).
+        // plainly (not as "Can't reach the device", six rungs later).
         if let Some(problem) = crate::device_links::webrtc::plugin_problem() {
             eprintln!("[DeskLink] {problem}");
             state::push_error(&errors, problem);
@@ -310,7 +432,10 @@ impl DaemonWorker {
             crate::device_links::contacts::install(config.contacts_dir());
             crate::device_links::notes::install(config.notes_dir());
             if !cfg!(test) {
-                crate::device_links::folders::start(config.folders_dir());
+                crate::device_links::folders::start(
+                    config.folders_dir(),
+                    config.local_device_id().to_string(),
+                );
             }
             config.transfer_state_paths()
         });
@@ -327,12 +452,14 @@ impl DaemonWorker {
             Arc::clone(&errors),
         );
         if !cfg!(test) {
-            if crate::device_links::config::app_settings().forward_notifications {
-                crate::device_links::desk_notifications::start();
+            if crate::device_links::config::app_settings()
+                .peer_pref_anywhere(crate::device_links::config::PeerPref::ForwardNotifications)
+            {
+                platform.notifier.start();
             }
-            crate::device_links::mpris::start();
+            platform.media.start();
             crate::device_links::glide::start();
-            crate::device_links::pty::jobs::start_watch();
+            platform.pty.start_watch();
         }
 
         Ok(Self {
@@ -344,6 +471,7 @@ impl DaemonWorker {
             events,
             command_rx,
             tcp_port,
+            platform,
         })
     }
 
@@ -361,10 +489,12 @@ impl DaemonWorker {
         let config = Arc::clone(&self.config);
         let errors = Arc::clone(&self.errors);
         let events = Arc::clone(&self.events);
+        let platform = self.platform.clone();
         thread::spawn(move || {
-            let mut stay_awake = power::StayAwake::default();
+            let mut stay_awake = power::StayAwake::new(Arc::clone(&platform.power));
             let mut tick: u32 = 0;
             let mut last_reachable: Vec<(String, bool)> = Vec::new();
+            let mut last_quiet: Vec<String> = Vec::new();
             while !shutdown.load(Ordering::Acquire) {
                 tick = tick.wrapping_add(1);
                 // Every second while a window shows them, else every five.
@@ -376,6 +506,19 @@ impl DaemonWorker {
                 // device to go unreachable — and the peer is told, so it stops
                 // waiting too.
                 pairing_commands::expire_pairings(&sessions, &devices, unix_secs());
+                // A yes to an introduction: pair with the device it named,
+                // once its link shows the vouched-for certificate.
+                introductions::drive(
+                    &pairing_commands::PairingContext {
+                        sessions: Arc::clone(&sessions),
+                        devices: Arc::clone(&devices),
+                        config: Arc::clone(&config),
+                        errors: Arc::clone(&errors),
+                        events: Arc::clone(&events),
+                    },
+                    super::introductions::global(),
+                    unix_secs(),
+                );
                 // A phone that paired again under a new id may be the same
                 // phone reinstalled: its old record is replaced only when it
                 // is offline and looks like the same machine, and the user is
@@ -388,6 +531,14 @@ impl DaemonWorker {
                 run_liveness_tick(&sessions, &devices, &config);
                 let connections = sessions.connection_snapshot();
                 state::reconcile_connection_status(&devices, &connections);
+                // "Checking connection…" shows or clears: the window learns
+                // at once, not at its next tick.
+                let quiet_now = quiet_devices(&devices);
+                if quiet_now != last_quiet {
+                    last_quiet = quiet_now;
+                    state::wake_ui();
+                    state::nudge_tickers();
+                }
                 if let Some(notice) = crate::device_links::vault::take_notice() {
                     state::push_error(&errors, notice);
                 }
@@ -438,12 +589,19 @@ impl DaemonWorker {
     }
 
     pub(super) fn run(self) -> Result<(), String> {
-        self.start_udp_listener()?;
+        // Not `?`: with the port held by a program that does not share it, discovery by broadcast is
+        // lost, but the TCP listener, mDNS, the redialer and every UI command still work. Giving up
+        // here left a window that looked alive and answered nothing.
+        if let Err(error) = self.start_udp_listener() {
+            state::push_error(&self.errors, error);
+        }
         self.start_broadcaster();
         self.start_redialer();
         self.start_mdns_advertiser();
         self.start_clipboard_listener();
         self.start_status_reconciler();
+        // What later network signals are compared with.
+        network::note_network_view(self.network_view());
         // First run: start at login unless the user already decided.
         // Later runs: an entry the desktop's own Autostart settings removed
         // turns the switch off rather than reading on while nothing starts.

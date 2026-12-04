@@ -1,5 +1,5 @@
-//! "From your phone" (W12): the latest photos and screenshots a phone sent on
-//! its own, at the top of the Files page. Each has Copy, Open, Save and Remove.
+//! "From your device" (W12): the latest photos and screenshots a phone sent on
+//! its own, the last region of the Files page. Each has Copy, Open, Save and Remove.
 
 use std::path::{Path, PathBuf};
 
@@ -54,12 +54,34 @@ fn build(
     if !on || items.is_empty() {
         return None;
     }
-    let card = ui_kit::card(Some(&format!("From your phone · {}", device.name)));
-    card.set_spacing(12);
+    // A region like the others: its head, then the strip, no card around.
+    let card = gtk::Box::builder()
+        .orientation(gtk::Orientation::Vertical)
+        .spacing(8)
+        .build();
+    let head = gtk::Box::builder()
+        .spacing(8)
+        .css_classes(["home-region-head"])
+        .build();
+    let heading = ui_kit::section_header("From your device");
+    heading.set_wrap(false);
+    heading.set_valign(gtk::Align::Center);
+    head.append(&heading);
+    let note = super::ellipsized("New photos and screenshots", &["dl-secondary"]);
+    note.set_valign(gtk::Align::Center);
+    note.set_tooltip_text(Some(&format!("Sent by {}", device.name)));
+    head.append(&note);
+    card.append(&head);
     let row = gtk::Box::builder().spacing(12).build();
     for item in items {
-        row.append(&tile(item, downloads.clone()));
+        let tile = tile(item, downloads.clone());
+        // Four or more fill the column to its edge, like the lists above.
+        if items.len() >= 4 {
+            tile.set_hexpand(true);
+        }
+        row.append(&tile);
     }
+    row.set_homogeneous(items.len() >= 4);
     card.append(
         &gtk::ScrolledWindow::builder()
             .hscrollbar_policy(gtk::PolicyType::Automatic)
@@ -261,7 +283,7 @@ fn open_image(widget: &impl IsA<gtk::Widget>, path: &Path) {
     gtk::FileLauncher::new(Some(&gio::File::for_path(path))).launch(
         window.as_ref(),
         gio::Cancellable::NONE,
-        |_| {},
+        crate::window::launched(window.clone(), "the picture"),
     );
 }
 
@@ -296,7 +318,7 @@ impl DesklinkWindow {
             let phone = devices
                 .iter()
                 .find(|device| device.id == arrived.device_id)
-                .map_or("your phone", |device| device.name.as_str());
+                .map_or("your device", |device| device.name.as_str());
             let toast = adw::Toast::new(&format!("Photo or screenshot from {phone}"));
             toast.set_use_markup(false);
             toast.set_timeout(8);

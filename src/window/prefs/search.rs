@@ -114,41 +114,51 @@ const fn row(group: usize, title: &'static str, phone: bool, words: &'static str
 
 /// Every setting, group by group: the same titles as
 /// `testdata/settings_rows.json` (a test keeps the two in step).
-pub(in crate::window) const ROWS: [SettingRow; 34] = [
-    row(0, "Keep this computer awake while a phone is connected", false, "sleep suspend lid closed battery power stay awake caffeine"),
-    row(0, "Let this phone keep the computer awake", true, "sleep suspend lid battery power stay awake allow"),
+pub(in crate::window) const ROWS: [SettingRow; 44] = [
+    row(0, "Keep this computer awake while a device is connected", false, "sleep suspend lid closed battery power stay awake caffeine"),
+    row(0, "Let this device keep the computer awake", true, "sleep suspend lid battery power stay awake allow"),
     row(0, "Start at login", false, "startup start at login autostart boot launch open automatically restart"),
-    row(0, "This computer's name", false, "rename name computer name hostname what phones see"),
-    row(0, "Pair another phone…", false, "pair add new phone connect second device qr code tablet"),
+    row(0, "This computer's name", false, "rename name computer name hostname what devices see"),
+    row(0, "Pair another device…", false, "pair add new phone connect second device qr code tablet"),
+    row(0, "Style", false, "dark mode light theme night colours colors appearance"),
+    row(0, "Accent colour", false, "accent color colour theme highlight blue red green purple pink orange teal amber graphite swatch buttons links selection"),
+    row(0, "Serif titles", false, "serif titles headings big names font typeface appearance"),
+    row(0, "Compact density", false, "compact density tighter rows small windows spacing appearance"),
+    row(0, "Tray icon", false, "status icon top bar panel system tray indicator"),
+    row(0, "GNOME extension", false, "top bar menu panel quick settings lock screen"),
+    row(0, "Phone in the top bar", false, "top bar panel indicator icon"),
     row(1, "Show {phone}'s notifications here", true, "alerts messages banners reply mirror popups"),
     row(1, "Command alerts", true, "terminal finished done long running command notify notifications"),
-    row(1, "Send this computer's notifications to the phone", true, "forward desktop notifications alerts apps"),
+    row(1, "Send this computer's notifications to the device", true, "forward desktop notifications alerts apps"),
+    row(1, "Send this computer's notifications to {phone}", true, "forward desktop notifications alerts apps this device only own choice"),
     row(1, "Share Do Not Disturb with {phone}", true, "dnd silent quiet mute focus banners notifications"),
-    row(2, "Share this computer's clipboard with phones", true, "copy paste sync clipboard text"),
-    row(3, "Pause music during calls", true, "media player music pause stop audio sound ring phone call"),
-    row(3, "Show calls on this computer", true, "phone call incoming answer decline ring bar notification missed calls"),
-    row(3, "Show caller names on the lock screen", true, "privacy lock screen locked caller id name number hide show incoming call"),
-    row(3, "Ring on this computer", true, "ring sound chime tone phone call volume quiet silent"),
-    row(3, "Name callers from {phone}'s contacts", true, "caller id contacts names numbers people who is calling"),
-    row(4, "Phones may hear this computer's microphone", true, "mic microphone audio voice record sound listen"),
-    row(5, "Glide onto {phone}", true, "mouse keyboard pointer cursor trackpad touchpad edge move control screen edge"),
-    row(5, "Let the phone control mouse and keyboard", true, "remote control share screen screen sharing mouse keyboard trackpad touchpad approve allow permissions"),
-    row(6, "Bucket with {phone}", true, "shared folder files sync drop share"),
-    row(6, "Downloads folder", true, "download location save where files go received folder open"),
-    row(6, "Accept photos and screenshots from {phone}", true, "photos pictures images gallery camera screenshots automatic files"),
-    row(7, "Ask before terminal and screen access", false, "password session password pin lock secure protect screen sharing terminal privacy"),
-    row(7, "Terminal access", true, "terminal shell command line console allow permissions"),
-    row(7, "Unlock with {phone} nearby", true, "unlock lock screen login password nearby proximity"),
-    row(7, "Lock when I walk away with {phone}", true, "lock away leave walk screen lock security"),
-    row(7, "Unpair {phone}…", true, "unpair forget remove phone disconnect delete pair"),
-    row(8, "Style", false, "dark mode light theme night colours colors appearance"),
-    row(8, "Tray icon", false, "status icon top bar panel system tray indicator"),
-    row(8, "GNOME extension", false, "top bar menu panel quick settings lock screen"),
-    row(8, "Phone in the top bar", false, "top bar panel indicator icon"),
-    row(9, "Connection history", false, "log logs sessions past connections when activity"),
-    row(9, "System check", false, "requirements install missing problems troubleshoot diagnose fix permissions"),
-    row(9, "Crash reports", false, "logs bug report crash folder problems"),
-    row(9, "About", false, "about version credits licence license developer new release notes problem"),
+    row(1, "Share this computer's clipboard with devices", true, "copy paste sync clipboard text"),
+    row(1, "Share the clipboard with {phone}", true, "copy paste sync clipboard text this device only own choice"),
+    row(1, "Pause music during calls", true, "media player music pause stop audio sound ring phone call"),
+    row(1, "Show calls on this computer", true, "phone call incoming answer decline ring bar notification missed calls"),
+    row(1, "Show caller names on the lock screen", true, "privacy lock screen locked caller id name number hide show incoming call"),
+    row(1, "Ring on this computer", true, "ring sound chime tone phone call volume quiet silent"),
+    row(1, "Name callers from {phone}'s contacts", true, "caller id contacts names numbers people who is calling"),
+    row(1, "Devices may hear this computer's microphone", true, "mic microphone audio voice record sound listen"),
+    row(1, "{phone} may hear this computer's microphone", true, "mic microphone audio voice record sound listen this device only own choice"),
+    row(1, "Bucket with {phone}", true, "shared folder files sync drop share"),
+    row(1, "Downloads folder", true, "download location save where files go received folder open"),
+    row(1, "Show Send to phone in the file manager", true, "right click context menu files nautilus dolphin nemo thunar send to open with"),
+    row(1, "Accept photos and screenshots from {phone}", true, "photos pictures images gallery camera screenshots automatic files"),
+    row(2, "Glide onto {phone}", true, "mouse keyboard pointer cursor trackpad touchpad edge move control screen edge"),
+    row(2, "Let the device control mouse and keyboard", true, "remote control share screen screen sharing mouse keyboard trackpad touchpad approve allow permissions"),
+    row(3, "Ask before terminal and screen access", false, "password session password pin lock secure protect screen sharing terminal privacy"),
+    row(3, "Terminal access", true, "terminal shell command line console allow permissions"),
+    row(3, "Unlock with {phone} nearby", true, "unlock lock screen login password nearby proximity"),
+    row(3, "Lock when I walk away with {phone}", true, "lock away leave walk screen lock security"),
+    row(3, "Unpair {phone}…", true, "unpair forget remove phone disconnect delete pair"),
+    row(4, "Check for updates", false, "update updates new version release check latest upgrade"),
+    row(4, "Check automatically", false, "update updates automatic daily background check"),
+    row(4, "Update channel", false, "update updates stable beta channel release preview"),
+    row(5, "Connection history", false, "log logs sessions past connections when activity"),
+    row(5, "System check", false, "requirements install missing problems troubleshoot diagnose fix permissions"),
+    row(5, "Crash reports", false, "logs bug report crash folder problems"),
+    row(5, "About", false, "about version credits licence license developer new release notes problem"),
 ];
 
 /// Whether `title` is `template` with the phone's name in place of `{phone}`.
@@ -166,10 +176,10 @@ pub(in crate::window) fn fits(template: &str, title: &str) -> bool {
 /// What people type, and the setting it must find (Settings search and
 /// Find anything both).
 #[cfg(test)]
-pub(in crate::window) const SYNONYMS: [(&str, &str); 33] = [
+pub(in crate::window) const SYNONYMS: [(&str, &str); 38] = [
     (
         "battery",
-        "Keep this computer awake while a phone is connected",
+        "Keep this computer awake while a device is connected",
     ),
     ("notifications", "Show {phone}'s notifications here"),
     ("lock", "Lock when I walk away with {phone}"),
@@ -177,16 +187,16 @@ pub(in crate::window) const SYNONYMS: [(&str, &str); 33] = [
     ("files", "Bucket with {phone}"),
     ("folder", "Downloads folder"),
     ("download location", "Downloads folder"),
-    ("keyboard", "Let the phone control mouse and keyboard"),
+    ("keyboard", "Let the device control mouse and keyboard"),
     ("mouse", "Glide onto {phone}"),
     ("trackpad", "Glide onto {phone}"),
     ("screen", "Ask before terminal and screen access"),
-    ("share screen", "Let the phone control mouse and keyboard"),
+    ("share screen", "Let the device control mouse and keyboard"),
     ("dark mode", "Style"),
-    ("sound", "Phones may hear this computer's microphone"),
-    ("microphone", "Phones may hear this computer's microphone"),
+    ("sound", "Devices may hear this computer's microphone"),
+    ("microphone", "Devices may hear this computer's microphone"),
     ("password", "Ask before terminal and screen access"),
-    ("pair", "Pair another phone…"),
+    ("pair", "Pair another device…"),
     ("unpair", "Unpair {phone}…"),
     ("forget", "Unpair {phone}…"),
     ("rename", "This computer's name"),
@@ -197,12 +207,17 @@ pub(in crate::window) const SYNONYMS: [(&str, &str); 33] = [
     ("gallery", "Accept photos and screenshots from {phone}"),
     ("pictures", "Accept photos and screenshots from {phone}"),
     ("touchpad", "Glide onto {phone}"),
-    ("copy paste", "Share this computer's clipboard with phones"),
+    ("copy paste", "Share this computer's clipboard with devices"),
     ("alerts", "Show {phone}'s notifications here"),
     ("calls", "Show calls on this computer"),
     ("shell", "Terminal access"),
     ("remove phone", "Unpair {phone}…"),
     ("contacts", "Name callers from {phone}'s contacts"),
+    ("computer", "This computer's name"),
+    ("version", "Check for updates"),
+    ("beta", "Update channel"),
+    ("upgrade", "Check for updates"),
+    ("logs", "Crash reports"),
 ];
 
 /// The search words of the row titled `title` ("" for one not in [`ROWS`]).
@@ -212,19 +227,16 @@ fn keywords_of(title: &str) -> &'static str {
         .map_or("", |row| row.words)
 }
 
-/// The groups of the Settings page, in the order the phone uses too:
-/// Connection, Notifications, Clipboard, Calls, Sound, Control, Files,
-/// Privacy & security, Appearance, Advanced. Only what people change is
-/// here; everything else is a fixed default.
-pub(in crate::window) const GROUPS: [&str; 10] = [
-    "Connection",
-    "Notifications",
-    "Clipboard",
-    "Calls",
-    "Sound",
-    "Control",
-    "Files",
-    "Privacy & security",
-    "Appearance",
+/// The six sections of Settings, in the order the phone uses too
+/// (`testdata/settings_rows.json`, spec "Settings in 6 sections"): each is
+/// the old groups folded in order. This device = Connection + Appearance;
+/// Sharing = Notifications, Clipboard, Calls, Sound and Files; Screen and
+/// control = Control; Privacy and security; Updates; Advanced.
+pub(in crate::window) const GROUPS: [&str; 6] = [
+    "This device",
+    "Sharing",
+    "Screen and control",
+    "Privacy and security",
+    "Updates",
     "Advanced",
 ];

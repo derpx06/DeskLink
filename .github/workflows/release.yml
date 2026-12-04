@@ -12,6 +12,9 @@ permissions:
 # Actions > Variables; a release without it would ship a placeholder address.
 env:
   DESKLINK_RELAY_URL: ${{ vars.DESKLINK_RELAY_URL }}
+  # The signed update manifest's address (docs/UPDATES.md): a repository VARIABLE, not a
+  # secret. Empty is allowed and gives a build whose update check is inert.
+  DESKLINK_UPDATE_URL: ${{ vars.DESKLINK_UPDATE_URL }}
 
 jobs:
   # Nothing is built or published unless the checks pass on this tag.
@@ -26,7 +29,7 @@ jobs:
       - name: Install dependencies
         run: |
           pacman -Syu --noconfirm --needed \
-            base-devel rust meson gtk4 libadwaita openssl libnice \
+            base-devel rust meson gtk4 libadwaita vte4 openssl libnice \
             gstreamer gst-plugins-base gst-plugins-good gst-plugins-bad \
             gst-plugin-pipewire gst-plugin-gtk4 gst-libav \
             desktop-file-utils appstream
@@ -36,7 +39,26 @@ jobs:
       - name: Check the tag and the relay address
         run: |
           grep -q "version: '${GITHUB_REF_NAME#v}'" meson.build
-          test -n "$DESKLINK_RELAY_URL"
+          # The relay address is only needed once the relay is compiled in
+          # (RELAY_ENABLED); in a LAN-only release it is inert.
+          if [ -z "$DESKLINK_RELAY_URL" ]; then
+            flag=$(grep -E 'const RELAY_ENABLED: bool = (true|false)' src/device_links/relay_link/mod.rs || true)
+            [ -n "$flag" ] || { echo "::error::cannot read RELAY_ENABLED in src/device_links/relay_link/mod.rs"; exit 1; }
+            if echo "$flag" | grep -q '= true'; then
+              echo "::error::DESKLINK_RELAY_URL is not set but the relay is enabled in this build"
+              exit 1
+            fi
+            echo "::warning::DESKLINK_RELAY_URL is not set: this release is LAN-only (RELAY_ENABLED is false)"
+          fi
+          # The update address: https only, read from the environment (never interpolated here).
+          if [ -z "$DESKLINK_UPDATE_URL" ]; then
+            echo "::warning::update check inert: DESKLINK_UPDATE_URL not set"
+            echo "## Update check inert" >> "$GITHUB_STEP_SUMMARY"
+            echo "DESKLINK_UPDATE_URL is not set: this build never checks for updates." >> "$GITHUB_STEP_SUMMARY"
+          elif ! printf '%s' "$DESKLINK_UPDATE_URL" | grep -Eq '^https://[A-Za-z0-9.-]+(:[0-9]+)?(/[A-Za-z0-9._~%/-]*)?$'; then
+            echo "::error::DESKLINK_UPDATE_URL must be an https:// address"
+            exit 1
+          fi
 
       - name: Build the app tarball
         run: |
@@ -74,7 +96,9 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
 
       - name: The manifest is releasable (tag, commit, permissions)
-        run: python3 flatpak/check-manifest.py --release || { echo "::error::finish the TODO(owner) lines (flatpak/check-manifest.py --release)"; exit 1; }
+        # The tag's own commit cannot be written in the manifest it tags: it is
+        # this run's (the Flathub PR carries the committed one).
+        run: python3 flatpak/check-manifest.py --release --commit "$GITHUB_SHA" || { echo "::error::the Flatpak manifest is not releasable (flatpak/check-manifest.py --release)"; exit 1; }
 
       - name: Generate cargo sources and a manifest for this checkout
         run: |
@@ -83,20 +107,14 @@ jobs:
           git clone https://github.com/flatpak/flatpak-builder-tools /tmp/fbt
           git -C /tmp/fbt checkout 9d86d336a39b9af38b86f114b6ce5820fe260f91
           python3 /tmp/fbt/cargo/flatpak-cargo-generator.py Cargo.lock -o flatpak/cargo-sources.json
-          python3 - <<'PY'
-          import json, os
-          m = json.load(open("derx06.desklink.com.json"))
-          m["build-options"]["env"]["DESKLINK_RELAY_URL"] = os.environ["DESKLINK_RELAY_URL"]
-          m["modules"][0]["sources"][0] = {"type": "dir", "path": ".", "skip": [".flatpak-builder", "build-flatpak", "repo", "target"]}
-          json.dump(m, open("ci-manifest.json", "w"), indent=2)
-          PY
+          python3 flatpak/ci-manifest.py
 
       - name: Build the bundle
         run: |
           version=${GITHUB_REF_NAME#v}
           flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
           flatpak-builder --user --install-deps-from=flathub --repo=repo --force-clean build-flatpak ci-manifest.json
-          flatpak build-bundle repo "desklink-$version-x86_64.flatpak" derx06.desklink.com
+          flatpak build-bundle --runtime-repo=https://dl.flathub.org/repo/flathub.flatpakrepo repo "desklink-$version-x86_64.flatpak" derx06.desklink.com
 
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
@@ -118,6 +136,13 @@ jobs:
 
       - uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2
         with:
+          # 0.x is a beta: a PRERELEASE, so it is never "latest".
+          prerelease: true
+          name: ${{ github.ref_name }} (beta)
+          body: |
+            **Beta.** DeskLink ${{ github.ref_name }} is the first public release: it works and is still being
+            shaped. Install: the Flatpak bundle (`flatpak install --user ./desklink-*.flatpak`) or the tarball;
+            see the README. Please report problems on the issue tracker.
           generate_release_notes: true
           files: |
             desklink-*

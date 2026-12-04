@@ -1,0 +1,229 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+  <string name="app_name">DeskLink</string>
+  <string name="manifest_label_share">שליחה למכשיר</string>
+  <string name="foreground_notification_no_devices">לא מחובר לאף מכשיר</string>
+  <string name="foreground_notification_devices">מחובר אל: %s</string>
+  <string name="foreground_notification_send_clipboard">שליחת לוח גזירים</string>
+  <string name="pref_plugin_battery">דיווח סוללה</string>
+  <string name="pref_plugin_battery_desc">דיווח רציף על אחוז הסוללה למחשב</string>
+  <string name="pref_plugin_clipboard">סנכרון לוח הגזירים</string>
+  <string name="pref_plugin_clipboard_desc">שיתוף תוכן לוח הגזירים</string>
+  <string name="pref_plugin_clipboard_sent">לוח הגזירים נשלח</string>
+  <string name="pref_plugin_mousepad">שליטה מרחוק</string>
+  <string name="pref_plugin_mousepad_desc_nontv">להשתמש בטלפון או במחשב הלוח כמשטח מגע ומקלדת</string>
+  <string name="pref_plugin_mpris">פקדי מדיה</string>
+  <string name="pref_plugin_mpris_desc">אספקת שליטה מרוחקת על נגן המדיה שלך</string>
+  <string name="pref_plugin_contacts">מסנכרן אנשי קשר</string>
+  <string name="pref_plugin_contacts_desc">מאפשר סנכרון ספר הכתובת של המכשיר</string>
+  <string name="pref_plugin_ping">פינג</string>
+  <string name="pref_plugin_ping_desc">שליחת וקבלת פינגים</string>
+  <string name="pref_plugin_notifications">סנכרון התראות</string>
+  <string name="pref_plugin_notifications_desc">הראה את ההתראות מהפלאפון בהתקן אחר</string>
+  <string name="pref_plugin_receive_notifications">קבלת התראות</string>
+  <string name="pref_plugin_receive_notifications_desc">קבלת התראות ממכשיר אחר ולהציג אותן במכשיר שלך</string>
+  <string name="pref_plugin_sharereceiver">שיתוף וקבלה</string>
+  <string name="pref_plugin_sharereceiver_desc">שיתוף קבצים וכתובות בין מכשירים</string>
+  <string name="pref_plugin_inputdevicesreceiver">שיתוף התקני קלט</string>
+  <string name="pref_plugin_inputdevicesreceiver_desc">שיתוף עכבר ומקלדת עם מכשירים מרוחקים</string>
+  <string name="device_list_empty">אין התקנים</string>
+  <string name="ok">אישור</string>
+  <string name="cancel">ביטול</string>
+  <string name="open_settings">פתיחת הגדרות</string>
+  <string name="no_permissions">צריך להעניק הרשאת לגישה להתראות</string>
+  <string name="no_permission_mprisreceiver">כדי לאפשר לשלוט בנגני המדיה שלך צריך להעניק גישה להתראות</string>
+  <string name="send_ping">שליחת פינג</string>
+  <string name="open_mousepad">שליטה מרחוק</string>
+  <string name="mousepad_sensitivity_settings_title">הגדרת רגישות משטח המגע</string>
+  <string name="mousepad_scroll_direction_title">היפוך כיוון הגלילה</string>
+  <string-array name="mousepad_sensitivity_entries">
+    <item>הכי איטית</item>
+    <item>יותר איטית מהכי איטית</item>
+    <item>ברירת מחדל</item>
+    <item>יותר מברירת המחדל</item>
+    <item>הכי מהיר</item>
+  </string-array>
+  <string name="mouse_receiver_plugin_description">קבלת תנועות עכבר מרוחקות</string>
+  <string name="mouse_receiver_plugin_name">מקלט עכבר</string>
+  <string name="mouse_receiver_no_permissions">כדי לקבל קלט מגע יש להעניק הרשאות נגישות כדי לשלוט במכשיר שלך באופן מלא</string>
+  <string name="device_menu_unpair">הפרדה</string>
+  <string name="unknown_sender">מוען לא ידוע</string>
+  <string name="error_not_reachable">המכשיר לא זמין</string>
+  <string name="error_already_paired">המכשיר כבר מצומד</string>
+  <string name="error_timed_out">נגמר הזמן</string>
+  <string name="error_clocks_not_match">שעוני המכשירים לא תואמים</string>
+  <string name="error_canceled_by_user">בוטל על ידי המשתמש</string>
+  <string name="error_canceled_by_other_peer">בוטל מהצד השני</string>
+  <string name="my_device_fingerprint">טביעת אצבע ב־SHA256 של אישור המכשיר שלך היא:</string>
+  <string name="remote_device_fingerprint">טביעת אצבע ב־SHA256 של אישור המכשיר המרוחק היא:</string>
+  <string name="pair_requested">התקבלה בקשת צימוד</string>
+  <string name="pairing_request_from">בקשת צימוד מאת ‚%1s’</string>
+  <plurals name="incoming_file_title">
+    <item quantity="one">התקבל קובץ %1$d מהמכשיר %2$s</item>
+    <item quantity="two">התקבלו %1$d קבצים מהמכשיר %2$s</item>
+    <item quantity="many"/>
+    <item quantity="other"/>
+  </plurals>
+  <plurals name="incoming_files_text">
+    <item quantity="one">קובץ: %1s</item>
+    <item quantity="two">(קובץ %2$d מתוך %3$d) : %1$s</item>
+    <item quantity="many"/>
+    <item quantity="other"/>
+  </plurals>
+  <plurals name="outgoing_file_title">
+    <item quantity="one">קובץ %1$d נשלח אל %2$s</item>
+    <item quantity="two">%1$d קבצים נשלחים אל %2$s</item>
+    <item quantity="many"/>
+    <item quantity="other"/>
+  </plurals>
+  <plurals name="outgoing_files_text">
+    <item quantity="one">קובץ: %1$s</item>
+    <item quantity="two">(קובץ %2$d מתוך %3$d) : %1$s</item>
+    <item quantity="many"/>
+    <item quantity="other"/>
+  </plurals>
+  <plurals name="received_files_title">
+    <item quantity="one">התקבל קובץ מהמכשיר %1$s</item>
+    <item quantity="two">%2$d קבצים התקבלו מהמכשיר %1$s</item>
+    <item quantity="many"/>
+    <item quantity="other"/>
+  </plurals>
+  <plurals name="received_files_fail_title">
+    <item quantity="one">קבלת קובץ מהמכשיר %1$s נכשלה</item>
+    <item quantity="two">קבלת %2$d מתוך %3$d קבצים מהמכשיר %1$s נכשלה</item>
+    <item quantity="many"/>
+    <item quantity="other"/>
+  </plurals>
+  <plurals name="sent_files_title">
+    <item quantity="one">קובץ נשלח אל %1$s</item>
+    <item quantity="two">נשלחו %2$d קבצים אל %1$s</item>
+    <item quantity="many"/>
+    <item quantity="other"/>
+  </plurals>
+  <plurals name="send_files_fail_title">
+    <item quantity="one">שליחת הקובץ אל %1$s נכשלה</item>
+    <item quantity="two">שליחת %2$d מתוך %3$d קבצים אל %1$s נכשלה</item>
+    <item quantity="many"/>
+    <item quantity="other"/>
+  </plurals>
+  <string name="tap_to_open">להקיש לפתיחה</string>
+  <string name="received_file_text">נקישה לפתיחת ‚%1s’</string>
+  <string name="cannot_create_file">לא ניתן ליצור את הקובץ %s</string>
+  <string name="request_pairing">בקשת צימוד</string>
+  <string name="pairing_accept">אישור</string>
+  <string name="pairing_reject">דחייה</string>
+  <string name="settings">הגדרות</string>
+  <string name="mpris_play">נגינה</string>
+  <string name="mpris_pause">השהיה</string>
+  <string name="mpris_previous">הקודם</string>
+  <string name="mpris_next">הבא</string>
+  <string name="mpris_volume">עוצמה</string>
+  <string name="mpris_notifications_explanation">צריך הרשאת התראות כדי להציג מדיה מרוחק במגירת ההתראות</string>
+  <string name="share_to">שיתוף אל…</string>
+  <string name="unreachable_device_dynamic_shortcut">%s (✕)</string>
+  <string name="unreachable_device_url_share_text">כתובות שותפו להתקן בלתי נגיש והן תועברנה אליו ברגע שישוב להיות נגיש.\n\n</string>
+  <string name="unreachable_share_toast">הכתובת תשותף בפעם הבאה שהמכשיר יהיה מחובר.</string>
+  <string name="protocol_version">גרסת פרוטוקול:</string>
+  <string name="protocol_version_newer">המכשיר משתמש בגרסה חדשה יותר</string>
+  <string name="invalid_device_name">שם המכשיר שגוי</string>
+  <string name="shareplugin_text_saved">התקבל טקסט, נשמר ללוח הגזירים</string>
+  <string name="custom_devices_settings">רשימת מכשירים מותאמת אישית</string>
+  <string name="custom_devices_settings_summary">%d התקנים נוספו ידנית</string>
+  <string name="custom_device_list">הוספת מכשירים לפי IP</string>
+  <string name="custom_device_deleted">מכשיר מותאם אישית נמחק</string>
+  <string name="custom_device_list_help">אם המכשיר שלך לא מזוהה אוטומטית אפשר להוסיף את כתובת ה־IP או את שם המארח שלו בלחיצה על הכפתור שלהלן</string>
+  <string name="custom_device_fab_hint">הוספת מכשיר</string>
+  <string name="undo">החזרה</string>
+  <string name="share_destination_folder_preference">תיקיית יעד</string>
+  <string name="share">שיתוף</string>
+  <string name="share_received_file">שיתוף „%s”</string>
+  <string name="title_activity_notification_filter">סינון התראות</string>
+  <string name="filter_apps_info">התראות יסונכרנו רק מול יישומונים נבחרים.</string>
+  <string name="show_notification_if_screen_off">לשלוח התראות רק אם המסך כבוי</string>
+  <string name="add_device_dialog_title">הוספת מכשיר</string>
+  <string name="add_device_hint">שם מארח או כתובת IP</string>
+  <string name="send_files">שליחת קובץ</string>
+  <string name="block_notification_contents">חסימת תוכן התראות</string>
+  <string name="block_notification_images">חסימת תמונות בהתראות</string>
+  <string name="device_rename_title">שינוי שם מכשיר</string>
+  <string name="device_rename_confirm">שינוי שם</string>
+  <string name="refresh">ריענון</string>
+  <string name="no_file_browser">לא מותקנים מנהלי קבצים.</string>
+  <string name="findmyphone_title">איתור הטלפון שלי</string>
+  <string name="findmyphone_title_tablet">איתור מחשב הלוח שלי</string>
+  <string name="findmyphone_title_tv">איתור הטלוויזיה שלי</string>
+  <string name="findmyphone_description">מפעיל צלצול במכשיר כדי לאפשר לך למצוא אותו</string>
+  <string name="findmyphone_found">מצאתי</string>
+  <string name="permission_explanation">תוסף זה צריך הרשאות כדי לעבוד</string>
+  <string name="optional_permission_explanation">יש להעניק הרשאות נוספות כדי להפעיל את כל היכולות</string>
+  <string name="share_optional_permission_explanation">כדי לקבל קבצים צריך לאפשר גישה לאחסון</string>
+  <string name="share_notifications_explanation">כדי לצפות בהתקדמות שליחת וקבלת קבצים צריך לאשר הרשאות</string>
+  <string name="contacts_permission_explanation">כדי לשתף את ספר הכתובות שלך עם שולחן העבודה, צריך להעניק הרשאה לאנשי הקשר</string>
+  <string name="select_ringtone">בחירת צלצול</string>
+  <string name="pref_plugin_mprisreceiver">בקרת נגן מדיה</string>
+  <string name="pref_plugin_mprisreceiver_desc">שליטה בנגני המדיה של הטלפון שלך ממכשיר אחר</string>
+  <string name="notification_channel_media_control">בקרת מדיה</string>
+  <string name="device_not_reachable">המכשיר לא נגיש</string>
+  <string name="pref_plugin_findremotedevice">איתור מכשיר מרוחק</string>
+  <string name="pref_plugin_findremotedevice_desc">צלצול המכשיר המרוחק שלך</string>
+  <string name="ring">צלצול</string>
+  <string name="all">הכול</string>
+  <string name="settings_export_logs">ייצוא היומנים של DeskLink</string>
+  <string name="settings_export_logs_text">ליצור קובץ עם פרטי הפעלה שיכול לסייע בפתרון תקלות.</string>
+  <string name="setting_persistent_notification_oreo">התראה קבועה</string>
+  <string name="setting_persistent_notification_description">יש להקיש כדי להפעיל/להשבית בהגדרות ההתראות</string>
+  <string name="extra_options">אפשרויות נוספות</string>
+  <string name="privacy_options">אפשרויות פרטיות</string>
+  <string name="set_privacy_options">הגדרת אפשרויות הפרטיות שלך</string>
+  <string name="block_contents">חסימת תוכן של התראות</string>
+  <string name="block_images">חסימת תמונות בהתראות</string>
+  <string name="no_app_for_opening">לא נמצא יישומון מתאים לפתיחת הקובץ הזה</string>
+  <string name="trusted_networks">רשתות מהימנות</string>
+  <string name="trusted_networks_desc">הגבלת גילוי אוטומטי לרשתות מוכרות</string>
+  <string name="add_trusted_network">הוספת %1s</string>
+  <string name="empty_trusted_networks_list_text">עדיין לא הוספת רשתות מהימנות</string>
+  <string name="allow_all_networks_text">לאפשר הכול</string>
+  <string name="location_permission_needed_title">נדרשת הרשאה</string>
+  <string name="location_permission_needed_desc">DeskLink צריך הרשאת איתור מקום ברקע כדי לדעת לאיזו רשת אלחוטית התחברת, אפילו אם היישום ברקע. מצב זה נחוץ כיוון ששם הרשתות האלחוטיות מסביבך יכולים לשמש לאיתור המקום שלך, אפילו אם זה לא מה ש־DeskLink תוכנן לעשות.</string>
+  <string-array name="theme_list">
+    <item>הגדרה על ידי חוסך בסוללה</item>
+    <item>בהיר</item>
+    <item>כהה</item>
+  </string-array>
+  <string-array name="theme_list_v28">
+    <item>ברירת מחדל המערכת</item>
+    <item>בהיר</item>
+    <item>כהה</item>
+  </string-array>
+  <string name="report_bug">דיווח על תקלה</string>
+  <string name="donate">תרומה</string>
+  <string name="source_code">קוד מקור</string>
+  <string name="licenses">רישיונות</string>
+  <string name="about">על אודות</string>
+  <string name="authors">יוצרים</string>
+  <string name="easter_egg">ביצת פסחא</string>
+  <string name="version">גרסה %s</string>
+  <string name="click_here_to_type">יש לגעת כדי להקליד</string>
+  <string name="maintainer_and_developer">מתחזק ומפתח</string>
+  <string name="developer">מפתח</string>
+  <string name="apple_support">תמיכה ב־macOS. עבודה על תמיכה ב־iOS</string>
+  <string name="bug_fixes_and_general_improvements">תיקוני תקלות ושיפורים כלליים</string>
+  <string name="samoilenko_yuri_task">מימוש SFTP, תיקוני תקלות ושיפורים כלליים</string>
+  <string name="aniket_kumar_task">שיפורים לתוסף המסרונים</string>
+  <string name="alex_fiestas_task">שיפורים לתוסף אנשי הקשר</string>
+  <string name="maxim_leshchenko_task">שיפורי ממשק משתמש ועמוד על אודות הזה</string>
+  <string name="holger_kaelberer_task">תוסף מקלדת מרוחקת ותיקוני תקלות</string>
+  <string name="saikrishna_arcot_task">תמיכה בשימוש במקלדת בתוסף הקלט המרוחק, תיקוני תקלות ושיפורים כלליים</string>
+  <string name="shellwen_chen_task">שיפור האבטחה ב־SFTP, שיפור תחזוקתיות המיזם הזה, תיקוני תקלות ושיפורים כלליים</string>
+  <string name="everyone_else">כל מי שתרם ל־DeskLink לאורך השנים</string>
+  <string name="send_clipboard">שליחת לוח גזירים</string>
+  <string name="receive_notifications_permission_explanation">יש לאשר התראות כדי לקבל אותן במכשירים אחרים</string>
+  <string name="findmyphone_notifications_explanation">הרשאת ההתראות נחוצה כדי שהטלפון יצלצל גם אם היישומון ברקע</string>
+  <string name="mpris_keepwatching">להמשיך לנגן</string>
+  <string name="notification_channel_keepwatching">להמשיך לנגן</string>
+  <string name="ping_result">הפינג ארך %1$d מילישניות</string>
+  <string name="ping_failed">לא ניתן לשלוח פינג להתקן</string>
+  <string name="ping_in_progress">נשלח פינג…</string>
+  <string name="device_host_invalid">המארח שגוי. נא להשתמש בשם מארח, IPv4 או IPv6 תקניים.</string>
+  <string name="device_host_duplicate">המארח כבר קיים ברשימה</string>
+</resources>

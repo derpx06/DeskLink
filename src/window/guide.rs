@@ -14,12 +14,14 @@ use gtk::glib;
 
 use super::palette_model::{feature_of, Action, Target};
 use super::requirements::{self, Feature, Fix, PhoneFacts, Reach};
-use super::ui_kit::{self, ButtonKind, Tone};
+use super::ui_kit::{self, ButtonKind};
 use super::DesklinkWindow;
 use crate::shell_dbus::ExtensionStatus;
 
 pub(super) const TITLE: &str = "Get started";
 pub(super) const SUBTITLE: &str = "What DeskLink can do, and how to start each one.";
+/// Starts the first-run tour again (the main menu has it too).
+pub(super) const REPLAY: &str = "Replay the welcome tour";
 
 /// What a card's button does.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -28,7 +30,7 @@ pub(super) enum Do {
     Run(Target),
     /// A setup row's fix ([`requirements::run`]).
     Fix(Fix),
-    /// Look for phones on this network (the menu's "Search for phones").
+    /// Look for phones on this network (the menu's "Search for devices").
     Discover,
     /// The desktop's display settings, where a second screen is placed.
     Displays,
@@ -52,7 +54,7 @@ pub(super) struct Card {
 pub(super) struct Facts {
     /// The selected paired phone.
     pub phone: Option<PhoneFacts>,
-    /// DeskLink's top-bar menu; `None` where GNOME is not running.
+    /// DeskLink's top bar menu; `None` where GNOME is not running.
     pub extension: Option<ExtensionStatus>,
     /// The desktop's display settings can be opened.
     pub displays: bool,
@@ -71,19 +73,25 @@ enum Needs {
 
 /// Settings at the subpage called `name` (one of `prefs::GROUPS`).
 pub(super) fn settings(name: &str) -> Target {
-    Target::Settings(
-        super::prefs::GROUPS
-            .iter()
-            .position(|group| *group == name)
-            .unwrap_or(0),
-    )
+    let index = super::prefs::GROUPS.iter().position(|group| *group == name);
+    debug_assert!(index.is_some(), "no Settings section called {name}");
+    Target::Settings(index.unwrap_or(0))
+}
+
+/// Settings at the part `part` of the section called `name` ("Sharing",
+/// "Clipboard"): the page opens scrolled to that part's heading.
+pub(super) fn settings_part(name: &str, part: &str) -> Target {
+    let Target::Settings(section) = settings(name) else {
+        unreachable!("settings() is a Settings target");
+    };
+    Target::Settings(super::prefs::deep(section, part))
 }
 
 fn pair_button(paired: bool) -> (String, Do) {
     let words = if paired {
-        "Pair another phone"
+        "Pair another device"
     } else {
-        "Pair a phone"
+        "Pair a device"
     };
     (words.into(), Do::Run(Target::Action(Action::PairAnother)))
 }
@@ -93,7 +101,7 @@ fn not_now(phone: Option<&PhoneFacts>, needs: &Needs) -> Option<(String, Vec<(St
     let action = match needs {
         Needs::Nothing => return None,
         _ if phone.is_none() => {
-            return Some(("Pair a phone first.".into(), vec![pair_button(false)]))
+            return Some(("Pair a device first.".into(), vec![pair_button(false)]))
         }
         Needs::Pair => return None,
         Needs::Ready(action) => *action,
@@ -121,7 +129,7 @@ fn not_now(phone: Option<&PhoneFacts>, needs: &Needs) -> Option<(String, Vec<(St
 /// The cards, in the phone's order.
 pub(super) fn cards(facts: &Facts) -> Vec<Card> {
     let phone = facts.phone.as_ref();
-    let name = phone.map_or("your phone", |phone| phone.name.as_str());
+    let name = phone.map_or("your device", |phone| phone.name.as_str());
     let on_phone = |action: Action| -> Vec<(String, Do)> {
         phone.map_or_else(Vec::new, |phone| {
             let words = match action {
@@ -154,13 +162,13 @@ pub(super) fn cards(facts: &Facts) -> Vec<Card> {
     add(
         "pair",
         "desklink-qr-code-scanner-symbolic",
-        "Pair a phone",
+        "Pair a device",
         match phone {
             Some(phone) => format!(
-                "Paired with {}. To add another phone or tablet, show a new code.",
+                "Paired with {}. To add another device, show a new code.",
                 phone.name
             ),
-            None => "Install DeskLink on your phone, open it, and scan the code this \
+            None => "Install DeskLink on your device, open it, and scan the code this \
                      computer shows."
                 .into(),
         },
@@ -181,36 +189,45 @@ pub(super) fn cards(facts: &Facts) -> Vec<Card> {
         "Copy on one, paste on the other",
         "Turn on clipboard sharing, then copy on one and paste on the other.".into(),
         Needs::Pair,
-        vec![("Clipboard settings".into(), Do::Run(settings("Clipboard")))],
+        vec![(
+            "Clipboard settings".into(),
+            Do::Run(settings_part("Sharing", "Clipboard")),
+        )],
     );
     add(
         "desk-screen",
         "desklink-desktop-windows-symbolic",
-        "See your computer's screen on the phone",
+        "See your computer's screen on the device",
         format!(
             "On {name}, tap Desk screen to watch this screen and use the phone as its \
              trackpad and keyboard."
         ),
         Needs::Pair,
-        vec![("Control settings".into(), Do::Run(settings("Control")))],
+        vec![(
+            "Control settings".into(),
+            Do::Run(settings("Screen and control")),
+        )],
     );
     add(
         "extend",
         "desklink-devices-symbolic",
-        "Use the phone as a second screen",
+        "Use the device as a second screen",
         format!("On {name}, open Desk screen and choose Extend, then drag windows onto it."),
         Needs::Pair,
         vec![if facts.displays {
             ("Arrange displays".into(), Do::Displays)
         } else {
-            ("Control settings".into(), Do::Run(settings("Control")))
+            (
+                "Control settings".into(),
+                Do::Run(settings("Screen and control")),
+            )
         }],
     );
     add(
         "phone-screen",
         "desklink-mobile-screen-share-symbolic",
-        "Share your phone's screen to the computer",
-        format!("Show {name}'s screen in a window here. The phone asks you first."),
+        "Share your device's screen to the computer",
+        format!("Show {name}'s screen in a window here. The device asks you first."),
         Needs::Ready(Action::PhoneScreen),
         on_phone(Action::PhoneScreen),
     );
@@ -218,7 +235,7 @@ pub(super) fn cards(facts: &Facts) -> Vec<Card> {
     add(
         "notifications",
         "desklink-notifications-symbolic",
-        "Phone notifications on the computer",
+        "Device notifications on the computer",
         if reads {
             format!("Notifications from {name} show up here. Reply to them or dismiss them from this computer.")
         } else {
@@ -234,7 +251,7 @@ pub(super) fn cards(facts: &Facts) -> Vec<Card> {
         "terminals",
         "desklink-terminal-symbolic",
         "Terminals on both",
-        "Start a shared terminal here or on the phone, and carry on from either one.".into(),
+        "Start a shared terminal here or on the device, and carry on from either one.".into(),
         Needs::Nothing,
         vec![(
             "New shared terminal".into(),
@@ -245,7 +262,7 @@ pub(super) fn cards(facts: &Facts) -> Vec<Card> {
         "notes",
         "desklink-edit-note-symbolic",
         "Notes on both",
-        "Write a note here and it is on the phone too, and the other way round.".into(),
+        "Write a note here and it is on the device too, and the other way round.".into(),
         Needs::Nothing,
         vec![("New note".into(), Do::Run(Target::Action(Action::NewNote)))],
     );
@@ -261,22 +278,25 @@ pub(super) fn cards(facts: &Facts) -> Vec<Card> {
         "lock",
         "desklink-lock-symbolic",
         "Lock and unlock",
-        "Lock this computer from the phone. To unlock it with the phone too, turn that on \
-         in Privacy & security."
+        "Lock this computer from the device. To unlock it with the device too, turn that on \
+         in Privacy and security."
             .into(),
         Needs::Pair,
         vec![(
-            "Privacy & security".into(),
-            Do::Run(settings("Privacy & security")),
+            "Privacy and security".into(),
+            Do::Run(settings("Privacy and security")),
         )],
     );
     add(
         "glide",
         "desklink-mouse-symbolic",
-        "Glide: the mouse moves onto the phone",
+        "Glide: the mouse moves onto the device",
         format!("Push the mouse past the edge of this screen and it keeps going onto {name}."),
         Needs::Pair,
-        vec![("Glide settings".into(), Do::Run(settings("Control")))],
+        vec![(
+            "Glide settings".into(),
+            Do::Run(settings("Screen and control")),
+        )],
     );
     add(
         "widgets",
@@ -310,12 +330,12 @@ pub(super) fn cards(facts: &Facts) -> Vec<Card> {
     out.push(Card {
         id: "top-bar",
         icon: "desklink-more-horiz-symbolic",
-        title: "Top-bar menu",
+        title: "Top bar menu",
         how,
         not_now,
         buttons,
     });
-    let mut how = "Put both on the same Wi-Fi and keep DeskLink open on the phone. On the \
+    let mut how = "Put both on the same Wi-Fi and keep DeskLink open on the device. On the \
                    phone, turn off battery limits for DeskLink: its Get started guide has \
                    the button."
         .to_string();
@@ -326,7 +346,7 @@ pub(super) fn cards(facts: &Facts) -> Vec<Card> {
             Do::Fix(Fix::Reconnect(phone.id.clone())),
         ));
     }
-    buttons.push(("Search for phones".to_string(), Do::Discover));
+    buttons.push(("Search for devices".to_string(), Do::Discover));
     if let Some(command) = &facts.firewall {
         how.push_str(
             " If this computer has a firewall, let DeskLink through: copy the command and \
@@ -440,103 +460,178 @@ fn label(text: &str, classes: &[&str]) -> gtk::Label {
         .build()
 }
 
-/// One card's widget; a button closes the guide, then does its thing.
-fn card_widget(card: &Card, dialog: &adw::Dialog, window: &DesklinkWindow) -> gtk::Box {
-    let widget = ui_kit::card(None);
-    widget.set_widget_name(card.id);
-    widget.add_css_class("dl-guide-card");
-    let head = gtk::Box::builder().spacing(14).build();
-    let square = ui_kit::icon_square(card.icon, Tone::Accent);
-    square.set_valign(gtk::Align::Start);
-    head.append(&square);
-    let words = gtk::Box::builder()
+/// One card as a row of the flat list: icon, title, how, and (a card that
+/// cannot run now) why; its first button is pressed by the whole row. That
+/// button is a chevron, or, when the card needs a step first, the step's words.
+/// The others sit under the words. Closes the guide, then does its thing.
+fn card_row(
+    card: &Card,
+    dialog: &adw::Dialog,
+    window: &DesklinkWindow,
+) -> (gtk::ListBoxRow, Option<gtk::Button>) {
+    let glyph = ui_kit::icon(card.icon, 20);
+    glyph.add_css_class("dl-action-icon");
+    glyph.set_valign(gtk::Align::Start);
+    glyph.set_margin_top(2);
+    let text = gtk::Box::builder()
         .orientation(gtk::Orientation::Vertical)
-        .spacing(4)
+        .spacing(2)
         .hexpand(true)
+        .valign(gtk::Align::Center)
         .build();
-    let title = label(card.title, &["dl-card-title"]);
+    let title = label(card.title, &["dl-need-title"]);
     title.set_accessible_role(gtk::AccessibleRole::Heading);
     title.update_property(&[gtk::accessible::Property::Level(2)]);
-    words.append(&title);
-    words.append(&label(&card.how, &["dl-secondary"]));
+    text.append(&title);
+    text.append(&label(&card.how, &["dl-secondary"]));
+    let mut spoken = format!("{}. {}", card.title, card.how);
     if let Some(why) = &card.not_now {
         let line = gtk::Box::builder()
             .spacing(6)
             .css_classes(["dl-guide-not-now"])
             .build();
-        let glyph = gtk::Image::builder()
-            .icon_name("desklink-info-symbolic")
-            .pixel_size(16)
-            .valign(gtk::Align::Start)
-            .accessible_role(gtk::AccessibleRole::Presentation)
-            .build();
-        line.append(&glyph);
+        line.append(
+            &gtk::Image::builder()
+                .icon_name("desklink-info-symbolic")
+                .pixel_size(16)
+                .valign(gtk::Align::Start)
+                .accessible_role(gtk::AccessibleRole::Presentation)
+                .build(),
+        );
         line.append(&label(why, &[]));
-        words.append(&line);
+        text.append(&line);
+        spoken = format!("{spoken} {why}");
     }
-    head.append(&words);
-    widget.append(&head);
-    if !card.buttons.is_empty() {
-        let row = gtk::FlowBox::builder()
-            .selection_mode(gtk::SelectionMode::None)
-            .homogeneous(false)
-            .max_children_per_line(3)
-            .column_spacing(8)
-            .row_spacing(8)
-            .halign(gtk::Align::Start)
-            // Under the words, not the icon (40 px square, 14 px gap).
-            .margin_start(54)
-            .build();
-        for (index, (words, what)) in card.buttons.iter().enumerate() {
-            let kind = if index == 0 {
-                ButtonKind::Tonal
+    let head = gtk::Box::builder().spacing(12).build();
+    head.append(&glyph);
+    head.append(&text);
+    let mut first = None;
+    let extra = gtk::FlowBox::builder()
+        .selection_mode(gtk::SelectionMode::None)
+        .homogeneous(false)
+        .max_children_per_line(3)
+        .column_spacing(8)
+        .row_spacing(8)
+        .halign(gtk::Align::Start)
+        .build();
+    for (index, (words, what)) in card.buttons.iter().enumerate() {
+        // "Pair a device first." says the step in the row: its button is the
+        // row's chevron, not the same button on every row of the list.
+        let pairs = matches!(what, Do::Run(Target::Action(Action::PairAnother)));
+        let button = match (index, card.not_now.is_some() && !pairs) {
+            (0, false) => {
+                // Not a Tab stop of its own: the row is.
+                let chevron = ui_kit::icon_button("desklink-chevron-right-symbolic", words);
+                chevron.set_focusable(false);
+                chevron
+            }
+            (0, true) => ui_kit::button(ButtonKind::Tonal, words, None),
+            _ => ui_kit::button(ButtonKind::Outline, words, None),
+        };
+        button.set_valign(gtk::Align::Center);
+        button.set_widget_name(&format!("guide-{}-{index}", card.id));
+        button.update_property(&[
+            gtk::accessible::Property::Label(&format!("{words}: {}", card.title)),
+            gtk::accessible::Property::Description(&spoken),
+        ]);
+        let (what, dialog, window) = (what.clone(), dialog.downgrade(), window.downgrade());
+        button.connect_clicked(move |_| {
+            if let Some(dialog) = dialog.upgrade() {
+                dialog.close();
+            }
+            if let Some(window) = window.upgrade() {
+                run(&window, &what);
+            }
+        });
+        if index == 0 {
+            // A chevron ends the words; a step's own button goes under
+            // them (beside a long reason it squeezed the words).
+            if button.label().is_none() {
+                head.append(&button);
             } else {
-                ButtonKind::Outline
-            };
-            let button = ui_kit::button(kind, words, None);
-            button.set_widget_name(&format!("guide-{}-{index}", card.id));
-            button.update_property(&[gtk::accessible::Property::Description(card.title)]);
-            let (what, dialog, window) = (what.clone(), dialog.downgrade(), window.downgrade());
-            button.connect_clicked(move |_| {
-                if let Some(dialog) = dialog.upgrade() {
-                    dialog.close();
-                }
-                if let Some(window) = window.upgrade() {
-                    run(&window, &what);
-                }
-            });
-            super::transfers::add_card(&row, &button);
+                super::transfers::add_card(&extra, &button);
+            }
+            first = Some(button);
+        } else {
+            super::transfers::add_card(&extra, &button);
         }
-        widget.append(&row);
     }
-    widget
+    let content = gtk::Box::builder()
+        .orientation(gtk::Orientation::Vertical)
+        .spacing(8)
+        .build();
+    content.append(&head);
+    if extra.first_child().is_some() {
+        // Under the words, not the glyph (20 px and the 12 px gap).
+        extra.set_margin_start(32);
+        content.append(&extra);
+    }
+    let row = gtk::ListBoxRow::builder()
+        .activatable(first.is_some())
+        .child(&content)
+        .build();
+    row.set_widget_name(card.id);
+    row.update_property(&[gtk::accessible::Property::Label(&spoken)]);
+    (row, first)
 }
 
 /// Opens the guide over `window`.
 pub(super) fn show(window: &DesklinkWindow) {
     let cards = cards(&Facts::now(window));
-    let list = gtk::Box::builder()
-        .orientation(gtk::Orientation::Vertical)
-        .spacing(12)
-        .css_classes(["dl-guide"])
-        .build();
-    let intro = label(SUBTITLE, &["dl-secondary"]);
-    list.append(&intro);
     let dialog = adw::Dialog::builder()
         .title(TITLE)
         .content_width(720)
         .content_height(760)
         .build();
+    let list = gtk::ListBox::builder()
+        .selection_mode(gtk::SelectionMode::None)
+        .css_classes(["dl-actions-list"])
+        .build();
+    let mut presses = Vec::new();
     for card in &cards {
-        list.append(&card_widget(card, &dialog, window));
+        let (row, press) = card_row(card, &dialog, window);
+        list.append(&row);
+        presses.push(press);
     }
+    // Pressing the row presses its button.
+    list.connect_row_activated(move |_, row| {
+        let press = usize::try_from(row.index())
+            .ok()
+            .and_then(|at| presses.get(at))
+            .and_then(Option::as_ref);
+        if let Some(press) = press {
+            press.emit_clicked();
+        }
+    });
+    let page = gtk::Box::builder()
+        .orientation(gtk::Orientation::Vertical)
+        .spacing(12)
+        .css_classes(["dl-guide"])
+        .build();
+    page.append(&label(SUBTITLE, &["dl-secondary"]));
+    page.append(&list);
     let scroll = gtk::ScrolledWindow::builder()
         .hscrollbar_policy(gtk::PolicyType::Never)
         .vexpand(true)
-        .child(&adw::Clamp::builder().maximum_size(680).child(&list).build())
+        .child(&adw::Clamp::builder().maximum_size(680).child(&page).build())
         .build();
     let view = adw::ToolbarView::builder().content(&scroll).build();
-    view.add_top_bar(&adw::HeaderBar::new());
+    let header = adw::HeaderBar::new();
+    let replay = ui_kit::button(ButtonKind::Text, REPLAY, None);
+    replay.set_widget_name("guide-replay");
+    {
+        let (dialog, window) = (dialog.downgrade(), window.downgrade());
+        replay.connect_clicked(move |_| {
+            if let Some(dialog) = dialog.upgrade() {
+                dialog.close();
+            }
+            if let Some(window) = window.upgrade() {
+                gtk::prelude::WidgetExt::activate_action(&window, "win.welcome-tour", None).ok();
+            }
+        });
+    }
+    header.pack_start(&replay);
+    view.add_top_bar(&header);
     dialog.set_child(Some(&view));
     dialog.set_widget_name("guide");
     dialog.present(Some(window));
@@ -591,20 +686,20 @@ mod tests {
         assert_eq!(
             titles,
             [
-                "Pair a phone",
+                "Pair a device",
                 "Send a file",
                 "Copy on one, paste on the other",
-                "See your computer's screen on the phone",
-                "Use the phone as a second screen",
-                "Share your phone's screen to the computer",
-                "Phone notifications on the computer",
+                "See your computer's screen on the device",
+                "Use the device as a second screen",
+                "Share your device's screen to the computer",
+                "Device notifications on the computer",
                 "Terminals on both",
                 "Notes on both",
                 "Find my phone",
                 "Lock and unlock",
-                "Glide: the mouse moves onto the phone",
+                "Glide: the mouse moves onto the device",
                 "Widgets and Quick Settings tiles",
-                "Top-bar menu",
+                "Top bar menu",
                 "Can't connect?",
             ]
         );
@@ -629,7 +724,11 @@ mod tests {
             "glide",
         ] {
             let card = unpaired.iter().find(|card| card.id == id).unwrap();
-            assert_eq!(card.not_now.as_deref(), Some("Pair a phone first."), "{id}");
+            assert_eq!(
+                card.not_now.as_deref(),
+                Some("Pair a device first."),
+                "{id}"
+            );
             assert_eq!(
                 card.buttons,
                 [pair_button(false)],
@@ -683,8 +782,9 @@ mod tests {
                     assert!(!words.is_empty());
                     match what {
                         Do::Run(Target::Settings(index)) => {
-                            assert!(*index < super::super::prefs::GROUPS.len());
-                            assert_ne!(*index, 0, "{words}: a named page, not the first");
+                            let index = super::super::prefs::section_of(*index);
+                            assert!(index < super::super::prefs::GROUPS.len());
+                            assert_ne!(index, 0, "{words}: a named page, not the first");
                         }
                         Do::Run(Target::Page(page)) => {
                             assert!(super::super::PAGES.iter().any(|(name, _, _)| name == page))
@@ -713,7 +813,7 @@ mod tests {
         assert!(top.not_now.as_deref().unwrap().starts_with("Only on GNOME"));
     }
 
-    /// Plain words, and nothing promises use off this network (1.3).
+    /// Plain words, and nothing promises use off this network (0.3).
     #[test]
     fn the_words_are_plain() {
         for facts in [facts(None), facts(Some(phone(Reach::Offline)))] {
@@ -820,6 +920,70 @@ mod tests {
             adw::prelude::ActionRowExt::activate(&row);
             pump();
             assert!(guide_open(&window), "from Settings");
+            window.close();
+        });
+    }
+
+    /// The list is flat (one row a card) and the whole row presses the
+    /// card's button; "Pair a device first." is said on the row, and its
+    /// step is the row's chevron, not a "Pair a device" button on every row.
+    #[test]
+    fn a_row_is_one_press_and_unpaired_rows_do_not_repeat_the_button() {
+        crate::test_display::run(|| {
+            let (window, _commands) = window();
+            window.present();
+            window.refresh_devices();
+            window.end_onboarding(false, false);
+            gtk::prelude::WidgetExt::activate_action(&window, "win.guide", None).unwrap();
+            let dialog = window.visible_dialog().expect("the guide");
+            let all = super::super::named_widgets(dialog.upcast_ref(), "");
+            let rows: Vec<_> = all
+                .iter()
+                .filter_map(|widget| widget.downcast_ref::<gtk::ListBoxRow>())
+                .collect();
+            assert_eq!(
+                rows.len(),
+                cards(&Facts::now(&window)).len(),
+                "one row a card"
+            );
+            let send = super::super::named_widgets(dialog.upcast_ref(), "guide-send-0")
+                .into_iter()
+                .next()
+                .and_downcast::<gtk::Button>()
+                .expect("Send a file's button");
+            assert_eq!(send.label(), None, "a chevron, not words");
+            assert_eq!(
+                send.tooltip_text().as_deref(),
+                Some("Pair a device"),
+                "named for who points at it"
+            );
+            let texts: Vec<String> = all
+                .iter()
+                .filter_map(|widget| widget.downcast_ref::<gtk::Label>())
+                .map(|label| label.label().to_string())
+                .collect();
+            assert!(texts.iter().any(|text| text == "Pair a device first."));
+            assert!(
+                super::super::named_widgets(dialog.upcast_ref(), "guide-replay")
+                    .iter()
+                    .any(|button| button
+                        .downcast_ref::<gtk::Button>()
+                        .is_some_and(|b| b.label().as_deref() == Some(REPLAY))),
+                "the tour can be replayed from here"
+            );
+            // Pressing the Notes row (not its button) leaves the guide for a note.
+            let list = rows[0].parent().and_downcast::<gtk::ListBox>().unwrap();
+            let notes = rows
+                .iter()
+                .find(|row| row.widget_name() == "notes")
+                .expect("the Notes row");
+            list.emit_by_name::<()>("row-activated", &[notes]);
+            pump();
+            assert!(!guide_open(&window), "the guide closed");
+            assert_eq!(
+                window.imp().main_stack.visible_child_name().as_deref(),
+                Some("solo")
+            );
             window.close();
         });
     }

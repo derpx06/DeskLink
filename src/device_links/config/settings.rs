@@ -106,6 +106,57 @@ pub struct AppSettings {
     /// Play a soft sound here while a phone rings (on by default; quiet in
     /// Do Not Disturb or with "Show calls" off).
     pub ring_on_computer: bool,
+    /// Ask the update server for the newest version once a day (on by
+    /// default; the update module reads it, nothing else does).
+    pub update_check: bool,
+    /// "beta", "stable" or "" (the default for the line: beta below 1.0).
+    pub update_channel: String,
+    /// Write "Send to phone" into the file managers' menus (on by default;
+    /// off removes every file written for it).
+    pub file_manager_send: bool,
+    /// Per-device choices for the three switches that used to be computer-wide
+    /// (clipboard sync, forwarding notifications, the microphone). A device
+    /// with no entry, or an entry with no value, **follows the computer-wide
+    /// switch**, which is therefore the default for every existing device: no
+    /// pairing, id or certificate is touched and an older config behaves
+    /// exactly as before. Forgotten on unpair.
+    #[serde(skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    pub peer_prefs: std::collections::BTreeMap<String, PeerPrefs>,
+    /// Version of the `peer_prefs` shape: 0 = never written, 1 = this one.
+    /// Set the first time a per-device value is saved; reading never
+    /// changes it, so applying the default is idempotent.
+    #[serde(skip_serializing_if = "is_zero")]
+    pub peer_prefs_version: u32,
+}
+
+/// What `peer_prefs_version` is for the shape [`PeerPrefs`] has now.
+pub const PEER_PREFS_VERSION: u32 = 1;
+
+fn is_zero(value: &u32) -> bool {
+    *value == 0
+}
+
+/// One device's overrides of the computer-wide switches (`None` = follow).
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct PeerPrefs {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub clipboard: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub forward_notifications: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub desk_mic: Option<bool>,
+    /// What a newer build wrote for this device, kept as it was.
+    #[serde(flatten)]
+    pub extra: serde_json::Map<String, serde_json::Value>,
+}
+
+/// The per-device switches ([`AppSettings::peer_pref`], [`AppSettings::set_peer_pref`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PeerPref {
+    Clipboard,
+    ForwardNotifications,
+    DeskMic,
 }
 
 impl Default for AppSettings {
@@ -139,6 +190,11 @@ impl Default for AppSettings {
             calls_on_computer: true,
             caller_on_lock_screen: false,
             ring_on_computer: true,
+            update_check: true,
+            update_channel: String::new(),
+            file_manager_send: true,
+            peer_prefs: Default::default(),
+            peer_prefs_version: 0,
         }
     }
 }
@@ -192,12 +248,64 @@ impl AppSettings {
 
     /// Whether screenshots and photos from `device_id` are accepted (W12).
     pub fn accepts_gallery_from(&self, device_id: &str) -> bool {
-        self.gallery_devices.contains(device_id)
+        self.gallery_devices.contains(device_id) || gallery_forced_for_tests(device_id)
     }
 
     /// Whether Do Not Disturb is shared with `device_id` (W14).
     pub fn shares_dnd_with(&self, device_id: &str) -> bool {
         self.dnd_devices.contains(device_id)
+    }
+
+    /// `pref` for `device_id`: its own choice, else the computer-wide switch.
+    pub fn peer_pref(&self, device_id: &str, pref: PeerPref) -> bool {
+        let own = self.peer_prefs.get(device_id).and_then(|prefs| match pref {
+            PeerPref::Clipboard => prefs.clipboard,
+            PeerPref::ForwardNotifications => prefs.forward_notifications,
+            PeerPref::DeskMic => prefs.desk_mic,
+        });
+        own.unwrap_or(match pref {
+            PeerPref::Clipboard => self.clipboard_sync,
+            PeerPref::ForwardNotifications => self.forward_notifications,
+            PeerPref::DeskMic => self.desk_mic_to_phone,
+        })
+    }
+
+    /// Whether any device could have `pref` on: the computer-wide switch or
+    /// an own choice of `true`. What a shared watcher (the clipboard poll,
+    /// the notification listener) needs to run at all.
+    pub fn peer_pref_anywhere(&self, pref: PeerPref) -> bool {
+        self.peer_pref("", pref)
+            || self
+                .peer_prefs
+                .keys()
+                .any(|device| self.peer_pref(device, pref))
+    }
+
+    /// Records `device_id`'s own choice for `pref`.
+    pub fn set_peer_pref(&mut self, device_id: &str, pref: PeerPref, value: bool) {
+        let prefs = self.peer_prefs.entry(device_id.to_string()).or_default();
+        let slot = match pref {
+            PeerPref::Clipboard => &mut prefs.clipboard,
+            PeerPref::ForwardNotifications => &mut prefs.forward_notifications,
+            PeerPref::DeskMic => &mut prefs.desk_mic,
+        };
+        *slot = Some(value);
+        self.peer_prefs_version = PEER_PREFS_VERSION;
+    }
+
+    /// Whether this computer shares its clipboard with `device_id`.
+    pub fn shares_clipboard_with(&self, device_id: &str) -> bool {
+        self.peer_pref(device_id, PeerPref::Clipboard)
+    }
+
+    /// Whether this computer's notifications go to `device_id`.
+    pub fn forwards_notifications_to(&self, device_id: &str) -> bool {
+        self.peer_pref(device_id, PeerPref::ForwardNotifications)
+    }
+
+    /// Whether `device_id` may ask to hear this computer's microphone.
+    pub fn lets_hear_microphone(&self, device_id: &str) -> bool {
+        self.peer_pref(device_id, PeerPref::DeskMic)
     }
 
     /// The relay's address; empty when none is set up.
@@ -229,30 +337,47 @@ pub(super) fn settings_mirror() -> &'static Mutex<AppSettings> {
 }
 
 pub fn app_settings() -> AppSettings {
-    settings_mirror()
-        .lock()
-        .map(|settings| settings.clone())
-        // A poisoned mirror still holds the last settings. Defaults here would
-        // read as "no session password" and open the gate it guards.
-        .unwrap_or_else(|poisoned| poisoned.into_inner().clone())
+    read_mirror(settings_mirror())
 }
 
-/// Tests: turns photos from `device_id` on or off in the process-wide view.
+/// A poisoned mirror still holds the last settings. Defaults here would read
+/// as "no session password" and open the gate it guards.
+pub(super) fn read_mirror(mirror: &Mutex<AppSettings>) -> AppSettings {
+    mirror.lock().unwrap_or_else(|p| p.into_inner()).clone()
+}
+
+/// Tests: devices a test turned photos on for. Kept apart from the settings
+/// mirror: any other test loading or saving settings replaces the mirror (the
+/// flaky `a_gallery_image_is_refused_unless_turned_on...`).
+#[cfg(test)]
+static GALLERY_FOR_TESTS: Mutex<Vec<String>> = Mutex::new(Vec::new());
+
+#[cfg(test)]
+fn gallery_forced_for_tests(device_id: &str) -> bool {
+    GALLERY_FOR_TESTS
+        .lock()
+        .is_ok_and(|on| on.iter().any(|id| id == device_id))
+}
+
+#[cfg(not(test))]
+fn gallery_forced_for_tests(_device_id: &str) -> bool {
+    false
+}
+
+/// Tests: turns photos from `device_id` on or off, whatever the settings say.
 #[cfg(test)]
 pub(crate) fn set_gallery_for_tests(device_id: &str, on: bool) {
-    if let Ok(mut mirror) = settings_mirror().lock() {
+    if let Ok(mut forced) = GALLERY_FOR_TESTS.lock() {
+        forced.retain(|id| id != device_id);
         if on {
-            mirror.gallery_devices.insert(device_id.to_string());
-        } else {
-            mirror.gallery_devices.remove(device_id);
+            forced.push(device_id.to_string());
         }
     }
 }
 
 pub(super) fn mirror_settings(settings: &AppSettings) {
-    if let Ok(mut mirror) = settings_mirror().lock() {
-        *mirror = settings.clone();
-    }
+    // A poisoned mirror is still written: skipping it would freeze the settings.
+    *settings_mirror().lock().unwrap_or_else(|p| p.into_inner()) = settings.clone();
 }
 
 /// Devices currently allowed a terminal, readable without a [`Config`].
@@ -312,11 +437,21 @@ pub(crate) fn remote_desktop_token(device_id: &str) -> Option<String> {
 /// accessibility stays on: apps opened meanwhile (Chrome) report their text
 /// fields and the phone keyboard can follow them.
 pub(crate) fn set_remote_desktop_token(device_id: &str, token: Option<&str>) {
+    let mut held_changed = false;
     if let Ok(mut tokens) = remote_desktop_tokens().lock() {
+        let was_held = tokens.contains_key(device_id);
         match token {
             Some(token) => tokens.insert(device_id.to_string(), token.to_string()),
             None => tokens.remove(device_id),
         };
+        held_changed = was_held != token.is_some();
+    }
+    // The `control` permission this computer reports follows the grant: told
+    // from the desk-features thread (this may run under the config lock).
+    if held_changed {
+        let _ = crate::device_links::desk_features::run_later(
+            crate::device_links::desk_features::push_settings,
+        );
     }
     // Off the caller's thread (the GTK one, from the device page): blocking
     // D-Bus calls. Not in tests, which must not change the desktop's setting.

@@ -16,7 +16,7 @@ use std::time::Instant;
 
 use crate::device_links::pairing::PairingHandler;
 use crate::device_links::webrtc::transfer_manager::WebRtcTransferManager;
-use crate::device_links::webrtc::{DesktopWebRtcPeer, HandoverRuntime, WebRtcWireBinding};
+use crate::device_links::webrtc::{HandoverRuntime, PeerBackend, WebRtcWireBinding};
 
 use super::LinkTransport;
 use super::{
@@ -119,7 +119,7 @@ impl DeviceManager {
     pub fn liveness_tick(
         &self,
         now: Instant,
-        idle: std::time::Duration,
+        idle: impl Fn(&str) -> std::time::Duration,
         dead: impl Fn(&str) -> std::time::Duration,
     ) -> LivenessTick {
         let mut tick = LivenessTick::default();
@@ -136,7 +136,7 @@ impl DeviceManager {
             let silence = now.saturating_duration_since(session.last_inbound_at);
             if silence >= dead(&binding.device_id) {
                 tick.dead.push(binding);
-            } else if silence >= idle {
+            } else if silence >= idle(&binding.device_id) {
                 tick.probe.push(binding);
             }
         }
@@ -168,6 +168,32 @@ impl DeviceManager {
             .filter_map(|session| session.binding())
             .filter(|binding| !binding.link.is_closed())
             .collect()
+    }
+
+    /// Forgets sessions of strangers: no link, disconnected, not paired in
+    /// the session or the trust store, and silent (and unlinked) for `max`.
+    /// Without this every device id ever seen leaves a session behind. A
+    /// pairing negotiation (`Requested*`) or a paired phone is never reaped.
+    /// Returns how many went.
+    pub fn reap_stale_sessions(
+        &self,
+        now: Instant,
+        max: std::time::Duration,
+        is_trusted: impl Fn(&str) -> bool,
+    ) -> usize {
+        use crate::device_links::pairing::PairState;
+        let mut sessions = self.reconciler_sessions();
+        let before = sessions.len();
+        sessions.retain(|id, session| {
+            let stale = session.state == SessionState::Disconnected
+                && session.active_link.is_none()
+                && session.pairing.state == PairState::NotPaired
+                && now.saturating_duration_since(session.last_inbound_at) >= max
+                && now.saturating_duration_since(session.linked_at) >= max
+                && !is_trusted(id);
+            !stale
+        });
+        before - sessions.len()
     }
 
     /// Adopt a replacement bootstrap socket into the existing session.
@@ -609,6 +635,37 @@ impl DeviceManager {
         })
     }
 
+    /// Whether a newer generation than `binding`'s exists for its device AND
+    /// already has a WebRTC attempt: the device-keyed state (a share, a remote
+    /// session, transfers) is then that peer's, not the ended one's. A newer
+    /// generation without a peer yet owns nothing, so the ended peer's state
+    /// must still be reset.
+    pub fn newer_generation_has_peer(&self, binding: &SessionBinding) -> bool {
+        let Ok(sessions) = self.sessions.lock() else {
+            return false;
+        };
+        sessions.get(&binding.device_id).is_some_and(|session| {
+            session.state != SessionState::Terminated
+                && (session.session_id != binding.session_id
+                    || session.connection_generation > binding.generation)
+                && session.webrtc_attempt_id.is_some()
+        })
+    }
+
+    /// A sign of a paired phone with no link (the session was cut): the
+    /// recovery ladder starts over. Returns the attempt it had reached, or
+    /// `None` for an unknown or unpaired device.
+    pub fn reset_recovery(&self, device_id: &str) -> Option<u32> {
+        let mut sessions = self.sessions.lock().ok()?;
+        let session = sessions.get_mut(device_id)?;
+        if session.state == SessionState::Terminated
+            || session.pairing.state != crate::device_links::pairing::PairState::Paired
+        {
+            return None;
+        }
+        Some(std::mem::take(&mut session.webrtc_recovery_attempt))
+    }
+
     pub fn is_current(&self, binding: &SessionBinding) -> bool {
         if binding.cancellation.load(Ordering::Acquire) {
             return false;
@@ -798,6 +855,11 @@ impl DeviceManager {
                     .webrtc_handover
                     .as_ref()
                     .is_some_and(HandoverRuntime::features_ready),
+                lan_silence: session
+                    .active_link
+                    .as_ref()
+                    .filter(|link| !link.is_closed())
+                    .map(|_| session.last_inbound_at.elapsed()),
             })
             .collect()
     }

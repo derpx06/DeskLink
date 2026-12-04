@@ -11,7 +11,10 @@
 /// itself, and its files, are the trust store's own business
 /// (`Config::untrust_device`).
 pub(crate) fn forget_peer(device_id: &str) {
-    crate::device_links::webrtc::transfer_board::finish_device(device_id, "The phone was unpaired");
+    crate::device_links::webrtc::transfer_board::finish_device(
+        device_id,
+        "The device was unpaired",
+    );
     forget_identity_state(device_id);
     forget_live_and_connection_state(device_id);
 }
@@ -28,6 +31,8 @@ pub(crate) fn forget_identity_state(device_id: &str) {
     crate::device_links::unlock::forget(device_id);
     glide::forget_phone(device_id);
     crate::device_links::asks::forget(device_id);
+    crate::device_links::introductions::forget_peer(device_id);
+    crate::device_links::permissions::store::forget(device_id);
     crate::device_links::walk_away::forget(device_id);
     crate::device_links::dnd::forget(device_id);
     mpris::forget_art_sent(device_id);
@@ -48,10 +53,12 @@ fn forget_live_and_connection_state(device_id: &str) {
     daemon::pairing_commands::forget_proven(device_id);
     daemon::packet_handler::forget_links(device_id);
     daemon::state::forget_error_time(device_id);
+    daemon::state::forget_art_requests(device_id);
     sync::forget_device(device_id);
     session_lock::forget_unlock(device_id);
     crate::device_links::gallery::forget(device_id);
     features::forget_peer_profile(device_id);
+    super::caps::forget_peer(device_id);
     webrtc::audio_session::end_all(device_id);
     webrtc::capture::end(device_id);
     webrtc::remote_session::forget(device_id);
@@ -72,7 +79,10 @@ mod tests {
     #[test]
     fn every_per_device_store_is_forgotten_or_kept_on_purpose() {
         const FORGOTTEN: &[&str] = &[
-            "device_links/sync.rs:STATE",
+            "core/sync.rs:STATE",
+            "device_links/folders/space.rs:HELD",
+            "device_links/notes/att_hub.rs:HUB",
+            "device_links/daemon/state.rs:ASKED",
             "device_links/mpris.rs:ART_SENT",
             "device_links/mpris.rs:LATEST",
             "device_links/webrtc/transfer_manager/store.rs:CANCELLED",
@@ -86,10 +96,16 @@ mod tests {
             "device_links/webrtc/coordinator/liveness.rs:HEARD",
             "device_links/webrtc/screen/inbound.rs:PARKED",
             "device_links/webrtc/coordinator/liveness.rs:PROBE_NOW",
+            "device_links/webrtc/coordinator/liveness.rs:ASAP",
+            "device_links/webrtc/coordinator/liveness.rs:FAILED",
+            "device_links/webrtc/coordinator/liveness.rs:LEAVING",
             "device_links/webrtc/coordinator/recovery.rs:STREAKS",
             "device_links/glide/mod.rs:ALLOWED",
             "device_links/asks.rs:ASKS",
             "device_links/asks.rs:REPORTS",
+            "device_links/permissions/store.rs:PEERS",
+            "device_links/caps.rs:PEERS",
+            "core/introductions/mod.rs:BOOK",
             "device_links/daemon/discovery.rs:KNOWN",
             "device_links/daemon/discovery.rs:PERSISTED",
             "device_links/daemon/clipboard.rs:LAST_SENT_BY_DEVICE",
@@ -111,14 +127,35 @@ mod tests {
             "device_links/webrtc/transfer_board.rs:BOARD",
         ];
         const KEPT: &[&str] = &[
+            // An unpair nobody heard: answered on the device's next identity,
+            // bounded in age and count, cleared by a pairing. `forget_peer`
+            // runs inside the unpair that records it, so it must outlive it.
+            "device_links/daemon/pairing_commands.rs:OWED",
             // Windows and widgets (they close with their device's page).
+            // Notes' colours, reminders and saved searches: keyed by note id,
+            // not by phone; they go when their note does (`Local::prune`).
+            "window/notes_local.rs:LOCAL",
+            // Notes attachments, keyed by content hash (not by phone): what a
+            // blob's transfer shows, the plaintext copies a send reads (removed
+            // when it is acknowledged, when the link ends, or a day on), and the
+            // open note's manifest, sizes and pictures. The sessions, which are
+            // per phone, are forgotten (`notes::forget_peer` closes them).
+            "device_links/notes/att_hub.rs:COPIES",
+            "device_links/notes/att_hub.rs:STATUS",
+            "window/notes_editor/att.rs:DIMS",
+            "window/notes_editor/att.rs:ENTRIES",
             "remote_control.rs:OPEN_WINDOWS",
             "shell_dbus/model.rs:LIVE_SINCE",
+            // The device card preview's last drawn battery level and link
+            // state, per device: UI state of a few bytes, redrawn on the next look.
+            "window/overview/preview.rs:KEPT",
             "window/calls.rs:ANSWERED_HERE",
             "window/calls.rs:LAST_LIVE",
             "window/transfers/cards.rs:SHOWN",
             "window/transfers/cards.rs:FAILED",
             "window/transfers/cards.rs:WAITING",
+            // Which Home column each card sat in (ids only): a layout memory
+            // for the window, harmless when a phone is gone.
             // Phones we asked to pair, and ones that did not accept: dropped
             // when they pair, after two minutes, or with the window.
             "window/pairing.rs:WATCH",
@@ -242,6 +279,13 @@ mod tests {
         let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
         let mut found = Vec::new();
         scan(&root, &root, &mut found);
+        // The core crate's sources are `core/src/x.rs`, listed as `core/x.rs`.
+        let core_root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("core")
+            .join("src");
+        let mut in_core = Vec::new();
+        scan(&core_root, &core_root, &mut in_core);
+        found.extend(in_core.into_iter().map(|name| format!("core/{name}")));
         found.sort();
         let mut known: Vec<&str> = FORGOTTEN.iter().chain(KEPT).copied().collect();
         known.sort_unstable();
@@ -272,12 +316,14 @@ mod tests {
         crate::device_links::sync::note_received(&id, Some("inst"), "contacts", &snapshot);
         let mut beat = crate::device_links::packet::NetworkPacket::new("desklink.heartbeat");
         beat.set("dozing", true);
+        beat.set("leaving", true);
         crate::device_links::webrtc::coordinator::note_heartbeat(&id, &beat);
         let mut allowed =
             crate::device_links::packet::NetworkPacket::new("desklink.shareinputdevices");
         allowed.set("allowed", true);
         crate::device_links::glide::on_phone_packet(&id, &allowed);
         assert!(crate::device_links::webrtc::coordinator::is_dozing(&id));
+        assert!(crate::device_links::webrtc::coordinator::is_leaving(&id));
         assert_eq!(crate::device_links::glide::phone_allows(&id), Some(true));
         forget_peer(&id);
         let holds = crate::device_links::sync::have_packet(&id, Some("inst"))
@@ -287,6 +333,7 @@ mod tests {
             .is_some_and(|have| !have.is_empty());
         assert!(!holds);
         assert!(!crate::device_links::webrtc::coordinator::is_dozing(&id));
+        assert!(!crate::device_links::webrtc::coordinator::is_leaving(&id));
         assert_eq!(crate::device_links::glide::phone_allows(&id), None);
     }
 }

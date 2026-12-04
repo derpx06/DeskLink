@@ -143,6 +143,13 @@ impl Incoming {
         }
     }
 
+    /// A notes attachment that ended without its file: asked for again later.
+    pub(super) fn notes_att_ended(&self) {
+        if let Some(folder) = self.folder.as_ref().filter(|folder| folder.is_notes_att()) {
+            crate::device_links::notes::att_receive_ended(&self.device_id, &folder.relpath);
+        }
+    }
+
     /// Forgets the transfer: partial file, sidecar, checkpoint.
     pub fn discard(&self, store: &Store) {
         if let Err(error) = store.remove_receive(&self.id) {
@@ -424,7 +431,7 @@ pub(super) fn room_refusal(
     }
     if held.saturating_add(total) > super::store::MAX_PARTIAL_BYTES {
         return Some(
-            "Too many unfinished files from this phone are waiting here. Finish or cancel them first.",
+            "Too many unfinished files from this device are waiting here. Finish or cancel them first.",
         );
     }
     None
@@ -445,7 +452,7 @@ impl Engine {
             self.refused(
                 &message,
                 "the offer is incomplete",
-                Some("The phone's offer was incomplete."),
+                Some("The device's offer was incomplete."),
             );
             return refuse(code::INTERNAL, Some("The offer is incomplete"));
         };
@@ -467,9 +474,50 @@ impl Engine {
             net.send(cancel);
             return;
         }
+        // Placed already, and its sender never heard (a link lost between):
+        // accepted as whole, from the last block, so it only has to say
+        // `done` and hear `complete`; nothing is opened and no second copy
+        // is placed. Before the Bucket and gallery gates: once a Bucket file is
+        // placed its wanted entry is gone, and a re-offer after a lost `complete`
+        // must be answered from this record, not refused.
+        if let Some(done) = self
+            .store
+            .find_done(&id, &net.wire.peer_device_id)
+            .filter(|done| {
+                done.token == token && done.total_size == total && done.filename == filename
+            })
+        {
+            let mut accept = net.msg(FileAction::Accept, &id, &token);
+            accept.resume_block = Some(done.blocks);
+            accept.prefix_sha256 = Some(done.file_hash);
+            accept.max_frame_bytes = Some(FRAME_BYTES_PROVEN);
+            net.send(accept);
+            return;
+        }
         let folder = message.folder_ref();
         // F8: only a file folder sync asked for, for this phone's pair.
-        if let Some(reference) = &folder {
+        if let Some(reference) = folder.as_ref().filter(|reference| reference.is_notes_att()) {
+            // Notes attachments (notes-att-v1 section 5): only a hash this desk
+            // asked for with `attneed`, at the manifest's size.
+            let content = message.content_sha256.clone().unwrap_or_default();
+            let verdict = crate::device_links::notes::att_offer_verdict(
+                &net.wire.peer_device_id,
+                &reference.relpath,
+                &content,
+                total,
+            );
+            match verdict {
+                crate::device_links::notes::AttVerdict::Accept => {}
+                crate::device_links::notes::AttVerdict::Full => {
+                    self.refused(&message, "the notes attachment store is full", None);
+                    return refuse(reason::STORAGE_FULL, Some("storage-full"));
+                }
+                crate::device_links::notes::AttVerdict::Refused => {
+                    self.refused(&message, "a notes attachment that was not asked for", None);
+                    return refuse(code::REFUSED, Some("folder-refused"));
+                }
+            }
+        } else if let Some(reference) = &folder {
             let content = message.content_sha256.clone().unwrap_or_default();
             if !crate::device_links::folders::accepts(
                 &net.wire.peer_device_id,
@@ -558,9 +606,10 @@ impl Engine {
                 // Another file of the Bucket; an older copy of this very path
                 // is being replaced by this offer, not competing with it.
                 incoming.folder.as_ref().is_some_and(|known| {
-                    folder
-                        .as_ref()
-                        .is_none_or(|reference| known.relpath != reference.relpath)
+                    !known.is_notes_att()
+                        && folder
+                            .as_ref()
+                            .is_none_or(|reference| known.relpath != reference.relpath)
                 })
             })
             .count();
@@ -571,7 +620,10 @@ impl Engine {
             && message.gallery != Some(true)
             && !board::has_room();
         if self.incoming.len() >= ACTIVE_PER_DIRECTION
-            || (folder.is_some() && bucket_active >= BUCKET_SLOTS_PER_DIRECTION)
+            || (folder
+                .as_ref()
+                .is_some_and(|reference| !reference.is_notes_att())
+                && bucket_active >= BUCKET_SLOTS_PER_DIRECTION)
             || unlisted
         {
             // Not a failure: the sender waits and offers again.
@@ -919,6 +971,8 @@ impl Engine {
             incoming.progress_bytes(),
         );
         match &incoming.folder {
+            // A notes attachment has no row anywhere (its name is a hash).
+            Some(folder) if folder.is_notes_att() => {}
             Some(folder) => board::begin_synced(super::TransferRow {
                 name: folder.relpath.clone(),
                 ..row
@@ -974,6 +1028,29 @@ impl Engine {
             return;
         };
         let Some(incoming) = self.incoming.get_mut(&key) else {
+            // Placed already: the sender did not hear the `complete`, so it
+            // is said again (a different file under that id is an error, as
+            // on the phone).
+            if let Some(done) = self
+                .store
+                .find_done(&message.transfer_id, &net.wire.peer_device_id)
+                .filter(|done| done.token == message.transfer_token)
+            {
+                let same = message.file_hash.as_deref().map(str::to_lowercase)
+                    == Some(done.file_hash.clone())
+                    && message.total_size == Some(done.total_size);
+                if same {
+                    let mut complete =
+                        net.msg(FileAction::Complete, &message.transfer_id, &done.token);
+                    complete.file_hash = Some(done.file_hash);
+                    net.send(complete);
+                } else {
+                    let mut error = net.msg(FileAction::Error, &message.transfer_id, &done.token);
+                    error.code = Some(code::HASH_MISMATCH.to_string());
+                    error.message = Some("That is not the file received.".to_string());
+                    net.send(error);
+                }
+            }
             return;
         };
         if incoming.token != message.transfer_token {
@@ -1054,7 +1131,24 @@ impl Engine {
             }
         };
         let mut complete = net.msg(FileAction::Complete, &id, &incoming.token);
-        complete.file_hash = Some(hex(&hash_of_hashes(&incoming.hashes)));
+        let file_hash = hex(&hash_of_hashes(&incoming.hashes));
+        // Remembered before the `complete` goes out (on this file thread, with
+        // fsync): a reconnect or a restart after it must find the record.
+        if let Err(error) = self.store.save_done(&super::store::DoneRecord {
+            transfer_id: id.clone(),
+            device_id: net.wire.peer_device_id.clone(),
+            token: incoming.token.clone(),
+            filename: incoming.filename.clone(),
+            total_size: incoming.total,
+            blocks: incoming.blocks_total,
+            file_hash: file_hash.clone(),
+            at_ms: std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map_or(0, |since| since.as_millis() as u64),
+        }) {
+            debug_log!("[DeskLink] Could not remember a finished transfer: {error}");
+        }
+        complete.file_hash = Some(file_hash);
         net.send(complete);
         if let Err(error) = self.store.remove_receive(&id) {
             debug_log!("[DeskLink] Could not remove a finished transfer's files: {error}");
@@ -1078,6 +1172,17 @@ impl Engine {
             let stash = self.store.stash_path(id)?;
             std::fs::rename(self.store.part_path(id)?, &stash)
                 .map_err(|error| format!("Could not stash a synced file: {error}"))?;
+            if folder.is_notes_att() {
+                // Checked against its hash and size and sealed into the notes
+                // attachment store on a thread of its own; a bad copy is asked for again.
+                crate::device_links::notes::att_arrived(
+                    &incoming.device_id,
+                    &folder.relpath,
+                    incoming.total,
+                    stash.clone(),
+                );
+                return Ok(stash);
+            }
             crate::device_links::folders::arrived(
                 &incoming.device_id,
                 folder.clone(),
@@ -1096,7 +1201,7 @@ impl Engine {
                 .accepts_gallery_from(&incoming.device_id)
             {
                 let _ = std::fs::remove_file(&part);
-                return Err("Photos from this phone were turned off".to_string());
+                return Err("Photos from this device were turned off".to_string());
             }
             // Not a picture, whatever the name and the type said: not kept.
             if crate::device_links::gallery::sniff(&part).is_none() {
@@ -1118,10 +1223,16 @@ impl Engine {
             // Placed on the clipboard from memory; the file goes at once.
             let bytes = std::fs::read(self.store.part_path(id)?)
                 .map_err(|error| format!("Could not read DeskLink clipboard image: {error}"))?;
-            crate::device_links::daemon::clipboard::image_from_phone(
-                &bytes,
-                incoming.capture_id.is_some(),
-            );
+            // A picture the person asked for is placed whatever the switch
+            // says; one a phone pushed only if it is shared with that phone.
+            if incoming.capture_id.is_some()
+                || crate::device_links::config::app_settings()
+                    .shares_clipboard_with(&incoming.device_id)
+            {
+                crate::platform::Platform::current()
+                    .clipboard
+                    .set_image_from_peer(&bytes, incoming.capture_id.is_some());
+            }
             return Ok(std::path::PathBuf::from(&incoming.filename));
         }
         let placed = self
@@ -1175,6 +1286,7 @@ impl Engine {
             }
         }
         let id = incoming.id.clone();
+        incoming.notes_att_ended();
         incoming.discard(&self.store);
         board::finish(&id, Outcome::Failed(ending.words));
     }

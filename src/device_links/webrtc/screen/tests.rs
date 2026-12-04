@@ -351,6 +351,86 @@ fn a_reshare_reads_the_report_kept_on_the_phones_source_too() {
 }
 
 #[test]
+fn a_clean_first_report_a_lan_away_starts_the_share_at_the_lan_rate() {
+    let lan = LinkReport {
+        loss: 0.0,
+        rtt_ms: Some(4.0),
+        jitter_ms: Some(2.0),
+    };
+    assert_eq!(first_report_bitrate(START_BITRATE, &lan), LAN_START_BITRATE);
+    assert_eq!(
+        first_report_bitrate(10_000_000, &lan),
+        10_000_000,
+        "never lowers"
+    );
+    for slow in [
+        LinkReport {
+            rtt_ms: Some(45.0),
+            ..lan
+        },
+        LinkReport {
+            rtt_ms: None,
+            ..lan
+        },
+        LinkReport { loss: 0.02, ..lan },
+        LinkReport {
+            jitter_ms: Some(25.0),
+            ..lan
+        },
+    ] {
+        assert_eq!(
+            first_report_bitrate(START_BITRATE, &slow),
+            START_BITRATE,
+            "{slow:?}"
+        );
+    }
+}
+
+#[test]
+fn heavy_loss_jumps_to_what_got_through_and_the_climb_creeps_near_it() {
+    let heavy = LinkReport {
+        loss: 0.5,
+        rtt_ms: Some(5.0),
+        jitter_ms: Some(5.0),
+    };
+    let clean = LinkReport { loss: 0.0, ..heavy };
+    let mut memory = LossMemory::default();
+    // 12 Mbps target, the link carried 0.4 Mbps of the 0.8 Mbps sent.
+    let proposed = next_bitrate(12_000_000, &heavy, 5.0);
+    let jumped = memory.apply(12_000_000, proposed, &heavy, 800_000);
+    assert!(jumped <= 400_000 * 85 / 100 + MIN_BITRATE, "{jumped}");
+    assert!(jumped < proposed / 10, "not 0.75x a second");
+    // Clean again: it climbs to the 400 kbps that got through, then creeps 3 % a second.
+    let mut rate = jumped;
+    for _ in 0..5 {
+        let up = next_bitrate(rate, &clean, 5.0);
+        rate = memory.apply(rate, up, &clean, u64::from(rate));
+    }
+    assert!(rate <= (400_000.0 * 1.03f64.powi(5)) as u32, "{rate}");
+    // Forgotten after 20 clean seconds: the normal climb returns.
+    for _ in 0..CEILING_FORGET_SECONDS {
+        let up = next_bitrate(rate, &clean, 5.0);
+        rate = memory.apply(rate, up, &clean, u64::from(rate));
+    }
+    let up = next_bitrate(rate, &clean, 5.0);
+    assert_eq!(memory.apply(rate, up, &clean, u64::from(rate)), up);
+}
+
+#[test]
+fn loss_on_a_still_screen_does_not_set_a_ceiling() {
+    let heavy = LinkReport {
+        loss: 0.2,
+        rtt_ms: Some(5.0),
+        jitter_ms: Some(5.0),
+    };
+    let mut memory = LossMemory::default();
+    // Only 60 kbps sent: the screen was still, the link was not full.
+    let proposed = next_bitrate(8_000_000, &heavy, 5.0);
+    assert_eq!(memory.apply(8_000_000, proposed, &heavy, 60_000), proposed);
+    assert!(memory.ceiling.is_none());
+}
+
+#[test]
 fn the_rate_follows_loss_and_queueing_in_small_steps() {
     let clean = LinkReport {
         loss: 0.0,
@@ -380,7 +460,7 @@ fn the_rate_follows_loss_and_queueing_in_small_steps() {
         "delay backs off before loss"
     );
     let jittery = LinkReport {
-        jitter_ms: Some(45.0),
+        jitter_ms: Some(150.0),
         ..clean
     };
     assert!(next_bitrate(START_BITRATE, &jittery, 20.0) < START_BITRATE);
@@ -471,7 +551,11 @@ fn the_encoder_chain_is_tuned_for_screens() {
     assert_eq!(encoder.property::<i32>("max-quantizer"), 50);
     assert_eq!(encoder.property::<i32>("noise-sensitivity"), 0);
     assert_eq!(encoder.property::<i32>("static-threshold"), 0);
-    assert_eq!(encoder.property::<i32>("cpu-used"), 5);
+    assert_eq!(
+        encoder.property::<i32>("cpu-used"),
+        -6,
+        "real-time speed chosen per frame"
+    );
     // A phone that fits in 1920 gets its 60 fps.
     assert_eq!(
         ScreenRequest::from_parts(Some(1920), Some(60))
@@ -679,6 +763,24 @@ fn replacing_an_inbound_stream_stops_the_previous_decode_chain() {
     forget_parked("phone-replace");
 }
 
+/// A stream that cannot be shown (no display sink installed) still leaves
+/// its pad a consumer: unlinked, the next RTP packet stopped webrtcbin's
+/// shared receive path and every data channel with it.
+#[test]
+fn an_inbound_track_that_cannot_be_shown_is_parked() {
+    gst::init().unwrap();
+    let pipeline = gst::Pipeline::new();
+    let source = gst::ElementFactory::make("identity").build().unwrap();
+    pipeline.add(&source).unwrap();
+    let source_pad = source.static_pad("src").unwrap();
+    SINK_FACTORY.with(|sink| sink.set("desklink-no-such-sink"));
+    let attached = attach_incoming_video(&pipeline, &source_pad);
+    SINK_FACTORY.with(|sink| sink.set("fakesink"));
+    assert!(attached.is_err());
+    assert!(is_parked(&source_pad));
+    assert_eq!(pipeline.children().len(), 2, "identity + parking fakesink");
+}
+
 #[test]
 fn unlinked_inbound_track_stops_its_decode_chain() {
     gst::init().unwrap();
@@ -853,13 +955,158 @@ fn a_phone_h264_screen_keeps_its_signalled_matrix_and_range() {
             .parse()
             .unwrap()
     };
-    let fixed = screen_colorimetry(&caps("bt709"), false).unwrap();
+    let fixed = screen_colorimetry(&caps("bt709"), false, true).unwrap();
     assert_eq!(read(&fixed).transfer(), VideoTransferFunction::Srgb);
     assert_eq!(read(&fixed).matrix(), VideoColorMatrix::Bt709);
     let full_601 = caps("1:4:5:4");
-    let fixed = screen_colorimetry(&full_601, false).unwrap();
+    let fixed = screen_colorimetry(&full_601, false, true).unwrap();
     assert_eq!(read(&fixed).range(), VideoColorRange::Range0_255);
     assert_eq!(read(&fixed).matrix(), VideoColorMatrix::Bt601);
     // Already right: left alone.
-    assert!(screen_colorimetry(&fixed, false).is_none());
+    assert!(screen_colorimetry(&fixed, false, true).is_none());
+}
+
+/// A screen-cast frame arrives without a duration; the rate limiter must see one (on GStreamer 1.24 it
+/// aborts the process otherwise).
+#[test]
+fn a_frame_without_a_duration_gets_one_before_the_rate_limiter() {
+    use std::sync::atomic::{AtomicU32, Ordering};
+    use std::sync::Arc;
+    gst::init().unwrap();
+    let source = gst::ElementFactory::make("appsrc")
+        .property(
+            "caps",
+            gst::Caps::builder("video/x-raw")
+                .field("format", "RGBA")
+                .field("width", 4i32)
+                .field("height", 4i32)
+                .field("framerate", gst::Fraction::new(0, 1))
+                .build(),
+        )
+        .property("format", gst::Format::Time)
+        .build()
+        .unwrap();
+    // Any element with a sink pad stands in for the rate limiter.
+    let stand_in = gst::ElementFactory::make("identity").build().unwrap();
+    let sink = gst::ElementFactory::make("fakesink")
+        .property("sync", false)
+        .build()
+        .unwrap();
+    super::encoder::ensure_buffer_durations(&stand_in, 30);
+    let with_duration = Arc::new(AtomicU32::new(0));
+    {
+        let counter = Arc::clone(&with_duration);
+        sink.static_pad("sink")
+            .unwrap()
+            .add_probe(gst::PadProbeType::BUFFER, move |_, info| {
+                if let Some(gst::PadProbeData::Buffer(buffer)) = &info.data {
+                    if buffer.duration().is_some() {
+                        counter.fetch_add(1, Ordering::SeqCst);
+                    }
+                }
+                gst::PadProbeReturn::Ok
+            });
+    }
+    let pipeline = gst::Pipeline::new();
+    pipeline.add_many([&source, &stand_in, &sink]).unwrap();
+    gst::Element::link_many([&source, &stand_in, &sink]).unwrap();
+    pipeline.set_state(gst::State::Playing).unwrap();
+    for n in 0..3u64 {
+        let mut buffer = gst::Buffer::with_size(4 * 4 * 4).unwrap();
+        buffer
+            .get_mut()
+            .unwrap()
+            .set_pts(gst::ClockTime::from_mseconds(n * 33));
+        let flow = source.emit_by_name::<gst::FlowReturn>("push-buffer", &[&buffer]);
+        assert_eq!(flow, gst::FlowReturn::Ok);
+    }
+    let _ = source.emit_by_name::<gst::FlowReturn>("end-of-stream", &[]);
+    let bus = pipeline.bus().unwrap();
+    let _ = bus.timed_pop_filtered(
+        gst::ClockTime::from_seconds(5),
+        &[gst::MessageType::Eos, gst::MessageType::Error],
+    );
+    pipeline.set_state(gst::State::Null).unwrap();
+    assert_eq!(with_duration.load(Ordering::SeqCst), 3);
+}
+
+#[test]
+fn a_falling_target_scales_the_picture_down_and_a_rising_one_waits_before_growing_it() {
+    let (w, h, fps) = (1920, 1080, 60);
+    let mut governor = Governor::new();
+    let mut up = 0;
+    // 12 Mbps pays for the full picture.
+    assert_eq!(governor.step(12_000_000, w, h, fps, &mut up), None);
+    // 400 kbps at 15 fps cannot: a smaller rung at once, even sizes, aspect kept.
+    let (sw, sh) = governor
+        .step(400_000, w, h, fps, &mut up)
+        .expect("a step down");
+    assert!(sw < 1920 && sw % 2 == 0 && sh % 2 == 0);
+    assert!((f64::from(sw) / f64::from(sh) - 16.0 / 9.0).abs() < 0.05);
+    // More room: nothing for 4 s, then one rung up at the fifth.
+    let mut grew = None;
+    for second in 1..=5 {
+        grew = governor.step(12_000_000, w, h, fps, &mut up);
+        assert_eq!(
+            grew.is_some(),
+            second == GOVERNOR_UP_SECONDS as usize,
+            "second {second}"
+        );
+    }
+    assert!(grew.expect("one rung up").0 > sw);
+    // The caps follow the target, and a weak link also lets the encoder go coarser.
+    assert_eq!(fps_cap_for(400_000, 60), 15);
+    // Never smaller than half the picture, whatever the bitrate.
+    let mut low = Governor::new();
+    let mut streak = 0;
+    let (w, h) = low
+        .step(150_000, 1920, 1080, 60, &mut streak)
+        .expect("a rung down");
+    assert!(w >= 960 && h >= 540, "{w}x{h}");
+    assert_eq!(fps_cap_for(1_000_000, 60), 30);
+    assert_eq!(fps_cap_for(8_000_000, 60), 60);
+    assert_eq!(fps_cap_for(400_000, 10), 10, "never above what was asked");
+    assert_eq!(
+        (max_quantizer_for(400_000), max_quantizer_for(4_000_000)),
+        (56, 50)
+    );
+}
+
+#[test]
+fn a_healthy_link_keeps_the_full_picture_at_the_start_rate() {
+    // The share starts at 2.5 Mbps (8 Mbps once the first report is clean) and must be sharp from the first frame.
+    for (w, h) in [(1920, 1080), (1920, 1200), (2560, 1440)] {
+        let mut governor = Governor::new();
+        let mut up = 0;
+        let size = governor.step(START_BITRATE, w.min(1920), h.min(1200), 60, &mut up);
+        assert_eq!(size, None, "{w}x{h} at the start rate");
+    }
+}
+
+#[test]
+fn jitter_on_a_nearly_silent_stream_is_not_congestion() {
+    let still = LinkReport {
+        loss: 0.0,
+        rtt_ms: Some(0.0),
+        jitter_ms: Some(60.0),
+    };
+    // 140 kbps of a still desktop: the jitter figure means nothing, the target must not fall.
+    let trusted = trusted_report(still, 140_000);
+    assert_eq!(trusted.jitter_ms, None);
+    assert!(next_bitrate(START_BITRATE, &trusted, 0.0) > START_BITRATE);
+    assert_eq!(
+        first_report_bitrate(START_BITRATE, &trusted),
+        LAN_START_BITRATE
+    );
+    // With real traffic flowing the same jitter still backs off.
+    let queue = LinkReport {
+        jitter_ms: Some(200.0),
+        ..still
+    };
+    let busy = trusted_report(queue, 4_000_000);
+    assert_eq!(busy.jitter_ms, Some(200.0));
+    assert!(next_bitrate(START_BITRATE, &busy, 0.0) < START_BITRATE);
+    // Ordinary video jitter on Wi-Fi (20-70 ms) is not a queue.
+    let wifi = trusted_report(still, 4_000_000);
+    assert!(next_bitrate(START_BITRATE, &wifi, 0.0) > START_BITRATE);
 }

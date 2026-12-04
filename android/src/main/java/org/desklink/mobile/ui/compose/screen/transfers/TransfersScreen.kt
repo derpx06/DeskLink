@@ -1,0 +1,371 @@
+/*
+ * SPDX-FileCopyrightText: 2026 DeskLink contributors
+ *
+ * SPDX-License-Identifier: GPL-2.0-only OR GPL-3.0-only OR LicenseRef-KDE-Accepted-GPL
+ */
+
+package org.desklink.mobile.ui.compose.screen.transfers
+
+import org.desklink.mobile.ui.compose.screenTopPadding
+import org.desklink.mobile.ui.compose.DeskLinkFixed
+import android.net.Uri
+import android.text.format.DateFormat
+import android.text.format.DateUtils
+import android.widget.MediaController
+import android.widget.VideoView
+import androidx.annotation.DrawableRes
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.rememberTransformableState
+import androidx.compose.foundation.gestures.transformable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.Icon
+import androidx.compose.material3.TextButton
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.viewinterop.AndroidView
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import org.desklink.mobile.R
+import org.desklink.mobile.plugins.share.PreviewKind
+import org.desklink.mobile.plugins.share.TransferRecord
+import org.desklink.mobile.plugins.share.hasPicture
+import org.desklink.mobile.plugins.share.previewKind
+import org.desklink.mobile.ui.compose.MonoFamily
+import org.desklink.mobile.ui.compose.DeskTextButton
+import org.desklink.mobile.ui.compose.PrimaryButton
+import org.desklink.mobile.ui.compose.components.DeskCard
+import org.desklink.mobile.ui.compose.components.DeskFilterChip
+import org.desklink.mobile.ui.compose.components.DeskProgressBar
+import org.desklink.mobile.ui.compose.components.EmptyState
+import org.desklink.mobile.ui.compose.components.IconTile
+import org.desklink.mobile.ui.compose.components.SectionHeader
+import org.desklink.mobile.ui.compose.components.ScreenHeader
+import org.desklink.mobile.ui.compose.components.shimmer
+import org.desklink.mobile.ui.compose.components.glass
+import org.desklink.mobile.ui.compose.DeskLinkType
+import org.desklink.mobile.ui.compose.tokens
+import java.util.Calendar
+import java.util.Date
+
+/** The transfer running now, as the top card shows it. */
+@Immutable
+data class LiveTransfer(val name: String, val upload: Boolean, val progress: Float?, val label: String, val state: LiveState = LiveState.RUNNING)
+
+/** Moving; held by a lost link (it continues by itself); or stopped for good (a failed send can be shared again). */
+enum class LiveState { RUNNING, PAUSED, FAILED }
+
+@androidx.compose.runtime.Stable
+class TransferActions(
+    val onBack: () -> Unit,
+    val onSendFiles: () -> Unit,
+    val onCancelLive: () -> Unit,
+    val onOpen: (TransferRecord) -> Unit,
+    val onShare: (TransferRecord) -> Unit,
+    val onOpenWith: (TransferRecord) -> Unit,
+    val onRemove: (TransferRecord) -> Unit,
+)
+
+/** "2.4 MB/s" from bytes per second. */
+@Composable
+fun speedLabel(bytesPerSecond: Long): String = stringResource(R.string.transfers_speed, org.desklink.mobile.helpers.Sizes.iec(bytesPerSecond))
+
+/**
+ * The file list, as items of the Files tab's column (the running transfer is the sticky [LiveCard] above it): the filter chips, then
+ * everything sent and received in the last 30 days, newest first, by day as flat rows. At most [limit] are shown until [onShowAll].
+ * Items carry their own 16 dp side padding, so rows and dividers can meet the screen's edges.
+ */
+fun androidx.compose.foundation.lazy.LazyListScope.recentTransfers(
+    deskName: String,
+    live: LiveTransfer?,
+    records: List<TransferRecord>,
+    revision: Int,
+    actions: TransferActions,
+    filter: FileFilter = FileFilter.ALL,
+    onFilter: (FileFilter) -> Unit = {},
+    /** [FilesView.of] for [records], [filter] and the limit: the caller keeps it between frames. */
+    view: FilesView = FilesView.of(records, filter, RECENT_LIMIT),
+    limit: Int = RECENT_LIMIT,
+    onShowAll: (() -> Unit)? = null,
+    /** The row shown in the detail pane of a wide window. */
+    selectedId: String? = null,
+    /** The chips are the caller's (the Files tab puts them above the Bucket row). */
+    chips: Boolean = false,
+    /** Rows of the first six items enter with a stagger (once per visit: the caller says it is the first composition). */
+    animateIn: Boolean = false,
+    /** The page's gap between blocks (32 on a phone). */
+    gap: androidx.compose.ui.unit.Dp = 32.dp,
+    /** Cards in a grid instead of rows (the wide window with its preview pane closed). */
+    grid: Boolean = false,
+) {
+    if (records.isEmpty()) {
+        if (live == null) item(key = "recent-empty") { Box(Modifier.padding(top = maxOf(gap, 24.dp))) { Empty(actions.onSendFiles) } }
+        return
+    }
+    if (chips) item(key = "recent-chips") { FileChipsRow(filter, onFilter, Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) }
+    if (view.matching == 0) {
+        item(key = "recent-none") {
+            Text(stringResource(R.string.files_filter_none), style = DeskLinkType.body, color = tokens.textDim, modifier = Modifier.padding(top = gap))
+        }
+        return
+    }
+    var seen = 0
+    view.groups.forEach { (day, items) ->
+        val base = seen
+        seen += items.size
+        item(key = "day$day") {
+            val context = LocalContext.current
+            org.desklink.mobile.ui.compose.components.GroupLabel(dayLabel(context, day), top = if (base == 0) gap + 14.dp else 14.dp)
+        }
+        if (grid) item(key = "grid$day") {
+            @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+            androidx.compose.foundation.layout.FlowRow(
+                Modifier.padding(top = 6.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                items.forEach { record -> FileGridCard(record, deskName, revision, actions, Modifier.width(200.dp)) }
+            }
+        } else itemsIndexed(items, key = { _, r -> r.id }) { i, record ->
+            // One grouped surface per day: the first row rounds the top, the last the bottom (16 dp).
+            val groupShape = RoundedCornerShape(topStart = if (i == 0) 16.dp else 0.dp, topEnd = if (i == 0) 16.dp else 0.dp, bottomStart = if (i == items.lastIndex) 16.dp else 0.dp, bottomEnd = if (i == items.lastIndex) 16.dp else 0.dp)
+            Box(Modifier.animateItem().padding(top = if (i == 0) 6.dp else 0.dp).clip(groupShape).background(tokens.surface).padding(horizontal = 14.dp)) {
+                // Decided once, when the row first composes: a row scrolled back into view does not enter again.
+                val enters = remember { animateIn }
+                FileListRow(record, deskName, revision, actions, divider = i < items.lastIndex, selected = record.id == selectedId, index = base + i, animateIn = enters)
+            }
+        }
+    }
+    if (view.matching > limit && onShowAll != null) {
+        item(key = "recent-more") {
+            DeskTextButton(stringResource(R.string.files_show_all, view.matching), onShowAll)
+        }
+    }
+}
+
+/** How many recent transfers the Files tab lists before "Show all". */
+const val RECENT_LIMIT = 12
+
+/**
+ * The transfer running now: a slim card that stays above the list (a 64 dp row with a thin progress line under the words and
+ * Cancel at the end). Above [org.desklink.mobile.ui.compose.TextScale.LARGE] the name may take two lines, so the card grows
+ * rather than clips.
+ */
+@Composable
+fun LiveCard(live: LiveTransfer, onCancel: () -> Unit, modifier: Modifier = Modifier, onRetry: (() -> Unit)? = null, onDismiss: () -> Unit = {}) {
+    val t = tokens
+    val large = LocalDensity.current.fontScale > org.desklink.mobile.ui.compose.TextScale.LARGE
+    val failed = live.state == LiveState.FAILED
+    Column(
+        modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp).clip(RoundedCornerShape(16.dp)).then(if (failed) Modifier.background(t.coralContainer) else Modifier.background(t.surface))
+            .semantics(mergeDescendants = true) {},
+    ) {
+        Row(Modifier.heightIn(min = 64.dp).padding(start = 16.dp, end = 4.dp, top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text(live.name, style = DeskLinkType.body.copy(fontWeight = FontWeight.Medium), maxLines = if (large) nameLines(live.name) else 1, overflow = TextOverflow.MiddleEllipsis, color = if (failed) t.coralText else t.text)
+                // The words are the transfer's own: percent, speed and the lane ("fast, over Wi-Fi", "over the secure link", ...), never cut.
+                Text(live.label, style = DeskLinkType.metaSmall.copy(fontFeatureSettings = "tnum"), color = if (failed) t.text else t.textDim)
+            }
+            if (failed) {
+                if (onRetry != null) DeskTextButton(stringResource(R.string.files_live_retry), onRetry)
+                DeskTextButton(stringResource(R.string.files_live_dismiss), onDismiss)
+            } else {
+                DeskTextButton(stringResource(R.string.cancel), onCancel)
+            }
+        }
+        if (!failed) Box(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 10.dp)) {
+            when {
+                // Held by a lost link: a still bar at where it stopped, not a moving one.
+                live.state == LiveState.PAUSED -> DeskProgressBar(live.progress ?: 0f, Modifier.height(4.dp), track = t.fill)
+                live.progress == null -> LinearProgressIndicator(Modifier.fillMaxWidth().height(4.dp).clip(RoundedCornerShape(2.dp)), color = t.accent, trackColor = t.fill, gapSize = 0.dp)
+                else -> org.desklink.mobile.ui.compose.screen.tabs.ShimmerProgress(live.progress)
+            }
+        } else Spacer(Modifier.height(6.dp))
+    }
+}
+
+@Composable
+private fun Empty(onSendFiles: () -> Unit) {
+    EmptyState(R.drawable.sym_folder, stringResource(R.string.transfers_empty_title), stringResource(R.string.transfers_empty_body)) {
+        PrimaryButton(stringResource(R.string.home_send_files), onSendFiles, icon = R.drawable.sym_upload_file)
+    }
+}
+
+@DrawableRes
+fun iconFor(kind: PreviewKind): Int = when (kind) {
+    PreviewKind.IMAGE -> R.drawable.sym_image
+    PreviewKind.VIDEO -> R.drawable.sym_movie
+    PreviewKind.AUDIO -> R.drawable.sym_music_note
+    PreviewKind.PDF -> R.drawable.sym_picture_as_pdf
+    PreviewKind.TEXT -> R.drawable.sym_description
+    PreviewKind.ARCHIVE -> R.drawable.sym_folder_zip
+    PreviewKind.OTHER -> R.drawable.sym_draft
+}
+
+private fun dayLabel(context: android.content.Context, day: Long): String {
+    val today = dayStart(System.currentTimeMillis())
+    return when (day) {
+        today -> context.getString(R.string.transfers_today)
+        today - DateUtils.DAY_IN_MILLIS -> context.getString(R.string.transfers_yesterday)
+        else -> DateUtils.formatDateTime(context, day, DateUtils.FORMAT_SHOW_WEEKDAY or DateUtils.FORMAT_SHOW_DATE or DateUtils.FORMAT_ABBREV_ALL)
+    }
+}
+
+// ---- viewers ----------------------------------------------------------------------------------------------
+
+private val ViewerBg = DeskLinkFixed.viewerBg
+
+@Composable
+private fun ViewerHeader(title: String, onBack: () -> Unit) {
+    Row(Modifier.fillMaxWidth().screenTopPadding().heightIn(min = 56.dp).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        IconButton(onClick = onBack, modifier = Modifier.size(48.dp)) {
+            Icon(painterResource(R.drawable.sym_arrow_back), contentDescription = stringResource(R.string.navigate_up), tint = DeskLinkFixed.viewerFg)
+        }
+        Text(title, style = DeskLinkType.mono, color = DeskLinkFixed.viewerFg, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+    }
+}
+
+/** Full-screen images: swipe between them, pinch or double-tap to zoom. */
+@Composable
+fun ImageViewer(images: List<TransferRecord>, startId: String, onBack: () -> Unit) {
+    org.desklink.mobile.ui.compose.components.DarkSystemBars()
+    val pager = rememberPagerState(initialPage = images.indexOfFirst { it.id == startId }.coerceAtLeast(0)) { images.size }
+    var zoomed by remember { mutableStateOf(false) }
+    Box(Modifier.fillMaxSize().background(ViewerBg)) {
+        HorizontalPager(pager, userScrollEnabled = !zoomed, modifier = Modifier.fillMaxSize(), key = { images[it].id }) { page ->
+            ZoomableImage(images[page], onZoom = { if (page == pager.currentPage) zoomed = it })
+        }
+        ViewerHeader(images.getOrNull(pager.currentPage)?.name.orEmpty(), onBack)
+    }
+}
+
+@Composable
+private fun ZoomableImage(record: TransferRecord, onZoom: (Boolean) -> Unit) {
+    val context = LocalContext.current
+    val bitmap by produceState<android.graphics.Bitmap?>(null, record.id) {
+        value = withContext(Dispatchers.IO) { runCatching { Thumbnails.decodeSampled(context, Uri.parse(record.uri), 1600) }.getOrNull() }
+    }
+    var scale by remember { mutableFloatStateOf(1f) }
+    var offset by remember { mutableStateOf(Offset.Zero) }
+    val state = rememberTransformableState { zoom, pan, _ ->
+        scale = (scale * zoom).coerceIn(1f, 6f)
+        offset = if (scale > 1f) offset + pan * scale else Offset.Zero
+        onZoom(scale > 1f)
+    }
+    Box(
+        Modifier
+            .fillMaxSize()
+            .pointerInput(Unit) {
+                detectTapGestures(onDoubleTap = {
+                    scale = if (scale > 1f) 1f else 2.5f
+                    offset = Offset.Zero
+                    onZoom(scale > 1f)
+                })
+            }
+            .transformable(state, canPan = { scale > 1f }),
+        contentAlignment = Alignment.Center,
+    ) {
+        bitmap?.let {
+            Image(
+                it.asImageBitmap(),
+                contentDescription = record.name,
+                contentScale = ContentScale.Fit,
+                modifier = Modifier.fillMaxSize().graphicsLayer {
+                    scaleX = scale; scaleY = scale
+                    translationX = offset.x; translationY = offset.y
+                },
+            )
+        } ?: Box(Modifier.size(64.dp).clearAndSetSemantics { })
+    }
+}
+
+/** A video in the platform's own player view, with its standard controls. */
+@Composable
+fun VideoViewer(record: TransferRecord, onBack: () -> Unit) {
+    org.desklink.mobile.ui.compose.components.DarkSystemBars()
+    Box(Modifier.fillMaxSize().background(ViewerBg)) {
+        AndroidView(
+            modifier = Modifier.align(Alignment.Center).fillMaxWidth(),
+            factory = { context ->
+                VideoView(context).apply {
+                    contentDescription = record.name
+                    val controller = MediaController(context)
+                    controller.setAnchorView(this)
+                    setMediaController(controller)
+                    setVideoURI(Uri.parse(record.uri))
+                    setOnPreparedListener { start(); controller.show() }
+                }
+            },
+            onRelease = { it.stopPlayback() },
+        )
+        Column {
+            ViewerHeader(record.name, onBack)
+            Spacer(Modifier.width(0.dp))
+        }
+    }
+}

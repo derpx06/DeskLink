@@ -369,6 +369,52 @@ fn a_wayland_session_without_xwayland_says_copies_here_do_not_reach_the_phone() 
 }
 
 #[test]
+fn wayland_copies_on_a_non_gnome_desktop_need_wl_clipboard_and_say_so() {
+    let kde = |missing: bool| Probe {
+        desktop: "KDE".into(),
+        wl_clipboard_missing: missing,
+        ..full()
+    };
+    let rows = evaluate(&kde(true));
+    let clipboard = row(&rows, "clipboard");
+    assert_eq!(clipboard.level, Level::Limited);
+    assert!(clipboard.detail.contains("wl-clipboard"));
+    assert_eq!(level(&evaluate(&kde(false)), "clipboard"), Level::Ok);
+    // GNOME reads Wayland copies through Xwayland: nothing to install.
+    let gnome = Probe {
+        wl_clipboard_missing: true,
+        ..full()
+    };
+    assert_eq!(level(&evaluate(&gnome), "clipboard"), Level::Ok);
+}
+
+#[test]
+fn plasma_on_x11_shares_through_the_x11_path_even_with_a_portal() {
+    // xdg-desktop-portal-kde answers the screen interfaces on X11 and then refuses the session.
+    let rows = evaluate(&Probe {
+        desktop: "KDE".into(),
+        session_type: Some("x11".into()),
+        wayland_display: false,
+        x11_display: true,
+        ..full()
+    });
+    let share = row(&rows, "share");
+    assert!(
+        !share.detail.starts_with(SHARE_THROUGH_DESKTOP),
+        "not through the portal: {}",
+        share.detail
+    );
+    // Plasma on Wayland keeps the portal.
+    let wayland = evaluate(&Probe {
+        desktop: "KDE".into(),
+        ..full()
+    });
+    assert!(row(&wayland, "share")
+        .detail
+        .starts_with(SHARE_THROUGH_DESKTOP));
+}
+
+#[test]
 fn another_listener_on_the_discovery_port_is_named_and_kept_in_view() {
     assert_eq!(level(&evaluate(&full()), "discovery"), Level::Ok);
     let rows = evaluate(&Probe {
@@ -750,7 +796,7 @@ fn the_text_report_lists_every_row_and_one_command() {
     for row in &rows {
         assert!(text.contains(row.title), "{}", row.title);
     }
-    assert!(text.contains("[missing] Phone link"));
+    assert!(text.contains("[missing] Device link"));
     assert!(text.contains("sudo dnf install gstreamer1-plugins-bad-free"));
     assert!(!text.contains("sudo apt"));
     assert!(as_text(&rows, None).contains("Arch: gst-plugins-bad libnice"));
@@ -917,7 +963,7 @@ fn the_banner_is_for_the_two_losses_that_stop_everything() {
     assert_eq!(command, None);
     probe.elements.remove("webrtcbin");
     let (id, words, command) = sticky_from(&evaluate(&probe), Some(Distro::Arch)).unwrap();
-    assert_eq!(id, "link", "the phone link comes first");
+    assert_eq!(id, "link", "the device link comes first");
     assert!(
         !words.contains("sudo"),
         "the command is the button's: {words}"
@@ -958,4 +1004,26 @@ fn the_share_row_needs_the_vp8_encoder_not_any_encoder() {
     probe.elements.insert("x264enc".into());
     probe.elements.insert("vah264enc".into());
     assert_eq!(level(&evaluate(&probe), "share"), Level::Missing);
+}
+
+#[test]
+fn a_wobbly_windows_extension_is_reported_as_hiding_a_dragged_window() {
+    let none = evaluate(&Probe {
+        desktop: "GNOME".into(),
+        session_type: Some("wayland".into()),
+        ..Probe::default()
+    });
+    assert!(none.iter().all(|row| row.id != "capture-effects"));
+    let some = evaluate(&Probe {
+        desktop: "GNOME".into(),
+        session_type: Some("wayland".into()),
+        capture_hiding_extensions: vec!["compiz-windows-effect@hermes83.github.com".into()],
+        ..Probe::default()
+    });
+    let row = some
+        .iter()
+        .find(|row| row.id == "capture-effects")
+        .expect("a row for the extension");
+    assert_eq!(row.level, Level::Limited);
+    assert!(row.tech.contains("compiz-windows-effect"));
 }

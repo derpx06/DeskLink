@@ -72,7 +72,7 @@ fn with<R>(run: impl FnOnce(&mut HashMap<String, Capture>) -> R) -> Option<R> {
     for _ in 0..forgotten {
         notify(DaemonEvent::CaptureNotice {
             device_id: String::new(),
-            message: "The phone did not answer in time".to_string(),
+            message: "The device did not answer in time".to_string(),
         });
     }
     result

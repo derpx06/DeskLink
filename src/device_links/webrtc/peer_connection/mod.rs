@@ -29,6 +29,7 @@ use super::{
 
 mod audio_tracks;
 mod callbacks;
+mod impair;
 mod rtp_tuning;
 mod screen_share;
 mod selected_pair;
@@ -40,6 +41,7 @@ use selected_pair::*;
 use video_sdp::*;
 
 // The crate-facing surface (everything else stays inside).
+pub(crate) use selected_pair::{PathReading, SelectedPair};
 pub(crate) use video_sdp::H264_RECEIVE_LEVEL;
 
 static GST_INIT: OnceLock<Result<(), String>> = OnceLock::new();
@@ -155,6 +157,9 @@ pub struct DesktopWebRtcPeer {
     /// Where the phone's sound should play once its first packet arrives:
     /// its `audio-ready` comes before the stream does.
     audio_wanted: Arc<Mutex<Option<(super::audio::Output, String)>>>,
+    /// The viewer's mute button: applied to the received sound now and to
+    /// any stream that starts later.
+    audio_muted: Arc<AtomicBool>,
     /// This computer's sound or microphone going to the phone (F1).
     audio_send: Mutex<Option<super::audio::AudioSend>>,
     /// The sound's SSRC and where its sequence continues.
@@ -260,6 +265,7 @@ impl DesktopWebRtcPeer {
         let audio_pad = Arc::new(Mutex::new(None));
         let audio_playback = Arc::new(Mutex::new(None));
         let audio_wanted = Arc::new(Mutex::new(None));
+        let audio_muted = Arc::new(AtomicBool::new(false));
         let held: Arc<Mutex<Held>> = Arc::default();
         install_webrtcbin_callbacks(
             &webrtcbin,
@@ -269,6 +275,7 @@ impl DesktopWebRtcPeer {
             Arc::clone(&audio_pad),
             Arc::clone(&audio_playback),
             Arc::clone(&audio_wanted),
+            Arc::clone(&audio_muted),
             Arc::clone(&held),
         )?;
 
@@ -310,6 +317,7 @@ impl DesktopWebRtcPeer {
             audio_pad,
             audio_playback,
             audio_wanted,
+            audio_muted,
             audio_send: Mutex::new(None),
             held,
             audio_continuity: Mutex::new(super::audio::Continuity {
@@ -496,7 +504,7 @@ impl DesktopWebRtcPeer {
                     Ok(())
                 } else {
                     Err(
-                        "The connection to the phone is too busy; try again in a moment"
+                        "The connection to the device is too busy; try again in a moment"
                             .to_string(),
                     )
                 };
@@ -751,7 +759,7 @@ fn ensure_gstreamer() -> Result<(), String> {
 /// distributions (Ubuntu 24.04) do not package. The distro's own build is
 /// preferred when present; otherwise the copy compiled into DeskLink is
 /// registered so the viewer works everywhere.
-fn register_bundled_paintable_sink() {
+pub(crate) fn register_bundled_paintable_sink() {
     if gst::ElementFactory::find("gtk4paintablesink").is_some() {
         return;
     }

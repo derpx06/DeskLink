@@ -238,13 +238,14 @@ fn unpairing_forgets_what_was_heard_from_a_phone() {
 
 use super::{
     apply_own_denial, authorize_desktop_remote_input, coalesce_motion, desktop_capture_needed,
-    desktop_portal_services, effective_silence, end_screen_session, ensure_phone_view_allowed,
-    expired_request_action, is_dozing, liveness, note_heartbeat, offer_attempt_disposition,
-    recovery_delay, remote_session, remove_service_if_current, reports_dozing, screen_stopped,
-    stop_desktop_portal_session, take_probe_now, DesktopPortalCommand, DesktopPortalService,
-    ExpiredRequest, Liveness, OfferAttemptDisposition, RECOVERY_BACKOFF_MILLIS,
-    SHARING_STOPPED_AT_DESK,
+    desktop_portal_services, desktop_session, effective_silence, end_screen_session,
+    ensure_phone_view_allowed, expired_request_action, is_dozing, liveness, note_heartbeat,
+    offer_attempt_disposition, recovery_delay, remote_session, remove_service_if_current,
+    reports_dozing, screen_stopped, stop_desktop_portal_session, take_probe_now,
+    DesktopPortalCommand, DesktopPortalService, ExpiredRequest, Liveness, OfferAttemptDisposition,
+    RECOVERY_BACKOFF_MILLIS, SHARING_STOPPED_AT_DESK,
 };
+use super::{await_proof, fast_dead, forget_liveness, is_leaving, is_quiet, PREFLIGHT_WAIT};
 use crate::device_links::config::Config;
 use crate::device_links::packet::NetworkPacket;
 use crate::device_links::webrtc::remote_session::SessionState;
@@ -275,6 +276,49 @@ fn register_share(
         },
     );
     (cancel, receiver)
+}
+
+/// A phone's request waiting for GNOME's dialog here is nobody viewing yet:
+/// the card says so only once the share is live, and controlling once the
+/// phone holds input.
+#[test]
+fn the_desk_reads_a_share_as_viewing_only_once_it_is_live() {
+    use crate::device_links::device::DesktopSession;
+    use crate::device_links::webrtc::remote_session::{
+        ControlKind, ControlMessage, RemoteSession, ScreenDirection,
+    };
+    let device = "test-device-share-live";
+    let _ = register_share(device, 51);
+    let id = {
+        let mut open = remote_session::sessions().lock().unwrap();
+        let session = open.entry(device.to_string()).or_default();
+        *session = RemoteSession::new();
+        session.begin_view(ScreenDirection::DesktopToPhone)
+    };
+    assert_eq!(desktop_session(device), DesktopSession::None, "asking");
+    let wire =
+        WebRtcWireBinding::from_attempt("desktop", "phone", "01234567-89ab-cdef-0123-456789abcdef")
+            .unwrap();
+    let mut ready = ControlMessage::new(
+        ControlKind::ScreenReady,
+        "01234567-89ab-cdef-0123-456789abcdef",
+        &wire,
+        &id,
+        1,
+        1_000,
+    );
+    ready.direction = Some(ScreenDirection::DesktopToPhone);
+    remote_session::sessions()
+        .lock()
+        .unwrap()
+        .get_mut(device)
+        .unwrap()
+        .accept(&ready, 1_000)
+        .unwrap();
+    assert_eq!(desktop_session(device), DesktopSession::Viewing, "live");
+    remove_service_if_current(device, 51);
+    assert_eq!(desktop_session(device), DesktopSession::None, "ended");
+    remote_session::sessions().lock().unwrap().remove(device);
 }
 
 /// A worker that is only now finishing must not remove the entry of the
@@ -483,8 +527,18 @@ impl LiveRig {
         answerer.set_completion_hook(move |c| {
             let _ = tx_a.lock().unwrap().send(c.clone());
         });
-        super::attach_transfer_manager(&offerer, &pair.offerer, &wire_o, None);
-        super::attach_transfer_manager(&answerer, &pair.answerer, &wire_a, None);
+        super::attach_transfer_manager(
+            &offerer,
+            &(pair.offerer.clone() as Arc<dyn crate::device_links::webrtc::PeerBackend>),
+            &wire_o,
+            None,
+        );
+        super::attach_transfer_manager(
+            &answerer,
+            &(pair.answerer.clone() as Arc<dyn crate::device_links::webrtc::PeerBackend>),
+            &wire_a,
+            None,
+        );
         let stop = Arc::new(AtomicBool::new(false));
         let slowest = Arc::new(Mutex::new((Duration::ZERO, Duration::ZERO)));
         let epoch = Instant::now();
@@ -759,10 +813,18 @@ fn transfer_through_cuts(
                 );
                 resumed_checked = true;
             }
-            let cut_now = match when {
-                CutWhen::Every(every) => round.elapsed() >= every,
-                CutWhen::AfterBlocks(blocks) => verified >= held_at_cut + blocks,
-            };
+            // Never once every block is verified: the file is then whole at the
+            // receiver and only the sender's "complete" is on its way. A cut there
+            // is a restart in that millisecond (this rig's managers are new, and
+            // what a receiver remembers of finished transfers is in memory), and
+            // the re-offer is received again from block 1 (audit X9, listed): the
+            // flaky "resumed at block 1, below the 48 verified" under load.
+            let all_in = verified >= size.div_ceil(1 << 20);
+            let cut_now = !all_in
+                && match when {
+                    CutWhen::Every(every) => round.elapsed() >= every,
+                    CutWhen::AfterBlocks(blocks) => verified >= held_at_cut + blocks,
+                };
             if cut_now {
                 break Ok(verified);
             }
@@ -779,6 +841,13 @@ fn transfer_through_cuts(
         cuts += 1;
         assert!(cuts <= at_most, "still not there after {cuts} cuts");
         chaos.blackhole(true);
+        // The receiver may have finished in the gap between the last look and
+        // the cut (the Every soak cuts on a clock): a file already placed is
+        // the end of the transfer, not something to resume.
+        if let Ok(completed) = rig.answerer_done.try_recv() {
+            chaos.blackhole(false);
+            break completed;
+        }
         std::thread::sleep(Duration::from_millis(300));
         rig.cut();
         chaos.blackhole(false);
@@ -990,6 +1059,7 @@ fn session_control(kind: ControlKind, session_id: &str) -> ControlMessage {
         timestamp: 1_000,
         lease_id: None,
         direction: Some(ScreenDirection::DesktopToPhone),
+        screen_of: None,
         owner_device_id: None,
         lease_expires_at: None,
         reason: None,
@@ -998,6 +1068,7 @@ fn session_control(kind: ControlKind, session_id: &str) -> ControlMessage {
         screen_rotation: None,
         editable: None,
         screen_count: None,
+        screen_index: None,
         max_dimension: None,
         fps: None,
         password: None,
@@ -1013,6 +1084,7 @@ fn session_control(kind: ControlKind, session_id: &str) -> ControlMessage {
         mime_type: None,
         pages: None,
         display: None,
+        want_control: None,
     }
 }
 
@@ -1130,15 +1202,158 @@ fn motion_is_coalesced_without_crossing_clicks() {
 }
 
 #[test]
-fn liveness_probes_after_five_seconds_and_declares_dead_after_fifteen() {
+fn liveness_probes_after_two_seconds_and_declares_dead_after_fifteen() {
     use std::time::Duration;
     let s = Duration::from_secs;
-    assert_eq!(liveness(s(4), s(60), false), Liveness::Fine);
-    assert_eq!(liveness(s(5), s(60), false), Liveness::Probe);
+    assert_eq!(liveness(s(1), s(60), false), Liveness::Fine);
+    assert_eq!(liveness(s(2), s(60), false), Liveness::Probe);
+    assert_eq!(liveness(s(4), s(60), false), Liveness::Probe);
     // One probe per interval, not one per 500 ms worker tick.
-    assert_eq!(liveness(s(7), s(2), false), Liveness::Fine);
-    assert_eq!(liveness(s(14), s(5), false), Liveness::Probe);
+    assert_eq!(liveness(s(7), s(1), false), Liveness::Fine);
+    assert_eq!(liveness(s(8), s(2), false), Liveness::Probe);
+    assert_eq!(liveness(s(14), s(2), false), Liveness::Probe);
+    // Data-only evidence is still the old 15 s: the corroborated verdict is
+    // `fast_dead`'s.
     assert_eq!(liveness(s(15), s(0), false), Liveness::Dead);
+}
+
+/// The corroborated fast verdict at 2/4/8/15 s, awake and dozing: dozing is
+/// never shortened (35 s data / 90 s LAN stay).
+#[test]
+fn the_fast_verdict_needs_both_paths_and_never_applies_to_a_dozing_phone() {
+    use std::time::Duration;
+    let s = Duration::from_secs;
+    let lan = Some;
+    // LAN open and answering: data silence alone stays the 15 s rule.
+    for data in [2, 4, 8, 14] {
+        assert!(
+            !fast_dead(s(data), lan(s(1)), true, false, false),
+            "{data} s"
+        );
+    }
+    // Silent on both: 8 s.
+    assert!(!fast_dead(s(7), lan(s(7)), true, false, false));
+    assert!(fast_dead(s(8), lan(s(8)), true, false, false));
+    // Data silent, LAN heard a moment ago: not dead.
+    assert!(!fast_dead(s(15), lan(s(2)), true, false, false));
+    // Dozing: never, at any silence short of the 35 s rule.
+    for data in [2, 4, 8, 15, 34] {
+        assert!(
+            !fast_dead(s(data), None, true, true, true),
+            "dozing {data} s"
+        );
+        assert_eq!(liveness(s(data), s(60), true), Liveness::Fine);
+    }
+    assert_eq!(liveness(s(35), s(0), true), Liveness::Dead);
+    let _ = Duration::ZERO;
+}
+
+/// A LAN FIN while features are ready is evidence, not a verdict: dead only
+/// after 3 s of data silence with the probe unanswered. A recycled bootstrap
+/// socket with a healthy data path (probe answered, or data heard a moment
+/// ago) does not kill the peer.
+#[test]
+fn a_closed_lan_socket_is_corroborated_by_the_data_path_before_it_kills_the_peer() {
+    let ms = std::time::Duration::from_millis;
+    // The socket was recycled and the data path is healthy: heard 200 ms ago.
+    assert!(!fast_dead(ms(200), None, false, false, false));
+    // Heard 2.9 s ago, a probe is out, nothing back yet: not yet.
+    assert!(!fast_dead(ms(2_900), None, true, false, false));
+    // 3 s of silence but no probe was sent after the last thing heard: wait
+    // for the probe (it goes out within the worker's pass).
+    assert!(!fast_dead(ms(3_000), None, false, false, false));
+    // 3 s, probe unanswered: the peer is gone.
+    assert!(fast_dead(ms(3_000), None, true, false, false));
+    // Dozing: the FIN rule never applies (its own 35 s).
+    assert!(!fast_dead(ms(30_000), None, true, true, false));
+}
+
+#[test]
+fn the_ui_says_checking_after_four_silent_seconds_but_never_while_dozing() {
+    let s = std::time::Duration::from_secs;
+    assert!(!is_quiet(Some(s(3)), Some(s(3)), false, false));
+    assert!(is_quiet(Some(s(4)), Some(s(5)), false, false));
+    // Either path hearing the phone clears it.
+    assert!(!is_quiet(Some(s(9)), Some(s(1)), false, false));
+    assert!(!is_quiet(Some(s(1)), Some(s(9)), false, false));
+    // The LAN socket closed (`None`): the data path alone.
+    assert!(is_quiet(Some(s(4)), None, false, false));
+    assert!(
+        !is_quiet(None, None, false, false),
+        "never heard: not 'checking'"
+    );
+    // A sleeping phone is silent by design.
+    assert!(!is_quiet(Some(s(60)), Some(s(60)), true, true));
+    // The phone said it is leaving: at once.
+    assert!(is_quiet(Some(s(0)), Some(s(0)), false, true));
+}
+
+/// `leaving` is a state report on the heartbeat, like `dozing`: it asks for a
+/// probe at once (without restarting the silence clock), the next missed
+/// probe is the verdict, and any later heartbeat without it says the phone is
+/// still here - a forged one costs a rebuild at most.
+#[test]
+fn a_leaving_report_asks_for_a_probe_and_any_later_heartbeat_withdraws_it() {
+    let device = "leaving-phone";
+    forget_liveness(device);
+    let mut bye = NetworkPacket::new(crate::device_links::packet::PACKET_TYPE_HEARTBEAT);
+    bye.set("leaving", true);
+    bye.set("reason", "wifi-off");
+    assert!(!is_leaving(device));
+    note_heartbeat(device, &bye);
+    assert!(is_leaving(device));
+    assert!(super::liveness::take_probe_asap(device), "probed at once");
+    assert!(!super::liveness::take_probe_asap(device), "once");
+    // Leaving: dead after one missed probe (3 s), not before.
+    let s = std::time::Duration::from_secs;
+    assert!(!fast_dead(s(2), Some(s(2)), true, false, true));
+    assert!(fast_dead(s(3), Some(s(3)), true, false, true));
+    // Dozing is never overridden by a leaving report.
+    assert!(!fast_dead(s(3), Some(s(3)), true, true, true));
+    // The reply to the probe carries no `leaving`: still here.
+    let mut reply = NetworkPacket::new(crate::device_links::packet::PACKET_TYPE_HEARTBEAT);
+    reply.set("reply", true);
+    note_heartbeat(device, &reply);
+    assert!(!is_leaving(device));
+    // Not a boolean is not leaving (old builds never send it).
+    let mut odd = NetworkPacket::new(crate::device_links::packet::PACKET_TYPE_HEARTBEAT);
+    odd.set("leaving", "yes");
+    note_heartbeat(device, &odd);
+    assert!(!is_leaving(device));
+    forget_liveness(device);
+}
+
+/// The click preflight: a link heard from a moment ago proceeds without
+/// waiting; a silent one is asked (a probe is requested) and proceeds only
+/// if anything arrives inside the wait.
+#[test]
+fn the_preflight_proceeds_on_proof_and_fails_without_it() {
+    use std::cell::Cell;
+    use std::time::Duration;
+    let device = "preflight-phone";
+    forget_liveness(device);
+    // Fresh: no wait, no probe.
+    assert!(await_proof(device, PREFLIGHT_WAIT, || Some(
+        Duration::from_millis(300)
+    )));
+    assert!(!super::liveness::take_probe_asap(device));
+    // Silent and it stays so: asked, then false after the wait.
+    let started = std::time::Instant::now();
+    assert!(!await_proof(device, Duration::from_millis(200), || Some(
+        Duration::from_secs(9)
+    )));
+    assert!(started.elapsed() >= Duration::from_millis(200));
+    assert!(
+        super::liveness::take_probe_asap(device),
+        "the device was asked"
+    );
+    // Silent, then something arrives: proof.
+    let calls = Cell::new(0);
+    assert!(await_proof(device, PREFLIGHT_WAIT, || {
+        calls.set(calls.get() + 1);
+        Some(Duration::from_secs(if calls.get() < 3 { 9 } else { 0 }))
+    }));
+    forget_liveness(device);
 }
 
 #[test]
@@ -1220,6 +1435,122 @@ fn the_worker_guard_clears_its_attempt_on_panic_but_not_a_newer_one() {
     assert_eq!(attempt(&desktop).as_deref(), Some("a2"));
 }
 
+/// F-QA3-4 hardening: an OLD generation's worker leaving late, after a redial
+/// registered a newer link. If the newer generation already has its own peer,
+/// the device-keyed state (a Phone Screen share, a remote session, transfers)
+/// is that peer's and survives; with no newer peer yet it is still the ended
+/// peer's, and is reset (a stale lease, the portal).
+fn late_old_worker(newer_has_peer: bool) -> Option<(i32, i32)> {
+    use super::PeerWorkerGuard;
+    use crate::device_links::core::test_link::TestNetwork;
+    use crate::device_links::daemon::test_peer::peer_pair;
+    let net = TestNetwork::new();
+    let (mut desktop, _phone) = peer_pair(&net, "late-desk", "late-phone");
+    let old = desktop.binding.clone();
+    desktop.drop_link();
+    desktop.relink();
+    assert_ne!(
+        old.generation, desktop.binding.generation,
+        "a newer generation"
+    );
+    if newer_has_peer {
+        desktop
+            .sessions
+            .with_session(&desktop.binding, |session| {
+                session.webrtc_attempt_id = Some("new".to_string())
+            })
+            .unwrap();
+    }
+    let id = desktop.peer_id();
+    let mut shown = crate::device_links::webrtc::remote_session::RemoteSession::new();
+    shown.set_phone_screen(1080, 2400);
+    crate::device_links::webrtc::remote_session::sessions()
+        .lock()
+        .unwrap()
+        .insert(id.clone(), shown);
+    drop(PeerWorkerGuard {
+        binding: old,
+        attempt_id: "old".into(),
+        sessions: Arc::clone(&desktop.sessions),
+    });
+    crate::device_links::webrtc::remote_session::sessions()
+        .lock()
+        .unwrap()
+        .remove(&id)
+        .and_then(|session| session.phone_screen())
+}
+
+#[test]
+fn a_late_old_worker_leaves_the_newer_generations_state_alone() {
+    assert_eq!(
+        late_old_worker(true),
+        Some((1080, 2400)),
+        "the new peer's share survived"
+    );
+}
+
+#[test]
+fn a_late_old_worker_still_resets_its_own_state_when_the_newer_generation_has_no_peer() {
+    assert_eq!(
+        late_old_worker(false),
+        None,
+        "the ended peer's state was reset"
+    );
+}
+
+/// F-QA3-4 hardening: with the session's link gone (`disconnect_if_current`),
+/// "Try again" / a network change / a beacon still reset the ladder and clear
+/// the "Can't reach" words; they used to wait for a new link to register.
+#[test]
+fn a_sign_of_a_phone_with_no_link_still_clears_the_unavailable_state() {
+    use crate::device_links::core::DeviceManager;
+    let dir = std::env::temp_dir().join(format!("desklink-nolink-{}", uuid::Uuid::new_v4()));
+    let config = Arc::new(Mutex::new(Config::load_from_dir(dir.clone()).unwrap()));
+    let sessions = Arc::new(DeviceManager::new());
+    let binding = paired_session(&sessions, "00-nolink");
+    let devices: Arc<Mutex<HashMap<String, crate::device_links::device::DeviceView>>> =
+        Arc::default();
+    let info = crate::device_links::device_info::DeviceInfo {
+        id: "00-nolink".into(),
+        name: "Pixel 9".into(),
+        device_type: "phone".into(),
+        protocol_version: 9,
+        incoming_capabilities: Vec::new(),
+        outgoing_capabilities: Vec::new(),
+        caps: Vec::new(),
+        instance_id: None,
+        app_version: None,
+    };
+    let mut card =
+        crate::device_links::device::DeviceView::from_info(&info, "10.0.0.2".into(), true);
+    card.last_error = Some(super::unavailable_words("Pixel 9"));
+    devices.lock().unwrap().insert("00-nolink".into(), card);
+    sessions
+        .with_session(&binding, |session| {
+            session.webrtc_recovery_attempt = RECOVERY_BACKOFF_MILLIS.len() as u32
+        })
+        .unwrap();
+    // The liveness verdict took the link out of the session.
+    sessions.disconnect_if_current(&binding, "silent".into());
+    assert!(sessions.current_bindings().is_empty(), "no link");
+    super::reconnect("00-nolink", &sessions, &config, &devices, &Arc::default());
+    assert_eq!(devices.lock().unwrap()["00-nolink"].last_error, None);
+    // A beacon (cleartext id only) resets the ladder but leaves the words.
+    devices
+        .lock()
+        .unwrap()
+        .get_mut("00-nolink")
+        .unwrap()
+        .last_error = Some(super::unavailable_words("Pixel 9"));
+    std::thread::sleep(std::time::Duration::from_millis(1100));
+    super::recovery_sign_from_beacon("00-nolink", &sessions, &config, &devices, &Arc::default());
+    assert!(devices.lock().unwrap()["00-nolink"].last_error.is_some());
+    // The ladder starts over too (read through the paired session by id).
+    assert_eq!(sessions.reset_recovery("00-nolink"), Some(0));
+    crate::device_links::daemon::discovery::forget_addresses("00-nolink");
+    let _ = std::fs::remove_dir_all(dir);
+}
+
 #[test]
 fn the_recovery_ladder_is_the_shared_one() {
     assert_eq!(
@@ -1271,6 +1602,7 @@ fn a_sign_of_the_phone_restarts_the_ladder_and_clears_the_unavailable_state() {
         protocol_version: 9,
         incoming_capabilities: Vec::new(),
         outgoing_capabilities: Vec::new(),
+        caps: Vec::new(),
         instance_id: None,
         app_version: None,
     };
@@ -1340,6 +1672,7 @@ fn try_again_restarts_the_ladder_clears_the_state_and_wakes_the_addresses() {
         protocol_version: 9,
         incoming_capabilities: Vec::new(),
         outgoing_capabilities: Vec::new(),
+        caps: Vec::new(),
         instance_id: None,
         app_version: None,
     };
@@ -1450,13 +1783,19 @@ fn installing_a_peer_if_none_refuses_a_second_one() {
             &binding,
             "attempt-1".into(),
             wire.clone(),
-            peer(),
+            Box::new(peer()),
             manager(),
         )
         .unwrap();
     assert!(matches!(first, Installed::Replaced(None)));
     match sessions
-        .install_webrtc_peer_if_none(&binding, "attempt-2".into(), wire, peer(), manager())
+        .install_webrtc_peer_if_none(
+            &binding,
+            "attempt-2".into(),
+            wire,
+            Box::new(peer()),
+            manager(),
+        )
         .unwrap()
     {
         Installed::Occupied(unused) => unused.close(),
@@ -1527,11 +1866,11 @@ fn waking_restarts_the_silence_clock_instead_of_judging_the_doze() {
     assert_eq!(restarted, now);
     let silence = now + secs(1) - restarted;
     assert_eq!(super::liveness(silence, secs(1), false), Liveness::Fine);
-    assert_eq!(super::liveness(secs(5), secs(5), false), Liveness::Probe);
+    assert_eq!(super::liveness(secs(2), secs(2), false), Liveness::Probe);
     assert_eq!(
         super::liveness(now + secs(15) - restarted, secs(5), false),
         Liveness::Dead,
-        "a phone that never answers is still declared gone"
+        "a device that never answers is still declared gone"
     );
     // Waking is reported once, by the heartbeat that says so.
     let device = "wake-clock-phone";
@@ -1692,7 +2031,7 @@ fn a_link_offers_a_lane_only_with_the_capability_a_config_and_a_local_pair() {
     let config = Arc::new(Mutex::new(Config::load_from_dir(dir.clone()).unwrap()));
     let peer = format!("lane-peer-{}", uuid::Uuid::new_v4());
     let link = |config: Option<Arc<Mutex<Config>>>| super::PeerFileLink {
-        peer: std::sync::Weak::new(),
+        peer: std::sync::Weak::<DesktopWebRtcPeer>::new(),
         wire: WebRtcWireBinding {
             sender_device_id: "desk".into(),
             peer_device_id: peer.clone(),
@@ -1728,7 +2067,7 @@ fn a_link_offers_a_lane_only_with_the_capability_a_config_and_a_local_pair() {
 #[test]
 fn a_stale_path_reading_answers_at_once_and_is_refreshed_in_the_background() {
     let link = super::PeerFileLink {
-        peer: std::sync::Weak::new(),
+        peer: std::sync::Weak::<DesktopWebRtcPeer>::new(),
         wire: WebRtcWireBinding {
             sender_device_id: "desk".into(),
             peer_device_id: "phone".into(),
@@ -1778,6 +2117,58 @@ fn a_parked_phone_stream_is_shown_again_outside_the_session_lock() {
         source[end..].contains("resume_parked("),
         "still shown again"
     );
+}
+
+/// A phone stream arriving when nothing views that phone (the window closed
+/// while its person tapped Allow) is parked, not shown: the next window must
+/// not open on its frozen last frame. While a view is under way it is shown.
+#[test]
+fn a_phone_stream_nobody_asked_for_is_parked_not_shown() {
+    use crate::device_links::webrtc::remote_session::{self, ScreenDirection};
+    use crate::device_links::webrtc::screen;
+    use gst::prelude::*;
+    gst::init().unwrap();
+    let pipeline = gst::Pipeline::new();
+    let source = gst::ElementFactory::make("identity").build().unwrap();
+    pipeline.add(&source).unwrap();
+    let pad = source.static_pad("src").unwrap();
+    let device = "phone-unasked-stream";
+
+    super::phone_remote::show_phone_stream(
+        device,
+        screen::attach_incoming_video(&pipeline, &pad).unwrap(),
+    );
+    assert!(screen::stream_for(device).is_none(), "shown with no view");
+    let parked = pad
+        .peer()
+        .and_then(|peer| peer.parent_element())
+        .and_then(|element| element.factory())
+        .is_some_and(|factory| factory.name() == "fakesink");
+    assert!(parked, "the pad keeps a consumer");
+
+    // A view under way: the parked stream comes back for it.
+    remote_session::sessions()
+        .lock()
+        .unwrap()
+        .entry(device.to_string())
+        .or_default()
+        .begin_view(ScreenDirection::PhoneToDesktop);
+    assert!(screen::resume_parked(device));
+    assert!(screen::stream_for(device).is_some());
+
+    // And a stream arriving during a view is shown.
+    screen::clear_stream(device);
+    screen::forget_parked(device);
+    let second = gst::ElementFactory::make("identity").build().unwrap();
+    pipeline.add(&second).unwrap();
+    super::phone_remote::show_phone_stream(
+        device,
+        screen::attach_incoming_video(&pipeline, &second.static_pad("src").unwrap()).unwrap(),
+    );
+    assert!(screen::stream_for(device).is_some());
+    screen::clear_stream(device);
+    screen::forget_parked(device);
+    remote_session::sessions().lock().unwrap().remove(device);
 }
 
 use super::{apply_input_batch, DesktopSession, PortalInputAction};
@@ -1918,4 +2309,90 @@ fn after_a_failure_only_held_inputs_are_released() {
         "{:?}",
         desk.applied.borrow()
     );
+}
+
+/// A probe sent a moment ago is not "unanswered": with the LAN-FIN rule a
+/// `probe_asap` pass could otherwise declare the peer dead with no time for
+/// the reply.
+#[test]
+fn a_probe_counts_as_unanswered_only_after_a_second() {
+    let ms = std::time::Duration::from_millis;
+    assert!(!crate::device_links::webrtc::coordinator::probe_unanswered(
+        true,
+        ms(0)
+    ));
+    assert!(!crate::device_links::webrtc::coordinator::probe_unanswered(
+        true,
+        ms(999)
+    ));
+    assert!(crate::device_links::webrtc::coordinator::probe_unanswered(
+        true,
+        ms(1_000)
+    ));
+    assert!(
+        !crate::device_links::webrtc::coordinator::probe_unanswered(false, ms(5_000)),
+        "answered since"
+    );
+    // With it, a fresh probe on a closed LAN socket is not yet a verdict.
+    assert!(!crate::device_links::webrtc::coordinator::fast_dead(
+        ms(3_500),
+        None,
+        crate::device_links::webrtc::coordinator::probe_unanswered(true, ms(100)),
+        false,
+        false
+    ));
+    assert!(crate::device_links::webrtc::coordinator::fast_dead(
+        ms(3_500),
+        None,
+        crate::device_links::webrtc::coordinator::probe_unanswered(true, ms(1_100)),
+        false,
+        false
+    ));
+}
+
+/// A failed click preflight is remembered for two seconds (so repeated clicks
+/// do not each make the single command thread wait), and forgotten with the
+/// device.
+#[test]
+fn a_failed_preflight_is_remembered_for_two_seconds() {
+    let device = "preflight-memory-phone";
+    crate::device_links::webrtc::coordinator::forget_liveness(device);
+    let now = std::time::Instant::now();
+    assert!(!crate::device_links::webrtc::coordinator::preflight_failed_recently(device, now));
+    crate::device_links::webrtc::coordinator::note_preflight_failed(device);
+    assert!(
+        crate::device_links::webrtc::coordinator::preflight_failed_recently(
+            device,
+            now + std::time::Duration::from_millis(1_900)
+        )
+    );
+    assert!(
+        !crate::device_links::webrtc::coordinator::preflight_failed_recently(
+            device,
+            now + std::time::Duration::from_millis(2_100)
+        )
+    );
+    crate::device_links::webrtc::coordinator::forget_liveness(device);
+    assert!(!crate::device_links::webrtc::coordinator::preflight_failed_recently(device, now));
+}
+
+/// What a phone said about leaving is history once it is here again (a new
+/// link, a ready peer): the stale flag would show "Checking" on the new link.
+#[test]
+fn leaving_is_cleared_when_the_phone_is_back() {
+    let device = "leaving-back-phone";
+    crate::device_links::webrtc::coordinator::forget_liveness(device);
+    let mut bye = NetworkPacket::new(crate::device_links::packet::PACKET_TYPE_HEARTBEAT);
+    bye.set("leaving", true);
+    bye.set(
+        "reason",
+        "wifi\n-off-and-a-very-long-reason-text-that-goes-on-and-on",
+    );
+    crate::device_links::webrtc::coordinator::note_heartbeat(device, &bye);
+    assert!(crate::device_links::webrtc::coordinator::is_leaving(device));
+    crate::device_links::webrtc::coordinator::clear_leaving(device);
+    assert!(!crate::device_links::webrtc::coordinator::is_leaving(
+        device
+    ));
+    crate::device_links::webrtc::coordinator::forget_liveness(device);
 }

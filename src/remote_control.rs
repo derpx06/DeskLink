@@ -15,8 +15,17 @@ use std::rc::Rc;
 use crate::device_links::daemon::{DaemonCommand, DaemonHandle};
 use crate::device_links::webrtc::remote_session::SessionState;
 
+mod chrome;
+mod strip;
+pub(crate) use strip::*;
+
 /// A press that moves less than this (in window pixels) is a tap, not a swipe.
 const TAP_SLOP: f64 = 8.0;
+/// The phone's keys and (full screen) the header fade after the pointer rests this long.
+/// The window's state poll: ten a second. It reads state only; input, drawing
+/// and resizing never wait for it, and nothing in it runs per video frame.
+const TICK: std::time::Duration = std::time::Duration::from_millis(100);
+const CHROME_IDLE: std::time::Duration = std::time::Duration::from_millis(2500);
 /// A still press held this long is a long-press.
 const LONG_PRESS: std::time::Duration = std::time::Duration::from_millis(500);
 
@@ -47,6 +56,31 @@ pub(crate) fn map_to_phone(
     Some((x.clamp(0, phone.0 - 1), y.clamp(0, phone.1 - 1)))
 }
 
+/// The window that fits a shown screen of `video` size without bars: the
+/// picture gets about 860 px on its long side, plus the window's own `chrome`
+/// (header, strips), and never more than `limit` (the monitor, less a margin).
+pub(crate) fn fitted_window(
+    video: (i32, i32),
+    chrome: (i32, i32),
+    limit: (i32, i32),
+) -> Option<(i32, i32)> {
+    if video.0 <= 0 || video.1 <= 0 {
+        return None;
+    }
+    let (vw, vh) = (f64::from(video.0), f64::from(video.1));
+    // A wide screen gets more width than a tall one gets height.
+    let wanted = if vw > vh { 1060.0 } else { 860.0 } / vw.max(vh);
+    let room = (f64::from(limit.0 - chrome.0) / vw).min(f64::from(limit.1 - chrome.1) / vh);
+    let scale = wanted.min(room);
+    if scale <= 0.0 {
+        return None;
+    }
+    Some((
+        (vw * scale).round() as i32 + chrome.0,
+        (vh * scale).round() as i32 + chrome.1,
+    ))
+}
+
 /// What a finished left-button press means: a drag that moved is a swipe
 /// (already streaming), a still one is a tap or, if held, a long-press.
 #[derive(Debug, PartialEq, Eq)]
@@ -64,6 +98,14 @@ pub(crate) fn classify_press(moved: bool, held: std::time::Duration) -> Press {
     } else {
         Press::Tap
     }
+}
+
+/// A long press on the phone at `point`, told once the press has ended:
+/// `rightclick`, which the phone performs as a press held for its own
+/// long-press time. A `singlehold` with its `singlerelease` right behind it
+/// was a stroke of a few milliseconds there: every long press was a tap.
+fn long_press(point: (i32, i32)) -> Map<String, Value> {
+    at(action("rightclick"), point)
 }
 
 fn action(name: &str) -> Map<String, Value> {
@@ -86,50 +128,6 @@ thread_local! {
 /// The phone's `asks.json` key for control of its screen.
 const CONTROL_KEY: &str = "control";
 
-/// Why the phone gave no control, and the one action. The phone refuses
-/// control of its screen for one reason a person can fix: DeskLink's
-/// accessibility service is off there. There is no per-computer switch for
-/// this. A phone that can be asked for it ([`Seen::askable`]) gets Ask on
-/// phone (its Allow opens the service's setup there); an older one posts its
-/// own notification, and the action asks for control again.
-fn control_denied(seen: Seen) -> Notice {
-    use crate::device_links::asks::{ask_label, words, AskState};
-    let (denial, phone) = (seen.denial.unwrap_or_default(), seen.phone);
-    let again = Some(("Ask again", Action::RequestControl));
-    if !denial.to_ascii_lowercase().contains("accessibility") {
-        return Notice {
-            text: format!("View only: {phone} did not allow control ({denial})"),
-            button: again,
-        };
-    }
-    if !seen.askable {
-        return Notice {
-            text: format!(
-                "View only: control needs DeskLink\u{2019}s accessibility service on {phone}. \
-                 Turn it on there (its notification opens the setting)."
-            ),
-            button: again,
-        };
-    }
-    match seen.control_ask {
-        Some(AskState::Waiting) => Notice {
-            text: words(AskState::Waiting, phone),
-            button: None,
-        },
-        Some(state) => Notice {
-            text: words(state, phone),
-            button: Some((ask_label(Some(state)), Action::AskPhone)),
-        },
-        None => Notice {
-            text: format!(
-                "View only: control needs DeskLink\u{2019}s accessibility service on {phone}. \
-                 Ask on phone shows a request there; its Allow opens the setup."
-            ),
-            button: Some((ask_label(None), Action::AskPhone)),
-        },
-    }
-}
-
 /// A sideloaded app's accessibility switch is greyed out until Android's
 /// "restricted settings" are allowed for it: kept in the tooltip.
 const ACCESSIBILITY_STEPS: &str = "If the switch is greyed out: Settings → Apps → DeskLink → ⋮ → \
@@ -140,95 +138,54 @@ fn ask_phone_for_control(device_id: &str) -> bool {
     crate::device_links::asks::ask_phone(device_id, CONTROL_KEY, true)
 }
 
-/// What the strip's one button does.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum Action {
-    /// Ask the phone for control again.
-    RequestControl,
-    /// Ask on phone (`asks.json` "control"): a request there whose Allow
-    /// opens DeskLink's accessibility setup.
-    AskPhone,
+/// Keys, text and pastes sent to the phone: counted, at most a line a second.
+fn sent_to_phone(sent: &RefCell<PacedCount>) {
+    if let Some(count) = sent.borrow_mut().count(std::time::Instant::now()) {
+        debug_log!("[Phone screen] {count} key, text or paste event(s) sent");
+    }
 }
 
-/// One line about the phone screen's state, shown in a strip *above* the picture
-/// (never over it), with its one button (label and action), if any.
-#[derive(Debug, PartialEq, Eq)]
-pub(crate) struct Notice {
-    pub(crate) text: String,
-    pub(crate) button: Option<(&'static str, Action)>,
+/// Whether a key pressed without control was meant as typing into the phone
+/// (said in the strip, and control asked for), not moving about this window:
+/// text, Backspace, Delete, Enter or a paste, but not Tab, arrows or Escape,
+/// and not Space or Enter pressing the window's own focused button.
+pub(crate) fn is_typing(keyval: Key, state: gdk::ModifierType, focus_on_button: bool) -> bool {
+    if is_paste(keyval, state) {
+        return true;
+    }
+    if focus_on_button
+        && matches!(
+            keyval,
+            Key::space | Key::KP_Space | Key::Return | Key::KP_Enter
+        )
+    {
+        return false;
+    }
+    let shortcut = state.intersects(
+        gdk::ModifierType::CONTROL_MASK
+            | gdk::ModifierType::ALT_MASK
+            | gdk::ModifierType::SUPER_MASK,
+    );
+    match keyval {
+        Key::BackSpace | Key::Delete | Key::Return | Key::KP_Enter => true,
+        _ => {
+            !shortcut && map_gdk_key_to_special(keyval) == 0 && key_payload(keyval, state).is_some()
+        }
+    }
 }
 
-/// What the window knows when it words its state.
-#[derive(Debug, Default, Clone, Copy)]
-pub(crate) struct Seen<'a> {
-    pub(crate) state: Option<SessionState>,
-    /// The window stopped asking: the phone said no, stopped, or never answered.
-    pub(crate) gave_up: bool,
-    /// ... because the phone never answered within [`ASK_WAIT`].
-    pub(crate) timed_out: bool,
-    /// The phone's person tapped Allow (F33): Android's own share sheet is next.
-    pub(crate) answered: bool,
-    pub(crate) has_picture: bool,
-    /// Why the phone refused control.
-    pub(crate) denial: Option<&'a str>,
-    /// Why the phone ended the view ("declined": Not now on its prompt).
-    pub(crate) ended: Option<&'a str>,
-    pub(crate) lease_active: bool,
-    pub(crate) phone: &'a str,
-    /// The phone can be asked for control (its report has `control`).
-    pub(crate) askable: bool,
-    /// Where an Ask on phone for control stands.
-    pub(crate) control_ask: Option<crate::device_links::asks::AskState>,
-}
-
-/// What the strip says. Control granted (`lease_active`) says nothing at all, so
-/// the strip goes the moment the phone allows it, with no click. Before the
-/// phone's picture there is no control to ask for: the phone's person has
-/// its prompt to answer (asking for control then was refused every 2 s with
-/// "not being shared", read here as "Control is off", forever).
-pub(crate) fn status_notice(seen: Seen) -> Option<Notice> {
-    let say = |text: String| Some(Notice { text, button: None });
-    let phone = seen.phone;
-    let waiting = || {
-        say(if seen.answered {
-            format!("Waiting for {phone}: confirm sharing on the phone")
-        } else {
-            format!("Waiting for {phone}: tap Allow on the phone")
-        })
-    };
-    match seen.state {
-        Some(SessionState::RequestingView) => waiting(),
-        Some(
-            SessionState::Viewing | SessionState::RequestingControl | SessionState::Controlling,
-        ) if !seen.has_picture => waiting(),
-        Some(
-            SessionState::Viewing | SessionState::RequestingControl | SessionState::Controlling,
-        ) if seen.lease_active => None,
-        Some(SessionState::Viewing | SessionState::RequestingControl) if seen.denial.is_some() => {
-            Some(control_denied(seen))
-        }
-        Some(
-            SessionState::Viewing | SessionState::RequestingControl | SessionState::Controlling,
-        ) => say(format!("View only: asking {phone} for control…")),
-        Some(SessionState::PausedLocked) => {
-            say(format!("{phone} is locked · unlock it to continue"))
-        }
-        Some(SessionState::Stopped | SessionState::Idle) | None if seen.gave_up => {
-            if seen.timed_out && seen.answered {
-                say(format!("{phone} did not start sharing"))
-            } else if seen.timed_out {
-                say(format!("{phone} did not answer"))
-            } else if seen
-                .ended
-                .is_some_and(|why| why == "declined" || why.contains("not granted"))
-            {
-                say(format!("Not allowed on {phone}"))
-            } else {
-                say(format!("{phone} stopped sharing its screen"))
-            }
-        }
-        Some(SessionState::Stopped) => say("Screen stopped · reconnecting…".to_string()),
-        _ => None,
+/// Input without control: logged (paced), and when the phone says control is
+/// off there, asked on the phone, whose Allow opens the accessibility setup.
+/// Only input asks; viewing never does (asks' own pacing: never while one
+/// waits, an automatic one at most every `REASK`).
+fn input_without_control(device_id: &str, drops: &RefCell<PacedCount>) {
+    if let Some(count) = drops.borrow_mut().count(std::time::Instant::now()) {
+        debug_log!(
+            "[Phone screen] {count} input event(s) kept: this computer holds no control of the phone"
+        );
+    }
+    if crate::device_links::asks::phone_on(device_id, CONTROL_KEY) == Some(false) {
+        crate::device_links::asks::ask_phone(device_id, CONTROL_KEY, false);
     }
 }
 
@@ -278,18 +235,31 @@ pub fn show_remote_control_dialog(
     // owner works in DeskLink (and other apps) beside the phone's screen.
     let window = adw::Window::builder()
         .modal(false)
-        .default_width(420)
+        .default_width(520)
         .default_height(900)
-        .title("Phone Screen")
+        .title("Device screen")
         .css_classes(["remote-window"])
         .build();
+    // The stage and the picture are clipped to the window's rounded corners.
+    window.set_overflow(gtk::Overflow::Hidden);
     window.set_application(parent.as_ref().application().as_ref());
 
     let toolbar = adw::ToolbarView::new();
-    let header = adw::HeaderBar::new();
+    // A normal window: Minimise, Maximise and Close, never a true full screen
+    // (which hid the header and with it every way back).
+    let header = adw::HeaderBar::builder()
+        .decoration_layout(":minimize,maximize,close")
+        .build();
+    let drops = Rc::new(RefCell::new(PacedCount::every(
+        std::time::Duration::from_secs(3),
+    )));
+    let sent = Rc::new(RefCell::new(PacedCount::every(
+        std::time::Duration::from_secs(1),
+    )));
     let send = {
         let daemon = daemon.clone();
         let device = Rc::clone(&device);
+        let drops = Rc::clone(&drops);
         Rc::new(move |payload: Map<String, Value>| {
             if remote_control_lease_active(device.as_str()) {
                 daemon.send(DaemonCommand::SendMousepadRequest(
@@ -297,7 +267,7 @@ pub fn show_remote_control_dialog(
                     payload,
                 ));
             } else {
-                debug_log!("[Phone screen] input dropped: this computer holds no control lease");
+                input_without_control(device.as_str(), &drops);
             }
         })
     };
@@ -306,21 +276,53 @@ pub fn show_remote_control_dialog(
     let held_drag = Rc::new(Cell::new(false));
     // Some phones (ColorOS) black out the status bar in any screen capture, so
     // its essentials — time, battery, charging — are shown here instead.
-    let title = adw::WindowTitle::new("Phone Screen", "");
-    header.set_title_widget(Some(&title));
+    let title = StageTitle::new();
+    #[cfg(debug_assertions)]
+    if let Some((name, line)) = debug_name() {
+        title.set_title(&name);
+        title.set_subtitle(&line);
+    }
+    // The phone's name from the first paint, not after the first tick.
+    if let Some(view) = daemon.devices().into_iter().find(|d| d.id == *device) {
+        title.set_title(&view.name);
+    }
+    title
+        .root
+        .set_tooltip_text(Some("Time on the phone, and its battery level"));
+    // The name at the left, as the board has it; the tools go to the right.
+    title.root.set_halign(gtk::Align::Start);
+    header.set_title_widget(Some(&title.root));
     // How the phone is connected: local network, direct, or relayed.
     let route = gtk::Label::builder()
         .css_classes(["caption", "dim-label"])
         .valign(gtk::Align::Center)
+        .build();
+    let route_dot = gtk::Box::builder()
+        .css_classes(["route-dot", "checking"])
+        .valign(gtk::Align::Center)
+        .build();
+    let route_chip_box = gtk::Box::builder()
+        .spacing(6)
+        .css_classes(["route-chip"])
+        .valign(gtk::Align::Center)
         .visible(false)
         .build();
+    route_chip_box.append(&route_dot);
+    route_chip_box.append(&route);
+    #[cfg(debug_assertions)]
+    if debug_name().is_some() {
+        route.set_label("LAN");
+        route.set_visible(!text_over(17.5));
+        route_dot.set_css_classes(&["route-dot", "lan"]);
+        route_chip_box.set_visible(true);
+    }
     // Which kind of device this is: phone, tablet, …
     let kind = gtk::Image::builder()
         .icon_name("desklink-device-phone-symbolic")
         .valign(gtk::Align::Center)
         .build();
-    header.pack_start(&kind);
-    header.pack_start(&route);
+    // Sound and full screen side by side, tight: the title needs the room.
+    let header_tools = gtk::Box::builder().spacing(0).build();
     toolbar.add_top_bar(&header);
 
     // The phone's navigation keys in a floating pill under the picture, where
@@ -329,40 +331,33 @@ pub fn show_remote_control_dialog(
         .spacing(6)
         .halign(gtk::Align::Center)
         .css_classes(["toolbar", "osd", "floating-toolbar"])
+        .tooltip_text("The phone\u{2019}s own navigation keys")
         .build();
     keys.update_property(&[gtk::accessible::Property::Label(
         "Phone buttons: Back, Home, Recent apps",
     )]);
-    // What this bar is: the phone's own navigation keys, not the computer's.
-    keys.append(
-        &gtk::Label::builder()
-            .label("Phone buttons")
-            .css_classes(["caption", "dim-label"])
-            .margin_start(6)
-            .build(),
-    );
     let mut nav_buttons = Vec::new();
     for (icon, tooltip, name) in [
         (
             "go-previous-symbolic",
-            "Phone Back (or right click)",
+            "Phone back (or right-click)",
             "backclick",
         ),
         (
             "go-home-symbolic",
-            "Phone Home (or middle click)",
+            "Phone home (or middle-click)",
             "middleclick",
         ),
         (
             "view-app-grid-symbolic",
-            "Phone Recent Apps",
+            "Phone recent apps",
             "forwardclick",
         ),
     ] {
         let button = gtk::Button::builder()
             .icon_name(icon)
             .tooltip_text(tooltip)
-            .css_classes(["circular"])
+            .css_classes(["circular", "phone-key"])
             .sensitive(false)
             .build();
         button.update_property(&[gtk::accessible::Property::Label(tooltip)]);
@@ -371,25 +366,31 @@ pub fn show_remote_control_dialog(
         keys.append(&button);
         nav_buttons.push((button, tooltip));
     }
-    keys.append(&gtk::Separator::new(gtk::Orientation::Vertical));
-    // The phone's sound here while its screen shows (F1).
+    // The phone's sound here while its screen shows (F1): in the header,
+    // beside the window's own buttons.
+    let speaker_icon = gtk::Image::from_icon_name("audio-volume-muted-symbolic");
+    let speaker_word = gtk::Label::new(Some("Sound off"));
+    let speaker_face = gtk::Box::builder().spacing(6).build();
+    speaker_face.append(&speaker_icon);
+    speaker_face.append(&speaker_word);
     let speaker = gtk::ToggleButton::builder()
-        .icon_name("audio-volume-muted-symbolic")
-        .tooltip_text("Play the phone's sound on this computer")
-        .css_classes(["circular"])
+        .child(&speaker_face)
+        .tooltip_text("Play the device\u{2019}s sound here")
+        .css_classes(["flat", "stage-sound"])
         .build();
     speaker.update_property(&[gtk::accessible::Property::Label(
-        "Play the Phone's Sound Here",
+        "Play the device\u{2019}s sound here",
     )]);
     {
         let (daemon, device) = (daemon.clone(), Rc::clone(&device));
         speaker.connect_toggled(move |speaker| {
             let on = speaker.is_active();
-            speaker.set_icon_name(if on {
+            speaker_icon.set_icon_name(Some(if on {
                 "audio-volume-high-symbolic"
             } else {
                 "audio-volume-muted-symbolic"
-            });
+            }));
+            speaker_word.set_label(if on { "Sound on" } else { "Sound off" });
             daemon.send(DaemonCommand::Sound(
                 device.to_string(),
                 "phone-sound".into(),
@@ -397,50 +398,38 @@ pub fn show_remote_control_dialog(
             ));
         });
     }
-    keys.append(&speaker);
-    let fullscreen = gtk::Button::builder()
+    header_tools.append(&speaker);
+    // Full screen: F11, and Esc leaves it. The header and the buttons come
+    // back whenever the pointer moves, so there is always a way back.
+    let fullscreen_button = gtk::Button::builder()
         .icon_name("view-fullscreen-symbolic")
-        .tooltip_text("Full Screen")
-        .css_classes(["circular"])
+        .tooltip_text("Full screen (F11)")
+        .css_classes(["flat"])
         .build();
-    fullscreen.update_property(&[gtk::accessible::Property::Label("Full Screen")]);
-    {
+    fullscreen_button.update_property(&[gtk::accessible::Property::Label("Full screen")]);
+    fullscreen_button.connect_clicked({
         let window = window.downgrade();
-        fullscreen.connect_clicked(move |_| {
+        move |_| {
             if let Some(window) = window.upgrade() {
-                if window.is_fullscreen() {
-                    window.unfullscreen();
-                } else {
-                    window.fullscreen();
-                }
+                window.set_fullscreened(!window.is_fullscreen());
             }
-        });
-    }
-    keys.append(&fullscreen);
-    toolbar.add_bottom_bar(&keys);
-    {
-        let (toolbar, fullscreen) = (toolbar.downgrade(), fullscreen.downgrade());
-        window.connect_fullscreened_notify(move |window| {
-            let full = window.is_fullscreen();
-            if let Some(toolbar) = toolbar.upgrade() {
-                toolbar.set_reveal_top_bars(!full);
-            }
-            if let Some(button) = fullscreen.upgrade() {
-                let label = if full {
-                    "Leave Full Screen"
-                } else {
-                    "Full Screen"
-                };
-                button.set_icon_name(if full {
-                    "view-restore-symbolic"
-                } else {
-                    "view-fullscreen-symbolic"
-                });
-                button.set_tooltip_text(Some(label));
-                button.update_property(&[gtk::accessible::Property::Label(label)]);
-            }
-        });
-    }
+        }
+    });
+    header_tools.append(&fullscreen_button);
+    header.pack_end(&header_tools);
+    header.pack_end(&route_chip_box);
+    // The phone's keys sit in a bar below the picture, never over it (over it they
+    // covered the phone's own bottom controls). Full screen hides the bar with the
+    // header when the pointer rests; moving it (or a key's focus) brings both back.
+    keys.set_margin_top(6);
+    keys.set_margin_bottom(8);
+    let keys_revealer = gtk::Revealer::builder()
+        .transition_type(gtk::RevealerTransitionType::SlideUp)
+        .transition_duration(100)
+        .halign(gtk::Align::Center)
+        .reveal_child(true)
+        .child(&keys)
+        .build();
 
     let picture = gtk::Picture::builder()
         .content_fit(gtk::ContentFit::Contain)
@@ -452,7 +441,7 @@ pub fn show_remote_control_dialog(
         .build();
     gtk::prelude::AccessibleExtManual::update_property(
         &picture,
-        &[gtk::accessible::Property::Label("Phone screen")],
+        &[gtk::accessible::Property::Label("Device screen")],
     );
     // One strip above the picture, never over it ("Asking the phone for
     // control…", "Control is off on the phone…"); before there is a picture,
@@ -462,6 +451,7 @@ pub fn show_remote_control_dialog(
         .use_markup(false)
         .button_label("Ask again")
         .build();
+    unclip(&status);
     toolbar.add_top_bar(&status);
     let loading = gtk::Box::builder()
         .orientation(gtk::Orientation::Vertical)
@@ -469,13 +459,23 @@ pub fn show_remote_control_dialog(
         .halign(gtk::Align::Center)
         .valign(gtk::Align::Center)
         .build();
-    loading.append(
-        &gtk::Spinner::builder()
-            .spinning(true)
-            .width_request(32)
-            .height_request(32)
-            .build(),
-    );
+    let loading_spinner = gtk::Spinner::builder()
+        .spinning(true)
+        .width_request(32)
+        .height_request(32)
+        .build();
+    loading.append(&loading_spinner);
+    let loading_icon = gtk::Image::builder()
+        .pixel_size(48)
+        .visible(false)
+        .css_classes(["dim-label"])
+        .build();
+    loading.append(&loading_icon);
+    let loading_head = gtk::Label::builder()
+        .css_classes(["title-3", "loading-head"])
+        .justify(gtk::Justification::Center)
+        .build();
+    loading.append(&loading_head);
     let loading_label = gtk::Label::builder()
         .wrap(true)
         .justify(gtk::Justification::Center)
@@ -494,14 +494,113 @@ pub fn show_remote_control_dialog(
     loading.append(&ask_again);
     let overlay = gtk::Overlay::builder().child(&picture).build();
     overlay.add_overlay(&loading);
+    let keys_pill = keys_revealer.downgrade();
+    {
+        let hover = Rc::new(Cell::new(false));
+        let pill = gtk::EventControllerMotion::new();
+        pill.connect_enter({
+            let hover = Rc::clone(&hover);
+            move |_, _, _| hover.set(true)
+        });
+        pill.connect_leave({
+            let hover = Rc::clone(&hover);
+            move |_| hover.set(false)
+        });
+        keys.add_controller(pill);
+        let held_focus = Rc::new(Cell::new(false));
+        let pending: Rc<RefCell<Option<glib::SourceId>>> = Rc::default();
+        let held_poke = Rc::clone(&held_focus);
+        let poke = {
+            let (revealer, toolbar, window, pending) = (
+                keys_revealer.downgrade(),
+                toolbar.downgrade(),
+                window.downgrade(),
+                Rc::clone(&pending),
+            );
+            Rc::new(move || {
+                let (Some(revealer), Some(toolbar)) = (revealer.upgrade(), toolbar.upgrade())
+                else {
+                    return;
+                };
+                revealer.set_reveal_child(true);
+                toolbar.set_reveal_top_bars(true);
+                if let Some(id) = pending.borrow_mut().take() {
+                    id.remove();
+                }
+                let (revealer, toolbar, window, slot) = (
+                    revealer.downgrade(),
+                    toolbar.downgrade(),
+                    window.clone(),
+                    Rc::clone(&pending),
+                );
+                let (hover, held_focus) = (Rc::clone(&hover), Rc::clone(&held_poke));
+                let id = glib::timeout_add_local_once(CHROME_IDLE, move || {
+                    slot.borrow_mut().take();
+                    let (Some(revealer), Some(toolbar)) = (revealer.upgrade(), toolbar.upgrade())
+                    else {
+                        return;
+                    };
+                    let focused = held_focus.get();
+                    if hover.get() || focused {
+                        return;
+                    }
+                    if window.upgrade().is_some_and(|w| w.is_fullscreen()) {
+                        revealer.set_reveal_child(false);
+                        toolbar.set_reveal_top_bars(false);
+                    }
+                });
+                *pending.borrow_mut() = Some(id);
+            })
+        };
+        let motion = gtk::EventControllerMotion::new();
+        motion.set_propagation_phase(gtk::PropagationPhase::Capture);
+        motion.connect_motion({
+            let poke = Rc::clone(&poke);
+            move |_, _, _| poke()
+        });
+        overlay.add_controller(motion);
+        // A key's focus (keyboard) shows them too.
+        // Only the keyboard holds them open: a key that was clicked keeps the
+        // focus, and held them on screen for good.
+        let focus = gtk::EventControllerFocus::new();
+        focus.connect_contains_focus_notify({
+            let (poke, held_focus, window) =
+                (Rc::clone(&poke), Rc::clone(&held_focus), window.downgrade());
+            move |focus| {
+                let by_keyboard = window
+                    .upgrade()
+                    .is_some_and(|window| window.gets_focus_visible());
+                held_focus.set(focus.contains_focus() && by_keyboard);
+                poke();
+            }
+        });
+        keys.add_controller(focus);
+        // The pointer leaving the keys starts the countdown again.
+        let leaving = gtk::EventControllerMotion::new();
+        leaving.connect_leave({
+            let poke = Rc::clone(&poke);
+            move |_| poke()
+        });
+        keys.add_controller(leaving);
+        window.connect_fullscreened_notify({
+            let poke = Rc::clone(&poke);
+            move |_| poke()
+        });
+        poke();
+    }
     toolbar.set_content(Some(&overlay));
+    toolbar.add_bottom_bar(&keys_revealer);
+    toolbar.set_bottom_bar_style(adw::ToolbarStyle::Flat);
 
     // A screen the phone offered is already being started under its id.
     let restarter = Rc::new(RefCell::new(Restarter::default()));
-    if matches!(
-        session_state(device.as_str()),
-        None | Some(SessionState::Idle | SessionState::Stopped)
-    ) {
+    let (opening, desk_shared) = window_session(device.as_str());
+    if !desk_shared
+        && matches!(
+            opening,
+            None | Some(SessionState::Idle | SessionState::Stopped)
+        )
+    {
         daemon.send(DaemonCommand::StartPhoneRemoteControl(device.to_string()));
         restarter.borrow_mut().sent(std::time::Instant::now());
     }
@@ -515,11 +614,24 @@ pub fn show_remote_control_dialog(
         });
     }
     let link_ready = Rc::new(Cell::new(true));
+    // The link is up but quiet: the window says so instead of "Connecting".
+    let link_quiet = Rc::new(Cell::new(false));
     let last_control_request = Rc::new(Cell::new(std::time::Instant::now()));
     // Automatic control requests since the last grant or click (backs off).
     let control_asks = Rc::new(Cell::new(0u32));
     // What the strip's button does now (set with its label each tick).
     let strip_action = Rc::new(Cell::new(Action::RequestControl));
+    // When a key was last typed here without control of the phone.
+    let typed_without_control: Rc<Cell<Option<std::time::Instant>>> = Rc::default();
+    // Typing: keys in the capture phase (in the bubble phase the window's own
+    // bindings took arrows, Tab, Space and Enter first), text through an input
+    // method. The input method is attached only while this computer controls
+    // the phone (the tick does it): attached without control, it took every
+    // printable key, Space too, from the window's own focused button.
+    let keys = gtk::EventControllerKey::new();
+    keys.set_propagation_phase(gtk::PropagationPhase::Capture);
+    let im = gtk::IMMulticontext::new();
+    im.set_client_widget(Some(&picture));
     {
         let (daemon, device, last, asks, strip_action) = (
             daemon.clone(),
@@ -544,37 +656,53 @@ pub fn show_remote_control_dialog(
         .map(|(button, tooltip)| (button.downgrade(), tooltip))
         .collect();
 
-    // State, picture and status, refreshed ~30 times a second.
+    // State, picture and status, refreshed ten times a second ([`TICK`]).
     {
         let device = Rc::clone(&device);
         let daemon = daemon.clone();
         let picture = picture.downgrade();
+        let window_weak = window.downgrade();
+        let fitted_landscape: Cell<Option<bool>> = Cell::new(None);
         let status = status.downgrade();
         let loading = loading.downgrade();
         let loading_label = loading_label.downgrade();
         let restarter = Rc::clone(&restarter);
         let link_ready = Rc::clone(&link_ready);
+        let link_quiet = Rc::clone(&link_quiet);
         let ask_again = ask_again.downgrade();
         let last_control_request = Rc::clone(&last_control_request);
         let control_asks = Rc::clone(&control_asks);
         let strip_action = Rc::clone(&strip_action);
+        let typed_without_control = Rc::clone(&typed_without_control);
         let control_on_was = Cell::new(false);
         let title = title.downgrade();
         let route = route.downgrade();
+        let route_chip_box = route_chip_box.downgrade();
+        let route_dot = route_dot.downgrade();
+        let loading_icon = loading_icon.downgrade();
+        let loading_head = loading_head.downgrade();
+        let loading_spinner = loading_spinner.downgrade();
         let kind = kind.downgrade();
         let tick = Cell::new(0u32);
         let lease_was = Cell::new(false);
+        let (keys, im) = (keys.downgrade(), im.downgrade());
         let paint_watch: RefCell<Option<PaintWatch>> = RefCell::default();
-        glib::timeout_add_local(std::time::Duration::from_millis(33), move || {
+        glib::timeout_add_local(TICK, move || {
             let (Some(picture), Some(status)) = (picture.upgrade(), status.upgrade()) else {
                 return glib::ControlFlow::Break;
             };
             tick.set(tick.get().wrapping_add(1));
-            if tick.get() % 30 == 1 {
+            if tick.get() % 10 == 1 {
                 if let Some(title) = title.upgrade() {
                     if let Some(view) = daemon.devices().into_iter().find(|d| d.id == *device) {
                         link_ready.set(view.feature_transport_ready);
+                        link_quiet.set(view.quiet);
                         title.set_title(&view.name);
+                        // Back, Home and Recents are a phone's own keys: a computer has none, and
+                        // its handover says so (it lacks the mobile halves, such as unlock approval).
+                        if let Some(keys) = keys_pill.upgrade() {
+                            keys.set_visible(!view.lacks("unlock.approve"));
+                        }
                         if let Some(kind) = kind.upgrade() {
                             kind.set_icon_name(Some(crate::window::device_type_icon(
                                 &view.device_type,
@@ -583,13 +711,22 @@ pub fn show_remote_control_dialog(
                                 &view.device_type,
                             )));
                         }
-                        if let Some(route) = route.upgrade() {
-                            let text = view
-                                .connection_path
-                                .as_deref()
-                                .and_then(crate::device_links::device::connection_path_label);
-                            route.set_visible(text.is_some());
-                            route.set_label(text.unwrap_or_default());
+                        if let (Some(chip), Some(route), Some(dot)) = (
+                            route_chip_box.upgrade(),
+                            route.upgrade(),
+                            route_dot.upgrade(),
+                        ) {
+                            let shown =
+                                chrome::route_chip(view.connection_path.as_deref(), view.quiet);
+                            // At large text the phone's name needs the room.
+                            chip.set_visible(shown.is_some() && !crate::window::large_text());
+                            if let Some((kind, short, full)) = shown {
+                                route.set_label(short);
+                                // Dot alone at larger text: the title needs the room.
+                                route.set_visible(!crate::window::large_text() && !text_over(17.5));
+                                dot.set_css_classes(&["route-dot", kind.css()]);
+                                chip.set_tooltip_text(Some(&full));
+                            }
                         }
                         title.set_subtitle(&phone_status_line(
                             view.battery_status.as_ref(),
@@ -601,21 +738,62 @@ pub fn show_remote_control_dialog(
                     }
                 }
             }
-            let state = session_state(device.as_str());
+            let (state, desk_shared) = window_session(device.as_str());
             // Asked again only when nothing was refused: not after the phone
             // declined or stopped sharing (the person asks again, with the
-            // button), only after a dropped link comes back.
-            if restarter
-                .borrow_mut()
-                .step(state, link_ready.get(), std::time::Instant::now())
+            // button), only after a dropped link comes back. Not while the
+            // phone views this desk: the desk refuses to start (one session per
+            // device), and the window asks once that share ends.
+            if !desk_shared
+                && restarter.borrow_mut().step(
+                    state,
+                    session_said_why(device.as_str()),
+                    link_ready.get(),
+                    std::time::Instant::now(),
+                )
             {
                 daemon.send(DaemonCommand::StartPhoneRemoteControl(device.to_string()));
             }
             let paintable = crate::device_links::webrtc::screen::stream_for(device.as_str())
                 .and_then(|stream| stream.paintable());
+            #[cfg(debug_assertions)]
+            let paintable = debug_picture().or(paintable);
             if picture.paintable() != paintable {
                 picture.set_paintable(paintable.as_ref());
                 paint_watch.replace(None);
+            }
+            // The window takes the shape of the screen it shows, and takes
+            // the new one when the screen turns: no bars above and below a
+            // landscape tablet in a window built for a phone.
+            if let (Some(window), Some(paintable)) = (window_weak.upgrade(), paintable.as_ref()) {
+                let video = (paintable.intrinsic_width(), paintable.intrinsic_height());
+                let landscape = video.0 > video.1;
+                let sized = picture.width() > 0 && picture.height() > 0;
+                if video.0 > 0
+                    && video.1 > 0
+                    && sized
+                    && fitted_landscape.get() != Some(landscape)
+                    && !window.is_maximized()
+                    && !window.is_fullscreen()
+                {
+                    fitted_landscape.set(Some(landscape));
+                    let monitor = window
+                        .surface()
+                        .and_then(|surface| gdk::Display::default()?.monitor_at_surface(&surface))
+                        .map_or((1920, 1080), |monitor| {
+                            let area = monitor.geometry();
+                            (area.width(), area.height())
+                        });
+                    let chrome = (
+                        window.width() - picture.width(),
+                        window.height() - picture.height(),
+                    );
+                    // A margin for the panel and the window's own frame.
+                    let limit = (monitor.0 - 80, monitor.1 - 120);
+                    if let Some((width, height)) = fitted_window(video, chrome, limit) {
+                        window.set_default_size(width, height);
+                    }
+                }
             }
             // `DESKLINK_DEBUG`: once the window has a frame clock (realized).
             if crate::debug_logging() && paint_watch.borrow().is_none() {
@@ -676,13 +854,29 @@ pub fn show_remote_control_dialog(
             // The phone's buttons work exactly when control is granted; when it is
             // not they say so instead of looking usable and doing nothing.
             if lease_was.replace(lease_active) != lease_active || tick.get() == 1 {
+                if let (Some(keys), Some(im)) = (keys.upgrade(), im.upgrade()) {
+                    if lease_active {
+                        // Candidates (IBus transliteration for Marathi or
+                        // Hindi) pop up at the picture's bottom centre.
+                        im.set_cursor_location(&gdk::Rectangle::new(
+                            picture.width() / 2,
+                            (picture.height() - 1).max(0),
+                            1,
+                            1,
+                        ));
+                        keys.set_im_context(Some(&im));
+                    } else {
+                        im.reset();
+                        keys.set_im_context(None::<&gtk::IMContext>);
+                    }
+                }
                 for (button, tooltip) in &nav_buttons {
                     if let Some(button) = button.upgrade() {
                         button.set_sensitive(lease_active);
                         button.set_tooltip_text(Some(if lease_active {
                             *tooltip
                         } else {
-                            "Needs control of the phone (see the strip above)"
+                            "Needs control of the device (see the strip above)"
                         }));
                     }
                 }
@@ -690,8 +884,11 @@ pub fn show_remote_control_dialog(
             let phone = title
                 .upgrade()
                 .map(|title| title.title().to_string())
-                .filter(|name| !name.is_empty() && name != "Phone Screen")
-                .unwrap_or_else(|| "the phone".to_string());
+                .filter(|name| !name.is_empty() && name != "Device screen")
+                .unwrap_or_else(|| "the device".to_string());
+            let typing = session_typing_refusal(device.as_str())
+                .filter(|(_, at)| at.elapsed() < TYPING_HINT_FOR)
+                .map(|(code, _)| code);
             let notice = status_notice(Seen {
                 state,
                 gave_up,
@@ -704,12 +901,44 @@ pub fn show_remote_control_dialog(
                 phone: &phone,
                 askable: control_on.is_some(),
                 control_ask: crate::device_links::asks::phone_ask(device.as_str(), CONTROL_KEY),
+                typing: typing.as_deref(),
+                typed_without_control: typed_without_control
+                    .get()
+                    .is_some_and(|at| at.elapsed() < TYPING_HINT_FOR),
+                desk_shared,
             });
-            let connecting = format!("Connecting to {phone}…");
+            let connecting = if link_quiet.get() {
+                format!("Checking the connection to {phone}…")
+            } else {
+                format!("Connecting to {phone}…")
+            };
             let waiting = paintable.is_none();
             if let (Some(loading), Some(label)) = (loading.upgrade(), loading_label.upgrade()) {
                 loading.set_visible(waiting);
                 label.set_label(notice.as_ref().map_or(&connecting, |n| &n.text));
+                let named = chrome::screen_state_of(
+                    crate::device_links::webrtc::coordinator::screen_view_status(device.as_str())
+                        .as_ref(),
+                    &Seen {
+                        state,
+                        gave_up,
+                        timed_out: restarter.borrow().timed_out(),
+                        has_picture: paintable.is_some(),
+                        ended: ended.as_deref(),
+                        ..Seen::default()
+                    },
+                );
+                if let (Some(head), Some(icon), Some(spinner)) = (
+                    loading_head.upgrade(),
+                    loading_icon.upgrade(),
+                    loading_spinner.upgrade(),
+                ) {
+                    head.set_label(named.heading());
+                    icon.set_icon_name(named.icon());
+                    icon.set_visible(named.is_final());
+                    spinner.set_visible(!named.is_final());
+                    spinner.set_spinning(waiting && !named.is_final());
+                }
             }
             let strip = !waiting && notice.is_some();
             if strip != status.is_revealed() {
@@ -732,10 +961,11 @@ pub fn show_remote_control_dialog(
                 if let Some((_, action)) = notice.button {
                     strip_action.set(action);
                 }
-                let hint = notice
-                    .button
-                    .is_some()
-                    .then(|| format!("{} {ACCESSIBILITY_STEPS}", denial.as_deref().unwrap_or("")));
+                // A mouse extra: a screen reader reads the title, which is the
+                // whole (short) sentence; the tooltip holds what was cut from
+                // it and the steps.
+                let hint =
+                    banner_tooltip(notice, denial.as_deref().unwrap_or(""), ACCESSIBILITY_STEPS);
                 status.set_tooltip_text(hint.as_deref());
             }
             glib::ControlFlow::Continue
@@ -747,9 +977,14 @@ pub fn show_remote_control_dialog(
         let device = Rc::clone(&device);
         let speaker = speaker.downgrade();
         let (held_drag, send) = (Rc::clone(&held_drag), Rc::clone(&send));
+        let im = im.downgrade();
         window.connect_close_request(move |_| {
             // Closing mid-drag: the finger comes up first.
             release_held_drag(&held_drag, &*send);
+            // Nothing half composed is left in the input method.
+            if let Some(im) = im.upgrade() {
+                im.reset();
+            }
             OPEN_WINDOWS.with(|open| open.borrow_mut().remove(device.as_str()));
             if speaker.upgrade().is_some_and(|speaker| speaker.is_active()) {
                 daemon.send(DaemonCommand::Sound(
@@ -863,8 +1098,7 @@ pub fn show_remote_control_dialog(
                     }
                     Press::Hold => {
                         if let Some(point) = to_phone(sx, sy) {
-                            send(at(action("singlehold"), point));
-                            send(action("singlerelease"));
+                            send(long_press(point));
                         }
                     }
                     Press::Tap => {
@@ -935,28 +1169,132 @@ pub fn show_remote_control_dialog(
     // Typing goes straight to the phone. In the capture phase: in the bubble
     // phase the window's own key bindings (arrows and Tab move the focus,
     // Space and Enter press a focused header button) took those keys first.
-    // Without control the keys stay this window's own.
+    // Text comes through an input method (compose keys, dead keys, IBus for
+    // Marathi or Hindi, emoji), committed to the phone whole; what it is still
+    // composing shows under the picture. Without control the keys stay this
+    // window's own, and the strip says typing needs control (asking for it).
     {
-        let keys = gtk::EventControllerKey::new();
-        keys.set_propagation_phase(gtk::PropagationPhase::Capture);
-        let (send, device) = (Rc::clone(&send), Rc::clone(&device));
+        // A key with nowhere to go: said in the strip, and control asked for
+        // now (the phone may have just turned its service on), not at the
+        // next backed-off retry.
+        let without_control = {
+            let (daemon, device, picture) =
+                (daemon.clone(), Rc::clone(&device), picture.downgrade());
+            let (typed, last, asks, drops) = (
+                Rc::clone(&typed_without_control),
+                Rc::clone(&last_control_request),
+                Rc::clone(&control_asks),
+                Rc::clone(&drops),
+            );
+            Rc::new(move || {
+                input_without_control(device.as_str(), &drops);
+                typed.set(Some(std::time::Instant::now()));
+                let has_picture = picture.upgrade().is_some_and(|p| p.paintable().is_some());
+                if may_ask_control(
+                    window_session(device.as_str()).0,
+                    has_picture,
+                    session_phone_screen(device.as_str()).is_some(),
+                ) && last.get().elapsed() >= std::time::Duration::from_secs(2)
+                {
+                    daemon.send(DaemonCommand::RequestPhoneControl(device.to_string()));
+                    last.set(std::time::Instant::now());
+                    asks.set(0);
+                }
+            })
+        };
+        {
+            let (send, device, without_control, sent) = (
+                Rc::clone(&send),
+                Rc::clone(&device),
+                Rc::clone(&without_control),
+                Rc::clone(&sent),
+            );
+            im.connect_commit(move |_, text| {
+                if !remote_control_lease_active(device.as_str()) {
+                    return without_control();
+                }
+                if let Some(payload) = paste_payload(text) {
+                    sent_to_phone(&sent);
+                    send(payload);
+                }
+            });
+        }
+        let composing = gtk::Label::builder()
+            .halign(gtk::Align::Center)
+            .valign(gtk::Align::End)
+            .margin_bottom(12)
+            .css_classes(["osd", "toolbar"])
+            .visible(false)
+            .build();
+        overlay.add_overlay(&composing);
+        {
+            let composing = composing.downgrade();
+            im.connect_preedit_changed(move |im| {
+                let (text, _, _) = im.preedit_string();
+                if let Some(label) = composing.upgrade() {
+                    label.set_label(&text);
+                    label.set_visible(!text.is_empty());
+                }
+            });
+        }
+        // The input method follows the window's focus.
+        {
+            let im = im.downgrade();
+            window.connect_is_active_notify(move |window| {
+                if let Some(im) = im.upgrade() {
+                    if window.is_active() {
+                        im.focus_in();
+                    } else {
+                        im.focus_out();
+                    }
+                }
+            });
+        }
+        let (send, device, sent) = (Rc::clone(&send), Rc::clone(&device), Rc::clone(&sent));
         keys.connect_key_pressed(move |controller, keyval, _, state| {
+            // This window's own: full screen on F11, Esc leaves it (Esc is
+            // the phone's only when the window is not full screen).
+            if let Some(window) = controller
+                .widget()
+                .and_then(|widget| widget.downcast::<gtk::Window>().ok())
+            {
+                if keyval == Key::F11 {
+                    window.set_fullscreened(!window.is_fullscreen());
+                    return glib::Propagation::Stop;
+                }
+                if keyval == Key::Escape && window.is_fullscreen() {
+                    window.set_fullscreened(false);
+                    return glib::Propagation::Stop;
+                }
+            }
             if !remote_control_lease_active(device.as_str()) {
+                let focus_on_button = controller
+                    .widget()
+                    .and_then(|widget| widget.downcast::<gtk::Window>().ok())
+                    .and_then(|window| gtk::prelude::GtkWindowExt::focus(&window))
+                    .is_some_and(|focus| focus.is::<gtk::Button>());
+                if is_typing(keyval, state, focus_on_button) {
+                    without_control();
+                }
                 return glib::Propagation::Proceed;
             }
             // Paste: the computer's clipboard is typed into the phone's field,
             // whatever the phone's own clipboard holds.
             if is_paste(keyval, state) {
                 if let Some(widget) = controller.widget() {
-                    let send = Rc::clone(&send);
+                    let (send, sent) = (Rc::clone(&send), Rc::clone(&sent));
                     widget.clipboard().read_text_async(
                         None::<&gtk::gio::Cancellable>,
-                        move |text| {
-                            if let Ok(Some(text)) = text {
+                        move |text| match text {
+                            Ok(Some(text)) => {
                                 if let Some(payload) = paste_payload(&text) {
+                                    sent_to_phone(&sent);
                                     send(payload);
                                 }
                             }
+                            _ => debug_log!(
+                                "[Phone screen] paste: no text on this computer's clipboard"
+                            ),
                         },
                     );
                 }
@@ -964,6 +1302,7 @@ pub fn show_remote_control_dialog(
             }
             match key_payload(keyval, state) {
                 Some(payload) => {
+                    sent_to_phone(&sent);
                     send(payload);
                     glib::Propagation::Stop
                 }
@@ -1101,30 +1440,152 @@ impl Drop for PaintWatch {
     }
 }
 
+/// Whether the UI font is over `px` pixels (the default is about 15).
+fn text_over(px: f64) -> bool {
+    let Some(settings) = gtk::Settings::default() else {
+        return false;
+    };
+    let Some(name) = settings.gtk_font_name() else {
+        return false;
+    };
+    let points =
+        gtk::pango::FontDescription::from_string(&name).size() as f64 / gtk::pango::SCALE as f64;
+    points * f64::from(settings.gtk_xft_dpi()) / 1024.0 / 72.0 > px
+}
+
+/// The header's title: the phone's name in the serif with its last word in
+/// italic, over one mono line (route, time, battery) in capitals. The stage
+/// is always dark, so the accent is the dark theme's.
+#[derive(Clone)]
+struct StageTitle {
+    root: gtk::Box,
+    name: gtk::Label,
+    line: gtk::Label,
+}
+
+struct StageTitleWeak(
+    glib::WeakRef<gtk::Box>,
+    glib::WeakRef<gtk::Label>,
+    glib::WeakRef<gtk::Label>,
+);
+
+impl StageTitleWeak {
+    fn upgrade(&self) -> Option<StageTitle> {
+        Some(StageTitle {
+            root: self.0.upgrade()?,
+            name: self.1.upgrade()?,
+            line: self.2.upgrade()?,
+        })
+    }
+}
+
+impl StageTitle {
+    fn new() -> Self {
+        let name = gtk::Label::builder()
+            .xalign(0.0)
+            .css_classes(["dl-serif", "stage-name"])
+            .accessible_role(gtk::AccessibleRole::Heading)
+            .build();
+        let line = gtk::Label::builder()
+            .xalign(0.0)
+            .css_classes(["dl-mono", "stage-line", "subtitle"])
+            .visible(false)
+            .build();
+        let root = gtk::Box::builder()
+            .orientation(gtk::Orientation::Vertical)
+            .valign(gtk::Align::Center)
+            .build();
+        root.append(&name);
+        root.append(&line);
+        let title = Self { root, name, line };
+        title.set_title("Device screen");
+        title
+    }
+
+    fn set_title(&self, text: &str) {
+        // Kept in the widget's name, as the serif titles do.
+        self.name.set_widget_name(text);
+        let accent = crate::window::ui_kit::tokens::value("dl_accent_text", true, false)
+            .unwrap_or("#a9b4ff");
+        let markup = match text.rsplit_once(' ') {
+            Some((head, word)) => format!(
+                "{} <i><span foreground=\"{accent}\">{}</span></i>",
+                glib::markup_escape_text(head),
+                glib::markup_escape_text(word)
+            ),
+            None => glib::markup_escape_text(text).to_string(),
+        };
+        self.name.set_markup(&markup);
+    }
+
+    fn set_subtitle(&self, text: &str) {
+        self.line.set_label(&text.to_uppercase());
+        self.line.set_visible(!text.is_empty());
+    }
+
+    fn title(&self) -> String {
+        self.name.widget_name().to_string()
+    }
+
+    fn downgrade(&self) -> StageTitleWeak {
+        StageTitleWeak(
+            self.root.downgrade(),
+            self.name.downgrade(),
+            self.line.downgrade(),
+        )
+    }
+}
+
 fn phone_status_line(
     battery: Option<&crate::device_links::device::BatteryStatus>,
     time: &str,
 ) -> String {
     match battery.filter(|battery| battery.current_charge >= 0) {
         Some(battery) => format!(
-            "{time} · Battery {}%{}",
+            "{time} · {}%{}",
             battery.current_charge,
-            if battery.is_charging {
-                " ⚡ charging"
-            } else {
-                ""
-            }
+            if battery.is_charging { " ⚡" } else { "" }
         ),
         None => time.to_string(),
     }
 }
 
-fn session_state(device_id: &str) -> Option<SessionState> {
+/// The session as the Phone Screen window reads it, and whether the device is
+/// viewing this computer's screen instead. One session per device serves both
+/// directions: a share of this desk is not the phone's screen, and read as it
+/// the window said "Waiting for <phone>: tap Allow there" for a prompt nobody
+/// had been shown, then "did not answer".
+fn window_session(device_id: &str) -> (Option<SessionState>, bool) {
     crate::device_links::webrtc::remote_session::sessions()
         .lock()
-        .ok()?
-        .get(device_id)
-        .map(|session| session.state())
+        .ok()
+        .map_or((None, false), |open| window_view(open.get(device_id)))
+}
+
+fn window_view(
+    session: Option<&crate::device_links::webrtc::remote_session::RemoteSession>,
+) -> (Option<SessionState>, bool) {
+    use crate::device_links::webrtc::remote_session::ScreenDirection;
+    let Some(session) = session else {
+        return (None, false);
+    };
+    let desk_shared = session.direction() == Some(ScreenDirection::DesktopToPhone)
+        && !matches!(session.state(), SessionState::Idle | SessionState::Stopped);
+    if desk_shared {
+        (None, true)
+    } else {
+        (Some(session.state()), false)
+    }
+}
+
+/// Whether the session ended with a word on how (declined, stopped, no
+/// answer), rather than with the link under it.
+fn session_said_why(device_id: &str) -> bool {
+    crate::device_links::webrtc::remote_session::sessions()
+        .lock()
+        .ok()
+        .and_then(|open| open.get(device_id)?.viewer_state())
+        .is_some()
 }
 
 fn session_control_denial(device_id: &str) -> Option<String> {
@@ -1151,6 +1612,15 @@ fn session_granted_at(device_id: &str) -> Option<std::time::Instant> {
         .ok()?
         .get(device_id)?
         .granted_at()
+}
+
+fn session_typing_refusal(device_id: &str) -> Option<(String, std::time::Instant)> {
+    crate::device_links::webrtc::remote_session::sessions()
+        .lock()
+        .ok()?
+        .get(device_id)?
+        .typing_refusal()
+        .map(|(code, at)| (code.to_string(), at))
 }
 
 fn session_phone_screen(device_id: &str) -> Option<(i32, i32)> {
@@ -1263,8 +1733,6 @@ struct Restarter {
     answered: bool,
     /// The phone said `view-granted` for this ask at least once.
     acknowledged: bool,
-    /// The session ended while the link was down: ask again when it is back.
-    stopped_while_down: bool,
 }
 
 /// A fresh ask is left alone this long before the answer is judged.
@@ -1335,10 +1803,19 @@ impl Restarter {
         *self = Self::default();
     }
 
-    /// Whether to send a start request now.
+    /// Whether to send a start request now. `said_why`: the session ended
+    /// with a word on how (the phone declined or stopped, or no answer came:
+    /// its `ViewerState`), not because the link under it went.
+    ///
+    /// A session the link took is asked for again once the link is ready; it
+    /// is never read as a refusal. Telling the two apart by the link's state
+    /// alone did not work: a rebuilt peer resets the session and is ready
+    /// again within a second, before the window ever saw the link down, and
+    /// the window said "stopped sharing its screen" for good.
     fn step(
         &mut self,
         state: Option<SessionState>,
+        said_why: bool,
         link_ready: bool,
         now: std::time::Instant,
     ) -> bool {
@@ -1351,19 +1828,13 @@ impl Restarter {
         let start = match state {
             None | Some(SessionState::Idle) => link_ready && !self.gave_up,
             Some(SessionState::Stopped) if self.gave_up => false,
-            Some(SessionState::Stopped) if !link_ready => {
-                self.stopped_while_down = true;
-                false
-            }
-            Some(SessionState::Stopped) if self.stopped_while_down => {
-                self.stopped_while_down = false;
-                true
-            }
-            // Stopped with the link up: the phone said no, or stopped.
-            Some(SessionState::Stopped) => {
+            // The phone said no, or stopped: the person asks again.
+            Some(SessionState::Stopped) if said_why => {
                 self.gave_up = true;
                 false
             }
+            // The link took it: asked again once the link is back.
+            Some(SessionState::Stopped) => link_ready,
             _ => false,
         };
         if start {
@@ -1373,9 +1844,214 @@ impl Restarter {
     }
 }
 
+/// The strip's sentence is the whole sentence: libadwaita's banner cuts a long
+/// title with an ellipsis (at large text a 420 px window held "Turn it …"),
+/// so its label wraps without a limit instead.
+pub(crate) fn unclip(banner: &adw::Banner) {
+    let mut stack = vec![banner.clone().upcast::<gtk::Widget>()];
+    while let Some(widget) = stack.pop() {
+        if let Some(label) = widget.downcast_ref::<gtk::Label>() {
+            label.set_ellipsize(gtk::pango::EllipsizeMode::None);
+            label.set_lines(-1);
+        }
+        let mut child = widget.first_child();
+        while let Some(next) = child {
+            child = next.next_sibling();
+            stack.push(next);
+        }
+    }
+}
+
+#[cfg(debug_assertions)]
+thread_local! {
+    static DEBUG_PICTURE: RefCell<Option<gdk::Paintable>> = const { RefCell::new(None) };
+    static DEBUG_NAME: RefCell<Option<(String, String)>> = const { RefCell::new(None) };
+}
+
+#[cfg(debug_assertions)]
+fn debug_picture() -> Option<gdk::Paintable> {
+    DEBUG_PICTURE.with(|picture| picture.borrow().clone())
+}
+
+#[cfg(debug_assertions)]
+fn debug_name() -> Option<(String, String)> {
+    DEBUG_NAME.with(|name| name.borrow().clone())
+}
+
+/// Debug e2e, `phone-screen MODE`: the window over a made-up session
+/// (`connecting`, `live`, `viewonly`, `typing`, `stopped`, `denied`), named
+/// "Pixel 9", with a drawn lock screen as the picture where there is one.
+#[cfg(debug_assertions)]
+pub(crate) fn debug_show(
+    daemon: DaemonHandle,
+    device: String,
+    parent: &impl IsA<gtk::Window>,
+    mode: &str,
+) {
+    use crate::device_links::webrtc::remote_session::{sessions, RemoteSession};
+    if mode == "close" {
+        let open: Vec<_> = OPEN_WINDOWS.with(|open| open.borrow().values().cloned().collect());
+        for window in open.iter().filter_map(|window| window.upgrade()) {
+            window.close();
+        }
+        return;
+    }
+    let (state, denial, typing, ended, picture) = match mode {
+        "live" => (SessionState::Viewing, None, None, None, true),
+        "viewonly" => (
+            SessionState::Viewing,
+            Some("DeskLink's accessibility service is off"),
+            None,
+            None,
+            true,
+        ),
+        "typing" => (SessionState::Viewing, None, Some("no-field"), None, true),
+        "stopped" => (SessionState::Stopped, None, None, Some("stopped"), false),
+        "denied" => (SessionState::Stopped, None, None, Some("declined"), false),
+        _ => (SessionState::RequestingView, None, None, None, false),
+    };
+    if let Ok(mut all) = sessions().lock() {
+        let mut session = RemoteSession::new();
+        session.debug_set(state, denial, typing, ended);
+        all.insert(device.clone(), session);
+    }
+    DEBUG_NAME.with(|name| {
+        name.replace(Some(("Pixel 9".into(), "12:41 \u{b7} 82%".into())));
+    });
+    DEBUG_PICTURE.with(|slot| {
+        slot.replace(picture.then(|| lock_screen().upcast()));
+    });
+    show_remote_control_dialog(daemon, device, parent);
+}
+
+/// A drawn lock screen: a dark gradient, the time and the date.
+#[cfg(debug_assertions)]
+fn lock_screen() -> gdk::MemoryTexture {
+    let (w, h) = (360, 780);
+    let mut surface =
+        gtk::cairo::ImageSurface::create(gtk::cairo::Format::ARgb32, w, h).expect("surface");
+    {
+        let cr = gtk::cairo::Context::new(&surface).expect("context");
+        let gradient = gtk::cairo::LinearGradient::new(0.0, 0.0, 0.0, f64::from(h));
+        gradient.add_color_stop_rgb(0.0, 0.1, 0.14, 0.34);
+        gradient.add_color_stop_rgb(1.0, 0.03, 0.05, 0.12);
+        let _ = cr.set_source(&gradient);
+        let _ = cr.paint();
+        cr.set_source_rgb(1.0, 1.0, 1.0);
+        cr.set_font_size(72.0);
+        cr.move_to(90.0, 250.0);
+        let _ = cr.show_text("12:41");
+        cr.set_font_size(18.0);
+        cr.move_to(88.0, 290.0);
+        let _ = cr.show_text("Wednesday, 19 November");
+    }
+    let stride = surface.stride() as usize;
+    let bytes = surface.data().map(|d| d.to_vec()).unwrap_or_default();
+    gdk::MemoryTexture::new(
+        w,
+        h,
+        gdk::MemoryFormat::B8g8r8a8Premultiplied,
+        &glib::Bytes::from_owned(bytes),
+        stride,
+    )
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The sound switch is in the header, at its start so the title is centred in the room left (with the window's own Minimise,
+    /// Maximise and Close), the phone's own keys alone in the floating pill
+    /// under the picture, which is flat and in the stage's colours.
+    #[test]
+    fn the_header_holds_sound_and_the_pill_only_the_phone_keys() {
+        let production = crate::source_scan::production(include_str!("remote_control.rs"));
+        assert!(production.contains("header_tools.append(&speaker);"));
+        assert!(!production.contains("keys.append(&speaker);"));
+        assert!(production.contains(".decoration_layout(\":minimize,maximize,close\")"));
+        let css = include_str!("style.css");
+        assert!(css.contains(".remote-window .floating-toolbar {"));
+        assert!(css.contains("background-color: alpha(@dl_stage_raised, 0.92);"));
+        // The names of the two buttons, in the one apostrophe the app uses.
+        assert!(production.contains("Play the device\\u{2019}s sound here"));
+    }
+
+    /// Full screen (F11, or the header button) used to be refused because it
+    /// hid the header, the only way back. It is allowed now only with a way
+    /// back that needs no header: Esc and F11 leave it, and the header and the
+    /// phone's keys return with any pointer motion.
+    #[test]
+    fn full_screen_always_has_a_way_back() {
+        let production = crate::source_scan::production(include_str!("remote_control.rs"));
+        assert!(production.contains("keyval == Key::F11"));
+        assert!(production.contains("keyval == Key::Escape && window.is_fullscreen()"));
+        assert!(production.contains("connect_motion"));
+        assert!(production.contains("toolbar.set_reveal_top_bars(true)"));
+        // Hidden only after the pointer rested, and only when full screen.
+        assert!(production.contains("w.is_fullscreen()"));
+        assert!(production.contains(".decoration_layout(\":minimize,maximize,close\")"));
+    }
+
+    /// (A COPY-2 pin for this window's own buttons; the rest of the desk is
+    /// covered by the palette and notification tests.)
+    /// Every tooltip and accessible name in this window is sentence case
+    /// ("Phone recent apps"), like the rest of the desk.
+    #[test]
+    fn the_viewer_buttons_are_sentence_case() {
+        let production = crate::source_scan::production(include_str!("remote_control.rs"));
+        let title_case = |text: &str| {
+            let mut words = text.split(' ');
+            words.next();
+            words.any(|word| {
+                word.chars().next().is_some_and(|c| c.is_ascii_uppercase())
+                    && word.chars().skip(1).all(|c| c.is_ascii_lowercase())
+            })
+        };
+        let mut seen = 0;
+        for line in production.lines() {
+            for marker in [
+                "tooltip_text(\"",
+                "Property::Label(\"",
+                "set_tooltip_text(Some(\"",
+            ] {
+                if let Some(at) = line.find(marker) {
+                    seen += 1;
+                    let text = &line[at + marker.len()..];
+                    let text = &text[..text.find('"').unwrap_or(text.len())];
+                    assert!(!title_case(text), "Title Case: {text:?}");
+                }
+            }
+        }
+        assert!(seen > 1, "the scan found the buttons ({seen})");
+        // The ones that were Title Case, as the tooltips list them.
+        for text in [
+            "Phone back (or right-click)",
+            "Phone home (or middle-click)",
+            "Phone recent apps",
+        ] {
+            assert!(production.contains(&format!("\"{text}\"")), "{text}");
+        }
+    }
+
+    #[test]
+    fn the_window_takes_the_shape_of_the_screen_it_shows() {
+        let chrome = (0, 100);
+        // A phone: tall. A tablet: wide. A square-ish laptop screen.
+        let phone = fitted_window((864, 1920), chrome, (1840, 960)).unwrap();
+        assert!(phone.1 <= 960 && phone.0 < phone.1, "{phone:?}");
+        let tablet = fitted_window((1920, 1200), chrome, (1840, 960)).unwrap();
+        assert!(tablet.0 > tablet.1, "{tablet:?}");
+        assert_eq!(tablet.0, 1060);
+        // Whatever the shape, the picture's own aspect is kept to a pixel.
+        for (video, limit) in [((864, 1920), (1840, 960)), ((1920, 1200), (1400, 700))] {
+            let (w, h) = fitted_window(video, chrome, limit).unwrap();
+            let (pw, ph) = (f64::from(w - chrome.0), f64::from(h - chrome.1));
+            let aspect = f64::from(video.0) / f64::from(video.1);
+            assert!((pw / ph - aspect).abs() < 0.01, "{w}x{h}");
+            assert!(w <= limit.0 && h <= limit.1, "{w}x{h} over {limit:?}");
+        }
+        assert_eq!(fitted_window((0, 0), chrome, (1000, 800)), None);
+    }
 
     #[test]
     fn a_point_maps_through_the_letterbox_to_phone_pixels() {
@@ -1464,6 +2140,40 @@ mod tests {
         assert_eq!(notice(Some(SessionState::Idle), None, false), None);
     }
 
+    /// The holder's neutral `control-denied` codes (after a `wantControl` view): accessibility says who has not turned it
+    /// on and offers Ask on phone; not allowed and not supported are final and offer nothing to repeat.
+    #[test]
+    fn the_neutral_control_denials_are_said_plainly() {
+        let notice = |denial, askable| {
+            status_notice(Seen {
+                state: Some(SessionState::Viewing),
+                has_picture: true,
+                denial: Some(denial),
+                phone: "Pixel",
+                askable,
+                ..Seen::default()
+            })
+            .unwrap()
+        };
+        let off = notice("accessibility_off", true);
+        assert_eq!(off.text, "View only: Pixel hasn\u{2019}t turned on Accessibility. Ask on phone, then Allow there.");
+        assert_eq!(off.button, Some(("Ask on phone", Action::AskPhone)));
+        let plain = notice("accessibility_off", false);
+        assert_eq!(
+            plain.text,
+            "View only: Pixel hasn\u{2019}t turned on Accessibility. Turn it on there."
+        );
+        let no = notice("not_allowed", true);
+        assert_eq!(no.text, "View only: Pixel did not allow control");
+        assert_eq!(no.button, None);
+        let unsupported = notice("not_supported", true);
+        assert_eq!(
+            unsupported.text,
+            "View only: Pixel cannot be controlled from here"
+        );
+        assert_eq!(unsupported.button, None);
+    }
+
     /// Refused for the accessibility service by a phone that can be asked:
     /// Ask on phone beside the words, then where the ask stands, in this
     /// window (waiting: no button; not now, no answer, unreachable, prompts
@@ -1513,6 +2223,211 @@ mod tests {
         assert_eq!(other.button, Some(("Ask again", Action::RequestControl)));
     }
 
+    /// The banner shows about two lines at a window as narrow as 420 px: no
+    /// sentence is longer than that, so none is cut ("...(off and\u{2026}").
+    #[test]
+    fn every_banner_sentence_fits_two_lines() {
+        let denials = [
+            "Enable DeskLink accessibility control on this Android device",
+            "Android turned off DeskLink accessibility control on this Android device (after an update or a force stop)",
+            "something else",
+        ];
+        for denial in denials {
+            for askable in [false, true] {
+                for ask in [None, Some(crate::device_links::asks::AskState::Waiting)] {
+                    let notice = status_notice(Seen {
+                        state: Some(SessionState::Viewing),
+                        has_picture: true,
+                        denial: Some(denial),
+                        phone: "Pixel 9",
+                        askable,
+                        control_ask: ask,
+                        ..Seen::default()
+                    });
+                    if let Some(notice) = notice {
+                        assert!(notice.text.chars().count() <= 105, "{}", notice.text);
+                    }
+                }
+            }
+        }
+    }
+
+    /// The banner's tooltip carries what its short sentence dropped, and the
+    /// steps with a button; it is not overwritten by anything else.
+    #[test]
+    fn the_banner_tooltip_holds_the_dropped_explanation() {
+        let stopped = status_notice(Seen {
+            state: Some(SessionState::Viewing),
+            has_picture: true,
+            denial: Some(
+                "Android turned off DeskLink accessibility control on this Android device",
+            ),
+            phone: "Pixel",
+            askable: true,
+            ..Seen::default()
+        })
+        .unwrap();
+        let tip = banner_tooltip(&stopped, "denied", ACCESSIBILITY_STEPS).unwrap();
+        assert!(tip.contains("force stop"), "{tip}");
+        assert!(
+            tip.contains("notification on the phone opens the setting"),
+            "{tip}"
+        );
+        assert!(tip.contains(ACCESSIBILITY_STEPS), "{tip}");
+        let plain = Notice {
+            stopped: false,
+            text: "View only".into(),
+            button: None,
+        };
+        assert_eq!(banner_tooltip(&plain, "denied", ACCESSIBILITY_STEPS), None);
+    }
+
+    /// Android turned the service off (ColorOS on a force stop or an update):
+    /// said as such, with the same one-click ask.
+    #[test]
+    fn a_service_android_turned_off_is_said_so() {
+        let notice = status_notice(Seen {
+            state: Some(SessionState::Viewing),
+            has_picture: true,
+            denial: Some(
+                "Android turned off DeskLink accessibility control on this Android device \
+                 (after an update or a force stop)",
+            ),
+            phone: "Pixel",
+            askable: true,
+            ..Seen::default()
+        })
+        .unwrap();
+        assert!(
+            notice.text.contains("is not running on Pixel"),
+            "{}",
+            notice.text
+        );
+        assert_eq!(notice.button, Some(("Ask on phone", Action::AskPhone)));
+    }
+
+    /// Every input kept for want of control is counted, but logged at most
+    /// every 3 s with the count (a drag is dozens of events a second).
+    #[test]
+    fn kept_input_is_logged_paced_with_its_count() {
+        let mut drops = PacedCount::every(std::time::Duration::from_secs(3));
+        let t = std::time::Instant::now();
+        assert_eq!(drops.count(t), Some(1), "the first is said at once");
+        for ms in [10, 500, 2_999] {
+            assert_eq!(drops.count(t + std::time::Duration::from_millis(ms)), None);
+        }
+        assert_eq!(drops.count(t + std::time::Duration::from_secs(3)), Some(4));
+        assert_eq!(drops.count(t + std::time::Duration::from_secs(7)), Some(1));
+    }
+
+    /// Without control, typing is said in the strip (and control asked for);
+    /// moving about the window is not, nor pressing its own focused button.
+    #[test]
+    fn typing_without_control_is_text_editing_keys_or_a_paste() {
+        use gdk::ModifierType as M;
+        let none = M::empty();
+        for key in [
+            Key::a,
+            Key::space,
+            Key::BackSpace,
+            Key::Delete,
+            Key::Return,
+            Key::KP_Enter,
+        ] {
+            assert!(is_typing(key, none, false), "{key:?}");
+        }
+        assert!(is_typing(Key::v, M::CONTROL_MASK, false), "paste");
+        assert!(is_typing(Key::A, M::SHIFT_MASK, false), "capital");
+        for key in [
+            Key::Tab,
+            Key::Left,
+            Key::Up,
+            Key::Escape,
+            Key::Home,
+            Key::F5,
+            Key::Shift_L,
+        ] {
+            assert!(!is_typing(key, none, false), "{key:?}");
+        }
+        assert!(!is_typing(Key::w, M::CONTROL_MASK, false), "a shortcut");
+        for key in [Key::space, Key::Return, Key::KP_Enter] {
+            assert!(
+                !is_typing(key, none, true),
+                "{key:?} presses the focused button"
+            );
+        }
+        assert!(is_typing(Key::a, none, true), "a letter is still typing");
+    }
+
+    /// Keys never vanish (owner 11-16): typed without control, the strip says
+    /// typing needs control (with the reason and its button); with control,
+    /// it says why the phone's keys reached no text field, then goes.
+    #[test]
+    fn keys_that_reach_nothing_are_said_in_the_strip() {
+        let viewing = Seen {
+            state: Some(SessionState::Viewing),
+            has_picture: true,
+            phone: "Pixel",
+            ..Seen::default()
+        };
+        let asking = status_notice(Seen {
+            typed_without_control: true,
+            ..viewing
+        })
+        .unwrap();
+        assert_eq!(
+            asking.text,
+            "Typing needs control \u{b7} asking Pixel for control\u{2026}"
+        );
+        let refused = status_notice(Seen {
+            typed_without_control: true,
+            denial: Some("Enable DeskLink accessibility control on this Android device"),
+            askable: true,
+            ..viewing
+        })
+        .unwrap();
+        assert!(
+            refused.text.starts_with("Typing needs control"),
+            "{}",
+            refused.text
+        );
+        assert_eq!(refused.button, Some(("Ask on phone", Action::AskPhone)));
+
+        let controlling = Seen {
+            state: Some(SessionState::Controlling),
+            lease_active: true,
+            ..viewing
+        };
+        assert_eq!(
+            status_notice(controlling),
+            None,
+            "typing works: nothing said"
+        );
+        let no_field = status_notice(Seen {
+            typing: Some(crate::device_links::packet::TYPING_NO_TEXT_FIELD),
+            ..controlling
+        })
+        .unwrap();
+        assert!(
+            no_field.text.contains("no text field is selected on Pixel"),
+            "{}",
+            no_field.text
+        );
+        assert_eq!(no_field.button, None);
+        // Before the picture there is nothing to type into yet: the wait is said.
+        let early = status_notice(Seen {
+            has_picture: false,
+            typing: Some("no-text-field"),
+            ..controlling
+        })
+        .unwrap();
+        assert!(
+            early.text.starts_with("Waiting for Pixel"),
+            "{}",
+            early.text
+        );
+    }
+
     /// The button's ask is the shared one: `desklink.settings.request
     /// {set: {control: true}}`, a key the phone's table has.
     #[test]
@@ -1556,10 +2471,7 @@ mod tests {
                 ..seen
             })
             .unwrap();
-            assert_eq!(
-                waiting.text,
-                "Waiting for realme 14 5G: tap Allow on the phone"
-            );
+            assert_eq!(waiting.text, "Waiting for realme 14 5G: tap Allow there");
         }
         let ended = |timed_out, ended| {
             status_notice(Seen {
@@ -1583,6 +2495,10 @@ mod tests {
                 Some("Phone screen-sharing permission was not granted")
             ),
             "Not allowed on realme 14 5G"
+        );
+        assert_eq!(
+            ended(false, Some("notifications_off")),
+            "Notifications are off on realme 14 5G: open DeskLink there to allow"
         );
         assert_eq!(
             ended(false, None),
@@ -1650,7 +2566,7 @@ mod tests {
         });
         assert_eq!(
             waiting.unwrap().text,
-            "Waiting for realme: confirm sharing on the phone"
+            "Waiting for realme: confirm sharing there"
         );
         let ended = status_notice(Seen {
             state: Some(SessionState::Stopped),
@@ -1741,11 +2657,11 @@ mod tests {
         };
         assert_eq!(
             phone_status_line(Some(&battery(22, true)), "14:39"),
-            "14:39 · Battery 22% ⚡ charging"
+            "14:39 · 22% ⚡"
         );
         assert_eq!(
             phone_status_line(Some(&battery(80, false)), "14:39"),
-            "14:39 · Battery 80%"
+            "14:39 · 80%"
         );
         assert_eq!(
             phone_status_line(Some(&battery(-1, false)), "14:39"),
@@ -1769,6 +2685,19 @@ mod tests {
             classify_press(true, Duration::from_millis(120)),
             Press::SwipeEnded
         );
+    }
+
+    /// A long press reaches the phone as one press held for its long-press
+    /// time, at the point, never as a hold released at once (a tap there).
+    #[test]
+    fn a_long_press_is_held_on_the_phone() {
+        let press = long_press((10, 20));
+        assert_eq!(press.get("rightclick"), Some(&Value::Bool(true)));
+        assert_eq!(
+            (press.get("x"), press.get("y")),
+            (Some(&Value::from(10)), Some(&Value::from(20)))
+        );
+        assert!(!press.contains_key("singlehold") && !press.contains_key("singlerelease"));
     }
 
     #[test]
@@ -1796,7 +2725,7 @@ mod tests {
         let mut asked = 0;
         for second in 4..600 {
             let now = start + Duration::from_secs(second);
-            if restarter.step(Some(SessionState::Stopped), true, now) {
+            if restarter.step(Some(SessionState::Stopped), true, true, now) {
                 asked += 1;
             }
         }
@@ -1810,6 +2739,7 @@ mod tests {
         assert!(!restarter.step(
             Some(SessionState::Stopped),
             true,
+            true,
             start + Duration::from_secs(701)
         ));
         assert!(!restarter.gave_up());
@@ -1821,9 +2751,10 @@ mod tests {
         let start = Instant::now();
         let mut restarter = Restarter::default();
         restarter.sent(start);
-        // The link drops: the session reads Stopped while down.
+        // The link drops: the session reads Stopped, with no word on why.
         assert!(!restarter.step(
             Some(SessionState::Stopped),
+            false,
             false,
             start + Duration::from_secs(5)
         ));
@@ -1831,27 +2762,97 @@ mod tests {
         // It is back: one ask.
         assert!(restarter.step(
             Some(SessionState::Stopped),
+            false,
             true,
             start + Duration::from_secs(10)
         ));
         // Not again until it settles; then (declined) it gives up.
         assert!(!restarter.step(
             Some(SessionState::Stopped),
+            false,
             true,
             start + Duration::from_secs(11)
         ));
         assert!(!restarter.step(
             Some(SessionState::Stopped),
             true,
+            true,
             start + Duration::from_secs(14)
         ));
         assert!(restarter.gave_up());
         // A session that never started asks while the link is up.
         let mut fresh = Restarter::default();
-        assert!(fresh.step(None, true, start));
-        assert!(!fresh.step(None, true, start + Duration::from_secs(1)));
-        assert!(fresh.step(None, true, start + Duration::from_secs(4)));
-        assert!(!Restarter::default().step(None, false, start));
+        assert!(fresh.step(None, false, true, start));
+        assert!(!fresh.step(None, false, true, start + Duration::from_secs(1)));
+        assert!(fresh.step(None, false, true, start + Duration::from_secs(4)));
+        assert!(!Restarter::default().step(None, false, false, start));
+    }
+
+    /// The phone viewing this desk is not its screen being asked for: the
+    /// window neither waits for an Allow nobody was shown nor asks (the desk
+    /// would refuse), and says why; once that share ends it is its own again.
+    #[test]
+    fn a_share_of_this_desk_is_not_read_as_the_phones_screen() {
+        use crate::device_links::webrtc::remote_session::{RemoteSession, ScreenDirection};
+        let mut session = RemoteSession::new();
+        session.begin_view(ScreenDirection::DesktopToPhone);
+        assert_eq!(window_view(Some(&session)), (None, true));
+        let notice = status_notice(Seen {
+            state: None,
+            phone: "Pixel 9",
+            desk_shared: true,
+            ..Seen::default()
+        })
+        .unwrap();
+        assert_eq!(
+            notice.text,
+            "Pixel 9 is viewing this computer \u{b7} its screen shows here once that ends"
+        );
+        let restarter = Restarter::default();
+        assert!(!restarter.waiting(window_view(Some(&session)).0, false));
+        session.stop();
+        assert_eq!(
+            window_view(Some(&session)),
+            (Some(SessionState::Stopped), false)
+        );
+        let mut viewing = RemoteSession::new();
+        viewing.begin_view(ScreenDirection::PhoneToDesktop);
+        assert_eq!(
+            window_view(Some(&viewing)),
+            (Some(SessionState::RequestingView), false)
+        );
+        assert_eq!(window_view(None), (None, false));
+    }
+
+    /// A peer rebuilt mid-share (the phone restarted its offer, a dead data
+    /// channel rebuilt) resets the session and is ready again before the
+    /// window's once-a-second look at the link ever reads it down. That is
+    /// not the phone stopping: the window asks again, it does not give up.
+    #[test]
+    fn a_share_the_link_took_is_asked_again_even_when_the_link_never_read_down() {
+        use crate::device_links::webrtc::remote_session::{RemoteSession, ScreenDirection};
+        use std::time::{Duration, Instant};
+        let mut session = RemoteSession::new();
+        session.begin_view(ScreenDirection::PhoneToDesktop);
+        // What `reset_device_webrtc_state` does to it.
+        session.stop();
+        let said_why = session.viewer_state().is_some();
+        assert!(!said_why, "a reset says nothing about the phone");
+        let start = Instant::now();
+        let mut restarter = Restarter::default();
+        restarter.sent(start);
+        assert!(restarter.step(
+            Some(session.state()),
+            said_why,
+            true,
+            start + Duration::from_secs(4)
+        ));
+        assert!(!restarter.gave_up());
+        // The phone stopping says so: that is final.
+        let mut stopped = RemoteSession::new();
+        stopped.begin_view(ScreenDirection::PhoneToDesktop);
+        stopped.stop_viewing();
+        assert!(stopped.viewer_state().is_some());
     }
 
     /// A drag cut off (a cancelled gesture, a closing window) lets go on the

@@ -112,6 +112,26 @@ const KEY_LOOKUP: Duration = Duration::from_millis(500);
 /// Keys remembered by the main-thread lookup cache.
 const KEY_CACHE_MAX: usize = 1024;
 
+/// One line per state transition, for diagnosing a failure from the log
+/// (debug logging only; no input content, only what happened and why).
+/// The time is UTC, to the millisecond.
+pub(super) fn transition(what: &str) {
+    if !crate::debug_logging() {
+        return;
+    }
+    let since = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap_or_default();
+    let day = since.as_secs() % 86_400;
+    eprintln!(
+        "[Glide] {:02}:{:02}:{:02}.{:03}Z {what}",
+        day / 3_600,
+        day % 3_600 / 60,
+        day % 60,
+        since.subsec_millis()
+    );
+}
+
 /// Where the phone sits, beside this screen.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -280,7 +300,14 @@ static ASK_AGAIN: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool:
 /// any wait after a Cancel, an unanswered dialog or a closed session.
 pub(crate) fn ask_again() {
     ASK_AGAIN.store(true, std::sync::atomic::Ordering::Release);
+    // A dialog nobody sees keeps the worker waiting the whole time out: this ends that wait (the
+    // request is closed) so the next ask can come at once.
+    CANCEL_ASK.store(true, std::sync::atomic::Ordering::Release);
 }
+
+/// Set by [`ask_again`]; read by the wait for the desktop's dialog.
+pub(super) static CANCEL_ASK: std::sync::atomic::AtomicBool =
+    std::sync::atomic::AtomicBool::new(false);
 
 /// Starts the worker (once, at daemon start).
 pub(crate) fn start() {
@@ -301,22 +328,44 @@ pub(crate) fn start() {
     }
 }
 
-/// What each phone last reported about glide: `allowed`, and whether it
-/// said no only because it is locked (`reason: "locked"`). Unknown until it
-/// reports, and forgotten whenever its link is not ready: the phone reports
-/// on every feature-ready.
-static ALLOWED: Mutex<Option<HashMap<String, (bool, bool)>>> = Mutex::new(None);
+/// What a phone last said about glide.
+#[derive(Debug, Clone, Copy)]
+struct Report {
+    allowed: bool,
+    /// Said no only because it is locked (`reason: "locked"`).
+    locked: bool,
+    /// Said no only because its accessibility service is off or not bound
+    /// (`reason: "accessibility"`).
+    service_off: bool,
+}
+
+/// What each phone last reported about glide. Unknown until it reports, and
+/// forgotten whenever its link is not ready: the phone reports on every
+/// feature-ready.
+static ALLOWED: Mutex<Option<HashMap<String, Report>>> = Mutex::new(None);
 
 /// Whether the phone has said it allows glide: `None` until it reports (an
 /// older phone never does).
 pub(crate) fn phone_allows(device_id: &str) -> Option<bool> {
-    report_of(device_id).map(|(allowed, _)| allowed)
+    report_of(device_id).map(|report| report.allowed)
 }
 
 /// Whether the phone said glide waits only for it to be unlocked (cleared by
 /// its next `allowed: true`).
 pub(crate) fn phone_locked(device_id: &str) -> bool {
-    report_of(device_id).is_some_and(|(_, locked)| locked)
+    report_of(device_id).is_some_and(|report| report.locked)
+}
+
+/// Whether the phone said Glide is allowed there but its accessibility
+/// service (which places the pointer) is off: ColorOS switches it off after
+/// an update or a force-stop. Allowing Glide again would change nothing.
+pub(crate) fn phone_needs_service(device_id: &str) -> bool {
+    report_of(device_id).is_some_and(|report| report.service_off)
+}
+
+/// What the person is told while the service is off: the step on the phone.
+pub(crate) fn service_words(phone: &str) -> String {
+    format!("Turn on DeskLink in {phone}'s Accessibility settings to use Glide")
 }
 
 /// What the person is told while the phone is locked: no fix, the step.
@@ -324,7 +373,7 @@ pub(crate) fn unlock_words(phone: &str) -> String {
     format!("Unlock {phone} to use Glide")
 }
 
-fn report_of(device_id: &str) -> Option<(bool, bool)> {
+fn report_of(device_id: &str) -> Option<Report> {
     ALLOWED.lock().ok().and_then(|known| {
         known
             .as_ref()
@@ -332,7 +381,7 @@ fn report_of(device_id: &str) -> Option<(bool, bool)> {
     })
 }
 
-fn set_allowed(device_id: &str, allowed: Option<(bool, bool)>) {
+fn set_allowed(device_id: &str, allowed: Option<Report>) {
     if let Ok(mut known) = ALLOWED.lock() {
         let known = known.get_or_insert_with(HashMap::new);
         match allowed {
@@ -365,8 +414,16 @@ pub(crate) fn on_phone_packet(device_id: &str, packet: &NetworkPacket) {
             entered,
             locked,
             declined,
+            service_off,
         } => {
-            set_allowed(device_id, Some((allowed, locked)));
+            set_allowed(
+                device_id,
+                Some(Report {
+                    allowed,
+                    locked,
+                    service_off,
+                }),
+            );
             if allowed {
                 crate::device_links::asks::note_on(device_id, PHONE_SETTING_KEY);
             } else if declined {
@@ -399,6 +456,9 @@ pub(crate) enum PhoneReport {
         /// Not allowed: the person tapped "Not now" on the desk's ask
         /// (`reason: "declined"`).
         declined: bool,
+        /// Not allowed only because its accessibility service is off
+        /// (`reason: "accessibility"`).
+        service_off: bool,
     },
     HandedBack,
     /// A release point (or a body that is neither: `phone_released` drops it).
@@ -430,6 +490,7 @@ pub(crate) fn classify_phone_packet(packet: &NetworkPacket) -> PhoneReport {
                     == Some(true),
             locked: !allowed && reason == Some("locked"),
             declined: !allowed && reason == Some("declined"),
+            service_off: !allowed && reason == Some("accessibility"),
         }
     } else if packet
         .body
@@ -453,7 +514,7 @@ pub(crate) fn phone_released(device_id: &str, packet: &NetworkPacket) {
     };
     static RELEASES: Buckets = Buckets::new(RELEASES_PER_SECOND, Duration::from_secs(1));
     if !RELEASES.allow(device_id) {
-        log_limited("release-rate", "Too many releases from a phone; dropped");
+        log_limited("release-rate", "Too many releases from a device; dropped");
         return;
     }
     send_command(Command::Released {

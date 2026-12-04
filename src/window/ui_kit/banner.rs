@@ -66,8 +66,8 @@ impl BannerKind {
 #[derive(Clone, Debug)]
 pub(crate) struct Banner {
     pub(crate) root: gtk::Box,
-    pub(super) title: gtk::Label,
-    pub(super) detail: gtk::Label,
+    pub(crate) title: gtk::Label,
+    pub(crate) detail: gtk::Label,
     pub(super) actions: gtk::Box,
 }
 
@@ -168,10 +168,20 @@ pub(crate) fn live_banner(
     banner
 }
 
+/// The empty state's parts: `root` is what a page shows; `title` and `body`
+/// are for a caller that changes the words.
+#[derive(Clone, Debug)]
+pub(crate) struct EmptyState {
+    pub(crate) root: gtk::Box,
+    pub(crate) title: gtk::Label,
+    pub(crate) body: gtk::Label,
+}
+
 /// The empty state: a 28 glyph in a 72 circle, a title, up to three lines of
-/// what the place is for. Append at most one filled button to it.
-pub(crate) fn empty_state(icon: &str, title: &str, body: &str) -> gtk::Box {
-    let state = gtk::Box::builder()
+/// what the place is for, at most 320 wide. Append at most one filled button
+/// to `root`.
+pub(crate) fn empty_state(icon: &str, title: &str, body: &str) -> EmptyState {
+    let root = gtk::Box::builder()
         .orientation(gtk::Orientation::Vertical)
         .spacing(12)
         .halign(gtk::Align::Center)
@@ -181,6 +191,7 @@ pub(crate) fn empty_state(icon: &str, title: &str, body: &str) -> gtk::Box {
     let circle = gtk::CenterBox::builder()
         .halign(gtk::Align::Center)
         .css_classes(["dl-empty-circle"])
+        .accessible_role(gtk::AccessibleRole::Presentation)
         .center_widget(
             &gtk::Image::builder()
                 .icon_name(icon)
@@ -189,24 +200,129 @@ pub(crate) fn empty_state(icon: &str, title: &str, body: &str) -> gtk::Box {
                 .build(),
         )
         .build();
-    state.append(&circle);
-    state.append(
-        &gtk::Label::builder()
-            .label(title)
-            .wrap(true)
-            .justify(gtk::Justification::Center)
-            .css_classes(["dl-empty-title"])
-            .accessible_role(gtk::AccessibleRole::Heading)
-            .build(),
-    );
-    state.append(
-        &gtk::Label::builder()
-            .label(body)
-            .wrap(true)
-            .max_width_chars(36)
-            .justify(gtk::Justification::Center)
-            .css_classes(["dl-empty-body"])
-            .build(),
-    );
+    root.append(&circle);
+    let title = gtk::Label::builder()
+        .label(title)
+        .wrap(true)
+        .justify(gtk::Justification::Center)
+        .css_classes(["dl-empty-title"])
+        .accessible_role(gtk::AccessibleRole::Heading)
+        .build();
+    title.update_property(&[gtk::accessible::Property::Level(2)]);
+    let body = gtk::Label::builder()
+        .label(body)
+        .wrap(true)
+        .max_width_chars(48)
+        .justify(gtk::Justification::Center)
+        .xalign(0.5)
+        .margin_start(6)
+        .margin_end(6)
+        .css_classes(["dl-empty-body"])
+        .build();
+    let words = gtk::Box::builder()
+        .orientation(gtk::Orientation::Vertical)
+        .spacing(12)
+        .build();
+    words.append(&title);
+    words.append(&body);
+    let clamp = adw::Clamp::builder()
+        .maximum_size(320)
+        .tightening_threshold(320)
+        .child(&words)
+        .build();
+    root.append(&clamp);
+    EmptyState { root, title, body }
+}
+
+/// How big the picture of an illustrated empty state is: a compact one
+/// (112 x 75) for widgets and lists, a hero (184 x 123) for a whole page.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum EmptySize {
+    Compact,
+    Hero,
+}
+
+impl EmptySize {
+    pub(crate) fn px(self) -> (i32, i32) {
+        match self {
+            Self::Compact => (112, 75),
+            Self::Hero => (184, 123),
+        }
+    }
+}
+
+/// The empty state with a picture instead of the glyph circle: the same
+/// parts as [`empty_state`] (title, body, room for ONE action below). The
+/// picture is decorative (hidden from assistive technology), still when
+/// animations are off, flat outlines in high contrast. Search results are
+/// compact, everything else a hero; [`empty_state_sized`] chooses.
+pub(crate) fn empty_state_illustrated(
+    kind: super::empty_scenes::EmptyKind,
+    title: &str,
+    body: &str,
+) -> EmptyState {
+    let size = if kind.default_compact() {
+        EmptySize::Compact
+    } else {
+        EmptySize::Hero
+    };
+    empty_state_sized(kind, size, title, body)
+}
+
+pub(crate) fn empty_state_sized(
+    kind: super::empty_scenes::EmptyKind,
+    size: EmptySize,
+    title: &str,
+    body: &str,
+) -> EmptyState {
+    let state = empty_state("", title, body);
+    if let Some(circle) = state.root.first_child() {
+        state.root.remove(&circle);
+    }
+    // The board's card: a tile in the accent's tint and a serif title.
+    if let Some(icon) = kind.tile_icon() {
+        let tile = gtk::CenterBox::builder()
+            .halign(gtk::Align::Center)
+            .css_classes(["dl-empty-tile"])
+            .accessible_role(gtk::AccessibleRole::Presentation)
+            .center_widget(
+                &gtk::Image::builder()
+                    .icon_name(icon)
+                    .pixel_size(40)
+                    .accessible_role(gtk::AccessibleRole::Presentation)
+                    .build(),
+            )
+            .build();
+        state.root.prepend(&tile);
+        state.title.add_css_class("dl-empty-serif");
+        // A page's empty state is a soft card near the top, not words
+        // floating in the middle of a tall void.
+        state.root.add_css_class("dl-empty-page");
+        state.root.set_valign(gtk::Align::Start);
+        return state;
+    }
+    let (w, h) = size.px();
+    let art =
+        super::illustration::illustration(super::empty_scenes::CANVAS, kind.scene(), false, 0.0);
+    art.set_content_width(w);
+    art.set_content_height(h);
+    art.set_hexpand(false);
+    art.set_vexpand(false);
+    art.set_halign(gtk::Align::Center);
+    state.root.prepend(&art);
     state
+}
+
+/// The ONE action of an empty state: a tonal pill under the words (the
+/// page's filled button is the one in its header).
+pub(crate) fn empty_action(
+    state: &EmptyState,
+    label: &str,
+    on_click: impl Fn(&gtk::Button) + 'static,
+) -> gtk::Button {
+    let action = button(ButtonKind::Tonal, label, None);
+    action.set_halign(gtk::Align::Center);
+    action.connect_clicked(move |b| on_click(b));
+    state.root.append(&action);
+    action
 }

@@ -1,13 +1,11 @@
-//! Small drawn widgets shared by the window: the battery ring and the coral
+//! Small drawn widgets shared by the window: the coral
 //! presence dot, and the words for a device's state ([`Presentation`]).
 //!
 //! [`LinkState::of`] decides what the glyph says and has no GTK in it, so it
 //! is unit-tested.
 
 use adw::prelude::*;
-use gtk::cairo;
 
-use crate::application::token_color;
 use crate::device_links::device::{DeviceStatus, DeviceView};
 use crate::window::ui_kit::Status;
 
@@ -28,6 +26,8 @@ pub(crate) enum LinkState {
     Relay,
     /// Pulsing: reachable, the encrypted connection still being set up.
     Connecting,
+    /// Pulsing: was connected, nothing heard for a few seconds; being checked.
+    Checking,
     /// Broken: not reachable.
     Offline,
 }
@@ -36,6 +36,7 @@ impl LinkState {
     pub(crate) fn of(device: &DeviceView) -> Self {
         match device.status {
             DeviceStatus::Paired if !device.feature_transport_ready => Self::Connecting,
+            DeviceStatus::Paired if device.quiet => Self::Checking,
             DeviceStatus::Paired => match shown_path(device) {
                 Some("turn") => Self::Relay,
                 _ => Self::Direct,
@@ -45,12 +46,108 @@ impl LinkState {
         }
     }
 
-    /// The link's round-trip time ("12 ms") while connected and measured.
+    /// The link's round-trip time ("12 ms") while connected and measured;
+    /// "asleep" while the phone reports it is dozing (the last number would
+    /// be a stale one). Nothing while connecting, checking or away.
     pub(crate) fn round_trip(self, device: &DeviceView) -> Option<String> {
-        matches!(self, Self::Direct | Self::Relay)
-            .then_some(device.rtt_ms)
-            .flatten()
-            .map(|ms| format!("{ms} ms"))
+        if !matches!(self, Self::Direct | Self::Relay) {
+            return None;
+        }
+        if device.dozing {
+            return Some("asleep".to_string());
+        }
+        device
+            .rtt_ms
+            .map(|ms| crate::bidi::ltr_run(&format!("{ms} ms")))
+    }
+}
+
+/// How good a round trip is: up to 40 ms good, up to 120 ms ok, else slow
+/// (the card's link bars use the same limits). Shown as a class (colour) and
+/// as a mark that does not need colour (a slow chip is underlined).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum RttQuality {
+    Good,
+    Ok,
+    Slow,
+}
+
+impl RttQuality {
+    pub(crate) fn of(ms: u32) -> Self {
+        match ms {
+            0..=40 => Self::Good,
+            41..=120 => Self::Ok,
+            _ => Self::Slow,
+        }
+    }
+
+    pub(crate) const fn css_class(self) -> &'static str {
+        match self {
+            Self::Good => "dl-rtt-good",
+            Self::Ok => "dl-rtt-ok",
+            Self::Slow => "dl-rtt-slow",
+        }
+    }
+
+    pub(crate) const ALL: [Self; 3] = [Self::Good, Self::Ok, Self::Slow];
+}
+
+/// The compact latency chip beside a device's name: the text, its quality
+/// (none for "asleep"), and the tooltip with the route.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct RttChip {
+    pub(crate) text: String,
+    pub(crate) quality: Option<RttQuality>,
+    pub(crate) tooltip: String,
+}
+
+/// The chip for `device`, `None` while there is nothing true to say: not
+/// connected, "Checking connection…", or not measured yet.
+pub(crate) fn rtt_chip(device: &DeviceView) -> Option<RttChip> {
+    let state = LinkState::of(device);
+    let text = state.round_trip(device)?;
+    let route = match (state, shown_path(device)) {
+        (LinkState::Relay, _) => "Internet (relayed)",
+        (_, Some("direct")) => "Internet",
+        _ => "LAN",
+    };
+    if device.dozing {
+        return Some(RttChip {
+            text,
+            quality: None,
+            tooltip: format!(
+                "{} is asleep. Its screen is off, so no round trip is measured until it wakes.",
+                device.name
+            ),
+        });
+    }
+    let ms = device.rtt_ms?;
+    Some(RttChip {
+        text,
+        quality: Some(RttQuality::of(ms)),
+        tooltip: format!(
+            "{route} \u{b7} {ms} ms round trip to {}, from the latest heartbeat",
+            device.name
+        ),
+    })
+}
+
+/// How many of the card's three link-quality bars are lit (0 to 3): none
+/// offline, one while setting up or checking, then by the round trip (3 up
+/// to 40 ms or unmeasured, 2 up to 120 ms, else 1); a relay shows two at
+/// most.
+pub(crate) fn link_bars(device: &DeviceView) -> u8 {
+    let state = LinkState::of(device);
+    let by_rtt = match device.rtt_ms {
+        Some(ms) if ms > 120 => 1,
+        Some(ms) if ms > 40 => 2,
+        _ => 3,
+    };
+    match state {
+        LinkState::Offline => 0,
+        LinkState::Connecting | LinkState::Checking => 1,
+        LinkState::Direct => by_rtt,
+        LinkState::Relay => by_rtt.min(2),
     }
 }
 
@@ -62,6 +159,9 @@ pub(crate) struct Presentation {
     pub(crate) status: Status,
     /// The pill: "Connected", "Connecting…", "Can't reach", "Needs your OK".
     pub(crate) word: &'static str,
+    /// The state word for the narrow device card: never wider than
+    /// "Connected" ("Checking" for "Checking connection…").
+    pub(crate) card: &'static str,
     /// "over Wi-Fi · 9 ms", "Check that Pixel 9 is on and on your network".
     pub(crate) detail: String,
     /// "Wi-Fi · 9 ms": the same for a place that is 200 px wide.
@@ -82,6 +182,7 @@ impl Presentation {
         let make = |status, word, detail: &str, short: &str| Self {
             status,
             word,
+            card: word,
             detail: detail.to_string(),
             short: short.to_string(),
         };
@@ -124,6 +225,7 @@ impl Presentation {
                 Self {
                     status: Status::Ok,
                     word: "Connected",
+                    card: "Connected",
                     detail: with_rtt(route),
                     short: with_rtt(short_route),
                 }
@@ -134,10 +236,20 @@ impl Presentation {
                 "Setting up a secure connection",
                 "Setting up",
             ),
+            LinkState::Checking => Self {
+                card: "Checking",
+                ..make(
+                    Status::Idle,
+                    "Checking connection…",
+                    "Not heard from for a moment",
+                    "Checking",
+                )
+            },
             LinkState::Offline => Self {
                 status: Status::Err,
                 word: "Can't reach",
-                detail: format!("Check that {} is on and on your network", device.name),
+                card: "Can't reach",
+                detail: format!("Check both devices are on the same Wi-Fi and that DeskLink is open on {}. We keep trying.", device.name),
                 short: "Not on your network".to_string(),
             },
         }
@@ -148,67 +260,11 @@ impl Presentation {
         if self.detail.is_empty() {
             self.word.to_string()
         } else {
-            format!("{} {}", self.word, self.detail)
+            // Without the bidi marks an RTL window puts around "12 ms": a
+            // screen reader reads words, not controls.
+            crate::bidi::strip_isolates(&format!("{} {}", self.word, self.detail))
         }
     }
-}
-
-fn set_colour(cr: &cairo::Context, colour: &gtk::gdk::RGBA, alpha: f64) {
-    cr.set_source_rgba(
-        f64::from(colour.red()),
-        f64::from(colour.green()),
-        f64::from(colour.blue()),
-        f64::from(colour.alpha()) * alpha,
-    );
-}
-
-/// The battery as a 28 px ring, mint for the charge, with a bolt while
-/// charging.
-pub(crate) fn battery_ring(percent: i64, charging: bool) -> gtk::DrawingArea {
-    let label = if charging {
-        format!("Battery {percent}%, charging")
-    } else {
-        format!("Battery {percent}%")
-    };
-    let area = gtk::DrawingArea::builder()
-        .content_width(28)
-        .content_height(28)
-        .valign(gtk::Align::Center)
-        .accessible_role(gtk::AccessibleRole::Img)
-        .build();
-    area.update_property(&[gtk::accessible::Property::Label(&label)]);
-    let fraction = (percent.clamp(0, 100) as f64) / 100.0;
-    area.set_draw_func(move |_, cr, width, height| {
-        let (cx, cy) = (f64::from(width) / 2.0, f64::from(height) / 2.0);
-        let radius = cx.min(cy) - 1.5;
-        let start = -std::f64::consts::FRAC_PI_2;
-        cr.set_line_width(3.0);
-        set_colour(cr, &token_color("surface_2"), 1.0);
-        cr.arc(cx, cy, radius, 0.0, std::f64::consts::TAU);
-        let _ = cr.stroke();
-        let mint = token_color("mint");
-        set_colour(cr, &mint, 1.0);
-        cr.arc(
-            cx,
-            cy,
-            radius,
-            start,
-            start + fraction * std::f64::consts::TAU,
-        );
-        let _ = cr.stroke();
-        if charging {
-            // A bolt, 10 px tall, centred.
-            cr.move_to(cx + 1.0, cy - 5.5);
-            cr.line_to(cx - 3.0, cy + 1.0);
-            cr.line_to(cx - 0.2, cy + 1.0);
-            cr.line_to(cx - 1.0, cy + 5.5);
-            cr.line_to(cx + 3.0, cy - 1.0);
-            cr.line_to(cx + 0.2, cy - 1.0);
-            cr.close_path();
-            let _ = cr.fill();
-        }
-    });
-    area
 }
 
 /// The 6 px coral dot: another device is using this right now.
@@ -236,6 +292,7 @@ mod tests {
             protocol_version: 9,
             incoming_capabilities: Vec::new(),
             outgoing_capabilities: Vec::new(),
+            caps: Vec::new(),
             instance_id: None,
             app_version: None,
         };
@@ -258,6 +315,15 @@ mod tests {
         phone.feature_transport_ready = true;
         phone.connection_path = Some("lan".into());
         assert_eq!(LinkState::of(&phone), LinkState::Direct);
+        // Silent for a few seconds: said so, not "Connected".
+        phone.quiet = true;
+        assert_eq!(LinkState::of(&phone), LinkState::Checking);
+        let words = Presentation::of(&phone);
+        assert_eq!(
+            (words.status, words.word),
+            (Status::Idle, "Checking connection…")
+        );
+        phone.quiet = false;
         let words = Presentation::of(&phone);
         assert_eq!((words.status, words.word), (Status::Ok, "Connected"));
         assert_eq!(words.detail, "over Wi-Fi");
@@ -306,7 +372,10 @@ mod tests {
         phone.status = DeviceStatus::Unreachable;
         let away = Presentation::of(&phone);
         assert_eq!((away.status, away.word), (Status::Err, "Can't reach"));
-        assert_eq!(away.detail, "Check that Pixel is on and on your network");
+        assert_eq!(
+            away.detail,
+            "Check both devices are on the same Wi-Fi and that DeskLink is open on Pixel. We keep trying."
+        );
 
         phone.trusted = false;
         phone.status = DeviceStatus::PairRequestedByPeer;
@@ -316,5 +385,106 @@ mod tests {
         assert_eq!(Presentation::of(&phone).word, "Nearby");
         phone.status = DeviceStatus::PairRequested;
         assert_eq!(Presentation::of(&phone).status, Status::Idle);
+    }
+
+    /// A screen reader's words carry no bidi marks, though the visible
+    /// "9 ms" of an RTL window is isolated; the plain readout is unchanged.
+    #[test]
+    fn the_spoken_words_have_no_bidi_marks_and_the_ltr_round_trip_is_unchanged() {
+        let words = Presentation {
+            status: Status::Ok,
+            word: "Connected",
+            card: "Connected",
+            detail: crate::bidi::ltr_run_for("over Wi-Fi · 9 ms", true),
+            short: String::new(),
+        };
+        assert!(words.detail.contains('\u{2066}'));
+        assert_eq!(words.spoken(), "Connected over Wi-Fi · 9 ms");
+        // (On a plain thread, which is LTR, `the_connector_shows_how_the_phone_is_reached`
+        // pins "over Wi-Fi · 9 ms" exactly.)
+    }
+
+    /// The card's three bars: none offline, one while setting up, then the
+    /// round trip decides; a relay lights two at most.
+    /// The chip: "9 ms" with its quality by the card's own limits, the route in the
+    /// tooltip, "asleep" for a dozing phone (never its stale number), and nothing
+    /// while connecting, checking or away.
+    #[test]
+    fn the_latency_chip_says_only_what_is_true() {
+        let mut device = device();
+        device.status = DeviceStatus::Paired;
+        device.feature_transport_ready = true;
+        device.connection_path = Some("lan".into());
+        device.rtt_ms = Some(9);
+        let chip = rtt_chip(&device).expect("a measured live link");
+        assert_eq!(chip.text, crate::bidi::ltr_run("9 ms"));
+        assert_eq!(chip.quality, Some(RttQuality::Good));
+        assert!(chip.tooltip.starts_with("LAN"), "{}", chip.tooltip);
+        for (ms, quality) in [
+            (0, RttQuality::Good),
+            (40, RttQuality::Good),
+            (41, RttQuality::Ok),
+            (120, RttQuality::Ok),
+            (121, RttQuality::Slow),
+            (900, RttQuality::Slow),
+        ] {
+            assert_eq!(RttQuality::of(ms), quality, "{ms} ms");
+            device.rtt_ms = Some(ms);
+            assert_eq!(rtt_chip(&device).unwrap().quality, Some(quality));
+        }
+        // The chip's limits are the link bars' (3 up to 40, 2 up to 120, else 1).
+        for (ms, bars) in [(40, 3), (120, 2), (121, 1)] {
+            device.rtt_ms = Some(ms);
+            assert_eq!(link_bars(&device), bars);
+        }
+        device.rtt_ms = Some(30);
+        if crate::device_links::relay_link::RELAY_ENABLED {
+            device.connection_path = Some("turn".into());
+            assert!(rtt_chip(&device)
+                .unwrap()
+                .tooltip
+                .starts_with("Internet (relayed)"));
+        }
+        device.connection_path = Some("lan".into());
+        device.quiet = true;
+        assert_eq!(rtt_chip(&device), None, "Checking connection: no number");
+        device.quiet = false;
+        device.feature_transport_ready = false;
+        assert_eq!(rtt_chip(&device), None, "connecting: no number");
+        device.feature_transport_ready = true;
+        device.rtt_ms = None;
+        assert_eq!(rtt_chip(&device), None, "not measured: nothing");
+        device.rtt_ms = Some(30);
+        device.dozing = true;
+        let asleep = rtt_chip(&device).unwrap();
+        assert_eq!((asleep.text.as_str(), asleep.quality), ("asleep", None));
+        assert!(asleep.tooltip.contains("asleep"), "{}", asleep.tooltip);
+        device.status = DeviceStatus::Unreachable;
+        assert_eq!(rtt_chip(&device), None, "away: nothing");
+    }
+
+    #[test]
+    fn the_link_bars_follow_the_state_and_the_round_trip() {
+        let info = crate::device_links::device_info::DeviceInfo::local("p".into(), "Pixel".into());
+        let mut phone = DeviceView::from_info(&info, "10.0.0.2".into(), true);
+        phone.status = DeviceStatus::Unreachable;
+        assert_eq!(link_bars(&phone), 0);
+        phone.status = DeviceStatus::Paired;
+        assert_eq!(link_bars(&phone), 1, "setting up");
+        phone.feature_transport_ready = true;
+        assert_eq!(link_bars(&phone), 3, "not measured yet");
+        for (ms, bars) in [(9, 3), (40, 3), (41, 2), (120, 2), (121, 1)] {
+            phone.rtt_ms = Some(ms);
+            assert_eq!(link_bars(&phone), bars, "{ms} ms");
+        }
+        // A relay shows two at most (when it is compiled in: otherwise every
+        // path but "lan" reads as unknown, and the link as direct).
+        if crate::device_links::relay_link::RELAY_ENABLED {
+            phone.rtt_ms = Some(9);
+            phone.connection_path = Some("turn".into());
+            assert_eq!(link_bars(&phone), 2, "a relay");
+        }
+        phone.quiet = true;
+        assert_eq!(link_bars(&phone), 1, "being checked");
     }
 }

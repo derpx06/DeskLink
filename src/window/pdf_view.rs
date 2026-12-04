@@ -339,12 +339,13 @@ impl PdfView {
                 self.lay_out();
             }
             Reply::Failed(error) => {
-                let (page, _, body) = super::transfers::empty_state(
+                let empty = super::ui_kit::banner::empty_state(
                     "desklink-picture-as-pdf-symbolic",
                     "Can't preview this PDF here",
                     &error,
                 );
-                body.set_selectable(true);
+                empty.body.set_selectable(true);
+                let page = empty.root;
                 page.set_hexpand(true);
                 page.set_valign(gtk::Align::Center);
                 let open = super::ui_kit::button(
@@ -492,11 +493,11 @@ fn page_words(index: usize, count: usize) -> String {
 fn open_in_default_app(widget: &impl IsA<gtk::Widget>, path: &Path) {
     let launcher = gtk::FileLauncher::new(Some(&gtk::gio::File::for_path(path)));
     let window = widget.root().and_downcast::<gtk::Window>();
-    launcher.launch(window.as_ref(), gtk::gio::Cancellable::NONE, |result| {
-        if let Err(error) = result {
-            eprintln!("[UI] Could not open the PDF: {error}");
-        }
-    });
+    launcher.launch(
+        window.as_ref(),
+        gtk::gio::Cancellable::NONE,
+        crate::window::launched(window.clone(), "the PDF"),
+    );
 }
 
 #[cfg(test)]

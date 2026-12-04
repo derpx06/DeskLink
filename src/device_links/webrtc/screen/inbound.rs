@@ -92,7 +92,17 @@ pub(super) fn low_latency_order(factories: &[String]) -> Option<Vec<usize>> {
 /// limited range, sRGB/BT.709 primaries), so the default BT.709 matrix shifted
 /// saturated colours. H.264 keeps the matrix, range and primaries the decoder
 /// reports (signalled, else GStreamer's size default).
-pub(super) fn screen_colorimetry(caps: &gst::CapsRef, vp8: bool) -> Option<gst::Caps> {
+///
+/// `libwebrtc`: the stream comes from libwebrtc (the phone). A stream from a
+/// `webrtcbin` sender (another computer) is GStreamer's own conversion from
+/// RGB, whose matrix and range the decoder already reports consistently, so
+/// the BT.601 assumption is the libwebrtc VP8 path's alone; only the transfer
+/// (a screen is sRGB whoever encoded it) is corrected there.
+pub(super) fn screen_colorimetry(
+    caps: &gst::CapsRef,
+    vp8: bool,
+    libwebrtc: bool,
+) -> Option<gst::Caps> {
     use gst_video::{
         VideoColorMatrix, VideoColorPrimaries, VideoColorRange, VideoColorimetry,
         VideoTransferFunction,
@@ -111,7 +121,7 @@ pub(super) fn screen_colorimetry(caps: &gst::CapsRef, vp8: bool) -> Option<gst::
         .ok()?
         .colorimetry(),
     };
-    let real = if vp8 {
+    let real = if vp8 && libwebrtc {
         VideoColorimetry::new(
             VideoColorRange::Range16_235,
             VideoColorMatrix::Bt601,
@@ -135,6 +145,29 @@ pub(super) fn screen_colorimetry(caps: &gst::CapsRef, vp8: bool) -> Option<gst::
         .structure_mut(0)?
         .set("colorimetry", real.to_string());
     Some(fixed)
+}
+
+/// Whether the stream on `pad` was sent by libwebrtc (a phone) and not by a
+/// `webrtcbin` (another computer): read off the origin line of the SDP the
+/// pad's `webrtcbin` negotiated (`o=- <id> 2 IN IP4 127.0.0.1` from libwebrtc;
+/// webrtcbin writes `0.0.0.0`). A pad of no `webrtcbin`, or with no remote
+/// description, counts as libwebrtc (what every stream was until computers
+/// could send).
+pub(crate) fn libwebrtc_origin(pad: &gst::Pad) -> bool {
+    pad.parent_element()
+        .filter(|parent| parent.find_property("remote-description").is_some())
+        .and_then(|webrtcbin| {
+            webrtcbin.property::<Option<gst_webrtc::WebRTCSessionDescription>>("remote-description")
+        })
+        .and_then(|description| description.sdp().as_text().ok())
+        .map(|sdp| sdp_from_libwebrtc(&sdp))
+        .unwrap_or(true)
+}
+
+pub(crate) fn sdp_from_libwebrtc(sdp: &str) -> bool {
+    sdp.lines()
+        .find(|line| line.starts_with("o="))
+        .is_none_or(|origin| !origin.trim_end().ends_with("IN IP4 0.0.0.0"))
 }
 
 /// Whether `decodebin` decodes VP8 (the decoder it chose says so).
@@ -236,11 +269,7 @@ pub(crate) fn resume_parked(device_id: &str) -> bool {
                 let _ = pipeline.remove(&fake);
             }
         }
-        let attached = attach_incoming_video(&pipeline, &pad);
-        if attached.is_err() {
-            park_pad(&pipeline, &pad);
-        }
-        attached
+        attach_incoming_video(&pipeline, &pad)
     });
     match attached {
         Ok(stream) => {
@@ -385,10 +414,29 @@ pub fn stream_for(device_id: &str) -> Option<ScreenStream> {
 /// to whatever the sink accepts. Linking happens in `decodebin`'s own
 /// `pad-added`, because it cannot know the stream's format until it has parsed
 /// some of it.
+///
+/// A pad it cannot attach is parked: left unlinked, the phone's next RTP
+/// packet is a fatal `not-linked` for webrtcbin's shared receive path, and
+/// every data channel (max-bundle) died with the picture.
 pub(crate) fn attach_incoming_video(
     pipeline: &gst::Pipeline,
     pad: &gst::Pad,
 ) -> Result<ScreenStream, String> {
+    let attached = build_incoming_video(pipeline, pad);
+    if attached.is_err() {
+        park_pad(pipeline, pad);
+    }
+    attached
+}
+
+#[cfg(test)]
+thread_local! {
+    /// Tests: the display sink's factory (GTK's needs a display).
+    pub(super) static SINK_FACTORY: std::cell::Cell<&'static str> =
+        const { std::cell::Cell::new("fakesink") };
+}
+
+fn build_incoming_video(pipeline: &gst::Pipeline, pad: &gst::Pad) -> Result<ScreenStream, String> {
     let decode = gst::ElementFactory::make("decodebin")
         .build()
         .map_err(|error| format!("DeskLink screen decoding is unavailable: {error}"))?;
@@ -403,11 +451,10 @@ pub(crate) fn attach_incoming_video(
     // behind the phone, taps landing long before the picture showed them.
     // Pacing smoothness is the jitter buffer's job, not the sink's.
     // Tests have no display for GTK's sink; everything before it is real.
-    let sink_factory = if cfg!(test) {
-        "fakesink"
-    } else {
-        "gtk4paintablesink"
-    };
+    #[cfg(test)]
+    let sink_factory = SINK_FACTORY.with(std::cell::Cell::get);
+    #[cfg(not(test))]
+    let sink_factory = "gtk4paintablesink";
     let sink = gst::ElementFactory::make(sink_factory)
         .property("sync", false)
         .build()
@@ -481,6 +528,7 @@ pub(crate) fn attach_incoming_video(
         // DMABuf (GTK imports them; no download to system memory and upload
         // again). A software decoder's frames go through `videoconvert`.
         // `DESKLINK_SCREEN_COPY=1` forces the converting path.
+        let libwebrtc = libwebrtc_origin(pad);
         let (convert_for_decode, sink_for_decode) = (convert.clone(), sink.clone());
         decode.connect_pad_added(move |bin, decoded| {
             // Before linking: the decoder's caps are sent on the link. The
@@ -489,7 +537,9 @@ pub(crate) fn attach_incoming_video(
             decoded.add_probe(gst::PadProbeType::EVENT_DOWNSTREAM, move |_, info| {
                 let fixed = match &info.data {
                     Some(gst::PadProbeData::Event(event)) => match event.view() {
-                        gst::EventView::Caps(caps) => screen_colorimetry(caps.caps(), vp8),
+                        gst::EventView::Caps(caps) => {
+                            screen_colorimetry(caps.caps(), vp8, libwebrtc)
+                        }
                         _ => None,
                     },
                     _ => None,
@@ -674,6 +724,10 @@ pub(super) fn capture_to_shown_ms(report: (u64, u32), rtp: u32, shown_unix_ns: i
 pub(crate) fn frame_dir() -> Option<&'static std::path::Path> {
     static DIR: std::sync::OnceLock<Option<std::path::PathBuf>> = std::sync::OnceLock::new();
     DIR.get_or_init(|| {
+        // A measurement tool: a release build never dumps the phone's screen to disk.
+        if !cfg!(debug_assertions) {
+            return None;
+        }
         let dir = std::path::PathBuf::from(std::env::var_os("DESKLINK_FRAME_DIR")?);
         if private_dir(&dir) {
             Some(dir)

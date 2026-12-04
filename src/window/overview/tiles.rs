@@ -1,24 +1,13 @@
-//! Home's tiles: the column count by width, each feature tile with what it
-//! needs, the More tile, and handing off to the phone.
+//! Home's Quick panel (canvas): the drop strip and the chips, each with what
+//! it needs, and handing off to the phone.
 //!
 //! Sibling edges: `links` (the send-link dialog).
 
 use super::*;
 
-/// Where the tile row gets fewer columns (its width in px, the window sets
-/// them as it is resized, `apply_tile_columns`): below 840 it has three, below
-/// 560 two, so there is never an orphan tile on a line of its own.
-const TILE_STEPS: [(i32, u32); 2] = [(840, 3), (560, 2)];
-
-/// How many tiles a row of `width` px holds.
-pub(in crate::window) fn tile_columns(width: i32) -> u32 {
-    let mut columns = 6;
-    for (below, fewer) in TILE_STEPS {
-        if width < below {
-            columns = fewer;
-        }
-    }
-    columns
+/// What a quick action does, for a screen reader (its label is its name).
+fn describe(button: &gtk::Button, hint: &str) {
+    button.update_property(&[gtk::accessible::Property::Description(hint)]);
 }
 
 /// A control that cannot be used now: it looks disabled but stays a focus
@@ -42,92 +31,135 @@ pub(super) fn unavailable(control: &gtk::Button, need: &Need) {
     control.connect_clicked(move |control| crate::window::requirements::explain(control, &need));
 }
 
-/// The six quick actions: Phone screen, Insert, Sound, Ring phone, Hand off
-/// and More. A row of six, three by two, or two by three, by the page's width.
-pub(super) fn tiles(daemon: &DaemonHandle, device: &DeviceView) -> gtk::FlowBox {
+/// The Quick panel's body (canvas): a drop-zone strip ("Drop files here to
+/// send", a Choose pill) and one row of pill chips, Clipboard, Photo, Ring
+/// and Lock, for what this build and the phone can do, sharing the row.
+pub(super) fn tiles(daemon: &DaemonHandle, device: &DeviceView) -> gtk::Box {
     let kind = device_type_label(&device.device_type);
-    let flow = gtk::FlowBox::builder()
-        .selection_mode(gtk::SelectionMode::None)
-        .homogeneous(true)
-        .min_children_per_line(2)
-        .max_children_per_line(tile_columns(1000))
-        .column_spacing(12)
-        .row_spacing(12)
+    let root = gtk::Box::builder()
+        .orientation(gtk::Orientation::Vertical)
+        .spacing(10)
+        .hexpand(true)
         .build();
-    flow.set_widget_name("tile-row");
-    let add = |tile: &gtk::Button| {
-        tile.set_hexpand(true);
-        flow.append(tile);
-        if let Some(cell) = tile.parent() {
-            cell.set_focusable(false);
-        }
-    };
+    root.set_widget_name("tile-row");
     let phone = PhoneFacts::from_device(device);
     let blocked = |feature| blocker(feature, &phone);
-    if desktop_sends(PACKET_TYPE_MOUSEPAD_REQUEST) {
-        let need = blocked(Feature::Send(PACKET_TYPE_MOUSEPAD_REQUEST));
-        let screen = tile(
-            "desklink-mobile-screen-share-symbolic",
-            &format!("{kind} screen"),
-            Some("See and control it"),
-            TileKind::Normal,
+    if desktop_sends(PACKET_TYPE_SHARE_REQUEST) {
+        let disc = gtk::Box::builder()
+            .valign(gtk::Align::Center)
+            .css_classes(["home-q-disc"])
+            .build();
+        disc.append(
+            &gtk::Image::builder()
+                .icon_name("desklink-arrow-upward-symbolic")
+                .accessible_role(gtk::AccessibleRole::Presentation)
+                .build(),
         );
-        screen.set_tooltip_text(Some(&format!("Show {kind} Screen")));
-        match &need {
-            Some(need) => unavailable(&screen, need),
+        let words = gtk::Box::builder()
+            .orientation(gtk::Orientation::Vertical)
+            .valign(gtk::Align::Center)
+            .hexpand(true)
+            .build();
+        words.append(
+            &gtk::Label::builder()
+                .label("Drop files here to send")
+                .xalign(0.0)
+                .ellipsize(gtk::pango::EllipsizeMode::End)
+                .css_classes(["home-q-label"])
+                .build(),
+        );
+        // The line under the name; `unavailable` swaps it for the reason.
+        words.append(
+            &gtk::Label::builder()
+                .label("or choose them from this computer")
+                .xalign(0.0)
+                .ellipsize(gtk::pango::EllipsizeMode::End)
+                .css_classes(["home-q-hint", "dl-tile-hint"])
+                .build(),
+        );
+        let content = gtk::Box::builder().spacing(14).build();
+        content.append(&disc);
+        content.append(&words);
+        content.append(
+            &gtk::Label::builder()
+                .label("Choose")
+                .valign(gtk::Align::Center)
+                .css_classes(["home-q-choose"])
+                .build(),
+        );
+        let send = gtk::Button::builder()
+            .css_classes(["home-q", "lead"])
+            .child(&content)
+            .tooltip_text(format!("Send files to {} (Ctrl+O)", device.name))
+            .build();
+        send.set_widget_name("home-q-send");
+        send.update_property(&[gtk::accessible::Property::Label("Send files")]);
+        match blocked(Feature::Send(PACKET_TYPE_SHARE_REQUEST)) {
+            Some(need) => unavailable(&send, &need),
             None => {
-                let (screen_daemon, id) = (daemon.clone(), device.id.clone());
-                screen.connect_clicked(move |button| {
-                    if let Some(root) = button.root().and_downcast::<gtk::Window>() {
-                        crate::remote_control::show_remote_control_dialog(
-                            screen_daemon.clone(),
-                            id.clone(),
-                            &root,
-                        );
+                let (daemon, id) = (daemon.clone(), device.id.clone());
+                send.connect_clicked(move |button| pick_and_send_files(&daemon, &id, button));
+            }
+        }
+        // A real drop target: files dropped on the strip go to this device.
+        {
+            let (daemon, id, strip) = (daemon.clone(), device.id.clone(), send.downgrade());
+            super::super::accept_dropped_files_hover(
+                &send,
+                move || Some((daemon.clone(), id.clone())),
+                move |over| {
+                    if let Some(strip) = strip.upgrade() {
+                        if over {
+                            strip.add_css_class("drop-target");
+                        } else {
+                            strip.remove_css_class("drop-target");
+                        }
+                    }
+                },
+            );
+        }
+        root.append(&send);
+    }
+    let chips = gtk::Box::builder()
+        .spacing(8)
+        .homogeneous(true)
+        .hexpand(true)
+        .build();
+    chips.set_widget_name("home-q-chips");
+    let clipboard_type = crate::device_links::packet::PACKET_TYPE_CLIPBOARD;
+    if desktop_sends(clipboard_type) {
+        let clip = chip("desklink-content-paste-symbolic", "Clipboard");
+        clip.set_tooltip_text(Some(&format!(
+            "Send this computer's clipboard to {}",
+            device.name
+        )));
+        match blocked(Feature::Send(clipboard_type)) {
+            Some(need) => unavailable(&clip, &need),
+            None => {
+                clip.connect_clicked(|button| {
+                    if let Some(window) = button.root().and_downcast::<DesklinkWindow>() {
+                        window.quick_action(QuickAction::Clipboard);
                     }
                 });
             }
         }
-        add(&screen);
-
-        let insert = tile(
-            "desklink-photo-camera-symbolic",
-            "Insert",
-            Some("Photo, scan, text"),
-            TileKind::Normal,
-        );
-        insert.set_tooltip_text(Some(&format!(
-            "Insert from {}: a photo, a scan, text or a QR code",
+        chips.append(&clip);
+    }
+    if desktop_sends(PACKET_TYPE_MOUSEPAD_REQUEST) {
+        let photo = chip("desklink-photo-camera-symbolic", "Photo");
+        photo.set_tooltip_text(Some(&format!(
+            "A photo, scan or QR code from {}'s camera",
             device.name
         )));
-        match &need {
-            Some(need) => unavailable(&insert, need),
-            None => crate::window::insert::attach_menu(daemon, device, &insert),
+        match blocked(Feature::Send(PACKET_TYPE_MOUSEPAD_REQUEST)) {
+            Some(need) => unavailable(&photo, &need),
+            None => crate::window::insert::attach_menu(daemon, device, &photo),
         }
-        add(&insert);
-
-        // Sound both ways (F1): its two switches in a popover.
-        let on = device.sound.is_some();
-        let sound = tile(
-            "desklink-volume-up-symbolic",
-            "Sound",
-            Some(if on { "On" } else { "Phone to here" }),
-            if on { TileKind::On } else { TileKind::Normal },
-        );
-        sound.set_tooltip_text(Some(&format!("Sound with {}", device.name)));
-        match &need {
-            Some(need) => unavailable(&sound, need),
-            None => crate::window::sound::attach_menu(daemon, device, &sound),
-        }
-        add(&sound);
+        chips.append(&photo);
     }
     if desktop_sends(PACKET_TYPE_FINDMYPHONE_REQUEST) {
-        let ring = tile(
-            "desklink-ring-volume-symbolic",
-            &format!("Ring {}", kind.to_lowercase()),
-            Some("Find it"),
-            TileKind::Normal,
-        );
+        let ring = chip("desklink-ring-volume-symbolic", "Ring");
+        describe(&ring, "Find it");
         ring.set_tooltip_text(Some(&format!("Ring {kind}")));
         match blocked(Feature::Send(PACKET_TYPE_FINDMYPHONE_REQUEST)) {
             Some(need) => unavailable(&ring, &need),
@@ -139,170 +171,94 @@ pub(super) fn tiles(daemon: &DaemonHandle, device: &DeviceView) -> gtk::FlowBox 
                 });
             }
         }
-        add(&ring);
+        chips.append(&ring);
     }
-    // Walk away: lock here, carry on from the phone, in the newest terminal.
-    let hand_off = tile(
-        "desklink-lock-symbolic",
-        "Hand off",
-        Some("Continue on phone"),
-        TileKind::Normal,
-    );
-    hand_off.set_tooltip_text(Some(&format!(
-        "Lock this computer and open the newest terminal on {}",
-        device.name
-    )));
-    match blocked(Feature::HandOff) {
-        Some(need) => unavailable(&hand_off, &need),
-        // Drawn as usable with or without an open terminal: with none, the
-        // click offers to start one (no terminal is not a blocker).
-        None => {
-            let name = device.name.clone();
-            hand_off.connect_clicked(move |button| {
-                if let Some(window) = button.root().and_downcast::<DesklinkWindow>() {
-                    self::hand_off(&window, &name);
-                }
-            });
-        }
-    }
-    add(&hand_off);
-    if let Some(more) = more_tile(daemon, device) {
-        add(&more);
-    }
-
-    flow
-}
-
-/// "More actions for Pixel 9: Lock phone, Send a nudge": what is in it.
-pub(super) fn more_label(name: &str, titles: &[&str]) -> String {
-    format!("More actions for {name}: {}", titles.join(", "))
-}
-
-/// "More": Lock phone, Send a nudge, Send a link. A popover of rows, each an
-/// icon square, a title and a hint. `None` when the phone takes none.
-fn more_tile(daemon: &DaemonHandle, device: &DeviceView) -> Option<gtk::Button> {
-    type Run = Box<dyn Fn(&gtk::Widget)>;
-    let kind = device_type_label(&device.device_type);
-    let phone = PhoneFacts::from_device(device);
-    // Each row: icon, title, hint, what it needs, what it does.
-    let mut items: Vec<(&str, String, &str, Option<Need>, Run)> = Vec::new();
-    let need = |packet| blocker(Feature::Send(packet), &phone);
     if desktop_sends(PACKET_TYPE_LOCK_REQUEST) {
-        items.push((
-            "desklink-lock-symbolic",
-            format!("Lock {}", kind.to_lowercase()),
-            "Lock its screen",
-            need(PACKET_TYPE_LOCK_REQUEST),
-            Box::new(|anchor: &gtk::Widget| {
-                if let Some(window) = anchor.root().and_downcast::<DesklinkWindow>() {
-                    window.quick_action(QuickAction::Lock);
-                }
-            }),
-        ));
-    }
-    if desktop_sends(PACKET_TYPE_PING) {
-        items.push((
-            "desklink-vibration-symbolic",
-            "Send a nudge".to_string(),
-            "A quiet notification",
-            need(PACKET_TYPE_PING),
-            Box::new(|anchor: &gtk::Widget| {
-                if let Some(window) = anchor.root().and_downcast::<DesklinkWindow>() {
-                    window.quick_action(QuickAction::Ping);
-                }
-            }),
-        ));
-    }
-    if desktop_sends(PACKET_TYPE_SHARE_REQUEST) {
-        let (daemon, id, name) = (daemon.clone(), device.id.clone(), device.name.clone());
-        items.push((
-            "desklink-link-symbolic",
-            "Send a link…".to_string(),
-            "Opens on the phone",
-            need(PACKET_TYPE_SHARE_REQUEST),
-            Box::new(move |anchor: &gtk::Widget| {
-                show_send_link_dialog(daemon.clone(), id.clone(), &name, anchor)
-            }),
-        ));
-    }
-    if items.is_empty() {
-        return None;
-    }
-    let more = tile(
-        "desklink-more-vert-symbolic",
-        "More",
-        Some("Lock, nudge, link"),
-        TileKind::Normal,
-    );
-    let titles: Vec<&str> = items
-        .iter()
-        .map(|(_, title, _, _, _)| title.as_str())
-        .collect();
-    more.update_property(&[gtk::accessible::Property::Label(&more_label(
-        &device.name,
-        &titles,
-    ))]);
-    // Not reachable: every row would say the same, so the tile says it.
-    if let Some(reach) = need(PACKET_TYPE_PING).filter(|need| need.id == "reach") {
-        unavailable(&more, &reach);
-        return Some(more);
-    }
-    let list = gtk::ListBox::builder()
-        .selection_mode(gtk::SelectionMode::None)
-        .css_classes(["dl-row-group"])
-        .build();
-    let runs: Vec<Result<Run, Need>> = items
-        .into_iter()
-        .map(|(icon, title, hint, need, run)| {
-            let row = crate::window::ui_kit::list_row(
-                icon,
-                Tone::Neutral,
-                &title,
-                Some(need.as_ref().map_or(hint, |need| need.title.as_str())),
-            );
-            row.set_activatable(true);
-            if need.is_some() {
-                // Listed, looks unavailable; choosing it says why.
-                row.add_css_class("dl-unavailable");
+        let lock = chip("desklink-lock-symbolic", "Lock");
+        lock.set_tooltip_text(Some(&format!("Lock {kind}")));
+        match blocked(Feature::Send(PACKET_TYPE_LOCK_REQUEST)) {
+            Some(need) => unavailable(&lock, &need),
+            None => {
+                lock.connect_clicked(|button| {
+                    if let Some(window) = button.root().and_downcast::<DesklinkWindow>() {
+                        window.quick_action(QuickAction::Lock);
+                    }
+                });
             }
-            list.append(&row);
-            need.map_or(Ok(run), Err)
-        })
-        .collect();
-    let popover = gtk::Popover::builder()
-        .child(&list)
-        .css_classes(["more-popover"])
+        }
+        chips.append(&lock);
+    }
+    // Glide is off until someone turns it on: this is where, one click. Shown
+    // when this computer can glide and the phone takes the pointer; why it
+    // cannot is told in the phone's Settings page.
+    {
+        use crate::device_links::glide::{status, Availability, Edge};
+        if !device.lacks("glide.receive") && status().availability == Availability::Available {
+            let current = crate::device_links::config::app_settings()
+                .glide
+                .filter(|glide| glide.device == device.id)
+                .map(|glide| glide.edge);
+            let glide = chip("input-mouse-symbolic", "Glide");
+            glide.set_tooltip_text(Some(&format!(
+                "Move this computer's pointer onto {} and back by crossing the screen edge",
+                device.name
+            )));
+            let pressed = |button: &gtk::Button, on: bool| {
+                if on {
+                    button.add_css_class("on");
+                } else {
+                    button.remove_css_class("on");
+                }
+                button.update_property(&[gtk::accessible::Property::Description(if on {
+                    "On. Press to turn Glide off."
+                } else {
+                    "Off. Press to turn Glide on."
+                })]);
+            };
+            pressed(&glide, current.is_some());
+            let (daemon, id) = (daemon.clone(), device.id.clone());
+            glide.connect_clicked(move |button| {
+                let on = !button.has_css_class("on");
+                pressed(button, on);
+                daemon.send(DaemonCommand::SetGlide(
+                    id.clone(),
+                    on.then_some(current.unwrap_or(Edge::Right)),
+                ));
+            });
+            chips.append(&glide);
+        }
+    }
+    chips.set_visible(chips.first_child().is_some());
+    root.append(&chips);
+    root
+}
+
+/// A pill chip: the icon and its name, centred.
+fn chip(icon: &str, label: &str) -> gtk::Button {
+    let content = gtk::Box::builder()
+        .spacing(6)
+        .halign(gtk::Align::Center)
+        .valign(gtk::Align::Center)
         .build();
-    popover.set_parent(&more);
-    more.connect_destroy({
-        let popover = popover.clone();
-        move |_| popover.unparent()
-    });
-    let weak = popover.downgrade();
-    // Weakly: the tile owns the popover, which owns this closure.
-    let anchor = more.downgrade();
-    list.connect_row_activated(move |_, row| {
-        if let Some(popover) = weak.upgrade() {
-            popover.popdown();
-        }
-        let (Some(anchor), Some(run)) = (
-            anchor.upgrade(),
-            usize::try_from(row.index()).ok().and_then(|i| runs.get(i)),
-        ) else {
-            return;
-        };
-        match run {
-            Ok(run) => run(anchor.upcast_ref()),
-            Err(need) => crate::window::requirements::explain(&anchor, need),
-        }
-    });
-    let shown = popover.downgrade();
-    more.connect_clicked(move |_| {
-        if let Some(popover) = shown.upgrade() {
-            popover.popup();
-        }
-    });
-    Some(more)
+    content.append(
+        &gtk::Image::builder()
+            .icon_name(icon)
+            .accessible_role(gtk::AccessibleRole::Presentation)
+            .build(),
+    );
+    content.append(
+        &gtk::Label::builder()
+            .label(label)
+            .ellipsize(gtk::pango::EllipsizeMode::End)
+            .css_classes(["home-q-label"])
+            .build(),
+    );
+    let button = gtk::Button::builder()
+        .css_classes(["home-q"])
+        .child(&content)
+        .build();
+    button.update_property(&[gtk::accessible::Property::Label(label)]);
+    button
 }
 
 /// The small prompt Hand off shows with no open terminal: (heading, body,
@@ -314,7 +270,7 @@ pub(super) fn no_terminal_words(phone: &str) -> (&'static str, String, &'static 
             "Start one now? DeskLink starts a shared terminal, then locks this computer and \
              opens it on {phone}."
         ),
-        "Start a terminal",
+        "Start one",
     )
 }
 
@@ -327,7 +283,7 @@ pub(in crate::window) fn hand_off(window: &DesklinkWindow, phone: &str) {
         return;
     }
     let (heading, body, start) = no_terminal_words(phone);
-    let dialog = adw::AlertDialog::new(Some(heading), Some(&body));
+    let dialog = crate::window::ui_kit::alert(Some(heading), Some(&body));
     dialog.add_response("cancel", "Cancel");
     dialog.add_response("start", start);
     dialog.set_response_appearance("start", adw::ResponseAppearance::Suggested);
@@ -338,6 +294,11 @@ pub(in crate::window) fn hand_off(window: &DesklinkWindow, phone: &str) {
         let Some(window) = weak.upgrade() else {
             return;
         };
+        // No terminal app: nothing would open here, so the computer is not locked.
+        if !crate::device_links::pty::desk::terminal_app_available() {
+            window.show_feature_toast("No terminal app found. Install one");
+            return;
+        }
         match crate::device_links::pty::desk::new_desk_session() {
             // Registered before this returns, so the hand-off finds it.
             Ok(_) => {

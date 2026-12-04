@@ -1,0 +1,76 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+  <string name="pref_plugin_battery">Извештај о батерији</string>
+  <string name="pref_plugin_battery_desc">Периодично извештава о стању батерије</string>
+  <string name="pref_plugin_clipboard">Усклађени клипборд</string>
+  <string name="pref_plugin_clipboard_desc">Дељење садржаја клипборда</string>
+  <string name="pref_plugin_mousepad">Даљински унос</string>
+  <string name="pref_plugin_mpris">Управљање мултимедијом</string>
+  <string name="pref_plugin_mpris_desc">Омогућава даљинско управљање медија плејером</string>
+  <string name="pref_plugin_ping">Пинг</string>
+  <string name="pref_plugin_ping_desc">Шаље и прима пингове</string>
+  <string name="pref_plugin_notifications">Усклађена обавештења</string>
+  <string name="pref_plugin_notifications_desc">Приступа вашим обавештењима са другог уређаја</string>
+  <string name="pref_plugin_receive_notifications">Пријем обавештења</string>
+  <string name="pref_plugin_receive_notifications_desc">Прима обавештења са других уређаја и приказује их на Андроиду</string>
+  <string name="pref_plugin_sharereceiver">Дели и примај</string>
+  <string name="pref_plugin_sharereceiver_desc">Дели фајлове и УРЛ‑ове између уређаја</string>
+  <string name="device_list_empty">Нема уређаја</string>
+  <string name="ok">У реду</string>
+  <string name="cancel">Откажи</string>
+  <string name="open_settings">Отвори поставке</string>
+  <string name="no_permissions">Морате дати дозволу за приступ обавештењима</string>
+  <string name="send_ping">Пошаљи пинг</string>
+  <string name="open_mousepad">Даљински унос</string>
+  <string name="mousepad_sensitivity_settings_title">Постави осетљивост додирника</string>
+  <string name="mousepad_scroll_direction_title">Обрни смер клизања</string>
+  <string-array name="mousepad_sensitivity_entries">
+    <item>најспорије</item>
+    <item>мало спорије</item>
+    <item>подразумевано</item>
+    <item>мало брже</item>
+    <item>најбрже</item>
+  </string-array>
+  <string name="device_menu_unpair">Распари</string>
+  <string name="error_not_reachable">Уређај није доступан</string>
+  <string name="error_already_paired">Уређај је већ упарен</string>
+  <string name="error_timed_out">Истекло је време</string>
+  <string name="error_canceled_by_user">Корисник отказао</string>
+  <string name="error_canceled_by_other_peer">Отказала друга страна</string>
+  <string name="my_device_fingerprint">СХА‑1 отисак сертификата вашег уређаја је:</string>
+  <string name="remote_device_fingerprint">СХА‑1 отисак сертификата удаљеног уређаја је:</string>
+  <string name="pair_requested">Упаривање је тражено</string>
+  <string name="pairing_request_from">Захтев за упаривање са %1s</string>
+  <string name="received_file_text">Тапните да отворите „%1s“</string>
+  <string name="request_pairing">Тражи упаривање</string>
+  <string name="pairing_accept">Прихвати</string>
+  <string name="pairing_reject">Одбаци</string>
+  <string name="mpris_play">Пусти</string>
+  <string name="mpris_previous">Претходно</string>
+  <string name="mpris_next">Следеће</string>
+  <string name="mpris_volume">Јачина</string>
+  <string name="protocol_version_newer">Овај уређај користи новију верзију протокола</string>
+  <string name="invalid_device_name">Неисправан назив уређаја</string>
+  <string name="shareplugin_text_saved">Примљен текст, сачуван у клипборд</string>
+  <string name="custom_devices_settings">Списак посебних уређаја</string>
+  <string name="custom_device_list">Додај уређај по ИП адреси</string>
+  <string name="share_destination_folder_preference">Одредишна фасцикла</string>
+  <string name="title_activity_notification_filter">Филтер обавештења</string>
+  <string name="filter_apps_info">Обавештења ће се синхронизовати за изабране апликације.</string>
+  <string name="send_files">Пошаљи фајлове</string>
+  <string name="device_rename_title">Преименовање уређаја</string>
+  <string name="device_rename_confirm">Преименуј</string>
+  <string name="refresh">Освежи</string>
+  <string name="no_file_browser">Нема инсталираних прегледача фајлова.</string>
+  <string name="findmyphone_title">Нађи мој телефон</string>
+  <string name="findmyphone_title_tablet">Нађи мој таблет</string>
+  <string name="findmyphone_description">Активира звоно уређаја како бисте га пронашли</string>
+  <string name="permission_explanation">Овај прикључак тражи дозволе да би радио.</string>
+  <string name="optional_permission_explanation">Морате дати допунске дозволе за активирање свих функција.</string>
+  <string name="share_optional_permission_explanation">За дељење фајлова између телефона и рачунара морате дати приступ складишту телефона.</string>
+  <string-array name="theme_list">
+    <item>Set by Battery Saver</item>
+    <item>Light</item>
+    <item>Dark</item>
+  </string-array>
+</resources>

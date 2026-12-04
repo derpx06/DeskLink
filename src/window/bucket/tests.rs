@@ -143,7 +143,7 @@ fn renaming_refuses_unsafe_and_taken_names() {
 }
 
 /// "Replace with <phone>'s Anyway" is on a conflict's menu only after
-/// "Keep the phone's" was refused for want of a trash; the three plain
+/// "Keep the device's" was refused for want of a trash; the three plain
 /// choices are always there. (Skipped without a display.)
 #[test]
 fn replace_anyway_is_offered_only_after_a_trash_refusal() {
@@ -185,7 +185,13 @@ fn replace_anyway_is_offered_only_after_a_trash_refusal() {
         );
         let device = DeviceView::from_info(&info, "192.168.1.9".into(), true);
         let labels = || -> Vec<String> {
-            let button = item_menu(&item, Path::new("/tmp/c.txt"), &device, &view);
+            let button = item_menu(
+                &glib::WeakRef::new(),
+                &item,
+                Path::new("/tmp/c.txt"),
+                &device,
+                &view,
+            );
             let popover = button.popover().and_downcast::<gtk::Popover>().unwrap();
             let menu = popover.child().unwrap();
             let mut labels = Vec::new();
@@ -263,4 +269,201 @@ fn a_rebuilt_pages_menu_is_freed() {
             .count();
         assert_eq!(leaked, 0, "{leaked} of 20 menus outlived their page");
     });
+}
+
+/// The header says how many are chosen while selecting.
+#[test]
+fn the_selection_title_counts() {
+    assert_eq!(selection_title(0), "Select items");
+    assert_eq!(selection_title(1), "1 selected");
+    assert_eq!(selection_title(12), "12 selected");
+}
+
+/// Ctrl+A selects what the open Bucket draws, and does nothing on the Files
+/// overview, where it would make the rows stop opening.
+#[test]
+fn select_all_acts_only_in_the_open_bucket() {
+    BROWSE.with(|browse| {
+        *browse.borrow_mut() = Browse {
+            order: vec!["a".into(), "b".into()],
+            ..Browse::default()
+        };
+    });
+    select_all();
+    assert!(!selecting(), "the overview is not selecting");
+    assert!(selected_paths().is_empty());
+    BROWSE.with(|browse| browse.borrow_mut().open = true);
+    select_all();
+    assert!(selecting());
+    assert_eq!(selected_paths(), ["a", "b"]);
+    BROWSE.with(|browse| *browse.borrow_mut() = Browse::default());
+}
+
+/// A drop on the Bucket is handled by it even when nothing could be added:
+/// false would pass it to the window, which would send the same files to the
+/// phone as well.
+#[test]
+fn a_drop_on_the_bucket_is_never_passed_on_to_the_window() {
+    crate::test_display::run(|| {
+        let target = gtk::Box::new(gtk::Orientation::Vertical, 0);
+        accept_drops(&target, "no-such-phone", Some(""));
+        let drop = target
+            .observe_controllers()
+            .into_iter()
+            .filter_map(|c| c.ok())
+            .find_map(|c| c.downcast::<gtk::DropTarget>().ok())
+            .expect("a drop target");
+        // A remote file has no path: nothing to add.
+        let none = glib::value::BoxedValue(
+            gdk::FileList::from_array(&[gio::File::for_uri("https://example.org/a.txt")])
+                .to_value(),
+        );
+        assert!(drop.emit_by_name::<bool>("drop", &[&none, &1.0f64, &1.0f64]));
+        let some = glib::value::BoxedValue(
+            gdk::FileList::from_array(&[gio::File::for_path("/nonexistent/a.txt")]).to_value(),
+        );
+        assert!(drop.emit_by_name::<bool>("drop", &[&some, &1.0f64, &1.0f64]));
+    });
+}
+
+/// A row's checkbox: the last one unchecked ends selecting (the bulk bar
+/// goes), and Shift-click ranges still start from the last one clicked.
+#[test]
+fn unchecking_the_last_row_ends_selecting() {
+    let mut browse = Browse::default();
+    browse.show_level(["a", "b", "c", "d"].into_iter());
+    browse.toggle("b");
+    assert!(browse.selecting);
+    assert_eq!(browse.selected.iter().collect::<Vec<_>>(), ["b"]);
+    assert_eq!(browse.anchor.as_deref(), Some("b"));
+    browse.toggle("d");
+    assert_eq!(browse.selected.len(), 2);
+    browse.toggle("b");
+    browse.toggle("d");
+    assert!(browse.selected.is_empty());
+    assert!(!browse.selecting, "nothing chosen is not selecting");
+}
+
+/// A level is arranged by the page's sort, and Select All reaches exactly
+/// the rows in that order (a filter hides rows from it too).
+#[test]
+fn select_all_follows_the_filtered_order() {
+    use crate::device_links::folders::Side;
+    let item = |path: &str, mtime: i64| Item {
+        dir: false,
+        path: path.into(),
+        size: 1,
+        mtime,
+        from: Side::Desk,
+        state: ItemState::Synced,
+    };
+    let items = [item("a.txt", 1), item("b.png", 3), item("c.txt", 2)];
+    let shown = arrange(&items, ".txt", Sort::default());
+    let mut browse = Browse::default();
+    browse.show_level(shown.iter().map(|item| item.path.as_str()));
+    browse.select_all();
+    assert_eq!(browse.order, ["c.txt", "a.txt"]);
+    assert_eq!(
+        browse
+            .selected
+            .iter()
+            .map(String::as_str)
+            .collect::<Vec<_>>(),
+        ["a.txt", "c.txt"]
+    );
+}
+
+/// The empty card carries the plain names and tooltips, and goes through the
+/// page's own add paths.
+#[test]
+fn the_bucket_card_has_add_actions_with_plain_names() {
+    crate::test_display::run(|| {
+        let empty = empty_card_actions("no-such-phone");
+        let mut words = Vec::new();
+        let mut child = empty.first_child();
+        while let Some(widget) = child {
+            if let Some(button) = widget.downcast_ref::<gtk::Button>() {
+                words.push(button.tooltip_text().map(|t| t.to_string()));
+            }
+            child = widget.next_sibling();
+        }
+        assert_eq!(
+            words,
+            [
+                Some("Add files to the Bucket".to_string()),
+                Some("Add a folder to the Bucket".to_string())
+            ]
+        );
+    });
+}
+
+/// On the Bucket card a drop goes to the Bucket's top, whatever page folder
+/// was last shown; elsewhere the explicit target wins and else the one shown.
+#[test]
+fn the_card_drops_into_the_top_of_the_bucket() {
+    assert_eq!(drop_folder(Some(""), "photos"), "");
+    assert_eq!(drop_folder(None, "photos"), "photos");
+}
+
+#[test]
+fn the_sync_line_says_one_thing() {
+    let c = |synced, total, failed, paused| Counts {
+        total,
+        synced,
+        failed,
+        paused,
+    };
+    let on = |phase: &Phase, counts: &Counts| sync_status(true, "Pixel 9", phase, counts);
+    assert_eq!(
+        on(&Phase::UpToDate, &c(12, 12, 0, false)),
+        ("Up to date".to_string(), true)
+    );
+    assert_eq!(
+        on(&Phase::Syncing(9), &c(3, 12, 0, false)),
+        ("Syncing 3 of 12".to_string(), false)
+    );
+    assert_eq!(
+        on(&Phase::Syncing(1), &c(0, 1, 0, false)),
+        ("Syncing 0 of 1".to_string(), false)
+    );
+    assert_eq!(
+        on(&Phase::Syncing(4), &c(3, 12, 0, true)),
+        ("Paused".to_string(), false)
+    );
+    assert_eq!(
+        on(&Phase::UpToDate, &c(10, 12, 2, false)),
+        ("Sync problem: 2 files failed".to_string(), false)
+    );
+    assert_eq!(
+        on(&Phase::UpToDate, &c(11, 12, 1, false)),
+        ("Sync problem: 1 file failed".to_string(), false)
+    );
+    assert_eq!(
+        sync_status(false, "Pixel 9", &Phase::UpToDate, &c(12, 12, 0, false)),
+        ("Waiting for Pixel 9".to_string(), false)
+    );
+}
+
+#[test]
+fn the_queue_orders_syncing_waiting_failed_then_synced() {
+    let ranks: Vec<u8> = [
+        ItemState::Synced,
+        ItemState::Failed,
+        ItemState::Waiting,
+        ItemState::Sending,
+        ItemState::Receiving,
+        ItemState::Conflict,
+    ]
+    .into_iter()
+    .map(sync_rank)
+    .collect();
+    assert_eq!(ranks, [3, 2, 1, 0, 0, 0]);
+}
+
+#[test]
+fn a_folder_in_the_strip_is_blue_and_keeps_its_name_start() {
+    // The strip once drew folders as FILE tiles: they are tinted blue, and
+    // their names are cut at the end ("Picture…"), file names in the middle.
+    assert_eq!(tint_for("New Folder (2)", true), "blue");
+    assert_eq!(tint_for("notes.txt", false), "grey");
 }

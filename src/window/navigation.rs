@@ -52,10 +52,13 @@ impl DesklinkWindow {
             .iter()
             .any(|device| device.trusted);
         let window = self.downgrade();
-        let tour = onboarding::Onboarding::new(&daemon, for_pairing, step, move || {
+        let tour = onboarding::Onboarding::new(&daemon, for_pairing, step, move |exit| {
             if let Some(window) = window.upgrade() {
                 // After the click that left it, not inside its handler.
-                glib::idle_add_local_once(move || window.end_onboarding(true, true));
+                glib::idle_add_local_once(move || {
+                    window.end_onboarding(true, true);
+                    window.after_onboarding(exit, for_pairing);
+                });
             }
         });
         imp.main_stack.add_named(&tour.root, Some("onboarding"));
@@ -75,7 +78,14 @@ impl DesklinkWindow {
         let Some(tour) = imp.onboarding.take() else {
             return;
         };
-        imp.onboarding_to_pairing.set(tour.for_pairing);
+        // Only Pair a phone (and Done) carry the pairing page's last step bar.
+        imp.onboarding_to_pairing.set(
+            tour.for_pairing
+                && matches!(
+                    tour.left_by.get(),
+                    onboarding::Exit::Done | onboarding::Exit::Pair
+                ),
+        );
         if seen && !crate::device_links::config::app_settings().onboarding_seen {
             if let Some(daemon) = self.daemon() {
                 daemon.send(DaemonCommand::SetOnboardingSeen(true));
@@ -93,6 +103,24 @@ impl DesklinkWindow {
         }
     }
 
+    /// What the three buttons of "You're all set" do once the tour is down:
+    /// Pair a phone opens pairing (the welcome page already is it when no
+    /// phone is paired), Open Settings opens Settings; looking around only
+    /// leaves.
+    fn after_onboarding(&self, exit: onboarding::Exit, for_pairing: bool) {
+        match exit {
+            onboarding::Exit::Pair if !for_pairing => {
+                let _ = gtk::prelude::WidgetExt::activate_action(self, "win.pair-new", None);
+            }
+            onboarding::Exit::Settings => {
+                if let Some(app) = self.application() {
+                    gio::prelude::ActionGroupExt::activate_action(&app, "preferences", None);
+                }
+            }
+            _ => {}
+        }
+    }
+
     /// Over the pairing page after the tour: the last of the step bars, and
     /// Back to "Set up this computer".
     pub(super) fn onboarding_last_step(&self) -> gtk::Widget {
@@ -105,12 +133,12 @@ impl DesklinkWindow {
             "Back",
             Some("desklink-arrow-back-symbolic"),
         );
-        back.set_tooltip_text(Some("Back to Set up this computer"));
+        back.set_tooltip_text(Some("Back to the last step of the tour"));
         let window = self.downgrade();
         back.connect_clicked(move |_| {
             if let Some(window) = window.upgrade() {
                 window.imp().onboarding_to_pairing.set(false);
-                window.start_onboarding(onboarding::SETUP);
+                window.start_onboarding(onboarding::LAST);
             }
         });
         row.append(&back);
@@ -129,7 +157,7 @@ impl DesklinkWindow {
             );
         }
         bars.update_property(&[gtk::accessible::Property::Label(&format!(
-            "Step {count} of {count}: Pair a phone"
+            "Step {count} of {count}: Pair a device"
         ))]);
         row.append(&bars);
         adw::Clamp::builder()
@@ -172,7 +200,7 @@ impl DesklinkWindow {
     }
 
     /// Opens the note `id` in the notes list (from "Find anything").
-    pub(super) fn open_note(&self, id: &str) {
+    pub(crate) fn open_note(&self, id: &str) {
         self.show_page("notes");
         let imp = self.imp();
         if imp.main_stack.visible_child_name().as_deref() == Some("solo") {
@@ -221,11 +249,11 @@ impl DesklinkWindow {
         self.add_controller(legacy);
     }
 
-    /// Shows Home with the "Everything DeskLink does" row `id` on screen and
-    /// its button focused (from "Find anything"), once Home is redrawn.
+    /// Shows the All actions page with the feature row `id` on screen and
+    /// its button focused (from "Find anything"), once the All actions page is drawn.
     pub(super) fn show_feature_row(&self, id: &str) {
-        if !self.show_page("home") {
-            self.show_feature_toast("Pair a phone to use that");
+        if !self.show_page("actions") {
+            self.show_feature_toast("Pair a device to use that");
             return;
         }
         let (weak, id) = (self.downgrade(), id.to_string());
@@ -233,7 +261,7 @@ impl DesklinkWindow {
             let Some(window) = weak.upgrade() else {
                 return;
             };
-            let Some((_, body)) = window.imp().bodies.borrow().get("home").cloned() else {
+            let Some((_, body)) = window.imp().bodies.borrow().get("actions").cloned() else {
                 return;
             };
             let named = |root: &gtk::Widget, name: &str| {
@@ -242,10 +270,12 @@ impl DesklinkWindow {
                     .find(|widget| widget.widget_name() == name)
             };
             let section = named(body.upcast_ref(), "everything");
-            // The button when the row has one; the row itself (made
-            // focusable for this) when it only says why it is off.
+            // The step's button when the row has one; the row itself (made
+            // focusable for this) when it opens by a click on the whole row
+            // or only says why it is off.
             let target = section.and_then(|section| {
                 named(&section, &format!("everything-{id}"))
+                    .filter(|button| button.is_focusable())
                     .or_else(|| named(&section, &id).inspect(|row| row.set_focusable(true)))
             });
             if let Some(target) = target {
@@ -299,6 +329,24 @@ impl DesklinkWindow {
         }
         // Earlier names, and the tabs of Notes & Clipboard.
         let (name, tab) = resolve_page(name);
+        // Settings is a searchable dialog (the inline page stays for tests and
+        // for `DESKLINK_INLINE_SETTINGS`, which the debug verbs use).
+        if name == "settings"
+            && !cfg!(test)
+            && std::env::var_os("DESKLINK_INLINE_SETTINGS").is_none()
+            && imp.main_stack.visible_child_name().as_deref() == Some("devices")
+        {
+            if let (Some(daemon), Some(id)) = (self.daemon(), self.selected_id()) {
+                if let Some(device) = self
+                    .known_devices(&daemon)
+                    .into_iter()
+                    .find(|device| device.id == id)
+                {
+                    prefs::present_dialog(self, &daemon, &device);
+                    return true;
+                }
+            }
+        }
         if imp.main_stack.visible_child_name().as_deref() != Some("devices")
             || !PAGES.iter().any(|(page, _, _)| *page == name)
         {
@@ -307,21 +355,86 @@ impl DesklinkWindow {
         if let (Some(tab), Some(page)) = (tab, imp.notes.borrow().as_ref()) {
             page.show_tab(tab);
         }
+        let before = imp.page.borrow().clone();
+        if before != name && !imp.moving.get() {
+            let mut back = imp.back_pages.borrow_mut();
+            back.push(before);
+            if back.len() > 50 {
+                back.remove(0);
+            }
+            imp.forward_pages.borrow_mut().clear();
+        }
         imp.page.replace(name.to_string());
         imp.page_stack.set_visible_child_name(name);
+        // The setup banner belongs to Home and Settings only.
+        self.assert_sticky_notice();
         if let Some(sidebar) = imp.sidebar.borrow().as_ref() {
             sidebar.select(name);
         }
         imp.split_view.set_show_content(true);
         imp.snapshots.borrow_mut().remove(name);
         self.update_title();
+        // A page drawn while another was shown is laid out for the window's
+        // width now (a big window's columns, wider list, more cards a line).
+        self.apply_layout();
         self.refresh_soon();
         true
     }
 
     /// The header's title: the page's name, or the terminal being looked at.
+    /// Pages that are a step down from another, not a place in the sidebar:
+    /// they have a way back in their header.
+    fn is_subscreen(page: &str) -> bool {
+        page == "actions"
+    }
+
+    /// The header's back button: shown while the sidebar is folded away, and
+    /// on a page that is a step down.
+    pub(super) fn sync_back(&self) {
+        let imp = self.imp();
+        let down = Self::is_subscreen(imp.page.borrow().as_str());
+        imp.content_back
+            .set_visible(imp.split_view.is_collapsed() || down);
+    }
+
+    /// The mouse's Back button and Alt+Left: the page shown before this one
+    /// (`forward` is the opposite, the mouse's Forward and Alt+Right).
+    /// Returns whether there was one to go to.
+    pub(super) fn step_through_pages(&self, forward: bool) -> bool {
+        let imp = self.imp();
+        let (from, to) = if forward {
+            (&imp.forward_pages, &imp.back_pages)
+        } else {
+            (&imp.back_pages, &imp.forward_pages)
+        };
+        let Some(page) = from.borrow_mut().pop() else {
+            return false;
+        };
+        let here = imp.page.borrow().clone();
+        imp.moving.set(true);
+        let shown = self.show_page(&page);
+        imp.moving.set(false);
+        if shown {
+            to.borrow_mut().push(here);
+        }
+        shown
+    }
+
+    /// Back: from a page that is a step down, to Home; from a page while the
+    /// sidebar is folded away, to the list of pages.
+    pub(super) fn go_back(&self) {
+        let imp = self.imp();
+        let down = Self::is_subscreen(imp.page.borrow().as_str());
+        if down {
+            self.show_page("home");
+        } else {
+            imp.split_view.set_show_content(false);
+        }
+    }
+
     pub(super) fn update_title(&self) {
         let imp = self.imp();
+        self.sync_back();
         let page = imp.page.borrow().clone();
         let detail = (page == "terminals")
             .then(|| {
@@ -339,5 +452,355 @@ impl DesklinkWindow {
                 .to_string()
         });
         imp.content_page.set_title(&title);
+        // Notes' header has the tab switcher and its action beside the title:
+        // it says "Notes" there (the sidebar and the page's name stay
+        // "Notes & clipboard"), so the title is never the part that is cut.
+        if let Some(label) = imp.header_title.borrow().as_ref() {
+            label.set_label(if page == "notes" { "Notes" } else { &title });
+        }
+        // The serif title: Home's hero and Settings carry their own.
+        if let Some(label) = imp.page_title.borrow().as_ref() {
+            // A terminal's name goes in the header, never over the page's own.
+            let text = match page.as_str() {
+                "files" => "Files".to_string(),
+                "notes" => "Notes".to_string(),
+                "terminals" => "Terminals".to_string(),
+                _ => title.clone(),
+            };
+            ui_kit::set_serif_title(label, &text);
+            label.set_visible(!matches!(page.as_str(), "home" | "settings"));
+        }
+        // The All actions page has its own search (a toggle in the header
+        // for the bar under it, put there when it draws); leaving it takes
+        // the toggle away and closes the bar, which clears the filter.
+        imp.content_search.set_visible(page != "actions");
+        // Files puts its own actions in the header (it redraws them with
+        // the page), Notes its tab switcher, Notifications its Clear
+        // button, Terminals its New terminal and Contacts the Dial pad and
+        // Refresh (put there now, so the last page's never show); every
+        // other page but All actions has none.
+        if !matches!(
+            page.as_str(),
+            "files" | "notes" | "notifications" | "terminals" | "contacts"
+        ) {
+            self.set_title_actions(&[]);
+        }
+        match page.as_str() {
+            "actions" | "files" => {}
+            "notes" => {
+                if let Some(notes) = imp.notes.borrow().as_ref() {
+                    notes.install_actions(self);
+                }
+            }
+            "notifications" => {
+                if let Some(notifications) = imp.notifications.borrow().as_ref() {
+                    notifications.install_actions(self);
+                }
+            }
+            "terminals" => {
+                if let Some(terminals) = imp.terminals.borrow().as_ref() {
+                    terminals.install_actions(self);
+                }
+            }
+            "contacts" => {
+                if let Some(contacts) = imp.contacts.borrow().as_ref() {
+                    contacts.install_actions(self);
+                }
+            }
+            _ => {
+                if let Some(bar) = self.actions_bar() {
+                    bar.set_search_mode(false);
+                }
+                if self.header_has_actions() {
+                    self.set_page_actions(&[]);
+                }
+            }
+        }
     }
+
+    /// The header every page shares, 46 px: the page's title at the start
+    /// ([`ui_kit::header_bar`]) with a slot for its own actions at its end,
+    /// then Find anything, the main menu and the window buttons (`window.ui`).
+    /// Built once.
+    pub(super) fn build_header(&self) {
+        let imp = self.imp();
+        ui_kit::accent::apply_look_flags(self);
+        let slot = gtk::Box::builder().spacing(8).build();
+        let bar = ui_kit::header_bar("", &[slot.clone().upcast()]);
+        bar.set_hexpand(true);
+        if let Some(label) = bar.first_child().and_downcast::<gtk::Label>() {
+            imp.header_title.replace(Some(label));
+        }
+        imp.header_actions.replace(Some(slot));
+        imp.content_header
+            .insert_child_after(&bar, Some(&imp.content_back.get()));
+        // The app's own icon at the start of every page's header.
+        let mark = gtk::Image::builder()
+            .icon_name("desklink-mark")
+            .pixel_size(24)
+            .margin_start(8)
+            .margin_end(4)
+            .accessible_role(gtk::AccessibleRole::Presentation)
+            .css_classes(["dl-header-mark"])
+            .build();
+        imp.content_header
+            .insert_child_after(&mark, Some(&imp.content_back.get()));
+        // One title per window: the serif line above the page. The header's
+        // own title stays empty (it only holds the page's actions).
+        if let Some(label) = imp.header_title.borrow().as_ref() {
+            label.set_visible(false);
+        }
+        let title = ui_kit::serif_title("", "dl-page-title");
+        title.set_margin_start(32);
+        title.set_margin_end(32);
+        title.set_margin_top(8);
+        title.set_margin_bottom(8);
+        title.set_visible(false);
+        if let Some(bin) = imp.page_stack.parent().and_downcast::<adw::BreakpointBin>() {
+            let column = gtk::Box::new(gtk::Orientation::Vertical, 0);
+            bin.set_child(Some(&column));
+            // The title and the page's own actions share a row (the canvas).
+            let row = gtk::Box::builder()
+                .spacing(8)
+                .valign(gtk::Align::End)
+                .css_classes(["dl-title-row"])
+                .build();
+            title.set_hexpand(true);
+            let actions = gtk::Box::builder()
+                .spacing(8)
+                .valign(gtk::Align::Center)
+                .margin_end(32)
+                .build();
+            row.append(&title);
+            row.append(&actions);
+            imp.title_actions.replace(Some(actions));
+            column.append(&row);
+            column.append(&imp.page_stack.get());
+        }
+        imp.page_title.replace(Some(title));
+        // The starting screen: the mark, the name and what is happening, over
+        // the window for a moment while the first scan runs. It never takes
+        // input (`can-target` off) and goes by itself.
+        if let Some(toast) = imp.main_stack.parent().and_downcast::<adw::ToastOverlay>() {
+            let splash = build_splash();
+            let stack = imp.main_stack.get();
+            toast.set_child(gtk::Widget::NONE);
+            let overlay = gtk::Overlay::new();
+            overlay.set_child(Some(&stack));
+            overlay.add_overlay(&splash);
+            toast.set_child(Some(&overlay));
+            let weak = splash.downgrade();
+            // Debug builds: DESKLINK_SPLASH_MS holds it longer, for screenshots.
+            let shown_ms = if cfg!(debug_assertions) {
+                std::env::var("DESKLINK_SPLASH_MS")
+                    .ok()
+                    .and_then(|ms| ms.parse().ok())
+                    .unwrap_or(1400)
+            } else {
+                1400
+            };
+            glib::timeout_add_local_once(std::time::Duration::from_millis(shown_ms), move || {
+                if let Some(splash) = weak.upgrade() {
+                    splash.add_css_class("gone");
+                    let weak = splash.downgrade();
+                    glib::timeout_add_local_once(
+                        std::time::Duration::from_millis(400),
+                        move || {
+                            if let Some(splash) = weak.upgrade() {
+                                splash.set_visible(false);
+                            }
+                        },
+                    );
+                }
+            });
+        }
+
+        self.update_title();
+    }
+
+    /// The search bar of the All actions page.
+    pub(super) fn actions_bar(&self) -> Option<gtk::SearchBar> {
+        named_widgets(self.imp().page_stack.upcast_ref(), "actions-searchbar")
+            .into_iter()
+            .find_map(|widget| widget.downcast::<gtk::SearchBar>().ok())
+    }
+
+    /// Whether the shown page put anything in the header's action slot.
+    pub(super) fn header_has_actions(&self) -> bool {
+        self.imp()
+            .header_actions
+            .borrow()
+            .as_ref()
+            .is_some_and(|slot| slot.first_child().is_some())
+    }
+
+    /// The All actions page's search entry (in its bar, shown or not).
+    #[cfg(test)]
+    pub(super) fn page_search_entry(&self) -> Option<gtk::SearchEntry> {
+        self.actions_bar()?.child().and_downcast()
+    }
+
+    /// Puts `actions` (page actions, the primary one last) in the header,
+    /// in place of the last page's. The same widgets again change nothing, so
+    /// a page may ask on every redraw without losing the focus in them.
+    pub(super) fn set_page_actions(&self, actions: &[gtk::Widget]) {
+        let imp = self.imp();
+        let slot = imp.header_actions.borrow().clone();
+        if let Some(slot) = slot {
+            let mut current = Vec::new();
+            let mut child = slot.first_child();
+            while let Some(widget) = child {
+                child = widget.next_sibling();
+                current.push(widget);
+            }
+            if current.as_slice() == actions {
+                return;
+            }
+            for widget in &current {
+                slot.remove(widget);
+            }
+            for action in actions {
+                slot.append(action);
+            }
+        }
+        self.hide_for_narrow();
+    }
+
+    /// Puts `actions` (the filled one last) at the end of the serif title's
+    /// row, in place of the last page's, and takes the header bar's away:
+    /// a header bar never carries a filled button. The same widgets again
+    /// change nothing.
+    pub(super) fn set_title_actions(&self, actions: &[gtk::Widget]) {
+        if !actions.is_empty() {
+            self.set_page_actions(&[]);
+        }
+        let slot = self.imp().title_actions.borrow().clone();
+        if let Some(slot) = slot {
+            let mut current = Vec::new();
+            let mut child = slot.first_child();
+            while let Some(widget) = child {
+                child = widget.next_sibling();
+                current.push(widget);
+            }
+            if current.as_slice() != actions {
+                for widget in &current {
+                    slot.remove(widget);
+                }
+                for action in actions {
+                    slot.append(action);
+                }
+            }
+            slot.set_visible(!actions.is_empty());
+        }
+        self.hide_for_narrow();
+    }
+
+    /// The words of header actions marked `narrow-hide` go on a narrow
+    /// window, leaving the icon (the tooltip and the accessible name stay).
+    pub(super) fn hide_for_narrow(&self) {
+        let narrow = self.imp().narrow.get();
+        for label in named_widgets(self.imp().content_header.upcast_ref(), "narrow-hide") {
+            label.set_visible(!narrow);
+        }
+        // The page's own buttons that say their words in a wide window only.
+        let compact = narrow || self.imp().compact.get();
+        for label in named_widgets(self.imp().main_stack.upcast_ref(), "narrow-hide") {
+            label.set_visible(!narrow);
+        }
+        // Notes and Notifications have fuller headers: their words go when
+        // the page is compact, and Notes' tab switcher is in the header, or
+        // under it then.
+        let header: &gtk::Widget = self.imp().content_header.upcast_ref();
+        let pages: &gtk::Widget = self.imp().main_stack.upcast_ref();
+        for root in [header, pages] {
+            for label in named_widgets(root, "compact-hide") {
+                label.set_visible(!compact);
+            }
+        }
+        // The switcher also drops under the header when it would not leave
+        // room for the title, the action, Find anything, the menu and the
+        // window buttons (about 460 px): large text in a window that is not
+        // compact.
+        // (Now beside the serif title: room for the title, the view switch and
+        // New note, about 560 px.)
+        let mut crowded = false;
+        for (root, room) in [(header, 460), (pages, 560)] {
+            let width = root.width();
+            for switcher in named_widgets(root, "tabs-switcher") {
+                // A hidden widget measures nothing: show it for the measure.
+                switcher.set_visible(true);
+                let wanted = switcher.measure(gtk::Orientation::Horizontal, -1).1;
+                crowded |= width > 0 && wanted + room > width;
+                switcher.set_visible(!compact && !crowded);
+            }
+        }
+        for strip in named_widgets(pages, "tabs-strip") {
+            strip.set_visible(compact || crowded);
+        }
+    }
+}
+
+/// The splash (`Splash` canvas): the mark, "Desk<i>Link</i>", what is
+/// happening, a sliding bar and the version, on the window's own ground with
+/// the board's two soft glows.
+fn build_splash() -> gtk::Box {
+    let column = gtk::Box::builder()
+        .orientation(gtk::Orientation::Vertical)
+        .spacing(18)
+        .halign(gtk::Align::Fill)
+        .valign(gtk::Align::Fill)
+        .hexpand(true)
+        .vexpand(true)
+        .can_target(false)
+        .css_classes(["dl-splash"])
+        .accessible_role(gtk::AccessibleRole::Presentation)
+        .build();
+    column.append(&gtk::Box::builder().vexpand(true).build());
+    let mark = gtk::Image::builder()
+        .icon_name("desklink-mark")
+        .pixel_size(112)
+        .halign(gtk::Align::Center)
+        .css_classes(["dl-splash-mark"])
+        .build();
+    column.append(&mark);
+    let name = ui_kit::serif_title("Desk|Link", "dl-splash-name");
+    name.set_halign(gtk::Align::Center);
+    name.set_margin_top(10);
+    column.append(&name);
+    column.append(
+        &gtk::Label::builder()
+            .label("Looking for your devices…")
+            .halign(gtk::Align::Center)
+            .css_classes(["dl-splash-sub"])
+            .build(),
+    );
+    // A bar that slides, not one that claims a percentage.
+    let track = gtk::Box::builder()
+        .halign(gtk::Align::Center)
+        .width_request(200)
+        .overflow(gtk::Overflow::Hidden)
+        .css_classes(["dl-splash-track"])
+        .accessible_role(gtk::AccessibleRole::Presentation)
+        .build();
+    track.append(
+        &gtk::Box::builder()
+            .halign(gtk::Align::Start)
+            .width_request(88)
+            .css_classes(["dl-splash-fill"])
+            .build(),
+    );
+    column.append(&track);
+    column.append(
+        &gtk::Label::builder()
+            .label(format!(
+                "VERSION {} · PRIVATE ON YOUR WI-FI",
+                env!("CARGO_PKG_VERSION")
+            ))
+            .halign(gtk::Align::Center)
+            .margin_top(8)
+            .css_classes(["dl-mono", "dl-splash-line"])
+            .build(),
+    );
+    column.append(&gtk::Box::builder().vexpand(true).build());
+    column
 }

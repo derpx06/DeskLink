@@ -5,21 +5,21 @@ pub(crate) mod audio_session;
 pub(crate) mod capture;
 pub(crate) mod coordinator;
 pub(crate) mod file_lane;
-pub(crate) mod file_protocol;
+pub(crate) use crate::core::file_protocol;
 mod handover;
 pub(crate) mod ice;
+mod peer_backend;
 mod peer_connection;
 pub(crate) mod remote_desktop_portal;
 pub(crate) mod virtual_display;
 // The one portal entry point the UI may call: asking for consent, not input.
 #[cfg(debug_assertions)]
 pub(crate) use coordinator::debug_inject_desktop_input;
-pub(crate) use remote_desktop_portal::preauthorize_remote_control;
 pub(crate) mod remote_session;
 pub(crate) mod screen;
 mod signaling;
 pub(crate) mod terminal_bridge;
-pub(crate) mod terminal_protocol;
+pub(crate) use crate::core::terminal_protocol;
 pub(crate) mod text_focus;
 pub(crate) mod transfer_board;
 pub(crate) mod transfer_manager;
@@ -30,7 +30,12 @@ pub use handover::{
     AuthenticationTranscript, HandoverControlKind, HandoverControlMessage, HandoverRuntime,
     HandoverState, HANDOVER_MESSAGE_TYPE,
 };
-pub(crate) use peer_connection::{plugin_problem, REQUIRED_ELEMENTS};
+pub(crate) use peer_backend::create_peer;
+#[allow(unused_imports)]
+pub use peer_backend::PeerBackend;
+pub(crate) use peer_connection::{
+    plugin_problem, register_bundled_paintable_sink, REQUIRED_ELEMENTS,
+};
 #[allow(unused_imports)]
 pub use peer_connection::{DesktopWebRtcPeer, PeerEvent};
 #[allow(unused_imports)]
@@ -63,7 +68,7 @@ pub const MAX_WIRE_MESSAGE_BYTES: usize = 64 * 1024;
 /// What a feature packet's JSON may take so that, enveloped (base64 ×4/3 and
 /// about half a kilobyte of fields), it always fits one wire message. Every
 /// sender that packs a list splits or trims to this.
-pub const MAX_FEATURE_PACKET_BYTES: usize = 40 * 1024;
+pub use crate::core::wire::MAX_FEATURE_PACKET_BYTES;
 
 /// A message on the liveness channel is a heartbeat: a larger inbound one is
 /// dropped and logged (the channel stays). Mirrored by Android.
@@ -194,37 +199,7 @@ impl WebRtcChannel {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct WebRtcWireBinding {
-    pub sender_device_id: String,
-    pub peer_device_id: String,
-    pub session_id: u64,
-    pub generation: u64,
-}
-
-impl WebRtcWireBinding {
-    pub fn from_attempt(
-        sender_device_id: impl Into<String>,
-        peer_device_id: impl Into<String>,
-        attempt_id: &str,
-    ) -> Result<Self, String> {
-        let session_id = Self::session_id_from_attempt(attempt_id)?;
-        Ok(Self {
-            sender_device_id: sender_device_id.into(),
-            peer_device_id: peer_device_id.into(),
-            session_id,
-            generation: 1,
-        })
-    }
-
-    pub fn session_id_from_attempt(attempt_id: &str) -> Result<u64, String> {
-        let parsed = Uuid::parse_str(attempt_id)
-            .map_err(|_| "WebRTC session attempt ID must be a UUID".to_string())?;
-        let compact = parsed.simple().to_string();
-        u64::from_str_radix(&compact[..15], 16)
-            .map_err(|_| "WebRTC session attempt ID could not be converted".to_string())
-    }
-}
+pub use crate::core::wire::WebRtcWireBinding;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -464,7 +439,37 @@ mod tests {
             crate::device_links::core::PENDING_FEATURE_LIMIT as u64,
             f["pendingFeatureLimit"]["desktop"].as_u64().unwrap()
         );
+        // Desk-only numbers (the phone answers LAN and data probes already).
+        assert_eq!(
+            c::DESK_PROBE_AFTER.as_millis() as u64,
+            ms("deskProbeAfterMillis")
+        );
+        assert_eq!(c::QUIET_AFTER.as_millis() as u64, ms("quietAfterMillis"));
+        assert_eq!(
+            c::FAST_DEAD_AFTER.as_millis() as u64,
+            ms("fastDeadAfterMillis")
+        );
+        assert_eq!(
+            c::LAN_FIN_DEAD_AFTER.as_millis() as u64,
+            ms("lanFinDeadAfterMillis")
+        );
+        assert_eq!(
+            c::LEAVING_DEAD_AFTER.as_millis() as u64,
+            ms("leavingDeadAfterMillis")
+        );
+        assert_eq!(
+            c::PREFLIGHT_WAIT.as_millis() as u64,
+            ms("preflightWaitMillis")
+        );
         use crate::device_links::daemon as d;
+        assert_eq!(
+            d::LAN_ESCALATE_AFTER.as_millis() as u64,
+            ms("lanEscalateAfterMillis")
+        );
+        assert_eq!(
+            d::HEARTBEAT_IDLE_AWAKE.as_millis() as u64,
+            ms("desktopHeartbeatIdleAwakeMillis")
+        );
         assert_eq!(
             d::HEARTBEAT_IDLE.as_millis() as u64,
             ms("desktopHeartbeatIdleMillis")
@@ -477,6 +482,14 @@ mod tests {
             d::HEARTBEAT_DEAD_DOZING.as_millis() as u64,
             ms("desktopHeartbeatDeadDozingMillis")
         );
+        // `desklink.heartbeat {leaving}`: the one optional state report both
+        // apps agree on (`dozing`'s sibling); absent is not leaving.
+        let mut bye = crate::device_links::packet::NetworkPacket::new(
+            crate::device_links::packet::PACKET_TYPE_HEARTBEAT,
+        );
+        assert!(!c::reports_leaving_for_test(&bye));
+        bye.set(f["heartbeatLeavingField"].as_str().unwrap(), true);
+        assert!(c::reports_leaving_for_test(&bye));
         // The phone's reader gives up a little after the desk does, never before.
         assert!(ms("androidLanReaderIdleMillis") > ms("desktopHeartbeatDeadMillis"));
         assert_eq!(f["bundlePolicy"], "max-bundle");
@@ -677,10 +690,67 @@ mod priority_tests {
 }
 
 #[cfg(test)]
+mod sync_have_tests {
+    use crate::core::packet::{NetworkPacket, PACKET_TYPE_SYNC_HAVE};
+    use crate::core::sync::{FEATURES, MAX_REV_CHARS};
+
+    /// A `desklink.sync.have` with every feature and 64-char revs still fits
+    /// one enveloped data-channel message.
+    #[test]
+    fn a_full_sync_have_fits_the_wire() {
+        let all: Vec<(&str, String)> = FEATURES
+            .iter()
+            .map(|f| (*f, "x".repeat(MAX_REV_CHARS)))
+            .collect();
+        let pairs: Vec<(&str, &str)> = all.iter().map(|(a, b)| (*a, b.as_str())).collect();
+        let mut packet = NetworkPacket::new(PACKET_TYPE_SYNC_HAVE);
+        packet.set("peerInstance", "i".repeat(64));
+        packet.set(
+            "have",
+            serde_json::to_value(
+                pairs
+                    .iter()
+                    .map(|(f, r)| (f.to_string(), r.to_string()))
+                    .collect::<std::collections::BTreeMap<_, _>>(),
+            )
+            .unwrap(),
+        );
+        assert!(super::fits_on_wire(&packet));
+    }
+}
+
+#[cfg(test)]
 mod shared_envelope_tests {
     use super::*;
 
     const FIXTURE: &str = include_str!("../../../testdata/envelope.json");
+
+    /// The wire frame is larger than [`crate::core::terminal_protocol::MAX_TERMINAL_CHUNK_BYTES`]: base64 and
+    /// the envelope add roughly 37%. Nothing this module can encode may be
+    /// refused by the transport for size, or the sender's pump would stop.
+    #[test]
+    fn every_frame_fits_the_envelope_limit() {
+        let chunk = crate::core::terminal_protocol::TerminalChunk {
+            kind: crate::core::terminal_protocol::ChunkKind::Output,
+            terminal_id: "x".repeat(128),
+            offset: u64::MAX,
+            data: vec![0xff; crate::core::terminal_protocol::MAX_TERMINAL_CHUNK_BYTES],
+        };
+        let payload = chunk.encode().unwrap();
+        assert!(payload.len() <= MAX_PAYLOAD_BYTES);
+        let envelope = WebRtcEnvelope::create(
+            &binding(),
+            WebRtcChannel::Terminal,
+            crate::core::terminal_protocol::TERMINAL_CHUNK_MESSAGE_TYPE,
+            &payload,
+            i64::MAX,
+        )
+        .unwrap();
+        let text = envelope.to_json().unwrap().len();
+        assert!(text < 24 * 1024, "a full frame is {text} bytes of text");
+        assert!(text < 64 * 1024, "over GStreamer's default message size");
+        assert!(text <= MAX_ENVELOPE_BYTES);
+    }
 
     fn binding() -> WebRtcWireBinding {
         WebRtcWireBinding {

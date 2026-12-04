@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources xmlns:tools="http://schemas.android.com/tools" tools:ignore="MissingTranslation">
+    <string name="touch_obscured_hint">Close the overlay over DeskLink and try again</string>
+    <string name="settings_opened">Opened</string>
+</resources>

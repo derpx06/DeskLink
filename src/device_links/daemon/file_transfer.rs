@@ -291,7 +291,7 @@ fn wait_for_phone(
     if !meta.is_file() {
         return Err("Only files can be sent".to_string());
     }
-    let mut waiting = WAITING.lock().map_err(|_| "Busy, try again".to_string())?;
+    let mut waiting = WAITING.lock().map_err(|_| "Busy. Try again".to_string())?;
     // The same file chosen again while the phone is away (same path, size and
     // time) is the same request: it waits once and is sent once.
     let (size, mtime) = (meta.len(), mtime_ns(&meta));
@@ -305,7 +305,7 @@ fn wait_for_phone(
     }
     if waiting.len() >= MAX_WAITING_FILES {
         return Err(format!(
-            "{MAX_WAITING_FILES} files are already waiting for a phone to connect"
+            "{MAX_WAITING_FILES} files are already waiting for a device to connect"
         ));
     }
     waiting.push(Waiting {
@@ -475,19 +475,39 @@ fn queue_send(
     file_path: PathBuf,
     from_waiting: bool,
 ) -> bool {
-    let transport = match FeatureTransport::for_device(sessions, device_id) {
+    let mut transport = match FeatureTransport::for_device(sessions, device_id) {
         Ok(transport) if transport.is_ready() => transport,
         Ok(_) | Err(_) => {
             debug_log!("[Daemon] File transfer for {device_id} was not started: not connected");
             if !from_waiting {
                 push_error(
                     errors,
-                    "That phone isn't connected, so the file was not sent".to_string(),
+                    "That device isn't connected, so the file was not sent".to_string(),
                 );
             }
             return false;
         }
     };
+    // A click on a phone that does not answer fails now, not after the
+    // transfer's own timeouts. (Not for a flush of waiting files: the phone
+    // just became ready, and that runs on the daemon's tick.)
+    if !from_waiting {
+        if let Err(error) = transport.preflight() {
+            push_error(errors, error);
+            return false;
+        }
+        // A fresh snapshot: the session may have been replaced during the wait.
+        match FeatureTransport::for_device(sessions, device_id) {
+            Ok(fresh) if fresh.is_ready() => transport = fresh,
+            _ => {
+                push_error(
+                    errors,
+                    "That device isn't connected, so the file was not sent".to_string(),
+                );
+                return false;
+            }
+        }
+    }
     if QUEUED.fetch_add(1, Ordering::AcqRel) >= MAX_QUEUED {
         QUEUED.fetch_sub(1, Ordering::AcqRel);
         if !from_waiting {
@@ -530,7 +550,7 @@ impl DaemonWorker {
                 .lock()
                 .is_ok_and(|config| config.is_trusted(device_id));
             if !paired {
-                push_error(&self.errors, "That phone isn't paired".to_string());
+                push_error(&self.errors, "That device isn't paired".to_string());
                 return;
             }
             let phone = self
@@ -538,7 +558,7 @@ impl DaemonWorker {
                 .lock()
                 .ok()
                 .and_then(|devices| devices.get(device_id).map(|device| device.name.clone()))
-                .unwrap_or_else(|| "the phone".to_string());
+                .unwrap_or_else(|| "the device".to_string());
             let identity = self
                 .config
                 .lock()
@@ -570,7 +590,7 @@ impl DaemonWorker {
         if let Err(error) = result {
             // Paused or offline: there is no one to tell, and the row must
             // still go (it used to stay for ever, with a raw error) (I7).
-            debug_log!("[Daemon] Cancelled locally, the phone was not told: {error}");
+            debug_log!("[Daemon] Cancelled locally, the device was not told: {error}");
             // Its records go too: a stored send was offered again at the next
             // connection, and a part resumed by the phone's re-offer.
             crate::device_links::webrtc::transfer_manager::forget_transfer(device_id, transfer_id);

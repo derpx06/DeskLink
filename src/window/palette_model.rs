@@ -40,7 +40,7 @@ const BODY_CHARS: usize = 400;
 pub(crate) enum Group {
     Actions,
     Pages,
-    /// The rows of Home's "Everything DeskLink does".
+    /// The rows of the All actions page ("Everything DeskLink does").
     Features,
     Phones,
     Terminals,
@@ -72,7 +72,7 @@ impl Group {
             Self::Actions => "Actions",
             Self::Pages => "Go to",
             Self::Features => "Features",
-            Self::Phones => "Phones",
+            Self::Phones => "Devices",
             Self::Terminals => "Terminals",
             Self::Files => "Recent files",
             Self::Notes => "Notes",
@@ -158,7 +158,7 @@ pub(crate) enum Target {
     },
     /// An action that cannot run now: choosing it says why, with the fix.
     Blocked(super::requirements::Need),
-    /// A row of Home's "Everything DeskLink does" (its id): Home is shown
+    /// A row of the All actions page ("Everything DeskLink does") (its id): the page is shown
     /// with that row's button focused, for a row whose button is a menu or a
     /// fix rather than a place to go.
     Feature(&'static str),
@@ -189,6 +189,51 @@ pub(crate) fn fold(text: &str) -> String {
         .filter(|c| !unicode_normalization::char::is_combining_mark(*c))
         .collect::<String>()
         .to_lowercase()
+}
+
+/// `text` cut into runs, each marked when it is what the query (any word of
+/// it, accents and case ignored) matched: the part of a result the person
+/// typed. Marks never split a letter from its combining accent. Runs
+/// concatenate to `text` exactly.
+pub(crate) fn matched_runs(text: &str, query: &str) -> Vec<(String, bool)> {
+    let chars: Vec<char> = text.chars().collect();
+    // The folded characters, each remembering the original it came from.
+    let mut folded: Vec<(char, usize)> = Vec::new();
+    for (at, c) in chars.iter().enumerate() {
+        folded.extend(fold(&c.to_string()).chars().map(|f| (f, at)));
+    }
+    let mut marked = vec![false; chars.len()];
+    for word in fold(query).split_whitespace() {
+        let word: Vec<char> = word.chars().collect();
+        if word.len() > folded.len() {
+            continue;
+        }
+        for start in 0..=folded.len() - word.len() {
+            if folded[start..start + word.len()]
+                .iter()
+                .map(|(c, _)| c)
+                .eq(word.iter())
+            {
+                for (_, at) in &folded[start..start + word.len()] {
+                    marked[*at] = true;
+                }
+            }
+        }
+    }
+    // An accent mark stays with its letter.
+    for at in 1..chars.len() {
+        if unicode_normalization::char::is_combining_mark(chars[at]) {
+            marked[at] = marked[at - 1];
+        }
+    }
+    let mut runs: Vec<(String, bool)> = Vec::new();
+    for (c, on) in chars.into_iter().zip(marked) {
+        match runs.last_mut() {
+            Some((run, last)) if *last == on => run.push(c),
+            _ => runs.push((c.to_string(), on)),
+        }
+    }
+    runs
 }
 
 fn words_of(folded: &str) -> Vec<String> {
@@ -590,8 +635,9 @@ fn capital(text: &str) -> String {
         .unwrap_or_default()
 }
 
-/// "Take a Photo as a File" is "Take a photo as a file" here: rows of the
-/// palette are sentence case.
+/// Rows of the palette are sentence case: "Take a Photo as a File" becomes
+/// "Take a photo as a file" (the insert rows already are; this keeps any
+/// other Title Case label in line).
 fn sentence_case(text: &str) -> String {
     let mut words = text.split(' ');
     let first = words.next().unwrap_or_default().to_string();
@@ -693,8 +739,8 @@ fn desk_action(action: Action) -> Item {
             Some("<control><shift>d"),
         ),
         Action::PairAnother => (
-            "Pair another phone",
-            "Add a phone or tablet",
+            "Pair another device",
+            "Add a device",
             "desklink-add-symbolic",
             "connect new device qr code",
             Some("<control>n"),
@@ -708,7 +754,7 @@ fn desk_action(action: Action) -> Item {
         ),
         Action::History => (
             "Connection history",
-            "When your phones connected",
+            "When your devices connected",
             "desklink-history-symbolic",
             "log connections",
             Some("<control>h"),
@@ -746,7 +792,7 @@ fn desk_action(action: Action) -> Item {
 
 /// The pages, as `window::PAGES` has them, with the Ctrl+digit that opens
 /// each (`PAGE_ACCELS`) and words that find it.
-pub(crate) const PAGE_SYNONYMS: [(&str, &str); 7] = [
+pub(crate) const PAGE_SYNONYMS: [(&str, &str); 8] = [
     ("home", "overview start main dashboard phone"),
     (
         "files",
@@ -757,9 +803,13 @@ pub(crate) const PAGE_SYNONYMS: [(&str, &str); 7] = [
     ("terminals", "shell sessions console command line"),
     ("contacts", "address book people calls dial numbers"),
     ("settings", "preferences options setup configure"),
+    (
+        "actions",
+        "all every feature list what can it do everything see all",
+    ),
 ];
 
-/// Words that find each row of Home's "Everything DeskLink does", by id,
+/// Words that find each row of the All actions page ("Everything DeskLink does"), by id,
 /// besides its title and line (a test walks every row).
 pub(crate) const FEATURE_WORDS: [(&str, &str); 36] = [
     ("send", "share upload transfer files"),
@@ -818,7 +868,7 @@ pub(crate) const FEATURE_WORDS: [(&str, &str); 36] = [
     ),
 ];
 
-/// One row of Home's "Everything DeskLink does", as the palette lists it.
+/// One row of the All actions page ("Everything DeskLink does"), as the palette lists it.
 #[derive(Clone, Debug)]
 pub(crate) struct FeatureEntry {
     pub(crate) id: &'static str,
@@ -829,7 +879,7 @@ pub(crate) struct FeatureEntry {
 }
 
 /// The palette's rows for Home's feature rows: a row whose button goes
-/// somewhere goes there; any other shows the row on Home.
+/// somewhere goes there; any other shows the row on the All actions page.
 pub(super) fn feature_entries(rows: &[super::everything::Row]) -> Vec<FeatureEntry> {
     use super::everything::Go;
     use super::guide::Do;
@@ -936,7 +986,7 @@ pub(crate) struct Sources {
     pub(crate) settings: Vec<SettingsPage>,
     /// `window::PAGES` titles and icons, by name.
     pub(crate) pages: Vec<(&'static str, &'static str, &'static str)>,
-    /// Home's "Everything DeskLink does", for the selected phone.
+    /// the All actions page ("Everything DeskLink does"), for the selected phone.
     pub(crate) features: Vec<FeatureEntry>,
 }
 
@@ -1003,7 +1053,8 @@ pub(crate) fn build(sources: &Sources) -> Vec<Item> {
         );
         items.push(match index {
             0..=5 => item.accel(PAGE_ACCELS_TEXT[index]),
-            _ => item.accel("<control>comma"),
+            6 => item.accel("<control>comma"),
+            _ => item,
         });
     }
     // The two tabs of Notes that people look for by name.
@@ -1020,7 +1071,7 @@ pub(crate) fn build(sources: &Sources) -> Vec<Item> {
                 Target::Page(tab),
                 Group::Pages,
                 title,
-                "Notes & clipboard",
+                "Notes",
                 icon,
                 "page go open",
             ));
@@ -1168,7 +1219,7 @@ pub(crate) fn build(sources: &Sources) -> Vec<Item> {
     let phone = sources
         .phone
         .as_ref()
-        .map_or("your phone", |phone| &phone.name);
+        .map_or("your device", |phone| &phone.name);
     for row in &super::prefs::ROWS {
         let Some(page) = sources.settings.iter().find(|page| page.index == row.group) else {
             continue;
@@ -1210,8 +1261,8 @@ pub(crate) fn scope_line(paired: bool, phone: Option<&PhoneState>) -> String {
                 .clone()
                 .unwrap_or_else(|| format!("{} is away", phone.name)),
         ),
-        None if paired => "No phone is selected".to_string(),
-        None => "Pair a phone to send it files and use its actions".to_string(),
+        None if paired => "No device is selected".to_string(),
+        None => "Pair a device to send it files and use its actions".to_string(),
     }
 }
 
@@ -1229,6 +1280,7 @@ mod tests {
             device_type: "phone".to_string(),
             protocol_version: 9,
             incoming_capabilities: FeatureRegistry::desktop().outgoing_capabilities().to_vec(),
+            caps: Vec::new(),
             outgoing_capabilities: FeatureRegistry::desktop().incoming_capabilities().to_vec(),
             instance_id: None,
             app_version: None,
@@ -1446,7 +1498,7 @@ mod tests {
             pages: vec![
                 ("home", "Home", "desklink-home-symbolic"),
                 ("files", "Files", "desklink-folder-symbolic"),
-                ("notes", "Notes & clipboard", "desklink-edit-note-symbolic"),
+                ("notes", "Notes", "desklink-edit-note-symbolic"),
                 (
                     "notifications",
                     "Notifications",
@@ -1458,6 +1510,48 @@ mod tests {
             ],
             ..Sources::default()
         }
+    }
+
+    /// The pages the app has (All actions among them, off the sidebar) and the
+    /// six Settings sections of the contract are each found by their own name.
+    #[test]
+    fn all_actions_and_the_six_settings_sections_are_found_by_name() {
+        let mut sources = sources_with(Some(ready_phone()), 0);
+        sources.pages = crate::window::PAGES.to_vec();
+        sources.settings = crate::window::prefs::subpages(true);
+        let items = build(&sources);
+        let found = |query: &str, group: Group| {
+            let sections = search(&items, query);
+            sections
+                .iter()
+                .filter(|section| section.group == group)
+                .flat_map(|section| section.items.iter().map(|i| items[*i].title.clone()))
+                .collect::<Vec<_>>()
+        };
+        assert!(found("all actions", Group::Pages).contains(&"All actions".to_string()));
+        for title in [
+            "This device",
+            "Sharing",
+            "Screen and control",
+            "Privacy and security",
+            "Updates",
+            "Advanced",
+        ] {
+            let hits = found(&title.to_lowercase(), Group::Settings);
+            assert!(hits.contains(&title.to_string()), "{title}: {hits:?}");
+        }
+        // Each opens its own section.
+        let sections = search(&items, "screen and control");
+        let first = &items[sections
+            .iter()
+            .find(|s| s.group == Group::Settings)
+            .unwrap()
+            .items[0]];
+        assert!(
+            matches!(first.target, Target::Settings(2)),
+            "{:?}",
+            first.target
+        );
     }
 
     #[test]
@@ -1474,7 +1568,7 @@ mod tests {
             "Lock phone",
             "New note",
             "New terminal",
-            "Pair another phone",
+            "Pair another device",
         ] {
             assert!(
                 actions.contains(&wanted.to_string()),
@@ -1518,7 +1612,7 @@ mod tests {
                 .find(|item| item.title == "Send files")
                 .unwrap();
             assert_eq!(send.subtitle, why, "the row says it");
-            for desk in ["New note", "New terminal", "Pair another phone"] {
+            for desk in ["New note", "New terminal", "Pair another device"] {
                 assert!(!blocked.iter().any(|(title, _)| title == desk), "{desk}");
             }
             let line = scope_line(true, Some(&phone));
@@ -1604,7 +1698,7 @@ mod tests {
                 "New note",
                 "New terminal",
                 "Dial a number",
-                "Pair another phone",
+                "Pair another device",
                 "Get started",
                 "Connection history",
                 "Keyboard shortcuts",
@@ -1612,11 +1706,8 @@ mod tests {
             ]
         );
         // Notes are the user's own; the pages of a phone are not there.
-        assert_eq!(
-            titles_of(&items, Group::Pages),
-            ["Notes & clipboard", "Settings"]
-        );
-        assert!(scope_line(false, None).starts_with("Pair a phone"));
+        assert_eq!(titles_of(&items, Group::Pages), ["Notes", "Settings"]);
+        assert!(scope_line(false, None).starts_with("Pair a device"));
     }
 
     #[test]
@@ -1646,7 +1737,7 @@ mod tests {
         assert_eq!(first("find my"), "Ring phone", "by a keyword");
         assert_eq!(first("hand"), "Hand off");
         assert_eq!(first("shell"), "New terminal");
-        assert_eq!(first("pair"), "Pair another phone");
+        assert_eq!(first("pair"), "Pair another device");
     }
 
     #[test]
@@ -1702,9 +1793,9 @@ mod tests {
             words: "+49 170 1234567 491701234567 zoe@example.org Acme".into(),
         }];
         sources.settings = vec![SettingsPage {
-            index: 8,
-            title: "Appearance",
-            summary: "Style and tray icon",
+            index: 0,
+            title: "This device",
+            summary: "Stay awake, start at login, style, tray icon",
             icon: "desklink-palette-symbolic",
         }];
         let items = build(&sources);
@@ -1750,8 +1841,8 @@ mod tests {
                     uid: "u1".into(),
                 },
             ),
-            ("dark", Target::Settings(8)),
-            ("tray", Target::Settings(8)),
+            ("dark", Target::Settings(0)),
+            ("tray", Target::Settings(0)),
         ] {
             let found = search(&items, query);
             let hit = found
@@ -1819,7 +1910,7 @@ mod tests {
                 .and_then(|i| i.accel)
         };
         assert_eq!(accel_of("Send files"), Some("<control>o"));
-        assert_eq!(accel_of("Pair another phone"), Some("<control>n"));
+        assert_eq!(accel_of("Pair another device"), Some("<control>n"));
         assert_eq!(accel_of("Connection history"), Some("<control>h"));
         assert_eq!(accel_of("Keyboard shortcuts"), Some("<control>question"));
     }
@@ -1925,5 +2016,50 @@ mod tests {
         let items = build(&alone);
         assert!(items.iter().any(|item| item.title == "Start at login"));
         assert!(!items.iter().any(|item| item.title.starts_with("Unpair")));
+    }
+
+    #[test]
+    fn the_typed_text_is_found_in_a_title_ignoring_case_and_accents() {
+        let runs = |text: &str, query: &str| matched_runs(text, query);
+        assert_eq!(
+            runs("Quiz prep", "qui"),
+            vec![("Qui".to_string(), true), ("z prep".to_string(), false)]
+        );
+        // Every word of the query, anywhere.
+        assert_eq!(
+            runs("Quiet hours: share Do Not Disturb", "do not"),
+            vec![
+                ("Quiet hours: share ".to_string(), false),
+                ("Do".to_string(), true),
+                (" ".to_string(), false),
+                ("Not".to_string(), true),
+                (" Disturb".to_string(), false),
+            ]
+        );
+        // Accents: the whole letter is marked, the text is unchanged.
+        assert_eq!(
+            runs("Caf\u{e9} menu", "cafe"),
+            vec![
+                ("Caf\u{e9}".to_string(), true),
+                (" menu".to_string(), false)
+            ]
+        );
+        assert_eq!(
+            runs("Cafe\u{301} menu", "cafe").concat_text(),
+            "Cafe\u{301} menu"
+        );
+        // Nothing typed or nothing found: one unmarked run.
+        assert_eq!(runs("Files", ""), vec![("Files".to_string(), false)]);
+        assert_eq!(runs("Files", "zzz"), vec![("Files".to_string(), false)]);
+        assert!(runs("", "a").is_empty());
+    }
+
+    trait ConcatText {
+        fn concat_text(&self) -> String;
+    }
+    impl ConcatText for Vec<(String, bool)> {
+        fn concat_text(&self) -> String {
+            self.iter().map(|(run, _)| run.as_str()).collect()
+        }
     }
 }

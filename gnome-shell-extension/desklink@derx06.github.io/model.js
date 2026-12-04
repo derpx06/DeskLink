@@ -20,11 +20,17 @@ export function lastSeen(device, now = new Date()) {
     return `last seen ${today ? time : `${seen.getDate()} ${MONTHS[seen.getMonth()]} ${time}`}`;
 }
 
+/// Ready, but the app says nothing has been heard for a few seconds
+/// (`quiet`; an old app never sends it, so it is only ever `=== true`).
+export const checking = device => !!device?.ready && device.quiet === true;
+
 /// "Connected · Wi-Fi · 82%, charging", "last seen 14:02", "Connecting…"
 /// (read out in accessible names, so words rather than a symbol).
 export function statusLine(device, now = new Date()) {
     if (!device)
         return 'No phone connected';
+    if (checking(device))
+        return 'Checking connection…';
     if (device.ready) {
         const parts = ['Connected'];
         if (ROUTE[device.path])
@@ -43,6 +49,8 @@ export function statusLine(device, now = new Date()) {
 export function headerLine(device, now = new Date()) {
     if (!device)
         return 'No phone connected';
+    if (checking(device))
+        return 'Checking connection…';
     if (device.ready) {
         const parts = ['Connected'];
         if (ROUTE[device.path])
@@ -56,8 +64,12 @@ export function headerLine(device, now = new Date()) {
 
 /// "Wi-Fi · 82%": the toggle's short subtitle (its title is the phone).
 export function shortStatus(device, now = new Date()) {
-    if (!device?.ready)
+    if (!device)
         return statusLine(device, now);
+    if (checking(device))
+        return 'Checking…'; // the tile's subtitle is narrow: the header says it in full
+    if (!device.ready)
+        return device.reachable ? 'Connecting…' : 'Not connected'; // the header has "last seen"
     const parts = [];
     if (ROUTE[device.path])
         parts.push(ROUTE[device.path]);
@@ -111,21 +123,163 @@ export function timer(unixMillis, nowMs = Date.now()) {
     return h > 0 ? `${h}:${two(m)}:${two(s)}` : `${m}:${two(s)}`;
 }
 
-const has = (device, action) => !!device?.actions?.includes(action);
+/// Whether the app offers `action` for `device` (an old app may send no list at all).
+export const has = (device, action) => !!device?.actions?.includes(action);
 
-/// The quick-action tiles: these six, three to a row, greyed out when the
-/// phone does not take one now (and not shown at all while it is away).
-export function quickTiles(device) {
-    const ready = !!device?.ready;
+/// The quick-action tiles: six in a 3x2 grid, each an icon over a short
+/// label, greyed out when the phone does not take one now (and not shown at
+/// all while it is away).
+/// Sound is the existing "Play the phone's sound here" switch (kind
+/// 'switch', same key, same gating as its row in More); it is left out for
+/// an app that sends no sound state. Lock is in More.
+export function quickTiles(device, desk) {
+    const ready = !!device?.ready && !checking(device);
     const name = device?.name ?? 'the phone';
-    return [
-        {id: 'send-files', icon: 'document-send-symbolic', label: 'Files', name: `Send files to ${name}`},
+    const tiles = [
+        {id: 'send-files', icon: 'document-send-symbolic', label: 'Send files', name: `Send files to ${name}`},
         {id: 'send-clipboard', icon: 'edit-paste-symbolic', label: 'Clipboard', name: `Send the clipboard to ${name}`},
-        {id: 'ring', icon: 'audio-volume-high-symbolic', label: 'Ring', name: `Ring ${name}`},
-        {id: 'lock', icon: 'system-lock-screen-symbolic', label: 'Lock', name: `Lock ${name}`},
-        {id: 'show-screen', icon: 'video-display-symbolic', label: 'Screen', name: `Show the screen of ${name}`},
-        {id: 'insert-photo', icon: 'camera-photo-symbolic', label: 'Photo', name: `Take a photo with ${name} and put it on the clipboard`},
-    ].map(tile => ({...tile, action: tile.id, enabled: ready && has(device, tile.id)}));
+        {id: 'show-screen', icon: 'video-display-symbolic', label: 'Phone screen', name: `Show the screen of ${name}`},
+        {id: 'ring', icon: 'audio-volume-high-symbolic', label: 'Ring phone', name: `Ring ${name}`},
+        {id: 'insert-photo', icon: 'camera-photo-symbolic', label: 'Photo', name: `Take a photo with ${name}`},
+    ].map(tile => ({...tile, kind: 'action', action: tile.id, enabled: ready && has(device, tile.id)}));
+    if (device?.sound) {
+        const on = !!device.sound.phoneSound;
+        tiles.push({
+            id: 'sound', kind: 'switch', key: 'phoneSound', on, icon: 'audio-speakers-symbolic', label: 'Sound',
+            name: `Play the sound of ${name} here`,
+            enabled: (ready && desk?.soundAvailable !== false) || on,
+        });
+    }
+    return tiles;
+}
+
+/// One dim line under the tiles when the phone is connected but takes none of
+/// them (an older DeskLink on it): greyed tiles alone give no reason.
+export function tilesNote(device) {
+    if (checking(device))
+        return `Checking the connection to ${device.name}…`;
+    if (!device?.ready || quickTiles(device).some(tile => tile.kind === 'action' && tile.enabled))
+        return '';
+    return `This version of DeskLink on ${device.name} can't do this yet`;
+}
+
+/// The header's avatar: the phone, or the screen glyph while the phone's
+/// screen is shown here or this computer's is on the phone (`live`).
+export function headerGlyph(device) {
+    const live = !!device?.ready && !!device.screen;
+    return {icon: live ? 'video-display-symbolic' : 'phone-symbolic', live};
+}
+
+/// What the offline card says, in plain words: the next step, not an error.
+export function offlineHint(device) {
+    if (!device || device.ready)
+        return '';
+    if (device.reachable)
+        return 'Waiting for the phone to answer.';
+    return `Open DeskLink on ${device.name} and keep it on the same Wi-Fi as this computer.`;
+}
+
+/// The menu with no phone paired: what to do, in two short lines.
+export const EMPTY = {
+    title: 'No phone yet',
+    hint: 'Open DeskLink on your phone, then pair it from DeskLink on this computer.',
+    button: 'Open DeskLink to pair',
+};
+
+/// A phone chip's state: 'ready' (connected), 'connecting', 'away', and what
+/// wants a look on it (`unread`, `live`).
+export function chipState(device) {
+    return {
+        state: checking(device) ? 'connecting' : (device.ready ? 'ready' : (device.reachable ? 'connecting' : 'away')),
+        unread: device.unread > 0 ? device.unread : 0,
+        live: !!device.screen || device.terminals > 0,
+    };
+}
+
+/// Whether the optional pill is on the top bar: only while a phone is
+/// connected and it has something to show (the pill is switched on in
+/// DeskLink, or a timer/download is going). An offline phone, or none, leaves
+/// no empty chrome behind.
+export function pillVisible({running, pillOn, items, devices}) {
+    return !!running && devices.some(device => device.ready) && (!!pillOn || items.length > 0);
+}
+
+/// Shows at once, hides only after `delay` ms of being unwanted (a link that
+/// flaps must not make the top bar jump). Starts hidden. `now(want)` skips the
+/// delay (the lock screen); `cancel()` drops a pending hide (disable).
+export function visibilityGate({show, hide, schedule, cancel, delay = 300}) {
+    let timer = null, shown = false;
+    const clear = () => {
+        if (timer !== null)
+            cancel(timer);
+        timer = null;
+    };
+    const apply = want => {
+        shown = want;
+        if (want)
+            show();
+        else
+            hide();
+    };
+    return {
+        set(want) {
+            if (want) {
+                clear();
+                if (!shown)
+                    apply(true);
+            } else if (shown && timer === null) {
+                timer = schedule(delay, () => {
+                    timer = null;
+                    apply(false);
+                });
+            }
+        },
+        now(want) {
+            clear();
+            if (want !== shown)
+                apply(want);
+        },
+        cancel: clear,
+    };
+}
+
+/// The top bar glyph's badge and its words (the accessible name; GNOME has no
+/// hover text for a panel icon). Coral while a phone uses this computer, else
+/// the accent for unread notifications or a transfer; `null` when quiet.
+export function panelBadge(devices, update = null) {
+    const ready = devices.filter(device => device.ready);
+    if (ready.length === 0)
+        return {badge: null, words: 'No phone connected'};
+    const unread = ready.reduce((sum, device) => sum + Math.max(0, device.unread ?? 0), 0);
+    const moving = ready.some(device => (device.transfers ?? []).length > 0);
+    const live = ready.some(device => device.screen || device.terminals > 0);
+    const words = [ready.length === 1 ? `${ready[0].name} connected` : `${ready.length} phones connected`];
+    if (live)
+        words.push('using this computer');
+    if (moving)
+        words.push('transferring files');
+    if (unread > 0)
+        words.push(`${unread} new notification${unread === 1 ? '' : 's'}`);
+    if (update)
+        words.push(update.required ? 'update needed' : 'update available');
+    return {badge: live ? 'live' : (unread > 0 || moving || update ? 'accent' : null), words: words.join(', ')};
+}
+
+/// The one quiet row and the dot for a newer DeskLink: what the desk says in
+/// `Desk` (`update_available`, `update_version`, `update_required`; an old
+/// desk sends none of them, so `=== true` is the whole guard). The version
+/// comes from a signed file but is still untrusted text: shown only when it
+/// looks like a version number (<= 24 characters), else left out, so there is
+/// no markup and no long line.
+export function updateInfo(desk) {
+    if (desk?.update_available !== true)
+        return null;
+    const raw = typeof desk.update_version === 'string' ? desk.update_version : '';
+    const version = raw.length <= 24 && /^[0-9]+(\.[0-9]+){0,3}([-+][0-9A-Za-z.+-]+)?$/.test(raw) ? raw : '';
+    const required = desk.update_required === true;
+    const title = required ? 'Update needed' : 'Update available';
+    const detail = version ? `DeskLink ${version} · Show` : 'Show';
+    return {required, version, title, detail, name: `${title} · ${detail}`};
 }
 
 // Rows -----------------------------------------------------------------
@@ -187,7 +341,7 @@ export function sections(device, desk, extras = {}) {
             enabled: !!extras.linkInClipboard,
             note: extras.linkInClipboard ? '' : 'Copy a link first',
         });
-    add('send', 'document-send-symbolic', 'Send & share', [
+    add('send', 'document-send-symbolic', 'Send and share', [
         has(device, 'send-files') && act('send-files', 'Send files…', 'document-send-symbolic'),
         has(device, 'send-clipboard') && act('send-clipboard', 'Send clipboard', 'edit-paste-symbolic'),
         linkRow,
@@ -206,7 +360,7 @@ export function sections(device, desk, extras = {}) {
         soundSwitch(device, desk, 'phoneMic', 'Use the phone as microphone'),
         soundSwitch(device, desk, 'phoneSound', 'Play the phone\'s sound here'),
     ], (device.sound && (device.sound.deskSound || device.sound.phoneMic || device.sound.phoneSound)) ? 'On' : '');
-    add('notes', 'document-edit-symbolic', 'Notes & clipboard', [
+    add('notes', 'document-edit-symbolic', 'Notes and clipboard', [
         act('new-note', 'New note', 'document-edit-symbolic', {device: false}),
         ...(extras.snippets ?? []).slice(0, 5).map(snippet => ({
             kind: 'snippet', id: `snippet:${snippet.id}`, label: snippet.label, text: snippet.text,
@@ -228,7 +382,7 @@ export function sections(device, desk, extras = {}) {
         has(device, 'open-notifications') &&
             act('open-notifications', unread ? `Open notifications (${unread})` : 'Open notifications', 'mail-unread-symbolic'),
     ], unread);
-    add('calls', 'call-start-symbolic', 'Calls & contacts', [
+    add('calls', 'call-start-symbolic', 'Calls and contacts', [
         phoneSwitch(device, 'namesCallers', 'Name callers from its contacts'),
         has(device, 'open-contacts') && act('open-contacts', 'Contacts…', 'x-office-address-book-symbolic'),
     ]);
@@ -237,8 +391,9 @@ export function sections(device, desk, extras = {}) {
         has(device, 'open-terminals') && act('open-terminals', 'Open terminals', 'utilities-terminal-symbolic'),
         phoneSwitch(device, 'terminalAccess', 'Terminal access'),
     ], device.terminals > 0 ? `${device.terminals} attached` : '');
-    add('screen', 'video-display-symbolic', 'Screen & control', [
+    add('screen', 'video-display-symbolic', 'Screen and control', [
         has(device, 'show-screen') && act('show-screen', 'Show its screen…', 'video-display-symbolic'),
+        has(device, 'lock') && act('lock', 'Lock the phone', 'system-lock-screen-symbolic'),
         has(device, 'end-sessions') && act('end-sessions', 'End what it is doing here', 'process-stop-symbolic'),
         phoneSwitch(device, 'glide', 'Glide the mouse onto it'),
     ]);
@@ -256,7 +411,7 @@ export function sections(device, desk, extras = {}) {
     const onCount = [device.settings?.terminalAccess, device.settings?.unlockNearby,
         device.settings?.galleryAccept, device.settings?.phoneKeepAwake, device.settings?.glide,
         desk?.deskMic].filter(Boolean).length;
-    add('privacy', 'channel-secure-symbolic', 'Privacy & security', [
+    add('privacy', 'channel-secure-symbolic', 'Privacy and security', [
         ...privacy,
         has(device, 'open-settings') && act('open-settings', 'All settings…', 'emblem-system-symbolic'),
         has(device, 'unpair') && act('unpair', `Unpair ${name}…`, 'edit-delete-symbolic', {danger: true}),
@@ -269,36 +424,49 @@ export function sections(device, desk, extras = {}) {
     return out;
 }
 
-/// What the menu shows, top to bottom. Rows for what is going on now come
-/// only while something is: a call, music, files moving, the Files sync, the
-/// phone's timers, a phone using this computer. Every area is folded into
+/// What the menu shows, top to bottom. What is going on now comes first and
+/// only while something is: a call, files moving, the Files sync, the phone's
+/// timers, a phone using this computer; then the quick tiles and the music. Every area is folded into
 /// More. A new kind of row is one more entry here and one more case in
 /// menu.js's `fillMenu`.
-export function menuBlocks(selected, devices = [], activities = []) {
+export function menuBlocks(selected, devices = [], activities = [], short = false, update = null) {
     if (!selected)
         return ['empty'];
     const blocks = [];
     if (devices.length > 1)
         blocks.push('switcher');
+    // The music sits directly under the header: one card with the phone's name.
+    if (selected.ready && selected.media)
+        blocks.push('media');
     if (!selected.ready)
         blocks.push('offline');
     if (selected.call)
         blocks.push('call');
-    if (selected.ready)
+    // What is happening now comes first; it is simply absent when nothing is.
+    // On a short screen (`short`) the tiles come first: they would
+    // be scrolled out of view under the rows.
+    if (short && selected.ready)
         blocks.push('tiles');
-    if (selected.ready && selected.media)
-        blocks.push('media');
+    if (devices.some(device => device.screen || device.terminals > 0))
+        blocks.push('live');
     if ((selected.transfers ?? []).length > 0)
         blocks.push('transfers');
     if (selected.bucket)
         blocks.push('bucket');
     if (activities.some(item => item.device === selected.id))
         blocks.push('activities');
-    if (devices.some(device => device.screen || device.terminals > 0))
-        blocks.push('live');
+    if (!short && selected.ready)
+        blocks.push('tiles');
+    if (update)
+        blocks.push('update');
     blocks.push('more', 'footer');
     return blocks;
 }
+
+/// How many "now" rows (sessions, files moving, sync, timers) the menu draws
+/// before folding the rest into "+N more": more would push the tiles and More
+/// out of a short screen.
+export const NOW_ROWS = 2;
 
 /// How tall the scrolled body may be when the menu is `excess` px taller
 /// than the screen leaves it (null: no limit). It gives way to the header and
@@ -375,8 +543,12 @@ export function everythingSent(device, desk, extras = {}) {
     const actions = new Set(['open', 'reconnect', 'try-again', 'end-sessions', 'media-play-pause', 'media-next', 'media-prev',
         'call-answer', 'call-decline', 'call-mute', 'call-unmute', 'call-end', 'new-note', 'lock-hand-off']);
     const keys = new Set();
-    for (const tile of quickTiles(device))
-        actions.add(tile.action);
+    for (const tile of quickTiles(device, desk)) {
+        if (tile.kind === 'switch')
+            keys.add(tile.key);
+        else
+            actions.add(tile.action);
+    }
     for (const section of sections(device, desk, {...extras, linkInClipboard: true})) {
         for (const row of section.rows) {
             if (row.kind === 'action')
@@ -422,7 +594,7 @@ export function seekReason(device, media) {
         return null;
     if (media.seekReason)
         return media.seekReason;
-    return device.actions.includes('media-seek') ? '' : 'Can\'t seek right now';
+    return device.actions?.includes('media-seek') ? '' : 'Can\'t seek right now';
 }
 
 /// A dragged slider's values: at most one send per `every` ms, the last value

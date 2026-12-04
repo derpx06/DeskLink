@@ -1,0 +1,62 @@
+name: Android CI
+
+# The Android app lives in android/; the desktop's own CI (ci.yml) ignores that folder.
+on:
+  push:
+    branches: [master, webrtc-stabilisation]
+    paths: ['android/**', '.github/workflows/android-ci.yml']
+  pull_request:
+    paths: ['android/**', '.github/workflows/android-ci.yml']
+
+permissions:
+  contents: read
+
+# One run per branch: a newer push cancels the older run.
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    working-directory: android
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+      # No SDK step: the runner image ships the Android SDK with platform android-37.0 (the old
+      # `sdkmanager platforms;android-37` name no longer exists, and setup-android failed before it).
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Unit tests
+        shell: bash
+        run: ./gradlew --no-daemon testDebugUnitTest 2>&1 | tee /tmp/ci-unit.log
+
+      # The log is not readable without a login, so say what failed as annotations.
+      - name: What failed
+        if: failure()
+        shell: bash
+        run: |
+          set +e +o pipefail
+          echo "::notice title=java::$(java -version 2>&1 | head -1) ; log bytes $(wc -c < /tmp/ci-unit.log 2>/dev/null)"
+          lines=$(sed 's/\x1b\[[0-9;]*m//g' /tmp/ci-unit.log 2>/dev/null | grep -E -A3 '^e: | FAILED$|What went wrong|tests completed' | grep -v '^--$' | head -16 | cut -c1-170 | tr '\n' '|')
+          tailtxt=$(tail -n 10 /tmp/ci-unit.log 2>/dev/null | sed 's/\x1b\[[0-9;]*m//g' | cut -c1-150 | tr '\n' '|')
+          echo "::error title=gradle::${lines:-no-matching-lines}  TAIL: $tailtxt"
+          true
+      - name: Lint
+        run: ./gradlew --no-daemon lintDebug
+      - name: Release build (unsigned)
+        run: ./gradlew --no-daemon assembleRelease
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: reports
+          path: |
+            android/build/reports/
+            android/build/test-results/
+          if-no-files-found: ignore

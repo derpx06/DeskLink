@@ -3,7 +3,10 @@ name: CI
 on:
   push:
     branches: [master, webrtc-stabilisation]
+    # The Android app has its own workflow (android-ci.yml).
+    paths-ignore: ['android/**', '.github/workflows/android-*.yml']
   pull_request:
+    paths-ignore: ['android/**', '.github/workflows/android-*.yml']
   # The release workflow runs this first and publishes only if it passes.
   workflow_call:
 
@@ -24,7 +27,7 @@ jobs:
       - name: Install dependencies
         run: |
           pacman -Syu --noconfirm --needed \
-            base-devel rust meson gtk4 libadwaita openssl libnice \
+            base-devel rust meson gtk4 libadwaita vte4 openssl libnice \
             gstreamer gst-plugins-base gst-plugins-good gst-plugins-bad \
             gst-plugin-pipewire gst-plugin-gtk4 gst-libav \
             desktop-file-utils appstream xorg-server-xvfb
@@ -38,26 +41,65 @@ jobs:
             ~/.cargo/git
             target
             relay/target
-          key: cargo-${{ hashFiles('Cargo.lock', 'relay/Cargo.lock') }}
+            core/target
+          key: cargo-${{ hashFiles('Cargo.lock', 'relay/Cargo.lock', 'core/Cargo.lock') }}
           restore-keys: cargo-
 
       - name: Desktop app
+        shell: bash
         run: |
-          cargo fmt --check
-          cargo clippy --all-targets --locked -- -D warnings
+          cargo fmt --check 2>&1 | tee /tmp/ci-fmt.log
+          cargo clippy --all-targets --locked -- -D warnings 2>&1 | tee /tmp/ci-clippy.log
           # Never a real session: widget tests run only on a dedicated Xvfb
           # (DESKLINK_TEST_DISPLAY), otherwise they skip.
           Xvfb :56 -screen 0 1280x800x24 >/dev/null 2>&1 &
           sleep 1
-          env -u DISPLAY -u WAYLAND_DISPLAY DESKLINK_TEST_DISPLAY=:56 cargo test --locked
+          env -u DISPLAY -u WAYLAND_DISPLAY DESKLINK_TEST_DISPLAY=:56 cargo test --locked 2>&1 | tee /tmp/ci-test.log
+
+      # The log is not readable without a login, so say what failed as annotations.
+      - name: What failed
+        if: failure()
+        shell: bash
+        run: |
+          set +e +o pipefail
+          echo "::notice title=logs::$(ls -l /tmp/ci-*.log 2>&1 | awk '{print $5, $9}' | tr '\n' '|')"
+          for f in /tmp/ci-fmt.log /tmp/ci-clippy.log /tmp/ci-test.log; do
+            [ -s "$f" ] || continue
+            lines=$(sed 's/\x1b\[[0-9;]*m//g' "$f" | grep -E '^(error|Diff in)|FAILED|panicked at|failures:|could not compile' | head -12 | cut -c1-140 | tr '\n' '|')
+            tailtxt=$(tail -n 8 "$f" | sed 's/\x1b\[[0-9;]*m//g' | cut -c1-150 | tr '\n' '|')
+            echo "::error title=$(basename "$f")::${lines:-no-matching-lines}  TAIL: $tailtxt"
+            why=$(sed 's/\x1b\[[0-9;]*m//g' "$f" | grep -A4 'panicked at' | head -14 | cut -c1-300 | tr '\n' '|')
+            [ -n "$why" ] && echo "::error title=panic::$why"
+            priv=$(sed 's/\x1b\[[0-9;]*m//g' "$f" | grep -E -A7 'panicked at src/test_privileges' | head -16 | cut -c1-400 | tr '\n' '|')
+            [ -n "$priv" ] && echo "::error title=privileges::$priv"
+          done
+          true
 
       - name: Third-party licences are current
+        shell: bash
         run: |
+          # The script reads crate sources offline, and the relay's crates are only
+          # downloaded by its own step further down.
+          cargo fetch --locked
+          cargo fetch --locked --manifest-path relay/Cargo.toml
           scripts/third-party-licenses.sh /tmp/THIRD_PARTY_LICENSES
-          diff -q /tmp/THIRD_PARTY_LICENSES THIRD_PARTY_LICENSES
+          # Every crate and its licence expression must match; the licence texts under them
+          # depend on which crate sources this runner's cache happens to hold.
+          rows() { grep -E '^[^ ]+ [0-9][^ ]*: ' "$1"; }
+          if ! diff <(rows /tmp/THIRD_PARTY_LICENSES) <(rows THIRD_PARTY_LICENSES); then
+            echo "::error title=licences::$(diff <(rows /tmp/THIRD_PARTY_LICENSES) <(rows THIRD_PARTY_LICENSES) | head -12 | cut -c1-200 | tr '\n' '|')"
+            exit 1
+          fi
 
       - name: Flatpak manifest agrees with the version and SECURITY.md
         run: python3 flatpak/check-manifest.py
+
+      - name: Core crate
+        working-directory: core
+        run: |
+          cargo fmt --check
+          cargo clippy --all-targets --locked -- -D warnings
+          cargo test --locked
 
       - name: Relay
         working-directory: relay
@@ -99,7 +141,7 @@ jobs:
           apt-get update
           apt-get install -y --no-install-recommends \
             build-essential ca-certificates curl git pkg-config gettext \
-            libglib2.0-dev-bin libgtk-4-dev libadwaita-1-dev libssl-dev \
+            libglib2.0-dev-bin libgtk-4-dev libadwaita-1-dev libvte-2.91-gtk4-dev libssl-dev \
             libgstreamer1.0-dev libgstreamer-plugins-base1.0-dev \
             libgstreamer-plugins-bad1.0-dev \
             gstreamer1.0-plugins-base gstreamer1.0-plugins-good \
@@ -124,15 +166,49 @@ jobs:
           restore-keys: cargo-${{ matrix.image }}-
 
       - name: Build and test
+        # No display here: the widget tests run in the Arch job above; these
+        # builds keep the code compiling and the logic tests passing on the
+        # oldest supported libraries.
+        shell: bash
+        env:
+          DESKLINK_TEST_NO_DISPLAY: "1"
         run: |
-          cargo build --locked
-          cargo test --locked
+          cargo build --locked 2>&1 | tee /tmp/ci-build.log
+          cargo test --locked 2>&1 | tee /tmp/ci-test.log
+
+      - name: What failed
+        if: failure()
+        shell: bash
+        run: |
+          set +e +o pipefail
+          echo "::notice title=logs::$(ls -l /tmp/ci-*.log 2>&1 | awk '{print $5, $9}' | tr '\n' '|')"
+          for f in /tmp/ci-build.log /tmp/ci-test.log; do
+            [ -s "$f" ] || continue
+            lines=$(sed 's/\x1b\[[0-9;]*m//g' "$f" | grep -E '^error|FAILED|panicked at|failures:|could not compile' | head -12 | cut -c1-140 | tr '\n' '|')
+            tailtxt=$(tail -n 8 "$f" | sed 's/\x1b\[[0-9;]*m//g' | cut -c1-150 | tr '\n' '|')
+            echo "::error title=$(basename "$f")::${lines:-no-matching-lines}  TAIL: $tailtxt"
+            priv=$(sed 's/\x1b\[[0-9;]*m//g' "$f" | grep -E -A7 'panicked at src/test_privileges' | head -16 | cut -c1-400 | tr '\n' '|')
+            [ -n "$priv" ] && echo "::error title=privileges::$priv"
+          done
+          true
 
   # Licences, banned crates and sources (deny.toml), and known advisories.
   deny:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
-      - uses: EmbarkStudios/cargo-deny-action@3c6349835b2b7b196a839186cb8b78e02f7b5f25 # v2
-        with:
-          command: check
+      # Run cargo-deny directly (not through the action) so a failure can say why: the log is not readable without a login.
+      - name: cargo-deny
+        shell: bash
+        run: |
+          cargo install cargo-deny --locked
+          cargo deny --all-features check 2>&1 | tee /tmp/ci-deny.log
+      - name: What failed
+        if: failure()
+        shell: bash
+        run: |
+          set +e +o pipefail
+          lines=$(sed 's/\x1b\[[0-9;]*m//g' /tmp/ci-deny.log 2>/dev/null | grep -E '^(error|warning\[(vulnerability|yanked|unsound|notice|license|banned|source))|failed|FAILED' | head -12 | cut -c1-160 | tr '\n' '|')
+          tailtxt=$(tail -n 8 /tmp/ci-deny.log 2>/dev/null | sed 's/\x1b\[[0-9;]*m//g' | cut -c1-160 | tr '\n' '|')
+          echo "::error title=cargo-deny::${lines:-no-matching-lines}  TAIL: $tailtxt"
+          true

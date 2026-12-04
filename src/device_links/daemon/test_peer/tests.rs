@@ -624,6 +624,153 @@ fn no_peer_is_built_over_a_closed_bootstrap_link_and_none_asks_a_server() {
     );
 }
 
+/// The LAN link's budget when the phone is awake: probed every 10 s, every 2 s
+/// once its data channel went quiet (10 s while dozing: the deliberate thaw), buried after 30 s, or 8 s
+/// when the data channel has been silent as well, or 3 s when it said it is
+/// leaving. Dozing keeps 90 s whatever else is true.
+#[test]
+fn an_awake_phone_is_probed_every_two_seconds_and_judged_on_both_paths() {
+    use crate::device_links::daemon::{
+        heartbeat_idle, lan_dead_after, HEARTBEAT_DEAD, HEARTBEAT_DEAD_DOZING, HEARTBEAT_IDLE,
+        HEARTBEAT_IDLE_AWAKE,
+    };
+    use std::time::Duration;
+    let s = Duration::from_secs;
+    // A healthy phone sees the old LAN rate; only a data channel that did not
+    // answer the desk's probe escalates it.
+    assert_eq!(heartbeat_idle(false, None), HEARTBEAT_IDLE);
+    assert_eq!(
+        heartbeat_idle(false, Some(s(2))),
+        HEARTBEAT_IDLE,
+        "answering"
+    );
+    assert_eq!(heartbeat_idle(false, Some(s(3))), HEARTBEAT_IDLE_AWAKE);
+    assert_eq!(
+        heartbeat_idle(true, Some(s(60))),
+        HEARTBEAT_IDLE,
+        "the thaw stays 10 s"
+    );
+    assert_eq!(lan_dead_after(false, false, None), HEARTBEAT_DEAD);
+    assert_eq!(lan_dead_after(false, false, Some(s(7))), HEARTBEAT_DEAD);
+    assert_eq!(lan_dead_after(false, false, Some(s(8))), s(8));
+    assert_eq!(lan_dead_after(false, true, Some(s(0))), s(3));
+    assert_eq!(
+        lan_dead_after(true, true, Some(s(60))),
+        HEARTBEAT_DEAD_DOZING
+    );
+
+    let net = TestNetwork::new();
+    let (desktop, _phone) = peer_pair(&net, "desktop-1", "phone-1");
+    let tick = |silence: Duration, dozing: bool, data: Option<Duration>| {
+        desktop.sessions.liveness_tick(
+            std::time::Instant::now() + silence,
+            |_| heartbeat_idle(dozing, data),
+            |_| lan_dead_after(dozing, false, data),
+        )
+    };
+    assert!(
+        tick(s(5), false, Some(s(1))).probe.is_empty(),
+        "healthy data: 10 s"
+    );
+    assert_eq!(tick(s(10), false, Some(s(1))).probe.len(), 1);
+    assert!(tick(s(1), false, Some(s(4))).probe.is_empty());
+    assert_eq!(
+        tick(s(2), false, Some(s(4))).probe.len(),
+        1,
+        "suspicious: 2 s"
+    );
+    assert!(
+        tick(s(2), true, Some(s(60))).probe.is_empty(),
+        "dozing: 10 s"
+    );
+    assert_eq!(tick(s(10), true, Some(s(60))).probe.len(), 1);
+    assert!(tick(s(8), false, None).dead.is_empty(), "LAN alone: 30 s");
+    assert_eq!(
+        tick(s(8), false, Some(s(9))).dead.len(),
+        1,
+        "both silent: 8 s"
+    );
+    assert!(tick(s(8), true, Some(s(9))).dead.is_empty(), "dozing: 90 s");
+}
+
+/// CONC-5: a stale data clock (no feature-ready peer) neither escalates the
+/// LAN heartbeat to 2 s nor cuts its budget to 8 s.
+#[test]
+fn a_stale_data_clock_without_a_ready_peer_does_not_tighten_the_lan_rules() {
+    use crate::device_links::daemon::{
+        heartbeat_idle, lan_dead_after, scoped_data_silence, HEARTBEAT_DEAD, HEARTBEAT_IDLE,
+    };
+    let stale = Some(std::time::Duration::from_secs(120));
+    assert_eq!(scoped_data_silence(false, stale), None);
+    assert_eq!(
+        heartbeat_idle(false, scoped_data_silence(false, stale)),
+        HEARTBEAT_IDLE
+    );
+    assert_eq!(
+        lan_dead_after(false, false, scoped_data_silence(false, stale)),
+        HEARTBEAT_DEAD
+    );
+    assert_eq!(scoped_data_silence(true, stale), stale);
+}
+
+/// CONC-6: an adopted replacement socket is the phone completing a
+/// handshake: a stale `leaving` does not outlive it.
+#[test]
+fn a_stale_leaving_report_does_not_survive_a_new_link() {
+    let net = TestNetwork::new();
+    let (mut desktop, phone) = paired_pair(&net);
+    let id = desktop.peer_id();
+    let mut bye = NetworkPacket::new(crate::device_links::packet::PACKET_TYPE_HEARTBEAT);
+    bye.set("leaving", true);
+    crate::device_links::webrtc::coordinator::note_heartbeat(&id, &bye);
+    assert!(crate::device_links::webrtc::coordinator::is_leaving(&id));
+    desktop.drop_link();
+    attach_fresh_link(&mut desktop, &net);
+    assert!(
+        !crate::device_links::webrtc::coordinator::is_leaving(&id),
+        "a new link clears it"
+    );
+    let _ = phone;
+}
+
+/// CONC-3: the send after the preflight takes a fresh snapshot: the session is
+/// replaced INSIDE the preflight (the phone reconnected while it waited), and
+/// the send must see the current binding, not the one from before the wait.
+#[test]
+fn the_send_after_the_preflight_sees_the_session_replaced_during_it() {
+    use crate::device_links::core::SessionLink;
+    let sessions = Arc::new(crate::device_links::core::DeviceManager::new());
+    let register = || {
+        sessions
+            .register_link(
+                "phone-x".into(),
+                SessionLink::test_placeholder("phone-x"),
+                true,
+            )
+            .unwrap()
+            .binding
+    };
+    let first = register();
+    let mut seen = None;
+    let result = super::super::commands::run_on_fresh_transport_for_test(
+        &sessions,
+        "phone-x",
+        |_| {
+            register();
+            Ok(())
+        },
+        |transport| {
+            seen = Some(transport.binding().generation);
+            Ok(())
+        },
+    );
+    assert_eq!(result, Ok(()));
+    assert!(
+        seen.unwrap() > first.generation,
+        "the send ran on the old snapshot"
+    );
+}
+
 /// A dozing phone (frozen by its OS) gets 90 s of LAN silence before its
 /// link is buried; an awake one keeps the 30 s budget.
 #[test]
@@ -636,11 +783,11 @@ fn a_dozing_phone_keeps_its_lan_link_for_ninety_seconds() {
     let net = TestNetwork::new();
     let (desktop, _phone) = peer_pair(&net, "desktop-1", "phone-1");
     let after = |silence: Duration, dozing: bool| {
-        desktop
-            .sessions
-            .liveness_tick(std::time::Instant::now() + silence, HEARTBEAT_IDLE, |_| {
-                heartbeat_dead(dozing)
-            })
+        desktop.sessions.liveness_tick(
+            std::time::Instant::now() + silence,
+            |_| HEARTBEAT_IDLE,
+            |_| heartbeat_dead(dozing),
+        )
     };
     assert_eq!(after(HEARTBEAT_DEAD, false).dead.len(), 1, "awake: 30 s");
     let dozing = after(Duration::from_secs(60), true);
@@ -686,6 +833,44 @@ fn an_unpaired_link_idle_for_a_minute_is_closed() {
         .is_empty());
 }
 
+/// A stranger's session is forgotten once its link is gone and it has been
+/// quiet a while; a live link and a trusted phone are kept.
+#[test]
+fn a_disconnected_strangers_session_is_reaped() {
+    let net = TestNetwork::new();
+    let (desktop, _phone) = peer_pair(&net, "desktop-1", "phone-1");
+    let id = desktop.binding.device_id.clone();
+    let max = std::time::Duration::from_secs(300);
+    let later = std::time::Instant::now() + max;
+    assert_eq!(
+        desktop.sessions.reap_stale_sessions(later, max, |_| false),
+        0,
+        "link is live"
+    );
+    desktop
+        .sessions
+        .disconnect_if_current(&desktop.binding, "gone".to_string());
+    assert_eq!(
+        desktop
+            .sessions
+            .reap_stale_sessions(std::time::Instant::now(), max, |_| false),
+        0,
+        "too recent"
+    );
+    assert_eq!(
+        desktop
+            .sessions
+            .reap_stale_sessions(later, max, |c| c == id),
+        0,
+        "trusted"
+    );
+    assert_eq!(
+        desktop.sessions.reap_stale_sessions(later, max, |_| false),
+        1
+    );
+    assert!(desktop.sessions.current_binding(&id).is_none());
+}
+
 /// A heartbeat is consumed as liveness and never dispatched as a feature.
 ///
 /// It arrives on an **unpaired** session here on purpose. Anything reaching
@@ -721,6 +906,40 @@ fn a_heartbeat_is_liveness_and_never_a_feature_packet() {
         .filter(|packet| packet.get_bool("pair") == Some(false))
         .count();
     assert_eq!(answered, 0, "and must never provoke a not-paired notice");
+}
+
+/// Two computers send no beats of their own, so a paired peer's beat is answered once, and an
+/// answer is never answered: the sender's LAN silence clock sees the link alive (the link was
+/// declared dead every 30 s between two desktops) and nothing ping-pongs.
+#[test]
+fn a_lan_heartbeat_is_answered_once_and_an_answer_never() {
+    use crate::device_links::packet::PACKET_TYPE_HEARTBEAT;
+    let _one_code = crate::device_links::pairing_qr::TEST_LOCK
+        .lock()
+        .unwrap_or_else(|e| e.into_inner());
+    let net = TestNetwork::new();
+    let (mut desktop, phone) = paired_pair(&net);
+    let replies = |net: &Arc<TestNetwork>| {
+        net.sent_by(0)
+            .into_iter()
+            .filter(|p| p.packet_type == PACKET_TYPE_HEARTBEAT && p.get_bool("reply") == Some(true))
+            .count()
+    };
+    let before = replies(&net);
+    phone
+        .binding
+        .link
+        .send_packet(&NetworkPacket::new(PACKET_TYPE_HEARTBEAT))
+        .expect("sends");
+    net.advance(0);
+    desktop.pump();
+    assert_eq!(replies(&net) - before, 1, "a beat is answered once");
+    let mut answer = NetworkPacket::new(PACKET_TYPE_HEARTBEAT);
+    answer.set("reply", true);
+    phone.binding.link.send_packet(&answer).expect("sends");
+    net.advance(0);
+    desktop.pump();
+    assert_eq!(replies(&net) - before, 1, "an answer is never answered");
 }
 
 /// An unpaired link's heartbeats are liveness and nothing more: a stranger
@@ -1634,6 +1853,7 @@ fn a_relay_link_cannot_start_or_answer_a_pairing_and_can_still_unpair() {
         protocol_version: PROTOCOL_VERSION,
         incoming_capabilities: Vec::new(),
         outgoing_capabilities: Vec::new(),
+        caps: Vec::new(),
         instance_id: None,
         app_version: None,
     };
@@ -1736,6 +1956,7 @@ fn relay_session(
         protocol_version: PROTOCOL_VERSION,
         incoming_capabilities: Vec::new(),
         outgoing_capabilities: Vec::new(),
+        caps: Vec::new(),
         instance_id: None,
         app_version: None,
     };
@@ -1933,4 +2154,746 @@ fn a_qr_only_link_survives_an_address_refresh_and_still_pairs() {
         binding.link.close();
     }
     pairing_qr::cancel();
+}
+
+/// Two peers whose identities advertise WebRTC signaling, the first being
+/// the one whose device id sorts LOWER (`lower_is_desk`: the desk is then the
+/// deterministic WebRTC initiator) or HIGHER. Returns `(desk, phone)`.
+fn pair_by_roles(net: &Arc<TestNetwork>, lower_is_desk: bool) -> (TestPeer, TestPeer) {
+    let (a, b) = super::peer_pair_with(
+        net,
+        "desk-role",
+        "phone-role",
+        &[crate::device_links::packet::PACKET_TYPE_WEBRTC_SIGNAL_V1],
+    );
+    let a_lower = a.local_id() < b.local_id();
+    if a_lower == lower_is_desk {
+        (a, b)
+    } else {
+        (b, a)
+    }
+}
+
+/// The packet types waiting on `peer`'s end of the wire, read raw (nothing is
+/// applied: the phone side of these tests is Android, which reacts to nothing
+/// a desktop test peer would).
+fn waiting_types(peer: &TestPeer) -> Vec<String> {
+    use crate::device_links::core::ReadOutcome;
+    let mut line = Vec::new();
+    let mut types = Vec::new();
+    while let Ok(ReadOutcome::Byte(byte)) = peer.binding.link.read_byte() {
+        line.push(byte);
+        if byte == b'\n' {
+            if let Ok(packet) = NetworkPacket::deserialize(&line) {
+                types.push(packet.packet_type);
+            }
+            line.clear();
+        }
+    }
+    types
+}
+
+fn wait_for(within: std::time::Duration, mut done: impl FnMut() -> bool) -> bool {
+    let until = std::time::Instant::now() + within;
+    while std::time::Instant::now() < until {
+        if done() {
+            return true;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(25));
+    }
+    done()
+}
+
+/// F-QA2-1: pairing STARTED FROM THE PHONE, the desk accepts, and the desk is
+/// the deterministic initiator (its id sorts lower). The phone then waits for
+/// an offer that nothing ever sent (it started nothing: Android's side of the
+/// phone-started pairing only offers when IT is the initiator), the link idled
+/// on heartbeats until the phone app restarted. Accepting must start the
+/// negotiation, with no reconnect.
+#[test]
+fn a_phone_started_pairing_the_desk_accepts_starts_the_negotiation_when_the_desk_initiates() {
+    let net = TestNetwork::new();
+    let (mut desk, phone) = pair_by_roles(&net, true);
+    assert!(desk.local_id() < phone.local_id());
+    phone.request_pair();
+    net.advance(0);
+    desk.pump();
+    desk.accept();
+    assert!(desk.is_trusted());
+    assert!(
+        wait_for(std::time::Duration::from_secs(5), || desk
+            .sessions
+            .active_webrtc_attempt(&desk.binding)
+            .ok()
+            .flatten()
+            .is_some()),
+        "the desk never offered: the connection waits for a reconnect"
+    );
+}
+
+/// The mirror: the phone's id sorts lower, so it offers by itself; the desk
+/// (the responder) asks once after 3 s if nothing arrived, as for any fresh
+/// link. Accepting still schedules that, and it is the only thing asked.
+#[test]
+fn a_phone_started_pairing_the_desk_accepts_asks_the_phone_to_offer_when_the_phone_initiates() {
+    let net = TestNetwork::new();
+    let (mut desk, phone) = pair_by_roles(&net, false);
+    assert!(desk.local_id() > phone.local_id());
+    phone.request_pair();
+    net.advance(0);
+    desk.pump();
+    desk.accept();
+    assert!(desk.is_trusted());
+    let signal = crate::device_links::packet::PACKET_TYPE_WEBRTC_SIGNAL_V1;
+    let mut seen = Vec::new();
+    assert!(
+        wait_for(std::time::Duration::from_secs(6), || {
+            net.advance(0);
+            seen.extend(waiting_types(&phone));
+            seen.iter().any(|kind| kind == signal)
+        }),
+        "no restart request reached the phone: {seen:?}"
+    );
+    assert!(
+        desk.sessions
+            .active_webrtc_attempt(&desk.binding)
+            .ok()
+            .flatten()
+            .is_none(),
+        "the responder never offers"
+    );
+}
+
+/// A phone whose identity does not take WebRTC signaling is not pushed into a
+/// negotiation it cannot have (the capability is the link's identity).
+#[test]
+fn accepting_a_phone_that_takes_no_webrtc_starts_nothing() {
+    let net = TestNetwork::new();
+    let (a, b) = peer_pair(&net, "desk-nocap", "phone-nocap");
+    let (mut desk, phone) = if a.local_id() < b.local_id() {
+        (a, b)
+    } else {
+        (b, a)
+    };
+    phone.request_pair();
+    net.advance(0);
+    desk.pump();
+    desk.accept();
+    std::thread::sleep(std::time::Duration::from_millis(600));
+    assert!(desk
+        .sessions
+        .active_webrtc_attempt(&desk.binding)
+        .ok()
+        .flatten()
+        .is_none());
+}
+
+/// F-QA2-4: the desk unpaired a phone it could not tell (the link was gone).
+/// The phone, unpaired for the desk but not for itself, only heartbeats on its
+/// next link, and the desk ignores an unpaired session's heartbeats on
+/// purpose: it was left on "Connecting..." for minutes. The desk now owes it
+/// a `pair:false` and answers on its next IDENTITY, not on heartbeats.
+#[test]
+fn an_unpair_nobody_heard_is_answered_on_the_devices_next_identity() {
+    let _one_code = crate::device_links::pairing_qr::TEST_LOCK
+        .lock()
+        .unwrap_or_else(|e| e.into_inner());
+    use crate::device_links::packet::PACKET_TYPE_HEARTBEAT;
+    let net = TestNetwork::new();
+    let (mut desktop, mut phone) = paired_pair(&net);
+    desktop.drop_link();
+    desktop.unpair();
+    assert!(!desktop.is_trusted());
+    phone.drop_link();
+    net.advance(0);
+    desktop.relink();
+    phone.relink();
+    assert!(phone.is_trusted(), "the phone never heard");
+    // Heartbeats on the new link are not the answer.
+    let mut beat = NetworkPacket::new(PACKET_TYPE_HEARTBEAT);
+    beat.set("dozing", false);
+    phone.binding.link.send_packet(&beat).expect("sends");
+    net.advance(0);
+    desktop.pump();
+    phone.pump();
+    assert!(phone.is_trusted(), "a heartbeat does not answer it");
+    // The identity does.
+    super::super::handshake::answer_owed_not_paired(&desktop.binding, false);
+    net.advance(0);
+    phone.pump();
+    assert!(!phone.is_trusted(), "told on the next identity");
+}
+
+/// An unpair that was delivered owes nothing; the debt is bounded in count
+/// and age, and a pairing clears it.
+#[test]
+fn the_owed_unpair_is_bounded_and_cleared_by_a_pairing() {
+    use super::super::pairing_commands::{
+        clear_owed_not_paired, owe_not_paired, take_owed_not_paired, OWED_MAX_AGE, OWED_MAX_ANSWERS,
+    };
+    let now = std::time::Instant::now();
+    let id = "owed-bounds-phone";
+    assert!(!take_owed_not_paired(id, now), "nothing owed");
+    owe_not_paired(id);
+    for _ in 0..OWED_MAX_ANSWERS {
+        assert!(take_owed_not_paired(id, now));
+    }
+    assert!(
+        !take_owed_not_paired(id, now),
+        "answered at most {OWED_MAX_ANSWERS} times"
+    );
+    owe_not_paired(id);
+    assert!(
+        !take_owed_not_paired(id, now + OWED_MAX_AGE + std::time::Duration::from_secs(1)),
+        "too old"
+    );
+    owe_not_paired(id);
+    clear_owed_not_paired(id);
+    assert!(!take_owed_not_paired(id, now), "a pairing ends the debt");
+
+    // A delivered unpair (link up) owes nothing.
+    let net = TestNetwork::new();
+    let (desktop, _phone) = paired_pair(&net);
+    desktop.unpair();
+    assert!(!take_owed_not_paired(&desktop.peer_id(), now));
+}
+
+/// A paired link is never sent the answer (it is for unpaired identities).
+#[test]
+fn a_paired_link_is_not_told_it_is_unpaired() {
+    use super::super::pairing_commands::owe_not_paired;
+    let net = TestNetwork::new();
+    let (desktop, phone) = paired_pair(&net);
+    owe_not_paired(&desktop.peer_id());
+    super::super::handshake::answer_owed_not_paired(&desktop.binding, true);
+    net.advance(0);
+    assert!(phone.is_trusted());
+    assert!(waiting_types(&phone).is_empty());
+    super::super::pairing_commands::clear_owed_not_paired(&desktop.peer_id());
+}
+
+/// The production attach path for a fresh link of `desk`'s phone: what a
+/// reconnecting phone goes through (`paired` as the trust store says).
+fn attach_fresh_link(desk: &mut TestPeer, net: &Arc<TestNetwork>) {
+    net.reconnect(desk.end);
+    let transport: Arc<dyn crate::device_links::core::LinkTransport> = Arc::new(net.end(desk.end));
+    let link = SessionLink::new(
+        Arc::clone(&transport),
+        desk.peer_certificate_pem.clone(),
+        desk.local_public_der.clone(),
+        desk.remote_public_der.clone(),
+        desk.info.clone(),
+    );
+    super::super::handshake::attach_bootstrap_link(
+        &desk.peer_id(),
+        link,
+        transport,
+        desk.is_trusted(),
+        false,
+        Arc::clone(&desk.config),
+        Arc::clone(&desk.devices),
+        Arc::clone(&desk.sessions),
+        Arc::clone(&desk.events),
+    )
+    .unwrap();
+    desk.binding = desk.sessions.current_binding(&desk.peer_id()).unwrap();
+}
+
+fn desk_attempt(desk: &TestPeer) -> bool {
+    desk.sessions
+        .active_webrtc_attempt(&desk.binding)
+        .ok()
+        .flatten()
+        .is_some()
+}
+
+/// The owed `pair:false` through the PRODUCTION wiring (`attach_bootstrap_link`
+/// on the device's next link), not a hand call.
+#[test]
+fn the_owed_unpair_is_answered_by_the_production_attach_path() {
+    let _one_code = crate::device_links::pairing_qr::TEST_LOCK
+        .lock()
+        .unwrap_or_else(|e| e.into_inner());
+    let net = TestNetwork::new();
+    let (mut desktop, mut phone) = paired_pair(&net);
+    desktop.drop_link();
+    desktop.unpair();
+    phone.drop_link();
+    phone.relink();
+    attach_fresh_link(&mut desktop, &net);
+    net.advance(0);
+    phone.pump();
+    assert!(!phone.is_trusted(), "told on its next identity");
+}
+
+/// A live QR code: a same-certificate phone re-pairing by scan sends its proof
+/// on the link, and a `pair:false` ahead of it would decline the pairing.
+#[test]
+fn an_owed_unpair_is_not_sent_while_a_qr_code_is_live() {
+    let _one_code = crate::device_links::pairing_qr::TEST_LOCK
+        .lock()
+        .unwrap_or_else(|e| e.into_inner());
+    use crate::device_links::pairing_qr;
+    let net = TestNetwork::new();
+    let (mut desktop, mut phone) = paired_pair(&net);
+    desktop.drop_link();
+    desktop.unpair();
+    phone.drop_link();
+    phone.relink();
+    let der = desktop
+        .config
+        .lock()
+        .unwrap()
+        .certificate()
+        .to_der()
+        .unwrap();
+    let id = desktop.local_id();
+    pairing_qr::start(&id, &der, None, &[], 1716).unwrap();
+    attach_fresh_link(&mut desktop, &net);
+    net.advance(0);
+    phone.pump();
+    pairing_qr::cancel();
+    assert!(phone.is_trusted(), "nothing declined the scan");
+    // Starting a code (the command) also ends every debt.
+    super::super::pairing_commands::owe_not_paired(&desktop.peer_id());
+    super::super::pairing_commands::clear_all_owed_not_paired();
+    assert!(!super::super::pairing_commands::take_owed_not_paired(
+        &desktop.peer_id(),
+        std::time::Instant::now()
+    ));
+}
+
+/// Starting a pairing here ends the debt: a link flap right after "Pair"
+/// must not decline the phone's pending request.
+#[test]
+fn pressing_pair_ends_the_owed_unpair() {
+    let net = TestNetwork::new();
+    let (desktop, _phone) = peer_pair(&net, "owed-pair-d", "owed-pair-p");
+    super::super::pairing_commands::owe_not_paired(&desktop.peer_id());
+    desktop.request_pair();
+    assert!(!super::super::pairing_commands::take_owed_not_paired(
+        &desktop.peer_id(),
+        std::time::Instant::now()
+    ));
+}
+
+/// The sibling orientation of F-QA2-1: the phone asked, and the desk USER
+/// presses Pair (not Accept) while the request is pending. `request_packet`
+/// in `RequestedByPeer` is an acceptance and must start the negotiation too.
+#[test]
+fn pressing_pair_on_a_pending_phone_request_starts_the_negotiation() {
+    let net = TestNetwork::new();
+    let (mut desk, phone) = pair_by_roles(&net, true);
+    phone.request_pair();
+    net.advance(0);
+    desk.pump();
+    assert_eq!(desk.pair_state(), PairState::RequestedByPeer);
+    desk.request_pair();
+    assert!(desk.is_trusted());
+    assert!(
+        wait_for(std::time::Duration::from_secs(5), || desk_attempt(&desk)),
+        "the desk never offered"
+    );
+}
+
+/// A second Accept finds no request: it errors and spawns nothing more.
+#[test]
+fn a_double_accept_starts_one_negotiation() {
+    let net = TestNetwork::new();
+    let (mut desk, phone) = pair_by_roles(&net, true);
+    phone.request_pair();
+    net.advance(0);
+    desk.pump();
+    desk.accept();
+    assert!(wait_for(
+        std::time::Duration::from_secs(5),
+        || desk_attempt(&desk)
+    ));
+    let first = desk.sessions.active_webrtc_attempt(&desk.binding).unwrap();
+    let before = desk.errors.lock().unwrap().len();
+    desk.accept();
+    assert!(
+        desk.errors.lock().unwrap().len() > before,
+        "no request to accept"
+    );
+    std::thread::sleep(std::time::Duration::from_millis(1_500));
+    assert_eq!(
+        desk.sessions.active_webrtc_attempt(&desk.binding).unwrap(),
+        first,
+        "one attempt"
+    );
+}
+
+/// Desk-started pairing, both orientations: the phone accepts and the desk
+/// negotiates (initiator) or asks the phone to (responder).
+#[test]
+fn a_desk_started_pairing_reaches_the_negotiation_in_both_orientations() {
+    for lower_is_desk in [true, false] {
+        let net = TestNetwork::new();
+        let (mut desk, mut phone) = pair_by_roles(&net, lower_is_desk);
+        desk.request_pair();
+        net.advance(0);
+        phone.pump();
+        phone.accept();
+        net.advance(0);
+        desk.pump();
+        assert!(desk.is_trusted());
+        if lower_is_desk {
+            assert!(
+                wait_for(std::time::Duration::from_secs(5), || desk_attempt(&desk)),
+                "the initiating desk offered"
+            );
+        } else {
+            // The phone is the initiator: its own acceptance starts it.
+            assert!(
+                wait_for(std::time::Duration::from_secs(5), || {
+                    net.advance(0);
+                    phone
+                        .sessions
+                        .active_webrtc_attempt(&phone.binding)
+                        .ok()
+                        .flatten()
+                        .is_some()
+                }),
+                "the initiating phone offered"
+            );
+        }
+    }
+}
+
+/// An unpair right after the accept: the scheduled retries see the device is
+/// no longer paired and offer nothing.
+#[test]
+fn an_unpair_right_after_the_accept_stops_the_scheduled_offer() {
+    let net = TestNetwork::new();
+    let (mut desk, phone) = pair_by_roles(&net, true);
+    phone.request_pair();
+    net.advance(0);
+    desk.pump();
+    desk.accept();
+    desk.unpair();
+    std::thread::sleep(std::time::Duration::from_millis(1_500));
+    assert!(!desk_attempt(&desk), "no offer for an unpaired phone");
+}
+
+/// QA4-17: the desk is the initiator, its recovery ladder is spent ("Can't
+/// reach", nobody retries) and the phone's LAN link is alive. The responder
+/// phone's signed `restart_request` over that link makes the desk offer
+/// again, and the "Can't reach" words go. A state ask, never a command: it
+/// only works because the desk verified the phone's signature, and it does
+/// not reset the ladder (it stays capped).
+#[test]
+fn a_responder_phones_restart_request_revives_a_desk_whose_ladder_is_spent() {
+    use crate::device_links::webrtc::coordinator::{start_initiator, unavailable_words};
+    let net = TestNetwork::new();
+    let (a, b) = peer_pair(&net, "qa417-desk", "qa417-phone");
+    let (mut desk, mut phone) = if a.local_id() < b.local_id() {
+        (a, b)
+    } else {
+        (b, a)
+    };
+    // Paired both ways (no capabilities advertised: nothing starts by itself).
+    phone.request_pair();
+    net.advance(0);
+    desk.pump();
+    desk.accept();
+    net.advance(0);
+    phone.pump();
+    assert!(desk.is_trusted() && phone.is_trusted());
+    let id = phone.local_id();
+    desk.sessions
+        .with_session(&desk.binding, |session| {
+            session.webrtc_recovery_attempt = 99
+        })
+        .unwrap();
+    super::super::state::mark_error(&desk.devices, &id, unavailable_words("Pixel"));
+    assert!(!desk_attempt(&desk));
+    // The responder phone asks, over the live LAN link.
+    start_initiator(
+        phone.binding.clone(),
+        Arc::clone(&phone.sessions),
+        Arc::clone(&phone.config),
+        Arc::clone(&phone.devices),
+        Arc::clone(&phone.events),
+    )
+    .unwrap();
+    net.advance(0);
+    desk.pump();
+    assert!(
+        wait_for(std::time::Duration::from_secs(5), || desk_attempt(&desk)),
+        "the desk did not offer"
+    );
+    let shown = desk.devices.lock().unwrap()[&id].last_error.clone();
+    assert!(
+        !shown
+            .as_deref()
+            .is_some_and(crate::device_links::webrtc::coordinator::is_unavailable),
+        "Can't reach is cleared: {shown:?}"
+    );
+    // Capped, not reset.
+    let rung = desk
+        .sessions
+        .with_session(&desk.binding, |session| session.webrtc_recovery_attempt)
+        .unwrap();
+    assert!(
+        rung <= 5 && rung > 0,
+        "the ladder stays capped at its last rung, not reset: {rung}"
+    );
+}
+
+// ---- Introductions: B introduces A and C (A and C are the wired pair) ----
+
+mod introductions {
+    use super::*;
+    use crate::device_links::daemon::introductions::{
+        answer, build_introductions, drive, on_packet,
+    };
+    use crate::device_links::introductions::{self as intro, Book};
+
+    const NOW: i64 = 1_790_000_000;
+
+    struct Setup {
+        net: Arc<TestNetwork>,
+        a: TestPeer,
+        c: TestPeer,
+        book_a: Mutex<Book>,
+        book_c: Mutex<Book>,
+        introducer: Arc<Mutex<Config>>,
+        nonce_a: String,
+        nonce_c: String,
+    }
+
+    fn pem(config: &Config) -> String {
+        String::from_utf8(config.certificate().to_pem().unwrap()).unwrap()
+    }
+
+    /// A and C are wired but unpaired; B is paired with both, and each of A
+    /// and C has been offered the other (the offers are open, nobody said yes).
+    fn setup() -> Setup {
+        let net = TestNetwork::new();
+        let (a, c) = peer_pair(&net, "intro-a", "intro-c");
+        let dir = temp_dir("introducer");
+        let mut b = Config::load_from_dir(dir).expect("introducer config");
+        let b_info = b.local_device_info();
+        for peer in [&a, &c] {
+            let info = peer.config.lock().unwrap().local_device_info();
+            let peer_pem = pem(&peer.config.lock().unwrap());
+            b.trust_device(&info, peer_pem).unwrap();
+            peer.config
+                .lock()
+                .unwrap()
+                .trust_device(&b_info, pem(&b))
+                .unwrap();
+        }
+        let introducer = Arc::new(Mutex::new(b));
+        let (id_a, id_c) = (a.local_id(), c.local_id());
+        let packets = build_introductions(&introducer, &id_a, &id_c, NOW).unwrap();
+        assert_eq!(packets.len(), 2);
+        let (book_a, book_c) = (Mutex::new(Book::default()), Mutex::new(Book::default()));
+        let b_id = introducer.lock().unwrap().local_device_id().to_string();
+        for (recipient, packet) in &packets {
+            let (peer, book) = if *recipient == id_a {
+                (&a, &book_a)
+            } else {
+                (&c, &book_c)
+            };
+            on_packet(book, &peer.config, &peer.events, &b_id, packet, NOW).unwrap();
+        }
+        let nonce = |book: &Mutex<Book>| intro::lock(book).offers()[0].intro.nonce.clone();
+        let (nonce_a, nonce_c) = (nonce(&book_a), nonce(&book_c));
+        Setup {
+            net,
+            a,
+            c,
+            book_a,
+            book_c,
+            introducer,
+            nonce_a,
+            nonce_c,
+        }
+    }
+
+    /// Runs the wire until quiet, driving both sides each round.
+    fn settle(s: &mut Setup, now: i64) {
+        for _ in 0..6 {
+            drive(&s.a.commands(), &s.book_a, now);
+            drive(&s.c.commands(), &s.book_c, now);
+            s.net.advance(0);
+            s.a.pump();
+            s.c.pump();
+        }
+    }
+
+    #[test]
+    fn both_yes_pair_without_a_prompt_and_forget_the_introduction() {
+        let mut s = setup();
+        // An offer alone pairs nothing, however long the link is up.
+        settle(&mut s, NOW + 1);
+        assert_eq!(s.a.pair_state(), PairState::NotPaired);
+        assert_eq!(s.c.pair_state(), PairState::NotPaired);
+        assert!(!s.a.is_trusted() && !s.c.is_trusted());
+
+        answer(&s.a.commands(), &s.book_a, &s.nonce_a, true, NOW + 2);
+        answer(&s.c.commands(), &s.book_c, &s.nonce_c, true, NOW + 3);
+        settle(&mut s, NOW + 4);
+        assert_eq!(s.a.pair_state(), PairState::Paired);
+        assert_eq!(s.c.pair_state(), PairState::Paired);
+        assert!(s.a.is_trusted() && s.c.is_trusted());
+        // Pinned: each stored the certificate its link presented.
+        assert!(s.a.errors().is_empty() && s.c.errors().is_empty());
+        // Spent.
+        settle(&mut s, NOW + 5);
+        assert!(intro::lock(&s.book_a).expectations(NOW + 5).is_empty());
+        assert!(intro::lock(&s.book_c).expectations(NOW + 5).is_empty());
+        drop(s.introducer);
+    }
+
+    #[test]
+    fn one_yes_is_not_enough_the_other_person_still_sees_the_ordinary_prompt() {
+        let mut s = setup();
+        let a_is_lower = s.a.local_id() < s.c.local_id();
+        if a_is_lower {
+            answer(&s.a.commands(), &s.book_a, &s.nonce_a, true, NOW + 2);
+        } else {
+            answer(&s.c.commands(), &s.book_c, &s.nonce_c, true, NOW + 2);
+        }
+        settle(&mut s, NOW + 3);
+        let higher = if a_is_lower { &s.c } else { &s.a };
+        assert_eq!(
+            higher.pair_state(),
+            PairState::RequestedByPeer,
+            "a prompt with a key to compare"
+        );
+        assert!(!s.a.is_trusted() && !s.c.is_trusted());
+        // More rounds change nothing: the higher side never said yes.
+        settle(&mut s, NOW + 4);
+        assert!(!s.a.is_trusted() && !s.c.is_trusted());
+    }
+
+    #[test]
+    fn the_higher_id_saying_yes_alone_starts_nothing() {
+        let mut s = setup();
+        let a_is_lower = s.a.local_id() < s.c.local_id();
+        if a_is_lower {
+            answer(&s.c.commands(), &s.book_c, &s.nonce_c, true, NOW + 2);
+        } else {
+            answer(&s.a.commands(), &s.book_a, &s.nonce_a, true, NOW + 2);
+        }
+        settle(&mut s, NOW + 3);
+        assert_eq!(s.a.pair_state(), PairState::NotPaired);
+        assert_eq!(s.c.pair_state(), PairState::NotPaired);
+    }
+
+    #[test]
+    fn a_decline_and_a_timeout_leave_nothing_and_pair_nothing() {
+        let mut s = setup();
+        answer(&s.a.commands(), &s.book_a, &s.nonce_a, false, NOW + 2);
+        answer(&s.c.commands(), &s.book_c, &s.nonce_c, true, NOW + 2);
+        // c said yes, a declined; c's yes runs out unused.
+        settle(&mut s, NOW + 3);
+        // (If c has the lower id its request makes the ordinary prompt at a.)
+        assert!(!s.a.is_trusted() && !s.c.is_trusted());
+        let later = NOW + 2 + intro::ACCEPTED_VALID_SECS + 1;
+        settle(&mut s, later);
+        assert!(intro::lock(&s.book_c).expectations(later).is_empty());
+        assert!(!s.a.is_trusted() && !s.c.is_trusted());
+        // An unanswered offer vanishes, and a late yes is refused.
+        let s2 = setup();
+        let late = NOW + intro::OFFER_WAIT_SECS + 1;
+        drive(&s2.a.commands(), &s2.book_a, late);
+        answer(&s2.a.commands(), &s2.book_a, &s2.nonce_a, true, late);
+        assert!(!s2.a.errors().is_empty(), "told it is no longer open");
+        assert!(intro::lock(&s2.book_a).expectations(late).is_empty());
+    }
+
+    #[test]
+    fn a_link_that_presents_another_certificate_than_vouched_is_not_paired() {
+        let mut s = setup();
+        // A's yes names the right id but the wrong fingerprint (as if the
+        // introducer vouched for another certificate).
+        intro::lock(&s.book_a).forget_peer(&s.c.local_id());
+        let b_id = s.introducer.lock().unwrap().local_device_id().to_string();
+        // Signed by the real introducer, but vouching for another fingerprint.
+        let intro_wrong = intro::Intro {
+            to: s.c.local_id(),
+            name: "c".into(),
+            fingerprint: "0".repeat(64),
+            nonce: intro::new_nonce(NOW + 1).unwrap(),
+        };
+        let packet = intro::packet(
+            s.introducer.lock().unwrap().key(),
+            &b_id,
+            &s.a.local_id(),
+            &intro_wrong,
+        )
+        .unwrap();
+        on_packet(&s.book_a, &s.a.config, &s.a.events, &b_id, &packet, NOW + 1).unwrap();
+        let nonce = intro::lock(&s.book_a)
+            .offers()
+            .last()
+            .unwrap()
+            .intro
+            .nonce
+            .clone();
+        answer(&s.a.commands(), &s.book_a, &nonce, true, NOW + 2);
+        settle(&mut s, NOW + 3);
+        assert_eq!(s.a.pair_state(), PairState::NotPaired);
+        assert!(!s.a.is_trusted());
+        assert!(intro::lock(&s.book_a).expectations(NOW + 3).is_empty());
+        assert!(
+            s.a.errors()
+                .iter()
+                .any(|error| error.contains("did not present the certificate")),
+            "{:?}",
+            s.a.errors()
+        );
+    }
+
+    #[test]
+    fn an_introduction_from_a_device_that_is_not_paired_is_refused_and_replays_too() {
+        let s = setup();
+        let stranger = Config::load_from_dir(temp_dir("stranger")).unwrap();
+        let stranger = Arc::new(Mutex::new(stranger));
+        let packets = build_introductions(&stranger, &s.a.local_id(), &s.c.local_id(), NOW);
+        // The stranger has paired neither: it cannot even build one.
+        assert!(packets.is_err());
+        // A real one, replayed.
+        let b_id = s.introducer.lock().unwrap().local_device_id().to_string();
+        let again =
+            build_introductions(&s.introducer, &s.a.local_id(), &s.c.local_id(), NOW + 1).unwrap();
+        let packet = &again[0].1;
+        let a_packet = if again[0].0 == s.a.local_id() {
+            packet
+        } else {
+            &again[1].1
+        };
+        on_packet(
+            &s.book_a,
+            &s.a.config,
+            &s.a.events,
+            &b_id,
+            a_packet,
+            NOW + 1,
+        )
+        .unwrap();
+        assert!(on_packet(
+            &s.book_a,
+            &s.a.config,
+            &s.a.events,
+            &b_id,
+            a_packet,
+            NOW + 2
+        )
+        .is_err());
+        // From an id this computer never paired.
+        assert!(on_packet(
+            &s.book_a,
+            &s.a.config,
+            &s.a.events,
+            "nobody",
+            a_packet,
+            NOW + 2
+        )
+        .is_err());
+    }
 }

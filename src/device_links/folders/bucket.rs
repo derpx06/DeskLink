@@ -29,8 +29,91 @@ impl Worker {
             log_limited("bucket-dir", "Could not create the Bucket folder");
             return None;
         }
-        bookmark(&root, true);
+        bookmark(&bucket_parent(&home()), true);
         Some(root)
+    }
+
+    /// Moves Buckets of the old layout (`~/DeskLink Bucket` and its
+    /// `(<phone>)` siblings) into `~/DeskLink Bucket/<phone>`. Runs when a
+    /// phone links, before anything is scanned, and only when no other phone
+    /// is syncing; the root is changed first (a folder not there yet is
+    /// "folder missing", nothing is deleted) and the rename is journaled.
+    pub(super) fn migrate_buckets(&mut self, linking: &str) {
+        let home = home();
+        let mut legacy: Vec<usize> = (0..self.pairs.len())
+            .filter(|&i| {
+                self.pairs[i].pair.bucket && is_legacy_root(&home, &self.pairs[i].pair.root)
+            })
+            .collect();
+        if legacy.is_empty()
+            || legacy.iter().any(|&i| {
+                let device = &self.pairs[i].pair.device;
+                device != linking && self.ready.contains(device)
+            })
+        {
+            return;
+        }
+        let parent = bucket_parent(&home);
+        // The folder that holds the others goes first: nothing may be moved into it while it still syncs.
+        legacy.sort_by_key(|&i| self.pairs[i].pair.root != parent);
+        let mut used: HashSet<String> = HashSet::new();
+        if !legacy.iter().any(|&i| self.pairs[i].pair.root == parent) {
+            used.extend(
+                fs::read_dir(&parent)
+                    .into_iter()
+                    .flatten()
+                    .flatten()
+                    .filter_map(|entry| entry.file_name().to_str().map(str::to_string)),
+            );
+        }
+        let mut plan = Vec::new();
+        for &i in &legacy {
+            let pair = &self.pairs[i].pair;
+            let known = crate::device_links::connection_log::name_of(&pair.device);
+            let Some(phone) = Some(known)
+                .filter(|name| !name.is_empty())
+                .or_else(|| legacy_phone(&pair.root))
+            else {
+                // The phone's name is not known yet: the next link tries again.
+                return;
+            };
+            let name = phone_folder(&phone, &used);
+            used.insert(name.clone());
+            plan.push((i, parent.join(name)));
+        }
+        let journal = self.dir.join("bucket-move.json");
+        for (i, target) in plan {
+            let from = self.pairs[i].pair.root.clone();
+            let moves = if from == parent {
+                let hold = home.join(format!(
+                    "{BUCKET_DIR_HOLD}{}",
+                    uuid::Uuid::new_v4().simple()
+                ));
+                vec![(from.clone(), hold.clone()), (hold, target.clone())]
+            } else {
+                vec![(from.clone(), target.clone())]
+            };
+            self.pairs[i].pair.root = target.clone();
+            self.save_pairs();
+            if run_moves(&journal, moves) {
+                bookmark(&from, false);
+                bookmark(&parent, true);
+                // (A phone that is not syncing has no watchers; the one linking now is reset by its link.)
+                self.pairs[i].dirty = Some(
+                    Instant::now()
+                        .checked_sub(SETTLE)
+                        .unwrap_or_else(Instant::now),
+                );
+            } else {
+                log_limited(
+                    "bucket-move",
+                    "Could not move a Bucket folder into DeskLink Bucket",
+                );
+                self.pairs[i].pair.root = from;
+                self.save_pairs();
+            }
+        }
+        self.publish();
     }
 
     /// F8b: one tap. The folder is made here; the phone picks its side.
@@ -141,7 +224,7 @@ impl Worker {
             report.refused = Some("That name cannot be used".into());
         } else if used_items >= MAX_BUCKET_ITEMS {
             report.over_items = 1;
-        } else if used_bytes + bytes.len() as u64 > BUCKET_FULL_BYTES {
+        } else if used_bytes + bytes.len() as u64 > space::limit() {
             report.full = true;
         }
         if report != Report::default() {
@@ -181,7 +264,7 @@ impl Worker {
     }
 
     /// F8c: "New Folder" in `parent`; not past the depth limit.
-    pub(super) fn new_folder(&mut self, device: &str, parent: &str) {
+    pub(super) fn new_folder(&mut self, device: &str, parent: &str, name: &str) {
         let Some(dir) = self.bucket_dir(device) else {
             return;
         };
@@ -198,7 +281,10 @@ impl Worker {
         } else if self.bucket_used(device).1 >= MAX_BUCKET_ITEMS {
             report.over_items = 1;
         } else if let Ok(folder) = make_dir(&dir, parent) {
-            let _ = fs::create_dir(unique_in(&folder, "New Folder"));
+            let _ = fs::create_dir(unique_in(
+                &folder,
+                if name_ok(name) { name } else { "New folder" },
+            ));
             self.touched(device);
         }
         tell(&report);
@@ -318,7 +404,7 @@ impl Worker {
                         sha256: String::new(),
                         deleted: true,
                         dir: false,
-                        vv: theirs.vv.bumped(Side::Desk),
+                        vv: theirs.vv.clone().bumped(&self.desk),
                     },
                 );
                 removed = true;
@@ -332,7 +418,11 @@ impl Worker {
         if removed && scan(&live.pair).is_ok_and(|(found, ..)| found.is_empty()) {
             live.allow_empty = true;
         }
-        live.dirty = Some(Instant::now() - SETTLE);
+        live.dirty = Some(
+            Instant::now()
+                .checked_sub(SETTLE)
+                .unwrap_or_else(Instant::now),
+        );
         self.save_book(index);
         self.publish();
     }

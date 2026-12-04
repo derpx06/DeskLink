@@ -6,12 +6,14 @@ use crate::device_links::packet::{
     PACKET_TYPE_CLIPBOARD_CONNECT, PACKET_TYPE_CONTACTS_REQUEST_ALL_UIDS_TIMESTAMPS,
     PACKET_TYPE_CONTACTS_REQUEST_VCARDS_BY_UID, PACKET_TYPE_CONTACTS_RESPONSE_UIDS_TIMESTAMPS,
     PACKET_TYPE_CONTACTS_RESPONSE_VCARDS, PACKET_TYPE_FILE_LANE, PACKET_TYPE_FINDMYPHONE_REQUEST,
-    PACKET_TYPE_FOLDERS, PACKET_TYPE_HANDOFF, PACKET_TYPE_LOCK, PACKET_TYPE_LOCK_REQUEST,
-    PACKET_TYPE_MOUSEPAD_REQUEST, PACKET_TYPE_MPRIS, PACKET_TYPE_MPRIS_REQUEST, PACKET_TYPE_NOTES,
-    PACKET_TYPE_NOTIFICATION, PACKET_TYPE_NOTIFICATION_ACTION, PACKET_TYPE_NOTIFICATION_REPLY,
-    PACKET_TYPE_NOTIFICATION_REQUEST, PACKET_TYPE_PING, PACKET_TYPE_SCREEN_ERROR,
-    PACKET_TYPE_SCREEN_READY, PACKET_TYPE_SCREEN_REQUEST, PACKET_TYPE_SCREEN_STOP,
-    PACKET_TYPE_SETTINGS, PACKET_TYPE_SETTINGS_REQUEST, PACKET_TYPE_SHARE_INPUT_DEVICES,
+    PACKET_TYPE_FOLDERS, PACKET_TYPE_HANDOFF, PACKET_TYPE_INTRODUCE, PACKET_TYPE_LOCK,
+    PACKET_TYPE_LOCK_REQUEST, PACKET_TYPE_MOUSEPAD_REQUEST, PACKET_TYPE_MPRIS,
+    PACKET_TYPE_MPRIS_REQUEST, PACKET_TYPE_NOTES, PACKET_TYPE_NOTES_ATT_V1,
+    PACKET_TYPE_NOTES_META_V1, PACKET_TYPE_NOTIFICATION, PACKET_TYPE_NOTIFICATION_ACTION,
+    PACKET_TYPE_NOTIFICATION_REPLY, PACKET_TYPE_NOTIFICATION_REQUEST, PACKET_TYPE_PERMISSIONS,
+    PACKET_TYPE_PING, PACKET_TYPE_SCREEN_ERROR, PACKET_TYPE_SCREEN_READY,
+    PACKET_TYPE_SCREEN_REQUEST, PACKET_TYPE_SCREEN_STOP, PACKET_TYPE_SETTINGS,
+    PACKET_TYPE_SETTINGS_REQUEST, PACKET_TYPE_SHARE_INPUT_DEVICES,
     PACKET_TYPE_SHARE_INPUT_DEVICES_REQUEST, PACKET_TYPE_SHARE_REQUEST, PACKET_TYPE_SNIPPETS,
     PACKET_TYPE_SYNC_HAVE, PACKET_TYPE_TELEPHONY, PACKET_TYPE_TELEPHONY_REQUEST,
     PACKET_TYPE_UNLOCK_REQUEST,
@@ -21,7 +23,7 @@ use crate::device_links::packet::{
 /// WebRTC transport. Each entry has a matching arm in
 /// `packet_handler::dispatch_webrtc_feature_packet` and a DeskLink Android
 /// plugin that actually sends it.
-const DESKTOP_INCOMING: [&str; 30] = [
+const DESKTOP_INCOMING: [&str; 34] = [
     // Live activities (W13): the phone's ongoing items.
     PACKET_TYPE_ACTIVITY,
     // The fast file lane (W18): a marker both ways.
@@ -30,10 +32,17 @@ const DESKTOP_INCOMING: [&str; 30] = [
     PACKET_TYPE_FOLDERS,
     // Delta resync (W2): the revs the phone holds, first on every ready.
     PACKET_TYPE_SYNC_HAVE,
+    // Any-to-any: what the peer allows this computer to do to it (a report).
+    PACKET_TYPE_PERMISSIONS,
+    // Any-to-any: a paired device offers another to this computer.
+    PACKET_TYPE_INTRODUCE,
     // Glide (F4): the phone handing the pointer back.
     PACKET_TYPE_SHARE_INPUT_DEVICES,
     // Snippets and notes (F6): both ways.
     PACKET_TYPE_NOTES,
+    PACKET_TYPE_NOTES_META_V1,
+    // Attachments (notes-att-v1): advertised because the ops and the `notes-att` transfer work.
+    PACKET_TYPE_NOTES_ATT_V1,
     PACKET_TYPE_SNIPPETS,
     PACKET_TYPE_CONTACTS_RESPONSE_UIDS_TIMESTAMPS,
     PACKET_TYPE_CONTACTS_RESPONSE_VCARDS,
@@ -81,16 +90,21 @@ const DESKTOP_INCOMING: [&str; 30] = [
 /// Packets the desktop can construct from a command path, and that a DeskLink
 /// Android plugin can consume. `desklink.systemvolume.request` is absent: the
 /// phone has no receiver for it.
-const DESKTOP_OUTGOING: [&str; 31] = [
+const DESKTOP_OUTGOING: [&str; 35] = [
     // Folder sync (F8): both ways.
     PACKET_TYPE_FILE_LANE,
     PACKET_TYPE_FOLDERS,
     // Delta resync (W2): the revs this desk holds.
     PACKET_TYPE_SYNC_HAVE,
+    // Any-to-any: what this computer allows the peer to do to it.
+    PACKET_TYPE_PERMISSIONS,
     // Glide (F4): the pointer crossing onto the phone.
     PACKET_TYPE_SHARE_INPUT_DEVICES_REQUEST,
     // Snippets and notes (F6): both ways.
     PACKET_TYPE_NOTES,
+    PACKET_TYPE_NOTES_META_V1,
+    // Attachments (notes-att-v1): advertised because the ops and the `notes-att` transfer work.
+    PACKET_TYPE_NOTES_ATT_V1,
     PACKET_TYPE_SNIPPETS,
     PACKET_TYPE_CONTACTS_REQUEST_ALL_UIDS_TIMESTAMPS,
     PACKET_TYPE_CONTACTS_REQUEST_VCARDS_BY_UID,
@@ -101,6 +115,8 @@ const DESKTOP_OUTGOING: [&str; 31] = [
     PACKET_TYPE_HANDOFF,
     // The lock-state confirmation sent back to the phone, and an unlock
     // refusal. A phone's lock *state* is never an instruction.
+    // Any-to-any introductions (a report, both ways): "connect to this device?".
+    PACKET_TYPE_INTRODUCE,
     PACKET_TYPE_LOCK,
     PACKET_TYPE_LOCK_REQUEST,
     PACKET_TYPE_MOUSEPAD_REQUEST,
@@ -142,7 +158,7 @@ const DESKTOP_OUTGOING: [&str; 31] = [
 /// control plane is `desklink.remote-session.v1` on the control channel, and
 /// the screen packet types exist only so the Android application loads its
 /// screen plugin (see `DESKTOP_INCOMING`). They never cross the wire.
-const WEBRTC_PROFILE: [&str; 33] = [
+const WEBRTC_PROFILE: [&str; 37] = [
     // Live activities (W13).
     PACKET_TYPE_ACTIVITY,
     // Folder sync (F8).
@@ -150,11 +166,16 @@ const WEBRTC_PROFILE: [&str; 33] = [
     PACKET_TYPE_FOLDERS,
     // Delta resync (W2).
     PACKET_TYPE_SYNC_HAVE,
+    // Any-to-any permissions report (both ways).
+    PACKET_TYPE_PERMISSIONS,
     // Glide (F4).
     PACKET_TYPE_SHARE_INPUT_DEVICES,
     PACKET_TYPE_SHARE_INPUT_DEVICES_REQUEST,
     // Snippets and notes (F6): both ways.
     PACKET_TYPE_NOTES,
+    PACKET_TYPE_NOTES_META_V1,
+    // Attachments (notes-att-v1): advertised because the ops and the `notes-att` transfer work.
+    PACKET_TYPE_NOTES_ATT_V1,
     PACKET_TYPE_SNIPPETS,
     PACKET_TYPE_CONTACTS_REQUEST_ALL_UIDS_TIMESTAMPS,
     PACKET_TYPE_CONTACTS_REQUEST_VCARDS_BY_UID,
@@ -165,6 +186,8 @@ const WEBRTC_PROFILE: [&str; 33] = [
     PACKET_TYPE_CLIPBOARD_CONNECT,
     PACKET_TYPE_FINDMYPHONE_REQUEST,
     PACKET_TYPE_HANDOFF,
+    // Any-to-any introductions (a report, both ways): "connect to this device?".
+    PACKET_TYPE_INTRODUCE,
     PACKET_TYPE_LOCK,
     PACKET_TYPE_LOCK_REQUEST,
     PACKET_TYPE_MOUSEPAD_REQUEST,
@@ -230,6 +253,27 @@ pub(crate) fn peer_accepts(device_id: &str, packet_type: &str) -> bool {
         })
 }
 
+/// Whether `device_id` has completed its handover (its lists are recorded):
+/// before that [`peer_accepts`] and [`peer_sends`] answer by our profile
+/// alone, which says nothing about the peer.
+pub(crate) fn has_peer_profile(device_id: &str) -> bool {
+    peer_profiles()
+        .lock()
+        .is_ok_and(|profiles| profiles.contains_key(device_id))
+}
+
+/// Whether `device_id` has the capability `marker` (notes meta): in both its
+/// recorded handover lists. Unlike [`peer_accepts`], no handover recorded is
+/// *not* capable (nothing richer than today's format goes to it).
+pub(crate) fn peer_has_capability(device_id: &str, marker: &str) -> bool {
+    peer_profiles().lock().is_ok_and(|profiles| {
+        profiles.get(device_id).is_some_and(|peer| {
+            peer.incoming.iter().any(|known| known == marker)
+                && peer.outgoing.iter().any(|known| known == marker)
+        })
+    })
+}
+
 /// Whether `packet_type` from `device_id` is accepted: in our profile, and in
 /// what it said it sends.
 pub(crate) fn peer_sends(device_id: &str, packet_type: &str) -> bool {
@@ -275,7 +319,7 @@ pub(crate) fn webrtc_capabilities(capabilities: &[String]) -> Vec<String> {
     result
 }
 
-/// 1.3 removed these features; their types are in no list and nobody
+/// 0.3 removed these features; their types are in no list and nobody
 /// may send or accept them, whatever a peer advertises.
 #[cfg(test)]
 pub(crate) const REMOVED_TYPES: [&str; 15] = [
@@ -373,14 +417,18 @@ mod tests {
                 "desklink.filelane.v1",
                 "desklink.findmyphone.request",
                 "desklink.folders",
+                "desklink.introduce",
                 "desklink.lock",
                 "desklink.lock.request",
                 "desklink.mousepad.request",
                 "desklink.mpris",
                 "desklink.mpris.request",
                 "desklink.notes",
+                "desklink.notes.att.v1",
+                "desklink.notes.meta.v1",
                 "desklink.notification",
                 "desklink.notification.request",
+                "desklink.permissions",
                 "desklink.ping",
                 "desklink.screen.error",
                 "desklink.screen.ready",
@@ -407,16 +455,20 @@ mod tests {
                 "desklink.findmyphone.request",
                 "desklink.folders",
                 "desklink.handoff",
+                "desklink.introduce",
                 "desklink.lock",
                 "desklink.lock.request",
                 "desklink.mousepad.request",
                 "desklink.mpris",
                 "desklink.mpris.request",
                 "desklink.notes",
+                "desklink.notes.att.v1",
+                "desklink.notes.meta.v1",
                 "desklink.notification",
                 "desklink.notification.action",
                 "desklink.notification.reply",
                 "desklink.notification.request",
+                "desklink.permissions",
                 "desklink.ping",
                 "desklink.screen.error",
                 "desklink.screen.ready",
@@ -457,16 +509,20 @@ mod tests {
                 "desklink.findmyphone.request",
                 "desklink.folders",
                 "desklink.handoff",
+                "desklink.introduce",
                 "desklink.lock",
                 "desklink.lock.request",
                 "desklink.mousepad.request",
                 "desklink.mpris",
                 "desklink.mpris.request",
                 "desklink.notes",
+                "desklink.notes.att.v1",
+                "desklink.notes.meta.v1",
                 "desklink.notification",
                 "desklink.notification.action",
                 "desklink.notification.reply",
                 "desklink.notification.request",
+                "desklink.permissions",
                 "desklink.ping",
                 "desklink.settings",
                 "desklink.settings.request",
@@ -505,7 +561,7 @@ mod tests {
         assert!(webrtc_capabilities(&advertised).is_empty());
         assert_eq!(
             WEBRTC_PROFILE.len(),
-            33,
+            37,
             "Android's WebRtcFeatureProfile.enabled"
         );
     }
@@ -566,14 +622,18 @@ mod tests {
                 "desklink.filelane.v1",
                 "desklink.findmyphone.request",
                 "desklink.folders",
+                "desklink.introduce",
                 "desklink.lock",
                 "desklink.lock.request",
                 "desklink.mousepad.request",
                 "desklink.mpris",
                 "desklink.mpris.request",
                 "desklink.notes",
+                "desklink.notes.att.v1",
+                "desklink.notes.meta.v1",
                 "desklink.notification",
                 "desklink.notification.request",
+                "desklink.permissions",
                 "desklink.ping",
                 "desklink.settings",
                 "desklink.settings.request",
@@ -596,16 +656,20 @@ mod tests {
                 "desklink.findmyphone.request",
                 "desklink.folders",
                 "desklink.handoff",
+                "desklink.introduce",
                 "desklink.lock",
                 "desklink.lock.request",
                 "desklink.mousepad.request",
                 "desklink.mpris",
                 "desklink.mpris.request",
                 "desklink.notes",
+                "desklink.notes.att.v1",
+                "desklink.notes.meta.v1",
                 "desklink.notification",
                 "desklink.notification.action",
                 "desklink.notification.reply",
                 "desklink.notification.request",
+                "desklink.permissions",
                 "desklink.ping",
                 "desklink.settings",
                 "desklink.settings.request",

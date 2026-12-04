@@ -44,6 +44,15 @@ fn extension_info(reply: &Variant) -> glib::VariantDict {
     )
 }
 
+/// The extension's `state` when GNOME Shell failed to load it (ERROR).
+const EXTENSION_ERROR: f64 = 3.0;
+
+/// GNOME tried to load ours and it failed (an old copy that threw): it stays so until the next
+/// log-in on Wayland, whatever is switched on in between.
+pub(super) fn is_errored(info: &glib::VariantDict) -> bool {
+    info.lookup::<f64>("state").ok().flatten() == Some(EXTENSION_ERROR)
+}
+
 pub(super) fn is_active(info: &glib::VariantDict) -> bool {
     info.lookup::<f64>("state").ok().flatten() == Some(EXTENSION_ACTIVE)
 }
@@ -56,6 +65,8 @@ const APPINDICATOR_UUIDS: [&str; 2] = [
 
 thread_local! {
     pub(super) static EXTENSION_IS_ACTIVE: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    /// GNOME failed to load ours ([`is_errored`]): only a log-in loads it again.
+    pub(super) static EXTENSION_ERRORED: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
     /// GNOME Shell has loaded ours (it may still be off): `GetExtensionInfo`
     /// is not empty. A copy written this session is not loaded until the
     /// next login on Wayland.
@@ -78,15 +89,23 @@ pub fn extension_status() -> ExtensionStatus {
         extension_active(),
         EXTENSION_KNOWN.with(|known| known.get()),
         user_extension_dir().join("metadata.json").is_file(),
+        EXTENSION_ERRORED.with(|errored| errored.get()),
     )
 }
 
 /// A running menu whose files are gone (DeskLink's data was removed) is Off:
 /// GNOME would drop it at the next log-in, and "Turn on" writes it back.
-pub(super) fn status_of(active: bool, known: bool, installed: bool) -> ExtensionStatus {
+pub(super) fn status_of(
+    active: bool,
+    known: bool,
+    installed: bool,
+    errored: bool,
+) -> ExtensionStatus {
     match (active, installed) {
         (true, true) => ExtensionStatus::Active,
-        (false, true) if !known => ExtensionStatus::NeedsLogin,
+        // Not loaded yet, or loaded once and failed: either way only a log-in helps, and
+        // "Turn on" cannot (it is already on in the settings).
+        (false, true) if !known || errored => ExtensionStatus::NeedsLogin,
         _ => ExtensionStatus::Off,
     }
 }
@@ -153,12 +172,20 @@ pub fn log_out() {
     );
 }
 
+/// What `GetExtensionInfo` says about our own extension.
+fn note_ours(info: &glib::VariantDict) {
+    EXTENSION_IS_ACTIVE.with(|cell| cell.set(is_active(info)));
+    EXTENSION_ERRORED.with(|cell| cell.set(is_errored(info)));
+    EXTENSION_KNOWN.with(|cell| cell.set(info.lookup_value("uuid", None).is_some()));
+}
+
 pub(super) fn track_extension(connection: &gio::DBusConnection) {
     if !is_gnome(&std::env::var("XDG_CURRENT_DESKTOP").unwrap_or_default()) {
         return;
     }
-    let set = |active: bool| {
-        EXTENSION_IS_ACTIVE.with(|cell| cell.set(active));
+    let set = |info: &glib::VariantDict| {
+        EXTENSION_IS_ACTIVE.with(|cell| cell.set(is_active(info)));
+        EXTENSION_ERRORED.with(|cell| cell.set(is_errored(info)));
         EXTENSION_KNOWN.with(|cell| cell.set(true));
     };
     // Broadcast by the Shell (and the extensions service); any sender.
@@ -171,12 +198,12 @@ pub(super) fn track_extension(connection: &gio::DBusConnection) {
         gio::DBusSignalFlags::NONE,
         move |_, _, _, _, _, params| {
             crate::guard("top-bar signal", (), || {
-                set(is_active(&glib::VariantDict::new(
+                set(&glib::VariantDict::new(
                     params
                         .try_child_value(1)
                         .filter(|v| v.type_() == glib::VariantTy::VARDICT)
                         .as_ref(),
-                )))
+                ))
             })
         },
     );
@@ -186,12 +213,31 @@ pub(super) fn track_extension(connection: &gio::DBusConnection) {
         EXTENSION_UUID,
         move |reply| {
             if let Ok(reply) = reply {
-                let info = extension_info(&reply);
-                EXTENSION_IS_ACTIVE.with(|cell| cell.set(is_active(&info)));
-                EXTENSION_KNOWN.with(|cell| cell.set(info.lookup_value("uuid", None).is_some()));
+                note_ours(&extension_info(&reply));
             }
         },
     );
+    // The Shell may not be up yet at log-in, which loses the first answer, and a
+    // signal can be missed: with the answer lost the app took its own extension for
+    // off and showed a second icon (the tray's) beside it. So ask again, cheaply.
+    let again = connection.clone();
+    glib::timeout_add_seconds_local(10, move || {
+        for uuid in std::iter::once(EXTENSION_UUID).chain(APPINDICATOR_UUIDS) {
+            call_extensions(&again, "GetExtensionInfo", uuid, move |reply| {
+                if let Ok(reply) = reply {
+                    let info = extension_info(&reply);
+                    if uuid == EXTENSION_UUID {
+                        note_ours(&info);
+                    } else if info.lookup_value("uuid", None).is_some() {
+                        APPINDICATOR.with(|found| {
+                            found.replace(Some((uuid.to_string(), is_active(&info))));
+                        });
+                    }
+                }
+            });
+        }
+        glib::ControlFlow::Continue
+    });
     // The tray hosts: which one is installed, and whether it is on.
     for uuid in APPINDICATOR_UUIDS {
         let note = move |info: &glib::VariantDict| {
@@ -229,28 +275,28 @@ pub(super) fn track_extension(connection: &gio::DBusConnection) {
 
 /// Shown after turning the menu on, when GNOME has to load it first.
 pub const RELOGIN_NOTE: &str =
-    "GNOME shows a newly added top-bar menu after you log out and back in (on X11, restarting GNOME Shell is enough).";
+    "GNOME shows a newly added top bar menu after you log out and back in (on X11, restarting GNOME Shell is enough).";
 
 /// On GNOME with no tray host and our extension not running, offers it in
 /// one notification ("Show" / "Not now") a little after start, until the user
 /// says "Not now".
 pub(super) fn offer_extension(app: &DesklinkApplication) {
     app.add_action_entries([
-        // The notification's "Turn On": the user's click.
+        // The notification's "Turn on": the user's click.
         gio::ActionEntry::builder("shell-extension-show")
             .activate(|app: &DesklinkApplication, _, _| {
                 let notification = match turn_on_extension() {
                     Ok(false) => return,
                     Ok(true) => {
-                        let notification = gio::Notification::new("Top-bar menu turned on");
+                        let notification = gio::Notification::new("Top bar menu turned on");
                         notification.set_body(Some(RELOGIN_NOTE));
-                        notification.add_button("Log Out Now", "app.log-out");
+                        notification.add_button("Log out now", "app.log-out");
                         notification
                     }
                     Err(error) => {
-                        eprintln!("[Shell] Could not turn on the top-bar menu: {error}");
+                        eprintln!("[Shell] Could not turn on the top bar menu: {error}");
                         let notification = crate::application::desk_notification(
-                            "Could not turn on the top-bar menu",
+                            "Could not turn on the top bar menu",
                         );
                         notification.set_body(Some(&error));
                         notification
@@ -259,7 +305,7 @@ pub(super) fn offer_extension(app: &DesklinkApplication) {
                 app.send_notification(Some("shell-extension"), &notification);
             })
             .build(),
-        // "Turn On" for an installed AppIndicator extension: the tray icon
+        // "Turn on" for an installed AppIndicator extension: the tray icon
         // shows at once.
         gio::ActionEntry::builder("tray-host-on")
             .parameter_type(Some(glib::VariantTy::STRING))
@@ -312,9 +358,9 @@ pub(super) fn offer_extension(app: &DesklinkApplication) {
         match install_extension_files(&user_extension_dir()) {
             Ok(true) => {
                 let notification =
-                    crate::application::desk_notification("DeskLink's top-bar menu was updated");
+                    crate::application::desk_notification("DeskLink's top bar menu was updated");
                 notification.set_body(Some(RELOGIN_NOTE));
-                notification.add_button("Log Out Now", "app.log-out");
+                notification.add_button("Log out now", "app.log-out");
                 app.send_notification(Some("shell-extension"), &notification);
             }
             Ok(false) => {}
@@ -343,7 +389,7 @@ pub(super) fn offer_extension(app: &DesklinkApplication) {
                 "Turn on the AppIndicator extension that is already installed to see DeskLink's icon in the top bar.",
             ));
             notification.add_button_with_target_value(
-                "Turn On",
+                "Turn on",
                 "app.tray-host-on",
                 Some(&uuid.to_variant()),
             );
@@ -366,7 +412,7 @@ pub(super) fn offer_extension(app: &DesklinkApplication) {
                 notification.set_body(Some(
                     "See your phone's battery and connection, and act on it, from the top bar.",
                 ));
-                notification.add_button("Turn On", "app.shell-extension-show");
+                notification.add_button("Turn on", "app.shell-extension-show");
                 notification.add_button("Not now", "app.shell-extension-dismiss");
                 app.send_notification(Some("shell-extension"), &notification);
             },
@@ -398,7 +444,7 @@ pub(super) fn without_extension(enabled: Vec<String>) -> Vec<String> {
 }
 
 /// "Turn off": disables only DeskLink's extension. The system-wide
-/// `disable-user-extensions` switch that "Turn On" may have flipped is left
+/// `disable-user-extensions` switch that "Turn on" may have flipped is left
 /// as it is (other extensions may depend on it now).
 pub fn turn_off_extension() -> Result<(), String> {
     let settings = gio::Settings::new("org.gnome.shell");
@@ -426,16 +472,35 @@ pub fn turn_off_extension() -> Result<(), String> {
     Ok(())
 }
 
-/// "Turn on top-bar menu", only ever from the user's click: installs the
+/// "Turn on top bar menu", only ever from the user's click: installs the
 /// built-in extension for this user (when missing or outdated), turns user
 /// extensions on and enables it. `Ok(true)` when the Shell must be restarted
 /// (on Wayland: log out and back in) before it shows; activation is seen by
 /// [`track_extension`].
 pub fn turn_on_extension() -> Result<bool, String> {
+    turn_on(false)
+}
+
+/// As [`turn_on_extension`] after the person agreed to replace a copy they had changed: that copy is
+/// kept in `~/.cache/desklink/extension-backup-<time>/`.
+pub fn turn_on_extension_replacing() -> Result<bool, String> {
+    turn_on(true)
+}
+
+fn turn_on(replace: bool) -> Result<bool, String> {
     if !extension_possible() {
-        return Err("The top-bar menu needs GNOME".into());
+        return Err("The top bar menu needs GNOME".into());
     }
-    let written = install_extension_files(&user_extension_dir())?;
+    let backup = replace.then(|| {
+        let at = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|since| since.as_secs())
+            .unwrap_or_default();
+        glib::user_cache_dir()
+            .join("desklink")
+            .join(format!("extension-backup-{at}"))
+    });
+    let written = install_extension_files_with(&user_extension_dir(), backup.as_deref())?;
     let settings = gio::Settings::new("org.gnome.shell");
     settings
         .set_boolean("disable-user-extensions", false)

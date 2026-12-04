@@ -1,6 +1,6 @@
 //! Walk-away lock: lock this computer when a paired phone that was connected
-//! has been out of reach for a minute. Off unless turned on, per phone
-//! (Settings > Privacy & security).
+//! goes out of reach (a few minutes if it was asleep). Off unless turned on, per phone
+//! (Settings > Privacy and security).
 //!
 //! Only a phone that was feature-ready can walk away, and only when *nothing*
 //! reaches it any more (the kernel's keepalive has given the link up). It is
@@ -229,7 +229,10 @@ fn with<R>(use_watch: impl FnOnce(&mut Watch) -> R) -> Option<R> {
 pub(crate) fn observe(id: &str, seen: Seen) -> Option<Step> {
     with(|watch| {
         watch.observe_when_idle(id, seen, Instant::now(), &mut || {
-            crate::device_links::logind::idle_hint().unwrap_or(false)
+            crate::platform::Platform::current()
+                .lock
+                .idle_hint()
+                .unwrap_or(false)
         })
     })
     .flatten()

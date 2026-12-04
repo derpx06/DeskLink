@@ -156,6 +156,7 @@ pub(super) fn seed_trusted_devices(
             protocol_version,
             incoming_capabilities: Vec::new(),
             outgoing_capabilities: Vec::new(),
+            caps: Vec::new(),
             instance_id: None,
             app_version: None,
         };
@@ -214,6 +215,20 @@ pub(crate) fn reconcile_connection_status(
             device.last_seen = None;
         }
         device.feature_transport_ready = ready;
+        // Ready but silent: "Checking connection…" until anything arrives
+        // (the packet handler clears it at once; this raises and re-derives).
+        {
+            use crate::device_links::webrtc::coordinator::{
+                data_silence, is_dozing, is_leaving, is_quiet,
+            };
+            device.quiet = ready
+                && is_quiet(
+                    data_silence(device_id),
+                    connection.and_then(|connection| connection.lan_silence),
+                    is_dozing(device_id),
+                    is_leaving(device_id),
+                );
+        }
         // A phone on another major.minor that has not become ready is most
         // likely an update away (J15); said in the words the ladder uses.
         if reachable
@@ -395,6 +410,31 @@ pub(crate) fn push_event(events: &Arc<Mutex<Vec<DaemonEvent>>>, event: DaemonEve
     wake_ui();
 }
 
+/// Any packet from `device_id` ends "Checking connection…" at once, without
+/// waiting for the next reconcile.
+pub(crate) fn clear_quiet(devices: &Arc<Mutex<HashMap<String, DeviceView>>>, device_id: &str) {
+    let cleared = devices.lock().is_ok_and(|mut devices| {
+        devices
+            .get_mut(device_id)
+            .is_some_and(|device| std::mem::take(&mut device.quiet))
+    });
+    if cleared {
+        wake_ui();
+    }
+}
+
+/// The phone said it is leaving: "Checking connection…" at once.
+pub(crate) fn set_quiet(devices: &Arc<Mutex<HashMap<String, DeviceView>>>, device_id: &str) {
+    let raised = devices.lock().is_ok_and(|mut devices| {
+        devices.get_mut(device_id).is_some_and(|device| {
+            device.feature_transport_ready && !std::mem::replace(&mut device.quiet, true)
+        })
+    });
+    if raised {
+        wake_ui();
+    }
+}
+
 /// Tells every main-loop ticker to look now (who is reachable changed): the
 /// window refreshes through [`wake_ui`], the others (tray, top bar, players,
 /// the Bucket's sampler) through this.
@@ -432,15 +472,13 @@ pub(super) fn update_media_from_packet(
     devices: &Arc<Mutex<HashMap<String, DeviceView>>>,
     device_id: &str,
     packet: &NetworkPacket,
-) {
+) -> Option<(String, String)> {
     // Decoded here, before the lock the UI also takes.
     let art = packet
         .get_str("albumArtData")
         .map(crate::device_links::media_art::phone_art);
     if let Ok(mut devices) = devices.lock() {
-        let Some(device) = devices.get_mut(device_id) else {
-            return;
-        };
+        let device = devices.get_mut(device_id)?;
 
         // A `playerList` is the phone's whole set of players: what was
         // cached for a player that is no longer in it is dropped, so nothing
@@ -473,7 +511,7 @@ pub(super) fn update_media_from_packet(
             // No players on the phone: nothing to show.
             if players.is_empty() {
                 device.media_status = None;
-                return;
+                return None;
             }
             media.player_list = players;
             if media.player.is_empty() {
@@ -528,8 +566,52 @@ pub(super) fn update_media_from_packet(
             media.album_art = art;
         }
 
+        // The phone sends a cover only when asked (its `MprisReceiverPlugin`),
+        // and nothing else asks: a track's art URL with no picture yet is
+        // requested, once per URL for a while.
+        let wanted = media
+            .album_art
+            .is_none()
+            .then(|| media.album_art_url.clone())
+            .flatten()
+            .filter(|url| !url.is_empty())
+            .filter(|url| art_request_due(device_id, url, std::time::Instant::now()))
+            .map(|url| (media.player.clone(), url));
         device.media_status = Some(media);
+        return wanted;
     }
+    None
+}
+
+/// The cover each phone was last asked for, and when.
+static ASKED: Mutex<Option<HashMap<String, (String, std::time::Instant)>>> = Mutex::new(None);
+
+/// Drops what was asked of `device_id` (an unpair or a new certificate).
+pub(crate) fn forget_art_requests(device_id: &str) {
+    if let Ok(mut asked) = ASKED.lock() {
+        if let Some(asked) = asked.as_mut() {
+            asked.remove(device_id);
+        }
+    }
+}
+
+/// How long a cover asked for is not asked for again.
+const ART_REQUEST_EVERY: std::time::Duration = std::time::Duration::from_secs(15);
+
+/// Whether `url` for `device_id` was not asked for within [`ART_REQUEST_EVERY`]
+/// (and notes that it is now).
+fn art_request_due(device_id: &str, url: &str, now: std::time::Instant) -> bool {
+    let Ok(mut asked) = ASKED.lock() else {
+        return false;
+    };
+    let asked = asked.get_or_insert_with(HashMap::new);
+    if asked.get(device_id).is_some_and(|(last, at)| {
+        last == url && now.saturating_duration_since(*at) < ART_REQUEST_EVERY
+    }) {
+        return false;
+    }
+    asked.insert(device_id.to_string(), (url.to_string(), now));
+    true
 }
 
 pub(super) fn update_battery_status(
@@ -839,7 +921,56 @@ mod tests {
             linked,
             paired: true,
             feature_transport_ready: ready,
+            lan_silence: None,
         }
+    }
+
+    /// "Checking connection…": a ready phone silent on both paths for 4 s is
+    /// quiet (derived once a second, nothing torn down), any packet clears it
+    /// at once, and a dozing phone is never quiet.
+    #[test]
+    fn a_ready_phone_silent_for_four_seconds_is_checking_and_any_packet_clears_it() {
+        use crate::device_links::webrtc::coordinator as c;
+        use std::time::Duration;
+        let info = DeviceInfo::local(
+            "quietphone0000000000000000000001".to_string(),
+            "DeskLink".to_string(),
+        );
+        let devices = Arc::new(Mutex::new(HashMap::new()));
+        upsert_device(&devices, &info, "127.0.0.1".to_string(), true);
+        let quiet = |lan: u64, data: u64, ready: bool| {
+            let mut connection = connection(&info.id, true, ready);
+            connection.lan_silence = Some(Duration::from_secs(lan));
+            c::note_data_inbound_ago(&info.id, Duration::from_secs(data));
+            reconcile_connection_status(&devices, &[connection]);
+            let devices = devices.lock().unwrap();
+            let device = &devices[&info.id];
+            (
+                device.quiet,
+                device.status.clone(),
+                device.feature_transport_ready,
+            )
+        };
+        assert_eq!(quiet(1, 1, true), (false, DeviceStatus::Paired, true));
+        assert!(!quiet(3, 3, true).0, "3 s is a hiccup");
+        assert_eq!(
+            quiet(5, 5, true),
+            (true, DeviceStatus::Paired, true),
+            "4 s+"
+        );
+        assert!(!quiet(9, 1, true).0, "the data path heard it");
+        assert!(!quiet(1, 9, true).0, "the LAN link heard it");
+        // Raised, then cleared at once by any inbound packet.
+        assert!(quiet(5, 5, true).0);
+        clear_quiet(&devices, &info.id);
+        assert!(!devices.lock().unwrap()[&info.id].quiet);
+        // Never while not ready ("Connecting…" says it), nor while dozing.
+        assert!(!quiet(60, 60, false).0);
+        let mut asleep = NetworkPacket::new(crate::device_links::packet::PACKET_TYPE_HEARTBEAT);
+        asleep.set("dozing", true);
+        c::note_heartbeat(&info.id, &asleep);
+        assert!(!quiet(60, 60, true).0, "dozing is silent by design");
+        c::forget_liveness(&info.id);
     }
 
     /// The reported symptom: the app kept showing "Connected" for a paired
@@ -1321,6 +1452,7 @@ mod tests {
             linked: ready,
             paired: true,
             feature_transport_ready: ready,
+            lan_silence: None,
         };
         reconcile_connection_status(&devices, &[connection(true)]);
         assert_eq!(devices.lock().unwrap()[&info.id].last_seen, None);
@@ -1356,6 +1488,7 @@ mod tests {
             linked: true,
             paired: true,
             feature_transport_ready: false,
+            lan_silence: None,
         };
         let mut skewed = info.clone();
         skewed.app_version = Some("0.9.0".into());
@@ -1427,6 +1560,7 @@ mod tests {
             linked: ready,
             paired: true,
             feature_transport_ready: ready,
+            lan_silence: None,
         };
         reconcile_connection_status(&devices, &[connection(true)]);
         devices
@@ -1452,6 +1586,7 @@ mod tests {
             protocol_version: 9,
             incoming_capabilities: Vec::new(),
             outgoing_capabilities: Vec::new(),
+            caps: Vec::new(),
             instance_id: None,
             app_version: None,
         }
@@ -1617,6 +1752,26 @@ mod tests {
         let notifications = &devices.get(&info.id).unwrap().notifications;
         assert_eq!(notifications.len(), 1);
         assert_eq!(notifications[0].title, "New");
+    }
+
+    #[test]
+    fn a_cover_url_without_a_picture_is_asked_for_once() {
+        let (devices, info) = test_devices();
+        let packet = |url: &str| {
+            let mut packet = NetworkPacket::new(crate::device_links::packet::PACKET_TYPE_MPRIS);
+            packet.set("player", "Chrome");
+            packet.set("title", "Track");
+            packet.set("albumArtUrl", url);
+            packet
+        };
+        let ask = |url: &str| update_media_from_packet(&devices, &info.id, &packet(url));
+        assert_eq!(
+            ask("kdeconnect:/a"),
+            Some(("Chrome".into(), "kdeconnect:/a".into()))
+        );
+        assert_eq!(ask("kdeconnect:/a"), None, "not again at once");
+        assert_eq!(ask(""), None, "no art: nothing to ask for");
+        assert!(ask("kdeconnect:/b").is_some(), "another track's cover");
     }
 
     #[test]

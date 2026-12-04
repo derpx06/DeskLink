@@ -104,6 +104,11 @@ impl Failures {
         }
         self.list.set_visible(!shown.is_empty());
         self.drawn.replace(Some(shown));
+        // A notice drawn now stacks its buttons under its words on a narrow
+        // window (the layout pass is what does it).
+        if let Some(window) = self.list.root().and_downcast::<DesklinkWindow>() {
+            window.apply_layout();
+        }
     }
 
     pub(super) fn forget(&self, id: &str) {
@@ -112,32 +117,25 @@ impl Failures {
     }
 }
 
-/// A failed transfer: what, why, and Try again when the file is still known.
+/// A failed transfer, as a flat error notice: what did not go, why, what to
+/// do about it, and Try again when the file is still known.
 fn failed_row(failures: &Rc<Failures>, daemon: &DaemonHandle, failure: &Failure) -> gtk::Box {
-    let row = gtk::Box::builder()
-        .spacing(12)
-        .css_classes(["files-row", "failed"])
-        .build();
-    row.append(&ui_kit::icon_square("desklink-error-symbolic", Tone::Error));
-    let words = gtk::Box::builder()
-        .orientation(gtk::Orientation::Vertical)
-        .spacing(2)
-        .hexpand(true)
-        .valign(gtk::Align::Center)
-        .build();
     let verb = if failure.incoming { "receive" } else { "send" };
-    let name = ellipsized(&failure.name, &["dl-mono", "files-name"]);
-    name.set_ellipsize(gtk::pango::EllipsizeMode::Middle);
-    words.append(&name);
-    words.append(&crate::window::wrapped(
-        &format!("Could not {verb} it. {}", failure.reason),
-        &["dl-secondary"],
-    ));
-    row.append(&words);
+    let title = format!(
+        "{} wasn\u{2019}t {}.",
+        failure.name,
+        if failure.incoming { "received" } else { "sent" }
+    );
+    let detail = format!("{} {}", failure.reason, fix_for(&failure.reason));
+    let notice = ui_kit::banner::banner(
+        ui_kit::banner::BannerKind::Error,
+        "desklink-error-symbolic",
+        &title,
+        Some(&detail),
+    );
+    notice.root.add_css_class("files-notice");
     if let (Some(path), false) = (&failure.retry, failure.device_id.is_empty()) {
         let again = ui_kit::button(ButtonKind::Tonal, "Try again", None);
-        again.set_halign(gtk::Align::Start);
-        again.set_margin_top(6);
         again.set_tooltip_text(Some("Send this file again"));
         again.update_property(&[gtk::accessible::Property::Label(&format!(
             "Try sending {} again",
@@ -162,10 +160,9 @@ fn failed_row(failures: &Rc<Failures>, daemon: &DaemonHandle, failure: &Failure)
                 failures.forget(&id);
             }
         });
-        words.append(&again);
+        notice.add_action(&again);
     }
-    let dismiss = ui_kit::icon_button("desklink-close-symbolic", "Dismiss");
-    dismiss.set_valign(gtk::Align::Start);
+    let dismiss = ui_kit::button(ButtonKind::Text, "Dismiss", None);
     dismiss.update_property(&[gtk::accessible::Property::Label(&format!(
         "Dismiss the failed {verb} of {}",
         failure.name
@@ -178,10 +175,14 @@ fn failed_row(failures: &Rc<Failures>, daemon: &DaemonHandle, failure: &Failure)
             }
         });
     }
-    row.append(&dismiss);
-    row.update_property(&[gtk::accessible::Property::Label(&format!(
-        "{}: could not {verb}. {}",
-        failure.name, failure.reason
-    ))]);
-    row
+    notice.add_action(&dismiss);
+    // The banner's spoken text is its title and detail; the verb stays for
+    // the label tests and readers pin ("could not send").
+    notice
+        .root
+        .update_property(&[gtk::accessible::Property::Label(&format!(
+            "{}: could not {verb}. {}",
+            failure.name, detail
+        ))]);
+    notice.root
 }

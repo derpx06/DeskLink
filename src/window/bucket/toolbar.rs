@@ -6,28 +6,23 @@
 
 use super::*;
 
-/// The bar shown while selecting: the count and the bulk actions.
+/// What can be done to the selection: a bar under the toolbar, shown while
+/// anything is chosen (Move, Copy, Remove, Clear).
 pub(super) fn selection_bar(
     win: &DesklinkWindow,
     view: &PairView,
     device: &DeviceView,
 ) -> gtk::Box {
     let bar = gtk::Box::builder()
-        .orientation(gtk::Orientation::Vertical)
-        .spacing(4)
-        .css_classes(["state-banner", "files-banner", "selection-bar"])
+        .spacing(12)
+        .css_classes(["bucket-bulk"])
         .visible(false)
         .build();
     bar.update_property(&[gtk::accessible::Property::Label("Selection actions")]);
-    let top = gtk::Box::builder().spacing(8).build();
-    let count = text("Select items", &["files-banner-title"]);
-    count.set_hexpand(true);
-    count.set_xalign(0.0);
-    top.append(&count);
-    let done = menu_item("Done");
-    done.connect_clicked(|_| set_selecting(false));
-    top.append(&done);
-    bar.append(&top);
+    let count = text(&selection_title(0), &["bucket-bulk-count", "numeric"]);
+    count.set_valign(gtk::Align::Center);
+    count.set_accessible_role(gtk::AccessibleRole::Status);
+    bar.append(&count);
     // The actions wrap on a narrow window.
     let actions = gtk::FlowBox::builder()
         .selection_mode(gtk::SelectionMode::None)
@@ -35,19 +30,12 @@ pub(super) fn selection_bar(
         .column_spacing(4)
         .row_spacing(0)
         .homogeneous(false)
+        .hexpand(true)
+        .halign(gtk::Align::End)
         .build();
     let add = |button: &gtk::Button| {
         actions.append(button);
     };
-    // With more items than are drawn it says so, and reaches only those drawn.
-    let hidden = BROWSE.with(|browse| browse.borrow().hidden);
-    let all = menu_item(&if hidden > 0 {
-        format!("Select all {MAX_TILES} shown")
-    } else {
-        "Select all".to_string()
-    });
-    all.connect_clicked(|_| select_all());
-    add(&all);
     let move_to = menu_item("Move to folder…");
     {
         let (id, view) = (device.id.clone(), view.clone());
@@ -82,30 +70,18 @@ pub(super) fn selection_bar(
     let remove = menu_item("Remove from both…");
     mark_danger(&remove);
     {
-        let (id, phone) = (device.id.clone(), device.name.clone());
+        let (id, phone, view) = (device.id.clone(), device.name.clone(), view.clone());
         remove.connect_clicked(move |button| {
             let paths = selected_paths();
-            let count = paths.len();
-            if count == 0 {
-                return;
+            if !paths.is_empty() {
+                ask_remove(button, &id, &phone, paths, &view);
             }
-            let id = id.clone();
-            crate::window::confirm(
-                button,
-                &match count {
-                    1 => "Remove 1 item?".to_string(),
-                    count => format!("Remove {count} items?"),
-                },
-                &format!("They go to the trash here and on {phone}."),
-                "Remove",
-                move || {
-                    folders::remove_items(&id, paths.clone());
-                    set_selecting(false);
-                },
-            );
         });
     }
     add(&remove);
+    let clear = menu_item("Clear");
+    clear.connect_clicked(|_| clear_selection());
+    add(&clear);
     bar.append(&actions);
     let _ = win;
     BROWSE.with(|browse| {
@@ -116,8 +92,57 @@ pub(super) fn selection_bar(
     bar
 }
 
+/// Asks before removing `paths` from the Bucket here and on the phone.
+pub(super) fn ask_remove(
+    anchor: &impl IsA<gtk::Widget>,
+    device: &str,
+    phone: &str,
+    paths: Vec<String>,
+    view: &PairView,
+) {
+    let count = paths.len();
+    let folder = paths
+        .iter()
+        .any(|path| view.items.iter().any(|item| item.dir && item.path == *path));
+    let heading = match paths.as_slice() {
+        [one] => format!("Remove “{}”?", leaf(one)),
+        _ => remove_heading(count),
+    };
+    let detail = format!(
+        "{} the trash here and on {phone}.{}",
+        if count == 1 {
+            "It goes to"
+        } else {
+            "They go to"
+        },
+        if folder {
+            " A folder takes what is inside it."
+        } else {
+            ""
+        }
+    );
+    let id = device.to_string();
+    crate::window::confirm(anchor, &heading, &detail, "Remove", move || {
+        crate::window::folder_queued(folders::remove_items(&id, paths.clone()));
+        clear_selection();
+    });
+}
+
+/// "Remove 1 item?" / "Remove 3 items?".
+pub(super) fn remove_heading(count: usize) -> String {
+    match count {
+        1 => "Remove 1 item?".to_string(),
+        count => format!("Remove {count} items?"),
+    }
+}
+
 /// "Move to Folder…": pick the Bucket or one of its folders.
-fn move_dialog(anchor: &gtk::Button, device: &str, paths: Vec<String>, view: &PairView) {
+pub(super) fn move_dialog(
+    anchor: &impl IsA<gtk::Widget>,
+    device: &str,
+    paths: Vec<String>,
+    view: &PairView,
+) {
     let mut places = vec![String::new()];
     places.extend(
         view.items
@@ -126,6 +151,24 @@ fn move_dialog(anchor: &gtk::Button, device: &str, paths: Vec<String>, view: &Pa
             .map(|item| item.path.clone()),
     );
     places.sort();
+    pick_folder_dialog(anchor, device, paths, places);
+}
+
+#[cfg(debug_assertions)]
+pub(super) fn debug_move(anchor: &impl IsA<gtk::Widget>) {
+    let places = ["", "Receipts", "Trips", "Trips/Rome"]
+        .map(String::from)
+        .to_vec();
+    pick_folder_dialog(anchor, "none", vec!["a.txt".into()], places);
+}
+
+/// The dialog itself: `places` are the Bucket (empty) and its folders.
+fn pick_folder_dialog(
+    anchor: &impl IsA<gtk::Widget>,
+    device: &str,
+    paths: Vec<String>,
+    places: Vec<String>,
+) {
     let list = gtk::ListBox::builder()
         .selection_mode(gtk::SelectionMode::Single)
         .css_classes(["boxed-list"])
@@ -151,12 +194,13 @@ fn move_dialog(anchor: &gtk::Button, device: &str, paths: Vec<String>, view: &Pa
         list.select_row(Some(&first));
     }
     let scroll = gtk::ScrolledWindow::builder()
+        .width_request(340)
         .child(&list)
         .min_content_height(120)
         .max_content_height(280)
         .propagate_natural_height(true)
         .build();
-    let dialog = adw::AlertDialog::new(Some("Move to Folder"), None);
+    let dialog = crate::window::ui_kit::alert(Some("Move to folder"), None);
     dialog.set_extra_child(Some(&scroll));
     dialog.add_responses(&[("cancel", "_Cancel"), ("move", "_Move")]);
     dialog.set_response_appearance("move", adw::ResponseAppearance::Suggested);
@@ -168,8 +212,8 @@ fn move_dialog(anchor: &gtk::Button, device: &str, paths: Vec<String>, view: &Pa
         }
         let index = list.selected_row().map_or(0, |row| row.index()) as usize;
         if let Some(dest) = places.get(index) {
-            folders::move_items(&device, paths.clone(), dest);
-            set_selecting(false);
+            crate::window::folder_queued(folders::move_items(&device, paths.clone(), dest));
+            clear_selection();
         }
     });
 }
@@ -198,45 +242,49 @@ pub(super) fn not_synced(folders: &[String]) -> gtk::Box {
     line
 }
 
-/// The status line, storage, and the Add and folder buttons.
-pub(super) fn header(win: &DesklinkWindow, view: &PairView, device: &DeviceView) -> gtk::Box {
-    let head = gtk::Box::builder().spacing(12).build();
-    head.set_widget_name("responsive");
+/// "Up to date · Last synced 2 min ago · 14 MB" with its status dot, and
+/// under it, while files move, a thin bar for the whole sync and its speed.
+pub(super) fn summary(view: &PairView, device: &DeviceView) -> gtk::Box {
     let words = gtk::Box::builder()
         .orientation(gtk::Orientation::Vertical)
         .spacing(4)
-        .hexpand(true)
         .valign(gtk::Align::Center)
         .build();
-    words.append(&breadcrumb(win));
     let state = gtk::Box::builder().spacing(8).build();
     let connected = device.feature_transport_ready;
-    state.append(&ui_kit::status_dot(if connected {
-        Status::Ok
-    } else {
+    let failed_items = view
+        .items
+        .iter()
+        .filter(|item| item.state == ItemState::Failed)
+        .count();
+    state.append(&ui_kit::status_dot(if !connected {
         Status::Idle
-    }));
-    let mut parts = Vec::new();
-    let mut ages = false;
-    if connected {
-        match &view.phase {
-            Phase::Syncing(count) => parts.push(format!(
-                "Syncing {count} {}",
-                if *count == 1 { "item" } else { "items" }
-            )),
-            Phase::Scanning => parts.push("Checking…".into()),
-            _ => {
-                parts.push("Up to date".to_string());
-                ages = true;
-            }
-        }
+    } else if failed_items > 0 {
+        Status::Err
     } else {
-        parts.push(format!(
-            "{} is away · changes sync when it is back",
-            device.name
-        ));
-    }
-    let size = crate::bucket_progress::size_words(view.bytes).to_string();
+        Status::Ok
+    }));
+    let counts = Counts {
+        total: view.items.len(),
+        synced: view
+            .items
+            .iter()
+            .filter(|item| item.state == ItemState::Synced)
+            .count(),
+        failed: view
+            .items
+            .iter()
+            .filter(|item| item.state == ItemState::Failed)
+            .count(),
+        paused: crate::bucket_progress::summary(&device.id).is_some_and(|sum| sum.paused),
+    };
+    let (status, ages) = sync_status(connected, &device.name, &view.phase, &counts);
+    let parts = vec![status];
+    let size = format!(
+        "{} of {}",
+        crate::bucket_progress::size_words(view.bytes),
+        folders::limit_words(folders::limit())
+    );
     // "Last synced 2 min ago" changes by itself: worked out again on each
     // tick, so the page is not rebuilt (and its menus closed) every minute.
     let last_sync = view.last_sync;
@@ -253,8 +301,18 @@ pub(super) fn header(win: &DesklinkWindow, view: &PairView, device: &DeviceView)
     };
     let idle = idle_now();
     let line = text(&idle, &["dl-secondary", "numeric"]);
-    line.set_wrap(true);
+    // The words stay on one line beside Retry.
+    line.set_wrap(counts.failed == 0);
     state.append(&line);
+    if counts.failed > 0 && connected {
+        let retry = ui_kit::button(ButtonKind::Tonal, "Try again", None);
+        retry.set_tooltip_text(Some("Try the files that failed again"));
+        let id = device.id.clone();
+        retry.connect_clicked(move |_| {
+            crate::window::folder_queued(folders::retry_failed(&id));
+        });
+        state.append(&retry);
+    }
     words.append(&state);
     // While files move: a thin bar for the whole sync, and its speed.
     let progress = gtk::Box::builder().spacing(10).margin_top(2).build();
@@ -273,82 +331,135 @@ pub(super) fn header(win: &DesklinkWindow, view: &PairView, device: &DeviceView)
         bar: bar.downgrade(),
         speed: Some(speed.downgrade()),
     });
-    head.append(&words);
-
-    let actions = gtk::Box::builder()
-        .spacing(6)
-        .valign(gtk::Align::Center)
-        .halign(gtk::Align::End)
-        .build();
-    actions.append(&add_button(&device.id));
-    // F8c: a new folder (not inside a level-2 folder) and selection.
-    if current_depth() < folders::MAX_BUCKET_DEPTH {
-        let new = ui_kit::icon_button("folder-new-symbolic", "New folder");
-        new.set_valign(gtk::Align::Center);
-        let id = device.id.clone();
-        new.connect_clicked(move |_| {
-            folders::new_folder(&id, &current());
-        });
-        actions.append(&new);
-    }
-    let select = gtk::ToggleButton::builder()
-        .icon_name("desklink-check-circle-symbolic")
-        .tooltip_text("Select")
-        .valign(gtk::Align::Center)
-        .css_classes(["dl-icon-btn"])
-        .active(selecting())
-        .build();
-    select.update_property(&[gtk::accessible::Property::Label("Select items")]);
-    select.connect_toggled(|button| set_selecting(button.is_active()));
-    BROWSE.with(|browse| browse.borrow_mut().toggle = Some(select.downgrade()));
-    actions.append(&select);
-    actions.append(&more_menu(view, device));
-    head.append(&actions);
-    head
+    words
 }
 
-/// "Bucket › Trips › 2026": every part but the last goes back there.
-fn breadcrumb(win: &DesklinkWindow) -> gtk::Box {
+/// What the one sync line is made from.
+pub(super) struct Counts {
+    pub(super) total: usize,
+    pub(super) synced: usize,
+    pub(super) failed: usize,
+    /// Every file still moving is paused.
+    pub(super) paused: bool,
+}
+
+/// The one overall sync line, and whether "last synced" may follow it (only
+/// when idle): "Up to date", "Syncing 3 of 12", "Waiting for Pixel 9",
+/// "Paused", "Sync problem: 2 files failed".
+pub(super) fn sync_status(
+    connected: bool,
+    phone: &str,
+    phase: &Phase,
+    counts: &Counts,
+) -> (String, bool) {
+    if !connected {
+        return (format!("Waiting for {phone}"), false);
+    }
+    if counts.failed > 0 {
+        let files = if counts.failed == 1 { "file" } else { "files" };
+        return (
+            format!("Sync problem: {} {files} failed", counts.failed),
+            false,
+        );
+    }
+    match phase {
+        Phase::Syncing(_) if counts.paused => ("Paused".into(), false),
+        Phase::Syncing(_) => (
+            format!(
+                "Syncing {} of {}",
+                counts.synced.min(counts.total),
+                counts.total
+            ),
+            false,
+        ),
+        Phase::Scanning => ("Checking\u{2026}".into(), false),
+        Phase::Problem(_) => ("Sync problem".into(), false),
+        _ => ("Up to date".into(), true),
+    }
+}
+
+thread_local! {
+    /// The header bar's actions for the open Bucket, as last built.
+    static ACTIONS: std::cell::RefCell<Vec<gtk::Widget>> = const { std::cell::RefCell::new(Vec::new()) };
+}
+
+/// Puts the open Bucket's actions in the header bar (the page built them).
+pub(in crate::window) fn install_actions(win: &DesklinkWindow) {
+    let actions = ACTIONS.with(|actions| actions.borrow().clone());
+    win.set_title_actions(&[]);
+    win.set_page_actions(&actions);
+}
+
+/// The header bar's action while the Bucket is open: the "⋯" menu (Add
+/// files and New folder are on the page's own toolbar).
+pub(super) fn header_actions(win: &DesklinkWindow, view: &PairView, device: &DeviceView) {
+    BROWSE.with(|browse| browse.borrow_mut().win = Some(win.downgrade()));
+    ACTIONS.with(|actions| {
+        *actions.borrow_mut() = vec![more_menu(view, device).upcast()];
+    });
+}
+
+/// "Files › Bucket › Trips › 2026": every part but the last goes back there;
+/// "Files" closes the Bucket.
+pub(super) fn breadcrumb(win: &DesklinkWindow) -> gtk::Box {
     let here = current();
-    let crumbs = gtk::Box::builder().spacing(4).build();
+    let crumbs = gtk::Box::builder()
+        .spacing(4)
+        .css_classes(["files-crumbs"])
+        .build();
     crumbs.update_property(&[gtk::accessible::Property::Label(
         "Where you are in the Bucket",
     )]);
-    if here.is_empty() {
-        let root = text("Bucket", &["bucket-heading"]);
-        root.set_accessible_role(gtk::AccessibleRole::Heading);
-        crumbs.append(&root);
-        return crumbs;
-    }
-    let mut parts = vec![(String::new(), "Bucket".to_string())];
+    let mut parts = vec![
+        (None, "Files".to_string()),
+        (Some(String::new()), "Bucket".to_string()),
+    ];
     let mut path = String::new();
-    for segment in here.split('/') {
-        if !path.is_empty() {
-            path.push('/');
+    if !here.is_empty() {
+        for segment in here.split('/') {
+            if !path.is_empty() {
+                path.push('/');
+            }
+            path.push_str(segment);
+            parts.push((Some(path.clone()), segment.to_string()));
         }
-        path.push_str(segment);
-        parts.push((path.clone(), segment.to_string()));
     }
     let last = parts.len() - 1;
     for (index, (target, name)) in parts.into_iter().enumerate() {
         if index > 0 {
-            crumbs.append(&text("›", &["dl-section"]));
+            crumbs.append(
+                &gtk::Image::builder()
+                    .icon_name("go-next-symbolic")
+                    .pixel_size(12)
+                    .css_classes(["files-crumb-sep"])
+                    .accessible_role(gtk::AccessibleRole::Presentation)
+                    .build(),
+            );
         }
         if index == last {
-            let label = text(&name, &["dl-mono", "bucket-last-crumb"]);
+            let label = text(&name, &["files-crumb-here"]);
             label.set_ellipsize(gtk::pango::EllipsizeMode::Middle);
-            label.set_max_width_chars(20);
+            label.set_max_width_chars(24);
+            label.set_accessible_role(gtk::AccessibleRole::Heading);
             crumbs.append(&label);
         } else {
             let button = gtk::Button::builder()
                 .label(&name)
-                .css_classes(["flat", "bucket-crumb", "dl-mono"])
+                .css_classes(["flat", "files-crumb"])
                 .build();
+            // A folder name can be long: shorten the middle of an earlier crumb, as the last one is.
+            if let Some(inner) = button.child().and_downcast::<gtk::Label>() {
+                inner.set_ellipsize(gtk::pango::EllipsizeMode::Middle);
+                inner.set_max_width_chars(20);
+            }
             button.update_property(&[gtk::accessible::Property::Label(&format!("Back to {name}"))]);
             let win = win.downgrade();
             button.connect_clicked(move |_| {
                 if let Some(win) = win.upgrade() {
-                    go_to(&win, &target);
+                    match &target {
+                        None => set_open(&win, false),
+                        Some(target) => go_to(&win, target),
+                    }
                 }
             });
             crumbs.append(&button);
@@ -357,10 +468,10 @@ fn breadcrumb(win: &DesklinkWindow) -> gtk::Box {
     crumbs
 }
 
-/// "Add files…".
-fn add_button(device: &str) -> gtk::Button {
+/// "Add files…" as the Bucket card's one primary button.
+pub(super) fn add_button_primary(device: &str) -> gtk::Button {
     let button = ui_kit::button(
-        ButtonKind::Tonal,
+        ButtonKind::Primary,
         "Add files…",
         Some("desklink-add-symbolic"),
     );
@@ -369,6 +480,9 @@ fn add_button(device: &str) -> gtk::Button {
     button.connect_clicked(move |button| choose(button, &device));
     button
 }
+
+pub(super) const ADD_FILES_TIP: &str = "Add files to the Bucket";
+pub(super) const ADD_FOLDER_TIP: &str = "Add a folder to the Bucket";
 
 /// The page's "⋯": turning the Bucket off.
 pub(super) fn more_menu(view: &PairView, device: &DeviceView) -> gtk::MenuButton {
@@ -403,6 +517,25 @@ pub(super) fn more_menu(view: &PairView, device: &DeviceView) -> gtk::MenuButton
         });
     }
     menu.append(&add_folder);
+    menu.append(&text("Storage limit", &["dl-secondary"]));
+    for gib in folders::LIMIT_CHOICES_GIB {
+        let bytes = gib << 30;
+        let mark = if folders::limit() == bytes {
+            "\u{2713} "
+        } else {
+            "    "
+        };
+        let item = menu_item(&format!("{mark}{gib} GiB"));
+        let pop = popover.downgrade();
+        item.connect_clicked(move |button| {
+            folders::set_limit(bytes);
+            if let Some(pop) = pop.upgrade() {
+                pop.popdown();
+            }
+            toast_from(button, &format!("Bucket limit: {gib} GiB"));
+        });
+        menu.append(&item);
+    }
     let off = menu_item("Turn off the Bucket…");
     mark_danger(&off);
     let (id, name, root) = (
@@ -425,7 +558,7 @@ pub(super) fn more_menu(view: &PairView, device: &DeviceView) -> gtk::MenuButton
                 shown_path(&root)
             ),
             "Turn off",
-            move || folders::remove(&id, BUCKET_ID),
+            move || crate::window::folder_queued(folders::remove(&id, BUCKET_ID)),
         );
     });
     menu.append(&off);
@@ -444,16 +577,18 @@ pub(super) fn more_menu(view: &PairView, device: &DeviceView) -> gtk::MenuButton
 /// What the Bucket's size says: a warning from 8 GiB, "full" at 10 GiB, where
 /// adding more is refused.
 pub(super) fn size_notice(bytes: u64) -> Option<(String, String)> {
-    if bytes >= folders::BUCKET_FULL_BYTES {
+    let limit = folders::limit();
+    let words = folders::limit_words(limit);
+    if bytes >= limit {
         Some((
-            "The Bucket is full (10 GiB)".to_string(),
-            "Nothing more can be added until you remove something.".to_string(),
+            format!("The Bucket is full ({words})"),
+            "Nothing more can be added until you remove something or raise the limit (\u{22EF} menu).".to_string(),
         ))
-    } else if bytes > folders::BUCKET_WARN_BYTES {
+    } else if bytes > folders::warn_at(limit) {
         Some((
             "The Bucket is getting big".to_string(),
             format!(
-                "{} of 10 GiB — the phone keeps a copy of everything in it.",
+                "{} of {words} — the device keeps a copy of everything in it.",
                 crate::bucket_progress::size_words(bytes)
             ),
         ))
@@ -467,7 +602,8 @@ pub(super) fn problem_banner(view: &PairView) -> Option<gtk::Box> {
         Phase::EmptyHeld => (
             "desklink-warning-symbolic",
             "The Bucket folder is empty here".to_string(),
-            "Is its drive connected? Nothing is deleted on the phone until you say so.".to_string(),
+            "Is its drive connected? Nothing is deleted on the device until you say so."
+                .to_string(),
             true,
         ),
         Phase::Problem(problem) => (
@@ -484,8 +620,33 @@ pub(super) fn problem_banner(view: &PairView) -> Option<gtk::Box> {
         ),
         Phase::NotOnPhone => (
             "desklink-warning-symbolic",
-            "Not set up on the phone".to_string(),
-            "Turn on the Bucket in DeskLink on the phone.".to_string(),
+            "Not set up on the device".to_string(),
+            "Turn on the Bucket in DeskLink on the device.".to_string(),
+            false,
+        ),
+        _ if folders::held(&view.pair.device).is_some() => {
+            let (headline, detail) = match folders::held(&view.pair.device) {
+                Some(folders::Held::Disk) => (
+                    "Syncing is paused: this computer is low on disk space",
+                    "Free some space and it goes on by itself.",
+                ),
+                _ => (
+                    "Syncing is paused: the Bucket is full",
+                    "Remove something or raise the limit (\u{22EF} menu) and it goes on by itself.",
+                ),
+            };
+            (
+                "desklink-warning-symbolic",
+                headline.to_string(),
+                detail.to_string(),
+                false,
+            )
+        }
+        _ if crate::device_links::webrtc::transfer_board::waiting_for_space(&view.pair.device) => (
+            "desklink-warning-symbolic",
+            "The device has no space".to_string(),
+            "Syncing waits and goes on by itself once the device has room. Nothing is deleted."
+                .to_string(),
             false,
         ),
         _ if size_notice(view.bytes).is_some() => {
@@ -494,21 +655,13 @@ pub(super) fn problem_banner(view: &PairView) -> Option<gtk::Box> {
         }
         _ => return None,
     };
-    let bar = gtk::Box::builder()
-        .spacing(14)
-        .css_classes(["state-banner", "files-banner", "warn", "tall"])
-        .build();
-    bar.append(&ui_kit::icon_square(icon, Tone::Warn));
-    let words = gtk::Box::builder()
-        .orientation(gtk::Orientation::Vertical)
-        .hexpand(true)
-        .valign(gtk::Align::Center)
-        .build();
-    words.append(&ellipsized(&headline, &["files-banner-title"]));
-    let detail_label = text(&detail, &["dl-secondary"]);
-    detail_label.set_wrap(true);
-    words.append(&detail_label);
-    bar.append(&words);
+    let notice = ui_kit::banner::banner(
+        ui_kit::banner::BannerKind::Warn,
+        icon,
+        &headline,
+        Some(&detail),
+    );
+    notice.root.add_css_class("files-notice");
     if matches!(&view.phase, Phase::Problem(problem) if problem == folders::FOLDER_MISSING) {
         let create = ui_kit::button(ButtonKind::Outline, "Create folder", None);
         create.set_valign(gtk::Align::Center);
@@ -524,7 +677,7 @@ pub(super) fn problem_banner(view: &PairView) -> Option<gtk::Box> {
                 );
             }
         });
-        bar.append(&create);
+        notice.add_action(&create);
         let off = ui_kit::button(ButtonKind::Text, "Turn off", None);
         off.set_valign(gtk::Align::Center);
         let id = view.pair.device.clone();
@@ -533,12 +686,12 @@ pub(super) fn problem_banner(view: &PairView) -> Option<gtk::Box> {
             crate::window::confirm(
                 button,
                 "Turn off the Bucket?",
-                "The phone keeps its copy; nothing is deleted on either side.",
+                "The device keeps its copy; nothing is deleted on either side.",
                 "Turn off",
-                move || folders::remove(&id, BUCKET_ID),
+                move || crate::window::folder_queued(folders::remove(&id, BUCKET_ID)),
             );
         });
-        bar.append(&off);
+        notice.add_action(&off);
     }
     if confirm {
         let button = ui_kit::button(ButtonKind::Outline, "It's empty on purpose", None);
@@ -548,40 +701,32 @@ pub(super) fn problem_banner(view: &PairView) -> Option<gtk::Box> {
             let id = id.clone();
             crate::window::confirm(
                 button,
-                "Empty the Bucket on the phone too?",
-                "Everything in it is removed from the phone (to its trash).",
+                "Empty the Bucket on the device too?",
+                "Everything in it is removed from the device (to its trash).",
                 "Empty it",
-                move || folders::confirm_empty(&id, BUCKET_ID),
+                move || crate::window::folder_queued(folders::confirm_empty(&id, BUCKET_ID)),
             );
         });
-        bar.append(&button);
+        notice.add_action(&button);
     }
-    bar.update_property(&[gtk::accessible::Property::Label(&format!(
-        "{headline}. {detail}"
-    ))]);
-    Some(bar)
+    Some(notice.root)
 }
 
-/// Nothing here yet: the empty state, as the drop zone.
+/// Nothing here yet: the empty state, which teaches the ways in. The page
+/// itself takes the drops (no box to aim at).
 pub(super) fn empty_zone(device: &DeviceView) -> gtk::Box {
-    let zone = gtk::Box::builder()
-        .orientation(gtk::Orientation::Vertical)
-        .spacing(10)
-        .height_request(240)
-        .css_classes(["drop-zone", "bucket-drop"])
-        .build();
-    let (inner, _, _) = crate::window::transfers::empty_state(
-        "desklink-inventory-symbolic",
-        "Nothing here yet",
+    let inner = crate::window::ui_kit::banner::empty_state_illustrated(
+        crate::window::ui_kit::empty_scenes::EmptyKind::Bucket,
+        "Nothing in the Bucket yet",
         &format!(
-            "Drop files here from either device. They show up on {} too.",
+            "Add files or drop them here. They show up on {} too.",
             device.name
         ),
     );
-    inner.set_vexpand(true);
-    inner.set_valign(gtk::Align::Center);
+    let inner = inner.root;
+    inner.add_css_class("bucket-empty");
     let ways = text(
-        "Or paste with Ctrl+V, choose Add files, use Files › Scripts › Add to DeskLink \
+        "You can also press Ctrl+V, use Files \u{203a} Scripts \u{203a} Add to DeskLink \
          Bucket, or save files straight into the DeskLink Bucket folder.",
         &["dl-caption"],
     );
@@ -590,6 +735,5 @@ pub(super) fn empty_zone(device: &DeviceView) -> gtk::Box {
     ways.set_max_width_chars(56);
     ways.set_halign(gtk::Align::Center);
     inner.append(&ways);
-    zone.append(&inner);
-    zone
+    inner
 }

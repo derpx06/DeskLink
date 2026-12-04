@@ -14,7 +14,7 @@ fn a_full_bucket_manifest_fits_the_wire_part_by_part() {
             entry(&"a".repeat(64), (u64::MAX, u64::MAX)),
         );
     }
-    let packets = manifest_packets(BUCKET_ID, &manifest);
+    let packets = manifest_packets(BUCKET_ID, &manifest, &ctx(Side::Desk), true);
     assert!(packets.len() <= MAX_PARTS, "{} parts", packets.len());
     for packet in &packets {
         assert!(
@@ -46,6 +46,25 @@ fn a_missing_bucket_folder_can_be_created_again() {
     let _ = fs::remove_dir_all(&base);
 }
 
+/// The ids the planner tests use for the two ends of a pair.
+fn ctx(side: Side) -> Ctx {
+    Ctx {
+        side,
+        desk: "desk-1".into(),
+        phone: "phone-1".into(),
+    }
+}
+
+/// A pair's vector in the test ids.
+fn vv(desk: u64, phone: u64) -> Vv {
+    Vv::of(&[("desk-1", desk), ("phone-1", phone)])
+}
+
+fn entries_of(packet: &NetworkPacket, pair: &Pair) -> Vec<(String, Entry)> {
+    let ctx = Ctx::desk("desk-1", &pair.device);
+    manifest_entries(packet, pair, &ctx, &Manifest::new())
+}
+
 fn bucket_worker(base: &Path, root: &Path) -> Worker {
     let mut worker = bucket_worker_for(base, root, "phone-b");
     worker.ready = ["phone-b".to_string()].into();
@@ -71,9 +90,23 @@ fn bucket_worker_for(base: &Path, root: &Path, device: &str) -> Worker {
         offered: Vec::new(),
         dirty: Default::default(),
         dropped: 0,
+        desk: "desk-1".into(),
     };
     fs::create_dir_all(&worker.dir).unwrap();
     worker
+}
+
+/// `collect` on a disk with plenty of room: the limits under test are the
+/// add's and the Bucket's, not the free space of the machine's /tmp (tmpfs
+/// in RAM here), which made this fail whenever it was under 5 GiB.
+fn collect_free(
+    sources: &[PathBuf],
+    root: &Path,
+    into: &str,
+    used: (u64, usize),
+    report: &mut Report,
+) -> Vec<Add> {
+    collect_with_free(sources, root, into, used, Some(u64::MAX), report)
 }
 
 fn scratch(name: &str) -> PathBuf {
@@ -147,7 +180,7 @@ fn a_feature_ready_link_makes_the_bucket_sync_and_send_its_manifest() {
     let pairs = super::super::desk_features::test_sent(&device)
         .into_iter()
         .any(|packet| packet.get_str("op") == Some("pairs"));
-    assert!(pairs, "the phone is told which pairs this side has");
+    assert!(pairs, "the device is told which pairs this side has");
     let _ = fs::remove_dir_all(base);
 }
 
@@ -169,7 +202,7 @@ fn trashed() -> usize {
 fn the_limits_are_the_documented_ones() {
     assert_eq!(MAX_FILE_BYTES, 1 << 30, "1 GiB per file");
     assert_eq!(MAX_BUCKET_DEPTH, 2);
-    assert_eq!(MAX_IN_FLIGHT, 1, "the phone mirrors it");
+    assert_eq!(MAX_IN_FLIGHT, 1, "the device mirrors it");
     assert_eq!((MAX_ADD_ITEMS, MAX_ADD_BYTES), (500, 5 << 30));
     assert_eq!(BUCKET_WARN_BYTES, 8 << 30, "warning at 8 GiB");
     assert_eq!(BUCKET_FULL_BYTES, 10 << 30, "refusal at 10 GiB");
@@ -263,7 +296,7 @@ fn depth_three_is_refused_and_reported_everywhere() {
             folder("A/B")
         ]),
     );
-    let kept: Vec<String> = manifest_entries(&packet, &worker.pairs[0].pair)
+    let kept: Vec<String> = entries_of(&packet, &worker.pairs[0].pair)
         .into_iter()
         .map(|(path, _)| path)
         .collect();
@@ -366,7 +399,7 @@ fn a_folder_rename_moves_its_files_and_transfers_nothing() {
         .collect();
     desk.disk = moved.into_iter().collect();
     desk.scan(3);
-    let steps = plan(Side::Phone, &phone.manifest, &desk.manifest, "P");
+    let steps = plan(&ctx(Side::Phone), &phone.manifest, &desk.manifest, "P");
     let downloads: Vec<&Step> = steps
         .iter()
         .filter(|step| matches!(step, Step::Download { entry, .. } if !entry.dir))
@@ -452,6 +485,17 @@ fn a_file_the_phone_does_not_have_is_not_shown_as_synced() {
     let _ = fs::remove_dir_all(&base);
 }
 
+/// The folder is another directory now, empty (an unmounted drive, a folder
+/// swapped for a new one). The new one is made while the old still exists, so
+/// it has another inode on every file system: removing the old folder first
+/// lets some of them hand the same inode number straight back.
+fn swap_for_an_empty_folder(root: &std::path::Path) {
+    let fresh = root.with_extension("fresh");
+    fs::create_dir(&fresh).unwrap();
+    fs::remove_dir_all(root).unwrap();
+    fs::rename(&fresh, root).unwrap();
+}
+
 #[test]
 fn removing_everything_reaches_the_phone_and_a_later_empty_scan_is_still_held() {
     let (base, root, mut worker) = scratch_bucket("bucket-remove-all");
@@ -491,8 +535,7 @@ fn removing_everything_reaches_the_phone_and_a_later_empty_scan_is_still_held() 
     worker.rescan(0);
     assert!(!worker.pairs[0].allow_empty);
     // An unmounted drive: the folder is another directory now, empty.
-    fs::remove_dir_all(&root).unwrap();
-    fs::create_dir_all(&root).unwrap();
+    swap_for_an_empty_folder(&root);
     worker.rescan(0);
     assert_eq!(worker.pairs[0].phase, Phase::EmptyHeld);
     let _ = fs::remove_dir_all(&base);
@@ -537,7 +580,7 @@ fn removing_a_folder_whose_files_are_not_fetched_yet_keeps_them_from_coming_back
     );
     let tomb = &live.book.manifest["A/x.txt"];
     assert!(
-        tomb.deleted && tomb.vv == Vv { desk: 1, phone: 3 },
+        tomb.deleted && tomb.vv == Vv::of(&[("desk-1", 1), ("phone-b", 3)]),
         "{tomb:?}"
     );
     assert!(live.book.manifest["y.txt"].deleted);
@@ -548,14 +591,14 @@ fn removing_a_folder_whose_files_are_not_fetched_yet_keeps_them_from_coming_back
         .all(|item| item.state != ItemState::Receiving));
     // The phone's next manifest still lists them: ours dominates.
     let steps = plan(
-        Side::Desk,
+        &Ctx::desk("desk-1", "phone-b"),
         &live.book.manifest,
         &{
             let mut theirs = Manifest::new();
             theirs.insert(
                 "A/x.txt".into(),
                 Entry {
-                    vv: Vv { desk: 0, phone: 3 },
+                    vv: Vv::of(&[("phone-b", 3)]),
                     ..entry(&sha_a, (0, 3))
                 },
             );
@@ -630,7 +673,7 @@ fn a_file_the_scan_skipped_or_never_reached_is_not_tombstoned() {
         .unwrap();
     worker.rescan(0);
     let manifest = &worker.pairs[0].book.manifest;
-    assert!(!manifest["grows.bin"].deleted, "the phone keeps its copy");
+    assert!(!manifest["grows.bin"].deleted, "the device keeps its copy");
     assert!(worker.pairs[0]
         .skipped
         .iter()
@@ -646,7 +689,7 @@ fn a_file_the_scan_skipped_or_never_reached_is_not_tombstoned() {
     let before = remote.clone();
     let hash = |_: &str| Some("h".to_string());
     assert!(!apply_scan(
-        Side::Desk,
+        &ctx(Side::Desk),
         &mut remote,
         &found,
         &mut |p| hash(p),
@@ -717,7 +760,7 @@ fn a_manifest_keeps_every_live_entry_and_drops_the_oldest_removals_first() {
         gone.mtime = index as i64;
         manifest.insert(format!("g{index:05} {long}/{long}/{long}.bin"), gone);
     }
-    let packets = manifest_packets(BUCKET_ID, &manifest);
+    let packets = manifest_packets(BUCKET_ID, &manifest, &ctx(Side::Desk), true);
     assert!(packets.len() <= MAX_PARTS, "{}", packets.len());
     let sent: Vec<(String, bool)> = packets
         .iter()
@@ -782,6 +825,39 @@ fn a_send_that_could_not_start_frees_its_slot() {
         path: "a.txt".into(),
     });
     assert!(worker.pairs[0].flight.is_empty());
+    // A wait, not a failure: back at the front, tried again by itself.
+    assert!(!worker.pairs[0].failed.contains("a.txt"));
+    assert_eq!(
+        worker.pairs[0].send_queue.front().map(String::as_str),
+        Some("a.txt")
+    );
+    let _ = fs::remove_dir_all(&base);
+}
+
+#[test]
+fn a_file_that_does_not_fit_waits_and_goes_on_once_there_is_room() {
+    let (base, _root, mut worker) = scratch_bucket("bucket-heldroom");
+    let big = Entry {
+        size: 11 << 30,
+        ..entry("big", (1, 0))
+    };
+    worker.pairs[0].receiving.insert("big.bin".into(), big);
+    worker.pairs[0].to_request = VecDeque::from(["big.bin".to_string()]);
+    worker.request_more(0);
+    // Held: nothing asked, nothing failed, nothing dropped.
+    assert!(worker.pairs[0].outstanding.is_empty());
+    assert_eq!(
+        worker.pairs[0].to_request.front().map(String::as_str),
+        Some("big.bin")
+    );
+    assert!(worker.pairs[0].failed.is_empty());
+    // Room again (the file is smaller now): the next look asks for it.
+    worker.pairs[0].receiving.get_mut("big.bin").unwrap().size = 5;
+    worker.request_more(0);
+    assert_eq!(
+        worker.pairs[0].outstanding.front().map(String::as_str),
+        Some("big.bin")
+    );
     let _ = fs::remove_dir_all(&base);
 }
 
@@ -818,7 +894,7 @@ fn a_folder_that_still_holds_something_stays() {
     );
     assert_eq!(
         desk.disk, phone.disk,
-        "the phone got the folder and the file back"
+        "the device got the folder and the file back"
     );
 }
 
@@ -838,7 +914,7 @@ fn both_sides_creating_the_same_folder_merge() {
     phone.disk.insert("Trips".into(), DIR.into());
     desk.scan(1);
     phone.scan(1);
-    let steps = plan(Side::Desk, &desk.manifest, &phone.manifest, "P");
+    let steps = plan(&ctx(Side::Desk), &desk.manifest, &phone.manifest, "P");
     assert!(
         matches!(steps.as_slice(), [Step::Take { .. }]),
         "one folder, no conflict: {steps:?}"
@@ -856,7 +932,7 @@ fn a_case_only_rename_is_a_rename_and_no_decision_reads_the_clock() {
     let mut remote = Manifest::new();
     remote.insert("a.txt".into(), tomb((2, 0)));
     remote.insert("A.txt".into(), entry("aaa", (2, 0)));
-    let steps = plan(Side::Phone, &local, &remote, "P");
+    let steps = plan(&ctx(Side::Phone), &local, &remote, "P");
     assert!(
         steps.iter().any(
             |step| matches!(step, Step::Move { from, to, .. } if from == "a.txt" && to == "A.txt")
@@ -869,15 +945,15 @@ fn a_case_only_rename_is_a_rename_and_no_decision_reads_the_clock() {
         entry.mtime += 365 * 24 * 3600 * 1000;
     }
     assert_eq!(
-        plan(Side::Phone, &local, &remote, "P").len(),
-        plan(Side::Phone, &local, &skewed, "P").len()
+        plan(&ctx(Side::Phone), &local, &remote, "P").len(),
+        plan(&ctx(Side::Phone), &local, &skewed, "P").len()
     );
     // Same content on both, concurrent: nothing is sent again.
     let mut ours = Manifest::new();
     ours.insert("p.txt".into(), entry("same", (2, 0)));
     let mut theirs = Manifest::new();
     theirs.insert("p.txt".into(), entry("same", (0, 3)));
-    let steps = plan(Side::Desk, &ours, &theirs, "P");
+    let steps = plan(&ctx(Side::Desk), &ours, &theirs, "P");
     assert!(matches!(steps.as_slice(), [Step::Take { .. }]), "{steps:?}");
 }
 
@@ -925,9 +1001,9 @@ fn a_folder_removed_on_the_phone_goes_to_the_trash_as_one_item() {
         entry.size = size;
         entry.mtime = mtime;
         entry.sha256.clear();
-        entry.vv.phone = entry.vv.desk + 1;
+        let desk = entry.vv.get("desk-1");
         json!({"path": path, "dir": entry.dir, "deleted": true,
-               "vv": {"desk": entry.vv.desk, "phone": entry.vv.phone}})
+               "vv": {"desk": desk, "phone": desk + 1}})
     };
     let packet = folders_packet(
         "manifest",
@@ -1053,7 +1129,7 @@ fn a_file_over_1_gb_is_refused_with_the_documented_words() {
         json!([{"path": "p.bin", "size": MAX_FILE_BYTES + 1, "mtime": 1,
                 "sha256": "a".repeat(64), "vv": {"desk": 0, "phone": 1}}]),
     );
-    assert!(manifest_entries(&packet, &worker.pairs[0].pair).is_empty());
+    assert!(entries_of(&packet, &worker.pairs[0].pair).is_empty());
     let folder = FolderRef {
         folder: BUCKET_ID.into(),
         relpath: "p.bin".into(),
@@ -1084,7 +1160,7 @@ fn an_add_is_limited_in_items_and_bytes_and_the_bucket_is_full_at_10_gb() {
         })
         .collect();
     let mut report = Report::default();
-    let adds = collect(&many, &root, "", (0, 0), &mut report);
+    let adds = collect_free(&many, &root, "", (0, 0), &mut report);
     assert_eq!((adds.len(), report.over_items), (MAX_ADD_ITEMS, 3));
     assert!(report
         .message()
@@ -1102,11 +1178,11 @@ fn an_add_is_limited_in_items_and_bytes_and_the_bucket_is_full_at_10_gb() {
         })
         .collect();
     let mut report = Report::default();
-    let adds = collect(&big, &root, "", (0, 0), &mut report);
+    let adds = collect_free(&big, &root, "", (0, 0), &mut report);
     assert_eq!((adds.len(), report.over_bytes), (5, 1));
     // The Bucket would pass 10 GiB.
     let mut report = Report::default();
-    let adds = collect(
+    let adds = collect_free(
         &big,
         &root,
         "",
@@ -1121,7 +1197,7 @@ fn an_add_is_limited_in_items_and_bytes_and_the_bucket_is_full_at_10_gb() {
         .contains("The Bucket is full (10 GiB)"));
     // The item cap of a Bucket.
     let mut report = Report::default();
-    let adds = collect(
+    let adds = collect_free(
         &many[..5],
         &root,
         "",
@@ -1178,15 +1254,18 @@ fn new_folder_is_refused_at_level_two_and_names_stay_unique() {
     worker.handle(Message::NewFolder {
         device: "phone-b".into(),
         parent: String::new(),
+        name: "New Folder".into(),
     });
     worker.handle(Message::NewFolder {
         device: "phone-b".into(),
         parent: String::new(),
+        name: "New Folder".into(),
     });
     assert!(root.join("New Folder").is_dir() && root.join("New Folder (2)").is_dir());
     worker.handle(Message::NewFolder {
         device: "phone-b".into(),
         parent: "New Folder".into(),
+        name: "New Folder".into(),
     });
     assert!(
         root.join("New Folder/New Folder").is_dir(),
@@ -1196,6 +1275,7 @@ fn new_folder_is_refused_at_level_two_and_names_stay_unique() {
     worker.handle(Message::NewFolder {
         device: "phone-b".into(),
         parent: "New Folder/New Folder".into(),
+        name: "New Folder".into(),
     });
     assert!(!root.join("New Folder/New Folder/New Folder").exists());
     assert_eq!(
@@ -1227,7 +1307,7 @@ fn moving_into_a_folder_that_would_be_too_deep_is_refused_per_item() {
     );
     assert_eq!(
         take_report().unwrap(),
-        "2 items couldn't be moved: they would be more than 2 folders deep"
+        "2 items could not be moved: they would be more than 2 folders deep"
     );
     // Into a level-1 folder, a folder with no subfolders fits; one with them does not.
     worker.handle(Message::MoveItems {
@@ -1239,7 +1319,7 @@ fn moving_into_a_folder_that_would_be_too_deep_is_refused_per_item() {
     assert!(root.join("C/D").is_dir(), "C holds a folder: level 3");
     assert_eq!(
         take_report().unwrap(),
-        "1 item couldn't be moved: they would be more than 2 folders deep"
+        "1 item could not be moved: they would be more than 2 folders deep"
     );
     // Not into itself.
     worker.handle(Message::MoveItems {
@@ -1428,7 +1508,7 @@ fn turning_the_bucket_off_keeps_every_file_and_on_again_resends_nothing_identica
     desk.insert("x.txt".into(), entry("same", (1, 0)));
     let mut phone = Manifest::new();
     phone.insert("x.txt".into(), entry("same", (0, 4)));
-    let steps = plan(Side::Desk, &desk, &phone, "P");
+    let steps = plan(&ctx(Side::Desk), &desk, &phone, "P");
     assert!(
         steps.iter().all(|step| matches!(step, Step::Take { .. })),
         "{steps:?}"
@@ -1469,7 +1549,7 @@ fn a_folders_tile_adds_up_and_its_badge_rolls_up() {
 /// S3: hidden/.git/.tmp items are left out at add time and counted; a
 /// name differing only by case counts as taken (the phone's file system
 /// may fold case).
-/// S3: with no trash "Keep the phone's" says why and changes nothing;
+/// S3: with no trash "Keep the device's" says why and changes nothing;
 /// "Replace Anyway" does it.
 #[test]
 fn keeping_the_phones_version_without_a_trash_says_so_and_can_be_forced() {
@@ -1566,7 +1646,7 @@ fn a_file_that_comes_back_because_the_phone_changed_it_is_reported() {
             size: 0,
             dir: false,
             mtime: 1,
-            vv: Vv { desk: 2, phone: 0 },
+            vv: vv(2, 0),
         },
     );
     let packet = folders_packet(
@@ -1586,7 +1666,7 @@ fn a_file_that_comes_back_because_the_phone_changed_it_is_reported() {
     let _ = fs::remove_dir_all(&base);
 }
 
-/// S4: "Keep the phone's" trashes this computer's version first.
+/// S4: "Keep the device's" trashes this computer's version first.
 #[test]
 fn keeping_the_phones_version_trashes_the_desks_first() {
     let (base, root, mut worker) = scratch_bucket("bucket-keep-phone");
@@ -1648,6 +1728,7 @@ fn what_an_add_left_out_is_said_plainly() {
         too_deep: 4,
         bad_names: 1,
         full: true,
+        disk_full: true,
         over_items: 5,
         over_bytes: 1,
         not_moved: 2,
@@ -1664,11 +1745,12 @@ fn what_an_add_left_out_is_said_plainly() {
         "Some items were more than 2 folders deep and were left out (4)",
         "Some names can't sync, so they were left out (1)",
         "The Bucket is full (10 GiB)",
+        "This computer is low on disk space",
         "Only 500 items can be added at once; 5 were left out",
         "Only 5 GiB can be added at once; 1 were left out",
-        "2 items couldn't be moved",
+        "2 items could not be moved",
         "Hidden and temporary items don't sync, so they were left out (6)",
-        "2 items couldn't be copied",
+        "2 items could not be copied",
         "a.txt and 1 more were restored",
     ] {
         assert!(message.contains(part), "{part}: {message}");
@@ -1742,21 +1824,103 @@ fn the_workers_refusals_say_what_is_wrong_not_full() {
 }
 
 #[test]
-fn each_phone_gets_a_sibling_bucket_never_nested() {
+fn each_phone_gets_a_folder_inside_the_one_bucket_folder() {
     let home = Path::new("/home/me");
+    let parent = home.join("DeskLink Bucket");
     let first = bucket_root(home, "Pixel 9", &[]);
-    assert_eq!(first, home.join("DeskLink Bucket"));
+    assert_eq!(first, parent.join("Pixel 9"));
     let second = bucket_root(home, "realme/14", std::slice::from_ref(&first));
-    assert_eq!(second, home.join("DeskLink Bucket (realme 14)"));
+    assert_eq!(second, parent.join("realme 14"));
     let third = bucket_root(home, "realme/14", &[first.clone(), second.clone()]);
-    assert_eq!(third, home.join("DeskLink Bucket (realme 14 2)"));
-    // A pair inside it, or around it, makes it taken too.
-    let around = bucket_root(home, "P", &[home.to_path_buf()]);
-    assert_ne!(around, home.join("DeskLink Bucket"));
+    assert_eq!(third, parent.join("realme 14 2"));
+    // A Bucket still in the old place (the parent itself): the new phone gets an old-style sibling, never a folder inside it.
+    let legacy = bucket_root(home, "Pad", std::slice::from_ref(&parent));
+    assert_eq!(legacy, home.join("DeskLink Bucket (Pad)"));
     assert_eq!(
         unique_in(Path::new("/nonexistent"), "a.txt"),
         Path::new("/nonexistent/a.txt")
     );
+}
+
+#[test]
+fn old_buckets_move_into_the_one_folder_whole_and_a_crash_resumes() {
+    let base = scratch("bucket-migrate");
+    TEST_HOME.with(|home| home.replace(Some(base.clone())));
+    TEST_BOOKMARKS.with(|path| path.replace(Some(base.join("bookmarks"))));
+    let (a, b) = ("phone-mig-a", "phone-mig-b");
+    crate::device_links::connection_log::remember_name(a, "Pixel 9");
+    let plain = base.join("DeskLink Bucket");
+    let sibling = base.join("DeskLink Bucket (Pad 7)");
+    fs::create_dir_all(plain.join("books")).unwrap();
+    fs::write(plain.join("books").join("one.txt"), "one").unwrap();
+    fs::create_dir_all(&sibling).unwrap();
+    fs::write(sibling.join("two.txt"), "two").unwrap();
+    let mut worker = bucket_worker_for(&base, &plain, a);
+    let mut pad = worker.pairs[0].pair.clone();
+    pad.device = b.into();
+    pad.root = sibling.clone();
+    worker.pairs.push(Live::new(pad, Book::default()));
+    // The second phone's name is only in its folder's name: that is enough.
+    worker.migrate_buckets(a);
+    let parent = base.join("DeskLink Bucket");
+    assert_eq!(worker.pairs[0].pair.root, parent.join("Pixel 9"));
+    assert_eq!(worker.pairs[1].pair.root, parent.join("Pad 7"));
+    assert_eq!(
+        fs::read_to_string(parent.join("Pixel 9/books/one.txt")).unwrap(),
+        "one"
+    );
+    assert_eq!(
+        fs::read_to_string(parent.join("Pad 7/two.txt")).unwrap(),
+        "two"
+    );
+    assert!(!sibling.exists());
+    assert!(
+        !worker.dir.join("bucket-move.json").exists(),
+        "the journal is done"
+    );
+    let on_disk = fs::read_dir(&base)
+        .unwrap()
+        .flatten()
+        .filter(|e| e.file_name().to_string_lossy().contains("Bucket"))
+        .count();
+    assert_eq!(
+        on_disk, 1,
+        "one DeskLink folder in Home, nothing left beside it"
+    );
+    // Nothing more to move: a second run changes nothing.
+    worker.migrate_buckets(a);
+    assert_eq!(worker.pairs[0].pair.root, parent.join("Pixel 9"));
+
+    // A crash after the first rename: the journal finishes the move.
+    let hold = base.join("held");
+    let target = base.join("target-dir");
+    fs::create_dir_all(&hold).unwrap();
+    fs::write(hold.join("f.txt"), "f").unwrap();
+    let journal = base.join("journal.json");
+    fs::write(
+        &journal,
+        serde_json::to_vec(&vec![
+            (base.join("gone"), hold.clone()),
+            (hold.clone(), target.clone()),
+        ])
+        .unwrap(),
+    )
+    .unwrap();
+    resume_moves(&journal);
+    assert_eq!(fs::read_to_string(target.join("f.txt")).unwrap(), "f");
+    assert!(!journal.exists());
+    // A target that already exists is refused: nothing is merged or overwritten.
+    fs::create_dir_all(base.join("src")).unwrap();
+    fs::create_dir_all(base.join("dst")).unwrap();
+    assert!(!run_moves(
+        &journal,
+        vec![(base.join("src"), base.join("dst"))]
+    ));
+    assert!(base.join("src").exists());
+
+    TEST_HOME.with(|home| home.replace(None));
+    TEST_BOOKMARKS.with(|path| path.replace(None));
+    let _ = fs::remove_dir_all(&base);
 }
 
 #[test]
@@ -1796,6 +1960,13 @@ fn turning_the_bucket_on_makes_its_folder_and_old_pairs_are_dropped() {
     });
     assert!(base.join("DeskLink Bucket").is_dir());
     assert_eq!(worker.dropped, 0, "the note goes once a Bucket is on");
+    assert!(
+        worker
+            .asked
+            .values()
+            .all(|(root, _, _)| root.parent() == Some(base.join("DeskLink Bucket").as_path())),
+        "a folder per phone inside the one folder"
+    );
     assert!(fs::read_to_string(base.join("bookmarks"))
         .unwrap()
         .contains("DeskLink%20Bucket"));
@@ -1858,7 +2029,7 @@ fn a_phone_cannot_send_what_this_pair_ignores() {
             entry("docs/readme.md"),
         ]),
     );
-    let kept: Vec<String> = manifest_entries(&packet, &test_pair())
+    let kept: Vec<String> = entries_of(&packet, &test_pair())
         .into_iter()
         .map(|(path, _)| path)
         .collect();
@@ -1868,7 +2039,7 @@ fn a_phone_cannot_send_what_this_pair_ignores() {
         ..test_pair()
     };
     assert_eq!(
-        manifest_entries(&packet, &with_hidden).len(),
+        entries_of(&packet, &with_hidden).len(),
         2,
         ".env too, never .git"
     );
@@ -1892,6 +2063,7 @@ fn worker_for(base: &Path, root: &Path) -> Worker {
         offered: Vec::new(),
         dirty: Default::default(),
         dropped: 0,
+        desk: "desk-1".into(),
     };
     fs::create_dir_all(&worker.dir).unwrap();
     worker
@@ -1943,8 +2115,7 @@ fn a_missing_unreadable_or_replaced_folder_is_not_a_deliberate_removal() {
                 fs::set_permissions(&root, fs::Permissions::from_mode(0o000)).unwrap();
             }
             _ => {
-                fs::remove_dir_all(&root).unwrap();
-                fs::create_dir_all(&root).unwrap();
+                swap_for_an_empty_folder(&root);
             }
         }
         worker.rescan(0);
@@ -1994,8 +2165,7 @@ fn an_empty_folder_is_held_until_confirmed() {
     worker.rescan(0);
     // The folder is swapped for an empty one (a drive that is not
     // mounted): held, nothing tombstoned.
-    fs::remove_dir_all(&root).unwrap();
-    fs::create_dir_all(&root).unwrap();
+    swap_for_an_empty_folder(&root);
     worker.rescan(0);
     assert_eq!(worker.pairs[0].phase, Phase::EmptyHeld);
     assert!(
@@ -2028,7 +2198,7 @@ fn without_a_trash_a_deleted_file_is_kept_and_reported() {
         "manifest",
         json!({"id": "pair-h", "part": 1, "parts": 1, "entries": [
             {"path": "a.txt", "size": 0, "mtime": 9, "sha256": "", "deleted": true,
-             "vv": {"desk": a.vv.desk, "phone": 1}}]}),
+             "vv": {"desk": a.vv.get("desk-1"), "phone": 1}}]}),
     );
     TEST_TRASH_FAILS.with(|fails| fails.set(true));
     worker.on_packet("phone-h", &packet);
@@ -2045,10 +2215,7 @@ fn entry(sha: &str, vv: (u64, u64)) -> Entry {
         sha256: sha.to_string(),
         deleted: false,
         dir: false,
-        vv: Vv {
-            desk: vv.0,
-            phone: vv.1,
-        },
+        vv: self::vv(vv.0, vv.1),
     }
 }
 
@@ -2089,7 +2256,7 @@ fn dominance_takes_ties_do_nothing_and_concurrent_edits_conflict() {
         ("new", entry("n", (0, 1))),
         ("gone", tomb((0, 2))),
     ]);
-    let steps = plan(Side::Desk, &local, &remote, "Pixel");
+    let steps = plan(&ctx(Side::Desk), &local, &remote, "Pixel");
     assert!(steps.contains(&Step::Download {
         path: "older".into(),
         entry: entry("z", (1, 1))
@@ -2127,7 +2294,7 @@ fn dominance_takes_ties_do_nothing_and_concurrent_edits_conflict() {
 fn the_phone_renames_its_own_version_in_a_conflict() {
     let local = manifest(&[("notes.txt", entry("p", (1, 2)))]);
     let remote = manifest(&[("notes.txt", entry("d", (2, 1)))]);
-    let steps = plan(Side::Phone, &local, &remote, "Pixel 9");
+    let steps = plan(&ctx(Side::Phone), &local, &remote, "Pixel 9");
     assert_eq!(
         steps,
         vec![
@@ -2154,7 +2321,7 @@ fn renames_and_copies_are_found_by_hash() {
         ("b/new.jpg", entry("x", (0, 1))),
         ("dup.jpg", entry("k", (0, 1))),
     ]);
-    let steps = plan(Side::Desk, &local, &remote, "P");
+    let steps = plan(&ctx(Side::Desk), &local, &remote, "P");
     assert_eq!(
         steps,
         vec![
@@ -2248,7 +2415,7 @@ fn a_scan_bumps_changes_and_tombstones_what_vanished() {
         })
     };
     assert!(apply_scan(
-        Side::Desk,
+        &ctx(Side::Desk),
         &mut manifest,
         &found,
         &mut hash,
@@ -2259,19 +2426,21 @@ fn a_scan_bumps_changes_and_tombstones_what_vanished() {
         ["edited", "new", "touched"],
         "only what changed is hashed"
     );
-    assert_eq!(manifest["kept"].vv, Vv { desk: 1, phone: 0 });
-    assert_eq!(
-        manifest["touched"].vv,
-        Vv { desk: 1, phone: 3 },
-        "same content"
-    );
-    assert_eq!(manifest["edited"].vv, Vv { desk: 2, phone: 3 });
-    assert_eq!(manifest["new"].vv, Vv { desk: 1, phone: 0 });
+    assert_eq!(manifest["kept"].vv, vv(1, 0));
+    assert_eq!(manifest["touched"].vv, vv(1, 3), "same content");
+    assert_eq!(manifest["edited"].vv, vv(2, 3));
+    assert_eq!(manifest["new"].vv, vv(1, 0));
     assert!(manifest["vanished"].deleted);
-    assert_eq!(manifest["vanished"].vv, Vv { desk: 1, phone: 2 });
+    assert_eq!(manifest["vanished"].vv, vv(1, 2));
     // Old tombstones are forgotten.
     let later = 10_000 + (TOMBSTONE_DAYS + 1) * 24 * 3600 * 1000;
-    apply_scan(Side::Desk, &mut manifest, &found, &mut |_| None, later);
+    apply_scan(
+        &ctx(Side::Desk),
+        &mut manifest,
+        &found,
+        &mut |_| None,
+        later,
+    );
     assert!(!manifest.contains_key("vanished"));
 }
 
@@ -2330,12 +2499,12 @@ fn manifests_split_under_the_bound_and_bad_entries_are_dropped() {
             entry(&"a".repeat(64), (1, 0)),
         );
     }
-    let packets = manifest_packets("pair-1", &big);
+    let packets = manifest_packets("pair-1", &big, &ctx(Side::Desk), true);
     assert!(packets.len() > 1);
     let mut total = 0;
     for packet in &packets {
         assert!(packet.serialize().unwrap().len() <= MAX_PACKET_BYTES);
-        total += manifest_entries(packet, &test_pair()).len();
+        total += entries_of(packet, &test_pair()).len();
     }
     assert_eq!(total, 3000);
     let mut bad = NetworkPacket::new(PACKET_TYPE_FOLDERS);
@@ -2347,7 +2516,7 @@ fn manifests_split_under_the_bound_and_bad_entries_are_dropped() {
             {"path": "fine.txt", "size": 1, "mtime": 1, "sha256": "A".repeat(64), "vv": {"desk": 1, "phone": 0}},
         ]),
     );
-    let entries = manifest_entries(&bad, &test_pair());
+    let entries = entries_of(&bad, &test_pair());
     assert_eq!(entries.len(), 1);
     assert_eq!(entries[0].1.sha256, "a".repeat(64), "lowercased");
 }
@@ -2393,7 +2562,7 @@ impl Replica {
             .collect();
         let disk = self.disk.clone();
         apply_scan(
-            self.side,
+            &ctx(self.side),
             &mut self.manifest,
             &found,
             &mut |path| disk.get(path).filter(|c| *c != DIR).map(|c| sha(c)),
@@ -2415,7 +2584,7 @@ fn content_mtime(content: &str) -> i64 {
 }
 /// Applies `local`'s plan; downloads read the other side's disk.
 fn sync(local: &mut Replica, remote: &Replica) {
-    let steps = plan(local.side, &local.manifest, &remote.manifest, "P");
+    let steps = plan(&ctx(local.side), &local.manifest, &remote.manifest, "P");
     let mut folder_deletes: Vec<(String, Entry)> = Vec::new();
     for step in steps {
         match step {
@@ -2481,7 +2650,7 @@ fn sync(local: &mut Replica, remote: &Replica) {
         let below = format!("{path}/");
         if local.disk.keys().any(|other| other.starts_with(&below)) {
             if let Some(ours) = local.manifest.get(&path).cloned() {
-                let vv = ours.vv.max(entry.vv).bumped(local.side);
+                let vv = ours.vv.max(&entry.vv).bumped(ctx(local.side).me());
                 local.manifest.insert(path, Entry { vv, ..ours });
             }
         } else {
@@ -2542,6 +2711,7 @@ fn the_worker_scans_plans_and_places_files() {
         offered: Vec::new(),
         dirty: Default::default(),
         dropped: 0,
+        desk: "desk-1".into(),
     };
     fs::create_dir_all(&worker.dir).unwrap();
     worker.rescan(0);
@@ -2561,7 +2731,7 @@ fn the_worker_scans_plans_and_places_files() {
     .unwrap();
     let remote = json!([
         {"path": "a.txt", "size": 0, "mtime": 9, "sha256": "", "deleted": true,
-         "vv": {"desk": a.vv.desk, "phone": 1}},
+         "vv": {"desk": a.vv.get("desk-1"), "phone": 1}},
         {"path": "c.txt", "size": 5, "mtime": 1_700_000_000_000i64, "sha256": three_sha,
          "vv": {"desk": 0, "phone": 1}},
     ]);
@@ -2572,7 +2742,7 @@ fn the_worker_scans_plans_and_places_files() {
     worker.on_packet("phone-w", &packet);
     assert!(
         !root.join("a.txt").exists(),
-        "deleted on the phone, so here"
+        "deleted on the device, so here"
     );
     assert_eq!(worker.pairs[0].phase, Phase::Syncing(1));
     let folder = FolderRef {
@@ -2596,7 +2766,7 @@ fn the_worker_scans_plans_and_places_files() {
     assert!(!accepts("phone-w", &folder, &three_sha, 5), "asked once");
     // A rescan sees nothing new: our own write is not a change.
     assert!(!apply_scan(
-        Side::Desk,
+        &ctx(Side::Desk),
         &mut worker.pairs[0].book.manifest.clone(),
         &scan(&worker.pairs[0].pair).unwrap().0,
         &mut |_| None,
@@ -2637,7 +2807,7 @@ fn a_concurrent_edit_keeps_both_versions_on_both_sides() {
         "the desk's keeps the name"
     );
     let copies: Vec<&String> = desk.disk.values().filter(|c| *c == "phone edit").collect();
-    assert_eq!(copies.len(), 1, "the phone's is kept as a conflict copy");
+    assert_eq!(copies.len(), 1, "the device's is kept as a conflict copy");
 }
 
 /// Property test: two replicas edit, delete, rename and create at
@@ -2774,7 +2944,7 @@ fn a_manifest_with_two_paths_that_differ_only_in_case_loses_the_later() {
         "the tombstone stays"
     );
     // Nothing is asked for under the left-out names.
-    let steps = plan(Side::Desk, &Manifest::new(), &remote, "Phone");
+    let steps = plan(&ctx(Side::Desk), &Manifest::new(), &remote, "Phone");
     assert!(steps.iter().all(|step| !matches!(
         step,
         Step::Download { path, .. } if path == "a.txt" || path.starts_with("dir")
@@ -2801,7 +2971,7 @@ fn the_later_name_is_not_synced_never_waiting_and_syncs_once_alone() {
     }
     assert!(!worker.pairs[0].book.manifest.contains_key("a.txt"));
     // The manifest sent to the phone never names it.
-    let sent = manifest_packets("m", &worker.pairs[0].book.manifest);
+    let sent = manifest_packets("m", &worker.pairs[0].book.manifest, &ctx(Side::Desk), true);
     assert!(!format!("{:?}", sent.iter().map(|p| &p.body).collect::<Vec<_>>()).contains("a.txt"));
     fs::remove_file(root.join("A.txt")).unwrap();
     worker.rescan(0);
@@ -2876,7 +3046,7 @@ fn a_phone_path_that_clashes_with_a_desk_path_is_never_downloaded() {
             ("other.txt", ours["other.txt"].clone()),
             ("new.txt", entry(&"2".repeat(64), (0, 1))),
         ]);
-        for packet in manifest_packets(BUCKET_ID, &phone) {
+        for packet in manifest_packets(BUCKET_ID, &phone, &ctx(Side::Phone), true) {
             worker.on_manifest("phone-b", BUCKET_ID, &packet);
         }
         let live = &worker.pairs[0];

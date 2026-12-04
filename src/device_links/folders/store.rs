@@ -7,7 +7,7 @@ use super::*;
 
 // ── Storage ────────────────────────────────────────────────────────────────
 
-pub(super) const SCHEMA: u32 = 1;
+pub(super) const SCHEMA: u32 = 2; // 2: version vectors keyed by device id (P6)
 pub(super) const PAIRS_FILE: &str = "pairs.sealed";
 pub(super) const PAIRS_AAD: &[u8] = b"desklink-folder-pairs";
 pub(super) const BOOK_AAD: &[u8] = b"desklink-folder-manifest";

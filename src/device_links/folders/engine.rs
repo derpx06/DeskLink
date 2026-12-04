@@ -70,10 +70,38 @@ impl Worker {
         }
     }
 
+    /// "Retry": what failed goes round again, by the same paths as the first
+    /// time (asked of the phone, or queued to send).
+    pub(super) fn retry_failed(&mut self, device: &str) {
+        let Some(index) = self.index_of(device, BUCKET_ID) else {
+            return;
+        };
+        let live = &mut self.pairs[index];
+        let failed: Vec<String> = live.failed.drain().collect();
+        for path in failed {
+            let mine = live.book.manifest.get(&path).filter(|entry| !entry.deleted);
+            let on_phone = mine.is_some_and(|entry| live.remote.get(&path) == Some(&entry.sha256));
+            if mine.is_some() && !on_phone {
+                if !live.send_queue.contains(&path) {
+                    live.send_queue.push_back(path);
+                }
+            } else if live.receiving.contains_key(&path) && !live.to_request.contains(&path) {
+                live.to_request.push_back(path);
+            }
+        }
+        self.pump_sends(index, &[]);
+        self.request_more(index);
+        self.publish();
+    }
+
     /// Something was added: scan the Bucket soon.
     pub(super) fn touched(&mut self, device: &str) {
         if let Some(index) = self.index_of(device, BUCKET_ID) {
-            self.pairs[index].dirty = Some(Instant::now() - SETTLE);
+            self.pairs[index].dirty = Some(
+                Instant::now()
+                    .checked_sub(SETTLE)
+                    .unwrap_or_else(Instant::now),
+            );
         }
     }
 
@@ -175,7 +203,11 @@ impl Worker {
                     },
                     Book::default(),
                 );
-                live.dirty = Some(Instant::now() - SETTLE);
+                live.dirty = Some(
+                    Instant::now()
+                        .checked_sub(SETTLE)
+                        .unwrap_or_else(Instant::now),
+                );
                 self.pairs.push(live);
                 self.save_pairs();
                 self.publish();
@@ -227,7 +259,8 @@ impl Worker {
             live.incoming.clear();
             return;
         }
-        let entries = manifest_entries(packet, &live.pair);
+        let ctx = Ctx::desk(&self.desk, &live.pair.device);
+        let entries = manifest_entries(packet, &live.pair, &ctx, &live.book.manifest);
         live.incoming.insert(part as u32, entries);
         if live.incoming.len() as i64 != parts {
             return;
@@ -253,7 +286,8 @@ impl Worker {
     /// P3 for one pair: carry out the plan against the other's manifest.
     fn apply_plan(&mut self, index: usize, remote: &Manifest) {
         let phone = crate::device_links::connection_log::name_of(&self.pairs[index].pair.device);
-        let steps = plan(Side::Desk, &self.pairs[index].book.manifest, remote, &phone);
+        let ctx = Ctx::desk(&self.desk, &self.pairs[index].pair.device);
+        let steps = plan(&ctx, &self.pairs[index].book.manifest, remote, &phone);
         let root = self.pairs[index].pair.root.clone();
         let pair_id = self.pairs[index].pair.id.clone();
         let device = self.pairs[index].pair.device.clone();
@@ -427,7 +461,7 @@ impl Worker {
                     manifest.insert(
                         path,
                         Entry {
-                            vv: ours.vv.max(entry.vv).bumped(Side::Desk),
+                            vv: ours.vv.max(&entry.vv).bumped(&ctx.desk),
                             ..ours
                         },
                     );
@@ -482,6 +516,7 @@ impl Worker {
     pub(super) fn request_more(&mut self, index: usize) {
         let live = &mut self.pairs[index];
         let mut batch = Vec::new();
+        let mut held = None;
         // And one data-channel message: paths may be 1 KiB each.
         let mut bytes = 0;
         while live.outstanding.len() < MAX_IN_FLIGHT
@@ -491,6 +526,22 @@ impl Worker {
             let Some(path) = live.to_request.pop_front() else {
                 break;
             };
+            // No room (the limit, or the disk): held, not failed. It stays
+            // first in line and goes on by itself once there is room.
+            let size = live.receiving.get(&path).map_or(0, |entry| entry.size);
+            let used: u64 = live
+                .book
+                .manifest
+                .values()
+                .filter(|entry| !entry.deleted)
+                .map(|entry| entry.size)
+                .sum();
+            let free = space::free_on(&live.pair.root);
+            if let Some(why) = space::refusal(space::limit(), used, free, size) {
+                live.to_request.push_front(path);
+                held = Some(why);
+                break;
+            }
             bytes += path.len() * 2 + 3;
             live.outstanding.push_back(path.clone());
             batch.push(path);
@@ -500,6 +551,12 @@ impl Worker {
                 &live.pair.device,
                 &folders_packet("request", json!({"id": live.pair.id, "paths": batch})),
             );
+        }
+        let device = live.pair.device.clone();
+        let changed = held != space::held(&device);
+        space::set_held(&device, held);
+        if changed {
+            self.publish();
         }
     }
 
@@ -620,7 +677,12 @@ impl Worker {
         if !self.ready.contains(&live.pair.device) {
             return;
         }
-        for packet in manifest_packets(&live.pair.id, &live.book.manifest) {
+        let ctx = Ctx::desk(&self.desk, &live.pair.device);
+        let modern = crate::device_links::caps::peer_has(
+            &live.pair.device,
+            crate::device_links::caps::BUCKET_VV2,
+        );
+        for packet in manifest_packets(&live.pair.id, &live.book.manifest, &ctx, modern) {
             send(&live.pair.device, &packet);
         }
     }
@@ -653,7 +715,7 @@ impl Worker {
                     if copy.exists() && !trash(&copy) {
                         tell(&Report {
                             refused: Some(
-                                "There is no trash to put the phone's copy in, so it was kept as a file here."
+                                "There is no trash to put the device's copy in, so it was kept as a file here."
                                     .to_string(),
                             ),
                             ..Report::default()

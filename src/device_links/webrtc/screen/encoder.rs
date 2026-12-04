@@ -8,6 +8,25 @@ use super::*;
 /// Debug builds, `DESKLINK_SCREEN_H264=1`: send the desk's screen as VA-API
 /// hardware H.264 instead of software VP8 — an experiment to measure against
 /// VP8 (Phase 1c), off unless asked for, and only where VA can encode.
+/// GStreamer 1.24 (Ubuntu 24.04) `videorate` in drop-only mode asserts that every buffer it pushes has
+/// a duration, and a PipeWire screen-cast buffer from mutter has none: the assertion aborts the whole
+/// process the moment a share is granted (found in a real GNOME session). A missing duration is given
+/// a nominal one, a frame at the cap, before the element sees the buffer; newer GStreamer is unaffected.
+pub(super) fn ensure_buffer_durations(element: &gst::Element, fps: i32) {
+    let nominal =
+        gst::ClockTime::from_nseconds(1_000_000_000 / u64::try_from(fps.max(1)).unwrap_or(1));
+    if let Some(pad) = element.static_pad("sink") {
+        pad.add_probe(gst::PadProbeType::BUFFER, move |_, info| {
+            if let Some(gst::PadProbeData::Buffer(buffer)) = info.data.as_mut() {
+                if buffer.duration().is_none() {
+                    buffer.make_mut().set_duration(nominal);
+                }
+            }
+            gst::PadProbeReturn::Ok
+        });
+    }
+}
+
 pub(super) fn h264_experiment() -> bool {
     cfg!(debug_assertions)
         && std::env::var("DESKLINK_SCREEN_H264").as_deref() == Ok("1")
@@ -77,6 +96,7 @@ pub(super) fn encoder_chain(
     set_if_present(&rate, "drop-only", "true");
     set_if_present(&rate, "max-rate", &fps.to_string());
     set_if_present(&rate, "skip-to-first", "true");
+    ensure_buffer_durations(&rate, fps);
     let filter = make("capsfilter", "capsfilter")?;
     // One frame, leaky: if the encoder falls behind, the *newest* frame
     // wins instead of a queue of stale ones adding latency.
@@ -129,7 +149,9 @@ pub(super) fn encoder_chain(
             .build(),
     );
     encoder.set_property("deadline", 1i64);
-    encoder.set_property("cpu-used", 5i32);
+    // Negative: libvpx picks its own speed per frame to meet the real-time deadline on whatever CPU this is (as
+    // browsers do), instead of a fixed speed that dropped a quarter of the frames of a moving 1080p desktop here.
+    encoder.set_property("cpu-used", -6i32);
     encoder.set_property("target-bitrate", START_BITRATE as i32);
     // Keyframes come on the decoder's request (throttled); this is only the
     // safety net for a request that never arrives.

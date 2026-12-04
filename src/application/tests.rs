@@ -56,16 +56,8 @@ fn parse(colour: &str) -> ([f64; 3], f64) {
 }
 
 fn colour(name: &str, dark: bool) -> &'static str {
-    let (_, light, dark_value) = PALETTE
-        .iter()
-        .chain(TOKENS)
-        .find(|(token, _, _)| *token == name)
-        .unwrap_or_else(|| panic!("no token {name}"));
-    if dark {
-        dark_value
-    } else {
-        light
-    }
+    crate::window::ui_kit::tokens::resolve(name, dark, false)
+        .unwrap_or_else(|| panic!("no token {name}"))
 }
 
 /// `name` painted over `under` (an opaque colour).
@@ -99,9 +91,11 @@ fn the_accent_is_split_out_of_the_palette() {
     let palette = palette_css(false, true, false);
     let accent = accent_css(false, true, false);
     assert!(!palette.contains("accent_bg_color"), "{palette}");
-    assert!(accent.contains("@define-color accent_bg_color #3b63e6;"));
-    assert!(accent.contains("--accent-bg-color: #3b63e6;"));
-    assert!(accent_css(true, true, false).contains("--accent-bg-color: #7c95ff;"));
+    assert!(accent.contains("@define-color accent_bg_color #3b47d1;"));
+    assert!(accent.contains("--accent-bg-color: #3b47d1;"));
+    // Dark: the tonal Blue set (a lighter, softer accent), not the light blue.
+    let blue = crate::window::ui_kit::accent::derive("#3b47d1", true);
+    assert!(accent_css(true, true, false).contains(&format!("--accent-bg-color: {};", blue[0])));
     assert!(
         accent_css(false, true, true).is_empty(),
         "high contrast keeps its own"
@@ -114,7 +108,6 @@ fn every_text_colour_meets_4_5_to_1_on_its_surfaces() {
         "window_fg_color",
         "text_dim",
         "text_faint",
-        "accent_color",
         "coral_text",
         "danger",
     ];
@@ -128,9 +121,19 @@ fn every_text_colour_meets_4_5_to_1_on_its_surfaces() {
                 pairs.push((fg.into(), solid(fg), bg.into(), solid(bg)));
             }
         }
+        // Accent text is for the content and card grounds (the spec's
+        // pairs), not the sidebar or the raised fill.
+        for bg in ["window_bg_color", "card_bg_color"] {
+            pairs.push((
+                "accent_color".into(),
+                solid("accent_color"),
+                bg.into(),
+                solid(bg),
+            ));
+        }
         // Buttons and chips: a soft fill on a card.
         let chip = composite("surface_2", card, dark);
-        for fg in ["window_fg_color", "text_dim", "accent_color", "coral_text"] {
+        for fg in ["window_fg_color", "text_dim", "coral_text"] {
             pairs.push((fg.into(), solid(fg), "surface_2 on card".into(), chip));
         }
         for (fg, bg) in [
@@ -162,6 +165,30 @@ fn every_text_colour_meets_4_5_to_1_on_its_surfaces() {
                 if dark { "dark" } else { "light" }
             );
         }
+    }
+}
+
+/// Row descriptions and a group's line under its title: the dim and hint
+/// text read at 4.5:1 on the Settings ground and on a row, light and dark,
+/// and the stylesheet never fades them (libadwaita's `.dim-label` and
+/// `label.subtitle` carry `opacity: var(--dim-opacity)`).
+#[test]
+fn descriptions_read_at_4_5_to_1_and_are_not_faded() {
+    for dark in [false, true] {
+        let solid = |name: &str| parse(colour(name, dark)).0;
+        for fg in ["text_dim", "text_faint"] {
+            for bg in ["window_bg_color", "card_bg_color"] {
+                let ratio = contrast(solid(fg), solid(bg));
+                assert!(ratio >= 4.5, "{fg} on {bg} dark={dark}: {ratio:.2}:1");
+            }
+        }
+    }
+    let css = include_str!("../wave-c.css");
+    for selector in [
+        "label.subtitle { color: @dl_text_dim; opacity: 1; }",
+        "box.labels > label:not(.heading) { color: @dl_text_dim; opacity: 1;",
+    ] {
+        assert!(css.contains(selector), "{selector}");
     }
 }
 
@@ -203,6 +230,7 @@ fn the_session_line_includes_sound() {
         sending: Some("mic".into()),
         hearing: None,
         hearing_live: false,
+        muted: false,
     });
     assert_eq!(
         session_line(&device).as_deref(),
@@ -212,6 +240,7 @@ fn the_session_line_includes_sound() {
         sending: Some("system".into()),
         hearing: None,
         hearing_live: false,
+        muted: false,
     });
     assert_eq!(
         session_line(&device).as_deref(),
@@ -221,11 +250,12 @@ fn the_session_line_includes_sound() {
         sending: None,
         hearing: Some("system".into()),
         hearing_live: true,
+        muted: false,
     });
     device.terminal_sessions_attached = 2;
     assert_eq!(
         session_line(&device).as_deref(),
-        Some("Pixel — using 2 terminals, playing the phone's sound")
+        Some("Pixel — using 2 terminals, playing the device's sound")
     );
     // Asked for but not flowing yet: nothing to indicate.
     device.terminal_sessions_attached = 0;
@@ -233,6 +263,7 @@ fn the_session_line_includes_sound() {
         sending: None,
         hearing: Some("system".into()),
         hearing_live: false,
+        muted: false,
     });
     assert_eq!(session_line(&device), None);
 }

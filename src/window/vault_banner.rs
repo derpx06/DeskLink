@@ -21,7 +21,7 @@ pub(super) fn title(what: &str) -> String {
 }
 
 /// What happened, and what happens meanwhile.
-const DETAIL: &str = "Their file couldn't be read just now (the key or the disk). \
+const DETAIL: &str = "Their file could not be read just now (the key or the disk). \
      Nothing was lost. What you type meanwhile is kept until DeskLink quits.";
 
 impl VaultBanner {

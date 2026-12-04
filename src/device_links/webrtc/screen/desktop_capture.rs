@@ -45,6 +45,36 @@ pub(crate) enum DesktopSource {
     X11,
 }
 
+/// The webrtcbin backend's reading of a neutral [`ScreenSource`]: the opaque
+/// handle of an approved stream is the PipeWire file descriptor this
+/// backend's capture put there.
+impl TryFrom<crate::core::media::ScreenSource> for DesktopSource {
+    type Error = String;
+
+    fn try_from(source: crate::core::media::ScreenSource) -> Result<Self, String> {
+        use crate::core::media::ScreenSource;
+        match source {
+            ScreenSource::WholeScreen => Ok(Self::X11),
+            ScreenSource::Approved {
+                handle,
+                stream_id,
+                serial,
+                virtual_size,
+            } => {
+                let fd = handle
+                    .downcast::<OwnedFd>()
+                    .map_err(|_| "The screen stream was not opened by this backend".to_string())?;
+                Ok(Self::PipeWire {
+                    fd: *fd,
+                    node_id: stream_id,
+                    serial,
+                    virtual_size,
+                })
+            }
+        }
+    }
+}
+
 impl DesktopScreenCapture {
     pub(crate) fn attach(
         pipeline: &gst::Pipeline,
@@ -131,6 +161,7 @@ impl DesktopScreenCapture {
         let request = request.served(width, height);
         let (scale, convert, rate, filter, queue, encoder, payloader) =
             encoder_chain(width, height, request)?;
+        let size_filter = filter.clone();
 
         // Frames in system memory. Offered DMA-BUF (vapostproc takes it),
         // PipeWire negotiated buffers with Mutter's tiled modifiers that
@@ -293,6 +324,7 @@ impl DesktopScreenCapture {
                     webrtcbin,
                     &encoder,
                     &rate,
+                    &size_filter,
                     request.fps,
                     chain_stats.clone(),
                     continuity.map(|continuity| continuity.ssrc),

@@ -50,6 +50,8 @@ pub(crate) struct SessionInfo {
     /// A terminal window at the desk is showing this session.
     pub(crate) desk_window: bool,
     pub(crate) phone_size: bool,
+    /// The device holding the size claim (when `phone_size`).
+    pub(crate) phone_holder: Option<String>,
     /// The foreground process's directory, `$HOME` written `~`.
     pub(crate) cwd: Option<String>,
     /// When it started, in Unix seconds.
@@ -70,11 +72,45 @@ pub(crate) struct TerminalRegistry {
     /// characters mid-word and neither user can tell why their typing is
     /// corrupt, so the second writer is refused rather than silently merged.
     writers: HashMap<String, String>,
+    /// Sessions live in the terminal host (the app), not in this process.
+    host: bool,
 }
 
 impl TerminalRegistry {
     pub(crate) fn new() -> Self {
         Self::default()
+    }
+
+    /// From now on sessions are made in the terminal host, which outlives the app.
+    pub(crate) fn use_host(&mut self) {
+        self.host = true;
+    }
+
+    /// Takes over the sessions a running host holds (after an app restart).
+    pub(crate) fn adopt(&mut self, client: &Arc<super::remote::HostClient>) -> usize {
+        let Ok(list) = client.list() else { return 0 };
+        let mut adopted = 0;
+        for info in list {
+            if self.sessions.contains_key(&info.id) {
+                continue;
+            }
+            let session = Arc::new(client.session(&info));
+            self.owners.insert(info.id.clone(), info.owner.clone());
+            self.sessions.insert(info.id, session);
+            adopted += 1;
+        }
+        adopted
+    }
+
+    /// Drops every handle (the host ended them).
+    pub(crate) fn forget_all(&mut self) {
+        self.sessions.clear();
+        self.owners.clear();
+        self.writers.clear();
+    }
+
+    pub(crate) fn owner_of(&self, id: &str) -> Option<&str> {
+        self.owners.get(id).map(String::as_str)
     }
 
     /// Starts a session for `owner`. `None` gives the user's login shell.
@@ -116,11 +152,47 @@ impl TerminalRegistry {
                 "This device already has {MAX_SESSIONS_PER_DEVICE} terminal sessions open"
             ));
         }
-        let session = Arc::new(PtySession::spawn_in(command, rows, cols, cwd, title)?);
+        let session = Arc::new(self.spawn(command, rows, cols, owner, cwd, title)?);
         let info = describe(&session);
         self.owners.insert(info.id.clone(), owner.to_string());
         self.sessions.insert(info.id.clone(), session);
         Ok(info)
+    }
+
+    /// In the host when there is one; an incompatible host running its own
+    /// terminals is left alone and this app's new ones live in this process.
+    fn spawn(
+        &self,
+        command: Option<CommandBuilder>,
+        rows: u16,
+        cols: u16,
+        owner: &str,
+        cwd: Option<&std::path::Path>,
+        title: Option<&str>,
+    ) -> Result<PtySession, String> {
+        if !self.host {
+            return PtySession::spawn_in(command, rows, cols, cwd, title);
+        }
+        match super::remote::host(true) {
+            Ok(client) => client.create(super::remote::Req::Create {
+                rows,
+                cols,
+                owner: owner.to_string(),
+                cwd: cwd.map(|cwd| cwd.display().to_string()),
+                title: title.map(str::to_string),
+                argv: command.map(|c| {
+                    c.get_argv()
+                        .iter()
+                        .map(|a| a.to_string_lossy().into_owned())
+                        .collect()
+                }),
+            }),
+            Err(error) if matches!(super::remote::link(), super::remote::Link::Deferred(_)) => {
+                eprintln!("[DeskLink] {error} Starting this terminal inside DeskLink.");
+                PtySession::spawn_in(command, rows, cols, cwd, title)
+            }
+            Err(error) => Err(error),
+        }
     }
 
     pub(crate) fn get(&self, id: &str) -> Option<Arc<PtySession>> {
@@ -266,6 +338,7 @@ fn describe(session: &PtySession) -> SessionInfo {
         exit_status: session.exit_status(),
         desk_window: session.has_desk_window(),
         phone_size: session.phone_sets_size(),
+        phone_holder: session.claim_holder(),
         cwd: session
             .cwd()
             .map(|cwd| tilde(&cwd))
@@ -407,6 +480,7 @@ mod tests {
             exit_status: None,
             desk_window: false,
             phone_size: false,
+            phone_holder: None,
             cwd: Some(cwd.into()),
             started_at: 0,
             shell: None,

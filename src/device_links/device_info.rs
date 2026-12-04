@@ -13,6 +13,9 @@ pub struct DeviceInfo {
     pub protocol_version: i64,
     pub incoming_capabilities: Vec<String>,
     pub outgoing_capabilities: Vec<String>,
+    /// Neutral capabilities (`super::caps`), sorted; empty from an older
+    /// build, whose [`DeviceInfo::effective_caps`] come from its lists.
+    pub caps: Vec<String>,
     /// Random per process start ("restart epoch"). A peer presenting a
     /// different one has restarted, so any WebRTC peer of its previous process
     /// is dead and must be dropped at once rather than after the 15 s silence
@@ -64,6 +67,7 @@ impl DeviceInfo {
             protocol_version: PROTOCOL_VERSION,
             incoming_capabilities,
             outgoing_capabilities,
+            caps: super::caps::local(),
             instance_id: Some(process_instance_id().to_string()),
             app_version: Some(crate::config::VERSION.to_string()),
         }
@@ -77,6 +81,9 @@ impl DeviceInfo {
         packet.set("protocolVersion", self.protocol_version);
         packet.set("incomingCapabilities", self.incoming_capabilities.clone());
         packet.set("outgoingCapabilities", self.outgoing_capabilities.clone());
+        if !self.caps.is_empty() {
+            packet.set("caps", self.caps.clone());
+        }
         packet.set("tcpPort", i64::from(tcp_port));
         if let Some(instance_id) = &self.instance_id {
             packet.set("instanceId", instance_id.clone());
@@ -106,6 +113,14 @@ impl DeviceInfo {
             protocol_version: packet.get_i64("protocolVersion").unwrap_or(-1),
             incoming_capabilities: string_array(packet.body.get("incomingCapabilities")),
             outgoing_capabilities: string_array(packet.body.get("outgoingCapabilities")),
+            caps: {
+                let mut caps = string_array(packet.body.get("caps"));
+                caps.retain(|cap| cap.len() <= 48);
+                caps.truncate(64);
+                caps.sort();
+                caps.dedup();
+                caps
+            },
             instance_id: packet
                 .get_str("instanceId")
                 .filter(|id| !id.is_empty() && id.len() <= 64)

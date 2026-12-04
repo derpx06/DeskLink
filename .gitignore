@@ -3,3 +3,6 @@
 /flatpak/cargo-sources.json
 /build-flatpak/
 /.flatpak-builder/
+/core/target/
+/.worktrees/
+/target-lean/

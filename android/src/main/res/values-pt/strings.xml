@@ -1,0 +1,185 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+  <string name="app_name">DeskLink</string>
+  <string name="manifest_label_share">Enviar para o Dispositivo</string>
+  <string name="foreground_notification_no_devices">Não está ligado a nenhum dispositivo</string>
+  <string name="foreground_notification_devices">Ligado a: %s</string>
+  <string name="foreground_notification_send_clipboard">Enviar para a Área de Transferência</string>
+  <string name="pref_plugin_battery">Relatório da bateria</string>
+  <string name="pref_plugin_battery_desc">Comunicar periodicamente o estado da bateria</string>
+  <string name="pref_plugin_clipboard">Sincronização da área de transferência</string>
+  <string name="pref_plugin_clipboard_desc">Partilhar o conteúdo da área de transferência</string>
+  <string name="pref_plugin_clipboard_sent">Enviado para a Área de Transferência</string>
+  <string name="pref_plugin_mousepad">Introdução remota de dados</string>
+  <string name="pref_plugin_mpris">Comandos multimédia</string>
+  <string name="pref_plugin_mpris_desc">Oferece um comando à distância para o seu leitor multimédia</string>
+  <string name="pref_plugin_contacts">Sincronização de Contactos</string>
+  <string name="pref_plugin_contacts_desc">Permitir a sincronização do livro de contactos do dispositivo</string>
+  <string name="pref_plugin_ping">Contacto</string>
+  <string name="pref_plugin_ping_desc">Enviar e receber pedidos de contacto (\'ping\')</string>
+  <string name="pref_plugin_notifications">Sincronização da notificação</string>
+  <string name="pref_plugin_notifications_desc">Aceder às suas notificações a partir de outros dispositivos</string>
+  <string name="pref_plugin_receive_notifications">Receber as notificações</string>
+  <string name="pref_plugin_receive_notifications_desc">Receber as notificações de outros dispositivos e mostrá-las no Android</string>
+  <string name="pref_plugin_sharereceiver">Partilhar e receber</string>
+  <string name="pref_plugin_sharereceiver_desc">Partilhar ficheiros e URL\'s entre dispositivos</string>
+  <string name="device_list_empty">Sem dispositivos</string>
+  <string name="ok">OK</string>
+  <string name="cancel">Cancelar</string>
+  <string name="open_settings">Abrir a configuração</string>
+  <string name="no_permissions">Precisa de dar permissões de acesso às notificações</string>
+  <string name="no_permission_mprisreceiver">Para poder controlar os seus leitores multimédia, terá de dar acesso às notificações</string>
+  <string name="send_ping">Enviar um pedido de contacto</string>
+  <string name="open_mousepad">Introdução remota de dados</string>
+  <string name="mousepad_sensitivity_settings_title">Definir a sensibilidade do rato por toque</string>
+  <string name="mousepad_scroll_direction_title">Direcção de Deslocamento Inversa</string>
+  <string-array name="mousepad_sensitivity_entries">
+    <item>Mais Lento</item>
+    <item>Ainda Mais Lento</item>
+    <item>Predefinição</item>
+    <item>Acima da Predefinição</item>
+    <item>Mais Rápido</item>
+  </string-array>
+  <string name="mouse_receiver_plugin_description">Receber o movimento remoto do rato</string>
+  <string name="mouse_receiver_plugin_name">Receptor do rato</string>
+  <string name="device_menu_unpair">Desemparelhar</string>
+  <string name="error_not_reachable">Dispositivo inacessível</string>
+  <string name="error_already_paired">O dispositivo já foi emparelhado</string>
+  <string name="error_timed_out">Expirou o tempo-limite</string>
+  <string name="error_canceled_by_user">Cancelado pelo utilizador</string>
+  <string name="error_canceled_by_other_peer">Cancelado pela outra máquina</string>
+  <string name="my_device_fingerprint">A impressão digital SHA256 do certificado do seu dispositivo é:</string>
+  <string name="remote_device_fingerprint">A impressão digital SHA256 do certificado do dispositivo remoto é:</string>
+  <string name="pair_requested">Emparelhamento pedido</string>
+  <plurals name="incoming_file_title">
+    <item quantity="one">A receber %1$d ficheiro de %2$s</item>
+    <item quantity="other">A receber %1$d ficheiros de %2$s</item>
+  </plurals>
+  <plurals name="incoming_files_text">
+    <item quantity="one">Ficheiro: %1$s</item>
+    <item quantity="other">(Ficheiro %2$d de %3$d) : %1$s</item>
+  </plurals>
+  <plurals name="outgoing_file_title">
+    <item quantity="one">A enviar %1$d ficheiro para o %2$s</item>
+    <item quantity="other">A enviar %1$d ficheiros para o %2$s</item>
+  </plurals>
+  <plurals name="outgoing_files_text">
+    <item quantity="one">Ficheiro: %1$s</item>
+    <item quantity="other">(Ficheiro %2$d e %3$d) : %1$s</item>
+  </plurals>
+  <plurals name="received_files_title">
+    <item quantity="one">Ficheiro recebido de %1$s</item>
+    <item quantity="other">Foram recebidos %2$d ficheiros de %1$s</item>
+  </plurals>
+  <plurals name="received_files_fail_title">
+    <item quantity="one">Falhou a recepção do ficheiro de %1$s</item>
+    <item quantity="other">Falhou a recepção de %2$d de %3$d ficheiros de %1$s</item>
+  </plurals>
+  <plurals name="sent_files_title">
+    <item quantity="one">Foi enviado um ficheiro para %1$s</item>
+    <item quantity="other">Foram enviados %2$d ficheiros para %1$s</item>
+  </plurals>
+  <plurals name="send_files_fail_title">
+    <item quantity="one">Não foi possível enviar o ficheiro para o %1$s</item>
+    <item quantity="other">Não foi possível enviar %2$d de %3$d ficheiros para o %1$s</item>
+  </plurals>
+  <string name="tap_to_open">Toque para abrir</string>
+  <string name="received_file_text">Toque para abrir o \'%1s\'</string>
+  <string name="cannot_create_file">Não é possível criar o ficheiro %s</string>
+  <string name="request_pairing">Pedir o emparelhamento</string>
+  <string name="pairing_accept">Aceitar</string>
+  <string name="pairing_reject">Rejeitar</string>
+  <string name="settings">Configuração</string>
+  <string name="mpris_play">Tocar</string>
+  <string name="mpris_pause">Pausa</string>
+  <string name="mpris_previous">Anterior</string>
+  <string name="mpris_next">Seguinte</string>
+  <string name="mpris_volume">Volume</string>
+  <string name="protocol_version_newer">Este dispositivo usa uma versão mais recente do protocolo</string>
+  <string name="invalid_device_name">Nome do dispositivo inválido</string>
+  <string name="shareplugin_text_saved">Texto recebido e guardado na área de transferência</string>
+  <string name="custom_devices_settings">Lista de dispositivos personalizada</string>
+  <string name="custom_device_list">Adicionar dispositivos pelo IP</string>
+  <string name="custom_device_deleted">Dispositivo personalizado removido</string>
+  <string name="custom_device_fab_hint">Adicionar um dispositivo</string>
+  <string name="undo">Desfazer</string>
+  <string name="share_destination_folder_preference">Pasta de destino</string>
+  <string name="share">Partilhar</string>
+  <string name="share_received_file">Partilhar o \"%s\"</string>
+  <string name="title_activity_notification_filter">Filtro de notificações</string>
+  <string name="filter_apps_info">As notificações serão sincronizadas para as aplicações seleccionadas.</string>
+  <string name="show_notification_if_screen_off">Enviar notificações apenas se o ecrã estiver desligado</string>
+  <string name="add_device_dialog_title">Adicionar um dispositivo</string>
+  <string name="add_device_hint">Nome ou IP da máquina</string>
+  <string name="send_files">Enviar os ficheiros</string>
+  <string name="block_notification_contents">Bloquear os conteúdos das notificações</string>
+  <string name="block_notification_images">Bloquear as imagens das notificações</string>
+  <string name="device_rename_title">Mudar o nome do dispositivo</string>
+  <string name="device_rename_confirm">Mudar o Nome</string>
+  <string name="refresh">Actualizar</string>
+  <string name="no_file_browser">Não existem gestores de ficheiros instalados.</string>
+  <string name="findmyphone_title">Descobrir o meu telefone</string>
+  <string name="findmyphone_title_tablet">Descobrir o meu \'tablet\'</string>
+  <string name="findmyphone_title_tv">Descobrir a minha TV</string>
+  <string name="findmyphone_description">Toca este dispositivo para que o possa encontrar</string>
+  <string name="findmyphone_found">Encontrei</string>
+  <string name="permission_explanation">Este \'plugin\' precisa de permissões para funcionar</string>
+  <string name="optional_permission_explanation">Precisa de dar permissões extra para activar todas as funcionalidades</string>
+  <string name="share_optional_permission_explanation">Para receber os ficheiros, é preciso autorizar o acesso ao armazenamento</string>
+  <string name="contacts_permission_explanation">Para partilhar o seu livro de contactos com o ambiente de trabalho, precisa de dar permissões para os contactos</string>
+  <string name="select_ringtone">Seleccione um toque de chamada</string>
+  <string name="pref_plugin_mprisreceiver">Controlo de Leitores Multimédia</string>
+  <string name="pref_plugin_mprisreceiver_desc">Controle os leitores multimédia dos seus telemóveis a partir de outro dispositivo</string>
+  <string name="notification_channel_media_control">Comando multimédia</string>
+  <string name="device_not_reachable">O dispositivo está inacessível</string>
+  <string name="pref_plugin_findremotedevice">Procurar um dispositivo remoto</string>
+  <string name="pref_plugin_findremotedevice_desc">Fazer tocar o seu dispositivo remoto</string>
+  <string name="ring">Toque</string>
+  <string name="all">Tudo</string>
+  <string name="setting_persistent_notification_oreo">Notificação persistente</string>
+  <string name="setting_persistent_notification_description">Toque para activar/desactivar na configuração das Notificações</string>
+  <string name="extra_options">Opções extra</string>
+  <string name="privacy_options">Opções de privacidade</string>
+  <string name="set_privacy_options">Defina as suas opções de privacidade</string>
+  <string name="block_contents">Bloquear o conteúdo das notificações</string>
+  <string name="block_images">Bloquear as imagens das notificações</string>
+  <string name="no_app_for_opening">Não existe nenhuma aplicação adequada para abrir este ficheiro</string>
+  <string name="trusted_networks">Redes fidedignas</string>
+  <string name="trusted_networks_desc">Restringir a descoberta automática às redes desconhecidas</string>
+  <string name="add_trusted_network">Adicionar a %1s</string>
+  <string name="empty_trusted_networks_list_text">Ainda não adicionou nenhuma rede fidedigna</string>
+  <string name="allow_all_networks_text">Permitir tudo</string>
+  <string name="location_permission_needed_title">É necessária a permissão</string>
+  <string name="location_permission_needed_desc">O DeskLink precisa de permissões de localização em segundo plano para saber a rede WiFi a que se encontra ligado, mesmo quando a aplicação está em segundo plano. Isto acontece porque os nomes das redes WiFi à sua volta podem ser usados para descobrir a sua localização, mesmo quando isto não é o que o DeskLink faz.</string>
+  <string-array name="theme_list">
+    <item>Definido pela Poupança da Bateria</item>
+    <item>Claro</item>
+    <item>Escuro</item>
+  </string-array>
+  <string-array name="theme_list_v28">
+    <item>Predefinição do Sistema</item>
+    <item>Claro</item>
+    <item>Escuro</item>
+  </string-array>
+  <string name="report_bug">Comunicar um Erro</string>
+  <string name="donate">Doar</string>
+  <string name="source_code">Código-Fonte</string>
+  <string name="licenses">Licenças</string>
+  <string name="about">Acerca</string>
+  <string name="authors">Autores</string>
+  <string name="easter_egg">Truque Escondido</string>
+  <string name="version">Versão %s</string>
+  <string name="click_here_to_type">Toque aqui para abrir</string>
+  <string name="maintainer_and_developer">Manutenção e desenvolvimento</string>
+  <string name="developer">Desenvolvimento</string>
+  <string name="apple_support">Suporte para o macOS. A tratar do suporte para iOS</string>
+  <string name="bug_fixes_and_general_improvements">Correcções de erros e melhorias gerais</string>
+  <string name="samoilenko_yuri_task">Implementação do SFTP, correcções de erros e melhorias gerais</string>
+  <string name="aniket_kumar_task">Melhorias no \'plugin\' de SMS</string>
+  <string name="alex_fiestas_task">Melhorias no \'plugin\' de contactos</string>
+  <string name="maxim_leshchenko_task">Melhorias na interface e nesta página Acerca</string>
+  <string name="holger_kaelberer_task">\'Plugin\' do teclado remoto e correcções de erros</string>
+  <string name="saikrishna_arcot_task">Suporte para usar o teclado no \'plugin\' de introdução de dados remoto, correcções de erros e melhorias gerais</string>
+  <string name="everyone_else">Todos os que contribuíram para o DeskLink ao longo dos tempos</string>
+  <string name="send_clipboard">Enviar para a área de transferência</string>
+</resources>

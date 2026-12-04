@@ -1208,6 +1208,8 @@ impl Engine {
             0,
         );
         match &outgoing.folder {
+            // A notes attachment has no row anywhere (its name is a hash).
+            Some(folder) if folder.is_notes_att() => {}
             Some(folder) => board::begin_synced(super::TransferRow {
                 name: folder.relpath.clone(),
                 ..row
@@ -1228,10 +1230,12 @@ impl Engine {
             return;
         };
         let active = self.outgoing.iter().filter(|o| o.is_active()).count();
+        // The Bucket's slots; a notes attachment is not the Bucket's.
+        let is_bucket = |o: &Outgoing| o.folder.as_ref().is_some_and(|f| !f.is_notes_att());
         let mut bucket_free = BUCKET_SLOTS_PER_DIRECTION.saturating_sub(
             self.outgoing
                 .iter()
-                .filter(|o| o.is_active() && o.folder.is_some())
+                .filter(|o| o.is_active() && is_bucket(o))
                 .count(),
         );
         let mut free = ACTIVE_PER_DIRECTION.saturating_sub(active);
@@ -1252,7 +1256,7 @@ impl Engine {
                 break;
             }
             let outgoing = &mut self.outgoing[index];
-            if outgoing.folder.is_some() {
+            if is_bucket(outgoing) {
                 if bucket_free == 0 {
                     continue;
                 }

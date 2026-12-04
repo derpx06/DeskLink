@@ -1,8 +1,12 @@
-//! The cards of files received or sent: size and time, direction, words,
-//! previews (thumbnails delivered by the thumbnail worker, typed icons), and
-//! the card for a file that is gone.
+//! The rows of files received or sent: icon or thumbnail, name, who and
+//! when, size, and the one action; the row for a file that is gone.
 //!
-//! Sibling edges: `model` (file classes). Outside: `thumbnails`, `transfer_log`.
+//! Previews are thumbnails delivered by the thumbnail worker (a 40 px tile at
+//! the start of a row; a typed glyph when the file has none), shared with
+//! the Bucket's list.
+//!
+//! Sibling edges: `model` (file classes, `when_words`). Outside: `thumbnails`,
+//! `transfer_log`.
 
 use super::*;
 
@@ -15,80 +19,72 @@ pub(in crate::window) fn size_and_time(entry: &LoggedFile) -> String {
     )
 }
 
+/// "2.4 MB · Yesterday": a card's caption, without a clock time.
+fn size_and_day(entry: &LoggedFile) -> String {
+    let day = glib::DateTime::from_unix_local(entry.ts as i64)
+        .ok()
+        .zip(glib::DateTime::now_local().ok())
+        .map(|(when, now)| when_short(&now, &when))
+        .unwrap_or_default();
+    format!("{} · {day}", crate::bucket_progress::size_words(entry.size))
+}
+
 fn when(entry: &LoggedFile) -> String {
     glib::DateTime::from_unix_local(entry.ts as i64)
         .ok()
         .zip(glib::DateTime::now_local().ok())
-        .map(|(when, now)| crate::window::history::time_label(&now, &when))
+        .map(|(when, now)| when_words(&now, &when))
         .unwrap_or_default()
 }
 
-/// "From Pixel 9" or "Sent to Pixel 9", with its arrow.
-fn direction(entry: &LoggedFile, device: &str) -> gtk::Box {
-    let line = gtk::Box::builder().spacing(6).build();
-    line.append(
-        &gtk::Image::builder()
-            .icon_name(if entry.incoming {
-                "desklink-arrow-downward-symbolic"
-            } else {
-                "desklink-arrow-upward-symbolic"
-            })
-            .pixel_size(12)
-            .css_classes(["files-direction"])
-            .accessible_role(gtk::AccessibleRole::Presentation)
-            .build(),
-    );
-    line.append(&ellipsized(
-        &if entry.incoming {
-            format!("From {device}")
-        } else {
-            format!("Sent to {device}")
-        },
-        &["dl-caption"],
-    ));
-    line
+/// "From Pixel 9 · 12:40" or "To Pixel 9 · Yesterday 18:32".
+pub(super) fn row_line(entry: &LoggedFile, device: &str) -> String {
+    format!(
+        "{} {device} · {}",
+        if entry.incoming { "From" } else { "To" },
+        when(entry)
+    )
 }
 
-/// A card's name, size and time, and direction, under its preview.
-fn card_words(entry: &LoggedFile, device: &str) -> gtk::Box {
-    let words = gtk::Box::builder()
-        .orientation(gtk::Orientation::Vertical)
-        .spacing(2)
-        .css_classes(["file-card-words"])
-        .build();
-    let name = ellipsized(&entry.name, &["file-name"]);
-    name.set_ellipsize(gtk::pango::EllipsizeMode::Middle);
-    name.set_max_width_chars(16);
-    words.append(&name);
-    words.append(&ellipsized(
-        &size_and_time(entry),
-        &["dl-secondary", "numeric"],
-    ));
-    words.append(&direction(entry, device));
-    // Where it went, so nobody has to look for it.
-    if entry.incoming {
-        words.append(&ellipsized(
-            &format!("Saved in {}", crate::window::saved_in(&entry.path)),
-            &["dl-secondary"],
-        ));
-    }
-    words
-}
-
-/// The preview area, fixed in size; what it shows is laid over it so a big
-/// picture cannot widen the card.
-fn preview_area() -> (gtk::Overlay, gtk::Box) {
+/// A card's picture: full width, 104 px high, rounded. Named apart from
+/// [`thumb_tile`] so a video's play badge and length show on it.
+pub(in crate::window) fn card_tile() -> gtk::Overlay {
     let base = gtk::Box::builder()
-        .width_request(176)
-        .height_request(132)
-        .css_classes(["file-preview"])
+        .height_request(104)
+        .hexpand(true)
+        .css_classes(["files-thumb"])
         .build();
     let overlay = gtk::Overlay::builder()
         .child(&base)
         .overflow(gtk::Overflow::Hidden)
-        .css_classes(["file-preview-clip"])
+        .css_classes(["files-thumb-clip"])
         .build();
-    (overlay, base)
+    overlay.set_widget_name("files-thumb-card");
+    overlay
+}
+
+/// What names a [`thumb_tile`].
+const TILE: &str = "files-thumb";
+
+fn small_glyph(glyph: &str) -> gtk::Image {
+    gtk::Image::builder()
+        .icon_name(glyph)
+        .pixel_size(20)
+        .halign(gtk::Align::Center)
+        .valign(gtk::Align::Center)
+        .css_classes(["files-glyph"])
+        .accessible_role(gtk::AccessibleRole::Presentation)
+        .build()
+}
+
+/// The typed stand-in for a picture that is not there (yet): the small
+/// glyph in a row's tile, the big one with its extension elsewhere.
+fn placeholder(overlay: &gtk::Overlay, name: &str) -> gtk::Widget {
+    if overlay.widget_name() == TILE {
+        small_glyph(glyph_for(name)).upcast()
+    } else {
+        type_icon(name).upcast()
+    }
 }
 
 /// A typed glyph for a file with no picture: a PDF, a document.
@@ -178,7 +174,7 @@ pub(super) fn deliver(reply: crate::thumbnails::Reply) {
                 if let Some(shimmer) = shimmer.upgrade() {
                     overlay.remove_overlay(&shimmer);
                 }
-                overlay.add_overlay(&type_icon(&name));
+                overlay.add_overlay(&placeholder(&overlay, &name));
             }
         }
     }
@@ -208,7 +204,7 @@ pub(in crate::window) fn fill_preview(
     let Some(key) =
         key.filter(|_| matches!(kind, FileKind::Image | FileKind::Video | FileKind::Pdf))
     else {
-        overlay.add_overlay(&type_icon(name));
+        overlay.add_overlay(&placeholder(overlay, name));
         return;
     };
     if let Some((texture, duration)) = SHOWN.with(|shown| shown.borrow().get(key).cloned()) {
@@ -216,7 +212,7 @@ pub(in crate::window) fn fill_preview(
         return;
     }
     if FAILED.with(|failed| failed.borrow().contains(key)) {
-        overlay.add_overlay(&type_icon(name));
+        overlay.add_overlay(&placeholder(overlay, name));
         return;
     }
     let shimmer = gtk::Box::builder()
@@ -258,7 +254,8 @@ fn show_thumbnail(
         .accessible_role(gtk::AccessibleRole::Presentation)
         .build();
     overlay.add_overlay(&picture);
-    if kind != FileKind::Video {
+    // A row's small tile has no room for a play badge or a length.
+    if kind != FileKind::Video || overlay.widget_name() == TILE {
         return;
     }
     let badge = gtk::Box::builder()
@@ -286,26 +283,183 @@ pub(super) fn clock(duration: Duration) -> String {
     }
 }
 
-/// A file still where it was: a button that opens it in the viewer.
-pub(super) fn file_card(
+/// Whether `widget` is a menu button whose menu is showing (it stays shown).
+fn menu_open(widget: &gtk::Widget) -> bool {
+    widget
+        .downcast_ref::<gtk::MenuButton>()
+        .and_then(|button| button.popover())
+        .is_some_and(|popover| popover.is_visible())
+}
+
+/// Makes `widget` (laid over `overlay`) show only while the pointer is over
+/// the row or focus is inside the widget: still reachable with Tab when
+/// hidden, and shown when it gets there.
+pub(in crate::window) fn reveal_on_hover(overlay: &gtk::Overlay, widget: &impl IsA<gtk::Widget>) {
+    let widget = widget.as_ref();
+    widget.set_opacity(0.0);
+    let motion = gtk::EventControllerMotion::new();
+    {
+        let widget = widget.downgrade();
+        motion.connect_enter(move |_, _, _| {
+            if let Some(widget) = widget.upgrade() {
+                widget.set_opacity(1.0);
+            }
+        });
+    }
+    {
+        let widget = widget.downgrade();
+        motion.connect_leave(move |_| {
+            if let Some(widget) = widget.upgrade() {
+                if !widget.has_focus() && !widget.is_focus() && !menu_open(&widget) {
+                    widget.set_opacity(0.0);
+                }
+            }
+        });
+    }
+    overlay.add_controller(motion);
+    let focus = gtk::EventControllerFocus::new();
+    {
+        let widget = widget.downgrade();
+        focus.connect_enter(move |_| {
+            if let Some(widget) = widget.upgrade() {
+                widget.set_opacity(1.0);
+            }
+        });
+    }
+    {
+        let widget = widget.downgrade();
+        focus.connect_leave(move |_| {
+            if let Some(widget) = widget.upgrade() {
+                if !menu_open(&widget) {
+                    widget.set_opacity(0.0);
+                }
+            }
+        });
+    }
+    widget.add_controller(focus);
+}
+
+/// A trailing action of a row that shows on hover or keyboard focus (the
+/// row stays one click to open): "Show in folder", "Send again".
+pub(in crate::window) fn hover_action(
+    overlay: &gtk::Overlay,
+    label: &str,
+    tooltip: &str,
+    accessible: &str,
+    end_margin: i32,
+    run: impl Fn(&gtk::Button) + 'static,
+) -> gtk::Button {
+    let action = ui_kit::button(ButtonKind::Text, label, None);
+    action.set_halign(gtk::Align::End);
+    action.set_valign(gtk::Align::Start);
+    action.set_margin_top(14);
+    action.set_margin_end(end_margin);
+    // Over the row's own background, so text under it never shows through.
+    action.add_css_class("files-hover-action");
+    action.set_tooltip_text(Some(tooltip));
+    action.update_property(&[gtk::accessible::Property::Label(accessible)]);
+    action.connect_clicked(move |button| run(button));
+    overlay.add_overlay(&action);
+    reveal_on_hover(overlay, &action);
+    action
+}
+
+/// The size column of a row: 72 px, tabular figures, ending at the row's edge.
+pub(in crate::window) fn size_cell(text_: &str) -> gtk::Label {
+    let cell = text(text_, &["dl-secondary", "numeric", "files-size"]);
+    cell.set_xalign(1.0);
+    cell.set_valign(gtk::Align::Center);
+    cell
+}
+
+/// A file still where it was: a flat row of 52 px, the whole of it a button
+/// that opens the file in the viewer, with Show in folder (received) or Send
+/// again (sent) on hover or focus.
+pub(super) fn file_row(
     win: &DesklinkWindow,
     entry: &LoggedFile,
     key: Option<&str>,
     device: &str,
     viewable: &Rc<Vec<LoggedFile>>,
-) -> gtk::Button {
+    list: bool,
+) -> gtk::Overlay {
     let kind = crate::thumbnails::kind_of(&entry.path);
-    let card = gtk::Box::builder()
-        .orientation(gtk::Orientation::Vertical)
+    // A card (the picture over the words) or, in the list, a row (a small
+    // picture beside them).
+    let content = gtk::Box::builder()
+        .orientation(if list {
+            gtk::Orientation::Horizontal
+        } else {
+            gtk::Orientation::Vertical
+        })
+        .spacing(if list { 14 } else { 0 })
         .build();
-    let (preview, _) = preview_area();
-    fill_preview(&preview, key, &entry.path, &entry.name, kind);
-    card.append(&preview);
-    card.append(&card_words(entry, device));
+    let tile = card_tile();
+    if list {
+        if let Some(base) = tile.child() {
+            base.set_size_request(56, 56);
+            base.set_hexpand(false);
+        }
+        tile.set_valign(gtk::Align::Center);
+    } else if let Some(base) = tile.child() {
+        // 4:3 over the 232 px card.
+        base.set_height_request(174);
+    }
+    tile.add_css_class(tone_class(&entry.name));
+    fill_preview(&tile, key, &entry.path, &entry.name, kind);
+    // The extension, in mono, on the picture's corner.
+    let extension = std::path::Path::new(&entry.name)
+        .extension()
+        .and_then(|extension| extension.to_str())
+        .unwrap_or("file")
+        .to_uppercase();
+    if list {
+        content.append(&tile);
+    } else {
+        // Over the picture, which arrives later and is laid over `tile`'s own
+        // overlays.
+        let badge = text(&extension, &["dl-ext-badge"]);
+        badge.set_halign(gtk::Align::Start);
+        badge.set_valign(gtk::Align::End);
+        let top = gtk::Overlay::builder().child(&tile).build();
+        top.add_overlay(&badge);
+        content.append(&top);
+    }
+    let words = gtk::Box::builder()
+        .orientation(gtk::Orientation::Vertical)
+        .spacing(2)
+        .valign(gtk::Align::Center)
+        .hexpand(list)
+        .css_classes(["dl-file-words"])
+        .build();
+    let name = ellipsized(&entry.name, &["files-name"]);
+    name.set_ellipsize(gtk::pango::EllipsizeMode::Middle);
+    let sub = ellipsized(
+        &if list {
+            size_and_time(entry)
+        } else {
+            size_and_day(entry)
+        }
+        .to_uppercase(),
+        &["dl-micro"],
+    );
+    if !list {
+        // The card is a fixed width (`grid::follow_fixed`): the words take it.
+        name.set_max_width_chars(1);
+        sub.set_max_width_chars(1);
+    }
+    words.append(&name);
+    // "3.1 MB · 12 MIN AGO", in mono; who it was with is in the tooltip.
+    words.append(&sub);
+    content.append(&words);
     let button = gtk::Button::builder()
-        .child(&card)
-        .css_classes(["file-card"])
-        .tooltip_text(&entry.name)
+        .child(&content)
+        .css_classes(["files-cardbtn", "dl-file-card"])
+        .tooltip_text(format!(
+            "{} ({} {device})",
+            entry.name,
+            if entry.incoming { "from" } else { "to" }
+        ))
         .build();
     let verb = if entry.incoming { "received" } else { "sent" };
     let place = if entry.incoming {
@@ -325,43 +479,78 @@ pub(super) fn file_card(
         .unwrap_or_default();
     let (window, viewable) = (win.downgrade(), Rc::clone(viewable));
     let device = device.to_string();
-    button.connect_clicked(move |_| {
-        if let Some(window) = window.upgrade() {
-            crate::window::viewer::show(&window, &viewable, index, &device);
+    button.connect_clicked({
+        let device = device.clone();
+        move |_| {
+            if let Some(window) = window.upgrade() {
+                crate::window::viewer::show(&window, &viewable, index, &device);
+            }
         }
     });
-    button
+    let overlay = gtk::Overlay::builder()
+        .child(&button)
+        .css_classes(["files-item"])
+        .build();
+    let path = entry.path.clone();
+    if entry.incoming {
+        hover_action(
+            &overlay,
+            "Show in folder",
+            "Show this file in its folder",
+            &format!("Show {} in its folder", entry.name),
+            14,
+            move |button| {
+                gtk::FileLauncher::new(Some(&gio::File::for_path(&path))).open_containing_folder(
+                    button.root().and_downcast_ref::<gtk::Window>(),
+                    gio::Cancellable::NONE,
+                    crate::window::launched(
+                        button.root().and_downcast::<gtk::Window>(),
+                        "the folder",
+                    ),
+                );
+            },
+        );
+    } else {
+        let (window, device_id) = (win.downgrade(), entry.device_id.clone());
+        hover_action(
+            &overlay,
+            "Send again",
+            "Send this file again",
+            &format!("Send {} again", entry.name),
+            14,
+            move |button| {
+                let Some(daemon) = window.upgrade().and_then(|window| window.daemon()) else {
+                    return;
+                };
+                daemon.send(DaemonCommand::SendFile(device_id.clone(), path.clone()));
+                crate::window::toast_from(button, "Sending it again");
+            },
+        );
+    }
+    overlay
 }
 
 /// A file that has been moved or deleted since: said so, and Remove from
 /// List; nothing to open.
-pub(super) fn missing_card(win: &DesklinkWindow, entry: &LoggedFile, device: &str) -> gtk::Box {
-    let card = gtk::Box::builder()
+pub(super) fn missing_row(win: &DesklinkWindow, entry: &LoggedFile, device: &str) -> gtk::Box {
+    let row = gtk::Box::builder()
         .orientation(gtk::Orientation::Vertical)
-        .css_classes(["file-card", "missing"])
+        .spacing(10)
+        .css_classes(["files-cardbtn", "files-item", "missing"])
         .build();
-    let (preview, _) = preview_area();
-    let gone = gtk::Box::builder()
-        .orientation(gtk::Orientation::Vertical)
-        .spacing(6)
-        .halign(gtk::Align::Center)
-        .valign(gtk::Align::Center)
-        .build();
-    gone.append(
-        &gtk::Image::builder()
-            .icon_name(missing_glyph(&entry.name))
-            .pixel_size(28)
-            .css_classes(["files-glyph"])
-            .accessible_role(gtk::AccessibleRole::Presentation)
-            .build(),
-    );
-    gone.append(&text("File moved or deleted", &["dl-secondary"]));
-    let remove = ui_kit::button(ButtonKind::Text, "Remove from list", None);
-    remove.set_halign(gtk::Align::Center);
-    gone.append(&remove);
-    preview.add_overlay(&gone);
-    card.append(&preview);
-    card.append(&card_words(entry, device));
+    let tile = card_tile();
+    tile.add_overlay(&small_glyph(missing_glyph(&entry.name)));
+    row.append(&tile);
+    let name = ellipsized(&entry.name, &["files-name"]);
+    name.set_ellipsize(gtk::pango::EllipsizeMode::Middle);
+    row.append(&name);
+    row.append(&crate::window::wrapped(
+        "File moved or deleted",
+        &["dl-secondary"],
+    ));
+    row.append(&ellipsized(&row_line(entry, device), &["dl-secondary"]));
+    let remove = ui_kit::button(ButtonKind::Tonal, "Remove from list", None);
+    remove.set_halign(gtk::Align::Start);
     remove.update_property(&[gtk::accessible::Property::Label(&format!(
         "Remove {} from the list",
         entry.name
@@ -376,9 +565,10 @@ pub(super) fn missing_card(win: &DesklinkWindow, entry: &LoggedFile, device: &st
             window.refresh_soon();
         }
     });
-    card.update_property(&[gtk::accessible::Property::Label(&format!(
+    row.append(&remove);
+    row.update_property(&[gtk::accessible::Property::Label(&format!(
         "{}, moved or deleted",
         entry.name
     ))]);
-    card
+    row
 }

@@ -50,13 +50,19 @@ fn log_path() -> Option<PathBuf> {
     )
 }
 
-/// Where received files go: the desktop's Downloads folder, or `~/Downloads`
-/// where no `user-dirs.dirs` names one (a bare window manager, a minimal
-/// install), never a hidden folder nobody would look in.
+/// Where received files go: their own `DeskLink` folder inside the desktop's
+/// Downloads (see [`downloads_dir_from`]); the store creates it on demand.
+/// Files received before this stay loose in Downloads, untouched.
 pub fn downloads_dir() -> Option<PathBuf> {
-    downloads_dir_from(dirs::download_dir(), dirs::home_dir())
+    downloads_dir_from(dirs::download_dir(), dirs::home_dir()).map(|dir| dir.join(RECEIVED_FOLDER))
 }
 
+/// The received-files folder's name inside Downloads.
+pub const RECEIVED_FOLDER: &str = "DeskLink";
+
+/// The desktop's Downloads folder, or `~/Downloads` where no `user-dirs.dirs`
+/// names one (a bare window manager, a minimal install), never a hidden
+/// folder nobody would look in.
 fn downloads_dir_from(named: Option<PathBuf>, home: Option<PathBuf>) -> Option<PathBuf> {
     named.or_else(|| home.map(|home| home.join("Downloads")))
 }
@@ -73,9 +79,40 @@ pub fn record_sent(device_id: &str, name: &str, path: &std::path::Path, size: u6
     record(device_id, name, path, size, false);
 }
 
+/// Debug builds, for screenshots: a file in the list as it was `minutes_ago`.
+#[cfg(debug_assertions)]
+pub fn record_ago(
+    device_id: &str,
+    name: &str,
+    path: &std::path::Path,
+    size: u64,
+    incoming: bool,
+    minutes_ago: u64,
+) {
+    record_at(
+        device_id,
+        name,
+        path,
+        size,
+        incoming,
+        now().saturating_sub(minutes_ago * 60),
+    );
+}
+
 fn record(device_id: &str, name: &str, path: &std::path::Path, size: u64, incoming: bool) {
+    record_at(device_id, name, path, size, incoming, now());
+}
+
+fn record_at(
+    device_id: &str,
+    name: &str,
+    path: &std::path::Path,
+    size: u64,
+    incoming: bool,
+    ts: u64,
+) {
     let entry = LoggedFile {
-        ts: now(),
+        ts,
         device_id: device_id.to_string(),
         device_name: name_of(device_id),
         name: name.to_string(),
@@ -137,6 +174,16 @@ mod tests {
             Some(PathBuf::from("/home/a/Downloads"))
         );
         assert_eq!(downloads_dir_from(None, None), None);
+    }
+
+    #[test]
+    fn received_files_get_their_own_folder_in_downloads() {
+        let dir = downloads_dir().unwrap();
+        assert_eq!(dir.file_name().unwrap(), RECEIVED_FOLDER);
+        assert_eq!(
+            dir.parent().map(|p| p.to_path_buf()),
+            downloads_dir_from(dirs::download_dir(), dirs::home_dir())
+        );
     }
 
     fn file(ts: u64, name: &str) -> LoggedFile {

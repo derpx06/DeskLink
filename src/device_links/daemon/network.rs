@@ -231,17 +231,29 @@ impl HandshakeSlot {
         if held >= MAX_PREAUTH_HANDSHAKES_PER_HOST {
             return None;
         }
-        PREAUTH_HANDSHAKES
-            .fetch_update(Ordering::AcqRel, Ordering::Acquire, |count| {
+        // `try_update` is the new name; it is not available on the oldest supported Rust (1.85).
+        #[allow(deprecated)]
+        let reserved =
+            PREAUTH_HANDSHAKES.fetch_update(Ordering::AcqRel, Ordering::Acquire, |count| {
                 (count < MAX_PREAUTH_HANDSHAKES).then_some(count + 1)
-            })
-            .ok()?;
+            });
+        reserved.ok()?;
         match by_host.iter_mut().find(|(ip, _)| *ip == host) {
             Some((_, count)) => *count += 1,
             None => by_host.push((host, 1)),
         }
         Some(Self(host))
     }
+}
+
+/// Slots held for `host` (tests: leak detection).
+#[cfg(test)]
+pub(super) fn slots_held(host: IpAddr) -> usize {
+    PREAUTH_BY_HOST.lock().map_or(0, |held| {
+        held.iter()
+            .find(|(ip, _)| *ip == host)
+            .map_or(0, |(_, n)| *n)
+    })
 }
 
 impl Drop for HandshakeSlot {
@@ -256,6 +268,22 @@ impl Drop for HandshakeSlot {
             }
         }
     }
+}
+
+/// Whether a TCP connection from `source` may be served (see `lan_scope::inbound_source_ok`); a refusal is
+/// one rate-limited line, so a scan of the port does not fill the journal.
+pub(super) fn source_allowed(source: SocketAddr) -> bool {
+    if crate::device_links::lan_scope::inbound_source_ok(source.ip()) {
+        return true;
+    }
+    crate::device_links::limits::log_limited(
+        "tcp-source",
+        &format!(
+            "Dropped a connection from {}: not a local address",
+            source.ip()
+        ),
+    );
+    false
 }
 
 /// This computer's addresses, each with its interface, from `getifaddrs`
@@ -299,10 +327,102 @@ pub(crate) fn local_interfaces() -> Vec<(String, IpAddr)> {
 
 /// Interfaces that never reach a phone: loopback, containers, VMs, VPNs.
 pub(crate) fn is_virtual_interface(name: &str) -> bool {
-    const VIRTUAL: [&str; 11] = [
+    const VIRTUAL: [&str; 12] = [
         "lo", "docker", "virbr", "veth", "tun", "tap", "wg", "br-", "vmnet", "vboxnet", "podman",
+        "vnet",
     ];
     VIRTUAL.iter().any(|prefix| name.starts_with(prefix))
+}
+
+/// What of this computer's network a phone's link can depend on: each
+/// interface holding a default route (marked with no address), and the
+/// addresses of every interface that holds a default route, carries a
+/// bootstrap link's local address, or is not a virtual one. A container
+/// restarting adds and removes veth/bridge interfaces every few seconds; the
+/// OS calls each one a network change, and acting on it woke every redialer,
+/// beacon burst and recovery ladder for nothing.
+pub(crate) type NetworkView = std::collections::BTreeSet<(String, Option<IpAddr>)>;
+
+pub(crate) fn network_view(
+    interfaces: &[(String, IpAddr)],
+    default_route: &[String],
+    bootstrap: &[IpAddr],
+) -> NetworkView {
+    let routed = |name: &str| default_route.iter().any(|routed| routed == name);
+    let mut view: NetworkView = default_route
+        .iter()
+        .filter(|name| name.as_str() != "lo")
+        .map(|name| (name.clone(), None))
+        .collect();
+    view.extend(
+        interfaces
+            .iter()
+            .filter(|(name, ip)| name != "lo" && !ip.is_loopback())
+            .filter(|(name, ip)| {
+                routed(name) || bootstrap.contains(ip) || !is_virtual_interface(name)
+            })
+            .map(|(name, ip)| (name.clone(), Some(*ip))),
+    );
+    view
+}
+
+/// The interfaces holding a default route, from `/proc/net/route` (IPv4)
+/// and `/proc/net/ipv6_route`.
+pub(crate) fn default_route_interfaces() -> Vec<String> {
+    let read = |path: &str| std::fs::read_to_string(path).unwrap_or_default();
+    let mut found = default_routes(&read("/proc/net/route"), &read("/proc/net/ipv6_route"));
+    found.sort();
+    found.dedup();
+    found
+}
+
+/// [`default_route_interfaces`] from the two files' text.
+fn default_routes(ipv4: &str, ipv6: &str) -> Vec<String> {
+    let v4 = ipv4.lines().skip(1).filter_map(|line| {
+        let cols: Vec<&str> = line.split_whitespace().collect();
+        // Iface Destination Gateway Flags RefCnt Use Metric Mask ...; flag 1 = up.
+        let up = cols
+            .get(3)
+            .and_then(|flags| u32::from_str_radix(flags, 16).ok())
+            .is_some_and(|flags| flags & 1 != 0);
+        (cols.len() > 7 && cols[1] == "00000000" && cols[7] == "00000000" && up)
+            .then(|| cols[0].to_string())
+    });
+    let v6 = ipv6.lines().filter_map(|line| {
+        let cols: Vec<&str> = line.split_whitespace().collect();
+        // dest prefix src prefix next-hop metric refcnt use flags iface
+        (cols.len() == 10
+            && cols[0].bytes().all(|b| b == b'0')
+            && cols[1] == "00"
+            && cols[9] != "lo")
+            .then(|| cols[9].to_string())
+    });
+    v4.chain(v6).collect()
+}
+
+/// The view last acted on (seeded when the daemon starts).
+static LAST_VIEW: Mutex<Option<NetworkView>> = Mutex::new(None);
+
+/// Records `view`; the interfaces that differ from the last one, empty when
+/// nothing a link depends on changed (or on the first look).
+pub(crate) fn note_network_view(view: NetworkView) -> Vec<String> {
+    let mut last = LAST_VIEW
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    let changed = last
+        .as_ref()
+        .map_or_else(Vec::new, |last| changed_interfaces(last, &view));
+    *last = Some(view);
+    changed
+}
+
+fn changed_interfaces(before: &NetworkView, now: &NetworkView) -> Vec<String> {
+    let mut names: Vec<String> = before
+        .symmetric_difference(now)
+        .map(|(name, _)| name.clone())
+        .collect();
+    names.dedup();
+    names
 }
 
 /// The IPv4 addresses a phone on the same network can dial: not loopback,
@@ -474,7 +594,115 @@ fn ssl_connector_builder(
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn a_recorded_view_is_what_the_next_signal_is_compared_with() {
+        let ip = |text: &str| text.parse::<IpAddr>().unwrap();
+        let home = network_view(
+            &[("wlp2s0".into(), ip("192.168.1.13"))],
+            &["wlp2s0".into()],
+            &[],
+        );
+        let away = network_view(
+            &[("wlp2s0".into(), ip("10.0.0.5"))],
+            &["wlp2s0".into()],
+            &[],
+        );
+        let _ = note_network_view(home.clone());
+        // An explicit change to `away` is recorded too, so switching back is a change.
+        let _ = note_network_view(away);
+        assert_eq!(note_network_view(home), vec!["wlp2s0".to_string()]);
+    }
+
+    #[test]
+    fn a_container_restarting_is_not_a_network_change() {
+        let ip = |text: &str| text.parse::<IpAddr>().unwrap();
+        let wifi = ("wlp2s0".to_string(), ip("192.168.1.13"));
+        let routed = vec!["wlp2s0".to_string()];
+        let base = vec![
+            wifi.clone(),
+            ("lo".to_string(), ip("127.0.0.1")),
+            ("docker0".to_string(), ip("172.17.0.1")),
+        ];
+        let before = network_view(&base, &routed, &[]);
+        // dependency-track restarting: a veth and a bridge come and go.
+        let mut churn = base.clone();
+        churn.push(("veth3f2a1b0".to_string(), ip("fe80::1")));
+        churn.push(("br-4c1d2e".to_string(), ip("172.18.0.1")));
+        churn.push(("vnet0".to_string(), ip("fe80::2")));
+        assert_eq!(
+            changed_interfaces(&before, &network_view(&churn, &routed, &[])),
+            Vec::<String>::new()
+        );
+        // Wi-Fi taking a new address is one.
+        let moved = vec![("wlp2s0".to_string(), ip("192.168.1.20"))];
+        assert_eq!(
+            changed_interfaces(&before, &network_view(&moved, &routed, &[])),
+            vec!["wlp2s0".to_string()]
+        );
+        // The default route moving to a VPN is one, though tun0 is virtual.
+        let vpn = [base.clone(), vec![("tun0".to_string(), ip("10.8.0.2"))]].concat();
+        let via_vpn = network_view(&vpn, &["tun0".to_string()], &[]);
+        assert!(changed_interfaces(&before, &via_vpn).contains(&"tun0".to_string()));
+        // A virtual interface carrying a phone's bootstrap link counts.
+        let hotspot = [base, vec![("virbr0".to_string(), ip("192.168.122.1"))]].concat();
+        let linked = network_view(&hotspot, &routed, &[ip("192.168.122.1")]);
+        assert_eq!(
+            changed_interfaces(&before, &linked),
+            vec!["virbr0".to_string()]
+        );
+    }
+
+    #[test]
+    fn default_routes_are_read_from_the_kernel_tables() {
+        let v4 =
+            "Iface\tDestination\tGateway\tFlags\tRefCnt\tUse\tMetric\tMask\tMTU\tWindow\tIRTT\n\
+            wlp2s0\t00000000\t0101A8C0\t0003\t0\t0\t600\t00000000\t0\t0\t0\n\
+            wlp2s0\t0001A8C0\t00000000\t0001\t0\t0\t600\t00FFFFFF\t0\t0\t0\n\
+            docker0\t000011AC\t00000000\t0001\t0\t0\t0\t0000FFFF\t0\t0\t0\n";
+        let v6 = "00000000000000000000000000000000 00 00000000000000000000000000000000 00 fe800000000000000000000000000001 00000258 00000001 00000000 00000003 wlp2s0\n\
+            00000000000000000000000000000000 00 00000000000000000000000000000000 00 00000000000000000000000000000000 ffffffff 00000001 00000000 00200200 lo\n\
+            fe800000000000000000000000000000 40 00000000000000000000000000000000 00 00000000000000000000000000000000 00000100 00000001 00000000 00000001 veth1\n";
+        assert_eq!(
+            default_routes(v4, v6),
+            vec!["wlp2s0".to_string(), "wlp2s0".to_string()]
+        );
+    }
+
     use super::*;
+
+    /// A routable source is dropped before anything reads from it; a local one is served.
+    #[test]
+    fn a_public_source_is_refused_and_a_local_one_served() {
+        let at = |text: &str| -> SocketAddr { text.parse().unwrap() };
+        assert!(!source_allowed(at("8.8.8.8:50000")));
+        assert!(!source_allowed(at("[2001:4860:4860::8888]:50000")));
+        assert!(source_allowed(at("192.168.1.5:50000")));
+        assert!(source_allowed(at("127.0.0.1:50000")));
+        assert!(source_allowed(at("100.64.0.9:50000")));
+    }
+
+    // Only `source_allowed` is exercised as behaviour (a connection from a public address cannot be made in a
+    // test); that the accept loop really asks first is checked by reading its source, which is weaker but
+    // fails when the guard is removed or disabled (revert-checked).
+    /// The accept loop asks before it claims a slot: nothing from a refused source gets a
+    /// slot, a thread or a read (and so no pairing prompt, card or unpaired session).
+    #[test]
+    fn the_accept_loop_checks_the_source_before_claiming_a_slot() {
+        let source = crate::source_scan::production(include_str!("connector.rs"));
+        // The whole-word guard: `if false && ...` or a removed `continue` no longer matches.
+        let check = source
+            .find("if !super::network::source_allowed(source) {")
+            .filter(|at| {
+                source[*at..].trim_start_matches(|c| c != '{')[1..]
+                    .trim_start()
+                    .starts_with("continue;")
+            })
+            .expect("the accept loop drops a refused source: the guard, then `continue`");
+        let claim = source
+            .find("HandshakeSlot::claim")
+            .expect("and claims a slot");
+        assert!(check < claim, "the source check must come first");
+    }
 
     #[test]
     fn the_qr_lists_only_addresses_a_phone_can_dial() {

@@ -43,7 +43,7 @@ pub(crate) use settings::set_gallery_for_tests;
 pub(crate) use settings::DEFAULT_RELAY_URL;
 pub(crate) use settings::{
     app_settings, remote_desktop_token, set_remote_desktop_token, terminal_access_allowed,
-    AppSettings,
+    AppSettings, PeerPref,
 };
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -147,7 +147,7 @@ fn now_millis() -> u128 {
         .unwrap_or_default()
 }
 
-/// Settings that features removed in 1.3 stored (dropped on load; every other
+/// Settings that features removed in 0.3 stored (dropped on load; every other
 /// unknown key is kept for a build that knows it).
 const REMOVED_SETTING_KEYS: [&str; 3] = ["run_commands", "call_audio", "call_audio_devices"];
 
@@ -196,7 +196,7 @@ impl Config {
                     let aside = base_dir.join(format!("config.corrupt-{}", now_millis()));
                     let kept = fs::rename(&state_path, &aside).is_ok();
                     notice = Some(format!(
-                        "DeskLink's settings file was damaged, so it started fresh. Your phones need pairing again.{}",
+                        "DeskLink's settings file was damaged, so it started fresh. Your devices need pairing again.{}",
                         if kept {
                             format!(" The damaged file is kept as {}.", aside.display())
                         } else {
@@ -586,6 +586,8 @@ impl Config {
                 settings.walk_away_devices.remove(&info.id),
                 settings.gallery_devices.remove(&info.id),
                 settings.dnd_devices.remove(&info.id),
+                // A new identity starts from the computer-wide switches.
+                settings.peer_prefs.remove(&info.id).is_some(),
             ];
             if cleared.contains(&true) {
                 mirror_settings(&self.stored.settings);
@@ -624,7 +626,13 @@ impl Config {
     /// the same name and type. That is only a guess (two phones of one model
     /// are both "realme 14 5G"), so the older records are queued for the
     /// daemon to judge (see [`take_replacement_candidates`]), not deleted.
+    ///
+    /// Computers are never candidates: two desktops of one name (a default
+    /// hostname) are two machines, and both are paired on purpose.
     fn queue_lookalikes(&mut self, info: &DeviceInfo) {
+        if matches!(info.device_type.as_str(), "laptop" | "desktop") {
+            return;
+        }
         let candidates: Vec<ReplacementCandidate> = self
             .stored
             .trusted_devices
@@ -672,7 +680,25 @@ impl Config {
         saved
     }
 
+    #[cfg(test)]
+    pub fn app_settings_for_tests(&self) -> AppSettings {
+        self.stored.settings.clone()
+    }
+
     pub fn untrust_device(&mut self, device_id: &str) -> Result<(), String> {
+        self.untrust_device_for(device_id, None)
+    }
+
+    /// [`Self::untrust_device`] for a pairing that a newer one of the same
+    /// phone replaces: Glide onto it, if set, moves to `successor` on the same
+    /// edge, in the same single save. It moves a PREFERENCE only (the desk's
+    /// choice of phone and edge); the phone's own "Let this computer control
+    /// this phone" is still required there.
+    pub fn untrust_device_for(
+        &mut self,
+        device_id: &str,
+        successor: Option<&str>,
+    ) -> Result<(), String> {
         let previous = self.stored.trusted_devices.remove(device_id);
         mirror_terminal_access(device_id, false);
         // Remote control of this desktop is a property of the pairing too,
@@ -697,11 +723,13 @@ impl Config {
             settings.muted_command_alerts.remove(device_id),
             settings.keep_awake_phones.remove(device_id),
             settings.contact_caller_names.remove(device_id),
+            // And its own clipboard, notification and microphone choices.
+            settings.peer_prefs.remove(device_id).is_some(),
         ];
         if cleared.contains(&true) {
             mirror_settings(&self.stored.settings);
         }
-        // Glide onto it, too (F4).
+        // Glide onto it, too (F4): cleared, or moved to the phone's new pairing.
         if self
             .stored
             .settings
@@ -709,7 +737,14 @@ impl Config {
             .as_ref()
             .is_some_and(|glide| glide.device == device_id)
         {
-            self.stored.settings.glide = None;
+            match successor {
+                Some(new_id) => {
+                    if let Some(glide) = self.stored.settings.glide.as_mut() {
+                        glide.device = new_id.to_string();
+                    }
+                }
+                None => self.stored.settings.glide = None,
+            }
             mirror_settings(&self.stored.settings);
         }
         self.save_or_restore(device_id, previous)?;

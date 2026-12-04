@@ -103,6 +103,20 @@ pub struct SoundUse {
     /// it flows (else asked, waiting for the phone).
     pub hearing: Option<String>,
     pub hearing_live: bool,
+    /// The viewer's mute button for the sound that comes with a shared
+    /// screen: silenced, still flowing.
+    #[serde(default)]
+    pub muted: bool,
+}
+
+/// The viewer states of a peer's shared screen (`docs/ANY-TO-ANY.md` 4).
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct ScreenViewStatus {
+    /// `Requesting`, `WaitingForApproval`, `Live`, `Declined`, `TimedOut`
+    /// or `Stopped`.
+    pub state: String,
+    /// Why it was declined or stopped, in the peer's words.
+    pub reason: Option<String>,
 }
 
 /// One call on the phone, as its last snapshot said (T1).
@@ -202,6 +216,12 @@ pub struct DeviceView {
     /// `status` answers "is this device reachable at all"; this answers "is the
     /// paired feature path fully negotiated", which the two used to conflate.
     pub feature_transport_ready: bool,
+    /// Ready, but the link has been silent for a few seconds (or the phone
+    /// said it is leaving): the UI says "Checking connection…" and greys what
+    /// needs the phone until anything arrives. Derived once a second by the
+    /// reconciler, cleared by any inbound packet, never on the wire.
+    #[serde(default)]
+    pub quiet: bool,
     /// The user's "Allow terminal access" choice for this device. Filled in from
     /// the persisted setting each time the daemon hands out views, never cached
     /// here, so what the switch shows is what is enforced.
@@ -216,6 +236,25 @@ pub struct DeviceView {
     /// The phone shows this desk as a second display (F2), not a mirror.
     #[serde(default)]
     pub desktop_extended: bool,
+    /// What the device's build can do (`caps`), once its handover has said;
+    /// empty before that. See [`DeviceView::lacks`].
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub peer_caps: Vec<String>,
+    /// The device says its screen is off and its OS has frozen it (the
+    /// `dozing` report): its last round trip is stale, not a reading.
+    #[serde(default)]
+    pub dozing: bool,
+    /// This computer viewing the device's screen: Requesting ->
+    /// WaitingForApproval -> Live, or how it ended. `None` when not viewing.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub screen_view: Option<ScreenViewStatus>,
+    /// Why this computer cannot show the device's screen on this build
+    /// (a missing capability), `None` when it can.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub screen_view_unsupported: Option<String>,
+    /// Why this computer cannot share its screen to the device.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub screen_share_unsupported: Option<String>,
     /// How the WebRTC connection reaches the device: `"lan"`, `"direct"`
     /// (over the internet) or `"turn"`; `None` while not connected.
     #[serde(default)]
@@ -263,6 +302,24 @@ pub struct DeviceView {
     /// `None` until it reports one.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub dnd_can_set: Option<bool>,
+    /// What this peer lets this computer do (any-to-any, the effective view:
+    /// negotiated, the peer's grant, this computer's OS). Filled in each time
+    /// the daemon hands out views, never cached; empty until then.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub permissions: Vec<crate::device_links::permissions::PermissionRow>,
+}
+
+impl DeviceView {
+    /// The effective state of `key` for this peer, if views were filled in.
+    pub fn permission(
+        &self,
+        key: crate::device_links::permissions::Key,
+    ) -> Option<crate::device_links::permissions::Effective> {
+        self.permissions
+            .iter()
+            .find(|row| row.key == key)
+            .map(|row| row.effective)
+    }
 }
 
 /// Whether two product versions differ in major or minor ("1.3.0" and
@@ -320,10 +377,16 @@ impl DeviceView {
             // only component that knows whether a link is actually alive.
             status: DeviceStatus::Discovered,
             feature_transport_ready: false,
+            quiet: false,
             terminal_access: false,
             terminal_sessions_attached: 0,
             desktop_session: DesktopSession::None,
             desktop_extended: false,
+            peer_caps: Vec::new(),
+            dozing: false,
+            screen_view: None,
+            screen_view_unsupported: None,
+            screen_share_unsupported: None,
             connection_path: None,
             connection_nearby: false,
             rtt_ms: None,
@@ -338,9 +401,17 @@ impl DeviceView {
             app_version: None,
             activity: None,
             dnd_can_set: None,
+            permissions: Vec::new(),
             sound: None,
             capture: None,
         }
+    }
+
+    /// Whether the device is known not to have `cap` (a screen shows the
+    /// feature greyed out with "Not available on <name>"). Not known while its
+    /// handover has not said what it can do.
+    pub fn lacks(&self, cap: &str) -> bool {
+        !self.peer_caps.is_empty() && !self.peer_caps.iter().any(|known| known == cap)
     }
 
     pub fn apply_pair_state(&mut self, state: PairState) {

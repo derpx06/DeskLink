@@ -28,7 +28,7 @@ pub(super) fn live_strip(
     if device.desktop_extended && gtk::glib::find_program_in_path("gnome-control-center").is_some()
     {
         let arrange = button(ButtonKind::Outline, "Arrange…", None);
-        arrange.set_tooltip_text(Some("Place the phone's display beside this screen"));
+        arrange.set_tooltip_text(Some("Place the device's display beside this screen"));
         arrange.connect_clicked(|_| crate::window::guide::open_display_settings());
         strip.add_action(&arrange);
     }
@@ -38,7 +38,7 @@ pub(super) fn live_strip(
         let label = if on {
             "Stop sending this computer's sound"
         } else {
-            "Play this computer's sound on the phone"
+            "Play this computer's sound on the device"
         };
         let sound = kit_icon_button(
             if on {
@@ -52,7 +52,7 @@ pub(super) fn live_strip(
         strip.add_action(&sound);
     }
     let end = button(ButtonKind::Danger, "End all", None);
-    end.set_tooltip_text(Some("End the phone's sessions on this computer"));
+    end.set_tooltip_text(Some("End the device's sessions on this computer"));
     let (daemon, id, name) = (daemon.clone(), device.id.clone(), device.name.clone());
     // Cutting the phone off loses nothing (the terminals keep running and
     // it can start again), so it happens at once, and the toast says so.
@@ -90,67 +90,8 @@ pub(super) fn reconnecting_row(device: &DeviceView) -> gtk::Box {
     .root
 }
 
-/// Notifications and Files side by side, or stacked when narrow.
-pub(super) fn columns(daemon: &DaemonHandle, device: &DeviceView) -> gtk::Box {
-    let columns = gtk::Box::builder()
-        .spacing(16)
-        .homogeneous(true)
-        .valign(gtk::Align::Start)
-        .build();
-    columns.set_widget_name("responsive");
-    columns.append(&notifications_card(device));
-    columns.append(&files_card(daemon, device));
-    columns
-}
-
-/// The Files card: the Bucket's summary and drop target, and the transfer
-/// moving now, if one is.
-fn files_card(daemon: &DaemonHandle, device: &DeviceView) -> gtk::Box {
-    let card = crate::window::bucket::overview_card(device);
-    if let Some(progress) = transfer_progress(daemon, device) {
-        card.append(&progress);
-    }
-    card
-}
-
-/// A card: its title and a line under it on the left, an optional widget at
-/// the end of the header, and `body` below. Dimmed while what it shows is
-/// the last known (`stale`).
-fn feature_card(
-    title: &str,
-    subtitle: &str,
-    end: Option<&gtk::Widget>,
-    body: &impl IsA<gtk::Widget>,
-    stale: bool,
-) -> gtk::Box {
-    let card = kit_card(None);
-    card.add_css_class("feature-card");
-    card.set_vexpand(false);
-    if stale {
-        card.add_css_class("stale");
-    }
-    let head = gtk::Box::builder().spacing(12).build();
-    let words = gtk::Box::builder()
-        .orientation(gtk::Orientation::Vertical)
-        .spacing(2)
-        .hexpand(true)
-        .valign(gtk::Align::Center)
-        .build();
-    let heading = ellipsized(title, &["dl-card-title"]);
-    heading.set_accessible_role(gtk::AccessibleRole::Heading);
-    words.append(&heading);
-    words.append(&ellipsized(subtitle, &["dl-secondary"]));
-    head.append(&words);
-    if let Some(end) = end {
-        head.append(end);
-    }
-    card.append(&head);
-    card.append(body);
-    card
-}
-
 /// A text button that opens page `name`: "View all", "Open".
-fn page_button(label: &str, name: &str) -> gtk::Button {
+pub(super) fn page_button(label: &str, name: &str) -> gtk::Button {
     let button = button(ButtonKind::Text, label, None);
     button.set_valign(gtk::Align::Center);
     button.set_action_name(Some("win.show-page"));
@@ -158,76 +99,71 @@ fn page_button(label: &str, name: &str) -> gtk::Button {
     button
 }
 
-/// The Terminals card: how many are open, New terminal, and the newest one
-/// as a strip to open it.
-pub(super) fn terminals_card(win: &DesklinkWindow, device: &DeviceView) -> gtk::Box {
-    let sessions = crate::terminal_previews::sessions();
-    let shared = sessions
-        .iter()
-        .filter(|info| attached_devices(&info.id).contains(&device.id))
-        .count();
-    let words = terminals_words(sessions.len(), shared, &device.name);
-    let body = gtk::Box::builder()
-        .orientation(gtk::Orientation::Vertical)
-        .spacing(8)
-        .build();
-    if let Some(info) = sessions.first() {
-        let strip = gtk::Box::builder().spacing(12).build();
-        strip.append(&text(
-            &crate::terminal_previews::display_title(&info.title),
-            &["mono", "strip-title"],
-        ));
-        let last = ellipsized(" ", &["mono", "strip-line"]);
-        last.set_hexpand(true);
-        last.set_widget_name(&format!("strip-line:{}", info.id));
-        strip.append(&last);
-        if attached_devices(&info.id).contains(&device.id) {
-            strip.append(&presence_dot(&format!("{} is attached", device.name)));
-            strip.append(&text(&device.name, &["strip-phone"]));
-        }
-        let open = gtk::Button::builder()
-            .child(&strip)
-            .css_classes(["term-strip"])
-            .build();
-        open.update_property(&[gtk::accessible::Property::Label(&format!(
-            "Open the {} terminal",
-            crate::terminal_previews::display_title(&info.title)
-        ))]);
-        let (window, id) = (win.downgrade(), info.id.clone());
-        open.connect_clicked(move |_| {
-            if let Some(window) = window.upgrade() {
-                window.show_page("terminals");
-                if let Some(page) = window.imp().terminals.borrow().as_ref() {
-                    page.open_detail(&window, &id);
-                }
-            }
-        });
-        body.append(&open);
-    }
-    let new = button(
-        ButtonKind::Tonal,
-        "New terminal",
-        Some("desklink-add-symbolic"),
-    );
-    new.set_valign(gtk::Align::Center);
-    new.set_action_name(Some("win.new-terminal"));
-    new.set_action_target_value(Some(&"shell".to_variant()));
-    let card = feature_card("Terminals", &words, Some(new.upcast_ref()), &body, false);
-    if sessions.is_empty() {
-        // Only the header and its button: nothing to show below.
-        card.remove(&body);
-    }
-    card
+/// How a line of terminal output is coloured in the preview.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum LineKind {
+    Prompt,
+    Error,
+    Dim,
+    Plain,
 }
 
-/// "1 open", "2 open · 1 shared with Pixel 9".
-pub(super) fn terminals_words(open: usize, shared: usize, phone: &str) -> String {
-    let mut words = format!("{open} open");
-    if shared > 0 {
-        words.push_str(&format!(" · {shared} shared with {phone}"));
+impl LineKind {
+    fn class(self) -> &'static str {
+        match self {
+            LineKind::Prompt => "home-term-prompt",
+            LineKind::Error => "home-term-error",
+            LineKind::Dim => "home-term-dim",
+            LineKind::Plain => "home-term-plain",
+        }
     }
-    words
 }
+
+/// A shell prompt line is green, a failure coral, a bare or empty line dim.
+pub(super) fn line_kind(line: &str) -> LineKind {
+    let head: String = line.chars().take(60).collect();
+    let lower = line.to_lowercase();
+    if lower.contains("error") || lower.contains("fatal") || lower.contains("panic") {
+        LineKind::Error
+    } else if head.contains("$ ")
+        || head.contains("❯")
+        || head.contains("➜")
+        || head.trim_end().ends_with('$')
+        || head.trim_end().ends_with('#')
+    {
+        LineKind::Prompt
+    } else if line.trim().len() < 2 {
+        LineKind::Dim
+    } else {
+        LineKind::Plain
+    }
+}
+
+/// The newest terminal's last lines, as the preview shows them.
+pub(super) fn term_lines(info: &crate::device_links::pty::registry::SessionInfo) -> Vec<String> {
+    let (mut lines, _) = crate::terminal_previews::preview(info);
+    let extra = lines.len().saturating_sub(TERM_LINES);
+    lines.drain(..extra);
+    lines
+}
+
+/// `lines` cut or filled with empty ones to exactly `count`.
+pub(super) fn padded_lines(mut lines: Vec<String>, count: usize) -> Vec<String> {
+    lines.truncate(count);
+    lines.resize(count, " ".to_string());
+    lines
+}
+
+/// The preview line's label, set in place: its words and its colour.
+pub(super) fn set_term_line(label: &gtk::Label, line: &str) {
+    if label.label() != line {
+        label.set_label(line);
+        label.set_css_classes(&["mono", LineKind::class(line_kind(line))]);
+    }
+}
+
+/// How many lines the mini terminal shows.
+pub(super) const TERM_LINES: usize = 4;
 
 /// At most 200 characters of one line, so a huge copy cannot stretch a row.
 pub(in crate::window) fn preview_line(text: &str) -> String {
@@ -238,85 +174,15 @@ pub(in crate::window) fn preview_line(text: &str) -> String {
     }
 }
 
-/// The Notifications card: the newest two, each with Reply when the phone
-/// takes one; or why there is nothing.
-fn notifications_card(device: &DeviceView) -> gtk::Box {
-    let shown = crate::device_links::config::app_settings().shows_notifications(&device.id);
-    let mut words = match (shown, device.notifications.len()) {
-        (false, _) => "Hidden on this computer".to_string(),
-        (true, 0) => "None".to_string(),
-        (true, count) => format!("{count} new"),
-    };
-    if let Some(seen) = crate::window::last_seen_words(device).filter(|_| shown) {
-        words.push_str(&format!(" · {seen}"));
-    }
-    let body = gtk::Box::builder()
-        .orientation(gtk::Orientation::Vertical)
-        .spacing(12)
-        .build();
-    if shown && !device.notifications.is_empty() {
-        for newest in device.notifications.iter().take(2) {
-            // The app's square at the top, then the heading, two lines of
-            // the words and Reply under them (never centred beside them).
-            let row = gtk::Box::builder().spacing(12).build();
-            row.append(&crate::window::notifications::app_square(newest));
-            let words = gtk::Box::builder()
-                .orientation(gtk::Orientation::Vertical)
-                .spacing(2)
-                .hexpand(true)
-                .build();
-            words.append(&crate::window::notifications::heading_line(newest));
-            words.append(&crate::window::notifications::body_label(newest, 2));
-            row.append(&words);
-            if newest.request_reply_id.is_some() {
-                let reply = button(ButtonKind::Tonal, "Reply", Some("desklink-reply-symbolic"));
-                reply.set_halign(gtk::Align::End);
-                reply.set_margin_top(6);
-                reply.add_css_class("dl-note-action");
-                // Replies go to the phone: only while it is connected.
-                reply.set_sensitive(device.feature_transport_ready);
-                let id = newest.id.clone();
-                reply.connect_clicked(move |button| {
-                    if let Some(window) = button.root().and_downcast::<DesklinkWindow>() {
-                        window.show_page("notifications");
-                        if let Some(page) = window.imp().notifications.borrow().as_ref() {
-                            page.open_reply(&id);
-                        }
-                    }
-                });
-                words.append(&reply);
-            }
-            body.append(&row);
-        }
-    } else if shown {
-        body.append(&text(
-            &format!("{}'s notifications show up here.", device.name),
-            &["dl-secondary"],
-        ));
-    } else {
-        body.append(&wrapped(
-            &format!("Notifications from {} are turned off.", device.name),
-            &["dl-secondary"],
-        ));
-        let turn_on = button(ButtonKind::Tonal, "Turn on", None);
-        turn_on.set_halign(gtk::Align::Start);
-        turn_on.set_action_name(Some("win.show-page"));
-        turn_on.set_action_target_value(Some(&"settings".to_variant()));
-        body.append(&turn_on);
-    }
-    feature_card(
-        "Notifications",
-        &words,
-        Some(page_button("View all", "notifications").upcast_ref()),
-        &body,
-        shown && !device.feature_transport_ready,
-    )
+/// One friendly line for an empty widget (its one button follows it).
+pub(super) fn empty_note(words: &str) -> gtk::Label {
+    wrapped(words, &["dl-secondary", "home-empty"])
 }
 
-fn transfer_progress(daemon: &DaemonHandle, device: &DeviceView) -> Option<gtk::Box> {
+pub(super) fn transfer_progress(daemon: &DaemonHandle, device: &DeviceView) -> Option<gtk::Box> {
     let row = crate::window::transfers::rows(daemon)
         .into_iter()
-        .find(|row| row.device_id == device.id || row.device_id.is_empty())?;
+        .find(|row| crate::window::transfers::row_belongs(row, &device.id))?;
     let progress = gtk::Box::builder()
         .orientation(gtk::Orientation::Vertical)
         .spacing(8)

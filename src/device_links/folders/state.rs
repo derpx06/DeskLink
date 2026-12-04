@@ -46,8 +46,23 @@ pub(super) struct Book {
     pub(super) from: BTreeMap<String, Side>,
 }
 
+impl Book {
+    /// Re-keys vectors stored before P6 (`{desk, phone}`) by the two ids of
+    /// this pair. Versioned and idempotent: nothing at version 2 or later is
+    /// touched, and ids, pairing and certificates never are.
+    pub(super) fn migrate(&mut self, ctx: &Ctx) {
+        if self.version >= 2 {
+            return;
+        }
+        for entry in self.manifest.values_mut() {
+            entry.vv = entry.vv.migrated(ctx);
+        }
+        self.version = 2;
+    }
+}
+
 pub(super) const TRASH_MISSING: &str =
-    "Files deleted on the phone could not go to the trash here, so they were kept";
+    "Files deleted on the device could not go to the trash here, so they were kept";
 
 /// What the window shows for a pair.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -104,6 +119,8 @@ pub(crate) enum ItemState {
     Receiving,
     /// The phone has not got it yet and is not connected.
     Waiting,
+    /// Its last transfer failed; "Retry" tries it again.
+    Failed,
     Conflict,
 }
 
@@ -170,6 +187,7 @@ pub(crate) fn rollup(states: impl IntoIterator<Item = ItemState>) -> ItemState {
     for state in states {
         result = match (result, state) {
             (ItemState::Conflict, _) | (_, ItemState::Conflict) => ItemState::Conflict,
+            (ItemState::Failed, _) | (_, ItemState::Failed) => ItemState::Failed,
             (ItemState::Receiving, _) | (_, ItemState::Receiving) => ItemState::Receiving,
             (ItemState::Sending, _) | (_, ItemState::Sending) => ItemState::Sending,
             (ItemState::Waiting, _) | (_, ItemState::Waiting) => ItemState::Waiting,

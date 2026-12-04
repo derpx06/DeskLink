@@ -385,14 +385,14 @@ impl Viewer {
                         while let Some(child) = area.first_child() {
                             area.remove(&child);
                         }
-                        let (page, _, _) = super::transfers::empty_state(
+                        let page = super::ui_kit::banner::empty_state(
                             "desklink-broken-image-symbolic",
                             "Can't open this image",
                             "It may be damaged, or in a format this computer can't show. Try Open with….",
                         );
-                        page.set_hexpand(true);
-                        page.set_valign(gtk::Align::Center);
-                        area.append(&page);
+                        page.root.set_hexpand(true);
+                        page.root.set_valign(gtk::Align::Center);
+                        area.append(&page.root);
                     }
                 }
                 _ => {}
@@ -548,9 +548,13 @@ impl Viewer {
             Some(texture) => clipboard.set_texture(&texture),
             None => {
                 let files = gdk::FileList::from_array(&[gio::File::for_path(&file.path)]);
-                clipboard
+                if clipboard
                     .set_content(Some(&gdk::ContentProvider::for_value(&files.to_value())))
-                    .ok();
+                    .is_err()
+                {
+                    self.toast("Could not copy");
+                    return;
+                }
             }
         }
         self.toast("Copied");
@@ -593,11 +597,7 @@ impl Viewer {
 fn launch(widget: &impl IsA<gtk::Widget>, path: &std::path::Path, in_folder: bool) {
     let launcher = gtk::FileLauncher::new(Some(&gio::File::for_path(path)));
     let window = widget.root().and_downcast::<gtk::Window>();
-    let done = |result: Result<(), glib::Error>| {
-        if let Err(error) = result {
-            eprintln!("[UI] Could not open the file: {error}");
-        }
-    };
+    let done = crate::window::launched(window.clone(), "the file");
     if in_folder {
         launcher.open_containing_folder(window.as_ref(), gio::Cancellable::NONE, done);
     } else {

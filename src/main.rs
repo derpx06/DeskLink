@@ -75,18 +75,26 @@ fn since_process_start_ms() -> f64 {
 mod about;
 mod application;
 mod autostart;
+mod bidi;
 mod bucket_progress;
 mod config;
+// The core crate (`core/`): protocol, pairing, permissions, notes and folder models.
+pub(crate) use desklink_core as core;
+mod dbus_names;
 mod desk_menu;
 mod desktop_env;
 mod device_links;
 mod image_limits;
 mod kde;
 mod link_glyph;
+mod notice_text;
 mod pdf;
+mod peer_words;
 mod phone_mpris;
 mod platform;
 mod protocol;
+#[cfg(test)]
+mod readiness_guards;
 mod remote_control;
 mod search_provider;
 mod send_to;
@@ -95,8 +103,9 @@ mod shared_fixtures;
 mod shell_dbus;
 mod signals;
 #[cfg(test)]
-mod source_scan;
+pub(crate) use desklink_core::source_scan;
 mod terminal_previews;
+mod terminal_spans;
 #[cfg(test)]
 mod test_display;
 #[cfg(test)]
@@ -108,6 +117,7 @@ mod thumbnails;
 mod ticker;
 mod transfer_notice;
 mod tray;
+mod update;
 mod window;
 
 use self::application::DesklinkApplication;
@@ -121,7 +131,18 @@ use gtk::{gio, glib};
 fn main() -> glib::ExitCode {
     // `desklink --attach-terminal <id>`: the client a desk terminal window
     // runs to show a shared session. No GTK, no second app instance.
-    let args: Vec<String> = std::env::args().collect();
+    // Lossy: a file name that is not valid text must reach `--send-files` to
+    // be refused out loud, not abort the program.
+    let args: Vec<String> = std::env::args_os()
+        .map(|arg| arg.to_string_lossy().into_owned())
+        .collect();
+    // `desklink --terminal-host [--foreground]`: the detached process that
+    // owns the terminal sessions (survives DeskLink quitting).
+    if args.get(1).is_some_and(|arg| arg == "--terminal-host") {
+        let status =
+            device_links::pty::hostd::run(args.get(2).is_some_and(|a| a == "--foreground"));
+        return glib::ExitCode::from(status.clamp(0, 255));
+    }
     if let Some((id, embedded)) = device_links::pty::desk::attach_args(&args) {
         let status = device_links::pty::desk::run_client(id, embedded);
         return glib::ExitCode::from(status.clamp(0, 255));
@@ -134,6 +155,11 @@ fn main() -> glib::ExitCode {
     // scripts and Open With entry. Hands the files to the running app.
     if args.get(1).is_some_and(|arg| arg == "--send-files") {
         return send_to::run_cli(&args[2..]);
+    }
+    // `desklink --remove-integration`: removes every file-manager entry
+    // DeskLink wrote under the user's directories (for a package's hook).
+    if args.len() == 2 && args[1] == "--remove-integration" {
+        return send_to::run_remove_cli();
     }
     // `desklink --bucket [--to <phone>] <files…>`: into the Bucket (F8b).
     if args.get(1).is_some_and(|arg| arg == "--bucket") {
@@ -346,7 +372,7 @@ fn prune_crash_reports(dir: &std::path::Path, keep: usize) {
         .filter(|entry| is_crash_report(&entry.file_name().to_string_lossy()))
         .filter_map(|entry| Some((entry.metadata().ok()?.modified().ok()?, entry.path())))
         .collect();
-    reports.sort_by(|a, b| b.0.cmp(&a.0));
+    reports.sort_by_key(|entry| std::cmp::Reverse(entry.0));
     for (_, path) in reports.into_iter().skip(keep) {
         let _ = std::fs::remove_file(path);
     }

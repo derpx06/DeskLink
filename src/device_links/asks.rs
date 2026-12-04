@@ -31,7 +31,7 @@ pub(crate) const KEEP: Duration = Duration::from_secs(600);
 /// What this desk may ask the phone to turn on, with the phone's words for it
 /// ("<computer> asks to <words>").
 pub(crate) const TO_PHONE: [(&str, &str); 9] = [
-    ("glide", "use Glide on this phone"),
+    ("glide", "use Glide on this device"),
     ("contacts", "see your contacts"),
     ("notifications", "show your notifications"),
     ("calls", "show and answer your calls"),
@@ -40,7 +40,7 @@ pub(crate) const TO_PHONE: [(&str, &str); 9] = [
     ("dnd", "share Do Not Disturb"),
     ("clipboard", "share the clipboard"),
     // DeskLink's accessibility service there: the phone-screen window asks.
-    ("control", "control this phone"),
+    ("control", "control this device"),
 ];
 
 /// What the phone may ask this desk to turn on, and the words of the prompt
@@ -363,6 +363,16 @@ pub(crate) fn parse_report(packet: &NetworkPacket) -> Option<(PhoneReport, Vec<S
 /// The phone's `desklink.settings` report: a state report, never an
 /// instruction (nothing here is turned on by it).
 pub(crate) fn on_phone_report(device_id: &str, packet: &NetworkPacket) {
+    // Any peer's `features`, in the neutral names (a computer reports the
+    // [`TO_DESK`] keys, a phone the [`TO_PHONE`] ones): what a peer that
+    // sends no `desklink.permissions` allows.
+    if let Some(features) = packet
+        .body
+        .get("features")
+        .and_then(serde_json::Value::as_object)
+    {
+        super::permissions::store::note_legacy(device_id, features);
+    }
     let Some((report, declined)) = parse_report(packet) else {
         return;
     };
@@ -400,10 +410,34 @@ fn with_incoming<T>(f: impl FnOnce(&mut Vec<Incoming>) -> T) -> T {
     f(&mut guard)
 }
 
+/// The [`TO_DESK`] key a request's `key` asks for: the legacy name, or the
+/// neutral one (`terminals`, `unlock`, `photos`, `dnd`, `keepAwake`).
+/// `keepAwake` is also a settable key (turn this computer's own stay-awake
+/// on, once the person allowed it), so it asks for the permission only while
+/// that is not granted.
+fn desk_key(key: &str, keep_awake_allowed: bool) -> Option<&'static str> {
+    use super::permissions::Key;
+    if let Some(key) = known(&TO_DESK, key) {
+        return Some(key);
+    }
+    known(
+        &TO_DESK,
+        match Key::from_wire(key)? {
+            Key::Terminals => "terminalAccess",
+            Key::Unlock => "unlockNearby",
+            Key::Photos => "galleryAccepted",
+            Key::Dnd => "dndSync",
+            Key::KeepAwake if !keep_awake_allowed => "keepAwakeAllowed",
+            _ => return None,
+        },
+    )
+}
+
 /// The [`TO_DESK`] keys a `desklink.settings.request` asks for (tested):
-/// only `true`, only known keys. Settable keys are the request's other,
-/// older meaning and are applied by `desk_features` as before.
-pub(crate) fn asked_keys(packet: &NetworkPacket) -> Vec<&'static str> {
+/// only `true`, only known keys, by their legacy or neutral names, each once.
+/// Settable keys are the request's other, older meaning and are applied by
+/// `desk_features` as before.
+pub(crate) fn asked_keys(packet: &NetworkPacket, keep_awake_allowed: bool) -> Vec<&'static str> {
     let Some(set) = packet
         .body
         .get("set")
@@ -411,10 +445,14 @@ pub(crate) fn asked_keys(packet: &NetworkPacket) -> Vec<&'static str> {
     else {
         return Vec::new();
     };
-    set.iter()
+    let mut keys: Vec<&'static str> = set
+        .iter()
         .filter(|(_, value)| value.as_bool() == Some(true))
-        .filter_map(|(key, _)| known(&TO_DESK, key))
-        .collect()
+        .filter_map(|(key, _)| desk_key(key, keep_awake_allowed))
+        .collect();
+    keys.sort_unstable();
+    keys.dedup();
+    keys
 }
 
 /// Records an ask (tested): one per key per phone, a repeat replaces it
@@ -453,7 +491,8 @@ pub(crate) fn add_incoming(
 /// the person answers here (a notification, the window, the tray).
 pub(crate) fn on_phone_request(device_id: &str, packet: &NetworkPacket) {
     let now = Instant::now();
-    for key in asked_keys(packet) {
+    let keep_awake_allowed = super::config::app_settings().lets_keep_awake(device_id);
+    for key in asked_keys(packet, keep_awake_allowed) {
         if with_incoming(|pending| add_incoming(pending, device_id, key, now)) {
             debug_log!("[Asks] {device_id} asks for {key}");
             // A renewed ask is shown again: the window and the tray re-read
@@ -549,6 +588,15 @@ pub(crate) fn buttons_shown(
     flatpak || gtk_notifications || caps.is_some_and(|caps| caps.iter().any(|cap| cap == "actions"))
 }
 
+/// Whether the server reads a notification body as markup (so a phone's
+/// text must be escaped). Refreshed with [`BUTTONS`].
+static MARKUP: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// See [`MARKUP`].
+pub(crate) fn body_markup() -> bool {
+    MARKUP.load(std::sync::atomic::Ordering::Relaxed)
+}
+
 /// 0 unknown (counted as yes), 1 yes, 2 no. Refreshed by the window's tick.
 static BUTTONS: std::sync::atomic::AtomicU8 = std::sync::atomic::AtomicU8::new(0);
 
@@ -574,11 +622,11 @@ fn default_action_as_button(server: Option<&str>) -> bool {
     server == Some("Xfce Notify Daemon")
 }
 
-/// Asks the session bus who shows notifications, and with what. Main loop,
-/// at most once a minute; a changed answer is reported to the phones.
+/// Asks the session bus who shows notifications, and with what: at most
+/// once a minute, on its own thread (up to three blocking calls of 500 ms
+/// each froze the window while a notification server hung); a changed
+/// answer is reported to the phones.
 pub(crate) fn probe_buttons(bus: &gtk::gio::DBusConnection) {
-    use gtk::gio;
-    use gtk::glib::prelude::*;
     static LAST: Mutex<Option<Instant>> = Mutex::new(None);
     {
         let mut last = LAST.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
@@ -587,6 +635,17 @@ pub(crate) fn probe_buttons(bus: &gtk::gio::DBusConnection) {
         }
         *last = Some(Instant::now());
     }
+    let bus = bus.clone();
+    // Blocking calls only (`call_sync` is safe on any thread; an async gio
+    // call off the main context is not).
+    let _ = std::thread::Builder::new()
+        .name("desklink-ask-probe".into())
+        .spawn(move || probe_buttons_now(&bus));
+}
+
+fn probe_buttons_now(bus: &gtk::gio::DBusConnection) {
+    use gtk::gio;
+    use gtk::glib::prelude::*;
     let has_owner = |name: &str| {
         bus.call_sync(
             Some("org.freedesktop.DBus"),
@@ -623,7 +682,7 @@ pub(crate) fn probe_buttons(bus: &gtk::gio::DBusConnection) {
             .map(|(caps,)| caps)
         })
         .flatten();
-    // Asked once: the server is the session's, and this is one more call on the main loop.
+    // Asked once: the server is the session's.
     static SERVER_ASKED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
     if caps.is_some() && !SERVER_ASKED.swap(true, std::sync::atomic::Ordering::Relaxed) {
         let server = bus
@@ -646,6 +705,10 @@ pub(crate) fn probe_buttons(bus: &gtk::gio::DBusConnection) {
             std::sync::atomic::Ordering::Relaxed,
         );
     }
+    MARKUP.store(
+        crate::notice_text::uses_markup(flatpak, gtk_notifications, caps.as_deref()),
+        std::sync::atomic::Ordering::Relaxed,
+    );
     let shown = buttons_shown(flatpak, gtk_notifications, caps.as_deref());
     let value = if shown { 1 } else { 2 };
     if BUTTONS.swap(value, std::sync::atomic::Ordering::Relaxed) != value {
@@ -925,7 +988,7 @@ mod tests {
             "set",
             serde_json::json!({"terminalAccess": true, "clipboard": true, "control": false, "x": true}),
         );
-        assert_eq!(asked_keys(&packet), vec!["terminalAccess"]);
+        assert_eq!(asked_keys(&packet, false), vec!["terminalAccess"]);
 
         let mut pending = Vec::new();
         let at = Instant::now();

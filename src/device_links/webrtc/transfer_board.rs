@@ -308,6 +308,17 @@ impl TransferBoard {
         self.rows.clone()
     }
 
+    /// Whether a transfer of `device_id`'s waits because the phone has no room.
+    pub fn waiting_for_space(&self, device_id: &str) -> bool {
+        self.rows.iter().chain(&self.synced).any(|row| {
+            row.device_id == device_id
+                && self
+                    .notes
+                    .get(&row.id)
+                    .is_some_and(|note| note.contains("no space"))
+        })
+    }
+
     /// Removes a listed transfer without recording an outcome: it carries on
     /// under another id (a changed file begun again).
     pub fn discard(&mut self, id: &str) {
@@ -434,6 +445,11 @@ pub fn notes_shown(id: &str) -> Vec<String> {
                 .collect()
         })
         .unwrap_or_default()
+}
+
+/// Whether a transfer to `device_id` waits for room on the phone.
+pub fn waiting_for_space(device_id: &str) -> bool {
+    board().waiting_for_space(device_id)
 }
 
 /// Says why a listed transfer is waiting; `None` clears it.
@@ -937,7 +953,7 @@ mod tests {
         let token = super::super::file_lane::issue_token(id, device).unwrap();
         assert!(begin(row(id, device, false, 9 << 20)));
         set_retry_source(id, PathBuf::from("/tmp/x"));
-        finish_device(device, "The phone was unpaired");
+        finish_device(device, "The device was unpaired");
         assert!(!super::super::file_lane::spend_token_for_test(
             &token, id, device
         ));

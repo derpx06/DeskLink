@@ -4,7 +4,7 @@
   "reaskSeconds": 300,
   "dedupeSeconds": 5,
   "toPhone": {
-    "glide": "use Glide on this phone",
+    "glide": "use Glide on this device",
     "contacts": "see your contacts",
     "notifications": "show your notifications",
     "calls": "show and answer your calls",
@@ -12,7 +12,7 @@
     "photos": "get your new photos and screenshots",
     "dnd": "share Do Not Disturb",
     "clipboard": "share the clipboard",
-    "control": "control this phone"
+    "control": "control this device"
   },
   "toDesk": {
     "terminalAccess": "open terminals on this computer",

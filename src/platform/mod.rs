@@ -20,8 +20,19 @@ use std::sync::{Arc, RwLock};
 use gtk::gio;
 use gtk::glib::{self, prelude::*};
 
+/// Ends a remote-control approval that is waiting for the desktop's dialog.
+pub(crate) fn cancel_preauthorize() {
+    linux::cancel_preauthorize();
+}
+
+#[cfg(test)]
+pub(crate) mod fake;
+mod linux;
 mod probe;
 mod rules;
+mod services;
+#[cfg(test)]
+mod services_tests;
 #[cfg(test)]
 use probe::*;
 #[cfg(test)]
@@ -29,6 +40,7 @@ use rules::*;
 
 // The crate-facing surface (everything else stays inside).
 pub(crate) use rules::{evaluate, is_gnome_shell, x11_session};
+pub use services::*;
 
 /// How well a feature works here.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -205,6 +217,13 @@ pub struct Probe {
     /// Other programs listening for phones on DeskLink's IPv4 discovery port
     /// ([`discovery_sharers`]).
     pub discovery_sharers: Vec<String>,
+    /// `wl-paste` is not on `PATH`. Only ever true on a real machine that was asked; an empty
+    /// machine does not claim it, so the facts of a test stay unchanged.
+    pub wl_clipboard_missing: bool,
+    /// Enabled GNOME Shell extensions that deform a window while it moves (wobbly windows). The
+    /// compositor's screen capture does not see a deformed window, so a shared screen loses it
+    /// for the whole drag (GNOME Shell issue 7116). Empty on any machine that was not asked.
+    pub capture_hiding_extensions: Vec<String>,
 }
 
 /// The report as plain text (the `--check` output and Copy Report), with the

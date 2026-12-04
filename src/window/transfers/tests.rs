@@ -189,13 +189,9 @@ fn the_chips_filter_by_direction_and_by_kind() {
     assert_eq!(shown(Filter::Sent), ["report.pdf", "notes.txt"]);
     assert_eq!(shown(Filter::Images), ["IMG_1.JPG"]);
     assert_eq!(shown(Filter::Documents), ["report.pdf", "notes.txt"]);
-    assert_eq!(shown(Filter::Archives), ["backup.tar.gz"]);
-    // The chips are the six, in this order, All first.
+    // The chips are the canvas's five, in this order, All first.
     let labels: Vec<_> = Filter::CHIPS.iter().map(|filter| filter.label()).collect();
-    assert_eq!(
-        labels,
-        ["All", "Received", "Sent", "Images", "Documents", "Archives"]
-    );
+    assert_eq!(labels, ["All", "Received", "Sent", "Pictures", "Documents"]);
 }
 
 #[test]
@@ -209,40 +205,36 @@ fn a_file_has_a_glyph_by_its_kind() {
     assert_eq!(glyph_for("noextension"), "desklink-description-symbolic");
 }
 
+/// Each row says when it came: minutes for the last hours, then the clock
+/// time today, and the day with it on any other day (the list has no day
+/// headings any more).
 #[test]
-fn files_are_grouped_by_the_day_they_came() {
-    let at = |day: i32, hour: i32| {
-        glib::DateTime::from_local(2026, 10, day, hour, 0, 0.0)
-            .unwrap()
-            .to_unix() as u64
+fn a_row_says_when_the_file_came() {
+    let at = |day: i32, hour: i32, minute: i32| {
+        glib::DateTime::from_local(2026, 10, day, hour, minute, 0.0).unwrap()
     };
-    let now = glib::DateTime::from_local(2026, 10, 20, 15, 0, 0.0).unwrap();
-    // Newest first, as the log gives them.
-    let groups = day_groups(
-        [
-            (at(20, 14), "a"),
-            (at(20, 9), "b"),
-            (at(19, 22), "c"),
-            (at(16, 12), "d"),
-            (at(1, 12), "e"),
-            (at(1, 8), "f"),
-        ],
-        &now,
-    );
-    let shown: Vec<(&str, &[&str])> = groups
-        .iter()
-        .map(|(day, members)| (day.as_str(), members.as_slice()))
-        .collect();
+    let now = at(20, 15, 0);
+    assert_eq!(when_words(&now, &at(20, 14, 50)), "10 min ago");
+    assert_eq!(when_words(&now, &at(20, 12, 0)), "3 h ago");
+    assert_eq!(when_words(&now, &at(20, 9, 5)), "09:05");
+    assert_eq!(when_words(&now, &at(19, 22, 30)), "Yesterday 22:30");
+    assert_eq!(when_words(&now, &at(16, 12, 0)), "Friday 12:00");
+    assert_eq!(when_words(&now, &at(1, 8, 15)), "1 October 08:15");
+}
+
+/// A failure says what to do about it, by what went wrong.
+#[test]
+fn a_failure_says_how_to_put_it_right() {
     assert_eq!(
-        shown,
-        [
-            ("Today", &["a", "b"][..]),
-            ("Yesterday", &["c"][..]),
-            ("Friday", &["d"][..]),
-            ("1 October", &["e", "f"][..]),
-        ]
+        fix_for("The device ran out of space."),
+        "Free up some space, then try again."
     );
-    assert!(day_groups(Vec::<(u64, ())>::new(), &now).is_empty());
+    assert!(fix_for("The connection was lost.").contains("then try again"));
+    assert_eq!(
+        fix_for("The file changed while it was sent."),
+        "Check the file is still there, then try again."
+    );
+    assert_eq!(fix_for("Something went wrong."), "Try again.");
 }
 
 #[test]
@@ -276,10 +268,13 @@ fn a_failure_reads_as_a_sentence_and_an_empty_page_says_why() {
     let (title, body) = empty_words(Filter::All, false, "Pixel 9");
     assert_eq!(title, "No files yet");
     assert!(body.contains("Pixel\u{a0}9"), "{body}");
+    // It says where a file comes from, and that it shows up at once.
+    assert!(body.starts_with("Drop a file here"), "{body}");
+    assert!(body.contains("shows up in a second"), "{body}");
     // A chip with nothing under it is not "no files yet".
-    let (title, _) = empty_words(Filter::Archives, true, "Pixel 9");
-    assert_eq!(title, "No archives");
-    let (title, _) = empty_words(Filter::Archives, false, "Pixel 9");
+    let (title, _) = empty_words(Filter::Documents, true, "Pixel 9");
+    assert_eq!(title, "No documents");
+    let (title, _) = empty_words(Filter::Documents, false, "Pixel 9");
     assert_eq!(title, "No files yet");
 }
 
@@ -401,4 +396,68 @@ fn a_missing_file_shows_its_own_kind_and_only_an_image_a_broken_picture() {
     assert_eq!(missing_glyph("a.pdf"), "desklink-picture-as-pdf-symbolic");
     assert_eq!(missing_glyph("a.zip"), "desklink-folder-zip-symbolic");
     assert_eq!(missing_glyph("notes.txt"), "desklink-description-symbolic");
+}
+
+/// A failed send is a notice that says which file did not go, why, and what
+/// to do about it, with Try again and Dismiss.
+#[test]
+fn a_failed_send_says_the_file_the_reason_and_the_fix() {
+    fn labels(widget: &gtk::Widget, found: &mut Vec<String>) {
+        if let Some(label) = widget.downcast_ref::<gtk::Label>() {
+            found.push(label.label().to_string());
+        }
+        let mut child = widget.first_child();
+        while let Some(next) = child {
+            labels(&next, found);
+            child = next.next_sibling();
+        }
+    }
+    crate::test_display::run(|| {
+        let (daemon, _commands) = DaemonHandle::detached();
+        let failures = Failures::new();
+        let mut out_of_space = failure("space");
+        out_of_space.reason = reason_words("Pixel 9 ran out of space");
+        failures.kept.borrow_mut().push(out_of_space);
+        failures.sync(&daemon, "phone");
+        let mut words = Vec::new();
+        labels(failures.list.upcast_ref(), &mut words);
+        let said = words.join(" | ");
+        assert!(said.contains("report.pdf wasn\u{2019}t sent."), "{said}");
+        assert!(said.contains("Pixel 9 ran out of space."), "{said}");
+        assert!(
+            said.contains("Free up some space, then try again."),
+            "{said}"
+        );
+        let mut found = Vec::new();
+        buttons(failures.list.upcast_ref(), &mut found);
+        let names: Vec<_> = found
+            .iter()
+            .map(|button| button.label().map(|l| l.to_string()).unwrap_or_default())
+            .collect();
+        assert!(names.contains(&"Try again".to_string()), "{names:?}");
+        assert!(names.contains(&"Dismiss".to_string()), "{names:?}");
+    });
+}
+
+#[test]
+fn a_card_with_no_preview_takes_the_tone_of_its_kind() {
+    assert_eq!(tone_class("IMG_2041.jpg"), "dl-ft-image");
+    assert_eq!(tone_class("clip.MP4"), "dl-ft-video");
+    assert_eq!(tone_class("Quarterly report.pdf"), "dl-ft-pdf");
+    assert_eq!(tone_class("notes-export.zip"), "dl-ft-archive");
+    assert_eq!(tone_class("notes.txt"), "dl-ft-other");
+    assert_eq!(tone_class("no-extension"), "dl-ft-other");
+}
+
+/// A card has room for the day, not the day and the clock.
+#[test]
+fn a_cards_caption_says_the_day_without_the_clock() {
+    let now = glib::DateTime::from_local(2026, 12, 2, 16, 0, 0.0).unwrap();
+    let yesterday = glib::DateTime::from_local(2026, 12, 1, 15, 52, 0.0).unwrap();
+    let ten_minutes = glib::DateTime::from_local(2026, 12, 2, 15, 50, 0.0).unwrap();
+    assert_eq!(when_short(&now, &yesterday), "Yesterday");
+    assert_eq!(
+        when_short(&now, &ten_minutes),
+        when_words(&now, &ten_minutes)
+    );
 }

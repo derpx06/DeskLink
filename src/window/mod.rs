@@ -41,6 +41,7 @@ mod bucket;
 pub(crate) mod calls;
 mod dialpad;
 mod everything;
+mod find;
 mod gallery;
 pub(crate) mod insert;
 mod sound;
@@ -53,11 +54,19 @@ mod guide;
 pub(crate) mod history;
 mod notes;
 mod notes_clipboard;
+mod notes_editor;
+mod notes_local;
+mod notes_md;
+mod notes_page;
+mod notes_reminder;
+mod notes_reminder_ui;
 pub(crate) mod notifications;
 mod onboarding;
 mod overview;
-mod requirements;
+pub(crate) mod requirements;
+mod updates;
 pub(crate) use overview::link_to_send;
+pub(crate) use updates::{on_window_presented, show_requested};
 mod pairing;
 mod palette;
 mod palette_model;
@@ -81,6 +90,7 @@ use crate::device_links::features::FeatureRegistry;
 use crate::device_links::webrtc::transfer_board::{Finished, Outcome};
 
 mod blocks;
+#[cfg(debug_assertions)]
 mod debug_verbs;
 mod imp;
 mod navigation;
@@ -88,11 +98,19 @@ mod notices;
 mod refresh;
 mod words;
 use blocks::*;
+#[cfg(debug_assertions)]
 use debug_verbs::*;
 use words::*;
 
 // The crate-facing surface (everything else stays inside).
 pub(crate) use blocks::{confirm, remember_send_folder, send_files_dialog};
+pub(crate) use refresh::large_text;
+
+/// Snoozes the reminder of note `id` for `minutes` (a notification's button).
+pub(crate) fn snooze_note_reminder(id: &str, minutes: u32) {
+    let now = gtk::glib::real_time() / 1_000_000;
+    notes_local::change(|l| l.with_reminder(id, |r| notes_reminder::snooze(r, now, minutes)));
+}
 pub(crate) use words::{because, device_type_icon, device_type_label};
 
 /// Whether a Ctrl+digit page shortcut does anything now. Not over a dialog
@@ -159,10 +177,14 @@ fn device_to_show(
 /// How long the page takes to fade in when the window first shows.
 const FIRST_FADE_MS: u32 = 180;
 
+/// The Files page's column (the transfers, the Bucket and the photos are
+/// flat lists: they read best at one width, however big the window is).
+const FILES_WIDTH: i32 = ui_kit::page_frame::GRID_MAX;
+
 const PAGES: &[(&str, &str, &str)] = &[
     ("home", "Home", "desklink-home-symbolic"),
     ("files", "Files", "desklink-folder-symbolic"),
-    ("notes", "Notes & clipboard", "desklink-edit-note-symbolic"),
+    ("notes", "Notes", "desklink-edit-note-symbolic"),
     (
         "notifications",
         "Notifications",
@@ -171,6 +193,9 @@ const PAGES: &[(&str, &str, &str)] = &[
     ("terminals", "Terminals", "desklink-terminal-symbolic"),
     ("contacts", "Contacts", "desklink-person-symbolic"),
     ("settings", "Settings", "desklink-settings-symbolic"),
+    // Not in the sidebar: reached from Home's "See all", the header menu and
+    // Find anything (`everything_page`).
+    ("actions", "All actions", "desklink-bolt-symbolic"),
 ];
 
 /// Ctrl+1 to Ctrl+6 open the main pages in sidebar order (`win.show-page`);
@@ -184,14 +209,14 @@ pub(crate) const PAGE_ACCELS: [(&str, &str); 6] = [
     ("contacts", "<control>6"),
 ];
 
-/// Ctrl+K opens "Find anything" (`win.palette`); Ctrl+F does too, off the
-/// Terminals page and outside a text field. Shown in the shortcuts dialog, on
-/// the search buttons, as key caps in the sidebar's search field and next to
-/// nothing else.
+/// Ctrl+K opens "Find anything" (`win.palette`). Ctrl+F searches the page on
+/// screen ([`find`]) and does the same as Ctrl+K on a page without a search
+/// box of its own. Ctrl+K is shown in the shortcuts dialog, on the search
+/// buttons and as key caps in the sidebar's search field.
 pub(crate) const PALETTE_ACCEL: &str = "<control>k";
 
 /// How many of [`PAGES`] are in the sidebar's main list; Settings is the
-/// footer.
+/// footer, and the pages after it have no sidebar row.
 const MAIN_PAGES: usize = 6;
 
 /// The page a name opens, and the tab of Notes & Clipboard it means, if any:
@@ -273,7 +298,7 @@ pub(crate) fn link_kind_words(url: &str) -> &'static str {
         Some("mailto") => "an email link",
         Some("sms") => "a text message link",
         Some("geo") => "a map location",
-        Some("tel") => "a phone number link",
+        Some("tel") => "a device number link",
         _ => "a link",
     }
 }
@@ -343,7 +368,7 @@ pub(crate) fn saved_in(path: &std::path::Path) -> String {
     )
 }
 
-/// [`saved_in`] given the Downloads folder. A Downloads that is a link is
+/// [`saved_in`] given the received-files folder. A Downloads that is a link is
 /// the same folder as the one its files were put in (the real directory).
 fn saved_in_with(path: &std::path::Path, downloads: Option<&std::path::Path>) -> String {
     let folder = path.parent();
@@ -356,6 +381,17 @@ fn saved_in_with(path: &std::path::Path, downloads: Option<&std::path::Path>) ->
                     .is_some_and(|(a, b)| a == b)
         };
         if same(folder, downloads) {
+            // The received-files folder, inside Downloads.
+            return format!(
+                "Downloads/{}",
+                crate::device_links::transfer_log::RECEIVED_FOLDER
+            );
+        }
+        if downloads
+            .parent()
+            .is_some_and(|parent| same(folder, parent))
+        {
+            // A file received before the folder existed: loose in Downloads.
             return "Downloads".to_string();
         }
     }
@@ -558,7 +594,13 @@ fn named_widgets(root: &gtk::Widget, prefix: &str) -> Vec<gtk::Widget> {
     found
 }
 
+/// Whether the window offers what `packet_type` does for `device`: this
+/// build sends it, the phone's identity lists it, and for the phone-screen
+/// capability the effective screen permission is not a refusal (its build
+/// lacks it after the handover, or it reports the screen blocked). While the
+/// handover is pending the tile stays and says "Connecting…".
 pub(crate) fn can_send_feature(device: &DeviceView, packet_type: &str) -> bool {
+    use crate::device_links::permissions::{Effective, Key, Why};
     FeatureRegistry::desktop()
         .outgoing_capabilities()
         .iter()
@@ -567,14 +609,113 @@ pub(crate) fn can_send_feature(device: &DeviceView, packet_type: &str) -> bool {
             .incoming_capabilities
             .iter()
             .any(|capability| capability == packet_type)
+        && !(packet_type == crate::device_links::packet::PACKET_TYPE_MOUSEPAD_REQUEST
+            && matches!(
+                device.permission(Key::Screen),
+                Some(Effective::Disabled(Why::Peer(_) | Why::Here(_)))
+            ))
 }
 
 /// Why an action on `device` cannot run now, if it cannot.
 fn unavailable_reason(device: &DeviceView) -> Option<String> {
     match device.status {
+        DeviceStatus::Paired if device.feature_transport_ready && device.quiet => {
+            Some(format!("Checking the connection to {}…", device.name))
+        }
         DeviceStatus::Paired if device.feature_transport_ready => None,
         DeviceStatus::Paired => Some(format!("Connecting to {}…", device.name)),
         _ => Some(format!("{} is offline", device.name)),
+    }
+}
+
+/// What a file or folder launcher reports: a failure is told ("Could not open the PDF"), not only
+/// logged (it used to read as a button that does nothing). A person closing the chooser is not a
+/// failure.
+pub(crate) fn launched(
+    window: Option<gtk::Window>,
+    what: &'static str,
+) -> impl FnOnce(Result<(), glib::Error>) {
+    move |result| {
+        let Err(error) = result else { return };
+        if error.matches(gtk::DialogError::Dismissed) {
+            return;
+        }
+        eprintln!("[UI] Could not open {what}: {error}");
+        if let Some(window) = window.and_then(|window| window.downcast::<DesklinkWindow>().ok()) {
+            window.show_feature_toast(&format!("Could not open {what}"));
+        }
+    }
+}
+
+/// Turns the top-bar menu on and says what happened, every time: installed (and when GNOME shows
+/// it), on, a copy someone changed (replace it, the old one is kept) or why it could not be done.
+/// Every button that turns it on comes here, so none of them can look like it did nothing.
+pub(crate) fn turn_on_top_bar_menu(anchor: &impl IsA<gtk::Widget>) {
+    report_top_bar_menu(anchor.upcast_ref(), crate::shell_dbus::turn_on_extension());
+}
+
+fn report_top_bar_menu(anchor: &gtk::Widget, result: Result<bool, String>) {
+    match result {
+        Ok(installed) if installed || !crate::shell_dbus::extension_active() => {
+            let dialog = ui_kit::alert(
+                Some(if installed {
+                    "Top bar menu installed"
+                } else {
+                    "Top bar menu turned on"
+                }),
+                Some(crate::shell_dbus::RELOGIN_NOTE),
+            );
+            dialog.add_response("later", "_Later");
+            dialog.add_response("log-out", "_Log out now…");
+            dialog.set_response_appearance("log-out", adw::ResponseAppearance::Suggested);
+            dialog.set_close_response("later");
+            dialog.connect_response(Some("log-out"), |_, _| crate::shell_dbus::log_out());
+            dialog.present(Some(anchor));
+        }
+        Ok(_) => toast_from(anchor, "Top bar menu is on"),
+        Err(error) if crate::shell_dbus::is_changed_copy(&error) => {
+            let dialog = ui_kit::alert(
+                Some("The top bar menu was changed"),
+                Some(
+                    "A copy of the DeskLink extension that is not DeskLink's own is installed. \
+                     Replace it with DeskLink's? Your copy is kept in the DeskLink folder of your \
+                     cache.",
+                ),
+            );
+            dialog.add_response("cancel", "Cancel");
+            dialog.add_response("replace", "Replace");
+            dialog.set_response_appearance("replace", adw::ResponseAppearance::Suggested);
+            dialog.set_close_response("cancel");
+            let anchor_weak = anchor.downgrade();
+            dialog.connect_response(Some("replace"), move |_, _| {
+                if let Some(anchor) = anchor_weak.upgrade() {
+                    report_top_bar_menu(&anchor, crate::shell_dbus::turn_on_extension_replacing());
+                }
+            });
+            dialog.present(Some(anchor));
+        }
+        Err(error) => {
+            eprintln!("[UI] Could not turn on the top-bar menu: {error}");
+            let dialog = ui_kit::alert(
+                Some("Could not turn on the top bar menu"),
+                Some(&format!("DeskLink could not turn it on{}", because(&error))),
+            );
+            dialog.add_response("ok", "OK");
+            dialog.present(Some(anchor));
+        }
+    }
+}
+
+/// Tells the person when a folder-sync request was not queued (the worker is not running or its
+/// queue is full), so a Bucket button never reads as doing nothing.
+pub(crate) fn folder_queued(queued: bool) {
+    if !queued {
+        if let Some(app) =
+            gio::Application::default().and_downcast::<crate::application::DesklinkApplication>()
+        {
+            app.main_window()
+                .show_feature_toast("Folder sync is busy. Try again");
+        }
     }
 }
 
@@ -601,6 +742,10 @@ pub(crate) fn crowded_start(layout: &str) -> bool {
 
 #[cfg(test)]
 mod decoration_tests;
+#[cfg(test)]
+mod dialog_tests;
+#[cfg(test)]
+mod files_tests;
 #[cfg(test)]
 mod jargon_tests;
 #[cfg(test)]

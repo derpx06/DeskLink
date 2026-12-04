@@ -1,100 +1,270 @@
 //! The first run's pages and drawn scenes: the glance page, word boxes, and
-//! the little laptop/phone/terminal scenes of the tour.
+//! the cards the tour's pictures (`draw`) are put in.
 //!
 //! Sibling edges: `steps` (the tour's words).
 
 use super::*;
 
-/// The glance: what DeskLink does in three lines on the left, the three
-/// steps to start in a card on the right (one column when narrow).
-pub(super) fn glance_page(narrow: &adw::Breakpoint) -> gtk::Box {
-    let words = gtk::Box::builder()
-        .orientation(gtk::Orientation::Vertical)
-        .spacing(8)
-        .valign(gtk::Align::Center)
-        .hexpand(true)
-        .build();
-    words.append(&label(GLANCE_KICKER, &["ob-kicker"]));
-    let heading = label(GLANCE_TITLE, &["ob-title"]);
-    heading.set_accessible_role(gtk::AccessibleRole::Heading);
-    heading.update_property(&[gtk::accessible::Property::Level(1)]);
-    words.append(&heading);
-    let lines = gtk::Box::builder()
-        .orientation(gtk::Orientation::Vertical)
-        .spacing(14)
-        .margin_top(12)
-        .build();
-    for (icon, line) in GLANCE_LINES {
-        let row = gtk::Box::builder().spacing(14).build();
-        let square = icon_square(icon, Tone::Accent);
-        square.set_valign(gtk::Align::Center);
-        row.append(&square);
-        let words = label(line, &["ob-body", "ob-glance-line"]);
-        words.set_valign(gtk::Align::Center);
-        words.set_hexpand(true);
-        row.append(&words);
-        lines.append(&row);
-    }
-    words.append(&lines);
+/// The welcome page's own buttons and page dots.
+pub(super) struct Welcome {
+    pub page: gtk::Box,
+    /// "Pair a phone" (the one filled button) and "Take the tour".
+    pub pair: gtk::Button,
+    pub tour: gtk::Button,
+    /// Welcome, the tour, "Set up this computer".
+    pub dots: [gtk::Button; 3],
+}
 
-    let steps = gtk::Box::builder()
+/// The welcome (the board's "2 Welcome"): the mark, the serif line, one
+/// sentence and two buttons on the start side, floating device art on the
+/// other (hidden when the window is narrow), and three page dots.
+pub(super) fn glance_page(narrow: &dyn Fn(&gtk::Widget, &str, glib::Value)) -> Welcome {
+    let words = gtk::Box::builder()
         .orientation(gtk::Orientation::Vertical)
         .spacing(16)
         .valign(gtk::Align::Center)
-        .css_classes(["ob-scene-card", "ob-steps"])
+        .vexpand(true)
+        .width_request(300)
         .build();
-    let title = label(GLANCE_STEPS_TITLE, &["ob-steps-title"]);
-    title.set_accessible_role(gtk::AccessibleRole::Heading);
-    title.update_property(&[gtk::accessible::Property::Level(2)]);
-    steps.append(&title);
-    let list = gtk::Box::builder()
-        .orientation(gtk::Orientation::Vertical)
-        .spacing(14)
-        .accessible_role(gtk::AccessibleRole::List)
-        .build();
-    for (index, step) in GLANCE_STEPS.iter().enumerate() {
-        let row = gtk::Box::builder()
-            .spacing(14)
-            .accessible_role(gtk::AccessibleRole::ListItem)
-            .build();
-        let number = gtk::Label::builder()
-            .label((index + 1).to_string())
-            .valign(gtk::Align::Center)
-            .css_classes(["ob-step-num"])
+    let brand = gtk::Box::builder().spacing(12).build();
+    brand.append(
+        &gtk::Image::builder()
+            .icon_name("desklink-mark")
+            .pixel_size(46)
             .accessible_role(gtk::AccessibleRole::Presentation)
-            .build();
-        row.append(&number);
-        let words = label(step, &["ob-step"]);
-        words.set_valign(gtk::Align::Center);
-        words.set_hexpand(true);
-        row.append(&words);
-        row.update_property(&[gtk::accessible::Property::Label(&format!(
-            "Step {}: {step}",
-            index + 1
-        ))]);
-        list.append(&row);
-    }
-    steps.append(&list);
-    let footer = label(GLANCE_FOOTER, &["ob-body", "ob-glance-footer"]);
-    footer.set_margin_top(4);
-    steps.append(&footer);
+            .build(),
+    );
+    let version = format!("DESKLINK · {}", env!("CARGO_PKG_VERSION"));
+    let kicker = label(&version, &["dl-mono", "ob-kicker"]);
+    kicker.set_valign(gtk::Align::Center);
+    kicker.set_wrap(false);
+    brand.append(&kicker);
+    words.append(&brand);
+    // Two lines as the board has them, whatever the column's width: the comma
+    // ends the first, the italic accent phrase is the second.
+    let heading =
+        crate::window::ui_kit::serif_title(&GLANCE_TITLE.replace(", ", ",\n|"), "ob-hero");
+    heading.set_accessible_role(gtk::AccessibleRole::Heading);
+    heading.update_property(&[gtk::accessible::Property::Level(1)]);
+    words.append(&heading);
+    let body = label(GLANCE_BODY, &["ob-body"]);
+    body.set_max_width_chars(36);
+    words.append(&body);
+    words.append(&gtk::Box::builder().vexpand(true).build());
 
-    let layout = gtk::Box::builder()
-        .spacing(40)
-        .homogeneous(true)
+    let pair = button(ButtonKind::Primary, GLANCE_PAIR, None);
+    let tour = button(ButtonKind::Tonal, GLANCE_START, None);
+    for b in [&pair, &tour] {
+        b.add_css_class("ob-big");
+    }
+    // "Take the tour →": the arrow is a small mono mark, as on the board.
+    let arrow = gtk::Box::builder()
+        .spacing(8)
+        .halign(gtk::Align::Center)
+        .build();
+    arrow.append(&gtk::Label::new(Some(GLANCE_START)));
+    arrow.append(&label("→", &["dl-mono", "ob-arrow"]));
+    tour.set_child(Some(&arrow));
+    tour.update_property(&[gtk::accessible::Property::Label(GLANCE_START)]);
+    let buttons = gtk::Box::builder()
+        .orientation(gtk::Orientation::Vertical)
+        .spacing(10)
+        .build();
+    buttons.append(&pair);
+    buttons.append(&tour);
+    words.append(&buttons);
+
+    let dots_row = gtk::Box::builder()
+        .spacing(6)
+        .margin_top(6)
+        .accessible_role(gtk::AccessibleRole::Group)
+        .build();
+    let dots: [gtk::Button; 3] =
+        [("Welcome", true), ("The tour", false), ("Set up", false)].map(|(name, on)| {
+            let mark = gtk::Box::builder()
+                .valign(gtk::Align::Center)
+                .css_classes(if on {
+                    vec!["ob-dot", "on"]
+                } else {
+                    vec!["ob-dot"]
+                })
+                .build();
+            let dot = gtk::Button::builder()
+                .child(&mark)
+                .tooltip_text(name)
+                .css_classes(["ob-dot-button"])
+                .build();
+            dot.update_property(&[gtk::accessible::Property::Label(&format!("Go to: {name}"))]);
+            dots_row.append(&dot);
+            dot
+        });
+    words.append(&dots_row);
+
+    let page = gtk::Box::builder()
+        .spacing(32)
         .valign(gtk::Align::Center)
         .vexpand(true)
         .build();
-    layout.append(&words);
-    layout.append(&steps);
-    narrow.add_setter(
-        &layout,
-        "orientation",
-        Some(&gtk::Orientation::Vertical.to_value()),
+    words.set_size_request(340, -1);
+    page.append(
+        &adw::Clamp::builder()
+            .maximum_size(440)
+            .child(&words)
+            .build(),
     );
-    narrow.add_setter(&layout, "spacing", Some(&24.to_value()));
-    narrow.add_setter(&layout, "homogeneous", Some(&false.to_value()));
+    let art = welcome_art();
+    page.append(&art);
+    narrow(
+        page.upcast_ref(),
+        "orientation",
+        gtk::Orientation::Vertical.to_value(),
+    );
+    narrow(art.upcast_ref(), "visible", false.to_value());
+    Welcome {
+        page,
+        pair,
+        tour,
+        dots,
+    }
+}
+
+/// The two floating cards of the welcome: a window on a computer and the
+/// phone beside it, built from the tokens (the board's art, still).
+fn welcome_art() -> gtk::Overlay {
+    let canvas = gtk::Box::builder()
+        .width_request(380)
+        .height_request(440)
+        .hexpand(true)
+        .build();
+    let overlay = gtk::Overlay::builder()
+        .child(&canvas)
+        .hexpand(true)
+        .accessible_role(gtk::AccessibleRole::Presentation)
+        .build();
+    let block = |height: i32, classes: &[&str]| {
+        gtk::Box::builder()
+            .height_request(height)
+            .css_classes(classes.to_vec())
+            .build()
+    };
+    let chips = |height: i32| {
+        let row = gtk::Box::builder().spacing(6).homogeneous(true).build();
+        row.append(&block(height, &["ob-art-chip"]));
+        row.append(&block(height, &["ob-art-chip"]));
+        row
+    };
+    // The computer's window.
+    let laptop = gtk::Box::builder()
+        .orientation(gtk::Orientation::Vertical)
+        .spacing(10)
+        .halign(gtk::Align::Start)
+        .valign(gtk::Align::Start)
+        .margin_top(80)
+        .margin_start(8)
+        .width_request(300)
+        .height_request(190)
+        .css_classes(["ob-art-card"])
+        .build();
+    let bar = block(8, &["ob-art-bar"]);
+    bar.set_halign(gtk::Align::Start);
+    bar.set_width_request(70);
+    laptop.append(&bar);
+    laptop.append(&block(110, &["ob-art-hero"]));
+    laptop.append(&chips(22));
+    overlay.add_overlay(&laptop);
+    // The phone.
+    let phone = gtk::Box::builder()
+        .halign(gtk::Align::End)
+        .valign(gtk::Align::Start)
+        .margin_top(190)
+        .margin_end(8)
+        .width_request(150)
+        .height_request(300)
+        .css_classes(["ob-art-phone"])
+        .build();
+    let screen = gtk::Box::builder()
+        .orientation(gtk::Orientation::Vertical)
+        .spacing(10)
+        .hexpand(true)
+        .vexpand(true)
+        .css_classes(["ob-art-screen"])
+        .build();
+    let name = crate::window::ui_kit::serif_title("Your |phone", "ob-art-name");
+    screen.append(&name);
+    screen.append(&block(62, &["ob-art-hero"]));
+    screen.append(&chips(38));
+    phone.append(&screen);
+    overlay.add_overlay(&phone);
+    overlay
+}
+
+/// The picture and the words side by side, centred together (the picture
+/// first, so it is on the start side); stacked, picture on top, when narrow.
+pub(super) fn page_layout(
+    narrow: &dyn Fn(&gtk::Widget, &str, glib::Value),
+    stage: &gtk::Widget,
+    words: &gtk::Box,
+) -> gtk::Box {
+    page_layout_in(narrow, stage, words, 440)
+}
+
+/// [`page_layout`] with words up to `words_max` px wide (the look step's
+/// choices need three cards across).
+pub(super) fn page_layout_in(
+    narrow: &dyn Fn(&gtk::Widget, &str, glib::Value),
+    stage: &gtk::Widget,
+    words: &gtk::Box,
+    words_max: i32,
+) -> gtk::Box {
+    words.set_valign(gtk::Align::Center);
+    // One picture width and one text column on every page (the words used
+    // to decide it, so the card changed size from step to step). The look
+    // step's choices need their own width, so only the others share half.
+    let uniform = words_max <= 440;
+    let layout = gtk::Box::builder()
+        .spacing(56)
+        .homogeneous(uniform)
+        .valign(gtk::Align::Center)
+        .build();
+    layout.append(stage);
+    layout.append(
+        &adw::Clamp::builder()
+            .maximum_size(words_max)
+            .halign(if uniform {
+                gtk::Align::Start
+            } else {
+                gtk::Align::Fill
+            })
+            .child(words)
+            .build(),
+    );
+    let widget = layout.upcast_ref::<gtk::Widget>();
+    if uniform {
+        // Stacked: each takes the height it needs.
+        narrow(widget, "homogeneous", false.to_value());
+    }
+    narrow(widget, "orientation", gtk::Orientation::Vertical.to_value());
+    narrow(widget, "spacing", 24.to_value());
     layout
+}
+
+/// The card a page's picture sits in: at most 640 px wide, taking the width
+/// the words leave. Its drawing is put in by `Onboarding::draw_scene`.
+pub(super) fn stage_card() -> (gtk::Widget, gtk::Box) {
+    let card = gtk::Box::builder()
+        .valign(gtk::Align::Center)
+        .css_classes(["ob-stage"])
+        .build();
+    // The pictures are decoration; the card is not announced.
+    card.set_accessible_role(gtk::AccessibleRole::Presentation);
+    let outer = adw::Clamp::builder()
+        .maximum_size(640)
+        .tightening_threshold(640)
+        .hexpand(true)
+        .valign(gtk::Align::Center)
+        .child(&card)
+        .build();
+    (outer.upcast(), card)
 }
 
 /// The kicker, the title (a level 1 heading) and the body of a page.
@@ -104,7 +274,7 @@ pub(super) fn words_box(kicker: &str, title: &str, body: &str) -> gtk::Box {
         .spacing(8)
         .build();
     words.append(&label(kicker, &["ob-kicker"]));
-    let heading = label(title, &["ob-title"]);
+    let heading = crate::window::ui_kit::serif_title(title, "ob-title");
     heading.set_accessible_role(gtk::AccessibleRole::Heading);
     heading.update_property(&[gtk::accessible::Property::Level(1)]);
     words.append(&heading);
@@ -114,228 +284,129 @@ pub(super) fn words_box(kicker: &str, title: &str, body: &str) -> gtk::Box {
     words
 }
 
-// ---- The scenes ----------------------------------------------------------------
-
-/// The scenes' canvas, in px: decoration, so it keeps its size at large text.
-const SCENE_W: i32 = 360;
-const SCENE_H: i32 = 240;
-
-fn shape(classes: &[&str], width: i32, height: i32) -> gtk::Box {
-    let shape = gtk::Box::builder().css_classes(classes).build();
-    shape.set_size_request(width, height);
-    shape
-}
-
-fn glyph(name: &str, size: i32, classes: &[&str]) -> gtk::Image {
-    gtk::Image::builder()
-        .icon_name(name)
-        .pixel_size(size)
-        .css_classes(classes)
-        .build()
-}
-
-fn chip(icon: &str, words: &str, delay: &str) -> gtk::Box {
-    let chip = gtk::Box::builder()
-        .spacing(6)
-        .css_classes(["ob-chip", "float", delay])
-        .build();
-    chip.append(&glyph(icon, 16, &["ob-accent"]));
-    chip.append(&gtk::Label::new(Some(words)));
-    chip
-}
-
-/// A laptop at (x, y) whose screen is `w` x `h`; returns the screen's inside.
-fn laptop(canvas: &gtk::Fixed, x: f64, y: f64, w: i32, h: i32) -> gtk::Box {
-    let screen = shape(&["ob-laptop"], w, h);
-    let display = gtk::Box::builder()
-        .orientation(gtk::Orientation::Vertical)
-        .hexpand(true)
-        .css_classes(["ob-display"])
-        .build();
-    screen.append(&display);
-    canvas.put(&screen, x, y);
-    canvas.put(
-        &shape(&["ob-laptop-base"], w + 28, 9),
-        x - 14.0,
-        y + f64::from(h),
-    );
-    display
-}
-
-/// A phone at (x, y), `w` x `h`; returns its screen.
-fn phone(canvas: &gtk::Fixed, x: f64, y: f64, w: i32, h: i32) -> gtk::Box {
-    let body = shape(&["ob-phone"], w, h);
-    let display = gtk::Box::builder()
-        .orientation(gtk::Orientation::Vertical)
-        .hexpand(true)
-        .spacing(5)
-        .css_classes(["ob-phone-display"])
-        .build();
-    body.append(&display);
-    canvas.put(&body, x, y);
-    display
-}
-
-fn term_lines(lines: &[&str], classes: &[&str]) -> gtk::Box {
-    let term = gtk::Box::builder()
-        .orientation(gtk::Orientation::Vertical)
-        .spacing(2)
-        .vexpand(true)
-        .css_classes(classes)
-        .build();
-    for (index, line) in lines.iter().enumerate() {
-        let delay = ["l1", "l2", "l3", "l4"][index.min(3)];
-        let prompt = line.starts_with('$');
-        term.append(
-            &gtk::Label::builder()
-                .label(*line)
-                .xalign(0.0)
-                .css_classes(if prompt {
-                    vec!["appear", delay, "prompt"]
-                } else {
-                    vec!["appear", delay]
-                })
-                .build(),
-        );
+/// A page of desktop-only words: the kicker, the title, the body and, if it
+/// has one, a quiet note with an info mark beside it.
+pub(super) fn desk_words(page: &DeskPage) -> gtk::Box {
+    let words = words_box(page.kicker, page.title, page.body);
+    if let Some(note) = page.note {
+        let line = gtk::Box::builder().spacing(8).margin_top(10).build();
+        // A mark beside the sentence: the sentence is the content.
+        let mark = crate::window::ui_kit::icon("desklink-info-symbolic", 16);
+        mark.set_accessible_role(gtk::AccessibleRole::Presentation);
+        mark.set_valign(gtk::Align::Start);
+        mark.add_css_class("ob-note-mark");
+        line.append(&mark);
+        // Capped like the body: uncapped, a wrapping label's natural width is its whole sentence, which on a wider font made this page's
+        // column (and so the picture's card) wider than every other page's.
+        let text = label(note, &["dl-secondary", "ob-note-line"]);
+        text.set_max_width_chars(46);
+        line.append(&text);
+        words.append(&line);
     }
-    term
+    words
 }
 
-/// The scene of tour page `page` (screens, share, terminals); `still` when
-/// animations are off.
-pub(in crate::window) fn scene(page: usize, still: bool) -> gtk::Fixed {
-    let canvas = gtk::Fixed::builder()
-        .halign(gtk::Align::Center)
+/// The "Try it" card: each shortcut as its key caps and what it does.
+pub(super) fn keys_list() -> gtk::Box {
+    let list = gtk::Box::builder()
+        .orientation(gtk::Orientation::Vertical)
+        .spacing(18)
         .valign(gtk::Align::Center)
-        .css_classes(["ob-scene"])
-        .can_target(false)
+        .halign(gtk::Align::Center)
+        .margin_top(36)
+        .margin_bottom(36)
+        .margin_start(28)
+        .margin_end(28)
+        .accessible_role(gtk::AccessibleRole::List)
         .build();
-    canvas.set_size_request(SCENE_W, SCENE_H);
-    if still {
-        canvas.add_css_class("still");
+    for (keys, what) in DESKTOP_KEYS {
+        let row = gtk::Box::builder()
+            .spacing(14)
+            .accessible_role(gtk::AccessibleRole::ListItem)
+            .build();
+        let caps = gtk::Box::builder()
+            .spacing(6)
+            .valign(gtk::Align::Center)
+            .width_request(92)
+            .accessible_role(gtk::AccessibleRole::Presentation)
+            .build();
+        caps.set_direction(gtk::TextDirection::Ltr);
+        for key in keys {
+            caps.append(
+                &gtk::Label::builder()
+                    .label(*key)
+                    .css_classes(["ob-keycap"])
+                    .accessible_role(gtk::AccessibleRole::Presentation)
+                    .build(),
+            );
+        }
+        row.append(&caps);
+        let words = label(what, &["ob-body", "ob-key-words"]);
+        words.set_valign(gtk::Align::Center);
+        row.append(&words);
+        row.update_property(&[gtk::accessible::Property::Label(&format!(
+            "{what}: {}",
+            keys.join(" ")
+        ))]);
+        list.append(&row);
     }
-    // A picture of what the words say: not read out.
-    canvas.update_state(&[gtk::accessible::State::Hidden(true)]);
-    match page {
-        0 => {
-            let screen = laptop(&canvas, 20.0, 58.0, 196, 120);
-            let window = shape(&["ob-window"], 96, 56);
-            window.set_halign(gtk::Align::Start);
-            window.set_margin_start(14);
-            window.set_margin_top(14);
-            screen.append(&window);
-            canvas.put(
-                &glyph("desklink-touch-app-symbolic", 22, &["ob-pointer", "drift"]),
-                128.0,
-                118.0,
-            );
-            let display = phone(&canvas, 262.0, 36.0, 82, 156);
-            let mirror = shape(&["ob-mirror"], 60, 36);
-            mirror.append(&shape(&["ob-window", "small"], 30, 18));
-            display.append(&mirror);
-            let pad = gtk::CenterBox::builder()
-                .vexpand(true)
-                .css_classes(["ob-touchpad"])
-                .center_widget(&glyph("desklink-touchpad-mouse-symbolic", 20, &["ob-dim"]))
-                .build();
-            display.append(&pad);
-            let keys = gtk::Box::builder().spacing(4).homogeneous(true).build();
-            for _ in 0..3 {
-                keys.append(&shape(&["ob-key"], 14, 10));
-            }
-            display.append(&keys);
-            canvas.put(
-                &chip("desklink-desktop-windows-symbolic", "Desk screen", "d1"),
-                20.0,
-                14.0,
-            );
-            canvas.put(
-                &chip("desklink-keyboard-symbolic", "Touchpad and keyboard", "d2"),
-                150.0,
-                204.0,
-            );
-        }
-        1 => {
-            let screen = laptop(&canvas, 20.0, 60.0, 190, 118);
-            let drop = gtk::CenterBox::builder()
-                .vexpand(true)
-                .css_classes(["ob-drop"])
-                .center_widget(&glyph("desklink-download-symbolic", 26, &["ob-accent"]))
-                .build();
-            screen.append(&drop);
-            let display = phone(&canvas, 264.0, 40.0, 78, 150);
-            let note = gtk::Box::builder()
-                .orientation(gtk::Orientation::Vertical)
-                .spacing(4)
-                .css_classes(["ob-note"])
-                .build();
-            for width in [44, 36, 40] {
-                let line = shape(&["ob-line"], width, 4);
-                line.set_halign(gtk::Align::Start);
-                note.append(&line);
-            }
-            display.append(&note);
-            let photo = gtk::CenterBox::builder()
-                .vexpand(true)
-                .css_classes(["ob-photo"])
-                .center_widget(&glyph("desklink-image-symbolic", 20, &["ob-dim"]))
-                .build();
-            display.append(&photo);
-            for (index, (icon, delay)) in [
-                ("desklink-description-symbolic", "d1"),
-                ("desklink-image-symbolic", "d2"),
-                ("desklink-picture-as-pdf-symbolic", "d3"),
-            ]
-            .iter()
-            .enumerate()
-            {
-                let file = gtk::CenterBox::builder()
-                    .css_classes(["ob-file", "send", delay])
-                    .center_widget(&glyph(icon, 16, &["ob-accent"]))
-                    .build();
-                file.set_size_request(26, 30);
-                canvas.put(&file, 222.0, 74.0 + 34.0 * index as f64);
-            }
-            canvas.put(&chip("desklink-folder-symbolic", "Files", "d1"), 20.0, 14.0);
-            canvas.put(
-                &chip("desklink-content-paste-symbolic", "Clipboard", "d2"),
-                112.0,
-                14.0,
-            );
-            canvas.put(
-                &chip("desklink-edit-note-symbolic", "Notes", "d3"),
-                196.0,
-                204.0,
-            );
-        }
-        _ => {
-            let screen = laptop(&canvas, 18.0, 50.0, 214, 130);
-            screen.add_css_class("dark");
-            screen.append(&term_lines(
-                &[
-                    "$ ssh build-box",
-                    "$ cargo build --release",
-                    "   Compiling desklink",
-                    "    Finished in 41 s",
-                ],
-                &["ob-term"],
-            ));
-            let display = phone(&canvas, 266.0, 38.0, 78, 152);
-            display.add_css_class("dark");
-            display.append(&term_lines(
-                &["$ ssh build", "$ cargo build", " Compiling", " Finished"],
-                &["ob-term", "small"],
-            ));
-            canvas.put(
-                &chip(
-                    "desklink-terminal-symbolic",
-                    "Same terminal, both screens",
-                    "d1",
-                ),
-                76.0,
-                204.0,
-            );
-        }
+    list
+}
+
+/// "Choose your look": the live preview (in `stage`) beside the words and the
+/// Settings' own Style, Theme and Accent choices, which apply as they are
+/// chosen and are kept exactly as in Settings.
+pub(super) fn look_page(
+    narrow: &dyn Fn(&gtk::Widget, &str, glib::Value),
+    stage: &gtk::Widget,
+) -> gtk::Box {
+    use crate::window::prefs::{accent_row, appearance_row};
+    let words = words_box(LOOK_KICKER, LOOK_TITLE, LOOK_BODY);
+    let choices = gtk::ListBox::builder()
+        .selection_mode(gtk::SelectionMode::None)
+        .css_classes(["dl-row-group", "ob-look"])
+        .margin_top(12)
+        .build();
+    choices.append(&appearance_row());
+    choices.append(&accent_row());
+    words.append(&choices);
+    page_layout_in(narrow, stage, &words, 540)
+}
+
+/// "You're all set": the picture beside the words, the three next steps as
+/// buttons (Pair a phone, Open Settings, Take a look around) and a quiet note.
+pub(super) fn all_set_page(
+    narrow: &dyn Fn(&gtk::Widget, &str, glib::Value),
+    stage: &gtk::Widget,
+) -> (gtk::Box, [gtk::Button; 3]) {
+    let words = words_box(ALL_SET_KICKER, ALL_SET_TITLE, ALL_SET_BODY);
+    let pair = button(ButtonKind::Primary, ALL_SET_PAIR, None);
+    let settings = button(ButtonKind::Tonal, ALL_SET_SETTINGS, None);
+    let around = button(ButtonKind::Text, ALL_SET_AROUND, None);
+    let row = gtk::Box::builder()
+        .orientation(gtk::Orientation::Vertical)
+        .spacing(8)
+        .margin_top(14)
+        .halign(gtk::Align::Start)
+        .build();
+    for b in [&pair, &settings, &around] {
+        row.append(b);
     }
-    canvas
+    words.append(&row);
+    let replay = label(ALL_SET_REPLAY, &["dl-secondary", "ob-note-line"]);
+    replay.set_margin_top(10);
+    words.append(&replay);
+    (page_layout(narrow, stage, &words), [pair, settings, around])
+}
+
+/// A feature page: [`page_layout`], taking the height there is so the
+/// picture and the words are centred together.
+pub(super) fn tour_layout(
+    narrow: &dyn Fn(&gtk::Widget, &str, glib::Value),
+    stage: &gtk::Widget,
+    words: &gtk::Box,
+) -> gtk::Box {
+    let layout = page_layout(narrow, stage, words);
+    layout.set_vexpand(true);
+    layout
 }

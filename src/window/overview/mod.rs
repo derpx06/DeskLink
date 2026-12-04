@@ -1,11 +1,13 @@
-//! The Overview page: the phone in a hero band with its quick actions, what
-//! it is doing here, and a card for each feature under "On this computer"
-//! and "On <phone>"; last, every feature with where it is
-//! ([`super::everything`]).
+//! The Overview page (Home): the phone in a device band (its glyph, state,
+//! Send files and Send clipboard, and on a wide window what it is playing),
+//! one row of quick actions with a link to every action
+//! ([`super::everything`], its own page), one line when a step is needed, and
+//! flat lists of what came in (Notifications, Files, Notes, Terminals).
 //!
-//! Layout: this file builds Home (update, the clock, activities, the round
-//! trip, refreshing in place, the Glide bar) and holds the wrap-row helpers;
-//! `hero`, `tiles`, `links`, `media` and `cards` are its parts. No cycles.
+//! Layout: this file builds Home (update, activities, the round trip,
+//! refreshing in place, the Glide bar) and holds the wrap-row helpers;
+//! `hero` (the band), `tiles` (the quick actions), `links`, `media` and
+//! `cards` are its parts. No cycles.
 //! May depend on: the `window` helpers and pages it links to, `ui_kit`,
 //! `device_links` (`activity`, `config`, `daemon`, `device`, `features`,
 //! `folders`, `glide`, `media_art`, `media_seek`, `packet`, `pty`, `webrtc`),
@@ -16,28 +18,34 @@ use adw::subclass::prelude::*;
 
 use super::requirements::{blocker, Feature, Need, PhoneFacts};
 use super::ui_kit::banner::{banner, BannerKind};
-use super::ui_kit::{
-    button, card as kit_card, icon_button as kit_icon_button, status_pill, tile, ButtonKind,
-    TileKind, Tone,
-};
+use super::ui_kit::{button, card as kit_card, icon_button as kit_icon_button, ButtonKind};
 use super::{
-    can_send_feature, clock_time, device_type_label, ellipsized, named_widgets,
-    pick_and_send_files, session_summary, text, toast_from, wrapped, DesklinkWindow, QuickAction,
+    can_send_feature, device_type_label, ellipsized, named_widgets, pick_and_send_files,
+    session_summary, text, toast_from, wrapped, DesklinkWindow, QuickAction,
 };
 use crate::device_links::daemon::{DaemonCommand, DaemonHandle};
 use crate::device_links::device::{DesktopSession, DeviceStatus, DeviceView};
 use crate::device_links::packet::{
     PACKET_TYPE_FINDMYPHONE_REQUEST, PACKET_TYPE_LOCK_REQUEST, PACKET_TYPE_MOUSEPAD_REQUEST,
-    PACKET_TYPE_MPRIS_REQUEST, PACKET_TYPE_PING, PACKET_TYPE_SHARE_REQUEST,
+    PACKET_TYPE_MPRIS_REQUEST, PACKET_TYPE_SHARE_REQUEST,
 };
 use crate::device_links::webrtc::terminal_bridge::attached_devices;
 use crate::device_links::webrtc::transfer_board::TransferRow;
-use crate::link_glyph::{battery_ring, presence_dot, LinkState, Presentation};
+use crate::link_glyph::{LinkState, Presentation};
 
+pub(in crate::window) mod avatar;
+mod away;
+mod balance;
 mod cards;
+mod dynamic;
 mod hero;
 mod links;
 mod media;
+mod media_tint;
+mod player;
+#[allow(dead_code)]
+mod preview;
+mod studio;
 mod tiles;
 use cards::*;
 use hero::*;
@@ -50,7 +58,7 @@ pub(crate) use links::link_to_send;
 // What the rest of the module's parent uses (everything else stays inside).
 pub(super) use cards::preview_line;
 pub(super) use links::show_send_link_dialog;
-pub(super) use tiles::{hand_off, tile_columns};
+pub(super) use tiles::hand_off;
 
 pub(super) fn update(win: &DesklinkWindow, daemon: &DaemonHandle, device: &DeviceView) {
     let imp = win.imp();
@@ -66,10 +74,9 @@ pub(super) fn update(win: &DesklinkWindow, daemon: &DaemonHandle, device: &Devic
         .collect();
     let transfers: Vec<String> = super::transfers::rows(daemon)
         .into_iter()
-        .filter(|row| row.device_id == device.id || row.device_id.is_empty())
+        .filter(|row| super::transfers::row_belongs(row, &device.id))
         .map(|row| row.id)
         .collect();
-    let minute = clock_time(gtk::glib::DateTime::now_local().ok());
     // The round trip changes every reading; it is updated in place.
     let steady = DeviceView {
         rtt_ms: None,
@@ -94,15 +101,22 @@ pub(super) fn update(win: &DesklinkWindow, daemon: &DaemonHandle, device: &Devic
         .collect();
     let facts = super::requirements::Facts::now(Some(device));
     let needs = super::requirements::missing(&facts);
-    // Every feature, at the end of the page: in the key by its states only.
-    let everything = super::everything::rows(&super::everything::Facts::now(facts, device));
+    let arrangement = arrangement_tag(win);
     let key = serde_json::to_string(&(
+        arrangement,
+        // The art and the serif title are drawn in the accent.
+        super::sidebar::look_key(),
         super::requirements::key(&needs),
-        super::everything::key(&everything),
         crate::terminal_previews::sessions()
             .iter()
             .any(|info| info.exit_status.is_none()),
         &steady,
+        // The phone's cover is not serialised with the status: its id keeps
+        // Now playing from staying a placeholder when the art arrives later.
+        device
+            .media_status
+            .as_ref()
+            .and_then(|media| media.album_art.as_ref().map(|art| art.id.clone())),
         &since,
         &activity_ids,
         &terminals,
@@ -110,20 +124,31 @@ pub(super) fn update(win: &DesklinkWindow, daemon: &DaemonHandle, device: &Devic
         settings.shows_notifications(&device.id),
         crate::device_links::folders::bucket_on(&device.id),
         gliding_onto(&device.id),
+        // The Notes card shows what is stored here (or sent by the phone).
+        crate::device_links::notes::generation(),
+        // The Clipboard widget shows the newest item shared, the Activity
+        // widget the newest file that came or went.
+        crate::device_links::daemon::clipboard::history()
+            .first()
+            .map(|item| (item.text.clone(), item.at)),
+        crate::device_links::transfer_log::recent()
+            .iter()
+            .filter(|file| file.device_id == device.id)
+            .map(|file| (file.name.clone(), file.ts))
+            .max_by_key(|(_, ts)| *ts),
     ))
     .unwrap_or_default();
     if !win.page_changed("home", key) {
         refresh_in_place(win, daemon);
         show_activities(win, device, &settings);
         show_round_trip(win, device);
-        show_clock(win, &minute);
         return;
     }
     let page = gtk::Box::builder()
         .orientation(gtk::Orientation::Vertical)
-        .spacing(16)
-        .margin_top(8)
-        .margin_bottom(32)
+        .spacing(14)
+        .margin_top(28)
+        .margin_bottom(48)
         .css_classes(["overview-page"])
         .build();
     if device.trusted {
@@ -142,24 +167,35 @@ pub(super) fn update(win: &DesklinkWindow, daemon: &DaemonHandle, device: &Devic
         if let Some(summary) = session_summary(device) {
             page.append(&live_strip(daemon, device, &summary, since.as_deref()));
         }
-        page.append(&hero(daemon, device, &minute));
-        if let Some(card) = super::requirements::card(daemon, &needs) {
-            page.append(&card);
-        }
         if let Some(card) = activity_card(device, &settings) {
             page.append(&card);
         }
-        if let Some(bar) = now_playing_bar(daemon, device) {
-            page.append(&bar);
-        }
-        // Can't reach is said once, in the hero, with its Try again.
-        if device.status == DeviceStatus::Paired && !device.feature_transport_ready {
+        // Away, nothing here can reach the phone: the card says so once, with
+        // Try again; the quick actions (each "Can't reach") and the setup
+        // steps (they need the phone; Settings lists them all the same) wait
+        // until it is back. What came in stays.
+        let away = phone_away(device);
+        // Can't reach is said once, in the card, with its Try again.
+        if device.status == DeviceStatus::Paired && !device.feature_transport_ready && !away {
             page.append(&reconnecting_row(device));
         }
-        page.append(&tiles(daemon, device));
-        page.append(&columns(daemon, device));
-        page.append(&terminals_card(win, device));
-        page.append(&super::everything::section(daemon, device, &everything));
+        // The head (status, name), the hero beside Quick, the setup pill
+        // and the two cards: one grid.
+        let head = hero::head(daemon, device);
+        // What needs doing is one pill (collapsed; it opens the steps).
+        // Away, nothing here can reach the phone: no steps.
+        let setup = if away {
+            None
+        } else {
+            super::requirements::card(daemon, &needs).map(|card| card.upcast::<gtk::Widget>())
+        };
+        let shelves = studio::body(win, daemon, device, head, setup);
+        studio::relayout(
+            &shelves,
+            balance::content_width(win),
+            super::refresh::large_text(),
+        );
+        page.append(&shelves);
     } else if device.status == DeviceStatus::PairRequestedByPeer {
         page.append(&super::pairing::pair_request_view(daemon, device));
     } else if device.status == DeviceStatus::PairRequested {
@@ -168,30 +204,30 @@ pub(super) fn update(win: &DesklinkWindow, daemon: &DaemonHandle, device: &Devic
         page.append(&super::pairing::pair_idle_view(daemon, device));
     }
     let clamp = adw::Clamp::builder()
-        .maximum_size(944)
+        .maximum_size(HOME_WIDTH)
         .tightening_threshold(800)
         .child(&page)
         .build();
+    // Wider on a big window, for two columns (`apply_layout`).
+    clamp.set_widget_name("home-clamp");
     win.replace_body("home", &clamp);
     refresh_in_place(win, daemon);
     show_round_trip(win, device);
-    show_clock(win, &minute);
 }
 
-/// The phone picture's clock, in place: the page is not rebuilt (and its
-/// open menus closed) every minute for it.
-fn show_clock(win: &DesklinkWindow, minute: &str) {
-    let Some((_, body)) = win.imp().bodies.borrow().get("home").cloned() else {
-        return;
-    };
-    for widget in named_widgets(body.upcast_ref(), "hero-clock") {
-        if let Some(label) = widget.downcast_ref::<gtk::Label>() {
-            if label.label() != minute {
-                label.set_label(minute);
-            }
-        }
-    }
+/// What decides how Home is built for the window's size: the columns.
+pub(in crate::window) fn arrangement_tag(win: &DesklinkWindow) -> String {
+    format!(
+        "arr-{}",
+        studio::columns_for(balance::content_width(win), 0, super::refresh::large_text())
+    )
 }
+
+/// Home's width: the design's 1100 px content plus its 32 px edges.
+pub(in crate::window) const HOME_WIDTH: i32 = 1320;
+pub(in crate::window) const HOME_WIDE_WIDTH: i32 = HOME_WIDTH;
+pub(in crate::window) use balance::content_width;
+pub(in crate::window) use studio::relayout as relayout_shelves;
 
 /// The phone's ongoing items that show now (W13).
 fn shown_activities<'a>(
@@ -312,31 +348,36 @@ fn show_round_trip(win: &DesklinkWindow, device: &DeviceView) {
     let Some((_, body)) = win.imp().bodies.borrow().get("home").cloned() else {
         return;
     };
-    let rtt = LinkState::of(device).round_trip(device);
+    let chip = crate::link_glyph::rtt_chip(device);
     for widget in named_widgets(body.upcast_ref(), "hero-rtt") {
         if let Some(label) = widget.downcast_ref::<gtk::Label>() {
-            let words = rtt
-                .as_deref()
-                .map(|rtt| format!("· {rtt}"))
+            let words = chip
+                .as_ref()
+                .map(|chip| format!("· {}", chip.text.to_uppercase()))
                 .unwrap_or_default();
             if label.label() != words {
                 label.set_label(&words);
             }
-            label.set_visible(rtt.is_some());
+            // Set in place and only on change: the label is never rebuilt.
+            for quality in crate::link_glyph::RttQuality::ALL {
+                let on = chip
+                    .as_ref()
+                    .and_then(|chip| chip.quality)
+                    .is_some_and(|q| q == quality);
+                if on != label.has_css_class(quality.css_class()) {
+                    if on {
+                        label.add_css_class(quality.css_class());
+                    } else {
+                        label.remove_css_class(quality.css_class());
+                    }
+                }
+            }
+            let tip = chip.as_ref().map(|chip| chip.tooltip.as_str());
+            if label.tooltip_text().as_deref() != tip {
+                label.set_tooltip_text(tip);
+            }
+            label.set_visible(chip.is_some());
         }
-    }
-}
-
-/// "charging", with the time to full when the phone knows it.
-fn charging_words(remaining_ms: Option<i64>) -> String {
-    match remaining_ms.map(|ms| (ms + 59_999) / 60_000) {
-        Some(minutes) if minutes > 0 && minutes < 60 => {
-            format!("charging, full in {minutes} min")
-        }
-        Some(minutes) if minutes >= 60 => {
-            format!("charging, full in {} h {} min", minutes / 60, minutes % 60)
-        }
-        _ => "charging".to_string(),
     }
 }
 
@@ -367,23 +408,34 @@ fn refresh_in_place(win: &DesklinkWindow, daemon: &DaemonHandle) {
         return;
     };
     let root = body.upcast::<gtk::Widget>();
+    // The mini terminal's lines: each is "strip-line:<session>:<index>".
+    let mut screens: std::collections::HashMap<String, Vec<String>> = Default::default();
     for widget in named_widgets(&root, "strip-line:") {
-        let id = widget
-            .widget_name()
+        let name = widget.widget_name();
+        let Some((id, index)) = name
             .trim_start_matches("strip-line:")
-            .to_string();
-        let Some(info) = crate::terminal_previews::sessions()
-            .into_iter()
-            .find(|info| info.id == id)
+            .rsplit_once(':')
+            .and_then(|(id, index)| Some((id.to_string(), index.parse::<usize>().ok()?)))
         else {
             continue;
         };
-        let (lines, _) = crate::terminal_previews::preview(&info);
-        let last = lines.last().cloned().unwrap_or_default();
-        if let Some(label) = widget.downcast_ref::<gtk::Label>() {
-            if label.label() != last {
-                label.set_label(&last);
-            }
+        if !screens.contains_key(&id) {
+            let Some(info) = crate::terminal_previews::sessions()
+                .into_iter()
+                .find(|info| info.id == id)
+            else {
+                continue;
+            };
+            screens.insert(
+                id.clone(),
+                cards::padded_lines(cards::term_lines(&info), cards::TERM_LINES),
+            );
+        }
+        if let (Some(line), Some(label)) = (
+            screens.get(&id).and_then(|lines| lines.get(index)),
+            widget.downcast_ref::<gtk::Label>(),
+        ) {
+            cards::set_term_line(label, line);
         }
     }
     for widget in named_widgets(&root, "media-seek:") {
@@ -413,9 +465,23 @@ fn refresh_in_place(win: &DesklinkWindow, daemon: &DaemonHandle) {
                     label.set_label(&clock(at));
                 }
             }
+            // The player's "-3:29" (only while it is open).
+            for label in named_widgets(&root, &format!("media-left:{id}")) {
+                if let (Some(label), Some(length)) =
+                    (label.downcast_ref::<gtk::Label>(), media.length)
+                {
+                    label.set_label(&format!("-{}", clock(length - at)));
+                }
+            }
         }
     }
-    let row = super::transfers::rows(daemon).into_iter().next();
+    // The selected phone's own transfer, never another phone's (the card
+    // was built for this phone).
+    let row = win.selected_id().and_then(|id| {
+        super::transfers::rows_for(&id, super::transfers::rows(daemon))
+            .into_iter()
+            .next()
+    });
     for widget in named_widgets(&root, "overview-transfer-") {
         let Some(row) = row.as_ref() else {
             continue;
@@ -443,7 +509,7 @@ fn glide_bar(device: &DeviceView) -> gtk::Box {
         BannerKind::Live,
         "desklink-mouse-symbolic",
         &format!("Controlling {}", device.name),
-        Some("This mouse and keyboard are on the phone. Esc+Super to return."),
+        Some("This mouse and keyboard are on the device. Esc+Super to return."),
     )
     .root
 }

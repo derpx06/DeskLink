@@ -70,6 +70,11 @@ fn every_design_icon_name_is_a_bundled_file() {
         Some("desklink-notifications-symbolic")
     );
     assert_eq!(icons::design_icon("nope"), None);
+    // One design name per file name: no two names for one glyph.
+    let mut names = std::collections::HashSet::new();
+    for (design, _) in icons::DESIGN_NAMES {
+        assert!(names.insert(*design), "{design} twice");
+    }
 }
 
 #[test]
@@ -101,6 +106,10 @@ fn every_icon_file_is_registered_and_every_entry_has_a_file() {
     }
     for entry in std::fs::read_dir(&dir).unwrap().flatten() {
         let file = entry.file_name().to_string_lossy().to_string();
+        // The full-colour glyph of the app (`apps/`), not a symbolic.
+        if file == "desklink-mark.svg" {
+            continue;
+        }
         if let Some(name) = file.strip_suffix(".svg") {
             assert!(
                 bundled.iter().any(|b| b == name),
@@ -135,6 +144,15 @@ fn the_compiled_resources_hold_every_icon() {
             )
             .is_ok(),
         "the app icon, for a binary that is not installed"
+    );
+    assert!(
+        resources
+            .lookup_data(
+                "/derx06/desklink/com/icons/scalable/apps/desklink-mark.svg",
+                gio::ResourceLookupFlags::NONE
+            )
+            .is_ok(),
+        "the glyph-only mark drawn in the app"
     );
     assert!(resources
         .lookup_data(
@@ -202,7 +220,7 @@ fn declarations(body: &str) -> Vec<(&str, &str)> {
 }
 
 #[test]
-fn the_stylesheet_has_no_colour_literals_and_only_sizes_in_the_scale() {
+fn the_stylesheet_has_no_colour_literals() {
     for (selectors, body) in rules(KIT_CSS) {
         for (property, value) in declarations(&body) {
             let what = format!("{selectors} {{ {property}: {value} }}");
@@ -213,9 +231,6 @@ fn the_stylesheet_has_no_colour_literals_and_only_sizes_in_the_scale() {
                     !value.split(|c: char| !c.is_alphabetic()).any(|w| w == word),
                     "{what}"
                 );
-            }
-            if property == "font-size" {
-                assert!(value.ends_with("em"), "font sizes are em: {what}");
             }
             if property == "border-radius" {
                 for part in value.split_whitespace() {
@@ -245,6 +260,7 @@ fn clickable_things_are_at_least_40_px() {
         ".dl-chip",
         ".dl-segment",
         ".dl-tile",
+        ".dl-quick",
         ".dl-row",
     ];
     let mut checked = Vec::new();
@@ -288,14 +304,76 @@ fn every_token_the_stylesheet_names_exists() {
     }
 }
 
+fn rust_sources(dir: &std::path::Path, each: &mut dyn FnMut(&std::path::Path, &str)) {
+    for entry in std::fs::read_dir(dir).unwrap().flatten() {
+        let path = entry.path();
+        if path.is_dir() {
+            rust_sources(&path, each);
+        } else if path.extension().is_some_and(|ext| ext == "rs") {
+            each(&path, &std::fs::read_to_string(&path).unwrap());
+        }
+    }
+}
+
+/// A stylesheet's text from the compiled resources, as GTK loads it.
+fn stylesheet(name: &str) -> String {
+    let resources = crate::load_resources().expect("the bundled resources");
+    let data = resources
+        .lookup_data(
+            &format!("/derx06/desklink/com/{name}"),
+            gio::ResourceLookupFlags::NONE,
+        )
+        .unwrap_or_else(|_| panic!("{name} is not in the gresource"));
+    String::from_utf8(data.to_vec()).unwrap()
+}
+
+/// The load order is one documented list, the gresource holds every sheet in
+/// that order, and nothing loads a stylesheet on its own.
+#[test]
+fn the_stylesheets_load_in_one_documented_order_from_the_gresource() {
+    let in_xml: Vec<&str> = GRESOURCE_XML
+        .lines()
+        .filter_map(|line| {
+            let name = line
+                .trim()
+                .strip_prefix("<file>")?
+                .strip_suffix("</file>")?;
+            name.ends_with(".css").then_some(name)
+        })
+        .collect();
+    assert_eq!(in_xml, crate::application::STYLESHEETS);
+    // style.css first: libadwaita loads it itself, the rest follow it.
+    assert_eq!(crate::application::STYLESHEETS[0], "style.css");
+    for name in crate::application::STYLESHEETS {
+        assert!(!stylesheet(name).is_empty(), "{name}");
+    }
+    let mut stray = Vec::new();
+    rust_sources(
+        &std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src"),
+        &mut |path, text| {
+            if !crate::source_scan::is_test_file(path)
+                && crate::source_scan::production(text).lines().any(|line| {
+                    line.contains("include_str!")
+                        && crate::application::STYLESHEETS
+                            .iter()
+                            .any(|name| line.contains(&format!("{name}\")")))
+                })
+            {
+                stray.push(path.display().to_string());
+            }
+        },
+    );
+    assert!(
+        stray.is_empty(),
+        "stylesheets loaded outside the gresource: {stray:?}"
+    );
+}
+
 #[test]
 fn every_app_stylesheet_parses_without_errors() {
     crate::test_display::run(|| {
-        for (name, css) in [
-            ("style.css", include_str!("../../style.css")),
-            ("files-ui.css", include_str!("../../files-ui.css")),
-            ("wave-c.css", include_str!("../../wave-c.css")),
-        ] {
+        for name in crate::application::STYLESHEETS {
+            let css = stylesheet(name);
             let provider = gtk::CssProvider::new();
             let errors = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
             let sink = errors.clone();
@@ -307,6 +385,45 @@ fn every_app_stylesheet_parses_without_errors() {
             assert!(errors.borrow().is_empty(), "{name}: {:?}", errors.borrow());
         }
     });
+}
+
+/// Every `@name` a stylesheet reads is a token, an alias of one or a
+/// libadwaita name (which libadwaita itself defines).
+#[test]
+fn every_colour_name_any_stylesheet_reads_resolves() {
+    const LIBADWAITA: &[&str] = &[
+        "borders",
+        "theme_fg_color",
+        "theme_bg_color",
+        "theme_selected_bg_color",
+        "theme_selected_fg_color",
+        "insensitive_fg_color",
+        "unfocused_borders",
+    ];
+    for name in crate::application::STYLESHEETS {
+        let css = stylesheet(name);
+        let plain = without_comments(&css);
+        assert!(
+            !plain.contains("@define-color"),
+            "{name} defines a colour: tokens.rs is the one place"
+        );
+        let mut rest = plain.as_str();
+        while let Some(at) = rest.find('@') {
+            rest = &rest[at + 1..];
+            let word: String = rest
+                .chars()
+                .take_while(|c| c.is_ascii_alphanumeric() || *c == '_')
+                .collect();
+            if word.is_empty() || matches!(word.as_str(), "define" | "keyframes" | "media") {
+                continue;
+            }
+            assert!(
+                tokens::resolve(&word, false, false).is_some()
+                    || LIBADWAITA.contains(&word.as_str()),
+                "{name} reads @{word}, which no token or alias defines"
+            );
+        }
+    }
 }
 
 #[test]
@@ -488,8 +605,11 @@ fn a_banner_has_a_kind_a_role_and_words_for_screen_readers() {
         assert!(ended.get());
 
         let empty = empty_state("desklink-folder-symbolic", "No files yet", "Send some.");
-        assert!(empty.has_css_class("dl-empty"));
-        assert_eq!(empty.observe_children().n_items(), 3);
+        assert!(empty.root.has_css_class("dl-empty"));
+        // The circle and the (clamped) words; a caller adds at most one button.
+        assert_eq!(empty.root.observe_children().n_items(), 2);
+        assert_eq!(empty.title.label(), "No files yet");
+        assert_eq!(empty.body.label(), "Send some.");
     });
 }
 
@@ -633,4 +753,313 @@ fn no_page_names_the_machinery() {
         .map(|(file, text)| format!("{file}: {text:?}"))
         .collect();
     assert!(off.is_empty(), "{off:#?}");
+}
+
+/// The empty state is built in one place: pages use the kit's, they do not
+/// redraw the 72 px circle.
+#[test]
+fn the_empty_state_has_one_builder() {
+    let mut empties = Vec::new();
+    rust_sources(
+        &std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src"),
+        &mut |path, text| {
+            let production = crate::source_scan::production(text);
+            if !crate::source_scan::is_test_file(path)
+                && (production.contains("\"dl-empty-circle\"")
+                    || production.contains("files-empty"))
+            {
+                empties.push(path.display().to_string());
+            }
+        },
+    );
+    assert!(
+        empties.len() == 1 && empties[0].ends_with("ui_kit/banner.rs"),
+        "{empties:?}"
+    );
+}
+
+/// Every page's empty, offline or error state uses the shared illustrated
+/// builder: a call of the plain glyph builder (`empty_state("desklink-…"`) is
+/// allowed only on the viewer's dark stage, where the picture's light/dark
+/// tokens would not match.
+#[test]
+fn every_empty_state_is_illustrated() {
+    let mut plain = Vec::new();
+    rust_sources(
+        &std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src"),
+        &mut |path, text| {
+            let production = crate::source_scan::production(text);
+            let file = path.display().to_string();
+            if crate::source_scan::is_test_file(path)
+                || file.contains("ui_kit/")
+                || file.ends_with("window/viewer.rs")
+                || file.ends_with("window/pdf_view.rs")
+            {
+                return;
+            }
+            let squeezed: String = production.split_whitespace().collect();
+            if squeezed.contains("empty_state(\"") {
+                plain.push(file);
+            }
+        },
+    );
+    assert!(plain.is_empty(), "{plain:?}");
+}
+
+/// Each kind builds at both sizes: a decorative picture, then the words; the
+/// picture is hidden from assistive technology.
+#[test]
+fn each_illustrated_empty_state_builds_at_both_sizes() {
+    use super::banner::{empty_state_sized, EmptySize};
+    use super::empty_scenes::EmptyKind;
+    crate::test_display::run(|| {
+        for kind in EmptyKind::ALL {
+            for size in [EmptySize::Compact, EmptySize::Hero] {
+                let state = empty_state_sized(kind, size, "Title", "Body");
+                assert_eq!(state.root.observe_children().n_items(), 2, "{kind:?}");
+                let art = state.root.first_child().expect("a picture");
+                assert_eq!(art.accessible_role(), gtk::AccessibleRole::Presentation);
+                assert_eq!(art.height_request(), -1);
+                assert_eq!(state.title.label(), "Title");
+            }
+        }
+    });
+}
+
+#[test]
+fn the_scales_are_the_designs() {
+    // 12 (tiles) and 22 (the inset content panel) came with the approved
+    // desktop prototype (home-proposal-approved / desklink-proto-approved).
+    // 18 is the Home widgets' and the device card's (the bento design).
+    assert_eq!(RADII_V2, [8, 12, 16, 24]);
+    assert_eq!(WEIGHTS, [400, 500, 600]);
+    assert_eq!(FONT_PX, [11.2, 12.0, 13.0, 14.0, 20.0, 28.0, 44.0, 56.0]);
+    // The kit's buttons are pills (the owner asked for rounder buttons and
+    // switches), tiles and banners 10, cards 14.
+    let css = without_comments(KIT_CSS);
+    for (selector, radius) in [(".dl-btn {", 999), (".dl-tile {", 12), (".dl-banner {", 12)] {
+        let rule = &css[css.find(selector).unwrap()..];
+        let rule = &rule[..rule.find('}').unwrap()];
+        assert!(
+            rule.contains(&format!("border-radius: {radius}px")),
+            "{selector}"
+        );
+    }
+}
+
+#[test]
+fn the_header_quick_action_and_device_band_skeletons() {
+    with_kit(|| {
+        let more = icon_button("desklink-more-vert-symbolic", "More");
+        let bar = header_bar("Files", &[more.clone().upcast()]);
+        assert!(bar.has_css_class("dl-header"));
+        let title = bar.first_child().and_downcast::<gtk::Label>().unwrap();
+        assert_eq!(title.label(), "Files");
+        assert!(title.has_css_class("dl-header-title"));
+        assert_eq!(bar.last_child().as_ref(), Some(more.upcast_ref()));
+
+        let quick = quick_action("desklink-content-paste-symbolic", "Paste");
+        assert!(quick.has_css_class("dl-quick"));
+        assert_eq!(quick.accessible_role(), gtk::AccessibleRole::Button);
+
+        let band = device_band(
+            "desklink-device-phone-symbolic",
+            "Pixel 9",
+            Status::Ok,
+            "Connected",
+            "Battery 80%",
+        );
+        assert!(band.root.has_css_class("dl-band"));
+        assert_eq!(band.name.label(), "Pixel 9");
+        assert!(band.pill.has_css_class("ok"));
+        assert!(band.detail.is_visible());
+        let none = device_band(
+            "desklink-device-phone-symbolic",
+            "Pixel 9",
+            Status::Idle,
+            "Searching",
+            "",
+        );
+        assert!(!none.detail.is_visible());
+        band.actions.append(&quick);
+        assert!(quick.parent().is_some());
+    });
+}
+
+/// Every suggested response (the dialogs' main button) is the app's accent
+/// with its own on-accent text, not libadwaita's system accent: one rule
+/// covers them all, and the token pair keeps 4.5:1 in every style.
+#[test]
+fn every_suggested_action_is_the_accent_token() {
+    let css = include_str!("../../style.css");
+    let start = css
+        .find("button.suggested-action, button.suggested {")
+        .expect("one rule for suggested responses");
+    let rule = &css[start..css[start..].find('}').map(|end| start + end).unwrap()];
+    assert!(rule.contains("background-color: @dl_accent;"), "{rule}");
+    assert!(rule.contains("color: @dl_on_accent;"), "{rule}");
+    assert!(
+        !rule.contains("accent_bg_color") && !rule.contains("@mint"),
+        "{rule}"
+    );
+    assert!(
+        !css.contains("suggested-action { background-color: @accent_bg_color"),
+        "no second, system-accent rule"
+    );
+}
+
+/// Every destructive response (Unpair, Remove, End session) is the solid error
+/// fill with its on-error text, in light, dark and high contrast alike (the
+/// token pair is 4.5:1 in each), not libadwaita's tint.
+#[test]
+fn every_destructive_response_is_the_error_fill_token() {
+    let css = include_str!("../../style.css");
+    let start = css
+        .find("button.destructive-action, button.destructive {")
+        .expect("one rule for destructive responses");
+    let rule = &css[start..css[start..].find('}').map(|end| start + end).unwrap()];
+    assert!(rule.contains("background-color: @dl_error_fill;"), "{rule}");
+    assert!(rule.contains("color: @dl_on_error;"), "{rule}");
+}
+
+/// The pages' stylesheets take every colour from the theme tokens (so the
+/// accent, the background theme and light or dark reach them): no hex or
+/// rgb() literal and no named hue, outside comments. White and black are
+/// neutral overlays and stay allowed.
+#[test]
+fn the_page_stylesheets_have_no_raw_colours() {
+    for (name, css) in [
+        ("files-ui.css", include_str!("../../files-ui.css")),
+        ("wave-c.css", include_str!("../../wave-c.css")),
+        ("home.css", include_str!("../../home.css")),
+        ("audit-c.css", include_str!("../../audit-c.css")),
+    ] {
+        let mut in_comment = false;
+        for (number, line) in css.lines().enumerate() {
+            let mut code = String::new();
+            let mut rest = line;
+            while !rest.is_empty() {
+                if in_comment {
+                    match rest.find("*/") {
+                        Some(end) => {
+                            in_comment = false;
+                            rest = &rest[end + 2..];
+                        }
+                        None => rest = "",
+                    }
+                } else {
+                    match rest.find("/*") {
+                        Some(start) => {
+                            code.push_str(&rest[..start]);
+                            in_comment = true;
+                            rest = &rest[start + 2..];
+                        }
+                        None => {
+                            code.push_str(rest);
+                            rest = "";
+                        }
+                    }
+                }
+            }
+            let hex = code.match_indices('#').any(|(at, _)| {
+                code[at + 1..]
+                    .chars()
+                    .take_while(char::is_ascii_hexdigit)
+                    .count()
+                    >= 3
+            });
+            let hue = [
+                "amber", "yellow", "orange", "green", "blue", "purple", "pink", "red",
+            ]
+            .iter()
+            .any(|hue| {
+                code.split(|c: char| !c.is_ascii_alphanumeric() && c != '-' && c != '_' && c != '@')
+                    .any(|word| word == *hue)
+            });
+            assert!(
+                !hex && !code.contains("rgb(") && !code.contains("rgba(") && !hue,
+                "{name}:{}: a raw colour in `{}`; use a @dl_ token",
+                number + 1,
+                code.trim()
+            );
+        }
+    }
+}
+
+/// Every stylesheet's font sizes, weights and letter-spacing sit on the type
+/// scale at the top of `ui-kit.css` (plus `FONT_EXCEPTIONS_EM`).
+#[test]
+fn every_stylesheet_stays_on_the_type_scale() {
+    let sheets = [
+        ("style.css", include_str!("../../style.css")),
+        ("ui-kit.css", KIT_CSS),
+        ("wave-c.css", include_str!("../../wave-c.css")),
+        ("files-ui.css", include_str!("../../files-ui.css")),
+        ("home.css", include_str!("../../home.css")),
+    ];
+    for (name, css) in sheets {
+        for (selectors, body) in rules(css) {
+            for (property, value) in declarations(&body) {
+                let what = format!("{name}: {selectors} {{ {property}: {value} }}");
+                match property {
+                    "font-size" => {
+                        if value == "0" {
+                            continue;
+                        }
+                        let em: f64 = value
+                            .strip_suffix("em")
+                            .unwrap_or_else(|| panic!("font sizes are em: {what}"))
+                            .parse()
+                            .unwrap();
+                        let px = em * BASE_FONT_PX;
+                        assert!(
+                            FONT_EXCEPTIONS_EM.contains(&em)
+                                || FONT_PX.iter().any(|size| (size - px).abs() <= 0.25),
+                            "a size off the type scale: {what}"
+                        );
+                    }
+                    "font-weight" => assert!(
+                        WEIGHTS.iter().any(|w| w.to_string() == value),
+                        "a weight off the scale: {what}"
+                    ),
+                    "letter-spacing" => assert!(
+                        value == "0.08em" || (value.starts_with('-') && value.ends_with("em")),
+                        "caps are 0.08em, tight titles negative em: {what}"
+                    ),
+                    _ => {}
+                }
+            }
+        }
+    }
+}
+
+/// No window has square corners: a rule on a `window` that sets `border-radius: 0`
+/// is only for the states where the system draws it square (maximised, full
+/// screen, tiled) or the collapsed panel.
+#[test]
+fn no_window_is_given_square_corners() {
+    let sheets = [
+        ("style.css", include_str!("../../style.css")),
+        ("ui-kit.css", KIT_CSS),
+        ("wave-c.css", include_str!("../../wave-c.css")),
+        ("files-ui.css", include_str!("../../files-ui.css")),
+        ("home.css", include_str!("../../home.css")),
+    ];
+    for (name, css) in sheets {
+        for (selectors, body) in rules(css) {
+            let square = declarations(&body)
+                .into_iter()
+                .any(|(property, value)| property == "border-radius" && value == "0");
+            let window = selectors
+                .split(',')
+                .any(|s| s.trim_start().starts_with("window"));
+            let by_state = ["maximized", "fullscreen", "tiled", "dl-collapsed"]
+                .iter()
+                .any(|state| selectors.contains(state));
+            assert!(
+                !(square && window && !by_state),
+                "{name}: {selectors} gives a window square corners"
+            );
+        }
+    }
 }

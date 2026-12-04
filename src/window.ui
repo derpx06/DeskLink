@@ -8,6 +8,21 @@
     <property name="default-height">760</property>
     <property name="width-request">360</property>
     <property name="height-request">294</property>
+    <!-- The shell: a tinted window and sidebar, the page in one rounded inset
+         panel (`.dl-panel` below; `style.css` "Shell"). -->
+    <style>
+      <class name="dl-shell"/>
+    </style>
+    <!-- Below 1000sp (and above the 860sp overlay) the sidebar is a rail: icons and
+         counts, the names in tooltips (`apply_layout`). Declared first: only the last
+         matching breakpoint applies, so below 860sp the overlay's own wins. -->
+    <child>
+      <object class="AdwBreakpoint" id="rail_breakpoint">
+        <condition>max-width: 1000sp</condition>
+        <setter object="split_view" property="min-sidebar-width">76</setter>
+        <setter object="split_view" property="max-sidebar-width">76</setter>
+      </object>
+    </child>
     <child>
       <object class="AdwBreakpoint">
         <condition>max-width: 860sp</condition>
@@ -35,7 +50,11 @@
                   <object class="AdwToolbarView">
                     <child type="top">
                       <object class="AdwHeaderBar">
-                        <property name="show-title">False</property>
+                        <property name="title-widget">
+                          <object class="AdwWindowTitle">
+                            <property name="title" translatable="yes">Pair a device</property>
+                          </object>
+                        </property>
                         <child type="start">
                           <object class="GtkButton">
                             <property name="icon-name">desklink-edit-note-symbolic</property>
@@ -86,8 +105,9 @@
                   <object class="GtkOverlay">
                     <property name="child">
                       <object class="AdwNavigationSplitView" id="split_view">
-                        <property name="min-sidebar-width">232</property>
-                        <property name="max-sidebar-width">248</property>
+                        <property name="min-sidebar-width">256</property>
+                        <!-- Fixed at 256 whatever the window width. -->
+                        <property name="max-sidebar-width">256</property>
                         <property name="sidebar-width-fraction">0.2</property>
                         <!-- In text units: with Large Text the names in the sidebar still fit. -->
                         <property name="sidebar-width-unit">sp</property>
@@ -99,29 +119,15 @@
                               <object class="AdwToolbarView">
                                 <child type="top">
                                   <object class="AdwHeaderBar" id="sidebar_header">
-                                    <child type="start">
-                                      <object class="GtkButton">
-                                        <property name="icon-name">desklink-add-symbolic</property>
-                                        <property name="tooltip-text" translatable="yes">Pair another phone (Ctrl+N)</property>
-                                        <property name="action-name">win.pair-new</property>
-                                        <accessibility>
-                                          <property name="label" translatable="yes">Pair another phone</property>
-                                        </accessibility>
-                                      </object>
-                                    </child>
-                                    <child type="start">
-                                      <object class="GtkButton">
-                                        <property name="icon-name">desklink-search-symbolic</property>
-                                        <property name="tooltip-text" translatable="yes">Find anything (Ctrl+K)</property>
-                                        <property name="action-name">win.palette</property>
-                                        <accessibility>
-                                          <property name="label" translatable="yes">Find anything</property>
-                                        </accessibility>
-                                      </object>
-                                    </child>
+                                    <style>
+                                      <class name="dl-side-header"/>
+                                    </style>
+                                    <!-- The app name only. The main menu is the content header's;
+                                         while the sidebar is the whole window (collapsed) it has
+                                         its own, so About and Shortcuts stay reachable. -->
                                     <child type="end">
-                                      <object class="GtkMenuButton">
-                                        <property name="primary">True</property>
+                                      <object class="GtkMenuButton" id="sidebar_menu">
+                                        <property name="visible">False</property>
                                         <property name="icon-name">open-menu-symbolic</property>
                                         <property name="tooltip-text" translatable="yes">Main menu</property>
                                         <property name="menu-model">primary_menu</property>
@@ -133,59 +139,58 @@
                                   </object>
                                 </child>
                                 <property name="content">
+                                  <object class="GtkWindowHandle">
+                                  <property name="child">
                                   <object class="GtkBox">
                                     <property name="orientation">vertical</property>
                                     <child>
                                       <object class="GtkMenuButton" id="device_card">
-                                        <property name="margin-top">4</property>
-                                        <property name="margin-start">10</property>
-                                        <property name="margin-end">10</property>
-                                        <property name="margin-bottom">14</property>
+                                        <property name="margin-top">16</property>
+                                        <property name="margin-start">12</property>
+                                        <property name="margin-end">12</property>
+                                        <property name="margin-bottom">0</property>
                                         <property name="always-show-arrow">False</property>
                                         <style>
                                           <class name="device-card"/>
                                         </style>
                                       </object>
                                     </child>
+                                    <!-- A 2 px line under the card while a file moves to or from the
+                                         phone (`Sidebar::update_transfer`); always allocated (opacity),
+                                         so the page list does not move when a transfer starts. -->
                                     <child>
-                                      <object class="GtkScrolledWindow">
-                                        <property name="vexpand">True</property>
-                                        <property name="hscrollbar-policy">never</property>
-                                        <property name="child">
-                                          <object class="GtkListBox" id="nav_list">
-                                            <property name="selection-mode">single</property>
-                                            <property name="activate-on-single-click">True</property>
-                                            <accessibility>
-                                              <property name="label" translatable="yes">Pages</property>
-                                            </accessibility>
-                                            <style>
-                                              <class name="navigation-sidebar"/>
-                                            </style>
-                                          </object>
-                                        </property>
+                                      <object class="GtkDrawingArea" id="sidebar_transfer">
+                                        <property name="content-height">2</property>
+                                        <property name="opacity">0</property>
+                                        <property name="can-target">False</property>
+                                        <property name="margin-start">22</property>
+                                        <property name="margin-end">22</property>
+                                        <property name="margin-bottom">8</property>
+                                        <property name="accessible-role">presentation</property>
                                       </object>
                                     </child>
-                                    <child>
-                                      <object class="GtkSeparator"/>
-                                    </child>
-                                    <!-- "Find anything", as a search field everyone sees, just above Settings. -->
+                                    <!-- "Find anything": the pill under the phone card, with its key (above the pages). -->
                                     <child>
                                       <object class="GtkButton" id="sidebar_search">
                                         <property name="action-name">win.palette</property>
                                         <property name="tooltip-text" translatable="yes">Find anything (Ctrl+K)</property>
-                                        <property name="margin-start">10</property>
-                                        <property name="margin-end">10</property>
-                                        <property name="margin-top">10</property>
-                                        <property name="margin-bottom">2</property>
+                                        <property name="margin-start">12</property>
+                                        <property name="margin-end">12</property>
+                                        <property name="margin-top">2</property>
+                                        <property name="margin-bottom">4</property>
                                         <accessibility>
                                           <property name="label" translatable="yes">Find anything (Ctrl+K)</property>
                                         </accessibility>
                                         <style>
                                           <class name="dl-search-field"/>
+                                          <class name="dl-side-search"/>
                                         </style>
                                         <property name="child">
                                           <object class="GtkBox">
                                             <property name="spacing">8</property>
+                                            <!-- 14 px of the pill's 12 px padding: the design's. -->
+                                            <property name="margin-start">2</property>
+                                            <property name="margin-end">2</property>
                                             <child>
                                               <object class="GtkImage">
                                                 <property name="icon-name">desklink-search-symbolic</property>
@@ -194,7 +199,7 @@
                                             </child>
                                             <child>
                                               <object class="GtkLabel">
-                                                <property name="label" translatable="yes">Search</property>
+                                                <property name="label" translatable="yes">Find anything</property>
                                                 <property name="xalign">0</property>
                                                 <property name="hexpand">True</property>
                                                 <property name="accessible-role">presentation</property>
@@ -204,8 +209,9 @@
                                               </object>
                                             </child>
                                             <child>
-                                              <object class="GtkShortcutLabel">
-                                                <property name="accelerator">&lt;control&gt;k</property>
+                                              <object class="GtkLabel">
+                                                <!-- One chip: "Ctrl K" (a shortcut label draws two). -->
+                                                <property name="label">Ctrl K</property>
                                                 <property name="valign">center</property>
                                                 <property name="accessible-role">presentation</property>
                                                 <style>
@@ -215,6 +221,39 @@
                                             </child>
                                           </object>
                                         </property>
+                                      </object>
+                                    </child>
+
+                                    <child>
+                                      <object class="GtkScrolledWindow">
+                                        <property name="vexpand">True</property>
+                                        <property name="hscrollbar-policy">never</property>
+                                        <property name="child">
+                                          <object class="GtkBox">
+                                            <property name="orientation">vertical</property>
+                                            <child>
+                                              <object class="GtkListBox" id="nav_list">
+                                                <property name="selection-mode">single</property>
+                                                <property name="activate-on-single-click">True</property>
+                                                <accessibility>
+                                                  <property name="label" translatable="yes">Pages</property>
+                                                </accessibility>
+                                                <style>
+                                                  <class name="navigation-sidebar"/>
+                                                </style>
+                                              </object>
+                                            </child>
+                                          </object>
+                                        </property>
+                                      </object>
+                                    </child>
+                                    <!-- "Send files" (`Sidebar::update`): the one primary action, above Settings. -->
+                                    <child>
+                                      <object class="GtkBox" id="sidebar_foot">
+                                        <property name="margin-start">12</property>
+                                        <property name="margin-end">12</property>
+                                        <property name="margin-top">8</property>
+                                        <property name="margin-bottom">4</property>
                                       </object>
                                     </child>
                                     <child>
@@ -231,6 +270,8 @@
                                       </object>
                                     </child>
                                   </object>
+                                  </property>
+                                  </object>
                                 </property>
                               </object>
                             </property>
@@ -242,19 +283,73 @@
                             <property name="tag">content</property>
                             <property name="child">
                               <object class="AdwToolbarView">
+                                <style>
+                                  <class name="dl-panel"/>
+                                </style>
                                 <child type="top">
-                                  <object class="AdwHeaderBar" id="content_header">
-                                    <child type="end">
-                                      <object class="GtkButton" id="content_search">
-                                        <property name="icon-name">desklink-search-symbolic</property>
-                                        <property name="tooltip-text" translatable="yes">Find anything (Ctrl+K)</property>
-                                        <property name="action-name">win.palette</property>
-                                        <property name="visible">False</property>
-                                        <accessibility>
-                                          <property name="label" translatable="yes">Find anything</property>
-                                        </accessibility>
+                                  <!-- The 54 px header of every page (`DesklinkWindow::build_header`):
+                                       a back button while the sidebar is folded away, the title and
+                                       the page's own actions (inserted after it), then Find anything,
+                                       the main menu and the window buttons. -->
+                                  <object class="GtkWindowHandle">
+                                    <property name="child">
+                                      <object class="GtkBox" id="content_header">
+                                        <property name="spacing">4</property>
+                                        <style>
+                                          <class name="dl-page-header"/>
+                                        </style>
+                                        <child>
+                                          <object class="GtkWindowControls">
+                                            <property name="side">start</property>
+                                          </object>
+                                        </child>
+                                        <child>
+                                          <object class="GtkButton" id="content_back">
+                                            <property name="icon-name">desklink-arrow-back-symbolic</property>
+                                            <property name="tooltip-text" translatable="yes">Back</property>
+                                            <property name="visible">False</property>
+                                            <style>
+                                              <class name="flat"/>
+                                            </style>
+                                            <accessibility>
+                                              <property name="label" translatable="yes">Back</property>
+                                            </accessibility>
+                                          </object>
+                                        </child>
+                                        <child>
+                                          <object class="GtkButton" id="content_search">
+                                            <property name="icon-name">desklink-search-symbolic</property>
+                                            <property name="tooltip-text" translatable="yes">Find anything (Ctrl+K)</property>
+                                            <property name="action-name">win.palette</property>
+                                            <style>
+                                              <class name="flat"/>
+                                            </style>
+                                            <accessibility>
+                                              <property name="label" translatable="yes">Find anything</property>
+                                            </accessibility>
+                                          </object>
+                                        </child>
+                                        <child>
+                                          <object class="GtkMenuButton" id="content_menu">
+                                            <property name="primary">True</property>
+                                            <property name="icon-name">open-menu-symbolic</property>
+                                            <property name="tooltip-text" translatable="yes">Main menu</property>
+                                            <property name="menu-model">primary_menu</property>
+                                            <style>
+                                              <class name="flat"/>
+                                            </style>
+                                            <accessibility>
+                                              <property name="label" translatable="yes">Main menu</property>
+                                            </accessibility>
+                                          </object>
+                                        </child>
+                                        <child>
+                                          <object class="GtkWindowControls">
+                                            <property name="side">end</property>
+                                          </object>
+                                        </child>
                                       </object>
-                                    </child>
+                                    </property>
                                   </object>
                                 </child>
                                 <child type="top">
@@ -286,6 +381,16 @@
                                         <condition>max-width: 760sp</condition>
                                       </object>
                                     </child>
+                                    <!-- A big window: pages use the width for structure (Home in two
+                                         columns), never for longer lines (`apply_layout`). From a page
+                                         of 1200sp (a window of about 1500 px): two columns of 600, the
+                                         hero's status line on one line; at 1100 they were 560 and it
+                                         wrapped "over / Wi-Fi". -->
+                                    <child>
+                                      <object class="AdwBreakpoint" id="wide_breakpoint">
+                                        <condition>min-width: 1200sp</condition>
+                                      </object>
+                                    </child>
                                     <property name="child">
                                       <object class="GtkStack" id="page_stack">
                                         <property name="transition-type">crossfade</property>
@@ -302,13 +407,15 @@
                         </property>
                       </object>
                     </property>
-                    <!-- "Drop to send to Pixel 9": shown while files are dragged over the window. -->
+                    <!-- "Drop to send to Pixel 9": a scrim over the whole window while files are dragged over it. -->
                     <child type="overlay">
                       <object class="GtkLabel" id="drop_hint">
                         <property name="visible">False</property>
-                        <property name="halign">center</property>
-                        <property name="valign">end</property>
-                        <property name="margin-bottom">32</property>
+                        <property name="halign">fill</property>
+                        <property name="valign">fill</property>
+                        <property name="hexpand">True</property>
+                        <property name="vexpand">True</property>
+                        <property name="justify">center</property>
                         <property name="can-target">False</property>
                         <style>
                           <class name="drop-hint"/>
@@ -327,15 +434,20 @@
   <menu id="primary_menu">
     <section>
       <item>
-        <attribute name="label" translatable="yes">_Pair a phone…</attribute>
+        <attribute name="label" translatable="yes">_Pair a device…</attribute>
         <attribute name="action">win.pair-new</attribute>
       </item>
       <item>
-        <attribute name="label" translatable="yes">_Search for phones</attribute>
+        <attribute name="label" translatable="yes">_Search for devices</attribute>
         <attribute name="action">win.discover</attribute>
       </item>
     </section>
     <section>
+      <item>
+        <attribute name="label" translatable="yes">_All actions</attribute>
+        <attribute name="action">win.show-page</attribute>
+        <attribute name="target">actions</attribute>
+      </item>
       <item>
         <attribute name="label" translatable="yes">_Settings</attribute>
         <attribute name="action">app.preferences</attribute>

@@ -43,13 +43,19 @@ use crate::DesklinkWindow;
 
 mod actions;
 mod indicator;
+pub(crate) use crate::notice_text;
+mod shortcuts;
 mod styles;
 use styles::*;
 
 // The crate-facing surface (everything else stays inside).
 #[cfg(test)]
 pub(crate) use styles::modern_css;
-pub(crate) use styles::{appearance_scheme, load_appearance, save_appearance, token_color};
+#[cfg(test)]
+pub(crate) use styles::STYLESHEETS;
+pub(crate) use styles::{
+    appearance_scheme, load_appearance, reload_styles, save_appearance, token_color,
+};
 
 /// The key bindings (detailed action, accelerator), besides the page keys of
 /// `window::PAGE_ACCELS`. The shortcuts dialog lists these; a test reads both.
@@ -76,7 +82,7 @@ mod imp {
         /// Keeps DeskLink running with no window open: the phone stays
         /// connected and reachable until the user picks Quit.
         pub hold: RefCell<Option<gio::ApplicationHoldGuard>>,
-        pub tray: RefCell<Option<crate::tray::Tray>>,
+        pub tray: RefCell<Option<Box<dyn crate::platform::TrayHandle>>>,
         /// Whether this run already said that closing the window leaves
         /// DeskLink running without a tray.
         pub told_hidden: RefCell<bool>,
@@ -108,13 +114,33 @@ mod imp {
             let obj = self.obj();
             // Just after GTK's own start-up (`parent_startup`).
             crate::startup("GTK started");
-            self.daemon.replace(Some(DaemonHandle::start()));
+            self.daemon
+                .replace(Some(DaemonHandle::start(self.obj().platform())));
             crate::startup("daemon started");
+            // The update check: its own thread, inert without an address.
+            crate::update::start();
             // What this system can do, found out off the main thread.
             crate::platform::start();
             // The desk side of shared terminals (it leaves a running
             // instance's socket alone if this launch is a second one).
-            crate::device_links::pty::desk::start_server();
+            self.obj().platform().pty.start_server();
+            self.obj().withdraw_notification("terminals-running");
+            // If the terminal host dies under live terminals, say so plainly.
+            let app = self.obj().downgrade();
+            glib::timeout_add_seconds_local(5, move || {
+                let Some(app) = app.upgrade() else {
+                    return glib::ControlFlow::Break;
+                };
+                if let Some(text) = crate::device_links::pty::remote::lost_notice() {
+                    let note = crate::application::desk_notification("Terminals stopped");
+                    note.set_body(Some(&format!(
+                        "{text} Open a new terminal in DeskLink to start again."
+                    )));
+                    note.set_default_action("app.show-window");
+                    app.send_notification(Some("terminal-host-lost"), &note);
+                }
+                glib::ControlFlow::Continue
+            });
             // Housekeeping that reads and rewrites files: off the main
             // thread, so the window does not wait for it.
             let _ = std::thread::Builder::new()
@@ -213,6 +239,18 @@ mod imp {
                 }
             }
             crate::device_links::vault::flush();
+            // Terminals live in their own process and outlive this one: say so.
+            let running = crate::device_links::pty::remote::running_terminals();
+            if running > 0 {
+                let note = crate::application::desk_notification("Terminals are still running");
+                note.set_body(Some(&crate::device_links::pty::remote::keep_running_text(
+                    running,
+                )));
+                note.set_default_action("app.show-window");
+                note.add_button("End all terminals", "app.end-all-terminals");
+                self.obj()
+                    .send_notification(Some("terminals-running"), &note);
+            }
             self.parent_shutdown();
         }
 
@@ -447,6 +485,12 @@ impl DesklinkApplication {
         self.imp().daemon.borrow().clone()
     }
 
+    /// The OS services, built once (the Linux adapters); everything below the
+    /// window gets them from here by injection.
+    pub(crate) fn platform(&self) -> crate::platform::Platform {
+        crate::platform::Platform::current()
+    }
+
     /// Whether a tray host is showing DeskLink's StatusNotifierItem.
     pub(crate) fn tray_hosted(&self) -> bool {
         self.imp()
@@ -462,6 +506,9 @@ impl DesklinkApplication {
     pub(crate) fn answer_ask(&self, device: &str, key: &str, allow: bool) {
         use crate::device_links::daemon::DaemonCommand;
         let Some(key) = crate::device_links::asks::take_incoming(device, key) else {
+            // Nothing is turned on for a request that is gone (the gate holds); the click says so.
+            self.main_window()
+                .show_feature_toast("That request has expired");
             return;
         };
         self.withdraw_notification(&crate::device_links::asks::notice_id(device, key));
@@ -595,6 +642,36 @@ pub(crate) fn with_header(content: &impl IsA<gtk::Widget>) -> adw::ToolbarView {
     toolbar
 }
 
+/// `content` in a titled dialog that ends in a Close button (the one footer of
+/// every dialog: no corner cross). `dialog` takes it; Escape also closes.
+pub(crate) fn close_dialog(dialog: adw::Dialog, content: &impl IsA<gtk::Widget>) -> adw::Dialog {
+    let toolbar = adw::ToolbarView::new();
+    let header = adw::HeaderBar::new();
+    header.set_show_end_title_buttons(false);
+    toolbar.add_top_bar(&header);
+    toolbar.set_content(Some(content));
+    let close =
+        crate::window::ui_kit::button(crate::window::ui_kit::ButtonKind::Tonal, "Close", None);
+    close.set_hexpand(true);
+    close.set_halign(gtk::Align::End);
+    let foot = gtk::Box::builder()
+        .margin_top(12)
+        .margin_bottom(16)
+        .margin_start(16)
+        .margin_end(16)
+        .build();
+    foot.append(&close);
+    toolbar.add_bottom_bar(&foot);
+    let weak = dialog.downgrade();
+    close.connect_clicked(move |_| {
+        if let Some(dialog) = weak.upgrade() {
+            dialog.close();
+        }
+    });
+    dialog.set_child(Some(&toolbar));
+    dialog
+}
+
 /// The indicator's line for `device`, if it is using this computer.
 pub(crate) fn session_line(device: &crate::device_links::device::DeviceView) -> Option<String> {
     use crate::device_links::device::DesktopSession;
@@ -615,7 +692,7 @@ pub(crate) fn session_line(device: &crate::device_links::device::DeviceView) -> 
         match (sound.sending.as_deref(), sound.hearing.as_deref()) {
             (Some("mic"), _) => Some("sending its microphone"),
             (Some(_), _) => Some("sending its sound"),
-            (None, Some(_)) if sound.hearing_live => Some("playing the phone's sound"),
+            (None, Some(_)) if sound.hearing_live => Some("playing the device's sound"),
             _ => None,
         }
     });
@@ -772,7 +849,22 @@ fn present_window(window: &impl IsA<gtk::Window>) {
     if let Some(token) = take_activation_token(std::time::Instant::now()) {
         window.set_startup_id(&token);
     }
+    // A window shown after it was hidden (or for the first time) is an
+    // "open": the update popup may show (never on a mere focus change). Every
+    // way the window comes up passes here (launcher, tray, a notification
+    // click, a `tel:` link, D-Bus activation), so all count as opening
+    // DeskLink; the login service (`--gapplication-service`) never presents
+    // the window and so never does. See `window::updates::coordinator`.
+    let opened = !gtk::prelude::WidgetExt::is_visible(window.upcast_ref::<gtk::Window>());
     window.present();
+    if opened {
+        if let Some(main) = window
+            .upcast_ref::<gtk::Window>()
+            .downcast_ref::<DesklinkWindow>()
+        {
+            crate::window::on_window_presented(main);
+        }
+    }
 }
 
 /// Keeps the notification server's `ActivationToken` (sent just before its
