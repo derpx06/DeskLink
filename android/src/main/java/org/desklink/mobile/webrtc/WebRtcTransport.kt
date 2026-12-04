@@ -718,6 +718,7 @@ class WebRtcTransport(
             throw error
         }
         configureScreenSender(captureFps)
+        startScreenLinkMonitor()
         if (org.desklink.mobile.BuildConfig.DEBUG) startScreenStatsLog()
     }
 
@@ -946,6 +947,33 @@ class WebRtcTransport(
         }
     }
 
+    private var screenLinkTimer: java.util.Timer? = null
+
+    /** Once a second during a share: the round trip steps a weak link's floor and frame rate down and back up. */
+    private fun startScreenLinkMonitor() {
+        screenLinkTimer?.cancel()
+        screenLinkTimer = java.util.Timer("DeskLink-screen-link", true).apply {
+            schedule(object : java.util.TimerTask() {
+                override fun run() {
+                    peerGate.ifOpen { runCatching {
+                        peer.getStats { report ->
+                            val pair = report.statsMap.values.firstOrNull {
+                                it.type == "candidate-pair" && it.members["nominated"] == true && it.members["state"] == "succeeded"
+                            }?.members
+                            val rttMs = (pair?.get("currentRoundTripTime") as? Number)?.toDouble()?.times(1000) ?: return@getStats
+                            if (linkMonitor.onRoundTrip(rttMs)) runCatching { pathExecutor.execute { applyScreenLimitsIfSharing() } }
+                        }
+                    } }
+                }
+            }, 1_000, 1_000)
+        }
+    }
+
+    @Synchronized
+    private fun applyScreenLimitsIfSharing() {
+        if (activeScreenCaptureEpoch != null) applyScreenLimits(captureFps)
+    }
+
     /** Debug builds: a line every 500 ms for a share's first 3 s, then every 2 s, of what the screen
      * sender is doing — the only way to see why libwebrtc holds frames back on a real network. */
     private fun startScreenStatsLog() {
@@ -1020,15 +1048,24 @@ class WebRtcTransport(
      */
     @Synchronized
     private fun configureScreenSender(fps: Int) {
-        val (min, max) = minScreenBitrate(onLan) to maxScreenBitrate(onLan)
-        peerGate.ifOpen { runCatching { peer.setBitrate(min, startScreenBitrate(onLan), max) } }
+        val baseFps = screenMaxFramerate(fps, onLan)
+        linkMonitor.reset(minScreenBitrate(onLan), baseFps)
+        applyScreenLimits(fps)
+    }
+
+    /** The link monitor's weak-link limits: the floor and frame rate a queue has stepped down to. */
+    @Volatile private var linkMonitor = ScreenLinkMonitor(minScreenBitrate(false), 30)
+
+    private fun applyScreenLimits(fps: Int) {
+        val (min, max) = linkMonitor.floor to maxScreenBitrate(onLan)
+        peerGate.ifOpen { runCatching { peer.setBitrate(min, maxOf(min, startScreenBitrate(onLan)), max) } }
         if (org.desklink.mobile.BuildConfig.DEBUG) Log.i(TAG, "screen sender lan=$onLan bitrate $min/${startScreenBitrate(onLan)}/$max fps=${screenMaxFramerate(fps, onLan)}")
         updateScreenSender { parameters ->
             parameters.degradationPreference = screenDegradationPreference(screenControlled, onLan)
             parameters.encodings.forEach { encoding ->
                 encoding.minBitrateBps = min
                 encoding.maxBitrateBps = max
-                encoding.maxFramerate = screenMaxFramerate(fps, onLan)
+                encoding.maxFramerate = linkMonitor.fps
             }
         }
     }
@@ -1098,6 +1135,8 @@ class WebRtcTransport(
         refinement = null
         screenStatsTimer?.cancel()
         screenStatsTimer = null
+        screenLinkTimer?.cancel()
+        screenLinkTimer = null
         val capturer = screenCapturer
         val helper = screenTextureHelper
         screenCapturer = null
