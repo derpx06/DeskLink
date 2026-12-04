@@ -900,9 +900,13 @@ export function fillMenu(menu, ctx) {
                     ctx.tick(() => (since.text = detail()));
                 words.add_child(since);
                 card.add_child(words);
-                const end = textButton('End', () => invoke(device.id, 'end-sessions'), 'desklink-end');
-                end.accessible_name = `End what ${device.name} is doing here`;
-                card.add_child(end);
+                // Glide ends from the phone or with its own keys; "end-sessions" is not offered for it
+                // (the app refuses it), so a button here would do nothing.
+                if (device.screen !== 'glide') {
+                    const end = textButton('End', () => invoke(device.id, 'end-sessions'), 'desklink-end');
+                    end.accessible_name = `End what ${device.name} is doing here`;
+                    card.add_child(end);
+                }
                 ctx.appear(card, `live:${device.id}`);
                 body.addMenuItem(row(card));
             }

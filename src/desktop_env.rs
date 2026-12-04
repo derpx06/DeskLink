@@ -47,7 +47,9 @@ pub(crate) fn detect(current_desktop: &str) -> Desktop {
         .map(|name| name.trim().to_ascii_lowercase())
         .find_map(|name| {
             Some(match name.as_str() {
-                "gnome" | "gnome-classic" | "gnome-flashback" => Desktop::Gnome,
+                "gnome" | "gnome-classic" => Desktop::Gnome,
+                // Lists `GNOME` too, but has no GNOME Shell (so no top bar menu): the generic tray hint.
+                "gnome-flashback" => Desktop::Other,
                 "kde" => Desktop::Kde,
                 "cosmic" => Desktop::Cosmic,
                 "xfce" => Desktop::Xfce,
@@ -400,6 +402,7 @@ mod tests {
         for (name, desktop) in [
             ("GNOME", Desktop::Gnome),
             ("ubuntu:GNOME", Desktop::Gnome),
+            ("GNOME-Flashback:GNOME", Desktop::Other),
             ("KDE", Desktop::Kde),
             ("COSMIC", Desktop::Cosmic),
             ("XFCE", Desktop::Xfce),

@@ -523,7 +523,12 @@ fn item_property(name: &str, state: &State) -> Variant {
             )
                 .to_variant()
         }
-        "ItemIsMenu" => true.to_variant(),
+        // Plasma opens an "is a menu" item's menu on a left click and never sends `Activate`, so the
+        // window could only be raised from a menu entry that carries no activation token (KWin may
+        // then only flash it). On Plasma a left click activates (with the token); right opens the menu.
+        "ItemIsMenu" => {
+            (crate::desktop_env::current() != crate::desktop_env::Desktop::Kde).to_variant()
+        }
         "Menu" => glib::variant::ObjectPath::try_from(MENU_PATH.to_string())
             .map(|path| path.to_variant())
             .unwrap_or_else(|_| "/".to_variant()),
