@@ -1053,3 +1053,24 @@ fn a_healthy_link_keeps_the_full_picture_at_the_start_rate() {
         assert_eq!(size, None, "{w}x{h} at the start rate");
     }
 }
+
+#[test]
+fn jitter_on_a_nearly_silent_stream_is_not_congestion() {
+    let still = LinkReport {
+        loss: 0.0,
+        rtt_ms: Some(0.0),
+        jitter_ms: Some(60.0),
+    };
+    // 140 kbps of a still desktop: the jitter figure means nothing, the target must not fall.
+    let trusted = trusted_report(still, 140_000);
+    assert_eq!(trusted.jitter_ms, None);
+    assert!(next_bitrate(START_BITRATE, &trusted, 0.0) > START_BITRATE);
+    assert_eq!(
+        first_report_bitrate(START_BITRATE, &trusted),
+        LAN_START_BITRATE
+    );
+    // With real traffic flowing the same jitter still backs off.
+    let busy = trusted_report(still, 4_000_000);
+    assert_eq!(busy.jitter_ms, Some(60.0));
+    assert!(next_bitrate(START_BITRATE, &busy, 0.0) < START_BITRATE);
+}

@@ -44,6 +44,18 @@ pub(super) fn next_bitrate(current: u32, report: &LinkReport, baseline_ms: f64) 
     ((f64::from(current) * factor) as u32).clamp(MIN_BITRATE, MAX_BITRATE)
 }
 
+/// Jitter is only a congestion signal while real traffic flows. On a mostly still desktop a few packets a
+/// second make the receiver's jitter figure swing 20-70 ms on a clean LAN; read as queueing it dragged the
+/// target to 150-400 kbps with no loss at all (a blurry picture, and with the size governor a tiny one).
+pub(super) const JITTER_TRUST_BPS: u64 = 1_000_000;
+
+pub(super) fn trusted_report(mut report: LinkReport, sent_bps: u64) -> LinkReport {
+    if sent_bps < JITTER_TRUST_BPS {
+        report.jitter_ms = None;
+    }
+    report
+}
+
 /// Where a share starts when its first receiver report shows a clean link a
 /// LAN away (round trip under 20 ms, nothing lost): the LAN start the phone's
 /// own share uses, instead of climbing 2.5 to 8 Mbps over ~8 s of soft picture.
@@ -55,7 +67,7 @@ pub(super) fn first_report_bitrate(current: u32, report: &LinkReport) -> u32 {
         && report.rtt_ms.is_some_and(|rtt| rtt < 20.0)
         && report.jitter_ms.is_none_or(|jitter| jitter < 10.0);
     if clean_lan {
-        current.max(LAN_START_BITRATE).min(MAX_BITRATE)
+        current.clamp(LAN_START_BITRATE, MAX_BITRATE)
     } else {
         current
     }
@@ -142,7 +154,7 @@ pub(super) fn fps_cap_for(bitrate: u32, full_fps: i32) -> i32 {
     } else {
         full_fps
     };
-    cap.min(full_fps).max(1)
+    cap.clamp(1, full_fps.max(1))
 }
 
 /// The size at a rung: even numbers, the aspect ratio kept.
@@ -310,14 +322,15 @@ pub(super) fn spawn_bitrate_controller(
                     // The baseline follows a link that got slower for good.
                     baseline_ms = (baseline_ms * 1.01).min(rtt);
                 }
+                let sent_bps = bytes_before
+                    .map_or(0, |before| bytes_sent.saturating_sub(before) * 8);
+                bytes_before = Some(bytes_sent);
+                let report = trusted_report(report, sent_bps);
                 let next = if std::mem::take(&mut first_report) {
                     first_report_bitrate(bitrate, &report)
                 } else {
                     next_bitrate(bitrate, &report, baseline_ms)
                 };
-                let sent_bps = bytes_before
-                    .map_or(0, |before| bytes_sent.saturating_sub(before) * 8);
-                bytes_before = Some(bytes_sent);
                 let next = memory.apply(bitrate, next, &report, sent_bps);
                 if next != bitrate {
                     bitrate = next;
