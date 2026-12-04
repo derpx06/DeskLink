@@ -74,7 +74,9 @@ pub(super) fn files_digest<'a>(files: impl Iterator<Item = (&'a str, Option<&'a 
 /// lacked counts as empty). The test `a_copy_is_ours_when_stamped_or_a_shipped_build`
 /// prints the digest to add. A copy installed by hand, with no stamp, is
 /// still ours and safe to update.
-pub(super) const KNOWN_BUILDS: [&str; 35] = [
+pub(super) const KNOWN_BUILDS: [&str; 36] = [
+    // A Glide card no longer shows an End button the app would refuse.
+    "99164887d8b748511f73af675879617fe7e8440bba374e5c5159eab83a2ee081",
     // Copy pass: sentence case and "and" in the menu words.
     "ba5372fca1c919b08fb74df8a60a273a10012951b51b1df268ab30a75fea391f",
     // The music row sits directly under the header.
