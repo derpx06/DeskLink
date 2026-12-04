@@ -586,10 +586,13 @@ pub fn show_remote_control_dialog(
 
     // A screen the phone offered is already being started under its id.
     let restarter = Rc::new(RefCell::new(Restarter::default()));
-    if matches!(
-        session_state(device.as_str()),
-        None | Some(SessionState::Idle | SessionState::Stopped)
-    ) {
+    let (opening, desk_shared) = window_session(device.as_str());
+    if !desk_shared
+        && matches!(
+            opening,
+            None | Some(SessionState::Idle | SessionState::Stopped)
+        )
+    {
         daemon.send(DaemonCommand::StartPhoneRemoteControl(device.to_string()));
         restarter.borrow_mut().sent(std::time::Instant::now());
     }
@@ -727,13 +730,14 @@ pub fn show_remote_control_dialog(
                     }
                 }
             }
-            let state = session_state(device.as_str());
+            let (state, desk_shared) = window_session(device.as_str());
             // Asked again only when nothing was refused: not after the phone
             // declined or stopped sharing (the person asks again, with the
-            // button), only after a dropped link comes back.
-            if restarter
-                .borrow_mut()
-                .step(
+            // button), only after a dropped link comes back. Not while the
+            // phone views this desk: the desk refuses to start (one session per
+            // device), and the window asks once that share ends.
+            if !desk_shared
+                && restarter.borrow_mut().step(
                     state,
                     session_said_why(device.as_str()),
                     link_ready.get(),
@@ -893,6 +897,7 @@ pub fn show_remote_control_dialog(
                 typed_without_control: typed_without_control
                     .get()
                     .is_some_and(|at| at.elapsed() < TYPING_HINT_FOR),
+                desk_shared,
             });
             let connecting = if link_quiet.get() {
                 format!("Checking the connection to {phone}…")
@@ -1179,7 +1184,7 @@ pub fn show_remote_control_dialog(
                 typed.set(Some(std::time::Instant::now()));
                 let has_picture = picture.upgrade().is_some_and(|p| p.paintable().is_some());
                 if may_ask_control(
-                    session_state(device.as_str()),
+                    window_session(device.as_str()).0,
                     has_picture,
                     session_phone_screen(device.as_str()).is_some(),
                 ) && last.get().elapsed() >= std::time::Duration::from_secs(2)
@@ -1538,12 +1543,32 @@ fn phone_status_line(
     }
 }
 
-fn session_state(device_id: &str) -> Option<SessionState> {
+/// The session as the Phone Screen window reads it, and whether the device is
+/// viewing this computer's screen instead. One session per device serves both
+/// directions: a share of this desk is not the phone's screen, and read as it
+/// the window said "Waiting for <phone>: tap Allow there" for a prompt nobody
+/// had been shown, then "did not answer".
+fn window_session(device_id: &str) -> (Option<SessionState>, bool) {
     crate::device_links::webrtc::remote_session::sessions()
         .lock()
-        .ok()?
-        .get(device_id)
-        .map(|session| session.state())
+        .ok()
+        .map_or((None, false), |open| window_view(open.get(device_id)))
+}
+
+fn window_view(
+    session: Option<&crate::device_links::webrtc::remote_session::RemoteSession>,
+) -> (Option<SessionState>, bool) {
+    use crate::device_links::webrtc::remote_session::ScreenDirection;
+    let Some(session) = session else {
+        return (None, false);
+    };
+    let desk_shared = session.direction() == Some(ScreenDirection::DesktopToPhone)
+        && !matches!(session.state(), SessionState::Idle | SessionState::Stopped);
+    if desk_shared {
+        (None, true)
+    } else {
+        (Some(session.state()), false)
+    }
 }
 
 /// Whether the session ended with a word on how (declined, stopped, no
@@ -2741,6 +2766,42 @@ mod tests {
         assert!(!fresh.step(None, false, true, start + Duration::from_secs(1)));
         assert!(fresh.step(None, false, true, start + Duration::from_secs(4)));
         assert!(!Restarter::default().step(None, false, false, start));
+    }
+
+    /// The phone viewing this desk is not its screen being asked for: the
+    /// window neither waits for an Allow nobody was shown nor asks (the desk
+    /// would refuse), and says why; once that share ends it is its own again.
+    #[test]
+    fn a_share_of_this_desk_is_not_read_as_the_phones_screen() {
+        use crate::device_links::webrtc::remote_session::{RemoteSession, ScreenDirection};
+        let mut session = RemoteSession::new();
+        session.begin_view(ScreenDirection::DesktopToPhone);
+        assert_eq!(window_view(Some(&session)), (None, true));
+        let notice = status_notice(Seen {
+            state: None,
+            phone: "Pixel 9",
+            desk_shared: true,
+            ..Seen::default()
+        })
+        .unwrap();
+        assert_eq!(
+            notice.text,
+            "Pixel 9 is viewing this computer \u{b7} its screen shows here once that ends"
+        );
+        let mut restarter = Restarter::default();
+        assert!(!restarter.waiting(window_view(Some(&session)).0, false));
+        session.stop();
+        assert_eq!(
+            window_view(Some(&session)),
+            (Some(SessionState::Stopped), false)
+        );
+        let mut viewing = RemoteSession::new();
+        viewing.begin_view(ScreenDirection::PhoneToDesktop);
+        assert_eq!(
+            window_view(Some(&viewing)),
+            (Some(SessionState::RequestingView), false)
+        );
+        assert_eq!(window_view(None), (None, false));
     }
 
     /// A peer rebuilt mid-share (the phone restarted its offer, a dead data

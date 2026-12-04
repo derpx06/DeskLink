@@ -135,6 +135,9 @@ pub(crate) struct Seen<'a> {
     pub(crate) typing: Option<&'a str>,
     /// A key was typed here a moment ago without control of the phone.
     pub(crate) typed_without_control: bool,
+    /// The device is viewing this computer's screen: its own cannot be shown
+    /// here meanwhile (one screen session per device, either direction).
+    pub(crate) desk_shared: bool,
 }
 
 /// How long the strip keeps a word about typing after the last key.
@@ -281,6 +284,11 @@ fn state_notice(seen: Seen) -> Option<Notice> {
             format!("Waiting for {phone}: tap Allow there")
         })
     };
+    if seen.desk_shared {
+        return say(format!(
+            "{phone} is viewing this computer \u{b7} its screen shows here once that ends"
+        ));
+    }
     match seen.state {
         Some(SessionState::RequestingView) => waiting(),
         Some(
