@@ -6,7 +6,7 @@
 use super::*;
 
 /// Encoder bitrate bounds for the desktop screen.
-pub(super) const MIN_BITRATE: u32 = 400_000;
+pub(super) const MIN_BITRATE: u32 = 150_000;
 pub(super) const MAX_BITRATE: u32 = 12_000_000;
 
 /// What the phone's receiver reports say about the link, once a second.
@@ -116,6 +116,97 @@ impl LossMemory {
     }
 }
 
+/// How big and how fast the picture may be for the bitrate it has. A full
+/// 1920x1080 frame cannot be coded in 400 kbps: measured on a 300 kbps link
+/// the encoder sent 700-1200 kbps against that target, 50-75 % of it was
+/// lost and the viewer's jitter buffer ran to 4.7 s. So the long side steps
+/// down (100/75/50/37/25 %) and the frame rate is capped as the target falls,
+/// by pixels per second the rate can pay for ([`BITS_PER_PIXEL`]). A step down
+/// is at once; a step up waits [`GOVERNOR_UP_SECONDS`] of room, one rung at a
+/// time, so it never flaps. Nothing here names a device or a network.
+#[derive(Debug)]
+pub(super) struct Governor {
+    level: usize,
+}
+
+pub(super) const SCALE_LEVELS: [f64; 5] = [1.0, 0.75, 0.5, 0.375, 0.25];
+pub(super) const BITS_PER_PIXEL: f64 = 0.035;
+pub(super) const GOVERNOR_UP_SECONDS: u32 = 5;
+
+/// The frame rate cap the bitrate can carry: 15 below 600 kbps, 30 below 1.5 Mbps.
+pub(super) fn fps_cap_for(bitrate: u32, full_fps: i32) -> i32 {
+    let cap = if bitrate < 600_000 {
+        15
+    } else if bitrate < 1_500_000 {
+        30
+    } else {
+        full_fps
+    };
+    cap.min(full_fps).max(1)
+}
+
+/// The size at a rung: even numbers, the aspect ratio kept.
+pub(super) fn scaled_size(width: i32, height: i32, level: usize) -> (i32, i32) {
+    let scale = SCALE_LEVELS[level.min(SCALE_LEVELS.len() - 1)];
+    let even = |value: i32| (((f64::from(value) * scale).round() as i32).max(2)) & !1;
+    (even(width), even(height))
+}
+
+impl Governor {
+    pub(super) fn new() -> Self {
+        Self { level: 0 }
+    }
+
+    /// The best rung the bitrate pays for at `full` size and fps.
+    fn wanted(bitrate: u32, width: i32, height: i32, full_fps: i32) -> usize {
+        let fps = f64::from(fps_cap_for(bitrate, full_fps));
+        (0..SCALE_LEVELS.len())
+            .find(|level| {
+                let (w, h) = scaled_size(width, height, *level);
+                f64::from(w) * f64::from(h) * fps * BITS_PER_PIXEL <= f64::from(bitrate)
+            })
+            .unwrap_or(SCALE_LEVELS.len() - 1)
+    }
+
+    /// One call a second: the new size when the rung changed.
+    pub(super) fn step(
+        &mut self,
+        bitrate: u32,
+        width: i32,
+        height: i32,
+        full_fps: i32,
+        up_streak: &mut u32,
+    ) -> Option<(i32, i32)> {
+        let wanted = Self::wanted(bitrate, width, height, full_fps);
+        if wanted > self.level {
+            self.level = wanted;
+            *up_streak = 0;
+        } else if wanted < self.level {
+            *up_streak += 1;
+            if *up_streak < GOVERNOR_UP_SECONDS {
+                return None;
+            }
+            self.level -= 1;
+            *up_streak = 0;
+        } else {
+            *up_streak = 0;
+            return None;
+        }
+        Some(scaled_size(width, height, self.level))
+    }
+}
+
+/// The quantizer ceiling for a target: screen text stays clean up to 2 Mbps
+/// (50); below it the encoder may go as coarse as VP8 allows, or it overshoots
+/// its target and the link drops what does not fit.
+pub(super) fn max_quantizer_for(bitrate: u32) -> u32 {
+    if bitrate >= 2_000_000 {
+        50
+    } else {
+        63
+    }
+}
+
 /// Seconds of a condition before the frame rate changes, so it never flaps.
 pub(super) const FPS_HOLD_SECONDS: u32 = 5;
 
@@ -163,15 +254,17 @@ pub(super) fn spawn_bitrate_controller(
     webrtcbin: &gst::Element,
     encoder: &gst::Element,
     rate: &gst::Element,
+    filter: &gst::Element,
     full_fps: i32,
     chain_stats: ChainStats,
     ssrc: Option<u32>,
 ) -> Arc<AtomicBool> {
     let stop = Arc::new(AtomicBool::new(false));
-    let (webrtcbin, encoder, rate, flag) = (
+    let (webrtcbin, encoder, rate, filter, flag) = (
         webrtcbin.downgrade(),
         encoder.downgrade(),
         rate.downgrade(),
+        filter.downgrade(),
         Arc::clone(&stop),
     );
     let spawned = std::thread::Builder::new()
@@ -184,8 +277,13 @@ pub(super) fn spawn_bitrate_controller(
             let mut tick = 0u64;
             let mut last_bytes = None;
             let mut silent_logged = false;
+            let mut full_size: Option<(i32, i32)> = None;
             let mut first_report = true;
             let mut memory = LossMemory::default();
+            let mut governor = Governor::new();
+            let mut up_streak = 0u32;
+            let mut quantizer = max_quantizer_for(START_BITRATE);
+            let mut cap = fps_cap_for(bitrate, full_fps);
             let mut bytes_before: Option<u64> = None;
             while !flag.load(Ordering::Relaxed) {
                 std::thread::sleep(std::time::Duration::from_secs(1));
@@ -224,11 +322,21 @@ pub(super) fn spawn_bitrate_controller(
                     set_encoder_bitrate(&encoder, bitrate);
                 }
                 let next = next_fps(fps, full_fps, bitrate, report.loss, &mut streak);
-                if next != fps {
+                let capped = next.min(fps_cap_for(bitrate, full_fps));
+                if next != fps || capped != cap {
                     fps = next;
+                    cap = capped;
                     if let Some(rate) = rate.upgrade() {
-                        set_if_present(&rate, "max-rate", &fps.to_string());
+                        set_if_present(&rate, "max-rate", &cap.to_string());
                     }
+                }
+                let wanted_quantizer = max_quantizer_for(bitrate);
+                if wanted_quantizer != quantizer {
+                    quantizer = wanted_quantizer;
+                    set_if_present(&encoder, "max-quantizer", &quantizer.to_string());
+                }
+                if let Some(filter) = filter.upgrade() {
+                    resize_if_needed(&filter, &mut governor, bitrate, full_fps, &mut up_streak, &mut full_size);
                 }
                 if crate::debug_logging() && tick % 2 == 0 {
                     // The byte count is the stream's, not this share's: the
@@ -252,6 +360,44 @@ pub(super) fn spawn_bitrate_controller(
         eprintln!("[DeskLink] Screen bitrate control unavailable: {error}");
     }
     stop
+}
+
+/// Applies the governor's rung to the encoder's caps filter: its width and
+/// height, the format and the rest kept. The first call reads the full size
+/// from the filter itself; a filter with no size (nothing to scale) is left alone.
+fn resize_if_needed(
+    filter: &gst::Element,
+    governor: &mut Governor,
+    bitrate: u32,
+    full_fps: i32,
+    up_streak: &mut u32,
+    full_size: &mut Option<(i32, i32)>,
+) {
+    let Some(caps) = filter.property::<Option<gst::Caps>>("caps") else {
+        return;
+    };
+    let Some(structure) = caps.structure(0) else {
+        return;
+    };
+    let (Ok(width), Ok(height)) = (
+        structure.get::<i32>("width"),
+        structure.get::<i32>("height"),
+    ) else {
+        return;
+    };
+    let (full_w, full_h) = *full_size.get_or_insert((width, height));
+    if let Some((new_w, new_h)) = governor.step(bitrate, full_w, full_h, full_fps, up_streak) {
+        let mut caps = caps.copy();
+        if let Some(structure) = caps.make_mut().structure_mut(0) {
+            structure.set("width", new_w);
+            structure.set("height", new_h);
+        }
+        filter.set_property("caps", &caps);
+        debug_log!(
+            "[DeskLink] screen size {full_w}x{full_h} -> {new_w}x{new_h} for {} kbps",
+            bitrate / 1000
+        );
+    }
 }
 
 /// The phone's receiver reports (the worst of them) and the bytes sent so

@@ -161,6 +161,7 @@ impl DesktopScreenCapture {
         let request = request.served(width, height);
         let (scale, convert, rate, filter, queue, encoder, payloader) =
             encoder_chain(width, height, request)?;
+        let size_filter = filter.clone();
 
         // Frames in system memory. Offered DMA-BUF (vapostproc takes it),
         // PipeWire negotiated buffers with Mutter's tiled modifiers that
@@ -323,6 +324,7 @@ impl DesktopScreenCapture {
                     webrtcbin,
                     &encoder,
                     &rate,
+                    &size_filter,
                     request.fps,
                     chain_stats.clone(),
                     continuity.map(|continuity| continuity.ssrc),

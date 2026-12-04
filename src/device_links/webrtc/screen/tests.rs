@@ -400,16 +400,13 @@ fn heavy_loss_jumps_to_what_got_through_and_the_climb_creeps_near_it() {
     let jumped = memory.apply(12_000_000, proposed, &heavy, 800_000);
     assert!(jumped <= 400_000 * 85 / 100 + MIN_BITRATE, "{jumped}");
     assert!(jumped < proposed / 10, "not 0.75x a second");
-    // Clean again: the plain step would climb 15 % a second; near the ceiling it creeps 3 %.
+    // Clean again: it climbs to the 400 kbps that got through, then creeps 3 % a second.
     let mut rate = jumped;
     for _ in 0..5 {
         let up = next_bitrate(rate, &clean, 5.0);
         rate = memory.apply(rate, up, &clean, u64::from(rate));
     }
-    assert!(
-        rate <= (f64::from(jumped) * 1.03f64.powi(5)) as u32 + 2,
-        "{rate}"
-    );
+    assert!(rate <= (400_000.0 * 1.03f64.powi(5)) as u32, "{rate}");
     // Forgotten after 20 clean seconds: the normal climb returns.
     for _ in 0..CEILING_FORGET_SECONDS {
         let up = next_bitrate(rate, &clean, 5.0);
@@ -1009,4 +1006,39 @@ fn a_frame_without_a_duration_gets_one_before_the_rate_limiter() {
     );
     pipeline.set_state(gst::State::Null).unwrap();
     assert_eq!(with_duration.load(Ordering::SeqCst), 3);
+}
+
+#[test]
+fn a_falling_target_scales_the_picture_down_and_a_rising_one_waits_before_growing_it() {
+    let (w, h, fps) = (1920, 1080, 60);
+    let mut governor = Governor::new();
+    let mut up = 0;
+    // 12 Mbps pays for the full picture.
+    assert_eq!(governor.step(12_000_000, w, h, fps, &mut up), None);
+    // 400 kbps at 15 fps cannot: a smaller rung at once, even sizes, aspect kept.
+    let (sw, sh) = governor
+        .step(400_000, w, h, fps, &mut up)
+        .expect("a step down");
+    assert!(sw < 1920 && sw % 2 == 0 && sh % 2 == 0);
+    assert!((f64::from(sw) / f64::from(sh) - 16.0 / 9.0).abs() < 0.05);
+    // More room: nothing for 4 s, then one rung up at the fifth.
+    let mut grew = None;
+    for second in 1..=5 {
+        grew = governor.step(12_000_000, w, h, fps, &mut up);
+        assert_eq!(
+            grew.is_some(),
+            second == GOVERNOR_UP_SECONDS as usize,
+            "second {second}"
+        );
+    }
+    assert!(grew.expect("one rung up").0 > sw);
+    // The caps follow the target, and a weak link also lets the encoder go coarser.
+    assert_eq!(fps_cap_for(400_000, 60), 15);
+    assert_eq!(fps_cap_for(1_000_000, 60), 30);
+    assert_eq!(fps_cap_for(8_000_000, 60), 60);
+    assert_eq!(fps_cap_for(400_000, 10), 10, "never above what was asked");
+    assert_eq!(
+        (max_quantizer_for(400_000), max_quantizer_for(4_000_000)),
+        (63, 50)
+    );
 }
