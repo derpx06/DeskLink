@@ -149,7 +149,9 @@ pub(super) fn encoder_chain(
             .build(),
     );
     encoder.set_property("deadline", 1i64);
-    encoder.set_property("cpu-used", 5i32);
+    // Negative: libvpx picks its own speed per frame to meet the real-time deadline on whatever CPU this is (as
+    // browsers do), instead of a fixed speed that dropped a quarter of the frames of a moving 1080p desktop here.
+    encoder.set_property("cpu-used", -6i32);
     encoder.set_property("target-bitrate", START_BITRATE as i32);
     // Keyframes come on the decoder's request (throttled); this is only the
     // safety net for a request that never arrives.

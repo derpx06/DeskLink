@@ -551,7 +551,7 @@ fn the_encoder_chain_is_tuned_for_screens() {
     assert_eq!(encoder.property::<i32>("max-quantizer"), 50);
     assert_eq!(encoder.property::<i32>("noise-sensitivity"), 0);
     assert_eq!(encoder.property::<i32>("static-threshold"), 0);
-    assert_eq!(encoder.property::<i32>("cpu-used"), 5);
+    assert_eq!(encoder.property::<i32>("cpu-used"), -6, "real-time speed chosen per frame");
     // A phone that fits in 1920 gets its 60 fps.
     assert_eq!(
         ScreenRequest::from_parts(Some(1920), Some(60))
