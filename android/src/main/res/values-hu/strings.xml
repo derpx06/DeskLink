@@ -1,0 +1,181 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+  <string name="app_name">DeskLink</string>
+  <string name="manifest_label_share">Küldés eszközre</string>
+  <string name="foreground_notification_no_devices">Nincs csatlakozva egy eszközhöz sem</string>
+  <string name="foreground_notification_devices">Csatlakozva ehhez: %s</string>
+  <string name="foreground_notification_send_clipboard">Vágólap küldése</string>
+  <string name="pref_plugin_battery">Akkumulátor jelentés</string>
+  <string name="pref_plugin_battery_desc">Akkumulátorállapot időszakos jelentése</string>
+  <string name="pref_plugin_clipboard">Vágólap szinkronizáció</string>
+  <string name="pref_plugin_clipboard_desc">A vágólap tartalmának megosztása</string>
+  <string name="pref_plugin_clipboard_sent">Vágólap elküldve</string>
+  <string name="pref_plugin_mousepad">Távirányítás</string>
+  <string name="pref_plugin_mpris">Multimédiavezérlők</string>
+  <string name="pref_plugin_mpris_desc">Médialejátszók távirányítása</string>
+  <string name="pref_plugin_contacts">Névjegyszinkronizáló</string>
+  <string name="pref_plugin_contacts_desc">Az eszköz névjegyeinek szinkronizálása</string>
+  <string name="pref_plugin_ping">Ping</string>
+  <string name="pref_plugin_ping_desc">Pingek küldése és fogadása</string>
+  <string name="pref_plugin_notifications">Értesítés szinkronizáció</string>
+  <string name="pref_plugin_notifications_desc">Hozzáférés az értesítésekhez más eszközökről</string>
+  <string name="pref_plugin_receive_notifications">Értesítések fogadása</string>
+  <string name="pref_plugin_receive_notifications_desc">Értesítések fogadása más eszközökről, és megjelenítésük Androidon</string>
+  <string name="pref_plugin_sharereceiver">Megosztás és fogadás</string>
+  <string name="pref_plugin_sharereceiver_desc">Fájlok és URL-ek megosztása eszközök között</string>
+  <string name="device_list_empty">Nincsenek eszközök</string>
+  <string name="ok">OK</string>
+  <string name="cancel">Mégsem</string>
+  <string name="open_settings">Beállítások megnyitása</string>
+  <string name="no_permissions">Engedélyt kell adnia az értesítésekhez való hozzáféréshez</string>
+  <string name="no_permission_mprisreceiver">A médialejátszók távirányításához engedélyt kell adnia az értesítésekhez hozzáféréshez</string>
+  <string name="send_ping">Ping küldése</string>
+  <string name="open_mousepad">Távirányítás</string>
+  <string name="mousepad_sensitivity_settings_title">Érintőtábla érzékenység beállítása</string>
+  <string name="mousepad_scroll_direction_title">Fordított görgetési irány</string>
+  <string-array name="mousepad_sensitivity_entries">
+    <item>Leglassabb</item>
+    <item>Leglassabb felett</item>
+    <item>Alapértelmezett</item>
+    <item>Alapértelmezett felett</item>
+    <item>Leggyorsabb</item>
+  </string-array>
+  <string name="mouse_receiver_plugin_description">Távoli egérmozgások fogadása</string>
+  <string name="mouse_receiver_plugin_name">Egérvevő</string>
+  <string name="device_menu_unpair">Leválasztás</string>
+  <string name="error_not_reachable">Az eszköz nem érhető el</string>
+  <string name="error_already_paired">Az eszköz már párosítva van</string>
+  <string name="error_timed_out">Időtúllépés</string>
+  <string name="error_canceled_by_user">Megszakítva a felhasználó által</string>
+  <string name="error_canceled_by_other_peer">A másik partner megszakította</string>
+  <string name="my_device_fingerprint">Az eszköz tanúsítványának SHA256 ujjlenyomata:</string>
+  <string name="remote_device_fingerprint">A távoli eszköz tanúsítványának SHA256 ujjlenyomata:</string>
+  <string name="pair_requested">Párosítás kérve</string>
+  <plurals name="incoming_file_title">
+    <item quantity="one">%1$d fájl fogadása innen: %2$s</item>
+    <item quantity="other">%1$d fájl fogadása innen: %2$s</item>
+  </plurals>
+  <plurals name="incoming_files_text">
+    <item quantity="one">Fájl: %1s</item>
+    <item quantity="other">(%2$d / %3$d fájl): %1$s</item>
+  </plurals>
+  <plurals name="outgoing_file_title">
+    <item quantity="one">%1$d fájl küldése ide: %2$s</item>
+    <item quantity="other">%1$d fájl küldése ide: %2$s</item>
+  </plurals>
+  <plurals name="outgoing_files_text">
+    <item quantity="one">Fájl: %1$s</item>
+    <item quantity="other">(%2$d / %3$d fájl): %1$s</item>
+  </plurals>
+  <plurals name="received_files_title">
+    <item quantity="one">Fájl érkezett innen: %1$s</item>
+    <item quantity="other">%2$d fájl érkezett innen: %1$s</item>
+  </plurals>
+  <plurals name="received_files_fail_title">
+    <item quantity="one">Sikertelen fájlfogadás innen: %1$s</item>
+    <item quantity="other">%2$d / %3$d fájl fogadása sikertelen innen: %1$s</item>
+  </plurals>
+  <plurals name="sent_files_title">
+    <item quantity="one">Fájl küldve ide: %1$s</item>
+    <item quantity="other">%2$d fájl küldve ide: %1$s</item>
+  </plurals>
+  <plurals name="send_files_fail_title">
+    <item quantity="one">Sikertelen fájlküldés ide: %1$s</item>
+    <item quantity="other">%2$d / %3$d fájl küldése sikertelen ide: %1$s</item>
+  </plurals>
+  <string name="tap_to_open">Koppintson a megnyitáshoz</string>
+  <string name="received_file_text">Koppintson a(z) „%1s” megnyitásához</string>
+  <string name="cannot_create_file">Nem hozható létre a(z) %s fájl</string>
+  <string name="request_pairing">Párosítás kérése</string>
+  <string name="pairing_accept">Elfogadás</string>
+  <string name="pairing_reject">Elutasítás</string>
+  <string name="settings">Beállítások</string>
+  <string name="mpris_play">Lejátszás</string>
+  <string name="mpris_pause">Szünet</string>
+  <string name="mpris_previous">Előző</string>
+  <string name="mpris_next">Következő</string>
+  <string name="mpris_volume">Hangerő</string>
+  <string name="protocol_version_newer">Ez az eszköz egy újabb protokollverziót használ</string>
+  <string name="invalid_device_name">Érvénytelen eszköznév</string>
+  <string name="shareplugin_text_saved">Szöveg érkezett, elmentve a vágólapra</string>
+  <string name="custom_devices_settings">Saját eszközök listája</string>
+  <string name="custom_device_list">Eszközök hozzáadása IP-cím alapján</string>
+  <string name="custom_device_deleted">Saját eszköz észlelve</string>
+  <string name="custom_device_fab_hint">Eszköz hozzáadása</string>
+  <string name="undo">Visszavonás</string>
+  <string name="share_destination_folder_preference">Célmappa</string>
+  <string name="share">Megosztás</string>
+  <string name="share_received_file">„%s” megosztása</string>
+  <string name="title_activity_notification_filter">Értesítésszűrő</string>
+  <string name="filter_apps_info">A kiválasztott alkalmazások értesítései szinkronizálódnak.</string>
+  <string name="show_notification_if_screen_off">Értesítések küldése, csak ha a képernyő ki van kapcsolva</string>
+  <string name="add_device_dialog_title">Eszköz hozzáadása</string>
+  <string name="add_device_hint">Gépnév vagy IP-cím</string>
+  <string name="send_files">Fájlok küldése</string>
+  <string name="device_rename_title">Eszköz átnevezése</string>
+  <string name="device_rename_confirm">Átnevezés</string>
+  <string name="refresh">Frissítés</string>
+  <string name="no_file_browser">Nincsenek fájlkezelők telepítve.</string>
+  <string name="findmyphone_title">Telefon keresése</string>
+  <string name="findmyphone_title_tablet">Tablet keresése</string>
+  <string name="findmyphone_title_tv">TV keresése</string>
+  <string name="findmyphone_description">Megcsörgeti ezt az eszközt, hogy megtalálhassa</string>
+  <string name="findmyphone_found">Megtalálva</string>
+  <string name="permission_explanation">Ez a bővítmény engedélyeket kér a működéshez</string>
+  <string name="optional_permission_explanation">További engedélyeket kell biztosítania az összes funkció bekapcsolásához</string>
+  <string name="contacts_permission_explanation">Ahhoz, hogy megoszthassa a névjegyzékét az asztali számítógépével, meg kell adnia a névjegyek engedélyt</string>
+  <string name="select_ringtone">Válasszon csengőhangot</string>
+  <string name="pref_plugin_mprisreceiver">Médialejátszó vezérlés</string>
+  <string name="pref_plugin_mprisreceiver_desc">A telefon médialejátszóinak vezérlése egy másik eszközről</string>
+  <string name="notification_channel_media_control">Médiavezérlő</string>
+  <string name="device_not_reachable">Az eszköz nem érhető el</string>
+  <string name="pref_plugin_findremotedevice">Távoli eszköz keresése</string>
+  <string name="pref_plugin_findremotedevice_desc">Távoli eszköz csörgetése</string>
+  <string name="ring">Csörgetés</string>
+  <string name="all">Összes</string>
+  <string name="setting_persistent_notification_oreo">Állandó értesítés</string>
+  <string name="setting_persistent_notification_description">Koppintson az Értesítésbeállítások bekapcsolásához/kikapcsolásához</string>
+  <string name="extra_options">További beállítások</string>
+  <string name="privacy_options">Adatvédelmi beállítások</string>
+  <string name="set_privacy_options">Adatvédelmi beállítások megadása</string>
+  <string name="block_contents">Értesítések tartalmának blokkolása</string>
+  <string name="block_images">Képek blokkolása az értesítésekben</string>
+  <string name="no_app_for_opening">Nem található alkalmazás a fájl megnyitásához</string>
+  <string name="trusted_networks">Megbízható hálózatok</string>
+  <string name="trusted_networks_desc">Automatikus felfedezés korlátozása az ismert hálózatokra</string>
+  <string name="add_trusted_network">%1s hozzáadása</string>
+  <string name="empty_trusted_networks_list_text">Még nem adott hozzá megbízható hálózatot</string>
+  <string name="allow_all_networks_text">Összes engedélyezése</string>
+  <string name="location_permission_needed_title">Engedély szükséges</string>
+  <string-array name="theme_list">
+    <item>Akkukimélő által beállítva</item>
+    <item>Világos</item>
+    <item>Sötét</item>
+  </string-array>
+  <string-array name="theme_list_v28">
+    <item>Rendszertéma</item>
+    <item>Világos</item>
+    <item>Sötét</item>
+  </string-array>
+  <string name="report_bug">Hiba bejelentése</string>
+  <string name="donate">Támogatás</string>
+  <string name="source_code">Forráskód</string>
+  <string name="licenses">Licencek</string>
+  <string name="about">Névjegy</string>
+  <string name="authors">Szerzők</string>
+  <string name="easter_egg">Easter Egg</string>
+  <string name="version">Verzió: %s</string>
+  <string name="click_here_to_type">Koppintson a gépeléshez</string>
+  <string name="maintainer_and_developer">Karbantartó és fejlesztő</string>
+  <string name="developer">Fejlesztő</string>
+  <string name="apple_support">macOS támogatás, munka az iOS támogatáson</string>
+  <string name="bug_fixes_and_general_improvements">Hibajavítások és általános fejlesztések</string>
+  <string name="samoilenko_yuri_task">SFTP implementáció, hibajavítások és általános fejlesztések</string>
+  <string name="aniket_kumar_task">SMS bővítmény továbbfejlesztése</string>
+  <string name="alex_fiestas_task">Névjegyek bővítmény továbbfejlesztése</string>
+  <string name="maxim_leshchenko_task">Fejlesztések a felhasználói felületen, és a névjegy oldal</string>
+  <string name="holger_kaelberer_task">Távoli billentyűzet bővítmény és hibajavítások</string>
+  <string name="saikrishna_arcot_task">Támogatás a billentyűzet használatához a távoli bement bővítményben, hibajavítások és általános fejlesztések</string>
+  <string name="everyone_else">Mindenki más, aki hozzájárult a DeskLink fejlesztéséhez az évek alatt</string>
+  <string name="send_clipboard">Vágólap küldése</string>
+</resources>

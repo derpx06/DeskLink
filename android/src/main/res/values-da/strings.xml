@@ -1,0 +1,77 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+  <string name="pref_plugin_battery">Batterirapport</string>
+  <string name="pref_plugin_battery_desc">Rapportér batteristatus periodisk</string>
+  <string name="pref_plugin_clipboard">Synk. af udklipsholder</string>
+  <string name="pref_plugin_clipboard_desc">Del indholdet af udklipsholderen</string>
+  <string name="pref_plugin_mousepad">Eksternt input</string>
+  <string name="pref_plugin_mpris">Multimediekontroller</string>
+  <string name="pref_plugin_mpris_desc">Giver en fjernbetjening til din medieafspiller</string>
+  <string name="pref_plugin_ping">Ping</string>
+  <string name="pref_plugin_ping_desc">Send og modtag ping</string>
+  <string name="pref_plugin_notifications">Synk. af bekendtgørelser</string>
+  <string name="pref_plugin_notifications_desc">Tilgå dine bekendtgørelser fra andre enheder</string>
+  <string name="pref_plugin_receive_notifications">Modtag bekendtgørelser</string>
+  <string name="pref_plugin_receive_notifications_desc">Modtag bekendtgørelser fra den anden enhed og vis dem på Android</string>
+  <string name="pref_plugin_sharereceiver">Del og modtag</string>
+  <string name="pref_plugin_sharereceiver_desc">Del filer og URL\'er mellem enheder</string>
+  <string name="device_list_empty">Ingen enheder</string>
+  <string name="ok">OK</string>
+  <string name="cancel">Annullér</string>
+  <string name="open_settings">Åbn indstillinger</string>
+  <string name="no_permissions">Du skal give tilladelse for at tilgå bekendtgørelser</string>
+  <string name="send_ping">Send ping</string>
+  <string name="open_mousepad">Eksternt input</string>
+  <string name="mousepad_sensitivity_settings_title">Angiv følsomhed for touchpad</string>
+  <string name="mousepad_scroll_direction_title">Omvendt rulleretning</string>
+  <string-array name="mousepad_sensitivity_entries">
+    <item>Mest langsom</item>
+    <item>Over mest langsom</item>
+    <item>Standard</item>
+    <item>Over standard</item>
+    <item>Hurtigst</item>
+  </string-array>
+  <string name="device_menu_unpair">Fjern parring</string>
+  <string name="error_not_reachable">Enheden kan ikke nås</string>
+  <string name="error_already_paired">Enhed allerede parret</string>
+  <string name="error_timed_out">Tidsudløb</string>
+  <string name="error_canceled_by_user">Annulleret af brugeren</string>
+  <string name="error_canceled_by_other_peer">Annulleret af modpart</string>
+  <string name="pair_requested">Anmodet om parring</string>
+  <string name="received_file_text">Tap for at åbne \"%1s\"</string>
+  <string name="request_pairing">Anmod om parring</string>
+  <string name="pairing_accept">Acceptér</string>
+  <string name="pairing_reject">Afvis</string>
+  <string name="mpris_play">Afspil</string>
+  <string name="mpris_previous">Forrige</string>
+  <string name="mpris_next">Næste</string>
+  <string name="mpris_volume">Lydstyrke</string>
+  <string name="protocol_version_newer">Denne enhed bruger en nyere protokolversion</string>
+  <string name="invalid_device_name">Ugyldigt enhedsnavn</string>
+  <string name="shareplugin_text_saved">Modtog tekst, gemt til udklipsholder</string>
+  <string name="custom_devices_settings">Brugertilpasset liste over enheder</string>
+  <string name="custom_device_list">Tilføj enheder via IP</string>
+  <string name="share_destination_folder_preference">Destinationsmappe</string>
+  <string name="title_activity_notification_filter">Bekendtgørelsesfilter</string>
+  <string name="filter_apps_info">Bekendtgørelser vil blive synkroniseret for de valgte apps.</string>
+  <string name="send_files">Send filer</string>
+  <string name="device_rename_title">Omdøb enhed</string>
+  <string name="device_rename_confirm">Omdøb</string>
+  <string name="refresh">Genopfrisk</string>
+  <string name="no_file_browser">Der er ingen filhåndtering installeret.</string>
+  <string name="findmyphone_title">Find min telefon</string>
+  <string name="findmyphone_title_tablet">Find min tablet</string>
+  <string name="findmyphone_description">Ringer til denne enhed, så du kan finde den.</string>
+  <string name="permission_explanation">Dette plugin kræver tilladelser for at virke</string>
+  <string name="optional_permission_explanation">Du skal give ekstra tilladelser for at aktivere alle funktioner</string>
+  <string-array name="theme_list">
+    <item>Set by Battery Saver</item>
+    <item/>
+    <item>Dark</item>
+  </string-array>
+  <string-array name="theme_list_v28">
+    <item/>
+    <item/>
+    <item>Dark</item>
+  </string-array>
+</resources>

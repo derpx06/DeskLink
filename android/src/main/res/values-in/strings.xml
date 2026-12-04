@@ -1,0 +1,176 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+  <string name="app_name">DeskLink</string>
+  <string name="manifest_label_share">Kirim ke Peranti</string>
+  <string name="foreground_notification_no_devices">Belum terhubung ke peranti apa pun</string>
+  <string name="foreground_notification_devices">Terhubung ke: %s</string>
+  <string name="foreground_notification_send_clipboard">Kirim Papan Klip</string>
+  <string name="pref_plugin_battery">Laporan baterai</string>
+  <string name="pref_plugin_battery_desc">Status baterai laporkan secara berkala</string>
+  <string name="pref_plugin_clipboard">Sinkron papan klip</string>
+  <string name="pref_plugin_clipboard_desc">Berbagi konten papan klip</string>
+  <string name="pref_plugin_clipboard_sent">Papan Klip Terkirim</string>
+  <string name="pref_plugin_mousepad">Masukan jarak jauh</string>
+  <string name="pref_plugin_mpris">Kendalikan multimedia</string>
+  <string name="pref_plugin_mpris_desc">Menyediakan sebuah kendali jarak jauh untuk pemutar media Anda</string>
+  <string name="pref_plugin_contacts">Penyinkron Kontak</string>
+  <string name="pref_plugin_contacts_desc">Izinkan menyinkronkan buku kontak pada peranti</string>
+  <string name="pref_plugin_ping">Ping</string>
+  <string name="pref_plugin_ping_desc">Kirim dan terima ping</string>
+  <string name="pref_plugin_notifications">Sinkron notifikasi</string>
+  <string name="pref_plugin_notifications_desc">Akses notifikasi Anda dari peranti lain</string>
+  <string name="pref_plugin_receive_notifications">Terima notifikasi</string>
+  <string name="pref_plugin_receive_notifications_desc">Terima notifikasi dari peranti lain dan menampilkannya pada Android</string>
+  <string name="pref_plugin_sharereceiver">Kirim dan terima</string>
+  <string name="pref_plugin_sharereceiver_desc">Berbagi file dan URL antara peranti</string>
+  <string name="device_list_empty">Tidak ada peranti</string>
+  <string name="ok">Oke</string>
+  <string name="cancel">Batal</string>
+  <string name="open_settings">Buka pengaturan</string>
+  <string name="no_permissions">Anda perlu memberikan izin untuk mengakses notifikasi</string>
+  <string name="no_permission_mprisreceiver">Untuk dapat mengendalikan pemutar media, Anda perlu memberikan akses ke notifikasi</string>
+  <string name="send_ping">Kirim ping</string>
+  <string name="open_mousepad">Masukan jarak jauh</string>
+  <string name="mousepad_sensitivity_settings_title">Setel kepekaan touchpad</string>
+  <string name="mousepad_scroll_direction_title">Arah Menggulir Terbalik</string>
+  <string-array name="mousepad_sensitivity_entries">
+    <item>Lambat</item>
+    <item>Sedikit Lambat</item>
+    <item>Bawaan</item>
+    <item>Lebih Cepat</item>
+    <item>Cepat</item>
+  </string-array>
+  <string name="mouse_receiver_plugin_description">Terima penggerakan mouse jarak jauh</string>
+  <string name="mouse_receiver_plugin_name">Penerima mouse</string>
+  <string name="mouse_receiver_no_permissions">Untuk menerima masukan sentuh secara jarak jauh, Anda perlu memberi izin Aksesibilitas untuk dapat mengendalikan perangkat Anda</string>
+  <string name="device_menu_unpair">Leraikan</string>
+  <string name="error_not_reachable">Peranti tidak dapat dicapai</string>
+  <string name="error_already_paired">Peranti sudah disandingkan</string>
+  <string name="error_timed_out">Waktu habis</string>
+  <string name="error_canceled_by_user">Dibatalkan oleh pengguna</string>
+  <string name="error_canceled_by_other_peer">Dibatalkan oleh kawan lain</string>
+  <string name="my_device_fingerprint">Sidik jari SHA256 pada sertifikat peranti adalah:</string>
+  <string name="remote_device_fingerprint">Sidik jari SHA256 pada sertifikat peranti jarak jauh adalah:</string>
+  <string name="pair_requested">Meminta sanding</string>
+  <plurals name="incoming_file_title">
+    <item quantity="other">Menerima %1$d file dari %2$s</item>
+  </plurals>
+  <plurals name="incoming_files_text">
+    <item quantity="other">File: %1s</item>
+  </plurals>
+  <plurals name="outgoing_file_title">
+    <item quantity="other">Mengirim %1$d file ke %2$s</item>
+  </plurals>
+  <plurals name="outgoing_files_text">
+    <item quantity="other">File: %1$s</item>
+  </plurals>
+  <plurals name="received_files_title">
+    <item quantity="other">File yang diterima dari %1$s</item>
+  </plurals>
+  <plurals name="received_files_fail_title">
+    <item quantity="other">Gagal menerima file dari %1$s</item>
+  </plurals>
+  <plurals name="sent_files_title">
+    <item quantity="other">Kiriman file ke %1$s</item>
+  </plurals>
+  <plurals name="send_files_fail_title">
+    <item quantity="other">Gagal mengirim file ke %1$s</item>
+  </plurals>
+  <string name="tap_to_open">Ketuk untuk membuka</string>
+  <string name="received_file_text">Ketuk untuk membuka \'%1s\'</string>
+  <string name="cannot_create_file">Tidak dapat membuat file %s</string>
+  <string name="request_pairing">Minta penyandingan</string>
+  <string name="pairing_accept">Setujui</string>
+  <string name="pairing_reject">Tolak</string>
+  <string name="settings">Pengaturan</string>
+  <string name="mpris_play">Putar</string>
+  <string name="mpris_pause">Jeda</string>
+  <string name="mpris_previous">Sebelumnya</string>
+  <string name="mpris_next">Selanjutnya</string>
+  <string name="mpris_volume">Volume</string>
+  <string name="mpris_notifications_explanation">Izin notifkasi diperlukan untuk menampilkan media jarak jauh dalam bilah notifikasi</string>
+  <string name="share_to">Bagikan ke…</string>
+  <string name="protocol_version_newer">Perangkat ini menggunakan sebuah versi protokol baru</string>
+  <string name="invalid_device_name">Nama peranti tidak valid</string>
+  <string name="shareplugin_text_saved">Teks diterima, tersimpan ke papan klip</string>
+  <string name="custom_devices_settings">Kustom daftar peranti</string>
+  <string name="custom_device_list">Tambahkan peranti dengan IP</string>
+  <string name="custom_device_deleted">Perangkat kustom yang dihapus</string>
+  <string name="custom_device_fab_hint">Tambahkan sebuah peranti</string>
+  <string name="undo">Urungkan</string>
+  <string name="share_destination_folder_preference">Direktori tujuan</string>
+  <string name="share">Bagikan</string>
+  <string name="share_received_file">Bagikan \"%s\"</string>
+  <string name="title_activity_notification_filter">Filter notifikasi</string>
+  <string name="filter_apps_info">Notifikasi akan disinkronkan terhadap apl terpilih.</string>
+  <string name="show_notification_if_screen_off">Hanya kirimkan notifikasi saja ketika layarnya mati</string>
+  <string name="add_device_dialog_title">Tambahkan peranti</string>
+  <string name="add_device_hint">Alamat IP atau hostname</string>
+  <string name="send_files">Kirim file</string>
+  <string name="device_rename_title">Ubah nama peranti</string>
+  <string name="device_rename_confirm">Ubah Nama</string>
+  <string name="refresh">Segarkan</string>
+  <string name="no_file_browser">Tidak adanya penelusur file yang terinstal.</string>
+  <string name="findmyphone_title">Temukan ponsel saya</string>
+  <string name="findmyphone_title_tablet">Temukan tablet saya</string>
+  <string name="findmyphone_title_tv">Temukan TV saya</string>
+  <string name="findmyphone_description">Deringkan peranti ini sehingga Anda dapat menemukannya</string>
+  <string name="findmyphone_found">Ketemu</string>
+  <string name="permission_explanation">Plugin ini perlu perizinan untuk kerja</string>
+  <string name="optional_permission_explanation">Anda perlu memberikan perizinan tambahan untuk memfungsikan semua fungsi</string>
+  <string name="contacts_permission_explanation">Untuk membagikan buku kontak dengan desktop, Anda harus memberikan perizinan kontak</string>
+  <string name="select_ringtone">Pilih sebuah ringtone</string>
+  <string name="pref_plugin_mprisreceiver">Kendali Pemutar Media</string>
+  <string name="pref_plugin_mprisreceiver_desc">Kendalikan pemutar media ponsel Anda dari peranti lainnya</string>
+  <string name="notification_channel_media_control">Kontrol multimedia</string>
+  <string name="device_not_reachable">Peranti tidak tercapai</string>
+  <string name="pref_plugin_findremotedevice">Temukan peranti jarak jauh</string>
+  <string name="pref_plugin_findremotedevice_desc">Deringkan peranti jarak jauh Anda</string>
+  <string name="ring">Deringkan</string>
+  <string name="all">Semua</string>
+  <string name="setting_persistent_notification_oreo">Notifikasi kukuh</string>
+  <string name="setting_persistent_notification_description">Ketuk untuk memfungsikan/menonfungsikan dalam pengaturan Notifikasi</string>
+  <string name="extra_options">Opsi ekstra</string>
+  <string name="privacy_options">Opsi privasi</string>
+  <string name="set_privacy_options">Atur opsi privasi Anda</string>
+  <string name="block_contents">Blokir konten-konten notifikasi</string>
+  <string name="block_images">Blokir citra-citra dalam notifikasi</string>
+  <string name="no_app_for_opening">Tidak menemukan aplikasi yang dapat membuka berkas ini</string>
+  <string name="trusted_networks">Jaringan terpercaya</string>
+  <string name="trusted_networks_desc">Membatasi autodiscovery untuk mengetahui jaringan</string>
+  <string name="add_trusted_network">Tambahkan %1s</string>
+  <string name="empty_trusted_networks_list_text">Anda belum memiliki jaringan terpercaya apa pun yang ditambahkan</string>
+  <string name="allow_all_networks_text">Perbolehkan semua</string>
+  <string name="location_permission_needed_title">Diperlukan perizinan</string>
+  <string-array name="theme_list">
+    <item>Atur berdasarkan Hemat Baterai</item>
+    <item>Terang</item>
+    <item>Gelap</item>
+  </string-array>
+  <string-array name="theme_list_v28">
+    <item>Sistem Default</item>
+    <item>Terang</item>
+    <item>Gelap</item>
+  </string-array>
+  <string name="report_bug">Laporkan Kutu</string>
+  <string name="donate">Donasi</string>
+  <string name="source_code">Kode Sumber</string>
+  <string name="licenses">Lisensi</string>
+  <string name="about">Tentang</string>
+  <string name="authors">Penulis</string>
+  <string name="easter_egg">Easter Egg</string>
+  <string name="version">Versi %s</string>
+  <string name="click_here_to_type">Ketuk di sini untuk mengetik</string>
+  <string name="maintainer_and_developer">Perawat dan pengembang</string>
+  <string name="developer">Pengembang</string>
+  <string name="apple_support">Dukungan macOS. Bekerja pada dukungan iOS</string>
+  <string name="bug_fixes_and_general_improvements">Perbaikan kutu dan peningkatan umum</string>
+  <string name="samoilenko_yuri_task">Implementasi SFTP, perbaikan kutu dan peningkatan pada umumnya</string>
+  <string name="aniket_kumar_task">Peningkatan plugin SMS</string>
+  <string name="alex_fiestas_task">Peningkatan plugin kontak</string>
+  <string name="maxim_leshchenko_task">Peningkatan UI dan halaman tentang ini</string>
+  <string name="holger_kaelberer_task">Plugin keyboard jarak jauh dan perbaikan kutu</string>
+  <string name="saikrishna_arcot_task">Dukungan untuk penggunaan keyboard di dalam plugin masukan jarak jauh, perbaikan kutu dan peningkatan pada umumnya</string>
+  <string name="everyone_else">Semua orang yang telah berkontribusi pada DeskLink selama bertahun-tahun</string>
+  <string name="send_clipboard">Kirim papan klip</string>
+</resources>

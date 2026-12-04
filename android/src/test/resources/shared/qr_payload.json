@@ -1,0 +1,54 @@
+{
+  "_note": "Pairing code payload shapes (docs/ANY-TO-ANY.md section 5). v1 is what every shipped build emits and reads: id is the shower and the scanner is whoever scans (a phone). v2 is new: showerId, optional scannerId (binds the code to one device); older builds refuse v=2. fp = SHA-256 of the shower's certificate and s = the one-time secret, both base64url without padding (32 bytes each). Pinned by pairing_qr.rs and the Android QR parser tests.",
+  "fpByte": 17,
+  "secretByte": 7,
+  "valid": [
+    {
+      "name": "v1 from an old desktop",
+      "uri": "desklink://pair?v=1&id=desk-1&fp=ERERERERERERERERERERERERERERERERERERERERERE&s=BwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwc&h=192.168.1.5:1716&a=192.168.1.5,10.0.0.7&p=1716",
+      "version": 1,
+      "showerId": "desk-1",
+      "scannerId": null,
+      "host": "192.168.1.5:1716",
+      "addresses": ["192.168.1.5", "10.0.0.7"],
+      "port": 1716
+    },
+    {
+      "name": "v1 with no address hints",
+      "uri": "desklink://pair?v=1&id=desk-1&fp=ERERERERERERERERERERERERERERERERERERERERERE&s=BwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwc",
+      "version": 1,
+      "showerId": "desk-1",
+      "scannerId": null,
+      "host": null,
+      "addresses": [],
+      "port": null
+    },
+    {
+      "name": "v2 addressed to one scanner",
+      "uri": "desklink://pair?v=2&showerId=phone-9&scannerId=desk-1&fp=ERERERERERERERERERERERERERERERERERERERERERE&s=BwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwc&a=192.168.1.9&p=1716",
+      "version": 2,
+      "showerId": "phone-9",
+      "scannerId": "desk-1",
+      "host": null,
+      "addresses": ["192.168.1.9"],
+      "port": 1716
+    },
+    {
+      "name": "v2 for whoever scans",
+      "uri": "desklink://pair?v=2&showerId=phone-9&fp=ERERERERERERERERERERERERERERERERERERERERERE&s=BwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwc",
+      "version": 2,
+      "showerId": "phone-9",
+      "scannerId": null,
+      "host": null,
+      "addresses": [],
+      "port": null
+    }
+  ],
+  "refused": [
+    { "name": "v1 without id", "uri": "desklink://pair?v=1&fp=ERERERERERERERERERERERERERERERERERERERERERE&s=BwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwc" },
+    { "name": "v2 without showerId (an old-style id is not enough)", "uri": "desklink://pair?v=2&id=desk-1&fp=ERERERERERERERERERERERERERERERERERERERERERE&s=BwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwc" },
+    { "name": "unknown version", "uri": "desklink://pair?v=3&showerId=a&fp=ERERERERERERERERERERERERERERERERERERERERERE&s=BwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwc" },
+    { "name": "short secret", "uri": "desklink://pair?v=1&id=desk-1&fp=ERERERERERERERERERERERERERERERERERERERERERE&s=BwcH" },
+    { "name": "not a pairing code", "uri": "https://example.org/pair?v=1&id=x" }
+  ]
+}

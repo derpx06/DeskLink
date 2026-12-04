@@ -1,0 +1,156 @@
+<!--
+SPDX-FileCopyrightText: 2023 Albert Vaca Cintora <albertvaka@gmail.com>
+
+SPDX-License-Identifier: GPL-2.0-only OR GPL-3.0-only OR LicenseRef-KDE-Accepted-GPL
+-->
+
+<resources xmlns:tools="http://schemas.android.com/tools">
+    <!-- NoActionBar because we use a Toolbar widget as ActionBar -->
+    <!-- Not the DynamicColors parent: ThemeUtil applies the wallpaper's colors over this palette
+         at runtime, only while the "Use wallpaper colors" setting is on. -->
+    <style name="DeskLinkThemeBase" parent="Theme.Material3.DayNight.NoActionBar">
+        <item name="colorPrimary">@color/brand_primary</item>
+        <item name="colorOnPrimary">@color/brand_on_primary</item>
+        <item name="colorPrimaryContainer">@color/brand_primary_container</item>
+        <item name="colorOnPrimaryContainer">@color/brand_on_primary_container</item>
+        <item name="colorSecondary">@color/brand_secondary</item>
+        <item name="colorOnSecondary">@color/brand_on_secondary</item>
+        <item name="colorSecondaryContainer">@color/brand_secondary_container</item>
+        <item name="colorOnSecondaryContainer">@color/brand_on_secondary_container</item>
+        <item name="colorTertiary">@color/brand_tertiary</item>
+        <item name="colorOnTertiary">@color/brand_on_tertiary</item>
+        <item name="colorTertiaryContainer">@color/brand_tertiary_container</item>
+        <item name="colorOnTertiaryContainer">@color/brand_on_tertiary_container</item>
+        <item name="android:colorBackground">@color/brand_background</item>
+        <item name="colorOnBackground">@color/brand_on_background</item>
+        <item name="colorSurface">@color/brand_background</item>
+        <item name="colorOnSurface">@color/brand_on_background</item>
+        <item name="colorSurfaceVariant">@color/brand_surface_variant</item>
+        <item name="colorOnSurfaceVariant">@color/brand_on_surface_variant</item>
+        <item name="colorOutline">@color/brand_outline</item>
+        <item name="colorOutlineVariant">@color/brand_outline_variant</item>
+        <item name="colorSurfaceContainerLowest">@color/brand_surface_container_lowest</item>
+        <item name="colorSurfaceContainerLow">@color/brand_surface_container_low</item>
+        <item name="colorSurfaceContainer">@color/brand_surface_container</item>
+        <item name="colorSurfaceContainerHigh">@color/brand_surface_container_high</item>
+        <item name="colorSurfaceContainerHighest">@color/brand_surface_container_highest</item>
+        <item name="toolbarStyle">@style/DeskLinkToolbar</item>
+
+        <item name="materialCardViewStyle">@style/DeskLinkCardStyle</item>
+
+        <!-- https://github.com/material-components/material-components-android/issues/2732 -->
+        <item name="alertDialogTheme">@style/DeskLinkDialogStyle</item>
+        <item name="materialAlertDialogTheme">@style/DeskLinkDialogStyle</item>
+    </style>
+
+    <style name="DeskLinkTheme" parent="DeskLinkThemeBase" />
+
+    <style name="DeskLinkThemeBase.NoActionBar" parent="DeskLinkTheme">
+        <item name="windowActionBar">false</item>
+        <item name="windowNoTitle">true</item>
+    </style>
+
+    <style name="DeskLinkTheme.NoActionBar" parent="DeskLinkThemeBase.NoActionBar" />
+
+    <!-- The launch splash (MainActivity calls installSplashScreen): the app's background in either theme, the mark on its
+         tile, then the app's own theme. The same on every Android version (the library draws it below 12). -->
+    <style name="Theme.DeskLink.Starting" parent="Theme.SplashScreen">
+        <item name="windowSplashScreenBackground">@color/brand_background</item>
+        <item name="windowSplashScreenAnimatedIcon">@drawable/splash_icon</item>
+        <item name="postSplashScreenTheme">@style/DeskLinkTheme.NoActionBar</item>
+    </style>
+
+    <!-- A full-window, see-through activity that draws its own bottom sheet and scrim. -->
+    <style name="DeskLinkTheme.Sheet" parent="DeskLinkTheme">
+        <item name="android:windowIsTranslucent">true</item>
+        <item name="android:windowBackground">@android:color/transparent</item>
+        <item name="android:backgroundDimEnabled">false</item>
+        <item name="android:windowAnimationStyle">@android:style/Animation.Translucent</item>
+    </style>
+
+    <style name="DeskLinkTheme.Toolbar" parent="Widget.AppCompat.Toolbar">
+    </style>
+
+    <!-- Transparent, so the app bar's lift-on-scroll color reaches under the status bar too. -->
+    <style name="DeskLinkToolbar" parent="Widget.Material3.Toolbar" />
+
+
+    <style name="DeskLinkDialogStyle" parent="ThemeOverlay.Material3.MaterialAlertDialog">
+        <item name="android:layout" tools:ignore="PrivateResource">@layout/m3_alert_dialog</item>
+        <item name="dialogCornerRadius">@dimen/desk_dialog_radius</item>
+        <!-- The kit's look for the buttons of every view-based dialog: stadium, 48 dp tall, the
+             positive one filled like PrimaryButton. Logic stays in the dialogs. -->
+        <item name="buttonBarPositiveButtonStyle">@style/DeskLinkDialogButton.Positive</item>
+        <item name="buttonBarNegativeButtonStyle">@style/DeskLinkDialogButton</item>
+        <item name="buttonBarNeutralButtonStyle">@style/DeskLinkDialogButton</item>
+    </style>
+
+    <!-- The window of a Compose dialog card hosted by a DialogFragment (AlertDialogFragment): transparent, dimmed, the card draws itself. -->
+    <style name="DeskLinkDialogWindow" parent="@android:style/Theme.Material.Dialog.NoActionBar">
+        <item name="android:windowBackground">@android:color/transparent</item>
+        <item name="android:windowIsFloating">true</item>
+        <item name="android:backgroundDimEnabled">true</item>
+        <item name="android:windowNoTitle">true</item>
+        <item name="android:windowAnimationStyle">@null</item>
+    </style>
+
+    <style name="DeskLinkDialogShape" parent="ShapeAppearance.Material3.Corner.Full" />
+
+    <style name="DeskLinkDialogButton" parent="Widget.Material3.Button.TextButton.Dialog">
+        <item name="shapeAppearance">@style/DeskLinkDialogShape</item>
+        <item name="android:minHeight">48dp</item>
+        <item name="android:textColor">?attr/colorPrimary</item>
+    </style>
+
+    <style name="DeskLinkDialogButton.Positive" parent="Widget.Material3.Button.TextButton.Dialog">
+        <item name="shapeAppearance">@style/DeskLinkDialogShape</item>
+        <item name="android:minHeight">48dp</item>
+        <item name="backgroundTint">?attr/colorPrimary</item>
+        <item name="android:textColor">?attr/colorOnPrimary</item>
+    </style>
+
+    <style name="DeskLinkCardStyle" parent="@style/Widget.Material3.CardView.Elevated"/>
+
+    <style name="DeskLinkCardStyle.Filled" parent="@style/Widget.Material3.CardView.Filled"/>
+
+    <style name="MainNavigationView">
+    </style>
+
+    <style name="DeskLinkButton.IconButton" parent="Widget.Material3.Button.IconButton.Filled">
+        <item name="iconGravity">textStart</item>
+        <item name="cornerRadius">24dp</item>
+    </style>
+
+    <style name="DeskLinkButton.IconButton.Secondary" parent="Widget.Material3.Button.IconButton.Filled.Tonal">
+        <item name="iconGravity">textStart</item>
+        <item name="cornerRadius">12dp</item>
+    </style>
+
+    <style name="ActionModeStyle" parent="Widget.AppCompat.ActionMode">
+    </style>
+    <style name="Theme.Transparent" parent="@style/Theme.AppCompat.NoActionBar">
+        <item name="android:windowIsTranslucent">true</item>
+        <item name="android:windowBackground">@android:color/transparent</item>
+        <item name="android:windowContentOverlay">@null</item>
+        <item name="android:windowNoTitle">true</item>
+        <!-- Never floating: a floating window is sized like a system dialog (about 75% of the width), which turned the
+             full-screen accessibility guide into a narrow card with the page showing on both sides. The activities on
+             this theme draw their own Compose dialogs (their own windows) or a full-screen page. -->
+        <item name="android:backgroundDimEnabled">false</item>
+    </style>
+
+    <style name="AboutButton">
+        <item name="android:layout_width">84dp</item>
+        <item name="android:layout_height">84dp</item>
+        <item name="android:layout_margin">4dp</item>
+        <item name="android:background">?attr/selectableItemBackgroundBorderless</item>
+    </style>
+    <style name="AboutButton.TextView">
+        <item name="android:layout_width">84dp</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:layout_gravity">center</item>
+        <item name="android:drawablePadding">4dp</item>
+        <item name="android:gravity">center</item>
+        <item name="android:textSize">12sp</item>
+    </style>
+</resources>

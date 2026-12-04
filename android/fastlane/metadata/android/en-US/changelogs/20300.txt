@@ -1,0 +1,7 @@
+DeskLink 0.3 beta:
+- Steadier connection: comes back by itself after sleep or a network change, says so when it cannot
+- The Bucket: one folder kept in step between phone and computer
+- Faster file transfers that resume and never arrive twice
+- Notes, snippets, contacts and calls on your computer (off until you turn them on)
+- Phone mic or sound on the computer and back, when you allow it
+- New look; removed: browsing the phone's files, the presentation remote, Bluetooth

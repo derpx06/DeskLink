@@ -1,0 +1,197 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+  <string name="app_name">DeskLink</string>
+  <string name="manifest_label_share">Send to Device</string>
+  <string name="foreground_notification_no_devices">Not connected to any device</string>
+  <string name="foreground_notification_devices">Connected to %s</string>
+  <string name="foreground_notification_send_clipboard">Send Clipboard</string>
+  <string name="pref_plugin_battery">Battery report</string>
+  <string name="pref_plugin_battery_desc">Periodically report battery status</string>
+  <string name="pref_plugin_clipboard">Clipboard sync</string>
+  <string name="pref_plugin_clipboard_desc">Share the clipboard content</string>
+  <string name="pref_plugin_clipboard_sent">Clipboard Sent</string>
+  <string name="pref_plugin_mousepad">Remote input</string>
+  <string name="pref_plugin_mpris">Multimedia controls</string>
+  <string name="pref_plugin_mpris_desc">Provides a remote control for your media player</string>
+  <string name="pref_plugin_contacts">Contacts Synchroniser</string>
+  <string name="pref_plugin_contacts_desc">Allow synchronising the device\'s contacts book</string>
+  <string name="pref_plugin_ping">Ping</string>
+  <string name="pref_plugin_ping_desc">Send and receive pings</string>
+  <string name="pref_plugin_notifications">Notification sync</string>
+  <string name="pref_plugin_notifications_desc">Access your notifications from your computer</string>
+  <string name="pref_plugin_receive_notifications">Receive notifications</string>
+  <string name="pref_plugin_receive_notifications_desc">Receive notifications from your computer and show them on this phone</string>
+  <string name="pref_plugin_sharereceiver">Share and receive</string>
+  <string name="pref_plugin_sharereceiver_desc">Share files and URLs between devices</string>
+  <string name="device_list_empty">No devices</string>
+  <string name="ok">OK</string>
+  <string name="cancel">Cancel</string>
+  <string name="open_settings">Open settings</string>
+  <string name="no_permissions">You need to grant permission to access notifications</string>
+  <string name="no_permission_mprisreceiver">To be able to control your media players you need to grant access to the notifications</string>
+  <string name="send_ping">Send ping</string>
+  <string name="open_mousepad">Remote input</string>
+  <string name="mousepad_sensitivity_settings_title">Set touchpad sensitivity</string>
+  <string name="mousepad_scroll_direction_title">Reverse Scrolling Direction</string>
+  <string-array name="mousepad_sensitivity_entries">
+    <item>Slowest</item>
+    <item>Above Slowest</item>
+    <item>Default</item>
+    <item>Above Default</item>
+    <item>Fastest</item>
+  </string-array>
+  <string name="mouse_receiver_plugin_description">Receive remote mouse movement</string>
+  <string name="mouse_receiver_plugin_name">Mouse receiver</string>
+  <string name="mouse_receiver_no_permissions">To receive touch inputs remotely you need to grant Accessibility permissions to fully control this phone</string>
+  <string name="device_menu_unpair">Unpair</string>
+  <string name="error_not_reachable">Device not reachable</string>
+  <string name="error_already_paired">Device already paired</string>
+  <string name="error_timed_out">Timed out</string>
+  <string name="error_canceled_by_user">Cancelled by user</string>
+  <string name="error_canceled_by_other_peer">Cancelled by other peer</string>
+  <string name="my_device_fingerprint">This phone’s security code:</string>
+  <string name="remote_device_fingerprint">The computer’s security code:</string>
+  <string name="pair_requested">Pair requested</string>
+  <string name="pairing_request_from">Pairing request from \'%1s\'</string>
+  <plurals name="incoming_file_title">
+    <item quantity="one">Receiving %1$d file from %2$s</item>
+    <item quantity="other">Receiving %1$d files from %2$s</item>
+  </plurals>
+  <plurals name="incoming_files_text">
+    <item quantity="one">File: %1s</item>
+    <item quantity="other">(File %2$d of %3$d): %1$s</item>
+  </plurals>
+  <plurals name="outgoing_file_title">
+    <item quantity="one">Sending %1$d file to %2$s</item>
+    <item quantity="other">Sending %1$d files to %2$s</item>
+  </plurals>
+  <plurals name="outgoing_files_text">
+    <item quantity="one">File: %1$s</item>
+    <item quantity="other">(File %2$d of %3$d): %1$s</item>
+  </plurals>
+  <plurals name="received_files_title">
+    <item quantity="one">Received file from %1$s</item>
+    <item quantity="other">Received %2$d files from %1$s</item>
+  </plurals>
+  <plurals name="received_files_fail_title">
+    <item quantity="one">Couldn\'t receive the file from %1$s</item>
+    <item quantity="other">Couldn\'t receive %2$d of %3$d files from %1$s</item>
+  </plurals>
+  <plurals name="sent_files_title">
+    <item quantity="one">Sent file to %1$s</item>
+    <item quantity="other">Sent %2$d files to %1$s</item>
+  </plurals>
+  <plurals name="send_files_fail_title">
+    <item quantity="one">Couldn\'t send the file to %1$s</item>
+    <item quantity="other">Couldn\'t send %2$d of %3$d files to %1$s</item>
+  </plurals>
+  <string name="tap_to_open">Tap to open</string>
+  <string name="received_file_text">Tap to open \'%1s\'</string>
+  <string name="cannot_create_file">Cannot create file %s</string>
+  <string name="request_pairing">Request pairing</string>
+  <string name="pairing_accept">Accept</string>
+  <string name="pairing_reject">Reject</string>
+  <string name="settings">Settings</string>
+  <string name="mpris_play">Play</string>
+  <string name="mpris_pause">Pause</string>
+  <string name="mpris_previous">Previous</string>
+  <string name="mpris_next">Next</string>
+  <string name="mpris_volume">Volume</string>
+  <string name="mpris_notifications_explanation">The notifications permission is needed to show remote media in the notifications drawer</string>
+  <string name="share_to">Share to…</string>
+  <string name="unreachable_device_url_share_text">URLs shared to an unreachable device will be delivered to it once it becomes reachable.\n\n</string>
+  <string name="protocol_version_newer">This computer has a newer DeskLink. Update DeskLink on this phone.</string>
+  <string name="invalid_device_name">Enter a name for this phone</string>
+  <string name="shareplugin_text_saved">Received text, saved to clipboard</string>
+  <string name="custom_devices_settings">Custom device list</string>
+  <string name="custom_device_list">Add a computer by address</string>
+  <string name="custom_device_deleted">Custom device deleted</string>
+  <string name="custom_device_fab_hint">Add a device</string>
+  <string name="undo">Undo</string>
+  <string name="share_destination_folder_preference">Destination directory</string>
+  <string name="share">Share</string>
+  <string name="share_received_file">Share \"%s\"</string>
+  <string name="title_activity_notification_filter">Notification filter</string>
+  <string name="filter_apps_info">Notifications will be synchronised for the selected apps.</string>
+  <string name="show_notification_if_screen_off">Send notifications only if the screen is off</string>
+  <string name="add_device_dialog_title">Add device</string>
+  <string name="add_device_hint">Computer’s address</string>
+  <string name="send_files">Send files</string>
+  <string name="block_notification_contents">Block notification contents</string>
+  <string name="block_notification_images">Block notification images</string>
+  <string name="device_rename_title">Rename this phone</string>
+  <string name="device_rename_confirm">Rename</string>
+  <string name="refresh">Refresh</string>
+  <string name="no_file_browser">There are no file browsers installed.</string>
+  <string name="findmyphone_title">Find my phone</string>
+  <string name="findmyphone_title_tablet">Find my tablet</string>
+  <string name="findmyphone_title_tv">Find my TV</string>
+  <string name="findmyphone_description">Rings this phone so you can find it</string>
+  <string name="findmyphone_found">Found it</string>
+  <string name="permission_explanation">This feature needs permission to work</string>
+  <string name="optional_permission_explanation">Allow a few more things to use every feature</string>
+  <string name="share_optional_permission_explanation">To receive files you need to allow storage access</string>
+  <string name="share_notifications_explanation">To see the progress when sending and receiving files you need to allow notifications</string>
+  <string name="contacts_permission_explanation">To share your contacts with the computer, DeskLink needs to read them</string>
+  <string name="select_ringtone">Select a ringtone</string>
+  <string name="pref_plugin_mprisreceiver">Media Player Control</string>
+  <string name="pref_plugin_mprisreceiver_desc">Control your phone\'s media players from your computer</string>
+  <string name="notification_channel_media_control">Media control</string>
+  <string name="device_not_reachable">Device is not reachable</string>
+  <string name="pref_plugin_findremotedevice">Find the computer</string>
+  <string name="pref_plugin_findremotedevice_desc">Ring your computer</string>
+  <string name="ring">Ring</string>
+  <string name="all">All</string>
+  <string name="setting_persistent_notification_oreo">Always-on notification</string>
+  <string name="setting_persistent_notification_description">DeskLink shows it to keep working in the background. Tap to hide or show it</string>
+  <string name="extra_options">Extra options</string>
+  <string name="privacy_options">Privacy options</string>
+  <string name="set_privacy_options">Set your privacy options</string>
+  <string name="block_contents">Block contents of notifications</string>
+  <string name="block_images">Block images in notifications</string>
+  <string name="no_app_for_opening">No suitable app found to open this file</string>
+  <string name="trusted_networks">Trusted networks</string>
+  <string name="trusted_networks_desc">Restrict autodiscovery to known networks</string>
+  <string name="add_trusted_network">Add %1s</string>
+  <string name="empty_trusted_networks_list_text">You have not added any trusted network yet</string>
+  <string name="allow_all_networks_text">Allow all</string>
+  <string name="location_permission_needed_title">Permission required</string>
+  <string name="location_permission_needed_desc">DeskLink needs the background location permission to know the Wi-Fi network you are connected to even when the app is in the background. This is because the name of the Wi-Fi networks around you could be used to find your location, even when this is not what DeskLink does.</string>
+  <string-array name="theme_list">
+    <item>Set by Battery Saver</item>
+    <item>Light</item>
+    <item>Dark</item>
+  </string-array>
+  <string-array name="theme_list_v28">
+    <item>System Default</item>
+    <item>Light</item>
+    <item>Dark</item>
+  </string-array>
+  <string name="report_bug">Report Bug</string>
+  <string name="donate">Donate</string>
+  <string name="source_code">Source Code</string>
+  <string name="licenses">Licences</string>
+  <string name="about">About</string>
+  <string name="authors">Authors</string>
+  <string name="easter_egg">Easter Egg</string>
+  <string name="version">Version %s</string>
+  <string name="click_here_to_type">Tap here to type</string>
+  <string name="maintainer_and_developer">Maintainer and developer</string>
+  <string name="developer">Developer</string>
+  <string name="apple_support">macOS support. Working on iOS support</string>
+  <string name="bug_fixes_and_general_improvements">Bug fixes and general improvements</string>
+  <string name="samoilenko_yuri_task">SFTP implementation, bug fixes and general improvements</string>
+  <string name="aniket_kumar_task">SMS plugin improvements</string>
+  <string name="alex_fiestas_task">Contacts plugin improvements</string>
+  <string name="maxim_leshchenko_task">UI improvements and this about page</string>
+  <string name="holger_kaelberer_task">Remote keyboard plugin and bug fixes</string>
+  <string name="saikrishna_arcot_task">Support for using the keyboard in the remote input plugin, bug fixes and general improvements</string>
+  <string name="shellwen_chen_task">Improve the security of SFTP, improve the maintainability of this project, bug fixes and general improvements</string>
+  <string name="everyone_else">Everyone else who has contributed to DeskLink over the years</string>
+  <string name="send_clipboard">Send clipboard</string>
+  <string name="receive_notifications_permission_explanation">Notifications need to be allowed to receive them from your computer</string>
+  <string name="findmyphone_notifications_explanation">The notifications permission is needed so the phone can ring when the app is in the background</string>
+  <string name="mpris_keepwatching">Continue playing</string>
+  <string name="notification_channel_keepwatching">Continue playing</string>
+    <string name="sum_about">Version, licences and credits</string>
+</resources>

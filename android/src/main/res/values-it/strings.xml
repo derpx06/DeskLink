@@ -1,0 +1,213 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+  <string name="app_name">DeskLink</string>
+  <string name="manifest_label_share">Invia al dispositivo</string>
+  <string name="foreground_notification_no_devices">Non connesso ad alcun dispositivo</string>
+  <string name="foreground_notification_devices">Connesso a: %s</string>
+  <string name="foreground_notification_send_clipboard">Invia appunti</string>
+  <string name="pref_plugin_battery">Livello batteria</string>
+  <string name="pref_plugin_battery_desc">Comunica periodicamente lo stato della batteria</string>
+  <string name="pref_plugin_clipboard">Sincronizzazione appunti</string>
+  <string name="pref_plugin_clipboard_desc">Condividi il contenuto degli appunti</string>
+  <string name="pref_plugin_clipboard_sent">Appunti inviati</string>
+  <string name="pref_plugin_mousepad">Impulso remoto</string>
+  <string name="pref_plugin_mousepad_desc_nontv">Usa il tuo telefono o tablet come touchpad e tastiera</string>
+  <string name="pref_plugin_mpris">Controlli multimediali</string>
+  <string name="pref_plugin_mpris_desc">Fornisce un controllo remoto per il tuo lettore multimediale</string>
+  <string name="pref_plugin_contacts">Sincronizzazione contatti</string>
+  <string name="pref_plugin_contacts_desc">Consenti la sincronizzazione della rubrica del dispositivo</string>
+  <string name="pref_plugin_ping">Ping</string>
+  <string name="pref_plugin_ping_desc">Invia e ricevi ping</string>
+  <string name="pref_plugin_notifications">Sincronizzazione notifiche</string>
+  <string name="pref_plugin_notifications_desc">Consenti l\'accesso alle notifiche dagli altri dispositivi</string>
+  <string name="pref_plugin_receive_notifications">Ricevi notifiche</string>
+  <string name="pref_plugin_receive_notifications_desc">Ricevi notifiche da altri dispositivi e le visualizza su Android</string>
+  <string name="pref_plugin_sharereceiver">Condividi e ricevi</string>
+  <string name="pref_plugin_sharereceiver_desc">Condividi file e URL tra i dispositivi</string>
+  <string name="pref_plugin_inputdevicesreceiver">Condividi i dispositivi di input</string>
+  <string name="pref_plugin_inputdevicesreceiver_desc">Condividi mouse e tastiera con il dispositivo remoto</string>
+  <string name="device_list_empty">Nessun dispositivo</string>
+  <string name="ok">OK</string>
+  <string name="cancel">Annulla</string>
+  <string name="open_settings">Apri impostazioni</string>
+  <string name="no_permissions">Devi concedere i permessi per l\'accesso alle notifiche</string>
+  <string name="no_permission_mprisreceiver">Per poter controllare i tuoi lettori multimediali devi accordare l\'accesso alle notifiche</string>
+  <string name="send_ping">Invia ping</string>
+  <string name="open_mousepad">Impulso remoto</string>
+  <string name="mousepad_sensitivity_settings_title">Imposta la sensibilità del touchpad</string>
+  <string name="mousepad_scroll_direction_title">Inverti direzione di scorrimento</string>
+  <string-array name="mousepad_sensitivity_entries">
+    <item>Minima</item>
+    <item>Più veloce</item>
+    <item>Predefinita</item>
+    <item>Superiore a predefinita</item>
+    <item>Massima</item>
+  </string-array>
+  <string name="mouse_receiver_plugin_description">Ricevi i movimenti remoti del mouse</string>
+  <string name="mouse_receiver_plugin_name">Ricevitore del mouse</string>
+  <string name="mouse_receiver_no_permissions">Per ricevere input tattili da remoto devi concedere i permessi di accessibilità per controllare completamente il tuo dispositivo</string>
+  <string name="device_menu_unpair">Disassocia</string>
+  <string name="unknown_sender">Mittente sconosciuto</string>
+  <string name="error_not_reachable">Dispositivo fuori portata</string>
+  <string name="error_already_paired">Dispositivo già associato</string>
+  <string name="error_timed_out">Richiesta scaduta</string>
+  <string name="error_clocks_not_match">Gli orologi dei dispositivi non sono sincronizzati</string>
+  <string name="error_canceled_by_user">Annullata dall\'utente</string>
+  <string name="error_canceled_by_other_peer">Annullata dal dispositivo remoto</string>
+  <string name="my_device_fingerprint">L\'impronta digitale SHA256 del certificato di dispositivo è:</string>
+  <string name="remote_device_fingerprint">L\'impronta digitale SHA256 del certificato del dispositivo remoto è:</string>
+  <string name="pair_requested">Richiesta di associazione</string>
+  <string name="pairing_request_from">Richiesta di associazione da «%1s»</string>
+  <plurals name="incoming_file_title">
+    <item quantity="one">Ricezione di %1$d file da %2$s</item>
+    <item quantity="other">Ricezione di %1$d file da %2$s</item>
+  </plurals>
+  <plurals name="incoming_files_text">
+    <item quantity="one">File: %1s</item>
+    <item quantity="other">(File %2$d di %3$d) : %1$s</item>
+  </plurals>
+  <plurals name="outgoing_file_title">
+    <item quantity="one">Invio di %1$d file a %2$s</item>
+    <item quantity="other">Invio di %1$d file a %2$s</item>
+  </plurals>
+  <plurals name="outgoing_files_text">
+    <item quantity="one">File: %1$s</item>
+    <item quantity="other">(File %2$d di %3$d) : %1$s</item>
+  </plurals>
+  <plurals name="received_files_title">
+    <item quantity="one">File ricevuto da %1$s</item>
+    <item quantity="other">Ricevuti %2$d file da %1$s</item>
+  </plurals>
+  <plurals name="received_files_fail_title">
+    <item quantity="one">Ricezione file da di %1$s non riuscita</item>
+    <item quantity="other">Ricezione di %2$d di %3$d file da %1$s non riuscita</item>
+  </plurals>
+  <plurals name="sent_files_title">
+    <item quantity="one">File inviato a %1$s</item>
+    <item quantity="other">Inviati %2$d file a %1$s</item>
+  </plurals>
+  <plurals name="send_files_fail_title">
+    <item quantity="one">Invio del file a %1$s non riuscito</item>
+    <item quantity="other">Invio di %2$d di %3$d file a %1$s non riuscito</item>
+  </plurals>
+  <string name="tap_to_open">Tocca per aprire</string>
+  <string name="received_file_text">Tocca per aprire «%1s»</string>
+  <string name="cannot_create_file">Impossibile creare il file %s</string>
+  <string name="request_pairing">Richiedi associazione</string>
+  <string name="pairing_accept">Accetta</string>
+  <string name="pairing_reject">Rifiuta</string>
+  <string name="settings">Impostazioni</string>
+  <string name="mpris_play">Riproduci</string>
+  <string name="mpris_pause">Pausa</string>
+  <string name="mpris_previous">Precedente</string>
+  <string name="mpris_next">Successivo</string>
+  <string name="mpris_volume">Volume</string>
+  <string name="mpris_notifications_explanation">L\'autorizzazione alle notifiche è necessaria per mostrare i media remoti nel riquadro delle notifiche</string>
+  <string name="share_to">Condividi con…</string>
+  <string name="unreachable_device_dynamic_shortcut">%s (✕)</string>
+  <string name="unreachable_device_url_share_text">Gli URL condivisi su un dispositivo irraggiungibile saranno recapitati una volta che sarà tornato raggiungibile.\n\n</string>
+  <string name="unreachable_share_toast">L\'URL sarà condiviso la prossima volta che il dispositivo verrà connesso.</string>
+  <string name="protocol_version">Versione del protocollo:</string>
+  <string name="protocol_version_newer">Questo dispositivo usa una nuova versione del protocollo di rete</string>
+  <string name="invalid_device_name">Nome dispositivo non valido</string>
+  <string name="shareplugin_text_saved">Testo ricevuto, salvato negli appunti</string>
+  <string name="custom_devices_settings">Elenco dispositivi personalizzati</string>
+  <string name="custom_devices_settings_summary">%d dispositivi aggiunti manualmente</string>
+  <string name="custom_device_list">Aggiungi dispositivi per IP</string>
+  <string name="custom_device_deleted">Dispositivo personalizzato eliminato</string>
+  <string name="custom_device_list_help">Se il tuo dispositivo non è rilevato automaticamente, puoi aggiungere il suo indirizzo IP o il nome host facendo clic sul pulsante seguente</string>
+  <string name="custom_device_fab_hint">Aggiungi un dispositivo</string>
+  <string name="undo">Annulla</string>
+  <string name="share_destination_folder_preference">Cartella di destinazione</string>
+  <string name="share">Condividi</string>
+  <string name="share_received_file">Condividi «%s»</string>
+  <string name="title_activity_notification_filter">Filtro delle notifiche</string>
+  <string name="filter_apps_info">Le notifiche saranno sincronizzate per le applicazioni selezionate.</string>
+  <string name="show_notification_if_screen_off">Invia notifiche solo le schermo è spento</string>
+  <string name="add_device_dialog_title">Aggiungi dispositivo</string>
+  <string name="add_device_hint">Nome host o indirizzo IP</string>
+  <string name="send_files">Invia file</string>
+  <string name="block_notification_contents">Blocca i contenuti delle notifiche</string>
+  <string name="block_notification_images">Blocca le immagini nelle notifiche</string>
+  <string name="device_rename_title">Rinomina dispositivo</string>
+  <string name="device_rename_confirm">Rinomina</string>
+  <string name="refresh">Aggiorna</string>
+  <string name="no_file_browser">Non ci sono navigatori di file installati.</string>
+  <string name="findmyphone_title">Trova il mio telefono</string>
+  <string name="findmyphone_title_tablet">Trova il mio tablet</string>
+  <string name="findmyphone_title_tv">Trova il mio televisore</string>
+  <string name="findmyphone_description">Fa squillare questo dispositivo per trovarlo</string>
+  <string name="findmyphone_found">Trovato</string>
+  <string name="permission_explanation">Questa estensione ha bisogno di permessi per funzionare</string>
+  <string name="optional_permission_explanation">Devi concedere permessi aggiuntivi per abilitare tutte le funzioni</string>
+  <string name="share_optional_permission_explanation">Per ricevere i file devi consentire l\'accesso allo spazio di archiviazione</string>
+  <string name="share_notifications_explanation">Per vedere lo stato di avanzamento durante l\'invio e la ricezione di file è necessario consentire le notifiche</string>
+  <string name="contacts_permission_explanation">Per condividere la tua rubrica con il desktop, devi concedere l\'autorizzazione per i contatti</string>
+  <string name="select_ringtone">Seleziona una suoneria</string>
+  <string name="pref_plugin_mprisreceiver">Controllo lettore multimediale</string>
+  <string name="pref_plugin_mprisreceiver_desc">Controlla i lettori multimediali del tuo telefono da un altro dispositivo</string>
+  <string name="notification_channel_media_control">Controllo multimediale</string>
+  <string name="device_not_reachable">Il dispositivo non è raggiungibile</string>
+  <string name="pref_plugin_findremotedevice">Trova il dispositivo remoto</string>
+  <string name="pref_plugin_findremotedevice_desc">Fai squillare il dispositivo remoto</string>
+  <string name="ring">Squilla</string>
+  <string name="all">Tutto</string>
+  <string name="settings_export_logs">Esporta i registri di DeskLink</string>
+  <string name="settings_export_logs_text">Genera un file con informazioni di esecuzione che possono aiutare a risolvere i problemi.</string>
+  <string name="setting_persistent_notification_oreo">Notifica persistente</string>
+  <string name="setting_persistent_notification_description">Tocca per abilitare/disabilitare nelle impostazioni delle notifiche</string>
+  <string name="extra_options">Opzioni aggiuntive</string>
+  <string name="privacy_options">Opzioni di riservatezza</string>
+  <string name="set_privacy_options">Imposta le tue opzioni di riservatezza</string>
+  <string name="block_contents">Blocca i contenuti delle notifiche</string>
+  <string name="block_images">Blocca le immagini nelle notifiche</string>
+  <string name="no_app_for_opening">Nessuna applicazione appropriata trovata per aprire questo file</string>
+  <string name="trusted_networks">Reti affidabili</string>
+  <string name="trusted_networks_desc">Limita il rilevamento automatico alle reti conosciute</string>
+  <string name="add_trusted_network">Aggiungi %1s</string>
+  <string name="empty_trusted_networks_list_text">Non hai aggiunto ancora alcuna rete affidabile</string>
+  <string name="allow_all_networks_text">Consenti tutte</string>
+  <string name="location_permission_needed_title">Permesso richiesto</string>
+  <string name="location_permission_needed_desc">DeskLink necessita dell\'autorizzazione alla posizione in background per conoscere la rete Wi-Fi a cui sei connesso anche quando l\'applicazione è in esecuzione sullo sfondo. Questo perché il nome delle reti Wi-Fi nelle tue vicinanze potrebbe essere utilizzata per trovare la tua posizione, anche se questo non è un utilizzo previsto da DeskLink.</string>
+  <string-array name="theme_list">
+    <item>Impostato dal risparmio batteria</item>
+    <item>Chiaro</item>
+    <item>Scuro</item>
+  </string-array>
+  <string-array name="theme_list_v28">
+    <item>Predefinito di sistema</item>
+    <item>Chiaro</item>
+    <item>Scuro</item>
+  </string-array>
+  <string name="report_bug">Segnala un errore</string>
+  <string name="donate">Fai una donazione</string>
+  <string name="source_code">Codice sorgente</string>
+  <string name="licenses">Licenze</string>
+  <string name="about">Informazioni</string>
+  <string name="authors">Autori</string>
+  <string name="easter_egg">Uovo di Pasqua</string>
+  <string name="version">Versione %s</string>
+  <string name="click_here_to_type">Tocca qui per scrivere</string>
+  <string name="maintainer_and_developer">Responsabile e sviluppatore</string>
+  <string name="developer">Sviluppatore</string>
+  <string name="apple_support">Supporto macOS. Lavorazione supporto iOS</string>
+  <string name="bug_fixes_and_general_improvements">Correzione bug e miglioramenti generali</string>
+  <string name="samoilenko_yuri_task">Implementazione SFTP, correzioni di bug e miglioramenti generali</string>
+  <string name="aniket_kumar_task">Miglioramenti all\'estensione SMS</string>
+  <string name="alex_fiestas_task">Miglioramenti all\'estensione dei contatti</string>
+  <string name="maxim_leshchenko_task">Miglioramenti all\'interfaccia utente e questa pagina informativa</string>
+  <string name="holger_kaelberer_task">Estensione della tastiera remota e correzioni di bug</string>
+  <string name="saikrishna_arcot_task">Supporto per l\'utilizzo della tastiera nell\'estensione di inserimento remoto, correzioni di bug e miglioramenti generali</string>
+  <string name="shellwen_chen_task">Migliora la sicurezza di SFTP, migliora la manutenibilità di questo progetto, correzioni di bug e miglioramenti generali</string>
+  <string name="everyone_else">Tutti gli altri che hanno contribuito a DeskLink nel corso degli anni</string>
+  <string name="send_clipboard">Invia gli appunti</string>
+  <string name="receive_notifications_permission_explanation">Le notifiche devono essere consentite per riceverle da altri dispositivi</string>
+  <string name="findmyphone_notifications_explanation">L\'autorizzazione alle notifiche è necessaria affinché il telefono possa squillare quando l\'applicazione è sullo sfondo</string>
+  <string name="mpris_keepwatching">Continua la riproduzione</string>
+  <string name="notification_channel_keepwatching">Continua la riproduzione</string>
+  <string name="ping_result">Ping effettuato in %1$d millisecondi</string>
+  <string name="ping_failed">Impossibile effettuare il ping del dispositivo</string>
+  <string name="ping_in_progress">Ping in corso…</string>
+  <string name="device_host_invalid">L\'host non è valido. Utilizza un nome host valido, IPv4 o IPv6</string>
+  <string name="device_host_duplicate">L\'host esiste già nell\'elenco</string>
+</resources>

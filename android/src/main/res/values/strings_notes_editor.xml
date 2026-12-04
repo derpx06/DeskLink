@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+SPDX-FileCopyrightText: 2026 DeskLink contributors
+
+SPDX-License-Identifier: GPL-2.0-only OR GPL-3.0-only OR LicenseRef-KDE-Accepted-GPL
+-->
+<resources xmlns:tools="http://schemas.android.com/tools" tools:ignore="MissingTranslation">
+    <string name="ne_tools">Formatting</string>
+    <string name="ne_tool_h1">Heading 1</string>
+    <string name="ne_tool_h2">Heading 2</string>
+    <string name="ne_tool_h3">Heading 3</string>
+    <string name="ne_tool_bold">Bold</string>
+    <string name="ne_tool_italic">Italic</string>
+    <string name="ne_tool_strike">Strikethrough</string>
+    <string name="ne_tool_todo">Checklist</string>
+    <string name="ne_tool_bullets">Bulleted list</string>
+    <string name="ne_tool_numbers">Numbered list</string>
+    <string name="ne_tool_undo">Undo</string>
+    <string name="ne_tool_redo">Redo</string>
+    <string name="ne_tip_h1">Heading 1 (Ctrl+Alt+1)</string>
+    <string name="ne_tip_h2">Heading 2 (Ctrl+Alt+2)</string>
+    <string name="ne_tip_h3">Heading 3 (Ctrl+Alt+3)</string>
+    <string name="ne_tip_bold">Bold (Ctrl+B)</string>
+    <string name="ne_tip_italic">Italic (Ctrl+I)</string>
+    <string name="ne_tip_strike">Strikethrough (Ctrl+Shift+X)</string>
+    <string name="ne_tip_todo">Checklist (Ctrl+Shift+C)</string>
+    <string name="ne_tip_bullets">Bulleted list (Ctrl+Shift+8)</string>
+    <string name="ne_tip_numbers">Numbered list (Ctrl+Shift+7)</string>
+    <string name="ne_tip_undo">Undo (Ctrl+Z)</string>
+    <string name="ne_tip_redo">Redo (Ctrl+Shift+Z)</string>
+</resources>

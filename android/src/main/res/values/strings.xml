@@ -1,0 +1,503 @@
+<?xml version="1.0" encoding="utf-8"?>
+
+<!--
+SPDX-FileCopyrightText: 2023 Albert Vaca Cintora <albertvaka@gmail.com>
+
+SPDX-License-Identifier: GPL-2.0-only OR GPL-3.0-only OR LicenseRef-KDE-Accepted-GPL
+-->
+
+<resources xmlns:tools="http://schemas.android.com/tools" tools:ignore="MissingTranslation">
+  <!--  # Dear potential translators:
+
+        Thank you for your interest in DeskLink. Translation updates should keep
+        the canonical product name unchanged and preserve required attribution.
+  -->
+    <string name="app_name">DeskLink</string>
+    <string name="product_name">DeskLink</string>
+    <string name="connection_service_name">DeskLink connection service</string>
+    <string name="channel_pairing">Pairing requests</string>
+    <string name="channel_requests">Requests from your computers</string>
+    <string name="channel_calls">Calls</string>
+    <string name="channel_find_phone">Find my phone</string>
+    <string name="channel_files_receiving">Files being received</string>
+    <string name="channel_files_received">Files received</string>
+    <string name="channel_files_sending">Files being sent</string>
+    <string name="channel_files_problems">File problems</string>
+    <string name="channel_bucket">Bucket</string>
+    <string name="channel_diagnostics">Crash reports</string>
+    <string name="channel_clipboard">Copied text you can send</string>
+    <string name="manifest_label_share">Send to computer</string>
+    <string name="foreground_notification_no_devices">Not connected to any device</string>
+    <string name="foreground_notification_devices">Connected to %s</string>
+    <string name="foreground_notification_send_clipboard">Send clipboard</string>
+    <string name="foreground_notification_allow_background">Allow background connection</string>
+    <string name="pref_plugin_battery">Battery report</string>
+    <string name="pref_plugin_battery_desc">Periodically report battery status</string>
+    <string name="pref_plugin_clipboard">Clipboard sync</string>
+    <string name="pref_plugin_activity">Ongoing items</string>
+    <string name="pref_plugin_activity_desc">Show timers, progress, navigation and calls that are running on this device</string>
+    <string name="pref_plugin_clipboard_desc">Share the clipboard content</string>
+    <string name="pref_plugin_clipboard_sent">Clipboard sent</string>
+    <string name="pref_plugin_mousepad">Remote input</string>
+    <string name="pref_plugin_mousepad_desc_nontv">Use your phone or tablet as a touchpad and keyboard</string>
+    <string name="pref_plugin_screen_control">Screen control</string>
+    <string name="pref_plugin_screen_control_desc">Share the live screen for remote control on trusted devices</string>
+    <string name="pref_plugin_mpris">Multimedia controls</string>
+    <string name="pref_plugin_mpris_desc">Provides a remote control for your media player</string>
+    <string name="pref_plugin_contacts">Contacts</string>
+    <string name="pref_plugin_contacts_desc">Share this device\'s contacts with the computer</string>
+    <string name="pref_plugin_ping">Nudge</string>
+    <string name="pref_plugin_ping_desc">Send and receive nudges</string>
+    <string name="pref_plugin_notifications">Notification sync</string>
+    <string name="pref_plugin_notifications_desc">Access your notifications from your computer</string>
+    <string name="pref_plugin_receive_notifications">Receive notifications</string>
+    <string name="pref_plugin_receive_notifications_desc">Receive notifications from your computer and show them on this device</string>
+    <string name="pref_plugin_sharereceiver">Share and receive</string>
+    <string name="pref_plugin_sharereceiver_desc">Share files and URLs between devices</string>
+    <string name="pref_plugin_inputdevicesreceiver">Share input devices</string>
+    <string name="pref_plugin_inputdevicesreceiver_desc">Share mouse and keyboard with your computer</string>
+    <string name="pref_plugin_lockdevice">Lock device</string>
+    <string name="pref_plugin_lockdevice_desc">Lock this device from a paired computer</string>
+    <string name="lockdevice_no_permissions">To lock this device from your computer you need to grant Accessibility permissions</string>
+    <string name="lock_remote_device">Lock the computer</string>
+    <string name="device_list_empty">No devices</string>
+    <string name="ok">OK</string>
+    <string name="cancel">Cancel</string>
+    <string name="open_settings">Open settings</string>
+    <string name="settings_activity_unavailable">Settings screen unavailable on this device</string>
+    <string name="no_permissions">You need to grant permission to access notifications</string>
+    <string name="no_permission_mprisreceiver">To be able to control your media players you need to grant access to the notifications</string>
+    <!-- A nudge from the computer arrived; %1$s is its name. -->
+    <string name="ping_received">Nudge from %1$s</string>
+    <string name="send_ping">Send a nudge</string>
+    <string name="open_mousepad">Remote input</string>
+    <string name="mousepad_sensitivity_settings_title">Pointer speed</string>
+    <string name="mousepad_sensitivity_key" translatable="false">mousepad_sensitivity_key</string>
+    <string name="mousepad_scroll_direction_title">Reverse scroll direction</string>
+    <string name="mousepad_scroll_direction" translatable="false">mousepad_scroll_direction</string>
+    <string name="mousepad_default_sensitivity" translatable="false">default</string>
+    <string name="mousepad_default_acceleration_profile" translatable="false">medium</string>
+    <string-array name="mousepad_sensitivity_entries">
+        <item>Slowest</item>
+        <item>Above Slowest</item>
+        <item>Default</item>
+        <item>Above Default</item>
+        <item>Fastest</item>
+    </string-array>
+    <string-array name="mousepad_sensitivity_values" translatable="false">
+        <item>slowest</item>
+        <item>aboveSlowest</item>
+        <item>default</item>
+        <item>aboveDefault</item>
+        <item>fastest</item>
+    </string-array>
+
+
+
+
+
+
+
+    <string name="mouse_receiver_plugin_description">Receive remote mouse movement</string>
+    <string name="mouse_receiver_plugin_name">Mouse receiver</string>
+    <string name="mouse_receiver_no_permissions">To receive touch inputs remotely you need to grant Accessibility permissions to fully control this device</string>
+
+
+    <string name="device_menu_unpair">Unpair</string>
+    <string name="unknown_sender">Unknown sender</string>
+    <string name="error_not_reachable">Couldn\'t reach the computer. Check that it is on and on the same Wi-Fi.</string>
+    <string name="error_already_paired">Already paired.</string>
+    <string name="error_timed_out">The computer didn\'t answer in time. Try again.</string>
+    <string name="error_clocks_not_match">The clocks on this device and the computer are too far apart. Set both to automatic time and try again.</string>
+    <string name="error_canceled_by_user">Pairing was cancelled.</string>
+    <string name="error_canceled_by_other_peer">The computer cancelled the pairing.</string>
+    <string name="qr_not_a_pairing_code">That isn\'t a DeskLink pairing code. Scan the code shown in DeskLink on your computer.</string>
+    <string name="qr_replace_pairing_title">Replace the pairing with %1$s?</string>
+    <string name="qr_replace_pairing_message">This code shows a different identity for a computer you already paired with. Only continue if you reinstalled DeskLink on that computer.</string>
+    <string name="qr_replace_pairing_confirm">Replace</string>
+    <string name="my_device_fingerprint">This device’s security code:</string>
+    <string name="remote_device_fingerprint">The computer’s security code:</string>
+    <string name="pair_requested">Pair requested</string>
+    <string name="pairing_verification_code" translatable="false">🔑 %1s</string>
+    <string name="pairing_request_from">Pairing request from \'%1s\'</string>
+    <plurals name="incoming_file_title">
+        <item quantity="one">Receiving %1$d file from %2$s</item>
+        <item quantity="other">Receiving %1$d files from %2$s</item>
+    </plurals>
+    <plurals name="incoming_files_text">
+        <item quantity="one">File: %1s</item>
+        <item quantity="other">(File %2$d of %3$d): %1$s</item>
+    </plurals>
+    <plurals name="outgoing_file_title">
+        <item quantity="one">Sending %1$d file to %2$s</item>
+        <item quantity="other">Sending %1$d files to %2$s</item>
+    </plurals>
+    <plurals name="outgoing_files_text">
+        <item quantity="one">File: %1$s</item>
+        <item quantity="other">(File %2$d of %3$d): %1$s</item>
+    </plurals>
+    <plurals name="received_files_title">
+        <item quantity="one">Received file from %1$s</item>
+        <item quantity="other">Received %2$d files from %1$s</item>
+    </plurals>
+    <plurals name="received_files_fail_title">
+        <item quantity="one">Couldn\'t receive the file from %1$s</item>
+        <item quantity="other">Couldn\'t receive %2$d of %3$d files from %1$s</item>
+    </plurals>
+    <plurals name="sent_files_title">
+        <item quantity="one">Sent file to %1$s</item>
+        <item quantity="other">Sent %2$d files to %1$s</item>
+    </plurals>
+    <plurals name="send_files_fail_title">
+        <item quantity="one">Couldn\'t send the file to %1$s</item>
+        <item quantity="other">Couldn\'t send %2$d of %3$d files to %1$s</item>
+    </plurals>
+    <string name="tap_to_open">Tap to open</string>
+    <string name="received_file_text">Tap to open \'%1s\'</string>
+    <string name="cannot_create_file">Cannot create file %s</string>
+    <string name="request_pairing">Request pairing</string>
+    <string name="pairing_accept">Accept</string>
+    <string name="pairing_reject">Reject</string>
+    <string name="settings">Settings</string>
+    <string name="mpris_play">Play</string>
+    <string name="mpris_pause">Pause</string>
+    <string name="mpris_previous">Previous</string>
+    <string name="mpris_next">Next</string>
+    <string name="mpris_volume">Volume</string>
+    <string name="mpris_notifications_explanation">The notifications permission is needed to show remote media in the notifications drawer</string>
+    <string name="share_to">Share to…</string>
+    <string name="unreachable_device_dynamic_shortcut">%s (unreachable)</string>
+    <string name="unreachable_device_url_share_text">URLs shared to an unreachable device will be delivered to it once it becomes reachable.\n\n</string>
+    <string name="unreachable_share_toast">The link will be shared the next time the computer is connected.</string>
+    <string name="protocol_version">Connection version:</string>
+    <string name="protocol_version_newer">This computer has a newer DeskLink. Update DeskLink on this device.</string>
+    <string name="invalid_device_name">Enter a name for this device</string>
+    <string name="shareplugin_text_saved">Received text, saved to clipboard</string>
+    <string name="custom_devices_settings">Custom device list</string>
+    <string name="custom_devices_settings_summary">%d added by address</string>
+    <string name="custom_device_list">Add a computer by address</string>
+    <string name="custom_device_deleted">Custom device deleted</string>
+    <string name="remove_named">Remove %1$s</string>
+    <string name="custom_device_list_help">If your computer isn\'t found, add its address, such as 192.168.1.20 or my-pc.local.</string>
+    <string name="custom_device_fab_hint">Add a device</string>
+    <string name="undo">Undo</string>
+    <string name="notes_group_pinned">Pinned</string>
+    <string name="notes_group_earlier">Earlier</string>
+    <string name="terminal_on_desk_size">On %1$s \u00b7 %2$d\u00d7%3$d</string>
+    <string name="files_loading">Loading your files</string>
+    <string name="files_removed">Removed %1$s from the list</string>
+    <string name="files_error_title">Can\'t show your files</string>
+    <string name="files_error_body">The list could not be read. Try again in a moment.</string>
+    <string name="files_try_again">Try again</string>
+    <string name="share_destination_folder_preference">Destination directory</string>
+    <string name="share">Share</string>
+    <string name="share_received_file">Share \"%s\"</string>
+    <string name="title_activity_notification_filter">Notification filter</string>
+    <string name="filter_apps_info">Notifications will be synchronized for the selected apps.</string>
+    <string name="show_notification_if_screen_off">Send notifications only if the screen is off</string>
+    <string name="add_device_dialog_title">Add device</string>
+    <string name="add_device_hint">Computer’s address</string>
+    <string name="send_files">Send files</string>
+
+    <string name="block_notification_contents">Block notification contents</string>
+    <string name="block_notification_images">Block notification images</string>
+
+    <string name="device_rename_title">Rename this device</string>
+    <string name="device_rename_confirm">Rename</string>
+    <string name="refresh">Refresh</string>
+    <string name="no_file_browser">There are no file browsers installed.</string>
+    <string name="findmyphone_title">Find my phone</string>
+    <string name="findmyphone_title_tablet">Find my tablet</string>
+    <string name="findmyphone_title_tv">Find my TV</string>
+    <string name="findmyphone_description">Rings this device so you can find it</string>
+    <string name="findmyphone_found">Found it</string>
+
+
+    <string name="permission_explanation">This feature needs permission to work</string>
+    <string name="optional_permission_explanation">Allow a few more things to use every feature</string>
+    <string name="share_optional_permission_explanation">To receive files you need to allow storage access</string>
+    <string name="share_notifications_explanation">To see the progress when sending and receiving files you need to allow notifications</string>
+    <string name="contacts_permission_explanation">To share your contacts with the computer, DeskLink needs to read them</string>
+
+    <string name="select_ringtone">Select a ringtone</string>
+
+
+    <string name="pref_plugin_mprisreceiver">Media Player Control</string>
+    <string name="pref_plugin_mprisreceiver_desc">Control your phone\'s media players from your computer</string>
+
+    <string name="notification_channel_media_control">Media control</string>
+
+
+    <string name="device_not_reachable">The computer isn\'t reachable right now.</string>
+
+    <string name="pref_plugin_findremotedevice">Find the computer</string>
+    <string name="pref_plugin_findremotedevice_desc">Ring your computer</string>
+    <string name="ring">Ring</string>
+
+    <string name="all">All</string>
+
+
+    <string name="settings_export_logs">Export DeskLink logs</string>
+    <string name="settings_export_logs_text">Saves a file you can attach to a bug report.</string>
+
+    <string name="setting_persistent_notification_oreo">Always-on notification</string>
+    <string name="setting_persistent_notification_description">Keeps DeskLink running. Tap to hide or show it</string>
+
+    <string name="extra_options">Extra options</string>
+    <string name="privacy_options">Privacy options</string>
+    <string name="set_privacy_options">Set your privacy options</string>
+    <string name="block_contents">Block contents of notifications</string>
+    <string name="block_images">Block images in notifications</string>
+
+    <string name="findmyphone_preference_key_ringtone" translatable="false">findmyphone_ringtone</string>
+
+    <string name="no_app_for_opening">No suitable app found to open this file</string>
+
+    <string name="trusted_networks">Trusted networks</string>
+    <string name="trusted_networks_desc">Find computers only on networks you choose</string>
+    <string name="add_trusted_network">Add %1s</string>
+    <string name="empty_trusted_networks_list_text">Add a Wi-Fi name to limit discovery to it</string>
+    <string name="allow_all_networks_text">Allow all</string>
+    <string name="trusted_network_remove_title">Remove %1$s?</string>
+    <string name="trusted_network_remove">Remove</string>
+
+    <string name="location_permission_needed_title">Permission required</string>
+    <string name="location_permission_needed_desc">DeskLink needs the background location permission to know the Wi-Fi network you are connected to even when the app is in the background. This is because the name of the Wi-Fi networks around you could be used to find your location, even when this is not what DeskLink does.</string>
+
+
+
+    <string-array name="theme_list">
+      <item>Set by Battery Saver</item>
+      <item>Light</item>
+      <item>Dark</item>
+    </string-array>
+
+    <string-array name="theme_list_v28">
+      <item>System default</item>
+      <item>Light</item>
+      <item>Dark</item>
+    </string-array>
+
+    <string-array name="theme_list_values" translatable="false">
+      <item>default</item>
+      <item>light</item>
+      <item>dark</item>
+    </string-array>
+    <string name="report_bug">Report a bug</string>
+    <string name="donate">Donate</string>
+    <string name="source_code">Source code</string>
+    <string name="source_code_url" translatable="false">https://github.com/derpx06/desklink-mobile</string>
+    <string name="licenses">Licenses</string>
+
+    <string name="about">About</string>
+    <string name="authors">Authors</string>
+    <string name="easter_egg">Easter egg</string>
+    <string name="version">Version %s</string>
+
+    <!-- About -->
+    <string name="about_developer" translatable="false">derpx06</string>
+    <string name="about_developer_url" translatable="false">https://github.com/derpx06</string>
+    <string name="about_issues_url" translatable="false">https://github.com/derpx06/desklink-mobile/issues</string>
+    <string name="about_tagline">Your phones, tablets and Linux computers, working together.</string>
+    <string name="about_build">Build %s</string>
+    <string name="about_made_by">Made by %s</string>
+    <string name="about_whats_new">What\'s new in %s</string>
+    <string name="about_whats_new_show">Tap to see the changes</string>
+    <string-array name="about_whats_new_items">
+        <item>Comes back by itself after sleep, a new network or a restart, and says clearly when it can\'t.</item>
+        <item>File transfers pick up where they stopped and never arrive twice.</item>
+        <item>Shared terminals: open one on the phone or the computer and use it from both.</item>
+        <item>Notes, snippets, contacts and calls on the computer, off until you turn them on.</item>
+        <item>Sound both ways, and Glide: the computer\'s mouse and keyboard carry on onto the phone.</item>
+        <item>Home-screen widgets for status, quick actions, notes and transfers.</item>
+        <item>Tighter privacy: secret notifications are never sent, and the pairing code, the session password and the computer\'s screen stay out of screenshots.</item>
+        <item>Removed: browsing the phone\'s files, the presentation remote and Bluetooth.</item>
+    </string-array>
+    <string name="about_report_problem">Report a problem</string>
+    <string name="about_report_problem_summary">Opens the issue list on GitHub</string>
+    <string name="about_copy_details">Copy details for a report</string>
+    <string name="about_copy_details_summary">Version, Android version, phone model and paired computers. Nothing personal.</string>
+    <string name="about_copied">Details copied. Paste them into your report.</string>
+    <string name="about_source_code_summary">DeskLink is free software on GitHub</string>
+    <string name="about_licenses_summary">The open-source code DeskLink uses</string>
+    <string name="about_welcome_tour_summary">See the first-run tour again</string>
+    <string name="about_credits">Credits</string>
+    <string name="about_developer_role">Builds and looks after DeskLink</string>
+    <string name="about_based_on">Based on KDE Connect</string>
+    <string name="about_based_on_body">DeskLink grew from KDE Connect, free software by the KDE community. These people wrote the code it started from.</string>
+    <string name="about_not_kde">DeskLink is an independent project. It is not made or endorsed by KDE.</string>
+
+  <string name="click_here_to_type">Tap here to type</string>
+  <string name="remote_screen_requesting">Requesting live screen</string>
+  <string name="remote_screen_look_at_desk">Waiting for you to allow it on %1$s. Look at its screen.</string>
+  <string name="remote_screen_nothing_happened">Nothing happened yet</string>
+  <string name="remote_screen_close">Close</string>
+  <string name="remote_key_keyboard">Keyboard</string>
+  <string name="remote_zoom_fit">Fit</string>
+  <string name="remote_control_not_ready">Control is not ready yet. The picture stays; try again in a moment.</string>
+  <string name="remote_switch_screen">Switch screen</string>
+  <string name="remote_screen_of">Screen %1$d of %2$d</string>
+  <string name="remote_close">Close remote control</string>
+  <string name="remote_mode_touch">Touch</string>
+  <string name="remote_zoom_fill">Edge to edge</string>
+  <string name="remote_desk_sound">Computer sound</string>
+  <string name="remote_fullscreen">Full screen</string>
+  <string name="remote_show_controls">Show controls</string>
+  <string name="screen_share_prompt_title">%1$s wants to see your screen</string>
+  <string name="screen_share_prompt_text">Allow shows Android\'s screen-sharing prompt. Nothing is shared until you start it there.</string>
+  <string name="screen_share_prompt_allow">Allow</string>
+  <string name="screen_share_prompt_always">Always allow</string>
+  <string name="screen_share_prompt_not_now">Not now</string>
+  <string name="remote_display_extend_unavailable">Not available on %1$s</string>
+  <string name="screen_control_prompt_title">%1$s wants to see and control your screen</string>
+  <string name="screen_control_prompt_text">Allow shows Android\'s screen-sharing prompt. Nothing is shared until you start it there; %1$s can then tap and type on this device until the share ends.</string>
+  <string name="screen_control_prompt_allow">Allow view and control</string>
+  <string name="screen_control_prompt_view_only">View only</string>
+  <string name="remote_control_view_only_accessibility">View only: %1$s hasn\'t turned on Accessibility</string>
+  <string name="remote_ask_turn_on">Ask %1$s to turn it on</string>
+  <string name="remote_control_not_allowed">%1$s did not allow control, so this is view only.</string>
+  <string name="remote_control_not_supported">%1$s cannot be controlled, so this is view only.</string>
+  <string name="remote_control_accessibility_prompt">Turn on DeskLink in Accessibility so %1$s can control this device</string>
+  <string name="remote_screen_connected">Live screen connected</string>
+  <string name="remote_screen_error">Could not show live screen</string>
+  <string name="notification_channel_screen_sharing">Live sessions</string>
+  <string name="remote_screen_plugin_missing">Screen sharing unavailable on this device</string>
+  <string name="remote_screen_retry">Ask for the screen again</string>
+  <string name="remote_screen_waiting_frame">Screen approved, waiting for the first picture…</string>
+  <string name="remote_screen_stopped">Screen sharing stopped</string>
+  <string name="remote_screen_paused">Screen sharing paused</string>
+  <string name="remote_screen_timeout">The computer has not answered. Approve the screen-sharing prompt on your computer, then tap Try again.</string>
+  <string name="remote_control_timeout">The computer has not answered the control request. Approve it on your computer, then tap Enable control again.</string>
+  <string name="remote_screen_interrupted">The connection to the computer was interrupted</string>
+  <string name="remote_screen_not_ready">Not connected to the computer yet. Wait for the connection, then retry.</string>
+  <string name="remote_mode_trackpad">Touchpad</string>
+  <string name="remote_touchpad_hint">Drag one finger to move the pointer. Tap to click. Tap with two fingers to right-click. Drag with two fingers to scroll. Press and hold, then move, to drag. The buttons below click and type.</string>
+  <string name="remote_control_requesting">Requesting remote-control permission</string>
+  <string name="remote_control_enabled">Remote control enabled</string>
+  <string name="remote_control_denied">The computer did not allow control</string>
+  <string name="remote_control_denied_reason">The computer stopped or refused control. Ask again.</string>
+  <string name="session_password_title">Computer password</string>
+  <string name="session_password_message">This computer asks for a password before it can be viewed, controlled or used from a terminal.</string>
+  <string name="session_password_label">Password</string>
+  <string name="session_password_wrong">Wrong password</string>
+  <string name="session_password_show">Show</string>
+  <string name="session_password_hide">Hide</string>
+  <string name="session_password_unlock">Unlock</string>
+  <string name="session_password_needed">Password required</string>
+  <string name="session_password_locked_seconds">Too many attempts. Try again in %1$d s</string>
+  <string name="session_password_locked_minutes">Too many attempts. Try again in %1$d min</string>
+
+    <!-- Authors tasks -->
+    <string name="maintainer_and_developer">Maintainer and developer</string>
+    <string name="developer">Developer</string>
+    <string name="apple_support">macOS support. Working on iOS support</string>
+    <string name="bug_fixes_and_general_improvements">Bug fixes and general improvements</string>
+    <string name="samoilenko_yuri_task">SFTP implementation, bug fixes and general improvements</string>
+    <string name="aniket_kumar_task">SMS plugin improvements</string>
+    <string name="alex_fiestas_task">Contacts plugin improvements</string>
+    <string name="maxim_leshchenko_task">UI improvements and this about page</string>
+    <string name="holger_kaelberer_task">Remote keyboard plugin and bug fixes</string>
+    <string name="saikrishna_arcot_task">Support for using the keyboard in the remote input plugin, bug fixes and general improvements</string>
+    <string name="shellwen_chen_task">Improve the security of SFTP, improve the maintainability of this project, bug fixes and general improvements</string>
+    <string name="everyone_else">Everyone else who has contributed to KDE Connect, which DeskLink grew from</string>
+
+    <string name="send_clipboard">Send clipboard</string>
+
+
+    <string name="setting_webrtc_transport">Connection</string>
+    <string name="setting_webrtc_stun_servers">Helper servers</string>
+    <string name="setting_webrtc_stun_servers_description">For experts. Comma-separated. Empty uses your own network only</string>
+
+    <string name="receive_notifications_permission_explanation">Notifications need to be allowed to receive them from your computer</string>
+    <string name="findmyphone_notifications_explanation">The notifications permission is needed so the phone can ring when the app is in the background</string>
+
+
+    <string name="mpris_keepwatching">Continue playing</string>
+    <string name="notification_channel_keepwatching">Continue playing</string>
+
+    <string name="ping_result">Pinged in %1$d milliseconds</string>
+    <string name="ping_failed">Could not ping the computer</string>
+    <string name="ping_in_progress">Pinging…</string>
+
+    <string name="device_host_invalid">That address doesn’t look right. Use something like 192.168.1.20 or my-pc.local.</string>
+    <string name="device_host_duplicate">That computer is already in the list</string>
+
+
+
+    <!-- Terminal -->
+    <string name="terminal_title">Terminal</string>
+    <string name="terminal_device_unavailable">Terminal sessions are not available for this computer</string>
+    <string name="terminal_status_reconnecting">Reconnecting…</string>
+    <string name="terminal_reconnecting">Reconnecting…</string>
+    <string name="terminal_loading">Loading terminal sessions</string>
+    <string name="terminal_retry">Try again</string>
+    <string name="terminal_launch_shell">Shell</string>
+    <string name="terminal_launcher_claude">Claude Code</string>
+    <string name="terminal_launcher_codex">Codex</string>
+    <string name="terminal_not_allowed_title">Terminal access is turned off</string>
+    <string name="terminal_not_allowed_message">Terminal access is off for this device. Turn it on in DeskLink Settings on your computer.</string>
+    <string name="terminal_locked_title">Locked</string>
+    <string name="terminal_enter_password">Enter password</string>
+    <string name="terminal_ended_by_computer">The computer ended this session</string>
+    <string name="terminal_rename">Rename session</string>
+    <string name="terminal_rename_hint">Name</string>
+    <string name="terminal_close_session">End session</string>
+    <string name="terminal_close_title">End this session?</string>
+    <string name="terminal_close_message">The shell and any program running in it will be ended on your computer.</string>
+    <string name="terminal_close_confirm">End session</string>
+    <string name="terminal_back_to_sessions">Back to Terminals</string>
+    <string name="terminal_reattach">Reconnect to this session</string>
+    <string name="terminal_chip_exited">Exited (%1$d)</string>
+    <string name="terminal_chip_ended">Ended</string>
+    <string name="terminal_snack_ended">Session ended</string>
+    <string name="terminal_snack_exited">Session ended · the shell exited with status %1$d</string>
+    <string name="terminal_starting">Starting terminal</string>
+    <string name="terminal_exited">Exited with status %1$d</string>
+    <string name="terminal_view_description">Terminal</string>
+    <string name="terminal_copy">Copy</string>
+    <string name="terminal_select_all">Select all</string>
+    <string name="terminal_clip_label">Terminal text</string>
+    <string name="terminal_paste">Paste</string>
+    <string name="terminal_paste_empty">Nothing to paste</string>
+    <string name="terminal_dictate">Dictate</string>
+    <string name="terminal_dictate_prompt">Speak to type into the terminal</string>
+    <string name="terminal_dictate_unavailable">No speech recognizer is installed</string>
+    <string name="terminal_paste_too_large">The clipboard is too large to paste into the terminal</string>
+    <string name="terminal_show_keyboard">Show keyboard</string>
+    <string name="terminal_hide_keyboard">Hide keyboard</string>
+    <string name="terminal_key_escape">Escape</string>
+    <string name="terminal_key_tab">Tab</string>
+    <string name="terminal_key_shift_tab">Shift Tab</string>
+    <string name="terminal_use_phone_size">Use phone size</string>
+    <string name="terminal_use_desk_size">Use computer size</string>
+    <string name="terminal_fit_width">Fit width</string>
+    <string name="terminal_actual_size">Actual size</string>
+    <string name="terminal_key_ctrl">Control</string>
+    <string name="terminal_key_alt">Alt</string>
+    <string name="terminal_key_armed">armed for the next key</string>
+    <string name="terminal_key_locked">locked</string>
+    <string name="terminal_key_left">Left arrow</string>
+    <string name="terminal_key_right">Right arrow</string>
+    <string name="terminal_key_up">Up arrow</string>
+    <string name="terminal_key_down">Down arrow</string>
+    <string name="terminal_key_home">Home</string>
+    <string name="terminal_key_end">End</string>
+    <string name="terminal_key_page_up">Page up</string>
+    <string name="terminal_key_page_down">Page down</string>
+    <string name="terminal_key_function">Function key %1$d</string>
+    <string name="terminal_key_function_row">Show or hide function keys</string>
+    <string name="terminal_attention_channel">Terminal attention</string>
+    <string name="terminal_attention_waiting">Terminal is waiting for you</string>
+    <string name="terminal_attention_finished">Terminal finished</string>
+    <string name="terminal_notification_open">Open</string>
+    <string name="terminal_notification_yes">Yes</string>
+    <string name="terminal_notification_no">No</string>
+
+    <string name="crash_report_title">DeskLink stopped unexpectedly</string>
+    <string name="crash_report_text">Tap to share the crash report. It stays on this device unless you share it.</string>
+    <string name="crash_report_share">Share crash report</string>
+    <string name="privacy_policy">Privacy policy</string>
+    <string name="privacy_policy_summary">What DeskLink accesses and shares</string>
+    <string name="privacy_policy_url" translatable="false">https://github.com/derpx06/desklink-mobile/blob/master/PRIVACY.md</string>
+    <string name="mouse_receiver_service_description">Lets your paired computer control this device while you share its screen: taps, swipes, typing, and back, home, recents and lock, and, when you turn on \"Let your computer control this device\", its pointer and keyboard. DeskLink acts only on input you send from your own computer, and does not collect or share data through this service.</string>
+</resources>

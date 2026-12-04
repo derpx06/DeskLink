@@ -1,0 +1,626 @@
+<?xml version="1.0" encoding="utf-8"?>
+
+<!--
+SPDX-FileCopyrightText: 2023 Albert Vaca Cintora <albertvaka@gmail.com>
+
+SPDX-License-Identifier: GPL-2.0-only OR GPL-3.0-only OR LicenseRef-KDE-Accepted-GPL
+-->
+
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+
+    <!-- Termux's emulator/renderer declare minSdk 24, the same as the app now. The PTY JNI part is excluded, see build.gradle.kts. -->
+    <uses-sdk tools:overrideLibrary="com.termux.terminal,com.termux.view" />
+
+    <!-- SpeechRecognizer.isRecognitionAvailable sees no recognizer on Android 11+ without this:
+         the terminal's dictation key would never show. -->
+    <queries>
+        <intent>
+            <action android:name="android.speech.RecognitionService" />
+        </intent>
+        <!-- The notification filter lists, and notifications name, launchable apps. -->
+        <intent>
+            <action android:name="android.intent.action.MAIN" />
+            <category android:name="android.intent.category.LAUNCHER" />
+        </intent>
+        <!-- F5: "Message" from the desk opens the messaging app's compose screen. -->
+        <intent>
+            <action android:name="android.intent.action.SENDTO" />
+            <data android:scheme="smsto" />
+        </intent>
+    </queries>
+
+    <uses-feature
+        android:name="android.hardware.telephony"
+        android:required="false" />
+    <uses-feature
+        android:name="android.hardware.touchscreen"
+        android:required="false" />
+    <uses-feature
+        android:name="android.software.leanback"
+        android:required="false" />
+    <uses-feature
+        android:name="android.hardware.location.gps"
+        android:required="false" />
+    <uses-feature
+        android:name="android.hardware.microphone"
+        android:required="false" />
+    <uses-feature
+        android:name="android.hardware.camera.flash"
+        android:required="false" />
+    <uses-feature android:name="android.hardware.camera"
+        android:required="false" />
+
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <uses-permission android:name="android.permission.INTERNET" />
+    <!-- Required for any LAN traffic once targetSdk reaches 37 (Android 17);
+         ignored by older releases. Declared now so the upgrade can't silently
+         cut discovery, the TLS link and WebRTC host candidates. -->
+    <uses-permission android:name="android.permission.ACCESS_LOCAL_NETWORK" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <uses-permission android:name="android.permission.CHANGE_NETWORK_STATE" />
+    <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
+    <uses-permission android:name="android.permission.CHANGE_WIFI_STATE" />
+    <uses-permission android:name="android.permission.CHANGE_WIFI_MULTICAST_STATE" />
+    <uses-permission android:name="android.permission.READ_PHONE_STATE" />
+    <!-- Calls on the computer (off by default): answer/hang up, dial, and caller names. -->
+    <uses-permission android:name="android.permission.ANSWER_PHONE_CALLS" />
+    <uses-permission android:name="android.permission.CALL_PHONE" />
+    <uses-permission android:name="android.permission.READ_CONTACTS" />
+    <!-- Only below Android 11, where received files go to a shared folder by path; later versions use the picked folder. -->
+    <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="29" />
+    <uses-permission android:name="android.permission.VIBRATE" />
+    <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="29" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
+    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
+    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CONNECTED_DEVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PROJECTION" />
+    <!-- F1: the phone's microphone for the desk, started only from a visible DeskLink window. -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- A marker, no prompt: it lists DeskLink under Do Not Disturb access. Used only when the person turns on Share Do Not Disturb. -->
+    <uses-permission android:name="android.permission.ACCESS_NOTIFICATION_POLICY" />
+    <!-- Granted only by hand over adb on a sideloaded install: lets DeskLink keep its accessibility service out of the enabled
+         list until a control session needs it. Never granted through Play; without it nothing changes. -->
+    <uses-permission android:name="android.permission.WRITE_SECURE_SETTINGS" tools:ignore="ProtectedPermissions" />
+    <uses-permission android:name="android.permission.CAMERA" />
+    <!-- Calls: mute the microphone on the desk's request (setMicrophoneMute needs it). -->
+    <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
+
+    <application
+        android:icon="@mipmap/ic_launcher"
+        android:roundIcon="@mipmap/ic_launcher_round"
+        android:label="@string/app_name"
+        android:banner="@drawable/desklink_banner"
+        android:supportsRtl="true"
+        android:allowBackup="false"
+        android:dataExtractionRules="@xml/data_extraction_rules"
+        android:networkSecurityConfig="@xml/network_security_config"
+        android:theme="@style/DeskLinkTheme.NoActionBar"
+        android:name="org.desklink.mobile.DeskLinkApplication"
+        android:enableOnBackInvokedCallback="true">
+
+        <service
+            android:name="org.desklink.mobile.BackgroundService"
+            android:foregroundServiceType="connectedDevice"
+            android:icon="@mipmap/ic_launcher"
+            android:enabled="true" />
+        <service
+            android:name="org.desklink.mobile.plugins.screen.PhoneScreenCaptureService"
+            android:exported="false"
+            android:foregroundServiceType="mediaProjection" />
+        <!-- F1: this phone's microphone or sound while a desk hears it. -->
+        <service
+            android:name="org.desklink.mobile.plugins.audio.PhoneAudioService"
+            android:exported="false"
+            android:foregroundServiceType="microphone|mediaProjection" />
+        <activity
+            android:name="org.desklink.mobile.plugins.audio.PhoneAudioActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:taskAffinity=""
+            android:theme="@style/Theme.Transparent" />
+        <!-- Allow on a desk's ask: Android's permission dialog or special-access page, then the setting goes on. -->
+        <activity
+            android:name="org.desklink.mobile.plugins.desksettings.AskConsentActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:taskAffinity="" />
+        <activity
+            android:name="org.desklink.mobile.plugins.notifications.NotificationAccessSetupActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:taskAffinity=""
+            android:theme="@style/Theme.Transparent" />
+        <receiver android:name="org.desklink.mobile.helpers.ServiceWatchdogReceiver" android:exported="false" />
+        <activity
+            android:name="org.desklink.mobile.plugins.mousereceiver.AccessibilitySetupActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:taskAffinity=""
+            android:theme="@style/Theme.Transparent" />
+        <!-- F3 "Insert from phone": the photo, scan, text or QR code a desk asked for. -->
+        <activity
+            android:name="org.desklink.mobile.plugins.capture.CaptureActivity"
+            android:configChanges="uiMode|orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden|density"
+            android:exported="false"
+            android:windowSoftInputMode="adjustResize"
+            android:launchMode="singleTop"
+            android:taskAffinity="" />
+
+        <activity
+            android:name="org.desklink.mobile.ui.MainActivity"
+            android:windowSoftInputMode="adjustResize"
+            android:launchMode="singleTop"
+            android:theme="@style/Theme.DeskLink.Starting"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE_PREFERENCES"/>
+            </intent-filter>
+
+            <meta-data android:name="android.app.shortcuts"
+                android:resource="@xml/shortcuts" />
+        </activity>
+        <!-- A desk's ask to see the screen, as a pop-up over the open app (Allow leads to Android's consent prompt). -->
+        <activity
+            android:name="org.desklink.mobile.plugins.screen.ScreenAskActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:taskAffinity=""
+            android:launchMode="singleTop"
+            android:theme="@style/Theme.Transparent" />
+        <activity
+            android:name="org.desklink.mobile.plugins.screen.ScreenProjectionActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:theme="@style/Theme.Transparent" />
+        <activity
+            android:name="org.desklink.mobile.ui.CustomDevicesActivity"
+            android:label="@string/custom_devices_settings"
+            android:exported="false"
+            android:parentActivityName="org.desklink.mobile.ui.MainActivity">
+            <meta-data
+                android:name="android.support.PARENT_ACTIVITY"
+                android:value="org.desklink.mobile.ui.MainActivity" />
+        </activity>
+        <activity
+            android:name="org.desklink.mobile.plugins.share.SendFileActivity"
+            android:label="@string/app_name"
+            android:exported="false"
+            android:theme="@style/Theme.Transparent"
+            android:parentActivityName="org.desklink.mobile.ui.MainActivity">
+            <meta-data
+                android:name="android.support.PARENT_ACTIVITY"
+                android:value="org.desklink.mobile.ui.MainActivity" />
+        </activity>
+
+        <receiver android:name="org.desklink.mobile.DeskLinkBroadcastReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED"/>
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+            </intent-filter>
+        </receiver>
+
+        <activity
+            android:name="org.desklink.mobile.plugins.findmyphone.FindMyPhoneActivity"
+            android:configChanges="orientation|screenSize"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:label="@string/findmyphone_title"
+            android:launchMode="singleInstance" />
+
+        <!-- End on the coral live-session notification. Not exported. -->
+        <receiver
+            android:name="org.desklink.mobile.plugins.screen.SessionLiveNotification$EndReceiver"
+            android:exported="false" />
+
+        <!-- "Unlock <desk>?": a sheet over the current screen, shown over the lock screen too. -->
+        <activity
+            android:name="org.desklink.mobile.plugins.deskunlock.UnlockActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:launchMode="singleTop"
+            android:taskAffinity=""
+            android:theme="@style/DeskLinkTheme.Sheet" />
+
+        <receiver
+            android:name="org.desklink.mobile.plugins.handoff.HandoffPlugin$DismissReceiver"
+            android:exported="false" />
+
+        <!-- Not now on a desk's ask (asks.json). Not exported: no other app may answer for the person. -->
+        <receiver
+            android:name="org.desklink.mobile.plugins.desksettings.Asks$AskReceiver"
+            android:exported="false" />
+
+        <!-- Not now on a desk's ask to see this screen. Not exported: no other app may answer it. -->
+        <receiver
+            android:name="org.desklink.mobile.plugins.screen.ScreenControlPlugin$AskReceiver"
+            android:exported="false" />
+
+        <!-- "Copy" on "Open link from <desk>". -->
+        <receiver
+            android:name="org.desklink.mobile.plugins.share.LinkFromDesk$CopyReceiver"
+            android:exported="false" />
+
+        <!-- A desk notification swiped away on the phone: closed on the desk too. -->
+        <receiver
+            android:name="org.desklink.mobile.plugins.receivenotifications.ReceiveNotificationsPlugin$DismissReceiver"
+            android:exported="false" />
+
+        <!-- Pairing notification actions. Not exported: no other app may accept or reject a pairing. -->
+        <receiver
+            android:name="org.desklink.mobile.PairingActionReceiver"
+            android:exported="false" />
+
+        <receiver android:name="org.desklink.mobile.plugins.findmyphone.FindMyPhoneReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="org.desklink.mobile.plugins.findmyphone.foundIt" />
+            </intent-filter>
+        </receiver>
+
+        <!-- Plugin-related activities and services -->
+
+        <!-- "Send to computer" in the text-selection menu: exported for the system menu; it asks before it sends. -->
+        <activity
+            android:name="org.desklink.mobile.plugins.clipboard.SendSelectedTextActivity"
+            android:label="@string/send_selected_label"
+            android:theme="@style/Theme.Transparent"
+            android:taskAffinity=""
+            android:excludeFromRecents="true"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.PROCESS_TEXT" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="text/plain" />
+            </intent-filter>
+        </activity>
+
+        <activity
+            android:name="org.desklink.mobile.plugins.clipboard.ClipboardFloatingActivity"
+            android:theme="@style/Theme.Transparent"
+            android:taskAffinity=""
+            android:excludeFromRecents="true"/>
+
+        <receiver
+            android:name="org.desklink.mobile.plugins.mpris.MprisNotificationActionReceiver"
+            android:exported="false" />
+        <receiver android:name="org.desklink.mobile.plugins.mpris.MprisMediaNotificationReceiver"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MEDIA_BUTTON" />
+            </intent-filter>
+        </receiver>
+
+        <activity
+            android:name="org.desklink.mobile.plugins.mousepad.MousePadActivity"
+            android:label="@string/pref_plugin_mousepad"
+            android:exported="false"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden"
+            android:windowSoftInputMode="adjustResize|stateHidden"
+            android:launchMode="singleTop"
+            android:parentActivityName="org.desklink.mobile.ui.MainActivity">
+            <meta-data
+                android:name="android.support.PARENT_ACTIVITY"
+                android:value="org.desklink.mobile.ui.MainActivity" />
+        </activity>
+        <activity
+            android:name="org.desklink.mobile.plugins.terminal.TerminalActivity"
+            android:label="@string/terminal_title"
+            android:exported="false"
+            android:launchMode="singleTop"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|uiMode|fontScale|density|layoutDirection"
+            android:windowSoftInputMode="adjustResize"
+            android:parentActivityName="org.desklink.mobile.ui.MainActivity">
+            <meta-data
+                android:name="android.support.PARENT_ACTIVITY"
+                android:value="org.desklink.mobile.ui.MainActivity" />
+        </activity>
+        <receiver
+            android:name="org.desklink.mobile.plugins.terminal.TerminalAttentionReceiver"
+            android:exported="false" />
+        <!-- F8b: the Bucket; "DeskLink Bucket" in the share sheet for any file, text or link. -->
+        <activity
+            android:name="org.desklink.mobile.plugins.folders.BucketActivity"
+            android:label="@string/bucket_title"
+            android:exported="false"
+            android:launchMode="singleTop" />
+        <receiver
+            android:name="org.desklink.mobile.plugins.share.TransferNotification$Receiver"
+            android:exported="false" />
+        <activity-alias
+            android:name="org.desklink.mobile.plugins.folders.ShareToBucketActivity"
+            android:label="@string/bucket_share_label"
+            android:targetActivity="org.desklink.mobile.plugins.folders.BucketActivity"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <action android:name="android.intent.action.SEND_MULTIPLE" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="*/*" />
+            </intent-filter>
+        </activity-alias>
+        <!-- F6: notes and snippets; "Save to DeskLink notes" in the share sheet. -->
+        <activity
+            android:name="org.desklink.mobile.plugins.notes.NotesActivity"
+            android:label="@string/notes_title"
+            android:exported="false"
+            android:launchMode="singleTop"
+            android:windowSoftInputMode="adjustResize" />
+        <activity-alias
+            android:name="org.desklink.mobile.plugins.notes.SaveToNotesActivity"
+            android:label="@string/notes_share_label"
+            android:targetActivity="org.desklink.mobile.plugins.notes.NotesActivity"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="text/plain" />
+            </intent-filter>
+            <!-- Pictures and files become attachments of a new note (asked first). -->
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <action android:name="android.intent.action.SEND_MULTIPLE" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="image/*" />
+                <data android:mimeType="application/pdf" />
+            </intent-filter>
+        </activity-alias>
+        <activity
+            android:name="org.desklink.mobile.plugins.share.ShareActivity"
+            android:exported="true"
+            android:label="@string/manifest_label_share">
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+
+                <category android:name="android.intent.category.DEFAULT" />
+
+                <data android:mimeType="*/*" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.SEND_MULTIPLE" />
+
+                <category android:name="android.intent.category.DEFAULT" />
+
+                <data android:mimeType="*/*" />
+            </intent-filter>
+
+            <meta-data
+                android:name="android.service.chooser.chooser_target_service"
+                android:value="org.desklink.mobile.plugins.share.ShareChooserTargetService" />
+        </activity>
+
+        <receiver
+            android:name="org.desklink.mobile.plugins.telephony.CallApprovalReceiver"
+            android:exported="false" />
+
+        <receiver android:name="org.desklink.mobile.plugins.share.ShareBroadcastReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="org.desklink.mobile.plugins.share.CancelShare" />
+            </intent-filter>
+        </receiver>
+
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.fileprovider"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/fileprovider_paths" />
+        </provider>
+
+        <service
+            android:name="org.desklink.mobile.plugins.notifications.NotificationReceiver"
+            android:exported="true"
+            android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
+            <intent-filter>
+                <action android:name="android.service.notification.NotificationListenerService" />
+            </intent-filter>
+        </service>
+        <service
+            android:name="org.desklink.mobile.plugins.share.ShareChooserTargetService"
+            android:exported="true"
+            android:permission="android.permission.BIND_CHOOSER_TARGET_SERVICE">
+            <intent-filter>
+                <action android:name="android.service.chooser.ChooserTargetService" />
+            </intent-filter>
+        </service>
+        <service
+            android:name="org.desklink.mobile.plugins.mousereceiver.MouseReceiverService"
+            android:exported="true"
+            android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
+            <intent-filter>
+                <action android:name="android.accessibilityservice.AccessibilityService" />
+            </intent-filter>
+            <meta-data
+                android:name="android.accessibilityservice"
+                android:resource="@xml/mouse_receiver_service" />
+        </service>
+
+        <activity
+            android:name="org.desklink.mobile.plugins.notifications.NotificationFilterActivity"
+            android:windowSoftInputMode="adjustResize"
+            android:label="@string/title_activity_notification_filter"
+            android:parentActivityName="org.desklink.mobile.ui.MainActivity">
+            <meta-data
+                android:name="android.support.PARENT_ACTIVITY"
+                android:value="org.desklink.mobile.ui.MainActivity" />
+        </activity>
+
+
+        <activity
+            android:name="org.desklink.mobile.ui.TrustedNetworksActivity"
+            android:label="@string/trusted_networks"
+            android:parentActivityName="org.desklink.mobile.ui.MainActivity">
+            <meta-data
+                android:name="android.support.PARENT_ACTIVITY"
+                android:value="org.desklink.mobile.ui.MainActivity" />
+        </activity>
+
+        <activity
+            android:name="org.desklink.mobile.ui.about.EasterEggActivity"
+            android:label="@string/easter_egg"
+            android:parentActivityName="org.desklink.mobile.ui.MainActivity">
+            <meta-data
+                android:name="android.support.PARENT_ACTIVITY"
+                android:value="org.desklink.mobile.ui.MainActivity" />
+        </activity>
+
+        <activity
+            android:name="org.desklink.mobile.ui.about.LicensesActivity"
+            android:label="@string/licenses"
+            android:parentActivityName="org.desklink.mobile.ui.MainActivity">
+            <meta-data
+                android:name="android.support.PARENT_ACTIVITY"
+                android:value="org.desklink.mobile.ui.MainActivity" />
+        </activity>
+
+        <service
+            android:name="org.desklink.mobile.plugins.clipboard.ClipboardTileService"
+            android:icon="@drawable/sym_content_paste"
+            android:exported="true"
+            android:label="@string/tile_send_clipboard"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
+        </service>
+
+        <service
+            android:name="org.desklink.mobile.ui.surfaces.LockDeskTileService"
+            tools:targetApi="n"
+            android:exported="true"
+            android:icon="@drawable/sym_lock"
+            android:label="@string/tile_lock_desk"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
+            <meta-data android:name="android.service.quicksettings.ACTIVE_TILE" android:value="false" />
+        </service>
+
+        <service
+            android:name="org.desklink.mobile.ui.surfaces.KeepAwakeTileService"
+            tools:targetApi="n"
+            android:exported="true"
+            android:icon="@drawable/sym_coffee"
+            android:label="@string/tile_keep_awake"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
+            <meta-data android:name="android.service.quicksettings.TOGGLEABLE_TILE" android:value="true" />
+        </service>
+
+        <service
+            android:name="org.desklink.mobile.ui.surfaces.RingDeskTileService"
+            tools:targetApi="n"
+            android:exported="true"
+            android:icon="@drawable/sym_vibration"
+            android:label="@string/tile_ring_desk"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
+        </service>
+
+        <!-- The desk widget. Its buttons go to the receiver below, which is not exported. -->
+        <receiver
+            android:name="org.desklink.mobile.ui.surfaces.DeskWidgetProvider"
+            android:exported="true"
+            android:label="@string/widget_desk_label">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/desk_widget_info" />
+        </receiver>
+
+        <receiver
+            android:name="org.desklink.mobile.ui.surfaces.DeskWidgetActionReceiver"
+            android:exported="false" />
+
+        <!-- The widget family. Home screen only, never the lock screen. Their buttons go through the
+             non-exported receiver above or the non-exported WidgetActionActivity, which checks the live state first. -->
+        <receiver
+            android:name="org.desklink.mobile.ui.surfaces.widgets.ComputerStatusWidget"
+            android:exported="true"
+            android:label="@string/widget_status_label">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_status_info" />
+        </receiver>
+        <receiver
+            android:name="org.desklink.mobile.ui.surfaces.widgets.QuickActionsWidget"
+            android:exported="true"
+            android:label="@string/widget_actions_label">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_actions_info" />
+        </receiver>
+        <receiver
+            android:name="org.desklink.mobile.ui.surfaces.widgets.NotesWidget"
+            android:exported="true"
+            android:label="@string/widget_notes_label">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_notes_info" />
+        </receiver>
+        <receiver
+            android:name="org.desklink.mobile.ui.surfaces.widgets.TransfersWidget"
+            android:exported="true"
+            android:label="@string/widget_transfers_label">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_transfers_info" />
+        </receiver>
+        <receiver
+            android:name="org.desklink.mobile.ui.surfaces.widgets.TerminalsWidget"
+            android:exported="true"
+            android:label="@string/widget_terminals_label">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_terminals_info" />
+        </receiver>
+
+        <activity
+            android:name="org.desklink.mobile.ui.surfaces.widgets.WidgetActionActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:noHistory="true"
+            android:taskAffinity=""
+            android:theme="@style/Theme.Transparent" />
+
+    </application>
+
+</manifest>
