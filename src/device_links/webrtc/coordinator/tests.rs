@@ -238,12 +238,12 @@ fn unpairing_forgets_what_was_heard_from_a_phone() {
 
 use super::{
     apply_own_denial, authorize_desktop_remote_input, coalesce_motion, desktop_capture_needed,
-    desktop_portal_services, effective_silence, end_screen_session, ensure_phone_view_allowed,
-    expired_request_action, is_dozing, liveness, note_heartbeat, offer_attempt_disposition,
-    recovery_delay, remote_session, remove_service_if_current, reports_dozing, screen_stopped,
-    stop_desktop_portal_session, take_probe_now, DesktopPortalCommand, DesktopPortalService,
-    ExpiredRequest, Liveness, OfferAttemptDisposition, RECOVERY_BACKOFF_MILLIS,
-    SHARING_STOPPED_AT_DESK,
+    desktop_portal_services, desktop_session, effective_silence, end_screen_session,
+    ensure_phone_view_allowed, expired_request_action, is_dozing, liveness, note_heartbeat,
+    offer_attempt_disposition, recovery_delay, remote_session, remove_service_if_current,
+    reports_dozing, screen_stopped, stop_desktop_portal_session, take_probe_now,
+    DesktopPortalCommand, DesktopPortalService, ExpiredRequest, Liveness, OfferAttemptDisposition,
+    RECOVERY_BACKOFF_MILLIS, SHARING_STOPPED_AT_DESK,
 };
 use super::{await_proof, fast_dead, forget_liveness, is_leaving, is_quiet, PREFLIGHT_WAIT};
 use crate::device_links::config::Config;
@@ -276,6 +276,49 @@ fn register_share(
         },
     );
     (cancel, receiver)
+}
+
+/// A phone's request waiting for GNOME's dialog here is nobody viewing yet:
+/// the card says so only once the share is live, and controlling once the
+/// phone holds input.
+#[test]
+fn the_desk_reads_a_share_as_viewing_only_once_it_is_live() {
+    use crate::device_links::device::DesktopSession;
+    use crate::device_links::webrtc::remote_session::{
+        ControlKind, ControlMessage, RemoteSession, ScreenDirection,
+    };
+    let device = "test-device-share-live";
+    let _ = register_share(device, 51);
+    let id = {
+        let mut open = remote_session::sessions().lock().unwrap();
+        let session = open.entry(device.to_string()).or_default();
+        *session = RemoteSession::new();
+        session.begin_view(ScreenDirection::DesktopToPhone)
+    };
+    assert_eq!(desktop_session(device), DesktopSession::None, "asking");
+    let wire =
+        WebRtcWireBinding::from_attempt("desktop", "phone", "01234567-89ab-cdef-0123-456789abcdef")
+            .unwrap();
+    let mut ready = ControlMessage::new(
+        ControlKind::ScreenReady,
+        "01234567-89ab-cdef-0123-456789abcdef",
+        &wire,
+        &id,
+        1,
+        1_000,
+    );
+    ready.direction = Some(ScreenDirection::DesktopToPhone);
+    remote_session::sessions()
+        .lock()
+        .unwrap()
+        .get_mut(device)
+        .unwrap()
+        .accept(&ready, 1_000)
+        .unwrap();
+    assert_eq!(desktop_session(device), DesktopSession::Viewing, "live");
+    remove_service_if_current(device, 51);
+    assert_eq!(desktop_session(device), DesktopSession::None, "ended");
+    remote_session::sessions().lock().unwrap().remove(device);
 }
 
 /// A worker that is only now finishing must not remove the entry of the
