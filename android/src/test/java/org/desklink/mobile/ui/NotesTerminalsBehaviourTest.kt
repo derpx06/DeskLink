@@ -56,8 +56,9 @@ class NotesTerminalsBehaviourTest {
         settle()
     }
 
-    /** The list loads its snapshot and its rows off the main thread (two steps): let both land before a test looks. */
-    private fun settle(ms: Long = 1_500) {
+    /** The list loads its snapshot and its rows off the main thread (two steps): let both land before a test looks.
+     *  Long, because a CI runner can need seconds for each step (1.5 s lost the race there). */
+    private fun settle(ms: Long = 5_000) {
         val end = System.currentTimeMillis() + ms
         while (System.currentTimeMillis() < end) { compose.waitForIdle(); Thread.sleep(25) }
     }

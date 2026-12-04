@@ -37,8 +37,9 @@ import org.robolectric.Shadows.shadowOf
 @RunWith(RobolectricTestRunner::class)
 class AsksTest {
     private val app = ApplicationProvider.getApplicationContext<Application>()
-    private val sent = mutableListOf<NetworkPacket>()
-    private val enabled = mutableSetOf<String>()
+    // Written from background threads, read by the test thread.
+    private val sent = java.util.concurrent.CopyOnWriteArrayList<NetworkPacket>()
+    private val enabled: MutableSet<String> = java.util.concurrent.ConcurrentHashMap.newKeySet()
     private lateinit var device: Device
     private var ready = true
 
@@ -179,7 +180,10 @@ class AsksTest {
         plugin().onPacketReceived(ask("contacts"))
         Asks.AskReceiver().onReceive(app, Intent(Asks.ACTION_NOT_NOW).putExtra(Asks.EXTRA_DESK, DESK).putExtra(Asks.EXTRA_KEY, "contacts"))
         org.robolectric.shadows.ShadowLooper.idleMainLooper()
-        Thread.sleep(200)
+        // Until the report that says "declined" is out: the ask itself already sent one, so any report proves nothing
+        // (and a fixed 200 ms was not enough on a slow runner).
+        val until = System.nanoTime() + java.util.concurrent.TimeUnit.SECONDS.toNanos(30)
+        while (reports().none { it.getStringList("declined") == listOf("contacts") } && System.nanoTime() < until) { org.robolectric.shadows.ShadowLooper.idleMainLooper(); Thread.sleep(20) }
         assertTrue(notices().isEmpty() && Asks.waiting().isEmpty())
         assertTrue(enabled.isEmpty())
         val report = reports().last()
@@ -200,7 +204,8 @@ class AsksTest {
     private fun allow(key: String) = Robolectric.buildActivity(AskConsentActivity::class.java, Asks.allowIntent(app, DESK, key)).setup()
 
     private fun settle() {
-        repeat(20) { if (enabled.isEmpty()) Thread.sleep(25) }
+        val until = System.nanoTime() + java.util.concurrent.TimeUnit.SECONDS.toNanos(30)
+        while (enabled.isEmpty() && System.nanoTime() < until) Thread.sleep(25)
         org.robolectric.shadows.ShadowLooper.idleMainLooper()
     }
 

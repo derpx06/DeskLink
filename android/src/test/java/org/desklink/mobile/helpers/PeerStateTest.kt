@@ -112,9 +112,11 @@ class PeerStateTest {
         File(app.filesDir, "bucket-files").apply { mkdirs() }.let { File(it, "kept.txt").writeText("the person's file") }
         org.desklink.mobile.plugins.folders.BucketEngine.resetForTest(app, loaded)
         PeerState.forget(app, desk)
-        val ids = { org.json.JSONObject(state.readText()).getJSONArray("buckets").let { a -> (0 until a.length()).map { a.getJSONObject(it).getString("deviceId") } } }
-        val deadline = System.nanoTime() + java.util.concurrent.TimeUnit.SECONDS.toNanos(10)
-        while (desk in ids() && System.nanoTime() < deadline) Thread.sleep(20)
+        // A read that lands while the engine rewrites the file fails to parse: that is "not yet", not an error.
+        val ids = { runCatching { org.json.JSONObject(state.readText()).getJSONArray("buckets").let { a -> (0 until a.length()).map { a.getJSONObject(it).getString("deviceId") } } }.getOrNull() }
+        // The engine's one worker is shared by every test and can be busy for a while on a slow runner.
+        val deadline = System.nanoTime() + java.util.concurrent.TimeUnit.SECONDS.toNanos(60)
+        while ((ids()?.contains(desk) ?: true) && System.nanoTime() < deadline) Thread.sleep(20)
         assertEquals(listOf(other), ids())
         assertTrue("the files stay", File(File(app.filesDir, "bucket-files"), "kept.txt").exists())
     }
