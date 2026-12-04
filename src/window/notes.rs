@@ -2141,7 +2141,8 @@ impl Page {
 
     /// Saves what is typed but not yet saved (the window is closing).
     pub(super) fn flush(&self) {
-        if self.inner.editor.pending.borrow().is_some() {
+        // `dirty` too: an autosave that failed cleared `pending` but left the text unsaved.
+        if self.inner.editor.dirty.get() || self.inner.editor.pending.borrow().is_some() {
             self.inner.editor.save();
         }
     }
