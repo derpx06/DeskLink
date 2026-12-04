@@ -44,6 +44,23 @@ pub(super) fn next_bitrate(current: u32, report: &LinkReport, baseline_ms: f64) 
     ((f64::from(current) * factor) as u32).clamp(MIN_BITRATE, MAX_BITRATE)
 }
 
+/// Where a share starts when its first receiver report shows a clean link a
+/// LAN away (round trip under 20 ms, nothing lost): the LAN start the phone's
+/// own share uses, instead of climbing 2.5 to 8 Mbps over ~8 s of soft picture.
+/// Any other first report keeps the cautious start. Once, from the first report.
+pub(super) const LAN_START_BITRATE: u32 = 8_000_000;
+
+pub(super) fn first_report_bitrate(current: u32, report: &LinkReport) -> u32 {
+    let clean_lan = report.loss < 0.005
+        && report.rtt_ms.is_some_and(|rtt| rtt < 20.0)
+        && report.jitter_ms.is_none_or(|jitter| jitter < 10.0);
+    if clean_lan {
+        current.max(LAN_START_BITRATE).min(MAX_BITRATE)
+    } else {
+        current
+    }
+}
+
 /// Seconds of a condition before the frame rate changes, so it never flaps.
 pub(super) const FPS_HOLD_SECONDS: u32 = 5;
 
@@ -112,6 +129,7 @@ pub(super) fn spawn_bitrate_controller(
             let mut tick = 0u64;
             let mut last_bytes = None;
             let mut silent_logged = false;
+            let mut first_report = true;
             while !flag.load(Ordering::Relaxed) {
                 std::thread::sleep(std::time::Duration::from_secs(1));
                 tick += 1;
@@ -135,7 +153,11 @@ pub(super) fn spawn_bitrate_controller(
                     // The baseline follows a link that got slower for good.
                     baseline_ms = (baseline_ms * 1.01).min(rtt);
                 }
-                let next = next_bitrate(bitrate, &report, baseline_ms);
+                let next = if std::mem::take(&mut first_report) {
+                    first_report_bitrate(bitrate, &report)
+                } else {
+                    next_bitrate(bitrate, &report, baseline_ms)
+                };
                 if next != bitrate {
                     bitrate = next;
                     set_encoder_bitrate(&encoder, bitrate);

@@ -351,6 +351,42 @@ fn a_reshare_reads_the_report_kept_on_the_phones_source_too() {
 }
 
 #[test]
+fn a_clean_first_report_a_lan_away_starts_the_share_at_the_lan_rate() {
+    let lan = LinkReport {
+        loss: 0.0,
+        rtt_ms: Some(4.0),
+        jitter_ms: Some(2.0),
+    };
+    assert_eq!(first_report_bitrate(START_BITRATE, &lan), LAN_START_BITRATE);
+    assert_eq!(
+        first_report_bitrate(10_000_000, &lan),
+        10_000_000,
+        "never lowers"
+    );
+    for slow in [
+        LinkReport {
+            rtt_ms: Some(45.0),
+            ..lan
+        },
+        LinkReport {
+            rtt_ms: None,
+            ..lan
+        },
+        LinkReport { loss: 0.02, ..lan },
+        LinkReport {
+            jitter_ms: Some(25.0),
+            ..lan
+        },
+    ] {
+        assert_eq!(
+            first_report_bitrate(START_BITRATE, &slow),
+            START_BITRATE,
+            "{slow:?}"
+        );
+    }
+}
+
+#[test]
 fn the_rate_follows_loss_and_queueing_in_small_steps() {
     let clean = LinkReport {
         loss: 0.0,
