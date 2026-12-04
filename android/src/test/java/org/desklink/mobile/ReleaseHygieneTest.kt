@@ -12,6 +12,15 @@ class ReleaseHygieneTest {
     private fun project(path: String) = listOf(File(path), File("desklink-mobile/$path")).first { it.exists() }
 
     @Test
+    fun theTransparentThemeIsNeverAFloatingWindow() {
+        val styles = project("src/main/res/values/styles.xml").readText()
+        val theme = Regex("""<style name="Theme.Transparent".*?</style>""", RegexOption.DOT_MATCHES_ALL).find(styles)!!.value
+        // A floating window is sized like a system dialog (about 75% of the width): the full-screen accessibility guide
+        // became a narrow card with the page showing on both sides.
+        assertFalse(theme, Regex("""windowIsFloating">\s*true""").containsMatchIn(theme))
+    }
+
+    @Test
     fun theWifiLockIsPartOfActiveWork() {
         assertTrue(BackgroundService.isActiveWork(false, false, false, false, gliding = true))
         assertFalse("merely being connected is not work", BackgroundService.isActiveWork(false, false, false, false))

@@ -133,7 +133,9 @@ SPDX-License-Identifier: GPL-2.0-only OR GPL-3.0-only OR LicenseRef-KDE-Accepted
         <item name="android:windowBackground">@android:color/transparent</item>
         <item name="android:windowContentOverlay">@null</item>
         <item name="android:windowNoTitle">true</item>
-        <item name="android:windowIsFloating">true</item>
+        <!-- Never floating: a floating window is sized like a system dialog (about 75% of the width), which turned the
+             full-screen accessibility guide into a narrow card with the page showing on both sides. The activities on
+             this theme draw their own Compose dialogs (their own windows) or a full-screen page. -->
         <item name="android:backgroundDimEnabled">false</item>
     </style>
 
