@@ -75,10 +75,11 @@ pub(crate) fn file_failed(
     let what = if incoming { "receive" } else { "send" };
     (
         title(phone, "File not moved"),
+        // `because`: a raw I/O error ("Permission denied (os error 13)") is logged, not shown.
         format!(
-            "Could not {what} {}: {}",
+            "Could not {what} {}{}",
             shorten(name, 80),
-            shorten(reason, 120)
+            crate::window::because(&shorten(reason, 120))
         ),
     )
 }
@@ -169,6 +170,11 @@ mod tests {
         assert_eq!(
             file_failed("P", "a.zip", "x", false).1,
             "Could not send a.zip: x"
+        );
+        assert_eq!(
+            file_failed("P", "a.zip", "Permission denied (os error 13)", false).1,
+            "Could not send a.zip.",
+            "a raw OS error is not shown to the person"
         );
     }
 

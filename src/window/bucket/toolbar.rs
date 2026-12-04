@@ -447,6 +447,11 @@ pub(super) fn breadcrumb(win: &DesklinkWindow) -> gtk::Box {
                 .label(&name)
                 .css_classes(["flat", "files-crumb"])
                 .build();
+            // A folder name can be long: shorten the middle of an earlier crumb, as the last one is.
+            if let Some(inner) = button.child().and_downcast::<gtk::Label>() {
+                inner.set_ellipsize(gtk::pango::EllipsizeMode::Middle);
+                inner.set_max_width_chars(20);
+            }
             button.update_property(&[gtk::accessible::Property::Label(&format!("Back to {name}"))]);
             let win = win.downgrade();
             button.connect_clicked(move |_| {

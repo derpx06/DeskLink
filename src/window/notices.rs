@@ -290,7 +290,10 @@ impl DesklinkWindow {
             Outcome::Cancelled => (format!("Cancelled {name}"), false),
             Outcome::Failed(reason) => {
                 let what = if done.incoming { "receive" } else { "send" };
-                (format!("Could not {what} {name}: {reason}"), true)
+                (
+                    format!("Could not {what} {name}{}", super::because(reason)),
+                    true,
+                )
             }
         };
         // Names and reasons come from the peer; toasts read markup by default.

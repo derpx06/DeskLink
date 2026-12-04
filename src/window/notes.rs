@@ -816,6 +816,7 @@ impl Inner {
             })
             .xalign(0.0)
             .wrap(true)
+            .wrap_mode(gtk::pango::WrapMode::WordChar)
             .css_classes(if task.done {
                 vec!["dl-task-done"]
             } else {

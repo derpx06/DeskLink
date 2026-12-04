@@ -238,7 +238,14 @@ pub(crate) fn chip(label: &str, icon_name: Option<&str>, selected: bool) -> gtk:
     if let Some(name) = icon_name {
         face.append(&icon(name, 18));
     }
-    face.append(&gtk::Label::new(Some(label)));
+    // A tag comes from the phone and can be any length: cut it, whole text in the tooltip.
+    let text = gtk::Label::builder()
+        .label(label)
+        .ellipsize(gtk::pango::EllipsizeMode::End)
+        .max_width_chars(24)
+        .tooltip_text(label)
+        .build();
+    face.append(&text);
     let chip = gtk::ToggleButton::builder()
         .css_classes(["dl-chip"])
         .child(&face)

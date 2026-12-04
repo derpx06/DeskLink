@@ -883,6 +883,10 @@ fn field_value(value: &str) -> gtk::Label {
     gtk::Label::builder()
         .label(value)
         .selectable(true)
+        // A very long address must not widen the card; selecting still copies all of it.
+        .ellipsize(gtk::pango::EllipsizeMode::Middle)
+        .max_width_chars(32)
+        .tooltip_text(value)
         .valign(gtk::Align::Center)
         .css_classes(["dl-contact-value"])
         .build()
@@ -918,12 +922,13 @@ fn show_details(
     picture.set_halign(gtk::Align::Start);
     top.append(&picture);
     // The canvas: the name in serif, the last word italic in the accent.
-    let name = ui_kit::serif_title(&contact.name, "dl-contact-name");
+    let name = ui_kit::serif_title(&contact.name.replace('|', "\u{ff5c}"), "dl-contact-name");
     name.set_margin_top(4);
     top.append(&name);
     if let Some(org) = &contact.org {
         let org = text(&org.to_uppercase(), &["dl-micro"]);
         org.set_wrap(true);
+        org.set_wrap_mode(gtk::pango::WrapMode::WordChar);
         org.set_xalign(0.0);
         top.append(&org);
     }
@@ -1070,6 +1075,8 @@ fn show_details(
     if let Some(note) = &contact.note {
         let label = text(note, &[]);
         label.set_wrap(true);
+        // A link with no spaces would otherwise make the pane as wide as the link.
+        label.set_wrap_mode(gtk::pango::WrapMode::WordChar);
         label.set_xalign(0.0);
         label.set_selectable(true);
         let section = gtk::Box::builder()
