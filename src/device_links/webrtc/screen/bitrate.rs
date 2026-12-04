@@ -26,7 +26,9 @@ pub(super) fn next_bitrate(current: u32, report: &LinkReport, baseline_ms: f64) 
     let queueing = report
         .rtt_ms
         .is_some_and(|rtt| rtt > baseline_ms * 1.5 + 20.0)
-        || report.jitter_ms.is_some_and(|jitter| jitter > 30.0);
+        || report
+            .jitter_ms
+            .is_some_and(|jitter| jitter > JITTER_QUEUE_MS);
     let factor = if report.loss > 0.10 {
         0.75
     } else if report.loss > 0.02 {
@@ -43,6 +45,10 @@ pub(super) fn next_bitrate(current: u32, report: &LinkReport, baseline_ms: f64) 
     };
     ((f64::from(current) * factor) as u32).clamp(MIN_BITRATE, MAX_BITRATE)
 }
+
+/// The receiver's jitter figure for video is inflated by how a frame's packets are paced (20-70 ms on a clean Wi-Fi
+/// at 2 Mbps): only a real queue, over this, backs the rate off.
+pub(super) const JITTER_QUEUE_MS: f64 = 120.0;
 
 /// Jitter is only a congestion signal while real traffic flows. On a mostly still desktop a few packets a
 /// second make the receiver's jitter figure swing 20-70 ms on a clean LAN; read as queueing it dragged the
@@ -132,7 +138,7 @@ impl LossMemory {
 /// 1920x1080 frame cannot be coded in 400 kbps: measured on a 300 kbps link
 /// the encoder sent 700-1200 kbps against that target, 50-75 % of it was
 /// lost and the viewer's jitter buffer ran to 4.7 s. So the long side steps
-/// down (100/75/50/37/25 %) and the frame rate is capped as the target falls,
+/// down (100/75/50 %, never smaller: the minimum sharpness, text must stay legible) and the frame rate is capped as the target falls,
 /// by pixels per second the rate can pay for ([`BITS_PER_PIXEL`]). A step down
 /// is at once; a step up waits [`GOVERNOR_UP_SECONDS`] of room, one rung at a
 /// time, so it never flaps. Nothing here names a device or a network.
@@ -141,13 +147,16 @@ pub(super) struct Governor {
     level: usize,
 }
 
-pub(super) const SCALE_LEVELS: [f64; 5] = [1.0, 0.75, 0.5, 0.375, 0.25];
+pub(super) const SCALE_LEVELS: [f64; 3] = [1.0, 0.75, 0.5];
 pub(super) const BITS_PER_PIXEL: f64 = 0.035;
 pub(super) const GOVERNOR_UP_SECONDS: u32 = 5;
 
-/// The frame rate cap the bitrate can carry: 15 below 600 kbps, 30 below 1.5 Mbps.
+/// The frame rate cap the bitrate can carry: 8 below 300 kbps, 15 below 600 kbps, 30 below 1.5 Mbps.
 pub(super) fn fps_cap_for(bitrate: u32, full_fps: i32) -> i32 {
-    let cap = if bitrate < 600_000 {
+    // Frames go before sharpness: a weak link gets fewer frames of a legible picture.
+    let cap = if bitrate < 300_000 {
+        8
+    } else if bitrate < 600_000 {
         15
     } else if bitrate < 1_500_000 {
         30
@@ -210,14 +219,13 @@ impl Governor {
     }
 }
 
-/// The quantizer ceiling for a target: screen text stays clean up to 2 Mbps
-/// (50); below it the encoder may go as coarse as VP8 allows, or it overshoots
-/// its target and the link drops what does not fit.
+/// The quantizer ceiling for a target: 50 keeps screen text clean; a weak link may go a little coarser (56), no
+/// more: past that glyphs smear, and fewer frames are the better price.
 pub(super) fn max_quantizer_for(bitrate: u32) -> u32 {
-    if bitrate >= 2_000_000 {
+    if bitrate >= 1_000_000 {
         50
     } else {
-        63
+        56
     }
 }
 

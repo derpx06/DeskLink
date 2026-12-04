@@ -460,7 +460,7 @@ fn the_rate_follows_loss_and_queueing_in_small_steps() {
         "delay backs off before loss"
     );
     let jittery = LinkReport {
-        jitter_ms: Some(45.0),
+        jitter_ms: Some(150.0),
         ..clean
     };
     assert!(next_bitrate(START_BITRATE, &jittery, 20.0) < START_BITRATE);
@@ -1034,12 +1034,19 @@ fn a_falling_target_scales_the_picture_down_and_a_rising_one_waits_before_growin
     assert!(grew.expect("one rung up").0 > sw);
     // The caps follow the target, and a weak link also lets the encoder go coarser.
     assert_eq!(fps_cap_for(400_000, 60), 15);
+    // Never smaller than half the picture, whatever the bitrate.
+    let mut low = Governor::new();
+    let mut streak = 0;
+    let (w, h) = low
+        .step(150_000, 1920, 1080, 60, &mut streak)
+        .expect("a rung down");
+    assert!(w >= 960 && h >= 540, "{w}x{h}");
     assert_eq!(fps_cap_for(1_000_000, 60), 30);
     assert_eq!(fps_cap_for(8_000_000, 60), 60);
     assert_eq!(fps_cap_for(400_000, 10), 10, "never above what was asked");
     assert_eq!(
         (max_quantizer_for(400_000), max_quantizer_for(4_000_000)),
-        (63, 50)
+        (56, 50)
     );
 }
 
@@ -1070,7 +1077,14 @@ fn jitter_on_a_nearly_silent_stream_is_not_congestion() {
         LAN_START_BITRATE
     );
     // With real traffic flowing the same jitter still backs off.
-    let busy = trusted_report(still, 4_000_000);
-    assert_eq!(busy.jitter_ms, Some(60.0));
+    let queue = LinkReport {
+        jitter_ms: Some(200.0),
+        ..still
+    };
+    let busy = trusted_report(queue, 4_000_000);
+    assert_eq!(busy.jitter_ms, Some(200.0));
     assert!(next_bitrate(START_BITRATE, &busy, 0.0) < START_BITRATE);
+    // Ordinary video jitter on Wi-Fi (20-70 ms) is not a queue.
+    let wifi = trusted_report(still, 4_000_000);
+    assert!(next_bitrate(START_BITRATE, &wifi, 0.0) > START_BITRATE);
 }
