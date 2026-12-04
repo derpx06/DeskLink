@@ -2788,7 +2788,7 @@ mod tests {
             notice.text,
             "Pixel 9 is viewing this computer \u{b7} its screen shows here once that ends"
         );
-        let mut restarter = Restarter::default();
+        let restarter = Restarter::default();
         assert!(!restarter.waiting(window_view(Some(&session)).0, false));
         session.stop();
         assert_eq!(

@@ -471,10 +471,7 @@ pub(super) fn spawn_event_worker(
                             "[DeskLink] Screen stream received from {}",
                             binding.device_id
                         );
-                        crate::device_links::webrtc::screen::publish_stream(
-                            &binding.device_id,
-                            stream,
-                        );
+                        show_phone_stream(&binding.device_id, stream);
                     }
                     // Most peer errors are not fatal (an oversized candidate, an
                     // empty message); a negotiation that truly cannot finish is

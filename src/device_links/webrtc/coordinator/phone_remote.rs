@@ -167,6 +167,31 @@ pub(crate) fn start_phone_remote_control(
     Ok(())
 }
 
+/// A video stream that just arrived from `device_id` (`pad-added`): shown
+/// while this computer views that device's screen; otherwise parked at once,
+/// so the next view shows it again (`resume_parked`) with a keyframe.
+///
+/// The phone's first RTP can land after the view ended (the window closed
+/// while its person tapped Allow). Published regardless, it stayed in the
+/// registry: the next Phone Screen window showed its frozen last frame at once
+/// as the live picture, over "tap Allow there", and never timed out the ask.
+pub(super) fn show_phone_stream(
+    device_id: &str,
+    stream: crate::device_links::webrtc::screen::ScreenStream,
+) {
+    crate::device_links::webrtc::screen::publish_stream(device_id, stream);
+    // Read after publishing: a stop that ran meanwhile has either cleared
+    // this stream already, or is seen here.
+    let wanted = remote_session::sessions()
+        .lock()
+        .ok()
+        .and_then(|open| open.get(device_id).map(|session| session.viewing_peer()))
+        .unwrap_or(false);
+    if !wanted {
+        crate::device_links::webrtc::screen::clear_stream(device_id);
+    }
+}
+
 /// The phone offered its own screen unasked: adopt its id and answer with an
 /// ordinary `request-view` (the phone has its consent already), and open the
 /// Phone Screen window; or `view-denied`, reason `busy`, while any session is

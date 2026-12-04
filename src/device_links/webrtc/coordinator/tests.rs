@@ -2076,6 +2076,58 @@ fn a_parked_phone_stream_is_shown_again_outside_the_session_lock() {
     );
 }
 
+/// A phone stream arriving when nothing views that phone (the window closed
+/// while its person tapped Allow) is parked, not shown: the next window must
+/// not open on its frozen last frame. While a view is under way it is shown.
+#[test]
+fn a_phone_stream_nobody_asked_for_is_parked_not_shown() {
+    use crate::device_links::webrtc::remote_session::{self, ScreenDirection};
+    use crate::device_links::webrtc::screen;
+    use gst::prelude::*;
+    gst::init().unwrap();
+    let pipeline = gst::Pipeline::new();
+    let source = gst::ElementFactory::make("identity").build().unwrap();
+    pipeline.add(&source).unwrap();
+    let pad = source.static_pad("src").unwrap();
+    let device = "phone-unasked-stream";
+
+    super::phone_remote::show_phone_stream(
+        device,
+        screen::attach_incoming_video(&pipeline, &pad).unwrap(),
+    );
+    assert!(screen::stream_for(device).is_none(), "shown with no view");
+    let parked = pad
+        .peer()
+        .and_then(|peer| peer.parent_element())
+        .and_then(|element| element.factory())
+        .is_some_and(|factory| factory.name() == "fakesink");
+    assert!(parked, "the pad keeps a consumer");
+
+    // A view under way: the parked stream comes back for it.
+    remote_session::sessions()
+        .lock()
+        .unwrap()
+        .entry(device.to_string())
+        .or_default()
+        .begin_view(ScreenDirection::PhoneToDesktop);
+    assert!(screen::resume_parked(device));
+    assert!(screen::stream_for(device).is_some());
+
+    // And a stream arriving during a view is shown.
+    screen::clear_stream(device);
+    screen::forget_parked(device);
+    let second = gst::ElementFactory::make("identity").build().unwrap();
+    pipeline.add(&second).unwrap();
+    super::phone_remote::show_phone_stream(
+        device,
+        screen::attach_incoming_video(&pipeline, &second.static_pad("src").unwrap()).unwrap(),
+    );
+    assert!(screen::stream_for(device).is_some());
+    screen::clear_stream(device);
+    screen::forget_parked(device);
+    remote_session::sessions().lock().unwrap().remove(device);
+}
+
 use super::{apply_input_batch, DesktopSession, PortalInputAction};
 
 /// A desktop whose pointer moves fail (a D-Bus timeout, "Invalid position").
