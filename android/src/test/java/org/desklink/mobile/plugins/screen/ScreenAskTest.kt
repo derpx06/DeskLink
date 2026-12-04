@@ -72,11 +72,26 @@ class ScreenAskTest {
         assertTrue(notices().isEmpty())
     }
 
-    /** Offered from this device's own Share screen: the person is in the app, so no notification. */
+    /** Offered from this device's own Share screen: the person is in the app (Android lets it start), so no notification. */
     @Test
     fun anOfferFromThisPhoneHasNoNotification() {
+        org.robolectric.shadows.ShadowSettings.setCanDrawOverlays(true)
         plugin().askForCapture(offered = true, capturing = false)
+        assertEquals(ScreenProjectionActivity::class.java.name, shadowOf(app).nextStartedActivity.component?.className)
         assertTrue(notices().isEmpty())
+    }
+
+    /**
+     * The desk asks again within the consent window (a reshare) while the person is in another app: Android's sheet is due
+     * at once, but Android drops an activity start from the background without a word, so nothing came up and the desk
+     * waited for a minute. The heads-up comes instead; its Allow opens the same sheet.
+     */
+    @Test
+    fun aReshareAskedWhileInAnotherAppIsAHeadsUp() {
+        org.robolectric.shadows.ShadowSettings.setCanDrawOverlays(false)
+        plugin().askForCapture(offered = true, capturing = false)
+        assertEquals(null, shadowOf(app).nextStartedActivity)
+        assertEquals("Workbench wants to see your screen", notices().single().extras.getString("android.title"))
     }
 
     /** Owner (11-15): the ask must be a pop-up over the open app whenever Android lets one start; a notification otherwise. */

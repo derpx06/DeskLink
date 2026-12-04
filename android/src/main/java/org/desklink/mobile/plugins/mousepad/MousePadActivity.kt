@@ -1146,8 +1146,9 @@ class MousePadActivity : AppCompatActivity(), SharedPreferences.OnSharedPreferen
     private fun mousePadPlugin(): MousePadPlugin? =
         DeskLinkApplication.getInstance().getDevicePlugin(deviceId, MousePadPlugin::class.java)
 
+    /** Read as Compose state ([ScreenControlPlugin.of]): a plugin rebuilt after a reconnect redraws this screen. */
     private fun screenControlPlugin(): ScreenControlPlugin? =
-        DeskLinkApplication.getInstance().getDevicePlugin(deviceId, ScreenControlPlugin::class.java)
+        ScreenControlPlugin.of(deviceId) ?: DeskLinkApplication.getInstance().getDevicePlugin(deviceId, ScreenControlPlugin::class.java)
 
     private fun applyPrefs() {
         if (prefsApplied) {

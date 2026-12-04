@@ -92,7 +92,13 @@ class ScreenControlPlugin : Plugin() {
     override val description: String
         get() = context.getString(R.string.pref_plugin_screen_control_desc)
 
+    override fun onCreate(): Boolean {
+        current[device.deviceId] = this
+        return true
+    }
+
     override fun onDestroy() {
+        if (current[device.deviceId] === this) current.remove(device.deviceId)
         context.stopService(Intent(context, PhoneScreenCaptureService::class.java))
         phoneCaptureRequested = false
         screenSessionActive = false
@@ -133,7 +139,11 @@ class ScreenControlPlugin : Plugin() {
             // Attached twice (it was, on every open), a second forwarder replaced the first in the map while the
             // first stayed on the track: each frame drawn twice, and the first left feeding a released renderer.
             if (remoteVideoSinks.containsKey(sink)) return
-            val forwardingSink = SizeTrackingVideoSink(sink, ::noteRemoteFrame)
+            // The renderer outlives this plugin when the link drops and comes back (the device's plugins are rebuilt while it is
+            // out of reach, the viewer stays open): each frame is told to the plugin the device has now, or the live one never
+            // saw a frame and said "Connecting" over a moving picture, and never asked for control.
+            val id = device.deviceId
+            val forwardingSink = SizeTrackingVideoSink(sink) { (of(id) ?: this).noteRemoteFrame() }
             remoteVideoSinks[sink] = forwardingSink
             Log.i(TAG, "Renderer attached; desktop track ${if (remoteVideoTrack == null) "not yet installed" else "present"}")
             // A track from a peer that has since closed is disposed; touching it
@@ -453,18 +463,21 @@ class ScreenControlPlugin : Plugin() {
             return
         }
         promptedAt = now
-        if (offered) {
-            runCatching { context.startActivity(projectionIntent(context, device.deviceId)) }
-                .onFailure { Log.w(TAG, "Could not open the screen-sharing prompt", it) }
-            return
-        }
         val route = askRoute(
             inFront = org.desklink.mobile.helpers.LifecycleHelper.isInForeground,
             overlayAllowed = android.provider.Settings.canDrawOverlays(context),
             companion = hasCompanionAssociation(context),
         )
         Log.i(TAG, "The desk asks to see this screen: $route")
+        // Android's sheet at once (offered here, or consented within the window), but only where Android lets this app
+        // start it: from the background (a desk asking again while the person is in another app) the start is dropped
+        // without a word. The heads-up then, whose Allow opens the same sheet.
         if (route != AskRoute.POPUP) return postAsk(route, withControl)
+        if (offered) {
+            runCatching { context.startActivity(projectionIntent(context, device.deviceId)) }
+                .onFailure { Log.w(TAG, "Could not open the screen-sharing prompt", it) }
+            return
+        }
         runCatching { context.startActivity(askIntent(context, device.deviceId, withControl)) }
             .onFailure { Log.w(TAG, "Could not open the screen-sharing pop-up", it) }
         // Android may refuse a background start without a word: the notification then, unless the pop-up is up.
@@ -671,6 +684,16 @@ class ScreenControlPlugin : Plugin() {
 
         var latestStatus: String by mutableStateOf("")
             private set
+
+        /** Each device's loaded plugin, as Compose state. */
+        private val current = androidx.compose.runtime.mutableStateMapOf<String, ScreenControlPlugin>()
+
+        /**
+         * The device's plugin now. The desk screen reads it through this, so a plugin rebuilt after a reconnect (the device
+         * was out of reach for a moment) recomposes the screen: read through the device it was not state, and the screen kept
+         * the old plugin, its "Connecting" and no control, over a picture that was moving.
+         */
+        fun of(deviceId: String?): ScreenControlPlugin? = deviceId?.let { current[it] }
 
         private val remoteVideoLock = Any()
         private var remoteVideoTrack: VideoTrack? = null
