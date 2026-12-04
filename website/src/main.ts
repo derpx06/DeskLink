@@ -63,6 +63,12 @@ const BEATS: Record<string, Beat> = {
   view: { layout: "tablet", screens: { tablet: shot("tab-view") }, light: null },
   glide: { layout: "glide", screens: { laptop: shot("desk-home"), phone: shot("phone-home") }, light: ["laptop", "phone"], fx: (f) => f.glide() },
   terminals: { layout: "laptop", screens: { laptop: shot("desk-terminals") }, light: null },
+  bucket: { layout: "laptop", screens: { laptop: shot("desk-bucket") }, light: null },
+  calls: { layout: "laptop", screens: { laptop: shot("desk-contacts") }, light: null },
+  media: { layout: "laptop", screens: { laptop: shot("desk-media") }, light: null },
+  mirror: { layout: "laptop", screens: { laptop: shot("desk-phone-screen") }, light: null },
+  extend: { layout: "tablet", screens: { tablet: shot("tab-extend") }, light: null },
+  notes: { layout: "laptop", screens: { laptop: shot("desk-notes") }, light: null },
   private: { layout: "laptop", screens: { laptop: shot("desk-home") }, light: null },
   end: { layout: "gone", light: null },
 };

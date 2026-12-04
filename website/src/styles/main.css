@@ -263,8 +263,8 @@ p { margin: 0; max-width: 60ch; text-wrap: pretty; }
 @media (max-width: 900px) { .stage.gl::after { background: radial-gradient(120% 90% at 50% 50%, transparent 60%, rgb(7 8 11 / 0.7) 100%); } }
 
 /* ---------- Scenes: one idea per screen, huge type against tiny labels ---------- */
-.scene { position: relative; z-index: 2; height: 230vh; }
-.scene--hero { height: 190vh; }
+.scene { position: relative; z-index: 2; height: 400vh; }
+.scene--hero { height: 300vh; }
 .scene__pin { position: sticky; top: 0; height: 100svh; padding: 0 var(--gutter); pointer-events: none; }
 .scene__pin a, .scene__pin button { pointer-events: auto; }
 .wordmark { position: absolute; left: var(--gutter); top: calc(var(--bar-h) + 1rem); margin: 0; font-size: clamp(4rem, 17vw, 17rem); font-weight: 700; letter-spacing: -0.05em; line-height: 0.85; text-transform: uppercase; font-stretch: 112%; color: var(--text); transform-origin: left top; }
@@ -284,7 +284,7 @@ p { margin: 0; max-width: 60ch; text-wrap: pretty; }
 .stage.gl::after { background: radial-gradient(130% 100% at 50% 50%, transparent 55%, rgb(7 8 11 / 0.55) 100%); }
 .bar nav { display: none; }
 @media (max-width: 900px) {
-  .scene { height: 200vh; }
+  .scene { height: 300vh; }
   .scene__h { top: 54%; max-width: 16ch; }
   .scene__p { right: auto; left: var(--gutter); top: auto; bottom: 8svh; transform: none; max-width: 30ch; }
   .hero__body { bottom: 22svh; top: auto; }

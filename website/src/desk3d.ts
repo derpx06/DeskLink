@@ -33,6 +33,12 @@ const SHOTS: Record<string, Shot> = {
   glide:    { pos: [0.1, 0.3, 0.7], look: [0.08, 0.02, 0.02], fov: 32, light: [10, 2.6], here: ["laptop", "phone"], poses: { phone: { p: [0.27, 0, 0.1], rx: 0 } } },
   terminals:{ pos: [-0.12, 0.24, 0.7], look: [-0.12, 0.09, -0.14], fov: 40, light: [20, 0.3], here: ["laptop"] },
   private:  { pos: [0, 0.16, 0.6], look: [0, 0.08, 0.0], fov: 38, light: [8, 1.2], void: true, here: ["laptop"], lid: 1.5, poses: { laptop: { p: [0, 0.07, 0.02], rx: 0.0 } } },
+  bucket:   { pos: [-0.12, 0.24, 0.7], look: [-0.12, 0.09, -0.14], fov: 40, light: [24, 0.6], here: ["laptop"] },
+  calls:    { pos: [-0.12, 0.24, 0.7], look: [-0.12, 0.09, -0.14], fov: 40, light: [22, 0.5], here: ["laptop"] },
+  media:    { env: "day", pos: [-0.12, 0.24, 0.7], look: [-0.12, 0.09, -0.14], fov: 40, light: [24, 0.5], here: ["laptop"] },
+  mirror:   { pos: [-0.12, 0.24, 0.7], look: [-0.12, 0.09, -0.14], fov: 40, light: [22, 0.7], here: ["laptop"] },
+  extend:   { pos: [0, 0.11, 0.62], look: [0, 0.1, 0.1], fov: 26, light: [10, 1.0], void: true, here: ["tablet"], poses: { tablet: { p: [0, 0.1, 0.1], rx: UP } } },
+  notes:    { env: "day", pos: [-0.12, 0.24, 0.7], look: [-0.12, 0.09, -0.14], fov: 40, light: [26, 0.6], here: ["laptop"] },
   end:      { env: "day", pos: [0.1, 0.5, 1.2], look: [0.05, 0.0, 0.0], fov: 30, light: [22, 1.0], here: ["laptop", "phone", "tablet"], poses: { phone: { p: [0.3, 0, 0.1], rx: 0 }, tablet: { p: [0.62, 0, 0], rx: 0 } } },
 };
 
