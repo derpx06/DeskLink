@@ -10,7 +10,7 @@ const off = (x: number, y: number): Pose => ({ x, y, s: 0.85, o: 0 });
 /** Every arrangement the story uses. The desk is one object; chapters only move it. */
 export const LAYOUTS: Record<string, Layout> = {
   dark:      { laptop: { x: 0.5, y: 0.55, s: 0.86, o: 0, rx: 14 }, tablet: off(0.2, 0.6), phone: off(0.82, 0.62) },
-  hero:      { laptop: { x: 0.5, y: 0.46, s: 1, ry: -8, rx: 4 }, tablet: { x: 0.16, y: 0.66, s: 0.86, ry: 16, z: -60 }, phone: { x: 0.86, y: 0.64, s: 1, ry: -14, rz: 2 } },
+  hero:      { laptop: { x: 0.52, y: 0.48, s: 1.0, ry: -8, rx: 3 }, tablet: off(0.9, 0.7), phone: off(1.0, 0.7) },
   pair:      { laptop: { x: 0.4, y: 0.46, s: 0.86, ry: -4 }, tablet: off(0.1, 0.7), phone: { x: 0.86, y: 0.54, s: 1.12, ry: -10 } },
   side:      { laptop: { x: 0.36, y: 0.47, s: 0.88, ry: -6 }, tablet: off(0.1, 0.72), phone: { x: 0.85, y: 0.58, s: 1.05, ry: -12 } },
   phoneHero: { laptop: { x: 0.36, y: 0.44, s: 0.84, ry: -10, o: 0.9 }, tablet: off(0.1, 0.72), phone: { x: 0.8, y: 0.54, s: 1.45, ry: -8 } },

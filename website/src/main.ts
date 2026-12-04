@@ -53,7 +53,7 @@ const chips = {
 };
 
 const BEATS: Record<string, Beat> = {
-  hero: { layout: "hero", screens: { laptop: shot("desk-home"), tablet: shot("tab-home"), phone: shot("phone-home") }, light: ["laptop", "phone"] },
+  hero: { layout: "hero", screens: { laptop: shot("desk-home") }, light: null },
   pair: { layout: "pair", screens: { laptop: shot("desk-pair"), phone: shot("phone-pair") }, light: ["laptop", "phone"] },
   files: { layout: "side", screens: { laptop: shot("desk-files"), phone: shot("phone-files") }, light: ["laptop", "phone"], fx: (f) => f.travel(chips.files, "laptop", "phone") },
   clipboard: { layout: "side", screens: { laptop: shot("desk-home"), phone: shot("phone-clipboard") }, light: ["phone", "laptop"], fx: (f) => f.travel(chips.clip, "phone", "laptop") },
