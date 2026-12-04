@@ -401,6 +401,9 @@ pub(super) fn file_row(
             base.set_hexpand(false);
         }
         tile.set_valign(gtk::Align::Center);
+    } else if let Some(base) = tile.child() {
+        // 4:3 over the 232 px card.
+        base.set_height_request(174);
     }
     tile.add_css_class(tone_class(&entry.name));
     fill_preview(&tile, key, &entry.path, &entry.name, kind);
@@ -431,9 +434,7 @@ pub(super) fn file_row(
         .build();
     let name = ellipsized(&entry.name, &["files-name"]);
     name.set_ellipsize(gtk::pango::EllipsizeMode::Middle);
-    words.append(&name);
-    // "3.1 MB · 12 MIN AGO", in mono; who it was with is in the tooltip.
-    words.append(&ellipsized(
+    let sub = ellipsized(
         &if list {
             size_and_time(entry)
         } else {
@@ -441,7 +442,15 @@ pub(super) fn file_row(
         }
         .to_uppercase(),
         &["dl-micro"],
-    ));
+    );
+    if !list {
+        // The card is a fixed width (`grid::follow_fixed`): the words take it.
+        name.set_max_width_chars(1);
+        sub.set_max_width_chars(1);
+    }
+    words.append(&name);
+    // "3.1 MB · 12 MIN AGO", in mono; who it was with is in the tooltip.
+    words.append(&sub);
     content.append(&words);
     let button = gtk::Button::builder()
         .child(&content)

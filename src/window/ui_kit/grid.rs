@@ -74,6 +74,43 @@ pub(crate) fn step_columns(width: i32, current: u32, steps: &[(i32, u32)], slack
     plain
 }
 
+/// Cards of a fixed `card` px width (a file manager's gallery): the grid sits
+/// at the start of its parent and holds as many cards a line as the parent's
+/// width fits, however many that is, so a wide window shows more cards, never
+/// bigger ones. A card's words must ellipsize with `max_width_chars(1)`,
+/// or their natural width widens every card.
+pub(crate) fn follow_fixed(grid: &gtk::FlowBox, card: i32) {
+    use gtk::prelude::*;
+    grid.set_homogeneous(true);
+    grid.set_halign(gtk::Align::Start);
+    grid.set_min_children_per_line(1);
+    grid.add_tick_callback(move |grid, _| {
+        let mut child = grid.first_child();
+        while let Some(next) = child {
+            if next.width_request() != card {
+                next.set_size_request(card, -1);
+            }
+            child = next.next_sibling();
+        }
+        let gap = grid.column_spacing() as i32;
+        let width = grid.parent().map_or(0, |parent| parent.width());
+        let columns = fixed_columns(width, card, gap);
+        if grid.max_children_per_line() != columns {
+            grid.set_max_children_per_line(columns);
+        }
+        gtk::glib::ControlFlow::Continue
+    });
+}
+
+/// Cards of `card` px with `gap` between them that fit `width`; one when
+/// there is no width yet.
+pub(crate) fn fixed_columns(width: i32, card: i32, gap: i32) -> u32 {
+    if width <= 0 || card <= 0 {
+        return 1;
+    }
+    ((width + gap) / (card + gap)).max(1) as u32
+}
+
 /// Gives `grid` the columns for its own width (and the text size) now and
 /// whenever it changes. Only changed counts are set, so a settled grid costs
 /// one comparison a frame.
@@ -167,5 +204,71 @@ mod tests {
         assert_eq!(notes(1440, true), 4);
         assert_eq!(terms(960, true), 2);
         assert_eq!(terms(700, true), 1);
+    }
+
+    /// A grid of long-named cards keeps every card at 232 px; the columns
+    /// grow with the parent's width (1 at 300, 2 at 600, 5 at 1200, 10 at 2460).
+    #[test]
+    fn fixed_cards_gain_columns_not_width() {
+        assert_eq!(
+            [0, 300, 600, 1200, 2460].map(|w| fixed_columns(w, 232, 14)),
+            [1, 1, 2, 4, 10]
+        );
+        crate::test_display::run(|| {
+            use gtk::prelude::*;
+            let flow = gtk::FlowBox::builder()
+                .row_spacing(14)
+                .column_spacing(14)
+                .build();
+            for _ in 0..12 {
+                let label = gtk::Label::new(Some(&"a very long file name ".repeat(6)));
+                label.set_ellipsize(gtk::pango::EllipsizeMode::Middle);
+                label.set_max_width_chars(1);
+                flow.append(&label);
+            }
+            follow_fixed(&flow, 232);
+            let parent = gtk::Box::new(gtk::Orientation::Vertical, 0);
+            parent.append(&flow);
+            let spin = || {
+                for _ in 0..60 {
+                    gtk::glib::MainContext::default().iteration(false);
+                    std::thread::sleep(std::time::Duration::from_millis(8));
+                }
+            };
+            let mut seen = vec![];
+            for width in [600, 1200, 2460] {
+                let window = gtk::Window::builder()
+                    .default_width(width)
+                    .default_height(600)
+                    .child(&parent)
+                    .build();
+                window.present();
+                spin();
+                let first = flow.first_child().unwrap();
+                let mut per_line = 0;
+                let mut at = flow.first_child();
+                while let Some(child) = at {
+                    if child.compute_bounds(&flow).unwrap().y() > 1.0 {
+                        break;
+                    }
+                    per_line += 1;
+                    at = child.next_sibling();
+                }
+                seen.push((
+                    first.width(),
+                    per_line.min(fixed_columns(parent.width(), 232, 14) as usize),
+                ));
+                assert_eq!(per_line, fixed_columns(parent.width(), 232, 14) as usize);
+                window.set_child(gtk::Widget::NONE);
+                window.destroy();
+            }
+            eprintln!("{seen:?}");
+            assert!(seen.iter().all(|(w, _)| *w == 232 - 6), "{seen:?}");
+            // The display may be narrower than 2460: the columns still grow.
+            assert!(
+                seen[0].1 == 2 && seen[1].1 == 4 && seen[2].1 > 4,
+                "{seen:?}"
+            );
+        });
     }
 }

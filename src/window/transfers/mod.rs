@@ -609,8 +609,8 @@ impl Page {
             cards.set_homogeneous(false);
             cards.add_css_class("dl-file-list");
         } else {
-            // Four across at the canvas's width, fewer as it narrows.
-            ui_kit::grid::follow_width(&cards, 190, 4);
+            // Fixed 232 px cards, as many a line as the width fits.
+            ui_kit::grid::follow_fixed(&cards, 232);
         }
         for (entry, file) in entries.iter().zip(files) {
             let card: gtk::Widget = if file.exists {
