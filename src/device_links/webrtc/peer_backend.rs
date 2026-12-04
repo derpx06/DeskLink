@@ -109,9 +109,12 @@ pub(crate) fn create_peer(
     initiator: bool,
     events: Sender<PeerEvent>,
     ice: &IceServerConfig,
+    remote_device_id: &str,
 ) -> Result<Box<dyn PeerBackend>, String> {
-    DesktopWebRtcPeer::new(initiator, events, ice)
-        .map(|peer| Box::new(peer) as Box<dyn PeerBackend>)
+    DesktopWebRtcPeer::new(initiator, events, ice).map(|peer| {
+        peer.impair_for(remote_device_id); // debug builds with the test env only
+        Box::new(peer) as Box<dyn PeerBackend>
+    })
 }
 
 impl PeerBackend for DesktopWebRtcPeer {

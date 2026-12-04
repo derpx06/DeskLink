@@ -29,6 +29,7 @@ use super::{
 
 mod audio_tracks;
 mod callbacks;
+mod impair;
 mod rtp_tuning;
 mod screen_share;
 mod selected_pair;

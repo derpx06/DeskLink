@@ -187,10 +187,11 @@ fn start_claimed(
         return Ok(());
     }
     let attempt_id = Uuid::new_v4().to_string();
+    let impair_id = remote_device_id.clone();
     let wire = WebRtcWireBinding::from_attempt(local_device_id, remote_device_id, &attempt_id)?;
     let transfer_manager = new_transfer_manager(&config)?;
     let (sender, receiver) = mpsc::channel();
-    let peer = create_peer(true, sender, &ice_config_for(&binding, &config))?;
+    let peer = create_peer(true, sender, &ice_config_for(&binding, &config), &impair_id)?;
     // Only if the session still has none, under the install's own lock.
     let replaced = match sessions
         .install_webrtc_peer_if_none(
