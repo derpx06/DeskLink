@@ -1,7 +1,15 @@
-//! Desktop text focus, read from the accessibility bus (AT-SPI), so the phone
-//! controlling this desktop can raise its keyboard when a text input takes
-//! focus — the way a phone's own text fields do — and drop it when one loses
-//! focus.
+//! Desktop text focus, so the phone controlling this desktop can raise its
+//! keyboard when a text input takes focus — the way a phone's own text fields
+//! do — and drop it when one loses focus.
+//!
+//! Two sources. The input method ([`ime_focus`]: IBus, Fcitx 5) is told about
+//! every text field in every toolkit — Chromium and Electron web fields,
+//! Flatpak apps (through the IBus portal), X11 and Wayland — however the app
+//! was packaged, so it decides whenever it is running. AT-SPI covers desktops
+//! without one (and terminals, whose input method may be off); while the input
+//! method is live AT-SPI may only raise the keyboard, never drop it, and an
+//! answer from one source that merely repeats the other within
+//! [`CROSS_SOURCE_ECHO`] is not sent twice.
 //!
 //! GNOME keeps accessibility events off until a client asks
 //! (`org.a11y.Status.IsEnabled`, stored as the `toolkit-accessibility`
@@ -19,6 +27,8 @@ use std::time::Duration;
 
 use gtk::gio::prelude::*;
 use gtk::{gio, glib};
+
+use super::ime_focus;
 
 const A11Y_BUS: &str = "org.a11y.Bus";
 const A11Y_BUS_PATH: &str = "/org/a11y/bus";
@@ -254,82 +264,45 @@ fn set_accessibility(session: &gio::DBusConnection, enabled: bool) -> Result<(),
 }
 
 fn watch(stop: &AtomicBool, clicked: &AtomicBool, on_change: &dyn Fn(bool)) -> Result<(), String> {
-    let session = gio::bus_get_sync(gio::BusType::Session, None::<&gio::Cancellable>)
-        .map_err(|error| error.to_string())?;
-    static WATCHES: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
-    let holder = format!("watch-{}", WATCHES.fetch_add(1, Ordering::Relaxed));
-    hold_accessibility(&holder, true);
-    let _hold = HoldAccessibility(holder);
-    let address = session
-        .call_sync(
-            Some(A11Y_BUS),
-            A11Y_BUS_PATH,
-            A11Y_BUS,
-            "GetAddress",
-            None,
-            None,
-            gio::DBusCallFlags::NONE,
-            2_000,
-            None::<&gio::Cancellable>,
-        )
-        .map_err(|error| error.to_string())?
-        .child_value(0)
-        .get::<String>()
-        .ok_or("the accessibility bus has no address")?;
-
     let context = glib::MainContext::new();
     context
         .with_thread_default(|| -> Result<(), String> {
-            let a11y = gio::DBusConnection::for_address_sync(
-                &address,
-                gio::DBusConnectionFlags::AUTHENTICATION_CLIENT
-                    | gio::DBusConnectionFlags::MESSAGE_BUS_CONNECTION,
-                None,
-                None::<&gio::Cancellable>,
-            )
-            .map_err(|error| error.to_string())?;
-            let registry = |method: &str| {
-                a11y.call_sync(
-                    Some(REGISTRY),
-                    REGISTRY_PATH,
-                    REGISTRY,
-                    method,
-                    Some(&(FOCUS_EVENT, Vec::<String>::new(), "").to_variant()),
-                    None,
-                    gio::DBusCallFlags::NONE,
-                    2_000,
-                    None::<&gio::Cancellable>,
-                )
-            };
-            registry("RegisterEvent").map_err(|error| error.to_string())?;
+            // The input method sees every text field (browsers included);
+            // AT-SPI covers desktops without one, and focus already in place.
+            let mut ime = ime_focus::connect();
+            let mut ime_state = ime_focus::ImeFocus::default();
+            let mut ime_retry = std::time::Instant::now() + IME_RETRY;
+            let atspi = AtSpi::connect();
+            if let Err(error) = &atspi {
+                if ime.is_empty() {
+                    return Err(error.clone());
+                }
+                debug_log!(
+                    "[DeskLink] Text focus: AT-SPI unavailable ({error}), input method only"
+                );
+            }
+            let atspi = atspi.ok();
 
-            let (focused, events) = mpsc::channel::<(String, String)>();
-            let subscription = a11y.signal_subscribe(
-                None,
-                Some("org.a11y.atspi.Event.Object"),
-                Some("StateChanged"),
-                None,
-                Some("focused"),
-                gio::DBusSignalFlags::NONE,
-                move |_, sender, path, _, _, parameters| {
-                    if gained_focus(parameters) {
-                        let _ = focused.send((sender.to_string(), path.to_string()));
-                    }
-                },
-            );
-
-            // Focus that was already somewhere when control began sends no
-            // event: a terminal focused before the phone took over never
-            // raised the keyboard. Report where it is now, then follow events.
             let mut reported: Option<Reported> = None;
             // An element whose query timed out, asked again shortly.
             let mut retry: Option<(String, String, u32, std::time::Instant)> = None;
-            let look = |sender: &str, path: &str, tries: u32, reported: &mut Option<Reported>| {
+            let look = |a11y: &gio::DBusConnection,
+                        sender: &str,
+                        path: &str,
+                        tries: u32,
+                        ime_live: bool,
+                        reported: &mut Option<Reported>| {
                 let element = format!("{sender}{path}");
-                match element_takes_typing(&a11y, sender, path) {
+                match element_takes_typing(a11y, sender, path) {
                     Some(editable) => {
                         let now = std::time::Instant::now();
-                        if should_report(reported.as_ref(), &element, editable, now) {
+                        // With an input method live it alone says "no
+                        // typing": Chrome's frame takes AT-SPI focus as a
+                        // non-text element while its page field has focus.
+                        if (editable || !ime_live)
+                            && !cross_source_echo(reported.as_ref(), false, editable, now)
+                            && should_report(reported.as_ref(), &element, editable, now)
+                        {
                             on_change(editable);
                             *reported = Some(Reported {
                                 element,
@@ -350,8 +323,20 @@ fn watch(stop: &AtomicBool, clicked: &AtomicBool, on_change: &dyn Fn(bool)) -> R
                     None => None,
                 }
             };
-            if let Some((sender, path)) = current_focus(&a11y) {
-                retry = look(&sender, &path, 0, &mut reported);
+            // Focus that was already somewhere when control began sends no
+            // event: a terminal focused before the phone took over never
+            // raised the keyboard. Report where it is now, then follow events.
+            if let Some(atspi) = &atspi {
+                if let Some((sender, path)) = current_focus(&atspi.bus) {
+                    retry = look(
+                        &atspi.bus,
+                        &sender,
+                        &path,
+                        0,
+                        !ime.is_empty(),
+                        &mut reported,
+                    );
+                }
             }
             // A click the phone made, waiting for the focus events it caused.
             let mut click: Option<std::time::Instant> = None;
@@ -359,39 +344,204 @@ fn watch(stop: &AtomicBool, clicked: &AtomicBool, on_change: &dyn Fn(bool)) -> R
                 while context.pending() {
                     context.iteration(false);
                 }
-                if clicked.swap(false, Ordering::AcqRel) {
-                    click = Some(std::time::Instant::now());
+                let now = std::time::Instant::now();
+                // Input method: follow it, and reconnect when it restarts.
+                if ime.iter().any(ime_focus::ImeSource::closed) {
+                    ime.retain(|source| !source.closed());
+                    ime_state = ime_focus::ImeFocus::default();
                 }
+                if ime.is_empty() && now >= ime_retry {
+                    ime = ime_focus::connect();
+                    ime_retry = now + IME_RETRY;
+                }
+                for source in &ime {
+                    for event in source.events.try_iter() {
+                        debug_log!("[DeskLink] Text focus: {} {event:?}", source.name);
+                        ime_state.apply(event, now);
+                    }
+                }
+                if let Some((editable, generation)) = ime_state.settled(now) {
+                    let element = format!("input-method#{generation}");
+                    if !cross_source_echo(reported.as_ref(), true, editable, now)
+                        && should_report(reported.as_ref(), &element, editable, now)
+                    {
+                        on_change(editable);
+                        reported = Some(Reported {
+                            element,
+                            sender: String::new(),
+                            path: String::new(),
+                            editable,
+                            at: now,
+                        });
+                    }
+                }
+                if clicked.swap(false, Ordering::AcqRel) {
+                    click = Some(now);
+                }
+                let atspi_event = atspi
+                    .as_ref()
+                    .and_then(|atspi| atspi.events.try_iter().last());
                 // Only the latest focus matters; a newer one replaces a retry.
-                if let Some((sender, path)) = events.try_iter().last() {
-                    retry = look(&sender, &path, 0, &mut reported);
+                if let (Some(atspi), Some((sender, path))) = (&atspi, atspi_event) {
+                    retry = look(
+                        &atspi.bus,
+                        &sender,
+                        &path,
+                        0,
+                        !ime.is_empty(),
+                        &mut reported,
+                    );
                 } else if let Some(at) =
                     click.filter(|at| at.elapsed() >= CLICK_SETTLE && retry.is_none())
                 {
                     click = None;
                     if let Some(last) = reported.as_mut().filter(|last| {
                         repeat_after_click(Some(last), at)
-                            && state_word(&a11y, &last.sender, &last.path) & (1 << STATE_FOCUSED)
-                                != 0
+                            && if last.sender.is_empty() {
+                                ime_state.editable()
+                            } else {
+                                atspi.as_ref().is_some_and(|atspi| {
+                                    state_word(&atspi.bus, &last.sender, &last.path)
+                                        & (1 << STATE_FOCUSED)
+                                        != 0
+                                })
+                            }
                     }) {
                         debug_log!("[DeskLink] Text focus: clicked into {}", last.element);
                         on_change(true);
                         last.at = std::time::Instant::now();
                     }
-                } else if let Some((sender, path, tries, at)) = retry.take() {
+                } else if let (Some(atspi), Some((sender, path, tries, at))) =
+                    (&atspi, retry.take())
+                {
                     if std::time::Instant::now() >= at {
-                        retry = look(&sender, &path, tries, &mut reported);
+                        retry = look(
+                            &atspi.bus,
+                            &sender,
+                            &path,
+                            tries,
+                            !ime.is_empty(),
+                            &mut reported,
+                        );
                     } else {
                         retry = Some((sender, path, tries, at));
                     }
                 }
-                thread::sleep(Duration::from_millis(40));
+                thread::sleep(Duration::from_millis(20));
             }
-            a11y.signal_unsubscribe(subscription);
-            let _ = registry("DeregisterEvent");
             Ok(())
         })
         .map_err(|error| error.to_string())?
+}
+
+/// How often a missing input method is looked for again (it may start after
+/// DeskLink, or restart).
+const IME_RETRY: Duration = Duration::from_secs(3);
+/// Both sources see a GTK field: the second "typing" within this is the same
+/// focus, told once.
+const CROSS_SOURCE_ECHO: Duration = Duration::from_millis(400);
+
+/// Is this report the other source's echo of the one just sent?
+pub(crate) fn cross_source_echo(
+    last: Option<&Reported>,
+    from_ime: bool,
+    editable: bool,
+    now: std::time::Instant,
+) -> bool {
+    last.is_some_and(|last| {
+        editable
+            && last.editable
+            && last.sender.is_empty() != from_ime
+            && now.saturating_duration_since(last.at) < CROSS_SOURCE_ECHO
+    })
+}
+
+/// The accessibility bus, subscribed to focus changes, holding accessibility
+/// on while it lives.
+struct AtSpi {
+    bus: gio::DBusConnection,
+    events: mpsc::Receiver<(String, String)>,
+    subscription: Option<gio::SignalSubscriptionId>,
+    _hold: HoldAccessibility,
+}
+
+impl AtSpi {
+    fn connect() -> Result<Self, String> {
+        let session = gio::bus_get_sync(gio::BusType::Session, None::<&gio::Cancellable>)
+            .map_err(|error| error.to_string())?;
+        static WATCHES: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+        let holder = format!("watch-{}", WATCHES.fetch_add(1, Ordering::Relaxed));
+        hold_accessibility(&holder, true);
+        let hold = HoldAccessibility(holder);
+        let address = session
+            .call_sync(
+                Some(A11Y_BUS),
+                A11Y_BUS_PATH,
+                A11Y_BUS,
+                "GetAddress",
+                None,
+                None,
+                gio::DBusCallFlags::NONE,
+                2_000,
+                None::<&gio::Cancellable>,
+            )
+            .map_err(|error| error.to_string())?
+            .child_value(0)
+            .get::<String>()
+            .ok_or("the accessibility bus has no address")?;
+        let bus = gio::DBusConnection::for_address_sync(
+            &address,
+            gio::DBusConnectionFlags::AUTHENTICATION_CLIENT
+                | gio::DBusConnectionFlags::MESSAGE_BUS_CONNECTION,
+            None,
+            None::<&gio::Cancellable>,
+        )
+        .map_err(|error| error.to_string())?;
+        registry(&bus, "RegisterEvent").map_err(|error| error.to_string())?;
+        let (focused, events) = mpsc::channel::<(String, String)>();
+        let subscription = bus.signal_subscribe(
+            None,
+            Some("org.a11y.atspi.Event.Object"),
+            Some("StateChanged"),
+            None,
+            Some("focused"),
+            gio::DBusSignalFlags::NONE,
+            move |_, sender, path, _, _, parameters| {
+                if gained_focus(parameters) {
+                    let _ = focused.send((sender.to_string(), path.to_string()));
+                }
+            },
+        );
+        Ok(Self {
+            bus,
+            events,
+            subscription: Some(subscription),
+            _hold: hold,
+        })
+    }
+}
+
+impl Drop for AtSpi {
+    fn drop(&mut self) {
+        if let Some(subscription) = self.subscription.take() {
+            self.bus.signal_unsubscribe(subscription);
+        }
+        let _ = registry(&self.bus, "DeregisterEvent");
+    }
+}
+
+fn registry(bus: &gio::DBusConnection, method: &str) -> Result<glib::Variant, glib::Error> {
+    bus.call_sync(
+        Some(REGISTRY),
+        REGISTRY_PATH,
+        REGISTRY,
+        method,
+        Some(&(FOCUS_EVENT, Vec::<String>::new(), "").to_variant()),
+        None,
+        gio::DBusCallFlags::NONE,
+        2_000,
+        None::<&gio::Cancellable>,
+    )
 }
 
 /// `ATSPI_STATE_ACTIVE` and `ATSPI_STATE_FOCUSED`, in `GetState`'s first word.
@@ -569,6 +719,26 @@ fn gained_focus(parameters: &glib::Variant) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Live, on a real session: prints every report the phone would get, for
+    /// `DESKLINK_LIVE_FOCUS_SECS` seconds, each as `focus editable=<bool> at=<unix seconds>`.
+    /// `DESKLINK_LIVE_FOCUS_SECS=20 cargo test live_text_focus -- --ignored --nocapture`
+    #[test]
+    #[ignore]
+    fn live_text_focus() {
+        let secs: u64 = std::env::var("DESKLINK_LIVE_FOCUS_SECS")
+            .ok()
+            .and_then(|s| s.parse().ok())
+            .unwrap_or(15);
+        let watcher = TextFocusWatcher::start(move |editable| {
+            let at = std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap_or_default();
+            println!("focus editable={editable} at={:.3}", at.as_secs_f64());
+        });
+        thread::sleep(Duration::from_secs(secs));
+        drop(watcher);
+    }
 
     #[test]
     fn a_malformed_focus_signal_is_ignored() {
