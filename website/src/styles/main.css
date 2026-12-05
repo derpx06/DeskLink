@@ -252,7 +252,7 @@ p { margin: 0; max-width: 60ch; text-wrap: pretty; }
 .stage.gl .stage__gl { display: block; }
 .stage.gl .device, .stage.gl .stage__light, .stage.gl .pointer, .stage.gl .traveller { display: none; }
 .hero, .chapter { position: relative; z-index: 2; }
-@media (max-width: 900px) { .stage.gl { top: var(--bar-h); height: 46svh; } }
+
 
 .loader { position: fixed; inset: 0; z-index: 100; display: grid; place-content: center; justify-items: center; gap: 1.6rem; background: var(--ink); transition: opacity 0.7s, visibility 0.7s; }
 .loader[data-done] { opacity: 0; visibility: hidden; }
@@ -260,7 +260,7 @@ p { margin: 0; max-width: 60ch; text-wrap: pretty; }
 .loader__bar i { display: block; height: 100%; width: 100%; background: var(--accent, #a9b4ff); transform: scaleX(0); transform-origin: left; transition: transform 0.3s ease-out; }
 .no-js .loader, .reduced .loader { display: none; }
 .stage.gl::after { content: ""; position: absolute; inset: 0; pointer-events: none; background: linear-gradient(90deg, var(--ink) 0%, rgb(7 8 11 / 0.7) 22%, rgb(7 8 11 / 0) 46%), radial-gradient(120% 90% at 60% 50%, transparent 55%, rgb(7 8 11 / 0.7) 100%); }
-@media (max-width: 900px) { .stage.gl::after { background: radial-gradient(120% 90% at 50% 50%, transparent 60%, rgb(7 8 11 / 0.7) 100%); } }
+
 
 /* ---------- Scenes: one idea per screen, huge type against tiny labels ---------- */
 .scene { position: relative; z-index: 2; height: 400vh; }
@@ -294,3 +294,19 @@ p { margin: 0; max-width: 60ch; text-wrap: pretty; }
 .reduced .scene, .no-js .scene { height: auto; padding: 5rem 0; }
 .reduced .scene__pin, .no-js .scene__pin { position: static; height: auto; display: grid; gap: 1.2rem; max-width: 40rem; }
 .reduced .scene__h, .no-js .scene__h, .reduced .scene__p, .no-js .scene__p, .reduced .stat, .no-js .stat, .reduced .wordmark, .no-js .wordmark, .reduced .hero__line, .no-js .hero__line, .reduced .hero__actions, .no-js .hero__actions { position: static; transform: none; }
+
+/* Mobile: the desk is the whole screen; copy sits over a dark gradient at the bottom, like a glass card. */
+@media (max-width: 900px) {
+  .stage.gl { top: 0; height: 100svh; z-index: 1; background: none; }
+  .stage.gl::after { background: linear-gradient(180deg, rgb(7 8 11 / 0) 38%, rgb(7 8 11 / 0.88) 72%, var(--ink) 100%); }
+  .scene__h { top: auto; bottom: 28svh; transform: none; max-width: 14ch; }
+  .scene__p { top: auto; bottom: 8svh; max-width: 32ch; }
+  .scene--mega .scene__h { bottom: 28svh; }
+  .scene--mega .scene__p { bottom: 8svh; }
+  .stat { top: 14svh; bottom: auto; }
+  .hero__body { top: auto; bottom: 20svh; }
+  .hero__line { top: auto; bottom: 30svh; }
+  .hero__actions { bottom: 7svh; right: auto; left: var(--gutter); }
+  .hint { display: none; }
+  .wordmark { font-size: 21vw; top: calc(var(--bar-h) + 0.6rem); }
+}

@@ -1,252 +1,275 @@
 <!doctype html>
-<html lang="en" class="no-js">
+<html lang="en" data-tablet-set="1" data-phone-set="1">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <title>DeskLink: your Linux computer and your Android phone, one desk</title>
-  <meta name="description" content="DeskLink joins your Linux computer and your Android phone or tablet. Files, clipboard, notifications, notes, terminals and screens move between them over your own network. Free and open source, no account.">
-  <meta name="theme-color" content="#07080B">
-  <meta property="og:title" content="DeskLink: one desk, every screen">
-  <meta property="og:description" content="Your Linux computer and your Android phone or tablet, working together over your own network. Free and open source.">
-  <meta property="og:type" content="website">
-  <meta property="og:image" content="https://derpx06.github.io/DeskLink/og.png">
-  <meta name="twitter:card" content="summary_large_image">
-  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
-  <script>document.documentElement.classList.replace('no-js', 'js')</script>
+  <link rel="icon" href="/app-icon.svg" type="image/svg+xml">
+  <meta name="theme-color" content="#1b1614">
+  <script>(function(){var t=localStorage.getItem("theme");if(!t)t=matchMedia("(prefers-color-scheme: dark)").matches?"night":"day";document.documentElement.dataset.theme=t;})()</script>
+  <title>DeskLink: one desk, every screen</title>
+  <meta name="description" content="DeskLink joins your Linux computer and your Android phone or tablet over your own network. Files, clipboard, notifications, screens and terminals, shared both ways. Free and open source, no account.">
+  <link rel="preload" as="image" href="/hero/hero-wide.webp" fetchpriority="high" media="(min-aspect-ratio: 1/1)">
+  <link rel="stylesheet" href="/hero/lid.css">
+  <style>
+    :root{--u:0;--p:0;--ink:#1b1614;--cream:#fdecd6;--peri:#a9b4ff;--bg:#1b1614;--fg:#fdecd6;--fg2:rgba(253,236,214,.74);--line:rgba(253,236,214,.12);--cardbg:rgba(253,236,214,.045)}
+    /* day: the page below the hero is warm paper; night keeps the dark room */
+    [data-theme=day]{--bg:#f3ece1;--fg:#1d1611;--fg2:rgba(29,22,17,.72);--line:rgba(29,22,17,.12);--cardbg:rgba(29,22,17,.04)}
+    [data-theme=day] main,[data-theme=day] footer,[data-theme=day] .bigfoot{color:var(--fg)}
+    main,footer{background:var(--bg);color:var(--fg);transition:background .5s,color .5s}
+    .bigfoot{background:var(--bg)}
+    [data-theme=day] .bigfoot{-webkit-text-stroke-color:rgba(29,22,17,.18)}
+    [data-theme=day] .lede,[data-theme=day] .f span,[data-theme=day] .priv span,[data-theme=day] details p{color:var(--fg2)}
+    [data-theme=day] .f{background:var(--cardbg);border-color:var(--line)}
+    [data-theme=day] .priv div,[data-theme=day] details,[data-theme=day] footer{border-color:var(--line)}
+    [data-theme=day] h2.big em,[data-theme=day] .kicker{color:#5562e0}
+    [data-theme=day] .top.solid{background:rgba(243,236,225,.8)}[data-theme=day] .top.solid a:not(.btn),[data-theme=day] .top.solid .brand{color:#1d1611}
+    /* day theme: readable ghost button, brand and switch on the light page */
+    [data-theme=day] main .btn.ghost{color:#1d1611!important;border-color:rgba(29,22,17,.35)}
+    [data-theme=day] main .btn.ghost:hover{background:rgba(29,22,17,.06)}
+    [data-theme=day] .top.solid .brand em{color:#5562e0}
+    [data-theme=day] .top.solid .theme{color:#1d1611;border-color:rgba(29,22,17,.25);background:rgba(29,22,17,.05)}
+    /* the nav stays readable over the busy pegboard */
+    .top nav a:not(.btn),.brand span{text-shadow:0 1px 10px rgba(10,6,3,.55),0 0 2px rgba(10,6,3,.35)}
+    [data-theme=day] .top.solid nav a:not(.btn),[data-theme=day] .top.solid .brand span{text-shadow:none}
+    .theme{width:38px;height:38px;border-radius:50%;border:1px solid rgba(253,236,214,.3);background:rgba(20,14,10,.25);backdrop-filter:blur(8px);display:grid;place-items:center;cursor:pointer;color:#fdecd6;transition:transform .3s}
+    .theme:hover{transform:rotate(-18deg)}
+    .theme svg{width:18px;height:18px}
+    [data-theme=day] .theme .moon,[data-theme=night] .theme .sun{display:none}
+    *{box-sizing:border-box}
+    html{background:var(--ink);color:var(--cream);font-family:"Mona Sans Variable","Mona Sans",system-ui,sans-serif;-webkit-font-smoothing:antialiased}
+    body{margin:0;overflow-x:hidden}
+    a{color:inherit}
+    /* ---------- hero: pinned while the camera pushes into the screen ---------- */
+    .hero{height:190vh;position:relative}   /* a short pinned scroll: the whole move takes about one and a half screens */
+    .stage{position:sticky;top:0;height:100vh;height:100dvh;overflow:hidden;background:var(--ink)}
+    .frame{position:absolute;left:0;top:0;width:100vw;height:62.5vw;transform-origin:50% 54.5%;opacity:0;filter:blur(12px);will-change:transform,opacity,filter}
+    .frame>*,.frame>picture>img{position:absolute;inset:0;width:100%;height:100%;display:block}
+    .frame>.over{display:none!important}
+    .zoomer{position:absolute;inset:0;transform-origin:0 0;will-change:transform}   /* the lid cut-out is retired: it could only ever show as a second laptop */
+    #wide{object-fit:cover}
+    #gl{opacity:0;transition:opacity .4s}
+    #gl.on{opacity:1}
+    .frame>.title{inset:auto;left:0;right:0;top:calc(var(--fw,100vw)*.099);height:auto;text-align:center;font-weight:800;font-size:calc(var(--fw,100vw)*.072);line-height:1;letter-spacing:-.035em;text-transform:uppercase;white-space:nowrap;font-stretch:112%;will-change:transform}
+    .title span{color:var(--cream);text-shadow:0 .03em .08em rgba(20,10,4,.45)}
+    .title .l{color:#b7c0ff;text-shadow:0 0 .16em rgba(150,162,255,.55),0 .03em .08em rgba(20,10,4,.4)}
+    .frame>.over{background:url(/hero/hero-wide.webp) center/100% 100%;will-change:transform}
+    .frame>#seq{opacity:0;pointer-events:none}
+    #close{position:absolute;left:0;top:0;width:100vw;height:auto;opacity:0;will-change:transform,opacity;transform-origin:0 0}
+    .dapple{position:absolute;inset:-6%;pointer-events:none;mix-blend-mode:multiply;opacity:0;transition:opacity 1.2s;background:url(/hero/leaf.webp) center/120% repeat;filter:blur(14px);animation:drift 46s ease-in-out infinite alternate}
+    @keyframes drift{from{transform:translate(-2.5%,-1.5%) rotate(-.6deg)}to{transform:translate(2.5%,1.8%) rotate(.6deg)}}
+    .vig{position:absolute;inset:0;pointer-events:none;background:radial-gradient(ellipse at 50% 50%,transparent 58%,rgba(10,6,3,.5) 100%)}
+    .grain{position:fixed;inset:-50%;z-index:20;pointer-events:none;opacity:.06;mix-blend-mode:overlay;background-image:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='220' height='220'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/></filter><rect width='100%' height='100%' filter='url(%23n)'/></svg>");animation:gr .6s steps(6) infinite}
+    @keyframes gr{0%{transform:translate(0,0)}20%{transform:translate(-3%,2%)}40%{transform:translate(2%,-3%)}60%{transform:translate(-2%,-1%)}80%{transform:translate(3%,3%)}100%{transform:translate(0,0)}}
+    .hud{position:absolute;inset:0;pointer-events:none;opacity:var(--u)}
+    .hud *{pointer-events:auto}
+    .tag{position:absolute;left:0;right:0;bottom:calc(max(4vh,env(safe-area-inset-bottom)) + 92px);text-align:center;font-size:clamp(18px,1.9vw,30px);font-weight:600;letter-spacing:-.01em;color:#f3e4cc;text-shadow:0 2px 18px rgba(0,0,0,.7)}
+    .tag em{font-style:normal;color:#b7c0ff}
+    .getit{position:absolute;left:0;right:0;bottom:max(4vh,env(safe-area-inset-bottom));display:flex;flex-direction:column;align-items:center;gap:8px}
+    .getit small{font-size:12px;font-weight:600;letter-spacing:.14em;text-transform:uppercase;color:rgba(253,236,214,.6);text-shadow:0 1px 10px rgba(0,0,0,.7)}
+    .btn.big{font-size:clamp(15px,1.15vw,18px);padding:.9em 1.9em}
+    .card{position:absolute;left:3.2vw;bottom:3.2vw;width:17vw;min-width:200px;height:max(190px,15vw);padding:1.4vw;display:flex;flex-direction:column;justify-content:space-between;background:rgba(253,236,214,.12);backdrop-filter:blur(16px) saturate(1.1);-webkit-backdrop-filter:blur(16px) saturate(1.1);border:1px solid rgba(253,236,214,.16);box-shadow:0 1.2vw 3vw rgba(0,0,0,.35);border-radius:4px}
+    .card h2{margin:0;font-size:max(12px,1.05vw);line-height:1.12;font-weight:600;text-transform:uppercase}
+    .card p{margin:0;padding-top:1vw;border-top:1px dotted rgba(253,236,214,.6);text-align:right;font-size:max(12px,1vw);line-height:1.25}
+    .cue{position:absolute;right:3.2vw;bottom:max(4vh,env(safe-area-inset-bottom));display:flex;gap:.6em;align-items:center;font-size:max(10px,.75vw);font-weight:600;letter-spacing:.14em;text-transform:uppercase;color:rgba(253,236,214,.7)}
+    .cue i{width:22px;height:22px;border:1px dotted rgba(253,236,214,.7);border-radius:50%;display:grid;place-items:center;font-style:normal;font-size:12px;animation:bob 1.8s ease-in-out infinite}
+    @keyframes bob{50%{transform:translateY(4px)}}
+    .screencta{position:absolute;left:50%;bottom:16vh;translate:-50% 0;opacity:calc(var(--p)*var(--p));pointer-events:none;text-align:center}
+    .screencta p{margin:0 0 14px;font-size:clamp(18px,2.2vw,34px);font-weight:700;letter-spacing:-.01em;text-shadow:0 2px 24px rgba(0,0,0,.7)}
+    /* ---------- top bar ---------- */
+    .top{position:fixed;left:0;right:0;top:0;z-index:10;display:flex;justify-content:space-between;align-items:center;padding:max(14px,env(safe-area-inset-top)) 3.2vw 14px;transition:background .3s,backdrop-filter .3s}
+    .top.solid{background:rgba(27,22,20,.72);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px)}
+    .brand{display:flex;gap:.6em;align-items:center;text-decoration:none;font-weight:700;font-size:max(14px,1.1vw)}
+    .brand .mark{width:1.9em;height:1.9em;border-radius:24%;filter:drop-shadow(0 4px 14px rgba(140,152,255,.45));transition:transform .4s cubic-bezier(.2,.9,.3,1.3)}.brand:hover .mark{transform:rotate(-8deg) scale(1.06)}.brand span{letter-spacing:-.01em;font-size:1.08em}.brand em{font-style:normal;color:#b7c0ff}
+    .top nav{display:flex;gap:1.8vw;align-items:center;font-size:max(13px,.95vw);font-weight:600}
+    .top nav a{text-decoration:none;opacity:.85;transition:opacity .2s}.top nav a:hover{opacity:1}
+    .btn{display:inline-block;white-space:nowrap;padding:.75em 1.45em;border-radius:999px;background:var(--peri);color:#0b0c14!important;opacity:1!important;font-weight:700;text-decoration:none;box-shadow:0 .4vw 1.6vw rgba(120,135,255,.4);transition:transform .25s cubic-bezier(.2,.9,.3,1.3),box-shadow .25s}
+    .btn:hover{transform:translateY(-2px) scale(1.03);box-shadow:0 .7vw 2.4vw rgba(120,135,255,.65)}
+    .btn.ghost{background:transparent;color:var(--cream)!important;border:1px solid rgba(253,236,214,.3);box-shadow:none}
+    /* ---------- content ---------- */
+    section{position:relative;padding:clamp(80px,14vh,160px) 6vw;max-width:1400px;margin:0 auto}
+    .kicker{font-size:12px;font-weight:700;letter-spacing:.32em;text-transform:uppercase;color:var(--peri)}
+    h2.big{margin:.35em 0 .6em;font-size:clamp(38px,6.4vw,104px);line-height:.95;letter-spacing:-.035em;font-weight:800;font-stretch:110%}
+    h2.big em{font-style:normal;color:#b7c0ff}
+    .lede{max-width:44ch;font-size:clamp(17px,1.45vw,22px);line-height:1.45;color:rgba(253,236,214,.78)}
+    .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:14px;margin-top:48px}
+    .f{position:relative;padding:26px 24px 24px;border-radius:18px;background:rgba(253,236,214,.045);border:1px solid rgba(253,236,214,.09);overflow:hidden;transition:transform .35s cubic-bezier(.2,.9,.3,1),border-color .3s}
+    .f::before{content:"";position:absolute;inset:0;background:radial-gradient(360px circle at var(--mx,50%) var(--my,50%),rgba(169,180,255,.16),transparent 60%);opacity:0;transition:opacity .3s}
+    .f:hover{transform:translateY(-4px);border-color:rgba(169,180,255,.35)}.f:hover::before{opacity:1}
+    .f b{display:block;font-size:19px;letter-spacing:-.01em;margin-bottom:8px}
+    .f span{font-size:15px;line-height:1.45;color:rgba(253,236,214,.7)}
+    .f small{position:absolute;top:22px;right:20px;font-size:10px;font-weight:700;letter-spacing:.14em;text-transform:uppercase;color:var(--peri)}
+    .reveal{opacity:0;transform:translateY(28px);transition:opacity .9s ease,transform .9s cubic-bezier(.16,1,.3,1)}
+    .reveal.in{opacity:1;transform:none}
+    .priv{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:28px 40px;margin-top:40px}
+    .priv div{border-top:1px solid rgba(253,236,214,.16);padding-top:18px}
+    .priv b{display:block;font-size:20px;margin-bottom:6px}.priv span{color:rgba(253,236,214,.7);line-height:1.45}
+    .install{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-top:40px}
+    .install .f{padding:34px}
+    .install .f b{font-size:26px}
+    .install .btn{margin-top:22px}
+    details{border-top:1px solid rgba(253,236,214,.14);padding:22px 0}
+    details summary{cursor:pointer;list-style:none;font-size:clamp(18px,1.6vw,24px);font-weight:650;display:flex;justify-content:space-between;gap:20px}
+    details summary::after{content:"+";color:var(--peri);transition:transform .3s}
+    details[open] summary::after{transform:rotate(45deg)}
+    details p{margin:14px 0 0;max-width:70ch;color:rgba(253,236,214,.72);line-height:1.55}
+    footer{padding:60px 6vw 80px;max-width:1400px;margin:0 auto;display:flex;justify-content:space-between;flex-wrap:wrap;gap:20px;color:rgba(253,236,214,.55);font-size:14px;border-top:1px solid rgba(253,236,214,.1)}
+    footer a{text-decoration:none}
+    .bigfoot{font-weight:800;font-stretch:115%;font-size:clamp(60px,17vw,300px);letter-spacing:-.05em;line-height:.8;text-align:center;padding:40px 0 0;color:transparent;-webkit-text-stroke:1px rgba(253,236,214,.16);user-select:none}
+    .bigfoot em{font-style:normal;-webkit-text-stroke:1px rgba(169,180,255,.35)}
+    .ptitle{display:none}
+    /* phone render set: a tall 9:16 frame that fills the screen, title sized for it */
+    .v-phone .frame{top:50%;box-shadow:none;-webkit-mask-image:none;mask-image:none}
+    .v-phone .fill{display:none!important}
+    .v-phone .frame>.title{font-size:calc(var(--fw,100vw)*.195)}
+    .v-phone #close{object-fit:cover}
+    /* tablet render set (held upright): 3:4 */
+    .v-tablet .frame{top:50%;box-shadow:none;-webkit-mask-image:none;mask-image:none}
+    .v-tablet .fill{display:none!important}
+    .v-tablet .frame>.title{font-size:calc(var(--fw,100vw)*.155)}
+    .v-tabletl .frame>.title{font-size:calc(var(--fw,100vw)*.13)}
+    .v-tabletl .fill{display:none!important}
+    .v-ultra .frame>.title{font-size:calc(var(--fw,100vw)*.09)}
+    .v-tablet #close{object-fit:cover}
+    .fill{display:none}
+    .letterbox .fill{display:block;position:absolute;inset:-12%;background:url(/hero/hero-wide-sm.webp) center/cover;filter:blur(34px) brightness(.5) saturate(1.1);transform:scale(1.15)}
+    .letterbox .frame{box-shadow:0 0 90px 50px rgba(20,14,10,.5)}
+    /* portrait screens (phones, tablets held upright): show the whole scene, full width, nothing cropped;
+       the space above and below is the same room, softly out of focus */
+    @media (max-aspect-ratio:1/1){
+      .fill{display:block;position:absolute;inset:-12%;background:url(/hero/hero-wide-sm.webp) center/cover;filter:blur(34px) brightness(.5) saturate(1.1);transform:scale(1.15)}
+      .frame{box-shadow:0 0 80px 40px rgba(20,14,10,.55);-webkit-mask-image:linear-gradient(transparent 0,#000 6%,#000 94%,transparent 100%);mask-image:linear-gradient(transparent 0,#000 6%,#000 94%,transparent 100%)}
+      #close{object-fit:contain}
+      .tag{font-size:clamp(17px,4.6vw,26px);padding:0 8vw;bottom:calc(max(4vh,env(safe-area-inset-bottom)) + 96px)}
+      .cue{display:none}
+      .getit .btn{white-space:nowrap}
+    }
+    @media (max-aspect-ratio:1/1) and (min-width:700px){.card{display:none}}
+    /* landscape tablets: keep the desktop layout but a compact card */
+    @media (min-aspect-ratio:1/1) and (max-width:1180px){.card{width:22vw;height:auto;gap:18px}}
+    @media (max-width:760px){.card{display:none}.top nav a:not(.btn){display:none}.install{grid-template-columns:1fr}}
+    @media (hover:none){.btn:hover,.f:hover{transform:none}}
+    @media (prefers-reduced-motion:reduce){.dapple,.grain,.cue i{animation:none}.reveal{opacity:1;transform:none;transition:none}}
+    /* loader: desk and phone (two points of light) arrive, link up, the name rises out of the link, then the screen opens along it */
+    .loader{position:fixed;inset:0;z-index:25;pointer-events:auto;background:radial-gradient(ellipse 60% 55% at 50% 50%,#2a201a,#1b1614 60%,#120d0a);transition:opacity .35s ease;--ez:cubic-bezier(.22,1,.36,1)}
+    .loader .ico{position:absolute;left:50%;top:50%;width:clamp(104px,12vw,156px);height:auto;margin:calc(clamp(104px,12vw,156px)/-2) 0 0 calc(clamp(104px,12vw,156px)/-2);overflow:visible}
+    .loader .ico *{transform-box:fill-box;transform-origin:center}
+    .loader .desk{opacity:0;animation:desk .45s var(--ez) forwards}
+    .loader .phone{opacity:0;animation:phone .45s var(--ez) forwards}
+    .loader .both{transform:scale(0);animation:share .35s cubic-bezier(.34,1.7,.5,1) .27s forwards}
+    .loader.slow .both{animation:share .35s cubic-bezier(.34,1.7,.5,1) .27s forwards,sync 1.1s ease-in-out .7s infinite}
+    .loader .glow{opacity:0;transform:scale(.3);animation:glow .5s ease-out .26s forwards}
+    @keyframes desk{0%{opacity:0;transform:translate(-44px,6px) rotate(-10deg) scale(.7)}40%{opacity:1;transform:translate(-15px,0) rotate(-2deg)}58%{transform:translate(-11px,0)}63%{transform:translate(1px,0) scale(.9,1.1)}74%{transform:scale(1.07,.94)}86%{transform:scale(.97,1.03)}to{opacity:1;transform:none}}
+    @keyframes phone{0%{opacity:0;transform:translate(44px,-6px) rotate(10deg) scale(.7)}40%{opacity:1;transform:translate(15px,0) rotate(2deg)}58%{transform:translate(11px,0)}63%{transform:translate(-1px,0) scale(.88,1.1)}74%{transform:scale(1.08,.94)}86%{transform:scale(.97,1.03)}to{opacity:1;transform:none}}
+    .loader .pct{position:absolute;left:0;right:0;top:calc(50% + clamp(104px,12vw,156px)/2 + 18px);text-align:center;font-size:12px;font-weight:700;letter-spacing:.24em;color:rgba(253,236,214,.55);font-variant-numeric:tabular-nums;opacity:0;animation:tile .3s ease .1s forwards}
+    .loader.done .pct{opacity:0!important;transition:opacity .2s}
+    @keyframes tile{to{opacity:1}}
+    @keyframes share{to{transform:none}}
+    @keyframes sync{50%{transform:scale(1.14)}}
+    @keyframes glow{25%{opacity:1;transform:scale(1.3)}to{opacity:0;transform:scale(2)}}
+    .loader.done{pointer-events:none;opacity:0;visibility:hidden;transition:opacity .8s cubic-bezier(.4,0,.2,1) .12s,visibility 0s .95s}
+        .loader.done .ico{opacity:0;transform:translateY(-10px) scale(1.06);transition:opacity .45s ease,transform .8s var(--ez)}
+    @media (prefers-reduced-motion:reduce){.loader *{animation-duration:.01s!important;animation-delay:0s!important}}
+  </style>
 </head>
 <body>
-  <div class="loader" data-loader aria-hidden="true">
-    <svg class="loader__art" viewBox="0 0 320 200" fill="none" stroke="currentColor" stroke-width="1" stroke-dasharray="3 4">
-      <rect x="40" y="40" width="150" height="94" rx="6"/><path d="M26 134h178"/><rect x="215" y="70" width="42" height="84" rx="8"/><rect x="262" y="96" width="40" height="58" rx="5"/>
-      <path class="link" d="M190 94 C 200 94 205 110 215 112 M257 112 C 259 118 260 122 262 124" stroke-dasharray="none"/>
-    </svg>
-    <div class="loader__bar"><i data-loader-bar></i></div></div>
-  <a class="skip" href="#main">Skip to content</a>
+  <header class="top" id="top"><a class="brand" href="#" aria-label="DeskLink, back to top"><img class="mark" src="/app-icon.svg" alt="" width="40" height="40"><span>Desk<em>Link</em></span></a>
+    <nav><a href="#features">Features</a><a href="#privacy">Privacy</a><a href="#faq">FAQ</a><a href="https://github.com/derpx06/DeskLink" rel="noopener">GitHub</a><button class="theme" id="theme" type="button" aria-label="Switch between day and night"><svg class="sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="4.2"/><path d="M12 2v2.5M12 19.5V22M2 12h2.5M19.5 12H22M4.9 4.9l1.8 1.8M17.3 17.3l1.8 1.8M4.9 19.1l1.8-1.8M17.3 6.7l1.8-1.8"/></svg><svg class="moon" viewBox="0 0 24 24" fill="currentColor"><path d="M20.5 14.3A8.5 8.5 0 0 1 9.7 3.5a8.5 8.5 0 1 0 10.8 10.8z"/></svg></button><a class="btn" href="#install">Download</a></nav></header>
 
-  <header class="bar" data-bar>
-    <a class="brand" href="#top" aria-label="DeskLink, back to top">
-      <img src="/favicon.svg" alt="" width="28" height="28">
-      <span>DeskLink</span>
-    </a>
-    <nav aria-label="Sections">
-      <a href="#move">Features</a>
-      <a href="#linux">Linux</a>
-    </nav>
-    <a class="gh" href="https://github.com/derpx06/DeskLink" aria-label="DeskLink on GitHub">
-      <svg viewBox="0 0 16 16" width="20" height="20" aria-hidden="true"><path fill="currentColor" d="M8 0C3.58 0 0 3.58 0 8a8 8 0 0 0 5.47 7.59c.4.07.55-.17.55-.38v-1.33c-2.23.48-2.7-1.07-2.7-1.07-.36-.92-.89-1.17-.89-1.17-.73-.5.05-.49.05-.49.8.06 1.23.83 1.23.83.72 1.22 1.87.87 2.33.66.07-.52.28-.87.5-1.07-1.78-.2-3.65-.89-3.65-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82a7.6 7.6 0 0 1 4 0c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48v2.2c0 .21.15.46.55.38A8 8 0 0 0 16 8c0-4.42-3.58-8-8-8Z"/></svg>
-      <span>GitHub</span>
-    </a>
-    <a class="btn btn--small" href="#get">Download</a>
-  </header>
+  <div class="hero" id="hero">
+    <div class="stage">
+      <div class="fill" aria-hidden="true"></div>
+      <div class="zoomer" id="zoomer">
+      <div class="frame" id="frame" role="img" aria-label="A laptop on an engineering desk mat showing DeskLink, in front of a pegboard wall">
+        <picture>
+          <source media="(max-aspect-ratio: 33/50)" srcset="/hero/phone/hero-wide.webp"><source media="(min-aspect-ratio: 33/50) and (max-aspect-ratio: 23/20)" srcset="/hero/tablet/hero-wide.webp"><!--tabletl--><!--ultra-->
+          <img src="/hero/hero-wide.webp" srcset="/hero/hero-wide-sm.webp 1200w, /hero/hero-wide.webp 1920w" sizes="(max-width:900px) 130vw, 100vw" alt="" decoding="async" id="wide" fetchpriority="high">
+        </picture>
+        <canvas id="gl"></canvas>
+        <canvas id="seq" aria-hidden="true"></canvas>
+        <div class="title" id="title" aria-hidden="true"><span>Desk</span><span class="l">Link</span></div>
+        <div class="over" id="over" style="display:none"></div>
+      </div>
+      </div>
+      <img id="close" src="/hero/screen-full.webp" loading="lazy" decoding="async" alt="DeskLink open as a window on a GNOME desktop">
+      <div class="dapple" id="dapple"></div>
+      <div class="vig"></div>
+      <div class="ptitle" aria-hidden="true">Desk<span>Link</span></div>
+      <div class="hud">
+        <div class="card"><h2>Files, clipboard,<br>notifications, screens<br>and terminals,<br>shared both ways.</h2><p>Local network only.<br>Free and open source.</p></div>
+        <div class="cue"><i>⌄</i>Scroll</div>
+        <div class="tag">Your desk and your phone, <em>finally one.</em></div>
+        <div class="getit"><a class="btn big" href="#install">Download DeskLink</a><small>Free for Linux and Android</small></div>
+      </div>
+      <div class="screencta"><p>Your phone, on your desk.</p><a class="btn" href="#install" style="pointer-events:auto">Get DeskLink</a></div>
+    </div>
+  </div>
 
-  <main id="main">
-    <div class="stage" data-stage aria-hidden="true">
-      <canvas class="stage__gl" data-gl></canvas>
-      <canvas class="stage__light" data-light></canvas>
-      <div class="device laptop" data-device="laptop">
-        <div class="laptop__lid"><div class="screen" data-screen="laptop"><img src="/shots/desk-home.webp" alt="" loading="eager" decoding="async"></div></div>
-        <div class="laptop__base"></div>
-      </div>
-      <div class="device tablet" data-device="tablet">
-        <div class="screen" data-screen="tablet"><img src="/shots/tab-home.webp" alt="" decoding="async"></div>
-      </div>
-      <div class="device phone" data-device="phone">
-        <div class="screen" data-screen="phone"><img src="/shots/phone-home.webp" alt="" decoding="async"></div>
-      </div>
-      <div class="pointer" data-pointer></div>
-      <div class="traveller" data-traveller></div>
-      </div>
-
-    <!-- Hero -->
-    <section class="scene scene--hero" id="top" data-scene="hero" aria-labelledby="hero-title">
-      <div class="scene__pin">
-        <h1 id="hero-title" class="wordmark" data-wordmark>DeskLink</h1>
-        <p class="hero__line" data-blur>One desk. Every screen.</p>
-        <p class="scene__p hero__body" data-blur>Your Linux computer and your Android phone, working as one, over your own network.</p>
-        <div class="hero__actions"><a class="btn" href="#get" data-get="linux">Download</a></div>
-        <p class="hint" aria-hidden="true">Scroll to continue</p>
-      </div>
-    </section>
-    <section class="scene scene--void" id="phone" data-scene="phone" aria-labelledby="phone-t">
-      <div class="scene__pin">
-        <h2 id="phone-t" class="scene__h" data-blur>Your phone works with your computer.</h2>
-        <p class="scene__p" data-blur>Files, clipboard, notifications, whole screens and terminals move between it and your computer. No cloud in between.</p>
-        
-      </div>
-    </section>
-    <section class="scene " id="pair" data-scene="pair" aria-labelledby="pair-t">
-      <div class="scene__pin">
-        <h2 id="pair-t" class="scene__h" data-blur>Pair with a code.</h2>
-        <p class="scene__p" data-blur>Scan a code or type six digits. No account. Your devices find each other on your Wi-Fi and remember each other.</p>
-        <p class="stat" data-blur>6 digits</p>
-      </div>
-    </section>
-    <section class="scene " id="files" data-scene="files" aria-labelledby="files-t">
-      <div class="scene__pin">
-        <h2 id="files-t" class="scene__h" data-blur>Files and clipboard, both ways.</h2>
-        <p class="scene__p" data-blur>Drop a file on the phone, or share one from any app. Big files take the fast lane and resume where they stopped. Copy on one, paste on the other. Snap a photo and it lands at your cursor.</p>
-        <p class="stat" data-blur>Fast lane</p>
-      </div>
-    </section>
-    <section class="scene " id="bucket" data-scene="bucket" aria-labelledby="bucket-t">
-      <div class="scene__pin">
-        <h2 id="bucket-t" class="scene__h" data-blur>A shared folder on every device.</h2>
-        <p class="scene__p" data-blur>The Bucket stays in step on every device you pair, with a size limit you set.</p>
-        <p class="stat" data-blur>Bucket</p>
-      </div>
-    </section>
-    <section class="scene " id="alerts" data-scene="alerts" aria-labelledby="alerts-t">
-      <div class="scene__pin">
-        <h2 id="alerts-t" class="scene__h" data-blur>Notifications on your computer.</h2>
-        <p class="scene__p" data-blur>Notifications, replies, calls and the song that is playing, on the computer. Private ones never leave the phone.</p>
-        
-      </div>
-    </section>
-    <section class="scene " id="calls" data-scene="calls" aria-labelledby="calls-t">
-      <div class="scene__pin">
-        <h2 id="calls-t" class="scene__h" data-blur>See who is calling.</h2>
-        <p class="scene__p" data-blur>Answer on the phone, or dial from your contacts on the computer.</p>
-        
-      </div>
-    </section>
-    <section class="scene " id="media" data-scene="media" aria-labelledby="media-t">
-      <div class="scene__pin">
-        <h2 id="media-t" class="scene__h" data-blur>Control what is playing.</h2>
-        <p class="scene__p" data-blur>Pause the song on the computer from the phone, or the phone&rsquo;s podcast from the computer.</p>
-        
-      </div>
-    </section>
-    <section class="scene scene--void" id="view" data-scene="view" aria-labelledby="view-t">
-      <div class="scene__pin">
-        <h2 id="view-t" class="scene__h" data-blur>Control your computer from your phone.</h2>
-        <p class="scene__p" data-blur>See it on the phone or tablet and control it: touch, touchpad or just watch. You allow it once, at the computer. Or the other way round: your phone, in a window on your desk.</p>
-        
-      </div>
-    </section>
-    <section class="scene " id="mirror" data-scene="mirror" aria-labelledby="mirror-t">
-      <div class="scene__pin">
-        <h2 id="mirror-t" class="scene__h" data-blur>Your phone in a window on your desk.</h2>
-        <p class="scene__p" data-blur>Use it with the mouse and keyboard.</p>
-        
-      </div>
-    </section>
-    <section class="scene scene--void" id="extend" data-scene="extend" aria-labelledby="extend-t">
-      <div class="scene__pin">
-        <h2 id="extend-t" class="scene__h" data-blur>Use the tablet as a second display.</h2>
-        <p class="scene__p" data-blur>Beta. Needs GNOME on Wayland.</p>
-        
-      </div>
-    </section>
-    <section class="scene scene--mega" id="glide" data-scene="glide" aria-labelledby="glide-t">
-      <div class="scene__pin">
-        <h2 id="glide-t" class="scene__h" data-blur>One pointer across both screens.</h2>
-        <p class="scene__p" data-blur>Push the cursor past the edge of your screen and it carries on onto the phone, keyboard following.</p>
-        
-      </div>
-    </section>
-    <section class="scene " id="terminals" data-scene="terminals" aria-labelledby="terminals-t">
-      <div class="scene__pin">
-        <h2 id="terminals-t" class="scene__h" data-blur>Continue a terminal on your phone.</h2>
-        <p class="scene__p" data-blur>Shared terminals keep running. Lock the computer and the phone offers to continue right there. Notes and search follow you too.</p>
-        
-      </div>
-    </section>
-    <section class="scene " id="notes" data-scene="notes" aria-labelledby="notes-t">
-      <div class="scene__pin">
-        <h2 id="notes-t" class="scene__h" data-blur>Notes, and search.</h2>
-        <p class="scene__p" data-blur>Markdown notes, the same on every device. Press Ctrl+K on the computer to reach any note, file or action.</p>
-        
-      </div>
-    </section>
-    <section class="scene scene--void" id="private" data-scene="private" aria-labelledby="private-t">
-      <div class="scene__pin">
-        <h2 id="private-t" class="scene__h" data-blur>Local network, no account.</h2>
-        <p class="scene__p" data-blur>No account, no analytics. Paired devices pin each other&rsquo;s certificate. Sensitive features stay off until you turn them on. Open source, GPL-3.0.</p>
-        <p class="stat" data-blur>0 accounts</p>
+  <main>
+    <section id="features">
+      <div class="kicker reveal">What it does</div>
+      <h2 class="big reveal">Everything moves<br>between your <em>screens.</em></h2>
+      <p class="lede reveal">A Linux computer and an Android phone or tablet, joined over your own network. No cloud in the middle.</p>
+      <div class="grid">
+        <div class="f reveal"><b>Files, both ways</b><span>Send any size. A fast lane on the local network, and transfers resume where they stopped.</span></div>
+        <div class="f reveal"><b>Clipboard</b><span>Copy on one, paste on the other.</span></div>
+        <div class="f reveal"><b>Bucket</b><span>A shared folder that is simply there on both devices.</span></div>
+        <div class="f reveal"><b>Notifications</b><span>Your phone's notifications on the desktop, and reply without picking it up.</span></div>
+        <div class="f reveal"><b>Calls and contacts</b><span>See who's calling and find a contact from your computer.</span></div>
+        <div class="f reveal"><b>Media</b><span>Control what's playing, on either side.</span></div>
+        <div class="f reveal"><b>Phone screen in a window</b><span>Watch and use your phone from the desk.</span></div>
+        <div class="f reveal"><b>Control the computer</b><span>See and drive your desktop from a phone or tablet.</span></div>
+        <div class="f reveal"><b>Glide</b><span>Move the pointer off the edge of your screen and onto your phone.</span></div>
+        <div class="f reveal"><small>Beta</small><b>Extend</b><span>Use a tablet as a second display. GNOME on Wayland.</span></div>
+        <div class="f reveal"><b>Shared terminals</b><span>The same terminal session on the desk and in your hand.</span></div>
+        <div class="f reveal"><b>Notes, Insert and Ctrl+K</b><span>Notes on both sides, type into the other device, and find anything fast.</span></div>
       </div>
     </section>
 
-    <!-- Linux -->
-    <section class="chapter linux" id="linux" aria-labelledby="linux-title">
-      <div class="linux__head">
-        <h2 id="linux-title">Made for Linux. <span class="dim">Your Linux.</span></h2>
-        <p>One app on whichever distribution and desktop you run. Pick yours to see how to install it and what it can do there.</p>
-      </div>
-
-      <div class="distros" role="tablist" aria-label="Your distribution" data-distros>
-        <button role="tab" aria-selected="true" aria-controls="install" data-distro="flatpak">Any distro</button>
-        <button role="tab" aria-selected="false" aria-controls="install" data-distro="arch">Arch, Manjaro</button>
-        <button role="tab" aria-selected="false" aria-controls="install" data-distro="nix">NixOS</button>
-        <button role="tab" aria-selected="false" aria-controls="install" data-distro="debian">Debian, Ubuntu</button>
-        <button role="tab" aria-selected="false" aria-controls="install" data-distro="fedora">Fedora, openSUSE</button>
-      </div>
-      <div class="install" id="install" role="tabpanel" aria-live="polite" data-install></div>
-
-      <div class="desktops">
-        <h3>What works on your desktop</h3>
-        <table>
-          <thead><tr><th scope="col">Desktop</th><th scope="col">See it from the phone</th><th scope="col">Control it from the phone</th></tr></thead>
-          <tbody>
-            <tr><th scope="row">GNOME, KDE Plasma</th><td class="yes">Yes</td><td class="yes">Yes</td></tr>
-            <tr><th scope="row">Cinnamon, MATE, Xfce</th><td class="yes">Yes, with a native package</td><td class="yes">Yes, after you approve the phone at the computer</td></tr>
-            <tr><th scope="row">COSMIC, Sway, Hyprland</th><td class="yes">Yes</td><td class="no">View only</td></tr>
-          </tbody>
-        </table>
-        <p class="note">Everything else (files, clipboard, notifications, notes, terminals) works on every desktop.</p>
+    <section id="privacy">
+      <div class="kicker reveal">Private by design</div>
+      <h2 class="big reveal">Your desk.<br><em>Your network.</em></h2>
+      <div class="priv">
+        <div class="reveal"><b>Local network only</b><span>Devices talk to each other directly. Nothing goes through a server of ours.</span></div>
+        <div class="reveal"><b>No account</b><span>Pair with a code. No sign-up, no email.</span></div>
+        <div class="reveal"><b>No analytics</b><span>DeskLink does not collect usage data.</span></div>
+        <div class="reveal"><b>Pinned certificates</b><span>Each paired device is remembered by its certificate, so an impostor is refused.</span></div>
+        <div class="reveal"><b>Sensitive features stay off</b><span>Remote control, terminals and unlocking stay off until you turn them on.</span></div>
+        <div class="reveal"><b>Open source</b><span>GPL-3.0. Read every line.</span></div>
       </div>
     </section>
 
-    <!-- Private -->
-    <section class="chapter private" id="private" aria-labelledby="private-title">
-      <h2 id="private-title">Yours. <span class="dim">On your network.</span></h2>
-      <ul class="private__list">
-        <li><strong>Local network only.</strong> Nothing goes through a server of ours or anyone's.</li>
-        <li><strong>No account.</strong> No sign-in, no analytics, no ads.</li>
-        <li><strong>Pinned pairing.</strong> Paired devices check each other's certificate every time they connect.</li>
-        <li><strong>Off until you say so.</strong> Screens, control, unlocking and terminals each ask before they start.</li>
-        <li><strong>Open source.</strong> GPL-3.0. Read every line on GitHub.</li>
-      </ul>
-    </section>
-
-    <!-- Get -->
-    <section class="chapter get" id="get" aria-labelledby="get-title">
-      <h2 id="get-title">Get DeskLink.</h2>
-      <div class="get__grid">
-        <div class="get__card">
-          <h3>On your computer</h3>
-          <p>Choose your distribution above, or download the Flatpak bundle that runs on any of them.</p>
-          <a class="btn" href="https://github.com/derpx06/DeskLink/releases/latest">Download for Linux</a>
-        </div>
-        <div class="get__card" id="get-android">
-          <h3>On your phone or tablet</h3>
-          <p>Android 7.0 or newer. Scan the code with your phone, or open the release page on it.</p>
-          <div class="get__qr" data-android-qr aria-hidden="true"></div>
-          <a class="btn btn--ghost" href="https://github.com/derpx06/DeskLink/releases/latest">Get the Android app</a>
-        </div>
+    <section id="install">
+      <div class="kicker reveal">Get it</div>
+      <h2 class="big reveal">Two installs.<br><em>One desk.</em></h2>
+      <div class="install">
+        <div class="f reveal"><b>Linux</b><span>The desktop app, built with GTK 4 for GNOME.</span><br><a class="btn" href="https://github.com/derpx06/DeskLink/releases/latest" rel="noopener">Download for Linux</a></div>
+        <div class="f reveal"><b>Android</b><span>For phones and tablets. Install the APK from the release page.</span><br><a class="btn ghost" href="https://github.com/derpx06/DeskLink/releases/latest" rel="noopener">Download the APK</a></div>
       </div>
     </section>
 
-    <!-- FAQ -->
-    <section class="chapter faq" id="faq" aria-labelledby="faq-title">
-      <h2 id="faq-title">Questions</h2>
-      <details><summary>Does it work without the internet?</summary><p>Yes. DeskLink only needs your computer and phone on the same network; it never needs the internet.</p></details>
-      <details><summary>Is it free?</summary><p>Yes, free and open source under the GPL-3.0. No paid tier, no account.</p></details>
-      <details><summary>Does it work with iPhone?</summary><p>Not today. DeskLink is for Android 7.0 and newer.</p></details>
-      <details><summary>Is it KDE Connect?</summary><p>DeskLink grew out of KDE Connect, but it is its own app and protocol and does not connect to KDE Connect.</p></details>
-      <details><summary>Why does it ask for accessibility on the phone?</summary><p>Android only lets an app control the phone's screen, for the computer to use it, through its accessibility service. DeskLink asks once and explains why.</p></details>
-      <details><summary>Something does not work on my desktop.</summary><p>Open Settings, Advanced, System check on the computer, or run <code>desklink --check</code>: it lists what works and the packages to install for the rest.</p></details>
+    <section id="faq">
+      <div class="kicker reveal">Questions</div>
+      <h2 class="big reveal">Good to <em>know.</em></h2>
+      <details class="reveal"><summary>Does it need the internet?</summary><p>No. DeskLink works over your local network. Both devices just need to be on the same one.</p></details>
+      <details class="reveal"><summary>Is there an iPhone version?</summary><p>No. DeskLink is for Linux computers and Android phones and tablets.</p></details>
+      <details class="reveal"><summary>Is it on Google Play or F-Droid?</summary><p>Not yet. Download the Android app from the GitHub release page.</p></details>
+      <details class="reveal"><summary>Do I need an account?</summary><p>No. You pair devices directly with each other.</p></details>
+      <details class="reveal"><summary>Is it free?</summary><p>Yes. It's free and open source under the GPL-3.0.</p></details>
     </section>
   </main>
+  <div class="bigfoot" aria-hidden="true">DESK<em>LINK</em></div>
+  <footer><span>DeskLink 0.3 · GPL-3.0</span><span><a href="https://github.com/derpx06/DeskLink" rel="noopener">GitHub</a></span></footer>
 
-  <footer class="foot">
-    <p>DeskLink 0.3 &middot; GPL-3.0</p>
-    <nav aria-label="Project">
-      <a href="https://github.com/derpx06/DeskLink">Source</a>
-      <a href="https://github.com/derpx06/DeskLink/blob/master/SECURITY.md">Security</a>
-      <a href="https://github.com/derpx06/DeskLink/issues">Issues</a>
-    </nav>
-  </footer>
-
-  <script type="module" src="/src/main.ts"></script>
+  <div class="grain"></div>
+  <div class="loader" id="loader" aria-hidden="true">
+    <svg class="ico" viewBox="0 0 128 128" aria-hidden="true"><defs><linearGradient id="lf" x1="0" y1="8" x2="0" y2="112" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#fff"/><stop offset="1" stop-color="#EDF1FA"/></linearGradient><linearGradient id="l0" x1="0" y1="28" x2="0" y2="72" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#4F88FF"/><stop offset="1" stop-color="#3B5BF0"/></linearGradient><linearGradient id="l2" x1="0" y1="44" x2="0" y2="100" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#7BE8D0"/><stop offset="1" stop-color="#30BCA2"/></linearGradient><linearGradient id="l3" x1="0" y1="44" x2="0" y2="72" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#FF9A5A"/><stop offset="1" stop-color="#FF6A55"/></linearGradient><radialGradient id="lg"><stop offset="0" stop-color="#ffd9b8" stop-opacity=".95"/><stop offset="1" stop-color="#ff9a5a" stop-opacity="0"/></radialGradient></defs>
+      <circle class="glow" cx="80" cy="58" r="34" fill="url(#lg)"/>
+      <g class="desk"><path d="M32 28H76A12 12 0 0 1 88 40V60A12 12 0 0 1 76 72H32A12 12 0 0 1 20 60V40A12 12 0 0 1 32 28Z" fill="url(#l0)"/><path d="M44 80H64A4 4 0 0 1 64 88H44A4 4 0 0 1 44 80Z" fill="#8F9CCE"/></g>
+      <path class="phone" d="M82 44H90A10 10 0 0 1 100 54V90A10 10 0 0 1 90 100H82A10 10 0 0 1 72 90V54A10 10 0 0 1 82 44Z" fill="url(#l2)"/>
+      <path class="both" d="M82 44H88V60A12 12 0 0 1 76 72H72V54A10 10 0 0 1 82 44Z" fill="url(#l3)"/>
+    </svg>
+    <div class="pct"><span id="ldnum">0</span>%</div>
+  </div>
+  <script type="module" src="/src/hero.ts"></script>
 </body>
 </html>

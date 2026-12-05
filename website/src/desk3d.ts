@@ -43,6 +43,7 @@ const SHOTS: Record<string, Shot> = {
 };
 
 const INK = 0x07080b;
+const VOID = 0x1b1614; // warm near-black, Oryzo-style room
 const PERIWINKLE = 0xa9b4ff;
 
 export class Desk {
@@ -65,6 +66,7 @@ export class Desk {
   private spin = 0;
   private spinNow = 0;
   private deskTop!: THREE.Mesh;
+  private wall!: THREE.Mesh;
   private mat!: THREE.Mesh;
   private shot: Shot = SHOTS.dark;
   private loader = new THREE.TextureLoader();
@@ -89,14 +91,15 @@ export class Desk {
     this.renderer.toneMappingExposure = 0.9;
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-    this.scene.background = new THREE.Color(INK);
-    this.scene.fog = new THREE.Fog(INK, 1.1, 3.2);
+    this.scene.background = new THREE.Color(VOID);
+    this.scene.fog = new THREE.Fog(VOID, 1.4, 3.6);
 
     this.pmrem = new THREE.PMREMGenerator(this.renderer);
     this.scene.environmentIntensity = 0;
 
     this.lights = this.buildLights();
     this.buildDesk();
+    this.buildWall();
     this.screens = {
       laptop: this.buildLaptop(),
       phone: this.buildPhone(),
@@ -122,7 +125,7 @@ export class Desk {
     key.shadow.radius = 6;
     this.scene.add(key, key.target);
 
-    const rim = new THREE.DirectionalLight(0x6f86ff, 0.45);
+    const rim = new THREE.DirectionalLight(0xffc690, 0.5);
     rim.position.set(0.8, 0.5, -0.8);
     this.scene.add(rim);
 
@@ -135,30 +138,62 @@ export class Desk {
 
   private buildDesk() {
     // Walnut-dark table from CC0 PBR maps (Poly Haven, see public/tex/LICENSES.md).
-    this.woodMat = new THREE.MeshStandardMaterial({ color: 0x3a2217, roughness: 0.55, metalness: 0, dithering: true });
+    this.woodMat = new THREE.MeshStandardMaterial({ color: 0x8a5a36, roughness: 0.6, metalness: 0, dithering: true });
     const top = new THREE.Mesh(new RoundedBoxGeometry(3.6, 0.05, 1.8, 3, 0.012), this.woodMat);
     top.position.set(0, -0.025, 0);
     top.receiveShadow = true;
     this.scene.add(top);
     this.deskTop = top;
 
-    // A deep-blue desk mat with a fine grid, under the devices: our colour on the table.
+    // A green self-healing cutting mat: white grid, ruler numerals along the edges (like a real one).
     const c = document.createElement("canvas");
-    c.width = 1024; c.height = 640;
+    c.width = 2048; c.height = 1280;
     const g = c.getContext("2d")!;
-    g.fillStyle = "#0f1838"; g.fillRect(0, 0, 1024, 640);
-    g.strokeStyle = "rgba(169,180,255,0.09)"; g.lineWidth = 1;
-    for (let x = 0; x <= 1024; x += 32) { g.beginPath(); g.moveTo(x, 0); g.lineTo(x, 640); g.stroke(); }
-    for (let y = 0; y <= 640; y += 32) { g.beginPath(); g.moveTo(0, y); g.lineTo(1024, y); g.stroke(); }
-    g.strokeStyle = "rgba(169,180,255,0.2)";
-    for (let x = 0; x <= 1024; x += 160) { g.beginPath(); g.moveTo(x, 0); g.lineTo(x, 640); g.stroke(); }
-    for (let y = 0; y <= 640; y += 160) { g.beginPath(); g.moveTo(0, y); g.lineTo(1024, y); g.stroke(); }
+    const W = c.width, H = c.height;
+    g.fillStyle = "#47795a"; g.fillRect(0, 0, W, H);
+    for (let i = 0; i < 90; i++) { // faint mottling so it isn't flat
+      const x = Math.random() * W, y = Math.random() * H, r = 60 + Math.random() * 160;
+      const gr = g.createRadialGradient(x, y, 0, x, y, r);
+      gr.addColorStop(0, `rgba(${Math.random() < 0.5 ? "70,110,80" : "30,60,45"},0.10)`); gr.addColorStop(1, "rgba(0,0,0,0)");
+      g.fillStyle = gr; g.fillRect(x - r, y - r, r * 2, r * 2);
+    }
+    const m = 90, step = 32; // margin for numerals, one cell per cm
+    g.lineWidth = 1;
+    for (let x = m, i = 0; x <= W - m; x += step, i++) { g.strokeStyle = i % 5 ? "rgba(235,245,225,0.28)" : "rgba(235,245,225,0.6)"; g.beginPath(); g.moveTo(x, m); g.lineTo(x, H - m); g.stroke(); }
+    for (let y = m, i = 0; y <= H - m; y += step, i++) { g.strokeStyle = i % 5 ? "rgba(235,245,225,0.28)" : "rgba(235,245,225,0.6)"; g.beginPath(); g.moveTo(m, y); g.lineTo(W - m, y); g.stroke(); }
+    g.fillStyle = "rgba(235,245,225,0.75)"; g.font = "600 22px sans-serif"; g.textAlign = "center";
+    for (let x = m, i = 0; x <= W - m; x += step * 5, i += 5) g.fillText(String(i), x, H - 40);
+    g.textAlign = "right";
+    for (let y = H - m, i = 0; y >= m; y -= step * 5, i += 5) g.fillText(String(i), m - 14, y + 8);
     const mt = new THREE.CanvasTexture(c);
     mt.colorSpace = THREE.SRGBColorSpace; mt.anisotropy = 8;
-    this.mat = new THREE.Mesh(new RoundedBoxGeometry(1.2, 0.003, 0.75, 2, 0.001), new THREE.MeshStandardMaterial({ map: mt, roughness: 0.85, metalness: 0 }));
-    this.mat.position.set(0.05, 0.0015, 0.02);
+    this.mat = new THREE.Mesh(new RoundedBoxGeometry(1.0, 0.003, 0.62, 2, 0.001), new THREE.MeshStandardMaterial({ map: mt, roughness: 0.85, metalness: 0 }));
+    this.mat.position.set(0.34, 0.0015, 0.0);
     this.mat.receiveShadow = true;
     this.scene.add(this.mat);
+  }
+
+  /** A pegboard wall behind the desk: pale board, rows of slots. Drawn procedurally. */
+  private buildWall() {
+    const c = document.createElement("canvas");
+    c.width = 1024; c.height = 512;
+    const g = c.getContext("2d")!;
+    g.fillStyle = "#d8d0b6"; g.fillRect(0, 0, 1024, 512);
+    for (let y = 18; y < 512; y += 44) for (let x = 18 + ((y - 18) / 44 % 2) * 22; x < 1024; x += 44) {
+      g.fillStyle = "#6e5a3c"; g.beginPath(); g.roundRect(x, y, 11, 28, 5.5); g.fill();
+      g.fillStyle = "#b99a62"; g.beginPath(); g.roundRect(x + 2, y + 10, 7, 16, 3.5); g.fill(); // light through the slot
+    }
+    // Sunlight through a window: soft diagonal bars of shade falling across the board.
+    g.save(); g.rotate(-0.35);
+    for (let i = -2; i < 9; i++) { g.fillStyle = "rgba(60,45,25,0.16)"; g.fillRect(i * 150 - 40, -200, 70, 1000); }
+    g.restore();
+    g.strokeStyle = "rgba(0,0,0,0.18)"; g.lineWidth = 3; g.beginPath(); g.moveTo(512, 0); g.lineTo(512, 512); g.stroke();
+    const t = new THREE.CanvasTexture(c);
+    t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8;
+    this.wall = new THREE.Mesh(new THREE.PlaneGeometry(3.2, 1.2), new THREE.MeshStandardMaterial({ map: t, roughness: 0.92, metalness: 0 }));
+    this.wall.position.set(0, 0.6, -0.62);
+    this.wall.receiveShadow = true;
+    this.scene.add(this.wall);
   }
 
   /** Wood maps and both lighting environments; resolved before the reveal. */
@@ -173,7 +208,7 @@ export class Desk {
     ]);
     const m = this.woodMat;
     m.map = wrap(diff, true); m.normalMap = wrap(nor, false); m.roughnessMap = wrap(rough, false);
-    m.color.set(0x9aa6d6); m.roughness = 1; m.needsUpdate = true;
+    m.color.set(0xd8c0a2); m.roughness = 0.8; m.needsUpdate = true;
     const hl = new RGBELoader();
     const [night, day] = await Promise.all([hl.loadAsync(`${base}tex/night.hdr`), hl.loadAsync(`${base}tex/day.hdr`)]);
     this.envs.night = this.pmrem.fromEquirectangular(night).texture;
@@ -313,7 +348,7 @@ export class Desk {
     this.renderer.setSize(r.width, r.height, false);
     this.camera.aspect = r.width / Math.max(1, r.height);
     // Wide stage: push the desk to the right so the copy on the left stays clear.
-    this.camera.clearViewOffset();
+    if (r.width <= 900) this.camera.setViewOffset(r.width, r.height, 0, r.height * 0.16, r.width, r.height); else this.camera.clearViewOffset();
     this.camera.updateProjectionMatrix();
   }
 
@@ -372,7 +407,7 @@ export class Desk {
     this.lights.key.intensity = this.mood.key;
     this.lights.strip.intensity = this.mood.strip;
     const sh = this.shot;
-    this.deskTop.visible = !sh.void; this.mat.visible = !sh.void;
+    this.deskTop.visible = !sh.void; this.mat.visible = !sh.void; this.wall.visible = !sh.void;
     this.spinNow += (this.spin - this.spinNow) * (1 - Math.exp(-6 * dt));
     (Object.keys(this.groups) as DeviceName[]).forEach((n) => {
       const g = this.groups[n], h = this.home[n];
