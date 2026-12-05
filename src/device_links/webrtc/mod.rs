@@ -20,6 +20,7 @@ pub(crate) mod screen;
 mod signaling;
 pub(crate) mod terminal_bridge;
 pub(crate) use crate::core::terminal_protocol;
+pub(crate) mod ime_focus;
 pub(crate) mod text_focus;
 pub(crate) mod transfer_board;
 pub(crate) mod transfer_manager;
