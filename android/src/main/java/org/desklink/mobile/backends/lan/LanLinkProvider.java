@@ -433,6 +433,19 @@ public class LanLinkProvider extends BaseLinkProvider {
         return !hasActiveBootstrap;
     }
 
+    /** A link heard from this recently is alive (the desk's LAN heartbeat is every 10 s). */
+    static final long RESTART_BEACON_SILENCE_MILLIS = 12_000;
+
+    /**
+     * Whether a beacon opens a link. Its restart claim (a new instanceId) is unauthenticated, and anyone can send it
+     * with the desk's source address: it replaces the existing link only once that link has gone quiet. A desk that
+     * really restarted closed its old socket (or stopped talking on it), so it is never kept out for long.
+     */
+    static boolean shouldDialBeacon(boolean hasActiveBootstrap, boolean claimsRestart, long existingSilentMillis) {
+        if (shouldOpenDiscoveredBootstrap(hasActiveBootstrap)) return true;
+        return claimsRestart && existingSilentMillis > RESTART_BEACON_SILENCE_MILLIS;
+    }
+
     //I've received their broadcast and should connect to their TCP socket and send my identity.
     @WorkerThread
     private void udpPacketReceived(InetAddress address, String message) {
@@ -448,9 +461,9 @@ public class LanLinkProvider extends BaseLinkProvider {
         // A beacon from a restarted desktop must open a fresh link even though
         // one is "active": that one belongs to the dead previous process.
         final LanLink existing = visibleDevices.get(deviceId);
-        final boolean restarted = existing != null && DeviceInfo.peerRestarted(
+        final boolean claimsRestart = existing != null && DeviceInfo.peerRestarted(
                 existing.getDeviceInfo().instanceId, identityPacket.getString("instanceId", ""));
-        if (!restarted && !shouldOpenDiscoveredBootstrap(existing != null)) {
+        if (!shouldDialBeacon(existing != null, claimsRestart, existing == null ? 0 : existing.silentForMillis())) {
             Log.d(
                 "DeskLink/LanLinkProvider",
                 "Keeping the active bootstrap link for " + deviceId + " after discovery refresh"
