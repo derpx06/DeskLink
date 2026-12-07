@@ -205,7 +205,8 @@ fn accept_incoming_device(
         .lock()
         .map(|config| config.is_trusted(&info.id))
         .unwrap_or(false);
-    super::discovery::remember_endpoint(&info, &packet, trusted);
+    // Where it says it listens: kept only if this link authenticates.
+    let listen_port = super::discovery::claimed_port(&packet);
     // Pre-TLS and unauthenticated: it may create a card, never rewrite a
     // known one (the pinned handshake does that, in `finish_secure_link`).
     upsert_from_beacon(
@@ -226,7 +227,15 @@ fn accept_incoming_device(
         .map_err(|err| err.to_string())?;
     // The phone dialed this computer's listener.
     finish_secure_link(
-        info, ssl_stream, deadline, config, devices, sessions, events, false,
+        info,
+        ssl_stream,
+        deadline,
+        config,
+        devices,
+        sessions,
+        events,
+        false,
+        listen_port,
     )
     .map(|_| ())
 }

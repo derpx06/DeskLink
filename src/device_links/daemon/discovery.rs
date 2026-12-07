@@ -120,22 +120,21 @@ pub(super) fn known_endpoints() -> &'static Mutex<HashMap<String, (DeviceInfo, u
     KNOWN.get_or_init(Default::default)
 }
 
-/// Records a paired phone's listening port from an identity packet (a
-/// beacon, or an incoming connection's first line). Identities are
-/// unauthenticated, so strangers' are not kept: the map would grow with
-/// every spoofed id. The address is remembered across restarts only once a
-/// paired link authenticates (`persist_paired_endpoint`).
-pub(super) fn remember_endpoint(info: &DeviceInfo, packet: &NetworkPacket, trusted: bool) {
-    let Some(port) = packet
+/// The listening port an identity packet claims, if it is a valid one. Only
+/// a claim: a beacon or a pre-TLS line is unauthenticated, so the port is
+/// dialled but never remembered until a pinned handshake over it works.
+pub(super) fn claimed_port(packet: &NetworkPacket) -> Option<u16> {
+    packet
         .get_i64("tcpPort")
         .and_then(|port| u16::try_from(port).ok())
         .filter(|port| (MIN_TCP_PORT..=MAX_TCP_PORT).contains(port))
-    else {
-        return;
-    };
-    if !trusted {
-        return;
-    }
+}
+
+/// Records where a paired phone listens, once a link to it authenticated
+/// with its pinned certificate (`finish_secure_link`). Never from a beacon:
+/// anyone on the LAN can send one with a paired phone's id, and a wrong port
+/// or version here made every redial of that phone fail (E1).
+pub(super) fn remember_endpoint(info: &DeviceInfo, port: u16) {
     if let Ok(mut known) = known_endpoints().lock() {
         known.insert(info.id.clone(), (info.clone(), port));
     }
@@ -1231,17 +1230,10 @@ fn handle_identity_packet(
         return;
     }
     upsert_from_beacon(devices, &info, address.ip().to_string(), paired);
-    remember_endpoint(&info, &packet, paired);
 
-    let Some(remote_port) = packet
-        .get_i64("tcpPort")
-        .and_then(|port| u16::try_from(port).ok())
-    else {
+    let Some(remote_port) = claimed_port(&packet) else {
         return;
     };
-    if !(MIN_TCP_PORT..=MAX_TCP_PORT).contains(&remote_port) {
-        return;
-    }
     // Dialling this computer's own listener reaches only itself (an emulator
     // behind its NAT beacons from its address).
     if remote_port == local_tcp_port && is_own_address(address.ip(), &own_addresses()) {
@@ -1389,11 +1381,11 @@ mod tests {
         let mut beacon = NetworkPacket::new(PACKET_TYPE_IDENTITY);
         beacon.set("tcpPort", 1716);
         for id in ["linked", "unlinked", "stranger", "relay-only"] {
-            remember_endpoint(&info(id), &beacon, true);
+            remember_endpoint(&info(id), claimed_port(&beacon).unwrap());
         }
         let mut odd = NetworkPacket::new(PACKET_TYPE_IDENTITY);
         odd.set("tcpPort", 22);
-        remember_endpoint(&info("no-port"), &odd, true);
+        assert_eq!(claimed_port(&odd), None, "not a port a phone listens on");
         let known = known_endpoints().lock().unwrap().clone();
         // `wants` is the session's view: here only "linked" has a live socket.
         let mut persisted = HashMap::new();
@@ -1909,29 +1901,9 @@ mod tests {
         assert_eq!(sent(&mut book, at + 3), 1);
     }
 
-    /// Only paired phones are remembered, strangers' identities are not
-    /// kept even in memory, and the file stays bounded.
+    /// Only paired phones are remembered and the file stays bounded.
     #[test]
     fn only_paired_phones_endpoints_are_kept_and_the_file_is_bounded() {
-        let info = |id: &str| DeviceInfo {
-            id: id.to_string(),
-            name: id.to_string(),
-            device_type: "phone".to_string(),
-            protocol_version: crate::device_links::packet::PROTOCOL_VERSION,
-            incoming_capabilities: Vec::new(),
-            outgoing_capabilities: Vec::new(),
-            caps: Vec::new(),
-            instance_id: None,
-            app_version: None,
-        };
-        let mut beacon = NetworkPacket::new(PACKET_TYPE_IDENTITY);
-        beacon.set("tcpPort", 1716);
-        remember_endpoint(&info("spoofed-stranger"), &beacon, false);
-        assert!(!known_endpoints()
-            .lock()
-            .unwrap()
-            .contains_key("spoofed-stranger"));
-
         let address: SocketAddr = "10.0.0.9:1716".parse().unwrap();
         let mut trusted: std::collections::HashSet<String> =
             ["phone".to_string(), "kept".to_string()].into();
@@ -1952,6 +1924,57 @@ mod tests {
         let capped = updated_endpoints(many, "phone", address, &trusted);
         assert_eq!(capped.len(), MAX_PERSISTED_ENDPOINTS);
         assert!(capped.contains_key("phone"), "the one just seen stays");
+    }
+
+    /// E1: a beacon carrying a paired phone's id (unauthenticated, anyone on
+    /// the LAN can send one) never rewrites where that phone is redialled.
+    /// Only a pinned handshake commits a port.
+    #[test]
+    fn a_spoofed_beacon_leaves_the_redial_port_unchanged() {
+        let dir = std::env::temp_dir().join(format!("desklink-e1-{}", uuid::Uuid::new_v4()));
+        let mut config = Config::load_from_dir(dir.clone()).unwrap();
+        let id = format!("e1-phone-{}", uuid::Uuid::new_v4().simple());
+        let phone = DeviceInfo {
+            id: id.clone(),
+            name: "phone".into(),
+            device_type: "phone".into(),
+            protocol_version: crate::device_links::packet::PROTOCOL_VERSION,
+            incoming_capabilities: Vec::new(),
+            outgoing_capabilities: Vec::new(),
+            caps: Vec::new(),
+            instance_id: None,
+            app_version: None,
+        };
+        config.trust_device(&phone, "cert".into()).unwrap();
+        known_endpoints()
+            .lock()
+            .unwrap()
+            .insert(id.clone(), (phone.clone(), 1716));
+
+        let mut spoof = phone.clone();
+        spoof.protocol_version += 1;
+        spoof.instance_id = Some("random".into());
+        let mut beacon = spoof.to_identity_packet(1717);
+        beacon.set("tcpPort", 1717);
+        // The beacon's port equals this computer's own and its source is this
+        // computer: the handler stops before dialling anything.
+        handle_identity_packet(
+            beacon,
+            "127.0.0.1:1716".parse().unwrap(),
+            1717,
+            &Arc::new(Mutex::new(config)),
+            &Arc::default(),
+            &Arc::new(DeviceManager::new()),
+            &Arc::default(),
+            &Arc::default(),
+            &Arc::default(),
+        );
+        let known = known_endpoints().lock().unwrap().get(&id).cloned();
+        let (info, port) = known.expect("the verified entry stays");
+        assert_eq!(port, 1716, "the claimed port is only a candidate");
+        assert_eq!(info.protocol_version, phone.protocol_version);
+        assert_eq!(info.instance_id, None);
+        let _ = std::fs::remove_dir_all(dir);
     }
 
     #[test]

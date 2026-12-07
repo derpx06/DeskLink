@@ -36,6 +36,7 @@ pub(super) fn finish_secure_link(
     sessions: Arc<DeviceManager>,
     events: Arc<Mutex<Vec<DaemonEvent>>>,
     dialed_by_us: bool,
+    listen_port: Option<u16>,
 ) -> Result<bool, String> {
     let identity = config
         .lock()
@@ -167,6 +168,11 @@ pub(super) fn finish_secure_link(
     // reachability, and asserting it from a handshake path is what previously
     // left dead devices reading as connected.
     if paired {
+        // Authenticated: now what it says about itself, and the port this
+        // link proved, are where it is redialled (E1).
+        if let Some(port) = listen_port {
+            super::discovery::remember_endpoint(&secure_info, port);
+        }
         if let (Ok(ip), Ok(config)) = (address.parse(), config.lock()) {
             let trusted = config
                 .trusted_devices()
