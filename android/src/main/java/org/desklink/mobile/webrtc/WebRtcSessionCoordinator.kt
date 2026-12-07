@@ -2948,6 +2948,9 @@ class WebRtcSessionCoordinator(
                 // holding a power lease, waiting for an offer that nothing
                 // would ever prompt.
                 recovery.release()
+                // Nothing here will start an attempt: a flag left set kept `negotiationInFlight` true, so the
+                // heartbeat never asked a desk whose ladder had run out to offer again.
+                abandonPendingRecovery()
                 publish("WaitingForRecoveryOffer", null)
                 return@execute
             }
