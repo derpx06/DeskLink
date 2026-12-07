@@ -66,7 +66,12 @@ import java.util.concurrent.atomic.AtomicLong
 
 class Device : PacketReceiver {
 
-    data class NetworkPacketWithCallback(val np : NetworkPacket, val callback: SendPacketStatusCallback)
+    /** [queuedAt]: when it was first queued, kept through every later queue so the 30 s limit counts from the tap. */
+    data class NetworkPacketWithCallback(
+        val np : NetworkPacket,
+        val callback: SendPacketStatusCallback,
+        val queuedAt: Long = android.os.SystemClock.elapsedRealtime(),
+    )
 
     val context: Context
 
@@ -214,7 +219,7 @@ class Device : PacketReceiver {
     /** Interactive packets before bulk ones (contacts, file requests, manifests); a full lane is reported. */
     private val outbound = OutboundQueue<NetworkPacketWithCallback>(onExpired = { item ->
         item.np.payload?.close()
-        failExpired(listOf(QueuedFeature(item.np, item.callback)))
+        failExpired(listOf(QueuedFeature(item.np, item.callback, item.queuedAt)))
     })
 
     /** Files in flight (their own threads, [FILE_SENDS_IN_FLIGHT] at a time) and waiting; the rest are refused and reported. */
@@ -679,7 +684,7 @@ class Device : PacketReceiver {
             val now = android.os.SystemClock.elapsedRealtime()
             val (stale, fresh) = batch.partition { now - it.queuedAt > PENDING_FEATURE_MAX_AGE_MS }
             failExpired(stale)
-            fresh.forEach { queued -> sendPacketBlocking(queued.packet, queued.callback) }
+            fresh.forEach { queued -> sendPacketBlocking(queued.packet, queued.callback, false, queued.queuedAt) }
             if (webRtcTransport?.isReadyForPackets() != true) break
             // A channel that is closed while the transport is ready (events down, control up) hands each packet straight
             // back to this queue: no progress, so stop and keep them for the next feature-ready instead of spinning.
@@ -695,9 +700,21 @@ class Device : PacketReceiver {
     /** Queued packets the link did not come back for in time fail, even while it stays down. */
     private val expireTask = Runnable { expireStalePending() }
 
+    private val expiryPosted = java.util.concurrent.atomic.AtomicBoolean()
+
     private fun expireStalePending() {
+        expiryPosted.set(false)
         val now = android.os.SystemClock.elapsedRealtime()
         failExpired(synchronized(sendOrderLock) { pendingFeaturePackets.removeIf { now - it.queuedAt > PENDING_FEATURE_MAX_AGE_MS } })
+        // What is left is younger: checked again when the oldest of it is due.
+        synchronized(sendOrderLock) { pendingFeaturePackets.minOfOrNull { it.queuedAt } }?.let { oldest ->
+            scheduleExpiry(oldest + PENDING_FEATURE_MAX_AGE_MS + 1_000 - now)
+        }
+    }
+
+    /** One check at a time, never pushed back by a later packet: background packets arriving every few seconds kept the notice from ever running. */
+    private fun scheduleExpiry(delayMs: Long = PENDING_FEATURE_MAX_AGE_MS + 1_000) {
+        if (expiryPosted.compareAndSet(false, true)) expiryHandler.postDelayed(expireTask, delayMs.coerceAtLeast(0))
     }
 
     /**
@@ -719,7 +736,9 @@ class Device : PacketReceiver {
         packet: NetworkPacket,
         type: String,
         callback: SendPacketStatusCallback,
+        queuedAt: Long? = null,
     ): Boolean = try {
+        val since = queuedAt ?: android.os.SystemClock.elapsedRealtime()
         transport.sendPacket(
             packet,
             object : TransportCallback {
@@ -730,11 +749,10 @@ class Device : PacketReceiver {
                     // user action goes back to the offline queue, with its 30 s limit, not into the void.
                     if (error.code == org.desklink.mobile.transport.TransportErrorCode.CLOSED && callback is UserActionCallback) {
                         synchronized(sendOrderLock) {
-                            pendingFeaturePackets.offerPreferring(QueuedFeature(packet, callback)) { it.callback !is UserActionCallback }
+                            pendingFeaturePackets.offerPreferring(QueuedFeature(packet, callback, since)) { it.callback !is UserActionCallback }
                                 ?.let { dropped -> reportNotSent(dropped.callback, "${dropped.packet.type}: the offline queue is full") }
                         }
-                        expiryHandler.removeCallbacks(expireTask)
-                        expiryHandler.postDelayed(expireTask, PENDING_FEATURE_MAX_AGE_MS + 1_000)
+                        scheduleExpiry()
                     } else {
                         callback.onFailure(error)
                     }
@@ -885,12 +903,12 @@ class Device : PacketReceiver {
                 outbound.reopen()
                 sendCoroutine = CoroutineScope(Dispatchers.IO + org.desklink.mobile.helpers.Guarded.handler("background")).launch {
                     while (true) {
-                        val (np, callback) = runInterruptible { outbound.take() } ?: break
+                        val (np, callback, queuedAt) = runInterruptible { outbound.take() } ?: break
                         // A file blocks until the peer has it, however long that takes: it runs on
                         // its own threads so everything queued behind it keeps flowing.
                         // One packet that throws is that packet's failure, not the end of the sender for good.
                         try {
-                            if (isFileSend(np)) sendFileAsync(np, callback) else sendPacketBlocking(np, callback)
+                            if (isFileSend(np)) sendFileAsync(np, callback) else sendPacketBlocking(np, callback, false, queuedAt)
                         } catch (e: CancellationException) {
                             throw e
                         } catch (e: Exception) {
@@ -1338,6 +1356,15 @@ class Device : PacketReceiver {
         np: NetworkPacket,
         callback: SendPacketStatusCallback,
         sendPayloadFromSameThread: Boolean
+    ): Boolean = sendPacketBlocking(np, callback, sendPayloadFromSameThread, null)
+
+    /** [queuedAt]: when the packet was first queued (outbound or offline queue), so a re-queue never restarts its 30 s. */
+    @WorkerThread
+    private fun sendPacketBlocking(
+        np: NetworkPacket,
+        callback: SendPacketStatusCallback,
+        sendPayloadFromSameThread: Boolean,
+        queuedAt: Long?,
     ): Boolean {
         // Bootstrap packets are deliberately independent of the feature
         // capability list.  In particular, the signed WebRTC SDP/ICE packet
@@ -1432,10 +1459,9 @@ class Device : PacketReceiver {
                     countSent(deviceId, np.type, false)
                     return false
                 }
-                // One check, pushed back by each new packet: at most one toast per outage.
-                expiryHandler.removeCallbacks(expireTask)
-                expiryHandler.postDelayed(expireTask, PENDING_FEATURE_MAX_AGE_MS + 1_000)
-                pendingFeaturePackets.offerPreferring(QueuedFeature(np, callback)) { it.callback !is UserActionCallback }?.let { dropped ->
+                // One check at a time; failExpired tells the person once per batch.
+                scheduleExpiry()
+                pendingFeaturePackets.offerPreferring(QueuedFeature(np, callback, queuedAt ?: android.os.SystemClock.elapsedRealtime())) { it.callback !is UserActionCallback }?.let { dropped ->
                     reportNotSent(dropped.callback, "${dropped.packet.type}: the offline queue is full")
                 }
                 // Close the race with a transport that became ready between the
@@ -1461,13 +1487,13 @@ class Device : PacketReceiver {
                 // coordinator lock, which a flush may already hold (deadlock).
                 synchronized(sendOrderLock) {
                     if (!pendingFeaturePackets.isEmpty()) {
-                        pendingFeaturePackets.offerPreferring(QueuedFeature(np, callback)) { it.callback !is UserActionCallback }?.let { dropped ->
+                        pendingFeaturePackets.offerPreferring(QueuedFeature(np, callback, queuedAt ?: android.os.SystemClock.elapsedRealtime())) { it.callback !is UserActionCallback }?.let { dropped ->
                             reportNotSent(dropped.callback, "${dropped.packet.type}: the offline queue is full")
                         }
                         flushPendingFeaturePackets()
                         return true
                     }
-                    return sendOnTransport(activeTransport, np, np.type, callback)
+                    return sendOnTransport(activeTransport, np, np.type, callback, queuedAt)
                 }
             }
             val packetForTransport = try {

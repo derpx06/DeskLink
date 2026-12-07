@@ -40,6 +40,9 @@ internal class BoundedPendingQueue<T>(private val maximumSize: Int) {
     fun isEmpty(): Boolean = items.isEmpty()
 
     @Synchronized
+    fun <R : Comparable<R>> minOfOrNull(selector: (T) -> R): R? = items.minOfOrNull(selector)
+
+    @Synchronized
     fun any(predicate: (T) -> Boolean): Boolean = items.any(predicate)
 
     @Synchronized
