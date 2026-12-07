@@ -907,12 +907,15 @@ pub(crate) fn handoff_packet(session_id: &str, title: &str, path: &str) -> Netwo
 }
 
 /// Locks this computer, always and first, then offers the newest terminal
-/// to every connected phone with terminal access (best effort).
+/// to every connected phone with terminal access that has proved the
+/// session password, the gate terminals and `finished` alerts sit behind
+/// (best effort).
 pub(crate) fn lock_and_hand_off() -> Result<(), String> {
     let phones: Vec<(String, bool)> = ready_devices()
         .into_iter()
         .map(|id| {
-            let access = super::config::terminal_access_allowed(&id);
+            let access = super::config::terminal_access_allowed(&id)
+                && super::webrtc::terminal_bridge::password_proved(&id);
             (id, access)
         })
         .collect();
@@ -1372,6 +1375,20 @@ mod tests {
         )
         .is_err());
         assert_eq!(*order.borrow(), ["lock"], "locked even with no phone");
+    }
+
+    /// C3: hand-off sits behind the same gate as terminals: terminal access
+    /// and the session password proved on the current connection.
+    #[test]
+    fn hand_off_needs_the_session_password_too() {
+        let production = crate::source_scan::production(include_str!("desk_features.rs"));
+        let start = production.find("fn lock_and_hand_off").unwrap();
+        let body = &production[start..start + 600];
+        assert!(body.contains("terminal_access_allowed(&id)"));
+        assert!(body.contains("password_proved(&id)"));
+        // No password set (the test settings): a phone without a terminal
+        // open is not held back by a gate that does not exist.
+        assert!(crate::device_links::webrtc::terminal_bridge::password_proved("c3-phone"));
     }
 
     /// A lock screen that ignored logind's Unlock is named as such to the

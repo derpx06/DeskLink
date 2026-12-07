@@ -284,6 +284,23 @@ fn attached_elsewhere(open: &HashMap<String, TerminalBridge>, device_id: &str) -
 
 /// A long job in `terminal_id` finished: every phone with the terminal
 /// channel open is told (it stays quiet if that terminal is on screen).
+/// Whether `device` passed the session-password gate on its current
+/// connection, as for opening a terminal: no password set, or proved on the
+/// open bridge's session. A phone with no bridge has proved nothing.
+pub(crate) fn password_proved(device: &str) -> bool {
+    let session_id = bridges().lock().ok().and_then(|open| {
+        open.values()
+            .find(|bridge| bridge.device() == device)
+            .map(|bridge| bridge.wire.session_id)
+    });
+    match session_id {
+        Some(session_id) => crate::device_links::session_lock::is_unlocked(device, session_id),
+        None => crate::device_links::config::app_settings()
+            .session_password
+            .is_none(),
+    }
+}
+
 pub(crate) fn announce_finished(terminal_id: &str, job: &str, secs: u64) {
     let settings = crate::device_links::config::app_settings();
     let Ok(mut open) = bridges().lock() else {

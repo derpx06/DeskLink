@@ -56,7 +56,8 @@ pub(crate) use bridge::Start;
 pub(crate) use registry::DEBUG_ATTACHED;
 pub(crate) use registry::{
     announce_finished, attached_count, attached_devices, begin, end, end_device_sessions,
-    process_envelope, pump_is_idle, pump_once, revoke_device, wait_for_work, wake_generation,
+    password_proved, process_envelope, pump_is_idle, pump_once, revoke_device, wait_for_work,
+    wake_generation,
 };
 
 /// Output bytes pushed to one peer per pump when the channel is not congested.
