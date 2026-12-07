@@ -650,12 +650,15 @@ fn an_awake_phone_is_probed_every_two_seconds_and_judged_on_both_paths() {
         HEARTBEAT_IDLE,
         "the thaw stays 10 s"
     );
-    assert_eq!(lan_dead_after(false, false, None), HEARTBEAT_DEAD);
-    assert_eq!(lan_dead_after(false, false, Some(s(7))), HEARTBEAT_DEAD);
-    assert_eq!(lan_dead_after(false, false, Some(s(8))), s(8));
-    assert_eq!(lan_dead_after(false, true, Some(s(0))), s(3));
+    assert_eq!(lan_dead_after(false, None, None), HEARTBEAT_DEAD);
+    assert_eq!(lan_dead_after(false, None, Some(s(7))), HEARTBEAT_DEAD);
+    assert_eq!(lan_dead_after(false, None, Some(s(8))), s(8));
+    assert_eq!(lan_dead_after(false, Some(s(0)), Some(s(0))), s(3));
+    // E6: the LAN was already 8 s quiet when the phone said it is leaving
+    // (normal: it answers about every 10 s): 3 s *more*, not cut at once.
+    assert_eq!(lan_dead_after(false, Some(s(8)), Some(s(0))), s(11));
     assert_eq!(
-        lan_dead_after(true, true, Some(s(60))),
+        lan_dead_after(true, Some(s(0)), Some(s(60))),
         HEARTBEAT_DEAD_DOZING
     );
 
@@ -665,7 +668,7 @@ fn an_awake_phone_is_probed_every_two_seconds_and_judged_on_both_paths() {
         desktop.sessions.liveness_tick(
             std::time::Instant::now() + silence,
             |_| heartbeat_idle(dozing, data),
-            |_| lan_dead_after(dozing, false, data),
+            |_| lan_dead_after(dozing, None, data),
         )
     };
     assert!(
@@ -707,7 +710,7 @@ fn a_stale_data_clock_without_a_ready_peer_does_not_tighten_the_lan_rules() {
         HEARTBEAT_IDLE
     );
     assert_eq!(
-        lan_dead_after(false, false, scoped_data_silence(false, stale)),
+        lan_dead_after(false, None, scoped_data_silence(false, stale)),
         HEARTBEAT_DEAD
     );
     assert_eq!(scoped_data_silence(true, stale), stale);

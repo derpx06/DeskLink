@@ -94,19 +94,21 @@ pub(super) fn heartbeat_idle(
 /// How long the LAN link may be silent before the phone is declared gone.
 /// Dozing is never shortened. Awake, the 30 s budget gives way when the data
 /// channel has been silent too ([`FAST_DEAD_AFTER`]: silence on both paths is
-/// the evidence) or when the phone said it is leaving.
+/// the evidence) or when the phone said it is leaving: then
+/// [`LEAVING_DEAD_AFTER`] *more* of silence after the report (`leaving`: the
+/// LAN silence that predates it, which is not counted, E6).
 pub(super) fn lan_dead_after(
     dozing: bool,
-    leaving: bool,
+    leaving: Option<std::time::Duration>,
     data_silence: Option<std::time::Duration>,
 ) -> std::time::Duration {
     use crate::device_links::webrtc::coordinator::{FAST_DEAD_AFTER, LEAVING_DEAD_AFTER};
-    if !dozing && leaving {
-        LEAVING_DEAD_AFTER
-    } else if !dozing && data_silence.is_some_and(|silence| silence >= FAST_DEAD_AFTER) {
-        FAST_DEAD_AFTER
-    } else {
-        heartbeat_dead(dozing)
+    match leaving {
+        Some(before_report) if !dozing => LEAVING_DEAD_AFTER + before_report,
+        _ if !dozing && data_silence.is_some_and(|silence| silence >= FAST_DEAD_AFTER) => {
+            FAST_DEAD_AFTER
+        }
+        _ => heartbeat_dead(dozing),
     }
 }
 
@@ -223,7 +225,7 @@ fn run_liveness_tick(
     config: &Arc<Mutex<Config>>,
 ) {
     use crate::device_links::webrtc::coordinator::{
-        data_silence as clock, flush_pending_features, is_dozing, is_leaving,
+        data_silence as clock, flush_pending_features, is_dozing, leaving_since,
     };
     // The data clock means something only while a peer is feature-ready: a
     // stale one (the ladder ran out, a negotiation is under way) must not
@@ -237,11 +239,14 @@ fn run_liveness_tick(
     let data_silence =
         |device_id: &str| scoped_data_silence(ready.contains(device_id), clock(device_id));
     let dead_after = |device_id: &str| {
-        lan_dead_after(
-            is_dozing(device_id),
-            is_leaving(device_id),
-            data_silence(device_id),
-        )
+        // The LAN silence from before the phone said it is leaving.
+        let leaving = leaving_since(device_id).map(|ago| {
+            sessions
+                .silence(device_id)
+                .unwrap_or_default()
+                .saturating_sub(ago)
+        });
+        lan_dead_after(is_dozing(device_id), leaving, data_silence(device_id))
     };
     let tick = sessions.liveness_tick(
         std::time::Instant::now(),

@@ -165,17 +165,26 @@ pub(crate) fn link_silence(
     }
 }
 
-fn leaving_devices() -> &'static Mutex<std::collections::HashSet<String>> {
-    static LEAVING: std::sync::OnceLock<Mutex<std::collections::HashSet<String>>> =
-        std::sync::OnceLock::new();
+/// Devices that said they are leaving, and when they said so.
+fn leaving_devices() -> &'static Mutex<std::collections::HashMap<String, std::time::Instant>> {
+    static LEAVING: std::sync::OnceLock<
+        Mutex<std::collections::HashMap<String, std::time::Instant>>,
+    > = std::sync::OnceLock::new();
     LEAVING.get_or_init(Default::default)
 }
 
 /// Whether `device_id` said it is leaving and has not spoken since.
 pub(crate) fn is_leaving(device_id: &str) -> bool {
+    leaving_since(device_id).is_some()
+}
+
+/// How long ago `device_id` said it is leaving, if it has not spoken since.
+pub(crate) fn leaving_since(device_id: &str) -> Option<std::time::Duration> {
     leaving_devices()
         .lock()
-        .is_ok_and(|devices| devices.contains(device_id))
+        .ok()?
+        .get(device_id)
+        .map(std::time::Instant::elapsed)
 }
 
 fn dozing_devices() -> &'static Mutex<std::collections::HashSet<String>> {
@@ -195,7 +204,7 @@ pub(crate) fn note_heartbeat(device_id: &str, packet: &NetworkPacket) -> bool {
     let leaving = reports_leaving(packet);
     if let Ok(mut devices) = leaving_devices().lock() {
         if leaving {
-            devices.insert(device_id.to_string());
+            devices.insert(device_id.to_string(), std::time::Instant::now());
         } else {
             devices.remove(device_id);
         }
