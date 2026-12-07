@@ -734,6 +734,32 @@ pub(crate) fn remember_folder(folder: &str) {
 
 /// What the desk knows when deciding about an unlock for `device_id`.
 fn conditions(device_id: &str) -> Conditions {
+    conditions_for(device_id, device(device_id).as_ref())
+}
+
+/// [`conditions`] for an approval: the connection path read now. The view's
+/// is refreshed only every few seconds and can still say "lan" and nearby
+/// for a peer just rebuilt over the relay (C7). Off the UI thread.
+fn live_conditions(device_id: &str) -> Conditions {
+    let reading = DAEMON
+        .get()
+        .and_then(|daemon| daemon.sessions.ready_peer(device_id))
+        .and_then(|(peer, via_relay)| peer.path(via_relay))
+        .map(|reading| (reading.label, reading.nearby));
+    conditions_for(device_id, with_path(device(device_id), reading).as_ref())
+}
+
+/// `view` with the path `reading` (label, nearby) in place of its own; no
+/// reading (no ready peer) is no path.
+fn with_path(view: Option<DeviceView>, reading: Option<(&str, bool)>) -> Option<DeviceView> {
+    view.map(|mut view| {
+        view.connection_path = reading.map(|(label, _)| label.to_string());
+        view.connection_nearby = reading.is_some_and(|(_, nearby)| nearby);
+        view
+    })
+}
+
+fn conditions_for(device_id: &str, view: Option<&DeviceView>) -> Conditions {
     Conditions {
         allowed: super::config::app_settings().unlocks_from(device_id),
         locked: super::daemon::desktop_locked(),
@@ -741,7 +767,7 @@ fn conditions(device_id: &str) -> Conditions {
             crate::desktop_env::route(&crate::desktop_env::running_lockers()),
             crate::desktop_env::Route::Cannot(_)
         ),
-        ..device_conditions(device(device_id).as_ref())
+        ..device_conditions(view)
     }
 }
 
@@ -797,7 +823,7 @@ pub(crate) fn handle_unlock_approval(device_id: &str, nonce: Option<&str>) {
         refuse(device_id, Refusal::NotReady);
         return;
     }
-    match unlock::approve(device_id, nonce, conditions(device_id)) {
+    match unlock::approve(device_id, nonce, live_conditions(device_id)) {
         Ok(()) => match unlock_taking_the_slot() {
             Ok(route) => {
                 record_detail(device_id, ConnectionEvent::UnlockedByPhone, "nearby");
@@ -1403,6 +1429,42 @@ mod tests {
                 name: "swaylock".into()
             }),
             Refusal::Failed
+        );
+    }
+
+    /// C7: an approval is judged on the path read now: a cached "lan" and
+    /// nearby from the previous peer does not pass once the path is the relay.
+    #[test]
+    fn an_approval_reads_the_live_path_not_the_cached_one() {
+        let mut view = DeviceView::from_info(
+            &crate::device_links::device_info::DeviceInfo {
+                id: "c7-phone".into(),
+                name: "Phone".into(),
+                device_type: "phone".into(),
+                protocol_version: 9,
+                incoming_capabilities: Vec::new(),
+                outgoing_capabilities: Vec::new(),
+                caps: Vec::new(),
+                instance_id: None,
+                app_version: None,
+            },
+            "10.0.0.3".into(),
+            true,
+        );
+        view.status = DeviceStatus::Paired;
+        view.feature_transport_ready = true;
+        view.connection_path = Some("lan".into());
+        view.connection_nearby = true;
+        assert!(device_conditions(Some(&view)).local, "the cached view");
+        let relay = with_path(Some(view.clone()), Some(("relay", false)));
+        assert!(!device_conditions(relay.as_ref()).local, "now the relay");
+        let none = with_path(Some(view.clone()), None);
+        assert!(!device_conditions(none.as_ref()).local, "no ready peer");
+        let lan = with_path(Some(view), Some(("lan", true)));
+        assert!(device_conditions(lan.as_ref()).local);
+        let production = crate::source_scan::production(include_str!("desk_features.rs"));
+        assert!(
+            production.contains("unlock::approve(device_id, nonce, live_conditions(device_id))")
         );
     }
 
