@@ -207,9 +207,9 @@ pub(super) fn spawn_event_worker(
                 );
                 break;
             }
+            let woke = take_wake(&binding.device_id, ready);
             if ready {
                 let dozing = is_dozing(&binding.device_id);
-                let woke = take_probe_now(&binding.device_id);
                 last_inbound = clock_after_wake(woke, last_inbound, std::time::Instant::now());
                 if woke {
                     let _ = sessions.with_session(&binding, |session| {

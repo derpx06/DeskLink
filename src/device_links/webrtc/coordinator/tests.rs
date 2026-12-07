@@ -1952,6 +1952,27 @@ fn a_resume_or_network_change_probes_the_peer_at_once() {
     assert!(!super::take_probe_now(id), "once");
 }
 
+/// E4: a wake or network-change sign that arrives while no peer is ready is
+/// spent then, not kept to reset the ladder at a later ready edge.
+#[test]
+fn a_sign_before_the_peer_is_ready_is_not_acted_on_at_ready() {
+    let id = "e4-phone";
+    super::probe_soon(id);
+    assert!(
+        !super::take_wake(id, false),
+        "no ready peer: nothing to probe"
+    );
+    assert!(
+        !super::take_wake(id, true),
+        "and nothing left for the ready edge"
+    );
+    super::probe_soon(id);
+    assert!(
+        super::take_wake(id, true),
+        "while ready: probed (and reset)"
+    );
+}
+
 #[test]
 fn a_dozing_phone_is_judged_by_its_most_recent_channel_and_probed_on_waking() {
     use std::time::Duration;

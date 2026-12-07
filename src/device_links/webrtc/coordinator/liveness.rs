@@ -331,6 +331,14 @@ pub(super) fn take_probe_now(device_id: &str) -> bool {
         .is_ok_and(|mut woke| woke.remove(device_id))
 }
 
+/// [`take_probe_now`] for one worker pass: always taken, acted on only while
+/// the peer is feature-ready. A sign that came while no peer was ready is
+/// spent (the sign itself reset the ladder); kept, it reset the ladder at the
+/// next ready edge, rungs later, though feature-ready never resets it (E4).
+pub(super) fn take_wake(device_id: &str, ready: bool) -> bool {
+    take_probe_now(device_id) && ready
+}
+
 /// Records the phone's doze state. Only the phone clears it: a finished
 /// handover says nothing about whether its screen is on. Whether it woke.
 fn set_dozing(device_id: &str, dozing: bool) -> bool {
