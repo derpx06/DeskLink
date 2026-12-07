@@ -101,13 +101,18 @@ class SyncDigest(private val myInstance: () -> String) {
      * [packet] of the peer's process [peerInstance] was fully applied by a plugin: remember its
      * `rev`. Only features that arrive as one self-contained packet are remembered ([REPORTED]); notes
      * and snippets (an index that is followed by a fetch round) and anything multi-part are never
-     * reported, so the desk simply sends them again.
+     * reported, so the desk simply sends them again. A packet of a remembered feature without a rev (a live update) forgets it.
      */
     @Synchronized
     fun record(peerInstance: String?, packet: NetworkPacket) {
         val instance = peerInstance ?: return
         val feature = featureOf(packet)?.takeIf { it in REPORTED } ?: return
-        val rev = packet.getStringOrNull("rev")?.takeIf { it.isNotEmpty() && it.length <= MAX_REV_LENGTH } ?: return
+        val rev = packet.getStringOrNull("rev")?.takeIf { it.isNotEmpty() && it.length <= MAX_REV_LENGTH }
+        if (rev == null) {
+            // A live update (no rev): what was held no longer describes what is shown, so it must not be offered in `have`.
+            received[instance]?.remove(feature)
+            return
+        }
         if (received.size >= MAX_PEERS && instance !in received) received.clear()
         received.getOrPut(instance) { HashMap() }[feature] = rev
     }
