@@ -841,7 +841,10 @@ class MainActivity : AppCompatActivity(), OnSharedPreferenceChangeListener {
     private fun rememberHomeInputs(device: Device, paired: List<Device>): HomeInputs {
         val stats = rememberConnectionStats(device.deviceId)
         val history = TransferHistory.revision
-        val records = androidx.compose.runtime.remember(history, device.deviceId) { TransferHistory.store(this).forDevice(device.deviceId) }
+        // Off the main thread: the first read loads transfer_history.tsv, and every read waits on the publisher's appends.
+        val records by androidx.compose.runtime.produceState(emptyList<org.desklink.mobile.plugins.share.TransferRecord>(), history, device.deviceId) {
+            value = kotlinx.coroutines.withContext(Dispatchers.IO) { TransferHistory.store(this@MainActivity).forDevice(device.deviceId) }
+        }
         val mirrored = androidx.compose.runtime.remember(slowRound, device.deviceId) { HomeModel.deskNotificationCount(this, device) }
         val resumed = rememberResumeTick()
         val asker = rememberPermissionAsker()
@@ -905,7 +908,9 @@ class MainActivity : AppCompatActivity(), OnSharedPreferenceChangeListener {
     @Composable
     private fun FilesContent(device: Device) {
         val revision = TransferHistory.revision
-        val records = androidx.compose.runtime.remember(revision, device.deviceId) { TransferHistory.store(this).forDevice(device.deviceId) }
+        val records by androidx.compose.runtime.produceState(emptyList<org.desklink.mobile.plugins.share.TransferRecord>(), revision, device.deviceId) {
+            value = kotlinx.coroutines.withContext(Dispatchers.IO) { TransferHistory.store(this@MainActivity).forDevice(device.deviceId) }
+        }
         val shown = TransferProgress.visibleFor(device.deviceId)
         val running = shown?.takeIf { !it.finished }
         // A send that failed stays on the tab (with "Share again") until dismissed or the next transfer starts: the card's own 5 s are too short to act on.
@@ -1600,7 +1605,10 @@ class MainActivity : AppCompatActivity(), OnSharedPreferenceChangeListener {
 
     @Composable
     private fun ViewerRoute(id: String) {
-        val all = androidx.compose.runtime.remember(TransferHistory.revision) { TransferHistory.store(this).all() }
+        val loaded by androidx.compose.runtime.produceState<List<org.desklink.mobile.plugins.share.TransferRecord>?>(null, TransferHistory.revision) {
+            value = kotlinx.coroutines.withContext(Dispatchers.IO) { TransferHistory.store(this@MainActivity).all() }
+        }
+        val all = loaded ?: return // not read yet: nothing to show, and not a missing record
         val record = all.firstOrNull { it.id == id }
         if (record == null) {
             LaunchedEffect(id) { pop() }

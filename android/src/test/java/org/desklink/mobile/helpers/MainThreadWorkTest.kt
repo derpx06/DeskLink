@@ -97,6 +97,18 @@ class MainThreadWorkTest {
     }
 
     @Test
+    fun theTransferHistoryIsReadInTheBackground() {
+        // The first read loads (and may rewrite) transfer_history.tsv, and waits on the publisher's appends.
+        val activity = source("ui/MainActivity.kt")
+        var at = activity.indexOf("TransferHistory.store(this")
+        assertTrue(at > 0)
+        while (at >= 0) {
+            assertTrue("inside a produceState on Dispatchers.IO", activity.lastIndexOf("withContext(Dispatchers.IO)", at) > activity.lastIndexOf("remember(", at))
+            at = activity.indexOf("TransferHistory.store(this", at + 1)
+        }
+    }
+
+    @Test
     fun theRingtoneNameIsWorkedOutInTheBackgroundWhenSettingsOpen() {
         val tab = source("ui/compose/screen/settings/SettingsTab.kt")
         val group = tab.substringAfter("private fun NotificationsGroup(").substringBefore("SectionLabel(stringResource(R.string.sg_notifications_phone")
