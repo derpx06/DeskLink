@@ -12,7 +12,7 @@ use super::super::file_protocol::{
     FileAction, FileControl, FolderRef, Frame, ACTIVE_PER_DIRECTION, BLOCK_BYTES,
     BUCKET_SLOTS_PER_DIRECTION, FRAME_BYTES_PROVEN, MAX_REWINDS, MAX_TRANSFER_BYTES,
 };
-use super::store::{is_storage_full, ReceiveCheckpoint, Store};
+use super::store::{is_storage_full, HeldPart, ReceiveCheckpoint, Store};
 use super::{
     board, is_clipboard_offer, row_for, words, Completed, Ending, Engine, Faults, Net, Outcome,
     Stall, Tunables,
@@ -59,6 +59,8 @@ pub(super) struct Incoming {
     lane_serial: u64,
     capture_id: Option<String>,
     file: File,
+    /// Keeps the sweep and the partial cap off `file` while this lives.
+    _held: HeldPart,
     /// The pass frames must carry (see `file_protocol`).
     pass: u8,
     /// After an `accept`: the first frame, whatever its pass, sets it.
@@ -944,6 +946,7 @@ impl Engine {
             lane_serial: 0,
             capture_id: checkpoint.capture_id.clone(),
             file,
+            _held: HeldPart::hold(self.store.part_path(id)?),
             pass: 0,
             adopt_any: true,
             old_stream_possible: false,
