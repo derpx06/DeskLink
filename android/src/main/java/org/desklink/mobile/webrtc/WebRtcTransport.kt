@@ -426,6 +426,15 @@ class WebRtcTransport(
     }
 
     private fun sendOn(webRtcChannel: WebRtcChannel, payload: ByteArray, callback: TransportCallback) {
+        try {
+            sendOnChannel(webRtcChannel, payload, callback)
+        } catch (disposed: IllegalStateException) {
+            // Fetched just before close() disposed it: the link closed, which callers pause on.
+            callback.onFailure(TransportError(TransportErrorCode.CLOSED, "WebRTC data channel was closed", disposed))
+        }
+    }
+
+    private fun sendOnChannel(webRtcChannel: WebRtcChannel, payload: ByteArray, callback: TransportCallback) {
         val dataChannel = channels[webRtcChannel.label]
         if (dataChannel == null || dataChannel.state() != DataChannel.State.OPEN) {
             callback.onFailure(TransportError(TransportErrorCode.CLOSED, "WebRTC data channel is not open"))
@@ -481,16 +490,21 @@ class WebRtcTransport(
     /** One binary frame of the file channel; throws a CLOSED `TransportError` when the channel is not open. */
     fun sendFileFrame(frame: ByteArray) {
         val dataChannel = channels[WebRtcChannel.FILE_DATA.label]
-        if (dataChannel == null || dataChannel.state() != DataChannel.State.OPEN) {
-            throw TransportError(TransportErrorCode.CLOSED, "WebRTC file channel is not open")
+        // A channel close() disposed under us throws IllegalStateException: that is a closed link too, so the
+        // transfer pauses at its last verified block instead of failing.
+        val sent = try {
+            if (dataChannel == null || dataChannel.state() != DataChannel.State.OPEN) null
+            else dataChannel.send(DataChannel.Buffer(ByteBuffer.wrap(frame), true))
+        } catch (disposed: IllegalStateException) {
+            throw TransportError(TransportErrorCode.CLOSED, "WebRTC file channel was closed", disposed)
         }
-        if (!dataChannel.send(DataChannel.Buffer(ByteBuffer.wrap(frame), true))) {
-            throw TransportError(TransportErrorCode.SEND_FAILED, "WebRTC file channel rejected a frame")
-        }
+        if (sent == null) throw TransportError(TransportErrorCode.CLOSED, "WebRTC file channel is not open")
+        if (!sent) throw TransportError(TransportErrorCode.SEND_FAILED, "WebRTC file channel rejected a frame")
     }
 
-    /** Bytes queued on the file channel: the sender's window is driven by this. */
-    fun fileBufferedAmount(): Long = channels[WebRtcChannel.FILE_DATA.label]?.bufferedAmount() ?: 0L
+    /** Bytes queued on the file channel: the sender's window is driven by this. A disposed channel has nothing queued. */
+    fun fileBufferedAmount(): Long =
+        runCatching { channels[WebRtcChannel.FILE_DATA.label]?.bufferedAmount() }.getOrNull() ?: 0L
 
     /**
      * Control, events and liveness are all open: what this side's feature-ready waits for, as the
