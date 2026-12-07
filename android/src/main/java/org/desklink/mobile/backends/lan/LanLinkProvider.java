@@ -94,7 +94,7 @@ public class LanLinkProvider extends BaseLinkProvider {
     final ConcurrentHashMap<InetAddress, Long> lastTcpConnectionTimeByIp = new ConcurrentHashMap<>();
 
     private volatile ServerSocket tcpServer;
-    private DatagramSocket udpServer;
+    private volatile DatagramSocket udpServer;
 
     private final MdnsDiscovery mdnsDiscovery;
 
@@ -687,21 +687,30 @@ public class LanLinkProvider extends BaseLinkProvider {
         this.mdnsDiscovery = new MdnsDiscovery(context, this);
     }
 
-    private void setupUdpListener() {
+    /**
+     * One listener at a time: the listener thread's own recovery and a network change could both see no socket and
+     * each bind one (SO_REUSEADDR lets both), leaving one nobody read or closed. Nothing is bound once stopped.
+     */
+    private synchronized void setupUdpListener() {
+        if (udpServer != null || !listening) return;
+        final DatagramSocket server;
         try {
-            udpServer = new DatagramSocket(null);
-            udpServer.setReuseAddress(true);
-            udpServer.setBroadcast(true);
-            udpServer.bind(new InetSocketAddress(UDP_PORT));
+            server = new DatagramSocket(null);
+        } catch (SocketException e) {
+            Log.e("LanLinkProvider", "Error creating udp server. We can send udp broadcasts but not receive them", e);
+            return;
+        }
+        try {
+            server.setReuseAddress(true);
+            server.setBroadcast(true);
+            server.bind(new InetSocketAddress(UDP_PORT));
         } catch (SocketException e) {
             // We ignore this exception and continue without being able to receive broadcasts instead of crashing the app.
             Log.e("LanLinkProvider", "Error binding udp server. We can send udp broadcasts but not receive them", e);
-            if (udpServer != null) {
-                try { udpServer.close(); } catch (Exception ignored) {}
-                udpServer = null;
-            }
+            try { server.close(); } catch (Exception ignored) {}
             return;
         }
+        udpServer = server;
         ThreadHelper.execute(() -> {
             Log.i("UdpListener", "Starting UDP listener");
             // One small buffer for the life of the listener: receive() fills it, and what is kept is copied out.
@@ -709,7 +718,7 @@ public class LanLinkProvider extends BaseLinkProvider {
             while (listening) {
                 packet.setLength(MAX_UDP_PACKET_SIZE);
                 try {
-                    udpServer.receive(packet);
+                    server.receive(packet);
                     final InetAddress from = packet.getAddress();
                     // Cheap checks on the receive thread, before anything is copied or queued: a flood of datagrams from
                     // one source, our own beacon, or a public address costs nothing more.
@@ -738,8 +747,10 @@ public class LanLinkProvider extends BaseLinkProvider {
                     // forever. udpServer was never cleared either, so the
                     // `udpServer == null` recovery in onNetworkChange could
                     // never fire.
-                    try { udpServer.close(); } catch (Exception ignored) {}
-                    udpServer = null;
+                    try { server.close(); } catch (Exception ignored) {}
+                    synchronized (LanLinkProvider.this) {
+                        if (udpServer == server) udpServer = null;
+                    }
                     if (listening) {
                         try {
                             Thread.sleep(UDP_RECOVERY_DELAY_MILLIS);
@@ -1102,10 +1113,13 @@ public class LanLinkProvider extends BaseLinkProvider {
         } catch (Exception e) {
             Log.e("LanLink", "Exception", e);
         }
-        try {
-            udpServer.close();
-        } catch (Exception e) {
-            Log.e("LanLink", "Exception", e);
+        synchronized (this) {
+            try {
+                if (udpServer != null) udpServer.close();
+            } catch (Exception e) {
+                Log.e("LanLink", "Exception", e);
+            }
+            udpServer = null;
         }
     }
 
