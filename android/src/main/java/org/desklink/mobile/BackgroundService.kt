@@ -493,7 +493,9 @@ class BackgroundService : Service() {
 
         val connectedDevices = mutableListOf<String>()
         val connectedDeviceIds = mutableListOf<String>()
-        for (device in applicationInstance.devices.values) {
+        // Safe mode (onCreate returned early) has no application instance: the "no devices" notification.
+        val devices = if (::applicationInstance.isInitialized) applicationInstance.devices.values else emptyList()
+        for (device in devices) {
             if (device.isReachable && device.isPaired) {
                 connectedDeviceIds.add(device.deviceId)
                 connectedDevices.add(device.name)
@@ -665,6 +667,16 @@ class BackgroundService : Service() {
                 startForeground(FOREGROUND_NOTIFICATION_ID, createForegroundNotification())
                 stopForeground(STOP_FOREGROUND_REMOVE)
             }.onFailure { Log.w(LOG_TAG, "Couldn't startForeground in safe mode", it) }
+            stopSelf()
+            return START_NOT_STICKY
+        }
+        if (safeStart) {
+            // Created in safe mode and started again after the person opened the app: nothing was set up on this
+            // instance. Enter the foreground the start owes, then stop; the next start creates a working instance.
+            runCatching {
+                startForeground(FOREGROUND_NOTIFICATION_ID, createForegroundNotification())
+                stopForeground(STOP_FOREGROUND_REMOVE)
+            }.onFailure { Log.w(LOG_TAG, "Couldn't startForeground after safe mode", it) }
             stopSelf()
             return START_NOT_STICKY
         }
