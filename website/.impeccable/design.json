@@ -1,0 +1,441 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-07T18:24:21.360874+00:00",
+  "title": "Design System: DeskLink website",
+  "extensions": {
+    "colorMeta": {
+      "paper": {
+        "role": "neutral",
+        "displayName": "Warm Paper",
+        "canonical": "oklch(98.7% 0.010 73)",
+        "tonalRamp": [
+          "oklch(15% 0.005 73)",
+          "oklch(26% 0.006 73)",
+          "oklch(37% 0.007 73)",
+          "oklch(48% 0.009 73)",
+          "oklch(59% 0.010 73)",
+          "oklch(70% 0.009 73)",
+          "oklch(82% 0.007 73)",
+          "oklch(95% 0.006 73)"
+        ]
+      },
+      "ink": {
+        "role": "neutral",
+        "displayName": "Workshop Ink",
+        "canonical": "oklch(20.5% 0.009 43)",
+        "tonalRamp": [
+          "oklch(15% 0.004 43)",
+          "oklch(26% 0.005 43)",
+          "oklch(37% 0.007 43)",
+          "oklch(48% 0.008 43)",
+          "oklch(59% 0.009 43)",
+          "oklch(70% 0.008 43)",
+          "oklch(82% 0.007 43)",
+          "oklch(95% 0.005 43)"
+        ]
+      },
+      "sand": {
+        "role": "neutral",
+        "displayName": "Sand",
+        "canonical": "oklch(94.2% 0.022 74)",
+        "tonalRamp": [
+          "oklch(15% 0.010 74)",
+          "oklch(26% 0.013 74)",
+          "oklch(37% 0.016 74)",
+          "oklch(48% 0.019 74)",
+          "oklch(59% 0.022 74)",
+          "oklch(70% 0.019 74)",
+          "oklch(82% 0.016 74)",
+          "oklch(95% 0.013 74)"
+        ]
+      },
+      "deep-indigo": {
+        "role": "secondary",
+        "displayName": "Deep Indigo",
+        "canonical": "oklch(25.9% 0.063 276)",
+        "tonalRamp": [
+          "oklch(15% 0.030 276)",
+          "oklch(26% 0.038 276)",
+          "oklch(37% 0.046 276)",
+          "oklch(48% 0.054 276)",
+          "oklch(59% 0.062 276)",
+          "oklch(70% 0.056 276)",
+          "oklch(82% 0.047 276)",
+          "oklch(95% 0.037 276)"
+        ]
+      },
+      "cream": {
+        "role": "neutral",
+        "displayName": "Cream",
+        "canonical": "oklch(95.1% 0.034 74)",
+        "tonalRamp": [
+          "oklch(15% 0.016 74)",
+          "oklch(26% 0.021 74)",
+          "oklch(37% 0.025 74)",
+          "oklch(48% 0.029 74)",
+          "oklch(59% 0.034 74)",
+          "oklch(70% 0.030 74)",
+          "oklch(82% 0.025 74)",
+          "oklch(95% 0.020 74)"
+        ]
+      },
+      "warm-stone": {
+        "role": "neutral",
+        "displayName": "Warm Stone",
+        "canonical": "oklch(50.2% 0.018 67)",
+        "tonalRamp": [
+          "oklch(15% 0.009 67)",
+          "oklch(26% 0.011 67)",
+          "oklch(37% 0.013 67)",
+          "oklch(48% 0.015 67)",
+          "oklch(59% 0.018 67)",
+          "oklch(70% 0.016 67)",
+          "oklch(82% 0.013 67)",
+          "oklch(95% 0.011 67)"
+        ]
+      },
+      "warm-stone-quiet": {
+        "role": "neutral",
+        "displayName": "Warm Stone Quiet",
+        "canonical": "oklch(51.3% 0.020 67)",
+        "tonalRamp": [
+          "oklch(15% 0.010 67)",
+          "oklch(26% 0.012 67)",
+          "oklch(37% 0.015 67)",
+          "oklch(48% 0.017 67)",
+          "oklch(59% 0.020 67)",
+          "oklch(70% 0.018 67)",
+          "oklch(82% 0.015 67)",
+          "oklch(95% 0.012 67)"
+        ]
+      },
+      "indigo": {
+        "role": "primary",
+        "displayName": "Workshop Indigo",
+        "canonical": "oklch(52.3% 0.197 274)",
+        "tonalRamp": [
+          "oklch(15% 0.094 274)",
+          "oklch(26% 0.119 274)",
+          "oklch(37% 0.144 274)",
+          "oklch(48% 0.169 274)",
+          "oklch(59% 0.195 274)",
+          "oklch(70% 0.174 274)",
+          "oklch(82% 0.146 274)",
+          "oklch(95% 0.117 274)"
+        ]
+      },
+      "periwinkle": {
+        "role": "primary",
+        "displayName": "Periwinkle",
+        "canonical": "oklch(78.9% 0.107 277)",
+        "tonalRamp": [
+          "oklch(15% 0.051 277)",
+          "oklch(26% 0.065 277)",
+          "oklch(37% 0.078 277)",
+          "oklch(48% 0.092 277)",
+          "oklch(59% 0.106 277)",
+          "oklch(70% 0.095 277)",
+          "oklch(82% 0.080 277)",
+          "oklch(95% 0.063 277)"
+        ]
+      },
+      "periwinkle-light": {
+        "role": "primary",
+        "displayName": "Periwinkle Light",
+        "canonical": "oklch(82.3% 0.089 278)",
+        "tonalRamp": [
+          "oklch(15% 0.042 278)",
+          "oklch(26% 0.054 278)",
+          "oklch(37% 0.065 278)",
+          "oklch(48% 0.077 278)",
+          "oklch(59% 0.088 278)",
+          "oklch(70% 0.079 278)",
+          "oklch(82% 0.066 278)",
+          "oklch(95% 0.053 278)"
+        ]
+      },
+      "periwinkle-mist": {
+        "role": "primary",
+        "displayName": "Periwinkle Mist",
+        "canonical": "oklch(86.6% 0.067 279)",
+        "tonalRamp": [
+          "oklch(15% 0.032 279)",
+          "oklch(26% 0.040 279)",
+          "oklch(37% 0.049 279)",
+          "oklch(48% 0.058 279)",
+          "oklch(59% 0.066 279)",
+          "oklch(70% 0.059 279)",
+          "oklch(82% 0.050 279)",
+          "oklch(95% 0.040 279)"
+        ]
+      },
+      "hairline": {
+        "role": "neutral",
+        "displayName": "Hairline",
+        "canonical": "rgba(27,22,20,.12)"
+      },
+      "card-white": {
+        "role": "neutral",
+        "displayName": "Card White",
+        "canonical": "#ffffff"
+      }
+    },
+    "typographyMeta": {
+      "display": {
+        "displayName": "Display",
+        "purpose": "Footer wordmark and hero title; italic periwinkle \"Link\"."
+      },
+      "headline": {
+        "displayName": "Headline",
+        "purpose": "Every section h2 (Fraunces, opsz 96)."
+      },
+      "numeral": {
+        "displayName": "Numeral",
+        "purpose": "Proof-row numbers."
+      },
+      "pitch": {
+        "displayName": "Pitch",
+        "purpose": "Hero h1 over the 3D room."
+      },
+      "title": {
+        "displayName": "Title",
+        "purpose": "Card, step and promise titles."
+      },
+      "lead": {
+        "displayName": "Lead",
+        "purpose": "Sentence beside each feature headline."
+      },
+      "body": {
+        "displayName": "Body",
+        "purpose": "Card copy, FAQ answers, install notes."
+      },
+      "label": {
+        "displayName": "Label",
+        "purpose": "Mono captions, code links, Beta tag."
+      },
+      "command": {
+        "displayName": "Command",
+        "purpose": "Install commands."
+      }
+    },
+    "shadows": [
+      {
+        "name": "window",
+        "value": "0 0 0 1px rgba(0,0,0,.08), 0 30px 70px -34px rgba(40,28,18,.4)",
+        "purpose": "Every desktop screenshot window."
+      },
+      {
+        "name": "device",
+        "value": "inset 0 0 0 1px rgba(255,255,255,.16), inset 0 0 0 2px #000, 0 26px 50px -28px rgba(40,28,18,.5)",
+        "purpose": "Phone and tablet frames."
+      },
+      {
+        "name": "menu",
+        "value": "0 0 0 1px rgba(27,22,20,.12), 0 24px 60px -20px rgba(27,22,20,.45)",
+        "purpose": "Phone menu panel."
+      },
+      {
+        "name": "bar",
+        "value": "0 1px 0 rgba(27,22,20,.12)",
+        "purpose": "Solid top bar, with backdrop-filter saturate(180%) blur(20px)."
+      },
+      {
+        "name": "picture-glow",
+        "value": "radial-gradient(50% 50% at 50% 55%, rgba(124,138,255,.28), rgba(124,138,255,0) 70%)",
+        "purpose": "Periwinkle light behind every screenshot (22% in cards)."
+      },
+      {
+        "name": "grain",
+        "value": "fixed fractal-noise overlay, opacity .06, mix-blend-mode overlay",
+        "purpose": "Film grain over the whole page."
+      }
+    ],
+    "motion": [
+      {
+        "name": "ez",
+        "value": "cubic-bezier(.2,0,0,1)",
+        "purpose": "Default ease: page colour, menu icon, FAQ plus, tour exits."
+      },
+      {
+        "name": "in",
+        "value": "cubic-bezier(.05,.7,.1,1)",
+        "purpose": "Tour captions and notes entering (0.42s, 0.06s delay)."
+      },
+      {
+        "name": "page-colour",
+        "value": "background-color .8s var(--ez)",
+        "purpose": "The one ink-to-paper turn (body[data-bg], set at 75% of viewport height)."
+      },
+      {
+        "name": "settle",
+        "value": "animation-timeline: view(); range entry 0% to entry 70%; from opacity 0, translateY(32px)",
+        "purpose": ".rv pictures and Get/FAQ columns; off under reduced motion."
+      },
+      {
+        "name": "hero-flight",
+        "value": "scroll-scrubbed video, smoothstep easing, perspective(1400px) pointer tilt, Lenis lerp .085",
+        "purpose": "The 3D camera flight into the laptop screen (265vh pinned)."
+      },
+      {
+        "name": "loader-ease",
+        "value": "cubic-bezier(.22,1,.36,1)",
+        "purpose": "Loader icon arrival; fades out over .8s."
+      }
+    ],
+    "breakpoints": [
+      {
+        "name": "stack",
+        "value": "980px"
+      },
+      {
+        "name": "get-stack",
+        "value": "900px"
+      },
+      {
+        "name": "menu",
+        "value": "820px"
+      },
+      {
+        "name": "footer-cols",
+        "value": "700px"
+      },
+      {
+        "name": "upright",
+        "value": "max-aspect-ratio 1/1"
+      }
+    ]
+  },
+  "components": [
+    {
+      "name": "Primary Button",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "Ink pill on paper; the main action.",
+      "html": "<a class=\"ds-btn\" href=\"#\">Download</a>",
+      "css": ".ds-btn{display:inline-block;font-family:'Mona Sans Variable',system-ui,sans-serif;padding:.62em 1.2em;border-radius:99px;background:var(--ink,#1b1614);color:#fff;font-weight:600;text-decoration:none;transition:background .15s}.ds-btn:hover{background:#3b302a}.ds-btn:focus-visible{outline:2px solid var(--acc,#4b56d8);outline-offset:3px}"
+    },
+    {
+      "name": "Button on Dark",
+      "kind": "button",
+      "refersTo": "button-on-dark",
+      "description": "Cream pill on ink or indigo (hero, Private card, footer).",
+      "html": "<div class=\"ds-dark\"><a class=\"ds-btn-dark\" href=\"#\">Get DeskLink</a> <a class=\"ds-more\" href=\"#\">Get the Android app</a></div>",
+      "css": ".ds-dark{background:#1b1614;padding:24px;display:flex;gap:24px;align-items:center}.ds-btn-dark{font-family:'Mona Sans Variable',system-ui,sans-serif;font-size:17px;padding:.85em 1.6em;border-radius:99px;background:#fdecd6;color:#1b1614;font-weight:600;text-decoration:none;transition:background .15s}.ds-btn-dark:hover{background:#fff}.ds-more{font-family:'Mona Sans Variable',system-ui,sans-serif;color:#c9cfff;font-weight:600;text-decoration:none}.ds-more:hover{text-decoration:underline;text-underline-offset:4px}.ds-dark :focus-visible{outline:2px solid #a9b4ff;outline-offset:3px}"
+    },
+    {
+      "name": "GitHub Pill",
+      "kind": "nav",
+      "refersTo": "github-pill",
+      "description": "Quiet outlined pill in the top bar.",
+      "html": "<a class=\"ds-ghub\" href=\"#\"><svg viewBox=\"0 0 16 16\" aria-hidden=\"true\"><path fill=\"currentColor\" d=\"M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38v-1.33c-2.23.48-2.7-1.07-2.7-1.07-.36-.92-.89-1.17-.89-1.17-.73-.5.06-.49.06-.49.8.06 1.23.83 1.23.83.71 1.22 1.87.87 2.33.66.07-.52.28-.87.5-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82a7.6 7.6 0 0 1 4 0c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48v2.2c0 .21.15.46.55.38A8 8 0 0 0 16 8c0-4.42-3.58-8-8-8Z\"/></svg>GitHub</a>",
+      "css": ".ds-ghub{display:inline-flex;align-items:center;gap:.45em;font-family:'Mona Sans Variable',system-ui,sans-serif;font-size:14px;color:#6b6259;text-decoration:none;padding:.42em .9em;border-radius:99px;border:1px solid color-mix(in srgb,currentColor 28%,transparent);transition:color .15s}.ds-ghub:hover{color:#1b1614}.ds-ghub svg{width:1.05em;height:1.05em}.ds-ghub:focus-visible{outline:2px solid #4b56d8;outline-offset:3px}"
+    },
+    {
+      "name": "Device Tabs and Distribution Pills",
+      "kind": "chip",
+      "refersTo": "device-tab",
+      "description": "Get-it switcher: pill track tabs, then radio pills.",
+      "html": "<div class=\"ds-tabs\" role=\"tablist\"><button role=\"tab\" aria-selected=\"true\">Linux computer</button><button role=\"tab\" aria-selected=\"false\">Android</button></div><div class=\"ds-pills\"><button aria-checked=\"true\">Ubuntu</button><button aria-checked=\"false\">Fedora</button></div>",
+      "css": ".ds-tabs{display:flex;padding:4px;border-radius:99px;background:rgba(28,31,34,.05);border:1px solid rgba(27,22,20,.12);width:max-content;margin-bottom:20px}.ds-tabs button,.ds-pills button{font:500 15px/1 'Mona Sans Variable',system-ui,sans-serif;color:#6b6259;background:none;border:0;border-radius:99px;padding:.85em 1.3em;cursor:pointer;transition:background .15s,color .15s,border-color .15s}.ds-tabs button[aria-selected=true]{background:#1b1614;color:#fffaf4}.ds-pills{display:flex;gap:8px}.ds-pills button{border:1px solid rgba(27,22,20,.12);padding:.62em 1em;font-size:14px}.ds-pills button:hover{border-color:rgba(28,31,34,.35);color:#1b1614}.ds-pills button[aria-checked=true]{border-color:#1b1614;color:#1b1614;background:rgba(28,31,34,.05)}.ds-tabs button:focus-visible,.ds-pills button:focus-visible{outline:2px solid #4b56d8;outline-offset:2px}"
+    },
+    {
+      "name": "Command Line",
+      "kind": "input",
+      "refersTo": "command-line",
+      "description": "One install command with a Copy pill.",
+      "html": "<div class=\"ds-line\"><code>yay -S desklink</code><button type=\"button\">Copy</button></div>",
+      "css": ".ds-line{display:flex;align-items:flex-start;gap:12px;padding:12px 12px 12px 16px;border-radius:10px;background:#f5f5f7;border:1px solid rgba(27,22,20,.12)}.ds-line code{flex:1;padding-top:.35em;font:400 13.5px/1.55 'JetBrains Mono Variable',ui-monospace,monospace;color:#1b1614}.ds-line code::before{content:'$ ';color:#6f655b}.ds-line button{min-width:5.6em;font:600 13px/1 'Mona Sans Variable',system-ui,sans-serif;color:#fffaf4;background:#1b1614;border:0;border-radius:99px;padding:.75em 1em;cursor:pointer;transition:background .15s}.ds-line button:hover{background:#353a3f}.ds-line button:active{background:#1f6a5a}.ds-line button:focus-visible{outline:2px solid #4b56d8;outline-offset:2px}"
+    },
+    {
+      "name": "Clipboard Field",
+      "kind": "input",
+      "refersTo": "",
+      "description": "The clipboard preview's text field.",
+      "html": "<label class=\"ds-try\"><span>Try it here: type something</span><input placeholder=\"Pick up oat milk on the way home\"></label>",
+      "css": ".ds-try{display:grid;gap:10px;max-width:420px}.ds-try span{font:500 13px/1.3 'JetBrains Mono Variable',monospace;color:#6b6259}.ds-try input{font:500 17px/1.3 'Mona Sans Variable',system-ui,sans-serif;color:#1b1614;padding:14px 16px;border-radius:14px;border:1px solid rgba(27,22,20,.12);background:#fff;outline:none}.ds-try input:focus{border-color:#4b56d8;box-shadow:0 0 0 3px rgba(75,86,216,.18)}"
+    },
+    {
+      "name": "Also-included Card",
+      "kind": "card",
+      "refersTo": "feature-card",
+      "description": "White 26px card; title, copy, then a picture cut by the bottom edge on a periwinkle glow.",
+      "html": "<article class=\"ds-card\"><div class=\"ds-ct\"><h3>Notes on both <em class=\"ds-beta\">Beta</em></h3><p>Notes, to-dos and snippets stay the same on your phone and your desktop.</p></div><div class=\"ds-cv\"><div class=\"ds-shot\"></div></div></article>",
+      "css": ".ds-card{display:flex;flex-direction:column;width:340px;min-height:400px;overflow:hidden;border-radius:26px;background:#fff;border:1px solid rgba(27,22,20,.12);transition:border-color .15s}.ds-card:hover{border-color:rgba(27,22,20,.22)}.ds-ct{padding:28px 28px 0}.ds-ct h3{margin:0;display:flex;gap:10px;align-items:center;font:650 21px/1.2 'Mona Sans Variable',system-ui,sans-serif;letter-spacing:-.02em;color:#1b1614}.ds-ct p{margin:8px 0 0;font:400 16px/1.5 'Mona Sans Variable',system-ui,sans-serif;color:#6b6259}.ds-beta{font:500 11px/1 'JetBrains Mono Variable',monospace;font-style:normal;padding:5px 8px;border-radius:99px;background:#f5eadc;color:#6b6259}.ds-cv{flex:1;display:flex;justify-content:center;padding:28px 28px 0;margin-bottom:-60px;position:relative;isolation:isolate}.ds-cv::before{content:'';position:absolute;inset:10% 0 0;z-index:-1;background:radial-gradient(50% 50% at 50% 50%,rgba(124,138,255,.22),rgba(124,138,255,0) 70%)}.ds-shot{width:150px;height:300px;border-radius:13.5%/6.2%;background:linear-gradient(150deg,#55555b,#1b1b1e 18%,#0c0c0e 50%,#26262a 85%,#58585e);box-shadow:inset 0 0 0 1px rgba(255,255,255,.16),inset 0 0 0 2px #000,0 26px 50px -28px rgba(40,28,18,.5)}"
+    },
+    {
+      "name": "Step",
+      "kind": "card",
+      "refersTo": "step-card",
+      "description": "Numbered setup step.",
+      "html": "<ol class=\"ds-steps\"><li><b>Pair once with a code</b><span>After that they find each other by themselves.</span></li></ol>",
+      "css": ".ds-steps{list-style:none;padding:0;margin:0;counter-reset:s;max-width:360px}.ds-steps li{counter-increment:s;padding:28px;border:1px solid rgba(27,22,20,.12);border-radius:22px;background:rgba(255,255,255,.55)}.ds-steps li::before{content:counter(s);display:grid;place-items:center;width:36px;height:36px;border-radius:50%;background:#1b1614;color:#fdecd6;font:600 15px/1 'JetBrains Mono Variable',monospace}.ds-steps b{display:block;margin-top:20px;font:650 20px/1.2 'Mona Sans Variable',system-ui,sans-serif;letter-spacing:-.02em}.ds-steps span{display:block;margin-top:8px;font:400 16px/1.5 'Mona Sans Variable',system-ui,sans-serif;color:#6b6259}"
+    },
+    {
+      "name": "Private Card",
+      "kind": "card",
+      "refersTo": "private-card",
+      "description": "Deep indigo slab of promises, each linked to its code.",
+      "html": "<section class=\"ds-private\"><h2>Private. By design.</h2><ul><li><b>No account</b><span>You pair with a code on your own screen.</span><a href=\"#\">See how pairing works</a></li></ul></section>",
+      "css": ".ds-private{padding:56px 40px;border-radius:clamp(24px,3vw,40px);color:#fdecd6;background:radial-gradient(80% 70% at 90% 0%,rgba(124,138,255,.32),rgba(124,138,255,0) 60%),#1c2042}.ds-private h2{margin:0;font:560 48px/1 'Fraunces Variable',serif;letter-spacing:-.025em;font-variation-settings:'opsz' 96;color:#fdecd6}.ds-private ul{list-style:none;padding:0;margin:40px 0 0;max-width:320px}.ds-private li{border-top:1px solid rgba(253,236,214,.2);padding-top:22px}.ds-private b{display:block;font:650 22px/1.2 'Mona Sans Variable',system-ui,sans-serif}.ds-private span{display:block;margin-top:10px;font:400 16px/1.55 'Mona Sans Variable',system-ui,sans-serif;color:rgba(253,236,214,.74)}.ds-private a{display:inline-block;margin-top:14px;font:500 13px/1.4 'JetBrains Mono Variable',monospace;color:#c9cfff;text-underline-offset:4px}.ds-private a:focus-visible{outline:2px solid #a9b4ff;outline-offset:3px}"
+    }
+  ],
+  "narrative": {
+    "northStar": "From the Workshop to the Page",
+    "overview": "The site opens in a dark, warm room: a rendered laptop on an engineering desk mat in front of a pegboard, with the DeskLink wordmark lit over it. Scrolling flies the camera into the laptop's screen until the real DeskLink window fills the view and a short tour explains it. Then the room hands over to the page: one warm paper surface on which the real app is shown, one feature per section, at the size it really has on a screen.\n\nThe page is calm, warm and typographic. Fraunces, the serif bundled in the DeskLink app itself, carries the wordmark, every section headline and the proof numbers; Mona Sans does all the reading; JetBrains Mono is kept for small facts and commands. Colour is two warm neutrals (ink and paper) and one cool family (indigo on paper, periwinkle on dark). Dark surfaces after the hero are contained objects sitting on the paper, never a change of page colour.",
+    "keyCharacteristics": [
+      "One page colour change only: ink in the hero, paper from the first section on, eased over 0.8s.",
+      "Real screenshots only; desktop crops shown at their own pixel size (1x, with a 2x source), never scaled down.",
+      "Fraunces for headlines and numbers, Mona Sans for words, mono for small facts.",
+      "Pills for every action; generous rounded rectangles (14 to 26px) for windows and cards; viewport-scaled slabs (24 to 40px) for the dark Private card and footer.",
+      "Motion is scroll-led: the scrubbed 3D flight in the hero, a short scroll-driven settle for pictures below it."
+    ],
+    "rules": [
+      {
+        "name": "The One Turn Rule",
+        "body": "The page background changes once, ink to paper, as the first section reaches three quarters of the screen height. Sections paint nothing themselves; anything dark below the hero is a contained, rounded object on the paper.",
+        "section": "colors"
+      },
+      {
+        "name": "The Two Blues Rule",
+        "body": "Indigo is the accent on paper; periwinkle and its lighter steps are the accent on dark. Never put periwinkle on paper or indigo on ink.",
+        "section": "colors"
+      },
+      {
+        "name": "The Glow, Not Fill Rule",
+        "body": "Periwinkle lights pictures from behind (a soft radial at 22 to 28% under every screenshot) rather than filling large areas.",
+        "section": "colors"
+      },
+      {
+        "name": "The App's Serif Rule",
+        "body": "Fraunces appears where the app itself would use it: the wordmark, section headlines, big numbers. Never for sentences, buttons or labels.",
+        "section": "typography"
+      },
+      {
+        "name": "The Mono Is For Facts Rule",
+        "body": "Mono only carries small factual text: captions under numbers, code links, commands, device labels. Never headlines or body.",
+        "section": "typography"
+      },
+      {
+        "name": "The Flat Paper Rule",
+        "body": "Cards, steps and panels on paper are flat with a hairline; the only things that cast a shadow are screenshots and things that float over the page.",
+        "section": "elevation"
+      }
+    ],
+    "dos": [
+      "**Do** keep one page colour change: ink for the hero, paper for everything after it (The One Turn Rule).",
+      "**Do** show desktop screenshots at their own pixel size with a 2x source; scale only phone screenshots inside device frames.",
+      "**Do** set every section headline in Fraunces 560 at optical size 96, and every sentence in Mona Sans.",
+      "**Do** use indigo for accents on paper and periwinkle for accents on dark, with a 2px focus outline at 3px offset in the matching one.",
+      "**Do** put a soft periwinkle radial behind every screenshot.",
+      "**Do** link each privacy promise to the code that keeps it."
+    ],
+    "donts": [
+      "**Don't** paint a full-bleed section band a different colour; dark content below the hero is a rounded slab on the paper.",
+      "**Don't** shrink desktop crops to fit; crop tighter or use the mobile crop instead.",
+      "**Don't** illustrate or mock up app screens; use the real captures.",
+      "**Don't** show testimonials, user counts, star counts or benchmark numbers.",
+      "**Don't** add shadows to cards, steps or panels on paper (The Flat Paper Rule).",
+      "**Don't** use mono for headlines or body text."
+    ]
+  }
+}
