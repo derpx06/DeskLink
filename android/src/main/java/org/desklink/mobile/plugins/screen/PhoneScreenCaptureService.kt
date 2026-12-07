@@ -65,16 +65,12 @@ class PhoneScreenCaptureService : Service() {
             .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
             .addAction(R.drawable.sym_stop_circle, getString(R.string.screen_share_stop), stop)
             .build()
-        // Android 14/15 refuse this when the start came from the background or the projection grant has lapsed.
-        val started = runCatching {
-            if (Build.VERSION.SDK_INT >= 29) {
-                startForeground(NOTIFICATION_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION)
-            } else {
-                startForeground(NOTIFICATION_ID, notification)
-            }
-        }.onFailure { Log.w(TAG, "foreground start refused", it) }.isSuccess
+        val started = enterForeground { type ->
+            if (Build.VERSION.SDK_INT >= 29) startForeground(NOTIFICATION_ID, notification, type) else startForeground(NOTIFICATION_ID, notification)
+        }
         if (!started) {
             DeskLinkApplication.getInstance().reportWebRtcScreenCaptureFailure(deviceId, "Android did not allow sharing the screen")
+            stopForeground(STOP_FOREGROUND_REMOVE)
             stopSelf()
             return
         }
@@ -105,6 +101,18 @@ class PhoneScreenCaptureService : Service() {
     companion object {
         /** `reason` of the `screen-error` sent to a second computer (same word as the desk's "busy" for a view). */
         const val REASON_BUSY = "busy"
+
+        /**
+         * Enters the foreground for a share; true when it may go on. Android 14/15 refuse the projection type when the start came from
+         * the background or the grant has lapsed. The service was started with startForegroundService, so it must still enter the
+         * foreground before it stops, or Android kills the whole app ("did not then call startForeground"), every desk link with it:
+         * then it does so as connectedDevice (declared for this service; its permissions are the ones BackgroundService already holds).
+         */
+        internal fun enterForeground(start: (type: Int) -> Unit): Boolean {
+            if (runCatching { start(ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION) }.onFailure { Log.w(TAG, "foreground start refused", it) }.isSuccess) return true
+            runCatching { start(ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE) }.onFailure { Log.w(TAG, "fallback foreground start refused", it) }
+            return false
+        }
 
         /** True when [incoming] is a different computer from the one [current] this service already shares with. */
         internal fun isSecondShare(current: String?, incoming: String?): Boolean =
