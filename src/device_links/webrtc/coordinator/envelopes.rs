@@ -674,11 +674,7 @@ pub(super) fn handle_peer_envelope(
             Ok(())
         }
         HandoverControlKind::Degraded => {
-            sessions.with_webrtc_handover(binding, attempt_id, |handover| {
-                handover.fail();
-                Ok(())
-            })?;
-            Err("Remote DeskLink WebRTC peer entered degraded state".to_string())
+            peer_degraded(binding, attempt_id, sessions, config, devices, events)
         }
         HandoverControlKind::Close => {
             // Clear the session state as well as closing the peer. Closing
@@ -702,6 +698,34 @@ pub(super) fn handle_peer_envelope(
 /// Completes the desktop half of the symmetric handover. Android sends its
 /// `feature-ready` after receiving desktop capabilities; desktop must answer
 /// with its own message before either side installs the feature transport.
+/// The peer reports its handover degraded: this peer can never be
+/// feature-ready again. Rebuilt (cleared, one backed-off attempt scheduled)
+/// rather than left installed and not ready, where no liveness check runs and
+/// the active attempt makes every sign and ladder rung return early (E5).
+pub(super) fn peer_degraded(
+    binding: &SessionBinding,
+    attempt_id: &str,
+    sessions: &Arc<DeviceManager>,
+    config: &Arc<Mutex<Config>>,
+    devices: &Arc<Mutex<HashMap<String, DeviceView>>>,
+    events: &Arc<Mutex<Vec<DaemonEvent>>>,
+) -> Result<(), String> {
+    sessions.with_webrtc_handover(binding, attempt_id, |handover| {
+        handover.fail();
+        Ok(())
+    })?;
+    rebuild_peer(
+        binding,
+        attempt_id,
+        "Remote DeskLink WebRTC peer entered degraded state".to_string(),
+        sessions,
+        config,
+        devices,
+        events,
+    );
+    Ok(())
+}
+
 /// Work for a peer's file and terminal thread.
 pub(super) type WorkJob = Box<dyn FnOnce() + Send>;
 

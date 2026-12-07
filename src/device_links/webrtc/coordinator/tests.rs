@@ -1473,6 +1473,56 @@ fn a_worker_that_cannot_start_leaves_no_peer_installed() {
     assert_eq!(attempt(), None, "the stuck attempt is cleared");
 }
 
+/// E5: a peer reporting `degraded` after feature-ready is cleared, not left
+/// installed and not ready with nothing to rebuild it.
+#[test]
+fn a_degraded_peer_is_cleared() {
+    use crate::device_links::core::test_link::TestNetwork;
+    use crate::device_links::daemon::test_peer::peer_pair;
+    use crate::device_links::webrtc::{HandoverRuntime, WebRtcWireBinding};
+    let net = TestNetwork::new();
+    let (desktop, phone) = peer_pair(&net, "degraded-desk", "degraded-phone");
+    let attempt = uuid::Uuid::new_v4().to_string();
+    let wire = WebRtcWireBinding::from_attempt("desktop", &phone.peer_id(), &attempt).unwrap();
+    desktop
+        .sessions
+        .with_session(&desktop.binding, |session| {
+            let mut handover = HandoverRuntime::new(attempt.clone(), wire);
+            handover.record_offer("offer".into()).unwrap();
+            handover.record_answer("answer".into()).unwrap();
+            handover.mark_local_authenticated().unwrap();
+            handover.mark_remote_authenticated().unwrap();
+            handover.mark_local_capabilities_confirmed().unwrap();
+            handover.mark_remote_capabilities_confirmed().unwrap();
+            handover.mark_local_feature_ready().unwrap();
+            handover.mark_remote_feature_ready().unwrap();
+            session.webrtc_handover = Some(handover);
+            session.webrtc_attempt_id = Some(attempt.clone());
+            // Past the ladder: nothing is scheduled (no real peer in a test).
+            session.webrtc_recovery_attempt = 99;
+        })
+        .unwrap();
+    super::peer_degraded(
+        &desktop.binding,
+        &attempt,
+        &desktop.sessions,
+        &desktop.config,
+        &desktop.devices,
+        &desktop.events,
+    )
+    .unwrap();
+    let left = desktop
+        .sessions
+        .with_session(&desktop.binding, |session| {
+            (
+                session.webrtc_attempt_id.clone(),
+                session.webrtc_handover.is_some(),
+            )
+        })
+        .unwrap();
+    assert_eq!(left, (None, false), "nothing left installed");
+}
+
 /// F-QA3-4 hardening: an OLD generation's worker leaving late, after a redial
 /// registered a newer link. If the newer generation already has its own peer,
 /// the device-keyed state (a Phone Screen share, a remote session, transfers)
