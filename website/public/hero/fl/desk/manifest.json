@@ -1,1 +1,1 @@
-{"n": 72, "fps": 24, "video": "flight.mp4", "h": 1600, "dh": 800, "dmap": [0.6, 0.4]}
+{"n": 72, "fps": 24, "video": "flight.mp4", "h": 1280, "dh": 960, "bh": 480, "sh": 480, "dmap": [0.6, 0.4], "rev": "flight-rev.mp4"}

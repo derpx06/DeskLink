@@ -1,0 +1,46 @@
+/* The Get it switcher: Linux or Android, then the distribution, with the exact commands and copy buttons. */
+const REL = "https://github.com/derpx06/DeskLink/releases/latest";
+const $ = <T extends HTMLElement>(sel: string, r: ParentNode = document) => r.querySelector<T>(sel)!;
+
+/* Get it: Linux or Android, then the distribution; the exact commands, with copy buttons */
+const DIST: [string, string, string][] = [["ubuntu", "Ubuntu", "ubuntu"], ["mint", "Linux Mint", "linuxmint"], ["popos", "Pop!_OS", "popos"], ["debian", "Debian", "debian"],
+  ["fedora", "Fedora", "fedora"], ["opensuse", "openSUSE", "opensuse"], ["arch", "Arch Linux", "archlinux"], ["endeavour", "EndeavourOS", "endeavouros"], ["manjaro", "Manjaro", "manjaro"],
+  ["nixos", "NixOS", "nixos"], ["other", "Any other", "flatpak"]];
+const FLATPAK = ["flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo", "flatpak install --user ./desklink-0.3.0-x86_64.flatpak"];
+const esc = (t: string) => t.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/"/g, "&quot;");
+const line = (c: string) => `<div class="line"><code>${esc(c)}</code><button type="button" data-copy="${esc(c)}" aria-label="Copy command: ${esc(c)}">Copy</button></div>`;
+function how(id: string, name: string) {
+  if (id === "arch" || id === "manjaro" || id === "endeavour") return `<h3>${name}, from the AUR</h3><p>Builds the tagged release from source:</p>${line("yay -S desklink")}<p>Or take the prebuilt release, <code>desklink-bin</code>:</p>${line("yay -S desklink-bin")}`;
+  if (id === "nixos") return `<h3>NixOS, with the flake</h3><p>Run it straight from the repository:</p>${line("nix run github:derpx06/DeskLink")}`;
+  const native = id === "other" ? "" : ` Prefer a native package? Build one with the recipes in <a href="https://github.com/derpx06/DeskLink/tree/master/packaging" rel="noopener">packaging/</a>.`;
+  return `<h3>${name}, with the Flatpak</h3><p><a href="${REL}" rel="noopener">Download the Flatpak bundle</a> from the release page, then:</p>${FLATPAK.map(line).join("")}<p>Everything it needs is bundled.${native}</p>`;
+}
+export function initGet() {
+  const get = document.getElementById("get"); if (!get) return;
+  const pills = $(".pills", get), cmd = $("#cmd", get), tabs = [...get.querySelectorAll<HTMLButtonElement>(".tabs button")];
+  const pick = (id: string) => { const d = DIST.find((x) => x[0] === id)!; pills.querySelectorAll("button").forEach((b) => b.setAttribute("aria-checked", String(b.dataset.d === id))); cmd.innerHTML = how(id, d[1]); };
+  for (const [id, name, logo] of DIST) {
+    const b = document.createElement("button"); b.type = "button"; b.dataset.d = id; b.setAttribute("role", "radio"); b.innerHTML = `<img src="os/${logo}.svg" alt="" width="16" height="16">${name}`;
+    b.addEventListener("click", () => pick(id)); pills.appendChild(b);
+  }
+  const ua = navigator.userAgent;
+  pick(/Fedora/i.test(ua) ? "fedora" : /Ubuntu/i.test(ua) ? "ubuntu" : /Manjaro/i.test(ua) ? "manjaro" : "ubuntu");
+  cmd.addEventListener("click", (e) => {
+    const b = (e.target as HTMLElement).closest<HTMLButtonElement>("button[data-copy]"); if (!b) return;
+    navigator.clipboard?.writeText(b.dataset.copy!).then(() => { b.textContent = "Copied"; b.classList.add("ok"); setTimeout(() => { b.textContent = "Copy"; b.classList.remove("ok"); }, 1500); }, () => {});
+  });
+  const tab = (t: string) => { tabs.forEach((b) => { b.setAttribute("aria-selected", String(b.dataset.t === t)); b.tabIndex = b.dataset.t === t ? 0 : -1; });
+    $(".tp-linux", get).hidden = t !== "linux"; $(".tp-android", get).hidden = t !== "android"; pills.hidden = t !== "linux"; };
+  tabs.forEach((b) => b.addEventListener("click", () => tab(b.dataset.t!)));
+  // arrow keys move between the two tabs, as in any tab list
+  tabs.forEach((b, i) => b.addEventListener("keydown", (e) => {
+    if (e.key !== "ArrowRight" && e.key !== "ArrowLeft") return;
+    const n = tabs[(i + (e.key === "ArrowRight" ? 1 : tabs.length - 1)) % tabs.length]; tab(n.dataset.t!); n.focus(); e.preventDefault(); }));
+  document.querySelectorAll<HTMLAnchorElement>('a[href="#get"][data-t]').forEach((a) => a.addEventListener("click", () => tab(a.dataset.t!)));
+  if (/Android/i.test(ua)) {
+    tab("android");
+    // on a phone the phone app comes first: the two hero buttons swap roles
+    const [pri, sec] = document.querySelectorAll<HTMLAnchorElement>(".go a");
+    if (pri && sec) { const lab = (a: HTMLElement) => a.querySelector<HTMLElement>("span") ?? a; [lab(pri).textContent, lab(sec).textContent] = [lab(sec).textContent, lab(pri).textContent]; [pri.dataset.t, sec.dataset.t] = [sec.dataset.t, pri.dataset.t]; }
+  }
+}

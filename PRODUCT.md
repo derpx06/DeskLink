@@ -1,10 +1,19 @@
 # DeskLink — product
 
+<!-- impeccable:product-schema 1 -->
+
+## Platform
+
+web
+
 ## What it is
 DeskLink joins a Linux computer and an Android phone or tablet into one desk over the local network: files, clipboard, notifications, notes, terminals and screens move between them, and either device can see and control the other. Free and open source (GPL-3.0-or-later). Version 0.3.
 
 ## Who it is for
-People who work on a Linux desktop all day with an Android phone or tablet beside it: developers, students, makers, Linux enthusiasts who want what Apple Continuity gives Mac owners, without an account or a cloud.
+Normal users first (owner, 2026-12-07): everyday people on a Linux computer with an Android phone or tablet beside it, not only developers. They want the two to work as one, the way Apple Continuity works for Mac owners, without an account or a cloud. Developers, students and Linux enthusiasts are welcome, but the page must not need technical knowledge to follow.
+
+## Positioning
+Phone and desk as one (owner, 2026-12-07): everything works both ways, smoothly, on any Linux. The breadth and the feeling of one desk is the claim, ahead of privacy or speed.
 
 ## What is true (claims allowed)
 - Local network only in 0.3; no account, no sign-in, no analytics, no ads.
@@ -22,3 +31,6 @@ Name: DeskLink. Never presented as a KDE product; no KDE artwork. Icon colours b
 
 ## Voice
 Plain, confident, short. Names actions the way the apps do. No hype words.
+
+## Evidence on Hand
+Real app screenshots only (owner, 2026-12-07): desktop captures in the default look (website/public/shots/real-*.webp, Neutral theme, blue accent, demo data, device "Pixel 9") and Android captures (website/public/shots/phone-*.webp, tab-*.webp). No testimonials, user counts, star counts or measured benchmarks are to be shown.
