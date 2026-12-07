@@ -1152,8 +1152,10 @@ class WebRtcSessionCoordinator(
                     handover.offerSdp = sdp
                     transport = createTransport(binding, message.sessionAttemptId, createLocalChannels = false, iceServers)
                     publish("CreatingAnswer", null)
-                    transport!!.setRemoteDescription(SessionDescription.Type.OFFER, sdp) {
-                        transport?.createAnswer()
+                    // The answer is made on the peer that took this offer, never on whatever peer is current by then.
+                    val answering = transport!!
+                    answering.setRemoteDescription(SessionDescription.Type.OFFER, sdp) {
+                        answering.createAnswer()
                     }
                 }
             }
@@ -1302,6 +1304,34 @@ class WebRtcSessionCoordinator(
         }
     }
 
+    /**
+     * This peer's offer, answer or ICE candidate, sent to the desk only while its attempt is still the current one. The
+     * staleness check used to leave only the `synchronized` block, so a late callback from a replaced attempt still went
+     * out, and the desk took that old offer for a restart and dropped the attempt it was negotiating.
+     */
+    private fun onLocalSignal(binding: SessionBinding, attemptId: String, type: SignalingMessageType, payload: JSONObject) {
+        val stale = synchronized(lock) {
+            if (closed || activeAttemptId != attemptId || activeBinding != binding) return@synchronized true
+            when (type) {
+                SignalingMessageType.OFFER -> {
+                    handover.offerSdp = payload.getString("sdp")
+                    cancelOfferWatchdogLocked()
+                    armAnswerWatchdogLocked(binding, attemptId)
+                }
+                // answerSdp is hashed into the signed authentication transcript: a late createAnswer callback
+                // from a torn-down transport overwrote the new attempt's answer and every signature then failed.
+                SignalingMessageType.ANSWER -> handover.answerSdp = payload.getString("sdp")
+                else -> Unit
+            }
+            false
+        }
+        if (stale) {
+            Log.w(TAG, "Ignoring a stale WebRTC ${type.name} callback")
+            return
+        }
+        sendSignal(binding, attemptId, type, payload)
+    }
+
     private fun createTransport(
         binding: SessionBinding,
         attemptId: String,
@@ -1317,35 +1347,8 @@ class WebRtcSessionCoordinator(
         relayOnly = RelaySettings.forceTurn(context),
         lowCostOnly = device.hasLanLink,
         observer = OffThreadObserver(events = peerEvents, input = peerInput, target = object : WebRtcTransport.Observer {
-            override fun onSignalingNeeded(type: SignalingMessageType, payload: JSONObject) {
-                when (type) {
-                    SignalingMessageType.OFFER -> synchronized(lock) {
-                        if (closed || activeAttemptId != attemptId || activeBinding != binding) {
-                            Log.w(TAG, "Ignoring stale WebRTC offer callback")
-                            return@synchronized
-                        }
-                        handover.offerSdp = payload.getString("sdp")
-                        cancelOfferWatchdogLocked()
-                        armAnswerWatchdogLocked(binding, attemptId)
-                    }
-                    SignalingMessageType.ANSWER -> synchronized(lock) {
-                        // Same staleness guard the OFFER branch above has, and
-                        // for a sharper reason: answerSdp is hashed into the
-                        // signed authentication transcript. A late createAnswer
-                        // callback from a torn-down transport overwrote the new
-                        // attempt's answer, so the two peers computed different
-                        // transcripts, every signature verification failed, and
-                        // the handover froze there permanently.
-                        if (closed || activeAttemptId != attemptId || activeBinding != binding) {
-                            Log.w(TAG, "Ignoring stale WebRTC answer callback")
-                            return@synchronized
-                        }
-                        handover.answerSdp = payload.getString("sdp")
-                    }
-                    else -> Unit
-                }
-                sendSignal(binding, attemptId, type, payload)
-            }
+            override fun onSignalingNeeded(type: SignalingMessageType, payload: JSONObject) =
+                onLocalSignal(binding, attemptId, type, payload)
 
             override fun onLivenessEnvelope(envelope: WebRtcEnvelope) = onLivenessEnvelope(binding, envelope)
 
