@@ -1163,20 +1163,23 @@ class WebRtcSessionCoordinator(
                 val sdp = requiredString(message.payload, "sdp", MAX_SDP_BYTES)
                 // The attempt first: a late answer to a replaced attempt must not cancel the
                 // current attempt's answer watchdog nor mark it answered.
-                val answered = synchronized(lock) {
-                    currentTransport(binding, message.sessionAttemptId).also {
-                        handover.answerSdp = sdp
-                        cancelAnswerWatchdogLocked()
-                        armFeatureReadyWatchdogLocked(binding, message.sessionAttemptId)
-                    }
+                // Applied under the lock, as the offer is: outside it a concurrent closeLocked could hand the
+                // peer to the cleanup thread's dispose() first (a native use-after-free).
+                synchronized(lock) {
+                    val answered = currentTransport(binding, message.sessionAttemptId)
+                    handover.answerSdp = sdp
+                    cancelAnswerWatchdogLocked()
+                    armFeatureReadyWatchdogLocked(binding, message.sessionAttemptId)
+                    answered.setRemoteDescription(SessionDescription.Type.ANSWER, sdp)
                 }
-                answered.setRemoteDescription(SessionDescription.Type.ANSWER, sdp)
             }
             SignalingMessageType.ICE_CANDIDATE -> {
                 val candidate = requiredString(message.payload, "candidate", MAX_CANDIDATE_BYTES)
                 val index = message.payload.getInt("sdpMLineIndex")
-                currentTransport(binding, message.sessionAttemptId)
-                    .addIceCandidate(IceCandidate(message.payload.optString("sdpMid"), index, candidate))
+                synchronized(lock) {
+                    currentTransport(binding, message.sessionAttemptId)
+                        .addIceCandidate(IceCandidate(message.payload.optString("sdpMid"), index, candidate))
+                }
             }
             SignalingMessageType.END_OF_CANDIDATES -> currentTransport(binding, message.sessionAttemptId)
             SignalingMessageType.ICE_RESTART -> {
