@@ -45,6 +45,22 @@ class NsdResolveQueueTest {
         assertEquals(0, queue.pending())
     }
 
+    /** A14: a resolved service with no host (API 34+) threw out of the listener and the line waited 30 s. */
+    @Test
+    fun aListenerThatThrowsStillMovesTheLineOn() {
+        val asked = mutableListOf<Pair<NsdServiceInfo, NsdManager.ResolveListener>>()
+        val queue = NsdResolveQueue({ info, listener -> asked += info to listener })
+        val throwing = object : NsdManager.ResolveListener {
+            override fun onResolveFailed(serviceInfo: NsdServiceInfo, errorCode: Int) = Unit
+            override fun onServiceResolved(serviceInfo: NsdServiceInfo) = throw IllegalArgumentException("no host")
+        }
+        val (a, b) = listOf(service("a"), service("b"))
+        queue.resolveOrEnqueue(a, throwing)
+        queue.resolveOrEnqueue(b, quiet)
+        runCatching { asked[0].second.onServiceResolved(a) }
+        assertEquals("b is resolved next", "b", asked.getOrNull(1)?.first?.serviceName)
+    }
+
     @Test
     fun theSameServiceIsNotQueuedTwice() {
         val queue = NsdResolveQueue({ _, _ -> })

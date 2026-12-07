@@ -53,14 +53,13 @@ class NsdResolveQueue(
     }
 
     private inner class ListenerWrapper(private val listener: NsdManager.ResolveListener) : NsdManager.ResolveListener {
+        // `finally`: a listener that throws (a resolved service with no host, API 34+) must not stall the line.
         override fun onResolveFailed(serviceInfo: NsdServiceInfo, errorCode: Int) {
-            listener.onResolveFailed(serviceInfo, errorCode)
-            postResolve()
+            try { listener.onResolveFailed(serviceInfo, errorCode) } finally { postResolve() }
         }
 
         override fun onServiceResolved(serviceInfo: NsdServiceInfo) {
-            listener.onServiceResolved(serviceInfo)
-            postResolve()
+            try { listener.onServiceResolved(serviceInfo) } finally { postResolve() }
         }
 
         /** This request is done: out of the line by identity, so a late answer to one given up on removes nothing else. */

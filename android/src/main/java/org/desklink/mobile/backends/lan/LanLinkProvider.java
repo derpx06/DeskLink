@@ -964,16 +964,19 @@ public class LanLinkProvider extends BaseLinkProvider {
             return;
         }
 
-        for (InetAddress ip : ipList) {
-            try {
-                socket.send(new DatagramPacket(bytes, bytes.length, ip, MIN_PORT));
-                //Log.i("DeskLink/LanLinkProvider","Udp identity packet sent to address "+client);
-            } catch (IOException e) {
-                Log.e("DeskLink/LanLinkProvider", "Sending udp identity packet failed. Invalid address? (" + ip.toString() + ")", e);
+        try {
+            for (InetAddress ip : ipList) {
+                try {
+                    socket.send(new DatagramPacket(bytes, bytes.length, ip, MIN_PORT));
+                    //Log.i("DeskLink/LanLinkProvider","Udp identity packet sent to address "+client);
+                } catch (IOException | IllegalArgumentException e) {
+                    // IllegalArgumentException: a null or unusable address (an mDNS answer with no host).
+                    Log.e("DeskLink/LanLinkProvider", "Sending udp identity packet failed. Invalid address? (" + ip + ")", e);
+                }
             }
+        } finally {
+            socket.close();
         }
-
-        socket.close();
     }
 
     @Override
