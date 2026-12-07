@@ -2938,3 +2938,26 @@ mod introductions {
         .is_err());
     }
 }
+
+/// `liveness_tick` holds the sessions lock while it asks `dead_after`; a closure that
+/// locks the sessions again (`sessions.silence`) deadlocked the daemon on every
+/// `leaving` report. The silences must be read before the tick.
+#[test]
+fn the_dead_after_closure_never_locks_the_sessions_again() {
+    let source = include_str!("../mod.rs");
+    let body = source
+        .split("fn run_liveness_tick(")
+        .nth(1)
+        .expect("run_liveness_tick exists");
+    let closure = body
+        .split("let dead_after =")
+        .nth(1)
+        .expect("dead_after closure")
+        .split("let tick =")
+        .next()
+        .unwrap();
+    assert!(
+        !closure.contains("sessions.") && !closure.contains("sessions\n"),
+        "dead_after runs under the sessions lock and must not lock it again:\n{closure}"
+    );
+}

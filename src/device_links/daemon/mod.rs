@@ -238,11 +238,24 @@ fn run_liveness_tick(
         .collect();
     let data_silence =
         |device_id: &str| scoped_data_silence(ready.contains(device_id), clock(device_id));
+    // LAN silences of leaving phones, read BEFORE the tick: `liveness_tick` holds the
+    // sessions lock while it calls `dead_after`, so the closure must never lock it again
+    // (`sessions.silence` inside it deadlocked the daemon on every `leaving` report).
+    let leaving_silence: HashMap<String, std::time::Duration> = connections
+        .iter()
+        .filter(|connection| leaving_since(&connection.device_id).is_some())
+        .filter_map(|connection| {
+            sessions
+                .silence(&connection.device_id)
+                .map(|silence| (connection.device_id.clone(), silence))
+        })
+        .collect();
     let dead_after = |device_id: &str| {
         // The LAN silence from before the phone said it is leaving.
         let leaving = leaving_since(device_id).map(|ago| {
-            sessions
-                .silence(device_id)
+            leaving_silence
+                .get(device_id)
+                .copied()
                 .unwrap_or_default()
                 .saturating_sub(ago)
         });
