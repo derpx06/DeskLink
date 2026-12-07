@@ -158,6 +158,6 @@ class PhoneScreenCaptureService : Service() {
 
         /** The computer this phone's screen is shared with right now, for Home's live row. */
         var sharingDeviceId by androidx.compose.runtime.mutableStateOf<String?>(null)
-            private set
+            @androidx.annotation.VisibleForTesting internal set
     }
 }
