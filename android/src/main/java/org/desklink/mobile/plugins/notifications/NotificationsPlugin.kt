@@ -651,7 +651,8 @@ class NotificationsPlugin : Plugin(), NotificationReceiver.NotificationListener 
         }
     }
 
-    private fun sendCurrentNotifications(notifications: Array<StatusBarNotification>, resync: Boolean) {
+    @androidx.annotation.VisibleForTesting
+    internal fun sendCurrentNotifications(notifications: Array<StatusBarNotification>, resync: Boolean) {
         val mirrored = notifications.filter { runCatching { isMirrored(it) }.getOrDefault(false) }
         // The ids first: the desk drops every other notification it holds from this phone.
         val ids = mirrored.map(::getNotificationKeyCompat)
@@ -659,9 +660,10 @@ class NotificationsPlugin : Plugin(), NotificationReceiver.NotificationListener 
         forgetGone(device.deviceId, ids)
         if (resync) {
             // A new link where the desk already holds this exact set (same ids, same post times): nothing to send.
-            val rev = snapshotRev(mirrored.map { getNotificationKeyCompat(it) to it.postTime })
+            // The rev as sent (with the access suffix): that is what the desk echoes in its `have`.
+            val rev = snapshotRev(mirrored.map { getNotificationKeyCompat(it) to it.postTime }) + accessRevSuffix()
             if (!device.sync.shouldSend(SyncDigest.NOTIFICATIONS, rev)) return
-            device.sendSnapshot(SyncDigest.NOTIFICATIONS, rev + accessRevSuffix(), listOf(snapshotPacket(ids, accessGranted())))
+            device.sendSnapshot(SyncDigest.NOTIFICATIONS, rev, listOf(snapshotPacket(ids, accessGranted())))
         } else {
             sendSnapshot(ids)
         }
