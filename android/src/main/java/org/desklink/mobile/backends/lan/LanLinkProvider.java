@@ -618,8 +618,21 @@ public class LanLinkProvider extends BaseLinkProvider {
      * @param deviceInfo       remote device info
      * @throws IOException if an exception is thrown by {@link LanLink#reset(SSLSocket, DeviceInfo)}
      */
+    /** One per device id: two handshakes for one device finishing together are taken one after the other. */
+    private final ConcurrentHashMap<String, Object> linkLocks = new ConcurrentHashMap<>();
+
+    /**
+     * Serialised per device: two handshakes finishing together (our redial and the desk's dial) both saw no link and
+     * both built one, skipping the link race; the second replaced the first and its registration then closed both.
+     */
     @WorkerThread
     private void addOrUpdateLink(SSLSocket socket, DeviceInfo deviceInfo, boolean weDialed) throws IOException {
+        synchronized (linkLocks.computeIfAbsent(deviceInfo.id, id -> new Object())) {
+            addOrUpdateLinkLocked(socket, deviceInfo, weDialed);
+        }
+    }
+
+    private void addOrUpdateLinkLocked(SSLSocket socket, DeviceInfo deviceInfo, boolean weDialed) throws IOException {
         LanLink link = visibleDevices.get(deviceInfo.id);
         // Checked before the link race hears of it: a socket that is refused must not become the
         // "kept" link that a genuine one arriving within the second would then lose to.
