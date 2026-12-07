@@ -88,6 +88,15 @@ class MainThreadWorkTest {
     }
 
     @Test
+    fun aCachedCoverIsReadFromDiskInTheBackground() {
+        // Reached from Home's composition: a disk-cache hit used to open and decode up to 8 MB on the main thread.
+        val get = source("plugins/mpris/AlbumArtCache.kt").substringAfter("fun getAlbumArt(").substringBefore("private fun fetchUrl(")
+        val read = get.indexOf("diskCache[")
+        assertTrue(read > 0)
+        assertTrue("the disk entry is opened inside cacheScope.launch", get.lastIndexOf("cacheScope.launch", read) in 0 until read)
+    }
+
+    @Test
     fun theRingtoneNameIsWorkedOutInTheBackgroundWhenSettingsOpen() {
         val tab = source("ui/compose/screen/settings/SettingsTab.kt")
         val group = tab.substringAfter("private fun NotificationsGroup(").substringBefore("SectionLabel(stringResource(R.string.sg_notifications_phone")
