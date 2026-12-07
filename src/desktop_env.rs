@@ -334,6 +334,66 @@ pub(crate) fn locked() -> bool {
         || screensaver_active()
 }
 
+/// The last [`locked`] sample, for [`locked_for_ui`].
+static UI_LOCK: std::sync::Mutex<Option<(std::time::Instant, bool)>> = std::sync::Mutex::new(None);
+static UI_LOCK_REFRESHING: std::sync::atomic::AtomicBool =
+    std::sync::atomic::AtomicBool::new(false);
+
+/// A sample older than this is refreshed.
+const UI_LOCK_FRESH: Duration = Duration::from_secs(1);
+/// A sample older than this is not trusted: read as locked.
+const UI_LOCK_TRUSTED: Duration = Duration::from_secs(10);
+
+/// Samples [`locked`] on a background thread (one at a time). Called when a
+/// phone notification arrives, so the sample is fresh by the time the window
+/// shows it.
+pub(crate) fn refresh_locked_soon() {
+    use std::sync::atomic::Ordering;
+    // Tests never ask the real session bus.
+    if cfg!(test) || UI_LOCK_REFRESHING.swap(true, Ordering::AcqRel) {
+        return;
+    }
+    let spawned = std::thread::Builder::new()
+        .name("desklink-lock-state".into())
+        .spawn(|| {
+            let locked = locked();
+            if let Ok(mut sample) = UI_LOCK.lock() {
+                *sample = Some((std::time::Instant::now(), locked));
+            }
+            UI_LOCK_REFRESHING.store(false, Ordering::Release);
+        });
+    if spawned.is_err() {
+        UI_LOCK_REFRESHING.store(false, Ordering::Release);
+    }
+}
+
+/// Whether this session is locked, for the GTK main thread: never blocks
+/// ([`locked`] makes blocking D-Bus calls and scans `/proc`, C2). The last
+/// background sample; one that is missing or too old reads as locked, so
+/// private text stays off a lock screen until the state is known.
+pub(crate) fn locked_for_ui() -> bool {
+    let sample = UI_LOCK.lock().ok().and_then(|sample| *sample);
+    let (locked, refresh) = ui_lock_answer(sample, std::time::Instant::now());
+    if refresh {
+        refresh_locked_soon();
+    }
+    locked
+}
+
+/// What [`locked_for_ui`] answers from `sample`, and whether to refresh it.
+fn ui_lock_answer(
+    sample: Option<(std::time::Instant, bool)>,
+    now: std::time::Instant,
+) -> (bool, bool) {
+    match sample {
+        Some((at, locked)) => {
+            let age = now.saturating_duration_since(at);
+            (locked || age >= UI_LOCK_TRUSTED, age >= UI_LOCK_FRESH)
+        }
+        None => (true, true),
+    }
+}
+
 /// The lockers DeskLink may start itself on a bare compositor or window
 /// manager where nothing answered logind's `Lock`, in order of preference.
 fn locker_commands(desktop: Desktop, wayland: bool) -> &'static [&'static [&'static str]] {
@@ -396,6 +456,22 @@ pub(crate) fn lock() {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// C2: the window reads the lock state without blocking, once per batch
+    /// of mirrored notifications; an unknown or old state hides private text.
+    #[test]
+    fn the_window_never_samples_the_lock_state_itself() {
+        let notices = crate::source_scan::production(include_str!("window/notices.rs"));
+        assert!(!notices.contains("desktop_env::locked()"));
+        assert!(notices.contains("desktop_env::locked_for_ui()"));
+        let now = std::time::Instant::now();
+        assert_eq!(ui_lock_answer(None, now), (true, true), "unknown: locked");
+        assert_eq!(ui_lock_answer(Some((now, false)), now), (false, false));
+        let old = now - Duration::from_secs(5);
+        assert_eq!(ui_lock_answer(Some((old, false)), now), (false, true));
+        let stale = now - Duration::from_secs(11);
+        assert_eq!(ui_lock_answer(Some((stale, false)), now), (true, true));
+    }
 
     #[test]
     fn every_desktop_is_recognised_from_its_session_name() {

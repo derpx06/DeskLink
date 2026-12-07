@@ -1072,6 +1072,8 @@ pub(crate) fn dispatch_webrtc_feature_packet(
                 remove_notification(devices, device_id, id);
                 crate::device_links::sync::item_changed(device_id, "notifications", None);
             } else {
+                // The window reads it without blocking when it shows this one.
+                crate::desktop_env::refresh_locked_soon();
                 let stored = upsert_notification(devices, device_id, &packet);
                 // The id a snapshot was waiting for completes it; any other
                 // upsert changes the list, so its remembered rev goes.

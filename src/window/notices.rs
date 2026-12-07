@@ -108,6 +108,8 @@ impl DesklinkWindow {
             crate::shell_dbus::client_handles("notifications"),
             std::time::Instant::now(),
         );
+        // Once per batch, and never blocking the main loop (C2).
+        let locked = !announce.is_empty() && crate::desktop_env::locked_for_ui();
         for (device, notification) in announce {
             let unique_id = format!("{}:{}", device.id, notification.id);
             let settings = crate::device_links::config::app_settings();
@@ -117,7 +119,7 @@ impl DesklinkWindow {
                 &notification.app_name,
                 &notification.title,
                 super::notifications::body(notification),
-                crate::desktop_env::locked(),
+                locked,
                 settings.caller_on_lock_screen,
             );
             // In front of the user: a toast; otherwise the desktop's own.
