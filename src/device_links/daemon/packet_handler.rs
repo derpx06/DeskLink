@@ -110,7 +110,14 @@ const NOT_PAIRED_NOTICE_INTERVAL: std::time::Duration = std::time::Duration::fro
 /// not be delivered, which is what makes a one-sided unpair possible in the
 /// first place. This is the repair: the peer finds out the next time it uses
 /// the connection, with no queue to persist and no retry to schedule.
+///
+/// Never while a QR code is live (as for the owed unpair): a phone re-pairing
+/// by scan still believes it is paired, and a `pair:false` ahead of its proof
+/// declines the pairing it is about to make (E3).
 fn notify_peer_not_paired(binding: &SessionBinding, sessions: &Arc<DeviceManager>) {
+    if crate::device_links::pairing_qr::live_generation().is_some() {
+        return;
+    }
     if !sessions.claim_not_paired_notice(binding, NOT_PAIRED_NOTICE_INTERVAL) {
         return;
     }

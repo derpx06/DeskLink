@@ -1156,6 +1156,10 @@ fn an_unpair_that_arrives_on_a_superseded_link_is_honoured() {
 #[test]
 fn the_not_paired_notice_is_sent_once_not_once_per_packet() {
     use crate::device_links::packet::PACKET_TYPE_PING;
+    // No QR code live (one would hold the notice back).
+    let _one_code = crate::device_links::pairing_qr::TEST_LOCK
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
 
     let net = TestNetwork::new();
     let (mut desktop, phone) = peer_pair(&net, "desktop-1", "phone-1");
@@ -1175,6 +1179,40 @@ fn the_not_paired_notice_is_sent_once_not_once_per_packet() {
         .filter(|packet| packet.get_bool("pair") == Some(false))
         .count();
     assert_eq!(notices, 1, "five refusals, one notice");
+}
+
+/// E3: while a QR code is live the notice is held back: the phone scanning it
+/// may still believe it is paired, and a `pair:false` ahead of its proof
+/// would decline the pairing it is making.
+#[test]
+fn no_not_paired_notice_while_a_qr_code_is_live() {
+    use crate::device_links::packet::PACKET_TYPE_PING;
+    use crate::device_links::pairing_qr;
+    let _one_code = pairing_qr::TEST_LOCK
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
+    let net = TestNetwork::new();
+    let (mut desktop, phone) = peer_pair(&net, "desktop-1", "phone-1");
+    let der = desktop
+        .config
+        .lock()
+        .unwrap()
+        .certificate()
+        .to_der()
+        .unwrap();
+    pairing_qr::start(&desktop.local_id(), &der, None, &[], 1716).unwrap();
+    let mut ping = NetworkPacket::new(PACKET_TYPE_PING);
+    ping.set("message", "still paired, it thinks");
+    phone.binding.link.send_packet(&ping).expect("phone sends");
+    net.advance(0);
+    desktop.pump();
+    pairing_qr::cancel();
+    let notices = net
+        .sent_by(0)
+        .into_iter()
+        .filter(|packet| packet.get_bool("pair") == Some(false))
+        .count();
+    assert_eq!(notices, 0);
 }
 
 /// **S2/S3 — both users tap Pair at the same moment.**
