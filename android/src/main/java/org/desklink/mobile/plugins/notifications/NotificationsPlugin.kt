@@ -402,24 +402,14 @@ class NotificationsPlugin : Plugin(), NotificationReceiver.NotificationListener 
 
             np["ticker"] = getTickerText(notification)
 
-            var conversationLength = 0
-            if (isConversation) {
-                val conversation = extractConversation(messagingStyle)
-                conversationLength = conversation.length()
-                if (conversationLength != 0) {
-                    np["conversation"] = conversation
-                }
-            }
-
             // even if it's a conversation, we set `title` and `text` for compatibility.
             if (isGroupConversation) {
                 val groupName = messagingStyle.conversationTitle.toString()
                 // FIXME: When there're more than one message in group conversation and the user didn't reply, the number of messages appears between "()" next to the name of the group
                 // We don't want to show them because Android doesn't show them.
-                np["groupName"] = groupName
                 // HACK: To differentiate between groups messages and DMs, we set `title` to be the group name and `text` to be `<sender>: <message>`.
                 np["title"] = groupName
-                val (sender, content) = getMessageAt(messagingStyle, conversationLength - 1)
+                val (sender, content) = getMessageAt(messagingStyle, messagingStyle.messages.size - 1)
                 np["text"] = "$sender: $content"
             } else {
                 val title = extractStringFromExtra(notification.extras, NotificationCompat.EXTRA_TITLE)
@@ -528,23 +518,6 @@ class NotificationsPlugin : Plugin(), NotificationReceiver.NotificationListener 
             ).toBundle()
         } else null
         intent.send(context, 0, fillIn, null, null, null, options)
-    }
-
-    private fun extractConversation(messagingStyle: NotificationCompat.MessagingStyle?): JSONArray {
-        if (messagingStyle == null || Build.VERSION.SDK_INT < Build.VERSION_CODES.N) {
-            return JSONArray()
-        }
-        val messages = messagingStyle.messages
-        val conversation = JSONArray()
-        for (message in messages) {
-            val sender = message?.person?.name?.toString() ?: context.getString(R.string.unknown_sender)
-            val content = message.text?.toString() ?: ""
-            conversation.put(JSONObject().apply {
-                put("sender", sender)
-                put("content", content)
-            })
-        }
-        return conversation
     }
 
     private fun replyToNotification(id: String, message: String) {
@@ -792,21 +765,14 @@ class NotificationsPlugin : Plugin(), NotificationReceiver.NotificationListener 
         fun fitToWire(np: NetworkPacket) {
             fun fits() = np.serialize().toByteArray().size <= org.desklink.mobile.webrtc.WebRtcEnvelope.FEATURE_PACKET_BUDGET
             if (fits()) return
-            for (key in listOf("text", "ticker", "title", "groupName")) {
+            for (key in listOf("text", "ticker", "title")) {
                 np.getStringOrNull(key)?.takeIf { it.length > MAX_TEXT_CHARS }?.let { np[key] = it.take(MAX_TEXT_CHARS) + "…" }
             }
-            // The conversation keeps its newest messages that fit.
-            val conversation = np.getJSONArray("conversation")
-            while (!fits() && conversation != null && conversation.length() > 0) {
-                conversation.remove(0)
-                np["conversation"] = conversation
-            }
-            if (!fits()) np["conversation"] = null as org.json.JSONArray?
         }
 
         /** What the desk shows for a notification: its words, buttons and reply; never its post time or silent flag. */
         fun contentSignature(np: NetworkPacket): String = listOf(
-            "title", "text", "ticker", "groupName", "actions", "conversation", "requestReplyId", "isClearable",
+            "title", "text", "ticker", "actions", "requestReplyId", "isClearable",
         ).joinToString("\u0000") { np.getString(it) }
 
         /** The snapshot's rev: the ids with their post times (an update re-posts, so it changes the rev). */

@@ -203,14 +203,13 @@ class DeskFeaturesTest {
         org.junit.Assert.assertTrue(packet.getStringList("ids")!!.size in 100 until 2_000)
     }
 
-    /** A huge notification (long text and conversation) is cut to cross; big clipboard text is not shared. */
+    /** A huge notification (long text and ticker) is cut to cross; big clipboard text is not shared. */
     @Test
     fun bigNotificationsAndClipboardTextStayWithinTheWire() {
         val np = NetworkPacket(org.desklink.mobile.protocol.desklinkv9.DeskLinkProtocol.PACKET_TYPE_NOTIFICATION).apply {
             this["id"] = "k"
             this["text"] = "t".repeat(100_000)
             this["ticker"] = "x".repeat(100_000)
-            this["conversation"] = org.json.JSONArray().apply { repeat(500) { put(org.json.JSONObject().put("text", "m".repeat(500))) } }
         }
         org.desklink.mobile.plugins.notifications.NotificationsPlugin.fitToWire(np)
         org.desklink.mobile.webrtc.assertAllCross(listOf(np))
