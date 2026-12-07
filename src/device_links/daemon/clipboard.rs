@@ -873,28 +873,43 @@ fn place_image(png: &[u8]) {
     debug_log!("[Clipboard] Image from the device: {} bytes", png.len());
     let png = png.to_vec();
     thread::spawn(move || {
-        let placed = image_to_rgba(&png).is_some_and(|(width, height, rgba)| {
-            X11_CLIPBOARD.lock().is_ok_and(|mut held| {
-                if held.is_none() {
-                    *held = arboard::Clipboard::new().ok();
-                }
-                held.as_mut().is_some_and(|clipboard| {
-                    clipboard
-                        .set_image(arboard::ImageData {
-                            width,
-                            height,
-                            bytes: rgba.into(),
-                        })
-                        .is_ok()
-                })
+        // Decoded once, within the bound, here: a picture over it is refused
+        // outright, never handed to GTK to decode unbounded on the main loop
+        // (C1: a 50 MP photo froze the window, a crafted PNG risked an OOM).
+        let Some((width, height, rgba)) = image_to_rgba(&png) else {
+            debug_log!("[Clipboard] Image from the device refused: too large or undecodable");
+            return;
+        };
+        drop(png);
+        let placed = X11_CLIPBOARD.lock().is_ok_and(|mut held| {
+            if held.is_none() {
+                *held = arboard::Clipboard::new().ok();
+            }
+            held.as_mut().is_some_and(|clipboard| {
+                clipboard
+                    .set_image(arboard::ImageData {
+                        width,
+                        height,
+                        bytes: rgba.as_slice().into(),
+                    })
+                    .is_ok()
             })
         });
         if placed {
             return;
         }
+        let (Ok(w), Ok(h)) = (i32::try_from(width), i32::try_from(height)) else {
+            return;
+        };
         gtk::glib::MainContext::default().invoke(move || {
-            let texture = gtk::gdk::Texture::from_bytes(&gtk::glib::Bytes::from_owned(png));
-            if let (Some(display), Ok(texture)) = (gtk::gdk::Display::default(), texture) {
+            let texture = gtk::gdk::MemoryTexture::new(
+                w,
+                h,
+                gtk::gdk::MemoryFormat::R8g8b8a8,
+                &gtk::glib::Bytes::from_owned(rgba),
+                width * 4,
+            );
+            if let Some(display) = gtk::gdk::Display::default() {
                 gtk::prelude::DisplayExt::clipboard(&display).set_texture(&texture);
             }
         });
@@ -1367,6 +1382,21 @@ mod tests {
         let big = rgba_to_png(5000, 10, vec![255; 5000 * 10 * 4]).unwrap();
         let (width, height, _) = image_to_rgba(&big).unwrap();
         assert_eq!((width, height), (4096, 8), "long side capped, shape kept");
+    }
+
+    /// C1: a picture over the bound is refused, and nothing in this file hands
+    /// the raw bytes to GTK to decode unbounded on the main loop.
+    #[test]
+    fn a_picture_over_the_bound_is_never_decoded() {
+        // A PNG header claiming 6000 x 6000 (36 Mpx, over the 32 Mpx bound).
+        let mut png = vec![0x89, b'P', b'N', b'G', 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13];
+        png.extend_from_slice(b"IHDR");
+        png.extend_from_slice(&6000u32.to_be_bytes());
+        png.extend_from_slice(&6000u32.to_be_bytes());
+        png.extend_from_slice(&[8, 6, 0, 0, 0, 0, 0, 0, 0]);
+        assert_eq!(image_to_rgba(&png), None);
+        let production = crate::source_scan::production(include_str!("clipboard.rs"));
+        assert!(!production.contains("Texture::from_bytes"));
     }
 
     /// A phone's photo arrives as JPEG (F3): recognised and decoded too.
