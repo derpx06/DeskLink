@@ -513,9 +513,11 @@ class DeskLinkApplication : Application() {
         @WorkerThread
         override fun onConnectionReceived(link: BaseLink) {
             val previousInstance = devices[link.deviceId]?.peerInstanceId
-            val device = devices[link.deviceId]?.also { existing ->
-                existing.addLink(link)
-            } ?: run {
+            val existing = devices[link.deviceId]
+            // A refused link proves nothing: it must not register a session (closing the healthy link's
+            // transport) nor report an instanceId (dropping the live WebRTC peer as "restarted").
+            if (existing != null && !existing.addLink(link)) return
+            val device = existing ?: run {
                 Device(this@DeskLinkApplication, link).also { created ->
                     devices[link.deviceId] = created
                     created.addPairingCallback(devicePairingCallback)

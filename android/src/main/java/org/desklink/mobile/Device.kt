@@ -863,7 +863,8 @@ class Device : PacketReceiver {
         }.getOrDefault(false)
     }
 
-    fun addLink(link: BaseLink) {
+    /** False when the link was refused (its certificate is not this device's): the caller must not use it. */
+    fun addLink(link: BaseLink): Boolean {
         if (!linkSpeaksForThisDevice(link)) {
             Log.e(
                 "DeskLink/Device",
@@ -873,7 +874,7 @@ class Device : PacketReceiver {
                 .onFailure { error ->
                     Log.w("DeskLink/Device", "Could not close a rejected ${link.name} link", error)
                 }
-            return
+            return false
         }
 
         // A pairing negotiation belongs to the certificate it was started on;
@@ -948,6 +949,7 @@ class Device : PacketReceiver {
         if (!isPaired) runCatching { pairingHandler.sendOwedPairFalse() }
         // An introduction answered yes: the lower id asks to pair now that a link to that certificate exists.
         if (!isPaired) runCatching { org.desklink.mobile.plugins.introduce.Introductions.onLink(this) }
+        return true
     }
 
     @WorkerThread
