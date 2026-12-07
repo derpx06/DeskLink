@@ -1435,6 +1435,44 @@ fn the_worker_guard_clears_its_attempt_on_panic_but_not_a_newer_one() {
     assert_eq!(attempt(&desktop).as_deref(), Some("a2"));
 }
 
+/// E2: an event worker whose thread cannot start (the process at its thread
+/// limit) leaves no peer installed: the attempt is cleared, so every
+/// recovery path can start a new one.
+#[test]
+fn a_worker_that_cannot_start_leaves_no_peer_installed() {
+    use super::{spawn_guarded, PeerWorkerGuard};
+    use crate::device_links::core::test_link::TestNetwork;
+    use crate::device_links::daemon::test_peer::peer_pair;
+    let net = TestNetwork::new();
+    let (desktop, _phone) = peer_pair(&net, "nospawn-desk", "nospawn-phone");
+    let attempt = || {
+        desktop
+            .sessions
+            .with_session(&desktop.binding, |session| {
+                session.webrtc_attempt_id.clone()
+            })
+            .unwrap()
+    };
+    desktop
+        .sessions
+        .with_session(&desktop.binding, |session| {
+            session.webrtc_attempt_id = Some("e2".to_string());
+        })
+        .unwrap();
+    let guard = PeerWorkerGuard {
+        binding: desktop.binding.clone(),
+        attempt_id: "e2".into(),
+        sessions: Arc::clone(&desktop.sessions),
+    };
+    let started = spawn_guarded(
+        guard,
+        |_body| Err(std::io::Error::from_raw_os_error(11)),
+        || unreachable!("never runs"),
+    );
+    assert!(started.is_err());
+    assert_eq!(attempt(), None, "the stuck attempt is cleared");
+}
+
 /// F-QA3-4 hardening: an OLD generation's worker leaving late, after a redial
 /// registered a newer link. If the newer generation already has its own peer,
 /// the device-keyed state (a Phone Screen share, a remote session, transfers)
