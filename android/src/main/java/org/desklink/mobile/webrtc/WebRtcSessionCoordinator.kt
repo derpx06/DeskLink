@@ -93,6 +93,7 @@ class WebRtcSessionCoordinator(
     private var recoveryInProgress = false
     private var offerWatchdog: ScheduledFuture<*>? = null
     private var answerWatchdog: ScheduledFuture<*>? = null
+    private var featureReadyWatchdog: ScheduledFuture<*>? = null
     private var disconnectedGrace: ScheduledFuture<*>? = null
     private var disconnectedGraceAttemptId: String? = null
     private var remoteHeartbeat: ScheduledFuture<*>? = null
@@ -275,6 +276,18 @@ class WebRtcSessionCoordinator(
         ) {
             beginIfSupported()
             askDeskToOfferIfSilent()
+            return
+        }
+        // A stalled attempt is a failure like any other: replaced through the ladder, so a network
+        // where ICE never completes climbs to "unavailable" instead of rebuilding every ~20 s for ever.
+        // A new link still starts over at once (below).
+        val stalled = synchronized(lock) {
+            val attempt = activeAttemptId
+            val current = activeBinding?.takeIf(sessions::isCurrent)
+            if (!newLink && attempt != null && current != null) current to attempt else null
+        }
+        if (stalled != null) {
+            scheduleRecovery(stalled.first, stalled.second, "WebRTC attempt stalled", notifyPeer = false)
             return
         }
         withIceServers { iceServers ->
@@ -1152,6 +1165,7 @@ class WebRtcSessionCoordinator(
                     currentTransport(binding, message.sessionAttemptId).also {
                         handover.answerSdp = sdp
                         cancelAnswerWatchdogLocked()
+                        armFeatureReadyWatchdogLocked(binding, message.sessionAttemptId)
                     }
                 }
                 answered.setRemoteDescription(SessionDescription.Type.ANSWER, sdp)
@@ -3128,6 +3142,8 @@ class WebRtcSessionCoordinator(
         unwatchDisplay()
         cancelLivenessLocked()
         cancelAnswerWatchdogLocked()
+        featureReadyWatchdog?.cancel(false)
+        featureReadyWatchdog = null
         cancelDisconnectedGraceLocked()
         cancelRemoteHeartbeatLocked()
         cancelOfferWatchdogLocked()
@@ -3221,6 +3237,21 @@ class WebRtcSessionCoordinator(
                 scheduleRecovery(binding, attemptId, "No answer to the WebRTC offer", notifyPeer = false)
             }
         }, ANSWER_TIMEOUT_MS, TimeUnit.MILLISECONDS)
+    }
+
+    /** A negotiation not feature-ready [FEATURE_READY_TIMEOUT_MS] after the answer is rebuilt, through the ladder. */
+    private fun armFeatureReadyWatchdogLocked(binding: SessionBinding, attemptId: String) {
+        featureReadyWatchdog?.cancel(false)
+        featureReadyWatchdog = recoveryExecutor.schedule({
+            val stalled = synchronized(lock) {
+                featureReadyWatchdog = null
+                !closed && activeAttemptId == attemptId && sessions.isCurrent(binding) &&
+                    transport?.isReadyForPackets() != true
+            }
+            if (stalled) {
+                scheduleRecovery(binding, attemptId, "Not feature-ready ${FEATURE_READY_TIMEOUT_MS / 1000} s after the answer", notifyPeer = false)
+            }
+        }, FEATURE_READY_TIMEOUT_MS, TimeUnit.MILLISECONDS)
     }
 
     private fun cancelAnswerWatchdogLocked() {
@@ -3354,6 +3385,8 @@ class WebRtcSessionCoordinator(
         // The measured LAN offer→answer is ~0.3 s; 5 s leaves room for the
         // desktop building its first GStreamer pipeline.
         const val ANSWER_TIMEOUT_MS = 5_000L
+        /** As the desk: a negotiation not feature-ready this long after the answer is rebuilt. */
+        const val FEATURE_READY_TIMEOUT_MS = 10_000L
         /** A little longer than the desktop's own two-minute portal timeout. */
         private const val REMOTE_REQUEST_TIMEOUT_SECONDS = 135L
 
