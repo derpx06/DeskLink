@@ -742,9 +742,10 @@ class WebRtcSessionCoordinator(
     internal fun onLivenessEnvelope(binding: SessionBinding, envelope: WebRtcEnvelope) {
         runCatching {
             require(sessions.isCurrent(binding)) { "Stale DeskLink session" }
-            peerLiveness.onInbound(SystemClock.elapsedRealtime())
             val wire = requireNotNull(wireForCallback()) { "No active DeskLink WebRTC wire binding" }
             envelope.requireBoundTo(wire.peerDeviceId, wire.sessionId, wire.generation)
+            // Only a message that passed the wire check is proof of this peer's life.
+            peerLiveness.onInbound(SystemClock.elapsedRealtime())
             // Heartbeats are idempotent, so no replay-cache entry; only a heartbeat may use this channel.
             val packet = WebRtcPacketBridge.decode(wire, envelope)
             require(packet.type == DeskLinkProtocol.PACKET_TYPE_HEARTBEAT) { "Only heartbeats use the liveness channel" }
@@ -1356,8 +1357,8 @@ class WebRtcSessionCoordinator(
             override fun onLivenessEnvelope(envelope: WebRtcEnvelope) = onLivenessEnvelope(binding, envelope)
 
             override fun onFileFrame(frame: ByteArray) {
-                // Any inbound data is proof of life; the manager only queues the frame.
-                peerLiveness.onInbound(SystemClock.elapsedRealtime())
+                // Inbound data is proof of life, from the current session's peer only; the manager only queues the frame.
+                if (sessions.isCurrent(binding)) peerLiveness.onInbound(SystemClock.elapsedRealtime())
                 fileTransfers.handleFrame(frame)
             }
 
@@ -1366,7 +1367,6 @@ class WebRtcSessionCoordinator(
             override fun onEnvelope(envelope: WebRtcEnvelope) {
                 runCatching {
                     require(sessions.isCurrent(binding)) { "Stale DeskLink session" }
-                    peerLiveness.onInbound(SystemClock.elapsedRealtime())
                     // Bind the envelope to the current wire before recording its
                     // ID, so a message that was never entitled to this session
                     // cannot burn an identifier. This deliberately does NOT
@@ -1378,6 +1378,7 @@ class WebRtcSessionCoordinator(
                         "No active DeskLink WebRTC wire binding"
                     }
                     envelope.requireBoundTo(wire.peerDeviceId, wire.sessionId, wire.generation)
+                    peerLiveness.onInbound(SystemClock.elapsedRealtime())
                     // Terminal traffic is routed before the replay cache: a busy terminal would
                     // wrap its 4096 entries in about a minute and evict every other feature's
                     // replay protection. Only control messages are recorded there (see below).
@@ -1709,35 +1710,7 @@ class WebRtcSessionCoordinator(
             }
             WebRtcHandoverControlKind.FEATURE_READY -> {
                 handover.remoteFeatureReadyReceived = true
-                if (handover.localFeatureReadySent && handover.remoteFeatureReadyReceived) {
-                    if (!activeTransport.isReadyForPackets()) {
-                        activeTransport.advanceHandover(WebRtcHandoverMessage.FEATURE_READY)
-                    }
-                    device.setWebRtcTransport(activeTransport)
-                    device.setWebRtcRecoveryPending(false)
-                    recoveryInProgress = false
-                    val wire = requireNotNull(activeWireBinding)
-                    runCatching { fileTransfers.resumeSends(wire) }
-                        .onFailure { publish("Failed", it.message) }
-                    terminalLinkEvent { terminal.onLinkReady(wire) }
-                    // Not a reset: only 60 s of healthy feature-ready starts the ladder over.
-                    recovery.markReady()
-                    device.setWebRtcUnavailable(false)
-                    startLivenessLocked(binding, attemptId)
-                    publish("FeatureReady", "LAN is now bootstrap and signaling only")
-                    // Every owner sends its full snapshot (battery, phone media, clipboard,
-                    // notifications…); the desk replaces its copy (contract Phase 1).
-                    device.onFeatureReady()
-                    // F1: "Play <desk>'s sound here" asks again on every link (sessions end with the peer).
-                    if (org.desklink.mobile.plugins.audio.PhoneAudio.playDeskSound(context, device.deviceId)) requestDeskSoundLocked()
-                    // The person was watching the desktop when the old peer went:
-                    // ask again. Control follows the picture in MousePadActivity,
-                    // and the session password is offered again with the request.
-                    if (resumeScreen.getAndSet(false)) {
-                        device.getPlugin(ScreenControlPlugin::class.java)?.onRemoteScreenRequesting()
-                        requestRemoteView(WebRtcScreenDirection.DESKTOP_TO_PHONE)
-                    }
-                }
+                if (handover.localFeatureReadySent) completeFeatureReadyLocked(binding, attemptId, activeTransport)
             }
             WebRtcHandoverControlKind.DEGRADED -> {
                 activeTransport.advanceHandover(WebRtcHandoverMessage.DEGRADED)
@@ -1748,6 +1721,41 @@ class WebRtcSessionCoordinator(
                 publish("Degraded", "WebRTC recovery is required")
             }
             WebRtcHandoverControlKind.CLOSE -> closeLocked()
+        }
+    }
+
+    /**
+     * Both feature-readys are in: the transport carries features. Called from whichever comes second, our own (held for the
+     * channels and sent from `onRequiredChannelOpen`) or the desk's; done only on the desk's, a desk that sent first left
+     * the handover unfinished. Caller holds [lock].
+     */
+    private fun completeFeatureReadyLocked(binding: SessionBinding, attemptId: String, activeTransport: WebRtcTransport) {
+        if (!activeTransport.isReadyForPackets()) {
+            activeTransport.advanceHandover(WebRtcHandoverMessage.FEATURE_READY)
+        }
+        device.setWebRtcTransport(activeTransport)
+        device.setWebRtcRecoveryPending(false)
+        recoveryInProgress = false
+        val wire = requireNotNull(activeWireBinding)
+        runCatching { fileTransfers.resumeSends(wire) }
+            .onFailure { publish("Failed", it.message) }
+        terminalLinkEvent { terminal.onLinkReady(wire) }
+        // Not a reset: only 60 s of healthy feature-ready starts the ladder over.
+        recovery.markReady()
+        device.setWebRtcUnavailable(false)
+        startLivenessLocked(binding, attemptId)
+        publish("FeatureReady", "LAN is now bootstrap and signaling only")
+        // Every owner sends its full snapshot (battery, phone media, clipboard,
+        // notifications…); the desk replaces its copy (contract Phase 1).
+        device.onFeatureReady()
+        // F1: "Play <desk>'s sound here" asks again on every link (sessions end with the peer).
+        if (org.desklink.mobile.plugins.audio.PhoneAudio.playDeskSound(context, device.deviceId)) requestDeskSoundLocked()
+        // The person was watching the desktop when the old peer went:
+        // ask again. Control follows the picture in MousePadActivity,
+        // and the session password is offered again with the request.
+        if (resumeScreen.getAndSet(false)) {
+            device.getPlugin(ScreenControlPlugin::class.java)?.onRemoteScreenRequesting()
+            requestRemoteView(WebRtcScreenDirection.DESKTOP_TO_PHONE)
         }
     }
 
@@ -1778,6 +1786,7 @@ class WebRtcSessionCoordinator(
             controlMessage(WebRtcHandoverControlKind.FEATURE_READY, attemptId),
         )
         handover.localFeatureReadySent = true
+        if (handover.remoteFeatureReadyReceived) completeFeatureReadyLocked(binding, attemptId, currentTransport(binding, attemptId))
     }
 
     private fun sendControl(
