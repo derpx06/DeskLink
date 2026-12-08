@@ -108,7 +108,7 @@ class WebRtcSessionCoordinator(
      * A queued timer from an older lease must never cancel or extend a newer
      * one. */
     private var remoteHeartbeatEpoch = 0L
-    private val recovery = WebRtcRecoveryPolicy()
+    private val recovery = WebRtcRecoveryPolicy { SystemClock.elapsedRealtime() } // counts the doze too (AV7)
     private val recoveryExecutor = org.desklink.mobile.helpers.Guarded.Scheduled("DeskLink-WebRTC-Recovery-${device.deviceId}")
     private val pendingInitiation = ExpeditableTask(recoveryExecutor)
 
