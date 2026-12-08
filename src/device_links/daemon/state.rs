@@ -961,11 +961,11 @@ mod tests {
             (true, DeviceStatus::Paired, true),
             "4 s+"
         );
+        assert!(!quiet(9, 1, true).0, "the data path heard it");
         assert!(
-            quiet(9, 5, true).0,
+            quiet(1, 9, true).0,
             "a LAN answer does not vouch for the data path"
         );
-        assert!(!quiet(1, 9, true).0, "the data path heard it");
         // Raised, then cleared at once by any inbound packet.
         assert!(quiet(5, 5, true).0);
         clear_quiet(&devices, &info.id);
