@@ -38,6 +38,8 @@ data class LocalFacts(
     val callsPermission: Boolean,
     /** The per-peer control preference ([LocalPermissions.controlGrant]); only read while Accessibility is available. */
     val control: Grant = Grant.ON,
+    /** Device-wide facts for the `req` list (docs/HEALTH.md). */
+    val health: HealthFacts = HealthFacts(),
 )
 
 /** What THIS device allows one peer to do to it (the `desklink.permissions` report), from real per-peer switches and OS state. */
@@ -92,6 +94,7 @@ object LocalPermissions {
             notificationListener = org.desklink.mobile.plugins.notifications.NotificationReceiver.hasReadNotificationsPermission(context),
             contactsPermission = granted(context, Asks.Feature.CONTACTS.permissions()),
             callsPermission = granted(context, Asks.Feature.CALLS.permissions()),
+            health = LocalHealth.read(context),
         )
     }
 
@@ -134,6 +137,6 @@ object LocalPermissions {
             grants[key] = Grant.OFF
             blocked[key] = Neutral.NOT_SUPPORTED
         }
-        return PermissionReport.of(grants, blocked)
+        return PermissionReport.of(grants, blocked, req = LocalHealth.req(f), health = Health.SCHEMA)
     }
 }

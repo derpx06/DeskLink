@@ -706,6 +706,8 @@ class BackgroundService : Service() {
             startForeground(FOREGROUND_NOTIFICATION_ID, createForegroundNotification())
         }
         foregroundStarted = true
+        // The service (re)started: whatever Android changed meanwhile (battery, notifications) is told to the computers.
+        org.desklink.mobile.plugins.permissions.PermissionsReporter.reportAll()
         // Screen-on and connectivity broadcasts only re-announce. They used to
         // drop every LAN link on each unlock, killing in-flight negotiations
         // while the desktop ignored our beacon for up to 15 s.

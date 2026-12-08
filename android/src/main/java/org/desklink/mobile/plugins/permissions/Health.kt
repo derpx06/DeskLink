@@ -183,7 +183,7 @@ object Health {
         }
     }
 
-    private fun token(value: Any?): String? = (value as? String)?.takeIf { s ->
+    internal fun token(value: Any?): String? = (value as? String)?.takeIf { s ->
         s.isNotEmpty() && s.codePointCount(0, s.length) <= MAX_TOKEN && s.all { it in 'a'..'z' || it in 'A'..'Z' || it in '0'..'9' || it in "._:-" }
     }
 
