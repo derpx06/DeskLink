@@ -420,11 +420,11 @@ public class MouseReceiverService extends AccessibilityService {
      * jump a whole page in whichever scrollable node a tree walk found first —
      * on a phone being controlled from the desktop, scrolling barely worked.
      */
-    public static boolean scroll(int dx, int dy) {
+    public static boolean scroll(double dx, double dy) {
         final MouseReceiverService service = instance;
         if (service == null) return false;
-        service.pendingScrollX += dx;
-        service.pendingScrollY += dy;
+        service.pendingScrollX += (float) dx;
+        service.pendingScrollY += (float) dy;
         if (!service.scrollFlushScheduled) {
             service.scrollFlushScheduled = true;
             new Handler(service.getMainLooper()).postDelayed(service::flushScroll, SCROLL_BATCH_MS);

@@ -140,7 +140,10 @@ class MouseReceiverPlugin : Plugin() {
                 }
                 isScroll -> {
                     // Log.i("MouseReceiverPlugin", "scroll dx: $dx dy: $dy")
-                    return MouseReceiverService.scroll(dx, dy) // dx is always 0
+                    // Fractions count (a touchpad sends small steps; the service adds them up). The point rides along
+                    // so the swipe starts where the desk's pointer is, not where an unordered move last got to.
+                    if (hasAbsolutePosition) MouseReceiverService.setPos(x, y)
+                    return MouseReceiverService.scroll(moveX, moveY)
                 }
             }
         } else {
