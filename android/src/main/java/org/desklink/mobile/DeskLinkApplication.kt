@@ -478,6 +478,12 @@ class DeskLinkApplication : Application() {
         )
         PairingReplacement.superseded(entry(fresh, true), devices.values.filter { it !== fresh }.map { entry(it, false) }).forEach { id ->
             Log.i("DeskLink", "Replacing the offline pairing of a computer paired again under a new identity")
+            // Said, not silent: the replaced pairing is named (PAIRING-7).
+            devices[id]?.name?.let { old ->
+                android.os.Handler(android.os.Looper.getMainLooper()).post {
+                    org.desklink.mobile.ui.compose.components.DeskToast.show(this, getString(R.string.pairing_replaced_twin, old), true)
+                }
+            }
             devices[id]?.unpair()
         }
     }
