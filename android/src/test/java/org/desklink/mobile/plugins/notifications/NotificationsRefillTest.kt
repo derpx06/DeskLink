@@ -52,6 +52,8 @@ class NotificationsRefillTest {
         val sbn = StatusBarNotification(
             "com.example.off", "com.example.off", 7, null, 1000, 1, 0, Notification(), Process.myUserHandle(), 0L,
         )
+        NotificationsPlugin::class.java.getDeclaredField("mainHandler").apply { isAccessible = true }
+            .set(p, android.os.Handler(android.os.Looper.getMainLooper()))
         db.setEnabled("com.example.off", false)
         val key = sbn.key
         p.currentNotifications.add(key)
