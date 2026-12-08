@@ -641,6 +641,14 @@ internal fun permissionRows(
             relevant = needs.notificationAccess || NotificationManagerCompat.getEnabledListenerPackages(context).contains(context.packageName),
             id = "notification_access",
         ))
+        // Allowed in Android's list but not bound: nothing is mirrored, which the row above alone would not say.
+        if (needs.notificationAccess && org.desklink.mobile.helpers.ListenerRebind.allowedButUnbound(context)) {
+            add(PermissionRow(
+                R.drawable.sym_notifications, context.getString(R.string.settings_listener_unbound_title), context.getString(R.string.settings_listener_unbound_summary, desk),
+                granted = false, id = "notification_listener_unbound",
+                allow = { Thread { org.desklink.mobile.helpers.ListenerRebind.requestIfNeeded(context) }.start() },
+            ))
+        }
         if (needs.calls) {
             val calls = buildList {
                 add(Manifest.permission.READ_PHONE_STATE)

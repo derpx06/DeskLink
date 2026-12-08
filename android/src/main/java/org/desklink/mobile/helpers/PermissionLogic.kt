@@ -62,14 +62,33 @@ object ListenerRebind {
     fun shouldRebind(now: Long, lastAt: Long, accessGranted: Boolean, connected: Boolean) =
         accessGranted && !connected && (lastAt == 0L || now - lastAt >= MIN_INTERVAL_MS)
 
+    /** Still unbound this long after the first request: the component is switched off and on, the one thing some OEMs need after a force stop or an update. */
+    const val HARD_AFTER_MS = 15_000L
+    private const val HARD_EVERY_MS = 3_600_000L
+    private var firstAt = 0L
+    private var lastHard = 0L
+
+    /** True when the listener is allowed but Android has not bound it: what Settings calls "Allowed, not running". */
+    fun allowedButUnbound(context: Context) = NotificationAccessRoute.enabled(context) &&
+        !org.desklink.mobile.plugins.notifications.NotificationReceiver.isListenerConnected()
+
     @Synchronized
     fun requestIfNeeded(context: Context, connected: Boolean = org.desklink.mobile.plugins.notifications.NotificationReceiver.isListenerConnected()): Boolean {
         val now = android.os.SystemClock.elapsedRealtime()
-        if (!shouldRebind(now, last, NotificationAccessRoute.enabled(context), connected)) return false
+        if (connected || !NotificationAccessRoute.enabled(context)) { firstAt = 0L; return false }
+        if (firstAt == 0L) firstAt = now
+        val component = ComponentName(context, org.desklink.mobile.plugins.notifications.NotificationReceiver::class.java)
+        if (now - firstAt >= HARD_AFTER_MS && (lastHard == 0L || now - lastHard >= HARD_EVERY_MS)) {
+            lastHard = now
+            runCatching {
+                val pm = context.packageManager
+                pm.setComponentEnabledSetting(component, PackageManager.COMPONENT_ENABLED_STATE_DISABLED, PackageManager.DONT_KILL_APP)
+                pm.setComponentEnabledSetting(component, PackageManager.COMPONENT_ENABLED_STATE_ENABLED, PackageManager.DONT_KILL_APP)
+            }
+        }
+        if (!shouldRebind(now, last, true, connected)) return false
         last = now
-        return runCatching {
-            NotificationListenerService.requestRebind(ComponentName(context, org.desklink.mobile.plugins.notifications.NotificationReceiver::class.java))
-        }.isSuccess
+        return runCatching { NotificationListenerService.requestRebind(component) }.isSuccess
     }
 }
 

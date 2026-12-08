@@ -399,6 +399,8 @@ class BackgroundService : Service() {
         if (!::applicationInstance.isInitialized) return
         val working = applicationInstance.devices.values.any { device -> device.isPaired && hasActiveWork(device) }
         if (working) acquireWorkWakeLock() else releaseConnectionWakeLock()
+        // Notification access that is allowed but not bound (an OEM after a force stop or an update) is asked for again at every look; rate limited inside.
+        kotlin.concurrent.thread(name = "listener-rebind") { runCatching { org.desklink.mobile.helpers.ListenerRebind.requestIfNeeded(applicationContext) } }
         // The Wi-Fi radio is kept in its low-latency mode only while work needs it (and never held for a service that merely sits).
         if (working) acquireWifiLock() else releaseWifiLock()
         leaseRecheck.removeCallbacks(leaseRecheckTask)

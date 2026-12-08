@@ -1601,6 +1601,8 @@ SPDX-License-Identifier: GPL-2.0-only OR GPL-3.0-only OR LicenseRef-KDE-Accepted
     <string name="notif_access_setup_done">Notification access is on</string>
     <string name="watchdog_stopped_title">DeskLink was stopped</string>
     <string name="watchdog_stopped_text">Tap to reopen so your computer stays connected.</string>
+    <string name="settings_listener_unbound_title">Notification access is on but not running</string>
+    <string name="settings_listener_unbound_summary">Android has not started it, so nothing is mirrored to %1$s. Tap Allow to ask again.</string>
     <string name="settings_lan_down_title">Computer connections unavailable</string>
     <string name="settings_lan_down_summary">No network port opened. Tap to try again</string>
     <string name="greeting_night">Good night</string>
