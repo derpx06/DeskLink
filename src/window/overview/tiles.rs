@@ -198,10 +198,19 @@ pub(super) fn tiles(daemon: &DaemonHandle, device: &DeviceView) -> gtk::Box {
                 .glide
                 .filter(|glide| glide.device == device.id)
                 .map(|glide| glide.edge);
-            let glide = chip("input-mouse-symbolic", "Glide");
-            let why = current
-                .and(status().problem)
-                .map(|why| format!("\n{why}"))
+            let blocked = crate::device_links::glide::why_for(
+                device,
+                &crate::device_links::config::app_settings(),
+            );
+            let glide = chip(
+                "input-mouse-symbolic",
+                &match &blocked {
+                    Some(why) => format!("Glide · {}", why.short),
+                    None => "Glide".to_string(),
+                },
+            );
+            let why = blocked
+                .map(|why| format!("\n{}", why.words))
                 .unwrap_or_default();
             glide.set_tooltip_text(Some(&format!(
                 "Move this computer's pointer onto {} and back by crossing the screen edge{why}",

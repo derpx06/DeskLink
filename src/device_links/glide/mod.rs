@@ -389,6 +389,173 @@ pub(crate) fn unlock_words(phone: &str) -> String {
     format!("Unlock {phone} to use Glide")
 }
 
+/// What the person can press to get past a reason Glide is not armed.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum WhyFix {
+    /// Nothing to click here: the words say what to do.
+    None,
+    /// Connect to the phone again.
+    Reconnect,
+    /// Ask the phone to turn Glide on there.
+    AskGlide,
+    /// Ask the phone to turn its accessibility on (the control ask).
+    AskControl,
+    /// Ask the desktop for input capture again.
+    TurnOnAgain,
+}
+
+/// Why Glide, set for a phone, is not armed: the words, a short form for the
+/// chip, and the fix. One place, so Home, the tray and Settings agree.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct NotArmed {
+    pub(crate) words: String,
+    pub(crate) short: &'static str,
+    pub(crate) fix: WhyFix,
+}
+
+/// What [`why_not_armed`] reads: the phone and the worker's status.
+pub(crate) struct WhyFacts<'a> {
+    pub(crate) phone: &'a str,
+    /// The link is feature-ready.
+    pub(crate) connected: bool,
+    /// The reconnect ladder ran out.
+    pub(crate) gave_up: bool,
+    pub(crate) dozing: bool,
+    pub(crate) allowed: Option<bool>,
+    pub(crate) locked: bool,
+    pub(crate) service_off: bool,
+    pub(crate) ask: Option<PhoneAsk>,
+    pub(crate) status: &'a Status,
+}
+
+/// The first reason Glide, set for this phone, is not armed; `None` when it is
+/// armed or arming. Every branch of the worker that leaves the edge down is
+/// here, so none is silent.
+pub(crate) fn why_not_armed(f: &WhyFacts) -> Option<NotArmed> {
+    let phone = f.phone;
+    let why = |words: String, short, fix| Some(NotArmed { words, short, fix });
+    if let Availability::Unavailable(reason) = f.status.availability {
+        return why(reason.to_string(), "unavailable", WhyFix::None);
+    }
+    if !f.connected {
+        return if f.gave_up {
+            why(
+                format!("Can't reach {phone}. Glide waits for it."),
+                "can't reach",
+                WhyFix::Reconnect,
+            )
+        } else {
+            why(
+                format!("Waiting for {phone} to connect. Glide is ready as soon as it does."),
+                "waiting",
+                WhyFix::None,
+            )
+        };
+    }
+    if f.status.ready.is_some() {
+        return None;
+    }
+    if f.dozing {
+        return why(
+            format!("{phone}'s screen is off. Unlock {phone} to use Glide."),
+            "screen off",
+            WhyFix::None,
+        );
+    }
+    let Some(allowed) = f.allowed else {
+        return why(
+            format!("{phone} has not said whether Glide is allowed. Open DeskLink on {phone}."),
+            "waiting for phone",
+            WhyFix::None,
+        );
+    };
+    if f.service_off {
+        return why(
+            service_words(phone),
+            "accessibility off",
+            WhyFix::AskControl,
+        );
+    }
+    if f.locked {
+        return why(unlock_words(phone), "locked", WhyFix::None);
+    }
+    if !allowed {
+        let words = match f.ask {
+            Some(ask) => ask_words(phone, ask),
+            None => format!("Glide is off on {phone}. Allow it there."),
+        };
+        return why(words, "off on phone", WhyFix::AskGlide);
+    }
+    if f.status.asking {
+        return why(
+            "Waiting for your OK on this computer: approve Capture Input.".into(),
+            "needs your OK",
+            WhyFix::TurnOnAgain,
+        );
+    }
+    f.status.problem.as_ref().map(|problem| NotArmed {
+        words: problem.clone(),
+        short: if f.status.can_ask_again {
+            "paused"
+        } else {
+            "not working"
+        },
+        fix: if f.status.can_ask_again {
+            WhyFix::TurnOnAgain
+        } else {
+            WhyFix::None
+        },
+    })
+}
+
+/// [`why_not_armed`] for `device`, from what the daemon knows now; `None`
+/// unless Glide is set for it.
+pub(crate) fn why_for(
+    device: &crate::device_links::device::DeviceView,
+    settings: &crate::device_links::config::AppSettings,
+) -> Option<NotArmed> {
+    settings
+        .glide
+        .as_ref()
+        .filter(|glide| glide.device == device.id)?;
+    why_not_armed(&WhyFacts {
+        phone: &device.name,
+        connected: device.feature_transport_ready,
+        gave_up: device.gave_up(),
+        dozing: crate::device_links::webrtc::coordinator::is_dozing(&device.id),
+        allowed: phone_allows(&device.id),
+        locked: phone_locked(&device.id),
+        service_off: phone_needs_service(&device.id),
+        ask: phone_ask(&device.id),
+        status: &status(),
+    })
+}
+
+/// What the person is told when a crossing was not accepted, from what the
+/// phone last said (not a guess that its screen is off).
+pub(crate) fn refusal_words(
+    phone: &str,
+    dozing: bool,
+    report: Option<(bool, bool, bool)>,
+) -> String {
+    let why = match (dozing, report) {
+        (true, _) => "its screen is off. Unlock it",
+        (_, Some((_, _, true))) => {
+            "its accessibility is off. Turn on DeskLink in its Accessibility settings"
+        }
+        (_, Some((_, true, _))) => "it is locked. Unlock it",
+        (_, Some((false, ..))) => "Glide is off there. Allow it on the device",
+        (_, Some(_)) => "it did not accept. Try crossing again",
+        (_, None) => "it did not answer. Open DeskLink on it",
+    };
+    format!("{phone} did not accept the pointer: {why}.")
+}
+
+/// The phone's last report as (allowed, locked, service off), for [`refusal_words`].
+pub(crate) fn report_tuple(device_id: &str) -> Option<(bool, bool, bool)> {
+    report_of(device_id).map(|r| (r.allowed, r.locked, r.service_off))
+}
+
 fn report_of(device_id: &str) -> Option<Report> {
     ALLOWED.lock().ok().and_then(|known| {
         known

@@ -1468,3 +1468,104 @@ fn a_phone_that_goes_silent_gets_the_pointer_back_unless_it_is_dozing() {
     );
     assert!(!link_silent(true, None, false));
 }
+
+mod why_not_armed_table {
+    use super::super::*;
+
+    fn status() -> Status {
+        Status {
+            availability: Availability::Available,
+            gliding: None,
+            problem: None,
+            asking: false,
+            can_ask_again: false,
+            ready: None,
+        }
+    }
+
+    fn facts(status: &Status) -> WhyFacts<'_> {
+        WhyFacts {
+            phone: "Pad",
+            connected: true,
+            gave_up: false,
+            dozing: false,
+            allowed: Some(true),
+            locked: false,
+            service_off: false,
+            ask: None,
+            status,
+        }
+    }
+
+    fn says(edit: impl FnOnce(&mut WhyFacts)) -> Option<(String, WhyFix)> {
+        let status = status();
+        let mut f = facts(&status);
+        edit(&mut f);
+        why_not_armed(&f).map(|why| (why.words, why.fix))
+    }
+
+    /// Every input that keeps the edge down has words and, where one exists, a fix.
+    #[test]
+    fn each_reason_is_visible_with_its_fix() {
+        assert_eq!(says(|_| {}), None);
+        let (words, fix) = says(|f| f.connected = false).unwrap();
+        assert!(words.starts_with("Waiting for Pad"));
+        assert_eq!(fix, WhyFix::None);
+        let (words, fix) = says(|f| {
+            f.connected = false;
+            f.gave_up = true;
+        })
+        .unwrap();
+        assert!(words.starts_with("Can't reach Pad"));
+        assert_eq!(fix, WhyFix::Reconnect);
+        assert!(says(|f| f.dozing = true).unwrap().0.contains("Unlock Pad"));
+        assert!(says(|f| f.allowed = None)
+            .unwrap()
+            .0
+            .contains("has not said"));
+        assert_eq!(
+            says(|f| f.service_off = true),
+            Some((service_words("Pad"), WhyFix::AskControl))
+        );
+        assert_eq!(
+            says(|f| f.locked = true),
+            Some((unlock_words("Pad"), WhyFix::None))
+        );
+        let (words, fix) = says(|f| f.allowed = Some(false)).unwrap();
+        assert!(words.starts_with("Glide is off on Pad"));
+        assert_eq!(fix, WhyFix::AskGlide);
+    }
+
+    #[test]
+    fn status_reasons_come_last_and_a_ready_edge_has_none() {
+        let mut paused = status();
+        paused.problem = Some("paused words".into());
+        paused.can_ask_again = true;
+        let why = why_not_armed(&facts(&paused)).unwrap();
+        assert_eq!(
+            (why.words.as_str(), why.fix),
+            ("paused words", WhyFix::TurnOnAgain)
+        );
+        let mut asking = status();
+        asking.asking = true;
+        assert_eq!(
+            why_not_armed(&facts(&asking)).unwrap().fix,
+            WhyFix::TurnOnAgain
+        );
+        let mut gone = status();
+        gone.availability = Availability::Unavailable("No portal");
+        assert_eq!(why_not_armed(&facts(&gone)).unwrap().words, "No portal");
+        let mut ready = paused.clone();
+        ready.ready = Some(Edge::Left);
+        assert_eq!(why_not_armed(&facts(&ready)), None);
+    }
+
+    #[test]
+    fn a_refused_crossing_says_why() {
+        assert!(refusal_words("Pad", true, None).contains("screen is off"));
+        assert!(refusal_words("Pad", false, Some((false, true, false))).contains("locked"));
+        assert!(refusal_words("Pad", false, Some((false, false, true))).contains("accessibility"));
+        assert!(refusal_words("Pad", false, Some((false, false, false))).contains("Glide is off"));
+        assert!(refusal_words("Pad", false, None).contains("did not answer"));
+    }
+}

@@ -173,47 +173,18 @@ fn phone_primary(phone: &DeviceView, settings: &AppSettings) -> Vec<TrayEntry> {
             );
         }
     }
-    if settings
-        .glide
-        .as_ref()
-        .is_some_and(|glide| glide.device == phone.id)
-        && crate::device_links::glide::phone_locked(&phone.id)
-    {
-        menu.push(TrayEntry::Label(crate::device_links::glide::unlock_words(
-            &phone.name,
-        )));
-    }
-    if settings
-        .glide
-        .as_ref()
-        .is_some_and(|glide| glide.device == phone.id)
-        && crate::device_links::glide::status().paused()
-    {
-        // The desktop ended Glide's permission with the person here: nothing
-        // asks again on its own, so it says so and offers the one click.
-        menu.push(TrayEntry::Label("Glide paused".to_string()));
-        menu.push(TrayEntry::action(
-            "Turn on again".to_string(),
-            format!("glide-again:{}", phone.id),
-        ));
-    }
-    if settings
-        .glide
-        .as_ref()
-        .is_some_and(|glide| glide.device == phone.id)
-        && crate::device_links::glide::phone_needs_service(&phone.id)
-    {
-        // The same need Settings and Find anything show: the step, and the
-        // control ask where the phone takes it.
-        let need = crate::window::requirements::glide_service_off(
-            &crate::window::requirements::PhoneFacts::from_device(phone),
-        );
-        menu.push(TrayEntry::Label(need.title.clone()));
-        if let Some(label) = need.fix.label() {
-            menu.push(TrayEntry::action(
-                label,
-                format!("ask-control:{}", phone.id),
-            ));
+    if let Some(why) = crate::device_links::glide::why_for(phone, settings) {
+        use crate::device_links::glide::WhyFix;
+        menu.push(TrayEntry::Label(why.words.clone()));
+        let fix = match why.fix {
+            WhyFix::None => None,
+            WhyFix::Reconnect => Some(("Try again", "reconnect")),
+            WhyFix::AskGlide => Some(("Ask on phone", "ask-glide")),
+            WhyFix::AskControl => Some(("Ask on phone", "ask-control")),
+            WhyFix::TurnOnAgain => Some(("Turn on again", "glide-again")),
+        };
+        if let Some((label, verb)) = fix {
+            menu.push(TrayEntry::action(label, format!("{verb}:{}", phone.id)));
         }
     }
     // The phone's screen here (it still has to agree), as in the top bar.
@@ -427,6 +398,12 @@ pub(crate) fn entries(
                 label: header,
                 icon,
             });
+            // Glide set for it waits: said where the person looks (the gave-up row below carries Try again).
+            if !phone.gave_up() {
+                if let Some(why) = crate::device_links::glide::why_for(phone, settings) {
+                    menu.push(TrayEntry::Label(why.words));
+                }
+            }
             // The ladder gave up: the way to act on "Try again".
             if let Some(error) = phone
                 .last_error
@@ -644,6 +621,9 @@ pub(crate) fn run(app: &DesklinkApplication, action: &str) {
         )),
         "lock" => daemon.send(DaemonCommand::SendLockRequest(target, true)),
         "glide-again" => crate::device_links::glide::ask_again(),
+        "ask-glide" => {
+            crate::device_links::asks::ask_phone(&target, "glide", true);
+        }
         "ask-control" => {
             crate::device_links::asks::ask_phone(&target, "control", true);
         }
@@ -859,12 +839,22 @@ mod tests {
             );
             status.can_ask_again = true;
         });
+        let mut report = crate::device_links::packet::NetworkPacket::new(
+            crate::device_links::packet::PACKET_TYPE_SHARE_INPUT_DEVICES,
+        );
+        report.set("allowed", true);
+        crate::device_links::glide::on_phone_packet(&id, &report);
         let tray = entries(&[phone(&id, true)], &settings, &[], false);
+        crate::device_links::glide::forget_phone(&id);
         crate::device_links::glide::set_status_for_test(|status| {
             status.problem = None;
             status.can_ask_again = false;
         });
-        assert!(tray.contains(&TrayEntry::Label("Glide paused".into())));
+        assert!(tray.contains(&TrayEntry::Label(
+            crate::device_links::glide_consent::Why::Closed
+                .words()
+                .to_string()
+        )));
         assert!(actions(&tray)
             .iter()
             .any(|action| action == &format!("glide-again:{id}")));
