@@ -54,7 +54,7 @@ impl LinkState {
             return None;
         }
         if device.dozing {
-            return Some("asleep".to_string());
+            return Some("screen off".to_string());
         }
         device
             .rtt_ms
@@ -116,7 +116,7 @@ pub(crate) fn rtt_chip(device: &DeviceView) -> Option<RttChip> {
             text,
             quality: None,
             tooltip: format!(
-                "{} is asleep. Its screen is off, so no round trip is measured until it wakes.",
+                "{}'s screen is off, so the connection speed is not measured until it wakes.",
                 device.name
             ),
         });
@@ -457,8 +457,12 @@ mod tests {
         device.rtt_ms = Some(30);
         device.dozing = true;
         let asleep = rtt_chip(&device).unwrap();
-        assert_eq!((asleep.text.as_str(), asleep.quality), ("asleep", None));
-        assert!(asleep.tooltip.contains("asleep"), "{}", asleep.tooltip);
+        assert_eq!((asleep.text.as_str(), asleep.quality), ("screen off", None));
+        assert!(
+            asleep.tooltip.contains("screen is off"),
+            "{}",
+            asleep.tooltip
+        );
         device.status = DeviceStatus::Unreachable;
         assert_eq!(rtt_chip(&device), None, "away: nothing");
     }
