@@ -124,6 +124,10 @@ pub enum DaemonCommand {
     /// only when an interface a phone's link can depend on changed
     /// (`network::network_view`), never for a container's veth or bridge.
     NetworkMaybeChanged,
+    /// The computer woke from sleep: its monotonic clocks did not run while
+    /// it slept, so every link is asked "are you there?" now and what was
+    /// queued before the sleep (stale by hours) is dropped.
+    Resumed,
     /// Set, change (`Some`) or remove (`None`) the session password.
     SetSessionPassword(Option<String>),
     /// Stop phones viewing/controlling this screen and detach their
@@ -358,6 +362,12 @@ impl DaemonWorker {
                 }
             }
             DaemonCommand::NetworkChanged => self.network_changed(),
+            DaemonCommand::Resumed => {
+                for binding in self.sessions.current_bindings() {
+                    self.sessions.drop_queued_features(&binding);
+                    crate::device_links::webrtc::coordinator::probe_asap(&binding.device_id);
+                }
+            }
             DaemonCommand::NetworkMaybeChanged => {
                 let changed = super::network::note_network_view(self.network_view());
                 if changed.is_empty() {

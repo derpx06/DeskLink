@@ -647,6 +647,19 @@ fn a_feature_is_not_queued_once_the_handover_is_ready() {
 }
 
 #[test]
+fn a_resume_forgets_what_was_queued_before_the_sleep() {
+    let manager = DeviceManager::new();
+    let binding = manager
+        .register_link("phone".to_string(), link("phone"), true)
+        .unwrap()
+        .binding;
+    let ping = crate::device_links::packet::NetworkPacket::new("desklink.ping");
+    assert!(manager.queue_feature(&binding, ping).unwrap());
+    manager.drop_queued_features(&binding);
+    assert!(manager.take_pending_features(&binding).is_empty());
+}
+
+#[test]
 fn stale_queued_features_are_dropped_not_delivered() {
     let manager = DeviceManager::new();
     let binding = manager

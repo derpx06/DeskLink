@@ -251,6 +251,13 @@ impl DeviceManager {
         Ok(())
     }
 
+    /// Forgets what is queued for this session (the computer slept: the
+    /// monotonic clock that ages the queue did not run, so nothing in it can
+    /// be trusted to be fresh).
+    pub fn drop_queued_features(&self, binding: &SessionBinding) {
+        let _ = self.with_session(binding, |session| session.pending_features.clear());
+    }
+
     /// Whether anything is queued for this session (a send that finds a queue
     /// goes behind it, so order holds).
     pub fn has_pending_features(&self, binding: &SessionBinding) -> Result<bool, SessionError> {
