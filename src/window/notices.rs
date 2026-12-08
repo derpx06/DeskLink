@@ -520,7 +520,10 @@ impl DesklinkWindow {
         let toast = adw::Toast::new(&format!("Wi-Fi network “{}” scanned", network.ssid));
         toast.set_use_markup(false);
         toast.set_timeout(15);
-        toast.set_button_label(Some("Join"));
+        // The sandbox has no NetworkManager (system bus): there the text is only copied.
+        if !crate::device_links::pty::host::in_flatpak() {
+            toast.set_button_label(Some("Join"));
+        }
         let window = self.downgrade();
         toast.connect_button_clicked(move |_| {
             let (network, window) = (network.clone(), window.clone());
