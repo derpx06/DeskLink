@@ -15,7 +15,8 @@ const APP_ID: &str = "derx06.desklink.com";
 
 /// A store path dies with the next garbage collection or update, and desktops then skip the entry
 /// while the switch still reads on.
-const NIX_STORE_NOTICE: &str = "DeskLink is running from the Nix store, whose path changes on every update. \
+const NIX_STORE_NOTICE: &str =
+    "DeskLink is running from the Nix store, whose path changes on every update. \
 Install it with environment.systemPackages or home-manager, then turn this on again.";
 
 fn in_flatpak() -> bool {
