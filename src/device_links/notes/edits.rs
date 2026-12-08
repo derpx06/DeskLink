@@ -370,6 +370,18 @@ pub(crate) fn duplicate(id: &str) -> Option<String> {
         for field in ["trashed", "archived", "remind", "remindDone"] {
             meta.f.remove(field);
         }
+        // Only the live attachments come along: removed ones would still count
+        // towards the note's attachment limit.
+        let gone: Vec<String> = meta
+            .att
+            .keys()
+            .filter(|hash| !att::is_live(&meta, hash))
+            .cloned()
+            .collect();
+        for hash in gone {
+            meta.att.remove(&hash);
+            meta.f.remove(&att::removal_field(&hash));
+        }
         meta
     });
     edit_note(&copy, |n| {

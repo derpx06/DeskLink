@@ -660,11 +660,15 @@ impl Page {
                 let (count, list, source) = (count.clone(), list.clone(), Rc::clone(&source));
                 let (asking, shown) = (Rc::clone(&asking), Rc::clone(&shown));
                 let weak = win.downgrade();
+                let phone = device.borrow().2.clone();
                 glib::timeout_add_seconds_local_once(10, move || {
                     if asking.replace(false) {
                         shown.replace(Shown::default());
                         draw(&list, &count, &source.borrow());
                         if let Some(win) = weak.upgrade() {
+                            win.show_feature_toast(&format!(
+                                "{phone} did not answer. Contacts may be off on the phone."
+                            ));
                             win.refresh_soon();
                         }
                     }
