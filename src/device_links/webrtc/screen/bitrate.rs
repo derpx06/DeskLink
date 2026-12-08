@@ -283,6 +283,7 @@ pub(super) fn next_fps(
 /// renegotiate). Debug builds log a stats line every 2 s. Holds only weak
 /// references, so it ends with the pipeline; the returned flag ends it with
 /// the capture.
+#[allow(clippy::too_many_arguments)]
 pub(super) fn spawn_bitrate_controller(
     webrtcbin: &gst::Element,
     encoder: &gst::Element,

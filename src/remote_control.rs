@@ -20,10 +20,11 @@ mod strip;
 pub(crate) use strip::*;
 
 type TickFn = Rc<RefCell<Box<dyn FnMut() -> glib::ControlFlow>>>;
+type WeakTick = std::rc::Weak<RefCell<Box<dyn FnMut() -> glib::ControlFlow>>>;
 
 thread_local! {
     /// Each open phone-screen window's state poll, to run it at once (S2).
-    static TICKS: RefCell<std::collections::HashMap<String, std::rc::Weak<RefCell<Box<dyn FnMut() -> glib::ControlFlow>>>>> =
+    static TICKS: RefCell<std::collections::HashMap<String, WeakTick>> =
         RefCell::default();
 }
 

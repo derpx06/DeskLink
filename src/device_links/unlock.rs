@@ -199,27 +199,27 @@ fn check(
 }
 
 #[cfg(test)]
-/// UNLOCK-2a: every refusal has words for the person at the desk.
-#[test]
-fn every_refusal_has_words() {
-    for refusal in [
-        Refusal::PrefOff,
-        Refusal::NoNonce,
-        Refusal::Expired,
-        Refusal::WrongDevice,
-        Refusal::Replayed,
-        Refusal::NotLocked,
-        Refusal::NotLan,
-        Refusal::NotReady,
-        Refusal::Failed,
-        Refusal::Unsupported,
-    ] {
-        assert!(!refusal.words().is_empty(), "{}", refusal.code());
-    }
-}
-
 mod tests {
     use super::*;
+
+    /// UNLOCK-2a: every refusal has words for the person at the desk.
+    #[test]
+    fn every_refusal_has_words() {
+        for refusal in [
+            Refusal::PrefOff,
+            Refusal::NoNonce,
+            Refusal::Expired,
+            Refusal::WrongDevice,
+            Refusal::Replayed,
+            Refusal::NotLocked,
+            Refusal::NotLan,
+            Refusal::NotReady,
+            Refusal::Failed,
+            Refusal::Unsupported,
+        ] {
+            assert!(!refusal.words().is_empty(), "{}", refusal.code());
+        }
+    }
 
     const ALL_GOOD: Conditions = Conditions {
         allowed: true,

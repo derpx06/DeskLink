@@ -113,9 +113,8 @@ pub(crate) fn shown_for(device: &DeviceView) -> Option<Shown> {
     }
     let media: &MediaStatus = device.media_status.as_ref()?;
     // MEDIA-7: the device card's own rule (a title, or playing), not just "a list".
-    if media.player.is_empty() && media.player_list.is_empty()
-        || !(media.is_playing || !media.title.is_empty())
-    {
+    let empty = media.player.is_empty() && media.player_list.is_empty();
+    if empty || (!media.is_playing && media.title.is_empty()) {
         return None;
     }
     let player = if media.player.is_empty() {
