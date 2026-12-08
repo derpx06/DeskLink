@@ -872,7 +872,12 @@ pub(crate) fn run(anchor: &impl IsA<gtk::Widget>, need: &Need) {
         Fix::ApproveControl(id) => super::prefs::approve_remote_control(&window, id),
         Fix::AskPhone(id, key, _) => {
             if crate::device_links::asks::ask_phone(id, key, true) {
-                window.show_feature_toast("Asking the device. Tap Allow on it");
+                use crate::device_links::asks::{phone_ask, AskState};
+                window.show_feature_toast(if phone_ask(id, key) == Some(AskState::Undelivered) {
+                    "Can't reach the device right now. It will ask once it is connected"
+                } else {
+                    "Asking the device. Tap Allow on it"
+                });
             } else {
                 window.show_feature_toast("Already asked. Check the device");
             }
