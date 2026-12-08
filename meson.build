@@ -28,3 +28,13 @@ install_subdir('gnome-shell-extension/desklink@derx06.github.io',
 install_data('COPYING', 'THIRD_PARTY_LICENSES',
   install_dir: get_option('datadir') / 'licenses' / 'desklink',
 )
+
+# Receive-buffer limit for the phone's screen at high quality. System-prefix
+# (distribution package) installs only: not a Flatpak (/app) or a user prefix.
+# Nothing is applied at install time; it takes effect at the next boot or
+# `sysctl --system`, and a later sysctl.d file overrides it.
+if get_option('prefix') == '/usr'
+  install_data('data/60-desklink.conf',
+    install_dir: '/usr/lib/sysctl.d',
+  )
+endif
