@@ -150,6 +150,9 @@ pub(super) fn forget(device_id: &str) {
     if let Ok(mut failed) = preflight_failures().lock() {
         failed.remove(device_id);
     }
+    if let Ok(mut sent) = probes_sent().lock() {
+        sent.remove(device_id);
+    }
 }
 
 /// The silence of a link seen through both clocks: whichever heard the phone

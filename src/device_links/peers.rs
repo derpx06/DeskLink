@@ -97,6 +97,7 @@ mod tests {
             "device_links/webrtc/screen/inbound.rs:PARKED",
             "device_links/webrtc/coordinator/liveness.rs:PROBE_NOW",
             "device_links/webrtc/coordinator/liveness.rs:ASAP",
+            "device_links/webrtc/coordinator/liveness.rs:SENT",
             "device_links/webrtc/coordinator/liveness.rs:FAILED",
             "device_links/webrtc/coordinator/liveness.rs:LEAVING",
             "device_links/webrtc/coordinator/recovery.rs:STREAKS",
