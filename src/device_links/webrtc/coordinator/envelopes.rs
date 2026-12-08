@@ -257,24 +257,31 @@ pub(super) fn handle_peer_envelope(
                 let size = message.screen_width.zip(message.screen_height);
                 // The phone names the size: bounded here, not by 8192 x 8192
                 // (a 268 MB frame composited and encoded at up to 60 fps).
-                match size
-                    .filter(|(width, height)| extend_size_ok(*width, *height))
-                    .filter(|_| {
-                        crate::platform::Platform::current()
+                // A bad size is this request's fault (the phone mirrors once);
+                // no virtual monitor is the desk's (the phone remembers it).
+                let refusal = match size.filter(|(width, height)| extend_size_ok(*width, *height)) {
+                    None => Some("extend-size"),
+                    Some(_)
+                        if !crate::platform::Platform::current()
                             .capture
-                            .virtual_display_supported()
-                    }) {
-                    Some(size) => request.extend = Some(size),
-                    None => {
-                        return deny_view(
-                            &*peer,
-                            wire,
-                            attempt_id,
-                            &message.remote_session_id,
-                            sequence,
-                            "extend-unsupported".to_string(),
-                        )
+                            .virtual_display_supported() =>
+                    {
+                        Some("extend-unsupported")
                     }
+                    Some(size) => {
+                        request.extend = Some(size);
+                        None
+                    }
+                };
+                if let Some(reason) = refusal {
+                    return deny_view(
+                        &*peer,
+                        wire,
+                        attempt_id,
+                        &message.remote_session_id,
+                        sequence,
+                        reason.to_string(),
+                    );
                 }
             }
             let started = start_desktop_portal_session(

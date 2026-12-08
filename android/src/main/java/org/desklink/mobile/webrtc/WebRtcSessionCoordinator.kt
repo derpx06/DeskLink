@@ -2361,6 +2361,12 @@ class WebRtcSessionCoordinator(
                     requestRemoteView(WebRtcScreenDirection.DESKTOP_TO_PHONE)
                     return@synchronized
                 }
+                if (message.reason == org.desklink.mobile.plugins.screen.ScreenDisplay.REASON_SIZE) {
+                    org.desklink.mobile.plugins.screen.ScreenDisplay.mirrorOnce(device.deviceId)
+                    screen?.onExtendUnsupported()
+                    requestRemoteView(WebRtcScreenDirection.DESKTOP_TO_PHONE)
+                    return@synchronized
+                }
                 passwordDenial(message.reason)?.let { screen?.onPasswordDenied(it, control = false) }
                     ?: screen?.onRemoteViewFailed(
                         when (message.reason) {

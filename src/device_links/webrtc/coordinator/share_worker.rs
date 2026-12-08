@@ -187,7 +187,13 @@ fn start_extended_display(
     let key = format!("{device_id}:extend");
     let stored = crate::device_links::config::remote_desktop_token(&key);
     let (display, source) = match VirtualDisplay::start(cancel, stored.as_deref(), pixels) {
-        Err(error) if stored.is_some() => {
+        // Only a grant the portal could not use is forgotten: a cancel or a
+        // D-Bus blip keeps it (forgetting costs another GNOME dialog).
+        Err(error)
+            if stored.is_some()
+                && error == crate::device_links::webrtc::remote_desktop_portal::NO_SCREEN_STREAM
+                && !cancel.load(std::sync::atomic::Ordering::Acquire) =>
+        {
             debug_log!(
                 "[DeskLink] Remembered extended-display grant failed ({error}); asking again"
             );
@@ -226,9 +232,12 @@ fn start_extended_display(
         )
     })?;
     // The monitor appears once the capture has negotiated its size.
-    let scale = virtual_display::apply_scale(&before, pixels);
+    let scale = virtual_display::apply_scale(&before, pixels, cancel);
     let logical = virtual_display::logical_size(pixels, scale);
-    display.settle(logical);
+    display.settle(logical, cancel);
+    if cancel.load(std::sync::atomic::Ordering::Acquire) {
+        return Err("The desktop share was cancelled".to_string());
+    }
     debug_log!(
         "[DeskLink] Extended display {}x{} px at scale {scale} ({}x{} logical) for {device_id}",
         pixels.0,
@@ -747,6 +756,10 @@ fn run_desktop_portal_worker(
     };
     // Moves the share to the next screen and tells the phone its new size.
     let shown = std::cell::Cell::new(0usize);
+    // The size announcement of a switch, held until the new capture's first
+    // packet leaves: the phone maps taps by it and the old picture is gone.
+    let pending_ready =
+        std::cell::Cell::new(None::<(crate::device_links::webrtc::remote_desktop_portal::PortalStream, std::time::Instant)>);
     let switch_screen = || {
         let next = portal.next_stream();
         if let Err(error) = capture(next) {
@@ -755,6 +768,14 @@ fn run_desktop_portal_worker(
             eprintln!("[DeskLink] Could not switch screens: {error}");
         }
         shown.set((shown.get() + 1) % portal.stream_count().max(1));
+        pending_ready.set(Some((next, std::time::Instant::now())));
+        debug_log!(
+            "[DeskLink] Desktop share for {device_id} switched to a {}x{} screen",
+            next.width,
+            next.height
+        );
+    };
+    let announce_switch = |next: crate::device_links::webrtc::remote_desktop_portal::PortalStream| {
         let sequence = remote_session::sessions().lock().ok().and_then(|mut open| {
             open.get_mut(&device_id)
                 .map(|session| session.next_sequence())
@@ -778,11 +799,6 @@ fn run_desktop_portal_worker(
             ready.screen_index = Some(shown.get() as i32);
             let _ = send_remote_session_message(&*peer, &wire, &ready);
         }
-        debug_log!(
-            "[DeskLink] Desktop share for {device_id} switched to a {}x{} screen",
-            next.width,
-            next.height
-        );
     };
 
     // While the phone can type here, tell it when a text input takes focus,
@@ -836,11 +852,26 @@ fn run_desktop_portal_worker(
     let mut restarts = 0u32;
     let mut last_rebuild: Option<std::time::Instant> = None;
     let mut scroll_open: Option<std::time::Instant> = None;
+    let mut display_watch = DisplayWatch::default();
     'serve: loop {
         // The desk's stop, even when its `Stop` command found the queue full.
         if cancel.load(Ordering::Acquire) {
             stopped_here = stopped_here.or_else(|| stopped.lock().ok().and_then(|mut s| s.take()));
             break;
+        }
+        if let Some((next, since)) = pending_ready.get() {
+            if peer.desktop_screen_frames_sent() > 0 || since.elapsed() >= SWITCH_PICTURE_WAIT {
+                pending_ready.set(None);
+                announce_switch(next);
+                display_watch.reset();
+            }
+        } else if let Some(size) = peer.desktop_screen_source_size() {
+            // A resolution, scale or rotation change mid-share: the phone's
+            // taps would land by the old size. End it; Try again re-asks.
+            if request.extend.is_none() && display_watch.changed(size) {
+                stopped_here = Some("The computer's display changed".to_string());
+                break;
+            }
         }
         // A scroll gesture ends when its steps stop coming.
         if scroll_open.is_some_and(|last| last.elapsed() >= SCROLL_FINISH_AFTER) {
@@ -878,12 +909,13 @@ fn run_desktop_portal_worker(
                 if let Err(error) = capture(portal.active()) {
                     eprintln!("[DeskLink] Could not rebuild the desktop capture: {error}");
                 }
+                display_watch.reset();
                 last_frames = peer.desktop_screen_frames_sent();
                 last_progress = std::time::Instant::now();
                 last_rebuild = Some(last_progress);
             }
         }
-        let wait = if scroll_open.is_some() {
+        let wait = if scroll_open.is_some() || pending_ready.get().is_some() {
             SCROLL_FINISH_AFTER
         } else {
             std::time::Duration::from_millis(500)
@@ -1023,6 +1055,31 @@ fn run_desktop_portal_worker(
 
 /// The `screen-error` that tells the phone its view of this screen ended,
 /// and why.
+/// How long a switched screen may take to deliver its first packet before
+/// the phone is told its size anyway.
+const SWITCH_PICTURE_WAIT: std::time::Duration = std::time::Duration::from_secs(2);
+
+/// The capture's pixel size as first seen (per capture: it is reset when the
+/// capture is rebuilt), so a later different size reads as a display change.
+#[derive(Default)]
+struct DisplayWatch(Option<(i32, i32)>);
+
+impl DisplayWatch {
+    fn reset(&mut self) {
+        self.0 = None;
+    }
+
+    fn changed(&mut self, size: (i32, i32)) -> bool {
+        match self.0 {
+            None => {
+                self.0 = Some(size);
+                false
+            }
+            Some(first) => first != size,
+        }
+    }
+}
+
 pub(super) fn screen_stopped(
     attempt_id: &str,
     wire: &WebRtcWireBinding,
@@ -1103,4 +1160,19 @@ pub(super) fn apply_input_batch(
         }
     }
     false
+}
+
+#[cfg(test)]
+mod display_watch_tests {
+    use super::DisplayWatch;
+
+    #[test]
+    fn a_size_change_mid_share_is_a_display_change() {
+        let mut watch = DisplayWatch::default();
+        assert!(!watch.changed((2560, 1440)), "the first size is learned");
+        assert!(!watch.changed((2560, 1440)));
+        assert!(watch.changed((1920, 1080)));
+        watch.reset();
+        assert!(!watch.changed((1920, 1080)), "a rebuilt capture starts afresh");
+    }
 }

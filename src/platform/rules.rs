@@ -614,7 +614,8 @@ pub fn evaluate(probe: &Probe) -> Vec<Check> {
             && has_portal("ScreenCast")
             && probe.screencast_sources.is_some_and(|s| s & 4 != 0)
             // Hyprland's VIRTUAL source shares a workspace, not a new monitor,
-            // and Extend places the monitor through Mutter: GNOME and KDE only.
+            // and only Mutter scales the new monitor (GNOME; on KDE it stays at scale 1).
+            // GNOME and KDE only.
             && matches!(family, Family::Gnome | Family::Kde)
         {
             check(

@@ -19,11 +19,17 @@ object ScreenDisplay {
     const val EXTEND = "extend"
     const val REASON_UNSUPPORTED = "extend-unsupported"
 
+    /** The desk could not use this view's size: mirror this once, Extend stays chosen (an older desk never sends it). */
+    const val REASON_SIZE = "extend-size"
+
     /** The phone view's size in physical pixels, as the desk screen last laid it out (observable). */
     var viewArea by mutableStateOf<Pair<Int, Int>?>(null)
 
     /** Desks that refused Extend in this process: they mirror until the person asks again. */
     private val refused = ConcurrentHashMap.newKeySet<String>()
+
+    /** Desks whose next ask mirrors once, without forgetting Extend. */
+    private val mirrorOnce = ConcurrentHashMap.newKeySet<String>()
 
     private fun key(deviceId: String) = "screen_display_$deviceId"
 
@@ -43,7 +49,9 @@ object ScreenDisplay {
 
     /** What the next `request-view` asks for. */
     fun requested(context: Context, deviceId: String): String =
-        if (deviceId in refused) MIRROR else chosen(context, deviceId)
+        if (deviceId in refused || mirrorOnce.remove(deviceId)) MIRROR else chosen(context, deviceId)
+
+    fun mirrorOnce(deviceId: String) { mirrorOnce += deviceId }
 
     fun refusedBy(deviceId: String) { refused += deviceId }
 
