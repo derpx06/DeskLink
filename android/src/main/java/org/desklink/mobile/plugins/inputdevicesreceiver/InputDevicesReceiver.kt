@@ -60,6 +60,7 @@ class InputDevicesReceiverPlugin : Plugin() {
 
     override fun onDestroy() {
         displayManager.unregisterDisplayListener(displayListener)
+        disarm()
         if (Glide.activeDesk == device.deviceId) stop(release = false)
         cancelAsk(context, device.deviceId)
     }
@@ -72,6 +73,7 @@ class InputDevicesReceiverPlugin : Plugin() {
      * could be taken. Sent on every feature-ready and whenever the switch or the service changes.
      */
     fun reportAllowed() {
+        keepServiceBound()
         val ready = glideAllowed()
         // Locked: not now, and why (the desk says "Unlock <phone> to use Glide"); allowed again once unlocked (USER_PRESENT).
         val locked = ready && locked()
@@ -109,6 +111,22 @@ class InputDevicesReceiverPlugin : Plugin() {
     /** The link is gone: the desk's own link-loss rule gives it its pointer back; here the overlay must not stay. */
     override fun onFeatureLost() {
         if (Glide.activeDesk == device.deviceId) stop(release = false)
+        disarm()
+    }
+
+    /** Armed: the switch is on for this desk, its link is live and the gate manages the service: the service is switched on now and stays (GL2). */
+    private fun keepServiceBound() {
+        val armed = Glide.allowed(context, device.deviceId) && AccessibilityGate.managed(context) && device.hasActiveWebRtcFeatureTransport
+        Glide.setArmed(device.deviceId, armed)
+        if (armed && MouseReceiverService.instance == null) {
+            org.desklink.mobile.helpers.ThreadHelper.execute { AccessibilityGate.acquire(context) }
+        }
+    }
+
+    private fun disarm() {
+        if (!Glide.anyArmed()) return
+        Glide.setArmed(device.deviceId, false)
+        AccessibilityGate.sessionEnded(context)
     }
 
     private fun resolveDisplaySize() {
@@ -206,7 +224,8 @@ class InputDevicesReceiverPlugin : Plugin() {
         when {
             !Glide.allowed(context, device.deviceId) -> tell(context.getString(R.string.glide_refused_off, desk))
             !screenIsOn() || locked() -> tell(context.getString(R.string.glide_refused_locked, desk))
-            MouseReceiverService.instance == null -> fixGlideNotice(desk)
+            // The gate manages the service: it is only slow to bind, not missing, so no "Fix Glide" (GL2).
+            MouseReceiverService.instance == null && !AccessibilityGate.managed(context) -> fixGlideNotice(desk)
         }
     }
 
@@ -242,6 +261,7 @@ class InputDevicesReceiverPlugin : Plugin() {
 
     /** G2 motion: hand back once the pointer reaches the edge it came in by. */
     private fun onMotion(np: NetworkPacket) {
+        if (Glide.expired(device.deviceId)) return stop(release = true) // idle 10 min and the desk still sent: the pointer goes back (GL3)
         if (!Glide.isGliding(device.deviceId)) return
         // The accessibility service was switched off or killed mid-glide: nothing can show or move the pointer, so
         // the desk gets it back now rather than typing into the void.

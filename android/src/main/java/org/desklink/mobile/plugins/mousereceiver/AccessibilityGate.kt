@@ -103,6 +103,8 @@ object AccessibilityGate {
 
     private fun busyNow(): Boolean {
         if (org.desklink.mobile.plugins.inputdevicesreceiver.Glide.activeDesk != null) return true
+        // Glide armed for a linked desk: bound already, so the first crossing finds the service up (a cold bind missed the desk's 1 s).
+        if (org.desklink.mobile.plugins.inputdevicesreceiver.Glide.anyArmed()) return true
         return runCatching {
             org.desklink.mobile.DeskLinkApplication.getInstance().devices.keys.any {
                 org.desklink.mobile.DeskLinkApplication.getInstance().webRtcCoordinator(it)?.remoteSessionSnapshot()?.hasControlLease == true

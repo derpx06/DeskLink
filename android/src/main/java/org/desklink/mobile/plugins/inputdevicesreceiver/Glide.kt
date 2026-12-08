@@ -65,6 +65,15 @@ object Glide {
     fun isGliding(deviceId: String, now: Long = android.os.SystemClock.elapsedRealtime()): Boolean =
         activeDesk == deviceId && enterEdge != NONE_EDGE && now - lastPacketAt < IDLE_END_MS
 
+    /** Desks Glide is armed for (switch on, link live): the accessibility service stays bound meanwhile (GL2). */
+    private val armedDesks = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
+    fun setArmed(deviceId: String, on: Boolean) { if (on) armedDesks.add(deviceId) else armedDesks.remove(deviceId) }
+    fun anyArmed() = armedDesks.isNotEmpty()
+
+    /** This desk's glide began and has had no packet for [IDLE_END_MS]: the pointer is still here and must go back (GL3). */
+    fun expired(deviceId: String, now: Long = android.os.SystemClock.elapsedRealtime()): Boolean =
+        activeDesk == deviceId && enterEdge != NONE_EDGE && now - lastPacketAt >= IDLE_END_MS
+
     fun begin(deviceId: String, edge: Int, length: Double?, now: Long = android.os.SystemClock.elapsedRealtime()) {
         activeDesk = deviceId
         enterEdge = edge
