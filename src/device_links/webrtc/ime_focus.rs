@@ -316,7 +316,17 @@ fn owner_left(body: &glib::Variant) -> Option<ImeEvent> {
 /// IBus writes one address file per display it was started for, and old ones
 /// stay behind: the newest whose daemon is still alive is the live one.
 fn ibus_address_from_files() -> Option<String> {
-    let dir = glib::user_config_dir().join("ibus").join("bus");
+    // Under Flatpak the sandbox's own config dir is not where IBus writes:
+    // the host's is shared at its real path (`xdg-config/ibus`), and its
+    // daemon's pid is outside our pid namespace.
+    let flatpak = std::path::Path::new("/.flatpak-info").exists();
+    let dir = if flatpak {
+        glib::home_dir().join(".config")
+    } else {
+        glib::user_config_dir()
+    }
+    .join("ibus")
+    .join("bus");
     let machine = std::fs::read_to_string("/etc/machine-id")
         .or_else(|_| std::fs::read_to_string("/var/lib/dbus/machine-id"))
         .map(|id| id.trim().to_string())
@@ -331,7 +341,7 @@ fn ibus_address_from_files() -> Option<String> {
         })
         .collect();
     pick_ibus_address(&files, |pid| {
-        std::path::Path::new(&format!("/proc/{pid}")).exists()
+        flatpak || std::path::Path::new(&format!("/proc/{pid}")).exists()
     })
 }
 
