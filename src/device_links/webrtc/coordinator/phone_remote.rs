@@ -156,6 +156,7 @@ pub(crate) fn start_phone_remote_control(
         .web_rtc_peer
         .as_ref()
         .ok_or_else(|| "DeskLink remote control has no active WebRTC peer".to_string())?;
+    message.max_kbps = lan_ceiling_for(&**peer);
     if let Err(error) = send_remote_session_message(&**peer, wire, &message) {
         if let Ok(mut open) = remote_session::sessions().lock() {
             if let Some(session) = open.get_mut(&wire.peer_device_id) {
@@ -286,6 +287,7 @@ pub(super) fn take_up_phone_offer(
                 crate::device_links::caps::legacy_peer(&wire.peer_device_id),
             );
             request.want_control = Some(true);
+            request.max_kbps = lan_ceiling_for(&*peer);
             if let Ok(mut open) = remote_session::sessions().lock() {
                 if let Some(session) = open.get_mut(&wire.peer_device_id) {
                     session.want_control_with_view();
@@ -968,4 +970,11 @@ pub(super) fn control_denied_reason(can_control: bool, view_only_desktop: bool) 
          computer, turn on \"Allow remote interaction\" before sharing."
             .to_string()
     }
+}
+
+/// The LAN bitrate ceiling to tell the phone: only on a host/prflx pair and only when the kernel's grant
+/// was read back; anything else is `None` and the phone keeps its 24 Mbps.
+fn lan_ceiling_for(peer: &dyn PeerBackend) -> Option<i64> {
+    peer.lane_address().0?;
+    crate::device_links::webrtc::peer_connection::granted_lan_ceiling_kbps()
 }

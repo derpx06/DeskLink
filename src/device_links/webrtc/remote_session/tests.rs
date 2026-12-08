@@ -1235,6 +1235,27 @@ mod screen_exchange {
     }
 
     #[test]
+    fn max_kbps_rides_request_view_and_an_old_message_reads_as_none() {
+        let id = Uuid::new_v4().to_string();
+        let mut m = message(ControlKind::RequestView, &id);
+        let plain = String::from_utf8(m.to_json()).unwrap();
+        assert!(!plain.contains("maxKbps"));
+        assert_eq!(
+            ControlMessage::from_json(plain.as_bytes())
+                .unwrap()
+                .max_kbps,
+            None
+        );
+        m.max_kbps = Some(32_000);
+        let sent = String::from_utf8(m.to_json()).unwrap();
+        assert!(sent.contains("\"maxKbps\":32000"));
+        assert_eq!(
+            ControlMessage::from_json(sent.as_bytes()).unwrap().max_kbps,
+            Some(32_000)
+        );
+    }
+
+    #[test]
     fn want_control_rides_request_view_and_an_old_message_reads_as_not_wanted() {
         let id = Uuid::new_v4().to_string();
         let mut m = message(ControlKind::RequestView, &id);

@@ -122,6 +122,8 @@ data class WebRtcRemoteSessionControlMessage(
      */
     val maxDimension: Int? = null,
     val fps: Int? = null,
+    /** `request-view` from a desk viewing this phone's screen: the most its receive buffer can take on a LAN pair, kbit/s ([viewerLanCeilingBps]). */
+    val maxKbps: Int? = null,
     /** `request-view`: the viewer also wants control of the screen with the view (additive; absent = false = old behaviour). */
     val wantControl: Boolean? = null,
     /** An audio control action (mute, unmute, volume). */
@@ -217,6 +219,7 @@ data class WebRtcRemoteSessionControlMessage(
             password?.takeIf(String::isNotEmpty)?.let { value.put("password", it) }
             maxDimension?.let { value.put("maxDimension", it) }
             fps?.let { value.put("fps", it) }
+            maxKbps?.let { value.put("maxKbps", it) }
             if (wantControl == true) value.put("wantControl", true)
             action?.let { value.put("action", it) }
             audioDirection?.let { value.put("direction", it) }
@@ -280,6 +283,7 @@ data class WebRtcRemoteSessionControlMessage(
                 password = value.optString("password").takeIf(String::isNotEmpty),
                 maxDimension = value.takeIf { it.has("maxDimension") }?.getInt("maxDimension"),
                 fps = value.takeIf { it.has("fps") }?.getInt("fps"),
+                maxKbps = value.optInt("maxKbps", -1).takeIf { it > 0 },
                 wantControl = value.optBoolean("wantControl", false).takeIf { it },
                 action = value.optString("action").takeIf(String::isNotEmpty),
                 audioDirection = if (kind.isAudio) value.optString("direction").takeIf(String::isNotEmpty) else null,

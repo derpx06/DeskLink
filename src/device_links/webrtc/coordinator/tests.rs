@@ -1086,6 +1086,7 @@ fn session_control(kind: ControlKind, session_id: &str) -> ControlMessage {
         screen_index: None,
         max_dimension: None,
         fps: None,
+        max_kbps: None,
         password: None,
         action: None,
         audio_direction: None,

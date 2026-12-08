@@ -2254,6 +2254,7 @@ class WebRtcSessionCoordinator(
                     // to this phone's own offer was asked for here: no "the desk wants your screen" prompt.
                     // The plan (ScreenExchange.holderPlan): a `screen` grant of `on`, or a consent given within 10 minutes, skips only
                     // this app's prompt, never Android's consent sheet (single use on API 34+).
+                    transport?.viewerLanCeilingKbps = message.maxKbps
                     val wantControl = message.wantControl == true
                     wantControlSession = message.remoteSessionId.takeIf { wantControl }
                     // Asked again while the capture runs: no prompt is needed, and the new session is ready now.

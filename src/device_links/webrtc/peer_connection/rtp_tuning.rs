@@ -149,6 +149,33 @@ pub(super) fn selected_local_port(webrtcbin: &gst::Element) -> Option<u16> {
 /// privileges; asking for more lets a raised sysctl take effect.
 const ICE_RECEIVE_BUFFER_BYTES: usize = 4 << 20;
 
+/// What the kernel granted the ICE socket last time (0: not read yet). One value for the process: the
+/// grant depends on the system's `net.core.rmem_max`, the same for every socket.
+static GRANTED_RECEIVE_BYTES: std::sync::atomic::AtomicUsize =
+    std::sync::atomic::AtomicUsize::new(0);
+
+/// The grant at the stock `rmem_max` (212992 x2): what 24 Mbps was measured against.
+pub(crate) const BASELINE_RECEIVE_BYTES: usize = 425_984;
+/// The phone's LAN ceiling at the baseline grant, and the most it is ever told (mirrored in `maxScreenBitrate`).
+pub(crate) const BASELINE_LAN_KBPS: i64 = 24_000;
+pub(crate) const MAX_LAN_KBPS: i64 = 40_000;
+
+/// The LAN bitrate ceiling a receive buffer of `granted` bytes can take: 24 Mbps at the stock grant,
+/// proportionally more above it, never less than 24 and never more than 40.
+pub(crate) fn lan_ceiling_kbps(granted: usize) -> i64 {
+    let scaled =
+        (granted as u128 * BASELINE_LAN_KBPS as u128 / BASELINE_RECEIVE_BYTES as u128) as i64;
+    scaled.clamp(BASELINE_LAN_KBPS, MAX_LAN_KBPS)
+}
+
+/// The ceiling to tell the phone, or `None` while the grant is unknown (the phone keeps its own 24).
+pub(crate) fn granted_lan_ceiling_kbps() -> Option<i64> {
+    match GRANTED_RECEIVE_BYTES.load(std::sync::atomic::Ordering::Relaxed) {
+        0 => None,
+        bytes => Some(lan_ceiling_kbps(bytes)),
+    }
+}
+
 /// Widens the receive buffer of the UDP socket(s) on `port`: libnice leaves
 /// its sockets at `rmem_default`, about 100 KB of payload once the kernel's
 /// per-packet overhead is counted. Measured on the phone mirror: a 10-15
@@ -165,6 +192,7 @@ pub(super) fn widen_receive_buffer(port: u16) -> Option<usize> {
             socket.recv_buffer_size().ok()
         })
         .max()
+        .inspect(|size| GRANTED_RECEIVE_BYTES.store(*size, std::sync::atomic::Ordering::Relaxed))
 }
 
 /// This process's UDP sockets bound to `port`, duplicated.

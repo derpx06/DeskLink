@@ -105,6 +105,12 @@ class WebRtcConnectionStatsTest {
         assertEquals(RtpParameters.DegradationPreference.MAINTAIN_RESOLUTION, screenDegradationPreference(true, lan = true))
         assertEquals(24_000_000, maxScreenBitrate(lan = true))
         assertEquals(8_000_000, maxScreenBitrate(lan = false))
+        // The desk's own ceiling (mirrors lan_ceiling_kbps): 24 when absent, 24..40 on the LAN, ignored off it.
+        assertEquals(24_000_000, maxScreenBitrate(lan = true, viewerKbps = null))
+        assertEquals(24_000_000, maxScreenBitrate(lan = true, viewerKbps = 5_000))
+        assertEquals(32_000_000, maxScreenBitrate(lan = true, viewerKbps = 32_000))
+        assertEquals(40_000_000, maxScreenBitrate(lan = true, viewerKbps = 900_000))
+        assertEquals(8_000_000, maxScreenBitrate(lan = false, viewerKbps = 40_000))
     }
 
     @Test

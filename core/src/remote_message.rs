@@ -250,6 +250,9 @@ pub struct ControlMessage {
     /// side and the frame rate it wants (contract V1). Older phones omit
     /// both.
     pub max_dimension: Option<i64>,
+    /// `request-view` from a desk viewing a phone: the most the desk's receive buffer can take on a LAN pair, in kbit/s
+    /// (additive: an old phone ignores it, an old desk never sends it, and the phone keeps its own 24 Mbps).
+    pub max_kbps: Option<i64>,
     pub fps: Option<i64>,
     /// An `audio-control` action.
     pub action: Option<String>,
@@ -351,6 +354,7 @@ impl ControlMessage {
             screen_count: None,
             screen_index: None,
             max_dimension: None,
+            max_kbps: None,
             fps: None,
             password: None,
             action: None,
@@ -437,6 +441,9 @@ impl ControlMessage {
         }
         if let Some(fps) = self.fps {
             root.insert("fps".into(), Value::from(fps));
+        }
+        if let Some(max_kbps) = self.max_kbps {
+            root.insert("maxKbps".into(), Value::from(max_kbps));
         }
         if self.want_control == Some(true) {
             root.insert("wantControl".into(), Value::from(true));
@@ -530,6 +537,7 @@ impl ControlMessage {
             password: optional_text("password"),
             max_dimension: number("maxDimension"),
             fps: number("fps"),
+            max_kbps: number("maxKbps"),
             action: optional_text("action"),
             audio_direction: optional_text("direction").filter(|_| kind.is_audio()),
             source: optional_text("source"),

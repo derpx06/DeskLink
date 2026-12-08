@@ -126,7 +126,15 @@ internal fun minScreenBitrate(lan: Boolean): Int = if (lan) 4_000_000 else 300_0
  * at 30 at QP 10-12 but the desk lost packets (its UDP receive buffer, 208 KB here) and congestion
  * control fell to the floor mid-scroll.
  */
-internal fun maxScreenBitrate(lan: Boolean): Int = if (lan) 24_000_000 else 8_000_000
+internal fun maxScreenBitrate(lan: Boolean, viewerKbps: Int? = null): Int =
+    if (lan) viewerLanCeilingBps(viewerKbps) else 8_000_000
+
+/**
+ * The LAN ceiling the viewing desk asked for (`request-view.maxKbps`, from the receive buffer its kernel granted):
+ * 24 Mbps when absent (an older desk) and never below it, never above 40 (mirrors `lan_ceiling_kbps` on the desk).
+ */
+internal fun viewerLanCeilingBps(viewerKbps: Int?): Int =
+    (viewerKbps ?: 24_000).coerceIn(24_000, 40_000) * 1000
 
 /**
  * The capture long side a share starts at: 1920, but never more than [MAX_CAPTURE_PIXELS] in the frame. A phone
@@ -1076,11 +1084,14 @@ class WebRtcTransport(
     }
 
     /** The link monitor's weak-link limits: the floor and frame rate a queue has stepped down to. */
+    /** The viewing desk's own LAN ceiling (kbit/s), set from its `request-view`; null = the 24 Mbps default. */
+    @Volatile var viewerLanCeilingKbps: Int? = null
+
     @Volatile private var linkMonitor = ScreenLinkMonitor(minScreenBitrate(false), 30)
 
     /** [restart] sets the start bitrate (a share's beginning); a monitor step moves the bounds only, so the estimate is not reset. */
     private fun applyScreenLimits(fps: Int, restart: Boolean = false) {
-        val (min, max) = linkMonitor.floor to maxScreenBitrate(onLan)
+        val (min, max) = linkMonitor.floor to maxScreenBitrate(onLan, viewerLanCeilingKbps)
         peerGate.ifOpen { runCatching { peer.setBitrate(min, if (restart) maxOf(min, startScreenBitrate(onLan)) else null, max) } }
         if (org.desklink.mobile.BuildConfig.DEBUG) Log.i(TAG, "screen sender lan=$onLan bitrate $min/${startScreenBitrate(onLan)}/$max fps=${screenMaxFramerate(fps, onLan)}")
         updateScreenSender { parameters ->

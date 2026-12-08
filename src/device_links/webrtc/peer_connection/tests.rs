@@ -571,6 +571,19 @@ fn in_order_packets_are_not_held_by_the_jitter_buffer() {
     );
 }
 
+/// The LAN ceiling follows the receive buffer the kernel granted: 24 Mbps at the stock grant, more
+/// above it up to 40, never less (mirrored by `maxScreenBitrate` on Android).
+#[test]
+fn the_lan_ceiling_follows_the_granted_receive_buffer() {
+    use super::rtp_tuning::{lan_ceiling_kbps, BASELINE_RECEIVE_BYTES};
+    assert_eq!(lan_ceiling_kbps(0), 24_000);
+    assert_eq!(lan_ceiling_kbps(212_992), 24_000);
+    assert_eq!(lan_ceiling_kbps(BASELINE_RECEIVE_BYTES), 24_000);
+    assert_eq!(lan_ceiling_kbps(BASELINE_RECEIVE_BYTES * 3 / 2), 36_000);
+    assert_eq!(lan_ceiling_kbps(8 << 20), 40_000);
+    assert_eq!(lan_ceiling_kbps(usize::MAX / 4), 40_000);
+}
+
 /// F24: a still phone screen is five refinement frames 100 ms apart, then
 /// nothing until the picture changes. The jitterbuffer used to guess the next
 /// packet's arrival, NACK it and declare it lost 40 ms after each pause: a
