@@ -135,6 +135,22 @@ class TerminalFlickerTest {
     }
 
     @Test
+    fun anUnsyncedChunkIsOnScreenWithinOneOrTwoVsyncs() {
+        // 8 ms settle and a 33 ms ceiling: a flood is drawn about every second vsync, an echo within 8 ms + one vsync.
+        assertTrue(TerminalFramePacer.SETTLE_MS <= 8 && TerminalFramePacer.MAX_HOLD_MS <= 33)
+        val p = TerminalFramePacer()
+        p.changed(0)
+        assertTrue(p.due(TerminalFramePacer.SETTLE_MS))
+        var t = 0L
+        p.changed(t)
+        while (!p.due(t)) {
+            t += 3
+            p.changed(t)
+            assertTrue("stuck at $t", t <= 40)
+        }
+    }
+
+    @Test
     fun aFinishedSynchronizedFrameIsShownAtOnce() {
         val p = TerminalFramePacer()
         p.changed(100, settled = true)

@@ -16,7 +16,7 @@ import java.util.Random
  *  * presents per second.
  *
  * The delivery model is the desktop's: the PTY is read 4 KiB at a time and the pump sends what has
- * accumulated every 8 ms, so a burst's pieces land in the same pump tick (back to back) or are
+ * accumulated every 4 ms, so a burst's pieces land in the same pump tick (back to back) or are
  * spread over the next ones, plus a little network jitter per tick. Vsync is 60 Hz. All of it is
  * seeded, so the numbers are repeatable.
  */
@@ -26,7 +26,7 @@ class FlickerSim(
     private val pacerFactory: () -> TerminalFramePacer,
     private val seed: Long = 42,
     private val readBytes: Int = 4096,
-    private val pumpMs: Double = 8.0,
+    private val pumpMs: Double = 4.0,
     private val sameTickChance: Double = 0.65,
     private val jitterMs: Double = 4.0,
     private val burstGapMs: Double = 100.0,
