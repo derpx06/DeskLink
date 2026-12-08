@@ -169,9 +169,18 @@ public class FindMyPhonePlugin extends Plugin {
             return;
         }
         // Make sure we are heard even when the phone is silent, restore original volume later
-        RingVolume.acquire(context, audioManager);
-        holdsVolume = true;
-        mediaPlayer.start();
+        try {
+            RingVolume.acquire(context, audioManager);
+            holdsVolume = true;
+            mediaPlayer.start();
+        } catch (RuntimeException e) {
+            // A throw left the player set and every later ring returned at the guard above: let it go and ring silently (PHONE-EXTRAS-9).
+            try { mediaPlayer.release(); } catch (RuntimeException ignored) { }
+            mediaPlayer = null;
+            if (holdsVolume) { RingVolume.release(context, audioManager); holdsVolume = false; }
+            silent = true;
+            startVibrating();
+        }
         scheduleRingLimit();
     }
 
