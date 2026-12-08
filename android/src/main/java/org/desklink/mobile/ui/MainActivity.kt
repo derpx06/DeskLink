@@ -1588,7 +1588,11 @@ class MainActivity : AppCompatActivity(), OnSharedPreferenceChangeListener {
             val callback = object : org.desklink.mobile.PairingHandler.PairingCallback {
                 override fun incomingPairRequest() = runOnUiThread { pairFailures.remove(id); tick++ }
                 override fun pairingSuccessful() = runOnUiThread { tick++ }
-                override fun pairingFailed(error: String) = runOnUiThread { pairFailures[id] = error; accepted = null; tick++ }
+                override fun pairingFailed(error: String) = runOnUiThread {
+                    // Your own cancel is not a failure: no banner (the other side's cancel and real failures keep their words).
+                    if (org.desklink.mobile.PairingHandler.isUserCancel(this@MainActivity, error)) pairFailures.remove(id) else pairFailures[id] = error
+                    accepted = null; tick++
+                }
                 override fun unpaired(device: Device) = runOnUiThread { accepted = null; tick++ }
             }
             device?.addPairingCallback(callback)

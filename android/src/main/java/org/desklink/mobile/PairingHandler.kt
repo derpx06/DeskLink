@@ -555,6 +555,9 @@ class PairingHandler(private val device: Device, private val callback: PairingCa
     }
 
     companion object {
+        /** The person's own cancel comes back through [PairingCallback.pairingFailed] like a failure; it is not one and must not be shown as one. */
+        @JvmStatic
+        fun isUserCancel(context: android.content.Context, error: String) = error == context.getString(R.string.error_canceled_by_user)
         /**
          * How long a pairing negotiation waits, in either direction.
          *
