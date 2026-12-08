@@ -828,10 +828,7 @@ pub(crate) fn handle_unlock_approval(device_id: &str, nonce: Option<&str>) {
     }
     match unlock::approve(device_id, nonce, live_conditions(device_id)) {
         Ok(()) => match unlock_taking_the_slot() {
-            Ok(route) => {
-                record_detail(device_id, ConnectionEvent::UnlockedByPhone, "nearby");
-                confirm_unlocked(device_id, route);
-            }
+            Ok(route) => confirm_unlocked(device_id, route),
             Err(crate::desktop_env::UnlockError::Unsupported(locker)) => {
                 eprintln!("[DeskLink] {locker} cannot be unlocked from the device");
                 refuse(device_id, Refusal::Unsupported);
@@ -860,11 +857,23 @@ const UNLOCK_CHECK_AFTER: Duration = Duration::from_secs(3);
 /// "unsupported", a signalled locker that stayed is "failed".
 fn confirm_unlocked(device_id: &str, route: crate::desktop_env::Route) {
     let device_id = device_id.to_string();
+    // This unlock's own claim of the settle window (it was just taken).
+    let claimed = super::daemon::last_lock_action();
     std::thread::spawn(move || {
         std::thread::sleep(UNLOCK_CHECK_AFTER);
-        if crate::desktop_env::locked() {
+        // A lock applied since (a re-lock, a walk-away lock) is not this
+        // unlock failing, and the unlock did happen (UNLOCK-5b).
+        let relocked = super::daemon::last_lock_action() != claimed;
+        if crate::desktop_env::locked() && !relocked {
             eprintln!("[DeskLink] The lock screen stayed up after the unlock ({route:?})");
             refuse(&device_id, unlock_stayed(&route));
+        } else if !crate::desktop_env::locked() {
+            // Recorded once it is real, and told to the phone (UNLOCK-5a).
+            record_detail(&device_id, ConnectionEvent::UnlockedByPhone, "nearby");
+            let mut packet = NetworkPacket::new(PACKET_TYPE_LOCK);
+            packet.set("isLocked", false);
+            packet.set("unlocked", true);
+            send(&device_id, &packet);
         }
     });
 }

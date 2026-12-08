@@ -1510,6 +1510,12 @@ pub(crate) fn claim_lock_slot() {
     }
 }
 
+/// When the last lock or unlock was applied: a later one means the screen was
+/// locked again by another command, not that an unlock failed (UNLOCK-5b).
+pub(crate) fn last_lock_action() -> Option<std::time::Instant> {
+    LAST_LOCK_ACTION.lock().ok().and_then(|last| *last)
+}
+
 fn lock_slot(claim: bool) -> bool {
     // A peer repeating lock or unlock packets would otherwise flap the
     // screensaver and hammer logind. A timestamp rather than an in-flight
