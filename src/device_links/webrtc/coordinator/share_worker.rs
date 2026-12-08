@@ -608,6 +608,11 @@ fn run_desktop_portal_worker(
                 }
                 crate::device_links::daemon::state::nudge_tickers();
             }
+            // A failed Extend that was not the person's own refusal: the phone
+            // mirrors instead of repeating it on Try again.
+            let extend_failed = told.is_none()
+                && request.extend.is_some()
+                && super::desktop_share::tell_desk_about_failure(&reason);
             let now = now_millis();
             let denied = remote_session::sessions().lock().ok().and_then(|mut open| {
                 open.get_mut(&device_id).map(|session| {
@@ -619,7 +624,11 @@ fn run_desktop_portal_worker(
                         session.next_sequence(),
                         now,
                     );
-                    denied.reason = Some(reason);
+                    denied.reason = Some(if extend_failed {
+                        "extend-unsupported".to_string()
+                    } else {
+                        reason
+                    });
                     let _ = session.accept(&denied, now);
                     denied
                 })
