@@ -474,6 +474,13 @@ pub(crate) trait DesktopSession {
     fn pointer_button(&self, evdev_button: i32, pressed: bool) -> Result<(), String>;
     fn pointer_axis(&self, dx: f64, dy: f64, finish: bool) -> Result<(), String>;
     fn keyboard_keysym(&self, keysym: i32, pressed: bool) -> Result<(), String>;
+    /// Several key events, in order (I1). The portal sends them without waiting
+    /// for each reply; an error is the first one any call gave, the later calls
+    /// having been made all the same.
+    fn keyboard_keysyms(&self, keys: &[(i32, bool)]) -> Result<(), String> {
+        keys.iter()
+            .try_for_each(|(keysym, pressed)| self.keyboard_keysym(*keysym, *pressed))
+    }
 
     fn apply(&self, action: PortalInputAction) -> Result<(), String> {
         match action {
@@ -793,6 +800,10 @@ impl RemoteDesktopPortal {
         Ok(unsafe { OwnedFd::from_raw_fd(raw) })
     }
 
+    fn notify_batch(&self, calls: Vec<(&'static str, glib::Variant)>) -> Result<(), String> {
+        call_batch(&self.context, &self.connection, calls)
+    }
+
     fn notify(&self, method: &str, parameters: glib::Variant) -> Result<(), String> {
         self.connection
             .call_sync(
@@ -916,6 +927,25 @@ impl DesktopSession for RemoteDesktopPortal {
                 keysym.to_variant(),
                 u32::from(pressed).to_variant(),
             ]),
+        )
+    }
+
+    fn keyboard_keysyms(&self, keys: &[(i32, bool)]) -> Result<(), String> {
+        let handle = object_path(&self.session_handle)?;
+        self.notify_batch(
+            keys.iter()
+                .map(|(keysym, pressed)| {
+                    (
+                        "NotifyKeyboardKeysym",
+                        tuple([
+                            handle.clone(),
+                            options(|_| {}),
+                            keysym.to_variant(),
+                            u32::from(*pressed).to_variant(),
+                        ]),
+                    )
+                })
+                .collect(),
         )
     }
 }
@@ -1137,25 +1167,24 @@ fn type_text(
     modifier_mask: u32,
 ) -> Result<(), String> {
     let modifiers = modifier_keysyms(modifier_mask);
-    for keysym in text_keysyms(text) {
-        let typed = (|| {
-            for modifier in &modifiers {
-                portal.keyboard_keysym(*modifier, true)?;
-            }
-            portal.keyboard_keysym(keysym, true)?;
-            portal.keyboard_keysym(keysym, false)
-        })();
-        // Whatever failed, never leave a modifier (or the key) held down.
-        let mut released = Ok(());
-        for modifier in modifiers.iter().rev() {
-            let result = portal.keyboard_keysym(*modifier, false);
-            released = released.and(result);
+    let keysyms = text_keysyms(text);
+    // I1: a few characters go out together (modifiers down, key down and up,
+    // modifiers up for each), not one blocking call per key event.
+    for chunk in keysyms.chunks(16) {
+        let mut events = Vec::with_capacity(chunk.len() * (2 + 2 * modifiers.len()));
+        for keysym in chunk {
+            events.extend(modifiers.iter().map(|modifier| (*modifier, true)));
+            events.push((*keysym, true));
+            events.push((*keysym, false));
+            events.extend(modifiers.iter().rev().map(|modifier| (*modifier, false)));
         }
-        if let Err(error) = typed {
-            let _ = portal.keyboard_keysym(keysym, false);
+        if let Err(error) = portal.keyboard_keysyms(&events) {
+            // Whatever failed, never leave a modifier (or a key) held down.
+            for (keysym, _) in events.iter().filter(|(_, pressed)| *pressed) {
+                let _ = portal.keyboard_keysym(*keysym, false);
+            }
             return Err(error);
         }
-        released?;
     }
     Ok(())
 }
@@ -1188,6 +1217,50 @@ fn text_keysyms(text: &str) -> Vec<i32> {
             other => Some(0x0100_0000 | other as i32),
         })
         .collect()
+}
+
+/// I1: `calls` (portal methods on the RemoteDesktop interface) go out one after
+/// another without waiting for each reply (the bus keeps their order), then
+/// every reply is waited for. The first error is returned.
+fn call_batch(
+    context: &glib::MainContext,
+    connection: &gio::DBusConnection,
+    calls: Vec<(&'static str, glib::Variant)>,
+) -> Result<(), String> {
+    let pending = std::rc::Rc::new(std::cell::Cell::new(calls.len()));
+    let failed: std::rc::Rc<std::cell::RefCell<Option<String>>> = std::rc::Rc::default();
+    context
+        .with_thread_default(|| {
+            for (method, parameters) in calls {
+                let (pending, failed) = (pending.clone(), failed.clone());
+                connection.call(
+                    Some(PORTAL_BUS),
+                    PORTAL_PATH,
+                    REMOTE_INTERFACE,
+                    method,
+                    Some(&parameters),
+                    None,
+                    gio::DBusCallFlags::NONE,
+                    2_000,
+                    None::<&gio::Cancellable>,
+                    move |reply| {
+                        if let Err(error) = reply {
+                            failed.borrow_mut().get_or_insert_with(|| {
+                                format!("Desktop portal rejected {method}: {error}")
+                            });
+                        }
+                        pending.set(pending.get() - 1);
+                    },
+                );
+            }
+            // Each call has its own 2 s timeout, so a reply (or an error) always comes.
+            while pending.get() > 0 {
+                context.iteration(true);
+            }
+        })
+        .map_err(|error| error.to_string())?;
+    let failed = failed.borrow_mut().take();
+    failed.map_or(Ok(()), Err)
 }
 
 pub(crate) fn request(
@@ -1344,6 +1417,126 @@ pub(crate) fn token() -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// I1, measured against a stand-in portal on a private bus that takes 200 us
+    /// per key event (a compositor's work): the same 400 events one blocking call
+    /// at a time (before) and as a batch (after).
+    #[test]
+    fn a_batch_of_key_events_is_faster_than_one_blocking_call_each() {
+        use std::io::BufRead;
+        let Ok(mut daemon) = std::process::Command::new("dbus-daemon")
+            .args(["--session", "--nofork", "--print-address"])
+            .stdout(std::process::Stdio::piped())
+            .spawn()
+        else {
+            eprintln!("dbus-daemon not installed; skipping");
+            return;
+        };
+        struct Kill(std::process::Child);
+        impl Drop for Kill {
+            fn drop(&mut self) {
+                let _ = self.0.kill();
+                let _ = self.0.wait();
+            }
+        }
+        let mut address = String::new();
+        std::io::BufReader::new(daemon.stdout.take().unwrap())
+            .read_line(&mut address)
+            .unwrap();
+        let _daemon = Kill(daemon);
+        let address = address.trim().to_string();
+        let connect = |address: &str| {
+            gio::DBusConnection::for_address_sync(
+                address,
+                gio::DBusConnectionFlags::AUTHENTICATION_CLIENT
+                    | gio::DBusConnectionFlags::MESSAGE_BUS_CONNECTION,
+                None,
+                gio::Cancellable::NONE,
+            )
+            .unwrap()
+        };
+        let (ready_tx, ready_rx) = std::sync::mpsc::channel();
+        let server_address = address.clone();
+        std::thread::spawn(move || {
+            let context = glib::MainContext::new();
+            context
+                .with_thread_default(|| {
+                    let server = connect(&server_address);
+                    let node = gio::DBusNodeInfo::for_xml(
+                        r#"<node><interface name="org.freedesktop.portal.RemoteDesktop">
+                        <method name="NotifyKeyboardKeysym">
+                        <arg type="o" direction="in"/><arg type="a{sv}" direction="in"/>
+                        <arg type="i" direction="in"/><arg type="u" direction="in"/>
+                        </method></interface></node>"#,
+                    )
+                    .unwrap();
+                    server
+                        .register_object(PORTAL_PATH, &node.interfaces()[0])
+                        .method_call(|_, _, _, _, _, _, invocation| {
+                            std::thread::sleep(std::time::Duration::from_micros(200));
+                            invocation.return_value(None);
+                        })
+                        .build()
+                        .unwrap();
+                    server
+                        .call_sync(
+                            Some("org.freedesktop.DBus"),
+                            "/org/freedesktop/DBus",
+                            "org.freedesktop.DBus",
+                            "RequestName",
+                            Some(&(PORTAL_BUS, 0u32).to_variant()),
+                            None,
+                            gio::DBusCallFlags::NONE,
+                            2000,
+                            gio::Cancellable::NONE,
+                        )
+                        .unwrap();
+                    ready_tx.send(()).unwrap();
+                    glib::MainLoop::new(Some(&context), false).run();
+                })
+                .unwrap();
+        });
+        ready_rx.recv().unwrap();
+        let client = connect(&address);
+        let context = glib::MainContext::new();
+        let event = |n: i32| {
+            tuple([
+                object_path("/org/freedesktop/portal/desktop/session/x/y").unwrap(),
+                options(|_| {}),
+                n.to_variant(),
+                1u32.to_variant(),
+            ])
+        };
+        let started = std::time::Instant::now();
+        for n in 0..400 {
+            client
+                .call_sync(
+                    Some(PORTAL_BUS),
+                    PORTAL_PATH,
+                    REMOTE_INTERFACE,
+                    "NotifyKeyboardKeysym",
+                    Some(&event(n)),
+                    None,
+                    gio::DBusCallFlags::NONE,
+                    2_000,
+                    gio::Cancellable::NONE,
+                )
+                .unwrap();
+        }
+        let one_by_one = started.elapsed();
+        let started = std::time::Instant::now();
+        call_batch(
+            &context,
+            &client,
+            (0..400)
+                .map(|n| ("NotifyKeyboardKeysym", event(n)))
+                .collect(),
+        )
+        .unwrap();
+        let batched = started.elapsed();
+        eprintln!("400 key events: one by one {one_by_one:?}, batched {batched:?}");
+        assert!(batched < one_by_one, "{batched:?} vs {one_by_one:?}");
+    }
 
     /// A keyboard that cannot type `?` and records every press and release.
     struct Keys(std::cell::RefCell<Vec<(i32, bool)>>);
