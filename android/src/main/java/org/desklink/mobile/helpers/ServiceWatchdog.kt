@@ -60,10 +60,30 @@ object ServiceWatchdog {
 
     /** The service is up: wanted again, the next stop will be told, and the check is (re)armed. */
     fun onServiceStarted(c: Context) {
+        // A start that finds "running" still set, in the same boot, follows a death nobody reported (the system killed the process and
+        // sticky-restarted the service before the alarm looked, or the alarm was removed): recorded, so Home's "keeps stopping" can show.
+        val boot = bootCount(c)
+        val p = prefs(c)
+        if (diedUncleanly(p.getBoolean("running", false), p.getInt("boot", -1), boot) && !userStopped(c)) recordStop(c)
+        p.edit().putBoolean("running", true).putInt("boot", boot).apply()
         prefs(c).edit().putBoolean("wanted", true).putBoolean("told", false).putBoolean("untold", false).apply()
         NotificationManagerCompat.from(c).cancel(NOTIFICATION_ID)
         schedule(c)
     }
+
+    /** The service ended in an orderly way (its onDestroy ran): the next start is not the sequel of a kill. */
+    fun clearRunning(c: Context) = prefs(c).edit().putBoolean("running", false).apply()
+
+    /** [running] was left set by the last start, in the boot that is still going: that start never ended in an onDestroy. Pure. */
+    fun diedUncleanly(running: Boolean, bootThen: Int, bootNow: Int) = running && bootThen == bootNow
+
+    private fun bootCount(c: Context) = runCatching { android.provider.Settings.Global.getInt(c.contentResolver, android.provider.Settings.Global.BOOT_COUNT, 0) }.getOrDefault(0)
+
+    /** The person force-stopped the app from Settings (API 30+ says so): not the system's doing, not counted. */
+    private fun userStopped(c: Context): Boolean = Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && runCatching {
+        c.getSystemService(android.app.ActivityManager::class.java)
+            ?.getHistoricalProcessExitReasons(c.packageName, 0, 1)?.firstOrNull()?.reason == android.app.ApplicationExitInfo.REASON_USER_REQUESTED
+    }.getOrDefault(false)
 
     /** The system stopped it while the process lives: say so at once. */
     fun onServiceStopped(c: Context) = check(c, alive = false)

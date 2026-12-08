@@ -591,6 +591,7 @@ class BackgroundService : Service() {
         org.desklink.mobile.update.UpdateRuntime.stopBackground()
         // Only a service that reached startForeground (a refused one ends in stopSelf with nothing set up and nothing to tell).
         val wasInitialized = initialized && foregroundStarted
+        org.desklink.mobile.helpers.ServiceWatchdog.clearRunning(applicationContext)
         initialized = false
         // First, before the providers are stopped below: the desk checks the link now. Written on a
         // thread of its own, waited for at most DESTROY_WAIT_MS (best effort, bounded on main).
