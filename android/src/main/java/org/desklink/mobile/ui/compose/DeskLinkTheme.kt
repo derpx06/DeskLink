@@ -338,6 +338,12 @@ object DeskLinkMotion {
     const val SLOW = 280
 
     const val ENTER = 280
+
+    /** A screen or a tab moving in: Material 3 "medium 4"-ish, long enough to read the direction. */
+    const val NAV = 300
+
+    /** Material 3 emphasized (decelerate-biased) easing for anything that travels across the screen. */
+    val emphasized = androidx.compose.animation.core.CubicBezierEasing(0.2f, 0f, 0f, 1f)
     const val EXIT = 160
     const val STAGGER = 40
     const val STAGGER_MAX = 6

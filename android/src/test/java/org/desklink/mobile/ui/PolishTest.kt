@@ -33,6 +33,21 @@ class PolishTest {
         assertFalse(TabMotion.slides(4, 1))
     }
 
+    @Test fun aScreenOpenedSlidesForwardGoingBackReversesAndAResetFades() {
+        val stack = listOf("home", "pair", "scan")
+        assertEquals(1, org.desklink.mobile.ui.compose.shell.RouteMotion.direction(stack, "pair", "scan"))
+        assertEquals(-1, org.desklink.mobile.ui.compose.shell.RouteMotion.direction(listOf("home", "pair"), "scan", "pair"))
+        assertEquals(-1, org.desklink.mobile.ui.compose.shell.RouteMotion.direction(listOf("home"), "pair", "home"))
+        assertEquals(0, org.desklink.mobile.ui.compose.shell.RouteMotion.direction(listOf("x"), "y", "z"))
+    }
+
+    @Test fun aPageRecedesAsItLeavesTheFront() {
+        assertEquals(1f, TabMotion.pageAlpha(0f), 0f)
+        assertEquals(0.5f, TabMotion.pageAlpha(1f), 0f)
+        assertEquals(0.5f, TabMotion.pageAlpha(3f), 0f)
+        assertEquals(0.94f, TabMotion.pageScale(1f), 1e-6f)
+    }
+
     @Test fun aFileWithoutAPictureShowsItsExtensionAsABadge() {
         assertEquals("BIN", extensionBadge("dl-300m.bin"))
         assertEquals("PDF", extensionBadge("a.b.pdf"))

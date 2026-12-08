@@ -144,7 +144,29 @@ val LocalFloatingBarInset = compositionLocalOf { 0.dp }
 /** The tab changes, as motion: a neighbour slides, a far jump crossfades. Pure, so a test can pin the rule. */
 object TabMotion {
     const val CROSSFADE_MS = DeskLinkMotion.BASE
+    /** A neighbour slides over this long (Material 3 emphasized easing, [DeskLinkMotion.emphasized]). */
+    const val SLIDE_MS = DeskLinkMotion.NAV
     fun slides(from: Int, to: Int) = kotlin.math.abs(from - to) <= 1
+
+    /** How far a page that is [distance] pages from the front (0 = in front, 1 = a whole page away) is faded: 1 in front, 0.5 a page away. */
+    fun pageAlpha(distance: Float) = 1f - 0.5f * distance.coerceIn(0f, 1f)
+
+    /** The scale of such a page: 1 in front, 0.94 a page away (the page behind the swipe recedes a little). */
+    fun pageScale(distance: Float) = 1f - 0.06f * distance.coerceIn(0f, 1f)
+}
+
+/** Which way a screen over the tabs moves: pure, so a test can pin it. */
+object RouteMotion {
+    /** +1 when [to] was opened over [from] (forward), -1 when [from] was left for the one under it (back), 0 when unrelated (a reset, a swap). */
+    fun direction(stack: List<String>, from: String, to: String): Int {
+        val a = stack.indexOf(from)
+        val b = stack.indexOf(to)
+        return when {
+            a >= 0 && b > a -> 1
+            a < 0 && b >= 0 -> -1
+            else -> 0
+        }
+    }
 }
 
 /** The glow's colour for a link state: calm blue, amber while connecting, red when it cannot be reached. */
@@ -202,11 +224,12 @@ fun TabsShell(
         if (pager.currentPage != target && !pager.isScrollInProgress) {
             when {
                 reduced -> pager.scrollToPage(target)
-                TabMotion.slides(pager.currentPage, target) -> pager.animateScrollToPage(target)
+                TabMotion.slides(pager.currentPage, target) -> pager.animateScrollToPage(target, animationSpec = tween(TabMotion.SLIDE_MS, easing = DeskLinkMotion.emphasized))
                 else -> {
-                    fade.snapTo(0f)
+                    // Out, swap, in: the old page does not vanish in one frame.
+                    fade.animateTo(0f, tween(DeskLinkMotion.FAST * 3 / 4))
                     pager.scrollToPage(target)
-                    fade.animateTo(1f, tween(TabMotion.CROSSFADE_MS))
+                    fade.animateTo(1f, tween(TabMotion.CROSSFADE_MS, easing = DeskLinkMotion.emphasized))
                 }
             }
         }
@@ -224,12 +247,18 @@ fun TabsShell(
         HorizontalPager(
             state = pager,
             modifier = mod,
-            beyondViewportPageCount = 0,
+            // One page each side stays composed: the page about to come in is built before the slide starts, not in its first frame.
+            beyondViewportPageCount = 1,
             key = { tabs[it].key },
         ) { index ->
             val tab = tabs[index]
             val scroll = remember { AtmosphereScroll() }
-            Box(Modifier.fillMaxSize().graphicsLayer { alpha = fade.value }, contentAlignment = Alignment.TopCenter) {
+            Box(Modifier.fillMaxSize().graphicsLayer {
+                // Read here, in the draw phase: a swipe moves the offset every frame without recomposing the page.
+                val distance = if (reduced) 0f else kotlin.math.abs(pager.currentPage - index + pager.currentPageOffsetFraction)
+                alpha = fade.value * TabMotion.pageAlpha(distance)
+                TabMotion.pageScale(distance).let { scaleX = it; scaleY = it }
+            }, contentAlignment = Alignment.TopCenter) {
                 // On a phone the glow is part of the page (it scrolls away with it); on a wide window it is fixed behind everything.
                 if (!wide) Atmosphere(tone = tone, scroll = { scroll.px })
                 val behind = !wide && tab in contentBehindBar

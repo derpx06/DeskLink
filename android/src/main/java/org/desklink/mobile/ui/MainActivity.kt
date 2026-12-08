@@ -32,6 +32,8 @@ import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -583,9 +585,25 @@ class MainActivity : AppCompatActivity(), OnSharedPreferenceChangeListener {
         }
         // Edge to edge: sideways, the navigation bar (3-button) and a camera cutout sit at the left or right edge.
         Box(Modifier.fillMaxSize().background(tokens.bg).windowInsetsPadding(WindowInsets.systemBars.union(WindowInsets.displayCutout).only(WindowInsetsSides.Horizontal))) {
+            val reducedMotion = org.desklink.mobile.ui.compose.LocalReducedMotion.current
+            val rtl = androidx.compose.ui.platform.LocalLayoutDirection.current == androidx.compose.ui.unit.LayoutDirection.Rtl
             AnimatedContent(
                 targetState = stack.last(),
-                transitionSpec = { fadeIn(tween(160)) togetherWith fadeOut(tween(120)) },
+                transitionSpec = {
+                    val ease = org.desklink.mobile.ui.compose.DeskLinkMotion.emphasized
+                    val ms = org.desklink.mobile.ui.compose.DeskLinkMotion.NAV
+                    // A route opened over the one before slides in from the side and the old one drifts back; going back reverses it.
+                    val dir = org.desklink.mobile.ui.compose.shell.RouteMotion.direction(stack, initialState, targetState)
+                    when {
+                        reducedMotion -> fadeIn(tween(org.desklink.mobile.ui.compose.DeskLinkMotion.REDUCED_FADE)) togetherWith fadeOut(tween(0))
+                        dir == 0 -> fadeIn(tween(ms - 100, delayMillis = 90)) togetherWith fadeOut(tween(90)) // unrelated: fade through
+                        else -> {
+                            val s = if (rtl) -dir else dir
+                            (slideInHorizontally(tween(ms, easing = ease)) { s * it / 8 } + fadeIn(tween(ms, easing = ease))) togetherWith
+                                (slideOutHorizontally(tween(ms, easing = ease)) { -s * it / 8 } + fadeOut(tween(ms * 2 / 3, easing = ease)))
+                        }
+                    }.apply { targetContentZIndex = if (dir < 0) 0f else 1f }
+                },
                 label = "screen",
             ) { route ->
                 holder.SaveableStateProvider(route) { Screen(route, paired) }
