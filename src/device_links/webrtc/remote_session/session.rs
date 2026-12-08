@@ -600,6 +600,8 @@ impl RemoteSession {
                 self.stop();
                 if viewing {
                     self.viewer_end = Some(ViewerEnd::Stopped(message.reason.clone()));
+                    // The window says why (`device_locked`, `user`, `system`).
+                    self.ended_reason = message.reason.clone();
                 }
             }
             ControlKind::RequestControl | ControlKind::TakeoverRequest => {

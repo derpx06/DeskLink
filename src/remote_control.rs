@@ -2486,6 +2486,10 @@ mod tests {
         };
         assert_eq!(ended(true, None), "realme 14 5G did not answer");
         assert_eq!(
+            ended(false, Some("device_locked")),
+            "realme 14 5G locked, so it stopped sharing · unlock it and try again"
+        );
+        assert_eq!(
             ended(false, Some("declined")),
             "Not allowed on realme 14 5G"
         );
