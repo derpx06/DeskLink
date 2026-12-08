@@ -587,7 +587,7 @@ fn clipboard_label(phones: &[&DeviceView], settings: &AppSettings) -> String {
         .iter()
         .any(|phone| settings.shares_clipboard_with(&phone.id) != settings.clipboard_sync)
     {
-        "Clipboard sync (differs per phone)".into()
+        "Clipboard sync (differs per device)".into()
     } else {
         "Clipboard sync".into()
     }
@@ -885,7 +885,7 @@ mod tests {
         );
         assert_eq!(
             clipboard_label(&[&a], &settings),
-            "Clipboard sync (differs per phone)"
+            "Clipboard sync (differs per device)"
         );
     }
 

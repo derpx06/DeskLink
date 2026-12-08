@@ -801,6 +801,9 @@ mod tests {
                     scan(&path, found);
                 } else if path.extension().is_some_and(|ext| ext == "rs")
                     && !crate::source_scan::is_test_file(&path)
+                    // I1's `call_batch`: its callbacks run on a private main context
+                    // that the calling thread itself iterates until every reply is in.
+                    && !path.ends_with("webrtc/remote_desktop_portal.rs")
                 {
                     let text =
                         crate::source_scan::production(&std::fs::read_to_string(&path).unwrap());

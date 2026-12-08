@@ -1507,33 +1507,38 @@ mod tests {
                 1u32.to_variant(),
             ])
         };
-        let started = std::time::Instant::now();
-        for n in 0..400 {
-            client
-                .call_sync(
-                    Some(PORTAL_BUS),
-                    PORTAL_PATH,
-                    REMOTE_INTERFACE,
-                    "NotifyKeyboardKeysym",
-                    Some(&event(n)),
-                    None,
-                    gio::DBusCallFlags::NONE,
-                    2_000,
-                    gio::Cancellable::NONE,
-                )
-                .unwrap();
+        // The best of three, so a loaded test machine does not decide it.
+        let mut one_by_one = std::time::Duration::MAX;
+        let mut batched = std::time::Duration::MAX;
+        for _ in 0..3 {
+            let started = std::time::Instant::now();
+            for n in 0..400 {
+                client
+                    .call_sync(
+                        Some(PORTAL_BUS),
+                        PORTAL_PATH,
+                        REMOTE_INTERFACE,
+                        "NotifyKeyboardKeysym",
+                        Some(&event(n)),
+                        None,
+                        gio::DBusCallFlags::NONE,
+                        2_000,
+                        gio::Cancellable::NONE,
+                    )
+                    .unwrap();
+            }
+            one_by_one = one_by_one.min(started.elapsed());
+            let started = std::time::Instant::now();
+            call_batch(
+                &context,
+                &client,
+                (0..400)
+                    .map(|n| ("NotifyKeyboardKeysym", event(n)))
+                    .collect(),
+            )
+            .unwrap();
+            batched = batched.min(started.elapsed());
         }
-        let one_by_one = started.elapsed();
-        let started = std::time::Instant::now();
-        call_batch(
-            &context,
-            &client,
-            (0..400)
-                .map(|n| ("NotifyKeyboardKeysym", event(n)))
-                .collect(),
-        )
-        .unwrap();
-        let batched = started.elapsed();
         eprintln!("400 key events: one by one {one_by_one:?}, batched {batched:?}");
         assert!(batched < one_by_one, "{batched:?} vs {one_by_one:?}");
     }

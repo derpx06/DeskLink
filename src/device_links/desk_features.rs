@@ -829,7 +829,7 @@ fn tell_button(reason: &str, device_id: &str, refusal: Refusal) {
     if reason != "button" {
         return;
     }
-    let name = device(device_id).map_or_else(|| "the phone".to_string(), |view| view.name);
+    let name = device(device_id).map_or_else(|| "the device".to_string(), |view| view.name);
     super::webrtc::capture::notify(super::daemon::DaemonEvent::DeskNotice {
         message: format!("Could not ask {name} to unlock: {}", refusal.words()),
     });

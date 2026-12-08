@@ -38,11 +38,11 @@ impl Refusal {
     /// button's offer is refused.
     pub(crate) const fn words(self) -> &'static str {
         match self {
-            Self::PrefOff => "turn on Unlock with this phone nearby in its settings",
+            Self::PrefOff => "turn on Unlock nearby for it in its settings",
             Self::NotReady => "it is not connected",
             Self::NotLan => "it is not on this network",
             Self::NotLocked => "this computer is not locked",
-            Self::Unsupported => "this lock screen cannot be unlocked from a phone",
+            Self::Unsupported => "this lock screen cannot be unlocked from a device",
             Self::Failed => "the unlock failed",
             Self::NoNonce | Self::Expired | Self::WrongDevice | Self::Replayed => {
                 "the request is no longer valid"

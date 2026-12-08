@@ -133,6 +133,8 @@ mod tests {
             // runs inside the unpair that records it, so it must outlive it.
             "device_links/daemon/pairing_commands.rs:OWED",
             // Windows and widgets (they close with their device's page).
+            // The phone-screen windows' polls: weak, gone with the window.
+            "remote_control.rs:TICKS",
             // Notes' colours, reminders and saved searches: keyed by note id,
             // not by phone; they go when their note does (`Local::prune`).
             "window/notes_local.rs:LOCAL",
