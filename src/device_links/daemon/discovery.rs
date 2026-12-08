@@ -1002,11 +1002,26 @@ impl DaemonWorker {
         let spawned = thread::Builder::new()
             .name("desklink-mdns".to_string())
             .spawn(move || {
-                let daemon = match mdns_sd::ServiceDaemon::new() {
-                    Ok(daemon) => daemon,
-                    Err(error) => {
-                        eprintln!("[Daemon] mDNS advertising unavailable: {error}");
-                        return;
+                // Tried again with a growing gap (5 s, doubling to 5 min): a
+                // network that is not up yet at login is the usual reason.
+                let mut gap = Duration::from_secs(5);
+                let daemon = loop {
+                    match mdns_sd::ServiceDaemon::new() {
+                        Ok(daemon) => break daemon,
+                        Err(error) => {
+                            crate::device_links::limits::log_limited(
+                                "mdns-start",
+                                &format!("[Daemon] mDNS advertising unavailable: {error}"),
+                            );
+                            let until = std::time::Instant::now() + gap;
+                            while std::time::Instant::now() < until {
+                                if shutdown.load(Ordering::Acquire) {
+                                    return;
+                                }
+                                thread::sleep(Duration::from_millis(500));
+                            }
+                            gap = (gap * 2).min(Duration::from_secs(300));
+                        }
                     }
                 };
                 // Virtual interfaces (docker0, virbr0, tun0...) would advertise addresses the phone
@@ -1048,9 +1063,14 @@ impl DaemonWorker {
                         thread::sleep(Duration::from_secs(5));
                         continue;
                     };
-                    if let Ok(mdns_sd::ServiceEvent::ServiceResolved(found)) =
-                        browser.recv_timeout(Duration::from_secs(2))
-                    {
+                    let waited = std::time::Instant::now();
+                    let event = browser.recv_timeout(Duration::from_secs(2));
+                    if event.is_err() && waited.elapsed() < Duration::from_millis(500) {
+                        // Returned at once: a browser whose daemon is gone
+                        // (not a timeout); no spinning on it.
+                        thread::sleep(Duration::from_secs(2));
+                    }
+                    if let Ok(mdns_sd::ServiceEvent::ServiceResolved(found)) = event {
                         let Some(id) = found.get_property_val_str("id").map(str::to_string) else {
                             continue;
                         };
