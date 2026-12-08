@@ -1020,6 +1020,7 @@ class MainActivity : AppCompatActivity(), OnSharedPreferenceChangeListener {
             clipboard.deskIgnoresClipboard() -> showFix(getString(R.string.clipboard_desk_off, device.name), getString(R.string.home_turn_on)) {
                 device.getPlugin(DeskSettingsPlugin::class.java)?.set(DeskSettingsPlugin.CLIPBOARD, true)
             }
+            !clipboard.linkUp() -> showMessage(getString(R.string.home_cant_reach, device.name))
             clipboard.sendNow() -> showMessage(getString(R.string.home_clipboard_sent, device.name))
             org.desklink.mobile.plugins.clipboard.ClipboardListener.instance(this).lastRefusedTooLarge -> showMessage(getString(R.string.clipboard_too_large))
             else -> showMessage(getString(R.string.clipboard_nothing_sent))

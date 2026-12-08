@@ -81,6 +81,12 @@ public class ClipboardFloatingActivity extends AppCompatActivity {
                 finish();
                 return;
             }
+            if (asked && target != null && !target.linkUp()) {
+                ClipboardOffer.INSTANCE.cancel(this);
+                DeskToast.system(this, getString(R.string.home_cant_reach, target.getComputerName()), true);
+                finish();
+                return;
+            }
             boolean sent = target != null ? target.sendNow() : ClipboardListener.instance(this).sync(asked);
             ClipboardOffer.INSTANCE.cancel(this);
             if (asked) {
