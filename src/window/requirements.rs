@@ -915,7 +915,7 @@ pub(crate) fn run(anchor: &impl IsA<gtk::Widget>, need: &Need) {
         }
         Fix::Copy(command) => {
             window.clipboard().set_text(command);
-            window.show_feature_toast("Command copied");
+            window.show_feature_toast("Command copied. Run it, then restart DeskLink so it notices");
         }
     }
     window.refresh_soon();
