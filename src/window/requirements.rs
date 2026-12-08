@@ -13,7 +13,8 @@ use adw::prelude::*;
 use crate::device_links::daemon::{DaemonCommand, DaemonHandle};
 use crate::device_links::device::{DeviceStatus, DeviceView};
 use crate::device_links::packet::PACKET_TYPE_MOUSEPAD_REQUEST;
-use crate::device_links::permissions::{Effective, Key, Reason, Why};
+use crate::core::permissions::health::{Blocker, Fix as HealthFix, ReqKind, Reported, Side};
+use crate::device_links::permissions::Key;
 use crate::platform::{Check, Distro, Level};
 use crate::shell_dbus::ExtensionStatus;
 
@@ -161,6 +162,11 @@ pub(crate) struct PhoneFacts {
     pub permissions: Vec<crate::device_links::permissions::PermissionRow>,
     /// What its build can do (`DeviceView::peer_caps`); empty until known.
     pub peer_caps: Vec<String>,
+    /// The first blocker of each feature that cannot work with it
+    /// (`DeviceView::blockers`, `evaluate`).
+    pub blockers: Vec<(Key, Blocker)>,
+    /// What it reports it needs (`DeviceView::peer_req`).
+    pub peer_req: Vec<Reported>,
 }
 
 /// One feature only the phone can turn on.
@@ -217,6 +223,8 @@ impl PhoneFacts {
                 .collect(),
             permissions: device.permissions.clone(),
             peer_caps: device.peer_caps.clone(),
+            blockers: device.blockers.clone(),
+            peer_req: device.peer_req.clone(),
         }
     }
 }
@@ -498,6 +506,7 @@ pub(crate) fn missing(facts: &Facts) -> Vec<Need> {
             allow: Some(Allow::AskGlide),
         });
     }
+    needs.extend(reported_needs(phone));
     if let Some(need) = phone_step(phone, "notifications") {
         needs.push(need);
     } else if phone.notification_access == Some(false) && !phone.reports {
@@ -676,36 +685,96 @@ pub(crate) fn phone_step(phone: &PhoneFacts, key: &str) -> Option<Need> {
     })
 }
 
-/// What the peer's permission for `key` says about using it now (the
-/// effective view, read from `PhoneFacts::permissions`): `None` when it is
-/// usable, still connecting (the reach says that), or not filled in; the
-/// peer's or this computer's reason when it is off; and for a feature this
-/// computer can ask the phone for (`asks::TO_PHONE`) that is off there, the
-/// one-tap "ask to allow" step. A `screen` the phone has off is not a need:
-/// viewing is itself the request, and the person there is asked.
-pub(crate) fn permission_need(phone: &PhoneFacts, key: Key) -> Option<Need> {
-    let row = phone.permissions.iter().find(|row| row.key == key)?;
-    match row.effective {
-        // Nothing to set up: this pair cannot do it (shown disabled with its
-        // reason, not listed as something to fix).
-        Effective::Enabled | Effective::Disabled(Why::Connecting | Why::NotAvailable) => None,
-        Effective::AskPeer(key) => phone_step(phone, key.wire()),
-        Effective::Disabled(why) => Some(Need {
-            id: "peer-permission",
-            on_phone: matches!(why, Why::Peer(_)),
-            title: why.words(&phone.name),
-            detail: match why {
-                Why::Peer(Reason::NotSupported) => {
-                    format!("Update DeskLink on {} to use it.", phone.name)
-                }
-                Why::Peer(_) => format!("This works again as soon as {} is set up.", phone.name),
-                Why::Here(_) => "Fix it in this computer's settings.".to_string(),
-                Why::Connecting | Why::NotAvailable => String::new(),
+impl Need {
+    /// The need a [`Blocker`] stands for (`evaluate`): its reason as the
+    /// line, its fix as the button where this computer can do it.
+    pub(crate) fn from_blocker(blocker: &Blocker, phone: &PhoneFacts) -> Need {
+        let name = &phone.name;
+        let here = blocker.side == Side::Here;
+        let subject = if here { "this computer" } else { name.as_str() };
+        let detail = match (blocker.side, blocker.kind, blocker.fix) {
+            (Side::Peer, ReqKind::Unsupported | ReqKind::Capability, _) => {
+                format!("Update DeskLink on {name} to use it.")
+            }
+            (Side::Peer, ReqKind::Locked, _) => {
+                format!("This works again as soon as {name} is unlocked.")
+            }
+            (Side::Peer, _, Some(fix)) => format!(
+                "Ask on phone shows a request on {name} to {}. Nothing changes until its \
+                 person agrees.",
+                fix.words()
+            ),
+            (Side::Peer, ..) => format!("This works again as soon as {name} is set up."),
+            (Side::Here, _, Some(fix)) => format!("To fix it: {}.", fix.words()),
+            (Side::Here, ..) => "Fix it in this computer's settings.".to_string(),
+        };
+        Need {
+            id: match blocker.kind {
+                ReqKind::Link => "reach",
+                ReqKind::Capability | ReqKind::Unsupported => "phone-update",
+                _ => "peer-permission",
             },
-            fix: Fix::None,
+            on_phone: !here,
+            title: blocker.reason.words(subject),
+            detail,
+            fix: match (blocker.side, blocker.fix) {
+                (Side::Here, Some(HealthFix::PortalRestart)) => Fix::RestartPortal,
+                (Side::Here, Some(HealthFix::ExtensionEnable)) => Fix::TurnOnExtension,
+                (
+                    Side::Here,
+                    Some(HealthFix::PasswordSet | HealthFix::TerminalAccess | HealthFix::OpenPrivacy),
+                ) => Fix::OpenSettings(PRIVACY_PAGE),
+                _ => Fix::None,
+            },
             allow: None,
-        }),
+        }
     }
+}
+
+/// What stops `key` with `phone` now (`evaluate`, read from
+/// `PhoneFacts::blockers`) as a need: `None` when it can work, while it is
+/// connecting or not on this build (the reach and the update say that), and
+/// when the peer has not said (never a block: an older build works). A
+/// peer's switch is the existing one-tap ask for the features
+/// `asks::TO_PHONE` knows (with where it stands), and nothing for the rest:
+/// a `screen` the phone has off is not a need, viewing is itself the request.
+pub(crate) fn health_need(phone: &PhoneFacts, key: Key) -> Option<Need> {
+    let (_, blocker) = phone.blockers.iter().find(|(known, _)| *known == key)?;
+    match (blocker.side, blocker.kind) {
+        (_, ReqKind::Link | ReqKind::Capability | ReqKind::Unknown) => None,
+        (Side::Peer, ReqKind::Switch) => phone_step(phone, key.wire()),
+        _ => Some(Need::from_blocker(blocker, phone)),
+    }
+}
+
+/// What the phone reports it needs that only it can fix (a service, a power
+/// setting, an OS permission), once each, for the "Finish setting up" list.
+/// Its locked screen is not a step.
+pub(crate) fn reported_needs(phone: &PhoneFacts) -> Vec<Need> {
+    let mut seen: Vec<&str> = Vec::new();
+    phone
+        .blockers
+        .iter()
+        .map(|(_, blocker)| blocker)
+        .filter(|blocker| {
+            blocker.side == Side::Peer
+                && !matches!(
+                    blocker.kind,
+                    ReqKind::Link
+                        | ReqKind::Capability
+                        | ReqKind::Unknown
+                        | ReqKind::Switch
+                        | ReqKind::Locked
+                        | ReqKind::Unsupported
+                )
+        })
+        .filter(|blocker| {
+            let new = !seen.contains(&blocker.id.as_str());
+            seen.push(&blocker.id);
+            new
+        })
+        .map(|blocker| Need::from_blocker(blocker, phone))
+        .collect()
 }
 
 /// "Not available on <peer>": the pair cannot do this at all (the
@@ -825,11 +894,13 @@ pub(crate) fn blocker(feature: Feature, phone: &PhoneFacts) -> Option<Need> {
                 allow: None,
             })
         }
-        // What the phone-screen window needs is the screen permission.
-        Feature::Send(packet) if packet == PACKET_TYPE_MOUSEPAD_REQUEST => {
-            permission_need(phone, Key::Screen)
-        }
-        Feature::Send(_) => None,
+        // What stops the feature itself: here or on the phone (`evaluate`).
+        Feature::Send(packet) => (if packet == PACKET_TYPE_MOUSEPAD_REQUEST {
+            Some(Key::Screen)
+        } else {
+            key_of_packet(packet)
+        })
+        .and_then(|key| health_need(phone, key)),
         Feature::HandOff if !phone.terminal_access => Some(Need {
             id: "terminal-access",
             on_phone: false,
@@ -1569,6 +1640,7 @@ mod tests {
     use crate::device_links::packet::{
         PACKET_TYPE_LOCK_REQUEST, PACKET_TYPE_MOUSEPAD_REQUEST, PACKET_TYPE_PING,
     };
+    use crate::device_links::permissions::{Effective, Reason, Why};
     use crate::platform::{evaluate, Probe};
     use gtk::{gio, glib};
 
@@ -1592,13 +1664,59 @@ mod tests {
             asked: Vec::new(),
             permissions: Vec::new(),
             peer_caps: Vec::new(),
+            blockers: Vec::new(),
+            peer_req: Vec::new(),
         }
     }
 
+    /// The effective view as the blocker `evaluate` gives for it (the rows
+    /// and the blockers are built from the same facts in the daemon).
     fn with_permission(mut phone: PhoneFacts, key: Key, effective: Effective) -> PhoneFacts {
+        use crate::core::permissions::health::{evaluate, PeerState, Requirement};
+        use crate::device_links::permissions::effective::Negotiated;
+        use crate::device_links::permissions::model::Grant;
         phone
             .permissions
             .push(crate::device_links::permissions::PermissionRow { key, effective });
+        let (negotiated, here, peer): (_, Vec<Requirement>, _) = match effective {
+            Effective::Enabled => (
+                Negotiated::Yes,
+                vec![],
+                PeerState {
+                    grant: Some(Grant::On),
+                    ..PeerState::default()
+                },
+            ),
+            Effective::AskPeer(_) => (
+                Negotiated::Yes,
+                vec![],
+                PeerState {
+                    grant: Some(Grant::Off),
+                    ..PeerState::default()
+                },
+            ),
+            Effective::Disabled(Why::Connecting) => (Negotiated::NoHandover, vec![], PeerState::default()),
+            Effective::Disabled(Why::NotAvailable) => (Negotiated::NotOnPeer, vec![], PeerState::default()),
+            Effective::Disabled(Why::Peer(reason)) => (
+                Negotiated::Yes,
+                vec![],
+                PeerState {
+                    blocked: Some(reason),
+                    ..PeerState::default()
+                },
+            ),
+            Effective::Disabled(Why::Here(_)) => (
+                Negotiated::Yes,
+                vec![Requirement::get("portal.missing").unwrap()],
+                PeerState {
+                    grant: Some(Grant::On),
+                    ..PeerState::default()
+                },
+            ),
+        };
+        phone
+            .blockers
+            .extend(evaluate(key, negotiated, &here, &peer).map(|blocker| (key, blocker)));
         phone
     }
 
@@ -1631,14 +1749,14 @@ mod tests {
         assert!(blocked.on_phone);
         assert_eq!(blocked.fix, Fix::None);
         let old = screen(Effective::Disabled(Why::Peer(Reason::NotSupported))).expect("old");
-        assert_eq!(old.title, "Pixel 9's DeskLink can't do this yet");
+        assert_eq!(old.title, "DeskLink on Pixel 9 can't do this yet");
         assert!(old.detail.contains("Update"));
         let here =
             screen(Effective::Disabled(Why::Here(Reason::OsPermissionMissing))).expect("here");
         assert!(!here.on_phone);
         assert!(here.title.contains("This computer"));
         // Not filled in: nothing to say.
-        assert!(permission_need(&phone(), Key::Screen).is_none());
+        assert!(health_need(&phone(), Key::Screen).is_none());
 
         // Control off on the phone: the existing one-tap ask.
         let mut off = with_permission(phone(), Key::Control, Effective::AskPeer(Key::Control));
@@ -1648,18 +1766,18 @@ mod tests {
             on: Some(false),
             ask: None,
         }];
-        let need = permission_need(&off, Key::Control).expect("ask");
+        let need = health_need(&off, Key::Control).expect("ask");
         assert_eq!(need.fix, Fix::AskPhone("p1".into(), "control", false));
         assert_eq!(need.fix.label(), Some("Ask on phone"));
         off.steps[0].ask = Some(AskState::Waiting);
         assert_eq!(
-            permission_need(&off, Key::Control).unwrap().fix,
+            health_need(&off, Key::Control).unwrap().fix,
             Fix::None,
             "waiting: no second tap"
         );
         // The phone has not said it is off: nothing to ask yet.
         off.steps[0].on = None;
-        assert!(permission_need(&off, Key::Control).is_none());
+        assert!(health_need(&off, Key::Control).is_none());
         // Reachability still comes first.
         let mut offline = with_permission(
             phone(),
@@ -1673,6 +1791,85 @@ mod tests {
                 .id,
             "reach"
         );
+    }
+
+    fn with_blockers(
+        mut phone: PhoneFacts,
+        here: &[&str],
+        req: Vec<crate::core::permissions::health::Reported>,
+    ) -> PhoneFacts {
+        use crate::core::permissions::health::{evaluate, PeerState, Requirement};
+        use crate::device_links::permissions::effective::Negotiated;
+        use crate::device_links::permissions::model::Grant;
+        let here: Vec<Requirement> = here.iter().filter_map(|id| Requirement::get(id)).collect();
+        let peer = PeerState {
+            grant: Some(Grant::On),
+            blocked: None,
+            req,
+        };
+        phone.blockers = Key::ALL
+            .into_iter()
+            .filter_map(|key| Some((key, evaluate(key, Negotiated::Yes, &here, &peer)?)))
+            .collect();
+        phone
+    }
+
+    /// `evaluate`'s blocker is the need: the reason as the title, the
+    /// phone's own fix as "Ask on phone" (a device-wide one listed once),
+    /// this computer's fix as a button here, and nothing for what only
+    /// waits (can't tell, connecting).
+    #[test]
+    fn a_blocker_is_a_need_with_its_reason_and_its_fix() {
+        use crate::core::permissions::health::{Fix as HFix, Reason2, Reported};
+        let listener = Reported {
+            feature: Some(Key::Notifications),
+            id: "os.listener".into(),
+            reason: Reason2::ServiceOff,
+            fix: Some(HFix::OpenListener),
+        };
+        let battery = Reported {
+            feature: None,
+            id: "power.battery".into(),
+            reason: Reason2::BatteryOptimised,
+            fix: Some(HFix::OpenBattery),
+        };
+        let p = with_blockers(phone(), &[], vec![listener, battery]);
+        let need = health_need(&p, Key::Notifications).expect("blocked");
+        assert_eq!(need.title, "A DeskLink service is off on Pixel 9");
+        assert!(need.on_phone);
+        assert!(need.detail.contains("allow notification access"));
+        // The device-wide one blocks every feature but is one step.
+        let listed = reported_needs(&p);
+        assert_eq!(listed.len(), 2, "{listed:?}");
+        assert!(listed.iter().any(|n| n.title.contains("Battery saving")));
+        assert!(missing(&Facts {
+            phone: Some(p),
+            ..Facts::default()
+        })
+        .iter()
+        .any(|n| n.title.contains("Battery saving")));
+
+        let here = with_blockers(phone(), &["portal.input_capture"], vec![]);
+        let need = health_need(&here, Key::Glide).expect("blocked here");
+        assert!(!need.on_phone);
+        assert!(need.title.starts_with("This computer"));
+        assert_eq!(need.fix, Fix::RestartPortal);
+        assert!(health_need(&here, Key::Files).is_none());
+        assert!(reported_needs(&here).is_empty(), "this computer's own are listed elsewhere");
+
+        // An old phone (nothing reported): not a block.
+        let mut unknown = phone();
+        unknown.blockers = vec![(
+            Key::Files,
+            crate::core::permissions::health::evaluate(
+                Key::Files,
+                crate::device_links::permissions::effective::Negotiated::Yes,
+                &[],
+                &crate::core::permissions::health::PeerState::default(),
+            )
+            .unwrap(),
+        )];
+        assert!(health_need(&unknown, Key::Files).is_none());
     }
 
     /// Glide on here, off on the phone: said on the phone's line with the
@@ -2087,7 +2284,7 @@ mod tests {
         let hand_off = blocker(Feature::HandOff, &desk).expect("greyed");
         assert_eq!(hand_off.id, "not-available");
         // Never listed as something to set up.
-        assert!(permission_need(&desk, Key::Glide).is_none());
+        assert!(health_need(&desk, Key::Glide).is_none());
 
         // A phone: Glide is its to receive, Hand off its to attach to.
         let mut pixel = phone();
