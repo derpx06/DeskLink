@@ -36,6 +36,25 @@ class SendSelectedTextActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
         val text = SendSelected.textOf(intent)
         val targets = SendSelected.targets()
+        // The service was killed (ColorOS): this tap is the one place it may be started again, and the computer is given a moment to answer.
+        if (SendSelected.plan(text, targets.size) == SendSelected.Plan.NO_COMPUTER && org.desklink.mobile.BackgroundService.instance == null) {
+            runCatching { org.desklink.mobile.BackgroundService.ForceRefreshConnections(this) }
+            DeskToast.system(this, getString(R.string.send_selected_connecting))
+            val deadline = android.os.SystemClock.elapsedRealtime() + RECONNECT_WAIT_MS
+            val handler = android.os.Handler(android.os.Looper.getMainLooper())
+            handler.post(object : Runnable {
+                override fun run() {
+                    if (isFinishing) return
+                    val now = SendSelected.targets()
+                    if (now.isNotEmpty() || android.os.SystemClock.elapsedRealtime() >= deadline) show(text, now) else handler.postDelayed(this, 300)
+                }
+            })
+            return
+        }
+        show(text, targets)
+    }
+
+    private fun show(text: String?, targets: List<Device>) {
         when (SendSelected.plan(text, targets.size)) {
             SendSelected.Plan.NO_TEXT -> return end(R.string.send_selected_nothing)
             SendSelected.Plan.TOO_LONG -> return end(R.string.send_selected_too_long)
@@ -75,6 +94,9 @@ class SendSelectedTextActivity : AppCompatActivity() {
 
 /** What "Send to computer" does with the selection and the computers that can take it (pure parts are tested). */
 object SendSelected {
+    /** How long a killed service is given to bring the computer back before "no computer" is said. */
+    const val RECONNECT_WAIT_MS = 3_000L
+
     enum class Plan { NO_TEXT, TOO_LONG, NO_COMPUTER, ONE, CHOOSE }
 
     /** The longest text this action takes: all of it fits on the sheet, so everything that is sent has been shown. */

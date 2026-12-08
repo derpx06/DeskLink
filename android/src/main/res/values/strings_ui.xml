@@ -1125,6 +1125,7 @@ SPDX-License-Identifier: GPL-2.0-only OR GPL-3.0-only OR LicenseRef-KDE-Accepted
         <item quantity="other">%d characters</item>
     </plurals>
     <string name="send_selected_nothing">There is no text to send</string>
+    <string name="send_selected_connecting">Connecting to your computer…</string>
     <string name="send_selected_no_computer">No connected computer is sharing its clipboard</string>
     <string name="send_selected_too_large">That text is too large to send</string>
     <string name="clipboard_offer_title">Copied something</string>
