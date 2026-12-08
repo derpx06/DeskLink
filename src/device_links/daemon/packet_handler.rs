@@ -1081,8 +1081,15 @@ pub(crate) fn dispatch_webrtc_feature_packet(
                 if let Some(stored) = &stored {
                     // Soak runs grep this (`.tools/soak/README.md`).
                     // A title starting `DLSOAK` is a soak probe: echoed so it is matched exactly.
-                    let probe = stored.title.starts_with("DLSOAK").then_some(stored.title.as_str());
-                    debug_log!("[DL-NOTIF] {device_id} arrived {} {}", stored.id, probe.unwrap_or(""));
+                    let probe = stored
+                        .title
+                        .starts_with("DLSOAK")
+                        .then_some(stored.title.as_str());
+                    debug_log!(
+                        "[DL-NOTIF] {device_id} arrived {} {}",
+                        stored.id,
+                        probe.unwrap_or("")
+                    );
                 }
                 // The id a snapshot was waiting for completes it; any other
                 // upsert changes the list, so its remembered rev goes.
