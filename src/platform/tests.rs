@@ -351,14 +351,27 @@ fn a_wayland_session_without_xwayland_says_copies_here_do_not_reach_the_phone() 
         Level::Ok,
         "GNOME has Xwayland"
     );
+    // GNOME reads copies through Xwayland only.
+    let gnome = Probe {
+        x11_display: false,
+        ..full()
+    };
+    let rows = evaluate(&gnome);
+    assert_eq!(row(&rows, "clipboard").level, Level::Limited);
+    assert!(row(&rows, "clipboard").detail.contains("Xwayland"));
+    assert_eq!(row(&rows, "clipboard").install, None);
+    // niri without wl-clipboard: told both ways out.
     let rows = evaluate(&Probe {
         desktop: "niri".into(),
         x11_display: false,
+        wl_clipboard_missing: true,
         ..full()
     });
     let clipboard = row(&rows, "clipboard");
     assert_eq!(clipboard.level, Level::Limited);
     assert!(clipboard.detail.contains("xwayland-satellite"));
+    assert!(clipboard.detail.contains("wl-clipboard"));
+    assert!(clipboard.install.is_some());
     let x11 = Probe {
         session_type: Some("x11".into()),
         wayland_display: false,
@@ -366,6 +379,20 @@ fn a_wayland_session_without_xwayland_says_copies_here_do_not_reach_the_phone() 
         ..full()
     };
     assert_eq!(level(&evaluate(&x11), "clipboard"), Level::Ok);
+}
+
+#[test]
+fn wl_clipboard_alone_is_enough_without_xwayland_outside_gnome() {
+    // Found in a nested Plasma run with no Xwayland: the row said copies never reach the phone,
+    // while the Wayland reader (wl-paste, password hints included) needs no X11.
+    for desktop in ["KDE", "niri", "sway", "COSMIC"] {
+        let rows = evaluate(&Probe {
+            desktop: desktop.into(),
+            x11_display: false,
+            ..full()
+        });
+        assert_eq!(row(&rows, "clipboard").level, Level::Ok, "{desktop}");
+    }
 }
 
 #[test]

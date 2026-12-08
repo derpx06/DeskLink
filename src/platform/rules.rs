@@ -386,7 +386,10 @@ pub fn evaluate(probe: &Probe) -> Vec<Check> {
             )),
         );
     }
-    rows.push(if probe.x11_display || !wayland {
+    // Outside GNOME, `wl-paste` reads the copies and their password hints through the compositor's
+    // data-control protocol, so Xwayland is not needed.
+    let wayland_reader = wayland && !probe.wl_clipboard_missing && !matches!(family, Family::Gnome);
+    rows.push(if probe.x11_display || !wayland || wayland_reader {
         // Wayland apps' copies (Plasma, sway, Hyprland, COSMIC) are read with `wl-paste`; GNOME's
         // Xwayland bridge needs nothing more.
         if wayland && probe.wl_clipboard_missing && !matches!(family, Family::Gnome) {
@@ -413,10 +416,16 @@ pub fn evaluate(probe: &Probe) -> Vec<Check> {
             "clipboard",
             "Shared clipboard",
             Level::Limited,
-            "This session runs without X11 support (Xwayland), so what you copy here does not \
-             reach the phone; the phone's copies still arrive. Turn Xwayland on in your \
-             compositor's settings (on niri, run xwayland-satellite) and log in again.",
-            None,
+            if matches!(family, Family::Gnome) {
+                "This session runs without X11 support (Xwayland), so what you copy here does not \
+                 reach the phone; the phone's copies still arrive. Turn Xwayland on in your \
+                 compositor's settings and log in again."
+            } else {
+                "This session runs without X11 support (Xwayland) and has no wl-clipboard, so \
+                 what you copy here does not reach the phone; the phone's copies still arrive. \
+                 Install wl-clipboard (or turn Xwayland on; on niri, run xwayland-satellite)."
+            },
+            (!matches!(family, Family::Gnome)).then(|| Packages::same("wl-clipboard")),
         )
         .tech("No DISPLAY: the clipboard watch and password-manager hints need X11 or Xwayland.")
     });
