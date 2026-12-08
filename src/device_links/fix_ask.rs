@@ -627,6 +627,10 @@ pub(crate) fn forget(device_id: &str) {
     if let Some(received) = lock(&RECEIVED).as_mut() {
         received.remove(device_id);
     }
+    if let Some(problems) = lock(&PROBLEMS).as_mut() {
+        problems.shown.retain(|(device, ..), _| device != device_id);
+        problems.tried.retain(|(device, _), _| device != device_id);
+    }
 }
 
 // ---- Problems ---------------------------------------------------------------------

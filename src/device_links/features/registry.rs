@@ -570,7 +570,7 @@ mod tests {
         assert!(webrtc_capabilities(&advertised).is_empty());
         assert_eq!(
             WEBRTC_PROFILE.len(),
-            37,
+            38,
             "Android's WebRtcFeatureProfile.enabled"
         );
     }

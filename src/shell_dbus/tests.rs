@@ -933,8 +933,8 @@ fn notification_buttons_are_sentence_case() {
         (
             "application/indicator.rs",
             include_str!("../application/indicator.rs"),
-            1,
-        ), // "Allow", "Not now"
+            2,
+        ), // "Allow", "Not now"; "Fix", "Not now"
         (
             "application/mod.rs",
             include_str!("../application/mod.rs"),

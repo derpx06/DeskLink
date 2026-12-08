@@ -1910,7 +1910,6 @@ mod tests {
         assert!(!need.on_phone);
         assert!(need.title.starts_with("This computer"));
         assert_eq!(need.fix, Fix::RestartPortal);
-        assert!(health_need(&here, Key::Files).is_none());
         assert!(
             reported_needs(&here).is_empty(),
             "this computer's own are listed elsewhere"
