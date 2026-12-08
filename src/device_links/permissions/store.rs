@@ -11,6 +11,7 @@ use std::collections::{BTreeMap, HashMap};
 use std::sync::Mutex;
 
 use super::model::{Grant, Key, Reason, Report};
+use crate::core::permissions::health::{parse_req, Reported};
 
 /// Peers kept at most (a paired list is far smaller).
 const MAX_PEERS: usize = 64;
@@ -18,6 +19,9 @@ const MAX_PEERS: usize = 64;
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 struct PeerPermissions {
     report: Option<Report>,
+    /// The `req` of its last report; `None`: it sent no `health` (an older
+    /// build), so what it needs cannot be seen.
+    req: Option<Vec<Reported>>,
     legacy: BTreeMap<Key, Grant>,
 }
 
@@ -53,6 +57,11 @@ pub fn on_packet(device_id: &str, packet: &crate::device_links::packet::NetworkP
     with(|peers| match entry(peers, device_id) {
         Some(peer) => {
             peer.report = Some(report);
+            peer.req = packet
+                .body
+                .get("health")
+                .is_some_and(serde_json::Value::is_number)
+                .then(|| parse_req(packet.body.get("req").unwrap_or(&serde_json::Value::Null)));
             true
         }
         None => false,
@@ -93,6 +102,17 @@ fn resolve(peer: Option<&PeerPermissions>, key: Key) -> (Option<Grant>, Option<R
         Some(peer) => (peer.legacy.get(&key).copied(), None),
         None => (None, None),
     }
+}
+
+/// What `device_id` reports it needs (`req`); empty from a build that sends
+/// no `health`.
+pub fn req_of(device_id: &str) -> Vec<Reported> {
+    with(|peers| {
+        peers
+            .get(device_id)
+            .and_then(|peer| peer.req.clone())
+            .unwrap_or_default()
+    })
 }
 
 /// Whether the peer ever sent a `desklink.permissions` report.

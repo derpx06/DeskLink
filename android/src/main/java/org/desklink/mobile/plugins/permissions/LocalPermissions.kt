@@ -38,6 +38,8 @@ data class LocalFacts(
     val callsPermission: Boolean,
     /** The per-peer control preference ([LocalPermissions.controlGrant]); only read while Accessibility is available. */
     val control: Grant = Grant.ON,
+    /** Device-wide facts for the `req` list (docs/HEALTH.md). */
+    val health: HealthFacts = HealthFacts(),
 )
 
 /** What THIS device allows one peer to do to it (the `desklink.permissions` report), from real per-peer switches and OS state. */
@@ -92,10 +94,11 @@ object LocalPermissions {
             notificationListener = org.desklink.mobile.plugins.notifications.NotificationReceiver.hasReadNotificationsPermission(context),
             contactsPermission = granted(context, Asks.Feature.CONTACTS.permissions()),
             callsPermission = granted(context, Asks.Feature.CALLS.permissions()),
+            health = LocalHealth.read(context),
         )
     }
 
-    fun report(context: Context, device: Device): PermissionReport = runCatching { build(facts(context, device)) }
+    fun report(context: Context, device: Device, ans: List<FixAnswer> = emptyList()): PermissionReport = runCatching { build(facts(context, device), ans) }
         .getOrElse { PermissionReport.of(emptyMap()) }
 
     /**
@@ -103,7 +106,7 @@ object LocalPermissions {
      * (so the peer sees why, and reads it as off) instead of silently off. A switch that is off is plain `off` (the peer may ask).
      * Features this kind of device does not host (terminals, unlock, keep-awake) are `off` and `not_supported`.
      */
-    fun build(f: LocalFacts): PermissionReport {
+    fun build(f: LocalFacts, ans: List<FixAnswer> = emptyList()): PermissionReport {
         val grants = LinkedHashMap<String, Grant>()
         val blocked = LinkedHashMap<String, String>()
 
@@ -134,6 +137,6 @@ object LocalPermissions {
             grants[key] = Grant.OFF
             blocked[key] = Neutral.NOT_SUPPORTED
         }
-        return PermissionReport.of(grants, blocked)
+        return PermissionReport.of(grants, blocked, req = LocalHealth.req(f), health = Health.SCHEMA, ans = ans)
     }
 }

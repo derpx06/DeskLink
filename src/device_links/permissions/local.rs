@@ -122,10 +122,16 @@ pub fn screen_refused(device_id: &str) -> bool {
 
 /// The `desklink.permissions` packet for `device_id`, from the settings now.
 pub fn packet(device_id: &str) -> NetworkPacket {
-    report(
+    let mut packet = report(
         &crate::device_links::config::app_settings(),
         device_id,
         Facts::now(device_id),
     )
-    .to_packet()
+    .to_packet();
+    super::health::add_to_packet(
+        &mut packet,
+        &super::health::Local::now(device_id),
+        &crate::device_links::fix_ask::answers_for(device_id),
+    );
+    packet
 }

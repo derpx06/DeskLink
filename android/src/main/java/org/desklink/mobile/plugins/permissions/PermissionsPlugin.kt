@@ -6,6 +6,10 @@
 
 package org.desklink.mobile.plugins.permissions
 
+import android.util.Log
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.setValue
 import org.desklink.mobile.DeskLinkApplication
 import org.desklink.mobile.Device
 import org.desklink.mobile.NetworkPacket
@@ -13,6 +17,8 @@ import org.desklink.mobile.R
 import org.desklink.mobile.helpers.ThreadHelper
 import org.desklink.mobile.plugins.Plugin
 import org.desklink.mobile.plugins.PluginFactory.LoadablePlugin
+import org.desklink.mobile.plugins.desksettings.AskBook
+import org.desklink.mobile.plugins.desksettings.Asks
 import org.desklink.mobile.protocol.desklinkv9.DeskLinkProtocol
 import org.desklink.mobile.webrtc.SyncDigest
 
@@ -32,9 +38,107 @@ class PermissionsPlugin : Plugin() {
     /** The rev the peer last heard from this link, so a resume that changed nothing sends nothing. */
     @Volatile private var lastRev: String? = null
 
+    /** What this phone answered to fix requests it did not act on, by `f|id`, with when: told in every report for [ANSWER_KEEP_MS]. */
+    private val answers = java.util.concurrent.ConcurrentHashMap<String, Pair<FixAnswer, Long>>()
+
+    private fun liveAnswers(now: Long = System.currentTimeMillis()): List<FixAnswer> {
+        answers.entries.removeIf { now - it.value.second >= ANSWER_KEEP_MS }
+        return answers.values.sortedBy { it.second }.map { it.first }.takeLast(FixAnswer.MAX_ANS)
+    }
+
+    /** Tells the peer, in the next report, what became of its request (`declined` or `unsupported`); sent at once, never queued silently. */
+    fun answer(a: FixAnswer) {
+        answers["${a.feature}|${a.id}"] = a to System.currentTimeMillis()
+        sendReport()
+    }
+
+    /** Where this phone's fix requests to the peer stand (one pending per `f|id`, docs/HEALTH.md section 5). */
+    val fixBook = AskBook()
+
+    /** Bumped on every change to [fixBook]: the screens read it to recompose. */
+    var fixChanged by mutableIntStateOf(0)
+        private set
+
+    private val nonce = java.util.concurrent.atomic.AtomicLong(System.currentTimeMillis())
+
+    private fun fixKey(feature: String?, id: String) = "${feature ?: "*"}|$id"
+
+    /** Where the request for [id] of [feature] (null: the whole device) stands; null when there is none. */
+    fun fixState(feature: String?, id: String): AskBook.State? = fixBook.state(fixKey(feature, id))
+
+    /**
+     * Whether the peer can be asked for [b] (a peer-side blocker of [feature]) by `desklink.fix.request`: its handover lists the
+     * packet, and the fix is one it can show. Switch fixes keep their own ask (`settings.request`).
+     */
+    fun fixAskable(b: Health.Blocker): Boolean = b.side == Health.Side.PEER && b.action == Health.Action.ASK && b.fix != null &&
+        !b.fix.wire.startsWith("switch:") && org.desklink.mobile.webrtc.WebRtcFeatureProfile.peerAccepts(device.deviceId, DeskLinkProtocol.PACKET_TYPE_FIX_REQUEST)
+
+    /**
+     * "Ask <computer>": one pending ask per `(f, id)`; an ask nobody pressed for ([manual] false) at most every 5 minutes and never
+     * after Not now. A link not ready is said ("Couldn't reach") and sent once it is. Returns whether an ask was made.
+     */
+    fun askFix(feature: String?, b: Health.Blocker, manual: Boolean = true): Boolean {
+        if (!fixAskable(b)) return false
+        val key = fixKey(feature, b.id)
+        if (!fixBook.mayAsk(key, manual)) return false
+        val request = FixRequest(feature ?: "*", b.id, b.fix!!.wire, nonce.incrementAndGet())
+        fixBook.asked(key, delivered = device.hasActiveWebRtcFeatureTransport)
+        askNonce[key] = request.nonce
+        if (device.hasActiveWebRtcFeatureTransport) sendFix(key, request) else pendingFix[key] = request
+        fixChanged++
+        FixNotices.asked(context, device, request, b.fix)
+        // Nobody answering is a state change nothing else announces: the screens redraw when the wait ends.
+        android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({ fixChanged++ }, Asks.WAIT_MS + 50)
+        return true
+    }
+
+    private val pendingFix = java.util.concurrent.ConcurrentHashMap<String, FixRequest>()
+
+    /** The nonce of each pending ask: an answer counts only for the request it names. */
+    private val askNonce = java.util.concurrent.ConcurrentHashMap<String, Long>()
+
+    private fun sendFix(key: String, r: FixRequest) {
+        device.sendPacket(r.toPacket(), object : org.desklink.mobile.UserActionCallback() {
+            override fun onSuccess() = Unit
+            override fun onFailure(e: Throwable) {
+                fixBook.failed(key)
+                fixChanged++
+            }
+        })
+    }
+
+    /** The peer's report settled asks: a requirement gone is done, an answer is Not now (or "can't"); each tells the person. */
+    private fun settleFixAsks(report: PermissionReport) {
+        if (report.health < 1) return
+        for (key in fixBook.keys()) {
+            if (fixBook.state(key) == AskBook.State.DECLINED) continue
+            val (feature, id) = key.split("|", limit = 2).let { it[0] to it.getOrElse(1) { "" } }
+            val answer = report.ans.firstOrNull { it.feature == feature && it.id == id && it.nonce == askNonce[key] }
+            val unmet = report.req.any { (it.feature ?: "*") == feature && it.id == id }
+            when {
+                answer != null -> {
+                    fixBook.declined(key)
+                    FixNotices.answered(context, device, feature, id, allowed = false, answer = answer.answer)
+                }
+                !unmet -> {
+                    fixBook.remove(key)
+                    askNonce.remove(key)
+                    FixNotices.answered(context, device, feature, id, allowed = true, answer = null)
+                }
+            }
+        }
+        fixChanged++
+    }
+
+    /** The link is up again: the asks that could not go out go once. */
+    private fun retryFixAsks() {
+        fixBook.toRetry().forEach { key -> pendingFix.remove(key)?.let { sendFix(key, it) } }
+    }
+
     /** Feature-ready: the whole report, through delta resync (skipped when the peer's `have` holds this very rev). */
     override fun onFeatureReady() {
-        val report = LocalPermissions.report(context, device)
+        retryFixAsks()
+        val report = LocalPermissions.report(context, device, liveAnswers())
         lastRev = report.rev
         device.sendSnapshot(SyncDigest.PERMISSIONS, report.rev, listOf(report.toPacket()))
     }
@@ -45,22 +149,58 @@ class PermissionsPlugin : Plugin() {
      */
     fun sendReport() {
         if (!device.hasActiveWebRtcFeatureTransport) return
-        val report = LocalPermissions.report(context, device)
+        val report = LocalPermissions.report(context, device, liveAnswers())
+        FixNotices.reconcile(context, device, LocalHealth.req(LocalPermissions.facts(context, device)))
         if (report.rev == lastRev) return
         lastRev = report.rev
         device.sendPacket(report.toPacket())
     }
 
-    override fun onPacketReceived(np: NetworkPacket): Boolean {
-        if (np.type != DeskLinkProtocol.PACKET_TYPE_PERMISSIONS) return false
-        val report = PermissionReport.parse(np) ?: return false
-        PeerPermissions.put(device.deviceId, report)
+    /** A peer's `desklink.fix.request`: a prompt for the person (never a change), or `unsupported` in the next report. */
+    private fun onFixRequest(np: NetworkPacket): Boolean {
+        val request = FixRequest.parse(np)
+        if (request == null) {
+            Log.w(TAG, "${device.deviceId}: dropped a malformed fix request")
+            return false
+        }
+        val facts = LocalPermissions.facts(context, device)
+        val handled = FixPrompts.onRequest(
+            context, device, request, LocalHealth.req(facts).map { it.id }.toSet(),
+            switchOn = { Asks.isOn(context, device, it) },
+        )
+        when (handled) {
+            // Never silent: the asker is told it cannot be shown here, or hears the requirement is already met.
+            FixPrompts.Handled.UNSUPPORTED -> answer(FixAnswer(request.feature, request.id, FixAnswer.Answer.UNSUPPORTED, request.nonce))
+            // Too many asks: told, never dropped silently.
+            FixPrompts.Handled.CAPPED -> answer(FixAnswer(request.feature, request.id, FixAnswer.Answer.LIMITED, request.nonce))
+            FixPrompts.Handled.ALREADY_FINE -> sendReport()
+            else -> Unit
+        }
         return true
     }
 
-    override val supportedPacketTypes: Array<String> = arrayOf(DeskLinkProtocol.PACKET_TYPE_PERMISSIONS)
+    override fun onPacketReceived(np: NetworkPacket): Boolean {
+        if (np.type == DeskLinkProtocol.PACKET_TYPE_FIX_REQUEST) return onFixRequest(np)
+        if (np.type != DeskLinkProtocol.PACKET_TYPE_PERMISSIONS) return false
+        val report = PermissionReport.parse(np) ?: return false
+        PeerPermissions.put(device.deviceId, report)
+        settleFixAsks(report)
+        return true
+    }
 
-    override val outgoingPacketTypes: Array<String> = arrayOf(DeskLinkProtocol.PACKET_TYPE_PERMISSIONS)
+    override fun onDestroy() {
+        FixPrompts.forgetAll(context, device.deviceId)
+        FixNotices.forgetAll(context, device.deviceId)
+    }
+
+    override val supportedPacketTypes: Array<String> = arrayOf(DeskLinkProtocol.PACKET_TYPE_PERMISSIONS, DeskLinkProtocol.PACKET_TYPE_FIX_REQUEST)
+
+    override val outgoingPacketTypes: Array<String> = arrayOf(DeskLinkProtocol.PACKET_TYPE_PERMISSIONS, DeskLinkProtocol.PACKET_TYPE_FIX_REQUEST)
+
+    companion object {
+        private const val TAG = "DeskLink/Permissions"
+        private const val ANSWER_KEEP_MS = 600_000L
+    }
 }
 
 /** The places that know something this device allows changed call these; each is cheap and sends only when the report differs. */

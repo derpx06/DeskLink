@@ -513,6 +513,7 @@ internal fun PermissionsSection(desk: DeskSettings?) {
     val missing = rows.filter { !it.granted }
     val allowed = rows.filter { it.granted }
     var showAllowed by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf(false) }
+    NeedsAttentionSection(tick, asked)
     // The ring, what waits (or that nothing does) and the one line of advice.
     androidx.compose.foundation.layout.Row(Modifier.padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(16.dp)) {
         SetupRing(doneCount, counted.size)
@@ -573,6 +574,36 @@ private fun PermissionRowView(row: PermissionRow, onAllowedClick: (() -> Unit)?)
             SettingsTile(row.icon, done = row.granted, size = 40.dp)
             words(Modifier.weight(1f))
             action()
+        }
+    }
+}
+
+/**
+ * "Needs attention" (docs/HEALTH.md): every requirement this phone lacks for a feature, in the model's words, each with its Fix:
+ * the one page or prompt of [org.desklink.mobile.plugins.permissions.FixTargets]. Nothing is changed from here, only opened.
+ */
+@Composable
+private fun NeedsAttentionSection(tick: Int, asked: Int) {
+    val context = LocalContext.current
+    val items = remember(tick, asked) { org.desklink.mobile.plugins.permissions.LocalHealth.attention(context) }
+    if (items.isEmpty()) return
+    var after by remember { mutableIntStateOf(0) }
+    @Suppress("UNUSED_EXPRESSION") after
+    val launcher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { after++ }
+    val activity = org.desklink.mobile.helpers.PermissionRecovery.activityOf(context)
+    SettingsSection(stringResource(R.string.health_attention_title))
+    GroupCard {
+        items.forEachIndexed { i, r ->
+            if (i > 0) InsetDivider(70.dp)
+            val plan = r.fix?.let(org.desklink.mobile.plugins.permissions.FixTargets::plan)
+            val name = stringResource(org.desklink.mobile.plugins.permissions.FixNotices.featureName(r.feature))
+            PermissionRowView(
+                PermissionRow(
+                    R.drawable.sym_info, name, r.reason.words(stringResource(R.string.health_this_phone)), false, id = "health:${r.feature}:${r.id}",
+                    allow = { if (plan != null && activity != null) org.desklink.mobile.plugins.permissions.FixTargets.run(activity, plan) { launcher.launch(it) } },
+                ),
+                null,
+            )
         }
     }
 }

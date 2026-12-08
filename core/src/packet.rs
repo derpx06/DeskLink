@@ -65,6 +65,10 @@ pub const PACKET_TYPE_NOTES_ATT_V1: &str = "desklink.notes.att.v1";
 pub const PACKET_TYPE_SYNC_HAVE: &str = "desklink.sync.have";
 /// A phone changing one of the desk's settings (phone → desk), allow-listed.
 pub const PACKET_TYPE_SETTINGS_REQUEST: &str = "desklink.settings.request";
+/// Feature health, "Ask the device": one device asking the other's person to
+/// fix one named requirement (`docs/HEALTH.md`). A request, never an action.
+/// Must match `DeskLinkProtocol.PACKET_TYPE_FIX_REQUEST` on Android.
+pub const PACKET_TYPE_FIX_REQUEST: &str = "desklink.fix.request";
 /// Unlock with the phone: the desk's nonce, or the phone asking for one.
 pub const PACKET_TYPE_UNLOCK_REQUEST: &str = "desklink.unlock.request";
 /// Lock & Hand Off: the terminal to continue on the phone (desk → phone).

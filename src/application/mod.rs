@@ -516,6 +516,113 @@ impl DesklinkApplication {
             .is_some_and(|tray| tray.hosted())
     }
 
+    /// The person answered a phone's fix request (`desklink.fix.request`)
+    /// here: Fix opens the exact page or runs the one-tap fix, Not now is
+    /// reported in the next report. A fix that lets something in (a
+    /// sensitive one) is never done from the notification: it opens
+    /// DeskLink at the page where the person confirms, and a locked session
+    /// refuses it.
+    pub(crate) fn answer_fix(&self, device: &str, key: &str, id: &str, accept: bool) {
+        use crate::device_links::fix_ask;
+        let Some(key) = crate::device_links::permissions::Key::from_wire(key) else {
+            return;
+        };
+        let window = self.main_window();
+        let fix = fix_ask::prompts()
+            .into_iter()
+            .find(|p| p.device == device && p.key == key && p.id == id)
+            .map(|p| p.fix);
+        let Some(fix) = fix else {
+            window.show_feature_toast("That request has expired");
+            return;
+        };
+        if accept && fix.sensitive() && crate::desktop_env::locked_sampled() == Some(true) {
+            window.show_feature_toast("Unlock this computer to allow that");
+            return;
+        }
+        if fix_ask::take_prompt(device, key, id, !accept).is_none() {
+            return;
+        }
+        self.withdraw_notification(&fix_ask::prompt_id(device, key, id));
+        crate::device_links::desk_features::push_settings();
+        if !accept {
+            return;
+        }
+        use crate::core::permissions::health::Fix as H;
+        use crate::window::requirements::{Fix, Need, PRIVACY_PAGE};
+        let run = |fix: Fix| {
+            present_window(&window);
+            crate::window::requirements::run(&window, &Need::just(fix));
+        };
+        match fix {
+            H::PortalRestart => run(Fix::RestartPortal),
+            H::ExtensionEnable => run(Fix::TurnOnExtension),
+            H::InstallGstreamer | H::InstallSound | H::InstallPortal => {
+                present_window(&window);
+                window.show_page("home");
+            }
+            H::Switch(switch) if !fix.sensitive() => {
+                if let Some(key) = fix_ask::asks_key(switch) {
+                    crate::device_links::asks::on_phone_request(
+                        device,
+                        &crate::device_links::asks::request(key),
+                    );
+                    self.answer_ask(device, key, true);
+                }
+            }
+            // Terminal access, unlock, control, the session password,
+            // privacy: the person confirms in the app.
+            _ => run(Fix::OpenSettings(PRIVACY_PAGE)),
+        }
+    }
+
+    /// "Ask <device>" on a problem notification: the same ask the row's
+    /// button sends.
+    pub(crate) fn problem_ask(&self, device: &str, key: &str) {
+        use crate::device_links::fix_ask::{ask, Ask};
+        let Some(key) = crate::device_links::permissions::Key::from_wire(key) else {
+            return;
+        };
+        let Some(view) = self
+            .daemon_handle()
+            .and_then(|daemon| daemon.devices().into_iter().find(|d| d.id == device))
+        else {
+            return;
+        };
+        let Some((_, blocker)) = view.blockers.iter().find(|(known, _)| *known == key) else {
+            return;
+        };
+        let Some(fix) = blocker.fix else { return };
+        let window = self.main_window();
+        window.show_feature_toast(match ask(device, key, &blocker.id, fix, true) {
+            Ask::Sent => "Asking the device. Tap Fix on it",
+            Ask::Pending => "Already asked. Check the device",
+            Ask::Limited => "Asked a few times already. Try again later",
+            Ask::Unsupported => "That device's DeskLink can't be asked this yet",
+        });
+    }
+
+    /// "Fix here" on a problem notification: the same button the row shows.
+    pub(crate) fn problem_fix(&self, device: &str, key: &str) {
+        let Some(key) = crate::device_links::permissions::Key::from_wire(key) else {
+            return;
+        };
+        let Some(view) = self
+            .daemon_handle()
+            .and_then(|daemon| daemon.devices().into_iter().find(|d| d.id == device))
+        else {
+            return;
+        };
+        let Some((_, blocker)) = view.blockers.iter().find(|(known, _)| *known == key) else {
+            return;
+        };
+        let facts = crate::window::requirements::PhoneFacts::from_device(&view);
+        let need = crate::window::requirements::Need::from_blocker(blocker, &facts, key);
+        let window = self.main_window();
+        present_window(&window);
+        crate::window::requirements::run(&window, &need);
+    }
+
     /// The person answered `device`'s ask for `key` here (the notification,
     /// the window, the tray). Only an ask that is waiting turns anything on,
     /// and only from this click: a phone's packet never does.

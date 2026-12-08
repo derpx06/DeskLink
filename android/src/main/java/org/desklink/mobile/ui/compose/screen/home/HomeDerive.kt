@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
 package org.desklink.mobile.ui.compose.screen.home
 
+import org.desklink.mobile.plugins.permissions.Health
 import org.desklink.mobile.plugins.share.TransferRecord
 import org.desklink.mobile.ui.compose.model.device.DeviceConnection
 
@@ -19,12 +20,20 @@ enum class Blocker {
 
     /** The other device's own system blocks it now (accessibility off, locked, a missing permission). */
     PEER_BLOCKED,
+
+    /** The other device reports a requirement only its person can fix (an OS page, a service): "Ask <name>" sends `desklink.fix.request`. */
+    ASK_FIX,
+
+    /** An older peer, or one that has not reported: what it needs cannot be seen yet. */
+    CANT_TELL,
 }
 
 /** What a tap on a blocked action does besides saying why: nothing from it ever reaches the computer. */
 enum class Fix {
     /** Look for the computer again. */
     RETRY,
+    /** Off at the other device by a requirement only its person can fix: "Ask <name>" (a fix request). */
+    ASK_FIX,
     /** The feature is off on this phone: a button turns it on. */
     TURN_ON_HERE,
     /** Android has not granted it: the request (or the system page) opens at once. */
@@ -101,13 +110,26 @@ object HomeDerive {
         return if (action == PaletteModel.Action.UNLOCK) s.unlockBlocker else o.why[action] ?: Blocker.DESK_OFF
     }
 
+    /** Home's reason for a requirement of the health model ([Health.Blocker]) that sits on the other device. */
+    fun fromHealth(b: org.desklink.mobile.plugins.permissions.Health.Blocker): Blocker {
+        return when {
+            b.id == "link.connecting" -> Blocker.CONNECTING
+            b.kind == Health.Kind.CAPABILITY || b.reason == Health.Reason.NOT_SUPPORTED -> Blocker.DESK_OFF
+            b.id == "unknown.peer" -> Blocker.CANT_TELL
+            b.action == Health.Action.ASK && b.id.startsWith("switch.") -> Blocker.ASK_PEER
+            b.action == Health.Action.ASK -> Blocker.ASK_FIX
+            else -> Blocker.PEER_BLOCKED
+        }
+    }
+
     fun fix(b: Blocker): Fix = when (b) {
+        Blocker.ASK_FIX -> Fix.ASK_FIX
         Blocker.CONNECTING, Blocker.CANT_REACH, Blocker.OFFLINE -> Fix.RETRY
         Blocker.PHONE_OFF -> Fix.TURN_ON_HERE
         Blocker.PERMISSION -> Fix.ALLOW
         Blocker.UNLOCK_OFF -> Fix.ASK_COMPUTER
         Blocker.ASK_PEER -> Fix.ASK_PEER
-        Blocker.UPDATE, Blocker.DESK_OFF, Blocker.NOT_SAME_WIFI, Blocker.PEER_BLOCKED -> Fix.NONE
+        Blocker.UPDATE, Blocker.DESK_OFF, Blocker.NOT_SAME_WIFI, Blocker.PEER_BLOCKED, Blocker.CANT_TELL -> Fix.NONE
     }
 
     /** The one line a tap says, formatted with the action's name and then the computer's. */
@@ -124,6 +146,8 @@ object HomeDerive {
         Blocker.UNLOCK_OFF -> org.desklink.mobile.R.string.home_blocked_unlock_off
         Blocker.ASK_PEER -> org.desklink.mobile.R.string.home_blocked_ask_peer
         Blocker.PEER_BLOCKED -> org.desklink.mobile.R.string.home_blocked_peer
+        Blocker.ASK_FIX -> org.desklink.mobile.R.string.home_blocked_ask_fix
+        Blocker.CANT_TELL -> org.desklink.mobile.R.string.health_blocked_cant_tell
     }
 
     /** The word for a device's kind: for names and icons only, never behaviour. */
@@ -194,6 +218,8 @@ object HomeDerive {
         Blocker.DESK_OFF, Blocker.UNLOCK_OFF -> org.desklink.mobile.R.string.home_needs_desk
         Blocker.ASK_PEER -> org.desklink.mobile.R.string.home_needs_ask_peer
         Blocker.PEER_BLOCKED -> org.desklink.mobile.R.string.home_needs_peer_fix
+        Blocker.ASK_FIX -> org.desklink.mobile.R.string.home_needs_ask_fix
+        Blocker.CANT_TELL -> org.desklink.mobile.R.string.health_needs_cant_tell
         Blocker.NOT_SAME_WIFI -> org.desklink.mobile.R.string.home_needs_same_wifi
     }
 
@@ -204,7 +230,7 @@ object HomeDerive {
         Fix.TURN_ON_HERE -> org.desklink.mobile.R.string.home_turn_on
         Fix.ASK_COMPUTER -> org.desklink.mobile.R.string.ask_on_computer
         // The button names the device ("Ask <name> to allow"): the caller formats it.
-        Fix.ALLOW, Fix.NONE, Fix.ASK_PEER -> null
+        Fix.ALLOW, Fix.NONE, Fix.ASK_PEER, Fix.ASK_FIX -> null
     }
 
     /** The "Happening now" area exists only while something is happening. */

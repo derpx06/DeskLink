@@ -255,6 +255,7 @@ class MainActivity : AppCompatActivity(), OnSharedPreferenceChangeListener {
         return listOf(
             paired.map { it.deviceId to it.name },
             org.desklink.mobile.plugins.desksettings.Asks.waiting(),
+            org.desklink.mobile.plugins.permissions.FixPrompts.waiting(),
             HomeModel.build(this, device, paired),
             slowFacts,
         )
@@ -269,7 +270,7 @@ class MainActivity : AppCompatActivity(), OnSharedPreferenceChangeListener {
      * ask. The update sheet skips that open and is not retried until the next one.
      */
     private fun updateBlocked(): Boolean = !onboardingSeen || stack.lastOrNull() != HOME || nav.selected != AppTab.HOME || qrConflict != null ||
-        org.desklink.mobile.plugins.desksettings.Asks.waiting().isNotEmpty() ||
+        org.desklink.mobile.plugins.desksettings.Asks.waiting().isNotEmpty() || org.desklink.mobile.plugins.permissions.FixPrompts.waiting().isNotEmpty() ||
         supportFragmentManager.fragments.any { it is androidx.fragment.app.DialogFragment } ||
         DeskLinkApplication.getInstance().devices.values.any { it.pairStatus == PairState.RequestedByPeer || it.pairStatus == PairState.Requested }
     private var knownPaired: Set<String>? = null
@@ -646,12 +647,19 @@ class MainActivity : AppCompatActivity(), OnSharedPreferenceChangeListener {
             IntroductionPrompt()
             legacyDialog?.let { LegacyDialogHost(it) { legacyDialog = null } }
             // A computer's ask waiting for the person: on top of every screen, with the notification's own Allow / Not now.
-            org.desklink.mobile.ui.compose.components.IncomingAsksBanner(
-                org.desklink.mobile.plugins.desksettings.Asks.waiting(),
-                onAllow = { startActivity(org.desklink.mobile.plugins.desksettings.Asks.allowIntent(this@MainActivity, it.deskId, it.feature.key)) },
-                onNotNow = { org.desklink.mobile.plugins.desksettings.Asks.notNow(this@MainActivity, it.deskId, it.feature.key) },
-                modifier = Modifier.align(Alignment.TopCenter).screenTopPadding(),
-            )
+            androidx.compose.foundation.layout.Column(Modifier.align(Alignment.TopCenter).screenTopPadding()) {
+                org.desklink.mobile.ui.compose.components.IncomingAsksBanner(
+                    org.desklink.mobile.plugins.desksettings.Asks.waiting(),
+                    onAllow = { startActivity(org.desklink.mobile.plugins.desksettings.Asks.allowIntent(this@MainActivity, it.deskId, it.feature.key)) },
+                    onNotNow = { org.desklink.mobile.plugins.desksettings.Asks.notNow(this@MainActivity, it.deskId, it.feature.key) },
+                )
+                // A computer's fix request: the same Fix / Not now as its notification (a sensitive fix is confirmed here, never in the shade).
+                org.desklink.mobile.ui.compose.components.IncomingFixBanner(
+                    org.desklink.mobile.plugins.permissions.FixPrompts.waiting(),
+                    onFix = { startActivity(org.desklink.mobile.plugins.permissions.FixPrompts.fixIntent(this@MainActivity, it.deskId, it.fix, it.feature, it.id, now = true, nonce = it.nonce)) },
+                    onNotNow = { org.desklink.mobile.plugins.permissions.FixPrompts.notNow(this@MainActivity, it.deskId, it.feature, it.id, it.nonce) },
+                )
+            }
             // Above the tab bar when it is showing.
             // The design's inverse snackbar: its action is the opposite theme's accent (the app's accent is 1.7:1 on it).
             org.desklink.mobile.ui.compose.components.DeskSnackbarHost(
@@ -1228,13 +1236,17 @@ class MainActivity : AppCompatActivity(), OnSharedPreferenceChangeListener {
      * at once (through the plugin's own explanation), or just where to turn it on at the computer. Nothing is sent to it.
      */
     private fun explainBlocked(device: Device, action: String, title: String, blocker: org.desklink.mobile.ui.compose.screen.home.Blocker) {
-        val message = if (blocker == org.desklink.mobile.ui.compose.screen.home.Blocker.PEER_BLOCKED) {
-            val reason = HomeModel.PEER_FEATURES[action]?.let { f ->
-                (org.desklink.mobile.plugins.permissions.PeerFeatures.effective(device.deviceId, f.key, f.types) as? org.desklink.mobile.plugins.permissions.Effective.Disabled)?.reason
-            }
-            getString(HomeDerive.peerReason(reason), title, device.name)
-        } else {
-            getString(HomeDerive.message(blocker), title, device.name)
+        val health = if (HomeModel.PEER_FEATURES.containsKey(action)) HomeModel.health(device, action) else null
+        val peerLine = health?.takeIf { it.side == org.desklink.mobile.plugins.permissions.Health.Side.PEER }
+        val message = when {
+            // The exact reason the other device reported, in the model's own words (docs/HEALTH.md).
+            peerLine != null && (blocker == org.desklink.mobile.ui.compose.screen.home.Blocker.PEER_BLOCKED || blocker == org.desklink.mobile.ui.compose.screen.home.Blocker.ASK_FIX) ->
+                peerLine.reason.words(device.name)
+            else -> getString(HomeDerive.message(blocker), title, device.name)
+        }
+        // The problem is also a notification (once per feature and requirement), with Ask <computer> where only its person can fix it.
+        if (health != null && peerLine != null && blocker != org.desklink.mobile.ui.compose.screen.home.Blocker.CANT_TELL) {
+            HomeModel.PEER_FEATURES[action]?.key?.let { org.desklink.mobile.plugins.permissions.FixNotices.problem(this, device, it, health) }
         }
         val plugin = HomeModel.PLUGIN_FOR[action]?.let { Plugin.getPluginKey(it) }
         when (HomeDerive.fix(blocker)) {
@@ -1251,6 +1263,15 @@ class MainActivity : AppCompatActivity(), OnSharedPreferenceChangeListener {
                 val key = HomeModel.PEER_FEATURES[action]?.key
                 if (key != null && asker?.askable(key) == true) {
                     showFix(message, getString(R.string.ask_peer_to_allow, device.name)) { asker.askDesk(key); tick++ }
+                } else {
+                    showMessage(message)
+                }
+            }
+            org.desklink.mobile.ui.compose.screen.home.Fix.ASK_FIX -> {
+                val asker = device.getPlugin(org.desklink.mobile.plugins.permissions.PermissionsPlugin::class.java)
+                val feature = HomeModel.PEER_FEATURES[action]?.key
+                if (health != null && asker?.fixAskable(health) == true) {
+                    showFix(message, getString(org.desklink.mobile.R.string.health_ask_other, device.name)) { asker.askFix(feature, health); tick++ }
                 } else {
                     showMessage(message)
                 }
@@ -1955,6 +1976,8 @@ class MainActivity : AppCompatActivity(), OnSharedPreferenceChangeListener {
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<String>, grantResults: IntArray) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
         org.desklink.mobile.helpers.PermissionRecovery.onResult(this, ArrayUtils.contains(grantResults, PackageManager.PERMISSION_GRANTED))
+        // Granted or refused, what the computers read as this phone's blockers may have changed (docs/HEALTH.md).
+        org.desklink.mobile.plugins.permissions.PermissionsReporter.reportAll()
         if (!ArrayUtils.contains(grantResults, PackageManager.PERMISSION_GRANTED)) return
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && isPermissionGranted(permissions, grantResults, Manifest.permission.WRITE_EXTERNAL_STORAGE)) {
             // Android 10+ needs a writable folder chosen by hand for received files.

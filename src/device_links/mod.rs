@@ -16,6 +16,7 @@ pub(crate) mod dial_recents;
 pub(crate) mod dnd;
 pub(crate) mod eis;
 pub mod features;
+pub(crate) mod fix_ask;
 pub(crate) mod folders;
 pub(crate) mod gallery;
 pub(crate) mod glide;

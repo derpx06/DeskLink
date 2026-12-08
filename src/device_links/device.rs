@@ -319,6 +319,16 @@ pub struct DeviceView {
     /// the daemon hands out views, never cached; empty until then.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub permissions: Vec<crate::device_links::permissions::PermissionRow>,
+    /// What the peer reports it needs (`req`), filled in with the views.
+    #[serde(skip)]
+    pub peer_req: Vec<crate::core::permissions::health::Reported>,
+    /// The first blocker of each feature that cannot work with this peer
+    /// (`evaluate`), filled in with the views.
+    #[serde(skip)]
+    pub blockers: Vec<(
+        crate::device_links::permissions::Key,
+        crate::core::permissions::health::Blocker,
+    )>,
 }
 
 impl DeviceView {
@@ -425,6 +435,8 @@ impl DeviceView {
             activity: None,
             dnd_can_set: None,
             permissions: Vec::new(),
+            peer_req: Vec::new(),
+            blockers: Vec::new(),
             sound: None,
             capture: None,
         }

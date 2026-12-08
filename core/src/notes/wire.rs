@@ -487,7 +487,10 @@ mod tombstone_room_tests {
         assert!(drop_oldest_tombstone(&mut map, |e| *e));
         assert!(!map.contains_key("old") && map.contains_key("new"));
         assert!(drop_oldest_tombstone(&mut map, |e| *e));
-        assert!(!drop_oldest_tombstone(&mut map, |e| *e), "only live ones left");
+        assert!(
+            !drop_oldest_tombstone(&mut map, |e| *e),
+            "only live ones left"
+        );
         assert!(map.contains_key("live"));
     }
 }

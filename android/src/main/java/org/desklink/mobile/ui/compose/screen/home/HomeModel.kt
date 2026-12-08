@@ -98,10 +98,11 @@ object HomeModel {
         fun menu(name: Int) = device.loadedPlugins.values.any { p -> p.getUiMenuEntries().any { it.name == context.getString(name) } }
         val share = device.getPlugin(org.desklink.mobile.plugins.share.SharePlugin::class.java) != null
         val why = PLUGIN_FOR.mapNotNull { (action, cls) -> blocker(device, Plugin.getPluginKey(cls))?.let { action to it } }.toMap()
-        val peer = PEER_FEATURES.keys.mapNotNull { action -> blockerOf(effective(device, action))?.let { action to it } }.toMap()
+        val health = PEER_FEATURES.keys.mapNotNull { action -> health(device, action)?.let { action to it } }.toMap()
         return HomeOffers(
             why = why,
-            peer = peer,
+            peer = health.mapValues { HomeDerive.fromHealth(it.value) },
+            health = health,
             files = share,
             clipboard = device.getPlugin(ClipboardPlugin::class.java) != null,
             link = share,
@@ -131,6 +132,12 @@ object HomeModel {
     fun effective(device: Device, action: String): Effective {
         val f = PEER_FEATURES.getValue(action)
         return PeerFeatures.effective(device.deviceId, f.key, f.types)
+    }
+
+    /** Why [action] cannot work with [device] (handover, the peer's grant and reported requirements); null when it can. */
+    fun health(device: Device, action: String): org.desklink.mobile.plugins.permissions.Health.Blocker? {
+        val f = PEER_FEATURES.getValue(action)
+        return PeerFeatures.health(device.deviceId, f.key, f.types)
     }
 
     /** The effective view as Home's reasons: null when usable. */
