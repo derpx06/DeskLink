@@ -272,6 +272,7 @@ fn register_share(
             can_control: false,
             extended: false,
             cancel: Arc::clone(&cancel),
+            stopped: Default::default(),
             done,
         },
     );
@@ -361,6 +362,20 @@ fn stopping_a_share_cancels_a_worker_waiting_on_the_consent_dialog() {
         .lock()
         .unwrap()
         .contains_key(device));
+}
+
+/// The reason survives a full command queue and a worker still on the dialog:
+/// it is in shared state beside `cancel`.
+#[test]
+fn a_desk_stop_leaves_its_reason_beside_the_cancel_flag() {
+    let device = "test-device-stop-reason";
+    let (_cancel, _receiver) = register_share(device, 11);
+    let stopped = Arc::clone(&desktop_portal_services().lock().unwrap()[device].stopped);
+    end_screen_session(device);
+    assert_eq!(
+        stopped.lock().unwrap().as_deref(),
+        Some(SHARING_STOPPED_AT_DESK)
+    );
 }
 
 /// "Stop Sharing" at the desk tells the phone, so it leaves the desk

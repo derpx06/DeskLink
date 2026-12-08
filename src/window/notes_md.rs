@@ -1577,8 +1577,14 @@ pub(super) fn highlight_markup(text: &str, terms: &[String]) -> String {
             .replace('>', "&gt;")
     };
     let lower = text.to_lowercase();
-    // Lower-casing that changes the length would shift the offsets.
-    if lower.len() != text.len() || terms.iter().all(|t| t.is_empty()) {
+    // Offsets in `lower` are offsets in `text` only when every character
+    // lower-cases to one character of its own length (a total length match is
+    // not enough: "\u{130}" grows while another character may shrink).
+    let aligned = text.chars().all(|c| {
+        let mut low = c.to_lowercase();
+        low.next().is_some_and(|l| l.len_utf8() == c.len_utf8()) && low.next().is_none()
+    });
+    if !aligned || terms.iter().all(|t| t.is_empty()) {
         return escape(text);
     }
     let mut marks: Vec<(usize, usize)> = Vec::new();
@@ -2215,6 +2221,10 @@ mod tests {
         assert_eq!(m.matches("<span").count(), 2);
         assert!(m.contains("&amp;") && m.contains("&lt;Jerry&gt;"));
         assert_eq!(highlight_markup("a<b", &[]), "a&lt;b");
+        // Two growing and one shrinking character: same total length, shifted offsets.
+        let odd = "\u{130}\u{130}\u{212a}x";
+        assert_eq!(odd.to_lowercase().len(), odd.len());
+        assert_eq!(highlight_markup(odd, &["x".into()]), odd);
     }
 
     #[test]

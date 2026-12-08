@@ -24,7 +24,7 @@ use gtk::prelude::*;
 
 use crate::application::DesklinkApplication;
 
-mod file_manager;
+pub(crate) mod file_manager;
 pub use file_manager::run_remove_cli;
 
 const APP_ID: &str = "derx06.desklink.com";
@@ -649,6 +649,15 @@ pub(crate) fn add_bucket_action(app: &DesklinkApplication) {
 }
 
 fn to_bucket(app: &DesklinkApplication, device: &str, paths: Vec<PathBuf>) {
+    // The action is reachable by any process of this user's session.
+    if !BURST.with(|burst| burst.borrow_mut().allow(std::time::Instant::now())) {
+        say(
+            app,
+            "Too many requests",
+            "Wait a few seconds and try again.",
+        );
+        return;
+    }
     let buckets: Vec<String> = crate::device_links::folders::pairs()
         .into_iter()
         .filter(|view| view.pair.bucket)
@@ -744,14 +753,18 @@ fn queue_checked(
     };
     let now = std::time::Instant::now();
     let before = keyed.len();
+    let devices = daemon.devices();
+    let target = choose_phone(&devices, device);
     let paths: Vec<String> = keyed
         .into_iter()
         .filter(|(path, (size, mtime))| {
-            RECENT.with(|recent| {
-                recent
-                    .borrow_mut()
-                    .fresh((path.clone(), *size, *mtime), now)
-            })
+            // Only a request that will go somewhere counts as "just sent".
+            target.is_none()
+                || RECENT.with(|recent| {
+                    recent
+                        .borrow_mut()
+                        .fresh((path.clone(), *size, *mtime), now)
+                })
         })
         .map(|(path, _)| path)
         .collect();
@@ -767,8 +780,6 @@ fn queue_checked(
         say(app, "Can't send to phone", &body);
         return;
     }
-    let devices = daemon.devices();
-    let target = choose_phone(&devices, device);
     let notification = match target {
         Some(phone) => {
             for path in &paths {

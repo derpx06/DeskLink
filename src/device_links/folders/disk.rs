@@ -112,7 +112,7 @@ pub(super) fn bucket_parent(home: &Path) -> PathBuf {
 }
 
 /// A phone's name as a folder name: no separators or control characters, at most 40 characters.
-fn folder_name(phone: &str) -> String {
+pub(super) fn folder_name(phone: &str) -> String {
     let phone: String = phone
         .chars()
         .map(|c| {
@@ -125,7 +125,13 @@ fn folder_name(phone: &str) -> String {
         .take(40)
         .collect();
     let phone = phone.trim();
-    if phone.is_empty() { "phone" } else { phone }.to_string()
+    // "." and ".." are not names: the folder would be (or hold) the parent.
+    if phone.is_empty() || phone.chars().all(|c| c == '.') {
+        "phone"
+    } else {
+        phone
+    }
+    .to_string()
 }
 
 /// `name`, `name 2`, `name 3` … the first not in `used`.
@@ -383,13 +389,19 @@ pub(super) fn put_in_place(from: &Path, to: &Path, mtime: i64) -> Result<(), Str
         .write(true)
         .open(&temporary)
         .map_err(|_| "Could not write the file".to_string())?;
-    let time = UNIX_EPOCH + Duration::from_millis(mtime.max(0) as u64);
-    let _ = file.set_modified(time);
     let _ = file.sync_all();
+    drop(file);
     fs::rename(&temporary, to).map_err(|_| {
         let _ = fs::remove_file(&temporary);
         "Could not put the file in place".to_string()
-    })
+    })?;
+    // The source's mtime only now: while the temporary carried that old time,
+    // a concurrent scan's stale-temporary sweep (age > 1 h) could delete it.
+    let time = UNIX_EPOCH + Duration::from_millis(mtime.max(0) as u64);
+    if let Ok(file) = fs::OpenOptions::new().write(true).open(to) {
+        let _ = file.set_modified(time);
+    }
+    Ok(())
 }
 
 /// Removes a local file: to the trash when the desktop has one.

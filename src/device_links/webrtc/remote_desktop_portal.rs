@@ -1134,14 +1134,24 @@ fn type_text(
 ) -> Result<(), String> {
     let modifiers = modifier_keysyms(modifier_mask);
     for keysym in text_keysyms(text) {
-        for modifier in &modifiers {
-            portal.keyboard_keysym(*modifier, true)?;
-        }
-        portal.keyboard_keysym(keysym, true)?;
-        portal.keyboard_keysym(keysym, false)?;
+        let typed = (|| {
+            for modifier in &modifiers {
+                portal.keyboard_keysym(*modifier, true)?;
+            }
+            portal.keyboard_keysym(keysym, true)?;
+            portal.keyboard_keysym(keysym, false)
+        })();
+        // Whatever failed, never leave a modifier (or the key) held down.
+        let mut released = Ok(());
         for modifier in modifiers.iter().rev() {
-            portal.keyboard_keysym(*modifier, false)?;
+            let result = portal.keyboard_keysym(*modifier, false);
+            released = released.and(result);
         }
+        if let Err(error) = typed {
+            let _ = portal.keyboard_keysym(keysym, false);
+            return Err(error);
+        }
+        released?;
     }
     Ok(())
 }
@@ -1330,6 +1340,66 @@ pub(crate) fn token() -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A keyboard that cannot type `?` and records every press and release.
+    struct Keys(std::cell::RefCell<Vec<(i32, bool)>>);
+    impl DesktopSession for Keys {
+        fn active(&self) -> PortalStream {
+            PortalStream {
+                node_id: 1,
+                width: 1,
+                height: 1,
+                pipewire_serial: None,
+            }
+        }
+        fn stream_count(&self) -> usize {
+            1
+        }
+        fn next_stream(&self) -> PortalStream {
+            self.active()
+        }
+        fn knows_active_pixels(&self) -> bool {
+            true
+        }
+        fn set_active_pixels(&self, _: (i32, i32)) {}
+        fn is_session_closed(&self) -> bool {
+            false
+        }
+        fn pointer_motion(&self, _: f64, _: f64) -> Result<(), String> {
+            Ok(())
+        }
+        fn pointer_motion_absolute(&self, _: f64, _: f64) -> Result<(), String> {
+            Ok(())
+        }
+        fn pointer_button(&self, _: i32, _: bool) -> Result<(), String> {
+            Ok(())
+        }
+        fn pointer_axis(&self, _: f64, _: f64, _: bool) -> Result<(), String> {
+            Ok(())
+        }
+        fn keyboard_keysym(&self, keysym: i32, pressed: bool) -> Result<(), String> {
+            if keysym == '?' as i32 && pressed {
+                return Err("no key".into());
+            }
+            self.0.borrow_mut().push((keysym, pressed));
+            Ok(())
+        }
+    }
+
+    #[test]
+    fn an_untypeable_character_leaves_no_modifier_held() {
+        let keys = Keys(Default::default());
+        assert!(type_text(&keys, "?", 1 | 2).is_err());
+        let mut down = std::collections::HashSet::new();
+        for (keysym, pressed) in keys.0.borrow().iter() {
+            if *pressed {
+                down.insert(*keysym);
+            } else {
+                down.remove(keysym);
+            }
+        }
+        assert!(down.is_empty(), "still held: {down:?}");
+    }
 
     /// Against the session's real portal: a share starts there, and comes
     /// back view only exactly when the portal has no RemoteDesktop (sway's
