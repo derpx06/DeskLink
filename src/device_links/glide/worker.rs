@@ -451,9 +451,7 @@ pub(super) fn worker(context: &glib::MainContext, commands: &Receiver<Command>) 
             return;
         }
     };
-    let availability = check_availability(&connection);
-    set_status(|status| status.availability = availability.clone());
-    if availability != Availability::Available {
+    if !wait_until_available(context, &connection) {
         end_worker();
         return;
     }
@@ -471,6 +469,42 @@ pub(super) fn worker(context: &glib::MainContext, commands: &Receiver<Command>) 
         });
     }
     end_worker();
+}
+
+/// Checks the portal until Glide can work: a transient or stale answer is
+/// asked again (2 s, 5 s, 15 s, then every minute, and at once when the
+/// portal or its backend changes owner). `false`: final, or shutting down.
+fn wait_until_available(context: &glib::MainContext, connection: &gio::DBusConnection) -> bool {
+    use crate::device_links::portal_health::{retry_delay, watch};
+    let (changed, _subscriptions) = watch(connection);
+    let mut attempt = 0;
+    loop {
+        let (availability, retry) = check_availability(connection);
+        let before = status().availability;
+        set_status(|status| status.availability = availability.clone());
+        if before != availability {
+            crate::device_links::daemon::state::wake_ui();
+            crate::device_links::daemon::state::nudge_tickers();
+        }
+        if availability == Availability::Available {
+            return true;
+        }
+        if !retry {
+            return false;
+        }
+        let until = Instant::now() + retry_delay(attempt);
+        attempt += 1;
+        while Instant::now() < until && !changed.swap(false, std::sync::atomic::Ordering::AcqRel) {
+            if SHUTDOWN.load(std::sync::atomic::Ordering::Acquire) {
+                return false;
+            }
+            while context.iteration(false) {}
+            std::thread::sleep(Duration::from_millis(100));
+        }
+        if SHUTDOWN.load(std::sync::atomic::Ordering::Acquire) {
+            return false;
+        }
+    }
 }
 
 fn end_worker() {

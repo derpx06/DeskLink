@@ -183,6 +183,9 @@ pub(crate) enum Availability {
     /// Not checked yet (the worker checks at start).
     Checking,
     Available,
+    /// The desktop's screen sharing service started incompletely: restarting
+    /// it fixes this.
+    PortalStale,
     Unavailable(&'static str),
 }
 

@@ -43,21 +43,13 @@ pub(crate) fn supported() -> bool {
     let Ok(bus) = gio::bus_get_sync(gio::BusType::Session, None::<&gio::Cancellable>) else {
         return false;
     };
-    bus.call_sync(
-        Some("org.freedesktop.portal.Desktop"),
-        "/org/freedesktop/portal/desktop",
-        "org.freedesktop.DBus.Properties",
-        "Get",
-        Some(&("org.freedesktop.portal.ScreenCast", "AvailableSourceTypes").to_variant()),
-        None,
-        gio::DBusCallFlags::NONE,
-        3_000,
-        None::<&gio::Cancellable>,
-    )
-    .ok()
-    .and_then(|reply| reply.child_value(0).as_variant())
-    .and_then(|value| value.get::<u32>())
-    .is_some_and(|types| types & 4 != 0)
+    use crate::device_links::portal_health::{check, Health};
+    check(
+        &bus,
+        "org.freedesktop.portal.ScreenCast",
+        "AvailableSourceTypes",
+        4,
+    ) == Health::Healthy
 }
 
 /// The scale (from `supported`) that brings a `pixels` monitor's logical

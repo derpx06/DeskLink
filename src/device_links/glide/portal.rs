@@ -409,36 +409,32 @@ pub(super) fn rearm_delay(disables: usize) -> Duration {
 }
 
 /// Whether this session can glide: Wayland, and a portal with InputCapture
-/// for pointer and keyboard.
-pub(super) fn check_availability(connection: &gio::DBusConnection) -> Availability {
+/// for pointer and keyboard. The flag: worth asking again (the portal may
+/// still be starting or have started incompletely); only a healthy portal
+/// that lacks the capabilities, or X11, is final.
+pub(super) fn check_availability(connection: &gio::DBusConnection) -> (Availability, bool) {
     // The window's own backend: X11 (or forced to it) cannot capture.
     let wayland = std::env::var_os("WAYLAND_DISPLAY").is_some()
         && !std::env::var("GDK_BACKEND").is_ok_and(|backend| backend.starts_with("x11"));
     if !wayland {
-        return Availability::Unavailable("Glide needs a Wayland session; this one is X11");
+        return (
+            Availability::Unavailable("Glide needs a Wayland session; this one is X11"),
+            false,
+        );
     }
-    let supported = connection
-        .call_sync(
-            Some(PORTAL_BUS),
-            PORTAL_PATH,
-            "org.freedesktop.DBus.Properties",
-            "Get",
-            Some(&(INTERFACE, "SupportedCapabilities").to_variant()),
-            None,
-            gio::DBusCallFlags::NONE,
-            CALL_TIMEOUT_MS,
-            None::<&gio::Cancellable>,
-        )
-        .ok()
-        .and_then(|reply| reply.child_value(0).as_variant())
-        .and_then(|value| value.get::<u32>());
-    match supported {
-        Some(capabilities) if capabilities & 3 == 3 => Availability::Available,
-        _ => Availability::Unavailable(
-            "This desktop does not offer input capture (it needs GNOME 45 or later, or \
-             KDE Plasma 6.1 or later)",
-        ),
-    }
+    use crate::device_links::portal_health::{check, Health};
+    let lacks = Availability::Unavailable(
+        "This desktop does not offer input capture (it needs GNOME 45 or later, or \
+         KDE Plasma 6.1 or later)",
+    );
+    let health = check(connection, INTERFACE, "SupportedCapabilities", 3);
+    let availability = match health {
+        Health::Healthy => Availability::Available,
+        Health::FrontendStale => Availability::PortalStale,
+        Health::BackendMissing | Health::BusError => Availability::Checking,
+        Health::Unsupported | Health::Unknown => lacks,
+    };
+    (availability, health.transient())
 }
 
 /// Plain words for a portal failure.

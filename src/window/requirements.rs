@@ -40,6 +40,8 @@ pub(crate) enum Fix {
     /// The desktop's permission dialog was never seen: ends the wait and asks again at once.
     AskGlideAgain,
     TurnOnExtension,
+    /// Restarts the desktop's screen sharing service (`portal_health::restart`).
+    RestartPortal,
     LogOut,
     /// Approve the phone controlling this screen, now, at the desk.
     ApproveControl(String),
@@ -70,6 +72,7 @@ impl Fix {
             Self::AskGlide => "Turn on again",
             Self::AskGlideAgain => "Ask again",
             Self::TurnOnExtension => "Turn on",
+            Self::RestartPortal => "Fix",
             Self::LogOut => "Log out…",
             Self::ApproveControl(_) => "Approve now",
             Self::AskPhone(_, _, again) => crate::device_links::asks::ask_label(
@@ -864,6 +867,10 @@ pub(crate) fn run(anchor: &impl IsA<gtk::Widget>, need: &Need) {
             window.show_feature_toast("Asking for permission");
         }
         Fix::TurnOnExtension => super::turn_on_top_bar_menu(&window),
+        Fix::RestartPortal => {
+            crate::device_links::portal_health::restart();
+            window.show_feature_toast("Restarting the screen sharing service");
+        }
         Fix::LogOut => crate::shell_dbus::log_out(),
         Fix::ApproveControl(id) => super::prefs::approve_remote_control(&window, id),
         Fix::AskPhone(id, key, _) => {

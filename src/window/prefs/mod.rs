@@ -266,6 +266,7 @@ fn section_status(
         2 => match glide.availability {
             Availability::Available => "Glide is available".to_string(),
             Availability::Checking => "Checking Glide…".to_string(),
+            Availability::PortalStale => "Glide is waiting for a restart".to_string(),
             Availability::Unavailable(_) => "Glide is not available here".to_string(),
         },
         3 => format!("Terminal access is {}", on(device.terminal_access)),

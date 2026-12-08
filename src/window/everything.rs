@@ -720,6 +720,24 @@ pub(super) fn rows(facts: &Facts) -> Vec<Row> {
     out
 }
 
+/// The screen sharing service started incompletely: one click restarts it,
+/// or, where that cannot be done from here, log out and back in. (The words
+/// never name a version: this is not a missing feature.)
+fn stale_portal() -> Gate {
+    use crate::device_links::portal_health::{can_restart, STALE_WORDS};
+    if can_restart() {
+        (
+            State::Step(STALE_WORDS.into()),
+            Some(("Fix".into(), Go::Do(Do::Fix(Fix::RestartPortal)))),
+        )
+    } else {
+        (
+            State::Step(format!("{STALE_WORDS}. Log out and back in to fix it")),
+            Some(("Log out…".into(), Go::Do(Do::Fix(Fix::LogOut)))),
+        )
+    }
+}
+
 /// Glide's state, every one of them: this computer cannot capture the
 /// mouse; the phone is away or too old; off here (turn it on); the phone is
 /// locked or said no (unlock it, or ask it); the desktop's dialog is up or
@@ -727,6 +745,9 @@ pub(super) fn rows(facts: &Facts) -> Vec<Row> {
 fn glide(facts: &Facts, phone: &PhoneFacts, needs: &[Need]) -> Gate {
     if let Availability::Unavailable(why) = facts.glide {
         return (State::Off(why.to_string()), None);
+    }
+    if facts.glide == Availability::PortalStale {
+        return stale_portal();
     }
     if let Some(gate) = blocker(
         Feature::Send(PACKET_TYPE_SHARE_INPUT_DEVICES_REQUEST),
@@ -1504,6 +1525,19 @@ mod tests {
                 None
             )
         );
+        // The portal started incompletely: one button, never a version claim.
+        let mut stale = facts();
+        stale.glide = Availability::PortalStale;
+        let (state, button) = glide(&stale);
+        let State::Step(words) = state else {
+            panic!("stale portal is a step")
+        };
+        assert!(words.starts_with("GNOME's screen sharing service started incompletely"));
+        assert!(!words.contains("needs"));
+        assert!(matches!(
+            button,
+            Some((_, Go::Do(Do::Fix(Fix::RestartPortal | Fix::LogOut))))
+        ));
         // Off here: turn it on.
         assert_eq!(
             glide(&with_phone(|p| p.glide_here = false)),
