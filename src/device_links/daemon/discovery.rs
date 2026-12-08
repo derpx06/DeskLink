@@ -1009,6 +1009,14 @@ impl DaemonWorker {
                         return;
                     }
                 };
+                // Virtual interfaces (docker0, virbr0, tun0...) would advertise addresses the phone
+                // cannot reach, and Android's NSD keeps only one of them.
+                // ponytail: interfaces present at start only; re-run on a network change if needed.
+                for (name, _) in super::network::local_interfaces() {
+                    if is_virtual_interface(&name) {
+                        let _ = daemon.disable_interface(mdns_sd::IfKind::Name(name));
+                    }
+                }
                 let protocol = info.protocol_version.to_string();
                 let properties = [
                     ("id", info.id.as_str()),
@@ -1077,14 +1085,51 @@ pub(super) fn broadcast_identity(config: &Arc<Mutex<Config>>, tcp_port: u16) -> 
         .lock()
         .map_err(|_| "Config lock poisoned".to_string())?
         .local_device_info()
-        .to_identity_packet(tcp_port);
-    socket
-        .send_to(
-            &packet.serialize_line().map_err(|err| err.to_string())?,
-            ("255.255.255.255", UDP_PORT),
-        )
+        .to_identity_packet(tcp_port)
+        .serialize_line()
         .map_err(|err| err.to_string())?;
-    Ok(())
+    // The limited broadcast follows only the default route (a full-tunnel VPN or a wired default
+    // with the phone on Wi-Fi never reaches the phone's network), so each local subnet gets its own.
+    let mut targets = vec![std::net::Ipv4Addr::BROADCAST];
+    targets.extend(directed_broadcasts(&crate::device_links::lan_scope::local_interfaces()));
+    let mut last_error = None;
+    let mut sent = false;
+    for target in targets {
+        match socket.send_to(&packet, (target, UDP_PORT)) {
+            Ok(_) => sent = true,
+            Err(error) => last_error = Some(error.to_string()),
+        }
+    }
+    match (sent, last_error) {
+        (false, Some(error)) => Err(error),
+        _ => Ok(()),
+    }
+}
+
+/// The directed broadcast address of every private IPv4 subnet this computer is on.
+fn directed_broadcasts(interfaces: &[(std::net::IpAddr, u8)]) -> Vec<std::net::Ipv4Addr> {
+    let mut found = Vec::new();
+    for (ip, prefix) in interfaces {
+        let std::net::IpAddr::V4(ip) = ip else {
+            continue;
+        };
+        if *prefix >= 31 || !ip.is_private() {
+            continue;
+        }
+        let host_bits = u32::MAX >> prefix;
+        let broadcast = std::net::Ipv4Addr::from(u32::from(*ip) | host_bits);
+        if !found.contains(&broadcast) {
+            found.push(broadcast);
+        }
+    }
+    found
+}
+
+/// Container, VM and tunnel interfaces: not where a phone is.
+fn is_virtual_interface(name: &str) -> bool {
+    ["docker", "br-", "veth", "virbr", "tun", "wg", "tailscale", "vmnet", "lxc", "podman"]
+        .iter()
+        .any(|prefix| name.starts_with(prefix))
 }
 
 /// Sends the identity beacon straight to each paired device that is not
@@ -1143,9 +1188,9 @@ fn beacon_unreachable_paired(
 }
 
 /// Whether a beacon from `ip` may act at all: a private or link-local
-/// address (the local network), or loopback (the isolated test harness).
+/// address (the local network), CGNAT (a hotspot, a mesh VPN: what TCP accepts too) or loopback.
 fn beacon_source_ok(ip: std::net::IpAddr) -> bool {
-    ip.is_loopback() || crate::device_links::lan_scope::is_private_or_link_local(ip)
+    crate::device_links::lan_scope::inbound_source_ok(ip)
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -1305,6 +1350,27 @@ fn handle_identity_packet(
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn every_private_subnet_gets_its_own_broadcast_and_virtual_interfaces_are_skipped() {
+        let ip = |text: &str| text.parse::<std::net::IpAddr>().unwrap();
+        let found = super::directed_broadcasts(&[
+            (ip("192.168.1.20"), 24),
+            (ip("10.1.2.3"), 16),
+            (ip("8.8.8.8"), 24),
+            (ip("fe80::1"), 64),
+            (ip("172.16.0.1"), 32),
+        ]);
+        assert_eq!(
+            found,
+            vec![
+                "192.168.1.255".parse::<std::net::Ipv4Addr>().unwrap(),
+                "10.1.255.255".parse().unwrap()
+            ]
+        );
+        assert!(super::is_virtual_interface("virbr0") && super::is_virtual_interface("docker0"));
+        assert!(!super::is_virtual_interface("wlp3s0"));
+    }
+
     use super::*;
 
     /// F26: a beacon's dial and the redialer's never dial one phone address at
@@ -2001,6 +2067,7 @@ mod tests {
         assert!(beacon_source_ok(ip("192.168.1.3")));
         assert!(beacon_source_ok(ip("fe80::1")));
         assert!(beacon_source_ok(ip("127.0.0.1")));
+        assert!(beacon_source_ok(ip("100.100.1.2")));
         assert!(!beacon_source_ok(ip("8.8.8.8")));
         assert!(!beacon_source_ok(ip("2a00:1450::1")));
         let info = |name: &str| DeviceInfo {

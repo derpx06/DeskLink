@@ -72,8 +72,16 @@ fn executable(path_var: Option<std::ffi::OsString>, current: Option<PathBuf>) ->
                 .metadata()
                 .is_ok_and(|meta| meta.is_file() && meta.permissions().mode() & 0o111 != 0)
         })
-        .or(current)
+        .or(current.map(live_path))
         .filter(|path| path.is_absolute())
+}
+
+/// After an update replaced the binary while it ran, Linux names it
+/// ".../desklink (deleted)"; the new file at the same path is the one to start.
+fn live_path(path: PathBuf) -> PathBuf {
+    path.to_str()
+        .and_then(|text| text.strip_suffix(" (deleted)"))
+        .map_or(path.clone(), PathBuf::from)
 }
 
 /// The file that started this DeskLink: an AppImage's own file, not the
@@ -199,6 +207,14 @@ mod tests {
         let odd = super::entry("/home/o'neil/100%/a&b;(c)/desklink");
         assert!(
             odd.contains("Exec=\"/home/o'neil/100%%/a&b;(c)/desklink\" --gapplication-service\n")
+        );
+    }
+
+    #[test]
+    fn a_replaced_binary_is_started_by_its_path_not_its_deleted_name() {
+        assert_eq!(
+            super::executable(None, Some(PathBuf::from("/opt/d/desklink (deleted)"))),
+            Some(PathBuf::from("/opt/d/desklink"))
         );
     }
 
