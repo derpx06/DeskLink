@@ -260,9 +260,14 @@ class NotificationsPlugin : Plugin(), NotificationReceiver.NotificationListener 
             return
         }
 
-        // The label is looked up (a disk read) now, off the main thread; the send half a second later finds it in the cache.
+        // The label and the app's icon (a disk read and a PNG compress) are loaded now, off the main thread, into their caches
+        // (AppIcons keeps 64); the send a moment later finds them there. If a send comes first it loads inline, as before,
+        // and an icon that cannot be loaded is sent without one (mirrorNotification), never a dropped notification.
         val pkg = statusBarNotification.packageName
-        org.desklink.mobile.helpers.ThreadHelper.execute { appNameLookup(context, pkg) }
+        org.desklink.mobile.helpers.ThreadHelper.execute {
+            appNameLookup(context, pkg)
+            runCatching { appIconOf(pkg) }.onFailure { Log.w(TAG, "icon of $pkg not warmed", it) }
+        }
 
         val sendOnlyIfLocked = sharedPreferences.getBoolean(PREF_NOTIFICATION_SCREEN_OFF, false)
         val isLocked = keyguardManager.isKeyguardLocked
