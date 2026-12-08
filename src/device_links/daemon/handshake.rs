@@ -455,7 +455,8 @@ pub(crate) fn attach_bootstrap_link(
         super::packet_handler::notify_peer_not_paired(&binding, &sessions);
     }
     debug_log!(
-        "[DL-WRTC-BOOT] secure bootstrap link ready for {} (session {}, generation {})",
+        "[DL-WRTC-BOOT] {} secure bootstrap link ready for {} (session {}, generation {})",
+        crate::device_links::webrtc::coordinator::stamp(),
         binding.device_id,
         binding.session_id,
         binding.generation

@@ -256,7 +256,8 @@ pub(crate) fn handle_signaling_packet(
     }
     let message = WebRtcSignalingMessage::from_network_packet(packet)?;
     debug_log!(
-        "[DL-WRTC-BOOT] handling {:?} from {}",
+        "[DL-WRTC-BOOT] {} handling {:?} from {}",
+        stamp(),
         message.message_type,
         message.from_device_id
     );

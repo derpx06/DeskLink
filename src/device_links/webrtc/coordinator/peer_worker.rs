@@ -497,7 +497,7 @@ pub(super) fn spawn_event_worker(
                     // caught by NEGOTIATION_TIMEOUT instead.
                     PeerEvent::Error(error) => eprintln!("[DeskLink] WebRTC peer error: {error}"),
                     PeerEvent::ConnectionChanged(state) => {
-                        debug_log!("[DeskLink] WebRTC peer state: {state}");
+                        debug_log!("[DeskLink] {} WebRTC peer state: {state}", super::stamp());
                         match classify_peer_state(&state) {
                             PeerStateAction::Ignore => {
                                 if state.to_ascii_lowercase().contains("connected") {
@@ -528,6 +528,7 @@ pub(super) fn spawn_event_worker(
                         }
                     }
                     PeerEvent::ChannelOpened(WebRtcChannel::Control) => {
+                        debug_log!("[DL-WRTC-BOOT] {} control channel open", super::stamp());
                         if let Err(error) = begin_handover(&binding, &attempt_id, &wire, &sessions)
                         {
                             eprintln!("[DeskLink] Could not start WebRTC authentication: {error}");
