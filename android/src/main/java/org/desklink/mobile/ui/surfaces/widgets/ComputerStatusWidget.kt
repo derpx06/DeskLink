@@ -32,7 +32,7 @@ class ComputerStatusWidget : FamilyWidget() {
         val batterySpoken = facts?.takeIf { it.ready }?.batteryPercent?.let {
             context.getString(if (facts.charging) R.string.widget_pc_battery_charging_spoken else R.string.widget_pc_battery_spoken, it)
         }
-        val detail = listOfNotNull(battery.takeIf { size.width >= 180f }, rtt.takeIf { size.width >= 180f }, time).takeIf { it.isNotEmpty() }?.joinToString(" · ")
+        val detail = listOfNotNull(battery.takeIf { size.width >= 180f }, rtt.takeIf { size.width >= 250f }, time.takeIf { size.width >= 250f }).takeIf { it.isNotEmpty() }?.joinToString(" · ")
         DeskWidgets.header(context, v, facts?.name, status.tone, words, tap = null, detail = detail)
         // One target, read as one sentence: what a tap does, then the state in full words (never only the short ones).
         val hint = if (facts == null) context.getString(R.string.widget_not_paired_hint) else null
@@ -46,6 +46,7 @@ class ComputerStatusWidget : FamilyWidget() {
         WidgetStatus.WIFI -> R.string.home_short_wifi
         WidgetStatus.TURN -> R.string.home_short_relay
         WidgetStatus.INTERNET -> R.string.home_short_internet
+        WidgetStatus.NO_COMPUTER -> R.string.widget_not_paired_short
         else -> status.label
     }
 }

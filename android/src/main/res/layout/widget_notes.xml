@@ -45,10 +45,11 @@
                 android:ellipsize="end"
                 android:importantForAccessibility="no"
                 android:maxLines="1"
+                android:fontFamily="@font/instrument_serif"
+                android:includeFontPadding="false"
                 android:text="@string/notes_title"
                 android:textColor="@color/widget_text"
-                android:textSize="15sp"
-                android:textStyle="bold" />
+                android:textSize="24sp" />
         </LinearLayout>
 
         <ImageView
