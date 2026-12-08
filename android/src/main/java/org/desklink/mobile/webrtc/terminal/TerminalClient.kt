@@ -152,8 +152,14 @@ class TerminalClient(
         /** The host last said the phone holds the size, so a "no" after it is the desk taking it back. */
         var claimHeld = false
 
-        /** A terminal screen is showing it, so its screen must outlive the session's end. */
-        var displayed = false
+        /** The views showing it (activity, detail pane): it stays attached and its screen outlives the session's end while any holds it. */
+        val holders = mutableSetOf<Any>()
+        /** Ended from outside (the notification's End): a held view shows it detached and does not attach it again by itself. */
+        var ended = false
+
+        /** Typed after End, before the attach was answered: sent once it is, dropped if it is refused or the link goes down. */
+        var early: ByteArrayOutputStream? = null
+        val displayed get() = holders.isNotEmpty()
     }
 
     private val _state = MutableStateFlow(TerminalClientState())
@@ -315,11 +321,13 @@ class TerminalClient(
         val r = rows.coerceIn(MIN_ROWS, TerminalProtocol.MAX_DIMENSION)
         val c = cols.coerceIn(MIN_COLS, TerminalProtocol.MAX_DIMENSION)
         val changed = session.viewRows != r || session.viewCols != c
-        session.displayed = true
         session.viewRows = r
         session.viewCols = c
-        if (!session.wanted) {
-            session.wanted = true
+        if (session.ended) {
+            // End: no automatic attach, whatever the view does.
+        } else if (!session.wanted || (session.displayed && !session.attached && !session.awaitingAttach && !session.gone)) {
+            // Also a held session that lost its attach (another screen's detach): nothing else would ask again.
+            if (!session.wanted) session.wanted = true
             if (linkUp) sendAttach(session) else sinks[id]?.resize(r, c)
             publish()
         } else if (!session.awaitingAttach) {
@@ -327,6 +335,18 @@ class TerminalClient(
             // that one), never the view's. Resizing it here used to crop and re-wrap the alternate
             // screen while the program still drew for the desk's size.
             if (changed && session.attached) sendResize(session, claim = null)
+        }
+    }
+
+    /** [owner] (a view) shows [id]: until it [leave]s, no detach reaches the session, and a lost attach is made again. */
+    fun hold(id: String, owner: Any) = post {
+        val session = session(id)
+        session.holders += owner
+        session.ended = false // reopened
+        if (session.viewRows > 0 && linkUp && !session.attached && !session.awaitingAttach && !session.gone) {
+            session.wanted = true
+            sendAttach(session)
+            publish()
         }
     }
 
@@ -350,16 +370,25 @@ class TerminalClient(
     }
 
     /** Stops output. The session keeps running and can be re-attached from its last offset. */
-    fun detach(id: String) = post { detachNow(id) }
+    fun detach(id: String) = post { if (sessions[id]?.displayed != true) detachNow(id) }
 
-    fun detachAll() = post { sessions.keys.toList().forEach(::detachNow) }
+    /** Detaches every session no view holds: a screen closing must not cut the one another still shows. */
+    fun detachAll() = post { sessions.values.filter { !it.displayed }.map { it.id }.forEach(::detachNow) }
+
+    /** End everything now (the live notification's End): held sessions detach too, and stay detached until typed into or reopened. */
+    fun endAll() = post {
+        sessions.values.toList().forEach {
+            if (it.displayed) it.ended = true
+            detachNow(it.id)
+        }
+    }
 
     /**
      * The terminal screen for [id] went away (the user left it, not necessarily the session).
      * The session stays attached; only a session that no longer exists on the desktop is forgotten.
      */
-    fun leave(id: String) = post {
-        sessions[id]?.displayed = false
+    fun leave(id: String, owner: Any) = post {
+        sessions[id]?.holders?.remove(owner)
         purge()
     }
 
@@ -380,6 +409,21 @@ class TerminalClient(
                     publish()
                 }
                 return@post
+            }
+            if (session != null && !session.gone) {
+                if (session.ended) {
+                    // Typing is the person asking for it back: the keys wait for the attach.
+                    session.ended = false
+                    session.wanted = true
+                    session.early = ByteArrayOutputStream().also { it.write(bytes, 0, bytes.size) }
+                    sendAttach(session)
+                    publish()
+                    return@post
+                }
+                session.early?.let { early ->
+                    if (session.awaitingAttach) early.write(bytes, 0, bytes.size) else session.early = null // refused
+                    return@post
+                }
             }
             if (!linkUp || session == null || !session.attached) return@post
             if (pendingInputBytes + bytes.size > MAX_PENDING_INPUT_BYTES) {
@@ -489,6 +533,14 @@ class TerminalClient(
                 val session = sessions[control.terminalId!!] ?: return
                 session.attached = true
                 session.awaitingAttach = false
+                session.early?.let { early ->
+                    session.early = null
+                    if (early.size() > 0) {
+                        pendingInput.getOrPut(session.id) { ByteArrayOutputStream() }.write(early.toByteArray())
+                        pendingInputBytes += early.size()
+                        if (!flushQueued) { flushQueued = true; executor.execute { guarded { flushInput() } } }
+                    }
+                }
                 sinks[session.id]?.setReplaying(false)
                 val rows = control.rows
                 val cols = control.cols
@@ -736,6 +788,7 @@ class TerminalClient(
         }
         pendingInput.clear()
         pendingInputBytes = 0
+        sessions.values.forEach { it.early = null }
         publish()
     }
 

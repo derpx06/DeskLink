@@ -483,7 +483,7 @@ class TerminalActivity : AppCompatActivity() {
 
     /** Leaves the terminal for the Terminals tab, with what happened as the message there. */
     private fun leave(client: TerminalClient, id: String?, ending: TerminalRoute.Ending?) {
-        id?.let(client::leave)
+        id?.let { client.leave(it, this) }
         toTerminalsTab(
             when (ending) {
                 null -> null
@@ -559,6 +559,10 @@ class TerminalActivity : AppCompatActivity() {
                 // A screen made before the palette was set keeps the stock one until reset.
                 s.withEmulator { it.mColors.reset() }
             }
+        }
+        DisposableEffect(id) {
+            client.hold(id, this@TerminalActivity)
+            onDispose { client.leave(id, this@TerminalActivity) }
         }
         var ctrl by remember { mutableStateOf(Sticky.OFF) }
         var alt by remember { mutableStateOf(Sticky.OFF) }
@@ -670,7 +674,7 @@ class TerminalActivity : AppCompatActivity() {
                     }
                 }
                 Box(Modifier.fillMaxWidth().height(1.dp).background(TermEdge))
-                SessionChips(state, id, { s -> labels[s.id] ?: agentName(s.title) ?: s.title.ifBlank { s.id.take(8) } }, onPick = { other -> client.leave(id); openId = other }, onNew = { createSession(client, null, null) }, onNewMore = { newSheet = true })
+                SessionChips(state, id, { s -> labels[s.id] ?: agentName(s.title) ?: s.title.ifBlank { s.id.take(8) } }, onPick = { other -> client.leave(id, this@TerminalActivity); openId = other }, onNew = { createSession(client, null, null) }, onNewMore = { newSheet = true })
                 if (state.notAllowed) {
                     Surface(color = MaterialTheme.colorScheme.errorContainer, modifier = Modifier.fillMaxWidth()) {
                         Text(stringResource(R.string.terminal_not_allowed_message), modifier = Modifier.padding(12.dp), style = MaterialTheme.typography.bodyMedium)

@@ -590,12 +590,65 @@ class TerminalClientTest {
     @Test
     fun aSessionMissingFromTheListIsGoneButItsScreenSurvivesWhileShown() {
         val h = Harness()
-        h.ready(); h.listed(bash); h.open()
+        h.ready(); h.listed(bash); h.client.hold("t1", "view"); h.open()
         h.listed() // the desktop restarted its registry
         assertTrue(h.session().gone)
         assertNotNull("the screen must still be readable", h.sinks["t1"])
-        h.client.leave("t1")
+        h.client.leave("t1", "view")
         assertTrue(h.state().sessions.isEmpty())
+    }
+
+    @Test
+    fun aClosingActivityDoesNotDetachTheSessionThePaneStillShows() {
+        val h = Harness()
+        h.ready(); h.listed(bash)
+        h.client.hold("t1", "activity"); h.open()
+        h.client.hold("t1", "pane")
+        h.client.leave("t1", "activity")
+        h.client.detachAll() // TerminalActivity.onDestroy
+        assertTrue(h.controls(TerminalAction.DETACH).isEmpty())
+        assertTrue(h.session().attached)
+        h.client.sendInput("t1", "ls".toByteArray())
+        assertEquals("ls", String(h.inputs().last().data))
+    }
+
+    @Test
+    fun aHeldSessionThatLostItsAttachIsAttachedAgain() {
+        val h = Harness()
+        h.ready(); h.listed(bash); h.open()
+        h.client.detachAll() // nobody held it yet
+        h.sent.clear()
+        h.client.hold("t1", "pane")
+        assertEquals(1, h.controls(TerminalAction.ATTACH).size)
+    }
+
+    @Test
+    fun endDetachesAHeldSessionAndItIsNotAttachedAgainUntilTypedInto() {
+        val h = Harness()
+        h.ready(); h.listed(bash)
+        h.client.hold("t1", "pane"); h.open()
+        h.client.endAll()
+        assertEquals("t1", h.controls(TerminalAction.DETACH).single().terminalId)
+        h.sent.clear()
+        h.client.attachOrResize("t1", 30, 90) // the pane lays out again
+        assertTrue(h.controls(TerminalAction.ATTACH).isEmpty())
+        assertFalse(h.session().attached)
+        h.sent.clear()
+        h.client.sendInput("t1", "x".toByteArray())
+        assertEquals(1, h.controls(TerminalAction.ATTACH).size)
+        h.client.sendInput("t1", "b".toByteArray()) // before the answer
+        assertTrue(h.inputs().isEmpty())
+        h.attached("t1")
+        assertEquals("xb", h.inputs().joinToString("") { String(it.data) })
+    }
+
+    @Test
+    fun aSessionNoViewHoldsStillDetaches() {
+        val h = Harness()
+        h.ready(); h.listed(bash); h.open()
+        h.client.detachAll()
+        assertEquals("t1", h.controls(TerminalAction.DETACH).single().terminalId)
+        assertFalse(h.session().wanted)
     }
 
     // ---- errors --------------------------------------------------------------------------------
@@ -831,7 +884,7 @@ class TerminalClientTest {
     fun aRefusedAttachDropsTheSessionInsteadOfWaitingForever() {
         val h = Harness()
         h.ready(); h.listed(bash)
-        h.client.sink("t1", 24, 80)
+        h.client.sink("t1", 24, 80); h.client.hold("t1", "view")
         h.client.attachOrResize("t1", 24, 80)
         h.error("No such DeskLink terminal", id = "t1")
         assertTrue(h.session().gone)

@@ -62,7 +62,11 @@ fun LiveTerminalPane(client: TerminalClient, id: String, modifier: Modifier = Mo
             override fun onFontSizeChanged(sizePx: Int) = Unit
         }
     }
-    DisposableEffect(id) { onDispose { client.leave(id) } }
+    val owner = remember { Any() }
+    DisposableEffect(id) {
+        client.hold(id, owner)
+        onDispose { client.leave(id, owner) }
+    }
     androidx.compose.foundation.layout.Column(modifier.fillMaxSize()) {
         AndroidView(
             modifier = Modifier.weight(1f).fillMaxWidth().clip(RoundedCornerShape(16.dp)).clipToBounds().background(org.desklink.mobile.ui.compose.DeskLinkFixed.termBg)
