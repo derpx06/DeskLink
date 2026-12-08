@@ -276,7 +276,14 @@ impl Config {
         }
         let key = if key_path.exists() {
             PKey::private_key_from_pem(&fs::read(&key_path).map_err(|err| err.to_string())?)
-                .map_err(|err| err.to_string())?
+                .map_err(|err| {
+                    // Never regenerated here: that would silently unpair every phone.
+                    format!(
+                        "{} is damaged ({err}). Move it aside to create a new identity, \
+                         then pair each phone again.",
+                        key_path.display()
+                    )
+                })?
         } else {
             generate_key().map_err(|err| err.to_string())?
         };

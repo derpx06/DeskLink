@@ -101,6 +101,20 @@ fn local_identity_is_stable_after_reload() {
 }
 
 #[test]
+fn a_damaged_private_key_is_named_and_left_in_place() {
+    let dir = std::env::temp_dir().join(format!("desklink-test-{}", Uuid::new_v4()));
+    drop(Config::load_from_dir(dir.clone()).unwrap());
+    fs::write(dir.join("privateKey.pem"), "not a key").unwrap();
+    let error = Config::load_from_dir(dir.clone()).err().unwrap();
+    assert!(error.contains("privateKey.pem") && error.contains("pair each phone again"));
+    assert_eq!(
+        fs::read_to_string(dir.join("privateKey.pem")).unwrap(),
+        "not a key"
+    );
+    let _ = fs::remove_dir_all(dir);
+}
+
+#[test]
 fn a_certificate_that_no_longer_matches_the_key_is_rebuilt() {
     let dir = std::env::temp_dir().join(format!("desklink-mismatch-{}", Uuid::new_v4()));
     let first = Config::load_from_dir(dir.clone()).unwrap();
