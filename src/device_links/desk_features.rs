@@ -932,12 +932,10 @@ pub(crate) fn handoff_packet(session_id: &str, title: &str, path: &str) -> Netwo
     packet
 }
 
-/// Locks this computer, always and first, then offers the newest terminal
-/// to every connected phone with terminal access that has proved the
-/// session password, the gate terminals and `finished` alerts sit behind
-/// (best effort).
-pub(crate) fn lock_and_hand_off() -> Result<(), String> {
-    let phones: Vec<(String, bool)> = ready_devices()
+/// Each connected phone and whether it may take a terminal now: Terminal
+/// access, the session password proved, and it accepts the hand-off.
+fn handoff_phones() -> Vec<(String, bool)> {
+    ready_devices()
         .into_iter()
         .map(|id| {
             let access = super::config::terminal_access_allowed(&id)
@@ -945,7 +943,25 @@ pub(crate) fn lock_and_hand_off() -> Result<(), String> {
                 && super::features::peer_accepts(&id, PACKET_TYPE_HANDOFF);
             (id, access)
         })
-        .collect();
+        .collect()
+}
+
+/// Whether "Lock and hand off" can work now: a phone that may take a terminal
+/// and a terminal still running. The one answer for the tray, the top bar and
+/// the window, so none offers what then fails after locking.
+pub(crate) fn handoff_possible() -> bool {
+    handoff_phones().iter().any(|(_, access)| *access)
+        && crate::terminal_previews::sessions()
+            .iter()
+            .any(|info| info.exit_status.is_none())
+}
+
+/// Locks this computer, always and first, then offers the newest terminal
+/// to every connected phone with terminal access that has proved the
+/// session password, the gate terminals and `finished` alerts sit behind
+/// (best effort).
+pub(crate) fn lock_and_hand_off() -> Result<(), String> {
+    let phones = handoff_phones();
     hand_off(
         super::daemon::lock_desktop,
         super::pty::registry::newest_session().as_ref(),
@@ -1354,6 +1370,12 @@ mod tests {
     }
 
     #[test]
+    fn the_offer_follows_the_same_phone_gate_the_hand_off_uses() {
+        // No connected phone: nothing is offered, whatever terminals exist.
+        assert!(!handoff_possible() || !handoff_phones().is_empty());
+    }
+
+    #[test]
     fn lock_and_hand_off_always_locks_first() {
         use std::cell::RefCell;
         let order = RefCell::new(Vec::<String>::new());
@@ -1413,7 +1435,7 @@ mod tests {
     #[test]
     fn hand_off_needs_the_session_password_too() {
         let production = crate::source_scan::production(include_str!("desk_features.rs"));
-        let start = production.find("fn lock_and_hand_off").unwrap();
+        let start = production.find("fn handoff_phones").unwrap();
         let body = &production[start..start + 600];
         assert!(body.contains("terminal_access_allowed(&id)"));
         assert!(body.contains("password_proved(&id)"));

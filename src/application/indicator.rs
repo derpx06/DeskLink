@@ -301,10 +301,7 @@ impl DesklinkApplication {
                 }
                 if let Some(tray) = app.imp().tray.borrow().as_ref() {
                     let devices = daemon.devices();
-                    let hand_off = devices.iter().any(|device| device.feature_transport_ready)
-                        && crate::terminal_previews::sessions()
-                            .iter()
-                            .any(|info| info.exit_status.is_none());
+                    let hand_off = crate::device_links::desk_features::handoff_possible();
                     let menu = crate::desk_menu::entries(
                         &devices,
                         &crate::device_links::config::app_settings(),

@@ -76,7 +76,7 @@ impl Desk {
     }
 }
 
-pub(super) fn desk(devices: &[ShellDevice]) -> Desk {
+pub(super) fn desk(_devices: &[ShellDevice]) -> Desk {
     let settings = crate::device_links::config::app_settings();
     let (update_available, update_version, update_required) = crate::update::handle()
         .map(|update| crate::update::top_bar(&update.snapshot()))
@@ -84,10 +84,7 @@ pub(super) fn desk(devices: &[ShellDevice]) -> Desk {
     Desk {
         keep_awake: settings.stay_awake,
         clipboard: settings.clipboard_sync,
-        hand_off: devices.iter().any(|device| device.ready)
-            && crate::terminal_previews::sessions()
-                .iter()
-                .any(|info| info.exit_status.is_none()),
+        hand_off: crate::device_links::desk_features::handoff_possible(),
         pill: settings.top_bar_pill,
         forward_notifications: settings.forward_notifications,
         pause_media_on_call: settings.pause_media_on_call,

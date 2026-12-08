@@ -358,9 +358,13 @@ impl DaemonWorker {
                 }
             }),
             DaemonCommand::LockAndHandOff => {
-                if let Err(error) = crate::device_links::desk_features::lock_and_hand_off() {
-                    push_error(&self.errors, format!("Could not hand off: {error}"));
-                }
+                let message = match crate::device_links::desk_features::lock_and_hand_off() {
+                    Ok(()) => "Handed off. Carry on in the terminal on your phone".to_string(),
+                    Err(error) => format!("Could not hand off: {error}"),
+                };
+                crate::device_links::webrtc::capture::notify(
+                    crate::device_links::daemon::DaemonEvent::HandOffNotice { message },
+                );
             }
             DaemonCommand::NetworkChanged => self.network_changed(),
             DaemonCommand::NetworkMaybeChanged => {

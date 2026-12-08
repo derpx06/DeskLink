@@ -325,6 +325,10 @@ impl DesklinkWindow {
                 DaemonEvent::CallRefused { message }
                 | DaemonEvent::LockRefused { message }
                 | DaemonEvent::DeskNotice { message } => self.show_feature_toast(&message),
+                DaemonEvent::HandOffNotice { message } => {
+                    self.show_feature_toast(&message);
+                    self.send_feature_notification("hand-off", "Lock and hand off", &message);
+                }
                 DaemonEvent::PairingReplaced { name } => {
                     let text = format!(
                         "The earlier pairing of {name} was replaced. If that was a different phone, pair it again."
