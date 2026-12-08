@@ -107,3 +107,35 @@ fun IncomingAsksBanner(asks: List<Asks.Incoming>, onAllow: (Asks.Incoming) -> Un
         }
     }
 }
+
+/**
+ * The fix requests waiting on this phone: the notification's Fix / Not now, in the app, so notifications turned off still reach the
+ * person once it is open. The line is built from the closed fix words, never from anything the computer sent.
+ */
+@Composable
+fun IncomingFixBanner(
+    asks: List<org.desklink.mobile.plugins.permissions.FixPrompts.Incoming>,
+    onFix: (org.desklink.mobile.plugins.permissions.FixPrompts.Incoming) -> Unit,
+    onNotNow: (org.desklink.mobile.plugins.permissions.FixPrompts.Incoming) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    if (asks.isEmpty()) return
+    val t = tokens
+    Column(modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        asks.forEach { ask ->
+            Column(
+                Modifier.fillMaxWidth().clip(DeskLinkShape.card).background(t.surface2).padding(start = 16.dp, end = 8.dp, top = 16.dp, bottom = 8.dp)
+                    .semantics { liveRegion = LiveRegionMode.Polite },
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                Text(stringResource(R.string.ask_prompt, ask.deskName, ask.fix.words), style = DeskLinkType.rowTitle, color = t.text, modifier = Modifier.padding(end = 8.dp))
+                Text(stringResource(R.string.health_prompt_text), style = DeskLinkType.rowSummary, color = t.textDim, modifier = Modifier.padding(end = 8.dp))
+                @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+                androidx.compose.foundation.layout.FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp, androidx.compose.ui.Alignment.End), itemVerticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                    DeskTextButton(stringResource(R.string.ask_not_now), { onNotNow(ask) })
+                    PrimaryButton(stringResource(R.string.health_fix), { onFix(ask) }, height = 48.dp)
+                }
+            }
+        }
+    }
+}

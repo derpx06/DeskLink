@@ -1217,6 +1217,8 @@ class Device : PacketReceiver {
         val targetPlugins = pluginsByIncomingInterface[np.type] // Returns an empty collection if the key doesn't exist
         if (targetPlugins.isEmpty()) {
             Log.w("Device", "Ignoring packet with type ${np.type} because no plugin can handle it")
+            // A peer used something this phone cannot do: when an OS requirement here is why, the person is told (docs/HEALTH.md 6).
+            if (isPaired) org.desklink.mobile.plugins.permissions.FixNotices.peerTried(context, this, np.type)
 
             // If there is a payload close it to not leak sockets
             np.payload?.close()

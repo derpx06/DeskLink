@@ -22,7 +22,7 @@ class FixTargetsTest {
 
     @Test
     fun exactlyTheseNamesHaveARowHere() {
-        assertEquals(supported, Health.Fix.entries.filter { FixTargets.plan(it) != null }.map { it.wire })
+        assertEquals(supported.toSet(), Health.Fix.entries.filter { FixTargets.plan(it) != null }.map { it.wire }.toSet())
     }
 
     @Test

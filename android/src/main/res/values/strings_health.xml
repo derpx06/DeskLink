@@ -1,0 +1,58 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+SPDX-FileCopyrightText: 2026 DeskLink contributors
+
+SPDX-License-Identifier: GPL-2.0-only OR GPL-3.0-only OR LicenseRef-KDE-Accepted-GPL
+-->
+<!-- Feature health and "Ask the device" (docs/HEALTH.md). The reasons and fixes themselves are the pinned words of Health.kt. -->
+<resources xmlns:tools="http://schemas.android.com/tools" tools:ignore="MissingTranslation">
+    <string name="health_fix">Fix</string>
+    <string name="health_fix_here">Fix here</string>
+    <string name="health_ask_device">Ask %1$s</string>
+    <string name="health_prompt_text">Nothing changes unless you tap Fix.</string>
+    <string name="health_public_title">DeskLink needs a look</string>
+    <string name="health_this_phone">this phone</string>
+    <string name="health_you">you</string>
+
+    <!-- A problem on this phone for a feature the person used or tried: "<Feature> can't work: <reason>" -->
+    <string name="health_problem">%1$s can\'t work: %2$s</string>
+    <string name="health_allowed">%1$s allowed %2$s</string>
+    <string name="health_did">%1$s did it: %2$s</string>
+    <string name="health_did_it">%1$s did it</string>
+    <string name="health_limited">%1$s has had too many asks; try again in a few minutes</string>
+    <string name="health_cant">%1$s can\'t do that yet</string>
+
+    <string name="health_feature_screen">Screen sharing</string>
+    <string name="health_feature_control">Control</string>
+    <string name="health_feature_notifications">Notifications</string>
+    <string name="health_feature_clipboard">Clipboard</string>
+    <string name="health_feature_files">Files</string>
+    <string name="health_feature_terminals">Terminals</string>
+    <string name="health_feature_glide">Glide</string>
+    <string name="health_feature_unlock">Unlock</string>
+    <string name="health_feature_photos">Photos</string>
+    <string name="health_feature_contacts">Contacts</string>
+    <string name="health_feature_calls">Calls</string>
+    <string name="health_feature_media">Music</string>
+    <string name="health_feature_dnd">Do Not Disturb</string>
+    <string name="health_feature_keepawake">Keep awake</string>
+    <string name="health_feature_device">DeskLink</string>
+
+    <!-- Rows and tiles: what an ask at the other device is called, and what an old one cannot say -->
+    <string name="health_ask_other">Ask %1$s</string>
+    <string name="health_cant_tell">Can\'t tell yet what %1$s needs</string>
+    <string name="health_needs_ask">Ask %1$s</string>
+    <string name="health_waiting">Waiting for %1$s</string>
+    <string name="health_not_now">%1$s said not now</string>
+    <string name="health_no_answer">%1$s didn\'t answer</string>
+    <string name="health_blocked_cant_tell">%1$s: can\'t tell yet what %2$s needs</string>
+    <string name="health_needs_cant_tell">Can\'t tell yet</string>
+
+    <!-- Needs attention (Settings) and the one-line foreground notification -->
+    <string name="health_attention_title">Needs attention</string>
+    <string name="health_attention_none">Nothing needs attention</string>
+    <string name="health_attention_one">1 thing needs attention</string>
+    <string name="health_attention_many">%1$d things need attention</string>
+    <string name="health_attention_fix">Fix</string>
+    <string name="health_notifications_off">Notifications are off, so DeskLink can\'t tell you when something needs you</string>
+</resources>

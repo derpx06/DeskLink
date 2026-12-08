@@ -132,7 +132,7 @@ data class PermissionReport(
             val rev = SyncDigest.rev(
                 g.map { "${it.key}=${it.value.wire}" } + b.map { "${it.key}!${it.value}" } +
                     r.map { "req:${it.feature ?: "*"}|${it.id}|${it.reason.wire}|${it.fix?.wire.orEmpty()}" } +
-                    ans.map { "ans:${it.feature}|${it.id}|${it.answer.wire}" },
+                    ans.map { "ans:${it.feature}|${it.id}|${it.answer.wire}|${it.nonce}" },
             )
             return PermissionReport(rev, g, b, legacy, r, health, ans)
         }

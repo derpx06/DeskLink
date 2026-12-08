@@ -255,6 +255,7 @@ class MainActivity : AppCompatActivity(), OnSharedPreferenceChangeListener {
         return listOf(
             paired.map { it.deviceId to it.name },
             org.desklink.mobile.plugins.desksettings.Asks.waiting(),
+            org.desklink.mobile.plugins.permissions.FixPrompts.waiting(),
             HomeModel.build(this, device, paired),
             slowFacts,
         )
@@ -269,7 +270,7 @@ class MainActivity : AppCompatActivity(), OnSharedPreferenceChangeListener {
      * ask. The update sheet skips that open and is not retried until the next one.
      */
     private fun updateBlocked(): Boolean = !onboardingSeen || stack.lastOrNull() != HOME || nav.selected != AppTab.HOME || qrConflict != null ||
-        org.desklink.mobile.plugins.desksettings.Asks.waiting().isNotEmpty() ||
+        org.desklink.mobile.plugins.desksettings.Asks.waiting().isNotEmpty() || org.desklink.mobile.plugins.permissions.FixPrompts.waiting().isNotEmpty() ||
         supportFragmentManager.fragments.any { it is androidx.fragment.app.DialogFragment } ||
         DeskLinkApplication.getInstance().devices.values.any { it.pairStatus == PairState.RequestedByPeer || it.pairStatus == PairState.Requested }
     private var knownPaired: Set<String>? = null
@@ -646,12 +647,19 @@ class MainActivity : AppCompatActivity(), OnSharedPreferenceChangeListener {
             IntroductionPrompt()
             legacyDialog?.let { LegacyDialogHost(it) { legacyDialog = null } }
             // A computer's ask waiting for the person: on top of every screen, with the notification's own Allow / Not now.
-            org.desklink.mobile.ui.compose.components.IncomingAsksBanner(
-                org.desklink.mobile.plugins.desksettings.Asks.waiting(),
-                onAllow = { startActivity(org.desklink.mobile.plugins.desksettings.Asks.allowIntent(this@MainActivity, it.deskId, it.feature.key)) },
-                onNotNow = { org.desklink.mobile.plugins.desksettings.Asks.notNow(this@MainActivity, it.deskId, it.feature.key) },
-                modifier = Modifier.align(Alignment.TopCenter).screenTopPadding(),
-            )
+            androidx.compose.foundation.layout.Column(Modifier.align(Alignment.TopCenter).screenTopPadding()) {
+                org.desklink.mobile.ui.compose.components.IncomingAsksBanner(
+                    org.desklink.mobile.plugins.desksettings.Asks.waiting(),
+                    onAllow = { startActivity(org.desklink.mobile.plugins.desksettings.Asks.allowIntent(this@MainActivity, it.deskId, it.feature.key)) },
+                    onNotNow = { org.desklink.mobile.plugins.desksettings.Asks.notNow(this@MainActivity, it.deskId, it.feature.key) },
+                )
+                // A computer's fix request: the same Fix / Not now as its notification (a sensitive fix is confirmed here, never in the shade).
+                org.desklink.mobile.ui.compose.components.IncomingFixBanner(
+                    org.desklink.mobile.plugins.permissions.FixPrompts.waiting(),
+                    onFix = { startActivity(org.desklink.mobile.plugins.permissions.FixPrompts.fixIntent(this@MainActivity, it.deskId, it.fix, it.feature, it.id, now = true, nonce = it.nonce)) },
+                    onNotNow = { org.desklink.mobile.plugins.permissions.FixPrompts.notNow(this@MainActivity, it.deskId, it.feature, it.id, it.nonce) },
+                )
+            }
             // Above the tab bar when it is showing.
             // The design's inverse snackbar: its action is the opposite theme's accent (the app's accent is 1.7:1 on it).
             org.desklink.mobile.ui.compose.components.DeskSnackbarHost(

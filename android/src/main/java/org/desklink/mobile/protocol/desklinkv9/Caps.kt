@@ -11,7 +11,7 @@ import org.desklink.mobile.protocol.desklinkv9.DeskLinkProtocol as P
 object Caps {
     const val BUCKET_VV2 = "bucket.vv2"
 
-    /** Capability for `desklink.fix.request` (docs/HEALTH.md). Not in [local] until a handler exists on both apps. */
+    /** Capability for `desklink.fix.request` (docs/HEALTH.md): in [local] when the plugin lists the packet both ways. */
     const val FIXREQUEST_V1 = "fixrequest.v1"
 
     /** What the desk assumes of a phone or tablet that sends no caps (`MOBILE_HALVES`). */
@@ -30,6 +30,7 @@ object Caps {
         if (either(P.PACKET_TYPE_NOTES)) caps += "notes"
         if (either(P.PACKET_TYPE_CLIPBOARD)) caps += "clipboard"
         if (either(P.PACKET_TYPE_MPRIS)) caps += "media"
+        if (P.PACKET_TYPE_FIX_REQUEST in incoming && P.PACKET_TYPE_FIX_REQUEST in outgoing) caps += FIXREQUEST_V1
         if (P.PACKET_TYPE_SHARE_INPUT_DEVICES_REQUEST in outgoing) caps += "glide.send"
         if (P.PACKET_TYPE_SHARE_INPUT_DEVICES_REQUEST in incoming) caps += "glide.receive"
         // The desktop's own halves are never a phone's.

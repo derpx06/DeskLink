@@ -98,7 +98,7 @@ object LocalPermissions {
         )
     }
 
-    fun report(context: Context, device: Device): PermissionReport = runCatching { build(facts(context, device)) }
+    fun report(context: Context, device: Device, ans: List<FixAnswer> = emptyList()): PermissionReport = runCatching { build(facts(context, device), ans) }
         .getOrElse { PermissionReport.of(emptyMap()) }
 
     /**
@@ -106,7 +106,7 @@ object LocalPermissions {
      * (so the peer sees why, and reads it as off) instead of silently off. A switch that is off is plain `off` (the peer may ask).
      * Features this kind of device does not host (terminals, unlock, keep-awake) are `off` and `not_supported`.
      */
-    fun build(f: LocalFacts): PermissionReport {
+    fun build(f: LocalFacts, ans: List<FixAnswer> = emptyList()): PermissionReport {
         val grants = LinkedHashMap<String, Grant>()
         val blocked = LinkedHashMap<String, String>()
 
@@ -137,6 +137,6 @@ object LocalPermissions {
             grants[key] = Grant.OFF
             blocked[key] = Neutral.NOT_SUPPORTED
         }
-        return PermissionReport.of(grants, blocked, req = LocalHealth.req(f), health = Health.SCHEMA)
+        return PermissionReport.of(grants, blocked, req = LocalHealth.req(f), health = Health.SCHEMA, ans = ans)
     }
 }

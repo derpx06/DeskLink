@@ -374,7 +374,25 @@ class AskBook(private val now: () -> Long = System::currentTimeMillis) {
     fun mayAsk(key: String, manual: Boolean): Boolean {
         val ask = asks[key] ?: return true
         if (state(key) == State.WAITING) return false
+        // Not now is an answer: only a press asks again, never the clock.
+        if (ask.declined && !manual) return false
         return manual || now() - ask.at >= Asks.REASK_MS
+    }
+
+    /** The keys with an ask on the book (any state). */
+    @Synchronized
+    fun keys(): Set<String> = asks.keys.toSet()
+
+    /** The ask for [key] is over (answered or withdrawn). */
+    @Synchronized
+    fun remove(key: String) {
+        asks.remove(key)
+    }
+
+    /** The peer said not now to [key] (a fix request's answer): the same state as a declined setting ask. */
+    @Synchronized
+    fun declined(key: String) {
+        asks[key]?.let { asks[key] = it.copy(declined = true, undelivered = false) }
     }
 
     @Synchronized
