@@ -446,13 +446,27 @@ class ScreenControlPlugin : Plugin() {
      */
     fun askForCapture(offered: Boolean, capturing: Boolean, withControl: Boolean = false) {
         if (capturing) return
+        // One projection serves one desk: another desk's ask is answered busy now, not after two prompts the person taps for nothing.
+        PhoneScreenCaptureService.sharingDeviceId?.takeIf { it != device.deviceId }?.let {
+            org.desklink.mobile.helpers.ThreadHelper.execute {
+                runCatching { org.desklink.mobile.DeskLinkApplication.getInstance().reportWebRtcScreenCaptureFailure(device.deviceId, REASON_BUSY) }
+            }
+            return
+        }
         phoneCaptureRequested = false
         screenSessionActive = true
         promptForCapture(offered, withControl)
     }
 
+    /** The desk's ask (heads-up and pop-up) is moot: a share that ended or failed must not leave an Allow that ends in nothing. */
+    private fun dismissAsk() {
+        cancelAsk(context, device.deviceId)
+        ScreenAskActivity.finishFor(device.deviceId)
+    }
+
     /** The share ended, however (the phone's own stop, End, a reconnect): the next ask from a desk prompts again. */
     fun onPhoneCaptureEnded() {
+        dismissAsk()
         phoneCaptureRequested = false
         promptedAt = null
     }
@@ -536,6 +550,7 @@ class ScreenControlPlugin : Plugin() {
      * consent after unlock; do not leave the plugin stuck as "requested".
      */
     fun onPhoneCaptureStopped(reason: String) {
+        dismissAsk()
         phoneCaptureRequested = false
         screenSessionActive = false
         latestStatus = reason.ifBlank { context.getString(R.string.remote_screen_error) }

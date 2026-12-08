@@ -34,6 +34,7 @@ class ScreenAskActivity : AppCompatActivity() {
         deviceId = id
         showing = id
         shown = id to android.os.SystemClock.elapsedRealtime()
+        current = java.lang.ref.WeakReference(this)
         ScreenControlPlugin.cancelAsk(this, id)
         val neutral = org.desklink.mobile.webrtc.ScreenExchange.neutralPeer(device.deviceType)
         // One prompt for view and control when the viewer wanted both (ScreenExchange.holderPrompt): the answers are remembered, never re-asked.
@@ -108,12 +109,20 @@ class ScreenAskActivity : AppCompatActivity() {
     override fun onDestroy() {
         timeout.removeCallbacksAndMessages(null)
         if (showing == deviceId) showing = null
+        if (current?.get() === this) current = null
         super.onDestroy()
     }
 
     companion object {
         const val EXTRA_DEVICE_ID = "deviceId"
         const val EXTRA_WITH_CONTROL = "withControl"
+
+        private var current: java.lang.ref.WeakReference<ScreenAskActivity>? = null
+
+        /** The ask is moot (the share ended, the desk gave up): its pop-up goes, without telling the desk anything. */
+        fun finishFor(deviceId: String) {
+            current?.get()?.takeIf { it.deviceId == deviceId }?.runOnUiThread { it.answered = true; it.finish() }
+        }
 
         /** The desk whose ask is on screen now, if any: the heads-up fallback is not posted over it. */
         @Volatile
