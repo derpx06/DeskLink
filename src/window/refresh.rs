@@ -466,7 +466,7 @@ impl DesklinkWindow {
             return;
         }
         if devices.is_empty() {
-            imp.notified_pair_requests.borrow_mut().clear();
+            self.forget_pair_requests(|_| false);
             imp.notified_remote_notifications.borrow_mut().clear();
             if imp.main_stack.visible_child_name().as_deref() != Some("welcome") {
                 imp.main_stack.set_visible_child_name("welcome");

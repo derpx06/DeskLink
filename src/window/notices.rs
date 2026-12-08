@@ -24,9 +24,7 @@ impl DesklinkWindow {
             .filter(|device| matches!(device.status, DeviceStatus::PairRequestedByPeer))
             .map(|device| device.id.clone())
             .collect::<std::collections::HashSet<_>>();
-        imp.notified_pair_requests
-            .borrow_mut()
-            .retain(|device_id| current_pair_requests.contains(device_id));
+        self.forget_pair_requests(|device_id| current_pair_requests.contains(device_id));
         // A request that ended (accepted on the phone, timed out) or whose code
         // changed takes its dialog with it.
         let stale: Vec<(String, adw::AlertDialog)> = {
@@ -172,6 +170,23 @@ impl DesklinkWindow {
         };
         daemon.send(command);
         self.show_feature_toast(&message);
+    }
+
+    /// Forgets the pair requests `keep` rejects and takes their notification
+    /// down: a request that ended (accepted on the phone, timed out) must not
+    /// leave its code in the shade.
+    pub(super) fn forget_pair_requests(&self, keep: impl Fn(&String) -> bool) {
+        let ended: Vec<String> = {
+            let mut notified = self.imp().notified_pair_requests.borrow_mut();
+            let ended = notified.iter().filter(|id| !keep(id)).cloned().collect();
+            notified.retain(|id| keep(id));
+            ended
+        };
+        if let Some(application) = self.application() {
+            for id in ended {
+                application.withdraw_notification(&format!("pair-request-{id}"));
+            }
+        }
     }
 
     fn send_app_notification(&self, id: &str, title: &str, body: &str) {
