@@ -23,6 +23,14 @@ install_subdir('gnome-shell-extension/desklink@derx06.github.io',
   install_dir: get_option('datadir') / 'gnome-shell' / 'extensions',
 )
 
+# The Plasma 6 panel widget (plasma-widget/, docs in PLASMOID.md of the compat audit): read-only, runs
+# `desklink --status-json`. Opt in with -Dplasma_widget=true; it needs nothing at build time.
+if get_option('plasma_widget')
+  install_subdir('plasma-widget/derx06.desklink.com.plasmoid',
+    install_dir: get_option('datadir') / 'plasma' / 'plasmoids',
+  )
+endif
+
 # The licences of the libraries linked in (scripts/third-party-licenses.sh),
 # beside DeskLink's own COPYING.
 install_data('COPYING', 'THIRD_PARTY_LICENSES',

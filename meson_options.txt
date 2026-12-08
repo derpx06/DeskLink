@@ -1,2 +1,4 @@
 option('vte', type: 'feature', value: 'auto',
   description: 'Interactive terminal in the Terminals page (VTE 0.76+, GTK 4 build)')
+option('plasma_widget', type: 'boolean', value: false,
+  description: 'Install the read-only Plasma 6 panel widget (plasma-widget/). Off by default: a build host cannot tell whether the machine it installs on runs Plasma, so a Plasma distribution package opts in.')
