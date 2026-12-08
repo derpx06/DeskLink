@@ -30,6 +30,15 @@ const LOGICAL_LONG_SIDE: (f64, f64) = (1280.0, 1600.0);
 /// level.
 const KEY_LEFTSHIFT: u32 = 42;
 const KEY_RIGHTALT: u32 = 100;
+/// The modifier keys a key's shift level is pressed with.
+fn level_modifiers(level: i32) -> &'static [u32] {
+    match level {
+        1 => &[KEY_LEFTSHIFT],
+        2 => &[KEY_RIGHTALT],
+        3 => &[KEY_LEFTSHIFT, KEY_RIGHTALT],
+        _ => &[],
+    }
+}
 /// How long a keysym's key is remembered, and how many are.
 const KEY_TTL: Duration = Duration::from_secs(30);
 const KEY_CACHE_MAX: usize = 1024;
@@ -448,24 +457,20 @@ impl DesktopSession for VirtualDisplay {
     fn keyboard_keysym(&self, keysym: i32, pressed: bool) -> Result<(), String> {
         let (code, level) = keycode_for(keysym as u32)
             .ok_or_else(|| format!("No key types keysym {keysym:#x} here"))?;
-        // A shifted level is pressed with its modifier around it.
-        let modifier = match level {
-            1 => Some(KEY_LEFTSHIFT),
-            2 => Some(KEY_RIGHTALT),
-            3 => Some(KEY_LEFTSHIFT),
-            _ => None,
-        };
+        // A shifted level is pressed with its modifiers around it (level 3 is
+        // Shift+AltGr).
+        let modifiers = level_modifiers(level);
         if pressed {
-            if let Some(modifier) = modifier {
-                self.send(Command::Key(modifier, true))?;
+            for modifier in modifiers {
+                self.send(Command::Key(*modifier, true))?;
             }
             self.send(Command::Key(code, true))
         } else {
             self.send(Command::Key(code, false))?;
-            match modifier {
-                Some(modifier) => self.send(Command::Key(modifier, false)),
-                None => Ok(()),
-            }
+            modifiers
+                .iter()
+                .rev()
+                .try_for_each(|modifier| self.send(Command::Key(*modifier, false)))
         }
     }
 }
@@ -557,6 +562,12 @@ pub(crate) fn selftest(pixels: (i32, i32)) -> Result<String, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn level_three_is_shift_and_altgr() {
+        assert_eq!(level_modifiers(3), &[KEY_LEFTSHIFT, KEY_RIGHTALT]);
+        assert_eq!(level_modifiers(0), &[] as &[u32]);
+    }
 
     #[test]
     fn the_phones_monitor_is_found_among_new_ones() {
