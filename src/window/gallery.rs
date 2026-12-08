@@ -306,9 +306,28 @@ fn free_name(dir: &Path, name: &str) -> PathBuf {
 /// A copy into the Downloads folder; never overwrites.
 fn save_to(dir: &Path, from: &Path, name: &str) -> Result<PathBuf, String> {
     std::fs::create_dir_all(dir).map_err(|error| error.to_string())?;
-    let target = free_name(dir, name);
-    std::fs::copy(from, &target).map_err(|error| error.to_string())?;
-    Ok(target)
+    // `create_new`: a name taken between the check and the copy is never
+    // overwritten; the next free one is tried.
+    for _ in 0..16 {
+        let target = free_name(dir, name);
+        let mut out = match std::fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(&target)
+        {
+            Ok(out) => out,
+            Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => continue,
+            Err(error) => return Err(error.to_string()),
+        };
+        let copied =
+            std::fs::File::open(from).and_then(|mut input| std::io::copy(&mut input, &mut out));
+        if let Err(error) = copied {
+            let _ = std::fs::remove_file(&target);
+            return Err(error.to_string());
+        }
+        return Ok(target);
+    }
+    Err("no free name".to_string())
 }
 
 impl DesklinkWindow {
