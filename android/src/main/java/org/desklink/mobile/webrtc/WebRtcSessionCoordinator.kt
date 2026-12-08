@@ -2001,6 +2001,12 @@ class WebRtcSessionCoordinator(
                     transport?.setAudioPlayout(false)
                     if (audio.hearingFrom == device.deviceId) audio.hearingFrom = null
                     publish("AudioStopped", message.reason)
+                    // The desk refused the sound the person asked for: say why (busy, unsupported, no share), not a switch that reads on and a silence.
+                    if (message.kind == WebRtcRemoteSessionControlKind.AUDIO_DENIED) {
+                        val why = message.reason?.let { org.desklink.mobile.plugins.audio.PhoneAudio.reasonText(context, it) }
+                            ?: context.getString(R.string.audio_desk_refused, device.name)
+                        org.desklink.mobile.ui.compose.components.DeskToast.show(context, why, true)
+                    }
                 } else {
                     stopSendingLocked(ended, message.reason ?: "stopped", notifyPeer = false)
                 }

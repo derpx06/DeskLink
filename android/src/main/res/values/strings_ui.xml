@@ -135,6 +135,7 @@ SPDX-License-Identifier: GPL-2.0-only OR GPL-3.0-only OR LicenseRef-KDE-Accepted
     <string name="link_open">Open</string>
     <string name="link_copy">Copy</string>
     <string name="audio_mic_denied">Microphone access is off for DeskLink, so sound can\'t be shared.</string>
+    <string name="audio_desk_refused">%1$s did not share its sound with this phone.</string>
     <string name="audio_unavailable">Android did not let DeskLink start sharing sound. Try again in a moment.</string>
     <string name="audio_unsupported">This device cannot share its sound (it needs Android 10).</string>
     <string name="audio_busy">This device\'s sound is already going to another computer.</string>
