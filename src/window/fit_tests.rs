@@ -9,7 +9,7 @@
 use super::*;
 use adw::subclass::prelude::ObjectSubclassIsExt;
 
-const WIDTHS: [i32; 4] = [360, 600, 900, 1400];
+const WIDTHS: [i32; 5] = [360, 545, 600, 900, 1400];
 
 /// `(page, width)` pairs known not to fit yet. Phases B and C of the adaptive
 /// work delete entries; never add one.
@@ -62,8 +62,19 @@ fn window_at(width: i32) -> DesklinkWindow {
         (
             "fake-notification",
             "WhatsApp",
-            "Group_chat_with_a_rather_long_title reply",
+            "Group_1_chat_with_a_rather_long_title_here reply",
         ),
+        (
+            "fake-notification",
+            "WhatsApp",
+            "Group_2_chat_with_a_rather_long_title_here reply",
+        ),
+        (
+            "fake-notification",
+            "WhatsApp",
+            "Group_3_chat_with_a_rather_long_title_here reply",
+        ),
+        ("fake-notification", "BHIM", "Cashback_offer"),
         ("fake-notification", "Discord", "r/general"),
         ("fake-contacts", "24", ""),
         ("fake-note", "", ""),
