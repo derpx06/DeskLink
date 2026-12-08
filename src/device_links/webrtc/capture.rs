@@ -37,9 +37,11 @@ pub(crate) fn text_unsupported(device_id: &str) {
     }
 }
 
-/// The phone gives up after 120 s; the desk forgets a capture a little
-/// after that, in case its cancellation never arrived.
-const FORGET_AFTER: Duration = Duration::from_secs(150);
+/// The phone gives up on an unopened capture after 120 s, but a scan or QR
+/// open in its camera has no deadline: the desk keeps the capture for 10
+/// minutes (so a slow scan's result is still taken) and forgets it then, in
+/// case its cancellation never arrived.
+const FORGET_AFTER: Duration = Duration::from_secs(600);
 /// Notices kept for a window that is not there.
 const MAX_NOTICES: usize = 16;
 
