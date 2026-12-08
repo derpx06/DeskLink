@@ -25,9 +25,11 @@ object TrustedDevices {
 
     fun removeTrustedDevice(context: Context, deviceId: String) {
         val preferences = context.getSharedPreferences("trusted_devices", MODE_PRIVATE)
-        preferences.edit { remove(deviceId) }
+        // Synchronous (as the pair side is), flag first: a kill in between leaves an untrusted device with a stale record, never a
+        // trusted flag over an erased certificate. Callers run off the main thread.
+        preferences.edit(commit = true) { remove(deviceId) }
         val deviceSettings = context.getSharedPreferences(deviceId, Context.MODE_PRIVATE)
-        deviceSettings.edit { clear() }
+        deviceSettings.edit(commit = true) { clear() }
         clearDeviceSpecificPluginSettings(context, deviceId)
     }
 
