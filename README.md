@@ -84,6 +84,12 @@ yay -S desklink       # builds the tagged release from source
 yay -S desklink-bin   # installs the prebuilt release tarball
 ```
 
+Without an AUR helper (plain Arch, Manjaro with pamac):
+
+```sh
+git clone https://aur.archlinux.org/desklink-bin.git && cd desklink-bin && makepkg -si
+```
+
 ### GitHub Releases
 
 Each [release](https://github.com/derpx06/DeskLink/releases) has
