@@ -18,7 +18,7 @@ PlasmoidItem {
     function show(stdout) {
         try {
             const answer = JSON.parse(stdout);
-            phones = answer.phones || [];
+            phones = answer.devices || [];
             problem = answer.error || "";
         } catch (e) {
             phones = [];
@@ -62,9 +62,14 @@ PlasmoidItem {
         }
     }
 
-    fullRepresentation: ColumnLayout {
-        Layout.minimumWidth: Kirigami.Units.gridUnit * 16
-        Layout.minimumHeight: Kirigami.Units.gridUnit * 8
+    fullRepresentation: Item {
+      Layout.minimumWidth: Kirigami.Units.gridUnit * 16
+      Layout.minimumHeight: Kirigami.Units.gridUnit * 8
+      implicitWidth: Kirigami.Units.gridUnit * 18
+      implicitHeight: Kirigami.Units.gridUnit * 14
+      ColumnLayout {
+        anchors.fill: parent
+        anchors.margins: Kirigami.Units.largeSpacing
         spacing: Kirigami.Units.largeSpacing
 
         PlasmaComponents.Label {
@@ -104,5 +109,6 @@ PlasmoidItem {
             Layout.alignment: Qt.AlignRight
             onClicked: opener.connectSource("desklink")
         }
+      }
     }
 }

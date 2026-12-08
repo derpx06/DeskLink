@@ -15,13 +15,13 @@ pub(crate) const PATH: &str = "/derx06/desklink/com/Glance";
 pub(crate) const INTERFACE: &str = "derx06.desklink.com.Glance1";
 pub(crate) const XML: &str = r#"<node>
   <interface name="derx06.desklink.com.Glance1">
-    <method name="Phones"><arg name="json" type="s" direction="out"/></method>
+    <method name="Devices"><arg name="json" type="s" direction="out"/></method>
   </interface>
 </node>"#;
 
-/// The tooltip's facts as JSON: `{"phones":[{name,words,ready,battery,charging,live}],"summary":…}`.
-pub(crate) fn phones_json(devices: &[DeviceView]) -> String {
-    let phones: Vec<serde_json::Value> = devices
+/// The tooltip's facts as JSON: `{"devices":[{name,words,ready,battery,charging,live}],"summary":…}`.
+pub(crate) fn devices_json(devices: &[DeviceView]) -> String {
+    let paired: Vec<serde_json::Value> = devices
         .iter()
         .filter(|device| device.trusted)
         .map(|device| {
@@ -35,7 +35,7 @@ pub(crate) fn phones_json(devices: &[DeviceView]) -> String {
             })
         })
         .collect();
-    serde_json::json!({ "phones": phones, "summary": crate::desk_menu::tooltip(devices) })
+    serde_json::json!({ "devices": paired, "summary": crate::desk_menu::tooltip(devices) })
         .to_string()
 }
 
@@ -59,7 +59,7 @@ pub fn export(app: &DesklinkApplication, connection: &gio::DBusConnection) {
                     .and_then(|app| app.daemon_handle())
                     .map(|daemon| daemon.devices())
                     .unwrap_or_default();
-                invocation.return_value(Some(&(phones_json(&devices),).to_variant()));
+                invocation.return_value(Some(&(devices_json(&devices),).to_variant()));
             })
         })
         .build();
@@ -78,7 +78,7 @@ pub fn run_cli() -> glib::ExitCode {
                 Some("derx06.desklink.com"),
                 PATH,
                 INTERFACE,
-                "Phones",
+                "Devices",
                 None,
                 None,
                 gio::DBusCallFlags::NO_AUTO_START,
@@ -101,7 +101,7 @@ pub fn run_cli() -> glib::ExitCode {
         Err(error) => {
             println!(
                 "{}",
-                serde_json::json!({ "phones": [], "error": format!("DeskLink is not answering: {error}") })
+                serde_json::json!({ "devices": [], "error": format!("DeskLink is not answering: {error}") })
             );
             glib::ExitCode::FAILURE
         }
@@ -140,9 +140,9 @@ mod tests {
             album_art_url: None,
             album_art: None,
         });
-        let json = phones_json(&[phone]);
+        let json = devices_json(&[phone]);
         let value: serde_json::Value = serde_json::from_str(&json).unwrap();
-        let first = &value["phones"][0];
+        let first = &value["devices"][0];
         assert_eq!(first["name"], "Pixel 8");
         assert_eq!(first["battery"], 82);
         assert_eq!(first["charging"], true);
@@ -158,8 +158,8 @@ mod tests {
             keys,
             ["battery", "charging", "live", "name", "ready", "words"]
         );
-        let none: serde_json::Value = serde_json::from_str(&phones_json(&[])).unwrap();
-        assert_eq!(none["phones"].as_array().map(Vec::len), Some(0));
+        let none: serde_json::Value = serde_json::from_str(&devices_json(&[])).unwrap();
+        assert_eq!(none["devices"].as_array().map(Vec::len), Some(0));
         assert_eq!(none["summary"], "No device paired");
     }
 }
