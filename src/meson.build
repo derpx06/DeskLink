@@ -10,8 +10,9 @@ gnome.compile_resources('desklink',
 
 # The build floor (packaging/README.md), checked here so an old distribution
 # fails with one clear line instead of deep inside a -sys crate's build script.
-dependency('gtk4', version: '>= 4.12')
-dependency('libadwaita-1', version: '>= 1.5')
+too_old = 'DeskLink needs GTK 4.12 and libadwaita 1.5. RHEL 9, AlmaLinux 9, Rocky 9, Debian 12 and Ubuntu 22.04 are too old: use the Flatpak bundle instead (README.md).'
+dependency('gtk4', version: '>= 4.12', not_found_message: too_old)
+dependency('libadwaita-1', version: '>= 1.5', not_found_message: too_old)
 dependency('gstreamer-1.0', version: '>= 1.22')
 dependency('gstreamer-webrtc-1.0', version: '>= 1.22')
 dependency('gstreamer-sdp-1.0', version: '>= 1.22')
