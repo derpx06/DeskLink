@@ -590,16 +590,22 @@ pub(crate) fn on_snapshot(
         forget(device_id);
         return Vec::new();
     }
-    let ask = with_book(device_id, |book, dir| {
+    let (ask, changed) = with_book(device_id, |book, dir| {
         let before = book.contacts.len();
         let ask = apply_snapshot(book, snapshot);
-        if book.contacts.len() != before {
+        let resized = book.contacts.len() != before;
+        if resized {
             save_logged(dir, device_id, book);
         }
-        ask
+        // Nothing to fetch and nothing added or removed: the same book again.
+        let changed = resized || !ask.is_empty();
+        (ask, changed)
     })
     .unwrap_or_default();
-    GENERATION.fetch_add(1, Ordering::Relaxed);
+    // An identical snapshot must not make the open Contacts page redraw.
+    if changed {
+        GENERATION.fetch_add(1, Ordering::Relaxed);
+    }
     debug_log!(
         "[Contacts] Snapshot from {device_id}: asking for {} vCards",
         ask.len()

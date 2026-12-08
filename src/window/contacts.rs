@@ -97,12 +97,22 @@ const ASKING: &str = "Asking the phone…";
 /// The contacts to draw for `terms` (lowercased, space-separated: every one
 /// must match), at most [`MAX_ROWS`], and how many matched in all.
 fn select<'a>(all: &'a [Contact], terms: &str) -> (Vec<&'a Contact>, usize) {
+    let haystacks: Vec<String> = all.iter().map(haystack).collect();
+    select_in(all, &haystacks, terms)
+}
+
+/// [`select`] with each contact's search text already built (once per list,
+/// not once per keystroke).
+fn select_in<'a>(
+    all: &'a [Contact],
+    haystacks: &[String],
+    terms: &str,
+) -> (Vec<&'a Contact>, usize) {
     let words: Vec<&str> = terms.split_whitespace().collect();
     let mut matched = 0;
     let mut shown = Vec::new();
-    for contact in all {
+    for (contact, haystack) in all.iter().zip(haystacks) {
         if !words.is_empty() {
-            let haystack = haystack(contact);
             if !words.iter().all(|word| haystack.contains(word)) {
                 continue;
             }
@@ -247,6 +257,8 @@ fn avatar(contact: &Contact, size: i32) -> gtk::Widget {
 #[derive(Debug, Default)]
 struct Source {
     all: Vec<Contact>,
+    /// `haystack` of each of `all`, in step with it.
+    haystacks: Vec<String>,
     phone: String,
     terms: String,
     /// The device a Call acts for, and whether it can place one now.
@@ -269,7 +281,7 @@ fn draw(list: &gtk::ListBox, count: &gtk::Label, source: &Source) {
         list.remove(&row);
     }
     source.none_title.set_label(&no_match_words(&source.terms));
-    let (shown, matched) = select(&source.all, &source.terms);
+    let (shown, matched) = select_in(&source.all, &source.haystacks, &source.terms);
     for contact in &shown {
         let row = adw::ActionRow::builder()
             .title(&contact.name)
@@ -764,6 +776,7 @@ impl Page {
         self.contacts.replace(by_uid);
         {
             let mut source = self.source.borrow_mut();
+            source.haystacks = list.iter().map(haystack).collect();
             source.all = list.clone();
             source.phone = device.name.clone();
             source.device_id = device.id.clone();
