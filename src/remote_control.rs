@@ -19,6 +19,35 @@ mod chrome;
 mod strip;
 pub(crate) use strip::*;
 
+type TickFn = Rc<RefCell<Box<dyn FnMut() -> glib::ControlFlow>>>;
+
+thread_local! {
+    /// Each open phone-screen window's state poll, to run it at once (S2).
+    static TICKS: RefCell<std::collections::HashMap<String, std::rc::Weak<RefCell<Box<dyn FnMut() -> glib::ControlFlow>>>>> =
+        RefCell::default();
+}
+
+fn register_tick(device: &str, tick: &TickFn) {
+    TICKS.with(|ticks| {
+        ticks
+            .borrow_mut()
+            .insert(device.to_string(), Rc::downgrade(tick))
+    });
+    // The stream is published off the main thread; its window looks at once (S2).
+    crate::device_links::webrtc::screen::on_publish(|device| {
+        let device = device.to_string();
+        glib::MainContext::default().invoke(move || {
+            let tick =
+                TICKS.with(|ticks| ticks.borrow().get(&device).and_then(|tick| tick.upgrade()));
+            if let Some(tick) = tick {
+                if let Ok(mut tick) = tick.try_borrow_mut() {
+                    let _ = tick();
+                }
+            }
+        });
+    });
+}
+
 /// A press that moves less than this (in window pixels) is a tap, not a swipe.
 const TAP_SLOP: f64 = 8.0;
 /// The phone's keys and (full screen) the header fade after the pointer rests this long.
@@ -687,7 +716,8 @@ pub fn show_remote_control_dialog(
         let lease_was = Cell::new(false);
         let (keys, im) = (keys.downgrade(), im.downgrade());
         let paint_watch: RefCell<Option<PaintWatch>> = RefCell::default();
-        glib::timeout_add_local(TICK, move || {
+        let device_key = device.to_string();
+        let tick_fn: TickFn = Rc::new(RefCell::new(Box::new(move || {
             let (Some(picture), Some(status)) = (picture.upgrade(), status.upgrade()) else {
                 return glib::ControlFlow::Break;
             };
@@ -969,6 +999,11 @@ pub fn show_remote_control_dialog(
                 status.set_tooltip_text(hint.as_deref());
             }
             glib::ControlFlow::Continue
+        })));
+        register_tick(device_key.as_str(), &tick_fn);
+        glib::timeout_add_local(TICK, {
+            let tick_fn = Rc::clone(&tick_fn);
+            move || (tick_fn.borrow_mut())()
         });
     }
 
