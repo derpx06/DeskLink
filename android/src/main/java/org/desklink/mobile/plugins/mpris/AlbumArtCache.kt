@@ -164,6 +164,25 @@ internal object AlbumArtCache {
             Log.e("DeskLink/Mpris/AlbumArtCache", "The disk cache is not initialized!")
             return null
         }
+        // Off the calling thread (Home's composition reaches here): opening and decoding a cached file is disk work. The plugins are
+        // told when the cover is in memory, as for a fetch.
+        if (loading.add(albumUrl)) {
+            cacheScope.launch {
+                try {
+                    loadOrFetch(albumUrl, url, plugin, player)
+                } finally {
+                    loading.remove(albumUrl)
+                }
+            }
+        }
+        return null
+    }
+
+    /** Covers being read from disk (or queued for a fetch) right now, so a recomposition does not start a second read. */
+    private val loading = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
+
+    @WorkerThread
+    private fun loadOrFetch(albumUrl: String, url: Uri, plugin: MprisPlugin, player: String?) {
         try {
             val item = diskCache[urlToDiskCacheKey(albumUrl)]
             if (item != null) {
@@ -189,17 +208,18 @@ internal object AlbumArtCache {
                     Log.d("DeskLink/Mpris/AlbumArtCache", "Invalid image: $albumUrl")
                 }
                 memoryCache.put(albumUrl, memItem)
-                return result
+                if (result != null) registeredPlugins.forEach { it.fetchedAlbumArt(albumUrl) }
+                return
             }
         } catch (e: IOException) {
-            return null
+            return
         }
 
         /* If not found, we have not tried fetching it (recently), or a fetch is in-progress.
            Either way, just add it to the fetch queue and starting fetching it if no fetch is running. */
         if (url.scheme in REMOTE_FETCH_SCHEMES) {
             //Special-case file or kdeconnect, since we need to fetch it from the remote
-            if (url in isFetchingList) return null
+            if (url in isFetchingList) return
             if (!plugin.askTransferAlbumArt(albumUrl, player)) {
                 //It doesn't support transferring the art, so mark it as failed in the memory cache
                 memoryCache.put(url.toString(), MemoryCacheItem(true))
@@ -207,7 +227,6 @@ internal object AlbumArtCache {
         } else {
             fetchUrl(url)
         }
-        return null
     }
 
     /**

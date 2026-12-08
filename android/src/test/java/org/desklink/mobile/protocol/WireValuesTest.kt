@@ -28,6 +28,15 @@ class WireValuesTest {
     private fun strings(array: JSONArray) = (0 until array.length()).map { array.getString(it) }
 
     @Test
+    fun `a notes items packet never holds more items than the desk reads`() {
+        val cap = f.getInt("notesItemsPerPacket")
+        assertEquals(cap, org.desklink.mobile.plugins.notes.Shelf.ITEMS_PER_PACKET)
+        // A bulk delete: small tombstones, ~240 of which fit one packet by size alone.
+        val tombstones = (0 until 450).map { JSONObject().put("id", "n$it").put("deleted", true) }
+        assertEquals(listOf(cap, cap, 450 - 2 * cap), org.desklink.mobile.plugins.notes.Shelf.itemsPackets(org.desklink.mobile.plugins.notes.ShelfKind.NOTES, tombstones).map { it.getJSONArray("items")!!.length() })
+    }
+
+    @Test
     fun `settings reports need the desk's keys and requests carry only the settable ones`() {
         val keys = strings(f.getJSONObject("settings").getJSONArray("reportKeys"))
         fun report(vararg present: String) = NetworkPacket(DeskLinkProtocol.PACKET_TYPE_SETTINGS).apply {
