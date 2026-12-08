@@ -142,6 +142,9 @@ internal fun startCaptureLongSide(width: Int, height: Int): Int {
 
 internal const val MAX_CAPTURE_PIXELS = 1_800_000
 
+/** NetEq's packet cap for audio (default 200); see the RTCConfiguration in WebRtcTransport's init. */
+internal const val AUDIO_JITTER_MAX_PACKETS = 50
+
 /** The capture long side to retry at after the encoder failed at [current]; null to give up. */
 internal fun nextCaptureLongSide(current: Int): Int? = CAPTURE_LONG_SIDES.firstOrNull { it < current }
 
@@ -283,6 +286,11 @@ class WebRtcTransport(
             // handshakes instead of one — slower to connect and one more thing
             // that can fail on a hostile network.
             bundlePolicy = PeerConnection.BundlePolicy.MAXBUNDLE
+            // NetEq: 200 packets (4 s) lets a Wi-Fi burst grow the buffer; 50 (1 s at 20 ms, 0.5 s at
+            // 10 ms) is far above any real jitter yet bounds the worst case. Min delay is already 0 (no such field in this AAR). Fast accelerate drains
+            // an overgrown buffer quickly instead of at normal-rate speed-up.
+            audioJitterBufferMaxPackets = AUDIO_JITTER_MAX_PACKETS
+            audioJitterBufferFastAccelerate = true
             if (relayOnly) iceTransportsType = PeerConnection.IceTransportsType.RELAY
             if (lowCostOnly && !relayOnly) candidateNetworkPolicy = PeerConnection.CandidateNetworkPolicy.LOW_COST
         }

@@ -389,7 +389,7 @@ pub(super) fn request_local_description(
             } else {
                 let _ = events_after_set.send(PeerEvent::LocalDescription {
                     message_type: message_type_after_set,
-                    sdp: without_video_ssrcs(&with_h264_receive_level(&sdp)),
+                    sdp: with_audio_ptime(&without_video_ssrcs(&with_h264_receive_level(&sdp))),
                 });
             }
         });

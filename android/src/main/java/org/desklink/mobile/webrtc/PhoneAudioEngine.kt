@@ -43,6 +43,10 @@ object PhoneAudioEngine {
                 .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
                 .build(),
         )
+        // Low-latency AudioTrack (PERFORMANCE_MODE_LOW_LATENCY + libwebrtc's buffer manager, which
+        // shrinks the buffer while nothing underruns): the default mode plays through the deep
+        // buffer mixer path, +100-250 ms. Usage stays MEDIA, so route and volume stream do not change.
+        .setUseLowLatency(true)
         .setSampleRate(48_000)
         .setUseStereoOutput(true)
         .setAudioSource(MediaRecorder.AudioSource.VOICE_COMMUNICATION)
@@ -103,12 +107,20 @@ object PhoneAudioEngine {
                 Log.w(TAG, "Phone sound capture read returned $read")
             }
             if (read < bytes) silence(buffer, maxOf(read, 0), bytes)
+            if (needsPacing(read, bytes)) pace(bytes, channels, sampleRate)
         } else {
             silence(buffer, 0, bytes)
+            pace(bytes, channels, sampleRate)
         }
-        pace(bytes, channels, sampleRate)
         return captureTimeNs
     }
+
+    /**
+     * A full blocking read is its own clock. Pacing it as well made every buffer take 10 ms even
+     * when the AudioRecord held a backlog (startup, a stall), so the backlog never drained and its
+     * latency stayed for good. Only a buffer filled with silence needs the sleep.
+     */
+    internal fun needsPacing(read: Int, bytes: Int): Boolean = read < bytes
 
     @Volatile private var readErrorLogged = false
 
