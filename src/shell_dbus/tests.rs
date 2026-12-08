@@ -980,3 +980,17 @@ fn search_and_krunner_check_who_is_calling_before_they_answer() {
         assert!(source.contains(name));
     }
 }
+
+#[test]
+fn a_packaged_copy_counts_as_installed_and_a_matching_one_is_not_shadowed() {
+    let data = std::env::temp_dir().join(format!("desklink-sys-ext-{}", std::process::id()));
+    let dir = data.join("gnome-shell").join("extensions").join(EXTENSION_UUID);
+    std::fs::create_dir_all(&dir).unwrap();
+    assert!(system_copies(&[data.clone()]).is_empty(), "no metadata, no copy");
+    install_extension_files(&dir).unwrap();
+    assert_eq!(system_copies(&[data.clone()]), vec![dir.clone()]);
+    assert!(is_shipped_copy(&dir));
+    std::fs::write(dir.join("metadata.json"), "{}").unwrap();
+    assert!(!is_shipped_copy(&dir), "a changed copy is not the shipped one");
+    std::fs::remove_dir_all(&data).ok();
+}

@@ -88,7 +88,8 @@ pub fn extension_status() -> ExtensionStatus {
     status_of(
         extension_active(),
         EXTENSION_KNOWN.with(|known| known.get()),
-        user_extension_dir().join("metadata.json").is_file(),
+        user_extension_dir().join("metadata.json").is_file()
+            || !system_copies(&glib::system_data_dirs()).is_empty(),
         EXTENSION_ERRORED.with(|errored| errored.get()),
     )
 }
@@ -505,7 +506,16 @@ fn turn_on(replace: bool) -> Result<bool, String> {
             .join("desklink")
             .join(format!("extension-backup-{at}"))
     });
-    let written = install_extension_files_with(&user_extension_dir(), backup.as_deref())?;
+    // A packaged copy of this very build needs no user copy shadowing it.
+    let packaged = !user_extension_dir().join("metadata.json").is_file()
+        && system_copies(&glib::system_data_dirs())
+            .iter()
+            .any(|dir| is_shipped_copy(dir));
+    let written = if packaged {
+        false
+    } else {
+        install_extension_files_with(&user_extension_dir(), backup.as_deref())?
+    };
     let settings = gio::Settings::new("org.gnome.shell");
     settings
         .set_boolean("disable-user-extensions", false)

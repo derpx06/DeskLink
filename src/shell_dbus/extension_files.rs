@@ -172,6 +172,34 @@ pub(super) fn install_extension_files(dir: &std::path::Path) -> Result<bool, Str
     install_extension_files_with(dir, None)
 }
 
+/// Whether `dir` holds exactly the files this build ships.
+pub(super) fn is_shipped_copy(dir: &std::path::Path) -> bool {
+    let present: Vec<(&str, Option<String>)> = EXTENSION_FILES
+        .iter()
+        .map(|(name, _)| (*name, std::fs::read_to_string(dir.join(name)).ok()))
+        .collect();
+    files_digest(present.iter().map(|(name, have)| (*name, have.as_deref())))
+        == files_digest(
+            EXTENSION_FILES
+                .iter()
+                .map(|(name, content)| (*name, Some(*content))),
+        )
+}
+
+/// A system-wide copy (`<datadir>/gnome-shell/extensions/<uuid>`, where the
+/// packages put it) under any of `data_dirs`.
+pub(super) fn system_copies(data_dirs: &[std::path::PathBuf]) -> Vec<std::path::PathBuf> {
+    data_dirs
+        .iter()
+        .map(|dir| {
+            dir.join("gnome-shell")
+                .join("extensions")
+                .join(super::EXTENSION_UUID)
+        })
+        .filter(|dir| dir.join("metadata.json").is_file())
+        .collect()
+}
+
 /// The start of the error for a copy someone changed ([`is_changed_copy`]).
 pub(crate) const CHANGED_COPY: &str = "A changed copy of the DeskLink extension";
 
