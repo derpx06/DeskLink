@@ -341,6 +341,9 @@ pub(super) fn body(
         controls.append(&toolbar(&device));
         populate(&win, &results, &view, &device);
         refresh_selection();
+        // What was just built is laid out for the window's width now (the
+        // toolbar stacks, the "modified" column goes), not at the next resize.
+        win.apply_layout();
     });
     draw();
     REDRAW.with(|cell| *cell.borrow_mut() = Some(draw));
