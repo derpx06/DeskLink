@@ -191,7 +191,8 @@ fn start_extended_display(
         // D-Bus blip keeps it (forgetting costs another GNOME dialog).
         Err(error)
             if stored.is_some()
-                && error == crate::device_links::webrtc::remote_desktop_portal::NO_SCREEN_STREAM
+                && error
+                    == crate::device_links::webrtc::remote_desktop_portal::NO_SCREEN_STREAM
                 && !cancel.load(std::sync::atomic::Ordering::Acquire) =>
         {
             debug_log!(
@@ -767,8 +768,12 @@ fn run_desktop_portal_worker(
     let shown = std::cell::Cell::new(0usize);
     // The size announcement of a switch, held until the new capture's first
     // packet leaves: the phone maps taps by it and the old picture is gone.
-    let pending_ready =
-        std::cell::Cell::new(None::<(crate::device_links::webrtc::remote_desktop_portal::PortalStream, std::time::Instant)>);
+    let pending_ready = std::cell::Cell::new(
+        None::<(
+            crate::device_links::webrtc::remote_desktop_portal::PortalStream,
+            std::time::Instant,
+        )>,
+    );
     let switch_screen = || {
         let next = portal.next_stream();
         if let Err(error) = capture(next) {
@@ -784,31 +789,32 @@ fn run_desktop_portal_worker(
             next.height
         );
     };
-    let announce_switch = |next: crate::device_links::webrtc::remote_desktop_portal::PortalStream| {
-        let sequence = remote_session::sessions().lock().ok().and_then(|mut open| {
-            open.get_mut(&device_id)
-                .map(|session| session.next_sequence())
-        });
-        if let Some(sequence) = sequence {
-            let mut ready = remote_session::ControlMessage::new(
-                remote_session::ControlKind::ScreenReady,
-                &attempt_id,
-                &wire,
-                &session_id,
-                sequence,
-                now_millis(),
-            );
-            ready.set_screen(
-                remote_session::ScreenDirection::DesktopToPhone,
-                crate::device_links::caps::legacy_peer(&device_id),
-            );
-            ready.screen_width = Some(next.width);
-            ready.screen_height = Some(next.height);
-            ready.screen_count = Some(portal.stream_count() as i32);
-            ready.screen_index = Some(shown.get() as i32);
-            let _ = send_remote_session_message(&*peer, &wire, &ready);
-        }
-    };
+    let announce_switch =
+        |next: crate::device_links::webrtc::remote_desktop_portal::PortalStream| {
+            let sequence = remote_session::sessions().lock().ok().and_then(|mut open| {
+                open.get_mut(&device_id)
+                    .map(|session| session.next_sequence())
+            });
+            if let Some(sequence) = sequence {
+                let mut ready = remote_session::ControlMessage::new(
+                    remote_session::ControlKind::ScreenReady,
+                    &attempt_id,
+                    &wire,
+                    &session_id,
+                    sequence,
+                    now_millis(),
+                );
+                ready.set_screen(
+                    remote_session::ScreenDirection::DesktopToPhone,
+                    crate::device_links::caps::legacy_peer(&device_id),
+                );
+                ready.screen_width = Some(next.width);
+                ready.screen_height = Some(next.height);
+                ready.screen_count = Some(portal.stream_count() as i32);
+                ready.screen_index = Some(shown.get() as i32);
+                let _ = send_remote_session_message(&*peer, &wire, &ready);
+            }
+        };
 
     // While the phone can type here, tell it when a text input takes focus,
     // so its keyboard comes up on its own. Lives as long as this share.
@@ -1221,6 +1227,9 @@ mod display_watch_tests {
         assert!(!watch.changed((2560, 1440)));
         assert!(watch.changed((1920, 1080)));
         watch.reset();
-        assert!(!watch.changed((1920, 1080)), "a rebuilt capture starts afresh");
+        assert!(
+            !watch.changed((1920, 1080)),
+            "a rebuilt capture starts afresh"
+        );
     }
 }

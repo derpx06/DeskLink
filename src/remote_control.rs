@@ -1180,8 +1180,14 @@ pub fn show_remote_control_dialog(
             // The point rides in the (reliable) scroll packet itself: sent
             // apart on the unordered pointer channel it could arrive after it.
             let mut payload = at(action("scroll"), point);
-            payload.insert("dx".to_string(), Value::from(scroll_units(dx, wheel, phone_per_desk)));
-            payload.insert("dy".to_string(), Value::from(scroll_units(dy, wheel, phone_per_desk)));
+            payload.insert(
+                "dx".to_string(),
+                Value::from(scroll_units(dx, wheel, phone_per_desk)),
+            );
+            payload.insert(
+                "dy".to_string(),
+                Value::from(scroll_units(dy, wheel, phone_per_desk)),
+            );
             send(payload);
             glib::Propagation::Stop
         });
@@ -1986,7 +1992,10 @@ mod tests {
         assert_eq!(scroll_units(1.0, true, 2.0), -3.0, "one notch, three units");
         // 10 desk pixels at 2x: 20 phone pixels, two thirds of a unit.
         assert!((scroll_units(-10.0, false, 2.0) - 20.0 / 30.0).abs() < 1e-9);
-        assert!(scroll_units(0.5, false, 2.0).abs() < 0.1, "a tiny step stays tiny");
+        assert!(
+            scroll_units(0.5, false, 2.0).abs() < 0.1,
+            "a tiny step stays tiny"
+        );
     }
 
     use super::*;

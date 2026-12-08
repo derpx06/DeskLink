@@ -334,7 +334,9 @@ fn state_notice(seen: Seen) -> Option<Notice> {
             {
                 say(why.to_string())
             } else if seen.ended == Some("device_locked") {
-                say(format!("{phone} locked, so it stopped sharing · unlock it and try again"))
+                say(format!(
+                    "{phone} locked, so it stopped sharing · unlock it and try again"
+                ))
             } else if seen.ended == Some("notifications_off") {
                 // The phone could not show its ask: nobody could tap Allow.
                 say(crate::device_links::asks::words(

@@ -408,7 +408,12 @@ impl VirtualDisplay {
         self.stream.set(stream);
         if let Some(input) = &self.input {
             let width = Some(stream.width as u32);
-            if !input.wait_for_region(self.mapping_id.as_deref(), width, Duration::from_secs(4), cancel) {
+            if !input.wait_for_region(
+                self.mapping_id.as_deref(),
+                width,
+                Duration::from_secs(4),
+                cancel,
+            ) {
                 eprintln!("[DeskLink] The extended display's input region did not appear");
             }
             // Measured on GNOME 50: the second absolute move after the
@@ -490,8 +495,12 @@ impl DesktopSession for VirtualDisplay {
     }
 
     fn keyboard_keysym(&self, keysym: i32, pressed: bool) -> Result<(), String> {
-        let (code, level) = keycode_for(keysym as u32)
-            .ok_or_else(|| format!("No key types keysym {keysym:#x} here"))?;
+        let (code, level) = keycode_for(keysym as u32).ok_or_else(|| {
+            format!(
+                "{} {keysym:#x} here",
+                super::remote_desktop_portal::NO_KEY_TYPES
+            )
+        })?;
         // A shifted level is pressed with its modifiers around it (level 3 is
         // Shift+AltGr).
         let modifiers = level_modifiers(level);
@@ -606,7 +615,6 @@ mod tests {
         assert_eq!(apply_scale(&[], (1080, 2400), &cancelled), 1.0);
         assert!(started.elapsed() < Duration::from_millis(500));
     }
-
 
     #[test]
     fn level_three_is_shift_and_altgr() {
