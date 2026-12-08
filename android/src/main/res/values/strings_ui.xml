@@ -931,6 +931,7 @@ SPDX-License-Identifier: GPL-2.0-only OR GPL-3.0-only OR LicenseRef-KDE-Accepted
     <string name="files_recent_transfers">Recent transfers</string>
     <string name="files_show_all">Show all %1$d</string>
     <string name="capture_pages_full" tools:ignore="PluralsCandidate">A scan holds up to %1$d pages. Send this one, then scan the rest.</string>
+    <string name="capture_timed_out">The computer stopped waiting, so this was closed. Ask again from the computer.</string>
     <string name="capture_no_camera">This device has no camera DeskLink can use right now.</string>
     <string name="capture_camera_denied">Camera access is off for DeskLink, so this can\'t be used.</string>
     <string name="files_received_notification">Received %1$s from %2$s</string>
