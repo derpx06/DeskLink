@@ -898,6 +898,7 @@ pub fn show_remote_control_dialog(
                 denial: denial.as_deref(),
                 ended: ended.as_deref(),
                 lease_active,
+                control_off: control_on == Some(false),
                 phone: &phone,
                 askable: control_on.is_some(),
                 control_ask: crate::device_links::asks::phone_ask(device.as_str(), CONTROL_KEY),
@@ -2484,6 +2485,18 @@ mod tests {
             .unwrap()
             .text
         };
+        let off = status_notice(Seen {
+            state: Some(SessionState::Controlling),
+            has_picture: true,
+            lease_active: true,
+            control_off: true,
+            ..seen
+        })
+        .unwrap();
+        assert_eq!(
+            off.text,
+            "Control stopped on realme 14 5G \u{b7} turn Accessibility back on there"
+        );
         assert_eq!(ended(true, None), "realme 14 5G did not answer");
         assert_eq!(
             ended(false, Some("device_locked")),
