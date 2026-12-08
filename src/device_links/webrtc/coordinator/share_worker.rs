@@ -750,8 +750,9 @@ fn run_desktop_portal_worker(
     let switch_screen = || {
         let next = portal.next_stream();
         if let Err(error) = capture(next) {
+            // The active screen already moved on: announce it anyway, so the
+            // phone's size follows; the capture watchdog retries the rebuild.
             eprintln!("[DeskLink] Could not switch screens: {error}");
-            return;
         }
         shown.set((shown.get() + 1) % portal.stream_count().max(1));
         let sequence = remote_session::sessions().lock().ok().and_then(|mut open| {
