@@ -134,6 +134,11 @@ object PhoneAudio {
      * else a heads-up the person taps.
      */
     fun ask(context: Context, deskName: String, request: Pending) {
+        // A second desk asking while a question waits displaces it: the first is told busy now, not left to a timeout that no longer fires.
+        pending?.takeIf { it.deviceId != request.deviceId }?.let { old ->
+            clearAsk(context, old.deviceId)
+            org.desklink.mobile.DeskLinkApplication.getInstance().webRtcCoordinator(old.deviceId)?.denyAudio("busy")
+        }
         pending = request
         val open = Intent(context, PhoneAudioActivity::class.java)
             .putExtra(PhoneAudioActivity.EXTRA_DEVICE, request.deviceId)

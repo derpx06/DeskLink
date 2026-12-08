@@ -49,7 +49,11 @@ class PhoneAudioActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
         deviceId = intent.getStringExtra(EXTRA_DEVICE) ?: return finish()
         PhoneAudio.clearAsk(this, deviceId)
-        request = PhoneAudio.pending?.takeIf { it.deviceId == deviceId } ?: return finish()
+        // Recreated after the question was gone (the process was rebuilt): the computer is told rather than left waiting.
+        request = PhoneAudio.pending?.takeIf { it.deviceId == deviceId } ?: run {
+            if (savedInstanceState != null && PhoneAudio.sendingTo == null) DeskLinkApplication.getInstance().webRtcCoordinator(deviceId)?.denyAudio("unavailable")
+            return finish()
+        }
         PhoneAudio.opened = true
         // One composition: the permission primer (when one is up) and, once asked, the consent dialog. A second setContent would dispose PrimerHost.
         setContent {
