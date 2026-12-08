@@ -3394,6 +3394,7 @@ class WebRtcSessionCoordinator(
     private fun publish(state: String, detail: String?) {
         Log.i(TAG, "${device.deviceId}: $state${detail?.let { " ($it)" } ?: ""}")
         onStateChanged(state, detail)
+        org.desklink.mobile.ui.surfaces.HomePulse.poke()
     }
 
     private fun requiredString(payload: JSONObject, key: String, maximum: Int): String {

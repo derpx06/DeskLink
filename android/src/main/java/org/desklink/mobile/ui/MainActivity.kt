@@ -187,6 +187,7 @@ private const val STATE_TABS = "tabs"
 private const val STATE_NOTE = "note"
 private const val STATE_SELECTED_DEVICE = "selected_device" // Saved persistently in preferences
 private const val REFRESH_MS = 1_000L
+private const val PULSE_FLOOR_MS = 250L
 
 /** System queries (the shade, permissions) are refreshed every this many refreshes, not every second. */
 private const val SLOW_EVERY = 5
@@ -337,7 +338,9 @@ class MainActivity : AppCompatActivity(), OnSharedPreferenceChangeListener {
                     reconcile(paired)
                     if (round++ % SLOW_EVERY == 0) slowRound++
                     if (gate.next(homeStamp(paired))) tick++
-                    delay(REFRESH_MS)
+                    // The next round at once when something changed (a pulse), but never faster than every 250 ms; else every second.
+                    delay(PULSE_FLOOR_MS)
+                    kotlinx.coroutines.withTimeoutOrNull(REFRESH_MS - PULSE_FLOOR_MS) { org.desklink.mobile.ui.surfaces.HomePulse.channel.receive() }
                 }
             }
         }
