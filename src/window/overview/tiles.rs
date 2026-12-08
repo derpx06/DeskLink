@@ -299,17 +299,11 @@ pub(in crate::window) fn hand_off(window: &DesklinkWindow, phone: &str) {
             window.show_feature_toast("No terminal app found. Install one");
             return;
         }
-        match crate::device_links::pty::desk::new_desk_session() {
-            // Registered before this returns, so the hand-off finds it.
-            Ok(_) => {
-                gtk::prelude::WidgetExt::activate_action(&window, "app.lock-hand-off", None).ok();
-                window.refresh_soon();
-            }
-            Err(error) => {
-                eprintln!("[UI] Could not start a terminal: {error}");
-                window.show_feature_toast("Could not start a terminal");
-            }
-        }
+        // Registered before `done` runs, so the hand-off finds it.
+        window.start_desk_terminal(None, "Could not start a terminal", |window| {
+            gtk::prelude::WidgetExt::activate_action(window, "app.lock-hand-off", None).ok();
+            window.refresh_soon();
+        });
     });
     dialog.present(Some(window));
 }

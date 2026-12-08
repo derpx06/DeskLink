@@ -7,6 +7,36 @@
 use super::*;
 
 impl DesklinkWindow {
+    /// Starts a shared shell at the desk off the GTK thread (a cold start waits
+    /// for the terminal host, up to seconds); `done` runs here once it exists,
+    /// `failure` is toasted when it does not.
+    pub(super) fn start_desk_terminal(
+        &self,
+        folder: Option<String>,
+        failure: &'static str,
+        done: impl FnOnce(&Self) + 'static,
+    ) {
+        let weak = self.downgrade();
+        glib::spawn_future_local(async move {
+            let result = gtk::gio::spawn_blocking(move || match folder {
+                Some(folder) => crate::device_links::pty::desk::new_desk_session_in(&folder),
+                None => crate::device_links::pty::desk::new_desk_session(),
+            })
+            .await
+            .unwrap_or_else(|_| Err("the start was interrupted".to_string()));
+            let Some(window) = weak.upgrade() else {
+                return;
+            };
+            match result {
+                Ok(_) => done(&window),
+                Err(error) => {
+                    eprintln!("[UI] {failure}: {error}");
+                    window.show_feature_toast(failure);
+                }
+            }
+        });
+    }
+
     /// Pairing dialogs, mirrored phone notifications and the error banner.
     ///
     /// Driven by every known device, not by the page on show: a pair request
