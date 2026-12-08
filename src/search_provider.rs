@@ -1,8 +1,9 @@
 //! GNOME Shell search: `org.gnome.Shell.SearchProvider2` at
 //! `/derx06/desklink/com/SearchProvider`. Typing in the Activities overview
 //! finds this computer's shared terminals (open one at the desk), recent
-//! transfers (open the file), the phones
-//! (ring one) and the contacts they share (show one).
+//! transfers (open the file), every action "Find anything" (Ctrl+K) lists
+//! for the paired phones (ring, send, lock, screen, ...), note titles and the
+//! contacts they share (show one).
 //!
 //! GNOME reads providers from `gnome-shell/search-providers/*.ini` under the
 //! data dirs. Packages install `data/derx06.desklink.com.search-provider.ini`;
@@ -60,7 +61,7 @@ const XML: &str = r#"<node>
 /// Something search can find.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Candidate {
-    /// `terminal:<id>`, `transfer:<path>`, `ring:<device>`,
+    /// `terminal:<id>`, `transfer:<path>`, `act:<device>:<title>` (a palette action), `note:<id>`,
     /// `dial:<device>:<number>`, `contact:<device>:<uid>`.
     pub(crate) id: String,
     pub(crate) name: String,
@@ -91,8 +92,11 @@ impl Candidate {
 pub(crate) struct Sources<'a> {
     pub(crate) terminals: &'a [crate::device_links::pty::registry::SessionInfo],
     pub(crate) transfers: &'a [crate::device_links::transfer_log::LoggedFile],
-    /// Connected phones: id and name.
-    pub(crate) phones: &'a [(String, String)],
+    /// The palette's actions for each paired phone (and this computer's own):
+    /// the same list "Find anything" draws.
+    pub(crate) actions: &'a [crate::window::SearchAction],
+    /// Notes: id and title (only the title is searched and shown).
+    pub(crate) notes: &'a [(String, String)],
     /// The contacts paired phones share: phone id, phone name, contact.
     pub(crate) contacts: &'a [(String, String, crate::device_links::contacts::Contact)],
 }
@@ -100,13 +104,22 @@ pub(crate) struct Sources<'a> {
 /// Every result, in the order shown.
 pub(crate) fn candidates(sources: &Sources) -> Vec<Candidate> {
     let mut found = Vec::new();
-    for phone in sources.phones {
+    for action in sources.actions {
         found.push(Candidate::new(
-            format!("ring:{}", phone.0),
-            format!("Ring {}", phone.1),
-            "Find your device".to_string(),
-            "audio-volume-high-symbolic",
-            "ring find phone",
+            format!("act:{}:{}", action.device, action.title),
+            action.title.clone(),
+            action.subtitle.clone(),
+            action.icon,
+            &action.keywords,
+        ));
+    }
+    for (id, title) in sources.notes {
+        found.push(Candidate::new(
+            format!("note:{id}"),
+            title.clone(),
+            "Note".to_string(),
+            "desklink-edit-note-symbolic",
+            "",
         ));
     }
     for session in sources
@@ -240,7 +253,7 @@ pub(crate) fn matching(candidates: &[Candidate], terms: &[String]) -> Vec<String
     if terms.iter().all(|term| term.chars().count() < 2) {
         return Vec::new();
     }
-    candidates
+    let found = candidates
         .iter()
         .filter(|candidate| {
             terms.iter().all(|term| {
@@ -254,6 +267,21 @@ pub(crate) fn matching(candidates: &[Candidate], terms: &[String]) -> Vec<String
                 }
             })
         })
+        .collect::<Vec<_>>();
+    // Whole-word hits ("ring" in "Ring Pixel") before partial ones ("ring"
+    // in "Bring"), the given order among equals.
+    let exact = |candidate: &Candidate| {
+        terms.iter().all(|term| {
+            candidate
+                .haystack
+                .split(|c: char| !c.is_alphanumeric())
+                .any(|word| word == term)
+        })
+    };
+    let (mut first, rest): (Vec<_>, Vec<_>) = found.into_iter().partition(|c| exact(c));
+    first.extend(rest);
+    first
+        .into_iter()
         .map(|candidate| candidate.id.clone())
         .collect()
 }
@@ -303,25 +331,67 @@ pub(crate) fn paired_contacts(
     })
 }
 
-pub(crate) fn current(app: &DesklinkApplication) -> Vec<Candidate> {
-    let terminals = crate::terminal_previews::sessions();
-    let transfers = crate::device_links::transfer_log::recent();
-    let phones: Vec<(String, String)> = app
-        .daemon_handle()
+thread_local! {
+    /// The actions, built at most once a second: a search asks several times a keystroke.
+    static ACTIONS: std::cell::RefCell<Option<(std::time::Instant, Vec<crate::window::SearchAction>)>> =
+        const { std::cell::RefCell::new(None) };
+}
+
+fn paired_devices(app: &DesklinkApplication) -> Vec<crate::device_links::device::DeviceView> {
+    app.daemon_handle()
         .map(|daemon| {
             daemon
                 .devices()
                 .into_iter()
-                .filter(|device| device.trusted && device.feature_transport_ready)
-                .map(|device| (device.id, device.name))
+                .filter(|device| device.trusted)
                 .collect()
         })
-        .unwrap_or_default();
+        .unwrap_or_default()
+}
+
+fn current_actions(app: &DesklinkApplication) -> Vec<crate::window::SearchAction> {
+    ACTIONS.with(|cache| {
+        let mut cache = cache.borrow_mut();
+        if let Some((at, actions)) = cache.as_ref() {
+            if at.elapsed() < std::time::Duration::from_secs(1) {
+                return actions.clone();
+            }
+        }
+        let actions = crate::window::search_actions_for(&paired_devices(app));
+        *cache = Some((std::time::Instant::now(), actions.clone()));
+        actions
+    })
+}
+
+pub(crate) fn current(app: &DesklinkApplication) -> Vec<Candidate> {
+    let terminals = crate::terminal_previews::sessions();
+    let transfers = crate::device_links::transfer_log::recent();
+    let actions = current_actions(app);
+    let notes: Vec<(String, String)> = crate::device_links::notes::notes()
+        .into_iter()
+        .filter(|note| !note.deleted)
+        .take(200)
+        .map(|note| {
+            let title = if note.title.trim().is_empty() {
+                note.body
+                    .lines()
+                    .next()
+                    .unwrap_or_default()
+                    .trim()
+                    .to_string()
+            } else {
+                note.title.trim().to_string()
+            };
+            (note.id, title)
+        })
+        .filter(|(_, title)| !title.is_empty())
+        .collect();
     let contacts = paired_contacts(app);
     candidates(&Sources {
         terminals: &terminals,
         transfers: &transfers,
-        phones: &phones,
+        actions: &actions,
+        notes: &notes,
         contacts: &contacts,
     })
 }
@@ -333,7 +403,9 @@ fn metas(candidates: &[Candidate], ids: &[String]) -> Variant {
         dict.insert("id", &candidate.id);
         dict.insert("name", &candidate.name);
         dict.insert("description", &candidate.description);
-        let icon = IconExt::to_string(&gio::ThemedIcon::new(candidate.icon))
+        // An icon the theme lacks (the app's own set) falls back to DeskLink's.
+        let themed = gio::ThemedIcon::from_names(&[candidate.icon, "derx06.desklink.com-symbolic"]);
+        let icon = IconExt::to_string(&themed)
             .map(|icon| icon.to_string())
             .unwrap_or_else(|| candidate.icon.to_string());
         dict.insert("gicon", icon.as_str());
@@ -382,6 +454,25 @@ pub(crate) fn activate(app: &DesklinkApplication, id: &str) {
                 daemon.send(DaemonCommand::SendFindPhone(rest.to_string()));
             }
         }
+        // Any action of the palette: found again in the current list, and
+        // run as "Find anything" runs it (a blocked one explains itself).
+        "act" => {
+            if let Some((device, title)) = rest.split_once(':') {
+                let window = app.main_window();
+                let quiet = current_actions(app).iter().any(|action| {
+                    action.device == device && action.title == title && !action.needs_window
+                });
+                if !quiet {
+                    window.present();
+                }
+                crate::window::run_search_action(&window, &paired_devices(app), device, title);
+            }
+        }
+        "note" => {
+            let window = app.main_window();
+            window.present();
+            window.open_note(rest);
+        }
         _ => {}
     }
 }
@@ -397,69 +488,75 @@ pub fn export(app: &DesklinkApplication, connection: &gio::DBusConnection) {
     let weak = app.downgrade();
     let registered = connection
         .register_object(PATH, &interface)
-        .method_call(move |connection, sender, _, _, method, params, invocation| {
-            crate::guard("search provider call", (), || {
-                let Some(app) = weak.upgrade() else {
-                    return invocation.return_value(None);
-                };
-                // Contact names, file names and terminal titles are for the
-                // Shell only: anyone else on the session bus gets nothing.
-                if !crate::shell_dbus::caller_owns(&connection, &["org.gnome.Shell"], sender) {
-                    return invocation.return_value(match method {
-                        "GetInitialResultSet" | "GetSubsearchResultSet" => {
-                            Some(Variant::tuple_from_iter([Vec::<String>::new().to_variant()]))
+        .method_call(
+            move |connection, sender, _, _, method, params, invocation| {
+                crate::guard("search provider call", (), || {
+                    let Some(app) = weak.upgrade() else {
+                        return invocation.return_value(None);
+                    };
+                    // Contact names, file names and terminal titles are for the
+                    // Shell only: anyone else on the session bus gets nothing.
+                    if !crate::shell_dbus::caller_owns(&connection, &["org.gnome.Shell"], sender) {
+                        return invocation.return_value(
+                            match method {
+                                "GetInitialResultSet" | "GetSubsearchResultSet" => {
+                                    Some(Variant::tuple_from_iter([
+                                        Vec::<String>::new().to_variant()
+                                    ]))
+                                }
+                                "GetResultMetas" => Some(Variant::tuple_from_iter([
+                                    Variant::array_from_iter_with_type(
+                                        glib::VariantTy::VARDICT,
+                                        std::iter::empty::<Variant>(),
+                                    ),
+                                ])),
+                                _ => None,
+                            }
+                            .as_ref(),
+                        );
+                    }
+                    match method {
+                        "GetInitialResultSet" => {
+                            let terms = params.get::<(Vec<String>,)>().unwrap_or_default().0;
+                            let (_, found) = search(&app, &terms);
+                            invocation.return_value(Some(&(found,).to_variant()));
                         }
-                        "GetResultMetas" => Some(Variant::tuple_from_iter([
-                            Variant::array_from_iter_with_type(
-                                glib::VariantTy::VARDICT,
-                                std::iter::empty::<Variant>(),
-                            ),
-                        ])),
-                        _ => None,
-                    }
-                    .as_ref());
-                }
-                match method {
-                    "GetInitialResultSet" => {
-                        let terms = params.get::<(Vec<String>,)>().unwrap_or_default().0;
-                        let (_, found) = search(&app, &terms);
-                        invocation.return_value(Some(&(found,).to_variant()));
-                    }
-                    "GetSubsearchResultSet" => {
-                        let (previous, terms) = params
-                            .get::<(Vec<String>, Vec<String>)>()
-                            .unwrap_or_default();
-                        // A number typed further is a new "Call" result.
-                        let found: Vec<String> = search(&app, &terms)
-                            .1
-                            .into_iter()
-                            .filter(|id| previous.contains(id) || id.starts_with("dial:"))
-                            .collect();
-                        invocation.return_value(Some(&(found,).to_variant()));
-                    }
-                    "GetResultMetas" => {
-                        let ids = params.get::<(Vec<String>,)>().unwrap_or_default().0;
-                        let mut all = current(&app);
-                        let callers = callers(&app);
-                        all.extend(ids.iter().filter_map(|id| dial_from_id(&callers, id)));
-                        let metas = metas(&all, &ids);
-                        invocation.return_value(Some(&Variant::tuple_from_iter([metas])));
-                    }
-                    "ActivateResult" => {
-                        if let Some(id) =
-                            params.try_child_value(0).and_then(|id| id.get::<String>())
-                        {
-                            activate(&app, &id);
+                        "GetSubsearchResultSet" => {
+                            let (previous, terms) = params
+                                .get::<(Vec<String>, Vec<String>)>()
+                                .unwrap_or_default();
+                            // A number typed further is a new "Call" result.
+                            let found: Vec<String> = search(&app, &terms)
+                                .1
+                                .into_iter()
+                                .filter(|id| previous.contains(id) || id.starts_with("dial:"))
+                                .collect();
+                            invocation.return_value(Some(&(found,).to_variant()));
                         }
-                        invocation.return_value(None);
+                        "GetResultMetas" => {
+                            let ids = params.get::<(Vec<String>,)>().unwrap_or_default().0;
+                            let mut all = current(&app);
+                            let callers = callers(&app);
+                            all.extend(ids.iter().filter_map(|id| dial_from_id(&callers, id)));
+                            let metas = metas(&all, &ids);
+                            invocation.return_value(Some(&Variant::tuple_from_iter([metas])));
+                        }
+                        "ActivateResult" => {
+                            if let Some(id) =
+                                params.try_child_value(0).and_then(|id| id.get::<String>())
+                            {
+                                activate(&app, &id);
+                            }
+                            invocation.return_value(None);
+                        }
+                        _ => {
+                            app.activate();
+                            invocation.return_value(None);
+                        }
                     }
-                    _ => {
-                        app.activate();
-                        invocation.return_value(None);
-                    }
-                }
-            })
-        })
+                })
+            },
+        )
         .build();
     if let Err(error) = registered {
         eprintln!("[Search] Could not export {PATH}: {error}");
@@ -504,7 +601,7 @@ pub fn install_description() {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     use crate::device_links::pty::registry::SessionInfo;
     use crate::device_links::transfer_log::LoggedFile;
@@ -563,7 +660,7 @@ mod tests {
             size: 10,
             incoming: true,
         }];
-        let phones = [("p1".to_string(), "Pixel".to_string())];
+        let actions = [ring_action("p1", "Pixel")];
         let contacts = [(
             "p1".to_string(),
             "Pixel".to_string(),
@@ -576,9 +673,23 @@ mod tests {
         run(&Sources {
             terminals: &terminals,
             transfers: &transfers,
-            phones: &phones,
+            actions: &actions,
+            notes: &[],
             contacts: &contacts,
         })
+    }
+
+    /// The palette's Ring row for a phone, as search lists it.
+    pub(crate) fn ring_action(device: &str, name: &str) -> crate::window::SearchAction {
+        crate::window::SearchAction {
+            device: device.into(),
+            title: "Ring".into(),
+            subtitle: format!("Find {name}"),
+            icon: "desklink-notifications-symbolic",
+            keywords: "find phone ring locate".into(),
+            target: crate::window::PaletteTarget::Page("devices"),
+            needs_window: false,
+        }
     }
 
     #[test]
@@ -594,10 +705,10 @@ mod tests {
                         .collect::<Vec<_>>(),
                 )
             };
-            assert_eq!(ids(&["ring"]), ["ring:p1"]);
+            assert_eq!(ids(&["ring"]), ["act:p1:Ring"]);
             assert_eq!(
                 ids(&["PIXEL", "find"]),
-                ["ring:p1"],
+                ["act:p1:Ring"],
                 "case-insensitive, all terms"
             );
             assert_eq!(

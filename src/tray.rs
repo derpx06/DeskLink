@@ -641,7 +641,11 @@ fn number(
                 } => {
                     props.insert("label".to_string(), label_text(label));
                     props.insert("children-display".to_string(), "submenu".to_variant());
-                    children = number(inner, parent.wrapping_mul(31).wrapping_add(index as u64 + 1), taken);
+                    children = number(
+                        inner,
+                        parent.wrapping_mul(31).wrapping_add(index as u64 + 1),
+                        taken,
+                    );
                 }
             }
             Numbered {
@@ -775,9 +779,9 @@ fn menu_call(
         }
         "EventGroup" => {
             // a(isvu): (id, event, data, timestamp), each handled as an Event.
-            let events = params.try_child_value(0).unwrap_or_else(|| {
-                Vec::<(i32, String, Variant, u32)>::new().to_variant()
-            });
+            let events = params
+                .try_child_value(0)
+                .unwrap_or_else(|| Vec::<(i32, String, Variant, u32)>::new().to_variant());
             for index in 0..events.n_children() {
                 if let Some((id, event)) = events
                     .child_value(index)

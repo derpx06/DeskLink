@@ -1179,14 +1179,19 @@ impl Engine {
     /// A verified file that could not be placed waits (the board says why, the
     /// sender is asked to wait) and is placed again on the storage tick.
     fn hold_for_placing(&mut self, net: &Net, key: [u8; 16], mut incoming: Incoming, error: &str) {
-        debug_log!("[DeskLink] Could not place {}, will retry: {error}", incoming.id);
+        debug_log!(
+            "[DeskLink] Could not place {}, will retry: {error}",
+            incoming.id
+        );
         incoming.paused = Some(Pause::Placing {
             retry_at: Instant::now() + self.tun.storage_retry,
         });
         incoming.checkpoint_now(&self.store);
         board::set_note(
             &incoming.id,
-            Some(&format!("Could not save it yet ({error}). DeskLink tries again.")),
+            Some(&format!(
+                "Could not save it yet ({error}). DeskLink tries again."
+            )),
         );
         let mut pause = net.msg(FileAction::Pause, &incoming.id, &incoming.token);
         pause.reason = Some(reason::STORAGE_FULL.to_string());

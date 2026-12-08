@@ -94,6 +94,66 @@ pub(super) fn typing_in(window: &DesklinkWindow) -> bool {
 
 // ── Gathering ─────────────────────────────────────────────────────────────
 
+/// What the palette knows of one phone: its state and its feature rows.
+/// Desktop search (`search_actions_for`) reads the same, so the two cannot
+/// list different things.
+fn phone_part(device: &DeviceView) -> (PhoneState, Vec<model::FeatureEntry>) {
+    let base = super::requirements::Facts::now(Some(device));
+    (
+        PhoneState::from_device(device),
+        model::feature_entries(&super::everything::rows(&super::everything::Facts::now(
+            base, device,
+        ))),
+    )
+}
+
+/// The palette's actions for each of `devices`, for GNOME Shell search and
+/// KRunner (`crate::search_provider`).
+pub(crate) fn search_actions_for(devices: &[DeviceView]) -> Vec<model::SearchAction> {
+    let per_phone: Vec<(String, String, Sources)> = devices
+        .iter()
+        .map(|device| {
+            let (phone, features) = phone_part(device);
+            (
+                device.id.clone(),
+                device.name.clone(),
+                Sources {
+                    paired: true,
+                    phone: Some(phone),
+                    pages: super::PAGES.to_vec(),
+                    features,
+                    ..Sources::default()
+                },
+            )
+        })
+        .collect();
+    // With no phone paired, the actions that live on this computer still are.
+    if per_phone.is_empty() {
+        let sources = Sources {
+            pages: super::PAGES.to_vec(),
+            ..Sources::default()
+        };
+        return model::search_actions(&[(String::new(), String::new(), sources)]);
+    }
+    model::search_actions(&per_phone)
+}
+
+/// Does what search result `(device, title)` stands for, found again in the
+/// current list (a change of state since it was shown cannot redirect it).
+pub(crate) fn run_search_action(
+    window: &DesklinkWindow,
+    devices: &[DeviceView],
+    device: &str,
+    title: &str,
+) {
+    if let Some(action) = search_actions_for(devices)
+        .into_iter()
+        .find(|action| action.device == device && action.title == title)
+    {
+        run(window, &action.target);
+    }
+}
+
 fn gather(window: &DesklinkWindow) -> Sources {
     let devices: Vec<DeviceView> = window.paired_devices();
     let selected = window.selected_id();
@@ -231,12 +291,7 @@ fn gather(window: &DesklinkWindow) -> Sources {
         features: devices
             .iter()
             .find(|device| Some(&device.id) == selected.as_ref())
-            .map(|device| {
-                let base = super::requirements::Facts::now(Some(device));
-                model::feature_entries(&super::everything::rows(&super::everything::Facts::now(
-                    base, device,
-                )))
-            })
+            .map(|device| phone_part(device).1)
             .unwrap_or_default(),
     }
 }

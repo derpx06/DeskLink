@@ -6,19 +6,31 @@ use super::*;
 
 #[test]
 fn a_running_menu_with_its_files_gone_reads_off() {
-    assert_eq!(status_of(true, true, true, false, false), ExtensionStatus::Active);
-    assert_eq!(status_of(true, true, false, false, false), ExtensionStatus::Off);
+    assert_eq!(
+        status_of(true, true, true, false, false),
+        ExtensionStatus::Active
+    );
+    assert_eq!(
+        status_of(true, true, false, false, false),
+        ExtensionStatus::Off
+    );
     assert_eq!(
         status_of(false, false, true, false, false),
         ExtensionStatus::NeedsLogin
     );
-    assert_eq!(status_of(false, true, true, false, false), ExtensionStatus::Off);
+    assert_eq!(
+        status_of(false, true, true, false, false),
+        ExtensionStatus::Off
+    );
     // Loaded once and failed (the old copy threw): only a log-in loads it again.
     assert_eq!(
         status_of(false, true, true, true, false),
         ExtensionStatus::NeedsLogin
     );
-    assert_eq!(status_of(false, false, false, false, false), ExtensionStatus::Off);
+    assert_eq!(
+        status_of(false, false, false, false, false),
+        ExtensionStatus::Off
+    );
     // The first Shell newer than shell-version: Turn on cannot work.
     assert_eq!(
         status_of(false, true, true, false, true),
@@ -29,7 +41,8 @@ fn a_running_menu_with_its_files_gone_reads_off() {
 /// The shipped metadata names every Shell DeskLink was built for, up to the newest in CI's list.
 #[test]
 fn metadata_shell_versions_are_listed_and_end_at_the_newest_known() {
-    let metadata = include_str!("../../gnome-shell-extension/desklink@derx06.github.io/metadata.json");
+    let metadata =
+        include_str!("../../gnome-shell-extension/desklink@derx06.github.io/metadata.json");
     for version in ["45", "50", "51"] {
         assert!(metadata.contains(&format!("\"{version}\"")), "{version}");
     }
@@ -998,14 +1011,23 @@ fn search_and_krunner_check_who_is_calling_before_they_answer() {
 #[test]
 fn a_packaged_copy_counts_as_installed_and_a_matching_one_is_not_shadowed() {
     let data = std::env::temp_dir().join(format!("desklink-sys-ext-{}", std::process::id()));
-    let dir = data.join("gnome-shell").join("extensions").join(EXTENSION_UUID);
+    let dir = data
+        .join("gnome-shell")
+        .join("extensions")
+        .join(EXTENSION_UUID);
     std::fs::create_dir_all(&dir).unwrap();
-    assert!(system_copies(&[data.clone()]).is_empty(), "no metadata, no copy");
+    assert!(
+        system_copies(&[data.clone()]).is_empty(),
+        "no metadata, no copy"
+    );
     install_extension_files(&dir).unwrap();
     assert_eq!(system_copies(&[data.clone()]), vec![dir.clone()]);
     assert!(is_shipped_copy(&dir));
     std::fs::write(dir.join("metadata.json"), "{}").unwrap();
-    assert!(!is_shipped_copy(&dir), "a changed copy is not the shipped one");
+    assert!(
+        !is_shipped_copy(&dir),
+        "a changed copy is not the shipped one"
+    );
     std::fs::remove_dir_all(&data).ok();
 }
 

@@ -223,7 +223,9 @@ mod tests {
 
     #[test]
     fn an_entry_for_a_program_that_is_gone_is_stale() {
-        assert!(super::try_exec_missing(&super::entry("/nonexistent/desklink")));
+        assert!(super::try_exec_missing(&super::entry(
+            "/nonexistent/desklink"
+        )));
         assert!(!super::try_exec_missing(&super::entry("/bin/sh")));
         assert!(!super::try_exec_missing(&super::entry("desklink")));
     }

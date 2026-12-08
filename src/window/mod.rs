@@ -105,6 +105,8 @@ use words::*;
 
 // The crate-facing surface (everything else stays inside).
 pub(crate) use blocks::{confirm, remember_send_folder, send_files_dialog};
+pub(crate) use palette::{run_search_action, search_actions_for};
+pub(crate) use palette_model::{SearchAction, Target as PaletteTarget};
 pub(crate) use refresh::large_text;
 
 /// Snoozes the reminder of note `id` for `minutes` (a notification's button).

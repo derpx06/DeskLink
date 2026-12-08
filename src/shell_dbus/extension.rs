@@ -219,7 +219,7 @@ pub(super) fn track_extension(connection: &gio::DBusConnection) {
     let set = |info: &glib::VariantDict| {
         EXTENSION_IS_ACTIVE.with(|cell| cell.set(is_active(info)));
         EXTENSION_ERRORED.with(|cell| cell.set(is_errored(info)));
-    EXTENSION_OUT_OF_DATE_FLAG.with(|cell| cell.set(is_out_of_date(info)));
+        EXTENSION_OUT_OF_DATE_FLAG.with(|cell| cell.set(is_out_of_date(info)));
         EXTENSION_KNOWN.with(|cell| cell.set(true));
     };
     // Broadcast by the Shell (and the extensions service); any sender.

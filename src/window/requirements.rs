@@ -921,9 +921,10 @@ pub(crate) fn run(anchor: &impl IsA<gtk::Widget>, need: &Need) {
                 ));
             }
             open_settings(&window, CONTROL_PAGE);
-            window.show_feature_toast(&moved.unwrap_or_else(|| {
-                "Glide turned on. Choose where the device sits".to_string()
-            }));
+            window
+                .show_feature_toast(&moved.unwrap_or_else(|| {
+                    "Glide turned on. Choose where the device sits".to_string()
+                }));
         }
         Fix::TurnOnBucket(id) => {
             if crate::device_links::folders::turn_on_bucket(id) {
@@ -940,7 +941,8 @@ pub(crate) fn run(anchor: &impl IsA<gtk::Widget>, need: &Need) {
         }
         Fix::Copy(command) => {
             window.clipboard().set_text(command);
-            window.show_feature_toast("Command copied. Run it, then restart DeskLink so it notices");
+            window
+                .show_feature_toast("Command copied. Run it, then restart DeskLink so it notices");
         }
     }
     window.refresh_soon();

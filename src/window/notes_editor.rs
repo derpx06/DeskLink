@@ -843,7 +843,9 @@ impl Editor {
         self.complete_box.set_visible(false);
         match note {
             Some(note) => {
-                self.saved.set_label(saved_words(crate::device_links::desk_features::ready_devices().len()));
+                self.saved.set_label(saved_words(
+                    crate::device_links::desk_features::ready_devices().len(),
+                ));
                 self.title.set_text(&note.title);
                 let buffer = self.body.buffer();
                 buffer.begin_irreversible_action();
@@ -1059,12 +1061,16 @@ impl Editor {
             Ok(Some(modified)) => {
                 self.dirty.set(false);
                 self.open.replace(Some((id, modified)));
-                self.saved.set_label(saved_words(crate::device_links::desk_features::ready_devices().len()));
+                self.saved.set_label(saved_words(
+                    crate::device_links::desk_features::ready_devices().len(),
+                ));
             }
             // Nothing to save (the text is what is stored).
             Ok(None) => {
                 self.dirty.set(false);
-                self.saved.set_label(saved_words(crate::device_links::desk_features::ready_devices().len()));
+                self.saved.set_label(saved_words(
+                    crate::device_links::desk_features::ready_devices().len(),
+                ));
             }
             Err(error) => {
                 // The text stays in the editor; nothing is thrown away.

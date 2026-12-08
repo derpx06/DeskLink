@@ -1266,6 +1266,68 @@ pub(crate) fn scope_line(paired: bool, phone: Option<&PhoneState>) -> String {
     }
 }
 
+/// One action as desktop search (GNOME Shell search, KRunner) lists it: the
+/// palette's own item, for one phone, so a new palette action shows there
+/// without another list to keep.
+#[derive(Clone, Debug)]
+pub(crate) struct SearchAction {
+    pub(crate) device: String,
+    pub(crate) title: String,
+    /// What the action does, or why it cannot now; names the phone when
+    /// several are paired.
+    pub(crate) subtitle: String,
+    pub(crate) icon: &'static str,
+    /// What the item is found by besides its title (folded).
+    pub(crate) keywords: String,
+    pub(crate) target: Target,
+    /// Whether doing it shows a dialog (the window is brought up first).
+    pub(crate) needs_window: bool,
+}
+
+/// The palette's Actions and Features rows for each phone, as `(id, name,
+/// sources)`; actions that live on this computer (notes, terminals, ...) once.
+pub(crate) fn search_actions(per_phone: &[(String, String, Sources)]) -> Vec<SearchAction> {
+    let many = per_phone.len() > 1;
+    let mut out: Vec<SearchAction> = Vec::new();
+    for (id, name, sources) in per_phone {
+        for item in build(sources)
+            .into_iter()
+            .filter(|item| matches!(item.group, Group::Actions | Group::Features))
+        {
+            let desk_only = matches!(item.target, Target::Action(_));
+            let scope = if desk_only { "" } else { id.as_str() };
+            if out
+                .iter()
+                .any(|known| known.title == item.title && (desk_only || known.device == scope))
+            {
+                continue;
+            }
+            let mut subtitle = item.subtitle.clone();
+            if many && !desk_only && !subtitle.contains(name.as_str()) {
+                subtitle = if subtitle.is_empty() {
+                    name.clone()
+                } else {
+                    format!("{subtitle} \u{b7} {name}")
+                };
+            }
+            let quiet = matches!(
+                item.target,
+                Target::PhoneAction(_, Action::Ring | Action::Nudge | Action::Lock)
+            );
+            out.push(SearchAction {
+                device: scope.to_string(),
+                title: item.title.clone(),
+                subtitle,
+                icon: item.icon,
+                keywords: item.folded_rest.clone(),
+                needs_window: !quiet,
+                target: item.target.clone(),
+            });
+        }
+    }
+    out
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1289,6 +1351,122 @@ mod tests {
         device.status = status;
         device.feature_transport_ready = ready;
         device
+    }
+
+    fn phone_sources(phone: PhoneState) -> (String, String, Sources) {
+        (
+            phone.id.clone(),
+            phone.name.clone(),
+            Sources {
+                paired: true,
+                phone: Some(phone),
+                pages: crate::window::PAGES.to_vec(),
+                ..Sources::default()
+            },
+        )
+    }
+
+    fn action<'a>(found: &'a [SearchAction], title: &str) -> Option<&'a SearchAction> {
+        found.iter().find(|action| action.title.starts_with(title))
+    }
+
+    /// Desktop search lists what the palette lists, per phone state: an online
+    /// phone runs it, an away one says why and does nothing harmful, a missing
+    /// capability leaves the action out.
+    #[test]
+    fn desktop_search_lists_the_palettes_actions_by_phone_state() {
+        let online = ready_phone();
+        let found = search_actions(&[phone_sources(online.clone())]);
+        let ring = action(&found, "Ring ").expect("Ring is offered");
+        assert!(matches!(ring.target, Target::PhoneAction(_, Action::Ring)));
+        assert!(!ring.needs_window, "ringing needs no window");
+        assert!(action(&found, "Send files").is_some());
+        assert!(action(&found, "New note").is_some(), "this computer's own");
+
+        // Away: the action is there, says why, and only explains when run.
+        let away = PhoneState::from_device(&device("Pixel 9", false, DeviceStatus::Paired));
+        let found = search_actions(&[phone_sources(away)]);
+        let ring = action(&found, "Ring ").expect("listed while away");
+        assert!(
+            matches!(ring.target, Target::Blocked(_)),
+            "{:?}",
+            ring.target
+        );
+        assert!(!ring.subtitle.is_empty(), "the reason is the description");
+
+        // No such capability on this build: nothing to offer.
+        let mut without = online;
+        without.ring = false;
+        let found = search_actions(&[phone_sources(without)]);
+        assert!(action(&found, "Ring ").is_none());
+    }
+
+    /// Two paired phones: each result names its phone; this computer's own
+    /// actions are listed once.
+    #[test]
+    fn desktop_search_names_the_phone_when_there_are_several() {
+        let one = PhoneState::from_device(&device("Pixel 9", true, DeviceStatus::Paired));
+        let two = PhoneState::from_device(&device("Galaxy Tab", true, DeviceStatus::Paired));
+        let found = search_actions(&[phone_sources(one), phone_sources(two)]);
+        let rings: Vec<&SearchAction> = found
+            .iter()
+            .filter(|a| a.title.starts_with("Ring ") && matches!(a.target, Target::PhoneAction(..)))
+            .collect();
+        assert_eq!(rings.len(), 2);
+        assert!(rings.iter().any(|a| a.subtitle.contains("Pixel 9")));
+        assert!(rings.iter().any(|a| a.subtitle.contains("Galaxy Tab")));
+        assert_eq!(
+            found.iter().filter(|a| a.title == "New note").count(),
+            1,
+            "a desk action once"
+        );
+    }
+
+    /// The same list, through the provider's matching: synonyms find actions,
+    /// whole words rank first, and a two-letter term meets titles only.
+    #[test]
+    fn the_provider_finds_actions_by_the_palettes_titles_and_synonyms() {
+        use crate::search_provider::{candidates, matching, Sources as Found};
+        let found = search_actions(&[phone_sources(ready_phone())]);
+        let all = candidates(&Found {
+            terminals: &[],
+            transfers: &[],
+            actions: &found,
+            notes: &[("n1".to_string(), "Groceries".to_string())],
+            contacts: &[],
+        });
+        let ids = |terms: &[&str]| {
+            let terms: Vec<String> = terms.iter().map(|t| t.to_string()).collect();
+            matching(&all, &terms)
+        };
+        assert!(ids(&["ring"])
+            .iter()
+            .any(|id| id.starts_with("act:") && id.contains(":Ring ")));
+        assert!(!ids(&["send"]).is_empty());
+        assert!(!ids(&["lock"]).is_empty());
+        assert_eq!(ids(&["grocer"]), ["note:n1"]);
+        assert!(ids(&["r"]).is_empty(), "one letter finds nothing");
+        // "ri" is a title prefix; "fi" would only be in hidden words.
+        assert!(!ids(&["ri"]).is_empty());
+        let ring_first = ids(&["ring"]);
+        assert!(ring_first[0].contains(":Ring "), "{ring_first:?}");
+    }
+
+    /// Desktop search and the palette read one source.
+    #[test]
+    fn the_palette_and_desktop_search_share_one_source() {
+        let palette = crate::source_scan::production(include_str!("palette.rs"));
+        assert!(palette.contains("fn phone_part("));
+        assert!(
+            palette.matches("phone_part(").count() >= 3,
+            "gather and search both call it"
+        );
+        let provider = crate::source_scan::production(include_str!("../search_provider.rs"));
+        assert!(provider.contains("search_actions_for("));
+        assert!(
+            !provider.contains("\"Ring \""),
+            "no private list of actions"
+        );
     }
 
     fn ready_phone() -> PhoneState {

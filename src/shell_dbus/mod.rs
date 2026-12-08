@@ -49,8 +49,8 @@ use variants::*;
 pub(crate) use clients::{caller_owns, client_handles};
 pub(crate) use extension::{
     appindicator_off, enable_extension, extension_active, extension_status, log_out,
-    turn_off_extension, turn_on_extension, turn_on_extension_replacing, ExtensionStatus,
-    RELOGIN_NOTE, running_copy_is_stale,
+    running_copy_is_stale, turn_off_extension, turn_on_extension, turn_on_extension_replacing,
+    ExtensionStatus, RELOGIN_NOTE,
 };
 pub(crate) use extension_files::{extension_possible, is_changed_copy};
 pub(crate) use methods::pick_and_send_files;

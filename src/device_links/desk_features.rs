@@ -570,7 +570,8 @@ fn take_declined(device_id: &str) -> Vec<String> {
     let Ok(mut held) = UNHEARD_DECLINES.lock() else {
         return Vec::new();
     };
-    let (mine, rest): (Vec<_>, Vec<_>) = held.drain(..).partition(|(device, _)| device == device_id);
+    let (mine, rest): (Vec<_>, Vec<_>) =
+        held.drain(..).partition(|(device, _)| device == device_id);
     *held = rest;
     mine.into_iter().map(|(_, key)| key).collect()
 }
@@ -1040,7 +1041,10 @@ mod tests {
             .iter()
             .find(|packet| packet.packet_type == PACKET_TYPE_SETTINGS)
             .unwrap();
-        assert_eq!(settings.body["declined"], serde_json::json!(["terminalAccess"]));
+        assert_eq!(
+            settings.body["declined"],
+            serde_json::json!(["terminalAccess"])
+        );
         // Said once, and the other phone's stays held.
         assert!(take_declined("away-phone").is_empty());
         assert_eq!(take_declined("other-phone"), vec!["glide"]);

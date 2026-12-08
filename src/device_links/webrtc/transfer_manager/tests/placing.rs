@@ -59,7 +59,10 @@ fn a_file_that_cannot_be_placed_waits_and_is_placed_when_it_can_be() {
     send_whole(&hand, id(1), "refused.bin", &data, &hashes);
     // The sender is asked to wait, never told it failed or completed.
     let pause = eventually("the pause", || hand.reply(FileAction::Pause));
-    assert_eq!(pause.reason.as_deref(), Some(crate::device_links::webrtc::file_protocol::reason::STORAGE_FULL));
+    assert_eq!(
+        pause.reason.as_deref(),
+        Some(crate::device_links::webrtc::file_protocol::reason::STORAGE_FULL)
+    );
     assert!(hand.link.sent(FileAction::Error).is_empty());
     assert!(
         hand.link.sent(FileAction::Complete).is_empty(),
