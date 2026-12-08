@@ -168,6 +168,24 @@ impl DesklinkApplication {
                     notification.set_icon(&gio::ThemedIcon::new("derx06.desklink.com-symbolic"));
                     app.send_notification(Some(&format!("screen-failed-{device}")), &notification);
                 }
+                // Sound that was playing when the connection was rebuilt: it
+                // does not start again by itself, so say so.
+                for device in crate::device_links::webrtc::audio_session::take_dropped() {
+                    let phone = daemon
+                        .devices()
+                        .into_iter()
+                        .find(|known| known.id == device)
+                        .map_or_else(
+                            || "the device".to_string(),
+                            |known| crate::peer_words::peer_label(&known.name, &known.device_type),
+                        );
+                    let notification = gio::Notification::new(&format!(
+                        "Sound with {phone} stopped when the connection dropped"
+                    ));
+                    notification.set_body(Some("Turn it on again when you want it."));
+                    notification.set_icon(&gio::ThemedIcon::new("derx06.desklink.com-symbolic"));
+                    app.send_notification(Some(&format!("sound-dropped-{device}")), &notification);
+                }
                 // Chrome (or an Electron app) was open when accessibility came
                 // on: it cannot report text fields until restarted. Said once.
                 if crate::device_links::webrtc::text_focus::take_restart_hint() {

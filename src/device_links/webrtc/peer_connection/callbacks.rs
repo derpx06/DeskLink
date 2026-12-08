@@ -143,7 +143,10 @@ pub(super) fn install_webrtcbin_callbacks(
                             moved.set_muted(audio_muted.load(Ordering::Relaxed));
                             *playing = Some(moved);
                         }
-                        Err(error) => eprintln!("[DeskLink] {error}"),
+                        Err(error) => {
+                            eprintln!("[DeskLink] {error}");
+                            let _ = media_events.send(PeerEvent::AudioFailed(error.to_string()));
+                        }
                     }
                 }
             }

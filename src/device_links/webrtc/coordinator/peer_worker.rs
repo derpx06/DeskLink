@@ -478,6 +478,16 @@ pub(super) fn spawn_event_worker(
                         );
                         show_phone_stream(&binding.device_id, stream);
                     }
+                    PeerEvent::AudioFailed(error) => {
+                        audio_playback_failed(
+                            &binding,
+                            &attempt_id,
+                            &wire,
+                            &sessions,
+                            &events,
+                            &error,
+                        );
+                    }
                     PeerEvent::ScreenFailed(error) => {
                         eprintln!("[DeskLink] WebRTC peer error: {error}");
                         fail_phone_view(&binding, &attempt_id, &wire, &sessions, &error);
@@ -645,7 +655,7 @@ pub(super) fn reset_device_webrtc_state(device_id: &str) {
     crate::device_links::session_lock::forget_unlock(device_id);
     // A lost or replaced peer ends every sound session (the phone asks
     // again on its next link).
-    crate::device_links::webrtc::audio_session::end_all(device_id);
+    crate::device_links::webrtc::audio_session::end_all_dropped(device_id);
     crate::device_links::webrtc::capture::end(device_id);
     // What the phone said it had belongs to the connection that ended.
     crate::device_links::sync::forget_connection(device_id);
