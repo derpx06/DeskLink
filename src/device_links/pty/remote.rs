@@ -97,6 +97,9 @@ pub(crate) enum Req {
         cwd: Option<String>,
         title: Option<String>,
         argv: Option<Vec<String>>,
+        /// Pass the ssh agent to the shell (a session password is set).
+        #[serde(default)]
+        agent: bool,
     },
     List,
     State {

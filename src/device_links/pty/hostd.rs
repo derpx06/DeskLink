@@ -453,6 +453,7 @@ pub(crate) fn execute(host: &Host, request: Req) -> Resp {
             cwd,
             title,
             argv,
+            agent,
         } => {
             let command = argv
                 .filter(|argv| !argv.is_empty())
@@ -462,14 +463,16 @@ pub(crate) fn execute(host: &Host, request: Req) -> Resp {
             let Ok(mut registry) = host.registry.lock() else {
                 return err("terminal registry lock poisoned".into());
             };
-            match registry.create_in(
-                command,
-                rows,
-                cols,
-                &owner,
-                cwd.as_deref(),
-                title.as_deref(),
-            ) {
+            match super::session::with_agent(agent, || {
+                registry.create_in(
+                    command,
+                    rows,
+                    cols,
+                    &owner,
+                    cwd.as_deref(),
+                    title.as_deref(),
+                )
+            }) {
                 Ok(info) => Resp::Created {
                     info: info_of(&registry, &info),
                 },
@@ -673,6 +676,7 @@ mod tests {
             cwd: None,
             title: None,
             argv: Some(vec!["/bin/sh".into(), "-c".into(), script.into()]),
+            agent: false,
         }
     }
 

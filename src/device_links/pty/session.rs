@@ -84,7 +84,34 @@ const ALLOWED_ENVIRONMENT: &[&str] = &[
     "XAUTHORITY",
     "XDG_RUNTIME_DIR",
     "DBUS_SESSION_BUS_ADDRESS",
+    // What GUI-launching tools and `xdg-open` read to find the desktop.
+    "XDG_SESSION_TYPE",
+    "XDG_SESSION_DESKTOP",
+    "XDG_CURRENT_DESKTOP",
+    "XDG_DATA_DIRS",
+    "XDG_CONFIG_DIRS",
+    "XDG_DATA_HOME",
+    "XDG_CONFIG_HOME",
+    "XDG_CACHE_HOME",
+    "XDG_STATE_HOME",
 ];
+
+/// The ssh agent's socket: unlocked keys, so a phone's shell gets it only
+/// when a session password guards the terminals (see [`with_agent`]).
+const AGENT_VARIABLE: &str = "SSH_AUTH_SOCK";
+
+thread_local! {
+    static WITH_AGENT: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+/// Runs `run` (which starts a session on this thread) with the ssh agent
+/// passed through to the shell when `agent` is true.
+pub(crate) fn with_agent<R>(agent: bool, run: impl FnOnce() -> R) -> R {
+    let before = WITH_AGENT.with(|cell| cell.replace(agent));
+    let result = run();
+    WITH_AGENT.with(|cell| cell.set(before));
+    result
+}
 
 const FALLBACK_PATH: &str = "/usr/local/bin:/usr/bin:/bin";
 
@@ -1189,8 +1216,11 @@ fn allowed_environment(
 ) -> Vec<(OsString, OsString)> {
     vars.into_iter()
         .filter(|(name, _)| {
-            name.to_str()
-                .is_some_and(|name| ALLOWED_ENVIRONMENT.contains(&name) || name.starts_with("LC_"))
+            name.to_str().is_some_and(|name| {
+                ALLOWED_ENVIRONMENT.contains(&name)
+                    || name.starts_with("LC_")
+                    || (name == AGENT_VARIABLE && WITH_AGENT.with(std::cell::Cell::get))
+            })
         })
         .collect()
 }
@@ -1834,6 +1864,8 @@ mod tests {
             ("LANG", "en_GB.UTF-8"),
             ("LC_ALL", "C"),
             ("WAYLAND_DISPLAY", "wayland-0"),
+            ("XDG_CURRENT_DESKTOP", "GNOME"),
+            ("SSH_AUTH_SOCK", "/run/agent"),
             ("DESKLINK_STUN_SERVERS", "stun:x"),
             ("DESKLINK_TURN_SERVERS", "turn:x"),
             ("AWS_SECRET_ACCESS_KEY", "s"),
@@ -1843,7 +1875,19 @@ mod tests {
             .into_iter()
             .map(|(k, _)| k.to_string_lossy().into_owned())
             .collect();
-        assert_eq!(kept, ["HOME", "PATH", "LANG", "LC_ALL", "WAYLAND_DISPLAY"]);
+        // TERMINALS-5: the XDG variables always, the ssh agent only behind a
+        // session password.
+        assert_eq!(
+            kept,
+            ["HOME", "PATH", "LANG", "LC_ALL", "WAYLAND_DISPLAY", "XDG_CURRENT_DESKTOP"]
+        );
+        let with_agent: Vec<String> = with_agent(true, || {
+            allowed_environment([("SSH_AUTH_SOCK", "/run/agent")].map(|(k, v)| (k.into(), v.into())))
+        })
+        .into_iter()
+        .map(|(k, _)| k.to_string_lossy().into_owned())
+        .collect();
+        assert_eq!(with_agent, ["SSH_AUTH_SOCK"]);
     }
 
     /// `close` used to kill only the direct child. A background job in its own

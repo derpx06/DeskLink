@@ -170,8 +170,14 @@ impl TerminalRegistry {
         cwd: Option<&std::path::Path>,
         title: Option<&str>,
     ) -> Result<PtySession, String> {
+        // The ssh agent reaches a phone's shell only behind a session password.
+        let agent = crate::device_links::config::app_settings()
+            .session_password
+            .is_some();
         if !self.host {
-            return PtySession::spawn_in(command, rows, cols, cwd, title);
+            return super::session::with_agent(agent, || {
+                PtySession::spawn_in(command, rows, cols, cwd, title)
+            });
         }
         let request = super::remote::Req::Create {
             rows,
@@ -185,6 +191,7 @@ impl TerminalRegistry {
                     .map(|a| a.to_string_lossy().into_owned())
                     .collect()
             }),
+            agent,
         };
         match super::remote::host(true) {
             Ok(client) => match client.create(request.clone()) {
@@ -195,7 +202,9 @@ impl TerminalRegistry {
             },
             Err(error) if matches!(super::remote::link(), super::remote::Link::Deferred(_)) => {
                 eprintln!("[DeskLink] {error} Starting this terminal inside DeskLink.");
-                PtySession::spawn_in(command, rows, cols, cwd, title)
+                super::session::with_agent(agent, || {
+                    PtySession::spawn_in(command, rows, cols, cwd, title)
+                })
             }
             Err(error) => Err(error),
         }
