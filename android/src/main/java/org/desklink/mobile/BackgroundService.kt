@@ -582,17 +582,21 @@ class BackgroundService : Service() {
         return notification.build()
     }
 
+    /** Set once startForeground succeeded: a start Android refused is not "the service stopped" (no notice, no report to the desk). */
+    private var foregroundStarted = false
+
     override fun onDestroy() {
         Log.d("DeskLink/BgService", "onDestroy")
         if (safeStart) return super.onDestroy()
         org.desklink.mobile.update.UpdateRuntime.stopBackground()
-        val wasInitialized = initialized
+        // Only a service that reached startForeground (a refused one ends in stopSelf with nothing set up and nothing to tell).
+        val wasInitialized = initialized && foregroundStarted
         initialized = false
         // First, before the providers are stopped below: the desk checks the link now. Written on a
         // thread of its own, waited for at most DESTROY_WAIT_MS (best effort, bounded on main).
         leaseRecheck.removeCallbacks(networkLostReport)
-        // Only a service that was connected: a refused foreground start ends in stopSelf() -> onDestroy
-        // with nothing to report and providers half set up.
+        // The home-screen widgets stop saying "Connected" at once (taps are re-checked live, the picture only lied).
+        if (wasInitialized) runCatching { org.desklink.mobile.ui.surfaces.DeskSurfaces.refresh(applicationContext) }
         if (reportsOnDestroy(wasInitialized)) org.desklink.mobile.helpers.ServiceWatchdog.onServiceStopped(applicationContext)
         if (reportsOnDestroy(wasInitialized)) LeavingReport.shared.report("service-stopped", LeavingReport.DESTROY_WAIT_MS)
         screenReceiver?.let { runCatching { unregisterReceiver(it) } }
@@ -698,6 +702,7 @@ class BackgroundService : Service() {
         else {
             startForeground(FOREGROUND_NOTIFICATION_ID, createForegroundNotification())
         }
+        foregroundStarted = true
         // Screen-on and connectivity broadcasts only re-announce. They used to
         // drop every LAN link on each unlock, killing in-flight negotiations
         // while the desktop ignored our beacon for up to 15 s.

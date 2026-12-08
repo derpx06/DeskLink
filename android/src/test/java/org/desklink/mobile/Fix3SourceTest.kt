@@ -23,4 +23,18 @@ class Fix3SourceTest {
         }
         assertTrue("DeskWidgets.updateAll" in src("helpers/ServiceWatchdog.kt").substringAfter("class ServiceWatchdogReceiver"))
     }
+
+    @Test
+    fun shell9_aRefusedForegroundStartIsNotReportedAsAStop() {
+        val b = src("BackgroundService.kt")
+        assertTrue("val wasInitialized = initialized && foregroundStarted" in b)
+        assertTrue(b.indexOf("foregroundStarted = true") > b.indexOf("startForeground(FOREGROUND_NOTIFICATION_ID, createForegroundNotification())\n        }"))
+    }
+
+    @Test
+    fun surfaces2_theOldWidgetsClipboardButtonGoesThroughTheLiveGate() {
+        val w = src("ui/surfaces/DeskWidgetProvider.kt")
+        assertTrue("WidgetAction.CLIPBOARD" in w)
+        assertTrue("ClipboardFloatingActivity.getIntent" !in w)
+    }
 }
