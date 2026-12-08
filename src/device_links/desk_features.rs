@@ -941,7 +941,8 @@ pub(crate) fn lock_and_hand_off() -> Result<(), String> {
         .into_iter()
         .map(|id| {
             let access = super::config::terminal_access_allowed(&id)
-                && super::webrtc::terminal_bridge::password_proved(&id);
+                && super::webrtc::terminal_bridge::password_proved(&id)
+                && super::features::peer_accepts(&id, PACKET_TYPE_HANDOFF);
             (id, access)
         })
         .collect();
@@ -949,7 +950,7 @@ pub(crate) fn lock_and_hand_off() -> Result<(), String> {
         super::daemon::lock_desktop,
         super::pty::registry::newest_session().as_ref(),
         &phones,
-        send,
+        try_send,
     )
 }
 
@@ -960,7 +961,7 @@ fn hand_off(
     lock: impl FnOnce(),
     newest: Option<&super::pty::registry::SessionInfo>,
     phones: &[(String, bool)],
-    mut send: impl FnMut(&str, &NetworkPacket),
+    mut send: impl FnMut(&str, &NetworkPacket) -> bool,
 ) -> Result<(), String> {
     lock();
     let newest = newest.ok_or("Locked. No terminal was open to hand off")?;
@@ -971,11 +972,13 @@ fn hand_off(
     );
     let mut sent = 0;
     for (phone, _) in phones.iter().filter(|(_, access)| *access) {
-        send(phone, &packet);
-        sent += 1;
+        // Only a packet that went to a ready connection counts.
+        if send(phone, &packet) {
+            sent += 1;
+        }
     }
     if sent == 0 {
-        return Err("Locked. No device with terminal access is connected".into());
+        return Err("Locked. No connected phone could take the terminal: it needs Terminal access, the session password entered on it, and a live connection".into());
     }
     Ok(())
 }
@@ -1369,7 +1372,10 @@ mod tests {
         };
         let phones = [("phone".to_string(), true), ("tablet".to_string(), false)];
         let record =
-            |phone: &str, _: &NetworkPacket| order.borrow_mut().push(format!("send {phone}"));
+            |phone: &str, _: &NetworkPacket| {
+            order.borrow_mut().push(format!("send {phone}"));
+            true
+        };
         hand_off(
             || order.borrow_mut().push("lock".into()),
             Some(&session),
