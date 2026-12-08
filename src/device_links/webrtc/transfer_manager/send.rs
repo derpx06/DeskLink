@@ -352,6 +352,11 @@ impl Outgoing {
         }
         let source = std::path::absolute(source)
             .map_err(|error| format!("Could not resolve DeskLink shared file: {error}"))?;
+        // The checkpoint is JSON: a path that is not UTF-8 (only a parent folder, the file name
+        // is checked above) could never be saved or resumed.
+        if source.to_str().is_none() {
+            return Err("A folder name on the way to this file is not valid UTF-8".to_string());
+        }
         let outgoing = Self::new(
             SendCheckpoint {
                 transfer_id: fixed_ids.map_or_else(
