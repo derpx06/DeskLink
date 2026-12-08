@@ -330,10 +330,36 @@ pub(crate) fn delete_forever(id: &str) -> Result<(), String> {
     edit_note(id, |note| note.deleted = true)
 }
 
+/// Deletes each of `ids` for good in one pass over the shelf (one seal, one
+/// push, which the packets split), instead of a save and a push per note: a
+/// phone's rate limit then cannot drop the tail. How many went.
+fn delete_many(ids: &[String]) -> usize {
+    let gone = with_shelf(|shelf| {
+        let gone: Vec<String> = ids
+            .iter()
+            .filter(|id| {
+                matches!(
+                    edit_from_in_shelf(shelf, id, None, |note| note.deleted = true),
+                    Ok((true, _))
+                )
+            })
+            .cloned()
+            .collect();
+        let saved = !gone.is_empty();
+        (gone, saved)
+    })
+    .unwrap_or_default();
+    let count = gone.len();
+    if count > 0 {
+        push(Kind::Notes, gone);
+    }
+    count
+}
+
 /// Empties the trash; how many notes went.
 pub(crate) fn empty_trash() -> usize {
     let ids: Vec<String> = trashed_notes().into_iter().map(|note| note.id).collect();
-    ids.iter().filter(|id| delete_forever(id).is_ok()).count()
+    delete_many(&ids)
 }
 
 /// Deletes the notes that have been in the trash for [`TRASH_KEEP_MS`]; how
@@ -344,7 +370,7 @@ pub(crate) fn purge_expired(now: i64) -> usize {
         .filter(|note| now - note.trashed_at() >= TRASH_KEEP_MS)
         .map(|note| note.id)
         .collect();
-    ids.iter().filter(|id| delete_forever(id).is_ok()).count()
+    delete_many(&ids)
 }
 
 /// Whole days before a trashed note is deleted for good (at least 1 while it
