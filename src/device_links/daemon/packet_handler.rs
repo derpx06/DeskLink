@@ -1052,6 +1052,9 @@ pub(crate) fn dispatch_webrtc_feature_packet(
                 // very rev that was.
                 crate::device_links::sync::forget_feature(device_id, "media");
             }
+            // SYNC-2/MEDIA-3: Home, the tray and the exported player follow
+            // at once, not on the next 1-3 s tick.
+            super::state::nudge_tickers();
             Ok(())
         }
         PACKET_TYPE_NOTIFICATION => {
@@ -1083,6 +1086,8 @@ pub(crate) fn dispatch_webrtc_feature_packet(
                     stored.as_ref().map(|notification| notification.id.as_str()),
                 );
             }
+            // SYNC-1: the popup is built by the ticker; wake it now.
+            super::state::nudge_tickers();
             Ok(())
         }
         // The phone swiped away one of this computer's notifications (C1):
@@ -1578,6 +1583,18 @@ fn spawn_player(program: &str, args: &[&str]) -> std::io::Result<()> {
 
 #[cfg(test)]
 mod tests {
+
+    /// SYNC-1/SYNC-2: a phone notification and a media report wake the
+    /// tickers at once; the arms do not wait for the 1-3 s tick.
+    #[test]
+    fn notification_and_media_arms_wake_the_tickers() {
+        let source = crate::source_scan::production(include_str!("packet_handler.rs"));
+        for arm in ["        PACKET_TYPE_MPRIS => {", "        PACKET_TYPE_NOTIFICATION => {"] {
+            let body = source.split(arm).nth(1).expect(arm);
+            let body = body.split("\n        PACKET_TYPE_").next().unwrap();
+            assert!(body.contains("nudge_tickers()"), "{arm}");
+        }
+    }
 
     /// F30: the phone's `desklink.lock` report says a failed lock, and only that;
     /// a command-shaped body is read as nothing.

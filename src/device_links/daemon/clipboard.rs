@@ -343,7 +343,7 @@ fn poll_pause(sharing: bool, watched: bool) -> Duration {
 static POLLER: std::sync::OnceLock<thread::Thread> = std::sync::OnceLock::new();
 
 /// The clipboard changed owner, or the watch ended: the poll looks now.
-fn wake_poller() {
+pub(crate) fn wake_poller() {
     if let Some(poller) = POLLER.get() {
         poller.unpark();
     }

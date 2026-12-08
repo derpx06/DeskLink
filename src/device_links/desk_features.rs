@@ -333,6 +333,9 @@ pub(crate) fn on_feature_ready(device_id: &str) {
             &device_id,
             &super::sync::have_packet(&device_id, peer_instance(&device_id).as_deref()),
         );
+        // SYNC-3: a copy made during the handover goes out now, not after the
+        // poll's 10 s rest.
+        super::daemon::clipboard::wake_poller();
         // Folder sync (F8): runs only while connected. Without this the
         // Bucket's worker never counts the phone as ready and nothing syncs.
         super::folders::link(&device_id, true);
