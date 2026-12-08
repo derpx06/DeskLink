@@ -395,7 +395,7 @@ class NotificationsPlugin : Plugin(), NotificationReceiver.NotificationListener 
             np["title"] = shown?.let { extractStringFromExtra(it.extras, NotificationCompat.EXTRA_TITLE) } ?: (appName ?: packageName)
             np["text"] = shown?.let { extractText(it) } ?: context.getString(R.string.notification_private_hidden)
         } else if (!appDatabase.getPrivacy(packageName, AppDatabase.PrivacyOptions.BLOCK_CONTENTS)) {
-            val rn = extractRepliableNotification(statusBarNotification).takeUnless { redacted }
+            val rn = extractRepliableNotification(statusBarNotification, key).takeUnless { redacted }
             if (rn != null) {
                 np["requestReplyId"] = rn.id
                 pendingIntents.put(key, rn.id, rn)
@@ -548,10 +548,10 @@ class NotificationsPlugin : Plugin(), NotificationReceiver.NotificationListener 
         } catch (e: PendingIntent.CanceledException) {
             Log.e(TAG, "replyToNotification error (" + e.javaClass.getSimpleName() + ")")
         }
-        pendingIntents.take(id)
+        // Not taken: the card stays open and a second reply goes through the same handle (removal drops it).
     }
 
-    private fun extractRepliableNotification(statusBarNotification: StatusBarNotification): RepliableNotification? {
+    private fun extractRepliableNotification(statusBarNotification: StatusBarNotification, key: String): RepliableNotification? {
         val notiActions = statusBarNotification.notification.actions
             ?: return null
 
@@ -559,6 +559,7 @@ class NotificationsPlugin : Plugin(), NotificationReceiver.NotificationListener 
             if (action != null && action.remoteInputs != null && action.actionIntent != null) {
                 // Is a reply
                 return RepliableNotification(
+                    id = RepliableNotification.idFor(key),
                     pendingIntent = action.actionIntent,
                     remoteInputs = action.remoteInputs.toList(),
                     packageName = statusBarNotification.packageName,
