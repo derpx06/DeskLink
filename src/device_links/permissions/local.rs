@@ -128,6 +128,10 @@ pub fn packet(device_id: &str) -> NetworkPacket {
         Facts::now(device_id),
     )
     .to_packet();
-    super::health::add_to_packet(&mut packet, &super::health::Local::now(device_id));
+    super::health::add_to_packet(
+        &mut packet,
+        &super::health::Local::now(device_id),
+        &crate::device_links::fix_ask::answers_for(device_id),
+    );
     packet
 }

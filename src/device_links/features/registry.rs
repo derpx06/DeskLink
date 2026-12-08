@@ -6,8 +6,8 @@ use crate::device_links::packet::{
     PACKET_TYPE_CLIPBOARD_CONNECT, PACKET_TYPE_CONTACTS_REQUEST_ALL_UIDS_TIMESTAMPS,
     PACKET_TYPE_CONTACTS_REQUEST_VCARDS_BY_UID, PACKET_TYPE_CONTACTS_RESPONSE_UIDS_TIMESTAMPS,
     PACKET_TYPE_CONTACTS_RESPONSE_VCARDS, PACKET_TYPE_FILE_LANE, PACKET_TYPE_FINDMYPHONE_REQUEST,
-    PACKET_TYPE_FOLDERS, PACKET_TYPE_HANDOFF, PACKET_TYPE_INTRODUCE, PACKET_TYPE_LOCK,
-    PACKET_TYPE_LOCK_REQUEST, PACKET_TYPE_MOUSEPAD_REQUEST, PACKET_TYPE_MPRIS,
+    PACKET_TYPE_FIX_REQUEST, PACKET_TYPE_FOLDERS, PACKET_TYPE_HANDOFF, PACKET_TYPE_INTRODUCE,
+    PACKET_TYPE_LOCK, PACKET_TYPE_LOCK_REQUEST, PACKET_TYPE_MOUSEPAD_REQUEST, PACKET_TYPE_MPRIS,
     PACKET_TYPE_MPRIS_REQUEST, PACKET_TYPE_NOTES, PACKET_TYPE_NOTES_ATT_V1,
     PACKET_TYPE_NOTES_META_V1, PACKET_TYPE_NOTIFICATION, PACKET_TYPE_NOTIFICATION_ACTION,
     PACKET_TYPE_NOTIFICATION_REPLY, PACKET_TYPE_NOTIFICATION_REQUEST, PACKET_TYPE_PERMISSIONS,
@@ -23,7 +23,7 @@ use crate::device_links::packet::{
 /// WebRTC transport. Each entry has a matching arm in
 /// `packet_handler::dispatch_webrtc_feature_packet` and a DeskLink Android
 /// plugin that actually sends it.
-const DESKTOP_INCOMING: [&str; 34] = [
+const DESKTOP_INCOMING: [&str; 35] = [
     // Live activities (W13): the phone's ongoing items.
     PACKET_TYPE_ACTIVITY,
     // The fast file lane (W18): a marker both ways.
@@ -34,6 +34,8 @@ const DESKTOP_INCOMING: [&str; 34] = [
     PACKET_TYPE_SYNC_HAVE,
     // Any-to-any: what the peer allows this computer to do to it (a report).
     PACKET_TYPE_PERMISSIONS,
+    // Ask the device (`docs/HEALTH.md`): a request to fix what blocks a feature, both ways.
+    PACKET_TYPE_FIX_REQUEST,
     // Any-to-any: a paired device offers another to this computer.
     PACKET_TYPE_INTRODUCE,
     // Glide (F4): the phone handing the pointer back.
@@ -90,7 +92,7 @@ const DESKTOP_INCOMING: [&str; 34] = [
 /// Packets the desktop can construct from a command path, and that a DeskLink
 /// Android plugin can consume. `desklink.systemvolume.request` is absent: the
 /// phone has no receiver for it.
-const DESKTOP_OUTGOING: [&str; 35] = [
+const DESKTOP_OUTGOING: [&str; 36] = [
     // Folder sync (F8): both ways.
     PACKET_TYPE_FILE_LANE,
     PACKET_TYPE_FOLDERS,
@@ -98,6 +100,8 @@ const DESKTOP_OUTGOING: [&str; 35] = [
     PACKET_TYPE_SYNC_HAVE,
     // Any-to-any: what this computer allows the peer to do to it.
     PACKET_TYPE_PERMISSIONS,
+    // Ask the device (`docs/HEALTH.md`): a request to fix what blocks a feature, both ways.
+    PACKET_TYPE_FIX_REQUEST,
     // Glide (F4): the pointer crossing onto the phone.
     PACKET_TYPE_SHARE_INPUT_DEVICES_REQUEST,
     // Snippets and notes (F6): both ways.
@@ -158,7 +162,7 @@ const DESKTOP_OUTGOING: [&str; 35] = [
 /// control plane is `desklink.remote-session.v1` on the control channel, and
 /// the screen packet types exist only so the Android application loads its
 /// screen plugin (see `DESKTOP_INCOMING`). They never cross the wire.
-const WEBRTC_PROFILE: [&str; 37] = [
+const WEBRTC_PROFILE: [&str; 38] = [
     // Live activities (W13).
     PACKET_TYPE_ACTIVITY,
     // Folder sync (F8).
@@ -168,6 +172,8 @@ const WEBRTC_PROFILE: [&str; 37] = [
     PACKET_TYPE_SYNC_HAVE,
     // Any-to-any permissions report (both ways).
     PACKET_TYPE_PERMISSIONS,
+    // Ask the device (`docs/HEALTH.md`): a request to fix what blocks a feature, both ways.
+    PACKET_TYPE_FIX_REQUEST,
     // Glide (F4).
     PACKET_TYPE_SHARE_INPUT_DEVICES,
     PACKET_TYPE_SHARE_INPUT_DEVICES_REQUEST,
@@ -416,6 +422,7 @@ mod tests {
                 "desklink.contacts.response_vcards",
                 "desklink.filelane.v1",
                 "desklink.findmyphone.request",
+                "desklink.fix.request",
                 "desklink.folders",
                 "desklink.introduce",
                 "desklink.lock",
@@ -453,6 +460,7 @@ mod tests {
                 "desklink.contacts.request_vcards_by_uid",
                 "desklink.filelane.v1",
                 "desklink.findmyphone.request",
+                "desklink.fix.request",
                 "desklink.folders",
                 "desklink.handoff",
                 "desklink.introduce",
@@ -507,6 +515,7 @@ mod tests {
                 "desklink.contacts.response_vcards",
                 "desklink.filelane.v1",
                 "desklink.findmyphone.request",
+                "desklink.fix.request",
                 "desklink.folders",
                 "desklink.handoff",
                 "desklink.introduce",
@@ -621,6 +630,7 @@ mod tests {
                 "desklink.contacts.response_vcards",
                 "desklink.filelane.v1",
                 "desklink.findmyphone.request",
+                "desklink.fix.request",
                 "desklink.folders",
                 "desklink.introduce",
                 "desklink.lock",
@@ -654,6 +664,7 @@ mod tests {
                 "desklink.contacts.request_vcards_by_uid",
                 "desklink.filelane.v1",
                 "desklink.findmyphone.request",
+                "desklink.fix.request",
                 "desklink.folders",
                 "desklink.handoff",
                 "desklink.introduce",

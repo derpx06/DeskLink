@@ -10,10 +10,12 @@
 
 use adw::prelude::*;
 
+use crate::core::permissions::health::{
+    Blocker, Fix as HealthFix, FixKind, Reported, ReqKind, Side,
+};
 use crate::device_links::daemon::{DaemonCommand, DaemonHandle};
 use crate::device_links::device::{DeviceStatus, DeviceView};
 use crate::device_links::packet::PACKET_TYPE_MOUSEPAD_REQUEST;
-use crate::core::permissions::health::{Blocker, Fix as HealthFix, ReqKind, Reported, Side};
 use crate::device_links::permissions::Key;
 use crate::platform::{Check, Distro, Level};
 use crate::shell_dbus::ExtensionStatus;
@@ -52,6 +54,10 @@ pub(crate) enum Fix {
     /// Allow a phone's ask for this computer's `asks::TO_DESK` key (the
     /// rows add Not now beside it).
     AllowAsk(String, &'static str),
+    /// Ask the phone to fix what blocks a feature there (`desklink.fix.request`):
+    /// device, feature, requirement id, the fix. A prompt on the phone, which
+    /// decides.
+    AskFix(String, Key, String, HealthFix),
     /// Turn Glide on for this phone (on the right, as Settings' switch does),
     /// then show where it sits in Settings.
     TurnOnGlide(String),
@@ -80,6 +86,10 @@ impl Fix {
                 again.then_some(crate::device_links::asks::AskState::TimedOut),
             ),
             Self::AllowAsk(..) => "Allow",
+            Self::AskFix(device, key, id, _) => crate::device_links::asks::ask_label(
+                crate::device_links::fix_ask::outcome(device, *key, id, true)
+                    .map(|_| crate::device_links::asks::AskState::TimedOut),
+            ),
             Self::TurnOnGlide(_) => "Turn on Glide",
             Self::TurnOnBucket(_) => "Turn on",
             Self::Reconnect(_) => "Try again",
@@ -686,9 +696,21 @@ pub(crate) fn phone_step(phone: &PhoneFacts, key: &str) -> Option<Need> {
 }
 
 impl Need {
+    /// A need that only carries a fix to run (a notification's button).
+    pub(crate) fn just(fix: Fix) -> Need {
+        Need {
+            id: "fix",
+            on_phone: false,
+            title: String::new(),
+            detail: String::new(),
+            fix,
+            allow: None,
+        }
+    }
+
     /// The need a [`Blocker`] stands for (`evaluate`): its reason as the
     /// line, its fix as the button where this computer can do it.
-    pub(crate) fn from_blocker(blocker: &Blocker, phone: &PhoneFacts) -> Need {
+    pub(crate) fn from_blocker(blocker: &Blocker, phone: &PhoneFacts, key: Key) -> Need {
         let name = &phone.name;
         let here = blocker.side == Side::Here;
         let subject = if here { "this computer" } else { name.as_str() };
@@ -708,6 +730,17 @@ impl Need {
             (Side::Here, _, Some(fix)) => format!("To fix it: {}.", fix.words()),
             (Side::Here, ..) => "Fix it in this computer's settings.".to_string(),
         };
+        let asked = match (blocker.side, blocker.fix) {
+            (Side::Peer, Some(fix)) if blocker.action == FixKind::Ask => Some((
+                fix,
+                crate::device_links::fix_ask::outcome(&phone.id, key, &blocker.id, true),
+            )),
+            _ => None,
+        };
+        let waiting = matches!(
+            asked,
+            Some((_, Some(crate::device_links::fix_ask::Outcome::Waiting)))
+        );
         Need {
             id: match blocker.kind {
                 ReqKind::Link => "reach",
@@ -715,14 +748,24 @@ impl Need {
                 _ => "peer-permission",
             },
             on_phone: !here,
-            title: blocker.reason.words(subject),
+            title: if waiting {
+                format!("Waiting for {name}")
+            } else {
+                blocker.reason.words(subject)
+            },
             detail,
             fix: match (blocker.side, blocker.fix) {
+                (Side::Peer, _) if waiting => Fix::None,
+                (Side::Peer, Some(fix)) if asked.is_some() => {
+                    Fix::AskFix(phone.id.clone(), key, blocker.id.clone(), fix)
+                }
                 (Side::Here, Some(HealthFix::PortalRestart)) => Fix::RestartPortal,
                 (Side::Here, Some(HealthFix::ExtensionEnable)) => Fix::TurnOnExtension,
                 (
                     Side::Here,
-                    Some(HealthFix::PasswordSet | HealthFix::TerminalAccess | HealthFix::OpenPrivacy),
+                    Some(
+                        HealthFix::PasswordSet | HealthFix::TerminalAccess | HealthFix::OpenPrivacy,
+                    ),
                 ) => Fix::OpenSettings(PRIVACY_PAGE),
                 _ => Fix::None,
             },
@@ -743,7 +786,7 @@ pub(crate) fn health_need(phone: &PhoneFacts, key: Key) -> Option<Need> {
     match (blocker.side, blocker.kind) {
         (_, ReqKind::Link | ReqKind::Capability | ReqKind::Unknown) => None,
         (Side::Peer, ReqKind::Switch) => phone_step(phone, key.wire()),
-        _ => Some(Need::from_blocker(blocker, phone)),
+        _ => Some(Need::from_blocker(blocker, phone, key)),
     }
 }
 
@@ -755,8 +798,7 @@ pub(crate) fn reported_needs(phone: &PhoneFacts) -> Vec<Need> {
     phone
         .blockers
         .iter()
-        .map(|(_, blocker)| blocker)
-        .filter(|blocker| {
+        .filter(|(_, blocker)| {
             blocker.side == Side::Peer
                 && !matches!(
                     blocker.kind,
@@ -768,12 +810,12 @@ pub(crate) fn reported_needs(phone: &PhoneFacts) -> Vec<Need> {
                         | ReqKind::Unsupported
                 )
         })
-        .filter(|blocker| {
+        .filter(|(_, blocker)| {
             let new = !seen.contains(&blocker.id.as_str());
             seen.push(&blocker.id);
             new
         })
-        .map(|blocker| Need::from_blocker(blocker, phone))
+        .map(|(key, blocker)| Need::from_blocker(blocker, phone, *key))
         .collect()
 }
 
@@ -968,6 +1010,15 @@ pub(crate) fn run(anchor: &impl IsA<gtk::Widget>, need: &Need) {
             } else {
                 window.show_feature_toast("Already asked. Check the device");
             }
+        }
+        Fix::AskFix(id, key, req, fix) => {
+            use crate::device_links::fix_ask::{ask, Ask};
+            window.show_feature_toast(match ask(id, *key, req, *fix, true) {
+                Ask::Sent => "Asking the device. Tap Fix on it",
+                Ask::Pending => "Already asked. Check the device",
+                Ask::Limited => "Asked a few times already. Try again later",
+                Ask::Unsupported => "That device's DeskLink can't be asked this yet",
+            });
         }
         Fix::AllowAsk(id, key) => {
             if let Some(app) = window
@@ -1695,8 +1746,12 @@ mod tests {
                     ..PeerState::default()
                 },
             ),
-            Effective::Disabled(Why::Connecting) => (Negotiated::NoHandover, vec![], PeerState::default()),
-            Effective::Disabled(Why::NotAvailable) => (Negotiated::NotOnPeer, vec![], PeerState::default()),
+            Effective::Disabled(Why::Connecting) => {
+                (Negotiated::NoHandover, vec![], PeerState::default())
+            }
+            Effective::Disabled(Why::NotAvailable) => {
+                (Negotiated::NotOnPeer, vec![], PeerState::default())
+            }
             Effective::Disabled(Why::Peer(reason)) => (
                 Negotiated::Yes,
                 vec![],
@@ -1855,7 +1910,10 @@ mod tests {
         assert!(need.title.starts_with("This computer"));
         assert_eq!(need.fix, Fix::RestartPortal);
         assert!(health_need(&here, Key::Files).is_none());
-        assert!(reported_needs(&here).is_empty(), "this computer's own are listed elsewhere");
+        assert!(
+            reported_needs(&here).is_empty(),
+            "this computer's own are listed elsewhere"
+        );
 
         // An old phone (nothing reported): not a block.
         let mut unknown = phone();

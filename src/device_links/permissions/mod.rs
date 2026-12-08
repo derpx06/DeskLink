@@ -35,6 +35,8 @@ use super::packet::NetworkPacket;
 /// malformed one is ignored, and what was remembered of the feature goes, so
 /// the next `have` does not claim a snapshot that was not applied.
 pub(crate) fn on_report(device_id: &str, instance: Option<&str>, packet: &NetworkPacket) {
+    // How the peer answered an ask (`ans`): a report like the rest.
+    super::fix_ask::on_report(device_id, packet);
     if store::on_packet(device_id, packet) {
         super::sync::note_received(device_id, instance, "permissions", packet);
     } else {

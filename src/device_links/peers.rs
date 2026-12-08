@@ -31,6 +31,7 @@ pub(crate) fn forget_identity_state(device_id: &str) {
     crate::device_links::unlock::forget(device_id);
     glide::forget_phone(device_id);
     crate::device_links::asks::forget(device_id);
+    crate::device_links::fix_ask::forget(device_id);
     crate::device_links::introductions::forget_peer(device_id);
     crate::device_links::permissions::store::forget(device_id);
     crate::device_links::walk_away::forget(device_id);

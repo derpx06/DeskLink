@@ -175,12 +175,22 @@ fn is_for(id: &str, key: Key) -> bool {
 
 /// The desk's `health` and `req` on a `desklink.permissions` packet, with
 /// the `rev` recomputed over them.
-pub fn add_to_packet(packet: &mut crate::device_links::packet::NetworkPacket, local: &Local) {
+pub fn add_to_packet(
+    packet: &mut crate::device_links::packet::NetworkPacket,
+    local: &Local,
+    answers: &[crate::device_links::fix_ask::Answer],
+) {
     packet.set("health", crate::core::permissions::health::SCHEMA);
     packet.set(
         "req",
         crate::core::permissions::health::req_to_value(&reports(local)),
     );
+    if !answers.is_empty() {
+        packet.set(
+            "ans",
+            crate::device_links::fix_ask::answers_to_value(answers),
+        );
+    }
     let rev = crate::core::sync::rev_of(std::slice::from_ref(packet), &[]);
     packet.set("rev", rev);
 }
@@ -253,13 +263,23 @@ mod tests {
             ("glide", "portal.missing", None),
             ("terminals", "password.session", Some("password:set")),
         ] {
-            let want = (want.0.to_string(), want.1.to_string(), want.2.map(String::from));
+            let want = (
+                want.0.to_string(),
+                want.1.to_string(),
+                want.2.map(String::from),
+            );
             assert!(got.contains(&want), "{want:?} in {got:?}");
         }
         assert!(!got.iter().any(|(_, id, _)| id == "terminal.access"));
-        let blockers: Vec<&str> = here_for(&l, Key::Notifications).iter().map(|r| r.id).collect();
+        let blockers: Vec<&str> = here_for(&l, Key::Notifications)
+            .iter()
+            .map(|r| r.id)
+            .collect();
         assert_eq!(blockers, ["os.notifications"]);
-        assert!(here_for(&l, Key::Clipboard).is_empty(), "the extension blocks no feature");
+        assert!(
+            here_for(&l, Key::Clipboard).is_empty(),
+            "the extension blocks no feature"
+        );
     }
 
     #[test]
@@ -291,13 +311,13 @@ mod tests {
     #[test]
     fn the_packet_says_health_and_req_and_the_rev_follows_them() {
         let mut a = NetworkPacket::new("desklink.permissions");
-        add_to_packet(&mut a, &local(vec![]));
+        add_to_packet(&mut a, &local(vec![]), &[]);
         assert_eq!(a.body["health"], 1);
         assert_eq!(a.body["req"][0]["id"], "terminal.access");
         let mut b = NetworkPacket::new("desklink.permissions");
         let mut l = local(vec![]);
         l.ui.extension_off = true;
-        add_to_packet(&mut b, &l);
+        add_to_packet(&mut b, &l, &[]);
         assert_ne!(a.get_str("rev"), b.get_str("rev"));
     }
 
@@ -322,9 +342,16 @@ mod tests {
                 {"f": "bogus", "id": "x"}
             ]}))
         ));
-        assert!(store::on_packet(old, &report(json!({"req": [{"f": "*", "id": "x"}]}))));
+        assert!(store::on_packet(
+            old,
+            &report(json!({"req": [{"f": "*", "id": "x"}]}))
+        ));
         assert!(store::req_of(new).len() == 1);
-        assert_eq!(store::req_of(new).len(), 1, "the malformed entry is dropped");
+        assert_eq!(
+            store::req_of(new).len(),
+            1,
+            "the malformed entry is dropped"
+        );
         assert!(store::req_of(old).is_empty());
         store::forget(new);
         store::forget(old);

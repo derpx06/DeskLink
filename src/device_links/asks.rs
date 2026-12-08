@@ -135,7 +135,7 @@ pub(crate) struct Outgoing {
 }
 
 impl Outgoing {
-    fn new(at: Instant, delivered: bool) -> Self {
+    pub(crate) fn new(at: Instant, delivered: bool) -> Self {
         Self {
             at,
             declined: false,
