@@ -1083,6 +1083,8 @@ pub(crate) fn dispatch_webrtc_feature_packet(
                     stored.as_ref().map(|notification| notification.id.as_str()),
                 );
             }
+            // The tray and top-bar mirror follow at once, not on a slow tick.
+            super::state::nudge_tickers();
             Ok(())
         }
         // The phone swiped away one of this computer's notifications (C1):
