@@ -131,18 +131,17 @@ fn notifications_card_studio(daemon: &DaemonHandle, device: &DeviceView) -> gtk:
                 when.set_valign(gtk::Align::Start);
                 row.append(&when);
             }
-            // The row sits in an overlay: Reply and Dismiss appear over its
-            // end on hover or focus, taking no room of their own (no jump).
+            // Reply and Dismiss are a line under the text, always in view, so the
+            // row never reads as read-only (they used to float over it on hover).
+            if actions.first_child().is_some() {
+                actions.add_css_class("home-notif-actions");
+                actions.set_halign(gtk::Align::Start);
+                words.append(&actions);
+            }
             let overlay = gtk::Overlay::builder()
                 .child(&row)
                 .css_classes(["dl-flat-row", "home-notif-row"])
                 .build();
-            if actions.first_child().is_some() {
-                actions.add_css_class("home-notif-actions");
-                actions.set_halign(gtk::Align::End);
-                actions.set_valign(gtk::Align::Center);
-                overlay.add_overlay(&actions);
-            }
             list.append(&overlay);
         }
     } else if shown {
