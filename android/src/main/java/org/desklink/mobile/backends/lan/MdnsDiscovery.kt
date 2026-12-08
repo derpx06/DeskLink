@@ -238,7 +238,8 @@ class MdnsDiscovery {
             if (!mayAnswerService(org.desklink.mobile.helpers.TrustedNetworkHelper.isTrustedNetwork(context))) return
 
             // Let the LanLinkProvider handle the connection
-            val remoteAddress = serviceInfo.host
+            // Null on API 34+ when the service resolved with no address: nothing to answer.
+            val remoteAddress = serviceInfo.host ?: return
             // TODO: In protocol version 8 we should be able to call "identityPacketReceived"
             //       here, since we already have all the info we need to start a connection
             //       and the remaining identity info will be exchanged later.

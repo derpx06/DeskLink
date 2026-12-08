@@ -99,6 +99,9 @@ class ClipboardPlugin : Plugin() {
 
     val computerName: String get() = device.name
 
+    /** Features are flowing to this desk now: an explicit send with no link would only queue and say "sent" (CLIPBOARD-4). */
+    fun linkUp(): Boolean = device.hasActiveWebRtcFeatureTransport
+
     /** The desk says its clipboard sharing is off: it ignores a copy, so an explicit send must say so instead of "sent". */
     fun deskIgnoresClipboard(): Boolean = ignores(device.getPlugin(org.desklink.mobile.plugins.desksettings.DeskSettingsPlugin::class.java)?.settings)
 

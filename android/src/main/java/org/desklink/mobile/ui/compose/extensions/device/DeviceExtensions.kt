@@ -25,7 +25,7 @@ fun Device.toUiModel(): DeviceUiModel {
         summaryRes = if (compareProtocolVersion() > 0) R.string.protocol_version_newer else 0,
         isReachable = isReachable,
         isPaired = isPaired,
-        connection = deviceConnection(isReachable, hasActiveWebRtcFeatureTransport, connectionPath.shown(), webRtcUnavailable),
+        connection = deviceConnection(isReachable, hasActiveWebRtcFeatureTransport, connectionPath.shown(), webRtcUnavailable, quiet = peerQuiet()),
         batteryPercent = battery?.currentCharge,
         charging = battery?.isCharging == true,
         wantsToPair = pairStatus == PairingHandler.PairState.RequestedByPeer,
@@ -37,7 +37,11 @@ fun Device.toUiModel(): DeviceUiModel {
  * only for a LAN pair, AWAY for a direct or relayed one, plain CONNECTED until the path is known.
  * The transport alive means connected even while the bootstrap link is being re-established.
  */
-fun deviceConnection(reachable: Boolean, featuresReady: Boolean, path: WebRtcConnectionPath?, unavailable: Boolean = false): DeviceConnection = when {
+/** A probe is out and unanswered (CONNECTION-3): not "Connected" until the desk answers. */
+private fun Device.peerQuiet() = runCatching { org.desklink.mobile.DeskLinkApplication.getInstance().webRtcCoordinator(deviceId)?.isPeerQuiet() == true }.getOrDefault(false)
+
+fun deviceConnection(reachable: Boolean, featuresReady: Boolean, path: WebRtcConnectionPath?, unavailable: Boolean = false, quiet: Boolean = false): DeviceConnection = when {
+    featuresReady && quiet -> DeviceConnection.CONNECTING
     featuresReady -> when (path) {
         WebRtcConnectionPath.LAN -> DeviceConnection.LOCAL
         WebRtcConnectionPath.DIRECT, WebRtcConnectionPath.TURN -> DeviceConnection.AWAY

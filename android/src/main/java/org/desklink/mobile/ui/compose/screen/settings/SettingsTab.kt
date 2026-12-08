@@ -1208,10 +1208,14 @@ private fun AdvancedGroup(desk: DeskSettings?, actions: SettingsActions, prefs: 
                 val output = context.contentResolver.openOutputStream(uri) ?: error("no stream")
                 output.use {
                     val process = Runtime.getRuntime().exec(org.desklink.mobile.helpers.LogExport.command())
-                    org.desklink.mobile.helpers.LogExport.export(
-                        "DeskLink ${BuildConfig.VERSION_NAME}\nAndroid ${Build.VERSION.RELEASE} (${Build.MANUFACTURER} ${Build.MODEL})",
-                        InputStreamReader(process.inputStream, Charsets.UTF_8).buffered().lineSequence(), it,
-                    )
+                    try {
+                        org.desklink.mobile.helpers.LogExport.export(
+                            "DeskLink ${BuildConfig.VERSION_NAME}\nAndroid ${Build.VERSION.RELEASE} (${Build.MANUFACTURER} ${Build.MODEL})",
+                            InputStreamReader(process.inputStream, Charsets.UTF_8).buffered().lineSequence(), it,
+                        )
+                    } finally {
+                        process.destroy() // closes its pipes; otherwise they wait for the GC
+                    }
                 }
             }.isSuccess
             if (!ok) withContext(Dispatchers.Main) { DeskToast.show(context, failed, true) }

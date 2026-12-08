@@ -26,12 +26,12 @@ class PointerMotionCoalescerTest {
         coalescer.addDelta(1.0, 2.0)
         coalescer.addDelta(3.0, -1.0)
         coalescer.addDelta(0.5, 0.5)
-        assertEquals(emptyList<String>(), sent.map(::describe))
+        assertEquals(listOf("d(1.0,2.0)"), sent.map(::describe)) // the first at once
         assertEquals(1, frames.size)
         vsync()
-        assertEquals(listOf("d(4.5,1.5)"), sent.map(::describe))
+        assertEquals(listOf("d(1.0,2.0)", "d(3.5,-0.5)"), sent.map(::describe))
         vsync()
-        assertEquals(1, sent.size)
+        assertEquals(2, sent.size)
     }
 
     @Test
@@ -41,7 +41,7 @@ class PointerMotionCoalescerTest {
         vsync()
         coalescer.moveTo(40, 50)
         vsync()
-        assertEquals(listOf("p(20,30)", "p(40,50)"), sent.map(::describe))
+        assertEquals(listOf("p(10,10)", "p(20,30)", "p(40,50)"), sent.map(::describe))
     }
 
     @Test

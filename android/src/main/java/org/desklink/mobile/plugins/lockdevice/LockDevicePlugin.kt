@@ -57,6 +57,14 @@ class LockDevicePlugin : Plugin() {
             sendLockState()
         }
 
+        // The desk's answer to this phone's Lock tap: said once it is true, not when the tap was sent (UNLOCK-1).
+        if (np.type == PACKET_TYPE_LOCK && np.has("lockResult")) {
+            val message = context.getString(if (np.getBoolean("lockResult")) R.string.home_locked else R.string.home_lock_failed, device.name)
+            android.os.Handler(android.os.Looper.getMainLooper()).post {
+                org.desklink.mobile.ui.compose.components.DeskToast.show(context, message)
+            }
+        }
+
         // Only a `.request` may instruct this device. `desklink.lock` is the
         // peer reporting *its own* lock state, and reading its `isLocked` as a
         // command meant the desktop's confirmation of a lock the user asked for

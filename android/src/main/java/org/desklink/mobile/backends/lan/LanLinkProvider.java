@@ -94,7 +94,7 @@ public class LanLinkProvider extends BaseLinkProvider {
     final ConcurrentHashMap<InetAddress, Long> lastTcpConnectionTimeByIp = new ConcurrentHashMap<>();
 
     private volatile ServerSocket tcpServer;
-    private DatagramSocket udpServer;
+    private volatile DatagramSocket udpServer;
 
     private final MdnsDiscovery mdnsDiscovery;
 
@@ -433,6 +433,19 @@ public class LanLinkProvider extends BaseLinkProvider {
         return !hasActiveBootstrap;
     }
 
+    /** A link heard from this recently is alive (the desk's LAN heartbeat is every 10 s). */
+    static final long RESTART_BEACON_SILENCE_MILLIS = 12_000;
+
+    /**
+     * Whether a beacon opens a link. Its restart claim (a new instanceId) is unauthenticated, and anyone can send it
+     * with the desk's source address: it replaces the existing link only once that link has gone quiet. A desk that
+     * really restarted closed its old socket (or stopped talking on it), so it is never kept out for long.
+     */
+    static boolean shouldDialBeacon(boolean hasActiveBootstrap, boolean claimsRestart, long existingSilentMillis) {
+        if (shouldOpenDiscoveredBootstrap(hasActiveBootstrap)) return true;
+        return claimsRestart && existingSilentMillis > RESTART_BEACON_SILENCE_MILLIS;
+    }
+
     //I've received their broadcast and should connect to their TCP socket and send my identity.
     @WorkerThread
     private void udpPacketReceived(InetAddress address, String message) {
@@ -448,9 +461,9 @@ public class LanLinkProvider extends BaseLinkProvider {
         // A beacon from a restarted desktop must open a fresh link even though
         // one is "active": that one belongs to the dead previous process.
         final LanLink existing = visibleDevices.get(deviceId);
-        final boolean restarted = existing != null && DeviceInfo.peerRestarted(
+        final boolean claimsRestart = existing != null && DeviceInfo.peerRestarted(
                 existing.getDeviceInfo().instanceId, identityPacket.getString("instanceId", ""));
-        if (!restarted && !shouldOpenDiscoveredBootstrap(existing != null)) {
+        if (!shouldDialBeacon(existing != null, claimsRestart, existing == null ? 0 : existing.silentForMillis())) {
             Log.d(
                 "DeskLink/LanLinkProvider",
                 "Keeping the active bootstrap link for " + deviceId + " after discovery refresh"
@@ -618,8 +631,21 @@ public class LanLinkProvider extends BaseLinkProvider {
      * @param deviceInfo       remote device info
      * @throws IOException if an exception is thrown by {@link LanLink#reset(SSLSocket, DeviceInfo)}
      */
+    /** One per device id: two handshakes for one device finishing together are taken one after the other. */
+    private final ConcurrentHashMap<String, Object> linkLocks = new ConcurrentHashMap<>();
+
+    /**
+     * Serialised per device: two handshakes finishing together (our redial and the desk's dial) both saw no link and
+     * both built one, skipping the link race; the second replaced the first and its registration then closed both.
+     */
     @WorkerThread
     private void addOrUpdateLink(SSLSocket socket, DeviceInfo deviceInfo, boolean weDialed) throws IOException {
+        synchronized (linkLocks.computeIfAbsent(deviceInfo.id, id -> new Object())) {
+            addOrUpdateLinkLocked(socket, deviceInfo, weDialed);
+        }
+    }
+
+    private void addOrUpdateLinkLocked(SSLSocket socket, DeviceInfo deviceInfo, boolean weDialed) throws IOException {
         LanLink link = visibleDevices.get(deviceInfo.id);
         // Checked before the link race hears of it: a socket that is refused must not become the
         // "kept" link that a genuine one arriving within the second would then lose to.
@@ -661,21 +687,30 @@ public class LanLinkProvider extends BaseLinkProvider {
         this.mdnsDiscovery = new MdnsDiscovery(context, this);
     }
 
-    private void setupUdpListener() {
+    /**
+     * One listener at a time: the listener thread's own recovery and a network change could both see no socket and
+     * each bind one (SO_REUSEADDR lets both), leaving one nobody read or closed. Nothing is bound once stopped.
+     */
+    private synchronized void setupUdpListener() {
+        if (udpServer != null || !listening) return;
+        final DatagramSocket server;
         try {
-            udpServer = new DatagramSocket(null);
-            udpServer.setReuseAddress(true);
-            udpServer.setBroadcast(true);
-            udpServer.bind(new InetSocketAddress(UDP_PORT));
+            server = new DatagramSocket(null);
+        } catch (SocketException e) {
+            Log.e("LanLinkProvider", "Error creating udp server. We can send udp broadcasts but not receive them", e);
+            return;
+        }
+        try {
+            server.setReuseAddress(true);
+            server.setBroadcast(true);
+            server.bind(new InetSocketAddress(UDP_PORT));
         } catch (SocketException e) {
             // We ignore this exception and continue without being able to receive broadcasts instead of crashing the app.
             Log.e("LanLinkProvider", "Error binding udp server. We can send udp broadcasts but not receive them", e);
-            if (udpServer != null) {
-                try { udpServer.close(); } catch (Exception ignored) {}
-                udpServer = null;
-            }
+            try { server.close(); } catch (Exception ignored) {}
             return;
         }
+        udpServer = server;
         ThreadHelper.execute(() -> {
             Log.i("UdpListener", "Starting UDP listener");
             // One small buffer for the life of the listener: receive() fills it, and what is kept is copied out.
@@ -683,7 +718,7 @@ public class LanLinkProvider extends BaseLinkProvider {
             while (listening) {
                 packet.setLength(MAX_UDP_PACKET_SIZE);
                 try {
-                    udpServer.receive(packet);
+                    server.receive(packet);
                     final InetAddress from = packet.getAddress();
                     // Cheap checks on the receive thread, before anything is copied or queued: a flood of datagrams from
                     // one source, our own beacon, or a public address costs nothing more.
@@ -712,8 +747,10 @@ public class LanLinkProvider extends BaseLinkProvider {
                     // forever. udpServer was never cleared either, so the
                     // `udpServer == null` recovery in onNetworkChange could
                     // never fire.
-                    try { udpServer.close(); } catch (Exception ignored) {}
-                    udpServer = null;
+                    try { server.close(); } catch (Exception ignored) {}
+                    synchronized (LanLinkProvider.this) {
+                        if (udpServer == server) udpServer = null;
+                    }
                     if (listening) {
                         try {
                             Thread.sleep(UDP_RECOVERY_DELAY_MILLIS);
@@ -927,16 +964,19 @@ public class LanLinkProvider extends BaseLinkProvider {
             return;
         }
 
-        for (InetAddress ip : ipList) {
-            try {
-                socket.send(new DatagramPacket(bytes, bytes.length, ip, MIN_PORT));
-                //Log.i("DeskLink/LanLinkProvider","Udp identity packet sent to address "+client);
-            } catch (IOException e) {
-                Log.e("DeskLink/LanLinkProvider", "Sending udp identity packet failed. Invalid address? (" + ip.toString() + ")", e);
+        try {
+            for (InetAddress ip : ipList) {
+                try {
+                    socket.send(new DatagramPacket(bytes, bytes.length, ip, MIN_PORT));
+                    //Log.i("DeskLink/LanLinkProvider","Udp identity packet sent to address "+client);
+                } catch (IOException | IllegalArgumentException e) {
+                    // IllegalArgumentException: a null or unusable address (an mDNS answer with no host).
+                    Log.e("DeskLink/LanLinkProvider", "Sending udp identity packet failed. Invalid address? (" + ip + ")", e);
+                }
             }
+        } finally {
+            socket.close();
         }
-
-        socket.close();
     }
 
     @Override
@@ -1076,10 +1116,13 @@ public class LanLinkProvider extends BaseLinkProvider {
         } catch (Exception e) {
             Log.e("LanLink", "Exception", e);
         }
-        try {
-            udpServer.close();
-        } catch (Exception e) {
-            Log.e("LanLink", "Exception", e);
+        synchronized (this) {
+            try {
+                if (udpServer != null) udpServer.close();
+            } catch (Exception e) {
+                Log.e("LanLink", "Exception", e);
+            }
+            udpServer = null;
         }
     }
 

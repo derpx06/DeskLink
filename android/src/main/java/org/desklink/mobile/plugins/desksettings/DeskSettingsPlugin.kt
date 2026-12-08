@@ -69,6 +69,8 @@ class DeskSettingsPlugin : Plugin() {
     var pending by mutableStateOf<Map<String, Boolean>>(emptyMap())
         private set
 
+    private val pendingAt = java.util.concurrent.ConcurrentHashMap<String, Long>()
+
     /** The link dropped: the desk's report may no longer be true, and nothing pending will land. */
     fun markStale() {
         pending = emptyMap()
@@ -174,7 +176,10 @@ class DeskSettingsPlugin : Plugin() {
         if (np.type != DeskLinkProtocol.PACKET_TYPE_SETTINGS) return false
         parse(np)?.let {
             settings = it
-            pending = emptyMap()
+            // An older report (sent before the desk heard the ask) must not flicker the switch back: a pending key is
+            // settled by a report that shows the asked value, or after [PENDING_MAX_MS] (PHONE-EXTRAS-10).
+            val now = android.os.SystemClock.elapsedRealtime()
+            pending = pending.filter { (key, asked) -> reportedOn(key) != asked && now - (pendingAt[key] ?: 0L) < PENDING_MAX_MS }
             book.onReport(it.features.orEmpty(), np.getStringList("declined", null).orEmpty())
             asksChanged++
             // A report is only that: the neutral view of it (an older peer has no `desklink.permissions`) is all it changes.
@@ -190,6 +195,7 @@ class DeskSettingsPlugin : Plugin() {
     fun set(key: String, value: Boolean) {
         val packet = requestPacket(key, value) ?: return
         pending = pending + (key to value)
+        pendingAt[key] = android.os.SystemClock.elapsedRealtime()
         org.desklink.mobile.ui.surfaces.DeskSurfaces.refresh(context)
         device.sendPacket(packet, object : org.desklink.mobile.UserActionCallback() {
             override fun onSuccess() = Unit
@@ -210,6 +216,7 @@ class DeskSettingsPlugin : Plugin() {
     override val outgoingPacketTypes: Array<String> = arrayOf(DeskLinkProtocol.PACKET_TYPE_SETTINGS_REQUEST, DeskLinkProtocol.PACKET_TYPE_SETTINGS)
 
     companion object {
+        private const val PENDING_MAX_MS = 5_000L
         const val KEEP_AWAKE = "keepAwake"
         const val CLIPBOARD = "clipboard"
         const val NOTIFICATIONS = "notifications"

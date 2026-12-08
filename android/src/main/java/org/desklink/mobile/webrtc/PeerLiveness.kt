@@ -21,8 +21,13 @@ class PeerLiveness(private val probeAfterMs: Long, private val deadAfterMs: Long
     /** Only real inbound data; the freeze reset never moves it. */
     private var lastHeardAt = 0L
 
+    /** A probe went out and nothing has come back since: the link may be dead; "Connected" is not said meanwhile. */
+    @Volatile var quiet = false
+        private set
+
     @Synchronized
     fun start(now: Long) {
+        quiet = false
         lastInboundAt = now
         lastProbeAt = now
         lastTickAt = now
@@ -30,6 +35,7 @@ class PeerLiveness(private val probeAfterMs: Long, private val deadAfterMs: Long
 
     @Synchronized
     fun onInbound(now: Long) {
+        quiet = false
         lastInboundAt = now
         lastHeardAt = now
     }
@@ -41,10 +47,15 @@ class PeerLiveness(private val probeAfterMs: Long, private val deadAfterMs: Long
      */
     @Synchronized
     fun restart(now: Long) {
+        quiet = false
         lastInboundAt = now
         lastProbeAt = now
         lastTickAt = now
     }
+
+    /** Silence since anything arrived (or the clock was restarted), in ms. */
+    @Synchronized
+    fun silentFor(now: Long): Long = now - lastInboundAt
 
     /** Whether anything really arrived at or after [since] (the screen-on probe's answer). */
     @Synchronized
@@ -53,6 +64,7 @@ class PeerLiveness(private val probeAfterMs: Long, private val deadAfterMs: Long
     @Synchronized
     fun tick(now: Long): Verdict {
         if (now - lastTickAt > FROZEN_GAP_MS) {
+            quiet = false
             lastInboundAt = now
             lastProbeAt = now
         }
@@ -62,6 +74,7 @@ class PeerLiveness(private val probeAfterMs: Long, private val deadAfterMs: Long
             silence >= deadAfterMs -> Verdict.DEAD
             silence >= probeAfterMs && now - lastProbeAt >= probeAfterMs -> {
                 lastProbeAt = now
+                quiet = true
                 Verdict.PROBE
             }
             else -> Verdict.OK

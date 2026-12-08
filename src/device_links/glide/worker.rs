@@ -236,9 +236,10 @@ fn perform(device: Option<&str>, outs: Vec<Out>, portal: Option<&mut Portal>) {
                 crate::device_links::webrtc::capture::notify(
                     crate::device_links::daemon::handle::DaemonEvent::GlideNotice {
                         device_id: device.to_string(),
-                        message: format!(
-                            "{phone} did not accept the pointer. Check that its screen is on and \
-                             unlocked."
+                        message: super::refusal_words(
+                            &phone,
+                            is_dozing(device),
+                            super::report_tuple(device),
                         ),
                     },
                 );
@@ -312,6 +313,8 @@ pub(super) struct State {
     /// A refusal's back-off and whether the person was told, kept across
     /// re-armed sessions: (until, told).
     pub(super) refusal: (Option<Instant>, bool),
+    /// The last "not armed" reason logged, so a change is logged once.
+    pub(super) unarmed_logged: Option<String>,
     /// The wait the window shows (`problem`, "Turn on again").
     pub(super) held_shown: Option<Why>,
     /// When the portal may be asked for a session (once per run).
@@ -342,6 +345,7 @@ impl State {
             arm_failures: 0,
             retry_at: None,
             refusal: (None, false),
+            unarmed_logged: None,
             held_shown: None,
             consent: Consent::new(),
             was_ready: false,
@@ -834,6 +838,23 @@ fn check(
     let allowed = device.as_deref().is_some_and(allows_glide);
     let awake = gliding || !device.as_deref().is_some_and(is_dozing);
     let want = wants_barrier(silent, is_ready, allowed, awake);
+    // Never silent: why the edge is down is logged when it changes (and shown
+    // by `why_not_armed` where the person looks).
+    if let Some(device) = device.as_deref() {
+        let reason = (!want).then(|| {
+            format!(
+                "not armed: ready {is_ready}, allowed {:?}, dozing {}, silent {silent}",
+                phone_allows(device),
+                !awake
+            )
+        });
+        if reason != state.unarmed_logged {
+            if let Some(reason) = &reason {
+                debug_log!("[Glide] {reason}");
+            }
+            state.unarmed_logged = reason;
+        }
+    }
     if state.portal.is_none() {
         // The one place a session is created, and so the one place the
         // desktop's dialog can come from.
@@ -911,6 +932,12 @@ fn check(
                     at - now
                 );
                 state.retry_at = Some(at);
+                set_status(|status| {
+                    status.problem = Some(
+                        "Glide is setting the screen edge again; it needs a moment.".to_string(),
+                    );
+                    status.can_ask_again = false;
+                });
             } else {
                 match open.arm(context, setting.edge) {
                     Ok(barrier) => {

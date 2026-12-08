@@ -115,3 +115,12 @@ fn caps_are_derived_and_sent_as_the_shared_fixture_says() {
         );
     }
 }
+
+#[test]
+fn notes_items_per_packet_is_the_phones() {
+    let f = load(include_str!("../../testdata/wire_values.json"));
+    assert_eq!(
+        f["notesItemsPerPacket"].as_u64(),
+        Some(desklink_core::notes::MAX_ITEMS_PER_PACKET as u64)
+    );
+}

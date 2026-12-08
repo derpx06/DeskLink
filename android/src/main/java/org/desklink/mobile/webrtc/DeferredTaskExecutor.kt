@@ -92,13 +92,19 @@ internal class OffThreadObserver(
         }
         queuedEnvelopes.incrementAndGet()
         queuedBytes.addAndGet(size)
-        post(input?.takeIf { isInput(envelope.channel) } ?: events) {
-            try {
-                target.onEnvelope(envelope)
-            } finally {
-                queuedEnvelopes.decrementAndGet()
-                queuedBytes.addAndGet(-size)
+        try {
+            (input?.takeIf { isInput(envelope.channel) } ?: events).execute {
+                try {
+                    target.onEnvelope(envelope)
+                } finally {
+                    queuedEnvelopes.decrementAndGet()
+                    queuedBytes.addAndGet(-size)
+                }
             }
+        } catch (_: RejectedExecutionException) {
+            // Closed: the task will never run, so give back what it was counted for.
+            queuedEnvelopes.decrementAndGet()
+            queuedBytes.addAndGet(-size)
         }
     }
 

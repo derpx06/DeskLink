@@ -198,7 +198,12 @@ class ClipboardListener private constructor(ctx: Context) {
     @MainThread
     fun readNow(): String? {
         val content = try {
-            cm.primaryClip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.coerceToText(context)?.toString()
+            cm.primaryClip?.takeIf { it.itemCount > 0 }?.let { clip ->
+                val item = clip.getItemAt(0)
+                // A picture or file copied by URI is no text: coerceToText would hand over the content:// string (CLIPBOARD-6).
+                if (item.text == null && item.uri != null && !clip.description.hasMimeType("text/*")) null
+                else item.coerceToText(context)?.toString()
+            }
         } catch (e: Exception) {
             Log.w(TAG, "clipboard: unreadable (${e.javaClass.simpleName})")
             null
@@ -245,7 +250,8 @@ class ClipboardListener private constructor(ctx: Context) {
         if (!force && isSensitive(description)) return false
         if (description.hasMimeType("image/*")) return syncImage(force, only)
         val previous = currentContent
-        val content = readNow() ?: return false
+        // Unreadable now (no focus on Android 10+): forget the stamp so the same copy is tried again when focus comes.
+        val content = readNow() ?: run { lastClipStamp = 0L; return false }
         if (!force && content == previous) return false
         // A fresh process on Android 7 knows no copy time: this is what was there before the app started, not a new copy.
         // Sent as one "made now", it replaced a newer copy made on the computer.
@@ -270,7 +276,7 @@ class ClipboardListener private constructor(ctx: Context) {
     /** An image copy goes as a PNG file transfer; decoding happens off the main thread. */
     @MainThread
     private fun syncImage(force: Boolean, only: ClipboardObserver? = null): Boolean {
-        val uri = try { cm.primaryClip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.uri } catch (_: Exception) { null } ?: return false
+        val uri = try { cm.primaryClip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.uri } catch (_: Exception) { null } ?: run { lastClipStamp = 0L; return false }
         val at = cm.primaryClipDescription?.let { copyTime(it) } ?: System.currentTimeMillis()
         val key = "image:$uri"
         if (!force && key == currentImage) return false

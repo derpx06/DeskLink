@@ -189,6 +189,19 @@ class SyncDigestTest {
 
     private fun held(feature: String): Boolean = digest.havePacket("desk-1").getJSONObject("have")!!.has(feature)
 
+    /**
+     * The desk's live media updates carry no rev. Held past one, the old rev told the next connection "already have it", and the
+     * desk skipped its snapshot while the phone still showed the live track (the desk forgets the same way, packet_handler.rs).
+     */
+    @Test
+    fun aLiveUpdateWithoutARevForgetsTheHeldSnapshot() {
+        digest.record("desk-1", applied(DeskLinkProtocol.PACKET_TYPE_MPRIS, "m1"))
+        digest.record("desk-1", applied(DeskLinkProtocol.PACKET_TYPE_SETTINGS, "s1"))
+        digest.record("desk-1", NetworkPacket(DeskLinkProtocol.PACKET_TYPE_MPRIS))
+        assertFalse(held(SyncDigest.MEDIA))
+        assertTrue("only that feature", held(SyncDigest.SETTINGS))
+    }
+
     @Test
     fun aReloadedPluginNoLongerHoldsTheRevItsPredecessorApplied() {
         digest.record("desk-1", applied(DeskLinkProtocol.PACKET_TYPE_SETTINGS, "s1"))

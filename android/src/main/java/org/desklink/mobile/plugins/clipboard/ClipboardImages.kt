@@ -40,7 +40,9 @@ object ClipboardImages {
     fun receive(context: Context, np: NetworkPacket): Boolean {
         val payload = np.payload ?: return false
         val folder = dir(context)
+        // The clip points at the file for as long as it is on the clipboard: it goes when the next one arrives (or the sweep below), never on a timer.
         expired(folder.listFiles()?.toList().orEmpty(), System.currentTimeMillis()).forEach(File::delete)
+        folder.listFiles()?.forEach(File::delete)
         val file = File(folder, "${UUID.randomUUID()}.png")
         try {
             if (payload.payloadSize !in 1..MAX_BYTES) error("clipboard image of ${payload.payloadSize} bytes")
@@ -56,7 +58,6 @@ object ClipboardImages {
         }
         val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
         Handler(Looper.getMainLooper()).post { ClipboardListener.instance(context).setImage(uri) }
-        Handler(Looper.getMainLooper()).postDelayed({ file.delete() }, KEEP_MS)
         Log.i(TAG, "clipboard: image from the desk (${file.length()} bytes)")
         return true
     }

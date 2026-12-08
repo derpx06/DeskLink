@@ -104,4 +104,17 @@ class PeerLivenessTest {
         liveness.onInbound(60_500)
         assertTrue(liveness.heardSince(60_000))
     }
+
+    /** CONNECTION-3: quiet from the probe until anything arrives; AV2: silentFor feeds the click preflight. */
+    @Test
+    fun quietFromTheProbeUntilTheDeskAnswers() {
+        val liveness = PeerLiveness(5_000, 15_000).apply { start(0) }
+        assertFalse(liveness.quiet)
+        liveness.run(1_000, 5_000)
+        assertTrue(liveness.quiet)
+        assertEquals(5_000, liveness.silentFor(5_000))
+        liveness.onInbound(5_200)
+        assertFalse(liveness.quiet)
+        assertEquals(300, liveness.silentFor(5_500))
+    }
 }

@@ -5,6 +5,8 @@
     "reportKeys": ["keepAwake", "clipboard", "notifications", "relayConfigured", "relay", "commandAlerts", "unlockNearby"],
     "settable": ["clipboard", "commandAlerts", "keepAwake", "notifications"]
   },
+  "_notesItemsPerPacketDoc": "desklink.notes / desklink.snippets {op: items}: the most items either app puts in one packet (the desk reads no more than this from one).",
+  "notesItemsPerPacket": 200,
   "glideAsk": {"set": {"glide": true}},
   "unlockRefusals": ["pref-off", "no-nonce", "expired", "wrong-device", "replayed", "not-locked", "not-lan", "not-ready", "failed", "unsupported"],
   "typingRefusals": ["accessibility-off", "no-text-field", "not-editable", "text-refused", "locked"],

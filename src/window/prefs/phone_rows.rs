@@ -543,6 +543,13 @@ pub(super) fn add_glide_rows(
                 Edge::Bottom => "bottom",
             }
         ),
+        None if crate::device_links::glide::phone_allows(&device.id).is_none()
+            || crate::device_links::webrtc::coordinator::is_dozing(&device.id) =>
+        {
+            crate::device_links::glide::why_for(device, settings)
+                .map(|why| why.words)
+                .unwrap_or_else(|| format!("Waiting for {phone} to say whether Glide is allowed."))
+        }
         None => glide_explained(
             &phone,
             crate::device_links::glide::phone_allows(&device.id),

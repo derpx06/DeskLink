@@ -518,6 +518,9 @@ class Shelf {
         /** A peer's `items` beyond this in one packet are ignored: a 100 KiB packet cannot hold more real ones. */
         const val MAX_ITEMS_PER_PACKET = 500
 
+        /** Items this phone puts in one `items` packet: the desk reads no more than this from one (wire_values.json `notesItemsPerPacket`). */
+        const val ITEMS_PER_PACKET = 200
+
         /** Index entries read from one packet: every stored item fits, and a junk index costs bounded work. */
         const val MAX_INDEX_ENTRIES = 5000
 
@@ -543,15 +546,15 @@ class Shelf {
         /** A body this phone may save: as JSON (escapes counted) within [MAX_SYNCABLE_NOTE_BYTES]. */
         fun syncable(body: String) = body.toByteArray().size <= MAX_NOTE_BYTES && JSONObject.quote(body).toByteArray().size <= MAX_SYNCABLE_NOTE_BYTES
 
-        /** [values] in arrays each under [budget] serialized bytes; a value alone over it is dropped. */
-        fun chunked(values: List<JSONObject>, budget: Int = PACKET_BUDGET): List<JSONArray> {
+        /** [values] in arrays each under [budget] serialized bytes and [maxItems] values; a value alone over the budget is dropped. */
+        fun chunked(values: List<JSONObject>, budget: Int = PACKET_BUDGET, maxItems: Int = Int.MAX_VALUE): List<JSONArray> {
             val out = mutableListOf<JSONArray>()
             var batch = JSONArray()
             var size = 0
             for (value in values) {
                 val length = value.toString().toByteArray().size + 1
                 if (length > budget - 256) continue
-                if (size + length > budget - 256 && batch.length() > 0) {
+                if ((size + length > budget - 256 && batch.length() > 0) || batch.length() >= maxItems) {
                     out += batch
                     batch = JSONArray()
                     size = 0
@@ -684,9 +687,9 @@ class Shelf {
             )
         }
 
-        /** `items` packets for [values], each under [budget] serialized bytes. An item over it alone is dropped. */
+        /** `items` packets for [values], each under [budget] serialized bytes and [ITEMS_PER_PACKET] items. An item over the budget alone is dropped. */
         fun itemsPackets(kind: ShelfKind, values: List<JSONObject>, budget: Int = PACKET_BUDGET): List<NetworkPacket> =
-            chunked(values, budget).map { items ->
+            chunked(values, budget, ITEMS_PER_PACKET).map { items ->
                 NetworkPacket(kind.packetType).apply {
                     this["op"] = "items"
                     this["items"] = items

@@ -112,7 +112,7 @@ SPDX-License-Identifier: GPL-2.0-only OR GPL-3.0-only OR LicenseRef-KDE-Accepted
         <service
             android:name="org.desklink.mobile.plugins.screen.PhoneScreenCaptureService"
             android:exported="false"
-            android:foregroundServiceType="mediaProjection" />
+            android:foregroundServiceType="mediaProjection|connectedDevice" />
         <!-- F1: this phone's microphone or sound while a desk hears it. -->
         <service
             android:name="org.desklink.mobile.plugins.audio.PhoneAudioService"

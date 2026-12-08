@@ -66,6 +66,9 @@ public class MouseReceiverService extends AccessibilityService {
     protected void onServiceConnected() {
         AccessibilitySetupActivity.Companion.markRunning(this);
         AccessibilityGate.serviceConnected();
+        // Bound and usable now: every desk hears Glide is allowed (the report at onCreate came before the bind finished).
+        org.desklink.mobile.helpers.ThreadHelper.execute(() ->
+            org.desklink.mobile.plugins.inputdevicesreceiver.InputDevicesReceiverPlugin.reportAllowedToAll());
         // Create an overlay and display the cursor
         windowManager = ContextCompat.getSystemService(this, WindowManager.class);
         DisplayMetrics displayMetrics = new DisplayMetrics();

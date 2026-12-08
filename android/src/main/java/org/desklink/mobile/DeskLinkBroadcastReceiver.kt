@@ -48,6 +48,8 @@ class DeskLinkBroadcastReceiver : BroadcastReceiver() {
                 // First: the desk stops treating this phone as dozing (contract §11), and every
                 // live peer is probed, rebuilt if it does not answer in 3 s (B2).
                 sendDozeState()
+                // GL1: the desks hear the phone's Glide state now (locked while the keyguard is up, allowed once not).
+                org.desklink.mobile.helpers.ThreadHelper.execute { runCatching { org.desklink.mobile.plugins.inputdevicesreceiver.InputDevicesReceiverPlugin.reportAllowedToAll() } }
                 org.desklink.mobile.helpers.ThreadHelper.execute { runCatching { DeskLinkApplication.getInstance().onScreenOn() } }
                 try {
                     BackgroundService.ForceRefreshConnections(context)
@@ -61,6 +63,10 @@ class DeskLinkBroadcastReceiver : BroadcastReceiver() {
                 org.desklink.mobile.helpers.ThreadHelper.execute { runCatching { DeskLinkApplication.getInstance().onScreenOff() } }
                 // The keyguard is about to show: control and Glide read "locked" to the peers.
                 org.desklink.mobile.plugins.permissions.PermissionsReporter.reportAll()
+                // GL1: told "locked" before anyone crosses to a dark phone; a beat later, so the keyguard state is true.
+                android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({
+                    org.desklink.mobile.helpers.ThreadHelper.execute { runCatching { org.desklink.mobile.plugins.inputdevicesreceiver.InputDevicesReceiverPlugin.reportAllowedToAll() } }
+                }, 500L)
             }
 
             // Unlocked: Glide may be taken again, and the desks that heard "locked" hear so.

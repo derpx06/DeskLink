@@ -72,6 +72,25 @@ class GlideAllowedTest {
     }
 
     @Test
+    fun theReportFollowsTheServiceComingUpAndAnAppRestartReportsOnFeatureReady() {
+        Glide.setAllowed(app, "desk-1", true)
+        val p = plugin()
+        p.reportAllowed()
+        assertEquals(false, sent.last().getBoolean("allowed", true))
+        assertEquals(InputDevicesReceiverPlugin.REASON_ACCESSIBILITY, sent.last().getString("reason"))
+        // The service binds: the next report (MouseReceiverService sends it on create and on connect) is allowed.
+        val service = org.robolectric.Robolectric.setupService(org.desklink.mobile.plugins.mousereceiver.MouseReceiverService::class.java)
+        try {
+            sent.clear()
+            p.onFeatureReady() // a restarted app reports as soon as its link is feature-ready
+            assertEquals(true, sent.single().getBoolean("allowed", false))
+            assertFalse(sent.single().has("reason"))
+        } finally {
+            service.onDestroy()
+        }
+    }
+
+    @Test
     fun notNowWithTheServiceOffStillSaysAccessibilityNotDeclined() {
         Glide.setAllowed(app, "desk-1", true)
         val p = plugin()
