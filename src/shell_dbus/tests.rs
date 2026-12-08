@@ -6,19 +6,33 @@ use super::*;
 
 #[test]
 fn a_running_menu_with_its_files_gone_reads_off() {
-    assert_eq!(status_of(true, true, true, false), ExtensionStatus::Active);
-    assert_eq!(status_of(true, true, false, false), ExtensionStatus::Off);
+    assert_eq!(status_of(true, true, true, false, false), ExtensionStatus::Active);
+    assert_eq!(status_of(true, true, false, false, false), ExtensionStatus::Off);
     assert_eq!(
-        status_of(false, false, true, false),
+        status_of(false, false, true, false, false),
         ExtensionStatus::NeedsLogin
     );
-    assert_eq!(status_of(false, true, true, false), ExtensionStatus::Off);
+    assert_eq!(status_of(false, true, true, false, false), ExtensionStatus::Off);
     // Loaded once and failed (the old copy threw): only a log-in loads it again.
     assert_eq!(
-        status_of(false, true, true, true),
+        status_of(false, true, true, true, false),
         ExtensionStatus::NeedsLogin
     );
-    assert_eq!(status_of(false, false, false, false), ExtensionStatus::Off);
+    assert_eq!(status_of(false, false, false, false, false), ExtensionStatus::Off);
+    // The first Shell newer than shell-version: Turn on cannot work.
+    assert_eq!(
+        status_of(false, true, true, false, true),
+        ExtensionStatus::OutOfDate
+    );
+}
+
+/// The shipped metadata names every Shell DeskLink was built for, up to the newest in CI's list.
+#[test]
+fn metadata_shell_versions_are_listed_and_end_at_the_newest_known() {
+    let metadata = include_str!("../../gnome-shell-extension/desklink@derx06.github.io/metadata.json");
+    for version in ["45", "50", "51"] {
+        assert!(metadata.contains(&format!("\"{version}\"")), "{version}");
+    }
 }
 
 /// W13: the top bar gets a phone's shown items with `base` on this

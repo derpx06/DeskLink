@@ -385,6 +385,14 @@ pub(crate) fn missing(facts: &Facts) -> Vec<Need> {
             fix: Fix::LogOut,
             allow: None,
         }),
+        Some(ExtensionStatus::OutOfDate) => needs.push(Need {
+            id: "extension",
+            on_phone: false,
+            title: "The top bar menu needs a newer DeskLink".into(),
+            detail: "This GNOME is newer than the menu supports. Update DeskLink to get it.".into(),
+            fix: Fix::None,
+            allow: None,
+        }),
         _ => {}
     }
 

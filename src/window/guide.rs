@@ -326,6 +326,11 @@ pub(super) fn cards(facts: &Facts) -> Vec<Card> {
             vec![("Log out…".to_string(), Do::Fix(Fix::LogOut))],
         ),
         Some(ExtensionStatus::Active) => (format!("{top_bar} It is on."), None, Vec::new()),
+        Some(ExtensionStatus::OutOfDate) => (
+            top_bar.to_string(),
+            Some("This GNOME is newer than the menu supports. Update DeskLink.".to_string()),
+            Vec::new(),
+        ),
     };
     out.push(Card {
         id: "top-bar",

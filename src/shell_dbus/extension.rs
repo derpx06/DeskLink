@@ -46,6 +46,12 @@ fn extension_info(reply: &Variant) -> glib::VariantDict {
 
 /// The extension's `state` when GNOME Shell failed to load it (ERROR).
 const EXTENSION_ERROR: f64 = 3.0;
+/// `ExtensionState.OUT_OF_DATE`: GNOME Shell is newer than the extension's `shell-version`.
+const EXTENSION_OUT_OF_DATE: f64 = 4.0;
+
+pub(super) fn is_out_of_date(info: &glib::VariantDict) -> bool {
+    info.lookup::<f64>("state").ok().flatten() == Some(EXTENSION_OUT_OF_DATE)
+}
 
 /// GNOME tried to load ours and it failed (an old copy that threw): it stays so until the next
 /// log-in on Wayland, whatever is switched on in between.
@@ -66,6 +72,8 @@ const APPINDICATOR_UUIDS: [&str; 2] = [
 thread_local! {
     pub(super) static EXTENSION_IS_ACTIVE: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
     /// GNOME failed to load ours ([`is_errored`]): only a log-in loads it again.
+    /// GNOME Shell is newer than the copy's `shell-version`: "Turn on" cannot help.
+    pub(super) static EXTENSION_OUT_OF_DATE_FLAG: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
     pub(super) static EXTENSION_ERRORED: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
     /// GNOME Shell has loaded ours (it may still be off): `GetExtensionInfo`
     /// is not empty. A copy written this session is not loaded until the
@@ -82,6 +90,8 @@ pub enum ExtensionStatus {
     /// Written for this user; GNOME loads it at the next login.
     NeedsLogin,
     Off,
+    /// The running GNOME Shell is newer than this DeskLink's extension supports.
+    OutOfDate,
 }
 
 pub fn extension_status() -> ExtensionStatus {
@@ -91,6 +101,7 @@ pub fn extension_status() -> ExtensionStatus {
         user_extension_dir().join("metadata.json").is_file()
             || !system_copies(&glib::system_data_dirs()).is_empty(),
         EXTENSION_ERRORED.with(|errored| errored.get()),
+        EXTENSION_OUT_OF_DATE_FLAG.with(|flag| flag.get()),
     )
 }
 
@@ -101,7 +112,11 @@ pub(super) fn status_of(
     known: bool,
     installed: bool,
     errored: bool,
+    out_of_date: bool,
 ) -> ExtensionStatus {
+    if out_of_date && !active {
+        return ExtensionStatus::OutOfDate;
+    }
     match (active, installed) {
         (true, true) => ExtensionStatus::Active,
         // Not loaded yet, or loaded once and failed: either way only a log-in helps, and
@@ -177,6 +192,7 @@ pub fn log_out() {
 fn note_ours(info: &glib::VariantDict) {
     EXTENSION_IS_ACTIVE.with(|cell| cell.set(is_active(info)));
     EXTENSION_ERRORED.with(|cell| cell.set(is_errored(info)));
+    EXTENSION_OUT_OF_DATE_FLAG.with(|cell| cell.set(is_out_of_date(info)));
     EXTENSION_KNOWN.with(|cell| cell.set(info.lookup_value("uuid", None).is_some()));
 }
 
@@ -187,6 +203,7 @@ pub(super) fn track_extension(connection: &gio::DBusConnection) {
     let set = |info: &glib::VariantDict| {
         EXTENSION_IS_ACTIVE.with(|cell| cell.set(is_active(info)));
         EXTENSION_ERRORED.with(|cell| cell.set(is_errored(info)));
+    EXTENSION_OUT_OF_DATE_FLAG.with(|cell| cell.set(is_out_of_date(info)));
         EXTENSION_KNOWN.with(|cell| cell.set(true));
     };
     // Broadcast by the Shell (and the extensions service); any sender.

@@ -360,6 +360,12 @@ pub(in crate::window) fn setup_rows(facts: &SetupFacts) -> Vec<SetupRow> {
                 "Installed. GNOME shows it after you log out and back in.",
                 Fix::LogOut,
             ),
+            ExtensionStatus::OutOfDate => (
+                Status::Warn,
+                "Update DeskLink",
+                "This GNOME is newer than the top bar menu supports. A newer DeskLink adds it.",
+                Fix::None,
+            ),
             ExtensionStatus::Off => (
                 Status::Idle,
                 "Off",
