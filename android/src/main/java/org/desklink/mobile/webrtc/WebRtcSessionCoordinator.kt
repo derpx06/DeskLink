@@ -955,6 +955,9 @@ class WebRtcSessionCoordinator(
 
     private var grantedEpoch = 0L
 
+    /** A view this phone ended while the link was not ready: released at the next feature-ready (caller holds lock). */
+    private var owedRelease: String? = null
+
     /** Puts a failed remote action in front of the user instead of only in the log. */
     private fun surfaceRemoteFailure(control: Boolean, error: Throwable) {
         Log.w(TAG, "Remote ${if (control) "control" else "view"} request failed", error)
@@ -1078,6 +1081,8 @@ class WebRtcSessionCoordinator(
                         },
                     )
                 }
+                // Ended while the link was not ready: the desk would keep sharing, so the release is owed to the next feature-ready.
+                if (active?.isReadyForPackets() != true) snap.remoteSessionId?.let { owedRelease = it }
                 releaseHeldInput(); remoteSession.stop()
                 cancelRemoteHeartbeatLocked()
                 // The video track stays: libwebrtc delivers it once per peer, so
@@ -1753,6 +1758,7 @@ class WebRtcSessionCoordinator(
         recovery.markReady()
         device.setWebRtcUnavailable(false)
         startLivenessLocked(binding, attemptId)
+        owedRelease?.let { owed -> owedRelease = null; runCatching { sendReleaseLocked(owed) } }
         publish("FeatureReady", "LAN is now bootstrap and signaling only")
         // Every owner sends its full snapshot (battery, phone media, clipboard,
         // notifications…); the desk replaces its copy (contract Phase 1).

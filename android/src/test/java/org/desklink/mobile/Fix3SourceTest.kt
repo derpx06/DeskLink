@@ -1,0 +1,18 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later */
+package org.desklink.mobile
+
+import java.io.File
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/** Source pins for round-3 fixes that have no JVM seam (each names its audit id). */
+class Fix3SourceTest {
+    private fun src(path: String) = File("src/main/java/org/desklink/mobile/$path").readText()
+
+    @Test
+    fun desksScreen2_aReleaseSentWhileTheLinkWasNotReadyIsOwedToTheNextFeatureReady() {
+        val c = src("webrtc/WebRtcSessionCoordinator.kt")
+        assertTrue("owedRelease = it" in c)
+        assertTrue(c.substringAfter("private fun completeFeatureReadyLocked").substringBefore("device.onFeatureReady()").contains("sendReleaseLocked(owed)"))
+    }
+}
