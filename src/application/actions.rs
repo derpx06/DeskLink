@@ -248,6 +248,38 @@ impl DesklinkApplication {
                 }
             })
             .build();
+        // Fix / Not now on a phone's fix request, and the buttons of a
+        // problem notification.
+        let fix_answer_action = gio::ActionEntry::builder("fix-answer")
+            .parameter_type(Some(glib::VariantTy::new("(sssb)").expect("valid type")))
+            .activate(move |app: &Self, _, target| {
+                if let Some((device, key, id, accept)) =
+                    target.and_then(|target| target.get::<(String, String, String, bool)>())
+                {
+                    app.answer_fix(&device, &key, &id, accept);
+                }
+            })
+            .build();
+        let problem_fix_action = gio::ActionEntry::builder("problem-fix")
+            .parameter_type(Some(glib::VariantTy::new("(ss)").expect("valid type")))
+            .activate(move |app: &Self, _, target| {
+                if let Some((device, key)) =
+                    target.and_then(|target| target.get::<(String, String)>())
+                {
+                    app.problem_fix(&device, &key);
+                }
+            })
+            .build();
+        let problem_ask_action = gio::ActionEntry::builder("problem-ask")
+            .parameter_type(Some(glib::VariantTy::new("(ss)").expect("valid type")))
+            .activate(move |app: &Self, _, target| {
+                if let Some((device, key)) =
+                    target.and_then(|target| target.get::<(String, String)>())
+                {
+                    app.problem_ask(&device, &key);
+                }
+            })
+            .build();
         let glide_again_action = gio::ActionEntry::builder("glide-again")
             .activate(|_: &Self, _, _| crate::device_links::glide::ask_again())
             .build();
@@ -280,6 +312,9 @@ impl DesklinkApplication {
             dial_action,
             open_held_link_action,
             ask_answer_action,
+            fix_answer_action,
+            problem_fix_action,
+            problem_ask_action,
             glide_again_action,
             stop_ring_action,
         ]);

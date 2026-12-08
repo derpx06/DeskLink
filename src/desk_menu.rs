@@ -90,9 +90,12 @@ pub(crate) fn tooltip(devices: &[DeviceView]) -> String {
         .map(header_words)
         .collect();
     if lines.is_empty() {
-        "No device paired".to_string()
-    } else {
-        lines.join("\n")
+        return "No device paired".to_string();
+    }
+    // What needs a person comes first: "2 things need attention: ...".
+    match crate::device_links::fix_ask::attention(devices) {
+        Some(attention) => format!("{attention}\n{}", lines.join("\n")),
+        None => lines.join("\n"),
     }
 }
 

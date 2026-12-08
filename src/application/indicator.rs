@@ -340,6 +340,7 @@ impl DesklinkApplication {
                         &notification,
                     );
                 }
+                app.fix_notices(&daemon.devices());
                 if let Some(tray) = app.imp().tray.borrow().as_ref() {
                     let devices = daemon.devices();
                     let hand_off = crate::device_links::desk_features::handoff_possible();
@@ -366,6 +367,124 @@ impl DesklinkApplication {
                 glib::ControlFlow::Continue
             })
         });
+    }
+
+    /// Fix requests (`desklink.fix.request`) and problems as notifications
+    /// (`docs/HEALTH.md` section 6): a request from a phone with Fix and Not
+    /// now; what this computer asked, "Waiting" replaced by the answer; a
+    /// problem on a feature the person tried, with Fix here or Ask.
+    fn fix_notices(&self, devices: &[crate::device_links::device::DeviceView]) {
+        use crate::device_links::fix_ask;
+        let name_of = |id: &str| {
+            devices.iter().find(|d| d.id == id).map_or_else(
+                || "Your device".to_string(),
+                |d| crate::peer_words::peer_label(&d.name, &d.device_type),
+            )
+        };
+        let (new, gone) = fix_ask::prompt_notices();
+        for id in gone {
+            self.withdraw_notification(&id);
+        }
+        for prompt in new {
+            let notification = crate::application::desk_notification(&format!(
+                "{} asks to {}",
+                name_of(&prompt.device),
+                prompt.fix.words()
+            ));
+            notification.set_body(Some(if prompt.fix.sensitive() {
+                "You confirm this in DeskLink. Nothing changes until you do."
+            } else {
+                "Fix opens the right place. Nothing changes until you do."
+            }));
+            notification.set_priority(gio::NotificationPriority::High);
+            for (label, accept) in [("Fix", true), ("Not now", false)] {
+                notification.add_button_with_target_value(
+                    label,
+                    "app.fix-answer",
+                    Some(
+                        &(
+                            prompt.device.as_str(),
+                            prompt.key.wire(),
+                            prompt.id.as_str(),
+                            accept,
+                        )
+                            .to_variant(),
+                    ),
+                );
+            }
+            crate::application::open_on_click(
+                &notification,
+                "app.show-page",
+                Some(&page_of(prompt.key).to_variant()),
+            );
+            self.send_notification(
+                Some(&fix_ask::prompt_id(&prompt.device, prompt.key, &prompt.id)),
+                &notification,
+            );
+        }
+        let unmet = |device: &str, key, id: &str| {
+            devices.iter().find(|d| d.id == device).is_none_or(|d| {
+                d.peer_req
+                    .iter()
+                    .any(|r| r.id == id && (r.feature.is_none() || r.feature == Some(key)))
+            })
+        };
+        for notice in fix_ask::ask_notices(unmet) {
+            let (title, body) = fix_ask::ask_words(&notice, &name_of(&notice.device));
+            let notification = crate::application::desk_notification(&title);
+            notification.set_body(body.as_deref());
+            self.send_notification(Some(&notice.id), &notification);
+        }
+        let current: Vec<_> = devices
+            .iter()
+            .filter(|d| d.trusted && d.feature_transport_ready)
+            .flat_map(|d| {
+                d.blockers
+                    .iter()
+                    .map(|(key, blocker)| (d.id.clone(), *key, blocker.clone()))
+            })
+            .collect();
+        let (post, withdraw) = fix_ask::problems_step(&current);
+        for id in withdraw {
+            self.withdraw_notification(&id);
+        }
+        for problem in post {
+            use crate::core::permissions::health::{FixKind, Side};
+            let name = name_of(&problem.device);
+            let subject = match problem.blocker.side {
+                Side::Here => "this computer",
+                Side::Peer => name.as_str(),
+            };
+            let notification = crate::application::desk_notification(&format!(
+                "{} can't work: {}",
+                fix_ask::feature_title(problem.key),
+                problem.blocker.reason.words(subject)
+            ));
+            let target = (problem.device.as_str(), problem.key.wire()).to_variant();
+            match problem.blocker.action {
+                FixKind::Open | FixKind::Local => {
+                    notification.add_button_with_target_value(
+                        "Fix here",
+                        "app.problem-fix",
+                        Some(&target),
+                    );
+                }
+                FixKind::Ask => {
+                    notification.add_button_with_target_value(
+                        &format!("Ask {}", name),
+                        "app.problem-ask",
+                        Some(&target),
+                    );
+                }
+                FixKind::None => {}
+            }
+            crate::application::open_on_click(
+                &notification,
+                "app.show-page",
+                Some(&page_of(problem.key).to_variant()),
+            );
+            self.send_notification(Some(&problem.id), &notification);
+        }
     }
 
     /// Walk-away lock: the look at every phone, and what it asks for (a
@@ -491,5 +610,17 @@ impl DesklinkApplication {
                 }
             }
         }
+    }
+}
+
+/// The page a notification's click opens for a feature.
+fn page_of(key: crate::device_links::permissions::Key) -> &'static str {
+    use crate::device_links::permissions::Key;
+    match key {
+        Key::Terminals => "terminals",
+        Key::Notifications => "notifications",
+        Key::Files | Key::Photos => "files",
+        Key::Contacts | Key::Calls => "contacts",
+        _ => "home",
     }
 }
