@@ -427,7 +427,7 @@ fn watch(stop: &AtomicBool, clicked: &AtomicBool, on_change: &dyn Fn(bool)) -> R
                         retry = Some((sender, path, tries, at));
                     }
                 }
-                thread::sleep(Duration::from_millis(20));
+                thread::sleep(Duration::from_millis(5));
             }
             Ok(())
         })
