@@ -1210,9 +1210,13 @@ impl Inner {
         if self.shown.replace(generation) == generation {
             return;
         }
-        // Reminders of notes that are gone.
-        let all = notes::notes();
-        {
+        // Reminders of notes that are gone: not those only in the trash (a
+        // restore brings them back), and nothing while the shelf is not loaded.
+        if notes::available() {
+            let all: Vec<Note> = notes::notes()
+                .into_iter()
+                .chain(notes::trashed_notes())
+                .collect();
             let known: std::collections::HashSet<&str> =
                 all.iter().map(|n| n.id.as_str()).collect();
             if local::read(|l| l.clone().prune(|id| known.contains(id))) {
@@ -1224,7 +1228,7 @@ impl Inner {
         self.rebuild();
         let open = self.editor.open.borrow().clone();
         if let Some((id, modified)) = open {
-            let typing = self.editor.pending.borrow().is_some();
+            let typing = self.editor.pending.borrow().is_some() || self.editor.dirty.get();
             match notes::note(&id) {
                 // Deleted on the phone.
                 None if !typing => self.editor.load(None),
