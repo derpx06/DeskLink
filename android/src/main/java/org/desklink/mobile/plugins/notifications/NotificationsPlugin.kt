@@ -670,6 +670,9 @@ class NotificationsPlugin : Plugin(), NotificationReceiver.NotificationListener 
         } else {
             sendSnapshot(ids)
         }
+        // "Only while the screen is locked": a reconnect does not send the bodies that option withholds (the ids above still go).
+        val withheld = sharedPreferences.getBoolean(PREF_NOTIFICATION_SCREEN_OFF, false) && !keyguardManager.isKeyguardLocked
+        if (withheld) return
         for (notification in mirrored) {
             sendNotification(notification, true)
         }
