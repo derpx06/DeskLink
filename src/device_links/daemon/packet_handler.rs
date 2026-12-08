@@ -1153,12 +1153,30 @@ pub(crate) fn dispatch_webrtc_feature_packet(
             let (device_id, packet) = (device_id.clone(), packet.clone());
             let instance = binding.link.info.instance_id.clone();
             crate::device_links::desk_features::run_later_reliably(move || {
-                for request in crate::device_links::contacts::on_snapshot(
+                let requests = crate::device_links::contacts::on_snapshot(
                     &device_id,
                     instance.as_deref(),
                     &packet,
-                ) {
-                    crate::device_links::desk_features::send(&device_id, &request);
+                );
+                // The phone answers 60 requests a minute: the first ones go at
+                // once, a large address book's rest one a second after them.
+                let rest = requests.get(crate::device_links::contacts::BURST_REQUESTS..);
+                for request in requests
+                    .iter()
+                    .take(crate::device_links::contacts::BURST_REQUESTS)
+                {
+                    crate::device_links::desk_features::send(&device_id, request);
+                }
+                if let Some(rest) = rest.filter(|rest| !rest.is_empty()) {
+                    let (device_id, rest) = (device_id.clone(), rest.to_vec());
+                    let _ = std::thread::Builder::new()
+                        .name("desklink-contacts-pace".into())
+                        .spawn(move || {
+                            for request in rest {
+                                std::thread::sleep(crate::device_links::contacts::PACE);
+                                crate::device_links::desk_features::send(&device_id, &request);
+                            }
+                        });
                 }
             });
             Ok(())
