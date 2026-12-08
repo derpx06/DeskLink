@@ -292,6 +292,9 @@ pub(crate) fn attach_bootstrap_link(
             "[DL-WRTC-BOOT] {} restarted (new instance); replacing its session",
             device_id
         );
+        // What the old process confirmed in its handover is not known of the
+        // new one (an update may have changed it): the next handover decides.
+        crate::device_links::features::forget_peer_profile(device_id);
     }
 
     // The incumbent is closed, or open but silent (a frozen phone's old socket
