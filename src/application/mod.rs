@@ -438,6 +438,11 @@ impl DesklinkApplication {
     /// The one notification for the web links held from `device_id`: "N
     /// more links from <phone>", an Open button for each of the newest
     /// three; withdrawn when none is left.
+    /// Brings the main window up (a dialog on a hidden window is never seen).
+    pub(crate) fn raise_main_window(&self) {
+        present_window(&self.main_window());
+    }
+
     pub(crate) fn show_held_links(&self, device_id: &str) {
         let id = format!("held-links-{device_id}");
         let Some((phone, links)) = crate::device_links::daemon::held_links(device_id) else {

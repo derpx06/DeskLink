@@ -549,6 +549,19 @@ impl DesklinkWindow {
 
     /// A phone wants to open `url`, which is not a web page: asked first, with
     /// the kind named, Cancel as the default, and one question at a time.
+    /// A dialog on the hidden window (DeskLink in the tray) is never seen and
+    /// the offer lapses: bring the window up first.
+    pub(super) fn raise_if_hidden(&self) {
+        if !self.is_visible() {
+            if let Some(app) = self
+                .application()
+                .and_downcast::<crate::DesklinkApplication>()
+            {
+                app.raise_main_window();
+            }
+        }
+    }
+
     pub(super) fn ask_to_open_link(&self, phone: &str, url: &str) {
         thread_local! {
             static OPEN: std::cell::RefCell<Option<glib::WeakRef<adw::AlertDialog>>> =
