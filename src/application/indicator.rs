@@ -45,11 +45,18 @@ impl DesklinkApplication {
         let mut approving = std::collections::HashSet::<String>::new();
         let mut glide_asking = std::collections::HashSet::<String>::new();
         let mut notices = crate::transfer_notice::Notices::default();
+        let mut reminded = std::time::Instant::now();
         crate::ticker::every_tick(move || {
             crate::guard("app tick", glib::ControlFlow::Continue, || {
                 let Some(app) = app.upgrade() else {
                     return glib::ControlFlow::Break;
                 };
+                // Note reminders come due with no window open too (the service
+                // starts without one).
+                if reminded.elapsed() >= std::time::Duration::from_secs(10) {
+                    reminded = std::time::Instant::now();
+                    crate::window::tick_reminders();
+                }
                 let Some(daemon) = app.daemon_handle() else {
                     return glib::ControlFlow::Continue;
                 };

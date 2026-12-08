@@ -53,6 +53,7 @@ mod contacts;
 mod guide;
 pub(crate) mod history;
 mod notes;
+pub(crate) use notes::tick_reminders;
 mod notes_clipboard;
 mod notes_editor;
 mod notes_local;
