@@ -47,7 +47,7 @@ public class FindMyPhonePlugin extends Plugin {
     private int notificationId;
     private AudioManager audioManager;
     private MediaPlayer mediaPlayer;
-    private int previousVolume = -1;
+    private boolean holdsVolume = false;
     private FlashlightManager flashlightManager;
     private Vibrator vibrator;
     /** The ringtone could not be played on the last ring: vibrate and flash instead. */
@@ -169,9 +169,8 @@ public class FindMyPhonePlugin extends Plugin {
             return;
         }
         // Make sure we are heard even when the phone is silent, restore original volume later
-        previousVolume = audioManager.getStreamVolume(AudioManager.STREAM_ALARM);
-        RingVolume.remember(context, previousVolume);
-        audioManager.setStreamVolume(AudioManager.STREAM_ALARM, audioManager.getStreamMaxVolume(AudioManager.STREAM_ALARM), 0);
+        RingVolume.acquire(context, audioManager);
+        holdsVolume = true;
         mediaPlayer.start();
         scheduleRingLimit();
     }
@@ -256,10 +255,9 @@ public class FindMyPhonePlugin extends Plugin {
         if (mediaPlayer == null) {
             return;
         }
-        if (previousVolume != -1) {
-            audioManager.setStreamVolume(AudioManager.STREAM_ALARM, previousVolume, 0);
-            previousVolume = -1;
-            RingVolume.forget(context);
+        if (holdsVolume) {
+            holdsVolume = false;
+            RingVolume.release(context, audioManager);
         }
         mediaPlayer.stop();
         mediaPlayer.release();
