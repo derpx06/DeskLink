@@ -200,7 +200,7 @@ pub fn setting_words(detail: &str) -> String {
         "clipboard" => "Clipboard sync",
         "notifications" => "Notifications on this computer",
         "commandAlerts" => "Alerts when a command finishes",
-        "unlockNearby" => "Unlock with the phone",
+        "unlockNearby" => "Unlock nearby",
         "galleryAccepted" => "Accept photos",
         "dndSync" => "Do Not Disturb sharing",
         other => other,

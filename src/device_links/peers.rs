@@ -54,6 +54,7 @@ fn forget_live_and_connection_state(device_id: &str) {
     daemon::packet_handler::forget_links(device_id);
     daemon::state::forget_error_time(device_id);
     daemon::state::forget_art_requests(device_id);
+    crate::device_links::desk_features::forget_declined(device_id);
     sync::forget_device(device_id);
     session_lock::forget_unlock(device_id);
     crate::device_links::gallery::forget(device_id);
@@ -149,6 +150,8 @@ mod tests {
             // The device card preview's last drawn battery level and link
             // state, per device: UI state of a few bytes, redrawn on the next look.
             "window/overview/preview.rs:KEPT",
+            // Who owns a bus name (the Shell, KRunner): not a device's.
+            "shell_dbus/clients.rs:OWNERS",
             "window/calls.rs:ANSWERED_HERE",
             "window/calls.rs:LAST_LIVE",
             "window/transfers/cards.rs:SHOWN",

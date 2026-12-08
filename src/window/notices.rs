@@ -573,7 +573,7 @@ impl DesklinkWindow {
             let (network, window) = (network.clone(), window.clone());
             if let Some(window) = window.upgrade() {
                 window.show_feature_toast(&format!(
-                    "Joining “{}”. Your phone may drop off DeskLink if this computer changes network",
+                    "Joining “{}”. Your device may drop off DeskLink if this computer changes network",
                     network.ssid
                 ));
             }

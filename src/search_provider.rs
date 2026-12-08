@@ -760,22 +760,19 @@ pub(crate) mod tests {
     fn result_metas_carry_name_description_and_icon() {
         sources_and(|sources| {
             let all = candidates(sources);
-            let metas = metas(&all, &["ring:p1".to_string(), "gone".to_string()]);
+            let metas = metas(&all, &["act:p1:Ring".to_string(), "gone".to_string()]);
             assert_eq!(metas.n_children(), 1, "unknown ids are skipped");
             let meta = glib::VariantDict::new(Some(&metas.child_value(0)));
-            assert_eq!(
-                meta.lookup::<String>("name").unwrap().unwrap(),
-                "Ring Pixel"
-            );
+            assert_eq!(meta.lookup::<String>("name").unwrap().unwrap(), "Ring");
             assert_eq!(
                 meta.lookup::<String>("description").unwrap().unwrap(),
-                "Find your device"
+                "Find Pixel"
             );
             assert!(meta
                 .lookup::<String>("gicon")
                 .unwrap()
                 .unwrap()
-                .contains("audio-volume-high"));
+                .contains("desklink-notifications-symbolic"));
         });
     }
 

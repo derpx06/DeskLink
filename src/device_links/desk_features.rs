@@ -566,6 +566,11 @@ fn hold_declined(device_id: &str, key: &str) {
     }
 }
 
+/// An unpaired phone's unheard declines go with it.
+pub(crate) fn forget_declined(device_id: &str) {
+    take_declined(device_id);
+}
+
 fn take_declined(device_id: &str) -> Vec<String> {
     let Ok(mut held) = UNHEARD_DECLINES.lock() else {
         return Vec::new();
