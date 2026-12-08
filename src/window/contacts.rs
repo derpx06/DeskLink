@@ -96,6 +96,7 @@ const ASKING: &str = "Asking the phone…";
 
 /// The contacts to draw for `terms` (lowercased, space-separated: every one
 /// must match), at most [`MAX_ROWS`], and how many matched in all.
+#[cfg(test)]
 fn select<'a>(all: &'a [Contact], terms: &str) -> (Vec<&'a Contact>, usize) {
     let haystacks: Vec<String> = all.iter().map(haystack).collect();
     select_in(all, &haystacks, terms)
@@ -112,10 +113,8 @@ fn select_in<'a>(
     let mut matched = 0;
     let mut shown = Vec::new();
     for (contact, haystack) in all.iter().zip(haystacks) {
-        if !words.is_empty() {
-            if !words.iter().all(|word| haystack.contains(word)) {
-                continue;
-            }
+        if !words.is_empty() && !words.iter().all(|word| haystack.contains(word)) {
+            continue;
         }
         matched += 1;
         if shown.len() < MAX_ROWS {
