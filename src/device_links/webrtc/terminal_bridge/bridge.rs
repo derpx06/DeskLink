@@ -25,6 +25,9 @@ pub(super) struct Attachment {
     told_desk_window: (bool, bool),
     /// The size this peer's screen wants, from its last `Resize`.
     viewport: Option<(u16, u16)>,
+    /// A viewer (another device types here) was told once that its typing is
+    /// not taken.
+    viewer_told: bool,
 }
 
 pub(super) struct TerminalBridge {
@@ -37,7 +40,6 @@ pub(super) struct TerminalBridge {
     /// Everything waiting to go to the peer, in order.
     pub(super) outbox: VecDeque<TerminalEvent>,
     outbox_bytes: usize,
-    /// One "input was refused" report per burst, not one per keystroke chunk.
     /// When input was last refused (the program is not reading): what follows
     /// within [`BURST_GAP`] is the same paste and is dropped whole, not
     /// written with a hole in it.
@@ -62,6 +64,9 @@ pub(super) fn rotated(mut ids: Vec<String>, next_first: &mut usize) -> Vec<Strin
     }
     ids
 }
+
+/// Said to a device whose typing another device's lease holds back.
+pub(super) const VIEW_ONLY: &str = "Another device is typing here. This one is view only.";
 
 /// Input chunks closer together than this after a refusal are one burst.
 const BURST_GAP: std::time::Duration = std::time::Duration::from_millis(500);
@@ -267,6 +272,7 @@ impl TerminalBridge {
                         told_size: (rows, cols),
                         told_desk_window: desk_window,
                         viewport: None,
+                        viewer_told: false,
                     },
                 );
                 Ok(())
@@ -365,12 +371,22 @@ impl TerminalBridge {
         // Typing needs an attachment, and the keyboard. Being attached with the
         // lease free — because the previous writer detached — is enough to take
         // it; a viewer while somebody else holds it is dropped, not an error.
+        if !self.attached.contains_key(&chunk.terminal_id) {
+            return Ok(());
+        }
+        if !registry.claim_writer(&chunk.terminal_id, &self.wire.peer_device_id) {
+            // Said once per attach, so the phone can show "view only" instead
+            // of typing into nothing.
+            if let Some(attachment) = self.attached.get_mut(&chunk.terminal_id) {
+                if !std::mem::replace(&mut attachment.viewer_told, true) {
+                    self.refuse(Some(chunk.terminal_id.clone()), VIEW_ONLY);
+                }
+            }
+            return Ok(());
+        }
         let Some(attachment) = self.attached.get(&chunk.terminal_id) else {
             return Ok(());
         };
-        if !registry.claim_writer(&chunk.terminal_id, &self.wire.peer_device_id) {
-            return Ok(());
-        }
         // The last desk window closed since this phone last resized: its
         // size again.
         if let Some(viewport) = attachment.viewport {
