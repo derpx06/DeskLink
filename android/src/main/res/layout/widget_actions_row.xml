@@ -25,14 +25,14 @@
             android:id="@+id/act_screen_icon"
             android:layout_width="48dp"
             android:layout_height="32dp"
-            android:background="@drawable/widget_chip"
+            android:background="@drawable/widget_hero_tile"
             android:importantForAccessibility="no"
             android:paddingStart="13dp"
             android:paddingTop="5dp"
             android:paddingEnd="13dp"
             android:paddingBottom="5dp"
             android:src="@drawable/sym_desktop_windows"
-            android:tint="@color/widget_glyph" />
+            android:tint="@color/widget_on_accent" />
 
         <TextView
             android:id="@+id/act_screen_label"
