@@ -172,11 +172,11 @@ fn every_page_fits_the_window_at_every_width() {
                 settings.set_gtk_xft_dpi((96.0 * 1024.0 * scale) as i32);
             }
             let window = window_at(width);
-            for (page, label) in PAGES
-                .iter()
-                .map(|(page, _, _)| (*page, *page))
-                .chain([("files", "bucket-list"), ("files", "bucket-grid")])
-            {
+            for (page, label) in PAGES.iter().map(|(page, _, _)| (*page, *page)).chain([
+                ("files", "bucket-list"),
+                ("files", "bucket-grid"),
+                ("home", "home-away"),
+            ]) {
                 window.show_page(page);
                 if label.starts_with("bucket") {
                     // The open Bucket, with files in it, as a list and as a grid.
@@ -187,6 +187,17 @@ fn every_page_fits_the_window_at_every_width() {
                     ] {
                         debug_verbs::debug_ui_verb(&window, verb, id, arg);
                     }
+                }
+                if label == "home-away" {
+                    // Home with the phone out of reach (the last view: the window is not reused).
+                    for (verb, id, arg) in [
+                        ("fake-clear", "", ""),
+                        ("fake-device", "unreachable", "Pixel_9"),
+                        ("select", "0", ""),
+                    ] {
+                        debug_verbs::debug_ui_verb(&window, verb, id, arg);
+                    }
+                    window.show_page(page);
                 }
                 spin();
                 spin();

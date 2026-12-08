@@ -34,6 +34,8 @@ pub(super) fn card(daemon: &DaemonHandle, device: &DeviceView) -> gtk::Box {
         .spacing(22)
         .css_classes(["away-card"])
         .build();
+    // The picture goes over the words when the window is compact.
+    panel.set_widget_name("responsive");
     // The device, drawn dashed in the accent's tint (decoration).
     let art = gtk::CenterBox::builder()
         .valign(gtk::Align::Center)
@@ -70,8 +72,12 @@ pub(super) fn card(daemon: &DaemonHandle, device: &DeviceView) -> gtk::Box {
     });
     let by_address = button(ButtonKind::Tonal, "Add by address", None);
     by_address.set_widget_name("add-address");
-    let buttons = gtk::Box::builder()
-        .spacing(8)
+    // (a flow: the second button goes under the first on a narrow card)
+    let buttons = gtk::FlowBox::builder()
+        .selection_mode(gtk::SelectionMode::None)
+        .column_spacing(8)
+        .row_spacing(8)
+        .homogeneous(false)
         .halign(gtk::Align::Start)
         .margin_top(8)
         .build();
@@ -126,6 +132,7 @@ pub(super) fn address_row(daemon: &DaemonHandle, device_id: &str) -> gtk::Box {
     let field = gtk::Entry::builder()
         .placeholder_text("192.168.1.20 or phone.local")
         .hexpand(true)
+        .width_chars(8)
         .build();
     field.set_widget_name("address-entry");
     field.update_property(&[gtk::accessible::Property::Label(
