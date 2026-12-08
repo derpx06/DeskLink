@@ -27,7 +27,7 @@ import android.view.inputmethod.BaseInputConnection
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputConnection
 import android.view.inputmethod.InputMethodManager
-import android.widget.Scroller
+import android.widget.OverScroller
 import androidx.core.content.edit
 import com.termux.terminal.TerminalEmulator
 import com.termux.terminal.TextStyle
@@ -104,7 +104,26 @@ class TerminalView(context: Context, private val host: Host) : View(context), Te
     private var topRow = 0
     private var scrollRemainder = 0f
     private var scaleAccumulator = 1f
-    private val scroller = Scroller(context)
+    private val scroller = OverScroller(context)
+
+    /** Pixels the content is shifted down by below [topRow] (pixel-smooth history scrolling); 0 at the live screen. */
+    private var scrollRem = 0
+
+    private val density = resources.displayMetrics.density
+    private val padX = (PAD_X_DP * density).toInt()
+    private val padY = (PAD_Y_DP * density).toInt()
+    private val handleRadius = HANDLE_DP * density
+    private val handlePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = HANDLE_COLOR }
+    private var draggingHandle = 0
+
+    /** The area the grid is laid out in: the view less its padding. */
+    private fun areaW() = width - paddingLeft - paddingRight
+    private fun areaH() = height - paddingTop - paddingBottom
+
+    private fun toLive() {
+        topRow = 0
+        scrollRem = 0
+    }
 
     // Selection, in emulator coordinates (rows are relative to the live screen, negative = scrollback).
     private var selecting = false
@@ -151,6 +170,7 @@ class TerminalView(context: Context, private val host: Host) : View(context), Te
                     return true
                 }
                 val s = screen ?: return true
+                if (s.withEmulator { !it.isMouseTrackingActive }) linkAt(e)?.let { confirmOpen(it); return true }
                 if (s.withEmulator { it.isMouseTrackingActive }) {
                     // A tap is a click for programs that track the mouse (tmux, vim with mouse=a).
                     val (col, row) = screenCell(e)
@@ -179,6 +199,10 @@ class TerminalView(context: Context, private val host: Host) : View(context), Te
                     invalidate()
                     return true
                 }
+                if (!relativeScroll()) {
+                    scrollByPixels(-distanceY.toInt())
+                    return true
+                }
                 val distance = distanceY + scrollRemainder
                 val rows = (distance / lineSpacing).toInt()
                 scrollRemainder = distance - rows * lineSpacing
@@ -188,27 +212,26 @@ class TerminalView(context: Context, private val host: Host) : View(context), Te
 
             override fun onFling(e1: MotionEvent?, e2: MotionEvent, velocityX: Float, velocityY: Float): Boolean {
                 val s = screen ?: return true
-                if (!scroller.isFinished) return true
-                val relative = s.withEmulator { it.isMouseTrackingActive || it.isAlternateBufferActive }
-                val history = s.withEmulator { it.screen.activeTranscriptRows }
-                val velocity = -(velocityY * FLING_SCALE).toInt()
-                if (relative) {
-                    scroller.fling(0, 0, 0, velocity, 0, 0, -rows() / 2, rows() / 2)
-                } else {
-                    scroller.fling(0, topRow, 0, velocity, 0, 0, -history, 0)
-                }
+                if (maxPanY() > 0) return true
+                val relative = relativeScroll()
                 val x = e2.x
                 val y0 = e2.y
-                post(object : Runnable {
+                if (relative) {
+                    scroller.fling(0, 0, 0, -(velocityY * FLING_SCALE).toInt(), 0, 0, -rows() / 2, rows() / 2)
+                } else {
+                    val history = s.withEmulator { it.screen.activeTranscriptRows }
+                    scroller.fling(0, TerminalScroll.offset(topRow, scrollRem, lineSpacing), 0, velocityY.toInt(), 0, 0, 0, history * lineSpacing)
+                }
+                postOnAnimation(object : Runnable {
                     private var lastY = 0
 
                     override fun run() {
                         if (scroller.isFinished) return
                         val more = scroller.computeScrollOffset()
                         val y = scroller.currY
-                        scrollRows(if (relative) y - lastY else y - topRow, x, y0)
+                        if (relative) scrollRows(y - lastY, x, y0) else setScrollOffset(y)
                         lastY = y
-                        if (more) post(this)
+                        if (more) postOnAnimation(this)
                     }
                 })
                 return true
@@ -230,6 +253,7 @@ class TerminalView(context: Context, private val host: Host) : View(context), Te
     )
 
     init {
+        setPadding(padX, padY, padX, padY)
         isFocusable = true
         isFocusableInTouchMode = true
         importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_YES
@@ -251,7 +275,7 @@ class TerminalView(context: Context, private val host: Host) : View(context), Te
         screen.listener = this
         lastRows = 0
         lastCols = 0
-        topRow = 0
+        toLive()
         stopSelection()
         applyMetrics()
         updateGrid(immediately = true)
@@ -270,6 +294,8 @@ class TerminalView(context: Context, private val host: Host) : View(context), Te
     override fun onDetachedFromWindow() {
         removeCallbacks(gridRunnable)
         removeCallbacks(blink)
+        removeCallbacks(relaxRefresh)
+        if (highRefresh) relaxRefresh.run()
         stopSelection()
         screen?.takeIf { it.listener === this }?.listener = null
         super.onDetachedFromWindow()
@@ -289,6 +315,7 @@ class TerminalView(context: Context, private val host: Host) : View(context), Te
      */
     private fun frame() {
         updatePending.set(false)
+        requestHighRefresh()
         val (due, waiting) = synchronized(pacer) { pacer.due(SystemClock.uptimeMillis()) to pacer.pending }
         if (due) {
             screenUpdated()
@@ -297,9 +324,35 @@ class TerminalView(context: Context, private val host: Host) : View(context), Te
         }
     }
 
+    private var highRefresh = false
+    private val relaxRefresh = Runnable {
+        highRefresh = false
+        setPreferredRefreshRate(0f)
+    }
+
+    /** While output flows, ask the display for its fastest mode (120 Hz panels), and let go 1.5 s after the last frame. */
+    private fun requestHighRefresh() {
+        removeCallbacks(relaxRefresh)
+        postDelayed(relaxRefresh, REFRESH_RELAX_MS)
+        if (highRefresh) return
+        highRefresh = true
+        val best = display?.supportedModes?.maxOfOrNull { it.refreshRate } ?: return
+        setPreferredRefreshRate(best)
+    }
+
+    private fun setPreferredRefreshRate(rate: Float) {
+        var c = context
+        while (c is android.content.ContextWrapper && c !is android.app.Activity) c = c.baseContext
+        val w = (c as? android.app.Activity)?.window ?: return
+        val attrs = w.attributes
+        if (attrs.preferredRefreshRate == rate) return
+        attrs.preferredRefreshRate = rate
+        w.attributes = attrs
+    }
+
     override fun onSnapshot() {
         post {
-            topRow = 0
+            toLive()
             stopSelection()
         }
     }
@@ -319,6 +372,7 @@ class TerminalView(context: Context, private val host: Host) : View(context), Te
         // Output must not throw a reader back to the bottom: while scrolled back (or selecting) the view stays on the same text,
         // new lines only push it further into history. It returns to the live screen by scrolling down to it, or by typing.
         topRow = nextTopRow(topRow, shift, history, keepPlace = selecting || scrolledBack)
+        if (topRow == 0 || topRow == -history) scrollRem = 0
         if (selecting) {
             anchorY -= shift
             cursorY -= shift
@@ -336,8 +390,8 @@ class TerminalView(context: Context, private val host: Host) : View(context), Te
     private fun applyMetrics() {
         var px = textSizePx
         val (cols, _) = gridSize()
-        if (fitWidth && width > 0 && cols > 0 && painter.metrics(px).first * cols > width) {
-            px = painter.fontSizeForColumns(cols, width, MIN_FIT_PX, px)
+        if (fitWidth && width > 0 && cols > 0 && painter.metrics(px).first * cols > areaW()) {
+            px = painter.fontSizeForColumns(cols, areaW(), MIN_FIT_PX, px)
         }
         painter.setTextSize(px)
         fontWidth = painter.cellWidth
@@ -376,8 +430,8 @@ class TerminalView(context: Context, private val host: Host) : View(context), Te
     private fun updateGrid(immediately: Boolean = false) {
         if (screen == null || width == 0 || height == 0) return
         val (cellW, cellH) = painter.metrics(textSizePx)
-        val cols = max(MIN_COLS, width / cellW)
-        val rows = max(MIN_CELLS, height / cellH)
+        val cols = max(MIN_COLS, areaW() / cellW)
+        val rows = max(MIN_CELLS, areaH() / cellH)
         if (cols == lastCols && rows == lastRows) return
         val first = lastCols == 0
         lastCols = cols
@@ -389,9 +443,9 @@ class TerminalView(context: Context, private val host: Host) : View(context), Te
 
     // ---- viewport ----------------------------------------------------------------------------------
 
-    private fun maxPanX(): Int = max(0, gridSize().first * fontWidth - width)
+    private fun maxPanX(): Int = max(0, gridSize().first * fontWidth - areaW())
 
-    private fun maxPanY(): Int = max(0, gridSize().second * lineSpacing - height)
+    private fun maxPanY(): Int = max(0, gridSize().second * lineSpacing - areaH())
 
     private fun clampPan() {
         panX = panX.coerceIn(0, maxPanX())
@@ -404,8 +458,8 @@ class TerminalView(context: Context, private val host: Host) : View(context), Te
         val (cx, cy) = screen?.withEmulator { it.cursorCol to it.cursorRow } ?: return
         val left = cx * fontWidth
         val top = cy * lineSpacing
-        if (left < panX) panX = left else if (left + fontWidth > panX + width) panX = left + fontWidth - width
-        if (top < panY) panY = top else if (top + lineSpacing > panY + height) panY = top + lineSpacing - height
+        if (left < panX) panX = left else if (left + fontWidth > panX + areaW()) panX = left + fontWidth - areaW()
+        if (top < panY) panY = top else if (top + lineSpacing > panY + areaH()) panY = top + lineSpacing - areaH()
         clampPan()
     }
 
@@ -416,12 +470,49 @@ class TerminalView(context: Context, private val host: Host) : View(context), Te
             return
         }
         val selection = if (selecting) selectionBounds().let { (y1, y2, x1, x2) -> TerminalPainter.Selection(y1, y2, x1, x2) } else null
-        s.withEmulator { emulator ->
-            canvas.drawColor(emulator.mColors.mCurrentColors[TextStyle.COLOR_INDEX_BACKGROUND])
-            canvas.save()
-            canvas.translate(-panX.toFloat(), -panY.toFloat())
-            painter.render(canvas, emulator, topRow, selection, cursorOn = cursorPhase)
-            canvas.restore()
+        // Copy what the frame needs under the emulator lock, draw outside it: a flood on the client thread is never blocked by a draw.
+        val (snap, background) = s.withEmulator { emulator ->
+            painter.snapshot(emulator, topRow, extraAbove = scrollRem > 0) to emulator.mColors.mCurrentColors[TextStyle.COLOR_INDEX_BACKGROUND]
+        }
+        canvas.drawColor(background)
+        canvas.save()
+        canvas.clipRect(paddingLeft, paddingTop, width - paddingRight, height - paddingBottom)
+        canvas.translate((paddingLeft - panX).toFloat(), (paddingTop - panY + scrollRem).toFloat())
+        painter.cursorHollow = !hasFocus()
+        painter.draw(canvas, snap, selection, cursorOn = cursorPhase)
+        canvas.restore()
+        if (selecting && !dragSelecting) drawHandles(canvas)
+    }
+
+    /** Teardrop handles under the selection's two ends. */
+    private fun drawHandles(canvas: Canvas) {
+        val (startX, startY, endX, endY) = handlePoints()
+        for ((x, y, left) in listOf(Triple(startX, startY, true), Triple(endX, endY, false))) {
+            canvas.drawCircle(x, y + handleRadius, handleRadius, handlePaint)
+            // The pointed corner towards the text, like the system's handles.
+            canvas.drawRect(if (left) x else x - handleRadius, y, if (left) x + handleRadius else x, y + handleRadius, handlePaint)
+        }
+    }
+
+    /** View coordinates of the start handle's and end handle's tips (bottom-left of the first cell, bottom-right of the last). */
+    private fun handlePoints(): List<Float> {
+        val (y1, y2, x1, x2) = selectionBounds()
+        val sx = (paddingLeft + x1 * fontWidth - panX).toFloat()
+        val sy = (paddingTop + (y1 - topRow + 1) * lineSpacing - panY + scrollRem).toFloat()
+        val ex = (paddingLeft + (x2 + 1) * fontWidth - panX).toFloat()
+        val ey = (paddingTop + (y2 - topRow + 1) * lineSpacing - panY + scrollRem).toFloat()
+        return listOf(sx, sy, ex, ey)
+    }
+
+    /** 1 = start, 2 = end handle if [x],[y] is on one, else 0. */
+    private fun handleAt(x: Float, y: Float): Int {
+        val (sx, sy, ex, ey) = handlePoints()
+        val reach = handleRadius * 2.2f
+        fun hit(hx: Float, hy: Float) = abs(x - hx) < reach && y > hy - reach / 2 && y < hy + reach * 1.5f
+        return when {
+            hit(ex, ey) -> 2
+            hit(sx, sy) -> 1
+            else -> 0
         }
     }
 
@@ -437,9 +528,52 @@ class TerminalView(context: Context, private val host: Host) : View(context), Te
 
     private fun screenCell(x: Float, y: Float): Pair<Int, Int> {
         val (cols, rows) = gridSize()
-        val col = ((x + panX) / fontWidth).toInt().coerceIn(0, max(0, cols - 1))
-        val row = ((y + panY) / lineSpacing).toInt().coerceIn(0, max(0, rows - 1))
+        val col = Math.floorDiv((x - paddingLeft + panX).toInt(), fontWidth).coerceIn(0, max(0, cols - 1))
+        // One row above the first while the view is part-way between two rows (pixel scrolling).
+        val row = Math.floorDiv((y - paddingTop + panY - scrollRem).toInt(), lineSpacing).coerceIn(if (scrollRem > 0) -1 else 0, max(0, rows - 1))
         return col to row
+    }
+
+    /** Whether a drag goes to the program (mouse wheel, arrow keys) instead of the history. */
+    private fun relativeScroll(): Boolean = screen?.withEmulator { it.isMouseTrackingActive || it.isAlternateBufferActive } == true
+
+    /** Scrolls history by [dy] pixels back (positive) or towards the live screen (negative). */
+    private fun scrollByPixels(dy: Int) = setScrollOffset(TerminalScroll.offset(topRow, scrollRem, lineSpacing) + dy)
+
+    private fun setScrollOffset(offset: Int) {
+        val history = screen?.withEmulator { it.screen.activeTranscriptRows } ?: return
+        val (row, rem) = TerminalScroll.split(offset, lineSpacing, history)
+        if (row == topRow && rem == scrollRem) return
+        topRow = row
+        scrollRem = rem
+        invalidate()
+    }
+
+    /** The web link under the tap, if any. */
+    private fun linkAt(e: MotionEvent): String? {
+        val s = screen ?: return null
+        val (col, row) = screenCell(e)
+        val y = row + topRow
+        val line = s.withEmulator { it.getSelectedText(0, y, it.mColumns - 1, y) }
+        return TerminalLinks.at(line, col)
+    }
+
+    private fun confirmOpen(url: String) {
+        android.app.AlertDialog.Builder(context)
+            .setTitle(R.string.terminal_open_link_title)
+            .setMessage(url)
+            .setPositiveButton(R.string.terminal_open_link) { _, _ ->
+                try {
+                    context.startActivity(
+                        android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(url))
+                            .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK),
+                    )
+                } catch (e: android.content.ActivityNotFoundException) {
+                    android.widget.Toast.makeText(context, R.string.terminal_open_link_failed, android.widget.Toast.LENGTH_LONG).show()
+                }
+            }
+            .setNegativeButton(android.R.string.cancel, null)
+            .show()
     }
 
     private fun scrollRows(rowsDown: Int, x: Float, y: Float) {
@@ -491,6 +625,26 @@ class TerminalView(context: Context, private val host: Host) : View(context), Te
             }
             return true
         }
+        if (selecting) {
+            if (event.actionMasked == MotionEvent.ACTION_DOWN) draggingHandle = handleAt(event.x, event.y)
+            if (draggingHandle != 0) {
+                if (event.actionMasked == MotionEvent.ACTION_MOVE) {
+                    // Hold the other end where it is; the dragged one follows the finger (a little above it, so it is not hidden).
+                    val (y1, y2, x1, x2) = selectionBounds()
+                    val (col, row) = screenCell(event.x, event.y - handleRadius * 2)
+                    if (draggingHandle == 1) {
+                        anchorX = col; anchorY = row + topRow; cursorX = x2; cursorY = y2
+                    } else {
+                        anchorX = x1; anchorY = y1; cursorX = col; cursorY = row + topRow
+                    }
+                    invalidate()
+                } else if (event.actionMasked == MotionEvent.ACTION_UP || event.actionMasked == MotionEvent.ACTION_CANCEL) {
+                    draggingHandle = 0
+                    selectionMode?.invalidateContentRect()
+                }
+                return true
+            }
+        }
         scaling.onTouchEvent(event)
         if (!scaling.isInProgress) gestures.onTouchEvent(event)
         if (event.actionMasked == MotionEvent.ACTION_UP || event.actionMasked == MotionEvent.ACTION_CANCEL) {
@@ -531,8 +685,8 @@ class TerminalView(context: Context, private val host: Host) : View(context), Te
 
                 override fun onGetContentRect(mode: ActionMode, view: View, outRect: Rect) {
                     val (y1, _, x1, _) = selectionBounds()
-                    val top = ((y1 - topRow) * lineSpacing - panY).coerceIn(0, height)
-                    val left = (x1 * fontWidth - panX).coerceIn(0, width)
+                    val top = (paddingTop + (y1 - topRow) * lineSpacing - panY + scrollRem).coerceIn(0, height)
+                    val left = (paddingLeft + x1 * fontWidth - panX).coerceIn(0, width)
                     outRect.set(left, top, left + 1, top + lineSpacing)
                 }
             },
@@ -578,9 +732,19 @@ class TerminalView(context: Context, private val host: Host) : View(context), Te
     private val blink = object : Runnable {
         override fun run() {
             cursorPhase = !cursorPhase
-            invalidate()
+            invalidateCursor()
             postDelayed(this, BLINK_MS)
         }
+    }
+
+    /** Only the cursor's cell changes between blink phases: dirty that rect, not the view. */
+    private fun invalidateCursor() {
+        val s = screen
+        if (s == null || selecting) return invalidate()
+        val (cx, cy) = s.withEmulator { it.cursorCol to it.cursorRow }
+        val left = paddingLeft + cx * fontWidth - panX
+        val top = paddingTop + (cy - topRow) * lineSpacing - panY + scrollRem
+        invalidate(left, top, left + 2 * fontWidth, top + lineSpacing)
     }
 
     private fun updateBlink() {
@@ -665,7 +829,7 @@ class TerminalView(context: Context, private val host: Host) : View(context), Te
     /** IME text, in one send. A bare newline is the Enter key. */
     private fun sendText(text: String) {
         stopSelection()
-        topRow = 0
+        toLive()
         val modifiers = host.takeModifiers()
         host.send(TerminalKeys.text(text.replace('\n', '\r'), modifiers.ctrl, modifiers.alt))
     }
@@ -673,7 +837,7 @@ class TerminalView(context: Context, private val host: Host) : View(context), Te
     private fun sendKey(keyCode: Int, event: KeyEvent?): Boolean {
         val s = screen ?: return false
         stopSelection()
-        topRow = 0
+        toLive()
         val modifiers = host.takeModifiers()
         val (cursorApp, keypadApp) = s.withEmulator { it.isCursorKeysApplicationMode to it.isKeypadApplicationMode }
         val bytes = TerminalKeys.key(
@@ -759,6 +923,11 @@ class TerminalView(context: Context, private val host: Host) : View(context), Te
             if (keepPlace) (topRow - shift).coerceIn(-history, 0) else 0
 
         private const val BLINK_MS = 530L
+        private const val PAD_X_DP = 6f
+        private const val PAD_Y_DP = 4f
+        private const val HANDLE_DP = 10f
+        private const val HANDLE_COLOR = 0xFF4C8DFF.toInt()
+        private const val REFRESH_RELAX_MS = 1500L
         /** The (rows, columns) the terminal screen last asked for, else the fallbacks. */
         fun rememberedGrid(context: Context, fallbackRows: Int, fallbackCols: Int): Pair<Int, Int> {
             val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
@@ -779,7 +948,7 @@ class TerminalView(context: Context, private val host: Host) : View(context), Te
         private const val KEY_ROWS = "grid_rows"
         private const val KEY_COLS = "grid_cols"
         private const val GRID_DEBOUNCE_MS = 150L
-        private const val FLING_SCALE = 0.25f
+        private const val FLING_SCALE = 0.25f // alternate-screen / mouse flings only: history scrolls at the finger's own speed
         private const val MENU_COPY = 1
         private const val A11Y_LINES = 24
         private const val A11Y_CHARS = 2000
