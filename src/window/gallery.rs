@@ -396,6 +396,11 @@ impl DesklinkWindow {
                 .iter()
                 .find(|device| device.id == arrived.device_id)
                 .map_or("your device", |device| device.name.as_str());
+            self.notify_if_unseen(
+                "desklink-gallery-arrived",
+                &format!("Photo or screenshot from {phone}"),
+                "Open DeskLink to copy or save it.",
+            );
             let toast = adw::Toast::new(&format!("Photo or screenshot from {phone}"));
             toast.set_use_markup(false);
             toast.set_timeout(8);

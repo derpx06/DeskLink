@@ -238,6 +238,14 @@ impl DesklinkWindow {
         application.send_notification(Some(id), &notification);
     }
 
+    /// [`Self::send_feature_notification`], only when the window is not the
+    /// one in front (a toast there is seen).
+    pub(super) fn notify_if_unseen(&self, id: &str, title: &str, body: &str) {
+        if !self.is_active() {
+            self.send_feature_notification(id, title, body);
+        }
+    }
+
     pub(super) fn send_feature_notification(&self, id: &str, title: &str, body: &str) {
         let Some(application) = self.application() else {
             return;
@@ -517,6 +525,12 @@ impl DesklinkWindow {
     /// A Wi-Fi QR code from the phone (F3): its text is already copied;
     /// Join adds the network through NetworkManager.
     pub(super) fn offer_wifi(&self, network: crate::device_links::webrtc::capture::Wifi) {
+        // A toast on a window nobody is looking at is lost: say it outside too.
+        self.notify_if_unseen(
+            "desklink-wifi-scanned",
+            &format!("Wi-Fi network “{}” scanned", network.ssid),
+            "Open DeskLink to join it.",
+        );
         let toast = adw::Toast::new(&format!("Wi-Fi network “{}” scanned", network.ssid));
         toast.set_use_markup(false);
         toast.set_timeout(15);
@@ -547,8 +561,6 @@ impl DesklinkWindow {
         self.queue_toast(&toast);
     }
 
-    /// A phone wants to open `url`, which is not a web page: asked first, with
-    /// the kind named, Cancel as the default, and one question at a time.
     /// A dialog on the hidden window (DeskLink in the tray) is never seen and
     /// the offer lapses: bring the window up first.
     pub(super) fn raise_if_hidden(&self) {
@@ -562,6 +574,8 @@ impl DesklinkWindow {
         }
     }
 
+    /// A phone wants to open `url`, which is not a web page: asked first, with
+    /// the kind named, Cancel as the default, and one question at a time.
     pub(super) fn ask_to_open_link(&self, phone: &str, url: &str) {
         thread_local! {
             static OPEN: std::cell::RefCell<Option<glib::WeakRef<adw::AlertDialog>>> =
