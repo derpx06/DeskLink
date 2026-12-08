@@ -9,14 +9,23 @@ use super::*;
 ///
 /// libwebrtc tears a data channel down with `RESOURCE_EXHAUSTED` around 16 MiB
 /// of queued data, which would take the whole peer connection with it — not
-/// just the terminal. Staying two orders of magnitude below that leaves room
-/// for the other channels sharing the transport.
-const TERMINAL_HIGH_WATER: u64 = 256 * 1024;
+/// just the terminal. Staying far below that leaves room for the other
+/// channels sharing the transport.
+///
+/// Small on purpose: whatever sits in this queue is output the phone must show
+/// before the echo of a key or the prompt after `^C`. At ~1 MB/s of SCTP, 256 KiB
+/// was ~250 ms of lag on a flood; 64 KiB is ~60 ms and still one full pump budget,
+/// so a LAN link (several MB/s) stays saturated.
+const TERMINAL_HIGH_WATER: u64 = 64 * 1024;
 
-/// Interval between output pushes. Mosh measured ~8 ms as the point where a
-/// higher rate stops being perceptible, and coalescing at that interval keeps a
-/// flooding program from turning into a message storm.
-const TERMINAL_PUMP_INTERVAL: std::time::Duration = std::time::Duration::from_millis(8);
+/// Wait before re-checking a full queue: it drains in milliseconds, 8 ms was pure added lag.
+const TERMINAL_FULL_RETRY: std::time::Duration = std::time::Duration::from_millis(2);
+
+/// Interval between output pushes while output flows. Coalescing keeps a
+/// flooding program from turning into a message storm; 4 ms halves the old 8 ms
+/// delay. The phone's frame pacer waits longer than this for the rest of a
+/// repaint split across two pushes.
+const TERMINAL_PUMP_INTERVAL: std::time::Duration = std::time::Duration::from_millis(4);
 /// How long an idle pump sleeps when nothing wakes it.
 const TERMINAL_PUMP_IDLE: std::time::Duration = std::time::Duration::from_secs(1);
 
@@ -115,6 +124,8 @@ fn run_terminal_pump(
     let mut seen = terminal_bridge::wake_generation();
     // The last pump found nothing to send.
     let mut quiet = false;
+    // The last look found the queue full (already waited `TERMINAL_FULL_RETRY`).
+    let mut full = false;
     loop {
         // Nothing to send (nothing attached and nothing queued, or the last
         // look found nothing): sleep until a request touches the bridge or a
@@ -123,12 +134,14 @@ fn run_terminal_pump(
         // output flows it is batched every few milliseconds.
         match terminal_bridge::pump_is_idle(&wire.peer_device_id, token) {
             Some(idle) if idle || quiet => terminal_bridge::wait_for_work(seen, TERMINAL_PUMP_IDLE),
+            Some(_) if full => {}
             Some(_) => thread::sleep(TERMINAL_PUMP_INTERVAL),
             None => break,
         }
         // Before looking: anything after this wakes the next wait.
         seen = terminal_bridge::wake_generation();
         quiet = false;
+        full = false;
         if !sessions.is_current(binding) {
             break;
         }
@@ -141,10 +154,11 @@ fn run_terminal_pump(
         // blocks in `write(2)` instead of us buffering it. Replies and screen
         // snapshots are charged against the same budget.
         let buffered = peer.buffered_amount(WebRtcChannel::Terminal);
-        let budget = usize::try_from(TERMINAL_HIGH_WATER.saturating_sub(buffered))
-            .unwrap_or(usize::MAX)
-            .min(terminal_bridge::DEFAULT_PUMP_BUDGET);
+        let budget = pump_budget(buffered);
         if budget == 0 {
+            thread::sleep(TERMINAL_FULL_RETRY);
+            quiet = false;
+            full = true;
             continue;
         }
         // `None`: a newer connection from this device has claimed the bridge.
@@ -161,5 +175,33 @@ fn run_terminal_pump(
             }
             break;
         }
+    }
+}
+
+/// How much may be sent now, given the bytes already queued on the channel.
+fn pump_budget(buffered: u64) -> usize {
+    usize::try_from(TERMINAL_HIGH_WATER.saturating_sub(buffered))
+        .unwrap_or(usize::MAX)
+        .min(terminal_bridge::DEFAULT_PUMP_BUDGET)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_flood_never_queues_more_than_the_high_water_mark() {
+        assert_eq!(pump_budget(0), terminal_bridge::DEFAULT_PUMP_BUDGET);
+        for buffered in [0u64, 1, 10_000, 40_000, 64 * 1024, 1 << 20] {
+            assert!(buffered + pump_budget(buffered) as u64 <= TERMINAL_HIGH_WATER.max(buffered));
+        }
+        assert_eq!(pump_budget(TERMINAL_HIGH_WATER), 0);
+        assert_eq!(pump_budget(u64::MAX), 0);
+    }
+
+    #[test]
+    fn the_queue_can_hold_a_whole_pump_budget() {
+        // Smaller than one budget would throttle a LAN link below its capacity.
+        assert!(TERMINAL_HIGH_WATER as usize >= terminal_bridge::DEFAULT_PUMP_BUDGET);
     }
 }

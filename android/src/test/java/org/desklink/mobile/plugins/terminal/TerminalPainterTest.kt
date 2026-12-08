@@ -89,4 +89,45 @@ class TerminalPainterTest {
         assertEquals(listOf("third", "fourth"), screen.tailLines(2))
         assertEquals(listOf("first", "", "third", "fourth"), screen.tailLines(9))
     }
+
+    @Test
+    fun aSnapshotIsDrawnAsItWasTakenEvenIfTheEmulatorMovesOnAfterwards() {
+        val screen = TerminalScreen(3, 6, reply = {})
+        screen.write("\u001b[31mHELLO".toByteArray())
+        val w = painter.cellWidth * 7
+        val h = painter.cellHeight * 4
+        val before = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+        screen.withEmulator { painter.render(Canvas(before), it, 0, null, cursorOn = false) }
+        val snap = screen.withEmulator { painter.snapshot(it, 0) }
+        screen.write("\u001b[2J\u001b[Hzzzzzz".toByteArray()) // the lock is free: output goes on while the frame is drawn
+        val after = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+        painter.draw(Canvas(after), snap, null, cursorOn = false)
+        assertTrue("drawn from the copy", before.sameAs(after))
+    }
+
+    @Test
+    fun aPixelScrolledSnapshotCarriesTheRowAboveAndDrawsItAboveTheTop() {
+        val screen = TerminalScreen(2, 4, reply = {})
+        screen.write("a\r\nb\r\nc\r\nd".toByteArray())
+        val snap = screen.withEmulator { painter.snapshot(it, -1, extraAbove = true) }
+        assertEquals(3, snap.count)
+        assertEquals(1, snap.above)
+        assertEquals(-2, snap.firstRow)
+    }
+
+    @Test
+    fun theCursorRepaintsOnlyItsOwnRowWhenTheClipIsOneRow() {
+        val screen = TerminalScreen(3, 6, reply = {})
+        screen.write("abc\r\ndef\r\nghi".toByteArray())
+        val bitmap = Bitmap.createBitmap(painter.cellWidth * 6, painter.cellHeight * 3, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(bitmap)
+        canvas.clipRect(0, painter.cellHeight, bitmap.width, painter.cellHeight * 2)
+        screen.withEmulator { painter.render(canvas, it, 0, null, cursorOn = false) }
+        var outside = 0
+        for (x in 0 until bitmap.width) for (y in 0 until bitmap.height) {
+            if (y !in painter.cellHeight until painter.cellHeight * 2 && bitmap.getPixel(x, y) != 0) outside++
+        }
+        assertEquals("rows outside the clip untouched", 0, outside)
+        assertTrue("the clipped row was drawn", lit(bitmap, 0, bitmap.width) > 0)
+    }
 }

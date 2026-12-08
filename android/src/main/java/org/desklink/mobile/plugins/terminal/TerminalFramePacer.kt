@@ -8,7 +8,7 @@ package org.desklink.mobile.plugins.terminal
  * replay a recorded burst timeline.
  *
  * Why: a program repaints in one `write(2)` (erase the old rows, draw the new ones), but the desktop reads the
- * PTY 4 KiB at a time and sends what has accumulated every 8 ms, so one repaint can reach the phone as
+ * PTY 4 KiB at a time and sends what has accumulated every 4 ms, so one repaint can reach the phone as
  * two chunks several milliseconds apart. A vsync between them shows the erased rows with nothing drawn
  * over them: that is the flicker. Programs that wrap a frame in synchronized output (`?2026`) are
  * handled by [TerminalScreen]; this covers everything else, the way `st` does: after a change wait
@@ -42,11 +42,11 @@ class TerminalFramePacer(val settleMs: Long = SETTLE_MS, val maxHoldMs: Long = M
     }
 
     companion object {
-        /** Longer than the desktop's 8 ms pump interval, so a repaint split by one pump tick is waited for. */
-        const val SETTLE_MS = 12L
+        /** Twice the desktop's 4 ms pump interval, so a repaint split by one pump tick is waited for. */
+        const val SETTLE_MS = 8L
 
-        /** A stream that never pauses (a build log) still gets a frame about every 3 vsyncs. */
-        const val MAX_HOLD_MS = 50L
+        /** A stream that never pauses (a build log) still gets a frame about every 2 vsyncs at 60 Hz. */
+        const val MAX_HOLD_MS = 33L
 
         /** What the view did before: draw at the first vsync after any change. */
         fun legacy() = TerminalFramePacer(0, 0)

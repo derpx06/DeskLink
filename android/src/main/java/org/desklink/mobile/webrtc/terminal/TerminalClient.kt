@@ -334,7 +334,10 @@ class TerminalClient(
             // Only a request: the screen takes the size the host reports (the program is drawn for
             // that one), never the view's. Resizing it here used to crop and re-wrap the alternate
             // screen while the program still drew for the desk's size.
-            if (changed && session.attached) sendResize(session, claim = null)
+            // With a desk window that owns the size the host ignores it anyway: no round trip (and no repaint) per
+            // keyboard show/hide; the view pans instead. viewRows/viewCols stay current for "Use phone size".
+            val deskOwns = session.info?.let { it.deskWindow && !it.phoneSize } == true
+            if (changed && session.attached && !deskOwns) sendResize(session, claim = null)
         }
     }
 

@@ -455,6 +455,9 @@ SPDX-License-Identifier: GPL-2.0-only OR GPL-3.0-only OR LicenseRef-KDE-Accepted
     <string name="terminal_exited">Exited with status %1$d</string>
     <string name="terminal_view_description">Terminal</string>
     <string name="terminal_copy">Copy</string>
+    <string name="terminal_open_link_title">Open this link?</string>
+    <string name="terminal_open_link">Open</string>
+    <string name="terminal_open_link_failed">No app on this phone can open that link.</string>
     <string name="terminal_select_all">Select all</string>
     <string name="terminal_clip_label">Terminal text</string>
     <string name="terminal_paste">Paste</string>

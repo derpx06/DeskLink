@@ -45,6 +45,9 @@ class TerminalPainter(private val regular: Typeface, private val bold: Typeface)
         private set
     private var baseline = 0
 
+    /** Draw a block cursor as an outline (the view has no keyboard focus). */
+    var cursorHollow = false
+
     private val runPaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val soloPaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val fill = Paint()
@@ -61,7 +64,7 @@ class TerminalPainter(private val regular: Typeface, private val bold: Typeface)
     fun metrics(px: Int): Pair<Int, Int> {
         probe.textSize = px.toFloat()
         val fm = probe.fontMetrics
-        return probe.measureText("M").roundToInt().coerceAtLeast(1) to ceil(fm.descent - fm.ascent + fm.leading).toInt().coerceAtLeast(1)
+        return probe.measureText("M").roundToInt().coerceAtLeast(1) to ceil((fm.descent - fm.ascent + fm.leading) * LINE_HEIGHT).toInt().coerceAtLeast(1)
     }
 
     fun setTextSize(px: Int) {
@@ -95,26 +98,93 @@ class TerminalPainter(private val regular: Typeface, private val bold: Typeface)
     /** A selection, in emulator rows (negative = scrollback): rows [y1]..[y2], from column [x1] on the first to [x2] on the last. */
     class Selection(val y1: Int, val y2: Int, val x1: Int, val x2: Int)
 
-    fun render(canvas: Canvas, e: TerminalEmulator, topRow: Int, selection: Selection?, cursorOn: Boolean) {
-        val palette = e.mColors.mCurrentColors
+    /** One screen row copied out of the emulator: its text, and the style of every column. */
+    class RowSnap(var text: CharArray = CharArray(0), var used: Int = 0, var styles: LongArray = LongArray(0))
+
+    /**
+     * What a frame needs from the emulator, copied under its lock so drawing (the slow part) happens without it and
+     * a flood on the client thread is never blocked by [draw].
+     */
+    class Snapshot {
+        var columns = 0
+        var palette = IntArray(0)
+        var reverseAll = false
+        var cursorVisible = false
+        var cursorRow = 0
+        var cursorCol = 0
+        var cursorShape = 0
+
+        /** Emulator row of [rows]`[0]`. */
+        var firstRow = 0
+        var count = 0
+
+        /** Rows above the view's own top row (0 or 1): drawn at a negative y. */
+        var above = 0
+        var rows: Array<RowSnap> = emptyArray()
+    }
+
+    private val reusable = Snapshot()
+
+    /**
+     * Copies the [rows] screen rows from [topRow] (and one more above when [extraAbove] - a pixel-scrolled view shows the
+     * bottom of the row above) under the caller's emulator lock. UI thread only: the returned object is reused.
+     */
+    fun snapshot(e: TerminalEmulator, topRow: Int, extraAbove: Boolean = false): Snapshot {
         val screen = e.screen
-        val reverseAll = e.isReverseVideo
-        val columns = e.mColumns
-        if (reverseAll) canvas.drawColor(palette[TextStyle.COLOR_INDEX_FOREGROUND])
-        val cursorVisible = cursorOn && e.shouldCursorBeVisible()
-        val cursorRow = e.cursorRow
-        val cursorCol = e.cursorCol
-        val cursorShape = e.cursorStyle
+        val snap = reusable
+        snap.columns = e.mColumns
+        snap.palette = e.mColors.mCurrentColors.copyOf()
+        snap.reverseAll = e.isReverseVideo
+        snap.cursorVisible = e.shouldCursorBeVisible()
+        snap.cursorRow = e.cursorRow
+        snap.cursorCol = e.cursorCol
+        snap.cursorShape = e.cursorStyle
         // A snapshot or resize while scrolled back can leave the view's top row out of range, and
         // Termux throws for a row it does not hold.
-        val topRow = topRow.coerceIn(-screen.activeTranscriptRows, 0)
+        val history = screen.activeTranscriptRows
+        val top = topRow.coerceIn(-history, 0)
+        val first = if (extraAbove && top > -history) top - 1 else top
+        snap.firstRow = first
+        snap.above = top - first
+        snap.count = e.mRows + (top - first)
+        if (snap.rows.size < snap.count) snap.rows = Array(snap.count) { snap.rows.getOrNull(it) ?: RowSnap() }
+        for (i in 0 until snap.count) {
+            val line = screen.allocateFullLineIfNecessary(screen.externalToInternalRow(first + i))
+            val r = snap.rows[i]
+            if (r.text.size < line.spaceUsed) r.text = CharArray(line.spaceUsed + 32)
+            if (r.styles.size < snap.columns) r.styles = LongArray(snap.columns)
+            System.arraycopy(line.mText, 0, r.text, 0, line.spaceUsed)
+            r.used = line.spaceUsed
+            for (c in 0 until snap.columns) r.styles[c] = line.getStyle(c)
+        }
+        return snap
+    }
 
-        for (r in 0 until e.mRows) {
-            val row = topRow + r
-            val y = r * cellHeight
-            val line = screen.allocateFullLineIfNecessary(screen.externalToInternalRow(row))
-            val text = line.mText
-            val used = line.spaceUsed
+    /** Snapshots and draws in one go (tests; the view snapshots under the lock and draws outside it). */
+    fun render(canvas: Canvas, e: TerminalEmulator, topRow: Int, selection: Selection?, cursorOn: Boolean) {
+        draw(canvas, snapshot(e, topRow), selection, cursorOn)
+    }
+
+    private val clipBounds = android.graphics.Rect()
+
+    /** Draws [snap]; rows outside the canvas' clip are skipped (a cursor-only invalidate repaints one row). */
+    fun draw(canvas: Canvas, snap: Snapshot, selection: Selection?, cursorOn: Boolean) {
+        val palette = snap.palette
+        val reverseAll = snap.reverseAll
+        val columns = snap.columns
+        if (reverseAll) canvas.drawColor(palette[TextStyle.COLOR_INDEX_FOREGROUND])
+        val cursorVisible = cursorOn && snap.cursorVisible
+        val cursorRow = snap.cursorRow
+        val cursorCol = snap.cursorCol
+        val cursorShape = snap.cursorShape
+        val clipped = canvas.getClipBounds(clipBounds)
+        for (i in 0 until snap.count) {
+            val row = snap.firstRow + i
+            val y = (i - snap.above) * cellHeight
+            if (clipped && (y + cellHeight <= clipBounds.top || y >= clipBounds.bottom)) continue
+            val rs = snap.rows[i]
+            val text = rs.text
+            val used = rs.used
             var selFrom = -1
             var selTo = -1
             if (selection != null && row >= selection.y1 && row <= selection.y2) {
@@ -159,7 +229,7 @@ class TerminalPainter(private val regular: Typeface, private val bold: Typeface)
                 // Combining marks that follow belong to this cell.
                 var end = idx + units
                 while (end < used && WcWidth.width(text, end) <= 0) end += if (Character.isHighSurrogate(text[end])) 2 else 1
-                val style = line.getStyle(col)
+                val style = rs.styles[col]
                 val atCursor = cursorHere && (cursorCol == col || (width == 2 && cursorCol == col + 1))
                 val selected = selFrom >= 0 && col in selFrom..selTo
                 val solo = width == 2 || end - idx - units > 0 || special(cp)
@@ -209,7 +279,7 @@ class TerminalPainter(private val regular: Typeface, private val bold: Typeface)
             f = b
             b = t
         }
-        if (cursor && cursorShape == TerminalEmulator.TERMINAL_CURSOR_STYLE_BLOCK) {
+        if (cursor && cursorShape == TerminalEmulator.TERMINAL_CURSOR_STYLE_BLOCK && !cursorHollow) {
             b = palette[TextStyle.COLOR_INDEX_CURSOR]
             f = palette[TextStyle.COLOR_INDEX_BACKGROUND]
         }
@@ -269,7 +339,16 @@ class TerminalPainter(private val regular: Typeface, private val bold: Typeface)
     }
 
     private fun drawCursorShape(canvas: Canvas, cursor: Boolean, shape: Int, x: Int, y: Int, w: Int, palette: IntArray) {
-        if (!cursor || shape == TerminalEmulator.TERMINAL_CURSOR_STYLE_BLOCK) return
+        if (!cursor) return
+        if (shape == TerminalEmulator.TERMINAL_CURSOR_STYLE_BLOCK) {
+            if (cursorHollow) {
+                stroke.color = palette[TextStyle.COLOR_INDEX_CURSOR]
+                stroke.strokeWidth = max(1f, cellWidth / 10f)
+                val h = stroke.strokeWidth / 2f
+                canvas.drawRect(x + h, y + h, x + w - h, y + cellHeight - h, stroke)
+            }
+            return
+        }
         fill.color = palette[TextStyle.COLOR_INDEX_CURSOR]
         val t = max(2, cellHeight / 10)
         if (shape == TerminalEmulator.TERMINAL_CURSOR_STYLE_UNDERLINE) {
@@ -534,6 +613,10 @@ class TerminalPainter(private val regular: Typeface, private val bold: Typeface)
     }
 
     companion object {
+        /** A little air between lines (the font's own line is tight for Geist Mono); box drawing fills the taller cell anyway. */
+        const val LINE_HEIGHT = 1.08f
+
+
         /**
          * U+2500..257F as `left right up down` weights: 0 none, 1 light, 2 heavy, 3 double. Entries
          * that are not straight strokes (dashes, arcs, diagonals) are drawn elsewhere and hold "0000".
