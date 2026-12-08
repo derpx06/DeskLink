@@ -2793,7 +2793,10 @@ fn the_audio_section_asks_for_ten_ms_frames() {
     let sdp = "v=0\r\nm=video 9 X 96\r\na=rtpmap:96 VP8/90000\r\nm=audio 9 X 111\r\na=rtpmap:111 OPUS/48000/2\r\na=sendrecv\r\nm=application 9 X\r\na=mid:2\r\n";
     let out = with_audio_ptime(sdp);
     assert_eq!(out.matches("a=ptime:10").count(), 1);
-    assert!(out.contains("a=sendrecv\r\na=ptime:10\r\nm=application"), "{out}");
+    assert!(
+        out.contains("a=sendrecv\r\na=ptime:10\r\nm=application"),
+        "{out}"
+    );
     assert_eq!(with_audio_ptime(&out), out);
     // Audio last, no trailing newline.
     let last = with_audio_ptime("m=audio 9 X 111\na=sendrecv");
