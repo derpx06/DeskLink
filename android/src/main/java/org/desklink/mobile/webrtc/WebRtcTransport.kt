@@ -1072,15 +1072,16 @@ class WebRtcTransport(
     private fun configureScreenSender(fps: Int) {
         val baseFps = screenMaxFramerate(fps, onLan)
         linkMonitor.reset(minScreenBitrate(onLan), baseFps)
-        applyScreenLimits(fps)
+        applyScreenLimits(fps, restart = true)
     }
 
     /** The link monitor's weak-link limits: the floor and frame rate a queue has stepped down to. */
     @Volatile private var linkMonitor = ScreenLinkMonitor(minScreenBitrate(false), 30)
 
-    private fun applyScreenLimits(fps: Int) {
+    /** [restart] sets the start bitrate (a share's beginning); a monitor step moves the bounds only, so the estimate is not reset. */
+    private fun applyScreenLimits(fps: Int, restart: Boolean = false) {
         val (min, max) = linkMonitor.floor to maxScreenBitrate(onLan)
-        peerGate.ifOpen { runCatching { peer.setBitrate(min, maxOf(min, startScreenBitrate(onLan)), max) } }
+        peerGate.ifOpen { runCatching { peer.setBitrate(min, if (restart) maxOf(min, startScreenBitrate(onLan)) else null, max) } }
         if (org.desklink.mobile.BuildConfig.DEBUG) Log.i(TAG, "screen sender lan=$onLan bitrate $min/${startScreenBitrate(onLan)}/$max fps=${screenMaxFramerate(fps, onLan)}")
         updateScreenSender { parameters ->
             parameters.degradationPreference = screenDegradationPreference(screenControlled, onLan)

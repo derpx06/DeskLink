@@ -18,7 +18,7 @@ class ScreenLinkMonitorTest {
 
     @Test
     fun aQueueHalvesTheFloorThenTheFrameRateAndNeverGoesBelowTheirLimits() {
-        val monitor = ScreenLinkMonitor(4_000_000, 60)
+        val monitor = ScreenLinkMonitor(4_000_000, 30)
         monitor.feed(6.0, 5)
         val floors = mutableListOf<Int>()
         repeat(40) { monitor.onRoundTrip(400.0); floors += monitor.floor }
@@ -39,13 +39,23 @@ class ScreenLinkMonitorTest {
 
     @Test
     fun aRecoveredLinkGetsTheFrameRateThenTheFloorBack() {
-        val monitor = ScreenLinkMonitor(4_000_000, 60)
+        val monitor = ScreenLinkMonitor(4_000_000, 30)
         monitor.feed(6.0, 5)
         monitor.feed(400.0, 40)
         assertEquals(15, monitor.fps)
         monitor.feed(8.0, 200)
-        assertEquals(60, monitor.fps)
+        assertEquals(30, monitor.fps)
         assertEquals(4_000_000, monitor.floor)
+    }
+
+    @Test
+    fun aLanQueueNeverCostsFrameRateOrHitsTheFloorBeforeFiveSeconds() {
+        val monitor = ScreenLinkMonitor(4_000_000, 60)
+        monitor.feed(6.0, 5)
+        monitor.feed(400.0, 4)
+        assertEquals(4_000_000, monitor.floor)
+        monitor.feed(400.0, 100)
+        assertEquals(60, monitor.fps)
     }
 
     @Test
