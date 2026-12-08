@@ -292,6 +292,10 @@ const tick = () => {
   shown += (ceiling - shown) * 0.12; ldNum.textContent = String(Math.round(shown * 100)); loader.style.setProperty("--lp", shown.toFixed(3));
   if (!loader.classList.contains("done")) requestAnimationFrame(tick);
 };
+// the page under the loader is not reachable by keyboard until it opens
+const under = document.querySelectorAll<HTMLElement>("header.top, main");
+under.forEach((e) => (e.inert = true));
+const open = () => { loader.classList.add("done"); under.forEach((e) => (e.inert = false)); };
 requestAnimationFrame(tick);
 const slow = setTimeout(() => loader.classList.add("slow"), INTRO_MS + 200);
 const ready = async () => {
@@ -301,12 +305,12 @@ const ready = async () => {
   await Promise.race([allFrames, new Promise((ok) => setTimeout(ok, 300))]);
   if (new URLSearchParams(location.search).has("loader")) return;   // test hook: ?loader holds the loading screen
   clearTimeout(slow); ceiling = 1;
-  setTimeout(() => { born = performance.now(); ldNum.textContent = "100"; loader.classList.add("done"); lenis?.start(); $<HTMLElement>("dapple").style.opacity = "0.12"; },
+  setTimeout(() => { born = performance.now(); ldNum.textContent = "100"; open(); lenis?.start(); $<HTMLElement>("dapple").style.opacity = "0.12"; },
     Math.max(150, INTRO_MS - (performance.now() - t0)));
 };
 // the heavy set-up (WebGL, textures) waits until the desk and the phone have arrived
 // never trap anyone under the loader: a slow network or a stuck GPU opens the page after 6 s anyway
-setTimeout(() => { if (!loader.classList.contains("done") && !new URLSearchParams(location.search).has("loader")) { born = performance.now(); loader.classList.add("done"); lenis?.start(); } }, 6000);
+setTimeout(() => { if (!loader.classList.contains("done") && !new URLSearchParams(location.search).has("loader")) { born = performance.now(); open(); lenis?.start(); } }, 6000);
 setTimeout(() => (wide.complete && wide.naturalWidth ? ready() : wide.addEventListener("load", ready, { once: true })), 300);
 
 let ZOOM = 2.38, FOCUS_X = 0.5, LID_W = 0.3;
