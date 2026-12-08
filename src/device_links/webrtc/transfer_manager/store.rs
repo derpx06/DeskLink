@@ -679,14 +679,25 @@ impl Store {
             .collect()
     }
 
+    /// The room for a receive: the less of the state folder's and the
+    /// Downloads folder's (they can be on different filesystems).
     pub fn free_bytes(&self) -> Option<u64> {
-        use std::os::unix::ffi::OsStrExt;
-        let path = std::ffi::CString::new(self.state_root.as_os_str().as_bytes()).ok()?;
-        let mut stat: libc::statvfs = unsafe { std::mem::zeroed() };
-        // SAFETY: `path` is a valid C string and `stat` a valid out pointer.
-        let status = unsafe { libc::statvfs(path.as_ptr(), &mut stat) };
-        (status == 0).then(|| (stat.f_bavail as u64).saturating_mul(stat.f_frsize as u64))
+        let state = free_on(&self.state_root);
+        let downloads = free_on(&self.destination_root);
+        match (state, downloads) {
+            (Some(a), Some(b)) => Some(a.min(b)),
+            (a, b) => a.or(b),
+        }
     }
+}
+
+fn free_on(dir: &Path) -> Option<u64> {
+    use std::os::unix::ffi::OsStrExt;
+    let path = std::ffi::CString::new(dir.as_os_str().as_bytes()).ok()?;
+    let mut stat: libc::statvfs = unsafe { std::mem::zeroed() };
+    // SAFETY: `path` is a valid C string and `stat` a valid out pointer.
+    let status = unsafe { libc::statvfs(path.as_ptr(), &mut stat) };
+    (status == 0).then(|| (stat.f_bavail as u64).saturating_mul(stat.f_frsize as u64))
 }
 
 /// The hidden file a copy is staged in beside its target: one per transfer
