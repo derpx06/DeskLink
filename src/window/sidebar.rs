@@ -1898,6 +1898,47 @@ mod tests {
         });
     }
 
+    /// The breakpoints: a rail from 860 to 1000sp (only the last matching one
+    /// applies), collapsed under 860sp, narrow
+    /// under 480sp; Show pages only while collapsed.
+    #[test]
+    fn the_layout_breakpoints_hold_at_their_widths() {
+        crate::test_display::run(|| {
+            let (window, _commands, _id) = window_with("paired");
+            let settle = || {
+                for _ in 0..60 {
+                    while glib::MainContext::default().iteration(false) {}
+                    std::thread::sleep(std::time::Duration::from_millis(5));
+                }
+            };
+            for (width, rail, collapsed, narrow) in [
+                (1200, false, false, false),
+                (940, true, false, false),
+                (700, false, true, false),
+                (400, false, true, true),
+                (1200, false, false, false),
+            ] {
+                window.set_default_size(width, 700);
+                window.present();
+                settle();
+                let imp = window.imp();
+                assert_eq!(imp.rail.get(), rail, "rail at {width}");
+                assert_eq!(
+                    imp.split_view.is_collapsed(),
+                    collapsed,
+                    "collapsed at {width}"
+                );
+                assert_eq!(imp.narrow.get(), narrow, "narrow at {width}");
+                assert_eq!(
+                    imp.content_pages.is_visible(),
+                    collapsed,
+                    "toggle at {width}"
+                );
+            }
+            window.close();
+        });
+    }
+
     /// The transfer line under the card: always allocated (the page list
     /// never moves), lit and filled while a file moves, dark again after.
     #[test]
