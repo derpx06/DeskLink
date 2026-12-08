@@ -343,9 +343,9 @@ class NotificationsPlugin : Plugin(), NotificationReceiver.NotificationListener 
      * A single malformed third-party notification (extras that throw while read: MessagingStyle, a bad parcelable) is
      * skipped, never fatal: two of the callers run on the main looper with nothing around them.
      */
-    private fun sendNotification(statusBarNotification: StatusBarNotification, isPreexisting: Boolean) {
+    private fun sendNotification(statusBarNotification: StatusBarNotification, isPreexisting: Boolean, refillOnly: Boolean = false) {
         try {
-            mirrorNotification(statusBarNotification, isPreexisting)
+            mirrorNotification(statusBarNotification, isPreexisting, refillOnly)
         } catch (error: Exception) {
             Log.w(TAG, "Skipping notification (${error.javaClass.simpleName})")
         }
@@ -353,7 +353,8 @@ class NotificationsPlugin : Plugin(), NotificationReceiver.NotificationListener 
 
     private fun mirrorNotification(
         statusBarNotification: StatusBarNotification,
-        isPreexisting: Boolean
+        isPreexisting: Boolean,
+        refillOnly: Boolean = false,
     ) {
         val notification = statusBarNotification.notification
         // One filter for what is mirrored and what the snapshot lists.
@@ -424,6 +425,11 @@ class NotificationsPlugin : Plugin(), NotificationReceiver.NotificationListener 
         }
         fitToWire(np)
         // The same content again (an app re-posting on a timer) or the same words under a second key is not sent twice.
+        if (refillOnly) {
+            // The desk already holds this set (its rev matched): only the maps its dismiss, buttons and reply need are refilled.
+            synchronized(notificationDeliveryLock) { currentNotifications.add(key) }
+            return
+        }
         val signature = contentSignature(np)
         val words = "$packageName|${np.getStringOrNull("title")}|${np.getStringOrNull("text") ?: np.getStringOrNull("ticker")}"
         if (!dedupe.shouldSend(key, packageName, signature, isPreexisting, words)) {
@@ -635,7 +641,11 @@ class NotificationsPlugin : Plugin(), NotificationReceiver.NotificationListener 
             // A new link where the desk already holds this exact set (same ids, same post times): nothing to send.
             // The rev as sent (with the access suffix): that is what the desk echoes in its `have`.
             val rev = snapshotRev(mirrored.map { getNotificationKeyCompat(it) to it.postTime }) + accessRevSuffix()
-            if (!device.sync.shouldSend(SyncDigest.NOTIFICATIONS, rev)) return
+            if (!device.sync.shouldSend(SyncDigest.NOTIFICATIONS, rev)) {
+                // Nothing goes out, but a new plugin instance's maps (what the desk may dismiss, buttons, reply handles) are empty.
+                for (notification in mirrored) sendNotification(notification, true, refillOnly = true)
+                return
+            }
             device.sendSnapshot(SyncDigest.NOTIFICATIONS, rev, listOf(snapshotPacket(ids, accessGranted())))
         } else {
             sendSnapshot(ids)
