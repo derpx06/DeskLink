@@ -498,10 +498,13 @@ class MousePadActivity : AppCompatActivity(), SharedPreferences.OnSharedPreferen
                 val p = point(at) ?: return
                 pad()?.apply {
                     sendMousePosition(p.x.toInt(), p.y.toInt())
-                    sendRightClick()
+                    sendRightClick(p.x.toInt(), p.y.toInt())
                 }
             }
             private var lastDrag = Offset.Zero
+            /** The last touch-mode spot of a drag / the scroll's start: sent on the reliable packet that follows (R-INPUT-3). */
+            private var lastDragPoint: ScreenPoint? = null
+            private var scrollAt: ScreenPoint? = null
 
             override fun dragStart(at: Offset, held: Boolean) {
                 lastDrag = at
@@ -511,6 +514,7 @@ class MousePadActivity : AppCompatActivity(), SharedPreferences.OnSharedPreferen
                     return
                 }
                 val p = point(at) ?: return
+                lastDragPoint = p
                 pad()?.sendScreenHold(p.x.toInt(), p.y.toInt())
             }
             override fun dragMove(to: Offset) {
@@ -521,17 +525,20 @@ class MousePadActivity : AppCompatActivity(), SharedPreferences.OnSharedPreferen
                     return
                 }
                 val p = point(to) ?: return
+                lastDragPoint = p
                 pad()?.sendMousePosition(p.x.toInt(), p.y.toInt())
             }
             override fun dragEnd(held: Boolean) {
                 if (trackpad && !held) return
                 val plugin = if (controlEnabled) mousePadPlugin() else null
-                if (plugin != null) plugin.sendSingleRelease() else releaseOwed = true
+                val at = if (trackpad) null else lastDragPoint
+                if (plugin != null) plugin.sendSingleRelease(at?.x?.toInt(), at?.y?.toInt()) else releaseOwed = true
             }
             override fun scrollStart(at: Offset) {
                 // The desktop scrolls whatever is under its pointer.
                 if (trackpad) return
                 val p = point(at) ?: return
+                scrollAt = p
                 pad()?.sendMousePosition(p.x.toInt(), p.y.toInt())
             }
             override fun scroll(by: Offset) {
@@ -539,7 +546,9 @@ class MousePadActivity : AppCompatActivity(), SharedPreferences.OnSharedPreferen
                 // speed whatever the zoom.
                 val k = desktopPixelsPerViewPixel(zoomTransform, size.width, size.height, desktopWidth, desktopHeight) *
                     scrollCoefficient * scrollDirection
-                pad()?.sendScroll(-by.x.toDouble() * k, -by.y.toDouble() * k)
+                val first = scrollAt
+                scrollAt = null
+                pad()?.sendScroll(-by.x.toDouble() * k, -by.y.toDouble() * k, first?.x?.toInt(), first?.y?.toInt())
             }
             override fun zoom(factor: Float, focus: Offset) {
                 zoomTransform = zoomTransform.zoomedBy(

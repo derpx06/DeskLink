@@ -123,9 +123,11 @@ class MousePadPlugin : Plugin() {
         sendPacket(np)
     }
 
-    fun sendRightClick() {
+    /** With [x],[y] (touch mode) the click carries its own spot: the position packets ride an unordered channel, this one is reliable. */
+    fun sendRightClick(x: Int? = null, y: Int? = null) {
         val np = NetworkPacket(PACKET_TYPE_MOUSEPAD_REQUEST)
         np["rightclick"] = true
+        if (x != null && y != null) { np["x"] = x; np["y"] = y }
         sendPacket(np)
     }
 
@@ -135,17 +137,19 @@ class MousePadPlugin : Plugin() {
         sendPacket(np)
     }
 
-    fun sendSingleRelease() {
+    fun sendSingleRelease(x: Int? = null, y: Int? = null) {
         val np = NetworkPacket(PACKET_TYPE_MOUSEPAD_REQUEST)
         np["singlerelease"] = true
+        if (x != null && y != null) { np["x"] = x; np["y"] = y }
         sendPacket(np)
     }
 
-    fun sendScroll(dx: Double, dy: Double) {
+    fun sendScroll(dx: Double, dy: Double, x: Int? = null, y: Int? = null) {
         val np = NetworkPacket(PACKET_TYPE_MOUSEPAD_REQUEST)
         np["scroll"] = true
         np["dx"] = dx
         np["dy"] = dy
+        if (x != null && y != null) { np["x"] = x; np["y"] = y }
         sendPacket(np)
     }
 
