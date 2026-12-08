@@ -58,20 +58,15 @@ pub(super) struct Live {
     pub(super) failed: HashSet<String>,
 }
 
-/// The Bucket limit each phone was last told (`pairs.limitBytes`).
-static TOLD_LIMIT: std::sync::LazyLock<Mutex<HashMap<String, u64>>> =
-    std::sync::LazyLock::new(Default::default);
+/// The Bucket limit last sent to the connected phones (0: none yet).
+static TOLD_LIMIT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
 
 /// Tells `device` which pairs this side has, and how much its Bucket may hold
 /// (the phone shows and enforces the person's limit, not a fixed 10 GiB).
 fn send_pairs(device: &str, ids: &[String]) {
-    let limit = space::limit();
-    if let Ok(mut told) = TOLD_LIMIT.lock() {
-        told.insert(device.to_string(), limit);
-    }
     send(
         device,
-        &folders_packet("pairs", json!({"ids": ids, "limitBytes": limit})),
+        &folders_packet("pairs", json!({"ids": ids, "limitBytes": space::limit()})),
     );
 }
 
@@ -651,11 +646,8 @@ impl Worker {
         }
         // A limit the person changed reaches the phones that are connected.
         let limit = space::limit();
-        for device in self.ready.clone() {
-            if TOLD_LIMIT
-                .lock()
-                .is_ok_and(|told| told.get(&device) != Some(&limit))
-            {
+        if TOLD_LIMIT.swap(limit, std::sync::atomic::Ordering::Relaxed) != limit {
+            for device in self.ready.clone() {
                 let ids: Vec<String> = self
                     .pairs
                     .iter()

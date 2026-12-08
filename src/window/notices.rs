@@ -529,7 +529,7 @@ impl DesklinkWindow {
         self.notify_if_unseen(
             "desklink-wifi-scanned",
             &format!("Wi-Fi network “{}” scanned", network.ssid),
-            "Open DeskLink to join it.",
+            "The Join button is in DeskLink for 15 seconds.",
         );
         let toast = adw::Toast::new(&format!("Wi-Fi network “{}” scanned", network.ssid));
         toast.set_use_markup(false);

@@ -399,7 +399,7 @@ impl DesklinkWindow {
             self.notify_if_unseen(
                 "desklink-gallery-arrived",
                 &format!("Photo or screenshot from {phone}"),
-                "Open DeskLink to copy or save it.",
+                "It is on the Files page, ready to copy or save.",
             );
             let toast = adw::Toast::new(&format!("Photo or screenshot from {phone}"));
             toast.set_use_markup(false);
@@ -546,7 +546,16 @@ mod tests {
                 .collect();
             assert_eq!(items.len(), 12);
             assert_eq!(items[0].name, "s13.png", "newest first");
-            assert!(build(&device, false, &items, None).is_none(), "off");
+            // Off with pictures kept: only "Remove all" is shown.
+            let kept = build(&device, false, &items, None).expect("kept region");
+            let mut kept_buttons = Vec::new();
+            all_buttons(kept.upcast_ref(), &mut kept_buttons);
+            assert_eq!(kept_buttons.len(), 1);
+            assert_eq!(kept_buttons[0].label().as_deref(), Some("Remove all"));
+            assert!(
+                build(&device, false, &[], None).is_none(),
+                "off, nothing kept"
+            );
             assert!(build(&device, true, &[], None).is_none(), "nothing kept");
             let card = build(&device, true, &items, Some(downloads.clone())).unwrap();
             let mut buttons = Vec::new();
@@ -556,8 +565,9 @@ mod tests {
             let save = buttons.iter().find(|b| label_of(b) == "Save").unwrap();
             save.emit_clicked();
             assert!(downloads.join("s13.png").exists(), "a copy in Downloads");
-            let remove = buttons.iter().find(|b| label_of(b) == "Remove").unwrap();
-            remove.emit_clicked();
+            // The Remove button asks first (a dialog); what it runs on "Remove":
+            assert!(buttons.iter().any(|b| label_of(b) == "Remove"));
+            gallery::remove(&items[0].path);
             assert!(!items[0].path.exists(), "the kept file is gone");
             assert_eq!(gallery::list_in(&root, &device.id).len(), 13);
             gallery::forget(&device.id);
