@@ -1,0 +1,1655 @@
+{
+ "_doc": "Feature health (docs/HEALTH.md): the closed lists, their words and the evaluate()/req-parse cases. Both apps read this file: DeskLink core permissions/health.rs and Health.kt. reasons: the wire words of a requirement's `r` (the first five are the older `blocked` words; an unknown word reads other). fixes: the closed `fix` names. requirements: [id, kind, reason, fix] rows. reasonWords: here is words(\"this computer\"), peer is words(\"Pixel\"). evaluate cases: negotiated none|missing|matrix|yes, here = unmet requirement ids on this device, peer = {grant, blocked (older map), req}; expect null (works) or {id, side, kind, reason, fix, action}. reqParse: parse then re-serialise equals expect. Identical copies: protocol/testdata/desklink_v9/, DeskLink/testdata/, DeskLink/android/src/test/resources/shared/.",
+ "maxReq": 32,
+ "maxToken": 48,
+ "reasons": [
+  "accessibility_off",
+  "os_permission_missing",
+  "locked",
+  "not_supported",
+  "needs_user_present",
+  "battery_optimised",
+  "autostart_off",
+  "notifications_off",
+  "service_off",
+  "portal_denied",
+  "portal_missing",
+  "extension_off",
+  "password_needed",
+  "consent_pending",
+  "terminal_access_off",
+  "switch_off",
+  "link_down",
+  "connecting",
+  "cant_tell",
+  "other"
+ ],
+ "fixes": [
+  "open:accessibility",
+  "open:listener",
+  "open:notifications",
+  "open:battery",
+  "open:autostart",
+  "open:dnd",
+  "open:privacy",
+  "grant:contacts",
+  "grant:calls",
+  "grant:camera",
+  "grant:audio",
+  "grant:media",
+  "consent:screen",
+  "portal:restart",
+  "extension:enable",
+  "password:set",
+  "terminal:access",
+  "install:gstreamer",
+  "install:sound",
+  "install:portal",
+  "switch:screen",
+  "switch:control",
+  "switch:notifications",
+  "switch:clipboard",
+  "switch:files",
+  "switch:terminals",
+  "switch:glide",
+  "switch:unlock",
+  "switch:photos",
+  "switch:contacts",
+  "switch:calls",
+  "switch:media",
+  "switch:dnd",
+  "switch:keepAwake"
+ ],
+ "requirements": [
+  [
+   "link.connecting",
+   "link",
+   "connecting",
+   null
+  ],
+  [
+   "link.reach",
+   "link",
+   "link_down",
+   null
+  ],
+  [
+   "cap.negotiated",
+   "capability",
+   "not_supported",
+   null
+  ],
+  [
+   "cap.matrix",
+   "capability",
+   "not_supported",
+   null
+  ],
+  [
+   "switch.screen",
+   "switch",
+   "switch_off",
+   "switch:screen"
+  ],
+  [
+   "switch.control",
+   "switch",
+   "switch_off",
+   "switch:control"
+  ],
+  [
+   "switch.notifications",
+   "switch",
+   "switch_off",
+   "switch:notifications"
+  ],
+  [
+   "switch.clipboard",
+   "switch",
+   "switch_off",
+   "switch:clipboard"
+  ],
+  [
+   "switch.files",
+   "switch",
+   "switch_off",
+   "switch:files"
+  ],
+  [
+   "switch.terminals",
+   "switch",
+   "switch_off",
+   "switch:terminals"
+  ],
+  [
+   "switch.glide",
+   "switch",
+   "switch_off",
+   "switch:glide"
+  ],
+  [
+   "switch.unlock",
+   "switch",
+   "switch_off",
+   "switch:unlock"
+  ],
+  [
+   "switch.photos",
+   "switch",
+   "switch_off",
+   "switch:photos"
+  ],
+  [
+   "switch.contacts",
+   "switch",
+   "switch_off",
+   "switch:contacts"
+  ],
+  [
+   "switch.calls",
+   "switch",
+   "switch_off",
+   "switch:calls"
+  ],
+  [
+   "switch.media",
+   "switch",
+   "switch_off",
+   "switch:media"
+  ],
+  [
+   "switch.dnd",
+   "switch",
+   "switch_off",
+   "switch:dnd"
+  ],
+  [
+   "switch.keepAwake",
+   "switch",
+   "switch_off",
+   "switch:keepAwake"
+  ],
+  [
+   "terminal.access",
+   "switch",
+   "terminal_access_off",
+   "terminal:access"
+  ],
+  [
+   "os.contacts",
+   "os_permission",
+   "os_permission_missing",
+   "grant:contacts"
+  ],
+  [
+   "os.calls",
+   "os_permission",
+   "os_permission_missing",
+   "grant:calls"
+  ],
+  [
+   "os.camera",
+   "os_permission",
+   "os_permission_missing",
+   "grant:camera"
+  ],
+  [
+   "os.audio",
+   "os_permission",
+   "os_permission_missing",
+   "grant:audio"
+  ],
+  [
+   "os.media",
+   "os_permission",
+   "os_permission_missing",
+   "grant:media"
+  ],
+  [
+   "os.dnd",
+   "os_permission",
+   "os_permission_missing",
+   "open:dnd"
+  ],
+  [
+   "os.notifications",
+   "os_permission",
+   "notifications_off",
+   "open:notifications"
+  ],
+  [
+   "consent.screen",
+   "os_permission",
+   "consent_pending",
+   "consent:screen"
+  ],
+  [
+   "os.listener",
+   "service",
+   "service_off",
+   "open:listener"
+  ],
+  [
+   "service.accessibility",
+   "service",
+   "accessibility_off",
+   "open:accessibility"
+  ],
+  [
+   "power.battery",
+   "power",
+   "battery_optimised",
+   "open:battery"
+  ],
+  [
+   "power.autostart",
+   "power",
+   "autostart_off",
+   "open:autostart"
+  ],
+  [
+   "portal.input_capture",
+   "portal",
+   "portal_denied",
+   "portal:restart"
+  ],
+  [
+   "portal.screencast",
+   "portal",
+   "portal_denied",
+   "portal:restart"
+  ],
+  [
+   "portal.missing",
+   "portal",
+   "portal_missing",
+   "install:portal"
+  ],
+  [
+   "media.gstreamer",
+   "portal",
+   "portal_missing",
+   "install:gstreamer"
+  ],
+  [
+   "sound.capture",
+   "portal",
+   "portal_missing",
+   "install:sound"
+  ],
+  [
+   "extension.top_bar",
+   "extension",
+   "extension_off",
+   "extension:enable"
+  ],
+  [
+   "password.session",
+   "password",
+   "password_needed",
+   "password:set"
+  ],
+  [
+   "locked.device",
+   "locked",
+   "locked",
+   null
+  ],
+  [
+   "present.user",
+   "locked",
+   "needs_user_present",
+   null
+  ],
+  [
+   "unknown.peer",
+   "unknown",
+   "cant_tell",
+   null
+  ],
+  [
+   "privacy.settings",
+   "switch",
+   "switch_off",
+   "open:privacy"
+  ]
+ ],
+ "reasonWords": {
+  "accessibility_off": {
+   "here": "This computer has accessibility off",
+   "peer": "Pixel has accessibility off"
+  },
+  "autostart_off": {
+   "here": "DeskLink isn't allowed to run in the background on this computer",
+   "peer": "DeskLink isn't allowed to run in the background on Pixel"
+  },
+  "battery_optimised": {
+   "here": "Battery saving is limiting DeskLink on this computer",
+   "peer": "Battery saving is limiting DeskLink on Pixel"
+  },
+  "cant_tell": {
+   "here": "Can't tell yet what this computer needs",
+   "peer": "Can't tell yet what Pixel needs"
+  },
+  "connecting": {
+   "here": "Connecting to this computer…",
+   "peer": "Connecting to Pixel…"
+  },
+  "consent_pending": {
+   "here": "This computer asks for permission each time",
+   "peer": "Pixel asks for permission each time"
+  },
+  "extension_off": {
+   "here": "The DeskLink top bar extension is off on this computer",
+   "peer": "The DeskLink top bar extension is off on Pixel"
+  },
+  "link_down": {
+   "here": "Can't reach this computer",
+   "peer": "Can't reach Pixel"
+  },
+  "locked": {
+   "here": "This computer is locked",
+   "peer": "Pixel is locked"
+  },
+  "needs_user_present": {
+   "here": "Someone needs to be at this computer to allow this",
+   "peer": "Someone needs to be at Pixel to allow this"
+  },
+  "not_supported": {
+   "here": "DeskLink on this computer can't do this yet",
+   "peer": "DeskLink on Pixel can't do this yet"
+  },
+  "notifications_off": {
+   "here": "Notifications are off for DeskLink on this computer",
+   "peer": "Notifications are off for DeskLink on Pixel"
+  },
+  "os_permission_missing": {
+   "here": "This computer hasn't given DeskLink the permission this needs",
+   "peer": "Pixel hasn't given DeskLink the permission this needs"
+  },
+  "other": {
+   "here": "This computer needs attention",
+   "peer": "Pixel needs attention"
+  },
+  "password_needed": {
+   "here": "This computer needs a session password for this",
+   "peer": "Pixel needs a session password for this"
+  },
+  "portal_denied": {
+   "here": "This computer hasn't allowed DeskLink to share its screen or input",
+   "peer": "Pixel hasn't allowed DeskLink to share its screen or input"
+  },
+  "portal_missing": {
+   "here": "This computer is missing a component DeskLink needs for this",
+   "peer": "Pixel is missing a component DeskLink needs for this"
+  },
+  "service_off": {
+   "here": "A DeskLink service is off on this computer",
+   "peer": "A DeskLink service is off on Pixel"
+  },
+  "switch_off": {
+   "here": "This computer has this turned off",
+   "peer": "Pixel has this turned off"
+  },
+  "terminal_access_off": {
+   "here": "Terminal access is off on this computer",
+   "peer": "Terminal access is off on Pixel"
+  }
+ },
+ "fixWords": {
+  "consent:screen": "allow screen sharing",
+  "extension:enable": "turn on the DeskLink top bar extension",
+  "grant:audio": "allow the microphone",
+  "grant:calls": "allow phone calls",
+  "grant:camera": "allow the camera",
+  "grant:contacts": "allow access to contacts",
+  "grant:media": "allow access to photos and media",
+  "install:gstreamer": "install the missing media component",
+  "install:portal": "install the missing screen sharing component",
+  "install:sound": "install the missing sound component",
+  "open:accessibility": "turn on the DeskLink accessibility service",
+  "open:autostart": "let DeskLink start in the background",
+  "open:battery": "let DeskLink run without battery limits",
+  "open:dnd": "allow Do Not Disturb access",
+  "open:listener": "allow notification access",
+  "open:notifications": "allow notifications",
+  "open:privacy": "open the privacy settings",
+  "password:set": "set a session password",
+  "portal:restart": "allow screen and input access again",
+  "switch:calls": "show and answer its calls",
+  "switch:clipboard": "share the clipboard",
+  "switch:contacts": "show its contacts",
+  "switch:control": "be controlled",
+  "switch:dnd": "share Do Not Disturb",
+  "switch:files": "receive files",
+  "switch:glide": "use Glide",
+  "switch:keepAwake": "keep the computer awake",
+  "switch:media": "show and control its music",
+  "switch:notifications": "show its notifications",
+  "switch:photos": "send new photos and screenshots",
+  "switch:screen": "share its screen",
+  "switch:terminals": "open terminals",
+  "switch:unlock": "unlock the computer",
+  "terminal:access": "allow terminal access"
+ },
+ "evaluate": [
+  {
+   "name": "works: peer allows, nothing unmet",
+   "feature": "clipboard",
+   "negotiated": "yes",
+   "here": [],
+   "peer": {
+    "grant": "on"
+   },
+   "expect": null
+  },
+  {
+   "name": "works: peer prompts each time",
+   "feature": "screen",
+   "negotiated": "yes",
+   "here": [],
+   "peer": {
+    "grant": "ask"
+   },
+   "expect": null
+  },
+  {
+   "name": "no handover yet is connecting, before anything else",
+   "feature": "glide",
+   "negotiated": "none",
+   "here": [
+    "os.contacts"
+   ],
+   "peer": {
+    "grant": "on"
+   },
+   "expect": {
+    "id": "link.connecting",
+    "side": "peer",
+    "kind": "link",
+    "reason": "connecting",
+    "fix": null,
+    "action": "none"
+   }
+  },
+  {
+   "name": "a handover without the packet types is not supported",
+   "feature": "glide",
+   "negotiated": "missing",
+   "here": [],
+   "peer": {
+    "grant": "on"
+   },
+   "expect": {
+    "id": "cap.negotiated",
+    "side": "peer",
+    "kind": "capability",
+    "reason": "not_supported",
+    "fix": null,
+    "action": "none"
+   }
+  },
+  {
+   "name": "the compatibility matrix says no",
+   "feature": "control",
+   "negotiated": "matrix",
+   "here": [],
+   "peer": {
+    "grant": "on"
+   },
+   "expect": {
+    "id": "cap.matrix",
+    "side": "peer",
+    "kind": "capability",
+    "reason": "not_supported",
+    "fix": null,
+    "action": "none"
+   }
+  },
+  {
+   "name": "a link requirement beats the handover state",
+   "feature": "files",
+   "negotiated": "none",
+   "here": [
+    "link.reach"
+   ],
+   "peer": {},
+   "expect": {
+    "id": "link.reach",
+    "side": "here",
+    "kind": "link",
+    "reason": "link_down",
+    "fix": null,
+    "action": "none"
+   }
+  },
+  {
+   "name": "the peer's switch is off: ask",
+   "feature": "clipboard",
+   "negotiated": "yes",
+   "here": [],
+   "peer": {
+    "grant": "off"
+   },
+   "expect": {
+    "id": "switch.clipboard",
+    "side": "peer",
+    "kind": "switch",
+    "reason": "switch_off",
+    "fix": "switch:clipboard",
+    "action": "ask"
+   }
+  },
+  {
+   "name": "keepAwake switch id is camelCase",
+   "feature": "keepAwake",
+   "negotiated": "yes",
+   "here": [],
+   "peer": {
+    "grant": "off"
+   },
+   "expect": {
+    "id": "switch.keepAwake",
+    "side": "peer",
+    "kind": "switch",
+    "reason": "switch_off",
+    "fix": "switch:keepAwake",
+    "action": "ask"
+   }
+  },
+  {
+   "name": "peer never reported: can't tell, no button",
+   "feature": "clipboard",
+   "negotiated": "yes",
+   "here": [],
+   "peer": {},
+   "expect": {
+    "id": "unknown.peer",
+    "side": "peer",
+    "kind": "unknown",
+    "reason": "cant_tell",
+    "fix": null,
+    "action": "none"
+   }
+  },
+  {
+   "name": "here: OS permission opens the OS page",
+   "feature": "contacts",
+   "negotiated": "yes",
+   "here": [
+    "os.contacts"
+   ],
+   "peer": {
+    "grant": "on"
+   },
+   "expect": {
+    "id": "os.contacts",
+    "side": "here",
+    "kind": "os_permission",
+    "reason": "os_permission_missing",
+    "fix": "grant:contacts",
+    "action": "open"
+   }
+  },
+  {
+   "name": "here beats the peer's switch",
+   "feature": "contacts",
+   "negotiated": "yes",
+   "here": [
+    "os.contacts"
+   ],
+   "peer": {
+    "grant": "off"
+   },
+   "expect": {
+    "id": "os.contacts",
+    "side": "here",
+    "kind": "os_permission",
+    "reason": "os_permission_missing",
+    "fix": "grant:contacts",
+    "action": "open"
+   }
+  },
+  {
+   "name": "here: a switch is a local button",
+   "feature": "terminals",
+   "negotiated": "yes",
+   "here": [
+    "terminal.access"
+   ],
+   "peer": {
+    "grant": "on"
+   },
+   "expect": {
+    "id": "terminal.access",
+    "side": "here",
+    "kind": "switch",
+    "reason": "terminal_access_off",
+    "fix": "terminal:access",
+    "action": "local"
+   }
+  },
+  {
+   "name": "here: portal restart is a local button",
+   "feature": "glide",
+   "negotiated": "yes",
+   "here": [
+    "portal.input_capture"
+   ],
+   "peer": {
+    "grant": "on"
+   },
+   "expect": {
+    "id": "portal.input_capture",
+    "side": "here",
+    "kind": "portal",
+    "reason": "portal_denied",
+    "fix": "portal:restart",
+    "action": "local"
+   }
+  },
+  {
+   "name": "here: kind order, OS permission before power",
+   "feature": "notifications",
+   "negotiated": "yes",
+   "here": [
+    "power.battery",
+    "os.notifications"
+   ],
+   "peer": {
+    "grant": "on"
+   },
+   "expect": {
+    "id": "os.notifications",
+    "side": "here",
+    "kind": "os_permission",
+    "reason": "notifications_off",
+    "fix": "open:notifications",
+    "action": "open"
+   }
+  },
+  {
+   "name": "here: kind order, service before power",
+   "feature": "control",
+   "negotiated": "yes",
+   "here": [
+    "power.battery",
+    "service.accessibility"
+   ],
+   "peer": {
+    "grant": "on"
+   },
+   "expect": {
+    "id": "service.accessibility",
+    "side": "here",
+    "kind": "service",
+    "reason": "accessibility_off",
+    "fix": "open:accessibility",
+    "action": "open"
+   }
+  },
+  {
+   "name": "here: kind order, password before locked",
+   "feature": "terminals",
+   "negotiated": "yes",
+   "here": [
+    "locked.device",
+    "password.session"
+   ],
+   "peer": {
+    "grant": "on"
+   },
+   "expect": {
+    "id": "password.session",
+    "side": "here",
+    "kind": "password",
+    "reason": "password_needed",
+    "fix": "password:set",
+    "action": "local"
+   }
+  },
+  {
+   "name": "here: locked has no button",
+   "feature": "unlock",
+   "negotiated": "yes",
+   "here": [
+    "locked.device"
+   ],
+   "peer": {
+    "grant": "on"
+   },
+   "expect": {
+    "id": "locked.device",
+    "side": "here",
+    "kind": "locked",
+    "reason": "locked",
+    "fix": null,
+    "action": "none"
+   }
+  },
+  {
+   "name": "here: extension is a local button",
+   "feature": "screen",
+   "negotiated": "yes",
+   "here": [
+    "extension.top_bar"
+   ],
+   "peer": {
+    "grant": "on"
+   },
+   "expect": {
+    "id": "extension.top_bar",
+    "side": "here",
+    "kind": "extension",
+    "reason": "extension_off",
+    "fix": "extension:enable",
+    "action": "local"
+   }
+  },
+  {
+   "name": "here: missing component is a local button",
+   "feature": "screen",
+   "negotiated": "yes",
+   "here": [
+    "media.gstreamer"
+   ],
+   "peer": {
+    "grant": "on"
+   },
+   "expect": {
+    "id": "media.gstreamer",
+    "side": "here",
+    "kind": "portal",
+    "reason": "portal_missing",
+    "fix": "install:gstreamer",
+    "action": "local"
+   }
+  },
+  {
+   "name": "peer blocked: accessibility off is askable",
+   "feature": "control",
+   "negotiated": "yes",
+   "here": [],
+   "peer": {
+    "grant": "on",
+    "blocked": "accessibility_off"
+   },
+   "expect": {
+    "id": "blocked.accessibility_off",
+    "side": "peer",
+    "kind": "service",
+    "reason": "accessibility_off",
+    "fix": "open:accessibility",
+    "action": "ask"
+   }
+  },
+  {
+   "name": "peer blocked: OS permission has no known fix",
+   "feature": "contacts",
+   "negotiated": "yes",
+   "here": [],
+   "peer": {
+    "grant": "on",
+    "blocked": "os_permission_missing"
+   },
+   "expect": {
+    "id": "blocked.os_permission_missing",
+    "side": "peer",
+    "kind": "os_permission",
+    "reason": "os_permission_missing",
+    "fix": null,
+    "action": "none"
+   }
+  },
+  {
+   "name": "peer blocked: locked is words only",
+   "feature": "glide",
+   "negotiated": "yes",
+   "here": [],
+   "peer": {
+    "grant": "on",
+    "blocked": "locked"
+   },
+   "expect": {
+    "id": "blocked.locked",
+    "side": "peer",
+    "kind": "locked",
+    "reason": "locked",
+    "fix": null,
+    "action": "none"
+   }
+  },
+  {
+   "name": "peer blocked: not supported",
+   "feature": "dnd",
+   "negotiated": "yes",
+   "here": [],
+   "peer": {
+    "grant": "on",
+    "blocked": "not_supported"
+   },
+   "expect": {
+    "id": "blocked.not_supported",
+    "side": "peer",
+    "kind": "unsupported",
+    "reason": "not_supported",
+    "fix": null,
+    "action": "none"
+   }
+  },
+  {
+   "name": "peer blocked: needs user present",
+   "feature": "screen",
+   "negotiated": "yes",
+   "here": [],
+   "peer": {
+    "grant": "on",
+    "blocked": "needs_user_present"
+   },
+   "expect": {
+    "id": "blocked.needs_user_present",
+    "side": "peer",
+    "kind": "locked",
+    "reason": "needs_user_present",
+    "fix": null,
+    "action": "none"
+   }
+  },
+  {
+   "name": "peer blocked beats its reported req",
+   "feature": "control",
+   "negotiated": "yes",
+   "here": [],
+   "peer": {
+    "grant": "on",
+    "blocked": "accessibility_off",
+    "req": [
+     {
+      "f": "control",
+      "id": "power.battery",
+      "r": "battery_optimised",
+      "fix": "open:battery"
+     }
+    ]
+   },
+   "expect": {
+    "id": "blocked.accessibility_off",
+    "side": "peer",
+    "kind": "service",
+    "reason": "accessibility_off",
+    "fix": "open:accessibility",
+    "action": "ask"
+   }
+  },
+  {
+   "name": "peer req for this feature: ask",
+   "feature": "notifications",
+   "negotiated": "yes",
+   "here": [],
+   "peer": {
+    "grant": "on",
+    "req": [
+     {
+      "f": "notifications",
+      "id": "os.listener",
+      "r": "service_off",
+      "fix": "open:listener"
+     }
+    ]
+   },
+   "expect": {
+    "id": "os.listener",
+    "side": "peer",
+    "kind": "service",
+    "reason": "service_off",
+    "fix": "open:listener",
+    "action": "ask"
+   }
+  },
+  {
+   "name": "peer req for another feature is not this one",
+   "feature": "clipboard",
+   "negotiated": "yes",
+   "here": [],
+   "peer": {
+    "grant": "on",
+    "req": [
+     {
+      "f": "notifications",
+      "id": "os.listener",
+      "r": "service_off",
+      "fix": "open:listener"
+     }
+    ]
+   },
+   "expect": null
+  },
+  {
+   "name": "peer device-wide req applies to every feature",
+   "feature": "clipboard",
+   "negotiated": "yes",
+   "here": [],
+   "peer": {
+    "grant": "on",
+    "req": [
+     {
+      "f": "*",
+      "id": "power.battery",
+      "r": "battery_optimised",
+      "fix": "open:battery"
+     }
+    ]
+   },
+   "expect": {
+    "id": "power.battery",
+    "side": "peer",
+    "kind": "power",
+    "reason": "battery_optimised",
+    "fix": "open:battery",
+    "action": "ask"
+   }
+  },
+  {
+   "name": "peer reqs: kind order, OS before power",
+   "feature": "notifications",
+   "negotiated": "yes",
+   "here": [],
+   "peer": {
+    "grant": "on",
+    "req": [
+     {
+      "f": "*",
+      "id": "power.battery",
+      "r": "battery_optimised",
+      "fix": "open:battery"
+     },
+     {
+      "f": "notifications",
+      "id": "os.notifications",
+      "r": "notifications_off",
+      "fix": "open:notifications"
+     }
+    ]
+   },
+   "expect": {
+    "id": "os.notifications",
+    "side": "peer",
+    "kind": "os_permission",
+    "reason": "notifications_off",
+    "fix": "open:notifications",
+    "action": "ask"
+   }
+  },
+  {
+   "name": "peer req beats its switch being off",
+   "feature": "glide",
+   "negotiated": "yes",
+   "here": [],
+   "peer": {
+    "grant": "off",
+    "req": [
+     {
+      "f": "glide",
+      "id": "service.accessibility",
+      "r": "accessibility_off",
+      "fix": "open:accessibility"
+     }
+    ]
+   },
+   "expect": {
+    "id": "service.accessibility",
+    "side": "peer",
+    "kind": "service",
+    "reason": "accessibility_off",
+    "fix": "open:accessibility",
+    "action": "ask"
+   }
+  },
+  {
+   "name": "peer req locked: no button even with a fix",
+   "feature": "unlock",
+   "negotiated": "yes",
+   "here": [],
+   "peer": {
+    "grant": "on",
+    "req": [
+     {
+      "f": "unlock",
+      "id": "locked.device",
+      "r": "locked",
+      "fix": "open:accessibility"
+     }
+    ]
+   },
+   "expect": {
+    "id": "locked.device",
+    "side": "peer",
+    "kind": "locked",
+    "reason": "locked",
+    "fix": "open:accessibility",
+    "action": "none"
+   }
+  },
+  {
+   "name": "peer req with an unknown id and word: needs attention",
+   "feature": "media",
+   "negotiated": "yes",
+   "here": [],
+   "peer": {
+    "grant": "on",
+    "req": [
+     {
+      "f": "media",
+      "id": "future.thing",
+      "r": "a_new_word",
+      "fix": "open:accessibility"
+     }
+    ]
+   },
+   "expect": {
+    "id": "future.thing",
+    "side": "peer",
+    "kind": "unknown",
+    "reason": "other",
+    "fix": "open:accessibility",
+    "action": "ask"
+   }
+  },
+  {
+   "name": "peer req with an unknown fix name: shown, no button",
+   "feature": "media",
+   "negotiated": "yes",
+   "here": [],
+   "peer": {
+    "grant": "on",
+    "req": [
+     {
+      "f": "media",
+      "id": "os.listener",
+      "r": "service_off",
+      "fix": "run:rm-rf"
+     }
+    ]
+   },
+   "expect": {
+    "id": "os.listener",
+    "side": "peer",
+    "kind": "service",
+    "reason": "service_off",
+    "fix": null,
+    "action": "none"
+   }
+  },
+  {
+   "name": "old peer: grants but no health still evaluates",
+   "feature": "photos",
+   "negotiated": "yes",
+   "here": [],
+   "peer": {
+    "grant": "off"
+   },
+   "expect": {
+    "id": "switch.photos",
+    "side": "peer",
+    "kind": "switch",
+    "reason": "switch_off",
+    "fix": "switch:photos",
+    "action": "ask"
+   }
+  }
+ ],
+ "reqParse": [
+  {
+   "name": "a good entry",
+   "input": [
+    {
+     "f": "notifications",
+     "id": "os.listener",
+     "r": "service_off",
+     "fix": "open:listener"
+    }
+   ],
+   "expect": [
+    {
+     "f": "notifications",
+     "id": "os.listener",
+     "r": "service_off",
+     "fix": "open:listener"
+    }
+   ]
+  },
+  {
+   "name": "device-wide f, no fix",
+   "input": [
+    {
+     "f": "*",
+     "id": "power.battery",
+     "r": "battery_optimised"
+    }
+   ],
+   "expect": [
+    {
+     "f": "*",
+     "id": "power.battery",
+     "r": "battery_optimised"
+    }
+   ]
+  },
+  {
+   "name": "not an array reads as none",
+   "input": {
+    "f": "*"
+   },
+   "expect": []
+  },
+  {
+   "name": "null reads as none",
+   "input": null,
+   "expect": []
+  },
+  {
+   "name": "non-object entries are dropped",
+   "input": [
+    "x",
+    1,
+    null,
+    [],
+    {
+     "f": "*",
+     "id": "power.battery",
+     "r": "battery_optimised"
+    }
+   ],
+   "expect": [
+    {
+     "f": "*",
+     "id": "power.battery",
+     "r": "battery_optimised"
+    }
+   ]
+  },
+  {
+   "name": "unknown feature is dropped",
+   "input": [
+    {
+     "f": "teleport",
+     "id": "power.battery",
+     "r": "battery_optimised"
+    }
+   ],
+   "expect": []
+  },
+  {
+   "name": "missing id is dropped",
+   "input": [
+    {
+     "f": "*",
+     "r": "locked"
+    }
+   ],
+   "expect": []
+  },
+  {
+   "name": "id that is not a short token is dropped",
+   "input": [
+    {
+     "f": "*",
+     "id": "a b",
+     "r": "locked"
+    },
+    {
+     "f": "*",
+     "id": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+     "r": "locked"
+    },
+    {
+     "f": "*",
+     "id": "",
+     "r": "locked"
+    },
+    {
+     "f": "*",
+     "id": 5,
+     "r": "locked"
+    }
+   ],
+   "expect": []
+  },
+  {
+   "name": "unknown reason reads other",
+   "input": [
+    {
+     "f": "*",
+     "id": "power.battery",
+     "r": "brand_new"
+    }
+   ],
+   "expect": [
+    {
+     "f": "*",
+     "id": "power.battery",
+     "r": "other"
+    }
+   ]
+  },
+  {
+   "name": "missing reason reads other",
+   "input": [
+    {
+     "f": "*",
+     "id": "power.battery"
+    }
+   ],
+   "expect": [
+    {
+     "f": "*",
+     "id": "power.battery",
+     "r": "other"
+    }
+   ]
+  },
+  {
+   "name": "unknown fix reads no fix",
+   "input": [
+    {
+     "f": "*",
+     "id": "power.battery",
+     "r": "battery_optimised",
+     "fix": "open:everything"
+    }
+   ],
+   "expect": [
+    {
+     "f": "*",
+     "id": "power.battery",
+     "r": "battery_optimised"
+    }
+   ]
+  },
+  {
+   "name": "extra fields are ignored",
+   "input": [
+    {
+     "f": "*",
+     "id": "power.battery",
+     "r": "battery_optimised",
+     "cmd": "rm"
+    }
+   ],
+   "expect": [
+    {
+     "f": "*",
+     "id": "power.battery",
+     "r": "battery_optimised"
+    }
+   ]
+  },
+  {
+   "name": "more than 32 entries are cut to 32",
+   "input": [
+    {
+     "f": "*",
+     "id": "power.battery",
+     "r": "battery_optimised"
+    },
+    {
+     "f": "*",
+     "id": "power.battery",
+     "r": "battery_optimised"
+    },
+    {
+     "f": "*",
+     "id": "power.battery",
+     "r": "battery_optimised"
+    },
+    {
+     "f": "*",
+     "id": "power.battery",
+     "r": "battery_optimised"
+    },
+    {
+     "f": "*",
+     "id": "power.battery",
+     "r": "battery_optimised"
+    },
+    {
+     "f": "*",
+     "id": "power.battery",
+     "r": "battery_optimised"
+    },
+    {
+     "f": "*",
+     "id": "power.battery",
+     "r": "battery_optimised"
+    },
+    {
+     "f": "*",
+     "id": "power.battery",
+     "r": "battery_optimised"
+    },
+    {
+     "f": "*",
+     "id": "power.battery",
+     "r": "battery_optimised"
+    },
+    {
+     "f": "*",
+     "id": "power.battery",
+     "r": "battery_optimised"
+    },
+    {
+     "f": "*",
+     "id": "power.battery",
+     "r": "battery_optimised"
+    },
+    {
+     "f": "*",
+     "id": "power.battery",
+     "r": "battery_optimised"
+    },
+    {
+     "f": "*",
+     "id": "power.battery",
+     "r": "battery_optimised"
+    },
+    {
+     "f": "*",
+     "id": "power.battery",
+     "r": "battery_optimised"
+    },
+    {
+     "f": "*",
+     "id": "power.battery",
+     "r": "battery_optimised"
+    },
+    {
+     "f": "*",
+     "id": "power.battery",
+     "r": "battery_optimised"
+    },
+    {
+     "f": "*",
+     "id": "power.battery",
+     "r": "battery_optimised"
+    },
+    {
+     "f": "*",
+     "id": "power.battery",
+     "r": "battery_optimised"
+    },
+    {
+     "f": "*",
+     "id": "power.battery",
+     "r": "battery_optimised"
+    },
+    {
+     "f": "*",
+     "id": "power.battery",
+     "r": "battery_optimised"
+    },
+    {
+     "f": "*",
+     "id": "power.battery",
+     "r": "battery_optimised"
+    },
+    {
+     "f": "*",
+     "id": "power.battery",
+     "r": "battery_optimised"
+    },
+    {
+     "f": "*",
+     "id": "power.battery",
+     "r": "battery_optimised"
+    },
+    {
+     "f": "*",
+     "id": "power.battery",
+     "r": "battery_optimised"
+    },
+    {
+     "f": "*",
+     "id": "power.battery",
+     "r": "battery_optimised"
+    },
+    {
+     "f": "*",
+     "id": "power.battery",
+     "r": "battery_optimised"
+    },
+    {
+     "f": "*",
+     "id": "power.battery",
+     "r": "battery_optimised"
+    },
+    {
+     "f": "*",
+     "id": "power.battery",
+     "r": "battery_optimised"
+    },
+    {
+     "f": "*",
+     "id": "power.battery",
+     "r": "battery_optimised"
+    },
+    {
+     "f": "*",
+     "id": "power.battery",
+     "r": "battery_optimised"
+    },
+    {
+     "f": "*",
+     "id": "power.battery",
+     "r": "battery_optimised"
+    },
+    {
+     "f": "*",
+     "id": "power.battery",
+     "r": "battery_optimised"
+    },
+    {
+     "f": "*",
+     "id": "power.battery",
+     "r": "battery_optimised"
+    },
+    {
+     "f": "*",
+     "id": "power.battery",
+     "r": "battery_optimised"
+    },
+    {
+     "f": "*",
+     "id": "power.battery",
+     "r": "battery_optimised"
+    },
+    {
+     "f": "*",
+     "id": "power.battery",
+     "r": "battery_optimised"
+    },
+    {
+     "f": "*",
+     "id": "power.battery",
+     "r": "battery_optimised"
+    },
+    {
+     "f": "*",
+     "id": "power.battery",
+     "r": "battery_optimised"
+    },
+    {
+     "f": "*",
+     "id": "power.battery",
+     "r": "battery_optimised"
+    },
+    {
+     "f": "*",
+     "id": "power.battery",
+     "r": "battery_optimised"
+    }
+   ],
+   "expect": [
+    {
+     "f": "*",
+     "id": "power.battery",
+     "r": "battery_optimised"
+    },
+    {
+     "f": "*",
+     "id": "power.battery",
+     "r": "battery_optimised"
+    },
+    {
+     "f": "*",
+     "id": "power.battery",
+     "r": "battery_optimised"
+    },
+    {
+     "f": "*",
+     "id": "power.battery",
+     "r": "battery_optimised"
+    },
+    {
+     "f": "*",
+     "id": "power.battery",
+     "r": "battery_optimised"
+    },
+    {
+     "f": "*",
+     "id": "power.battery",
+     "r": "battery_optimised"
+    },
+    {
+     "f": "*",
+     "id": "power.battery",
+     "r": "battery_optimised"
+    },
+    {
+     "f": "*",
+     "id": "power.battery",
+     "r": "battery_optimised"
+    },
+    {
+     "f": "*",
+     "id": "power.battery",
+     "r": "battery_optimised"
+    },
+    {
+     "f": "*",
+     "id": "power.battery",
+     "r": "battery_optimised"
+    },
+    {
+     "f": "*",
+     "id": "power.battery",
+     "r": "battery_optimised"
+    },
+    {
+     "f": "*",
+     "id": "power.battery",
+     "r": "battery_optimised"
+    },
+    {
+     "f": "*",
+     "id": "power.battery",
+     "r": "battery_optimised"
+    },
+    {
+     "f": "*",
+     "id": "power.battery",
+     "r": "battery_optimised"
+    },
+    {
+     "f": "*",
+     "id": "power.battery",
+     "r": "battery_optimised"
+    },
+    {
+     "f": "*",
+     "id": "power.battery",
+     "r": "battery_optimised"
+    },
+    {
+     "f": "*",
+     "id": "power.battery",
+     "r": "battery_optimised"
+    },
+    {
+     "f": "*",
+     "id": "power.battery",
+     "r": "battery_optimised"
+    },
+    {
+     "f": "*",
+     "id": "power.battery",
+     "r": "battery_optimised"
+    },
+    {
+     "f": "*",
+     "id": "power.battery",
+     "r": "battery_optimised"
+    },
+    {
+     "f": "*",
+     "id": "power.battery",
+     "r": "battery_optimised"
+    },
+    {
+     "f": "*",
+     "id": "power.battery",
+     "r": "battery_optimised"
+    },
+    {
+     "f": "*",
+     "id": "power.battery",
+     "r": "battery_optimised"
+    },
+    {
+     "f": "*",
+     "id": "power.battery",
+     "r": "battery_optimised"
+    },
+    {
+     "f": "*",
+     "id": "power.battery",
+     "r": "battery_optimised"
+    },
+    {
+     "f": "*",
+     "id": "power.battery",
+     "r": "battery_optimised"
+    },
+    {
+     "f": "*",
+     "id": "power.battery",
+     "r": "battery_optimised"
+    },
+    {
+     "f": "*",
+     "id": "power.battery",
+     "r": "battery_optimised"
+    },
+    {
+     "f": "*",
+     "id": "power.battery",
+     "r": "battery_optimised"
+    },
+    {
+     "f": "*",
+     "id": "power.battery",
+     "r": "battery_optimised"
+    },
+    {
+     "f": "*",
+     "id": "power.battery",
+     "r": "battery_optimised"
+    },
+    {
+     "f": "*",
+     "id": "power.battery",
+     "r": "battery_optimised"
+    }
+   ]
+  }
+ ]
+}

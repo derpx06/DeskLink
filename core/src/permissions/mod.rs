@@ -6,4 +6,5 @@
 //! May depend on: `core::packet`, `core::sync`, serde.
 
 pub mod effective;
+pub mod health;
 pub mod model;
