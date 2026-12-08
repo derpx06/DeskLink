@@ -723,7 +723,7 @@ scrolledwindow.home-shelf-scroll undershoot.right { background-image: linear-gra
   box-shadow: none;
 }
 .home-notif-card.stale { opacity: 0.6; }
-.home-notif-actions { opacity: 0; transition: opacity 140ms ease; padding: 0 4px; border-radius: 999px; background-color: @dl_surface; box-shadow: inset 0 0 0 1px @dl_edge; }
+.home-notif-actions { opacity: 0.75; transition: opacity 140ms ease; }
 .home-notif-row:hover .home-notif-actions, .home-notif-row:focus-within .home-notif-actions { opacity: 1; }
 .home-clip-chip { padding: 8px 12px; border-radius: 12px; background-color: alpha(@dl_text, 0.06); }
 .home-clip-chip image { color: @dl_text_dim; }

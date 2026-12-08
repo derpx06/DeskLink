@@ -304,6 +304,19 @@
                                           </object>
                                         </child>
                                         <child>
+                                          <object class="GtkButton" id="content_pages">
+                                            <property name="icon-name">desklink-sidebar-show-symbolic</property>
+                                            <property name="tooltip-text" translatable="yes">Show pages</property>
+                                            <property name="visible">False</property>
+                                            <style>
+                                              <class name="flat"/>
+                                            </style>
+                                            <accessibility>
+                                              <property name="label" translatable="yes">Show pages</property>
+                                            </accessibility>
+                                          </object>
+                                        </child>
+                                        <child>
                                           <object class="GtkButton" id="content_back">
                                             <property name="icon-name">desklink-arrow-back-symbolic</property>
                                             <property name="tooltip-text" translatable="yes">Back</property>

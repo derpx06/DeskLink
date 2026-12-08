@@ -571,6 +571,11 @@ impl Onboarding {
 
     /// Moves as `nav` says, or leaves.
     pub(super) fn apply(self: &Rc<Self>, nav: Nav) {
+        // First run: Skip goes straight to pairing, the one thing that makes
+        // the app useful. (A replay still lands on "Set up this computer".)
+        if nav == Nav::Skip && self.for_pairing && self.step.get() < SETUP {
+            return self.leave();
+        }
         match go(self.step.get(), nav) {
             Some(step) => self.show(step),
             None => self.leave(),

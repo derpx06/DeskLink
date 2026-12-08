@@ -481,8 +481,7 @@ fn keys_and_buttons_walk_the_tour_to_the_pairing_page() {
         tour.back.emit_clicked();
         assert_eq!(tour.step(), 1);
         assert!(tour.back.get_visible());
-        press(gdk::Key::Escape);
-        assert_eq!(tour.step(), SETUP, "Skip lands on Set up this computer");
+        tour.show(SETUP);
         assert!(!tour.skip.get_visible(), "nothing left to skip");
         assert_eq!(tour.next.label().as_deref(), Some("Continue"));
         // The rows are drawn from the report, each with its status.
@@ -646,7 +645,7 @@ fn check_again_keeps_the_keyboard_focus() {
         let (window, _commands) = window_with_tour();
         window.present();
         let tour = window.imp().onboarding.borrow().clone().unwrap();
-        tour.apply(Nav::Skip);
+        tour.show(SETUP);
         let find_again = || {
             super::super::named_widgets(tour.root.upcast_ref(), "check-again")
                 .into_iter()
@@ -1159,8 +1158,7 @@ fn skip_later_and_look_around_each_let_go_of_the_tour() {
         let (window, _commands) = window_with_tour();
         let tour = window.imp().onboarding.borrow().clone().expect("the tour");
         tour.apply(Nav::Next);
-        tour.skip.emit_clicked();
-        assert_eq!(tour.step(), SETUP, "Skip lands on the setup");
+        tour.show(SETUP);
         tour.apply(Nav::Next);
         assert_eq!(tour.step(), LAST, "and Continue goes on");
         tour.all_set[2].emit_clicked();
@@ -1169,5 +1167,26 @@ fn skip_later_and_look_around_each_let_go_of_the_tour() {
         assert!(window.imp().onboarding.borrow().is_none(), "dismissed");
         window.close();
         crate::platform::clear_report_for_tests();
+    });
+}
+
+/// First run: Skip (and Escape) leave the tour for pairing at once, not for
+/// the computer's checklist.
+#[test]
+fn skip_on_first_run_goes_straight_to_pairing() {
+    crate::test_display::run(|| {
+        let (window, _commands) = window_with_tour();
+        let tour = window.imp().onboarding.borrow().clone().expect("the tour");
+        assert!(tour.for_pairing);
+        tour.apply(Nav::Next);
+        tour.skip.emit_clicked();
+        let context = glib::MainContext::default();
+        while context.iteration(false) {}
+        assert!(
+            window.imp().onboarding.borrow().is_none(),
+            "the tour is gone"
+        );
+        assert_eq!(visible(&window), "welcome", "the pairing page");
+        window.close();
     });
 }

@@ -282,10 +282,34 @@ impl Page {
                 toast_from(button, "Nothing to clear");
                 return;
             }
-            for id in ids {
-                daemon.send(DaemonCommand::DismissNotification(device.id.clone(), id));
+            // They are dismissed on the phone too and cannot come back: past
+            // a few, ask first, and say how many went and from where.
+            let (count, name, device_id) = (ids.len(), device.name.clone(), device.id.clone());
+            let clear_now = {
+                let window = window.downgrade();
+                move || {
+                    for id in &ids {
+                        daemon.send(DaemonCommand::DismissNotification(
+                            device_id.clone(),
+                            id.clone(),
+                        ));
+                    }
+                    if let Some(window) = window.upgrade() {
+                        window.show_feature_toast(&cleared_words(count, &name));
+                    }
+                }
+            };
+            if count > CLEAR_WITHOUT_ASKING {
+                super::confirm(
+                    button,
+                    &format!("Clear {count} notifications?"),
+                    "They are dismissed on the device too, and cannot be brought back.",
+                    "Clear",
+                    clear_now,
+                );
+            } else {
+                clear_now();
             }
-            toast_from(button, "Clearing notifications");
         });
         let window = win.downgrade();
         show.connect_clicked(move |_| {
@@ -957,11 +981,20 @@ fn keys_shown(has_keys: bool, narrow: bool, hover: bool, focus: bool, menu_open:
 /// "Clear all" (or "Clear these" while a filter is on) on the header's
 /// button: its words, which are the last child of its face.
 fn set_clear_words(clear: &gtk::Button, filter: Filter) {
+    clear.set_tooltip_text(Some("Dismisses them on the device too"));
     clear.set_label(if filter == Filter::All {
         "Clear all"
     } else {
         "Clear these"
     });
+}
+
+/// Clear all asks first above this many.
+const CLEAR_WITHOUT_ASKING: usize = 5;
+
+/// "Cleared 12 on Pixel 9".
+fn cleared_words(count: usize, device: &str) -> String {
+    format!("Cleared {count} on {device}")
 }
 
 /// What the page's count says while the phone's notifications are off here.

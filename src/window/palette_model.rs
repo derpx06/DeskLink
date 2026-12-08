@@ -830,7 +830,7 @@ pub(crate) const FEATURE_WORDS: [(&str, &str); 36] = [
     ("extend", "second display monitor extra screen"),
     (
         "glide",
-        "mouse touchpad trackpad pointer cursor keyboard edge",
+        "mouse touchpad trackpad pointer cursor keyboard edge mouse across screens",
     ),
     ("notifications", "alerts messages banners reply"),
     ("forward", "alerts on desktop notifications send"),
@@ -904,8 +904,8 @@ const SETTINGS_WORDS: [&str; 10] = [
     "copy paste share sync",
     "dial phone numbers music",
     "audio microphone speakers",
-    "glide mouse keyboard remote control",
-    "bucket downloads photos gallery folder",
+    "glide mouse across screens keyboard remote control",
+    "bucket shared folder downloads photos gallery folder",
     "password terminal access unlock unpair walk away security",
     "theme dark light accent tray icon top bar",
     if crate::device_links::relay_link::RELAY_ENABLED {

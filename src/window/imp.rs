@@ -26,6 +26,9 @@ pub struct DesklinkWindow {
     pub content_header: TemplateChild<gtk::Box>,
     #[template_child]
     pub content_back: TemplateChild<gtk::Button>,
+    /// Collapsed: opens the list of pages (the sidebar) from a page.
+    #[template_child]
+    pub content_pages: TemplateChild<gtk::Button>,
     #[template_child]
     pub content_search: TemplateChild<gtk::Button>,
     #[template_child]
@@ -283,6 +286,14 @@ impl ObjectImpl for DesklinkWindow {
                 }
             });
         }
+        {
+            let window = obj.downgrade();
+            self.content_pages.connect_clicked(move |_| {
+                if let Some(window) = window.upgrade() {
+                    window.imp().split_view.set_show_content(false);
+                }
+            });
+        }
         // F10 opens the menu that is on screen: the sidebar's while it is the
         // whole window, the page header's otherwise.
         {
@@ -294,6 +305,7 @@ impl ObjectImpl for DesklinkWindow {
                 sidebar.set_primary(collapsed);
                 if let Some(window) = window.upgrade() {
                     sidebar::sync_header(&window);
+                    window.sync_back();
                 }
             });
         }
@@ -330,7 +342,9 @@ impl ObjectImpl for DesklinkWindow {
                         window
                             .upgrade()
                             .map_or(glib::Propagation::Proceed, |window| {
-                                if window.step_through_pages(forward) {
+                                if window.step_through_pages(forward)
+                                    || (!forward && window.step_out())
+                                {
                                     glib::Propagation::Stop
                                 } else {
                                     glib::Propagation::Proceed
@@ -339,6 +353,20 @@ impl ObjectImpl for DesklinkWindow {
                     })),
                 ));
             }
+            // Escape: out of a step-down page, or (collapsed) to the list of
+            // pages. A widget that wants Escape (search, editor, terminal) has
+            // it first; this only sees what nothing took.
+            let window = obj.downgrade();
+            keys.add_shortcut(gtk::Shortcut::new(
+                gtk::ShortcutTrigger::parse_string("Escape"),
+                Some(gtk::CallbackAction::new(move |_, _| {
+                    if window.upgrade().is_some_and(|window| window.step_out()) {
+                        glib::Propagation::Stop
+                    } else {
+                        glib::Propagation::Proceed
+                    }
+                })),
+            ));
             obj.add_controller(keys);
         }
         self.sidebar.replace(Some(sidebar::Sidebar::new(&obj)));

@@ -270,8 +270,9 @@ impl Page {
         // The header bar's actions: Open received files (secondary), Send files
         // (the one filled button). Their words go to icons on a narrow window.
         let open_downloads = open_downloads_button();
+        // Tonal: the sidebar's Send files is the one filled button on screen.
         let choose = ui_kit::button(
-            ButtonKind::Primary,
+            ButtonKind::Tonal,
             "Add files…",
             Some("desklink-add-symbolic"),
         );

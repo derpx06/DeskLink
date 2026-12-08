@@ -131,18 +131,17 @@ fn notifications_card_studio(daemon: &DaemonHandle, device: &DeviceView) -> gtk:
                 when.set_valign(gtk::Align::Start);
                 row.append(&when);
             }
-            // The row sits in an overlay: Reply and Dismiss appear over its
-            // end on hover or focus, taking no room of their own (no jump).
+            // Reply and Dismiss are a line under the text, always in view, so the
+            // row never reads as read-only (they used to float over it on hover).
+            if actions.first_child().is_some() {
+                actions.add_css_class("home-notif-actions");
+                actions.set_halign(gtk::Align::Start);
+                words.append(&actions);
+            }
             let overlay = gtk::Overlay::builder()
                 .child(&row)
                 .css_classes(["dl-flat-row", "home-notif-row"])
                 .build();
-            if actions.first_child().is_some() {
-                actions.add_css_class("home-notif-actions");
-                actions.set_halign(gtk::Align::End);
-                actions.set_valign(gtk::Align::Center);
-                overlay.add_overlay(&actions);
-            }
             list.append(&overlay);
         }
     } else if shown {
@@ -274,14 +273,8 @@ fn quick_card(daemon: &DaemonHandle, device: &DeviceView) -> gtk::Box {
             .css_classes(["dl-serif", "dl-quick-title"])
             .build(),
     );
-    head.append(&gtk::Box::builder().hexpand(true).build());
-    head.append(
-        &gtk::Label::builder()
-            .label("HOVER FOR SHORTCUTS")
-            .valign(gtk::Align::Center)
-            .css_classes(["home-q-note"])
-            .build(),
-    );
+    // No "hover for shortcuts" line: each tile's tooltip carries its key, and
+    // the shortcuts dialog lists them all.
     panel.append(&head);
     panel.append(&dock);
     if let Some(moving) = transfer_progress(daemon, device) {
@@ -383,10 +376,11 @@ fn place(root: &gtk::Grid, columns: i32) {
     }
     let order = [
         "home-w-head",
+        // Above the cards, not among them: it is what is left to do, not content.
+        "finish-setup",
         "home-w-device",
         "home-w-quick",
         "home-w-media",
-        "finish-setup",
         "home-w-notifications",
         "home-w-notes",
     ];

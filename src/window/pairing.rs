@@ -42,7 +42,7 @@ pub(super) const PAIR_STEPS: [&str; 3] = [
 pub(super) const WELCOME_TITLE: &str = "Pair your |first device.";
 pub(super) const WELCOME_BODY: &str =
     "Open DeskLink on your phone, then scan the code. It takes about ten seconds.";
-pub(super) const WELCOME_SEARCHING: &str = "LOOKING FOR NEARBY DEVICES\u{2026}";
+pub(super) const WELCOME_SEARCHING: &str = "Looking for nearby devices\u{2026}";
 
 /// A line of words that wraps, never cut, at large text.
 fn wrapped(words: &str, classes: &[&str]) -> gtk::Label {
@@ -415,9 +415,26 @@ impl DesklinkWindow {
             .build();
         frame.append(&code);
         left.append(&frame);
-        // No source for a countdown: what the code is good for, stated.
-        let expiry = text("EXPIRES IN 5 MINUTES", &["dl-micro"]);
+        // A code is good for five minutes from when it is shown; the daemon
+        // replaces it by itself, so the line counts down to that.
+        let expiry = text(&expires_in(std::time::Duration::ZERO), &["dl-secondary"]);
         expiry.set_halign(gtk::Align::Center);
+        {
+            let weak = expiry.downgrade();
+            let seen = RefCell::new((None::<String>, std::time::Instant::now()));
+            glib::timeout_add_seconds_local(1, move || {
+                let Some(label) = weak.upgrade() else {
+                    return glib::ControlFlow::Break;
+                };
+                let mut seen = seen.borrow_mut();
+                let uri = crate::device_links::pairing_qr::current_uri();
+                if uri.is_some() && uri != seen.0 {
+                    *seen = (uri, std::time::Instant::now());
+                }
+                label.set_label(&expires_in(seen.1.elapsed()));
+                glib::ControlFlow::Continue
+            });
+        }
         left.append(&expiry);
         let fresh = button(ButtonKind::Outline, "New code", None);
         fresh.add_css_class("pair-chip");
@@ -1212,6 +1229,30 @@ fn qr_code(daemon: &DaemonHandle) -> (gtk::Box, Rc<Cell<bool>>) {
     (holder, stopped)
 }
 
+/// "Code expires in 4:12": a pairing code lives five minutes; past that the
+/// daemon has already made another.
+fn expires_in(elapsed: std::time::Duration) -> String {
+    let left = 300u64.saturating_sub(elapsed.as_secs());
+    if left == 0 {
+        "Getting a new code\u{2026}".to_string()
+    } else {
+        format!("Code expires in {}:{:02}", left / 60, left % 60)
+    }
+}
+
+#[cfg(test)]
+mod expiry_tests {
+    use super::expires_in;
+    use std::time::Duration;
+
+    #[test]
+    fn the_code_counts_down_from_five_minutes() {
+        assert_eq!(expires_in(Duration::ZERO), "Code expires in 5:00");
+        assert_eq!(expires_in(Duration::from_secs(48)), "Code expires in 4:12");
+        assert!(expires_in(Duration::from_secs(300)).starts_with("Getting a new code"));
+    }
+}
+
 /// Rasterises a QR code about 170 px across. Its card's white padding
 /// (20 px) plus one module make the standard 4-module quiet zone at the
 /// scales used here (3 to 6 px a module).
@@ -1425,7 +1466,7 @@ mod welcome_tests {
                 WELCOME_BODY,
                 "Show pairing code",
                 "Get the phone app",
-                "LOOKING FOR NEARBY DEVICES\u{2026}",
+                "Looking for nearby devices\u{2026}",
             ] {
                 assert!(
                     texts.iter().any(|text| text == expected),
