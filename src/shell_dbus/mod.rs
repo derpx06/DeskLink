@@ -46,7 +46,7 @@ use model::*;
 use variants::*;
 
 // The crate-facing surface (everything else stays inside).
-pub(crate) use clients::client_handles;
+pub(crate) use clients::{caller_owns, client_handles};
 pub(crate) use extension::{
     appindicator_off, enable_extension, extension_active, extension_status, log_out,
     turn_off_extension, turn_on_extension, turn_on_extension_replacing, ExtensionStatus,

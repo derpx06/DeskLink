@@ -191,3 +191,44 @@ pub(super) fn handles(
 ) -> bool {
     extension_active != Some(false) && capabilities.iter().any(|known| known == capability)
 }
+
+thread_local! {
+    static OWNERS: RefCell<std::collections::HashMap<String, OwnerCache>> =
+        RefCell::new(std::collections::HashMap::new());
+}
+
+/// Whether `sender` currently owns one of the bus `names` (the same throttled
+/// owner check as the Shell gate). For the search provider and KRunner
+/// runner, so another process on the session bus reads nothing.
+pub(crate) fn caller_owns(
+    connection: &gio::DBusConnection,
+    names: &[&str],
+    sender: Option<&str>,
+) -> bool {
+    let Some(sender) = sender else {
+        return false;
+    };
+    names.iter().any(|name| {
+        OWNERS.with(|owners| {
+            let mut owners = owners.borrow_mut();
+            let cache = owners.entry((*name).to_string()).or_default();
+            check_the_shell(cache, std::time::Instant::now(), sender, || {
+                connection
+                    .call_sync(
+                        Some("org.freedesktop.DBus"),
+                        "/org/freedesktop/DBus",
+                        "org.freedesktop.DBus",
+                        "GetNameOwner",
+                        Some(&(*name,).to_variant()),
+                        None,
+                        gio::DBusCallFlags::NONE,
+                        500,
+                        gio::Cancellable::NONE,
+                    )
+                    .ok()
+                    .and_then(|reply| reply.get::<(String,)>())
+                    .map(|(owner,)| owner)
+            }) == Check::Shell
+        })
+    })
+}

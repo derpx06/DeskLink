@@ -99,11 +99,27 @@ pub fn export(app: &DesklinkApplication, connection: &gio::DBusConnection) {
     let weak = app.downgrade();
     let registered = connection
         .register_object(PATH, &interface)
-        .method_call(move |_, _, _, _, method, params, invocation| {
+        .method_call(move |connection, sender, _, _, method, params, invocation| {
             crate::guard("KRunner call", (), || {
                 let Some(app) = weak.upgrade() else {
                     return invocation.return_value(None);
                 };
+                // Only KRunner (or Plasma's own search) may read matches or
+                // run one; anyone else on the session bus gets nothing.
+                if !crate::shell_dbus::caller_owns(
+                    &connection,
+                    &["org.kde.krunner", "org.kde.plasmashell"],
+                    sender,
+                ) {
+                    return invocation.return_value(if method == "Match" {
+                        Some(Variant::tuple_from_iter([matches(&[], &[])]))
+                    } else if method == "Actions" {
+                        Some((Vec::<(String, String, String)>::new(),).to_variant())
+                    } else {
+                        None
+                    }
+                    .as_ref());
+                }
                 match method {
                     "Actions" => invocation.return_value(Some(
                         &(Vec::<(String, String, String)>::new(),).to_variant(),

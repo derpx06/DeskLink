@@ -397,11 +397,28 @@ pub fn export(app: &DesklinkApplication, connection: &gio::DBusConnection) {
     let weak = app.downgrade();
     let registered = connection
         .register_object(PATH, &interface)
-        .method_call(move |_, _, _, _, method, params, invocation| {
+        .method_call(move |connection, sender, _, _, method, params, invocation| {
             crate::guard("search provider call", (), || {
                 let Some(app) = weak.upgrade() else {
                     return invocation.return_value(None);
                 };
+                // Contact names, file names and terminal titles are for the
+                // Shell only: anyone else on the session bus gets nothing.
+                if !crate::shell_dbus::caller_owns(&connection, &["org.gnome.Shell"], sender) {
+                    return invocation.return_value(match method {
+                        "GetInitialResultSet" | "GetSubsearchResultSet" => {
+                            Some(Variant::tuple_from_iter([Vec::<String>::new().to_variant()]))
+                        }
+                        "GetResultMetas" => Some(Variant::tuple_from_iter([
+                            Variant::array_from_iter_with_type(
+                                glib::VariantTy::VARDICT,
+                                std::iter::empty::<Variant>(),
+                            ),
+                        ])),
+                        _ => None,
+                    }
+                    .as_ref());
+                }
                 match method {
                     "GetInitialResultSet" => {
                         let terms = params.get::<(Vec<String>,)>().unwrap_or_default().0;

@@ -966,3 +966,17 @@ fn the_desk_dict_carries_the_update_values_and_show_update_has_no_arguments() {
     }
     assert!(XML.contains("<method name=\"ShowUpdate\"/>"));
 }
+
+/// The search provider and the KRunner runner answer only their own caller.
+#[test]
+fn search_and_krunner_check_who_is_calling_before_they_answer() {
+    for (source, name) in [
+        (include_str!("../search_provider.rs"), "org.gnome.Shell"),
+        (include_str!("../kde.rs"), "org.kde.krunner"),
+    ] {
+        let gate = source.find("caller_owns(").expect("gate present");
+        let verbs = source.find("match method {").expect("verbs present");
+        assert!(gate < verbs, "the owner check comes before any verb");
+        assert!(source.contains(name));
+    }
+}
