@@ -6,14 +6,14 @@ const $ = <T extends HTMLElement>(sel: string, r: ParentNode = document) => r.qu
 const DIST: [string, string, string][] = [["ubuntu", "Ubuntu", "ubuntu"], ["mint", "Linux Mint", "linuxmint"], ["popos", "Pop!_OS", "popos"], ["debian", "Debian", "debian"],
   ["fedora", "Fedora", "fedora"], ["opensuse", "openSUSE", "opensuse"], ["arch", "Arch Linux", "archlinux"], ["endeavour", "EndeavourOS", "endeavouros"], ["manjaro", "Manjaro", "manjaro"],
   ["nixos", "NixOS", "nixos"], ["other", "Any other", "flatpak"]];
-const FLATPAK = ["flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo", "flatpak install --user ./desklink-0.3.0-x86_64.flatpak"];
+const FLATPAK = ["flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo", "flatpak install --user ./desklink-*-x86_64.flatpak"];
 const esc = (t: string) => t.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/"/g, "&quot;");
 const line = (c: string) => `<div class="line"><code>${esc(c)}</code><button type="button" data-copy="${esc(c)}" aria-label="Copy command: ${esc(c)}">Copy</button></div>`;
 function how(id: string, name: string) {
   if (id === "arch" || id === "manjaro" || id === "endeavour") return `<h3>${name}, from the AUR</h3><p>Builds the tagged release from source:</p>${line("yay -S desklink")}<p>Or take the prebuilt release, <code>desklink-bin</code>:</p>${line("yay -S desklink-bin")}`;
   if (id === "nixos") return `<h3>NixOS, with the flake</h3><p>Run it straight from the repository:</p>${line("nix run github:derpx06/DeskLink")}`;
   const native = id === "other" ? "" : ` Prefer a native package? Build one with the recipes in <a href="https://github.com/derpx06/DeskLink/tree/master/packaging" rel="noopener">packaging/</a>.`;
-  return `<h3>${name}, with the Flatpak</h3><p><a href="${REL}" rel="noopener">Download the Flatpak bundle</a> from the release page, then:</p>${FLATPAK.map(line).join("")}<p>Everything it needs is bundled.${native}</p>`;
+  return `<h3>${name}, with the Flatpak</h3><p><a href="${REL}" rel="noopener">Download the Flatpak bundle</a> from the release page. It needs Flatpak: on Ubuntu and Debian run <code>sudo apt install flatpak</code> and log out and in, elsewhere see <a href="https://flatpak.org/setup/" rel="noopener">flatpak.org/setup</a>. Then:</p>${FLATPAK.map(line).join("")}<p>Everything it needs is bundled.${native}</p>`;
 }
 export function initGet() {
   const get = document.getElementById("get"); if (!get) return;

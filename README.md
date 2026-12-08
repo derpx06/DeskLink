@@ -59,10 +59,13 @@ screen sharing. It captures every monitor as one picture.
 
 ### Flatpak bundle
 
+Needs Flatpak itself (Ubuntu and Debian do not ship it: `sudo apt install flatpak`,
+then log out and in; other distributions: <https://flatpak.org/setup/>).
+
 ```sh
 # once, if you have no Flathub remote yet (the GNOME runtime comes from it)
 flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
-flatpak install --user ./desklink-0.3.0-x86_64.flatpak
+flatpak install --user ./desklink-*-x86_64.flatpak
 ```
 
 The bundle is on GitHub Releases. It is not on Flathub: shared terminals need
