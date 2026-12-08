@@ -388,13 +388,14 @@ impl DesklinkWindow {
         page == "actions"
     }
 
-    /// The header's back button: shown while the sidebar is folded away, and
-    /// on a page that is a step down.
+    /// The header's "Show pages" button while the sidebar is folded away (it
+    /// is the way to the list), and the back button on a page that is a step
+    /// down. Also run when the window is resized across the breakpoint.
     pub(super) fn sync_back(&self) {
         let imp = self.imp();
         let down = Self::is_subscreen(imp.page.borrow().as_str());
-        imp.content_back
-            .set_visible(imp.split_view.is_collapsed() || down);
+        imp.content_pages.set_visible(imp.split_view.is_collapsed());
+        imp.content_back.set_visible(down);
     }
 
     /// The mouse's Back button and Alt+Left: the page shown before this one
@@ -422,12 +423,26 @@ impl DesklinkWindow {
 
     /// Back: from a page that is a step down, to Home; from a page while the
     /// sidebar is folded away, to the list of pages.
+    /// One step out of where the window is (Escape, Alt+Left after the page
+    /// history): a step-down page to Home, a collapsed page to the list.
+    /// Returns whether there was a step to take.
+    pub(super) fn step_out(&self) -> bool {
+        let imp = self.imp();
+        if imp.main_stack.visible_child_name().as_deref() != Some("devices") {
+            return false;
+        }
+        let down = Self::is_subscreen(imp.page.borrow().as_str());
+        let to_list = imp.split_view.is_collapsed() && imp.split_view.shows_content();
+        self.go_back();
+        down || to_list
+    }
+
     pub(super) fn go_back(&self) {
         let imp = self.imp();
         let down = Self::is_subscreen(imp.page.borrow().as_str());
         if down {
             self.show_page("home");
-        } else {
+        } else if imp.split_view.is_collapsed() {
             imp.split_view.set_show_content(false);
         }
     }

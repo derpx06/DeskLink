@@ -1847,6 +1847,57 @@ mod tests {
         });
     }
 
+    /// Letting the window go narrow after a page is shown must give the
+    /// header its way back to the pages (it was only set on a page change, so a
+    /// resize left a small window with no back button and no way to the list).
+    #[test]
+    fn a_window_made_small_gets_its_way_back_to_the_pages() {
+        crate::test_display::run(|| {
+            let (window, _commands, _id) = window_with("paired");
+            let settle = || {
+                for _ in 0..60 {
+                    while glib::MainContext::default().iteration(false) {}
+                    std::thread::sleep(std::time::Duration::from_millis(5));
+                }
+            };
+            window.set_default_size(1280, 700);
+            window.present();
+            settle();
+            assert!(window.show_page("files"));
+            assert!(
+                !window.imp().content_pages.is_visible(),
+                "wide: the list is beside it"
+            );
+            window.set_default_size(700, 700);
+            window.present();
+            settle();
+            assert!(window.imp().split_view.is_collapsed());
+            assert!(
+                window.imp().content_pages.is_visible(),
+                "small: a way to the pages"
+            );
+            assert!(window.imp().content_menu.is_visible());
+            assert!(window.step_out(), "Escape / Alt+Left leave the page");
+            assert!(!window.imp().split_view.shows_content(), "to the list");
+            assert!(!window.step_out(), "nothing further out");
+            assert!(window.show_page("files"));
+            window.imp().content_pages.emit_clicked();
+            assert!(
+                !window.imp().split_view.shows_content(),
+                "the button opens the list"
+            );
+            assert!(window.imp().sidebar_menu.is_visible());
+            window.set_default_size(1280, 700);
+            window.present();
+            settle();
+            assert!(
+                !window.imp().content_pages.is_visible(),
+                "wide again: no toggle"
+            );
+            window.close();
+        });
+    }
+
     /// The transfer line under the card: always allocated (the page list
     /// never moves), lit and filled while a file moves, dark again after.
     #[test]
