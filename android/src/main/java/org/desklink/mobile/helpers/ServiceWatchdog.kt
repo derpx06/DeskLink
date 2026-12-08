@@ -60,7 +60,7 @@ object ServiceWatchdog {
 
     /** The service is up: wanted again, the next stop will be told, and the check is (re)armed. */
     fun onServiceStarted(c: Context) {
-        prefs(c).edit().putBoolean("wanted", true).putBoolean("told", false).apply()
+        prefs(c).edit().putBoolean("wanted", true).putBoolean("told", false).putBoolean("untold", false).apply()
         NotificationManagerCompat.from(c).cancel(NOTIFICATION_ID)
         schedule(c)
     }
@@ -70,13 +70,19 @@ object ServiceWatchdog {
 
     fun check(c: Context, alive: Boolean = BackgroundService.instance != null) {
         val p = prefs(c)
+        // Stopped and recorded, but the notice could not be posted then (notifications off): said now if that was fixed since.
+        if (!alive && p.getBoolean("wanted", false) && p.getBoolean("told", false) && p.getBoolean("untold", false)) {
+            if (notifyStopped(c)) p.edit().putBoolean("untold", false).apply()
+            schedule(c)
+            return
+        }
         if (!shouldNotify(p.getBoolean("wanted", false), alive, p.getBoolean("told", false))) {
             if (alive) schedule(c)
             return
         }
         p.edit().putBoolean("told", true).apply()
         recordStop(c)
-        notifyStopped(c)
+        if (!notifyStopped(c)) p.edit().putBoolean("untold", true).apply()
         schedule(c) // keep looking: a later start clears "told", a still-dead service stays told (no repeat)
     }
 
@@ -91,11 +97,12 @@ object ServiceWatchdog {
         c, 0, Intent(c, ServiceWatchdogReceiver::class.java), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
     )
 
-    private fun notifyStopped(c: Context) {
+    /** True when the notice was posted. */
+    private fun notifyStopped(c: Context): Boolean {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
             ContextCompat.checkSelfPermission(c, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
-        ) return
-        val open = c.packageManager.getLaunchIntentForPackage(c.packageName) ?: return
+        ) return false
+        val open = c.packageManager.getLaunchIntentForPackage(c.packageName) ?: return false
         val tap = PendingIntent.getActivity(c, NOTIFICATION_ID, open, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
         NotificationManagerCompat.from(c).notify(
             NOTIFICATION_ID,
@@ -107,9 +114,15 @@ object ServiceWatchdog {
                 .setAutoCancel(true)
                 .build(),
         )
+        return true
     }
 }
 
 class ServiceWatchdogReceiver : BroadcastReceiver() {
-    override fun onReceive(context: Context, intent: Intent?) = ServiceWatchdog.check(context)
+    override fun onReceive(context: Context, intent: Intent?) {
+        ServiceWatchdog.check(context)
+        // A process the system killed and brought back reads "not ready" in a fresh draw; without this the widgets kept the picture of the one before.
+        runCatching { org.desklink.mobile.ui.surfaces.DeskWidgetProvider.updateAll(context) }
+        runCatching { org.desklink.mobile.ui.surfaces.widgets.DeskWidgets.updateAll(context) }
+    }
 }

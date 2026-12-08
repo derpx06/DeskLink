@@ -15,4 +15,12 @@ class Fix3SourceTest {
         assertTrue("owedRelease = it" in c)
         assertTrue(c.substringAfter("private fun completeFeatureReadyLocked").substringBefore("device.onFeatureReady()").contains("sendReleaseLocked(owed)"))
     }
+
+    @Test
+    fun shell1_everyWidgetIsRedrawnBySystemEvery30MinutesAndByTheWatchdogAlarm() {
+        File("src/main/res/xml").listFiles { f -> f.name.endsWith("_info.xml") && f.readText().contains("appwidget-provider") }!!.forEach {
+            assertTrue("${it.name} redraws every 30 minutes", "updatePeriodMillis=\"1800000\"" in it.readText())
+        }
+        assertTrue("DeskWidgets.updateAll" in src("helpers/ServiceWatchdog.kt").substringAfter("class ServiceWatchdogReceiver"))
+    }
 }
