@@ -801,12 +801,31 @@ pub(crate) fn offer_unlock(device_id: &str, reason: &str) -> bool {
             packet.set("nonce", unlock::issue(device_id));
             packet.set("reason", reason);
             send(device_id, &packet);
+            thaw_dozing_phone(device_id);
             true
         }
         Err(refusal) => {
             refuse(device_id, refusal);
             false
         }
+    }
+}
+
+/// A phone whose screen is off is frozen by its OS and only inbound TCP thaws
+/// it, so the offer (which rides the data channel) would wait for the next
+/// 10 s LAN heartbeat: one goes now (UNLOCK-3). LAN carries no feature packet;
+/// this is the same bare heartbeat the tick sends.
+pub(crate) fn thaw_dozing_phone(device_id: &str) {
+    if !super::webrtc::coordinator::is_dozing(device_id) {
+        return;
+    }
+    if let Some(binding) = DAEMON
+        .get()
+        .and_then(|daemon| daemon.sessions.current_binding(device_id))
+    {
+        let _ = binding
+            .link
+            .send_packet(&NetworkPacket::new(super::packet::PACKET_TYPE_HEARTBEAT));
     }
 }
 

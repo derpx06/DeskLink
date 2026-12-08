@@ -1277,12 +1277,16 @@ pub(crate) fn dispatch_webrtc_feature_packet(
                     device_id.clone(),
                     packet.get_str("nonce").map(str::to_string),
                 );
-                crate::device_links::desk_features::run_later(move || {
-                    crate::device_links::desk_features::handle_unlock_approval(
-                        &device_id,
-                        nonce.as_deref(),
-                    )
-                });
+                // Its own thread (UNLOCK-7): logind and /proc waits (2 s each)
+                // must not stall the other desk-features jobs.
+                let _ = std::thread::Builder::new()
+                    .name("desklink-unlock".into())
+                    .spawn(move || {
+                        crate::device_links::desk_features::handle_unlock_approval(
+                            &device_id,
+                            nonce.as_deref(),
+                        )
+                    });
                 return Ok(());
             }
             // A lock command damped by the settle window (`apply_lock_request`
