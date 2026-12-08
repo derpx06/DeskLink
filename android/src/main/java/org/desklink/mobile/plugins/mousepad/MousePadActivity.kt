@@ -1241,8 +1241,6 @@ class MousePadActivity : AppCompatActivity(), SharedPreferences.OnSharedPreferen
 
         private const val STANDARD_DPI = 240.0f
         private const val REASK_DEBOUNCE_MS = 500L
-        /** Well inside the desktop's per-packet limit even at four bytes a character. */
-        private const val TEXT_CHUNK_CHARS = 200
         private const val CONTROL_RETRY_MS = 3_000L
         private const val NOTICE_AUTO_HIDE_MS = 12_000L
         private const val HINT_MS = 7_000L

@@ -37,4 +37,14 @@ class MousePadPluginTest {
             })
         }
     }
+
+    @Test
+    fun longTextGoesInPacketsOfAtMost200CharsNeverCuttingASurrogatePair() {
+        val text = "a".repeat(199) + "\uD83D\uDE00" + "b".repeat(450)
+        val parts = MousePadPlugin.chunks(text)
+        org.junit.Assert.assertEquals(text, parts.joinToString(""))
+        org.junit.Assert.assertTrue(parts.all { it.length <= MousePadPlugin.TEXT_CHUNK_CHARS })
+        org.junit.Assert.assertTrue(parts.none { Character.isHighSurrogate(it.last()) })
+        org.junit.Assert.assertEquals(listOf("hi"), MousePadPlugin.chunks("hi"))
+    }
 }
