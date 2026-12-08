@@ -1110,3 +1110,10 @@ fn jitter_on_a_nearly_silent_stream_is_not_congestion() {
     let wifi = trusted_report(still, 4_000_000);
     assert!(next_bitrate(START_BITRATE, &wifi, 0.0) > START_BITRATE);
 }
+
+/// S3: a local ICE pair starts a share at the LAN rate; any other keeps the cautious start.
+#[test]
+fn a_local_pair_seeds_the_lan_start_bitrate() {
+    assert_eq!(seeded_start_bitrate(START_BITRATE, true), LAN_START_BITRATE);
+    assert_eq!(seeded_start_bitrate(START_BITRATE, false), START_BITRATE);
+}
