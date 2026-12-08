@@ -696,11 +696,12 @@ internal fun permissionRows(
         }
         add(PermissionRow(
             R.drawable.sym_accessibility_new, context.getString(R.string.settings_perm_accessibility), context.getString(R.string.settings_perm_accessibility_summary, desk),
-            AccessibilitySetupActivity.running(),
-            unknown = !needs.accessibility && !AccessibilitySetupActivity.running(),
+            // Available, as every other screen reads it: a gate-managed service is idle between uses, not missing.
+            org.desklink.mobile.plugins.mousereceiver.AccessibilityGate.available(context),
+            unknown = !needs.accessibility && !org.desklink.mobile.plugins.mousereceiver.AccessibilityGate.available(context),
             allow = { AccessibilitySetupActivity.open(context) },
             review = { org.desklink.mobile.helpers.SystemSettingsOpener.open(context, Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) },
-            relevant = needs.accessibility || AccessibilitySetupActivity.running(),
+            relevant = needs.accessibility || org.desklink.mobile.plugins.mousereceiver.AccessibilityGate.available(context),
             id = "accessibility",
         ))
     }
