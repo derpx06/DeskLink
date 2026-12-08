@@ -445,6 +445,19 @@ class WebRtcRemoteSessionTest {
     }
 
     @Test
+    fun `a lease-expired denial drops the lease and leaves the view to ask again`() {
+        val controller = WebRtcRemoteSessionController { "phone" }
+        val id = controller.beginView(WebRtcScreenDirection.DESKTOP_TO_PHONE)
+        controller.markScreenReady(WebRtcScreenDirection.DESKTOP_TO_PHONE)
+        controller.accept(grant(id, owner = "phone", leaseId = "lease"), wire, attemptId)
+
+        val expired = control(WebRtcRemoteSessionControlKind.CONTROL_DENIED, id).copy(reason = ScreenExchange.REASON_LEASE_EXPIRED)
+        assertTrue(controller.accept(expired, wire, attemptId))
+        assertEquals(WebRtcRemoteSessionState.VIEWING, controller.snapshot().state)
+        assertFalse(controller.snapshot().hasControlLease)
+    }
+
+    @Test
     fun `a view restart drops the granted lease and a late denial never undoes a grant`() {
         val controller = WebRtcRemoteSessionController { "phone" }
         val id = controller.beginView(WebRtcScreenDirection.DESKTOP_TO_PHONE)

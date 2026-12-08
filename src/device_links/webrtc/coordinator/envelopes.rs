@@ -417,12 +417,32 @@ pub(super) fn handle_peer_envelope(
         let mut resume = false;
         let viewing_ready = message.kind == remote_session::ControlKind::ScreenReady
             && message.local_direction() == Some(remote_session::ScreenDirection::PhoneToDesktop);
+        let mut lease_lost = None;
         let request_control = {
             let mut open = remote_session::sessions()
                 .lock()
                 .map_err(|_| "DeskLink remote-session lock poisoned".to_string())?;
             let session = open.entry(wire.peer_device_id.clone()).or_default();
             session.accept(&message, now)?;
+            // The phone keeps heartbeating a lease this side no longer holds
+            // (an expiry, a clock jump): its taps would vanish. Say so.
+            if message.kind == remote_session::ControlKind::Heartbeat
+                && message.lease_id.is_some()
+                && session.direction() == Some(remote_session::ScreenDirection::DesktopToPhone)
+                && session.lease().is_none()
+                && session.peer_input_lease().is_none()
+            {
+                let mut denied = remote_session::ControlMessage::new(
+                    remote_session::ControlKind::ControlDenied,
+                    attempt_id,
+                    wire,
+                    &message.remote_session_id,
+                    session.next_sequence(),
+                    now_millis(),
+                );
+                denied.reason = Some("lease-expired".to_string());
+                lease_lost = Some(denied);
+            }
             teardown = matches!(
                 message.kind,
                 remote_session::ControlKind::Release
@@ -483,6 +503,12 @@ pub(super) fn handle_peer_envelope(
             if let Ok(peer) = sessions.active_webrtc_peer(binding, attempt_id) {
                 end_screen_sound(&*peer, wire, attempt_id);
             }
+        }
+        if let Some(denied) = lease_lost {
+            let peer = sessions
+                .active_webrtc_peer(binding, attempt_id)
+                .map_err(|error| error.to_string())?;
+            send_remote_session_message(&*peer, wire, &denied)?;
         }
         if let Some(request) = request_control {
             let peer = sessions

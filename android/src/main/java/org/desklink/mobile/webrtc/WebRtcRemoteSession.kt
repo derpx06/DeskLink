@@ -622,6 +622,12 @@ class WebRtcRemoteSessionController(
             }
             WebRtcRemoteSessionControlKind.CONTROL_DENIED -> {
                 if (!isCurrent(message)) return false
+                // The desk lost the lease (an expiry, a clock jump): ours is dead too; the caller asks again.
+                if (message.reason == ScreenExchange.REASON_LEASE_EXPIRED && state == WebRtcRemoteSessionState.CONTROLLING) {
+                    clearLease()
+                    state = WebRtcRemoteSessionState.VIEWING
+                    return true
+                }
                 // A grant wins over a denial that was answered to an earlier, repeated request:
                 // control already held stays held (and the caller must not announce a refusal).
                 if (state == WebRtcRemoteSessionState.CONTROLLING && lease != null) return false
