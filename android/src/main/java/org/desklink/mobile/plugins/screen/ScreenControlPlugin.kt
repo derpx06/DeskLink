@@ -99,7 +99,7 @@ class ScreenControlPlugin : Plugin() {
 
     override fun onDestroy() {
         if (current[device.deviceId] === this) current.remove(device.deviceId)
-        context.stopService(Intent(context, PhoneScreenCaptureService::class.java))
+        stopCaptureIfMine()
         phoneCaptureRequested = false
         screenSessionActive = false
         // Not the remote track: it belongs to the WebRTC peer, which delivers
@@ -320,7 +320,7 @@ class ScreenControlPlugin : Plugin() {
      * thought capture was live — so the next request from the desktop was
      * skipped: no prompt, no picture, "waiting" forever. */
     fun onCapturePeerClosed() {
-        context.stopService(Intent(context, PhoneScreenCaptureService::class.java))
+        stopCaptureIfMine()
         phoneCaptureRequested = false
         promptedAt = null
         screenSessionActive = false
@@ -391,7 +391,7 @@ class ScreenControlPlugin : Plugin() {
                 // an older peer, and still stops both.
                 val role = np.getString("role", "")
                 if (role != ROLE_DESKTOP_SCREEN) {
-                    context.stopService(Intent(context, PhoneScreenCaptureService::class.java))
+                    stopCaptureIfMine()
                     phoneCaptureRequested = false
                 }
                 screenSessionActive = false
@@ -420,11 +420,21 @@ class ScreenControlPlugin : Plugin() {
         )
     }
 
+    /**
+     * The phone's capture serves one desk ([PhoneScreenCaptureService.sharingDeviceId]); only that desk's plugin ends it. Another
+     * desk's unload or peer close used to stop it too, and the person had to consent again (a projection grant is single use).
+     */
+    private fun stopCaptureIfMine() {
+        if (PhoneScreenCaptureService.sharingDeviceId == device.deviceId) {
+            context.stopService(Intent(context, PhoneScreenCaptureService::class.java))
+        }
+    }
+
     fun stopScreen() {
         if (screenSessionActive) {
             device.sendPacket(NetworkPacket(PACKET_TYPE_SCREEN_STOP))
         }
-        context.stopService(Intent(context, PhoneScreenCaptureService::class.java))
+        stopCaptureIfMine()
         phoneCaptureRequested = false
         screenSessionActive = false
     }

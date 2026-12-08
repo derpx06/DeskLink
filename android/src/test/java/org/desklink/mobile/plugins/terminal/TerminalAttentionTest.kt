@@ -146,4 +146,11 @@ class TerminalAttentionTest {
         tracker.reset()
         assertEquals(TerminalAttention.FINISHED, tracker.onSettled("BUILD SUCCESSFUL in 4s"))
     }
+
+    @Test
+    fun aYesNoTapIsSentOnlyWhileTheScreenStillAsks() {
+        assertTrue(TerminalAttentionNotifier.stillAsksYesNo("Overwrite file? [y/N]"))
+        assertFalse("the prompt is gone", TerminalAttentionNotifier.stillAsksYesNo("BUILD SUCCESSFUL in 4s"))
+        assertFalse("screen not open", TerminalAttentionNotifier.stillAsksYesNo(null))
+    }
 }

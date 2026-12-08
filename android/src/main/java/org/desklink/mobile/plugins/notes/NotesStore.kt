@@ -112,8 +112,17 @@ object NotesStore {
                 saveQueued = false
                 shelf?.toStored()?.toString()
             } ?: return@execute
-            write(plain)
+            if (!write(plain)) retrySave()
         }
+    }
+
+    private var saveFailures = 0
+
+    /** A failed write is tried again with a growing delay, up to 5 times (the edit is still in memory; a later edit saves too). */
+    private fun retrySave() {
+        val n = synchronized(this) { ++saveFailures }
+        if (n > 5) return
+        worker.schedule({ saveSoon() }, 2000L * n, java.util.concurrent.TimeUnit.MILLISECONDS)
     }
 
     /** Opens the file off the main thread, before any screen needs it. */
@@ -169,8 +178,8 @@ object NotesStore {
         if (!tmp.renameTo(backup)) tmp.delete()
     }
 
-    private fun write(plain: String) {
-        runCatching {
+    private fun write(plain: String): Boolean {
+        return runCatching {
             val sealed = seal(plain.toByteArray(Charsets.UTF_8))
             val out = file.startWrite()
             try {
@@ -181,6 +190,8 @@ object NotesStore {
                 throw e
             }
         }.onFailure { Log.e(TAG, "Could not save the snippets and notes", it) }
+            .onSuccess { synchronized(this) { saveFailures = 0 } }
+            .isSuccess
     }
 
     // ---- sync --------------------------------------------------------------------------------------------

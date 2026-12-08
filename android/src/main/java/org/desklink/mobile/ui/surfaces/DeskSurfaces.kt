@@ -105,6 +105,12 @@ object DeskSurfaceRules {
  * Tiles and widget, kept current from the app's caches: [refresh] coalesces every change to at
  * most one redraw a second, and nothing polls (the widget's updatePeriodMillis is 0).
  */
+/** Wakes Home's 1 s poll early when a link, transfer or terminal changed (UI4); conflated, so a burst is one wake. */
+object HomePulse {
+    val channel = kotlinx.coroutines.channels.Channel<Unit>(kotlinx.coroutines.channels.Channel.CONFLATED)
+    fun poke() { channel.trySend(Unit) }
+}
+
 object DeskSurfaces {
     private const val PREFS = "desk_surfaces"
     private const val SELECTION_PREFS = "stored_menu_selection"
@@ -166,6 +172,7 @@ object DeskSurfaces {
 
     /** Something a tile or the widget shows changed: redraw, at most once a second. */
     fun refresh(context: Context) {
+        HomePulse.poke()
         // Never in the way of what changed: no surfaces (or no main looper, in tests) is fine.
         runCatching { scheduleRefresh(context.applicationContext) }
     }
@@ -218,7 +225,7 @@ object DeskSurfaces {
             Action.LOCK -> {
                 if (device.getPlugin(org.desklink.mobile.plugins.lockdevice.LockDevicePlugin::class.java) == null) return tell(context.getString(R.string.home_feature_off_for, device.name))
                 device.sendUserAction(NetworkPacket(DeskLinkProtocol.PACKET_TYPE_LOCK_REQUEST).apply { this["setLocked"] = true })
-                tell(context.getString(R.string.home_locked, device.name))
+                // "Locked" is said when the desk reports it (LockDevicePlugin).
             }
             Action.RING -> {
                 if (device.getPlugin(org.desklink.mobile.plugins.findremotedevice.FindRemoteDevicePlugin::class.java) == null) return tell(context.getString(R.string.home_feature_off_for, device.name))

@@ -125,11 +125,28 @@ class NotificationsPlugin : Plugin(), NotificationReceiver.NotificationListener 
             serviceReady = service.isConnected
         }
         gate.start() // the per-app settings into memory, off the main thread
+        // Choose apps, Hide contents or "Show private content" changed while linked: the desk's copies are made right again now.
+        AppDatabase.addChangeListener(settingsChanged)
+        sharedPrefs().registerOnSharedPreferenceChangeListener(prefsChanged)
         return true
+    }
+
+    private fun sharedPrefs() = androidx.preference.PreferenceManager.getDefaultSharedPreferences(context)
+
+    private val settingsChanged = Runnable {
+        if (serviceReady && isDeviceInitialized && appDatabase.isReady()) {
+            NotificationReceiver.WithService(context) { service -> if (service.isConnected) sendCurrentNotifications(service) }
+        }
+    }
+
+    private val prefsChanged = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
+        if (key == NotificationPrivacy.key(device.deviceId)) settingsChanged.run()
     }
 
     override fun onDestroy() {
         snapshotGeneration++
+        AppDatabase.removeChangeListener(settingsChanged)
+        sharedPrefs().unregisterOnSharedPreferenceChangeListener(prefsChanged)
         gate.stop()
         synchronized(notificationDeliveryLock) {
             currentNotifications.clear()
@@ -217,9 +234,9 @@ class NotificationsPlugin : Plugin(), NotificationReceiver.NotificationListener 
         delivered[device.deviceId]?.remove(id)
 
         if (appDatabase.isReady() && !appDatabase.isEnabled(statusBarNotification.packageName)) {
-            synchronized(notificationDeliveryLock) {
-                currentNotifications.remove(id)
-            }
+            // An app switched off while the desk shows its card: the cancel still goes (it carries no content).
+            val shown = synchronized(notificationDeliveryLock) { currentNotifications.remove(id) }
+            if (shown) sendNotificationCancellation(id)
             return
         }
 
@@ -294,6 +311,8 @@ class NotificationsPlugin : Plugin(), NotificationReceiver.NotificationListener 
     private fun isMirrored(statusBarNotification: StatusBarNotification): Boolean {
         val notification = statusBarNotification.notification
         if (neverMirrored(statusBarNotification)) return false
+        // The desk keeps at most 240 characters of an id, so a longer key could never be dismissed from there.
+        if (getNotificationKeyCompat(statusBarNotification).length > MAX_ID_CHARS) return false
         val packageName = statusBarNotification.packageName
         if (!appDatabase.isEnabled(packageName)) return false
         // Android's own "secret" mark: never copied (one-time codes, banking).
@@ -343,9 +362,9 @@ class NotificationsPlugin : Plugin(), NotificationReceiver.NotificationListener 
      * A single malformed third-party notification (extras that throw while read: MessagingStyle, a bad parcelable) is
      * skipped, never fatal: two of the callers run on the main looper with nothing around them.
      */
-    private fun sendNotification(statusBarNotification: StatusBarNotification, isPreexisting: Boolean) {
+    private fun sendNotification(statusBarNotification: StatusBarNotification, isPreexisting: Boolean, refillOnly: Boolean = false) {
         try {
-            mirrorNotification(statusBarNotification, isPreexisting)
+            mirrorNotification(statusBarNotification, isPreexisting, refillOnly)
         } catch (error: Exception) {
             Log.w(TAG, "Skipping notification (${error.javaClass.simpleName})")
         }
@@ -353,7 +372,8 @@ class NotificationsPlugin : Plugin(), NotificationReceiver.NotificationListener 
 
     private fun mirrorNotification(
         statusBarNotification: StatusBarNotification,
-        isPreexisting: Boolean
+        isPreexisting: Boolean,
+        refillOnly: Boolean = false,
     ) {
         val notification = statusBarNotification.notification
         // One filter for what is mirrored and what the snapshot lists.
@@ -394,7 +414,7 @@ class NotificationsPlugin : Plugin(), NotificationReceiver.NotificationListener 
             np["title"] = shown?.let { extractStringFromExtra(it.extras, NotificationCompat.EXTRA_TITLE) } ?: (appName ?: packageName)
             np["text"] = shown?.let { extractText(it) } ?: context.getString(R.string.notification_private_hidden)
         } else if (!appDatabase.getPrivacy(packageName, AppDatabase.PrivacyOptions.BLOCK_CONTENTS)) {
-            val rn = extractRepliableNotification(statusBarNotification).takeUnless { redacted }
+            val rn = extractRepliableNotification(statusBarNotification, key).takeUnless { redacted }
             if (rn != null) {
                 np["requestReplyId"] = rn.id
                 pendingIntents.put(key, rn.id, rn)
@@ -402,24 +422,14 @@ class NotificationsPlugin : Plugin(), NotificationReceiver.NotificationListener 
 
             np["ticker"] = getTickerText(notification)
 
-            var conversationLength = 0
-            if (isConversation) {
-                val conversation = extractConversation(messagingStyle)
-                conversationLength = conversation.length()
-                if (conversationLength != 0) {
-                    np["conversation"] = conversation
-                }
-            }
-
             // even if it's a conversation, we set `title` and `text` for compatibility.
             if (isGroupConversation) {
                 val groupName = messagingStyle.conversationTitle.toString()
                 // FIXME: When there're more than one message in group conversation and the user didn't reply, the number of messages appears between "()" next to the name of the group
                 // We don't want to show them because Android doesn't show them.
-                np["groupName"] = groupName
                 // HACK: To differentiate between groups messages and DMs, we set `title` to be the group name and `text` to be `<sender>: <message>`.
                 np["title"] = groupName
-                val (sender, content) = getMessageAt(messagingStyle, conversationLength - 1)
+                val (sender, content) = getMessageAt(messagingStyle, messagingStyle.messages.size - 1)
                 np["text"] = "$sender: $content"
             } else {
                 val title = extractStringFromExtra(notification.extras, NotificationCompat.EXTRA_TITLE)
@@ -434,6 +444,11 @@ class NotificationsPlugin : Plugin(), NotificationReceiver.NotificationListener 
         }
         fitToWire(np)
         // The same content again (an app re-posting on a timer) or the same words under a second key is not sent twice.
+        if (refillOnly) {
+            // The desk already holds this set (its rev matched): only the maps its dismiss, buttons and reply need are refilled.
+            synchronized(notificationDeliveryLock) { currentNotifications.add(key) }
+            return
+        }
         val signature = contentSignature(np)
         val words = "$packageName|${np.getStringOrNull("title")}|${np.getStringOrNull("text") ?: np.getStringOrNull("ticker")}"
         if (!dedupe.shouldSend(key, packageName, signature, isPreexisting, words)) {
@@ -530,23 +545,6 @@ class NotificationsPlugin : Plugin(), NotificationReceiver.NotificationListener 
         intent.send(context, 0, fillIn, null, null, null, options)
     }
 
-    private fun extractConversation(messagingStyle: NotificationCompat.MessagingStyle?): JSONArray {
-        if (messagingStyle == null || Build.VERSION.SDK_INT < Build.VERSION_CODES.N) {
-            return JSONArray()
-        }
-        val messages = messagingStyle.messages
-        val conversation = JSONArray()
-        for (message in messages) {
-            val sender = message?.person?.name?.toString() ?: context.getString(R.string.unknown_sender)
-            val content = message.text?.toString() ?: ""
-            conversation.put(JSONObject().apply {
-                put("sender", sender)
-                put("content", content)
-            })
-        }
-        return conversation
-    }
-
     private fun replyToNotification(id: String, message: String) {
         val repliableNotification = pendingIntents.get(id)
         if (repliableNotification == null) {
@@ -569,10 +567,10 @@ class NotificationsPlugin : Plugin(), NotificationReceiver.NotificationListener 
         } catch (e: PendingIntent.CanceledException) {
             Log.e(TAG, "replyToNotification error (" + e.javaClass.getSimpleName() + ")")
         }
-        pendingIntents.take(id)
+        // Not taken: the card stays open and a second reply goes through the same handle (removal drops it).
     }
 
-    private fun extractRepliableNotification(statusBarNotification: StatusBarNotification): RepliableNotification? {
+    private fun extractRepliableNotification(statusBarNotification: StatusBarNotification, key: String): RepliableNotification? {
         val notiActions = statusBarNotification.notification.actions
             ?: return null
 
@@ -580,6 +578,7 @@ class NotificationsPlugin : Plugin(), NotificationReceiver.NotificationListener 
             if (action != null && action.remoteInputs != null && action.actionIntent != null) {
                 // Is a reply
                 return RepliableNotification(
+                    id = RepliableNotification.idFor(key),
                     pendingIntent = action.actionIntent,
                     remoteInputs = action.remoteInputs.toList(),
                     packageName = statusBarNotification.packageName,
@@ -651,7 +650,8 @@ class NotificationsPlugin : Plugin(), NotificationReceiver.NotificationListener 
         }
     }
 
-    private fun sendCurrentNotifications(notifications: Array<StatusBarNotification>, resync: Boolean) {
+    @androidx.annotation.VisibleForTesting
+    internal fun sendCurrentNotifications(notifications: Array<StatusBarNotification>, resync: Boolean) {
         val mirrored = notifications.filter { runCatching { isMirrored(it) }.getOrDefault(false) }
         // The ids first: the desk drops every other notification it holds from this phone.
         val ids = mirrored.map(::getNotificationKeyCompat)
@@ -659,12 +659,20 @@ class NotificationsPlugin : Plugin(), NotificationReceiver.NotificationListener 
         forgetGone(device.deviceId, ids)
         if (resync) {
             // A new link where the desk already holds this exact set (same ids, same post times): nothing to send.
-            val rev = snapshotRev(mirrored.map { getNotificationKeyCompat(it) to it.postTime })
-            if (!device.sync.shouldSend(SyncDigest.NOTIFICATIONS, rev)) return
-            device.sendSnapshot(SyncDigest.NOTIFICATIONS, rev + accessRevSuffix(), listOf(snapshotPacket(ids, accessGranted())))
+            // The rev as sent (with the access suffix): that is what the desk echoes in its `have`.
+            val rev = snapshotRev(mirrored.map { getNotificationKeyCompat(it) to it.postTime }) + accessRevSuffix()
+            if (!device.sync.shouldSend(SyncDigest.NOTIFICATIONS, rev)) {
+                // Nothing goes out, but a new plugin instance's maps (what the desk may dismiss, buttons, reply handles) are empty.
+                for (notification in mirrored) sendNotification(notification, true, refillOnly = true)
+                return
+            }
+            device.sendSnapshot(SyncDigest.NOTIFICATIONS, rev, listOf(snapshotPacket(ids, accessGranted())))
         } else {
             sendSnapshot(ids)
         }
+        // "Only while the screen is locked": a reconnect does not send the bodies that option withholds (the ids above still go).
+        val withheld = sharedPreferences.getBoolean(PREF_NOTIFICATION_SCREEN_OFF, false) && !keyguardManager.isKeyguardLocked
+        if (withheld) return
         for (notification in mirrored) {
             sendNotification(notification, true)
         }
@@ -757,6 +765,8 @@ class NotificationsPlugin : Plugin(), NotificationReceiver.NotificationListener 
 
 
     companion object {
+        private const val MAX_ID_CHARS = 240
+
         /**
          * What each desk was sent and acknowledged (device id → key → [contentSignature]), for the life of the process: the plugin
          * is destroyed whenever the phone stops being reachable, and its [NotificationDedupe] with it.
@@ -795,21 +805,14 @@ class NotificationsPlugin : Plugin(), NotificationReceiver.NotificationListener 
         fun fitToWire(np: NetworkPacket) {
             fun fits() = np.serialize().toByteArray().size <= org.desklink.mobile.webrtc.WebRtcEnvelope.FEATURE_PACKET_BUDGET
             if (fits()) return
-            for (key in listOf("text", "ticker", "title", "groupName")) {
+            for (key in listOf("text", "ticker", "title")) {
                 np.getStringOrNull(key)?.takeIf { it.length > MAX_TEXT_CHARS }?.let { np[key] = it.take(MAX_TEXT_CHARS) + "…" }
             }
-            // The conversation keeps its newest messages that fit.
-            val conversation = np.getJSONArray("conversation")
-            while (!fits() && conversation != null && conversation.length() > 0) {
-                conversation.remove(0)
-                np["conversation"] = conversation
-            }
-            if (!fits()) np["conversation"] = null as org.json.JSONArray?
         }
 
         /** What the desk shows for a notification: its words, buttons and reply; never its post time or silent flag. */
         fun contentSignature(np: NetworkPacket): String = listOf(
-            "title", "text", "ticker", "groupName", "actions", "conversation", "requestReplyId", "isClearable",
+            "title", "text", "ticker", "actions", "requestReplyId", "isClearable",
         ).joinToString("\u0000") { np.getString(it) }
 
         /** The snapshot's rev: the ids with their post times (an update re-posts, so it changes the rev). */

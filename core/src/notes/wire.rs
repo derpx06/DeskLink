@@ -155,7 +155,8 @@ pub fn index_entries(shelf: &Shelf, kind: Kind, capable: bool) -> Vec<Value> {
     }
 }
 
-/// `items` packets for `values`, split to stay under the size bound.
+/// `items` packets for `values`, split to stay under the size bound and
+/// [`MAX_ITEMS_PER_PACKET`] items.
 pub fn items_packets(kind: Kind, values: Vec<Value>) -> Vec<NetworkPacket> {
     let mut packets = Vec::new();
     let mut batch: Vec<Value> = Vec::new();
@@ -176,7 +177,9 @@ pub fn items_packets(kind: Kind, values: Vec<Value>) -> Vec<NetworkPacket> {
             crate::limits::log_limited("notes-item-size", "An item too large to sync was skipped");
             continue;
         }
-        if size + length > MAX_PACKET_BYTES - PACKET_OVERHEAD {
+        // A reader takes at most MAX_ITEMS_PER_PACKET from one packet.
+        if size + length > MAX_PACKET_BYTES - PACKET_OVERHEAD || batch.len() >= MAX_ITEMS_PER_PACKET
+        {
             flush(&mut batch, &mut packets);
             size = 0;
         }
@@ -446,5 +449,25 @@ pub fn sent_to(shelf: &mut Shelf, kind: Kind, ids: &[String], peer: &str) {
         if let Some(modified) = shelf.notes.get(id).map(|note| note.modified) {
             shelf.record_sent(id, peer, modified);
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A bulk delete is hundreds of small tombstones: by size alone ~240 fit one
+    /// packet, but a reader takes only `MAX_ITEMS_PER_PACKET` of them.
+    #[test]
+    fn items_packets_never_carry_more_items_than_a_reader_takes() {
+        let values: Vec<Value> = (0..450)
+            .map(|i| serde_json::json!({"id": format!("n{i}"), "deleted": true}))
+            .collect();
+        let packets = items_packets(Kind::Notes, values);
+        let counts: Vec<usize> = packets
+            .iter()
+            .map(|p| p.body.get("items").and_then(Value::as_array).unwrap().len())
+            .collect();
+        assert_eq!(counts, vec![200, 200, 50]);
     }
 }

@@ -95,15 +95,25 @@ class TelephonyPlugin : Plugin(), NotificationReceiver.NotificationListener {
                 .onFailure { Log.w(TAG, "No call state", it) }
             ({ telephony.unregisterTelephonyCallback(callback) })
         } else {
-            @Suppress("DEPRECATION")
-            val listener = object : PhoneStateListener() {
-                @Deprecated("Deprecated in Java")
-                override fun onCallStateChanged(state: Int, phoneNumber: String?) = onLine(state)
+            // The no-argument PhoneStateListener needs a Looper thread, and plugins load on an IO thread: built and (un)registered on main.
+            var listener: PhoneStateListener? = null
+            mainHandler.post {
+                if (destroyed) return@post
+                @Suppress("DEPRECATION")
+                listener = object : PhoneStateListener() {
+                    @Deprecated("Deprecated in Java")
+                    override fun onCallStateChanged(state: Int, phoneNumber: String?) = onLine(state)
+                }
+                @Suppress("DEPRECATION")
+                runCatching { telephony.listen(listener, PhoneStateListener.LISTEN_CALL_STATE) }.onFailure { Log.w(TAG, "No call state", it) }
             }
-            @Suppress("DEPRECATION")
-            telephony.listen(listener, PhoneStateListener.LISTEN_CALL_STATE)
-            @Suppress("DEPRECATION")
-            ({ telephony.listen(listener, PhoneStateListener.LISTEN_NONE) })
+            ({
+                mainHandler.post {
+                    @Suppress("DEPRECATION")
+                    listener?.let { runCatching { telephony.listen(it, PhoneStateListener.LISTEN_NONE) } }
+                }
+                Unit
+            })
         }
         if (NotificationReceiver.hasReadNotificationsPermission(context)) {
             NotificationReceiver.WithService(context) { it.addListener(this) }

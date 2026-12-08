@@ -66,7 +66,12 @@ import java.util.concurrent.atomic.AtomicLong
 
 class Device : PacketReceiver {
 
-    data class NetworkPacketWithCallback(val np : NetworkPacket, val callback: SendPacketStatusCallback)
+    /** [queuedAt]: when it was first queued, kept through every later queue so the 30 s limit counts from the tap. */
+    data class NetworkPacketWithCallback(
+        val np : NetworkPacket,
+        val callback: SendPacketStatusCallback,
+        val queuedAt: Long = android.os.SystemClock.elapsedRealtime(),
+    )
 
     val context: Context
 
@@ -213,8 +218,8 @@ class Device : PacketReceiver {
 
     /** Interactive packets before bulk ones (contacts, file requests, manifests); a full lane is reported. */
     private val outbound = OutboundQueue<NetworkPacketWithCallback>(onExpired = { item ->
-        item.np.payload?.close()
-        failExpired(listOf(QueuedFeature(item.np, item.callback)))
+        item.np.payload?.release()
+        failExpired(listOf(QueuedFeature(item.np, item.callback, item.queuedAt)))
     })
 
     /** Files in flight (their own threads, [FILE_SENDS_IN_FLIGHT] at a time) and waiting; the rest are refused and reported. */
@@ -383,7 +388,8 @@ class Device : PacketReceiver {
             override fun unpaired(device: Device) {
                 assert(device == this@Device)
                 Log.i("Device", "unpaired, removing from trusted devices list")
-                TrustedDevices.removeTrustedDevice(context, deviceInfo.id)
+                // The flag reads false at once; the disk writes (flag first, then the record: commit) run on the lifecycle worker below.
+                TrustedDevices.distrustNow(context, deviceInfo.id)
                 // The digest is memory only; the rest of what this phone held for it (consents, Bucket, kept transfers, mirrored
                 // notifications: binder calls and disk) is swept on the lifecycle worker below, never on the caller's (often the main) thread.
                 sync.forgetAll()
@@ -391,6 +397,10 @@ class Device : PacketReceiver {
 
                 val generation = pairingGeneration.get()
                 lifecycle.beginUnpair(generation) {
+                    // A re-pair of the same computer that got in first has a new generation: its trust is not erased.
+                    if (pairingGeneration.get() == generation && !isPaired) {
+                        TrustedDevices.removeTrustedDevice(context, deviceInfo.id)
+                    }
                     // First, ahead of the transports closing. Guarded by the generation: a re-pair of the same computer that got in
                     // before this ran has fresh consents and queues, which this sweep must not wipe.
                     org.desklink.mobile.helpers.PeerState.forgetLate(context, deviceInfo.id, generation, pairingGeneration.get(), isPaired)
@@ -679,7 +689,7 @@ class Device : PacketReceiver {
             val now = android.os.SystemClock.elapsedRealtime()
             val (stale, fresh) = batch.partition { now - it.queuedAt > PENDING_FEATURE_MAX_AGE_MS }
             failExpired(stale)
-            fresh.forEach { queued -> sendPacketBlocking(queued.packet, queued.callback) }
+            fresh.forEach { queued -> sendPacketBlocking(queued.packet, queued.callback, false, queued.queuedAt) }
             if (webRtcTransport?.isReadyForPackets() != true) break
             // A channel that is closed while the transport is ready (events down, control up) hands each packet straight
             // back to this queue: no progress, so stop and keep them for the next feature-ready instead of spinning.
@@ -695,9 +705,21 @@ class Device : PacketReceiver {
     /** Queued packets the link did not come back for in time fail, even while it stays down. */
     private val expireTask = Runnable { expireStalePending() }
 
+    private val expiryPosted = java.util.concurrent.atomic.AtomicBoolean()
+
     private fun expireStalePending() {
+        expiryPosted.set(false)
         val now = android.os.SystemClock.elapsedRealtime()
         failExpired(synchronized(sendOrderLock) { pendingFeaturePackets.removeIf { now - it.queuedAt > PENDING_FEATURE_MAX_AGE_MS } })
+        // What is left is younger: checked again when the oldest of it is due.
+        synchronized(sendOrderLock) { pendingFeaturePackets.minOfOrNull { it.queuedAt } }?.let { oldest ->
+            scheduleExpiry(oldest + PENDING_FEATURE_MAX_AGE_MS + 1_000 - now)
+        }
+    }
+
+    /** One check at a time, never pushed back by a later packet: background packets arriving every few seconds kept the notice from ever running. */
+    private fun scheduleExpiry(delayMs: Long = PENDING_FEATURE_MAX_AGE_MS + 1_000) {
+        if (expiryPosted.compareAndSet(false, true)) expiryHandler.postDelayed(expireTask, delayMs.coerceAtLeast(0))
     }
 
     /**
@@ -719,7 +741,9 @@ class Device : PacketReceiver {
         packet: NetworkPacket,
         type: String,
         callback: SendPacketStatusCallback,
+        queuedAt: Long? = null,
     ): Boolean = try {
+        val since = queuedAt ?: android.os.SystemClock.elapsedRealtime()
         transport.sendPacket(
             packet,
             object : TransportCallback {
@@ -728,13 +752,14 @@ class Device : PacketReceiver {
                 override fun onFailure(error: TransportError) {
                     // Held on the events channel when it closed (a Lock, a Ring): it was never sent, so a
                     // user action goes back to the offline queue, with its 30 s limit, not into the void.
-                    if (error.code == org.desklink.mobile.transport.TransportErrorCode.CLOSED && callback is UserActionCallback) {
+                    if (error.code == org.desklink.mobile.transport.TransportErrorCode.CLOSED && callback is UserActionCallback &&
+                        type != DeskLinkProtocol.PACKET_TYPE_MPRIS_REQUEST
+                    ) {
                         synchronized(sendOrderLock) {
-                            pendingFeaturePackets.offerPreferring(QueuedFeature(packet, callback)) { it.callback !is UserActionCallback }
+                            pendingFeaturePackets.offerPreferring(QueuedFeature(packet, callback, since)) { it.callback !is UserActionCallback }
                                 ?.let { dropped -> reportNotSent(dropped.callback, "${dropped.packet.type}: the offline queue is full") }
                         }
-                        expiryHandler.removeCallbacks(expireTask)
-                        expiryHandler.postDelayed(expireTask, PENDING_FEATURE_MAX_AGE_MS + 1_000)
+                        scheduleExpiry()
                     } else {
                         callback.onFailure(error)
                     }
@@ -764,7 +789,7 @@ class Device : PacketReceiver {
         // again said "not reachable" until the link died, up to 5 minutes).
         // Bootstrap packets stay: the pair:false PairingHandler.unpair() just queued must still go out.
         outbound.drain { queued -> isBootstrapPacketType(queued.np.type) }.forEach { queued ->
-            queued.np.payload?.close()
+            queued.np.payload?.release()
             queued.callback.onFailure(IllegalStateException("Device was unpaired"))
         }
         payloadPacketHandler = null
@@ -773,7 +798,7 @@ class Device : PacketReceiver {
             controlPacketHandler = null
             pendingControlPackets.drain()
         }
-        pending.forEach { it.payload?.close() }
+        pending.forEach { it.payload?.release() }
     }
 
     /** Every rung of the recovery ladder failed: shown as "unavailable" until a reset event or feature-ready. */
@@ -845,7 +870,8 @@ class Device : PacketReceiver {
         }.getOrDefault(false)
     }
 
-    fun addLink(link: BaseLink) {
+    /** False when the link was refused (its certificate is not this device's): the caller must not use it. */
+    fun addLink(link: BaseLink): Boolean {
         if (!linkSpeaksForThisDevice(link)) {
             Log.e(
                 "DeskLink/Device",
@@ -855,7 +881,7 @@ class Device : PacketReceiver {
                 .onFailure { error ->
                     Log.w("DeskLink/Device", "Could not close a rejected ${link.name} link", error)
                 }
-            return
+            return false
         }
 
         // A pairing negotiation belongs to the certificate it was started on;
@@ -885,12 +911,12 @@ class Device : PacketReceiver {
                 outbound.reopen()
                 sendCoroutine = CoroutineScope(Dispatchers.IO + org.desklink.mobile.helpers.Guarded.handler("background")).launch {
                     while (true) {
-                        val (np, callback) = runInterruptible { outbound.take() } ?: break
+                        val (np, callback, queuedAt) = runInterruptible { outbound.take() } ?: break
                         // A file blocks until the peer has it, however long that takes: it runs on
                         // its own threads so everything queued behind it keeps flowing.
                         // One packet that throws is that packet's failure, not the end of the sender for good.
                         try {
-                            if (isFileSend(np)) sendFileAsync(np, callback) else sendPacketBlocking(np, callback)
+                            if (isFileSend(np)) sendFileAsync(np, callback) else sendPacketBlocking(np, callback, false, queuedAt)
                         } catch (e: CancellationException) {
                             throw e
                         } catch (e: Exception) {
@@ -930,6 +956,7 @@ class Device : PacketReceiver {
         if (!isPaired) runCatching { pairingHandler.sendOwedPairFalse() }
         // An introduction answered yes: the lower id asks to pair now that a link to that certificate exists.
         if (!isPaired) runCatching { org.desklink.mobile.plugins.introduce.Introductions.onLink(this) }
+        return true
     }
 
     @WorkerThread
@@ -1264,7 +1291,7 @@ class Device : PacketReceiver {
 
     private fun enqueue(np: NetworkPacket, callback: SendPacketStatusCallback, bulk: Boolean) {
         if (!outbound.offer(NetworkPacketWithCallback(np, callback), bulk)) {
-            np.payload?.close() // a SAF stream would otherwise leak
+            np.payload?.release() // a SAF stream would otherwise leak
             reportNotSent(callback, "outbound queue is full")
             return
         }
@@ -1286,7 +1313,7 @@ class Device : PacketReceiver {
         try {
             fileSendPool.execute { sendPacketBlocking(np, callback) }
         } catch (_: java.util.concurrent.RejectedExecutionException) {
-            np.payload?.close()
+            np.payload?.release()
             reportNotSent(callback, "too many files are waiting to send")
         }
     }
@@ -1338,6 +1365,15 @@ class Device : PacketReceiver {
         np: NetworkPacket,
         callback: SendPacketStatusCallback,
         sendPayloadFromSameThread: Boolean
+    ): Boolean = sendPacketBlocking(np, callback, sendPayloadFromSameThread, null)
+
+    /** [queuedAt]: when the packet was first queued (outbound or offline queue), so a re-queue never restarts its 30 s. */
+    @WorkerThread
+    private fun sendPacketBlocking(
+        np: NetworkPacket,
+        callback: SendPacketStatusCallback,
+        sendPayloadFromSameThread: Boolean,
+        queuedAt: Long?,
     ): Boolean {
         // Bootstrap packets are deliberately independent of the feature
         // capability list.  In particular, the signed WebRTC SDP/ICE packet
@@ -1355,7 +1391,7 @@ class Device : PacketReceiver {
         val paired = isPaired
         if (!paired && !bootstrapPacket) {
             callback.onFailure(IllegalStateException("${deviceInfo.name} is not paired"))
-            np.payload?.close()
+            np.payload?.release()
             return false
         }
 
@@ -1369,7 +1405,7 @@ class Device : PacketReceiver {
                 "${np.type} is not enabled with ${deviceInfo.name} (outside the shared feature profile)",
             )
             callback.onFailure(error)
-            np.payload?.close()
+            np.payload?.release()
             countSent(deviceId, np.type, false)
             return false
         }
@@ -1405,7 +1441,7 @@ class Device : PacketReceiver {
                 "Payload-bearing ${np.type} has no WebRTC media/attachment transport",
             )
             callback.onFailure(error)
-            np.payload?.close()
+            np.payload?.release()
             countSent(deviceId, np.type, false)
             return false
         }
@@ -1423,6 +1459,16 @@ class Device : PacketReceiver {
                 // Remote input is never queued: a stale tap replayed seconds
                 // later is worse than a dropped one, and its lease can only be
                 // minted by the WebRTC coordinator anyway.
+                // Media taps fail fast too, and say so: a Play, Pause or Next replayed on reconnect is stale.
+                if (np.type == DeskLinkProtocol.PACKET_TYPE_MPRIS_REQUEST) {
+                    callback.onFailure(IllegalStateException("${np.type}: the link is not up"))
+                    if (callback is UserActionCallback) {
+                        val message = context.getString(R.string.home_cant_reach, name)
+                        expiryHandler.post { DeskToast.show(context, message, true) }
+                    }
+                    countSent(deviceId, np.type, false)
+                    return false
+                }
                 if (np.type == DeskLinkProtocol.PACKET_TYPE_MOUSEPAD_REQUEST) {
                     callback.onFailure(
                         IllegalStateException(
@@ -1432,10 +1478,9 @@ class Device : PacketReceiver {
                     countSent(deviceId, np.type, false)
                     return false
                 }
-                // One check, pushed back by each new packet: at most one toast per outage.
-                expiryHandler.removeCallbacks(expireTask)
-                expiryHandler.postDelayed(expireTask, PENDING_FEATURE_MAX_AGE_MS + 1_000)
-                pendingFeaturePackets.offerPreferring(QueuedFeature(np, callback)) { it.callback !is UserActionCallback }?.let { dropped ->
+                // One check at a time; failExpired tells the person once per batch.
+                scheduleExpiry()
+                pendingFeaturePackets.offerPreferring(QueuedFeature(np, callback, queuedAt ?: android.os.SystemClock.elapsedRealtime())) { it.callback !is UserActionCallback }?.let { dropped ->
                     reportNotSent(dropped.callback, "${dropped.packet.type}: the offline queue is full")
                 }
                 // Close the race with a transport that became ready between the
@@ -1448,11 +1493,22 @@ class Device : PacketReceiver {
                     "Payload-bearing ${np.type} has no WebRTC attachment transport",
                 )
                 callback.onFailure(error)
-                np.payload?.close()
+                np.payload?.release()
                 countSent(deviceId, np.type, false)
                 return false
             }
             val remoteInput = np.type == DeskLinkProtocol.PACKET_TYPE_MOUSEPAD_REQUEST
+            // A person's tap on a link that has been silent (a desk that slept or crashed): ask first, never write into a dead channel (AV2).
+            if (callback is UserActionCallback && queuedAt == null && !remoteInput &&
+                runCatching { DeskLinkApplication.getInstance().webRtcCoordinator(deviceId)?.preflight() }.getOrNull() == false
+            ) {
+                callback.onFailure(IllegalStateException("$name did not answer"))
+                np.payload?.release()
+                countSent(deviceId, np.type, false)
+                val message = context.getString(R.string.home_cant_reach, name)
+                expiryHandler.post { DeskToast.show(context, message, true) }
+                return false
+            }
             if (!remoteInput) {
                 // Ordered against the flush: older queued packets go first, and
                 // no direct send may overtake a batch being flushed. Remote
@@ -1461,13 +1517,13 @@ class Device : PacketReceiver {
                 // coordinator lock, which a flush may already hold (deadlock).
                 synchronized(sendOrderLock) {
                     if (!pendingFeaturePackets.isEmpty()) {
-                        pendingFeaturePackets.offerPreferring(QueuedFeature(np, callback)) { it.callback !is UserActionCallback }?.let { dropped ->
+                        pendingFeaturePackets.offerPreferring(QueuedFeature(np, callback, queuedAt ?: android.os.SystemClock.elapsedRealtime())) { it.callback !is UserActionCallback }?.let { dropped ->
                             reportNotSent(dropped.callback, "${dropped.packet.type}: the offline queue is full")
                         }
                         flushPendingFeaturePackets()
                         return true
                     }
-                    return sendOnTransport(activeTransport, np, np.type, callback)
+                    return sendOnTransport(activeTransport, np, np.type, callback, queuedAt)
                 }
             }
             val packetForTransport = try {
@@ -1485,7 +1541,7 @@ class Device : PacketReceiver {
         // The LAN link carries bootstrap packets only, paired or not: nothing else may ever reach the line below.
         if (!bootstrapPacket) {
             callback.onFailure(IllegalStateException("${np.type} is not a bootstrap packet: never sent on the LAN link"))
-            np.payload?.close()
+            np.payload?.release()
             countSent(deviceId, np.type, false)
             return false
         }

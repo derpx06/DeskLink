@@ -113,7 +113,9 @@ class TerminalRouteTest {
         assertEquals(MainActivity::class.java.name, intent.component?.className)
         assertTrue(intent.getBooleanExtra(MainActivity.EXTRA_OPEN_TERMINALS, false))
         assertEquals("d1", intent.getStringExtra(MainActivity.EXTRA_DEVICE_ID))
-        assertEquals("Session ended", intent.getStringExtra(MainActivity.EXTRA_MESSAGE))
+        assertFalse("the text never rides the exported intent", intent.hasExtra("message"))
+        assertEquals("Session ended", MainActivity.takeTerminalsMessage())
+        assertNull("taken once", MainActivity.takeTerminalsMessage())
         assertTrue("an app already open comes forward, it is not stacked", intent.flags and Intent.FLAG_ACTIVITY_CLEAR_TOP != 0 && intent.flags and Intent.FLAG_ACTIVITY_SINGLE_TOP != 0)
         assertFalse("no computer named: the tab of the selected one", MainActivity.terminalsIntent(context, "").hasExtra(MainActivity.EXTRA_DEVICE_ID))
     }

@@ -187,6 +187,7 @@ private const val STATE_TABS = "tabs"
 private const val STATE_NOTE = "note"
 private const val STATE_SELECTED_DEVICE = "selected_device" // Saved persistently in preferences
 private const val REFRESH_MS = 1_000L
+private const val PULSE_FLOOR_MS = 250L
 
 /** System queries (the shade, permissions) are refreshed every this many refreshes, not every second. */
 private const val SLOW_EVERY = 5
@@ -337,7 +338,9 @@ class MainActivity : AppCompatActivity(), OnSharedPreferenceChangeListener {
                     reconcile(paired)
                     if (round++ % SLOW_EVERY == 0) slowRound++
                     if (gate.next(homeStamp(paired))) tick++
-                    delay(REFRESH_MS)
+                    // The next round at once when something changed (a pulse), but never faster than every 250 ms; else every second.
+                    delay(PULSE_FLOOR_MS)
+                    kotlinx.coroutines.withTimeoutOrNull(REFRESH_MS - PULSE_FLOOR_MS) { org.desklink.mobile.ui.surfaces.HomePulse.channel.receive() }
                 }
             }
         }
@@ -414,7 +417,7 @@ class MainActivity : AppCompatActivity(), OnSharedPreferenceChangeListener {
                 intent.getStringExtra(EXTRA_DEVICE_ID)?.takeIf { DeskLinkApplication.getInstance().getDevice(it)?.isPaired == true }?.let(::select)
                 resetTo(HOME)
                 nav.select(AppTab.TERMINALS)
-                intent.getStringExtra(EXTRA_MESSAGE)?.let(::showMessage)
+                takeTerminalsMessage()?.let(::showMessage)
             }
             // A Settings page asked for from outside (the desk screen's settings button): the tab, on that page.
             intent.hasExtra(EXTRA_SETTINGS_PAGE) -> {
@@ -841,7 +844,10 @@ class MainActivity : AppCompatActivity(), OnSharedPreferenceChangeListener {
     private fun rememberHomeInputs(device: Device, paired: List<Device>): HomeInputs {
         val stats = rememberConnectionStats(device.deviceId)
         val history = TransferHistory.revision
-        val records = androidx.compose.runtime.remember(history, device.deviceId) { TransferHistory.store(this).forDevice(device.deviceId) }
+        // Off the main thread: the first read loads transfer_history.tsv, and every read waits on the publisher's appends.
+        val records by androidx.compose.runtime.produceState(emptyList<org.desklink.mobile.plugins.share.TransferRecord>(), history, device.deviceId) {
+            value = kotlinx.coroutines.withContext(Dispatchers.IO) { TransferHistory.store(this@MainActivity).forDevice(device.deviceId) }
+        }
         val mirrored = androidx.compose.runtime.remember(slowRound, device.deviceId) { HomeModel.deskNotificationCount(this, device) }
         val resumed = rememberResumeTick()
         val asker = rememberPermissionAsker()
@@ -905,7 +911,9 @@ class MainActivity : AppCompatActivity(), OnSharedPreferenceChangeListener {
     @Composable
     private fun FilesContent(device: Device) {
         val revision = TransferHistory.revision
-        val records = androidx.compose.runtime.remember(revision, device.deviceId) { TransferHistory.store(this).forDevice(device.deviceId) }
+        val records by androidx.compose.runtime.produceState(emptyList<org.desklink.mobile.plugins.share.TransferRecord>(), revision, device.deviceId) {
+            value = kotlinx.coroutines.withContext(Dispatchers.IO) { TransferHistory.store(this@MainActivity).forDevice(device.deviceId) }
+        }
         val shown = TransferProgress.visibleFor(device.deviceId)
         val running = shown?.takeIf { !it.finished }
         // A send that failed stays on the tab (with "Share again") until dismissed or the next transfer starts: the card's own 5 s are too short to act on.
@@ -1015,6 +1023,7 @@ class MainActivity : AppCompatActivity(), OnSharedPreferenceChangeListener {
             clipboard.deskIgnoresClipboard() -> showFix(getString(R.string.clipboard_desk_off, device.name), getString(R.string.home_turn_on)) {
                 device.getPlugin(DeskSettingsPlugin::class.java)?.set(DeskSettingsPlugin.CLIPBOARD, true)
             }
+            !clipboard.linkUp() -> showMessage(getString(R.string.home_cant_reach, device.name))
             clipboard.sendNow() -> showMessage(getString(R.string.home_clipboard_sent, device.name))
             org.desklink.mobile.plugins.clipboard.ClipboardListener.instance(this).lastRefusedTooLarge -> showMessage(getString(R.string.clipboard_too_large))
             else -> showMessage(getString(R.string.clipboard_nothing_sent))
@@ -1035,6 +1044,11 @@ class MainActivity : AppCompatActivity(), OnSharedPreferenceChangeListener {
             onPairAnother = { push(CHOOSE) },
             onRetry = {
                 BackgroundService.ForceRefreshConnections(this)
+                if (device.isPaired && device.isReachable && !device.hasActiveWebRtcFeatureTransport) {
+                    org.desklink.mobile.helpers.ThreadHelper.execute {
+                        org.desklink.mobile.DeskLinkApplication.getInstance().webRtcCoordinator(device.deviceId)?.retryNow()
+                    }
+                }
                 // Every pull asks again, but the line is said once in a while, not queued up behind itself.
                 val now = SystemClock.elapsedRealtime()
                 if (messageDue(now, lastLookingMessageAt, LOOKING_MESSAGE_EVERY_MS)) {
@@ -1063,7 +1077,7 @@ class MainActivity : AppCompatActivity(), OnSharedPreferenceChangeListener {
                     showMessage(getString(R.string.home_link_sent, device.name))
                 }
             },
-            onLock = { run(menu(R.string.lock_remote_device), R.string.home_locked) },
+            onLock = { run(menu(R.string.lock_remote_device), null) }, // "Locked" is said when the desk reports it (LockDevicePlugin)
             onShareScreen = {
                 when {
                     PhoneScreenCaptureService.sharingDeviceId == id -> SessionLiveNotification.endAll(this, id)
@@ -1600,7 +1614,10 @@ class MainActivity : AppCompatActivity(), OnSharedPreferenceChangeListener {
 
     @Composable
     private fun ViewerRoute(id: String) {
-        val all = androidx.compose.runtime.remember(TransferHistory.revision) { TransferHistory.store(this).all() }
+        val loaded by androidx.compose.runtime.produceState<List<org.desklink.mobile.plugins.share.TransferRecord>?>(null, TransferHistory.revision) {
+            value = kotlinx.coroutines.withContext(Dispatchers.IO) { TransferHistory.store(this@MainActivity).all() }
+        }
+        val all = loaded ?: return // not read yet: nothing to show, and not a missing record
         val record = all.firstOrNull { it.id == id }
         if (record == null) {
             LaunchedEffect(id) { pop() }
@@ -1931,17 +1948,23 @@ class MainActivity : AppCompatActivity(), OnSharedPreferenceChangeListener {
             Intent(context, MainActivity::class.java)
                 .putExtra(EXTRA_OPEN_NOTES, true).putExtra(EXTRA_SNIPPETS, snippets)
                 .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
-        const val EXTRA_MESSAGE = "message"
+        /**
+         * The snackbar text of the next [terminalsIntent]: process-local, never an extra, because MainActivity is exported and
+         * any app could otherwise put its own words in our snackbar.
+         */
+        @Volatile private var terminalsMessage: String? = null
+        internal fun takeTerminalsMessage(): String? = terminalsMessage.also { terminalsMessage = null }
 
         /** Opens the app on [deviceId]'s Terminals tab, with [message] in its snackbar. The one way anything "opens the terminals". */
-        fun terminalsIntent(context: Context, deviceId: String?, message: String? = null): Intent =
-            Intent(context, MainActivity::class.java)
+        fun terminalsIntent(context: Context, deviceId: String?, message: String? = null): Intent {
+            terminalsMessage = message
+            return Intent(context, MainActivity::class.java)
                 .putExtra(EXTRA_OPEN_TERMINALS, true)
                 .apply {
                     deviceId?.takeIf { it.isNotEmpty() }?.let { putExtra(EXTRA_DEVICE_ID, it) }
-                    message?.let { putExtra(EXTRA_MESSAGE, it) }
                 }
                 .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+        }
         const val EXTRA_NOTE_ID = "noteId"
         const val PAIR_REQUEST_STATUS = "pair_req_status"
         const val PAIRING_PENDING = "pending"

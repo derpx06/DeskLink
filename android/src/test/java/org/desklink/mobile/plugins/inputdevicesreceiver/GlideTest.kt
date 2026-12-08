@@ -80,4 +80,19 @@ class GlideTest {
         assertFalse(Glide.accepts("k1", "a".repeat(Glide.MAX_KEY_CHARS + 1)))
         assertTrue(Glide.accepts("k1", null))
     }
+
+    /** GL3: a glide idle for 10 minutes is "expired" (the pointer must go back), not silently dropped. GL2: armed desks keep the gate busy. */
+    @Test
+    fun anIdleGlideIsExpiredAndAnArmedDeskIsTracked() {
+        Glide.begin("desk-exp", Glide.LEFT_EDGE, null, now = 0)
+        assertFalse(Glide.expired("desk-exp", now = Glide.IDLE_END_MS - 1))
+        assertTrue(Glide.expired("desk-exp", now = Glide.IDLE_END_MS))
+        assertFalse(Glide.expired("other", now = Glide.IDLE_END_MS))
+        Glide.end()
+        assertFalse(Glide.expired("desk-exp", now = Glide.IDLE_END_MS))
+        Glide.setArmed("desk-exp", true)
+        assertTrue(Glide.anyArmed())
+        Glide.setArmed("desk-exp", false)
+        assertFalse(Glide.anyArmed())
+    }
 }

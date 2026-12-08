@@ -93,6 +93,14 @@ public class LanLink extends BaseLink {
         }
     }
 
+    /** When the current socket last carried a line from the peer (its start counts). */
+    private volatile long lastHeardAt = SystemClock.elapsedRealtime();
+
+    /** How long the peer has said nothing on this link. */
+    public long silentForMillis() {
+        return SystemClock.elapsedRealtime() - lastHeardAt;
+    }
+
     //Returns the old socket
     @WorkerThread
     public SSLSocket reset(final SSLSocket newSocket, final DeviceInfo deviceInfo) throws IOException {
@@ -101,6 +109,7 @@ public class LanLink extends BaseLink {
 
         SSLSocket oldSocket = socket;
         socket = newSocket;
+        lastHeardAt = SystemClock.elapsedRealtime();
 
         IOUtils.close(oldSocket); //This should cancel the readThread
 
@@ -142,6 +151,7 @@ public class LanLink extends BaseLink {
                         continue;
                     }
                     lastActivityAt = SystemClock.elapsedRealtime();
+                    lastHeardAt = lastActivityAt;
                     if (packet.isEmpty()) {
                         continue;
                     }

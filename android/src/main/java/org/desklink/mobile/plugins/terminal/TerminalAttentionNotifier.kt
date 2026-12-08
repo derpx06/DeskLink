@@ -36,6 +36,8 @@ class TerminalAttentionNotifier(
     private var pending: ScheduledFuture<*>? = null
 
     override fun onOutput(screen: TerminalScreen) {
+        // New output: the prompt (if any) may be gone; it is judged again once settled.
+        NotificationManagerCompat.from(context).cancel(tag(deviceId, terminalId), NOTIFICATION_ID)
         synchronized(this) {
             pending?.cancel(false)
             pending = scheduler.schedule({ settled(screen) }, SETTLE_MILLIS, TimeUnit.MILLISECONDS)
@@ -50,6 +52,7 @@ class TerminalAttentionNotifier(
     private fun settled(screen: TerminalScreen) {
         val tail = screen.tailText(TAIL_ROWS)
         val attention = tracker.onSettled(tail)
+        if (attention == TerminalAttention.NONE) NotificationManagerCompat.from(context).cancel(tag(deviceId, terminalId), NOTIFICATION_ID)
         if (attention == TerminalAttention.NONE || TerminalForeground.terminalId == terminalId) return
         post(attention, lastLine(tail), yesNo = attention == TerminalAttention.WAITING && offersYesNo(tail))
     }
@@ -125,6 +128,9 @@ class TerminalAttentionNotifier(
 
         private val SHARED_SCHEDULER: ScheduledExecutorService = org.desklink.mobile.helpers.Guarded.Scheduled("DeskLink-Terminal-Attention")
 
+        /** A Yes/No tap is sent only while the terminal's screen still asks it (the notification may be stale). */
+        fun stillAsksYesNo(tail: String?): Boolean = tail != null && offersYesNo(tail)
+
         fun tag(deviceId: String, terminalId: String) = "terminal:$deviceId:$terminalId"
 
         /**
@@ -168,8 +174,11 @@ class TerminalAttentionReceiver : BroadcastReceiver() {
             ACTION_NO -> "n\r"
             else -> return
         }
-        DeskLinkApplication.getInstance().terminalClient(deviceId)?.sendInput(terminalId, reply.toByteArray())
+        val client = DeskLinkApplication.getInstance().terminalClient(deviceId)
         NotificationManagerCompat.from(context).cancel(TerminalAttentionNotifier.tag(deviceId, terminalId), 1)
+        val tail = (client?.screenIfOpen(terminalId) as? TerminalScreen)?.tailText(16)
+        if (!TerminalAttentionNotifier.stillAsksYesNo(tail)) return
+        client?.sendInput(terminalId, reply.toByteArray())
     }
 
     companion object {

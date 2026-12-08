@@ -478,6 +478,12 @@ class DeskLinkApplication : Application() {
         )
         PairingReplacement.superseded(entry(fresh, true), devices.values.filter { it !== fresh }.map { entry(it, false) }).forEach { id ->
             Log.i("DeskLink", "Replacing the offline pairing of a computer paired again under a new identity")
+            // Said, not silent: the replaced pairing is named (PAIRING-7).
+            devices[id]?.name?.let { old ->
+                android.os.Handler(android.os.Looper.getMainLooper()).post {
+                    org.desklink.mobile.ui.compose.components.DeskToast.show(this, getString(R.string.pairing_replaced_twin, old), true)
+                }
+            }
             devices[id]?.unpair()
         }
     }
@@ -513,9 +519,11 @@ class DeskLinkApplication : Application() {
         @WorkerThread
         override fun onConnectionReceived(link: BaseLink) {
             val previousInstance = devices[link.deviceId]?.peerInstanceId
-            val device = devices[link.deviceId]?.also { existing ->
-                existing.addLink(link)
-            } ?: run {
+            val existing = devices[link.deviceId]
+            // A refused link proves nothing: it must not register a session (closing the healthy link's
+            // transport) nor report an instanceId (dropping the live WebRTC peer as "restarted").
+            if (existing != null && !existing.addLink(link)) return
+            val device = existing ?: run {
                 Device(this@DeskLinkApplication, link).also { created ->
                     devices[link.deviceId] = created
                     created.addPairingCallback(devicePairingCallback)

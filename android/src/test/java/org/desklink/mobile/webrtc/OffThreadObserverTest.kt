@@ -187,6 +187,27 @@ class OffThreadObserverTest {
         }
     }
 
+    /** Envelopes refused by a closed executor must not count against the backlog bound (C2). */
+    @Test
+    fun `envelopes after close never trip the backlog failure`() {
+        val failures = CopyOnWriteArrayList<Throwable>()
+        val target = object : WebRtcTransport.Observer {
+            override fun onSignalingNeeded(type: SignalingMessageType, payload: JSONObject) = Unit
+            override fun onEnvelope(envelope: WebRtcEnvelope) = Unit
+            override fun onControlChannelOpen() = Unit
+            override fun onRemoteVideoTrack(track: VideoTrack) = Unit
+            override fun onScreenCaptureStopped(reason: String) = Unit
+            override fun onConnectionStateChanged(state: WebRtcPeerHealth) = Unit
+            override fun onFailure(error: Throwable) { failures += error }
+        }
+        val events = DeferredTaskExecutor("test-observer-closed-backlog")
+        val observer = OffThreadObserver(target, events, maxQueuedEnvelopes = 3)
+        events.close()
+        repeat(20) { observer.onEnvelope(envelope()) }
+        Thread.sleep(200)
+        assertTrue(failures.toString(), failures.isEmpty())
+    }
+
     private fun envelope(payload: String = "eA==", channel: String = "events", id: String = "m") = WebRtcEnvelope(
         protocolVersion = 1, messageId = id, deviceId = "d", sessionId = 1, connectionGeneration = 1, channel = channel,
         messageType = "t", timestamp = 0, flags = 0, payloadLength = 1, payloadBase64 = payload,

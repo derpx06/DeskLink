@@ -93,6 +93,7 @@ class WebRtcSessionCoordinator(
     private var recoveryInProgress = false
     private var offerWatchdog: ScheduledFuture<*>? = null
     private var answerWatchdog: ScheduledFuture<*>? = null
+    private var featureReadyWatchdog: ScheduledFuture<*>? = null
     private var disconnectedGrace: ScheduledFuture<*>? = null
     private var disconnectedGraceAttemptId: String? = null
     private var remoteHeartbeat: ScheduledFuture<*>? = null
@@ -107,7 +108,7 @@ class WebRtcSessionCoordinator(
      * A queued timer from an older lease must never cancel or extend a newer
      * one. */
     private var remoteHeartbeatEpoch = 0L
-    private val recovery = WebRtcRecoveryPolicy()
+    private val recovery = WebRtcRecoveryPolicy { SystemClock.elapsedRealtime() } // counts the doze too (AV7)
     private val recoveryExecutor = org.desklink.mobile.helpers.Guarded.Scheduled("DeskLink-WebRTC-Recovery-${device.deviceId}")
     private val pendingInitiation = ExpeditableTask(recoveryExecutor)
 
@@ -275,6 +276,18 @@ class WebRtcSessionCoordinator(
         ) {
             beginIfSupported()
             askDeskToOfferIfSilent()
+            return
+        }
+        // A stalled attempt is a failure like any other: replaced through the ladder, so a network
+        // where ICE never completes climbs to "unavailable" instead of rebuilding every ~20 s for ever.
+        // A new link still starts over at once (below).
+        val stalled = synchronized(lock) {
+            val attempt = activeAttemptId
+            val current = activeBinding?.takeIf(sessions::isCurrent)
+            if (!newLink && attempt != null && current != null) current to attempt else null
+        }
+        if (stalled != null) {
+            scheduleRecovery(stalled.first, stalled.second, "WebRTC attempt stalled", notifyPeer = false)
             return
         }
         withIceServers { iceServers ->
@@ -667,12 +680,21 @@ class WebRtcSessionCoordinator(
     /** The screen went off: a freeze may begin, and its silence is never judged afterwards. */
     fun onScreenOff() = synchronized(lock) { peerLiveness.restart(SystemClock.elapsedRealtime()) }
 
+    /** "Try again" on the unavailable card: the ladder starts over and the desk is asked to offer (a responder), over the LAN link even when UDP is the broken part (CONNECTION-5). */
+    fun retryNow() {
+        resetLadder("user retry")
+        requestPeerRestart()
+    }
+
     /** An event that means "start over": the next failure takes the first rung, and "unavailable" clears. */
     private fun resetLadder(why: String) {
         recovery.reset()
         // A rung already waiting (up to 16 s) is pointless now: bring it forward.
         pendingInitiation.expedite(RESET_EXPEDITE_MS)
+        val wasUnavailable = device.webRtcUnavailable
         device.setWebRtcUnavailable(false)
+        // The card says so now, not at the next publish (CONNECTION-9).
+        if (wasUnavailable) publish("LadderReset", why)
         Log.d(TAG, "Recovery ladder reset: $why")
     }
 
@@ -729,9 +751,10 @@ class WebRtcSessionCoordinator(
     internal fun onLivenessEnvelope(binding: SessionBinding, envelope: WebRtcEnvelope) {
         runCatching {
             require(sessions.isCurrent(binding)) { "Stale DeskLink session" }
-            peerLiveness.onInbound(SystemClock.elapsedRealtime())
             val wire = requireNotNull(wireForCallback()) { "No active DeskLink WebRTC wire binding" }
             envelope.requireBoundTo(wire.peerDeviceId, wire.sessionId, wire.generation)
+            // Only a message that passed the wire check is proof of this peer's life.
+            peerLiveness.onInbound(SystemClock.elapsedRealtime())
             // Heartbeats are idempotent, so no replay-cache entry; only a heartbeat may use this channel.
             val packet = WebRtcPacketBridge.decode(wire, envelope)
             require(packet.type == DeskLinkProtocol.PACKET_TYPE_HEARTBEAT) { "Only heartbeats use the liveness channel" }
@@ -1139,8 +1162,10 @@ class WebRtcSessionCoordinator(
                     handover.offerSdp = sdp
                     transport = createTransport(binding, message.sessionAttemptId, createLocalChannels = false, iceServers)
                     publish("CreatingAnswer", null)
-                    transport!!.setRemoteDescription(SessionDescription.Type.OFFER, sdp) {
-                        transport?.createAnswer()
+                    // The answer is made on the peer that took this offer, never on whatever peer is current by then.
+                    val answering = transport!!
+                    answering.setRemoteDescription(SessionDescription.Type.OFFER, sdp) {
+                        answering.createAnswer()
                     }
                 }
             }
@@ -1148,19 +1173,23 @@ class WebRtcSessionCoordinator(
                 val sdp = requiredString(message.payload, "sdp", MAX_SDP_BYTES)
                 // The attempt first: a late answer to a replaced attempt must not cancel the
                 // current attempt's answer watchdog nor mark it answered.
-                val answered = synchronized(lock) {
-                    currentTransport(binding, message.sessionAttemptId).also {
-                        handover.answerSdp = sdp
-                        cancelAnswerWatchdogLocked()
-                    }
+                // Applied under the lock, as the offer is: outside it a concurrent closeLocked could hand the
+                // peer to the cleanup thread's dispose() first (a native use-after-free).
+                synchronized(lock) {
+                    val answered = currentTransport(binding, message.sessionAttemptId)
+                    handover.answerSdp = sdp
+                    cancelAnswerWatchdogLocked()
+                    armFeatureReadyWatchdogLocked(binding, message.sessionAttemptId)
+                    answered.setRemoteDescription(SessionDescription.Type.ANSWER, sdp)
                 }
-                answered.setRemoteDescription(SessionDescription.Type.ANSWER, sdp)
             }
             SignalingMessageType.ICE_CANDIDATE -> {
                 val candidate = requiredString(message.payload, "candidate", MAX_CANDIDATE_BYTES)
                 val index = message.payload.getInt("sdpMLineIndex")
-                currentTransport(binding, message.sessionAttemptId)
-                    .addIceCandidate(IceCandidate(message.payload.optString("sdpMid"), index, candidate))
+                synchronized(lock) {
+                    currentTransport(binding, message.sessionAttemptId)
+                        .addIceCandidate(IceCandidate(message.payload.optString("sdpMid"), index, candidate))
+                }
             }
             SignalingMessageType.END_OF_CANDIDATES -> currentTransport(binding, message.sessionAttemptId)
             SignalingMessageType.ICE_RESTART -> {
@@ -1288,6 +1317,34 @@ class WebRtcSessionCoordinator(
         }
     }
 
+    /**
+     * This peer's offer, answer or ICE candidate, sent to the desk only while its attempt is still the current one. The
+     * staleness check used to leave only the `synchronized` block, so a late callback from a replaced attempt still went
+     * out, and the desk took that old offer for a restart and dropped the attempt it was negotiating.
+     */
+    private fun onLocalSignal(binding: SessionBinding, attemptId: String, type: SignalingMessageType, payload: JSONObject) {
+        val stale = synchronized(lock) {
+            if (closed || activeAttemptId != attemptId || activeBinding != binding) return@synchronized true
+            when (type) {
+                SignalingMessageType.OFFER -> {
+                    handover.offerSdp = payload.getString("sdp")
+                    cancelOfferWatchdogLocked()
+                    armAnswerWatchdogLocked(binding, attemptId)
+                }
+                // answerSdp is hashed into the signed authentication transcript: a late createAnswer callback
+                // from a torn-down transport overwrote the new attempt's answer and every signature then failed.
+                SignalingMessageType.ANSWER -> handover.answerSdp = payload.getString("sdp")
+                else -> Unit
+            }
+            false
+        }
+        if (stale) {
+            Log.w(TAG, "Ignoring a stale WebRTC ${type.name} callback")
+            return
+        }
+        sendSignal(binding, attemptId, type, payload)
+    }
+
     private fun createTransport(
         binding: SessionBinding,
         attemptId: String,
@@ -1303,41 +1360,14 @@ class WebRtcSessionCoordinator(
         relayOnly = RelaySettings.forceTurn(context),
         lowCostOnly = device.hasLanLink,
         observer = OffThreadObserver(events = peerEvents, input = peerInput, target = object : WebRtcTransport.Observer {
-            override fun onSignalingNeeded(type: SignalingMessageType, payload: JSONObject) {
-                when (type) {
-                    SignalingMessageType.OFFER -> synchronized(lock) {
-                        if (closed || activeAttemptId != attemptId || activeBinding != binding) {
-                            Log.w(TAG, "Ignoring stale WebRTC offer callback")
-                            return@synchronized
-                        }
-                        handover.offerSdp = payload.getString("sdp")
-                        cancelOfferWatchdogLocked()
-                        armAnswerWatchdogLocked(binding, attemptId)
-                    }
-                    SignalingMessageType.ANSWER -> synchronized(lock) {
-                        // Same staleness guard the OFFER branch above has, and
-                        // for a sharper reason: answerSdp is hashed into the
-                        // signed authentication transcript. A late createAnswer
-                        // callback from a torn-down transport overwrote the new
-                        // attempt's answer, so the two peers computed different
-                        // transcripts, every signature verification failed, and
-                        // the handover froze there permanently.
-                        if (closed || activeAttemptId != attemptId || activeBinding != binding) {
-                            Log.w(TAG, "Ignoring stale WebRTC answer callback")
-                            return@synchronized
-                        }
-                        handover.answerSdp = payload.getString("sdp")
-                    }
-                    else -> Unit
-                }
-                sendSignal(binding, attemptId, type, payload)
-            }
+            override fun onSignalingNeeded(type: SignalingMessageType, payload: JSONObject) =
+                onLocalSignal(binding, attemptId, type, payload)
 
             override fun onLivenessEnvelope(envelope: WebRtcEnvelope) = onLivenessEnvelope(binding, envelope)
 
             override fun onFileFrame(frame: ByteArray) {
-                // Any inbound data is proof of life; the manager only queues the frame.
-                peerLiveness.onInbound(SystemClock.elapsedRealtime())
+                // Inbound data is proof of life, from the current session's peer only; the manager only queues the frame.
+                if (sessions.isCurrent(binding)) peerLiveness.onInbound(SystemClock.elapsedRealtime())
                 fileTransfers.handleFrame(frame)
             }
 
@@ -1346,7 +1376,6 @@ class WebRtcSessionCoordinator(
             override fun onEnvelope(envelope: WebRtcEnvelope) {
                 runCatching {
                     require(sessions.isCurrent(binding)) { "Stale DeskLink session" }
-                    peerLiveness.onInbound(SystemClock.elapsedRealtime())
                     // Bind the envelope to the current wire before recording its
                     // ID, so a message that was never entitled to this session
                     // cannot burn an identifier. This deliberately does NOT
@@ -1358,6 +1387,7 @@ class WebRtcSessionCoordinator(
                         "No active DeskLink WebRTC wire binding"
                     }
                     envelope.requireBoundTo(wire.peerDeviceId, wire.sessionId, wire.generation)
+                    peerLiveness.onInbound(SystemClock.elapsedRealtime())
                     // Terminal traffic is routed before the replay cache: a busy terminal would
                     // wrap its 4096 entries in about a minute and evict every other feature's
                     // replay protection. Only control messages are recorded there (see below).
@@ -1689,35 +1719,7 @@ class WebRtcSessionCoordinator(
             }
             WebRtcHandoverControlKind.FEATURE_READY -> {
                 handover.remoteFeatureReadyReceived = true
-                if (handover.localFeatureReadySent && handover.remoteFeatureReadyReceived) {
-                    if (!activeTransport.isReadyForPackets()) {
-                        activeTransport.advanceHandover(WebRtcHandoverMessage.FEATURE_READY)
-                    }
-                    device.setWebRtcTransport(activeTransport)
-                    device.setWebRtcRecoveryPending(false)
-                    recoveryInProgress = false
-                    val wire = requireNotNull(activeWireBinding)
-                    runCatching { fileTransfers.resumeSends(wire) }
-                        .onFailure { publish("Failed", it.message) }
-                    terminalLinkEvent { terminal.onLinkReady(wire) }
-                    // Not a reset: only 60 s of healthy feature-ready starts the ladder over.
-                    recovery.markReady()
-                    device.setWebRtcUnavailable(false)
-                    startLivenessLocked(binding, attemptId)
-                    publish("FeatureReady", "LAN is now bootstrap and signaling only")
-                    // Every owner sends its full snapshot (battery, phone media, clipboard,
-                    // notifications…); the desk replaces its copy (contract Phase 1).
-                    device.onFeatureReady()
-                    // F1: "Play <desk>'s sound here" asks again on every link (sessions end with the peer).
-                    if (org.desklink.mobile.plugins.audio.PhoneAudio.playDeskSound(context, device.deviceId)) requestDeskSoundLocked()
-                    // The person was watching the desktop when the old peer went:
-                    // ask again. Control follows the picture in MousePadActivity,
-                    // and the session password is offered again with the request.
-                    if (resumeScreen.getAndSet(false)) {
-                        device.getPlugin(ScreenControlPlugin::class.java)?.onRemoteScreenRequesting()
-                        requestRemoteView(WebRtcScreenDirection.DESKTOP_TO_PHONE)
-                    }
-                }
+                if (handover.localFeatureReadySent) completeFeatureReadyLocked(binding, attemptId, activeTransport)
             }
             WebRtcHandoverControlKind.DEGRADED -> {
                 activeTransport.advanceHandover(WebRtcHandoverMessage.DEGRADED)
@@ -1728,6 +1730,41 @@ class WebRtcSessionCoordinator(
                 publish("Degraded", "WebRTC recovery is required")
             }
             WebRtcHandoverControlKind.CLOSE -> closeLocked()
+        }
+    }
+
+    /**
+     * Both feature-readys are in: the transport carries features. Called from whichever comes second, our own (held for the
+     * channels and sent from `onRequiredChannelOpen`) or the desk's; done only on the desk's, a desk that sent first left
+     * the handover unfinished. Caller holds [lock].
+     */
+    private fun completeFeatureReadyLocked(binding: SessionBinding, attemptId: String, activeTransport: WebRtcTransport) {
+        if (!activeTransport.isReadyForPackets()) {
+            activeTransport.advanceHandover(WebRtcHandoverMessage.FEATURE_READY)
+        }
+        device.setWebRtcTransport(activeTransport)
+        device.setWebRtcRecoveryPending(false)
+        recoveryInProgress = false
+        val wire = requireNotNull(activeWireBinding)
+        runCatching { fileTransfers.resumeSends(wire) }
+            .onFailure { publish("Failed", it.message) }
+        terminalLinkEvent { terminal.onLinkReady(wire) }
+        // Not a reset: only 60 s of healthy feature-ready starts the ladder over.
+        recovery.markReady()
+        device.setWebRtcUnavailable(false)
+        startLivenessLocked(binding, attemptId)
+        publish("FeatureReady", "LAN is now bootstrap and signaling only")
+        // Every owner sends its full snapshot (battery, phone media, clipboard,
+        // notifications…); the desk replaces its copy (contract Phase 1).
+        device.onFeatureReady()
+        // F1: "Play <desk>'s sound here" asks again on every link (sessions end with the peer).
+        if (org.desklink.mobile.plugins.audio.PhoneAudio.playDeskSound(context, device.deviceId)) requestDeskSoundLocked()
+        // The person was watching the desktop when the old peer went:
+        // ask again. Control follows the picture in MousePadActivity,
+        // and the session password is offered again with the request.
+        if (resumeScreen.getAndSet(false)) {
+            device.getPlugin(ScreenControlPlugin::class.java)?.onRemoteScreenRequesting()
+            requestRemoteView(WebRtcScreenDirection.DESKTOP_TO_PHONE)
         }
     }
 
@@ -1758,6 +1795,7 @@ class WebRtcSessionCoordinator(
             controlMessage(WebRtcHandoverControlKind.FEATURE_READY, attemptId),
         )
         handover.localFeatureReadySent = true
+        if (handover.remoteFeatureReadyReceived) completeFeatureReadyLocked(binding, attemptId, currentTransport(binding, attemptId))
     }
 
     private fun sendControl(
@@ -2643,6 +2681,39 @@ class WebRtcSessionCoordinator(
         }, 1, 1, TimeUnit.SECONDS)
     }
 
+    /** A probe is out and nothing came back (CONNECTION-3). */
+    fun isPeerQuiet(): Boolean = peerLiveness.quiet
+
+    @Volatile private var preflightFailedAt = 0L
+
+    /**
+     * A person's tap on a link silent for more than [PREFLIGHT_QUIET_MS] (AV2): ask, and wait at most [PREFLIGHT_WAIT_MS] for any
+     * inbound packet. False: nothing came, so the tap is refused ("Can't reach") rather than written into a dead channel; remembered
+     * [PREFLIGHT_QUIET_MS] so the worker is not held twice. Off the main thread.
+     */
+    fun preflight(): Boolean {
+        val start = SystemClock.elapsedRealtime()
+        if (peerLiveness.silentFor(start) <= PREFLIGHT_QUIET_MS) return true
+        if (start - preflightFailedAt < PREFLIGHT_QUIET_MS) return false
+        val active = synchronized(lock) { transport?.takeIf { it.isReadyForPackets() } } ?: return true
+        active.sendPacket(
+            org.desklink.mobile.heartbeatPacket(
+                reply = false,
+                interactive = context.getSystemService(android.os.PowerManager::class.java)?.isInteractive ?: true,
+            ),
+            object : TransportCallback {
+                override fun onSuccess() = Unit
+                override fun onFailure(error: TransportError) = Unit
+            },
+        )
+        while (SystemClock.elapsedRealtime() - start < PREFLIGHT_WAIT_MS) {
+            if (peerLiveness.heardSince(start)) return true
+            try { Thread.sleep(25) } catch (_: InterruptedException) { Thread.currentThread().interrupt(); break }
+        }
+        preflightFailedAt = SystemClock.elapsedRealtime()
+        return false
+    }
+
     private fun cancelLivenessLocked() {
         liveness?.cancel(false)
         liveness = null
@@ -2948,6 +3019,9 @@ class WebRtcSessionCoordinator(
                 // holding a power lease, waiting for an offer that nothing
                 // would ever prompt.
                 recovery.release()
+                // Nothing here will start an attempt: a flag left set kept `negotiationInFlight` true, so the
+                // heartbeat never asked a desk whose ladder had run out to offer again.
+                abandonPendingRecovery()
                 publish("WaitingForRecoveryOffer", null)
                 return@execute
             }
@@ -3125,6 +3199,8 @@ class WebRtcSessionCoordinator(
         unwatchDisplay()
         cancelLivenessLocked()
         cancelAnswerWatchdogLocked()
+        featureReadyWatchdog?.cancel(false)
+        featureReadyWatchdog = null
         cancelDisconnectedGraceLocked()
         cancelRemoteHeartbeatLocked()
         cancelOfferWatchdogLocked()
@@ -3220,6 +3296,21 @@ class WebRtcSessionCoordinator(
         }, ANSWER_TIMEOUT_MS, TimeUnit.MILLISECONDS)
     }
 
+    /** A negotiation not feature-ready [FEATURE_READY_TIMEOUT_MS] after the answer is rebuilt, through the ladder. */
+    private fun armFeatureReadyWatchdogLocked(binding: SessionBinding, attemptId: String) {
+        featureReadyWatchdog?.cancel(false)
+        featureReadyWatchdog = recoveryExecutor.schedule({
+            val stalled = synchronized(lock) {
+                featureReadyWatchdog = null
+                !closed && activeAttemptId == attemptId && sessions.isCurrent(binding) &&
+                    transport?.isReadyForPackets() != true
+            }
+            if (stalled) {
+                scheduleRecovery(binding, attemptId, "Not feature-ready ${FEATURE_READY_TIMEOUT_MS / 1000} s after the answer", notifyPeer = false)
+            }
+        }, FEATURE_READY_TIMEOUT_MS, TimeUnit.MILLISECONDS)
+    }
+
     private fun cancelAnswerWatchdogLocked() {
         answerWatchdog?.cancel(false)
         answerWatchdog = null
@@ -3303,6 +3394,7 @@ class WebRtcSessionCoordinator(
     private fun publish(state: String, detail: String?) {
         Log.i(TAG, "${device.deviceId}: $state${detail?.let { " ($it)" } ?: ""}")
         onStateChanged(state, detail)
+        org.desklink.mobile.ui.surfaces.HomePulse.poke()
     }
 
     private fun requiredString(payload: JSONObject, key: String, maximum: Int): String {
@@ -3344,6 +3436,9 @@ class WebRtcSessionCoordinator(
 
         /** A reset event (wake, network change) brings a waiting recovery attempt forward to this. */
         private const val RESET_EXPEDITE_MS = 250L
+        /** AV2: a tap on a link silent longer than this asks first; it waits at most PREFLIGHT_WAIT_MS (the desk's numbers). */
+        const val PREFLIGHT_QUIET_MS = 2_000L
+        const val PREFLIGHT_WAIT_MS = 1_500L
         const val PEER_PROBE_AFTER_MS = 5_000L
         const val SCREEN_ON_PROBE_MS = 3_000L
         const val PEER_DEAD_AFTER_MS = 15_000L
@@ -3351,6 +3446,8 @@ class WebRtcSessionCoordinator(
         // The measured LAN offer→answer is ~0.3 s; 5 s leaves room for the
         // desktop building its first GStreamer pipeline.
         const val ANSWER_TIMEOUT_MS = 5_000L
+        /** As the desk: a negotiation not feature-ready this long after the answer is rebuilt. */
+        const val FEATURE_READY_TIMEOUT_MS = 10_000L
         /** A little longer than the desktop's own two-minute portal timeout. */
         private const val REMOTE_REQUEST_TIMEOUT_SECONDS = 135L
 

@@ -139,11 +139,12 @@ class NotesActivity : AppCompatActivity() {
     private val pendingStreams = mutableStateOf<List<android.net.Uri>?>(null)
 
     @Suppress("DEPRECATION")
-    private fun sharedStreams(intent: Intent): List<android.net.Uri> = when (intent.action) {
+    // The sender's word: file: paths and this app's own provider are refused (as ShareIntake does).
+    private fun sharedStreams(intent: Intent): List<android.net.Uri> = org.desklink.mobile.plugins.share.ShareUris.fromOutside(this, when (intent.action) {
         Intent.ACTION_SEND -> listOfNotNull(intent.getParcelableExtra<android.net.Uri>(Intent.EXTRA_STREAM))
         Intent.ACTION_SEND_MULTIPLE -> intent.getParcelableArrayListExtra<android.net.Uri>(Intent.EXTRA_STREAM).orEmpty()
         else -> emptyList()
-    }
+    })
 
     private fun saveStreams(uris: List<android.net.Uri>) {
         val id = NotesStore.newNote(this) ?: return DeskToast.show(this, R.string.notes_full)

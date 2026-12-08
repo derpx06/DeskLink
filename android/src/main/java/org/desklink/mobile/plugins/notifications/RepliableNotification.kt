@@ -10,8 +10,13 @@ import android.app.RemoteInput
 import java.util.UUID
 
 internal data class RepliableNotification(
-    val id: String = UUID.randomUUID().toString(),
+    val id: String,
     var pendingIntent: PendingIntent,
     val remoteInputs: List<RemoteInput>,
     var packageName: String,
-)
+) {
+    companion object {
+        /** The same notification key always has the same reply id, so the desk's id survives a re-post and a new plugin instance. */
+        fun idFor(key: String): String = UUID.nameUUIDFromBytes(key.toByteArray()).toString()
+    }
+}

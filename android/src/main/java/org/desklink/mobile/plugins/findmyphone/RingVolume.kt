@@ -33,4 +33,30 @@ object RingVolume {
         runCatching { audio?.setStreamVolume(AudioManager.STREAM_ALARM, volume, 0) }
         forget(context)
     }
+
+    private var rings = 0
+    private var original = -1
+
+    /**
+     * One ring wants the alarm loud. The volume to put back is the one before the FIRST ring (two desks can ring at once: the
+     * second must not take the already-raised level as the original); the last [release] restores it.
+     */
+    @JvmStatic
+    @Synchronized
+    fun acquire(context: Context, audio: AudioManager) {
+        if (rings++ == 0) {
+            original = audio.getStreamVolume(AudioManager.STREAM_ALARM)
+            remember(context, original)
+            audio.setStreamVolume(AudioManager.STREAM_ALARM, audio.getStreamMaxVolume(AudioManager.STREAM_ALARM), 0)
+        }
+    }
+
+    @JvmStatic
+    @Synchronized
+    fun release(context: Context, audio: AudioManager) {
+        if (rings == 0 || --rings > 0) return
+        audio.setStreamVolume(AudioManager.STREAM_ALARM, original, 0)
+        original = -1
+        forget(context)
+    }
 }
