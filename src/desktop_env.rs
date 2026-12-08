@@ -463,6 +463,11 @@ pub(crate) fn lock() {
             }
         }
         eprintln!("[DeskLink] Nothing locked this session: no lock screen answered and no locker is installed");
+        crate::device_links::webrtc::capture::notify(
+            crate::device_links::daemon::DaemonEvent::DeskNotice {
+                message: "This computer could not be locked: no lock screen answered and no locker is installed".into(),
+            },
+        );
     });
 }
 
