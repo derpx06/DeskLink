@@ -18,6 +18,7 @@
 //!   peer grant, local OS), and [`view`], which feeds it for a live peer.
 
 pub use crate::core::permissions::{effective, model};
+pub mod health;
 pub mod local;
 pub mod store;
 pub mod view;

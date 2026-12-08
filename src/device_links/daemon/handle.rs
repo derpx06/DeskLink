@@ -241,6 +241,14 @@ impl DaemonHandle {
             } else {
                 Vec::new()
             };
+            (device.peer_req, device.blockers) = if device.trusted {
+                (
+                    crate::device_links::permissions::store::req_of(&device.id),
+                    crate::device_links::permissions::view::blockers(&device.id),
+                )
+            } else {
+                Default::default()
+            };
             device.capture =
                 crate::device_links::webrtc::capture::status(&device.id).map(|capture| {
                     crate::device_links::device::CaptureUse {

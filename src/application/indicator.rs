@@ -294,6 +294,18 @@ impl DesklinkApplication {
                 if let Some(bus) = app.dbus_connection() {
                     crate::device_links::asks::probe_buttons(&bus);
                 }
+                // What only this thread sees (the top bar menu, the probe)
+                // goes into the health report; a change sends it again.
+                if crate::device_links::permissions::health::publish_ui(
+                    crate::device_links::permissions::health::UiFacts {
+                        extension_off: crate::shell_dbus::extension_possible()
+                            && crate::shell_dbus::extension_status()
+                                == crate::shell_dbus::ExtensionStatus::Off,
+                        probes: crate::platform::generation(),
+                    },
+                ) {
+                    crate::device_links::desk_features::push_settings();
+                }
                 let (new_asks, gone_asks) = crate::device_links::asks::notices();
                 for id in gone_asks {
                     app.withdraw_notification(&id);
