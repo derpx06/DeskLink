@@ -50,6 +50,12 @@ object AttHub {
             out = { device.sendPacket(it) },
             startSend = { hash, size -> send(app, device, session, hash, size) },
             now = { SystemClock.elapsedRealtime() },
+            later = { delay, block ->
+                android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({
+                    // Only the session that is still the desk's current one asks again.
+                    if (synchronized(this) { sessions[deviceId] } === session) org.desklink.mobile.helpers.ThreadHelper.execute { block() }
+                }, delay)
+            },
         )
         synchronized(this) { sessions.put(deviceId, session) }?.closed()
         session.scan()

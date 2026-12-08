@@ -45,6 +45,8 @@ class AttSync(
     private val startSend: (hash: String, size: Long) -> Unit,
     private val now: () -> Long,
     private val status: (String, AttProgress?) -> Unit = AttStatus::set,
+    /** Runs a block after a delay (the hub's timer): a back-off or a cut transfer must be asked for again without waiting for an unrelated event. */
+    private val later: (delayMs: Long, block: () -> Unit) -> Unit = { _, _ -> },
 ) {
     private val asked = HashMap<String, Long>()
     private val tries = HashMap<String, Int>()
@@ -57,7 +59,7 @@ class AttSync(
     private val again = HashSet<String>()
 
     /** Hashes that could not be fetched (three bad copies, or the peer said it cannot send): the UI offers Retry. */
-    @Synchronized fun failed(): Set<String> = parked + tooLarge
+    @Synchronized fun failed(): Set<String> = parked + tooLarge + notBefore.filterValues { it > now() }.keys
 
     // ---- asking ----------------------------------------------------------------------------------------------
 
@@ -137,7 +139,7 @@ class AttSync(
         when (reason) {
             "gone" -> gone += hash
             "toolarge" -> { tooLarge += hash; status(hash, AttProgress(AttProgress.State.FAILED)) }
-            "full" -> notBefore[hash] = now() + FULL_BACKOFF_MS
+            "full" -> { notBefore[hash] = now() + FULL_BACKOFF_MS; later(FULL_BACKOFF_MS + 50) { scan() } }
         }
     }
 
@@ -191,11 +193,15 @@ class AttSync(
         asked.remove(hash)
         notBefore[hash] = now() + backoff.coerceAtLeast(FULL_BACKOFF_MS)
         status(hash, AttProgress(AttProgress.State.FAILED))
+        later(backoff.coerceAtLeast(FULL_BACKOFF_MS) + 50) { scan() }
     }
 
     /** A transfer we receive ended without a file (cut or refused): asked again by the next [scan] (not counted as a bad copy). */
     @Synchronized fun receiveEnded(hash: String) {
-        if (asked.remove(hash) != null) status(hash, AttProgress(AttProgress.State.WAITING))
+        if (asked.remove(hash) != null) {
+            status(hash, AttProgress(AttProgress.State.WAITING))
+            later(RESCAN_AFTER_CUT_MS) { scan() }
+        }
     }
 
     /** The link went: everything outstanding is forgotten here (the next connection starts clean and asks again). */
@@ -207,6 +213,7 @@ class AttSync(
     companion object {
         const val MAX_TRIES = 3
         const val FULL_BACKOFF_MS = 60_000L
+        const val RESCAN_AFTER_CUT_MS = 10_000L
     }
 }
 
