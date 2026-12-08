@@ -30,11 +30,11 @@ fn entry_path() -> Option<PathBuf> {
 /// often lacks `~/.local/bin`, and systemd's autostart generator drops an
 /// entry whose `TryExec` it cannot find.
 pub(crate) fn entry(executable: &str) -> String {
-    // The `Exec` path is quoted (an AppImage's mount point or a home folder
-    // can hold spaces). `TryExec` makes every desktop skip the entry once the
+    // An absolute `Exec` path is always quoted: whitespace, quotes, `%`, `$`,
+    // `&`, `;`, parentheses... in a folder name all break GLib's parsing. `TryExec` makes every desktop skip the entry once the
     // program is gone, so an uninstall leaves no broken autostart behind; it
     // is written only for a path that cannot be misread as a name to search.
-    let exec = if executable.contains(char::is_whitespace) {
+    let exec = if executable.starts_with('/') {
         crate::send_to::desktop_exec_quoted(std::path::Path::new(executable))
     } else {
         executable.to_string()
@@ -182,7 +182,7 @@ mod tests {
     #[test]
     fn the_entry_starts_the_background_service_without_a_window() {
         let entry = super::entry("/usr/bin/desklink");
-        assert!(entry.contains("Exec=/usr/bin/desklink --gapplication-service\n"));
+        assert!(entry.contains("Exec=\"/usr/bin/desklink\" --gapplication-service\n"));
         assert!(entry.contains("TryExec=/usr/bin/desklink\n"));
         assert!(entry.contains("NoDisplay=true"));
     }
@@ -192,6 +192,14 @@ mod tests {
         let spaced = super::entry("/tmp/My Apps/desklink");
         assert!(spaced.contains("TryExec=/tmp/My Apps/desklink\n"));
         assert!(spaced.contains("Exec=\"/tmp/My Apps/desklink\" --gapplication-service\n"));
+    }
+
+    #[test]
+    fn a_path_with_shell_or_field_characters_is_quoted() {
+        let odd = super::entry("/home/o'neil/100%/a&b;(c)/desklink");
+        assert!(
+            odd.contains("Exec=\"/home/o'neil/100%%/a&b;(c)/desklink\" --gapplication-service\n")
+        );
     }
 
     #[test]
