@@ -274,14 +274,8 @@ fn quick_card(daemon: &DaemonHandle, device: &DeviceView) -> gtk::Box {
             .css_classes(["dl-serif", "dl-quick-title"])
             .build(),
     );
-    head.append(&gtk::Box::builder().hexpand(true).build());
-    head.append(
-        &gtk::Label::builder()
-            .label("HOVER FOR SHORTCUTS")
-            .valign(gtk::Align::Center)
-            .css_classes(["home-q-note"])
-            .build(),
-    );
+    // No "hover for shortcuts" line: each tile's tooltip carries its key, and
+    // the shortcuts dialog lists them all.
     panel.append(&head);
     panel.append(&dock);
     if let Some(moving) = transfer_progress(daemon, device) {
