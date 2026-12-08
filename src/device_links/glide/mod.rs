@@ -211,6 +211,22 @@ static STATUS: Mutex<Status> = Mutex::new(Status {
     ready: None,
 });
 
+impl Status {
+    /// Glide ended with the person at the computer and waits for them: the
+    /// one wait that has no timer and no reason on screen but this.
+    pub(crate) fn paused(&self) -> bool {
+        self.can_ask_again
+            && self.problem.as_deref()
+                == Some(crate::device_links::glide_consent::Why::Closed.words())
+    }
+}
+
+/// Test seam: the status as the worker would have left it.
+#[cfg(test)]
+pub(crate) fn set_status_for_test(change: impl FnOnce(&mut Status)) {
+    set_status(change);
+}
+
 pub(crate) fn status() -> Status {
     STATUS
         .lock()

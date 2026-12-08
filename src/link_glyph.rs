@@ -35,6 +35,7 @@ pub(crate) enum LinkState {
 impl LinkState {
     pub(crate) fn of(device: &DeviceView) -> Self {
         match device.status {
+            DeviceStatus::Paired if device.gave_up() => Self::Offline,
             DeviceStatus::Paired if !device.feature_transport_ready => Self::Connecting,
             DeviceStatus::Paired if device.quiet => Self::Checking,
             DeviceStatus::Paired => match shown_path(device) {
@@ -297,6 +298,29 @@ mod tests {
             app_version: None,
         };
         DeviceView::from_info(&info, String::new(), true)
+    }
+
+    /// CONNECTION-1: after the last rung with a live LAN socket the pill, the
+    /// blockers and the tray all say away, not "Connecting…" forever.
+    #[test]
+    fn a_ladder_that_gave_up_reads_as_away_everywhere() {
+        let mut phone = device();
+        phone.status = DeviceStatus::Paired;
+        phone.last_error = Some(crate::device_links::webrtc::coordinator::unavailable_words(
+            "Pixel",
+        ));
+        assert_eq!(LinkState::of(&phone), LinkState::Offline);
+        assert_eq!(
+            crate::window::requirements::PhoneFacts::from_device(&phone).reach,
+            crate::window::requirements::Reach::Offline
+        );
+        assert_eq!(
+            crate::desk_menu::status_words(&phone),
+            "Can't reach · Try again"
+        );
+        // A link that came back is not away, whatever the old error says.
+        phone.feature_transport_ready = true;
+        assert_eq!(LinkState::of(&phone), LinkState::Direct);
     }
 
     #[test]

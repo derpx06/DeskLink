@@ -1041,10 +1041,16 @@ fn a_flip_to_not_allowed_gives_the_pointer_back_at_once() {
 #[test]
 fn the_barrier_is_armed_only_when_the_phone_allows_glide() {
     assert!(wants_barrier(false, true, true, true));
-    assert!(!wants_barrier(false, true, false, true), "not allowed or unknown");
+    assert!(
+        !wants_barrier(false, true, false, true),
+        "not allowed or unknown"
+    );
     assert!(!wants_barrier(false, false, true, true), "link not ready");
     assert!(!wants_barrier(true, true, true, true), "link silent");
-    assert!(!wants_barrier(false, true, true, false), "phone dozing (GL1)");
+    assert!(
+        !wants_barrier(false, true, true, false),
+        "phone dozing (GL1)"
+    );
     let phone = "w6f-phone-state";
     assert_eq!(phone_allows(phone), None, "no report yet");
     assert!(!allows_glide(phone));

@@ -310,6 +310,17 @@ pub struct DeviceView {
 }
 
 impl DeviceView {
+    /// The reconnect ladder ran out ("Can't reach … · Try again") and no
+    /// feature link is up: whatever the LAN socket says, the phone is not
+    /// connecting, it is away.
+    pub(crate) fn gave_up(&self) -> bool {
+        !self.feature_transport_ready
+            && self
+                .last_error
+                .as_deref()
+                .is_some_and(crate::device_links::webrtc::coordinator::is_unavailable)
+    }
+
     /// The effective state of `key` for this peer, if views were filled in.
     pub fn permission(
         &self,

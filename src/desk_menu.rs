@@ -3,8 +3,8 @@
 //! with a bar, GNOME with an AppIndicator extension). The same actions are in
 //! the application window.
 
+use gtk::gio;
 use gtk::prelude::*;
-use gtk::{gio, glib};
 
 use crate::application::DesklinkApplication;
 use crate::device_links::config::AppSettings;
@@ -31,18 +31,16 @@ pub(crate) fn status_words(device: &DeviceView) -> String {
         }
         return parts.join(" · ");
     }
+    if device.gave_up() {
+        return "Can't reach · Try again".to_string();
+    }
     if matches!(
         device.status,
         crate::device_links::device::DeviceStatus::Paired
     ) {
         return "Connecting…".to_string();
     }
-    device
-        .last_seen
-        .and_then(|seen| glib::DateTime::from_unix_local(seen as i64).ok())
-        .and_then(|seen| seen.format("last seen %H:%M").ok())
-        .map(|words| words.to_string())
-        .unwrap_or_else(|| "Not connected".to_string())
+    crate::window::last_seen_words(device).unwrap_or_else(|| "Not connected".to_string())
 }
 
 /// "Incoming call: Alice", "On a call with Alice" — no timer, so the menu
@@ -184,6 +182,20 @@ fn phone_primary(phone: &DeviceView, settings: &AppSettings) -> Vec<TrayEntry> {
         menu.push(TrayEntry::Label(crate::device_links::glide::unlock_words(
             &phone.name,
         )));
+    }
+    if settings
+        .glide
+        .as_ref()
+        .is_some_and(|glide| glide.device == phone.id)
+        && crate::device_links::glide::status().paused()
+    {
+        // The desktop ended Glide's permission with the person here: nothing
+        // asks again on its own, so it says so and offers the one click.
+        menu.push(TrayEntry::Label("Glide paused".to_string()));
+        menu.push(TrayEntry::action(
+            "Turn on again".to_string(),
+            format!("glide-again:{}", phone.id),
+        ));
     }
     if settings
         .glide
@@ -613,6 +625,7 @@ pub(crate) fn run(app: &DesklinkApplication, action: &str) {
             None,
         )),
         "lock" => daemon.send(DaemonCommand::SendLockRequest(target, true)),
+        "glide-again" => crate::device_links::glide::ask_again(),
         "ask-control" => {
             crate::device_links::asks::ask_phone(&target, "control", true);
         }
@@ -804,6 +817,36 @@ mod tests {
         report(serde_json::json!({"allowed": true}));
         assert!(!tray().contains(&line), "cleared once allowed");
         crate::device_links::glide::forget_phone(&id);
+    }
+
+    /// GL5: a Glide that ended with the person here says so and offers the click.
+    #[test]
+    fn the_tray_offers_turn_on_again_for_a_paused_glide() {
+        let id = format!("tray-paused-{}", uuid::Uuid::new_v4().simple());
+        let settings = AppSettings {
+            glide: Some(crate::device_links::glide::GlideSetting {
+                device: id.clone(),
+                edge: crate::device_links::glide::Edge::Right,
+            }),
+            ..AppSettings::default()
+        };
+        crate::device_links::glide::set_status_for_test(|status| {
+            status.problem = Some(
+                crate::device_links::glide_consent::Why::Closed
+                    .words()
+                    .to_string(),
+            );
+            status.can_ask_again = true;
+        });
+        let tray = entries(&[phone(&id, true)], &settings, &[], false);
+        crate::device_links::glide::set_status_for_test(|status| {
+            status.problem = None;
+            status.can_ask_again = false;
+        });
+        assert!(tray.contains(&TrayEntry::Label("Glide paused".into())));
+        assert!(actions(&tray)
+            .iter()
+            .any(|action| action == &format!("glide-again:{id}")));
     }
 
     /// A phone's ask waits in the tray too (where notifications show no

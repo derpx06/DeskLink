@@ -199,8 +199,12 @@ pub(super) fn tiles(daemon: &DaemonHandle, device: &DeviceView) -> gtk::Box {
                 .filter(|glide| glide.device == device.id)
                 .map(|glide| glide.edge);
             let glide = chip("input-mouse-symbolic", "Glide");
+            let why = current
+                .and(status().problem)
+                .map(|why| format!("\n{why}"))
+                .unwrap_or_default();
             glide.set_tooltip_text(Some(&format!(
-                "Move this computer's pointer onto {} and back by crossing the screen edge",
+                "Move this computer's pointer onto {} and back by crossing the screen edge{why}",
                 device.name
             )));
             let pressed = |button: &gtk::Button, on: bool| {

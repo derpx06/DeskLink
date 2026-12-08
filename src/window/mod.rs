@@ -434,7 +434,7 @@ impl Drop for RefreshGuard<'_> {
 /// "14:02" for `time`, or nothing.
 /// "last seen 14:02" (or "last seen 3 Oct 14:02") while the phone's link is
 /// down and what it last reported is stale; `None` while it is live.
-pub(super) fn last_seen_words(device: &DeviceView) -> Option<String> {
+pub(crate) fn last_seen_words(device: &DeviceView) -> Option<String> {
     if device.feature_transport_ready {
         return None;
     }
