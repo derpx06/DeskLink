@@ -43,6 +43,10 @@ object PhoneAudioEngine {
                 .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
                 .build(),
         )
+        // Low-latency AudioTrack (PERFORMANCE_MODE_LOW_LATENCY + libwebrtc's buffer manager, which
+        // shrinks the buffer while nothing underruns): the default mode plays through the deep
+        // buffer mixer path, +100-250 ms. Usage stays MEDIA, so route and volume stream do not change.
+        .setUseLowLatency(true)
         .setSampleRate(48_000)
         .setUseStereoOutput(true)
         .setAudioSource(MediaRecorder.AudioSource.VOICE_COMMUNICATION)
