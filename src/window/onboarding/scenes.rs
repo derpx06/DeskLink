@@ -105,7 +105,6 @@ pub(super) fn glance_page(narrow: &dyn Fn(&gtk::Widget, &str, glib::Value)) -> W
         .valign(gtk::Align::Center)
         .vexpand(true)
         .build();
-    words.set_size_request(340, -1);
     page.append(
         &adw::Clamp::builder()
             .maximum_size(440)

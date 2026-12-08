@@ -242,6 +242,9 @@ pub(crate) fn chip(label: &str, icon_name: Option<&str>, selected: bool) -> gtk:
     let text = gtk::Label::builder()
         .label(label)
         .ellipsize(gtk::pango::EllipsizeMode::End)
+        // Its own width, so a row of chips scrolls sideways rather than
+        // squeezing every word to "..." (only a very long tag is cut).
+        .width_chars(label.chars().count().min(24) as i32)
         .max_width_chars(24)
         .tooltip_text(label)
         .build();
