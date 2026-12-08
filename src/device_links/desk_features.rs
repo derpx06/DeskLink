@@ -749,7 +749,13 @@ fn live_conditions(device_id: &str) -> Conditions {
         .and_then(|daemon| daemon.sessions.ready_peer(device_id))
         .and_then(|(peer, via_relay)| peer.path(via_relay))
         .map(|reading| (reading.label, reading.nearby));
-    conditions_for(device_id, with_path(device(device_id), reading).as_ref())
+    let conditions = conditions_for(device_id, with_path(device(device_id), reading).as_ref());
+    // UNLOCK-6a: a logind that did not answer is "maybe locked", not "unlocked":
+    // Session.Unlock on an unlocked session is harmless, a refused real unlock is not.
+    Conditions {
+        locked: conditions.locked || crate::platform::Platform::current().lock.locked().is_none(),
+        ..conditions
+    }
 }
 
 /// `view` with the path `reading` (label, nearby) in place of its own; no
@@ -800,15 +806,33 @@ pub(crate) fn offer_unlock(device_id: &str, reason: &str) -> bool {
             let mut packet = NetworkPacket::new(PACKET_TYPE_UNLOCK_REQUEST);
             packet.set("nonce", unlock::issue(device_id));
             packet.set("reason", reason);
-            send(device_id, &packet);
+            // UNLOCK-2b: only an offer that reached a ready connection counts.
+            let delivered = try_send(device_id, &packet);
             thaw_dozing_phone(device_id);
-            true
+            if !delivered {
+                refuse(device_id, Refusal::NotReady);
+                tell_button(reason, device_id, Refusal::NotReady);
+            }
+            delivered
         }
         Err(refusal) => {
             refuse(device_id, refusal);
+            tell_button(reason, device_id, refusal);
             false
         }
     }
+}
+
+/// UNLOCK-2a: the lock-screen button's refusal goes to the person at the
+/// desk too (the phone alone got it before).
+fn tell_button(reason: &str, device_id: &str, refusal: Refusal) {
+    if reason != "button" {
+        return;
+    }
+    let name = device(device_id).map_or_else(|| "the phone".to_string(), |view| view.name);
+    super::webrtc::capture::notify(super::daemon::DaemonEvent::DeskNotice {
+        message: format!("Could not ask {name} to unlock: {}", refusal.words()),
+    });
 }
 
 /// A phone whose screen is off is frozen by its OS and only inbound TCP thaws
@@ -947,6 +971,7 @@ pub(crate) fn could_unlock(device: &DeviceView, settings: &AppSettings) -> bool 
     let conditions = Conditions {
         allowed: settings.unlocks_from(&device.id),
         locked: true,
+        unlockable: crate::desktop_env::unlockable_cached(),
         ..device_conditions(Some(device))
     };
     unlock::may_offer(conditions).is_ok()

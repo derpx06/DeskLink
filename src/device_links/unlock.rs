@@ -34,6 +34,22 @@ pub(crate) enum Refusal {
 }
 
 impl Refusal {
+    /// UNLOCK-2a: what the person at the desk is told when the lock-screen
+    /// button's offer is refused.
+    pub(crate) const fn words(self) -> &'static str {
+        match self {
+            Self::PrefOff => "turn on Unlock with this phone nearby in its settings",
+            Self::NotReady => "it is not connected",
+            Self::NotLan => "it is not on this network",
+            Self::NotLocked => "this computer is not locked",
+            Self::Unsupported => "this lock screen cannot be unlocked from a phone",
+            Self::Failed => "the unlock failed",
+            Self::NoNonce | Self::Expired | Self::WrongDevice | Self::Replayed => {
+                "the request is no longer valid"
+            }
+        }
+    }
+
     pub(crate) const fn code(self) -> &'static str {
         match self {
             Self::PrefOff => "pref-off",
@@ -183,6 +199,25 @@ fn check(
 }
 
 #[cfg(test)]
+/// UNLOCK-2a: every refusal has words for the person at the desk.
+#[test]
+fn every_refusal_has_words() {
+    for refusal in [
+        Refusal::PrefOff,
+        Refusal::NoNonce,
+        Refusal::Expired,
+        Refusal::WrongDevice,
+        Refusal::Replayed,
+        Refusal::NotLocked,
+        Refusal::NotLan,
+        Refusal::NotReady,
+        Refusal::Failed,
+        Refusal::Unsupported,
+    ] {
+        assert!(!refusal.words().is_empty(), "{}", refusal.code());
+    }
+}
+
 mod tests {
     use super::*;
 

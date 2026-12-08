@@ -334,6 +334,23 @@ pub(crate) fn locked() -> bool {
         || screensaver_active()
 }
 
+/// UNLOCK-2d: whether the running lock screen can be unlocked from outside, read
+/// from /proc at most every 3 s (the pill asks on every tick).
+pub(crate) fn unlockable_cached() -> bool {
+    static LAST: std::sync::Mutex<Option<(std::time::Instant, bool)>> = std::sync::Mutex::new(None);
+    let now = std::time::Instant::now();
+    if let Some((at, value)) = LAST.lock().ok().and_then(|last| *last) {
+        if now.duration_since(at) < Duration::from_secs(3) {
+            return value;
+        }
+    }
+    let value = !matches!(route(&running_lockers()), Route::Cannot(_));
+    if let Ok(mut last) = LAST.lock() {
+        *last = Some((now, value));
+    }
+    value
+}
+
 /// The last [`locked`] sample, for [`locked_for_ui`].
 static UI_LOCK: std::sync::Mutex<Option<(std::time::Instant, bool)>> = std::sync::Mutex::new(None);
 static UI_LOCK_REFRESHING: std::sync::atomic::AtomicBool =
