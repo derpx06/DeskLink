@@ -13,6 +13,11 @@ use gtk::glib::variant::ToVariant;
 
 const APP_ID: &str = "derx06.desklink.com";
 
+/// A store path dies with the next garbage collection or update, and desktops then skip the entry
+/// while the switch still reads on.
+const NIX_STORE_NOTICE: &str = "DeskLink is running from the Nix store, whose path changes on every update. \
+Install it with environment.systemPackages or home-manager, then turn this on again.";
+
 fn in_flatpak() -> bool {
     std::path::Path::new("/.flatpak-info").exists()
 }
@@ -110,6 +115,9 @@ pub fn set(enabled: bool) -> Result<(), String> {
         .ok_or("DeskLink could not find its own program to start at login")?
         .to_string_lossy()
         .into_owned();
+    if executable.starts_with("/nix/store/") {
+        return Err(NIX_STORE_NOTICE.to_string());
+    }
     if let Some(dir) = path.parent() {
         std::fs::create_dir_all(dir).map_err(|error| error.to_string())?;
     }
