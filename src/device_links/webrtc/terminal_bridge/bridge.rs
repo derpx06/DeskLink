@@ -51,7 +51,13 @@ pub(super) struct TerminalBridge {
     /// starts one further on, so a flooding terminal cannot keep another's
     /// output waiting behind it.
     next_first: usize,
+    /// When the attached sessions were last touched (see [`TOUCH_EVERY`]).
+    touched_at: std::time::Instant,
 }
+
+/// The terminal host closes a session nobody touched for a day and cannot see
+/// which ones a phone is attached to, so an attached phone says so this often.
+pub(super) const TOUCH_EVERY: std::time::Duration = std::time::Duration::from_secs(3600);
 
 /// `ids` in a stable order, started one further on each call (`next_first`
 /// counts the calls): a flooding terminal cannot keep another waiting.
@@ -82,6 +88,7 @@ impl TerminalBridge {
             input_refused_at: None,
             elsewhere: HashSet::new(),
             next_first: 0,
+            touched_at: std::time::Instant::now(),
         }
     }
 
@@ -435,6 +442,7 @@ impl TerminalBridge {
     ) -> Vec<TerminalEvent> {
         let mut events = Vec::new();
         let mut remaining = budget;
+        self.touch_attached(std::time::Instant::now());
 
         while remaining > 0 {
             let Some(event) = self.outbox.pop_front() else {
@@ -462,6 +470,17 @@ impl TerminalBridge {
             remaining = self.pump_terminal(&id, remaining, registry, &mut events);
         }
         events
+    }
+
+    /// Marks every attached session as in use, at most once per [`TOUCH_EVERY`].
+    pub(super) fn touch_attached(&mut self, now: std::time::Instant) {
+        if now.saturating_duration_since(self.touched_at) < TOUCH_EVERY {
+            return;
+        }
+        self.touched_at = now;
+        for attachment in self.attached.values() {
+            attachment.session.touch();
+        }
     }
 
     /// Streams new output for one attached terminal; returns the budget left.
