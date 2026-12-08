@@ -51,6 +51,14 @@ pub(super) struct OwnerCache {
     owner: Option<String>,
 }
 
+impl OwnerCache {
+    /// The bus announced the owner: take it, and let the next stranger be asked afresh.
+    pub(super) fn note_owner(&mut self, owner: Option<String>) {
+        self.owner = owner;
+        self.asked = None;
+    }
+}
+
 /// A fresh question about the owner is asked at most this often: the call blocks
 /// the main loop (up to its 500 ms timeout), and any process of the same user may
 /// call these verbs in a loop.
@@ -106,6 +114,27 @@ pub(super) fn hello_is_from_the_shell(connection: &gio::DBusConnection, sender: 
 
 thread_local! {
     static OWNER: std::cell::RefCell<OwnerCache> = std::cell::RefCell::new(OwnerCache::default());
+}
+
+/// The bus tells when `org.gnome.Shell` changes hands (a Shell restart): the new
+/// owner is taken as it comes, so a verb right after a restart is not refused
+/// for the owner question's 2 s throttle, and no blocking call is needed.
+pub(super) fn watch_shell_owner(connection: &gio::DBusConnection) {
+    connection.signal_subscribe(
+        Some("org.freedesktop.DBus"),
+        Some("org.freedesktop.DBus"),
+        Some("NameOwnerChanged"),
+        Some("/org/freedesktop/DBus"),
+        Some("org.gnome.Shell"),
+        gio::DBusSignalFlags::NONE,
+        |_, _, _, _, _, params| {
+            let new = params
+                .try_child_value(2)
+                .and_then(|owner| owner.get::<String>())
+                .filter(|owner| !owner.is_empty());
+            OWNER.with(|cache| cache.borrow_mut().note_owner(new));
+        },
+    );
 }
 
 /// The Shell's bus name, once it has been asked for and answered.

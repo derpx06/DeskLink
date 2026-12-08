@@ -188,6 +188,21 @@ pub fn log_out() {
     );
 }
 
+/// When this process began (set when tracking starts, which is at start-up).
+static STARTED: std::sync::OnceLock<std::time::SystemTime> = std::sync::OnceLock::new();
+
+/// An update wrote a newer copy than the one the Shell is running: its install
+/// stamp is newer than this process, and only a log-in loads it.
+pub fn running_copy_is_stale() -> bool {
+    let Some(started) = STARTED.get() else {
+        return false;
+    };
+    extension_active()
+        && std::fs::metadata(user_extension_dir().join(INSTALL_STAMP))
+            .and_then(|meta| meta.modified())
+            .is_ok_and(|written| written > *started)
+}
+
 /// What `GetExtensionInfo` says about our own extension.
 fn note_ours(info: &glib::VariantDict) {
     EXTENSION_IS_ACTIVE.with(|cell| cell.set(is_active(info)));
@@ -197,6 +212,7 @@ fn note_ours(info: &glib::VariantDict) {
 }
 
 pub(super) fn track_extension(connection: &gio::DBusConnection) {
+    STARTED.get_or_init(std::time::SystemTime::now);
     if !is_gnome(&std::env::var("XDG_CURRENT_DESKTOP").unwrap_or_default()) {
         return;
     }

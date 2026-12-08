@@ -348,6 +348,12 @@ pub(in crate::window) fn setup_rows(facts: &SetupFacts) -> Vec<SetupRow> {
     // The top bar (GNOME only).
     if let Some(extension) = &facts.extension {
         let (status, status_words, detail, fix) = match extension {
+            ExtensionStatus::Active if crate::shell_dbus::running_copy_is_stale() => (
+                Status::Warn,
+                "Log out to update",
+                "DeskLink updated the top bar menu. GNOME runs the new one after you log out and back in.",
+                Fix::LogOut,
+            ),
             ExtensionStatus::Active => (
                 Status::Ok,
                 "On",

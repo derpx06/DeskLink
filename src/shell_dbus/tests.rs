@@ -1008,3 +1008,19 @@ fn a_packaged_copy_counts_as_installed_and_a_matching_one_is_not_shadowed() {
     assert!(!is_shipped_copy(&dir), "a changed copy is not the shipped one");
     std::fs::remove_dir_all(&data).ok();
 }
+
+#[test]
+fn a_new_shell_owner_is_taken_at_once_without_a_question() {
+    let mut cache = OwnerCache::default();
+    let now = std::time::Instant::now();
+    assert_eq!(
+        check_the_shell(&mut cache, now, ":1.9", || Some(":1.2".into())),
+        Check::NotTheShell
+    );
+    // Within the throttle window a restart would read Throttled; the signal fixes that.
+    cache.note_owner(Some(":1.9".into()));
+    assert_eq!(
+        check_the_shell(&mut cache, now, ":1.9", || panic!("no question")),
+        Check::Shell
+    );
+}
