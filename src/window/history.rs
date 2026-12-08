@@ -139,6 +139,13 @@ pub(crate) fn history_content(
             subtitle = format!("{subtitle} · {path}");
         }
         if let Some(detail) = &entry.detail {
+            let detail = if entry.event
+                == crate::device_links::connection_log::ConnectionEvent::SettingsChanged
+            {
+                crate::device_links::connection_log::setting_words(detail)
+            } else {
+                detail.clone()
+            };
             subtitle = format!("{subtitle} · {detail}");
         }
         // Colour is for failures only.
@@ -146,6 +153,7 @@ pub(crate) fn history_content(
             entry.event,
             crate::device_links::connection_log::ConnectionEvent::PasswordRejected
                 | crate::device_links::connection_log::ConnectionEvent::UnlockRefused
+                | crate::device_links::connection_log::ConnectionEvent::Unreachable
         );
         // The kit escapes the title and the subtitle: a path or a name with
         // `&` is not markup.
@@ -214,6 +222,8 @@ fn event_icon(event: crate::device_links::connection_log::ConnectionEvent) -> &'
         Route => "desklink-public-symbolic",
         SettingsChanged => "desklink-settings-symbolic",
         UnlockedByPhone => "desklink-lock-open-symbolic",
+        Paired | Unpaired => "desklink-devices-symbolic",
+        Unreachable => "desklink-warning-symbolic",
     }
 }
 

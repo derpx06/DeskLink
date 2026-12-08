@@ -775,6 +775,11 @@ pub(super) fn rebuild_peer(
             "[DeskLink] {reason}; giving up after {} attempts. Waiting for the peer to offer.",
             recovery_attempt
         );
+        crate::device_links::connection_log::record_detail(
+            &binding.device_id,
+            crate::device_links::connection_log::ConnectionEvent::Unreachable,
+            &reason.to_string(),
+        );
         mark_error(
             devices,
             &binding.device_id,

@@ -228,6 +228,7 @@ mod imp {
             // Do Not Disturb DeskLink set on a phone's behalf is put back
             // first, so nothing slower below can cost it.
             crate::device_links::dnd::quit_main();
+            crate::device_links::connection_log::note_quit();
             // A "Sending…" line must not outlive the process: its Cancel would
             // start a new one that can do nothing.
             if let Some(daemon) = self.obj().daemon_handle() {

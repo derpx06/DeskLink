@@ -621,6 +621,13 @@ impl DaemonWorker {
         self.start_mdns_advertiser();
         self.start_clipboard_listener();
         self.start_status_reconciler();
+        // The history names a phone from its first line, not only after the
+        // one-second reconcile has seen it.
+        if let Ok(config) = self.config.lock() {
+            for device in config.trusted_devices() {
+                crate::device_links::connection_log::remember_name(&device.id, &device.name);
+            }
+        }
         // What later network signals are compared with.
         network::note_network_view(self.network_view());
         // First run: start at login unless the user already decided.
