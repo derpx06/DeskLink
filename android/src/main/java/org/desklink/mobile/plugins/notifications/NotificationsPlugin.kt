@@ -125,11 +125,28 @@ class NotificationsPlugin : Plugin(), NotificationReceiver.NotificationListener 
             serviceReady = service.isConnected
         }
         gate.start() // the per-app settings into memory, off the main thread
+        // Choose apps, Hide contents or "Show private content" changed while linked: the desk's copies are made right again now.
+        AppDatabase.addChangeListener(settingsChanged)
+        sharedPrefs().registerOnSharedPreferenceChangeListener(prefsChanged)
         return true
+    }
+
+    private fun sharedPrefs() = androidx.preference.PreferenceManager.getDefaultSharedPreferences(context)
+
+    private val settingsChanged = Runnable {
+        if (serviceReady && isDeviceInitialized && appDatabase.isReady()) {
+            NotificationReceiver.WithService(context) { service -> if (service.isConnected) sendCurrentNotifications(service) }
+        }
+    }
+
+    private val prefsChanged = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
+        if (key == NotificationPrivacy.key(device.deviceId)) settingsChanged.run()
     }
 
     override fun onDestroy() {
         snapshotGeneration++
+        AppDatabase.removeChangeListener(settingsChanged)
+        sharedPrefs().unregisterOnSharedPreferenceChangeListener(prefsChanged)
         gate.stop()
         synchronized(notificationDeliveryLock) {
             currentNotifications.clear()
@@ -217,9 +234,9 @@ class NotificationsPlugin : Plugin(), NotificationReceiver.NotificationListener 
         delivered[device.deviceId]?.remove(id)
 
         if (appDatabase.isReady() && !appDatabase.isEnabled(statusBarNotification.packageName)) {
-            synchronized(notificationDeliveryLock) {
-                currentNotifications.remove(id)
-            }
+            // An app switched off while the desk shows its card: the cancel still goes (it carries no content).
+            val shown = synchronized(notificationDeliveryLock) { currentNotifications.remove(id) }
+            if (shown) sendNotificationCancellation(id)
             return
         }
 

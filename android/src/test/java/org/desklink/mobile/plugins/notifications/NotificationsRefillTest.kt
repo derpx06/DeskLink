@@ -41,4 +41,21 @@ class NotificationsRefillTest {
         verify(exactly = 0) { device.sendPacket(any(), any()) }
         assertTrue(digest.shouldSend(SyncDigest.NOTIFICATIONS, "x") == false)
     }
+
+    /** An app switched off while the desk shows its card: the card's removal still reaches the desk (NOTIF-1a). */
+    @Test
+    fun aDisabledAppsRemovalStillCancelsWhatTheDeskShows() {
+        val device = mockk<Device>(relaxed = true) { every { deviceId } returns "desk-refill-2" }
+        val p = NotificationsPlugin().apply { setContext(app, device) }
+        val db = AppDatabase.getInstance(app).also { it.preload() }
+        NotificationsPlugin::class.java.getDeclaredField("appDatabase").apply { isAccessible = true }.set(p, db)
+        val sbn = StatusBarNotification(
+            "com.example.off", "com.example.off", 7, null, 1000, 1, 0, Notification(), Process.myUserHandle(), 0L,
+        )
+        db.setEnabled("com.example.off", false)
+        val key = sbn.key
+        p.currentNotifications.add(key)
+        p.onNotificationRemoved(sbn)
+        verify { device.sendPacket(match { it.getBoolean("isCancel") && it.getString("id") == key }) }
+    }
 }
