@@ -287,3 +287,9 @@ To remove the file-manager entries first, turn off Settings > Files > "Show Send
 `~/.local/share/Thunar/sendto/*` DeskLink wrote, and the Open With entries
 `~/.local/share/applications/derx06.desklink.com.{SendTo,Bucket}.desktop`. Restart Files (`nautilus -q`) afterwards.
 Your pairing data in `~/.config/desklink` is kept on purpose.
+
+Run `desklink --remove-integration` **before** uninstalling: no package hook does it, so
+the file-manager entries above otherwise stay behind, as do the update-check
+state `~/.config/desklink/update.json`, your `~/DeskLink Bucket` folder (your files; delete it
+if you want) and the autostart entry
+`~/.config/autostart/derx06.desklink.com.desktop` (turn off "Start at login" first, or delete it).
