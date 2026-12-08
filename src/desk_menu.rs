@@ -770,12 +770,17 @@ pub(crate) fn run(app: &DesklinkApplication, action: &str) {
 }
 
 #[cfg(test)]
+pub(crate) fn test_phone(id: &str, ready: bool) -> DeviceView {
+    tests::phone(id, ready)
+}
+
+#[cfg(test)]
 mod tests {
     use super::*;
     use crate::device_links::device::{BatteryStatus, DeviceStatus};
     use crate::device_links::device_info::DeviceInfo;
 
-    fn phone(id: &str, ready: bool) -> DeviceView {
+    pub(crate) fn phone(id: &str, ready: bool) -> DeviceView {
         let info = DeviceInfo {
             id: id.into(),
             name: format!("Phone {id}"),

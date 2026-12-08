@@ -151,6 +151,10 @@ fn main() -> glib::ExitCode {
     if args.len() == 2 && args[1] == "--check" {
         return glib::ExitCode::from(platform::run_check_cli());
     }
+    // `desklink --status-json`: each phone's state and battery as JSON, for a panel widget or bar.
+    if args.len() == 2 && args[1] == "--status-json" {
+        return shell_dbus::glance::run_cli();
+    }
     // `desklink --send-files [--to <phone>] <files…>`: Files' "Send to"
     // scripts and Open With entry. Hands the files to the running app.
     if args.get(1).is_some_and(|arg| arg == "--send-files") {

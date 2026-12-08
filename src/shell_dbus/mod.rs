@@ -35,6 +35,7 @@ use crate::device_links::device::{DesktopSession, DeviceStatus, DeviceView};
 mod clients;
 mod extension;
 mod extension_files;
+pub(crate) mod glance;
 mod methods;
 mod model;
 mod variants;
