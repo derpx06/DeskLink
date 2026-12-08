@@ -1,11 +1,14 @@
 package org.desklink.mobile.plugins.audio
 
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import org.desklink.mobile.webrtc.AUDIO_JITTER_MAX_PACKETS
+import org.desklink.mobile.webrtc.PhoneAudioEngine
 import org.desklink.mobile.webrtc.WebRtcAudioSdp
 import org.desklink.mobile.webrtc.WebRtcRemoteSessionControlKind
 import org.desklink.mobile.webrtc.WebRtcRemoteSessionControlMessage
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -31,6 +34,13 @@ class SoundBothWaysTest {
         // An Opus line without fmtp gets one.
         val bare = WebRtcAudioSdp.withOpusParameters("m=audio 9 RTP 111\na=rtpmap:111 opus/48000/2")
         assertTrue(bare.endsWith("a=rtpmap:111 opus/48000/2\na=fmtp:111 minptime=10;useinbandfec=1;stereo=1;maxaveragebitrate=128000"))
+    }
+
+
+
+    @Test
+    fun netEqIsBounded() {
+        assertEquals(50, AUDIO_JITTER_MAX_PACKETS)
     }
 
     private fun message(kind: String) = JSONObject()
