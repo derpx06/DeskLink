@@ -1371,8 +1371,7 @@ mod tests {
             shell: None,
         };
         let phones = [("phone".to_string(), true), ("tablet".to_string(), false)];
-        let record =
-            |phone: &str, _: &NetworkPacket| {
+        let record = |phone: &str, _: &NetworkPacket| {
             order.borrow_mut().push(format!("send {phone}"));
             true
         };

@@ -1879,10 +1879,19 @@ mod tests {
         // session password.
         assert_eq!(
             kept,
-            ["HOME", "PATH", "LANG", "LC_ALL", "WAYLAND_DISPLAY", "XDG_CURRENT_DESKTOP"]
+            [
+                "HOME",
+                "PATH",
+                "LANG",
+                "LC_ALL",
+                "WAYLAND_DISPLAY",
+                "XDG_CURRENT_DESKTOP"
+            ]
         );
         let with_agent: Vec<String> = with_agent(true, || {
-            allowed_environment([("SSH_AUTH_SOCK", "/run/agent")].map(|(k, v)| (k.into(), v.into())))
+            allowed_environment(
+                [("SSH_AUTH_SOCK", "/run/agent")].map(|(k, v)| (k.into(), v.into())),
+            )
         })
         .into_iter()
         .map(|(k, _)| k.to_string_lossy().into_owned())

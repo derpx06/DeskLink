@@ -59,7 +59,9 @@ fn preparer() -> &'static Sender<SendJob> {
                         let name = path
                             .file_name()
                             .map_or_else(|| "a file".into(), |n| n.to_string_lossy());
-                        debug_log!("[Daemon] file transfer of {name} to {device_id} failed: {error}");
+                        debug_log!(
+                            "[Daemon] file transfer of {name} to {device_id} failed: {error}"
+                        );
                         push_error(&errors, format!("{name} was not sent: {error}"));
                     }
                     // Whatever happened, the placeholder goes; a transfer that

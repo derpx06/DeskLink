@@ -652,7 +652,10 @@ impl Worker {
         // A limit the person changed reaches the phones that are connected.
         let limit = space::limit();
         for device in self.ready.clone() {
-            if TOLD_LIMIT.lock().is_ok_and(|told| told.get(&device) != Some(&limit)) {
+            if TOLD_LIMIT
+                .lock()
+                .is_ok_and(|told| told.get(&device) != Some(&limit))
+            {
                 let ids: Vec<String> = self
                     .pairs
                     .iter()

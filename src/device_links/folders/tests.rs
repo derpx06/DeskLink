@@ -182,7 +182,10 @@ fn a_feature_ready_link_makes_the_bucket_sync_and_send_its_manifest() {
         .any(|packet| {
             packet.get_str("op") == Some("pairs") && packet.get_i64("limitBytes").unwrap_or(0) > 0
         });
-    assert!(pairs, "the device is told which pairs this side has, and the limit");
+    assert!(
+        pairs,
+        "the device is told which pairs this side has, and the limit"
+    );
     let _ = fs::remove_dir_all(base);
 }
 
@@ -3207,9 +3210,10 @@ fn an_offer_on_a_known_bucket_is_accepted_and_a_lost_ask_is_sent_again() {
     assert!(worker.pairs[0].on_phone);
 
     worker.pairs.clear();
-    worker
-        .asked
-        .insert((device.clone(), BUCKET_ID.into()), (root, true, Instant::now()));
+    worker.asked.insert(
+        (device.clone(), BUCKET_ID.into()),
+        (root, true, Instant::now()),
+    );
     worker.handle(Message::Link(device.clone(), true));
     assert!(ops(&device).contains(&"offer".to_string()));
     let _ = fs::remove_dir_all(base);

@@ -235,7 +235,9 @@ pub(super) fn group(daemon: &DaemonHandle) -> Option<adw::PreferencesGroup> {
                     pending.len() != before
                 });
                 if still_pending {
-                    OFFERED.with(|offered| offered.borrow_mut().push((pair, std::time::Instant::now())));
+                    OFFERED.with(|offered| {
+                        offered.borrow_mut().push((pair, std::time::Instant::now()))
+                    });
                     button.set_label("Offered");
                 }
             });

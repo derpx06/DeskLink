@@ -182,14 +182,8 @@ fn fire_due_reminders() -> bool {
     for (id, fire) in due {
         match (notes::note(&id), local::read(|l| l.reminder(&id))) {
             (Some(note), Some(r)) => {
-                let (title, body) = rem::notification(
-                    &r,
-                    &note.label(),
-                    now,
-                    &tz,
-                    clock12,
-                    &card_preview(&note),
-                );
+                let (title, body) =
+                    rem::notification(&r, &note.label(), now, &tz, clock12, &card_preview(&note));
                 let notification = crate::application::desk_notification(&title);
                 notification.set_body(Some(&body));
                 let target = id.to_variant();
@@ -203,8 +197,7 @@ fn fire_due_reminders() -> bool {
                     "app.note-open",
                     Some(&target),
                 );
-                notification
-                    .set_default_action_and_target_value("app.note-open", Some(&target));
+                notification.set_default_action_and_target_value("app.note-open", Some(&target));
                 if let Some(app) = gio::Application::default() {
                     app.send_notification(Some(&format!("note-reminder-{id}")), &notification);
                 }
