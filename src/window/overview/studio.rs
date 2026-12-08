@@ -12,7 +12,7 @@ use crate::device_links::notes;
 /// The page width from which the hero and Quick share a row; the cards stay
 /// side by side down to `TWO_FROM`, under it one column.
 pub(super) const SIDE_FROM: i32 = 840;
-pub(super) const TWO_FROM: i32 = 560;
+pub(super) const TWO_FROM: i32 = 760;
 /// The hero's and the Quick panel's height, px.
 const BENTO_HEIGHT: i32 = 190;
 /// How many notification rows, files and notes the cards hold.
@@ -44,7 +44,7 @@ fn notifications_card_studio(daemon: &DaemonHandle, device: &DeviceView) -> gtk:
     let head = gtk::Box::builder()
         .css_classes(["home-widget-head"])
         .build();
-    let title = text("Notifications", &["home-widget-title"]);
+    let title = ellipsized("Notifications", &["home-widget-title"]);
     title.set_accessible_role(gtk::AccessibleRole::Heading);
     title.update_property(&[gtk::accessible::Property::Level(2)]);
     head.append(&title);
@@ -93,7 +93,13 @@ fn notifications_card_studio(daemon: &DaemonHandle, device: &DeviceView) -> gtk:
             first.set_xalign(0.0);
             first.set_tooltip_text(Some(&note.text));
             words.append(&first);
-            let actions = gtk::Box::builder().spacing(4).build();
+            // (a flow: the two buttons go on two lines in a narrow card)
+            let actions = gtk::FlowBox::builder()
+                .selection_mode(gtk::SelectionMode::None)
+                .column_spacing(4)
+                .row_spacing(0)
+                .homogeneous(false)
+                .build();
             // Reply and Dismiss show on hover or focus, and only when they
             // can work (the phone reachable).
             if note.is_clearable && !away {
@@ -123,7 +129,7 @@ fn notifications_card_studio(daemon: &DaemonHandle, device: &DeviceView) -> gtk:
                         }
                     }
                 });
-                actions.prepend(&reply);
+                actions.insert(&reply, 0);
             }
             row.append(&words);
             if !when.is_empty() {
@@ -238,7 +244,7 @@ fn notes_section(win: &DesklinkWindow, device: &DeviceView) -> gtk::Box {
     let head = gtk::Box::builder()
         .css_classes(["home-widget-head"])
         .build();
-    let title = text("Notes", &["home-widget-title"]);
+    let title = ellipsized("Notes", &["home-widget-title"]);
     title.set_accessible_role(gtk::AccessibleRole::Heading);
     title.update_property(&[gtk::accessible::Property::Level(2)]);
     head.append(&title);
@@ -434,11 +440,11 @@ pub(in crate::window) fn relayout(root: &gtk::Grid, width: i32, large: bool) {
 mod tests {
     use super::*;
 
-    /// Wide from 840 px, two columns from 560, one under; large text is one.
+    /// Wide from 840 px, two columns from 760, one under; large text is one.
     #[test]
     fn the_columns_follow_the_page_width_with_hysteresis() {
         assert_eq!(
-            [1320, 840, 839, 560, 559, 0].map(|w| columns_for(w, 0, false)),
+            [1320, 840, 839, 760, 759, 0].map(|w| columns_for(w, 0, false)),
             [12, 12, 2, 2, 1, 1]
         );
         assert_eq!(columns_for(830, 12, false), 12, "held for 24 px");

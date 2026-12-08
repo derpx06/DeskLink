@@ -1145,6 +1145,8 @@ fn build_card(
     let entry = gtk::Entry::builder()
         .placeholder_text(format!("Reply to {who}"))
         .hexpand(true)
+        // A narrow card shrinks the field, not the page.
+        .width_chars(8)
         .css_classes(["flat"])
         .build();
     entry.update_property(&[gtk::accessible::Property::Label(&format!("Reply to {who}"))]);
@@ -1236,10 +1238,17 @@ fn build_card(
         });
         send.connect_clicked(move |_| send_reply());
         // The field, Send and Dismiss on one line, under the words.
+        // (`responsive`: the buttons go under the field when the page is compact.)
         let line = gtk::Box::builder().spacing(8).build();
+        line.set_widget_name("responsive");
+        let buttons = gtk::Box::builder()
+            .spacing(8)
+            .halign(gtk::Align::End)
+            .build();
         bar.set_hexpand(true);
         line.append(&bar);
-        line.append(&send);
+        line.append(&buttons);
+        buttons.append(&send);
         if notification.is_clearable {
             let dismiss = ui_kit::button(ButtonKind::Tonal, "Dismiss", None);
             dismiss.set_tooltip_text(Some("Dismiss (E)"));
@@ -1255,7 +1264,7 @@ fn build_card(
                     id.clone(),
                 ));
             });
-            line.append(&dismiss);
+            buttons.append(&dismiss);
         }
         below.prepend(&line);
     }
@@ -1531,16 +1540,21 @@ fn build_card(
 
 /// The row of the phone's own actions ("Mark as read") under the reply
 /// entry: made on first use, the last child of `below`.
-fn below_actions(below: &gtk::Box) -> gtk::Box {
+fn below_actions(below: &gtk::Box) -> gtk::FlowBox {
     if let Some(row) = below
         .last_child()
-        .and_downcast::<gtk::Box>()
+        .and_downcast::<gtk::FlowBox>()
         .filter(|row| row.has_css_class("dl-note-actions"))
     {
         return row;
     }
-    let row = gtk::Box::builder()
-        .spacing(8)
+    // The device's own actions wrap onto a second line on a narrow page.
+    let row = gtk::FlowBox::builder()
+        .selection_mode(gtk::SelectionMode::None)
+        .column_spacing(8)
+        .row_spacing(8)
+        .homogeneous(false)
+        .halign(gtk::Align::Start)
         .css_classes(["dl-note-actions"])
         .build();
     below.append(&row);

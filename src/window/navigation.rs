@@ -602,6 +602,40 @@ impl DesklinkWindow {
                 .build();
             row.append(&title);
             row.append(&actions);
+            // The page's own actions go under the title when beside it they
+            // would not leave the title its own words (or push the page wider
+            // than the window), and the edges tighten on a narrow window:
+            // checked as the width changes.
+            let (sides, words) = (actions.clone(), title.clone());
+            let state = std::cell::Cell::new((false, false));
+            row.add_tick_callback(move |row, _| {
+                let room = row.parent().map_or(0, |bin| bin.width());
+                if room > 0 {
+                    let beside = words.measure(gtk::Orientation::Horizontal, -1).0
+                        + sides.measure(gtk::Orientation::Horizontal, -1).0
+                        + 8;
+                    let now = (sides.is_visible() && beside > room, room < 480);
+                    if state.replace(now) != now {
+                        let (stacked, tight) = now;
+                        row.set_orientation(if stacked {
+                            gtk::Orientation::Vertical
+                        } else {
+                            gtk::Orientation::Horizontal
+                        });
+                        sides.set_halign(if stacked {
+                            gtk::Align::Start
+                        } else {
+                            gtk::Align::Fill
+                        });
+                        let edge = if tight { 16 } else { 32 };
+                        words.set_margin_start(edge);
+                        words.set_margin_end(edge);
+                        sides.set_margin_start(if stacked { edge } else { 0 });
+                        sides.set_margin_end(edge);
+                    }
+                }
+                glib::ControlFlow::Continue
+            });
             imp.title_actions.replace(Some(actions));
             column.append(&row);
             column.append(&imp.page_stack.get());

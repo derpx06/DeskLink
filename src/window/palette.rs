@@ -588,7 +588,7 @@ fn present(window: &DesklinkWindow, items: Vec<Item>, sources: &Sources, query: 
 
     // Narrow: the key hints go, the count stays.
     let bin = adw::BreakpointBin::builder()
-        .width_request(320)
+        .width_request(280)
         .height_request(240)
         .child(&content)
         .build();

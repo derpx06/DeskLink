@@ -902,8 +902,12 @@ fn action_row(
     head.append(&square);
     head.append(&text);
     let content = gtk::Box::builder().spacing(12).build();
-    let end = gtk::Box::builder()
-        .spacing(10)
+    // The pill and the button: side by side, or one over the other when narrow.
+    let end = gtk::FlowBox::builder()
+        .selection_mode(gtk::SelectionMode::None)
+        .column_spacing(10)
+        .row_spacing(6)
+        .homogeneous(false)
         .halign(gtk::Align::End)
         .valign(gtk::Align::Center)
         .build();
@@ -1076,7 +1080,7 @@ fn ensure_search(win: &DesklinkWindow) -> Option<gtk::SearchEntry> {
             let entry = gtk::SearchEntry::builder()
                 .placeholder_text("Search actions")
                 .hexpand(true)
-                .width_chars(30)
+                .width_chars(12)
                 .build();
             entry.update_property(&[gtk::accessible::Property::Label("Search actions")]);
             // Ctrl+F finds it by name; Escape clears it.

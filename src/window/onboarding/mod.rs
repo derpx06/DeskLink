@@ -401,7 +401,7 @@ impl Onboarding {
         overlay.add_overlay(&content);
         overlay.set_measure_overlay(&content, true);
         let bin = adw::BreakpointBin::builder()
-            .width_request(320)
+            .width_request(280)
             .height_request(280)
             .child(&overlay)
             .build();

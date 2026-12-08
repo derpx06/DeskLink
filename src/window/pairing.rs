@@ -153,7 +153,7 @@ pub(super) fn welcome_page(win: &DesklinkWindow, daemon: &DaemonHandle) -> Rc<Ce
     ));
     narrow.add_setter(&side, "visible", Some(&false.to_value()));
     let bin = adw::BreakpointBin::builder()
-        .width_request(320)
+        .width_request(280)
         .height_request(300)
         .vexpand(true)
         .child(&layout)
@@ -569,7 +569,7 @@ impl DesklinkWindow {
             Some(&gtk::Orientation::Vertical.to_value()),
         );
         let bin = adw::BreakpointBin::builder()
-            .width_request(320)
+            .width_request(280)
             .height_request(280)
             .child(&layout)
             .build();

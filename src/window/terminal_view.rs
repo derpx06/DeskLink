@@ -288,7 +288,11 @@ impl TerminalView {
         ended_box.append(&explanation);
         ended_box.append(&buttons);
 
-        let stack = gtk::Stack::builder().hexpand(true).vexpand(true).build();
+        let stack = gtk::Stack::builder()
+            .hhomogeneous(false)
+            .hexpand(true)
+            .vexpand(true)
+            .build();
         stack.add_named(&scroll, Some("live"));
         stack.add_named(&ended_box, Some("ended"));
 

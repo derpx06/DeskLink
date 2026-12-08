@@ -194,7 +194,7 @@ fn pick_folder_dialog(
         list.select_row(Some(&first));
     }
     let scroll = gtk::ScrolledWindow::builder()
-        .width_request(340)
+        .width_request(280)
         .child(&list)
         .min_content_height(120)
         .max_content_height(280)
@@ -301,8 +301,10 @@ pub(super) fn summary(view: &PairView, device: &DeviceView) -> gtk::Box {
     };
     let idle = idle_now();
     let line = text(&idle, &["dl-secondary", "numeric"]);
-    // The words stay on one line beside Retry.
-    line.set_wrap(counts.failed == 0);
+    // The words wrap on a narrow page (Retry stays beside them).
+    line.set_wrap(true);
+    line.set_wrap_mode(gtk::pango::WrapMode::WordChar);
+    line.set_xalign(0.0);
     state.append(&line);
     if counts.failed > 0 && connected {
         let retry = ui_kit::button(ButtonKind::Tonal, "Try again", None);

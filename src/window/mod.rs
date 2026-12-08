@@ -69,6 +69,8 @@ pub(crate) mod requirements;
 mod updates;
 pub(crate) use overview::link_to_send;
 pub(crate) use updates::{on_window_presented, show_requested};
+#[cfg(test)]
+mod fit_tests;
 mod pairing;
 mod palette;
 mod palette_model;
