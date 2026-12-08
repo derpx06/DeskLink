@@ -13,12 +13,9 @@ use adw::subclass::prelude::ObjectSubclassIsExt;
 const SCALES: [f64; 2] = [1.0, 1.25];
 const WIDTHS: [i32; 5] = [360, 545, 600, 900, 1400];
 
-/// `(page, width)` pairs known not to fit yet. Phases B and C of the adaptive
-/// work delete entries; never add one.
-const KNOWN_TOO_WIDE: &[(&str, i32)] = &[
-    // Phase C (Home).
-    ("home", 600),
-];
+/// `(page, width)` pairs known not to fit yet. Empty now: a page that stops
+/// fitting is a bug to fix, not an entry to add.
+const KNOWN_TOO_WIDE: &[(&str, i32)] = &[];
 
 fn spin() {
     let context = glib::MainContext::default();

@@ -994,7 +994,7 @@ fn the_bento_reflows_with_the_width_and_never_overflows() {
             let (column, row, span, _) = root.query_child(&cell);
             (column, row, span)
         };
-        studio::relayout(&root, 700, false);
+        studio::relayout(&root, 800, false);
         spin();
         let (hero, quick) = (place("home-w-device"), place("home-w-quick"));
         assert_eq!((quick.0, quick.2), (0, 6), "stacked, full width");
