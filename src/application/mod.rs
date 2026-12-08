@@ -111,6 +111,12 @@ mod imp {
         /// before GApplication knows it is not primary (I14); `startup`
         /// does not.
         fn start_primary(&self) {
+            // With no session bus GApplication registers every process as primary, and a second
+            // daemon would take the next TCP port with the same identity.
+            if !single_instance_lock() {
+                eprintln!("[DeskLink] Another DeskLink is already running; this one stops.");
+                std::process::exit(0);
+            }
             let obj = self.obj();
             // Just after GTK's own start-up (`parent_startup`).
             crate::startup("GTK started");
@@ -927,3 +933,38 @@ mod held_links_tests;
 mod primary_only_tests;
 #[cfg(test)]
 mod tests;
+
+/// Holds `$XDG_RUNTIME_DIR/desklink/instance.lock` for the life of the process. False when another
+/// process holds it. A runtime folder that cannot be used does not stop DeskLink from starting.
+fn single_instance_lock() -> bool {
+    use std::os::fd::AsRawFd;
+    let Some(dir) = crate::device_links::pty::host::runtime_dir().map(|dir| dir.join("desklink"))
+    else {
+        return true;
+    };
+    let _ = std::fs::create_dir_all(&dir);
+    let Ok(file) = std::fs::OpenOptions::new()
+        .create(true)
+        .truncate(false)
+        .write(true)
+        .open(dir.join("instance.lock"))
+    else {
+        return true;
+    };
+    // SAFETY: flock on a descriptor this function owns.
+    if unsafe { libc::flock(file.as_raw_fd(), libc::LOCK_EX | libc::LOCK_NB) } != 0 {
+        return false;
+    }
+    std::mem::forget(file); // held until the process ends
+    true
+}
+
+#[cfg(test)]
+mod instance_lock_tests {
+    #[test]
+    fn a_second_holder_is_refused() {
+        // Same process, two descriptors: flock treats them as two owners.
+        assert!(super::single_instance_lock());
+        assert!(!super::single_instance_lock());
+    }
+}
