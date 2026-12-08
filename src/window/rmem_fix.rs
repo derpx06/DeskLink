@@ -32,13 +32,13 @@ pub(crate) fn words(flatpak: bool) -> String {
     if flatpak {
         format!(
             "Screen sharing quality is limited by a system setting: this computer's network receive buffer \
-             (net.core.rmem_max) is small, so the phone's picture is held to 24 Mbps. A Flatpak cannot change \
+             (net.core.rmem_max) is small, so the shared screen is held to 24 Mbps. A Flatpak cannot change \
              it. On the host, run: sudo sysctl -w net.core.rmem_max={RMEM_MAX}. {permanent}"
         )
     } else {
         format!(
             "Screen sharing quality is limited by a system setting: this computer's network receive buffer \
-             (net.core.rmem_max) is small, so the phone's picture is held to 24 Mbps. Fix runs \"{command}\" \
+             (net.core.rmem_max) is small, so the shared screen is held to 24 Mbps. Fix runs \"{command}\" \
              after you confirm your password. It only raises that one value, lasts until this computer restarts, \
              and applies to the next connection. {permanent}"
         )
@@ -49,7 +49,7 @@ pub(crate) fn words(flatpak: bool) -> String {
 pub(crate) fn outcome(code: Option<i32>, stderr: &str) -> String {
     match code {
         Some(0) => {
-            "Receive buffer raised until restart. Reconnect the phone for it to apply.".into()
+            "Receive buffer raised until restart. Reconnect the device for it to apply.".into()
         }
         // pkexec: 126 = not authorised, 127 = the dialog was dismissed.
         Some(126) | Some(127) => "Cancelled: nothing was changed.".into(),
