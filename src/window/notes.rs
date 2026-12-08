@@ -1888,6 +1888,10 @@ impl Page {
             let open = inner.editor.open.borrow().clone();
             if let Some((id, _)) = open {
                 inner.editor.save();
+                if inner.editor.dirty.get() {
+                    // The save failed (it said so): trashing would drop the text.
+                    return;
+                }
                 if let Err(error) = notes::trash(&id) {
                     // Kept open: nothing was moved.
                     toast_from(button, &format!("Could not move it to the trash. {error}"));
