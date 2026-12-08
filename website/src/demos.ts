@@ -18,10 +18,15 @@ function how(id: string, name: string) {
 export function initGet() {
   const get = document.getElementById("get"); if (!get) return;
   const pills = $(".pills", get), cmd = $("#cmd", get), tabs = [...get.querySelectorAll<HTMLButtonElement>(".tabs button")];
-  const pick = (id: string) => { const d = DIST.find((x) => x[0] === id)!; pills.querySelectorAll("button").forEach((b) => b.setAttribute("aria-checked", String(b.dataset.d === id))); cmd.innerHTML = how(id, d[1]); };
+  const pick = (id: string) => { const d = DIST.find((x) => x[0] === id)!; pills.querySelectorAll("button").forEach((b) => { b.setAttribute("aria-checked", String(b.dataset.d === id)); b.tabIndex = b.dataset.d === id ? 0 : -1; }); cmd.innerHTML = how(id, d[1]); };
   for (const [id, name, logo] of DIST) {
     const b = document.createElement("button"); b.type = "button"; b.dataset.d = id; b.setAttribute("role", "radio"); b.innerHTML = `<img src="os/${logo}.svg" alt="" width="16" height="16">${name}`;
-    b.addEventListener("click", () => pick(id)); pills.appendChild(b);
+    b.addEventListener("click", () => pick(id));
+    // radio group: arrow keys move the choice, only the checked one is in the Tab order
+    b.addEventListener("keydown", (e) => {
+      const k = e.key === "ArrowRight" || e.key === "ArrowDown" ? 1 : e.key === "ArrowLeft" || e.key === "ArrowUp" ? -1 : 0; if (!k) return;
+      const i = DIST.findIndex((x) => x[0] === id), n = DIST[(i + k + DIST.length) % DIST.length][0]; pick(n); pills.querySelector<HTMLElement>(`[data-d="${n}"]`)!.focus(); e.preventDefault(); });
+    pills.appendChild(b);
   }
   const ua = navigator.userAgent;
   pick(/Fedora/i.test(ua) ? "fedora" : /Ubuntu/i.test(ua) ? "ubuntu" : /Manjaro/i.test(ua) ? "manjaro" : "ubuntu");
