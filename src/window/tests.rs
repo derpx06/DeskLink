@@ -256,7 +256,8 @@ fn feature_tiles_require_both_a_local_sender_and_peer_receiver() {
 /// this computer cannot) takes it away; connecting, enabled and "ask" keep it.
 #[test]
 fn the_phone_screen_tile_follows_the_effective_screen_permission() {
-    use crate::device_links::permissions::{Effective, Key, PermissionRow, Reason, Why};
+    use crate::device_links::permissions::model::Reason;
+    use crate::device_links::permissions::{Effective, Key, PermissionRow, Why};
     let mut device = phone();
     device
         .incoming_capabilities

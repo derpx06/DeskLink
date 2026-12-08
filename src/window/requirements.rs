@@ -57,7 +57,7 @@ pub(crate) enum Fix {
     /// Ask the phone to fix what blocks a feature there (`desklink.fix.request`):
     /// device, feature, requirement id, the fix. A prompt on the phone, which
     /// decides.
-    AskFix(String, Key, String, HealthFix),
+    Request(String, Key, String, HealthFix),
     /// Turn Glide on for this phone (on the right, as Settings' switch does),
     /// then show where it sits in Settings.
     TurnOnGlide(String),
@@ -86,7 +86,7 @@ impl Fix {
                 again.then_some(crate::device_links::asks::AskState::TimedOut),
             ),
             Self::AllowAsk(..) => "Allow",
-            Self::AskFix(device, key, id, _) => crate::device_links::asks::ask_label(
+            Self::Request(device, key, id, _) => crate::device_links::asks::ask_label(
                 crate::device_links::fix_ask::outcome(device, *key, id, true)
                     .map(|_| crate::device_links::asks::AskState::TimedOut),
             ),
@@ -757,7 +757,7 @@ impl Need {
             fix: match (blocker.side, blocker.fix) {
                 (Side::Peer, _) if waiting => Fix::None,
                 (Side::Peer, Some(fix)) if asked.is_some() => {
-                    Fix::AskFix(phone.id.clone(), key, blocker.id.clone(), fix)
+                    Fix::Request(phone.id.clone(), key, blocker.id.clone(), fix)
                 }
                 (Side::Here, Some(HealthFix::PortalRestart)) => Fix::RestartPortal,
                 (Side::Here, Some(HealthFix::ExtensionEnable)) => Fix::TurnOnExtension,
@@ -1011,7 +1011,7 @@ pub(crate) fn run(anchor: &impl IsA<gtk::Widget>, need: &Need) {
                 window.show_feature_toast("Already asked. Check the device");
             }
         }
-        Fix::AskFix(id, key, req, fix) => {
+        Fix::Request(id, key, req, fix) => {
             use crate::device_links::fix_ask::{ask, Ask};
             window.show_feature_toast(match ask(id, *key, req, *fix, true) {
                 Ask::Sent => "Asking the device. Tap Fix on it",
@@ -1691,7 +1691,8 @@ mod tests {
     use crate::device_links::packet::{
         PACKET_TYPE_LOCK_REQUEST, PACKET_TYPE_MOUSEPAD_REQUEST, PACKET_TYPE_PING,
     };
-    use crate::device_links::permissions::{Effective, Reason, Why};
+    use crate::device_links::permissions::model::Reason;
+    use crate::device_links::permissions::{Effective, Why};
     use crate::platform::{evaluate, Probe};
     use gtk::{gio, glib};
 

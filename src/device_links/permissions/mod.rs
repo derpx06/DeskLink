@@ -24,7 +24,7 @@ pub mod store;
 pub mod view;
 
 pub use effective::{Effective, Why};
-pub use model::{Key, Reason};
+pub use model::Key;
 pub use view::PermissionRow;
 
 use super::packet::NetworkPacket;

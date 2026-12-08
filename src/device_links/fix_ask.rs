@@ -20,7 +20,7 @@ use std::collections::{HashMap, VecDeque};
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
-use crate::core::permissions::health::{Blocker, Fix, FixKind, ReqKind};
+use crate::core::permissions::health::{Blocker, Fix, ReqKind};
 use crate::device_links::asks::{may_ask, Outgoing, DEDUPE, KEEP, REASK, WAIT};
 
 use super::packet::{NetworkPacket, PACKET_TYPE_FIX_REQUEST};
@@ -298,9 +298,9 @@ pub(crate) fn ask_notices(still_unmet: impl Fn(&str, Key, &str) -> bool) -> Vec<
         // An answer is over once told, a late one still shows (the next
         // report clears the requirement).
         asked.retain(|_, ask| {
-            !matches!(ask.told, Some(Outcome::Allowed))
-                && !(ask.told == Some(Outcome::Declined)
-                    && now.saturating_duration_since(ask.out.at) > KEEP)
+            !(ask.told == Some(Outcome::Allowed)
+                || (ask.told == Some(Outcome::Declined)
+                    && now.saturating_duration_since(ask.out.at) > KEEP))
         });
         out
     })
@@ -793,7 +793,7 @@ pub(crate) fn attention(devices: &[super::device::DeviceView]) -> Option<String>
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::core::permissions::health::{Reason2, Side};
+    use crate::core::permissions::health::{FixKind, Reason2, Side};
 
     fn dev(name: &str) -> String {
         format!("fixask-test-{name}")
