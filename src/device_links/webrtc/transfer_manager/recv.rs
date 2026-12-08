@@ -22,6 +22,9 @@ use super::{
 pub(super) enum Pause {
     /// The disk is full: look again at `retry_at`.
     Storage { retry_at: Instant },
+    /// Whole and verified, but not placed yet (the Downloads folder refused it):
+    /// placed again at `retry_at`, and only then is the sender told it is done.
+    Placing { retry_at: Instant },
     /// The file thread is behind: resumes when the queue drains.
     Backlog,
 }
@@ -1130,6 +1133,14 @@ impl Engine {
             // placed (never "complete"), and the part and its checkpoint stay,
             // so the same transfer offered again only has to be placed.
             Err(error) => {
+                // A plain download whose part is still here waits and is
+                // placed again (a full or busy disk heals); the sender is not
+                // told it failed, or it would forget the transfer.
+                let plain = incoming.folder.is_none() && !incoming.gallery && !incoming.clipboard;
+                let kept = self.store.part_path(&id).is_ok_and(|part| part.exists());
+                if plain && kept {
+                    return self.hold_for_placing(net, key, incoming, &error);
+                }
                 return self.fail_incoming_keeping_part(incoming, Ending::internal(error));
             }
         };
@@ -1163,6 +1174,46 @@ impl Engine {
             capture_id: incoming.capture_id.clone(),
             incoming: true,
         });
+    }
+
+    /// A verified file that could not be placed waits (the board says why, the
+    /// sender is asked to wait) and is placed again on the storage tick.
+    fn hold_for_placing(&mut self, net: &Net, key: [u8; 16], mut incoming: Incoming, error: &str) {
+        debug_log!("[DeskLink] Could not place {}, will retry: {error}", incoming.id);
+        incoming.paused = Some(Pause::Placing {
+            retry_at: Instant::now() + self.tun.storage_retry,
+        });
+        incoming.checkpoint_now(&self.store);
+        board::set_note(
+            &incoming.id,
+            Some(&format!("Could not save it yet ({error}). DeskLink tries again.")),
+        );
+        let mut pause = net.msg(FileAction::Pause, &incoming.id, &incoming.token);
+        pause.reason = Some(reason::STORAGE_FULL.to_string());
+        net.send(pause);
+        self.incoming.insert(key, incoming);
+    }
+
+    /// Files waiting to be placed try again when their time has come.
+    pub(super) fn retry_placing(&mut self, now: Instant) {
+        let due: Vec<[u8; 16]> = self
+            .incoming
+            .iter()
+            .filter(|(_, incoming)| {
+                matches!(incoming.paused, Some(Pause::Placing { retry_at }) if now >= retry_at)
+            })
+            .map(|(key, _)| *key)
+            .collect();
+        let Some(net) = self.net.clone() else {
+            return;
+        };
+        for key in due {
+            if let Some(incoming) = self.incoming.get_mut(&key) {
+                board::set_note(&incoming.id, None);
+                incoming.paused = None;
+            }
+            self.finish_incoming(&net, key);
+        }
     }
 
     /// Hands the finished partial file to whoever wanted it: folder sync, the
@@ -1310,7 +1361,10 @@ impl Engine {
         };
         let mut failed = Vec::new();
         for (key, incoming) in &mut self.incoming {
-            if matches!(incoming.paused, Some(Pause::Storage { .. })) {
+            if matches!(
+                incoming.paused,
+                Some(Pause::Storage { .. } | Pause::Placing { .. })
+            ) {
                 continue;
             }
             if let Err(ending) = incoming.restart_and_resume(&ctx) {
