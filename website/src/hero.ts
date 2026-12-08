@@ -341,7 +341,7 @@ const lidP = fetch(SET + "lid.json").then((r) => r.json()).then((j: { pts: [numb
 
 /* ---------- in-page links ---------- */
 document.querySelectorAll<HTMLAnchorElement>('a[href^="#"]').forEach((a) => a.addEventListener("click", (e) => {
-  const id = a.getAttribute("href")!; if (id.length < 2) return; e.preventDefault(); jumpUntil = performance.now() + 2500; lenis ? lenis.scrollTo(id, { duration: 1.6 }) : document.querySelector(id)?.scrollIntoView({ behavior: reduced ? "auto" : "smooth" });
+  const id = a.getAttribute("href")!; if (id.length < 2) return; e.preventDefault(); const t = document.querySelector<HTMLElement>(id); if (t) { t.tabIndex = -1; t.focus({ preventScroll: true }); } jumpUntil = performance.now() + 2500; lenis ? lenis.scrollTo(id, { duration: 1.6 }) : document.querySelector(id)?.scrollIntoView({ behavior: reduced ? "auto" : "smooth" });
 }));
 
 /* ---------- camera flight: rendered frames scrubbed by scroll ---------- */
