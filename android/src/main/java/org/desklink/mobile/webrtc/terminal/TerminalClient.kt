@@ -365,6 +365,7 @@ class TerminalClient(
 
     /** Ends the session on the desktop. */
     fun close(id: String) = post {
+        org.desklink.mobile.plugins.terminal.TerminalAttentionNotifier.closedByPhone += id
         if (linkUp) sendControl(control(TerminalAction.CLOSE).copy(terminalId = id))
     }
 
