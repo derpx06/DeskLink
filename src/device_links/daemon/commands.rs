@@ -722,9 +722,36 @@ impl DaemonWorker {
             );
             return;
         };
+        // PHONE-EXTRAS-2: Calls is off there (a phone's default): say so and ask it.
+        if device.feature_transport_ready
+            && !device
+                .incoming_capabilities
+                .iter()
+                .any(|capability| capability == PACKET_TYPE_TELEPHONY_REQUEST)
+        {
+            crate::device_links::asks::ask_phone(&device.id, "calls", true);
+            push_error(
+                &self.errors,
+                format!(
+                    "Calls are off on {}. Tap Allow there to turn them on, then try again.",
+                    device.name
+                ),
+            );
+            return;
+        }
         match crate::device_links::calls::request(device.call_status.as_ref(), action, number) {
             Ok(packet) => {
-                self.with_feature_transport(&device.id, |transport| transport.send(&packet));
+                let sent =
+                    self.with_feature_transport(&device.id, |transport| transport.send(&packet));
+                // PHONE-EXTRAS-1: a dial waits for the person's Allow on the phone.
+                if sent && packet.body.contains_key("number") {
+                    super::state::push_event(
+                        &self.events,
+                        super::handle::DaemonEvent::DeskNotice {
+                            message: format!("Tap Allow on {} to place the call.", device.name),
+                        },
+                    );
+                }
             }
             Err(error) => push_error(&self.errors, error),
         }
