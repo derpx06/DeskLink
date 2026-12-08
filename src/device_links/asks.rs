@@ -212,8 +212,12 @@ pub(crate) fn may_ask(
     match ask {
         None => true,
         Some(previous) => {
-            if state_of(Some(previous), on, prompts, now) == Some(AskState::Waiting) {
-                return false;
+            match state_of(Some(previous), on, prompts, now) {
+                Some(AskState::Waiting) => return false,
+                // "Not now" is an answer: only the person's own press asks
+                // again, never the 5-minute automatic one.
+                Some(AskState::Declined) if !manual => return false,
+                _ => {}
             }
             manual || now.saturating_duration_since(previous.at) >= REASK
         }
@@ -916,6 +920,12 @@ mod tests {
             at
         ));
         assert!(may_ask(ask, Some(false), false, true, at));
+        // ASKS-3: after "Not now" only the button asks again.
+        let mut declined = Outgoing::new(at, true);
+        declined.declined = true;
+        let declined = Some(declined);
+        assert!(!may_ask(declined, Some(false), true, false, at + REASK));
+        assert!(may_ask(declined, Some(false), true, true, at + REASK));
     }
 
     #[test]
