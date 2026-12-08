@@ -385,7 +385,7 @@ object TransferNotification {
             .setData(android.net.Uri.parse("desklink://transfer/$deviceId/open"))
             .putExtra(org.desklink.mobile.ui.MainActivity.EXTRA_DEVICE_ID, deviceId)
             .putExtra(org.desklink.mobile.ui.MainActivity.EXTRA_OPEN_FILES, true)
-            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP),
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP), // no CLEAR_TOP: it would end a viewer or terminal above Main
         PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
     )
 
