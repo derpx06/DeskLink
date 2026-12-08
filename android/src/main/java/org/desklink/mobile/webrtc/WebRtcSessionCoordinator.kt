@@ -2672,6 +2672,39 @@ class WebRtcSessionCoordinator(
         }, 1, 1, TimeUnit.SECONDS)
     }
 
+    /** A probe is out and nothing came back (CONNECTION-3). */
+    fun isPeerQuiet(): Boolean = peerLiveness.quiet
+
+    @Volatile private var preflightFailedAt = 0L
+
+    /**
+     * A person's tap on a link silent for more than [PREFLIGHT_QUIET_MS] (AV2): ask, and wait at most [PREFLIGHT_WAIT_MS] for any
+     * inbound packet. False: nothing came, so the tap is refused ("Can't reach") rather than written into a dead channel; remembered
+     * [PREFLIGHT_QUIET_MS] so the worker is not held twice. Off the main thread.
+     */
+    fun preflight(): Boolean {
+        val start = SystemClock.elapsedRealtime()
+        if (peerLiveness.silentFor(start) <= PREFLIGHT_QUIET_MS) return true
+        if (start - preflightFailedAt < PREFLIGHT_QUIET_MS) return false
+        val active = synchronized(lock) { transport?.takeIf { it.isReadyForPackets() } } ?: return true
+        active.sendPacket(
+            org.desklink.mobile.heartbeatPacket(
+                reply = false,
+                interactive = context.getSystemService(android.os.PowerManager::class.java)?.isInteractive ?: true,
+            ),
+            object : TransportCallback {
+                override fun onSuccess() = Unit
+                override fun onFailure(error: TransportError) = Unit
+            },
+        )
+        while (SystemClock.elapsedRealtime() - start < PREFLIGHT_WAIT_MS) {
+            if (peerLiveness.heardSince(start)) return true
+            try { Thread.sleep(25) } catch (_: InterruptedException) { Thread.currentThread().interrupt(); break }
+        }
+        preflightFailedAt = SystemClock.elapsedRealtime()
+        return false
+    }
+
     private fun cancelLivenessLocked() {
         liveness?.cancel(false)
         liveness = null
@@ -3393,6 +3426,9 @@ class WebRtcSessionCoordinator(
 
         /** A reset event (wake, network change) brings a waiting recovery attempt forward to this. */
         private const val RESET_EXPEDITE_MS = 250L
+        /** AV2: a tap on a link silent longer than this asks first; it waits at most PREFLIGHT_WAIT_MS (the desk's numbers). */
+        const val PREFLIGHT_QUIET_MS = 2_000L
+        const val PREFLIGHT_WAIT_MS = 1_500L
         const val PEER_PROBE_AFTER_MS = 5_000L
         const val SCREEN_ON_PROBE_MS = 3_000L
         const val PEER_DEAD_AFTER_MS = 15_000L

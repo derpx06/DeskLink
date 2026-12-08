@@ -1498,6 +1498,17 @@ class Device : PacketReceiver {
                 return false
             }
             val remoteInput = np.type == DeskLinkProtocol.PACKET_TYPE_MOUSEPAD_REQUEST
+            // A person's tap on a link that has been silent (a desk that slept or crashed): ask first, never write into a dead channel (AV2).
+            if (callback is UserActionCallback && queuedAt == null && !remoteInput &&
+                runCatching { DeskLinkApplication.getInstance().webRtcCoordinator(deviceId)?.preflight() }.getOrNull() == false
+            ) {
+                callback.onFailure(IllegalStateException("$name did not answer"))
+                np.payload?.release()
+                countSent(deviceId, np.type, false)
+                val message = context.getString(R.string.home_cant_reach, name)
+                expiryHandler.post { DeskToast.show(context, message, true) }
+                return false
+            }
             if (!remoteInput) {
                 // Ordered against the flush: older queued packets go first, and
                 // no direct send may overtake a batch being flushed. Remote
