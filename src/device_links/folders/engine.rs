@@ -591,7 +591,7 @@ impl Worker {
                 continue;
             };
             if !unchanged(&source, Some(entry)) {
-                live_dirty(&self.dirty, id);
+                live_dirty(&self.dirty, device, id);
                 continue;
             }
             if live.sending.len() < MAX_OUTSTANDING {

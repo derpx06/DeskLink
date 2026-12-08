@@ -3108,3 +3108,17 @@ fn a_stale_arrival_keeps_the_newer_request() {
     assert!(take_wanted_matching(&key, &newer, 10).is_some());
     assert!(!accepts(&device, &wanted, &newer, 10));
 }
+
+#[test]
+fn a_change_in_one_phones_bucket_marks_only_that_phones_pair_dirty() {
+    let (base, root, mut worker) = scratch_bucket("bucket-dirty-device");
+    let mut other = worker.pairs[0].pair.clone();
+    other.device = "phone-c".into();
+    worker.pairs.push(Live::new(other, Book::default()));
+    worker.pairs[0].dirty = None;
+    super::worker::live_dirty(&worker.dirty, "phone-c", BUCKET_ID);
+    worker.tick();
+    assert!(worker.pairs[0].dirty.is_none(), "phone-b's Bucket untouched");
+    assert!(worker.pairs[1].dirty.is_some(), "phone-c's Bucket scanned");
+    let _ = (root, fs::remove_dir_all(&base));
+}

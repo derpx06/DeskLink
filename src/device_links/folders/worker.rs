@@ -67,7 +67,8 @@ pub(super) struct Worker {
     pub(super) asked: HashMap<(String, String), (PathBuf, bool, Instant)>,
     /// Offers from phones, waiting here.
     pub(super) offered: Vec<(Offer, Instant)>,
-    pub(super) dirty: std::rc::Rc<std::cell::RefCell<HashSet<String>>>,
+    /// (device, pair id): every phone has a Bucket with the same id.
+    pub(super) dirty: std::rc::Rc<std::cell::RefCell<HashSet<(String, String)>>>,
     /// Old folder pairs dropped (see [`Pairs::dropped`]).
     pub(super) dropped: u32,
     /// This computer's device id: its version-vector counter.
@@ -575,9 +576,13 @@ impl Worker {
     }
 
     pub(super) fn tick(&mut self) {
-        let dirty: Vec<String> = self.dirty.borrow_mut().drain().collect();
-        for id in dirty {
-            if let Some(live) = self.pairs.iter_mut().find(|live| live.pair.id == id) {
+        let dirty: Vec<(String, String)> = self.dirty.borrow_mut().drain().collect();
+        for (device, id) in dirty {
+            if let Some(live) = self
+                .pairs
+                .iter_mut()
+                .find(|live| live.pair.id == id && live.pair.device == device)
+            {
                 live.dirty.get_or_insert_with(Instant::now);
             }
         }
@@ -717,9 +722,13 @@ impl Worker {
                 gtk::gio::FileMonitorFlags::WATCH_MOVES,
                 gtk::gio::Cancellable::NONE,
             ) {
-                let (dirty, id) = (std::rc::Rc::clone(&self.dirty), pair.id.clone());
+                let (dirty, device, id) = (
+                    std::rc::Rc::clone(&self.dirty),
+                    pair.device.clone(),
+                    pair.id.clone(),
+                );
                 gtk::prelude::FileMonitorExt::connect_changed(&monitor, move |_, _, _, _| {
-                    live_dirty(&dirty, &id);
+                    live_dirty(&dirty, &device, &id);
                 });
                 live.monitors.insert(dir, monitor);
             }
@@ -802,9 +811,13 @@ pub(super) fn due_sends(
     due
 }
 
-pub(super) fn live_dirty(dirty: &std::rc::Rc<std::cell::RefCell<HashSet<String>>>, id: &str) {
+pub(super) fn live_dirty(
+    dirty: &std::rc::Rc<std::cell::RefCell<HashSet<(String, String)>>>,
+    device: &str,
+    id: &str,
+) {
     let mut dirty = dirty.borrow_mut();
     if dirty.len() < 1024 {
-        dirty.insert(id.to_string());
+        dirty.insert((device.to_string(), id.to_string()));
     }
 }
