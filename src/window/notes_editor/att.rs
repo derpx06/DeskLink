@@ -892,12 +892,23 @@ impl Editor {
         let weak = Rc::downgrade(self);
         glib::spawn_future_local(async move {
             let result = gio::spawn_blocking(move || {
-                let file =
-                    std::env::temp_dir().join(format!("desklink-paste-{}", std::process::id()));
-                // Re-encoded through the same path as a picked photo.
-                let _ = std::fs::write(&file, &bytes);
-                let done = reencode(&file);
-                let _ = std::fs::remove_file(&file);
+                // Re-encoded through the same path as a picked photo, from a
+                // private file of its own (never a guessable /tmp name).
+                let done = dirs::runtime_dir()
+                    .or_else(dirs::cache_dir)
+                    .map(|d| d.join("desklink"))
+                    .and_then(|dir| {
+                        crate::device_links::private_fs::create_dir_all(&dir).ok()?;
+                        let file = dir.join(format!("paste-{}", uuid::Uuid::new_v4().simple()));
+                        let written = crate::device_links::private_fs::options()
+                            .write(true)
+                            .create_new(true)
+                            .open(&file)
+                            .and_then(|mut out| std::io::Write::write_all(&mut out, &bytes));
+                        let done = written.ok().and_then(|()| reencode(&file));
+                        let _ = std::fs::remove_file(&file);
+                        done
+                    });
                 let (bytes, mime) = done.unwrap_or((bytes, "image/png"));
                 let name = if mime == "image/jpeg" {
                     name.replace(".png", ".jpg")
