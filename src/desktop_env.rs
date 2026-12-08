@@ -380,6 +380,19 @@ pub(crate) fn locked_for_ui() -> bool {
     locked
 }
 
+/// The last background sample of [`locked`], refreshed when stale; `None`
+/// until one is fresh. Never blocks: for a loop that must not wait on D-Bus.
+pub(crate) fn locked_sampled() -> Option<bool> {
+    let sample = UI_LOCK.lock().ok().and_then(|sample| *sample);
+    let now = std::time::Instant::now();
+    if sample.is_none_or(|(at, _)| now.saturating_duration_since(at) >= UI_LOCK_FRESH) {
+        refresh_locked_soon();
+    }
+    sample
+        .filter(|(at, _)| now.saturating_duration_since(*at) < UI_LOCK_TRUSTED)
+        .map(|(_, locked)| locked)
+}
+
 /// What [`locked_for_ui`] answers from `sample`, and whether to refresh it.
 fn ui_lock_answer(
     sample: Option<(std::time::Instant, bool)>,

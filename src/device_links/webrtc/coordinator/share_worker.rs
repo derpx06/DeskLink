@@ -862,6 +862,8 @@ fn run_desktop_portal_worker(
     let mut last_rebuild: Option<std::time::Instant> = None;
     let mut scroll_open: Option<std::time::Instant> = None;
     let mut display_watch = DisplayWatch::default();
+    let mut lock_paused = false;
+    let mut last_lock_check = std::time::Instant::now();
     'serve: loop {
         // The desk's stop, even when its `Stop` command found the queue full.
         if cancel.load(Ordering::Acquire) {
@@ -880,6 +882,43 @@ fn run_desktop_portal_worker(
             if request.extend.is_none() && display_watch.changed(size) {
                 stopped_here = Some("The computer's display changed".to_string());
                 break;
+            }
+        }
+        // The desk locking pauses the phone's input (it would type into the
+        // lock screen); unlocking resumes the view. The phone asks for control
+        // again.
+        if last_lock_check.elapsed() >= std::time::Duration::from_secs(1) {
+            last_lock_check = std::time::Instant::now();
+            let locked = crate::desktop_env::locked_sampled();
+            let kind = match (lock_paused, locked) {
+                (false, Some(true)) => Some(remote_session::ControlKind::PauseLocked),
+                (true, Some(false)) => Some(remote_session::ControlKind::Resume),
+                _ => None,
+            };
+            if let Some(kind) = kind {
+                lock_paused = kind == remote_session::ControlKind::PauseLocked;
+                let message = remote_session::sessions().lock().ok().and_then(|mut open| {
+                    let session = open.get_mut(&device_id)?;
+                    if session.remote_session_id() != Some(session_id.as_str()) {
+                        return None;
+                    }
+                    let message = remote_session::ControlMessage::new(
+                        kind,
+                        &attempt_id,
+                        &wire,
+                        &session_id,
+                        session.next_sequence(),
+                        now_millis(),
+                    );
+                    session.accept(&message, now_millis()).ok()?;
+                    Some(message)
+                });
+                if let Some(message) = message {
+                    let _ = send_remote_session_message(&*peer, &wire, &message);
+                }
+                if lock_paused {
+                    release_held_portal_inputs(&*portal, &mut held_inputs);
+                }
             }
         }
         // A scroll gesture ends when its steps stop coming.
