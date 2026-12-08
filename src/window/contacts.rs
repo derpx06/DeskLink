@@ -452,7 +452,10 @@ impl Page {
         );
         none.root.set_margin_top(32);
         list.set_placeholder(Some(&none.root));
-        let list_stack = gtk::Stack::builder().vhomogeneous(false).build();
+        let list_stack = gtk::Stack::builder()
+            .hhomogeneous(false)
+            .vhomogeneous(false)
+            .build();
         list_stack.add_named(&list, Some("list"));
         list_stack.add_named(&skeleton(), Some("skeleton"));
         let list_scroll = gtk::ScrolledWindow::builder()
@@ -519,7 +522,7 @@ impl Page {
                 .accessible_role(gtk::AccessibleRole::Status)
                 .build(),
         );
-        let content = gtk::Stack::new();
+        let content = gtk::Stack::builder().hhomogeneous(false).build();
         content.add_named(&contact_box, Some("contact"));
         content.add_named(&asking_state, Some("asking"));
 
@@ -552,7 +555,10 @@ impl Page {
         ask.set_halign(gtk::Align::Center);
         ask.set_visible(false);
         empty.root.append(&ask);
-        let shell = gtk::Stack::builder().vhomogeneous(false).build();
+        let shell = gtk::Stack::builder()
+            .hhomogeneous(false)
+            .vhomogeneous(false)
+            .build();
         shell.add_named(
             &ui_kit::split::attach(&split, &ui_kit::split::CONTACTS),
             Some("split"),

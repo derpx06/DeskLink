@@ -358,6 +358,8 @@ impl Page {
             .vexpand(true)
             .build();
         let stack = gtk::Stack::builder()
+            // The hidden grid's width must not set the open terminal's.
+            .hhomogeneous(false)
             .transition_type(gtk::StackTransitionType::Crossfade)
             .build();
         stack.add_named(&scroll, Some("grid"));

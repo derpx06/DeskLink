@@ -57,3 +57,13 @@ button.dl-btn.dl-btn-primary.dl-side-send:not(:disabled) { box-shadow: 0 10px 22
 }
 .dl-palette > row .dl-palette-keys > label:not(.keycap) { font-size: 0; padding: 0; }
 .dl-palette > row:selected .dl-palette-keys > * { color: @dl_on_accent_container; }
+
+/* ── Narrow window (<= 480 sp, the window's `.narrow`): display titles shrink
+   in one place, so a page's header row, a hero and a name never need more than
+   the window has. 3.14em -> 2em, 4em -> 2.4em, 4.857em -> 2.8em. ──────────── */
+.narrow .dl-page-title, .narrow .dl-title-row .dl-page-title,
+.narrow .pair-title, .narrow .ob-title { font-size: 2em; }
+.narrow .dl-contact-name, .narrow entry.note-title, .narrow .ob-hero,
+.narrow .dl-splash-name, .narrow .away-name,
+.narrow .dl-device-card .dl-band-name.dl-serif { font-size: 2.4em; }
+.narrow .home-title { font-size: 2.8em; }
