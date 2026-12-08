@@ -50,9 +50,11 @@ fn person_is_here(device: &str) -> bool {
 
 /// The barrier is armed only for a phone whose link is ready, that is not
 /// silent and that has said it allows glide. Nothing else turns it off for
-/// good: a failed arming is tried again ([`arm_retry_after`]).
-pub(super) fn wants_barrier(silent: bool, ready: bool, allowed: bool) -> bool {
-    !silent && ready && allowed
+/// good: a failed arming is tried again ([`arm_retry_after`]). A dozing phone
+/// (screen off, frozen by its OS) is not a place to cross to: the first
+/// crossing would hit it asleep and capture the pointer for a second.
+pub(super) fn wants_barrier(silent: bool, ready: bool, allowed: bool, awake: bool) -> bool {
+    !silent && ready && allowed && awake
 }
 
 /// Whether the phone has said it allows glide (debug builds: or a test
@@ -785,7 +787,8 @@ fn check(
     // The barrier is armed only while the phone says it allows glide: an
     // unknown state (an older phone, no report yet) is not a yes.
     let allowed = device.as_deref().is_some_and(allows_glide);
-    let want = wants_barrier(silent, is_ready, allowed);
+    let awake = gliding || !device.as_deref().is_some_and(is_dozing);
+    let want = wants_barrier(silent, is_ready, allowed, awake);
     if state.portal.is_none() {
         // The one place a session is created, and so the one place the
         // desktop's dialog can come from.
