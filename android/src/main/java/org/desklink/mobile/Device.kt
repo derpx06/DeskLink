@@ -388,7 +388,8 @@ class Device : PacketReceiver {
             override fun unpaired(device: Device) {
                 assert(device == this@Device)
                 Log.i("Device", "unpaired, removing from trusted devices list")
-                TrustedDevices.removeTrustedDevice(context, deviceInfo.id)
+                // The flag reads false at once; the disk writes (flag first, then the record: commit) run on the lifecycle worker below.
+                TrustedDevices.distrustNow(context, deviceInfo.id)
                 // The digest is memory only; the rest of what this phone held for it (consents, Bucket, kept transfers, mirrored
                 // notifications: binder calls and disk) is swept on the lifecycle worker below, never on the caller's (often the main) thread.
                 sync.forgetAll()
@@ -396,6 +397,10 @@ class Device : PacketReceiver {
 
                 val generation = pairingGeneration.get()
                 lifecycle.beginUnpair(generation) {
+                    // A re-pair of the same computer that got in first has a new generation: its trust is not erased.
+                    if (pairingGeneration.get() == generation && !isPaired) {
+                        TrustedDevices.removeTrustedDevice(context, deviceInfo.id)
+                    }
                     // First, ahead of the transports closing. Guarded by the generation: a re-pair of the same computer that got in
                     // before this ran has fresh consents and queues, which this sweep must not wipe.
                     org.desklink.mobile.helpers.PeerState.forgetLate(context, deviceInfo.id, generation, pairingGeneration.get(), isPaired)

@@ -23,6 +23,11 @@ object TrustedDevices {
         preferences.edit(commit = true) { putBoolean(deviceId, true) }
     }
 
+    /** In-memory at once (`apply`, safe on the main thread): the flag reads false from now on. [removeTrustedDevice] then writes it to disk first. */
+    fun distrustNow(context: Context, deviceId: String) {
+        context.getSharedPreferences("trusted_devices", MODE_PRIVATE).edit { remove(deviceId) }
+    }
+
     fun removeTrustedDevice(context: Context, deviceId: String) {
         val preferences = context.getSharedPreferences("trusted_devices", MODE_PRIVATE)
         // Synchronous (as the pair side is), flag first: a kill in between leaves an untrusted device with a stale record, never a
