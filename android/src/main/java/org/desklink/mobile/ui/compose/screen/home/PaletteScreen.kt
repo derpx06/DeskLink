@@ -362,7 +362,7 @@ internal fun buildItems(context: android.content.Context, state: HomeState, note
             Action.RING -> action(id, R.drawable.sym_vibration, context.getString(R.string.home_ring_of, *peer), hintRing, kwRing)
             Action.PING -> action(id, R.drawable.sym_waving_hand, context.getString(R.string.home_ping_desk))
             Action.LOCK -> action(id, R.drawable.sym_lock, context.getString(R.string.home_lock_of, *peer), hintLock)
-            Action.UNLOCK -> action(id, R.drawable.sym_lock_open, context.getString(R.string.home_unlock_desk, name))
+            Action.UNLOCK -> action(id, R.drawable.ic_key, context.getString(R.string.home_unlock_desk, name))
             Action.SHARE_SCREEN -> action(id, R.drawable.sym_mobile_screen_share, context.getString(if (state.live.phoneScreen) R.string.home_stop_sharing else R.string.home_share_screen))
             Action.NEW_TERMINAL -> action(id, R.drawable.sym_terminal, context.getString(R.string.tab_quick_new_terminal), keywords = kwTerminal)
             Action.OPEN_TERMINALS -> action(id, R.drawable.sym_terminal, context.getString(R.string.palette_open_terminals), keywords = kwTerminal)
