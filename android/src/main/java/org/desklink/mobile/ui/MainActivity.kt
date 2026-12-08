@@ -414,7 +414,7 @@ class MainActivity : AppCompatActivity(), OnSharedPreferenceChangeListener {
                 intent.getStringExtra(EXTRA_DEVICE_ID)?.takeIf { DeskLinkApplication.getInstance().getDevice(it)?.isPaired == true }?.let(::select)
                 resetTo(HOME)
                 nav.select(AppTab.TERMINALS)
-                intent.getStringExtra(EXTRA_MESSAGE)?.let(::showMessage)
+                takeTerminalsMessage()?.let(::showMessage)
             }
             // A Settings page asked for from outside (the desk screen's settings button): the tab, on that page.
             intent.hasExtra(EXTRA_SETTINGS_PAGE) -> {
@@ -1939,17 +1939,23 @@ class MainActivity : AppCompatActivity(), OnSharedPreferenceChangeListener {
             Intent(context, MainActivity::class.java)
                 .putExtra(EXTRA_OPEN_NOTES, true).putExtra(EXTRA_SNIPPETS, snippets)
                 .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
-        const val EXTRA_MESSAGE = "message"
+        /**
+         * The snackbar text of the next [terminalsIntent]: process-local, never an extra, because MainActivity is exported and
+         * any app could otherwise put its own words in our snackbar.
+         */
+        @Volatile private var terminalsMessage: String? = null
+        internal fun takeTerminalsMessage(): String? = terminalsMessage.also { terminalsMessage = null }
 
         /** Opens the app on [deviceId]'s Terminals tab, with [message] in its snackbar. The one way anything "opens the terminals". */
-        fun terminalsIntent(context: Context, deviceId: String?, message: String? = null): Intent =
-            Intent(context, MainActivity::class.java)
+        fun terminalsIntent(context: Context, deviceId: String?, message: String? = null): Intent {
+            terminalsMessage = message
+            return Intent(context, MainActivity::class.java)
                 .putExtra(EXTRA_OPEN_TERMINALS, true)
                 .apply {
                     deviceId?.takeIf { it.isNotEmpty() }?.let { putExtra(EXTRA_DEVICE_ID, it) }
-                    message?.let { putExtra(EXTRA_MESSAGE, it) }
                 }
                 .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+        }
         const val EXTRA_NOTE_ID = "noteId"
         const val PAIR_REQUEST_STATUS = "pair_req_status"
         const val PAIRING_PENDING = "pending"
