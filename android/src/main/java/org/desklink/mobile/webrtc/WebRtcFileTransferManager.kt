@@ -103,6 +103,13 @@ class WebRtcFileTransferManager(
     private val folderOffers = HashMap<String, FolderRef>()
     private val clipboardOffers = HashSet<String>()
 
+    /** Whether the Clipboard plugin is on for [deviceId]; true where no application exists (JVM tests). */
+    private fun clipboardAllowed(deviceId: String): Boolean {
+        val app = runCatching { org.desklink.mobile.DeskLinkApplication.getInstance() }.getOrNull() ?: return true
+        val key = org.desklink.mobile.plugins.Plugin.getPluginKey(org.desklink.mobile.plugins.clipboard.ClipboardPlugin::class.java)
+        return app.devices[deviceId]?.isPluginEnabled(key) == true
+    }
+
     private val queuedBytes = AtomicLong()
     private val backlogged = AtomicBoolean(false)
     private val pumpPending = AtomicBoolean(false)
@@ -527,6 +534,11 @@ class WebRtcFileTransferManager(
             link.sendControl(reply(wire, id, message.transferToken, WebRtcFileAction.ERROR).copy(code = FileCodes.BUSY, message = "The phone is receiving other files."))
             // A Bucket file that was refused is asked for again later, not waited on for ever.
             if (ref != null) folderEnded(wire.peerDeviceId, ref)
+            return
+        }
+        // CLIPBOARD-3: a desk's picture lands on the clipboard only when this phone shares it with that desk.
+        if (message.clipboard == true && !clipboardAllowed(wire.peerDeviceId)) {
+            link.sendControl(reply(wire, id, message.transferToken, WebRtcFileAction.ERROR).copy(code = FileCodes.REFUSED, message = "clipboard-off"))
             return
         }
         val receiver = FileReceiver(wire, store, link, clock, freeSpace, receiverListener, message, { task -> runner.post(Runnable(task)) }, lanes)
