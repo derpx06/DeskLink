@@ -163,6 +163,7 @@ import org.desklink.mobile.ui.compose.screen.settings.SettingsActions
 import org.desklink.mobile.ui.compose.screen.settings.SettingsPage
 import org.desklink.mobile.ui.compose.screen.settings.SettingsTab
 import org.desklink.mobile.ui.compose.screen.settings.waitingPermissions
+import org.desklink.mobile.ui.compose.screen.settings.missingPermissionTitles
 import org.desklink.mobile.ui.compose.screen.tabs.FilesTab
 import org.desklink.mobile.ui.compose.screen.tabs.NotesTab
 import org.desklink.mobile.ui.compose.screen.tabs.TerminalsTab
@@ -820,13 +821,15 @@ class MainActivity : AppCompatActivity(), OnSharedPreferenceChangeListener {
         val running = TransferProgress.visibleFor(id)?.takeIf { !it.finished }
         val bucket = bucketViews[id]?.summary?.takeIf { !it.paused }
         val (filesBusy, filesProgress) = filesBadge(bucket != null, bucket?.fraction, running != null, running?.percent?.let { it / 100f })
-        val settingsWaiting = androidx.compose.runtime.remember(slowRound, id, device.name) { waitingPermissions(this, device.name) > 0 }
+        val settingsNeeds = androidx.compose.runtime.remember(slowRound, id, device.name) { missingPermissionTitles(this, device.name) }
+        val settingsWaiting = settingsNeeds.isNotEmpty()
         val badges = TabBadges(
             link = device.toUiModel().connection,
             filesProgress = filesProgress,
             filesBusy = filesBusy,
             terminalsAttention = id in attention,
             settingsAttention = settingsWaiting,
+            settingsNeeds = settingsNeeds.joinToString(", "),
         )
         FirstShareDialog(device)
         // Seen: opening the tab clears its dot.
@@ -1129,6 +1132,14 @@ class MainActivity : AppCompatActivity(), OnSharedPreferenceChangeListener {
             onDeskScreen = {
                 if (device.getPlugin(org.desklink.mobile.plugins.screen.ScreenControlPlugin::class.java) == null) showMessage(getString(R.string.home_feature_off_for, device.name))
                 else startActivity(Intent(this, MousePadActivity::class.java).putExtra("deviceId", id))
+            },
+            // Extend as a direct action: remember Extend for this computer (as the viewer's own switch does), then open the same viewer.
+            onExtendScreen = {
+                if (device.getPlugin(org.desklink.mobile.plugins.screen.ScreenControlPlugin::class.java) == null) showMessage(getString(R.string.home_feature_off_for, device.name))
+                else {
+                    org.desklink.mobile.plugins.screen.ScreenDisplay.choose(this, id, org.desklink.mobile.plugins.screen.ScreenDisplay.EXTEND)
+                    startActivity(Intent(this, MousePadActivity::class.java).putExtra("deviceId", id))
+                }
             },
             onSendFiles = { sendFiles(device) },
             onSendLink = { url ->
@@ -1588,7 +1599,11 @@ class MainActivity : AppCompatActivity(), OnSharedPreferenceChangeListener {
             val callback = object : org.desklink.mobile.PairingHandler.PairingCallback {
                 override fun incomingPairRequest() = runOnUiThread { pairFailures.remove(id); tick++ }
                 override fun pairingSuccessful() = runOnUiThread { tick++ }
-                override fun pairingFailed(error: String) = runOnUiThread { pairFailures[id] = error; accepted = null; tick++ }
+                override fun pairingFailed(error: String) = runOnUiThread {
+                    // Your own cancel is not a failure: no banner (the other side's cancel and real failures keep their words).
+                    if (org.desklink.mobile.PairingHandler.isUserCancel(this@MainActivity, error)) pairFailures.remove(id) else pairFailures[id] = error
+                    accepted = null; tick++
+                }
                 override fun unpaired(device: Device) = runOnUiThread { accepted = null; tick++ }
             }
             device?.addPairingCallback(callback)

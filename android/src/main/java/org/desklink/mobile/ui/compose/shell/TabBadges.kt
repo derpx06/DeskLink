@@ -17,6 +17,8 @@ data class TabBadges(
     val filesBusy: Boolean = false,
     val terminalsAttention: Boolean = false,
     val settingsAttention: Boolean = false,
+    /** What the amber dot is waiting for, named ("Notification access"); empty when unknown. */
+    val settingsNeeds: String = "",
 )
 
 /** What a tab's long-press does, or null when it has no quick action. */

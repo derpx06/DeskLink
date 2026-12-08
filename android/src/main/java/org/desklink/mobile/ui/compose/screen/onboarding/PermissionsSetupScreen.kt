@@ -230,7 +230,7 @@ internal fun FinishSetupCard(rows: List<PermissionRow>, expanded: Boolean, onExp
     // The same glass card and 20 dp corner as the other Home banners ("Background keeps stopping"), so stacked they read as one family.
     val shape = if (expanded) androidx.compose.foundation.shape.RoundedCornerShape(28.dp) else androidx.compose.foundation.shape.RoundedCornerShape(30.dp)
     // At a large font the title and its sentence need the whole width: the Open button goes under them.
-    val crowded = androidx.compose.ui.platform.LocalDensity.current.fontScale > 1.3f
+    val crowded = androidx.compose.ui.platform.LocalDensity.current.fontScale >= 1.3f
     val state = stringResource(if (expanded) R.string.home_setup_expanded else R.string.home_setup_collapsed)
     // A quiet card: a hairline, amber only on the glyph. It names the first permission missing, as the desktop's Settings dot does.
     Column(Modifier.fillMaxWidth().clip(shape).background(t.accentContainer)) {

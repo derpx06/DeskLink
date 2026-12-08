@@ -141,3 +141,14 @@ class PairingHandlerClockTest {
         Assert.assertFalse(handler.timestampIsPlausible(now + 360))
     }
 }
+
+@org.junit.runner.RunWith(org.robolectric.RobolectricTestRunner::class)
+class PairingUserCancelTest {
+    private val app = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.app.Application>()
+
+    @org.junit.Test fun yourOwnCancelIsNotShownAsAFailure() {
+        org.junit.Assert.assertTrue(PairingHandler.isUserCancel(app, app.getString(R.string.error_canceled_by_user)))
+        org.junit.Assert.assertFalse(PairingHandler.isUserCancel(app, app.getString(R.string.error_canceled_by_other_peer)))
+        org.junit.Assert.assertFalse(PairingHandler.isUserCancel(app, app.getString(R.string.error_not_reachable)))
+    }
+}

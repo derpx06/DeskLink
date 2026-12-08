@@ -182,6 +182,12 @@ object DeskWidgets {
         // At huge text the decorative mark gives its room to the name.
         v.setViewVisibility(R.id.w_mark, if (WidgetRules.roomForExtras(fontScale(context))) View.VISIBLE else View.GONE)
         v.setTextViewText(R.id.w_status, words)
+        // A widget cell cannot grow with the font: past 130 % the text stops scaling (fixed dp, as at 130 %), so the name and the state are never cut to "Conne".
+        val scale = fontScale(context)
+        if (scale > 1.3f) {
+            v.setTextViewTextSize(R.id.w_name, android.util.TypedValue.COMPLEX_UNIT_DIP, 15f * 1.3f)
+            v.setTextViewTextSize(R.id.w_status, android.util.TypedValue.COMPLEX_UNIT_DIP, 12f * 1.3f)
+        }
         v.setImageViewResource(R.id.w_dot, dot(tone))
         if (tap != null) {
             v.setOnClickPendingIntent(R.id.w_header, tap)

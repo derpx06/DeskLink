@@ -162,6 +162,8 @@ class HomeActions(
     val onTerminals: () -> Unit = {},
     /** A new terminal on the computer. */
     val onNewTerminal: () -> Unit = {},
+    /** The computer's screen opened as a second display (Extend chosen, then the viewer). */
+    val onExtendScreen: () -> Unit = {},
     /** A Settings page by route ("device", "sharing#files", "advanced/permissions"); the Settings tab opens on it. */
     val onOpenSettings: (String) -> Unit = {},
     /** A short message at the bottom ("Copied"). */

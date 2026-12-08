@@ -549,7 +549,7 @@ private fun Shortcuts(state: HomeState, gate: (() -> Unit) -> Unit, actions: Hom
         Q(PaletteModel.Action.OPEN_NOTES, R.drawable.sym_edit_note, stringResource(R.string.tab_notes), IconHues.notes) { actions.onNotes() },
         Q(PaletteModel.Action.OPEN_BUCKET, R.drawable.sym_inventory, stringResource(R.string.bucket_title), IconHues.bucket) { actions.onBucket() },
         // Dimmed while the desk has not allowed it (or the link is not Wi-Fi): a tap says why.
-        Q(PaletteModel.Action.UNLOCK, R.drawable.sym_lock_open, stringResource(R.string.home_short_unlock), IconHues.unlock) { gate(actions.onUnlockDesk) },
+        Q(PaletteModel.Action.UNLOCK, R.drawable.ic_key, stringResource(R.string.home_short_unlock), IconHues.unlock) { gate(actions.onUnlockDesk) },
         Q(PaletteModel.Action.RING, R.drawable.sym_notifications_active, stringResource(R.string.home_short_ring), IconHues.ring) { gate(actions.onRing) },
         Q(PaletteModel.Action.LOCK, R.drawable.sym_lock, stringResource(R.string.home_short_lock), IconHues.lock) { gate(actions.onLock) },
         Q("action:all", R.drawable.sym_more_horiz, stringResource(R.string.home_short_more), IconHues.more) { actions.onAllActions() },
