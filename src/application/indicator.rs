@@ -136,6 +136,13 @@ impl DesklinkApplication {
                     notification.set_body(Some("Approve it in the window that just opened."));
                     notification.set_priority(gio::NotificationPriority::High);
                     notification.set_icon(&gio::ThemedIcon::new("derx06.desklink.com-symbolic"));
+                    // The dialog itself cannot be cancelled from here, but the
+                    // request can: ends this phone's sessions and tells it.
+                    notification.add_button_with_target_value(
+                        "Deny",
+                        "app.end-sessions",
+                        Some(&device.to_variant()),
+                    );
                     app.send_notification(Some(&format!("screen-approve-{device}")), &notification);
                 }
                 for device in to_withdraw {
