@@ -189,10 +189,14 @@ class SafTree(private val resolver: ContentResolver, val tree: Uri, private val 
         }
         val parentUri = DocumentsContract.buildDocumentUriUsingTree(tree, parent.documentId)
         val temp = DocumentsContract.createDocument(resolver, parentUri, "application/octet-stream", ".desklink-${UUID.randomUUID()}.tmp") ?: return null
+        // The old version is moved aside, not deleted first: a rename that then fails must not cost the file the phone already has.
+        var aside: Uri? = null
         val ok = runCatching {
             resolver.openOutputStream(temp, "wt")?.use { out -> source.copyTo(out) } ?: error("no stream")
-            replace?.let { DocumentsContract.deleteDocument(resolver, uri(it)) }
-            DocumentsContract.renameDocument(resolver, temp, name) ?: error("not renamed")
+            replace?.let { aside = DocumentsContract.renameDocument(resolver, uri(it), ".desklink-old-${UUID.randomUUID()}.tmp") ?: error("not moved aside") }
+            runCatching { DocumentsContract.renameDocument(resolver, temp, name) ?: error("not renamed") }
+                .onFailure { aside?.let { old -> runCatching { DocumentsContract.renameDocument(resolver, old, name) } } }
+                .getOrThrow()
         }.getOrNull()
         if (ok == null) {
             runCatching { DocumentsContract.deleteDocument(resolver, temp) }
@@ -202,9 +206,11 @@ class SafTree(private val resolver: ContentResolver, val tree: Uri, private val 
         // is not the file we meant to create. Removed, and never uploaded back.
         if (displayName(ok) != name) {
             runCatching { DocumentsContract.deleteDocument(resolver, ok) }
+            aside?.let { old -> runCatching { DocumentsContract.renameDocument(resolver, old, name) } }
             caseClashes += path
             return null
         }
+        aside?.let { old -> runCatching { DocumentsContract.deleteDocument(resolver, old) } }
         return find(path)
     }
 
