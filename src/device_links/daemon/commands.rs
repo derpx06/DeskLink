@@ -404,6 +404,24 @@ impl DaemonWorker {
                 if pref == crate::device_links::config::PeerPref::ForwardNotifications {
                     crate::device_links::desk_notifications::send_snapshot(Some(&id));
                 }
+                // The switch is read per request: a microphone already going
+                // to that phone must stop when it is turned off.
+                if pref == crate::device_links::config::PeerPref::DeskMic && !on {
+                    let mic_live = self
+                        .devices
+                        .lock()
+                        .ok()
+                        .and_then(|devices| devices.get(&id).cloned())
+                        .and_then(|view| view.sound)
+                        .is_some_and(|sound| sound.sending.as_deref() == Some("mic"));
+                    if mic_live {
+                        self.handle_command(DaemonCommand::Sound(
+                            id.clone(),
+                            "desk-sound".into(),
+                            false,
+                        ));
+                    }
+                }
             }
             DaemonCommand::SetShowNotifications(id, shown) => self.update_settings(|settings| {
                 if shown {
