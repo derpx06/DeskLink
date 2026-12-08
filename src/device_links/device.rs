@@ -26,6 +26,15 @@ impl DeviceStatus {
     }
 }
 
+/// The phone player's `canPlay`/`canPause`/`canGoNext`/`canGoPrevious`; `None` = not told.
+#[derive(Debug, Clone, Copy, Default, Serialize, Deserialize, PartialEq, Eq)]
+pub struct MediaControls {
+    pub play: Option<bool>,
+    pub pause: Option<bool>,
+    pub next: Option<bool>,
+    pub previous: Option<bool>,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct MediaStatus {
     pub player: String,
@@ -38,6 +47,9 @@ pub struct MediaStatus {
     pub position: Option<i64>,
     pub length: Option<i64>,
     pub can_seek: bool,
+    /// What the player allows (MEDIA-7); unknown means "yes", as before.
+    #[serde(default)]
+    pub controls: MediaControls,
     /// When `position` was reported: the bar moves on from there while playing.
     #[serde(skip)]
     pub position_at: Option<std::time::Instant>,

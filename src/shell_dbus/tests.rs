@@ -615,6 +615,7 @@ fn music_gets_a_previous_track_too() {
         position: None,
         length: None,
         can_seek: false,
+        controls: Default::default(),
         position_at: None,
         seek_hold: None,
         album_art_url: None,

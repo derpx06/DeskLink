@@ -96,8 +96,12 @@ pub(crate) struct Shown {
     /// Microseconds.
     pub(crate) length_us: i64,
     pub(crate) position_us: i64,
+    /// When `position_us` was reported: while playing it moves on from there.
+    pub(crate) position_at: Option<std::time::Instant>,
     pub(crate) volume: f64,
     pub(crate) can_seek: bool,
+    /// MEDIA-7: play, pause, next, previous (None: not told = allowed).
+    pub(crate) controls: crate::device_links::device::MediaControls,
     pub(crate) art_url: Option<String>,
 }
 
@@ -108,7 +112,10 @@ pub(crate) fn shown_for(device: &DeviceView) -> Option<Shown> {
         return None;
     }
     let media: &MediaStatus = device.media_status.as_ref()?;
-    if media.player.is_empty() && media.player_list.is_empty() {
+    // MEDIA-7: the device card's own rule (a title, or playing), not just "a list".
+    if media.player.is_empty() && media.player_list.is_empty()
+        || !(media.is_playing || !media.title.is_empty())
+    {
         return None;
     }
     let player = if media.player.is_empty() {
@@ -125,10 +132,12 @@ pub(crate) fn shown_for(device: &DeviceView) -> Option<Shown> {
         album: media.album.clone(),
         length_us: media.length.unwrap_or(0).saturating_mul(1000),
         position_us: media.position.unwrap_or(0).saturating_mul(1000),
+        position_at: media.position_at,
         volume: media
             .volume
             .map_or(1.0, |volume| (volume as f64 / 100.0).clamp(0.0, 1.0)),
         can_seek: media.can_seek,
+        controls: media.controls,
         // The cover the phone sent; else a web address (a phone-side path
         // means nothing here).
         art_url: media
@@ -168,15 +177,35 @@ pub(crate) fn metadata(shown: &Shown) -> Variant {
     dict.end()
 }
 
+/// MEDIA-9: where the track is now, in microseconds (the last report plus the time since).
+fn position_now(shown: &Shown) -> i64 {
+    let Some(reported) = shown.position_at else {
+        return shown.position_us;
+    };
+    let length = (shown.length_us > 0).then_some(shown.length_us / 1000);
+    crate::device_links::media_seek::now_at(
+        shown.position_us / 1000,
+        reported,
+        std::time::Instant::now(),
+        shown.playing,
+        length,
+    )
+    .saturating_mul(1000)
+}
+
 fn player_property(shown: &Shown, name: &str) -> Option<Variant> {
     Some(match name {
         "PlaybackStatus" => if shown.playing { "Playing" } else { "Paused" }.to_variant(),
         "Rate" | "MinimumRate" | "MaximumRate" => 1.0f64.to_variant(),
         "Metadata" => metadata(shown),
         "Volume" => shown.volume.to_variant(),
-        "Position" => shown.position_us.to_variant(),
+        "Position" => position_now(shown).to_variant(),
         "CanSeek" => shown.can_seek.to_variant(),
-        "CanGoNext" | "CanGoPrevious" | "CanPlay" | "CanPause" | "CanControl" => true.to_variant(),
+        "CanGoNext" => shown.controls.next.unwrap_or(true).to_variant(),
+        "CanGoPrevious" => shown.controls.previous.unwrap_or(true).to_variant(),
+        "CanPlay" => shown.controls.play.unwrap_or(true).to_variant(),
+        "CanPause" => shown.controls.pause.unwrap_or(true).to_variant(),
+        "CanControl" => true.to_variant(),
         _ => return None,
     })
 }
@@ -313,8 +342,11 @@ impl Export {
             "PlaybackStatus",
             "Metadata",
             "Volume",
-            "Position",
             "CanSeek",
+            "CanGoNext",
+            "CanGoPrevious",
+            "CanPlay",
+            "CanPause",
         ]
         .into_iter()
         .filter_map(|name| {
@@ -324,7 +356,19 @@ impl Export {
         })
         .collect();
         let identity_changed = self.shown.borrow().identity != next.identity;
+        // MEDIA-9: a jump past what playing explains is a seek: say so (2 s slack).
+        let jumped = (position_now(&next) - position_now(&self.shown.borrow())).abs() > 2_000_000;
+        let position = position_now(&next);
         self.shown.replace(next);
+        if jumped {
+            let _ = self.connection.emit_signal(
+                None,
+                PATH,
+                PLAYER,
+                "Seeked",
+                Some(&(position,).to_variant()),
+            );
+        }
         let emit = |interface: &str, changed: HashMap<String, Variant>| {
             let _ = self.connection.emit_signal(
                 None,
@@ -437,6 +481,7 @@ mod tests {
             position: Some(12_000),
             length: Some(281_000),
             can_seek: true,
+            controls: Default::default(),
             position_at: None,
             seek_hold: None,
             album_art_url: Some("content://media/42".into()),
@@ -493,6 +538,23 @@ mod tests {
 
         assert!(shown_for(&phone(Some(media()), false)).is_none(), "stale");
         assert!(shown_for(&phone(None, true)).is_none(), "no media");
+    }
+
+    /// MEDIA-7 and MEDIA-9: the card's own rule, the player's real abilities, a moving position.
+    #[test]
+    fn abilities_and_position_follow_the_phone() {
+        let mut m = media();
+        m.is_playing = false;
+        m.title.clear();
+        assert!(shown_for(&phone(Some(m), true)).is_none(), "an empty paused player");
+        let mut m = media();
+        m.controls.next = Some(false);
+        m.position_at = Some(std::time::Instant::now() - std::time::Duration::from_secs(5));
+        let shown = shown_for(&phone(Some(m), true)).unwrap();
+        assert!(!player_property(&shown, "CanGoNext").unwrap().get::<bool>().unwrap());
+        assert!(player_property(&shown, "CanPlay").unwrap().get::<bool>().unwrap());
+        let position = player_property(&shown, "Position").unwrap().get::<i64>().unwrap();
+        assert!((16_900_000..18_000_000).contains(&position), "12 s + 5 s: {position}");
     }
 
     #[test]

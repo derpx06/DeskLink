@@ -507,6 +507,7 @@ fn blank_media() -> MediaStatus {
         position: None,
         length: None,
         can_seek: false,
+        controls: Default::default(),
         position_at: None,
         seek_hold: None,
         album_art_url: None,
@@ -601,6 +602,16 @@ pub(super) fn update_media_from_packet(
         }
         if let Some(can_seek) = packet.get_bool("canSeek") {
             media.can_seek = can_seek;
+        }
+        for (key, slot) in [
+            ("canPlay", &mut media.controls.play),
+            ("canPause", &mut media.controls.pause),
+            ("canGoNext", &mut media.controls.next),
+            ("canGoPrevious", &mut media.controls.previous),
+        ] {
+            if let Some(value) = packet.get_bool(key) {
+                *slot = Some(value);
+            }
         }
         if let Some(album_art_url) = packet.get_str("albumArtUrl") {
             let url = sanitize_text(album_art_url, 1024);

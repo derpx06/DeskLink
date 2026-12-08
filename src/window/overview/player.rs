@@ -399,6 +399,7 @@ mod tests {
             length: Some(281_000),
             position: Some(72_000),
             can_seek: true,
+            controls: Default::default(),
             player_list: Vec::new(),
             album: String::new(),
             position_at: None,
