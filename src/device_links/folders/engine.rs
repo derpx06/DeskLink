@@ -7,6 +7,9 @@
 
 use super::*;
 
+/// Why a file that arrived is not put in place: the rescan settles it.
+const CHANGED_HERE: &str = "changed here meanwhile";
+
 impl Worker {
     /// Starts the sends that may start now (see [`due_sends`]).
     pub(super) fn pump_sends(&mut self, index: usize, ended: &[String]) {
@@ -665,7 +668,7 @@ impl Worker {
         live.outstanding.retain(|path| *path != folder.relpath);
         let placed = target_path(&live.pair.root, &folder.relpath).and_then(|target| {
             if !unchanged(&target, live.book.manifest.get(&folder.relpath)) {
-                return Err("changed here meanwhile".into());
+                return Err(CHANGED_HERE.into());
             }
             put_in_place(stash, &target, entry.mtime)?;
             let metadata = fs::metadata(&target).map_err(|_| "vanished".to_string())?;
@@ -690,7 +693,14 @@ impl Worker {
                     },
                 );
             }
-            Err(_) => live.dirty = Some(Instant::now()),
+            Err(error) => {
+                live.dirty = Some(Instant::now());
+                // "Changed here meanwhile" heals by the rescan; a real failure
+                // shows as Failed on the item, and Retry asks for it again.
+                if error != CHANGED_HERE {
+                    live.failed.insert(folder.relpath.clone());
+                }
+            }
         }
         self.request_more(index);
         let live = &mut self.pairs[index];
