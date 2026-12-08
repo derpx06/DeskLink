@@ -1552,3 +1552,20 @@ fn an_idle_terminal_pump_sleeps_until_something_touches_the_bridge() {
     assert_eq!(pump_is_idle(&phone, token), None);
     end(&phone, newer);
 }
+
+#[test]
+fn an_attached_phone_touches_its_sessions_hourly_so_the_host_keeps_them() {
+    let mut registry = TerminalRegistry::new();
+    let mut bridge = new_bridge("phone-1");
+    let id = create(&mut bridge, &mut registry, Some(sleeping_command()));
+    attach(&mut bridge, &mut registry, &id);
+    std::thread::sleep(Duration::from_millis(60));
+    let session = registry.get(&id).unwrap();
+    assert!(session.idle_for() >= Duration::from_millis(50));
+    // Within the hour: nothing.
+    bridge.touch_attached(Instant::now());
+    assert!(session.idle_for() >= Duration::from_millis(50));
+    // Past it: the session reads as in use.
+    bridge.touch_attached(Instant::now() + super::bridge::TOUCH_EVERY);
+    assert!(session.idle_for() < Duration::from_millis(50));
+}

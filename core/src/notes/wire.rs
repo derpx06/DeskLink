@@ -319,6 +319,9 @@ pub fn handle_with(
                         let id = snippet.id.clone();
                         if !shelf.snippets.contains_key(&id)
                             && shelf.snippets.len() >= MAX_SNIPPET_ENTRIES
+                            && !drop_oldest_tombstone(&mut shelf.snippets, |s| {
+                                (s.deleted, s.modified)
+                            })
                         {
                             crate::limits::log_limited(
                                 "snippets-full",
@@ -367,7 +370,10 @@ pub fn handle_with(
                             .notes
                             .get(&id)
                             .is_some_and(|local| super::merge::not_siblings(local, &note));
-                        if !adds_no_entry && shelf.notes.len() >= MAX_NOTE_ENTRIES {
+                        if !adds_no_entry
+                            && shelf.notes.len() >= MAX_NOTE_ENTRIES
+                            && !drop_oldest_tombstone(&mut shelf.notes, |n| (n.deleted, n.modified))
+                        {
                             crate::limits::log_limited(
                                 "notes-full",
                                 "Notes are full; one was refused",
@@ -446,5 +452,39 @@ pub fn sent_to(shelf: &mut Shelf, kind: Kind, ids: &[String], peer: &str) {
         if let Some(modified) = shelf.notes.get(id).map(|note| note.modified) {
             shelf.record_sent(id, peer, modified);
         }
+    }
+}
+
+/// A full shelf makes room for a live entry by forgetting its oldest
+/// tombstone (a deletion already seen by both sides long ago matters least);
+/// false when there is none, and the entry is refused as before.
+fn drop_oldest_tombstone<T>(
+    map: &mut std::collections::BTreeMap<String, T>,
+    view: impl Fn(&T) -> (bool, i64),
+) -> bool {
+    let oldest = map
+        .iter()
+        .filter(|(_, entry)| view(entry).0)
+        .min_by_key(|(_, entry)| view(entry).1)
+        .map(|(id, _)| id.clone());
+    oldest.is_some_and(|id| map.remove(&id).is_some())
+}
+
+#[cfg(test)]
+mod tombstone_room_tests {
+    use super::drop_oldest_tombstone;
+    use std::collections::BTreeMap;
+
+    #[test]
+    fn the_oldest_tombstone_goes_and_live_entries_never_do() {
+        let mut map: BTreeMap<String, (bool, i64)> = BTreeMap::new();
+        map.insert("live".into(), (false, 1));
+        map.insert("old".into(), (true, 5));
+        map.insert("new".into(), (true, 9));
+        assert!(drop_oldest_tombstone(&mut map, |e| *e));
+        assert!(!map.contains_key("old") && map.contains_key("new"));
+        assert!(drop_oldest_tombstone(&mut map, |e| *e));
+        assert!(!drop_oldest_tombstone(&mut map, |e| *e), "only live ones left");
+        assert!(map.contains_key("live"));
     }
 }

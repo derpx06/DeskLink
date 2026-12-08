@@ -46,11 +46,18 @@ impl DesklinkApplication {
         let mut glide_asking = std::collections::HashSet::<String>::new();
         let mut glide_paused = std::collections::HashSet::<String>::new();
         let mut notices = crate::transfer_notice::Notices::default();
+        let mut reminded = std::time::Instant::now();
         crate::ticker::every_tick(move || {
             crate::guard("app tick", glib::ControlFlow::Continue, || {
                 let Some(app) = app.upgrade() else {
                     return glib::ControlFlow::Break;
                 };
+                // Note reminders come due with no window open too (the service
+                // starts without one).
+                if reminded.elapsed() >= std::time::Duration::from_secs(10) {
+                    reminded = std::time::Instant::now();
+                    crate::window::tick_reminders();
+                }
                 let Some(daemon) = app.daemon_handle() else {
                     return glib::ControlFlow::Continue;
                 };
@@ -137,6 +144,13 @@ impl DesklinkApplication {
                     notification.set_body(Some("Approve it in the window that just opened."));
                     notification.set_priority(gio::NotificationPriority::High);
                     notification.set_icon(&gio::ThemedIcon::new("derx06.desklink.com-symbolic"));
+                    // The dialog itself cannot be cancelled from here, but the
+                    // request can: ends this phone's sessions and tells it.
+                    notification.add_button_with_target_value(
+                        "Deny",
+                        "app.end-sessions",
+                        Some(&device.to_variant()),
+                    );
                     app.send_notification(Some(&format!("screen-approve-{device}")), &notification);
                 }
                 for device in to_withdraw {
@@ -161,6 +175,24 @@ impl DesklinkApplication {
                     notification.set_priority(gio::NotificationPriority::High);
                     notification.set_icon(&gio::ThemedIcon::new("derx06.desklink.com-symbolic"));
                     app.send_notification(Some(&format!("screen-failed-{device}")), &notification);
+                }
+                // Sound that was playing when the connection was rebuilt: it
+                // does not start again by itself, so say so.
+                for device in crate::device_links::webrtc::audio_session::take_dropped() {
+                    let phone = daemon
+                        .devices()
+                        .into_iter()
+                        .find(|known| known.id == device)
+                        .map_or_else(
+                            || "the device".to_string(),
+                            |known| crate::peer_words::peer_label(&known.name, &known.device_type),
+                        );
+                    let notification = gio::Notification::new(&format!(
+                        "Sound with {phone} stopped when the connection dropped"
+                    ));
+                    notification.set_body(Some("Turn it on again when you want it."));
+                    notification.set_icon(&gio::ThemedIcon::new("derx06.desklink.com-symbolic"));
+                    app.send_notification(Some(&format!("sound-dropped-{device}")), &notification);
                 }
                 // Chrome (or an Electron app) was open when accessibility came
                 // on: it cannot report text fields until restarted. Said once.
@@ -298,15 +330,7 @@ impl DesklinkApplication {
                 }
                 if let Some(tray) = app.imp().tray.borrow().as_ref() {
                     let devices = daemon.devices();
-                    let hand_off = devices.iter().any(|device| {
-                        device.feature_transport_ready
-                            && crate::window::can_send_feature(
-                                device,
-                                crate::device_links::packet::PACKET_TYPE_HANDOFF,
-                            )
-                    }) && crate::terminal_previews::sessions()
-                        .iter()
-                        .any(|info| info.exit_status.is_none());
+                    let hand_off = crate::device_links::desk_features::handoff_possible();
                     let menu = crate::desk_menu::entries(
                         &devices,
                         &crate::device_links::config::app_settings(),

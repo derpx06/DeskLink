@@ -567,6 +567,9 @@ impl DaemonWorker {
                 if let Some(notice) = crate::device_links::vault::take_notice() {
                     state::push_error(&errors, notice);
                 }
+                if let Some(notice) = crate::device_links::folders::take_notice() {
+                    state::push_error(&errors, notice);
+                }
                 // Files chosen while a phone was away go out now.
                 let ready: Vec<String> = connections
                     .iter()
@@ -625,6 +628,13 @@ impl DaemonWorker {
         self.start_mdns_advertiser();
         self.start_clipboard_listener();
         self.start_status_reconciler();
+        // The history names a phone from its first line, not only after the
+        // one-second reconcile has seen it.
+        if let Ok(config) = self.config.lock() {
+            for device in config.trusted_devices() {
+                crate::device_links::connection_log::remember_name(&device.id, &device.name);
+            }
+        }
         // What later network signals are compared with.
         network::note_network_view(self.network_view());
         // First run: start at login unless the user already decided.
@@ -635,6 +645,7 @@ impl DaemonWorker {
             Some(true) if crate::autostart::turned_off_elsewhere() => {
                 self.set_start_at_login(false)
             }
+            Some(true) => crate::autostart::repair_stale_entry(),
             Some(_) => {}
         }
         // Compiled out: no relay thread, no connection, no TURN requests.

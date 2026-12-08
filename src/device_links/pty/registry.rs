@@ -170,26 +170,41 @@ impl TerminalRegistry {
         cwd: Option<&std::path::Path>,
         title: Option<&str>,
     ) -> Result<PtySession, String> {
+        // The ssh agent reaches a phone's shell only behind a session password.
+        let agent = crate::device_links::config::app_settings()
+            .session_password
+            .is_some();
         if !self.host {
-            return PtySession::spawn_in(command, rows, cols, cwd, title);
+            return super::session::with_agent(agent, || {
+                PtySession::spawn_in(command, rows, cols, cwd, title)
+            });
         }
-        match super::remote::host(true) {
-            Ok(client) => client.create(super::remote::Req::Create {
-                rows,
-                cols,
-                owner: owner.to_string(),
-                cwd: cwd.map(|cwd| cwd.display().to_string()),
-                title: title.map(str::to_string),
-                argv: command.map(|c| {
-                    c.get_argv()
-                        .iter()
-                        .map(|a| a.to_string_lossy().into_owned())
-                        .collect()
-                }),
+        let request = super::remote::Req::Create {
+            rows,
+            cols,
+            owner: owner.to_string(),
+            cwd: cwd.map(|cwd| cwd.display().to_string()),
+            title: title.map(str::to_string),
+            argv: command.as_ref().map(|c| {
+                c.get_argv()
+                    .iter()
+                    .map(|a| a.to_string_lossy().into_owned())
+                    .collect()
             }),
+            agent,
+        };
+        match super::remote::host(true) {
+            Ok(client) => match client.create(request.clone()) {
+                // The host left (idle exit) after we last spoke to it: it ran
+                // nothing, so one fresh host is started for this terminal.
+                Err(_) if client.is_lost() => super::remote::host(true)?.create(request),
+                other => other,
+            },
             Err(error) if matches!(super::remote::link(), super::remote::Link::Deferred(_)) => {
                 eprintln!("[DeskLink] {error} Starting this terminal inside DeskLink.");
-                PtySession::spawn_in(command, rows, cols, cwd, title)
+                super::session::with_agent(agent, || {
+                    PtySession::spawn_in(command, rows, cols, cwd, title)
+                })
             }
             Err(error) => Err(error),
         }
@@ -402,14 +417,18 @@ pub(crate) fn folders(sessions: &[SessionInfo], recent: &[String]) -> Vec<String
     folders
 }
 
-/// The newest session still running, for Lock & Hand Off.
+/// The session still running that was last used (typed in or wrote output),
+/// for Lock & Hand Off; ties go to the newer one.
 pub(crate) fn newest_session() -> Option<SessionInfo> {
     let registry = registry().lock().ok()?;
     registry
         .list()
         .into_iter()
         .filter(|info| info.exit_status.is_none())
-        .max_by_key(|info| info.started_at)
+        .min_by_key(|info| {
+            let idle = registry.get(&info.id).map(|session| session.idle_for());
+            (idle, std::cmp::Reverse(info.started_at))
+        })
 }
 
 /// The idle limit for unattended sessions: `DESKLINK_TERMINAL_IDLE_SECS`, else

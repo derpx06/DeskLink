@@ -843,7 +843,9 @@ impl Editor {
         self.complete_box.set_visible(false);
         match note {
             Some(note) => {
-                self.saved.set_label("SAVED \u{b7} SYNCED WITH YOUR DEVICE");
+                self.saved.set_label(saved_words(
+                    crate::device_links::desk_features::ready_devices().len(),
+                ));
                 self.title.set_text(&note.title);
                 let buffer = self.body.buffer();
                 buffer.begin_irreversible_action();
@@ -1059,12 +1061,16 @@ impl Editor {
             Ok(Some(modified)) => {
                 self.dirty.set(false);
                 self.open.replace(Some((id, modified)));
-                self.saved.set_label("SAVED \u{b7} SYNCED WITH YOUR DEVICE");
+                self.saved.set_label(saved_words(
+                    crate::device_links::desk_features::ready_devices().len(),
+                ));
             }
             // Nothing to save (the text is what is stored).
             Ok(None) => {
                 self.dirty.set(false);
-                self.saved.set_label("SAVED \u{b7} SYNCED WITH YOUR DEVICE");
+                self.saved.set_label(saved_words(
+                    crate::device_links::desk_features::ready_devices().len(),
+                ));
             }
             Err(error) => {
                 // The text stays in the editor; nothing is thrown away.
@@ -2847,5 +2853,23 @@ mod tests {
             editor.sync_checks();
             assert_eq!(editor.check_count(), 0);
         });
+    }
+}
+
+/// The editor's "saved" line: synced only when a device is connected to receive it.
+fn saved_words(ready_devices: usize) -> &'static str {
+    if ready_devices > 0 {
+        "SAVED \u{b7} SYNCED WITH YOUR DEVICE"
+    } else {
+        "SAVED \u{b7} SYNCS WHEN YOUR DEVICE CONNECTS"
+    }
+}
+
+#[cfg(test)]
+mod saved_words_tests {
+    #[test]
+    fn synced_is_said_only_with_a_device_connected() {
+        assert!(super::saved_words(1).contains("SYNCED WITH"));
+        assert!(super::saved_words(0).contains("WHEN YOUR DEVICE CONNECTS"));
     }
 }

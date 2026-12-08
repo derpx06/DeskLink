@@ -136,6 +136,10 @@ impl PairingContext {
             return false;
         }
         clear_owed_not_paired(device_id);
+        crate::device_links::connection_log::record(
+            device_id,
+            crate::device_links::connection_log::ConnectionEvent::Paired,
+        );
         update_pair_state(&self.devices, device_id, PairState::Paired, None);
         super::handshake::begin_webrtc_after_accept(
             binding,
@@ -281,6 +285,13 @@ impl PairingContext {
     }
 
     fn revoke_pairing(&self, device_id: &str, reason: &str, remove_trust: bool) {
+        if remove_trust {
+            crate::device_links::connection_log::record_detail(
+                device_id,
+                crate::device_links::connection_log::ConnectionEvent::Unpaired,
+                reason,
+            );
+        }
         // Terminals outlive the WebRTC peer, so closing the peer below would
         // leave the phone's attachments and write leases behind.
         crate::device_links::webrtc::terminal_bridge::revoke_device(device_id);

@@ -170,6 +170,21 @@ impl Edge {
     }
 }
 
+/// Glide works with one phone: when turning it on for `target` takes it from
+/// another, the sentence that says so (`None` when it moves from nobody).
+pub(crate) fn moved_words(
+    current: Option<&str>,
+    target: &str,
+    name_of: impl Fn(&str) -> Option<String>,
+) -> Option<String> {
+    let from = current.filter(|from| *from != target)?;
+    Some(format!(
+        "Glide moved from {} to {}",
+        name_of(from).unwrap_or_else(|| "another device".into()),
+        name_of(target).unwrap_or_else(|| "this device".into()),
+    ))
+}
+
 /// Preferences → Glide: which phone, and where it sits.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct GlideSetting {

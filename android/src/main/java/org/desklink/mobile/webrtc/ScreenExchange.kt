@@ -197,6 +197,9 @@ object ScreenExchange {
     fun frameStalled(lastFrameAtMs: Long, nowMs: Long) = lastFrameAtMs > 0 && nowMs - lastFrameAtMs >= FRAME_STALL_MS
 
     const val REASON_NOT_ALLOWED = "not_allowed"
+
+    /** The desk's `control-denied` for a heartbeat of a lease it no longer holds: ask again, not a refusal. */
+    const val REASON_LEASE_EXPIRED = "lease-expired"
     const val REASON_BUSY = "busy"
 
     /** Sound of a shared screen is asked by the viewer and served by the holder only while the holder's screen is the video. */

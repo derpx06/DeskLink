@@ -46,6 +46,9 @@ pub enum DaemonEvent {
     /// Something at this computer failed with no device involved (no terminal app to show a
     /// session): told in a toast.
     DeskNotice { message: String },
+    /// What came of "Lock and hand off", also shown as a notification: the
+    /// screen is locked by then, and a toast in the window is not seen.
+    HandOffNotice { message: String },
     /// Glide (W6): the phone did not accept the pointer.
     GlideNotice { device_id: String, message: String },
     /// A phone asks to open a link that is not a web page (mail, SMS, map,

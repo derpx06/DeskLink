@@ -453,6 +453,7 @@ pub(crate) fn execute(host: &Host, request: Req) -> Resp {
             cwd,
             title,
             argv,
+            agent,
         } => {
             let command = argv
                 .filter(|argv| !argv.is_empty())
@@ -462,14 +463,16 @@ pub(crate) fn execute(host: &Host, request: Req) -> Resp {
             let Ok(mut registry) = host.registry.lock() else {
                 return err("terminal registry lock poisoned".into());
             };
-            match registry.create_in(
-                command,
-                rows,
-                cols,
-                &owner,
-                cwd.as_deref(),
-                title.as_deref(),
-            ) {
+            match super::session::with_agent(agent, || {
+                registry.create_in(
+                    command,
+                    rows,
+                    cols,
+                    &owner,
+                    cwd.as_deref(),
+                    title.as_deref(),
+                )
+            }) {
                 Ok(info) => Resp::Created {
                     info: info_of(&registry, &info),
                 },
@@ -673,6 +676,7 @@ mod tests {
             cwd: None,
             title: None,
             argv: Some(vec!["/bin/sh".into(), "-c".into(), script.into()]),
+            agent: false,
         }
     }
 
@@ -823,5 +827,32 @@ mod tests {
             fresh.sweep(host, t0, &gone, day),
             Sweep::Exit("the user's session ended")
         ));
+    }
+
+    /// TERMINALS-1: a host that idle-exited cannot have run a create, so the
+    /// client marks itself lost (the registry then starts a fresh host)
+    /// instead of failing every later create the same way.
+    #[test]
+    fn a_create_after_the_host_left_marks_the_client_lost() {
+        use std::io::Write;
+        let dir = socket_dir("gone");
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("terminal.sock");
+        let listener = std::os::unix::net::UnixListener::bind(&path).unwrap();
+        let hello = format!(
+            "READY {} {} 1 0\n",
+            super::super::remote::PROTOCOL,
+            super::super::remote::PROTOCOL
+        );
+        let talker = std::thread::spawn(move || {
+            let (mut stream, _) = listener.accept().unwrap();
+            stream.write_all(hello.as_bytes()).unwrap();
+            // The listener and the stream drop here: the host is gone.
+        });
+        let client = HostClient::connect(&path).ok().expect("connect");
+        talker.join().unwrap();
+        std::fs::remove_file(&path).unwrap();
+        assert!(client.create(sh("true")).is_err());
+        assert!(client.is_lost());
     }
 }

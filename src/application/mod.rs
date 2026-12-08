@@ -201,6 +201,10 @@ mod imp {
                 super::follow_activation_tokens(&connection);
             }
             crate::device_links::dnd::init();
+            // Accessibility a killed run left on goes back off.
+            let _ = std::thread::Builder::new()
+                .name("desklink-a11y-recover".into())
+                .spawn(crate::device_links::webrtc::text_focus::recover_accessibility);
             // Registered now (startup runs only in the primary instance), so
             // the notice is really shown before the crash is marked told.
             self.obj().report_previous_crash();
@@ -224,6 +228,7 @@ mod imp {
             // Do Not Disturb DeskLink set on a phone's behalf is put back
             // first, so nothing slower below can cost it.
             crate::device_links::dnd::quit_main();
+            crate::device_links::connection_log::note_quit();
             // A "Sending…" line must not outlive the process: its Cancel would
             // start a new one that can do nothing.
             if let Some(daemon) = self.obj().daemon_handle() {
@@ -434,6 +439,11 @@ impl DesklinkApplication {
     /// The one notification for the web links held from `device_id`: "N
     /// more links from <phone>", an Open button for each of the newest
     /// three; withdrawn when none is left.
+    /// Brings the main window up (a dialog on a hidden window is never seen).
+    pub(crate) fn raise_main_window(&self) {
+        present_window(&self.main_window());
+    }
+
     pub(crate) fn show_held_links(&self, device_id: &str) {
         let id = format!("held-links-{device_id}");
         let Some((phone, links)) = crate::device_links::daemon::held_links(device_id) else {
@@ -511,6 +521,16 @@ impl DesklinkApplication {
     /// and only from this click: a phone's packet never does.
     pub(crate) fn answer_ask(&self, device: &str, key: &str, allow: bool) {
         use crate::device_links::daemon::DaemonCommand;
+        // What lets a phone into the terminals, the unlock or the screen is not
+        // granted from a lock screen's notification button: the ask stays.
+        if allow
+            && matches!(key, "terminalAccess" | "unlockNearby" | "control")
+            && crate::desktop_env::locked_sampled() == Some(true)
+        {
+            self.main_window()
+                .show_feature_toast("Unlock this computer to allow that");
+            return;
+        }
         let Some(key) = crate::device_links::asks::take_incoming(device, key) else {
             // Nothing is turned on for a request that is gone (the gate holds); the click says so.
             self.main_window()
@@ -532,10 +552,28 @@ impl DesklinkApplication {
             "galleryAccepted" => daemon.send(DaemonCommand::SetGalleryAccept(id, true)),
             "keepAwakeAllowed" => daemon.send(DaemonCommand::SetKeepAwakeFrom(id, true)),
             "dndSync" => daemon.send(DaemonCommand::SetDndShare(id, true)),
-            "glide" => daemon.send(DaemonCommand::SetGlide(
-                id,
-                Some(crate::device_links::glide::Edge::Right),
-            )),
+            "glide" => {
+                let devices = daemon.devices();
+                if let Some(words) = crate::device_links::glide::moved_words(
+                    crate::device_links::config::app_settings()
+                        .glide
+                        .as_ref()
+                        .map(|glide| glide.device.as_str()),
+                    &id,
+                    |device| {
+                        devices
+                            .iter()
+                            .find(|view| view.id == device)
+                            .map(|view| view.name.clone())
+                    },
+                ) {
+                    self.main_window().show_feature_toast(&words);
+                }
+                daemon.send(DaemonCommand::SetGlide(
+                    id,
+                    Some(crate::device_links::glide::Edge::Right),
+                ))
+            }
             // A portal grant: Allow opens the desktop's own dialog.
             "control" => {
                 let window = self.main_window();

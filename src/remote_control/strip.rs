@@ -125,6 +125,8 @@ pub(crate) struct Seen<'a> {
     /// Why the phone ended the view ("declined": Not now on its prompt).
     pub(crate) ended: Option<&'a str>,
     pub(crate) lease_active: bool,
+    /// The phone reports its control switched off (Accessibility went away).
+    pub(crate) control_off: bool,
     pub(crate) phone: &'a str,
     /// The phone can be asked for control (its report has `control`).
     pub(crate) askable: bool,
@@ -247,6 +249,16 @@ pub(crate) fn status_notice(seen: Seen) -> Option<Notice> {
     }
     // Keys never vanish: with control, the phone's word on why they reached
     // no text field; without it, that typing needs control first.
+    if seen.lease_active && seen.control_off {
+        return Some(Notice {
+            stopped: true,
+            text: format!(
+                "Control stopped on {} \u{b7} turn Accessibility back on there",
+                seen.phone
+            ),
+            button: None,
+        });
+    }
     if seen.lease_active {
         return seen
             .typing
@@ -316,6 +328,15 @@ fn state_notice(seen: Seen) -> Option<Notice> {
                 .is_some_and(|why| why == "declined" || why.contains("not granted"))
             {
                 say(format!("Not allowed on {phone}"))
+            } else if let Some(why) = seen
+                .ended
+                .filter(|why| why.starts_with("This computer could not"))
+            {
+                say(why.to_string())
+            } else if seen.ended == Some("device_locked") {
+                say(format!(
+                    "{phone} locked, so it stopped sharing · unlock it and try again"
+                ))
             } else if seen.ended == Some("notifications_off") {
                 // The phone could not show its ask: nobody could tap Allow.
                 say(crate::device_links::asks::words(

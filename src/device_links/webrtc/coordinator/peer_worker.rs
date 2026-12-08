@@ -478,6 +478,20 @@ pub(super) fn spawn_event_worker(
                         );
                         show_phone_stream(&binding.device_id, stream);
                     }
+                    PeerEvent::AudioFailed(error) => {
+                        audio_playback_failed(
+                            &binding,
+                            &attempt_id,
+                            &wire,
+                            &sessions,
+                            &events,
+                            &error,
+                        );
+                    }
+                    PeerEvent::ScreenFailed(error) => {
+                        eprintln!("[DeskLink] WebRTC peer error: {error}");
+                        fail_phone_view(&binding, &attempt_id, &wire, &sessions, &error);
+                    }
                     // Most peer errors are not fatal (an oversized candidate, an
                     // empty message); a negotiation that truly cannot finish is
                     // caught by NEGOTIATION_TIMEOUT instead.
@@ -641,7 +655,7 @@ pub(super) fn reset_device_webrtc_state(device_id: &str) {
     crate::device_links::session_lock::forget_unlock(device_id);
     // A lost or replaced peer ends every sound session (the phone asks
     // again on its next link).
-    crate::device_links::webrtc::audio_session::end_all(device_id);
+    crate::device_links::webrtc::audio_session::end_all_dropped(device_id);
     crate::device_links::webrtc::capture::end(device_id);
     // What the phone said it had belongs to the connection that ended.
     crate::device_links::sync::forget_connection(device_id);
@@ -760,6 +774,11 @@ pub(super) fn rebuild_peer(
         debug_log!(
             "[DeskLink] {reason}; giving up after {} attempts. Waiting for the peer to offer.",
             recovery_attempt
+        );
+        crate::device_links::connection_log::record_detail(
+            &binding.device_id,
+            crate::device_links::connection_log::ConnectionEvent::Unreachable,
+            &reason.to_string(),
         );
         mark_error(
             devices,

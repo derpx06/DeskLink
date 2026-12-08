@@ -26,6 +26,9 @@ pub(super) struct StayAwake {
     retry_at: Option<Instant>,
     /// A refusal is reported once, not every retry.
     reported: bool,
+    /// The inhibitor being asked for on a thread of its own: logind's call can
+    /// take seconds, and this is polled from the one-second connection loop.
+    pending: Option<std::sync::mpsc::Receiver<Result<SleepGuard, String>>>,
 }
 
 impl StayAwake {
@@ -35,14 +38,37 @@ impl StayAwake {
             held: None,
             retry_at: None,
             reported: false,
+            pending: None,
         }
     }
 
     /// Makes the inhibitor match `wanted`. Returns an error only for the first
     /// lasting refusal after the wish became true.
     pub(super) fn apply(&mut self, wanted: bool) -> Result<(), String> {
+        let now = Instant::now();
+        if !wanted {
+            return self.apply_with(false, now, || Err(String::new()));
+        }
+        if let Some(answer) = self.pending.take() {
+            match answer.try_recv() {
+                Ok(result) => return self.apply_with(true, now, move || result),
+                Err(std::sync::mpsc::TryRecvError::Empty) => {
+                    self.pending = Some(answer);
+                    return Ok(());
+                }
+                Err(std::sync::mpsc::TryRecvError::Disconnected) => {}
+            }
+        }
+        if self.held.is_some() || self.retry_at.is_some_and(|at| now < at) {
+            return Ok(());
+        }
+        let (sender, receiver) = std::sync::mpsc::channel();
         let power = Arc::clone(&self.power);
-        self.apply_with(wanted, Instant::now(), move || power.inhibit_sleep())
+        std::thread::spawn(move || {
+            let _ = sender.send(power.inhibit_sleep());
+        });
+        self.pending = Some(receiver);
+        Ok(())
     }
 
     fn apply_with(
@@ -89,6 +115,23 @@ mod tests {
 
     fn awake() -> StayAwake {
         StayAwake::new(Arc::new(crate::platform::fake::FakePower::default()))
+    }
+
+    #[test]
+    fn apply_asks_logind_off_the_calling_thread_and_takes_the_answer_later() {
+        let mut awake = awake();
+        let started = Instant::now();
+        assert!(awake.apply(true).is_ok());
+        // Whatever the platform says, the caller was not made to wait for it.
+        assert!(started.elapsed() < Duration::from_secs(1));
+        for _ in 0..200 {
+            let _ = awake.apply(true);
+            if awake.pending.is_none() {
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        assert!(awake.pending.is_none(), "the answer was taken");
     }
 
     #[test]

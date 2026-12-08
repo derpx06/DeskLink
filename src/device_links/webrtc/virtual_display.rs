@@ -11,7 +11,7 @@
 
 use std::cell::Cell;
 use std::collections::HashMap;
-use std::sync::atomic::AtomicBool;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
@@ -45,7 +45,28 @@ const KEY_CACHE_MAX: usize = 1024;
 
 /// Whether this desktop can add a virtual monitor: a Wayland session whose
 /// ScreenCast portal offers the VIRTUAL source type.
+///
+/// The answer is a 3 s synchronous D-Bus call on the control thread, so it is
+/// remembered for [`SUPPORT_TTL`].
 pub(crate) fn supported() -> bool {
+    static MEMO: Mutex<Option<(Instant, bool)>> = Mutex::new(None);
+    if let Ok(memo) = MEMO.lock() {
+        if let Some((at, answer)) = *memo {
+            if at.elapsed() < SUPPORT_TTL {
+                return answer;
+            }
+        }
+    }
+    let answer = ask_supported();
+    if let Ok(mut memo) = MEMO.lock() {
+        *memo = Some((Instant::now(), answer));
+    }
+    answer
+}
+
+const SUPPORT_TTL: Duration = Duration::from_secs(10);
+
+fn ask_supported() -> bool {
     if std::env::var_os("WAYLAND_DISPLAY").is_none() {
         return false;
     }
@@ -151,17 +172,28 @@ pub(crate) fn connectors() -> Vec<String> {
 /// `before`), then sets its scale alone with [`pick_scale`]. Every other
 /// logical monitor is passed back exactly as it is. Returns the scale in
 /// effect (1 when DisplayConfig is absent or refuses).
-pub(crate) fn apply_scale(before: &[String], pixels: (i32, i32)) -> f64 {
+///
+/// Stops waiting when `cancel` is set. A refused `ApplyMonitorsConfig` (a stale
+/// serial, Mutter mid-reconfigure) is read again and retried inside the same
+/// deadline; a failing `GetCurrentState` (no DisplayConfig) gives up at once.
+pub(crate) fn apply_scale(before: &[String], pixels: (i32, i32), cancel: &AtomicBool) -> f64 {
     let deadline = Instant::now() + Duration::from_secs(4);
     loop {
+        if cancel.load(Ordering::Acquire) {
+            return 1.0;
+        }
+        let waiting = Instant::now() < deadline;
         match try_apply_scale(before, pixels) {
             Ok(Some(scale)) => return scale,
-            Ok(None) if Instant::now() < deadline => {
+            Ok(None) if waiting => {
                 std::thread::sleep(Duration::from_millis(100));
             }
             Ok(None) => {
                 eprintln!("[DeskLink] The extended display did not appear in the display layout");
                 return 1.0;
+            }
+            Err(error) if waiting && !error.starts_with(STATE_READ_FAILED) => {
+                std::thread::sleep(Duration::from_millis(100));
             }
             Err(error) => {
                 eprintln!("[DeskLink] Could not scale the extended display: {error}");
@@ -170,6 +202,9 @@ pub(crate) fn apply_scale(before: &[String], pixels: (i32, i32)) -> f64 {
         }
     }
 }
+
+/// `display_config`'s error prefix when the layout cannot even be read.
+const STATE_READ_FAILED: &str = "DisplayConfig GetCurrentState";
 
 fn try_apply_scale(before: &[String], pixels: (i32, i32)) -> Result<Option<f64>, String> {
     let state = display_config("GetCurrentState", None, Some(CURRENT_STATE))?;
@@ -366,7 +401,7 @@ impl VirtualDisplay {
 
     /// Records the monitor's logical size, once its scale is set: all that
     /// `screen-ready` needs (S1). The input region follows in
-    /// [`DesktopSession::settle_input`].
+    /// [`DesktopSession::settle_input`] (cancellable).
     pub(crate) fn settle(&self, logical: (i32, i32)) {
         let mut stream = self.stream.get();
         stream.width = logical.0.max(1);
@@ -377,11 +412,16 @@ impl VirtualDisplay {
 
 impl VirtualDisplay {
     /// Waits (briefly) for the monitor's input region, then primes the pointer.
-    fn wait_input_region(&self) {
+    fn wait_input_region(&self, cancel: &AtomicBool) {
         let stream = self.stream.get();
         if let Some(input) = &self.input {
             let width = Some(stream.width as u32);
-            if !input.wait_for_region(self.mapping_id.as_deref(), width, Duration::from_secs(4)) {
+            if !input.wait_for_region(
+                self.mapping_id.as_deref(),
+                width,
+                Duration::from_secs(4),
+                cancel,
+            ) {
                 eprintln!("[DeskLink] The extended display's input region did not appear");
             }
             // Measured on GNOME 50: the second absolute move after the
@@ -411,8 +451,8 @@ impl VirtualDisplay {
 }
 
 impl DesktopSession for VirtualDisplay {
-    fn settle_input(&self) {
-        self.wait_input_region();
+    fn settle_input(&self, cancel: &AtomicBool) {
+        self.wait_input_region(cancel);
     }
 
     fn active(&self) -> PortalStream {
@@ -467,8 +507,12 @@ impl DesktopSession for VirtualDisplay {
     }
 
     fn keyboard_keysym(&self, keysym: i32, pressed: bool) -> Result<(), String> {
-        let (code, level) = keycode_for(keysym as u32)
-            .ok_or_else(|| format!("No key types keysym {keysym:#x} here"))?;
+        let (code, level) = keycode_for(keysym as u32).ok_or_else(|| {
+            format!(
+                "{} {keysym:#x} here",
+                super::remote_desktop_portal::NO_KEY_TYPES
+            )
+        })?;
         // A shifted level is pressed with its modifiers around it (level 3 is
         // Shift+AltGr).
         let modifiers = level_modifiers(level);
@@ -522,10 +566,11 @@ pub(crate) fn selftest(pixels: (i32, i32)) -> Result<String, String> {
     pipeline
         .set_state(gst::State::Playing)
         .map_err(|error| format!("{error:?}"))?;
-    let scale = apply_scale(&before, pixels);
+    let never = AtomicBool::new(false);
+    let scale = apply_scale(&before, pixels, &never);
     let logical = logical_size(pixels, scale);
     display.settle(logical);
-    display.wait_input_region();
+    display.wait_input_region(&never);
     let mut moves = Vec::new();
     for (x, y) in [
         (0.0, 0.0),
@@ -575,6 +620,14 @@ pub(crate) fn selftest(pixels: (i32, i32)) -> Result<String, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_cancelled_share_does_not_wait_for_the_monitor() {
+        let started = Instant::now();
+        let cancelled = AtomicBool::new(true);
+        assert_eq!(apply_scale(&[], (1080, 2400), &cancelled), 1.0);
+        assert!(started.elapsed() < Duration::from_millis(500));
+    }
 
     #[test]
     fn level_three_is_shift_and_altgr() {

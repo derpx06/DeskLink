@@ -386,6 +386,14 @@ pub(crate) fn missing(facts: &Facts) -> Vec<Need> {
             fix: Fix::LogOut,
             allow: None,
         }),
+        Some(ExtensionStatus::OutOfDate) => needs.push(Need {
+            id: "extension",
+            on_phone: false,
+            title: "The top bar menu needs a newer DeskLink".into(),
+            detail: "This GNOME is newer than the menu supports. Update DeskLink to get it.".into(),
+            fix: Fix::None,
+            allow: None,
+        }),
         _ => {}
     }
 
@@ -636,6 +644,10 @@ pub(crate) fn phone_step(phone: &PhoneFacts, key: &str) -> Option<Need> {
     if step.on != Some(false) || !(phone.reports || key == "glide") {
         return None;
     }
+    // "Not now" is an answer: the feature is not wanted, so it is not a step.
+    if step.ask == Some(AskState::Declined) {
+        return None;
+    }
     let name = &phone.name;
     let waiting = step.ask == Some(AskState::Waiting);
     Some(Need {
@@ -869,7 +881,12 @@ pub(crate) fn run(anchor: &impl IsA<gtk::Widget>, need: &Need) {
         Fix::ApproveControl(id) => super::prefs::approve_remote_control(&window, id),
         Fix::AskPhone(id, key, _) => {
             if crate::device_links::asks::ask_phone(id, key, true) {
-                window.show_feature_toast("Asking the device. Tap Allow on it");
+                use crate::device_links::asks::{phone_ask, AskState};
+                window.show_feature_toast(if phone_ask(id, key) == Some(AskState::Undelivered) {
+                    "Can't reach the device right now. It will ask once it is connected"
+                } else {
+                    "Asking the device. Tap Allow on it"
+                });
             } else {
                 window.show_feature_toast("Already asked. Check the device");
             }
@@ -883,14 +900,32 @@ pub(crate) fn run(anchor: &impl IsA<gtk::Widget>, need: &Need) {
             }
         }
         Fix::TurnOnGlide(id) => {
+            let mut moved = None;
             if let Some(daemon) = daemon {
+                let devices = daemon.devices();
+                moved = crate::device_links::glide::moved_words(
+                    crate::device_links::config::app_settings()
+                        .glide
+                        .as_ref()
+                        .map(|glide| glide.device.as_str()),
+                    id,
+                    |device| {
+                        devices
+                            .iter()
+                            .find(|view| view.id == device)
+                            .map(|view| view.name.clone())
+                    },
+                );
                 daemon.send(DaemonCommand::SetGlide(
                     id.clone(),
                     Some(crate::device_links::glide::Edge::Right),
                 ));
             }
             open_settings(&window, CONTROL_PAGE);
-            window.show_feature_toast("Glide turned on. Choose where the device sits");
+            window
+                .show_feature_toast(&moved.unwrap_or_else(|| {
+                    "Glide turned on. Choose where the device sits".to_string()
+                }));
         }
         Fix::TurnOnBucket(id) => {
             if crate::device_links::folders::turn_on_bucket(id) {
@@ -907,7 +942,8 @@ pub(crate) fn run(anchor: &impl IsA<gtk::Widget>, need: &Need) {
         }
         Fix::Copy(command) => {
             window.clipboard().set_text(command);
-            window.show_feature_toast("Command copied");
+            window
+                .show_feature_toast("Command copied. Run it, then restart DeskLink so it notices");
         }
     }
     window.refresh_soon();
@@ -1156,18 +1192,10 @@ pub(crate) fn card(daemon: &DaemonHandle, needs: &[Need]) -> Option<gtk::Box> {
                 a,
             )
         };
-        rgba(0.25);
+        // A plain ring: the card does not know how many steps there were in
+        // all, so no part of it claims progress (it was a fixed half arc).
+        rgba(0.6);
         cr.arc(cx, cy, radius, 0.0, std::f64::consts::TAU);
-        let _ = cr.stroke();
-        rgba(1.0);
-        cr.set_line_cap(gtk::cairo::LineCap::Round);
-        cr.arc(
-            cx,
-            cy,
-            radius,
-            -std::f64::consts::FRAC_PI_2,
-            std::f64::consts::FRAC_PI_2,
-        );
         let _ = cr.stroke();
     });
     let words = if left == 1 {
@@ -1239,11 +1267,13 @@ pub(crate) fn card(daemon: &DaemonHandle, needs: &[Need]) -> Option<gtk::Box> {
     Some(card)
 }
 
-/// The ids of `needs`, for a page's redraw key.
+/// What a page's redraw key is made of: each need's id, its words and its
+/// button, so a row that goes from "Ask on phone" to Waiting or Timed out
+/// (same id) is drawn again.
 pub(crate) fn key(needs: &[Need]) -> String {
     needs
         .iter()
-        .map(|need| need.id)
+        .map(|need| format!("{}:{}:{:?}", need.id, need.title, need.fix))
         .collect::<Vec<_>>()
         .join(",")
 }
@@ -1438,6 +1468,10 @@ mod tests {
         );
     }
 
+    fn key_of(phone: &PhoneFacts, key: &str) -> String {
+        super::key(&phone_step(phone, key).into_iter().collect::<Vec<_>>())
+    }
+
     /// Each feature only the phone can turn on has its ask: off there, the
     /// need says so with Ask on phone; asked, where it stands; waiting, no
     /// button; on, nothing. An older phone that sends no report: no need.
@@ -1458,7 +1492,6 @@ mod tests {
             assert_eq!(need.fix.label(), Some("Ask on phone"));
             assert!(need.detail.contains("Allow"), "{key}: {}", need.detail);
             for (state, label) in [
-                (AskState::Declined, Some("Ask again")),
                 (AskState::TimedOut, Some("Ask again")),
                 (AskState::Undelivered, Some("Ask again")),
                 (AskState::Blocked, Some("Ask again")),
@@ -1472,6 +1505,19 @@ mod tests {
                 );
                 assert_eq!(need.fix.label(), label, "{key} {state:?}");
             }
+            // ASKS-1: each state is a different row, so a page redraws.
+            let keys: Vec<String> = [None, Some(AskState::Waiting), Some(AskState::TimedOut)]
+                .into_iter()
+                .map(|ask| {
+                    phone.steps[0].ask = ask;
+                    key_of(&phone, key)
+                })
+                .collect();
+            assert!(keys[0] != keys[1] && keys[1] != keys[2], "{keys:?}");
+            // ASKS-2: after Not now it is not a step.
+            phone.steps[0].ask = Some(AskState::Declined);
+            assert_eq!(phone_step(&phone, key), None, "{key}: declined");
+            phone.steps[0].ask = None;
             phone.steps[0].on = Some(true);
             assert_eq!(phone_step(&phone, key), None, "{key}: on");
             phone.steps[0].on = Some(false);

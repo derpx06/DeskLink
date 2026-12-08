@@ -583,6 +583,9 @@ pub(super) fn add_top_bar_rows(
             menu.set_subtitle("Installed — it appears after you log in again");
             menu.add_suffix(&log_out_button());
         }
+        ExtensionStatus::OutOfDate => {
+            menu.set_subtitle("This GNOME is newer than the menu supports — update DeskLink");
+        }
         ExtensionStatus::Off => {
             menu.set_subtitle(
                 "Off — your device, live sessions and quick actions in the top bar, and Unlock on the lock screen. Turning it on also allows GNOME user extensions (a setting for all of them); turning it off disables only this one.",

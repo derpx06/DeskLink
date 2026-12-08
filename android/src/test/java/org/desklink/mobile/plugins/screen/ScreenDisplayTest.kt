@@ -46,6 +46,15 @@ class ScreenDisplayTest {
     }
 
     @Test
+    fun aBadSizeMirrorsOnceAndKeepsExtendChosen() {
+        val context = ApplicationProvider.getApplicationContext<Application>()
+        ScreenDisplay.choose(context, "deskB", ScreenDisplay.EXTEND)
+        ScreenDisplay.mirrorOnce("deskB")
+        assertEquals(ScreenDisplay.MIRROR, ScreenDisplay.requested(context, "deskB"))
+        assertEquals(ScreenDisplay.EXTEND, ScreenDisplay.requested(context, "deskB"))
+    }
+
+    @Test
     fun requestViewAndScreenReadyCarryD1() {
         val json = JSONObject()
             .put("remoteSessionVersion", 1).put("kind", "screen-ready").put("sessionAttemptId", "a").put("deviceId", "desk")

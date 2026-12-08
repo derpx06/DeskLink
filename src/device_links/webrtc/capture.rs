@@ -37,9 +37,11 @@ pub(crate) fn text_unsupported(device_id: &str) {
     }
 }
 
-/// The phone gives up after 120 s; the desk forgets a capture a little
-/// after that, in case its cancellation never arrived.
-const FORGET_AFTER: Duration = Duration::from_secs(150);
+/// The phone gives up on an unopened capture after 120 s, but a scan or QR
+/// open in its camera has no deadline: the desk keeps the capture for 10
+/// minutes (so a slow scan's result is still taken) and forgets it then, in
+/// case its cancellation never arrived.
+const FORGET_AFTER: Duration = Duration::from_secs(600);
 /// Notices kept for a window that is not there.
 const MAX_NOTICES: usize = 16;
 
@@ -303,9 +305,16 @@ pub(crate) fn wifi(text: &str) -> Option<Wifi> {
         None => "",
     }
     .to_string();
+    // The code's own format quotes a value that would read as hex
+    // (`S:"1234abcd"`): the quotes are not part of the name or password.
+    let unquote = |value: String| match value.strip_prefix('"').and_then(|v| v.strip_suffix('"')) {
+        Some(inner) => inner.to_string(),
+        None => value,
+    };
+    let ssid = unquote(ssid);
     Some(Wifi {
         ssid,
-        password: fields.remove("P").unwrap_or_default(),
+        password: unquote(fields.remove("P").unwrap_or_default()),
         hidden: fields.remove("H").as_deref() == Some("true"),
         security,
     })
@@ -670,6 +679,11 @@ mod tests {
         assert_eq!(kind("WIFI:S:a;T:WPA2-EAP;;").as_deref(), Some("EAP"));
         assert_eq!(kind("WIFI:S:a;T:WPA2;P:x;;").as_deref(), Some("WPA"));
         assert_eq!(kind("WIFI:S:a;T:mystery;;").as_deref(), Some("OTHER"));
+        // Quotes around a hex-looking value belong to the format, not the value.
+        assert_eq!(
+            wifi(r#"WIFI:S:"1234abcd";T:WPA;P:"deadbeef01";;"#).map(|w| (w.ssid, w.password)),
+            Some(("1234abcd".into(), "deadbeef01".into()))
+        );
         assert_eq!(wifi("https://example.com"), None);
         assert_eq!(wifi("WIFI:T:WPA;P:x;;"), None, "no network name");
     }

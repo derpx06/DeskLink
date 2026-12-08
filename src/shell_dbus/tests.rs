@@ -6,19 +6,46 @@ use super::*;
 
 #[test]
 fn a_running_menu_with_its_files_gone_reads_off() {
-    assert_eq!(status_of(true, true, true, false), ExtensionStatus::Active);
-    assert_eq!(status_of(true, true, false, false), ExtensionStatus::Off);
     assert_eq!(
-        status_of(false, false, true, false),
+        status_of(true, true, true, false, false),
+        ExtensionStatus::Active
+    );
+    assert_eq!(
+        status_of(true, true, false, false, false),
+        ExtensionStatus::Off
+    );
+    assert_eq!(
+        status_of(false, false, true, false, false),
         ExtensionStatus::NeedsLogin
     );
-    assert_eq!(status_of(false, true, true, false), ExtensionStatus::Off);
+    assert_eq!(
+        status_of(false, true, true, false, false),
+        ExtensionStatus::Off
+    );
     // Loaded once and failed (the old copy threw): only a log-in loads it again.
     assert_eq!(
-        status_of(false, true, true, true),
+        status_of(false, true, true, true, false),
         ExtensionStatus::NeedsLogin
     );
-    assert_eq!(status_of(false, false, false, false), ExtensionStatus::Off);
+    assert_eq!(
+        status_of(false, false, false, false, false),
+        ExtensionStatus::Off
+    );
+    // The first Shell newer than shell-version: Turn on cannot work.
+    assert_eq!(
+        status_of(false, true, true, false, true),
+        ExtensionStatus::OutOfDate
+    );
+}
+
+/// The shipped metadata names every Shell DeskLink was built for, up to the newest in CI's list.
+#[test]
+fn metadata_shell_versions_are_listed_and_end_at_the_newest_known() {
+    let metadata =
+        include_str!("../../gnome-shell-extension/desklink@derx06.github.io/metadata.json");
+    for version in ["45", "50", "51"] {
+        assert!(metadata.contains(&format!("\"{version}\"")), "{version}");
+    }
 }
 
 /// W13: the top bar gets a phone's shown items with `base` on this
@@ -966,4 +993,60 @@ fn the_desk_dict_carries_the_update_values_and_show_update_has_no_arguments() {
         assert!(dict.contains(key), "{key}");
     }
     assert!(XML.contains("<method name=\"ShowUpdate\"/>"));
+}
+
+/// The search provider and the KRunner runner answer only their own caller.
+#[test]
+fn search_and_krunner_check_who_is_calling_before_they_answer() {
+    for (source, name) in [
+        (include_str!("../search_provider.rs"), "org.gnome.Shell"),
+        (include_str!("../kde.rs"), "org.kde.krunner"),
+    ] {
+        let gate = source.find("caller_owns(").expect("gate present");
+        let verbs = source.find("match method {").expect("verbs present");
+        assert!(gate < verbs, "the owner check comes before any verb");
+        assert!(source.contains(name));
+    }
+}
+
+#[test]
+fn a_packaged_copy_counts_as_installed_and_a_matching_one_is_not_shadowed() {
+    let data = std::env::temp_dir().join(format!("desklink-sys-ext-{}", std::process::id()));
+    let dir = data
+        .join("gnome-shell")
+        .join("extensions")
+        .join(EXTENSION_UUID);
+    std::fs::create_dir_all(&dir).unwrap();
+    assert!(
+        system_copies(std::slice::from_ref(&data)).is_empty(),
+        "no metadata, no copy"
+    );
+    install_extension_files(&dir).unwrap();
+    assert_eq!(
+        system_copies(std::slice::from_ref(&data)),
+        vec![dir.clone()]
+    );
+    assert!(is_shipped_copy(&dir));
+    std::fs::write(dir.join("metadata.json"), "{}").unwrap();
+    assert!(
+        !is_shipped_copy(&dir),
+        "a changed copy is not the shipped one"
+    );
+    std::fs::remove_dir_all(&data).ok();
+}
+
+#[test]
+fn a_new_shell_owner_is_taken_at_once_without_a_question() {
+    let mut cache = OwnerCache::default();
+    let now = std::time::Instant::now();
+    assert_eq!(
+        check_the_shell(&mut cache, now, ":1.9", || Some(":1.2".into())),
+        Check::NotTheShell
+    );
+    // Within the throttle window a restart would read Throttled; the signal fixes that.
+    cache.note_owner(Some(":1.9".into()));
+    assert_eq!(
+        check_the_shell(&mut cache, now, ":1.9", || panic!("no question")),
+        Check::Shell
+    );
 }

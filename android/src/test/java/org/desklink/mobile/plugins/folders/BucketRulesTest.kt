@@ -240,6 +240,18 @@ class BucketRulesTest {
     }
 
     @Test
+    fun theDesksLimitIsTheOneUsed() {
+        val gib = 1L shl 30
+        assertEquals(FolderSync.MAX_BUCKET_BYTES, FolderSync.deskLimit(0))
+        assertEquals(50 * gib, FolderSync.deskLimit(50 * gib))
+        assertEquals(gib, FolderSync.deskLimit(5))
+        assertEquals(40 * gib, FolderSync.warnAt(50 * gib))
+        val r = FolderSync.admit(listOf(gib), 20 * gib, 0, 50 * gib)
+        assertEquals(listOf(0), r.accepted)
+        assertEquals(1, FolderSync.admit(listOf(gib), 20 * gib, 0, 20 * gib).bucketFull)
+    }
+
+    @Test
     fun theBucketRefusesAdditionsPast10GbAndWarnsFrom8() {
         assertEquals(8L shl 30, FolderSync.WARN_BUCKET_BYTES)
         assertEquals(10L shl 30, FolderSync.MAX_BUCKET_BYTES)

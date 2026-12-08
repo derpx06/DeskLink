@@ -40,15 +40,15 @@ fn a_received_file_is_complete_only_once_it_is_placed_recorded_and_listed() {
     assert!(hand.link.sent(FileAction::Error).is_empty());
 }
 
-/// A destination that refuses the file: the sender gets `error` and never
-/// `complete`, nothing is listed as received, the verified part stays, and
-/// the same transfer offered again only has to be placed.
+/// A destination that refuses the file: the sender is asked to wait (never
+/// `error`, never `complete`), nothing is listed as received, the verified
+/// part stays, and the file is placed on a later try once the folder allows it.
 #[test]
-fn a_file_that_cannot_be_placed_is_an_error_never_a_complete_and_keeps_its_part() {
+fn a_file_that_cannot_be_placed_waits_and_is_placed_when_it_can_be() {
     use std::os::unix::fs::PermissionsExt;
     // Root writes anywhere: the refusal is staged as `nobody` instead.
     if !crate::test_privileges::unprivileged(
-        "device_links::webrtc::transfer_manager::tests::placing::a_file_that_cannot_be_placed_is_an_error_never_a_complete_and_keeps_its_part",
+        "device_links::webrtc::transfer_manager::tests::placing::a_file_that_cannot_be_placed_waits_and_is_placed_when_it_can_be",
     ) {
         return;
     }
@@ -57,22 +57,18 @@ fn a_file_that_cannot_be_placed_is_an_error_never_a_complete_and_keeps_its_part(
     let downloads = hand.base.join("dl");
     fs::set_permissions(&downloads, fs::Permissions::from_mode(0o500)).unwrap();
     send_whole(&hand, id(1), "refused.bin", &data, &hashes);
-    let error = eventually("the error", || hand.reply(FileAction::Error));
-    assert_eq!(error.code.as_deref(), Some(code::INTERNAL));
-    assert!(
-        error
-            .message
-            .as_deref()
-            .is_some_and(|message| message.contains("not allowed")),
-        "{error:?}"
+    // The sender is asked to wait, never told it failed or completed.
+    let pause = eventually("the pause", || hand.reply(FileAction::Pause));
+    assert_eq!(
+        pause.reason.as_deref(),
+        Some(crate::device_links::webrtc::file_protocol::reason::STORAGE_FULL)
     );
+    assert!(hand.link.sent(FileAction::Error).is_empty());
     assert!(
         hand.link.sent(FileAction::Complete).is_empty(),
         "never complete"
     );
     assert!(names(&downloads).is_empty(), "nothing published");
-    let failed = eventually("the failure", || failed_with(id(1)));
-    assert!(failed.contains("not allowed"), "{failed}");
     assert!(
         !outcomes(id(1))
             .iter()
@@ -84,14 +80,9 @@ fn a_file_that_cannot_be_placed_is_an_error_never_a_complete_and_keeps_its_part(
         !names(&hand.base.join("state")).is_empty(),
         "the part is kept"
     );
-    // The folder is allowed again; the same transfer, offered again, resumes
-    // at the end and only has to be placed.
+    // The folder is allowed again: the same transfer is placed on the next
+    // try and only then completed.
     fs::set_permissions(&downloads, fs::Permissions::from_mode(0o700)).unwrap();
-    hand.send(hand.offer(id(1), "refused.bin", data.len() as u64));
-    eventually("accepted again", || {
-        (hand.link.sent(FileAction::Accept).len() == 2).then_some(())
-    });
-    say_done(&hand, id(1), data.len() as u64, &hashes);
     eventually("the complete", || hand.reply(FileAction::Complete));
     assert_eq!(fs::read(downloads.join("refused.bin")).unwrap(), data);
 }

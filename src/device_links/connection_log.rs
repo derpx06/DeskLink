@@ -40,6 +40,12 @@ pub enum ConnectionEvent {
     /// the reason code).
     UnlockRefused,
     UnlockedByPhone,
+    /// A phone was paired (accepted here or there).
+    Paired,
+    /// A pairing ended (`detail`: from where).
+    Unpaired,
+    /// The phone could not be reached after the whole ladder of retries.
+    Unreachable,
 }
 
 impl ConnectionEvent {
@@ -58,6 +64,9 @@ impl ConnectionEvent {
             Self::SettingsChanged => "Changed a setting here",
             Self::UnlockRefused => "Unlock refused",
             Self::UnlockedByPhone => "Unlocked this computer",
+            Self::Paired => "Paired",
+            Self::Unpaired => "Unpaired",
+            Self::Unreachable => "Could not reach it",
         }
     }
 }
@@ -176,6 +185,52 @@ pub fn note_ready(device_id: &str, ready: bool) {
                 ConnectionEvent::Connected
             } else {
                 ConnectionEvent::Disconnected
+            },
+        );
+    }
+}
+
+/// A `SettingsChanged` detail (`key=on`) in words for the history.
+pub fn setting_words(detail: &str) -> String {
+    let Some((key, value)) = detail.split_once('=') else {
+        return detail.to_string();
+    };
+    let name = match key {
+        "keepAwake" => "Keep awake",
+        "clipboard" => "Clipboard sync",
+        "notifications" => "Notifications on this computer",
+        "commandAlerts" => "Alerts when a command finishes",
+        "unlockNearby" => "Unlock nearby",
+        "galleryAccepted" => "Accept photos",
+        "dndSync" => "Do Not Disturb sharing",
+        other => other,
+    };
+    format!("{name} turned {value}")
+}
+
+/// A clean quit: every device last logged as connected gets its
+/// `Disconnected` now (written here, not queued: the process is ending), so
+/// two `Connected` never follow each other.
+pub fn note_quit() {
+    let gone: Vec<String> = READY
+        .lock()
+        .ok()
+        .and_then(|mut logged| logged.take())
+        .map(|logged| logged.into_iter().collect())
+        .unwrap_or_default();
+    let Some(path) = log_path() else {
+        return;
+    };
+    for device_id in gone {
+        append(
+            &path,
+            &ConnectionEntry {
+                ts: now(),
+                device_name: name_of(&device_id),
+                device_id,
+                event: ConnectionEvent::Disconnected,
+                path: None,
+                detail: Some("DeskLink quit".to_string()),
             },
         );
     }
@@ -586,5 +641,26 @@ mod tests {
             .recv_timeout(std::time::Duration::from_secs(5))
             .unwrap();
         assert_ne!(ran_on, caller);
+    }
+}
+
+#[cfg(test)]
+mod words_tests {
+    use super::*;
+
+    #[test]
+    fn a_setting_change_reads_in_words_and_a_quit_closes_what_was_open() {
+        assert_eq!(setting_words("keepAwake=on"), "Keep awake turned on");
+        assert_eq!(setting_words("odd"), "odd");
+        // A clean quit logs Disconnected for what was connected, once.
+        note_ready("quit-phone", true);
+        note_quit();
+        note_quit();
+        let lines = std::fs::read_to_string(log_path().unwrap()).unwrap();
+        let closing = lines
+            .lines()
+            .filter(|line| line.contains("quit-phone") && line.contains("DeskLink quit"))
+            .count();
+        assert_eq!(closing, 1);
     }
 }

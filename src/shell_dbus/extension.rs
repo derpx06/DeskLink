@@ -46,6 +46,12 @@ fn extension_info(reply: &Variant) -> glib::VariantDict {
 
 /// The extension's `state` when GNOME Shell failed to load it (ERROR).
 const EXTENSION_ERROR: f64 = 3.0;
+/// `ExtensionState.OUT_OF_DATE`: GNOME Shell is newer than the extension's `shell-version`.
+const EXTENSION_OUT_OF_DATE: f64 = 4.0;
+
+pub(super) fn is_out_of_date(info: &glib::VariantDict) -> bool {
+    info.lookup::<f64>("state").ok().flatten() == Some(EXTENSION_OUT_OF_DATE)
+}
 
 /// GNOME tried to load ours and it failed (an old copy that threw): it stays so until the next
 /// log-in on Wayland, whatever is switched on in between.
@@ -66,6 +72,8 @@ const APPINDICATOR_UUIDS: [&str; 2] = [
 thread_local! {
     pub(super) static EXTENSION_IS_ACTIVE: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
     /// GNOME failed to load ours ([`is_errored`]): only a log-in loads it again.
+    /// GNOME Shell is newer than the copy's `shell-version`: "Turn on" cannot help.
+    pub(super) static EXTENSION_OUT_OF_DATE_FLAG: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
     pub(super) static EXTENSION_ERRORED: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
     /// GNOME Shell has loaded ours (it may still be off): `GetExtensionInfo`
     /// is not empty. A copy written this session is not loaded until the
@@ -82,14 +90,18 @@ pub enum ExtensionStatus {
     /// Written for this user; GNOME loads it at the next login.
     NeedsLogin,
     Off,
+    /// The running GNOME Shell is newer than this DeskLink's extension supports.
+    OutOfDate,
 }
 
 pub fn extension_status() -> ExtensionStatus {
     status_of(
         extension_active(),
         EXTENSION_KNOWN.with(|known| known.get()),
-        user_extension_dir().join("metadata.json").is_file(),
+        user_extension_dir().join("metadata.json").is_file()
+            || !system_copies(&glib::system_data_dirs()).is_empty(),
         EXTENSION_ERRORED.with(|errored| errored.get()),
+        EXTENSION_OUT_OF_DATE_FLAG.with(|flag| flag.get()),
     )
 }
 
@@ -100,7 +112,11 @@ pub(super) fn status_of(
     known: bool,
     installed: bool,
     errored: bool,
+    out_of_date: bool,
 ) -> ExtensionStatus {
+    if out_of_date && !active {
+        return ExtensionStatus::OutOfDate;
+    }
     match (active, installed) {
         (true, true) => ExtensionStatus::Active,
         // Not loaded yet, or loaded once and failed: either way only a log-in helps, and
@@ -172,20 +188,38 @@ pub fn log_out() {
     );
 }
 
+/// When this process began (set when tracking starts, which is at start-up).
+static STARTED: std::sync::OnceLock<std::time::SystemTime> = std::sync::OnceLock::new();
+
+/// An update wrote a newer copy than the one the Shell is running: its install
+/// stamp is newer than this process, and only a log-in loads it.
+pub fn running_copy_is_stale() -> bool {
+    let Some(started) = STARTED.get() else {
+        return false;
+    };
+    extension_active()
+        && std::fs::metadata(user_extension_dir().join(INSTALL_STAMP))
+            .and_then(|meta| meta.modified())
+            .is_ok_and(|written| written > *started)
+}
+
 /// What `GetExtensionInfo` says about our own extension.
 fn note_ours(info: &glib::VariantDict) {
     EXTENSION_IS_ACTIVE.with(|cell| cell.set(is_active(info)));
     EXTENSION_ERRORED.with(|cell| cell.set(is_errored(info)));
+    EXTENSION_OUT_OF_DATE_FLAG.with(|cell| cell.set(is_out_of_date(info)));
     EXTENSION_KNOWN.with(|cell| cell.set(info.lookup_value("uuid", None).is_some()));
 }
 
 pub(super) fn track_extension(connection: &gio::DBusConnection) {
+    STARTED.get_or_init(std::time::SystemTime::now);
     if !is_gnome(&std::env::var("XDG_CURRENT_DESKTOP").unwrap_or_default()) {
         return;
     }
     let set = |info: &glib::VariantDict| {
         EXTENSION_IS_ACTIVE.with(|cell| cell.set(is_active(info)));
         EXTENSION_ERRORED.with(|cell| cell.set(is_errored(info)));
+        EXTENSION_OUT_OF_DATE_FLAG.with(|cell| cell.set(is_out_of_date(info)));
         EXTENSION_KNOWN.with(|cell| cell.set(true));
     };
     // Broadcast by the Shell (and the extensions service); any sender.
@@ -286,8 +320,10 @@ pub(super) fn offer_extension(app: &DesklinkApplication) {
         gio::ActionEntry::builder("shell-extension-show")
             .activate(|app: &DesklinkApplication, _, _| {
                 let notification = match turn_on_extension() {
-                    Ok(false) => return,
-                    Ok(true) => {
+                    // Already on in the settings but not loaded: only a
+                    // log-in helps, and saying nothing looked like a dead button.
+                    Ok(false) if extension_active() => return,
+                    Ok(_) => {
                         let notification = gio::Notification::new("Top bar menu turned on");
                         notification.set_body(Some(RELOGIN_NOTE));
                         notification.add_button("Log out now", "app.log-out");
@@ -404,7 +440,10 @@ pub(super) fn offer_extension(app: &DesklinkApplication) {
             EXTENSION_UUID,
             move |reply| {
                 let Ok(reply) = reply else { return };
-                if is_active(&extension_info(&reply)) {
+                // Turned on but not loaded yet (needs a log-in): not offered again.
+                if is_active(&extension_info(&reply))
+                    || extension_status() == ExtensionStatus::NeedsLogin
+                {
                     return;
                 }
                 let notification =
@@ -500,7 +539,16 @@ fn turn_on(replace: bool) -> Result<bool, String> {
             .join("desklink")
             .join(format!("extension-backup-{at}"))
     });
-    let written = install_extension_files_with(&user_extension_dir(), backup.as_deref())?;
+    // A packaged copy of this very build needs no user copy shadowing it.
+    let packaged = !user_extension_dir().join("metadata.json").is_file()
+        && system_copies(&glib::system_data_dirs())
+            .iter()
+            .any(|dir| is_shipped_copy(dir));
+    let written = if packaged {
+        false
+    } else {
+        install_extension_files_with(&user_extension_dir(), backup.as_deref())?
+    };
     let settings = gio::Settings::new("org.gnome.shell");
     settings
         .set_boolean("disable-user-extensions", false)

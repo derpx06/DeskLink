@@ -195,6 +195,11 @@ fn valid_uid(uid: &str) -> bool {
 
 /// The K2 requests for `uids`: at most [`UIDS_PER_REQUEST`] each, and each
 /// one data-channel message on the wire (uids may be 256 bytes).
+/// Requests sent at once; the phone's limit is 60 a minute (`ContactsPlugin`).
+pub(crate) const BURST_REQUESTS: usize = 5;
+/// Between the requests after the burst: under 60 a minute.
+pub(crate) const PACE: std::time::Duration = std::time::Duration::from_millis(1100);
+
 fn vcard_requests(uids: &[String]) -> Vec<NetworkPacket> {
     let budget = crate::device_links::webrtc::MAX_FEATURE_PACKET_BYTES - 256;
     let mut packets = Vec::new();
@@ -598,16 +603,22 @@ pub(crate) fn on_snapshot(
         forget(device_id);
         return Vec::new();
     }
-    let ask = with_book(device_id, |book, dir| {
+    let (ask, changed) = with_book(device_id, |book, dir| {
         let before = book.contacts.len();
         let ask = apply_snapshot(book, snapshot);
-        if book.contacts.len() != before {
+        let resized = book.contacts.len() != before;
+        if resized {
             save_logged(dir, device_id, book);
         }
-        ask
+        // Nothing to fetch and nothing added or removed: the same book again.
+        let changed = resized || !ask.is_empty();
+        (ask, changed)
     })
     .unwrap_or_default();
-    GENERATION.fetch_add(1, Ordering::Relaxed);
+    // An identical snapshot must not make the open Contacts page redraw.
+    if changed {
+        GENERATION.fetch_add(1, Ordering::Relaxed);
+    }
     debug_log!(
         "[Contacts] Snapshot from {device_id}: asking for {} vCards",
         ask.len()
@@ -1143,6 +1154,12 @@ X-UNKNOWN:ignored\r\nREV:2026-10-01T10:00:00Z\r\nEND:VCARD\r\n";
         // Nothing changed: nothing asked.
         let (same, _) = parse_snapshot(&snapshot(&[("b", "2"), ("c", "1")], true)).unwrap();
         assert!(apply_snapshot(&mut book, same).is_empty());
+    }
+
+    #[test]
+    fn the_pace_stays_under_the_phones_sixty_a_minute() {
+        // The burst plus what PACE lets through in the first minute stays under 60.
+        assert!(BURST_REQUESTS + (60_000 / PACE.as_millis() as usize) < 60);
     }
 
     #[test]

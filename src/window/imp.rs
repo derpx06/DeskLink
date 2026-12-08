@@ -504,13 +504,9 @@ impl ObjectImpl for DesklinkWindow {
             gio::ActionEntry::builder("new-terminal")
                 .parameter_type(Some(glib::VariantTy::STRING))
                 .activate(|window: &super::DesklinkWindow, _, _| {
-                    match crate::device_links::pty::desk::new_desk_session() {
-                        Ok(_) => window.refresh_soon(),
-                        Err(error) => {
-                            eprintln!("[UI] Could not start a terminal: {error}");
-                            window.show_feature_toast("Could not start a terminal");
-                        }
-                    }
+                    window.start_desk_terminal(None, "Could not start a terminal", |window| {
+                        window.refresh_soon()
+                    });
                 })
                 .build(),
             // A new shell here, started in a folder ("~/api").
@@ -520,13 +516,11 @@ impl ObjectImpl for DesklinkWindow {
                     let Some(folder) = parameter.and_then(|value| value.get::<String>()) else {
                         return;
                     };
-                    match crate::device_links::pty::desk::new_desk_session_in(&folder) {
-                        Ok(_) => window.refresh_soon(),
-                        Err(error) => {
-                            eprintln!("[UI] Could not start a terminal in {folder}: {error}");
-                            window.show_feature_toast("Could not start a terminal there");
-                        }
-                    }
+                    window.start_desk_terminal(
+                        Some(folder),
+                        "Could not start a terminal there",
+                        |window| window.refresh_soon(),
+                    );
                 })
                 .build(),
             // Ctrl+1 to Ctrl+6: a page by name, from the keyboard only.

@@ -129,6 +129,9 @@ pub(crate) fn link_to_send(typed: &str) -> Option<String> {
     Some(if bare {
         format!("https://{typed}")
     } else {
-        typed.to_string()
+        // "HTTPS://x" is sent as "https://x": the phone tells a link from text
+        // by a lowercase scheme.
+        let (scheme, tail) = typed.split_at(typed.find("://").unwrap_or(0));
+        format!("{}{tail}", scheme.to_ascii_lowercase())
     })
 }

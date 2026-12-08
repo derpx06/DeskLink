@@ -89,6 +89,7 @@ share DeskLink's address space either way.
 | `--talk-name=org.gnome.Shell.Extensions` | The optional top-bar extension (turn on, turn off, state). |
 | `--talk-name=org.a11y.Bus` | Accessibility (screen readers). |
 | `--filesystem=xdg-run/pipewire-0` | Sound with the phone: its sound plays here and this computer's sound or microphone goes to it, as PipeWire streams (screen capture gets its PipeWire stream from the portal and does not need this). |
+| `--filesystem=xdg-config/ibus:ro` | The phone's keyboard comes up by itself when a text field has focus: DeskLink reads where the IBus daemon listens from `~/.config/ibus/bus` (read only). Without it that follows nothing under Flatpak. |
 | `--filesystem=xdg-download` | Where received files land. |
 | `--filesystem=~/DeskLink Bucket:create` | The Bucket folder, created on first use. |
 

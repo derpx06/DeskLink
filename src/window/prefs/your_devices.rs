@@ -129,15 +129,25 @@ pub(super) fn signature(daemon: &DaemonHandle) -> String {
             crate::device_links::packet::PACKET_TYPE_INTRODUCE,
         )
     };
-    let offered = OFFERED.with(|offered| offered.borrow().clone());
+    let offered = offered_now();
     format!("{lines:?}{:?}", offers(&devices, &takes, &offered))
 }
 
 thread_local! {
     /// Pairs offered since the window opened (ids sorted), so a click is
     /// not offered again at once.
-    static OFFERED: std::cell::RefCell<Vec<(String, String)>> =
+    static OFFERED: std::cell::RefCell<Vec<((String, String), std::time::Instant)>> =
         const { std::cell::RefCell::new(Vec::new()) };
+}
+
+/// An offer nobody answered lapses on the other side after two minutes;
+/// forget it here then, so the pair can be offered again.
+fn offered_now() -> Vec<(String, String)> {
+    OFFERED.with(|offered| {
+        let mut offered = offered.borrow_mut();
+        offered.retain(|(_, at)| at.elapsed() < std::time::Duration::from_secs(120));
+        offered.iter().map(|(pair, _)| pair.clone()).collect()
+    })
 }
 
 thread_local! {
@@ -189,7 +199,7 @@ pub(super) fn group(daemon: &DaemonHandle) -> Option<adw::PreferencesGroup> {
         }
         group.add(&row);
     }
-    let offered = OFFERED.with(|offered| offered.borrow().clone());
+    let offered = offered_now();
     for offer in offers(
         &devices,
         &|id| {
@@ -225,7 +235,9 @@ pub(super) fn group(daemon: &DaemonHandle) -> Option<adw::PreferencesGroup> {
                     pending.len() != before
                 });
                 if still_pending {
-                    OFFERED.with(|offered| offered.borrow_mut().push(pair));
+                    OFFERED.with(|offered| {
+                        offered.borrow_mut().push((pair, std::time::Instant::now()))
+                    });
                     button.set_label("Offered");
                 }
             });

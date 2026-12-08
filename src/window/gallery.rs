@@ -51,8 +51,11 @@ fn build(
     items: &[Item],
     downloads: Option<PathBuf>,
 ) -> Option<gtk::Box> {
-    if !on || items.is_empty() {
+    if items.is_empty() {
         return None;
+    }
+    if !on {
+        return Some(kept_region(device));
     }
     // A region like the others: its head, then the strip, no card around.
     let card = gtk::Box::builder()
@@ -91,6 +94,50 @@ fn build(
             .build(),
     );
     Some(card)
+}
+
+/// With Accept photos off the strip is gone, but what was kept stays on disk
+/// for days: one line says so and Remove all deletes it (after a question).
+fn kept_region(device: &DeviceView) -> gtk::Box {
+    let region = gtk::Box::builder().spacing(8).build();
+    let note = super::ellipsized(
+        &format!("Pictures kept from {} (Accept photos is off)", device.name),
+        &["dl-secondary"],
+    );
+    note.set_hexpand(true);
+    region.append(&note);
+    let button = gtk::Button::with_label("Remove all");
+    let id = device.id.clone();
+    button.connect_clicked(move |button| {
+        let id = id.clone();
+        ask_remove(
+            button,
+            "Remove all kept pictures?",
+            "They are deleted from this computer.",
+            move || gallery::forget(&id),
+        );
+    });
+    region.append(&button);
+    region
+}
+
+/// Asks before deleting; `then` runs on "Remove".
+fn ask_remove(button: &gtk::Button, heading: &str, body: &str, then: impl Fn() + 'static) {
+    let dialog = ui_kit::alert(Some(heading), Some(body));
+    dialog.add_response("cancel", "_Cancel");
+    dialog.add_response("remove", "_Remove");
+    dialog.set_response_appearance("remove", adw::ResponseAppearance::Destructive);
+    dialog.set_default_response(Some("cancel"));
+    dialog.set_close_response("cancel");
+    let window = button.root().and_downcast::<DesklinkWindow>();
+    let refresh = window.clone();
+    dialog.connect_response(Some("remove"), move |_, _| {
+        then();
+        if let Some(window) = &refresh {
+            window.refresh_soon();
+        }
+    });
+    dialog.present(window.as_ref());
 }
 
 fn tile(item: &Item, downloads: Option<PathBuf>) -> gtk::Box {
@@ -165,12 +212,16 @@ fn tile(item: &Item, downloads: Option<PathBuf>) -> gtk::Box {
         "desklink-delete-symbolic",
         "Remove",
         Box::new(move |button| {
-            if gallery::remove(&path) {
+            let path = path.clone();
+            ask_remove(
+                button,
+                "Remove this picture?",
+                "It is deleted from this computer.",
                 // The page redraws on the new generation.
-                if let Some(window) = button.root().and_downcast::<DesklinkWindow>() {
-                    window.refresh_soon();
-                }
-            }
+                move || {
+                    gallery::remove(&path);
+                },
+            );
         }),
     );
     tile.append(&buttons);
@@ -189,7 +240,14 @@ struct Decoded {
 /// Decodes `path` (scaled to fit `fit`, or whole), unless its header claims
 /// more than the clipboard bound of pixels. Runs on a worker thread.
 fn decode_bounded(path: &Path, fit: Option<(i32, i32)>) -> Option<Decoded> {
-    if !crate::image_limits::file_within_bounds(path, crate::image_limits::MAX_CLIPBOARD_PIXELS) {
+    // A thumbnail is decoded scaled, so it may come from a bigger picture than
+    // a whole copy (a 50 MP camera photo is stored and must show).
+    let bound = if fit.is_some() {
+        crate::image_limits::MAX_DECODE_PIXELS
+    } else {
+        crate::image_limits::MAX_CLIPBOARD_PIXELS
+    };
+    if !crate::image_limits::file_within_bounds(path, bound) {
         return None;
     }
     let pixbuf = match fit {
@@ -251,8 +309,24 @@ fn pump_thumbnails() {
             })
             .await;
             DECODING.with(|n| n.set(n.get().saturating_sub(1)));
-            if let (Some(picture), Ok(Some(decoded))) = (weak.upgrade(), decoded) {
-                picture.set_paintable(Some(&decoded.texture()));
+            if let Some(picture) = weak.upgrade() {
+                match decoded {
+                    Ok(Some(decoded)) => picture.set_paintable(Some(&decoded.texture())),
+                    // Not readable here (HEIC without its loader, or too large):
+                    // a picture icon, with the file name under it, not a blank tile.
+                    _ => {
+                        let icon = gtk::IconTheme::for_display(&picture.display()).lookup_icon(
+                            "image-x-generic-symbolic",
+                            &[],
+                            64,
+                            picture.scale_factor(),
+                            gtk::TextDirection::None,
+                            gtk::IconLookupFlags::empty(),
+                        );
+                        picture.set_content_fit(gtk::ContentFit::ScaleDown);
+                        picture.set_paintable(Some(&icon));
+                    }
+                }
             }
             pump_thumbnails();
         });
@@ -272,7 +346,7 @@ pub(super) fn copy_image(widget: &impl IsA<gtk::Widget>, path: &Path) {
             }
             _ => toast_from(
                 &widget,
-                "Could not copy it: it is not a picture DeskLink can read",
+                "Could not copy it: it is too big or not a picture DeskLink can read. Use Open or Save instead",
             ),
         }
     });
@@ -338,6 +412,11 @@ impl DesklinkWindow {
                 .iter()
                 .find(|device| device.id == arrived.device_id)
                 .map_or("your device", |device| device.name.as_str());
+            self.notify_if_unseen(
+                "desklink-gallery-arrived",
+                &format!("Photo or screenshot from {phone}"),
+                "It is on the Files page, ready to copy or save.",
+            );
             let toast = adw::Toast::new(&format!("Photo or screenshot from {phone}"));
             toast.set_use_markup(false);
             toast.set_timeout(8);
@@ -483,7 +562,16 @@ mod tests {
                 .collect();
             assert_eq!(items.len(), 12);
             assert_eq!(items[0].name, "s13.png", "newest first");
-            assert!(build(&device, false, &items, None).is_none(), "off");
+            // Off with pictures kept: only "Remove all" is shown.
+            let kept = build(&device, false, &items, None).expect("kept region");
+            let mut kept_buttons = Vec::new();
+            all_buttons(kept.upcast_ref(), &mut kept_buttons);
+            assert_eq!(kept_buttons.len(), 1);
+            assert_eq!(kept_buttons[0].label().as_deref(), Some("Remove all"));
+            assert!(
+                build(&device, false, &[], None).is_none(),
+                "off, nothing kept"
+            );
             assert!(build(&device, true, &[], None).is_none(), "nothing kept");
             let card = build(&device, true, &items, Some(downloads.clone())).unwrap();
             let mut buttons = Vec::new();
@@ -493,8 +581,9 @@ mod tests {
             let save = buttons.iter().find(|b| label_of(b) == "Save").unwrap();
             save.emit_clicked();
             assert!(downloads.join("s13.png").exists(), "a copy in Downloads");
-            let remove = buttons.iter().find(|b| label_of(b) == "Remove").unwrap();
-            remove.emit_clicked();
+            // The Remove button asks first (a dialog); what it runs on "Remove":
+            assert!(buttons.iter().any(|b| label_of(b) == "Remove"));
+            gallery::remove(&items[0].path);
             assert!(!items[0].path.exists(), "the kept file is gone");
             assert_eq!(gallery::list_in(&root, &device.id).len(), 13);
             gallery::forget(&device.id);

@@ -21,6 +21,9 @@ pub(super) struct Live {
     /// Watches its directories; a change marks it dirty.
     monitors: HashMap<PathBuf, gtk::gio::FileMonitor>,
     pub(super) dirty: Option<Instant>,
+    /// A deletion from the other side was kept because there is no trash here;
+    /// stays until a delete goes through, so a rescan does not clear the banner.
+    pub(super) trash_blocked: bool,
     scanned: Option<Instant>,
     /// The other side's manifest, being assembled: parts received.
     pub(super) incoming: BTreeMap<u32, Vec<(String, Entry)>>,
@@ -56,6 +59,18 @@ pub(super) struct Live {
     /// Files whose last transfer failed (either way), until they are tried
     /// again or have arrived: what the window shows as "failed".
     pub(super) failed: HashSet<String>,
+}
+
+/// The Bucket limit last sent to the connected phones (0: none yet).
+static TOLD_LIMIT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
+/// Tells `device` which pairs this side has, and how much its Bucket may hold
+/// (the phone shows and enforces the person's limit, not a fixed 10 GiB).
+fn send_pairs(device: &str, ids: &[String]) {
+    send(
+        device,
+        &folders_packet("pairs", json!({"ids": ids, "limitBytes": space::limit()})),
+    );
 }
 
 pub(super) struct Worker {
@@ -169,6 +184,7 @@ impl Live {
             phase: Phase::Waiting,
             monitors: HashMap::new(),
             dirty: None,
+            trash_blocked: false,
             scanned: None,
             incoming: BTreeMap::new(),
             on_phone: true,
@@ -383,7 +399,20 @@ impl Worker {
                         .filter(|live| live.pair.device == device)
                         .map(|live| live.pair.id.clone())
                         .collect();
-                    send(&device, &folders_packet("pairs", json!({"ids": ids})));
+                    send_pairs(&device, &ids);
+                    // An offer asked while the link was down never arrived
+                    // (`send` is silent then): ask again now it is up.
+                    for ((owner, id), (_, bucket, _)) in &self.asked {
+                        if *owner == device && *bucket {
+                            send(
+                                &device,
+                                &folders_packet(
+                                    "offer",
+                                    json!({"id": id, "name": "DeskLink Bucket", "bucket": true}),
+                                ),
+                            );
+                        }
+                    }
                     for live in self
                         .pairs
                         .iter_mut()
@@ -620,10 +649,27 @@ impl Worker {
                 self.request_more(index);
             }
         }
+        // A limit the person changed reaches the phones that are connected.
+        let limit = space::limit();
+        if TOLD_LIMIT.swap(limit, std::sync::atomic::Ordering::Relaxed) != limit {
+            for device in self.ready.clone() {
+                let ids: Vec<String> = self
+                    .pairs
+                    .iter()
+                    .filter(|live| live.pair.device == device)
+                    .map(|live| live.pair.id.clone())
+                    .collect();
+                send_pairs(&device, &ids);
+            }
+        }
         let before = self.offered.len() + self.asked.len();
         self.offered.retain(|(_, at)| at.elapsed() < OFFER_LAPSES);
+        let asked_before = self.asked.len();
         self.asked
             .retain(|_, (_, _, at)| at.elapsed() < OFFER_LAPSES);
+        if self.asked.len() < asked_before {
+            say_once("The device did not answer the Bucket request, so it was dropped. Turn the Bucket on again to ask again.");
+        }
         let mut changed = before != self.offered.len() + self.asked.len();
         for index in 0..self.pairs.len() {
             let live = &self.pairs[index];
@@ -736,6 +782,8 @@ impl Worker {
         }
         live.phase = if too_many {
             Phase::TooMany
+        } else if live.trash_blocked {
+            Phase::Problem(TRASH_MISSING.into())
         } else if live.outstanding.is_empty() && live.to_request.is_empty() {
             Phase::UpToDate
         } else {

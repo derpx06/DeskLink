@@ -99,35 +99,55 @@ pub fn export(app: &DesklinkApplication, connection: &gio::DBusConnection) {
     let weak = app.downgrade();
     let registered = connection
         .register_object(PATH, &interface)
-        .method_call(move |_, _, _, _, method, params, invocation| {
-            crate::guard("KRunner call", (), || {
-                let Some(app) = weak.upgrade() else {
-                    return invocation.return_value(None);
-                };
-                match method {
-                    "Actions" => invocation.return_value(Some(
-                        &(Vec::<(String, String, String)>::new(),).to_variant(),
-                    )),
-                    "Match" => {
-                        let query = params.get::<(String,)>().unwrap_or_default().0;
-                        let terms: Vec<String> =
-                            query.split_whitespace().map(str::to_string).collect();
-                        let (all, found) = crate::search_provider::search(&app, &terms);
-                        let found = matches(&all, &found);
-                        invocation.return_value(Some(&Variant::tuple_from_iter([found])));
+        .method_call(
+            move |connection, sender, _, _, method, params, invocation| {
+                crate::guard("KRunner call", (), || {
+                    let Some(app) = weak.upgrade() else {
+                        return invocation.return_value(None);
+                    };
+                    // Only KRunner (or Plasma's own search) may read matches or
+                    // run one; anyone else on the session bus gets nothing.
+                    if !crate::shell_dbus::caller_owns(
+                        &connection,
+                        &["org.kde.krunner", "org.kde.plasmashell"],
+                        sender,
+                    ) {
+                        return invocation.return_value(
+                            if method == "Match" {
+                                Some(Variant::tuple_from_iter([matches(&[], &[])]))
+                            } else if method == "Actions" {
+                                Some((Vec::<(String, String, String)>::new(),).to_variant())
+                            } else {
+                                None
+                            }
+                            .as_ref(),
+                        );
                     }
-                    "Run" => {
-                        if let Some(id) =
-                            params.try_child_value(0).and_then(|id| id.get::<String>())
-                        {
-                            crate::search_provider::activate(&app, &id);
+                    match method {
+                        "Actions" => invocation.return_value(Some(
+                            &(Vec::<(String, String, String)>::new(),).to_variant(),
+                        )),
+                        "Match" => {
+                            let query = params.get::<(String,)>().unwrap_or_default().0;
+                            let terms: Vec<String> =
+                                query.split_whitespace().map(str::to_string).collect();
+                            let (all, found) = crate::search_provider::search(&app, &terms);
+                            let found = matches(&all, &found);
+                            invocation.return_value(Some(&Variant::tuple_from_iter([found])));
                         }
-                        invocation.return_value(None);
+                        "Run" => {
+                            if let Some(id) =
+                                params.try_child_value(0).and_then(|id| id.get::<String>())
+                            {
+                                crate::search_provider::activate(&app, &id);
+                            }
+                            invocation.return_value(None);
+                        }
+                        _ => invocation.return_value(None),
                     }
-                    _ => invocation.return_value(None),
-                }
-            })
-        })
+                })
+            },
+        )
         .build();
     if let Err(error) = registered {
         eprintln!("[KDE] Could not export {PATH}: {error}");
@@ -170,11 +190,12 @@ mod tests {
 
     #[test]
     fn krunner_gets_the_same_results_as_gnome_search() {
-        let phones = [("p1".to_string(), "Pixel".to_string())];
+        let actions = [crate::search_provider::tests::ring_action("p1", "Pixel")];
         let all = candidates(&Sources {
             terminals: &[],
             transfers: &[],
-            phones: &phones,
+            actions: &actions,
+            notes: &[],
             contacts: &[],
         });
         let find = |query: &str| {
@@ -185,8 +206,8 @@ mod tests {
         assert_eq!(found.type_().as_str(), "a(sssida{sv})");
         assert_eq!(found.n_children(), 1);
         let row = found.child_value(0);
-        assert_eq!(row.child_value(0).str(), Some("ring:p1"));
-        assert_eq!(row.child_value(1).str(), Some("Ring Pixel"));
+        assert_eq!(row.child_value(0).str(), Some("act:p1:Ring"));
+        assert_eq!(row.child_value(1).str(), Some("Ring"));
         assert_eq!(row.child_value(3).get::<i32>(), Some(POSSIBLE_MATCH));
         assert_eq!(find("nothing").n_children(), 0);
     }

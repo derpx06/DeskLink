@@ -2334,6 +2334,11 @@ class WebRtcSessionCoordinator(
             }
             WebRtcRemoteSessionControlKind.CONTROL_DENIED -> {
                 val screen = device.getPlugin(ScreenControlPlugin::class.java)
+                if (message.reason == ScreenExchange.REASON_LEASE_EXPIRED) {
+                    // Not a refusal: the desk dropped the lease; ask for it again.
+                    screen?.onRemoteControlStopped()
+                    requestRemoteControl()
+                } else
                 passwordDenial(message.reason)?.let { screen?.onPasswordDenied(it, control = true) }
                     ?: screen?.onRemoteControlDenied(
                         // The holder's neutral reasons, said plainly (anything else renders generically).
@@ -2357,6 +2362,12 @@ class WebRtcSessionCoordinator(
                 // F2: no virtual monitor on this desk — say so and show a mirror instead.
                 if (message.reason == org.desklink.mobile.plugins.screen.ScreenDisplay.REASON_UNSUPPORTED) {
                     org.desklink.mobile.plugins.screen.ScreenDisplay.refusedBy(device.deviceId)
+                    screen?.onExtendUnsupported()
+                    requestRemoteView(WebRtcScreenDirection.DESKTOP_TO_PHONE)
+                    return@synchronized
+                }
+                if (message.reason == org.desklink.mobile.plugins.screen.ScreenDisplay.REASON_SIZE) {
+                    org.desklink.mobile.plugins.screen.ScreenDisplay.mirrorOnce(device.deviceId)
                     screen?.onExtendUnsupported()
                     requestRemoteView(WebRtcScreenDirection.DESKTOP_TO_PHONE)
                     return@synchronized

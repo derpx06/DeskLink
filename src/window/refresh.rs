@@ -335,6 +335,10 @@ impl DesklinkWindow {
                 DaemonEvent::CallRefused { message }
                 | DaemonEvent::LockRefused { message }
                 | DaemonEvent::DeskNotice { message } => self.show_feature_toast(&message),
+                DaemonEvent::HandOffNotice { message } => {
+                    self.show_feature_toast(&message);
+                    self.send_feature_notification("hand-off", "Lock and hand off", &message);
+                }
                 DaemonEvent::PairingReplaced { name } => {
                     let text = format!(
                         "The earlier pairing of {name} was replaced. If that was a different phone, pair it again."
@@ -349,12 +353,18 @@ impl DesklinkWindow {
                 DaemonEvent::SoundNotice { message, .. }
                 | DaemonEvent::CaptureNotice { message, .. }
                 | DaemonEvent::GlideNotice { message, .. } => self.show_feature_toast(&message),
-                DaemonEvent::LinkRequest { phone, url } => self.ask_to_open_link(&phone, &url),
+                DaemonEvent::LinkRequest { phone, url } => {
+                    self.raise_if_hidden();
+                    self.ask_to_open_link(&phone, &url);
+                }
                 DaemonEvent::IntroductionOffered {
                     nonce,
                     introducer_name,
                     name,
-                } => self.ask_to_connect(&nonce, &introducer_name, &name),
+                } => {
+                    self.raise_if_hidden();
+                    self.ask_to_connect(&nonce, &introducer_name, &name);
+                }
                 DaemonEvent::LinksHeld { device_id } => {
                     if let Some(app) = self
                         .application()

@@ -175,6 +175,45 @@ pub(crate) fn start_phone_remote_control(
 /// while its person tapped Allow). Published regardless, it stayed in the
 /// registry: the next Phone Screen window showed its frozen last frame at once
 /// as the live picture, over "tap Allow there", and never timed out the ask.
+/// This computer could not attach the phone's picture: end the view, tell the
+/// phone, and let the window say so (it otherwise blames the phone after 60 s).
+pub(super) fn fail_phone_view(
+    binding: &SessionBinding,
+    attempt_id: &str,
+    wire: &WebRtcWireBinding,
+    sessions: &Arc<DeviceManager>,
+    detail: &str,
+) {
+    let reason = "This computer could not show the picture";
+    debug_log!("[DeskLink] {reason}: {detail}");
+    let release = remote_session::sessions().lock().ok().and_then(|mut open| {
+        let session = open.get_mut(&wire.peer_device_id)?;
+        if session.direction() != Some(remote_session::ScreenDirection::PhoneToDesktop) {
+            return None;
+        }
+        let id = session.remote_session_id().map(str::to_string);
+        let sequence = session.next_sequence();
+        session.fail_viewing(reason);
+        id.map(|id| {
+            let mut release = remote_session::ControlMessage::new(
+                remote_session::ControlKind::Release,
+                attempt_id,
+                wire,
+                &id,
+                sequence,
+                now_millis(),
+            );
+            release.reason = Some(reason.to_string());
+            release
+        })
+    });
+    crate::device_links::webrtc::screen::clear_stream(&wire.peer_device_id);
+    if let (Some(release), Ok(peer)) = (release, sessions.active_webrtc_peer(binding, attempt_id)) {
+        let _ = send_remote_session_message(&*peer, wire, &release);
+        end_screen_sound(&*peer, wire, attempt_id);
+    }
+}
+
 pub(super) fn show_phone_stream(
     device_id: &str,
     stream: crate::device_links::webrtc::screen::ScreenStream,
@@ -483,7 +522,7 @@ pub(super) fn ask_screen_sound(
     let build = |kind, id: &str, sequence| {
         remote_session::ControlMessage::new(kind, attempt_id, wire, id, sequence, now_millis())
     };
-    for message in audio_session::ask_phone(device_id, Source::System, &build) {
+    for message in audio_session::ask_phone(device_id, Source::System, true, &build) {
         send_remote_session_message(peer, wire, &message)?;
     }
     Ok(())
@@ -514,7 +553,7 @@ pub(super) fn offer_screen_sound(
     let build = |kind, id: &str, sequence| {
         remote_session::ControlMessage::new(kind, attempt_id, wire, id, sequence, now_millis())
     };
-    let (id, replaced) = audio_session::offer_desk_sound(device_id, &build);
+    let (id, replaced) = audio_session::offer_desk_sound(device_id, true, &build);
     if let Some(stop) = replaced {
         send_remote_session_message(peer, wire, &stop)?;
     }
@@ -614,6 +653,42 @@ fn send_control_message(
     send_remote_session_message(&**peer, wire, &message)
 }
 
+/// The phone's sound reached this computer but could not be played: the phone
+/// is told to stop sending and the person is told why nothing is heard.
+pub(super) fn audio_playback_failed(
+    binding: &SessionBinding,
+    attempt_id: &str,
+    wire: &WebRtcWireBinding,
+    sessions: &Arc<DeviceManager>,
+    events: &Arc<Mutex<Vec<DaemonEvent>>>,
+    detail: &str,
+) {
+    use crate::device_links::webrtc::audio_session;
+    let device_id = &wire.peer_device_id;
+    let phone = &binding.link.info.name;
+    eprintln!("[DeskLink] Could not play {phone}'s sound: {detail}");
+    let mic = audio_session::status(device_id)
+        .1
+        .is_some_and(|session| session.source == crate::device_links::webrtc::audio::Source::Mic);
+    let build = |kind, id: &str, sequence| {
+        remote_session::ControlMessage::new(kind, attempt_id, wire, id, sequence, now_millis())
+    };
+    let Some(stop) = audio_session::stop_because(device_id, false, "unavailable", &build) else {
+        return;
+    };
+    if let Ok(peer) = sessions.active_webrtc_peer(binding, attempt_id) {
+        peer.stop_audio_playback();
+        let _ = send_remote_session_message(&*peer, wire, &stop);
+    }
+    crate::device_links::daemon::push_event(
+        events,
+        DaemonEvent::SoundNotice {
+            device_id: device_id.clone(),
+            message: audio_session::reason_words(phone, "unavailable", mic),
+        },
+    );
+}
+
 /// A phone's `audio-*` message (F1 A2): start or stop sending this
 /// computer's sound, or play the phone's.
 pub(super) fn handle_audio_message(
@@ -634,6 +709,19 @@ pub(super) fn handle_audio_message(
         remote_session::ControlMessage::new(kind, attempt_id, wire, id, sequence, now_millis())
     };
     let mic_allowed = crate::device_links::config::app_settings().lets_hear_microphone(device_id);
+    let notice = |text: String| {
+        crate::device_links::daemon::push_event(
+            events,
+            DaemonEvent::SoundNotice {
+                device_id: device_id.clone(),
+                message: text,
+            },
+        );
+    };
+    // What was being heard, for the words of a refusal.
+    let hearing_mic = audio_session::status(device_id)
+        .1
+        .is_some_and(|session| session.source == crate::device_links::webrtc::audio::Source::Mic);
     match audio_session::handle(device_id, message, mic_allowed, &build) {
         Step::Send { id, source, .. } => match peer.start_audio_send(source) {
             Ok(()) => {
@@ -655,19 +743,33 @@ pub(super) fn handle_audio_message(
             } else {
                 crate::device_links::webrtc::audio::Output::Speakers
             };
-            peer.start_audio_playback(output, phone)?;
+            // Playing failed (no PipeWire, a missing plugin): the phone is told
+            // and stops sending, the person is told why nothing is heard.
+            if let Err(error) = peer.start_audio_playback(output, phone) {
+                eprintln!("[DeskLink] Could not play {phone}'s sound: {error}");
+                peer.stop_audio_playback();
+                if let Some(stop) =
+                    audio_session::stop_because(device_id, false, "unavailable", &build)
+                {
+                    send_remote_session_message(&*peer, wire, &stop)?;
+                }
+                notice(audio_session::reason_words(
+                    phone,
+                    "unavailable",
+                    hearing_mic,
+                ));
+            }
         }
-        Step::StopSending => peer.stop_audio_send(),
+        Step::StopSending(reason) => {
+            peer.stop_audio_send();
+            if let Some(reason) = reason {
+                notice(audio_session::reason_words(phone, &reason, false));
+            }
+        }
         Step::StopHearing(reason) => {
             peer.stop_audio_playback();
             if let Some(reason) = reason {
-                crate::device_links::daemon::push_event(
-                    events,
-                    DaemonEvent::SoundNotice {
-                        device_id: device_id.clone(),
-                        message: audio_session::reason_words(phone, &reason),
-                    },
-                );
+                notice(audio_session::reason_words(phone, &reason, hearing_mic));
             }
         }
         Step::Ignored => {}
@@ -803,7 +905,7 @@ pub(crate) fn audio_switch(
         if audio_session::sending_system(device_id) {
             return Ok(());
         }
-        let (id, replaced) = audio_session::offer_desk_sound(device_id, &build);
+        let (id, replaced) = audio_session::offer_desk_sound(device_id, false, &build);
         if let Some(stop) = replaced {
             send_remote_session_message(&**peer, wire, &stop)?;
         }
@@ -826,7 +928,7 @@ pub(crate) fn audio_switch(
     };
     // A replaced session's sound stops here; the new one plays on `audio-ready`.
     peer.stop_audio_playback();
-    for message in audio_session::ask_phone(device_id, source, &build) {
+    for message in audio_session::ask_phone(device_id, source, false, &build) {
         send_remote_session_message(&**peer, wire, &message)?;
     }
     Ok(())

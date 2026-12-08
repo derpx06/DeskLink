@@ -148,9 +148,10 @@ impl EisInput {
         mapping_id: Option<&str>,
         width: Option<u32>,
         timeout: Duration,
+        cancel: &std::sync::atomic::AtomicBool,
     ) -> bool {
         let deadline = Instant::now() + timeout;
-        while Instant::now() < deadline {
+        while Instant::now() < deadline && !cancel.load(std::sync::atomic::Ordering::Acquire) {
             let ready = self.shared.lock().is_ok_and(|shared| {
                 shared.regions.iter().any(|(id, resumed, region_width)| {
                     *resumed

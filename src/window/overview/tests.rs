@@ -23,6 +23,11 @@ fn a_typed_link_gets_a_scheme_and_text_is_not_a_link() {
         Some("http://10.0.0.2:8080/x")
     );
     assert_eq!(link_to_send("not a link"), None);
+    // CONTACTS-LINKS-7: the scheme goes out lowercase (the phone reads it so).
+    assert_eq!(
+        link_to_send("HTTPS://Example.org/A").as_deref(),
+        Some("https://Example.org/A")
+    );
     assert_eq!(link_to_send("localhost"), None);
     assert_eq!(link_to_send(""), None);
 }
@@ -40,7 +45,7 @@ fn only_web_addresses_and_site_names_become_links() {
         ),
         ("sub.example.co.uk", "https://sub.example.co.uk"),
         ("example.org:8080/x", "https://example.org:8080/x"),
-        ("HTTPS://Example.org", "HTTPS://Example.org"),
+        ("HTTPS://Example.org", "https://Example.org"),
         ("http://localhost:3000", "http://localhost:3000"),
     ] {
         assert_eq!(link_to_send(typed).as_deref(), Some(sent), "{typed}");

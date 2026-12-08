@@ -78,6 +78,8 @@ object BucketEngine {
         /** Scans in a row that found nothing new (see [BucketRescan]). */
         var quietScans = 0
         var onDesk = true
+        /** The desk's limit for this Bucket (`pairs.limitBytes`). */
+        var limit = FolderSync.MAX_BUCKET_BYTES
         var confirmedEmpty = false
         /** The files a scan found missing in one go, until a second scan names the same ones. */
         var shrinkSeen: Set<String>? = null
@@ -366,7 +368,7 @@ object BucketEngine {
     private fun copyAll(live: Live, tree: SafTree, sources: List<Source>, extraTooDeep: Int, from: SafTree? = null): AddResult {
         val files = sources.filter { !it.dir }
         val dirs = sources.filter { it.dir }
-        val admitted = FolderSync.admit(files.map { it.size.coerceAtLeast(0) }, bucketBytes(live), bucketItems(live) + dirs.size)
+        val admitted = FolderSync.admit(files.map { it.size.coerceAtLeast(0) }, bucketBytes(live), bucketItems(live) + dirs.size, live.limit)
         val wanted = admitted.accepted.map { files[it] }
         var added = 0
         var failed = 0
@@ -405,7 +407,7 @@ object BucketEngine {
         val live = buckets[deviceId]
         val tree = live?.let(::tree)
         val (name, bytes) = FolderSync.textItem(text, System.currentTimeMillis()) ?: return@execute onDone(false)
-        if (tree == null || FolderSync.admit(listOf(bytes.size.toLong()), bucketBytes(live), bucketItems(live)).accepted.isEmpty()) return@execute onDone(false)
+        if (tree == null || FolderSync.admit(listOf(bytes.size.toLong()), bucketBytes(live), bucketItems(live), live.limit).accepted.isEmpty()) return@execute onDone(false)
         val placed = tree.place(uniquePath(tree, join(into, name)), bytes.inputStream(), null)
         if (placed != null) touched(live)
         onDone(placed != null)
@@ -600,6 +602,7 @@ object BucketEngine {
         when (packet.getStringOrNull("op")) {
             "pairs" -> buckets[deviceId]?.let { live ->
                 live.onDesk = FolderSync.BUCKET_ID in packet.getStringList("ids").orEmpty().take(64)
+                live.limit = FolderSync.deskLimit(packet.getLong("limitBytes", 0L))
                 if (!live.onDesk) live.phase = Phase.NOT_ON_DESK
             }
             "offer" -> when {
@@ -1409,6 +1412,7 @@ object BucketEngine {
                     false, live.storageFull, live.adding,
                     BucketProgress.summary(items.filter { !it.dir }.mapNotNull { it.progress }),
                     live.userPaused,
+                    live.limit,
                 )
             }
         }

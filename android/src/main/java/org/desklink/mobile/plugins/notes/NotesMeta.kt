@@ -38,7 +38,7 @@ fun Shelf.deleteForever(id: String, now: Long): Boolean = applyEdit(id, null, no
 
 /** Tombstones notes trashed more than [TRASH_KEEP_MS] before [now]; the ids to push. */
 fun Shelf.purgeExpired(now: Long): List<String> =
-    notes.values.filter { n -> !n.deleted && n.trashedAt?.let { now - it > TRASH_KEEP_MS } == true }.map { it.id }.filter { deleteForever(it, now) }
+    notes.values.filter { n -> !n.deleted && n.trashedAt?.let { now - maxOf(it, n.created) > TRASH_KEEP_MS } == true }.map { it.id }.filter { deleteForever(it, now) }
 
 /** A copy with the body, "<title> (copy)" and the look fields and the attachments (the blobs are shared, named by hash): not pinned, not archived or trashed, no reminder. New id, or null at the cap. */
 fun Shelf.duplicate(id: String, now: Long, copySuffix: String, newId: String = UUID.randomUUID().toString()): String? {

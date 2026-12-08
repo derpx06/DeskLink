@@ -463,7 +463,7 @@ pub(crate) trait DesktopSession {
     /// Waits for the share's input to be usable (an extended display's EIS
     /// region); run after `screen-ready` is sent, since only the first tap
     /// needs it. Nothing to wait for by default.
-    fn settle_input(&self) {}
+    fn settle_input(&self, _cancel: &AtomicBool) {}
     /// Records the active screen's real pixel size (from the capture).
     fn set_active_pixels(&self, size: (i32, i32));
     /// Whether the session ended underneath the share (revoked, X server gone).
@@ -478,8 +478,12 @@ pub(crate) trait DesktopSession {
     /// for each reply; an error is the first one any call gave, the later calls
     /// having been made all the same.
     fn keyboard_keysyms(&self, keys: &[(i32, bool)]) -> Result<(), String> {
-        keys.iter()
-            .try_for_each(|(keysym, pressed)| self.keyboard_keysym(*keysym, *pressed))
+        let mut first = Ok(());
+        for (keysym, pressed) in keys {
+            let result = self.keyboard_keysym(*keysym, *pressed);
+            first = first.and(result);
+        }
+        first
     }
 
     fn apply(&self, action: PortalInputAction) -> Result<(), String> {
@@ -1161,6 +1165,9 @@ fn special_key_to_keysym(key: i64) -> Option<i32> {
     })
 }
 
+/// The error a display's keyboard gives for a keysym no key types.
+pub(crate) const NO_KEY_TYPES: &str = "No key types keysym";
+
 fn type_text(
     portal: &(impl DesktopSession + ?Sized),
     text: &str,
@@ -1168,6 +1175,7 @@ fn type_text(
 ) -> Result<(), String> {
     let modifiers = modifier_keysyms(modifier_mask);
     let keysyms = text_keysyms(text);
+    let mut skipped = 0usize;
     // I1: a few characters go out together (modifiers down, key down and up,
     // modifiers up for each), not one blocking call per key event.
     for chunk in keysyms.chunks(16) {
@@ -1183,8 +1191,18 @@ fn type_text(
             for (keysym, _) in events.iter().filter(|(_, pressed)| *pressed) {
                 let _ = portal.keyboard_keysym(*keysym, false);
             }
+            // No key of this layout types it (an accent on a US layout, an
+            // Indic letter in an Extend display): every call of the batch was
+            // made, so the rest of the text is typed; skip that character.
+            if error.starts_with(NO_KEY_TYPES) {
+                skipped += 1;
+                continue;
+            }
             return Err(error);
         }
+    }
+    if skipped > 0 {
+        eprintln!("[DeskLink] {skipped} character(s) have no key on this keyboard layout and were skipped");
     }
     Ok(())
 }
@@ -1208,13 +1226,19 @@ pub(crate) fn pipewire_fd_index(reply: &glib::Variant) -> Result<i32, String> {
 /// they press nothing, so typed text silently stopped at the first line break.
 /// Other control characters are dropped rather than sent as meaningless keys.
 fn text_keysyms(text: &str) -> Vec<i32> {
+    let mut previous = '\0';
     text.chars()
-        .filter_map(|character| match character {
-            '\n' | '\r' => Some(0xff0d), // Return
-            '\t' => Some(0xff09),        // Tab
-            control if control.is_control() => None,
-            latin1 if (latin1 as u32) <= 0xff => Some(latin1 as i32),
-            other => Some(0x0100_0000 | other as i32),
+        .filter_map(|character| {
+            // A pasted `\r\n` is one line break, one Return.
+            let after_cr = std::mem::replace(&mut previous, character) == '\r';
+            match character {
+                '\n' if after_cr => None,
+                '\n' | '\r' => Some(0xff0d), // Return
+                '\t' => Some(0xff09),        // Tab
+                control if control.is_control() => None,
+                latin1 if (latin1 as u32) <= 0xff => Some(latin1 as i32),
+                other => Some(0x0100_0000 | other as i32),
+            }
         })
         .collect()
 }
@@ -1583,9 +1607,26 @@ mod tests {
             if keysym == '?' as i32 && pressed {
                 return Err("no key".into());
             }
+            if keysym == '!' as i32 && pressed {
+                return Err(format!("{NO_KEY_TYPES} {keysym:#x} here"));
+            }
             self.0.borrow_mut().push((keysym, pressed));
             Ok(())
         }
+    }
+
+    #[test]
+    fn a_character_no_key_types_is_skipped_and_the_rest_typed() {
+        let keys = Keys(Default::default());
+        assert!(type_text(&keys, "a!b", 1).is_ok());
+        let typed: Vec<i32> = keys
+            .0
+            .borrow()
+            .iter()
+            .filter(|(keysym, pressed)| *pressed && *keysym < 0xff00)
+            .map(|(keysym, _)| *keysym)
+            .collect();
+        assert_eq!(typed, vec![0x61, 0x62]);
     }
 
     #[test]
@@ -1944,6 +1985,12 @@ mod tests {
     fn typed_text_maps_newline_and_tab_and_drops_other_control_characters() {
         assert_eq!(text_keysyms("a\nb\t"), vec![0x61, 0xff0d, 0x62, 0xff09]);
         assert_eq!(text_keysyms("x\u{7}y\r"), vec![0x78, 0x79, 0xff0d]);
+        assert_eq!(
+            text_keysyms("a\r\nb"),
+            vec![0x61, 0xff0d, 0x62],
+            "CRLF is one Return"
+        );
+        assert_eq!(text_keysyms("\n\n"), vec![0xff0d, 0xff0d]);
         assert_eq!(text_keysyms("é"), vec![0xe9]);
         assert_eq!(text_keysyms("€"), vec![0x0100_20ac]);
     }

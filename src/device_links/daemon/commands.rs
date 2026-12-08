@@ -309,6 +309,11 @@ impl DaemonWorker {
                     settings.keep_awake_phones.insert(id);
                 } else {
                     settings.keep_awake_phones.remove(&id);
+                    // Keep-awake is computer-wide: with no phone left that may
+                    // change it, turning the switch off releases what it held.
+                    if settings.keep_awake_phones.is_empty() {
+                        settings.stay_awake = false;
+                    }
                 }
             }),
             DaemonCommand::SetUnlockNearby(id, on) => self.update_settings(|settings| {
@@ -361,9 +366,13 @@ impl DaemonWorker {
                 }
             }),
             DaemonCommand::LockAndHandOff => {
-                if let Err(error) = crate::device_links::desk_features::lock_and_hand_off() {
-                    push_error(&self.errors, format!("Could not hand off: {error}"));
-                }
+                let message = match crate::device_links::desk_features::lock_and_hand_off() {
+                    Ok(()) => "Handed off. Carry on in the terminal on your device".to_string(),
+                    Err(error) => format!("Could not hand off: {error}"),
+                };
+                crate::device_links::webrtc::capture::notify(
+                    crate::device_links::daemon::DaemonEvent::HandOffNotice { message },
+                );
             }
             DaemonCommand::NetworkChanged => self.network_changed(),
             DaemonCommand::Resumed => {
@@ -419,6 +428,24 @@ impl DaemonWorker {
                 // sent its snapshot.
                 if pref == crate::device_links::config::PeerPref::ForwardNotifications {
                     crate::device_links::desk_notifications::send_snapshot(Some(&id));
+                }
+                // The switch is read per request: a microphone already going
+                // to that phone must stop when it is turned off.
+                if pref == crate::device_links::config::PeerPref::DeskMic && !on {
+                    let mic_live = self
+                        .devices
+                        .lock()
+                        .ok()
+                        .and_then(|devices| devices.get(&id).cloned())
+                        .and_then(|view| view.sound)
+                        .is_some_and(|sound| sound.sending.as_deref() == Some("mic"));
+                    if mic_live {
+                        self.handle_command(DaemonCommand::Sound(
+                            id.clone(),
+                            "desk-sound".into(),
+                            false,
+                        ));
+                    }
                 }
             }
             DaemonCommand::SetShowNotifications(id, shown) => self.update_settings(|settings| {

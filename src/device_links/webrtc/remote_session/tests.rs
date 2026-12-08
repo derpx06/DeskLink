@@ -1335,3 +1335,28 @@ mod screen_exchange {
         assert_eq!(holder.state(), SessionState::PeerControlling);
     }
 }
+
+/// The phone's own `screen-stopped` reason (`device_locked`) reaches the window.
+#[test]
+fn a_phone_stop_keeps_its_reason_for_the_window() {
+    let mut session = RemoteSession::new();
+    let id = session.begin_view(ScreenDirection::PhoneToDesktop);
+    let mut stopped = message(ControlKind::ScreenStopped, &id);
+    stopped.reason = Some("device_locked".to_string());
+    session.accept(&stopped, 1_000).unwrap();
+    assert_eq!(session.ended_reason(), Some("device_locked"));
+}
+
+/// A picture this computer cannot attach ends the view with its own words,
+/// not the phone's.
+#[test]
+fn a_view_that_cannot_be_shown_says_so() {
+    let mut session = RemoteSession::new();
+    session.begin_view(ScreenDirection::PhoneToDesktop);
+    session.fail_viewing("This computer could not show the picture");
+    assert_eq!(session.state(), SessionState::Stopped);
+    assert_eq!(
+        session.ended_reason(),
+        Some("This computer could not show the picture")
+    );
+}

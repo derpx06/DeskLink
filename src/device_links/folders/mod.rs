@@ -117,6 +117,24 @@ const SETTLE: Duration = Duration::from_millis(500);
 /// A full rescan this often while connected, monitors or not.
 const RESCAN_EVERY: Duration = Duration::from_secs(60);
 /// An unanswered pair offer lapses.
+static NOTICES: Mutex<Vec<String>> = Mutex::new(Vec::new());
+
+/// Said once to the person (the daemon shows it as a message).
+pub(super) fn say_once(words: &str) {
+    if let Ok(mut notices) = NOTICES.lock() {
+        if !notices.iter().any(|known| known == words) {
+            notices.push(words.to_string());
+        }
+    }
+}
+
+/// What the person should be told about the Bucket, once.
+pub(crate) fn take_notice() -> Option<String> {
+    NOTICES.lock().ok().and_then(|mut notices| {
+        (!notices.is_empty()).then(|| notices.drain(..).collect::<Vec<_>>().join(" "))
+    })
+}
+
 const OFFER_LAPSES: Duration = Duration::from_secs(600);
 const MAX_PENDING_OFFERS: usize = 8;
 /// Conflicts listed per pair.

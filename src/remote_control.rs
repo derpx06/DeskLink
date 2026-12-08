@@ -144,6 +144,17 @@ fn action(name: &str) -> Map<String, Value> {
     payload
 }
 
+/// The phone's scroll units for one GTK scroll delta (the phone moves 30 px a
+/// unit): a wheel notch is 3 units (a line or so); a touchpad's delta is in
+/// desk pixels, so it follows the fingers: those pixels in the phone's scale.
+fn scroll_units(delta: f64, wheel: bool, phone_per_desk: f64) -> f64 {
+    if wheel {
+        -delta * 3.0
+    } else {
+        -delta * phone_per_desk / 30.0
+    }
+}
+
 fn at(mut payload: Map<String, Value>, (x, y): (i32, i32)) -> Map<String, Value> {
     payload.insert("x".to_string(), Value::from(x));
     payload.insert("y".to_string(), Value::from(y));
@@ -929,6 +940,7 @@ pub fn show_remote_control_dialog(
                 denial: denial.as_deref(),
                 ended: ended.as_deref(),
                 lease_active,
+                control_off: control_on == Some(false),
                 phone: &phone,
                 askable: control_on.is_some(),
                 control_ask: crate::device_links::asks::phone_ask(device.as_str(), CONTROL_KEY),
@@ -1187,15 +1199,31 @@ pub fn show_remote_control_dialog(
         picture.add_controller(motion);
         let scroll = gtk::EventControllerScroll::new(gtk::EventControllerScrollFlags::BOTH_AXES);
         let (send, to_phone) = (Rc::clone(&send), Rc::clone(&to_phone));
-        scroll.connect_scroll(move |_, dx, dy| {
+        let device = Rc::clone(&device);
+        let weak = picture.downgrade();
+        scroll.connect_scroll(move |controller, dx, dy| {
             let (x, y) = pointer.get();
             let Some(point) = to_phone(x, y) else {
                 return glib::Propagation::Proceed;
             };
-            send(at(Map::new(), point));
-            let mut payload = action("scroll");
-            payload.insert("dx".to_string(), Value::from(-dx * 3.0));
-            payload.insert("dy".to_string(), Value::from(-dy * 3.0));
+            let wheel = controller.unit() == gdk::ScrollUnit::Wheel;
+            let phone_per_desk = weak
+                .upgrade()
+                .zip(session_phone_screen(device.as_str()))
+                .map_or(1.0, |(picture, phone)| {
+                    f64::from(phone.0) / f64::from(picture.width().max(1))
+                });
+            // The point rides in the (reliable) scroll packet itself: sent
+            // apart on the unordered pointer channel it could arrive after it.
+            let mut payload = at(action("scroll"), point);
+            payload.insert(
+                "dx".to_string(),
+                Value::from(scroll_units(dx, wheel, phone_per_desk)),
+            );
+            payload.insert(
+                "dy".to_string(),
+                Value::from(scroll_units(dy, wheel, phone_per_desk)),
+            );
             send(payload);
             glib::Propagation::Stop
         });
@@ -1994,6 +2022,18 @@ fn lock_screen() -> gdk::MemoryTexture {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn a_touchpad_scrolls_by_its_fingers_not_by_wheel_notches() {
+        use super::scroll_units;
+        assert_eq!(scroll_units(1.0, true, 2.0), -3.0, "one notch, three units");
+        // 10 desk pixels at 2x: 20 phone pixels, two thirds of a unit.
+        assert!((scroll_units(-10.0, false, 2.0) - 20.0 / 30.0).abs() < 1e-9);
+        assert!(
+            scroll_units(0.5, false, 2.0).abs() < 0.1,
+            "a tiny step stays tiny"
+        );
+    }
+
     use super::*;
 
     /// The sound switch is in the header, at its start so the title is centred in the room left (with the window's own Minimise,
@@ -2520,7 +2560,23 @@ mod tests {
             .unwrap()
             .text
         };
+        let off = status_notice(Seen {
+            state: Some(SessionState::Controlling),
+            has_picture: true,
+            lease_active: true,
+            control_off: true,
+            ..seen
+        })
+        .unwrap();
+        assert_eq!(
+            off.text,
+            "Control stopped on realme 14 5G \u{b7} turn Accessibility back on there"
+        );
         assert_eq!(ended(true, None), "realme 14 5G did not answer");
+        assert_eq!(
+            ended(false, Some("device_locked")),
+            "realme 14 5G locked, so it stopped sharing · unlock it and try again"
+        );
         assert_eq!(
             ended(false, Some("declined")),
             "Not allowed on realme 14 5G"

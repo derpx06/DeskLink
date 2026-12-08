@@ -927,6 +927,7 @@ impl Engine {
         self.restart_after_overflow();
         self.apply_backlog();
         self.retry_after_storage_full(now);
+        self.retry_placing(now);
         self.promote_queued(now);
         self.verify_prefixes();
         self.finish_acknowledged();

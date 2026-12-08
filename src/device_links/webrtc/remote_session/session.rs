@@ -600,6 +600,8 @@ impl RemoteSession {
                 self.stop();
                 if viewing {
                     self.viewer_end = Some(ViewerEnd::Stopped(message.reason.clone()));
+                    // The window says why (`device_locked`, `user`, `system`).
+                    self.ended_reason = message.reason.clone();
                 }
             }
             ControlKind::RequestControl | ControlKind::TakeoverRequest => {
@@ -748,6 +750,17 @@ impl RemoteSession {
         self.stop();
         if viewing {
             self.viewer_end = Some(ViewerEnd::Stopped(None));
+        }
+    }
+
+    /// Ends the view because this computer could not show the picture; the
+    /// window says `reason`.
+    pub fn fail_viewing(&mut self, reason: &str) {
+        let viewing = self.direction == Some(ScreenDirection::PhoneToDesktop);
+        self.stop();
+        if viewing {
+            self.viewer_end = Some(ViewerEnd::Stopped(Some(reason.to_string())));
+            self.ended_reason = Some(reason.to_string());
         }
     }
 

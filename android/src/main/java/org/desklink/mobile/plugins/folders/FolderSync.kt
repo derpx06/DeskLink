@@ -327,6 +327,12 @@ object FolderSync {
     /** 0.3 decision 3: a warning from 8 GB, new additions refused at 10 GB. */
     const val WARN_BUCKET_BYTES = 8L shl 30
     const val MAX_BUCKET_BYTES = 10L shl 30
+
+    /** The limit the desk sent in `pairs.limitBytes` (its own 1-100 GiB choice); an old desk sends none: [MAX_BUCKET_BYTES]. */
+    fun deskLimit(raw: Long): Long = if (raw <= 0) MAX_BUCKET_BYTES else raw.coerceIn(1L shl 30, 1L shl 40)
+
+    /** From four fifths of [limit] the Bucket shows a warning. */
+    fun warnAt(limit: Long): Long = limit / 5 * 4
     /** F8c: one add (a share, a pick, a folder): at most this many items and bytes; the rest are left out. */
     const val MAX_ADD_ITEMS = 500
     const val MAX_ADD_BYTES = 5L shl 30
@@ -457,7 +463,7 @@ object FolderSync {
     data class Admitted(val accepted: List<Int>, val tooLarge: Int, val bucketFull: Int, val overAddLimit: Int)
 
     /** F8c limits for one add of files with [sizes] into a Bucket holding [bytes] in [items] items. */
-    fun admit(sizes: List<Long>, bytes: Long, items: Int): Admitted {
+    fun admit(sizes: List<Long>, bytes: Long, items: Int, limit: Long = MAX_BUCKET_BYTES): Admitted {
         val accepted = mutableListOf<Int>()
         var tooLarge = 0
         var full = 0
@@ -469,7 +475,7 @@ object FolderSync {
             when {
                 size > MAX_BUCKET_FILE_BYTES -> tooLarge++
                 accepted.size >= MAX_ADD_ITEMS || addBytes + size > MAX_ADD_BYTES -> over++
-                total + size > MAX_BUCKET_BYTES || count >= MAX_BUCKET_ITEMS -> full++
+                total + size > limit || count >= MAX_BUCKET_ITEMS -> full++
                 else -> {
                     accepted += index
                     addBytes += size

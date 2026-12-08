@@ -436,8 +436,13 @@ fn initial_snapshots(
 ) -> (Vec<NetworkPacket>, Option<MediaSnapshot>) {
     let wanted = |feature: &str, rev: &str| super::sync::should_send(theirs, own, feature, rev);
     let mut packets = Vec::new();
-    let settings = settings_packet(&super::config::app_settings(), device_id);
-    if wanted("settings", settings.get_str("rev").unwrap_or_default()) {
+    let mut settings = settings_packet(&super::config::app_settings(), device_id);
+    // A decline the phone missed goes with these, whatever its rev says.
+    let declined = take_declined(device_id);
+    if !declined.is_empty() {
+        settings.set("declined", serde_json::json!(declined));
+        packets.push(settings);
+    } else if wanted("settings", settings.get_str("rev").unwrap_or_default()) {
         packets.push(settings);
     }
     // What this computer allows the peer to do to it (any-to-any).
@@ -546,7 +551,37 @@ pub(crate) fn settings_packet(settings: &AppSettings, device_id: &str) -> Networ
 pub(crate) fn push_declined(device_id: &str, key: &str) {
     let mut packet = settings_packet(&super::config::app_settings(), device_id);
     packet.set("declined", serde_json::json!([key]));
-    send(device_id, &packet);
+    // A phone that is away still hears it, with the settings sent when it is back.
+    if !try_send(device_id, &packet) {
+        hold_declined(device_id, key);
+    }
+}
+
+/// Declines the phone has not heard yet, by device.
+static UNHEARD_DECLINES: Mutex<Vec<(String, String)>> = Mutex::new(Vec::new());
+
+fn hold_declined(device_id: &str, key: &str) {
+    if let Ok(mut held) = UNHEARD_DECLINES.lock() {
+        let entry = (device_id.to_string(), key.to_string());
+        if !held.contains(&entry) {
+            held.push(entry);
+        }
+    }
+}
+
+/// An unpaired phone's unheard declines go with it.
+pub(crate) fn forget_declined(device_id: &str) {
+    take_declined(device_id);
+}
+
+fn take_declined(device_id: &str) -> Vec<String> {
+    let Ok(mut held) = UNHEARD_DECLINES.lock() else {
+        return Vec::new();
+    };
+    let (mine, rest): (Vec<_>, Vec<_>) =
+        held.drain(..).partition(|(device, _)| device == device_id);
+    *held = rest;
+    mine.into_iter().map(|(_, key)| key).collect()
 }
 
 /// Whether `device_id`'s handover says it takes `desklink.permissions` (an
@@ -988,24 +1023,41 @@ pub(crate) fn handoff_packet(session_id: &str, title: &str, path: &str) -> Netwo
     packet
 }
 
+/// Each connected phone and whether it may take a terminal now: Terminal
+/// access, the session password proved, and it accepts the hand-off.
+fn handoff_phones() -> Vec<(String, bool)> {
+    ready_devices()
+        .into_iter()
+        .map(|id| {
+            let access = super::config::terminal_access_allowed(&id)
+                && super::webrtc::terminal_bridge::password_proved(&id)
+                && super::features::peer_accepts(&id, PACKET_TYPE_HANDOFF);
+            (id, access)
+        })
+        .collect()
+}
+
+/// Whether "Lock and hand off" can work now: a phone that may take a terminal
+/// and a terminal still running. The one answer for the tray, the top bar and
+/// the window, so none offers what then fails after locking.
+pub(crate) fn handoff_possible() -> bool {
+    handoff_phones().iter().any(|(_, access)| *access)
+        && crate::terminal_previews::sessions()
+            .iter()
+            .any(|info| info.exit_status.is_none())
+}
+
 /// Locks this computer, always and first, then offers the newest terminal
 /// to every connected phone with terminal access that has proved the
 /// session password, the gate terminals and `finished` alerts sit behind
 /// (best effort).
 pub(crate) fn lock_and_hand_off() -> Result<(), String> {
-    let phones: Vec<(String, bool)> = ready_devices()
-        .into_iter()
-        .map(|id| {
-            let access = super::config::terminal_access_allowed(&id)
-                && super::webrtc::terminal_bridge::password_proved(&id);
-            (id, access)
-        })
-        .collect();
+    let phones = handoff_phones();
     hand_off(
         super::daemon::lock_desktop,
         super::pty::registry::newest_session().as_ref(),
         &phones,
-        send,
+        try_send,
     )
 }
 
@@ -1016,7 +1068,7 @@ fn hand_off(
     lock: impl FnOnce(),
     newest: Option<&super::pty::registry::SessionInfo>,
     phones: &[(String, bool)],
-    mut send: impl FnMut(&str, &NetworkPacket),
+    mut send: impl FnMut(&str, &NetworkPacket) -> bool,
 ) -> Result<(), String> {
     lock();
     let newest = newest.ok_or("Locked. No terminal was open to hand off")?;
@@ -1027,17 +1079,38 @@ fn hand_off(
     );
     let mut sent = 0;
     for (phone, _) in phones.iter().filter(|(_, access)| *access) {
-        send(phone, &packet);
-        sent += 1;
+        // Only a packet that went to a ready connection counts.
+        if send(phone, &packet) {
+            sent += 1;
+        }
     }
     if sent == 0 {
-        return Err("Locked. No device with terminal access is connected".into());
+        return Err("Locked. No connected phone could take the terminal: it needs Terminal access, the session password entered on it, and a live connection".into());
     }
     Ok(())
 }
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn a_decline_the_phone_missed_goes_with_its_next_settings() {
+        hold_declined("away-phone", "terminalAccess");
+        hold_declined("away-phone", "terminalAccess");
+        hold_declined("other-phone", "glide");
+        let (packets, _) = initial_snapshots("away-phone", None, "own", true);
+        let settings = packets
+            .iter()
+            .find(|packet| packet.packet_type == PACKET_TYPE_SETTINGS)
+            .unwrap();
+        assert_eq!(
+            settings.body["declined"],
+            serde_json::json!(["terminalAccess"])
+        );
+        // Said once, and the other phone's stays held.
+        assert!(take_declined("away-phone").is_empty());
+        assert_eq!(take_declined("other-phone"), vec!["glide"]);
+    }
+
     #[test]
     fn a_setting_that_could_not_be_saved_is_told_in_plain_words() {
         let words = setting_not_saved_words("disk full");
@@ -1407,6 +1480,12 @@ mod tests {
     }
 
     #[test]
+    fn the_offer_follows_the_same_phone_gate_the_hand_off_uses() {
+        // No connected phone: nothing is offered, whatever terminals exist.
+        assert!(!handoff_possible() || !handoff_phones().is_empty());
+    }
+
+    #[test]
     fn lock_and_hand_off_always_locks_first() {
         use std::cell::RefCell;
         let order = RefCell::new(Vec::<String>::new());
@@ -1424,8 +1503,10 @@ mod tests {
             shell: None,
         };
         let phones = [("phone".to_string(), true), ("tablet".to_string(), false)];
-        let record =
-            |phone: &str, _: &NetworkPacket| order.borrow_mut().push(format!("send {phone}"));
+        let record = |phone: &str, _: &NetworkPacket| {
+            order.borrow_mut().push(format!("send {phone}"));
+            true
+        };
         hand_off(
             || order.borrow_mut().push("lock".into()),
             Some(&session),
@@ -1464,7 +1545,7 @@ mod tests {
     #[test]
     fn hand_off_needs_the_session_password_too() {
         let production = crate::source_scan::production(include_str!("desk_features.rs"));
-        let start = production.find("fn lock_and_hand_off").unwrap();
+        let start = production.find("fn handoff_phones").unwrap();
         let body = &production[start..start + 600];
         assert!(body.contains("terminal_access_allowed(&id)"));
         assert!(body.contains("password_proved(&id)"));

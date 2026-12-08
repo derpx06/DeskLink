@@ -25,6 +25,9 @@ pub(super) struct Attachment {
     told_desk_window: (bool, bool),
     /// The size this peer's screen wants, from its last `Resize`.
     viewport: Option<(u16, u16)>,
+    /// A viewer (another device types here) was told once that its typing is
+    /// not taken.
+    viewer_told: bool,
 }
 
 pub(super) struct TerminalBridge {
@@ -37,8 +40,10 @@ pub(super) struct TerminalBridge {
     /// Everything waiting to go to the peer, in order.
     pub(super) outbox: VecDeque<TerminalEvent>,
     outbox_bytes: usize,
-    /// One "input was refused" report per burst, not one per keystroke chunk.
-    input_refusal_reported: bool,
+    /// When input was last refused (the program is not reading): what follows
+    /// within [`BURST_GAP`] is the same paste and is dropped whole, not
+    /// written with a hole in it.
+    input_refused_at: Option<std::time::Instant>,
     /// Terminals another phone is attached to, refreshed before each use
     /// (for `sessions[].attached`).
     pub(super) elsewhere: HashSet<String>,
@@ -46,7 +51,13 @@ pub(super) struct TerminalBridge {
     /// starts one further on, so a flooding terminal cannot keep another's
     /// output waiting behind it.
     next_first: usize,
+    /// When the attached sessions were last touched (see [`TOUCH_EVERY`]).
+    touched_at: std::time::Instant,
 }
+
+/// The terminal host closes a session nobody touched for a day and cannot see
+/// which ones a phone is attached to, so an attached phone says so this often.
+pub(super) const TOUCH_EVERY: std::time::Duration = std::time::Duration::from_secs(3600);
 
 /// `ids` in a stable order, started one further on each call (`next_first`
 /// counts the calls): a flooding terminal cannot keep another waiting.
@@ -60,6 +71,12 @@ pub(super) fn rotated(mut ids: Vec<String>, next_first: &mut usize) -> Vec<Strin
     ids
 }
 
+/// Said to a device whose typing another device's lease holds back.
+pub(super) const VIEW_ONLY: &str = "Another device is typing here. This one is view only.";
+
+/// Input chunks closer together than this after a refusal are one burst.
+const BURST_GAP: std::time::Duration = std::time::Duration::from_millis(500);
+
 impl TerminalBridge {
     pub(crate) fn new(wire: WebRtcWireBinding, token: u64) -> Self {
         Self {
@@ -68,9 +85,10 @@ impl TerminalBridge {
             attached: HashMap::new(),
             outbox: VecDeque::new(),
             outbox_bytes: 0,
-            input_refusal_reported: false,
+            input_refused_at: None,
             elsewhere: HashSet::new(),
             next_first: 0,
+            touched_at: std::time::Instant::now(),
         }
     }
 
@@ -261,6 +279,7 @@ impl TerminalBridge {
                         told_size: (rows, cols),
                         told_desk_window: desk_window,
                         viewport: None,
+                        viewer_told: false,
                     },
                 );
                 Ok(())
@@ -359,12 +378,22 @@ impl TerminalBridge {
         // Typing needs an attachment, and the keyboard. Being attached with the
         // lease free — because the previous writer detached — is enough to take
         // it; a viewer while somebody else holds it is dropped, not an error.
+        if !self.attached.contains_key(&chunk.terminal_id) {
+            return Ok(());
+        }
+        if !registry.claim_writer(&chunk.terminal_id, &self.wire.peer_device_id) {
+            // Said once per attach, so the phone can show "view only" instead
+            // of typing into nothing.
+            if let Some(attachment) = self.attached.get_mut(&chunk.terminal_id) {
+                if !std::mem::replace(&mut attachment.viewer_told, true) {
+                    self.refuse(Some(chunk.terminal_id.clone()), VIEW_ONLY);
+                }
+            }
+            return Ok(());
+        }
         let Some(attachment) = self.attached.get(&chunk.terminal_id) else {
             return Ok(());
         };
-        if !registry.claim_writer(&chunk.terminal_id, &self.wire.peer_device_id) {
-            return Ok(());
-        }
         // The last desk window closed since this phone last resized: its
         // size again.
         if let Some(viewport) = attachment.viewport {
@@ -376,16 +405,22 @@ impl TerminalBridge {
                 true,
             );
         }
+        let in_burst = self
+            .input_refused_at
+            .is_some_and(|at| at.elapsed() < BURST_GAP);
+        if in_burst {
+            // The rest of a paste that was refused: dropped, the gap kept open.
+            self.input_refused_at = Some(std::time::Instant::now());
+            return Ok(());
+        }
         match attachment.session.write_input(&chunk.data) {
-            Ok(()) => self.input_refusal_reported = false,
+            Ok(()) => self.input_refused_at = None,
             Err(message) => {
                 // Not a fault worth tearing anything down: the program simply is
                 // not reading. Say so once per burst so the phone can show it.
-                if !self.input_refusal_reported {
-                    self.input_refusal_reported = true;
-                    let id = chunk.terminal_id.clone();
-                    self.refuse(Some(id), &message);
-                }
+                self.input_refused_at = Some(std::time::Instant::now());
+                let id = chunk.terminal_id.clone();
+                self.refuse(Some(id), &message);
             }
         }
         Ok(())
@@ -407,6 +442,7 @@ impl TerminalBridge {
     ) -> Vec<TerminalEvent> {
         let mut events = Vec::new();
         let mut remaining = budget;
+        self.touch_attached(std::time::Instant::now());
 
         while remaining > 0 {
             let Some(event) = self.outbox.pop_front() else {
@@ -434,6 +470,17 @@ impl TerminalBridge {
             remaining = self.pump_terminal(&id, remaining, registry, &mut events);
         }
         events
+    }
+
+    /// Marks every attached session as in use, at most once per [`TOUCH_EVERY`].
+    pub(super) fn touch_attached(&mut self, now: std::time::Instant) {
+        if now.saturating_duration_since(self.touched_at) < TOUCH_EVERY {
+            return;
+        }
+        self.touched_at = now;
+        for attachment in self.attached.values() {
+            attachment.session.touch();
+        }
     }
 
     /// Streams new output for one attached terminal; returns the budget left.

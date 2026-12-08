@@ -559,13 +559,19 @@ fn label_text(label: &str) -> Variant {
 /// ever adds and removes. Equal ones are told apart.
 fn stable_id(
     entry: &TrayEntry,
-    parent: i32,
+    parent: u64,
     index: usize,
     taken: &mut std::collections::HashSet<i32>,
 ) -> i32 {
     use std::hash::{Hash, Hasher};
     let mut hasher = std::collections::hash_map::DefaultHasher::new();
-    (format!("{entry:?}"), parent, index).hash(&mut hasher);
+    // The entry itself, not what is under it: a submenu keeps its id when a
+    // child's label changes, and a leaf when a sibling's or its parent's does.
+    let own = match entry {
+        TrayEntry::Submenu { label, icon, .. } => format!("submenu {label} {icon}"),
+        other => format!("{other:?}"),
+    };
+    (own, parent, index).hash(&mut hasher);
     // Positive and not 0 (the root).
     let mut id = (hasher.finish() % 2_000_000_000) as i32 + 1;
     while !taken.insert(id) {
@@ -576,7 +582,7 @@ fn stable_id(
 
 fn number(
     entries: &[TrayEntry],
-    parent: i32,
+    parent: u64,
     taken: &mut std::collections::HashSet<i32>,
 ) -> Vec<Numbered> {
     entries
@@ -635,7 +641,11 @@ fn number(
                 } => {
                     props.insert("label".to_string(), label_text(label));
                     props.insert("children-display".to_string(), "submenu".to_variant());
-                    children = number(inner, id, taken);
+                    children = number(
+                        inner,
+                        parent.wrapping_mul(31).wrapping_add(index as u64 + 1),
+                        taken,
+                    );
                 }
             }
             Numbered {
@@ -646,6 +656,20 @@ fn number(
             }
         })
         .collect()
+}
+
+/// Runs the action of the item numbered `id`; an id no longer in the menu
+/// (it changed under the click) is only logged in debug builds.
+fn run_clicked(state: &State, actions: &TrayActions, id: i32) {
+    let items = numbered(state);
+    match flatten(&items)
+        .into_iter()
+        .find(|item| item.id == id)
+        .and_then(|item| item.action.clone())
+    {
+        Some(action) => (actions.run)(&action),
+        None => debug_log!("[Tray] A click on item {id}, which is not in the menu"),
+    }
 }
 
 fn numbered(state: &State) -> Vec<Numbered> {
@@ -749,18 +773,28 @@ fn menu_call(
                 .and_then(|event| event.get())
                 .unwrap_or_default();
             if event == "clicked" {
-                let items = numbered(state);
-                if let Some(action) = flatten(&items)
-                    .into_iter()
-                    .find(|item| item.id == id)
-                    .and_then(|item| item.action.clone())
-                {
-                    (actions.run)(&action);
-                }
+                run_clicked(state, actions, id);
             }
             None
         }
-        "EventGroup" => Some((Vec::<i32>::new(),).to_variant()),
+        "EventGroup" => {
+            // a(isvu): (id, event, data, timestamp), each handled as an Event.
+            let events = params
+                .try_child_value(0)
+                .unwrap_or_else(|| Vec::<(i32, String, Variant, u32)>::new().to_variant());
+            for index in 0..events.n_children() {
+                if let Some((id, event)) = events
+                    .child_value(index)
+                    .get::<(i32, String, Variant, u32)>()
+                    .map(|(id, event, _, _)| (id, event))
+                {
+                    if event == "clicked" {
+                        run_clicked(state, actions, id);
+                    }
+                }
+            }
+            Some((Vec::<i32>::new(),).to_variant())
+        }
         "AboutToShow" => Some((false,).to_variant()),
         "AboutToShowGroup" => Some((Vec::<i32>::new(), Vec::<i32>::new()).to_variant()),
         _ => None,
@@ -770,6 +804,30 @@ fn menu_call(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_leafs_id_survives_a_sibling_or_parent_label_changing() {
+        let menu = |parent: &str, sibling: &str| State {
+            entries: vec![TrayEntry::Submenu {
+                label: parent.into(),
+                icon: String::new(),
+                children: vec![
+                    TrayEntry::action(sibling, "a"),
+                    TrayEntry::action("Ring", "ring:p1"),
+                ],
+            }],
+            ..Default::default()
+        };
+        let ring = |state: &State| {
+            let items = numbered(state);
+            flatten(&items)
+                .iter()
+                .find(|item| item.action.as_deref() == Some("ring:p1"))
+                .unwrap()
+                .id
+        };
+        assert_eq!(ring(&menu("Pixel 80%", "x")), ring(&menu("Pixel 79%", "y")));
+    }
 
     #[test]
     fn the_menu_has_the_dbusmenu_shape_and_clicks_run_their_action() {

@@ -161,6 +161,62 @@ pub(in crate::window) fn preview_of(note: &Note) -> String {
     body_lines(note).next().map(plain_words).unwrap_or_default()
 }
 
+/// Fires the reminders that are due (a notification each); whether any was.
+/// Needs no window: the app's own tick calls it too (the autostarted service
+/// has none), and a locked or blocked vault is left alone, not read as "note
+/// gone".
+fn fire_due_reminders() -> bool {
+    if !notes::available() {
+        return false;
+    }
+    let (now, tz, clock12) = (now_secs(), glib::TimeZone::local(), rem::clock_12h());
+    let due: Vec<(String, i64)> = local::read(|l| {
+        l.reminders_by_time(now)
+            .into_iter()
+            .filter_map(|(id, r)| rem::due(&r, &tz, now).map(|fire| (id, fire)))
+            .collect()
+    });
+    if due.is_empty() {
+        return false;
+    }
+    for (id, fire) in due {
+        match (notes::note(&id), local::read(|l| l.reminder(&id))) {
+            (Some(note), Some(r)) => {
+                let (title, body) =
+                    rem::notification(&r, &note.label(), now, &tz, clock12, &card_preview(&note));
+                let notification = crate::application::desk_notification(&title);
+                notification.set_body(Some(&body));
+                let target = id.to_variant();
+                notification.add_button_with_target_value(
+                    "Snooze 10 min",
+                    "app.note-snooze",
+                    Some(&target),
+                );
+                notification.add_button_with_target_value(
+                    "Open note",
+                    "app.note-open",
+                    Some(&target),
+                );
+                notification.set_default_action_and_target_value("app.note-open", Some(&target));
+                if let Some(app) = gio::Application::default() {
+                    app.send_notification(Some(&format!("note-reminder-{id}")), &notification);
+                }
+                local::change(|l| l.with_reminder(&id, |r| rem::mark_told(r, fire)));
+            }
+            _ => local::change(|l| l.set_reminder(&id, None)),
+        }
+    }
+    true
+}
+
+/// What the app's tick does for notes with no window open.
+pub(crate) fn tick_reminders() {
+    if notes::available() {
+        fire_due_reminders();
+        notes::purge_expired(now_secs() * 1000);
+    }
+}
+
 /// The first words of a note's text, for its card: up to 3 lines' worth.
 fn card_preview(note: &Note) -> String {
     let mut out = String::new();
@@ -1315,52 +1371,10 @@ impl Inner {
     /// Reminders that have come, a notification each (once; one that was
     /// missed while the app was closed too), with Snooze and Open note.
     fn remind(self: &Rc<Self>) {
-        let (now, tz, clock12) = (now_secs(), glib::TimeZone::local(), rem::clock_12h());
-        let due: Vec<(String, i64)> = local::read(|l| {
-            l.reminders_by_time(now)
-                .into_iter()
-                .filter_map(|(id, r)| rem::due(&r, &tz, now).map(|fire| (id, fire)))
-                .collect()
-        });
-        if due.is_empty() {
-            return;
+        if fire_due_reminders() {
+            self.rebuild();
+            self.editor.refresh_chips();
         }
-        for (id, fire) in due {
-            match (notes::note(&id), local::read(|l| l.reminder(&id))) {
-                (Some(note), Some(r)) => {
-                    let (title, body) = rem::notification(
-                        &r,
-                        &note.label(),
-                        now,
-                        &tz,
-                        clock12,
-                        &card_preview(&note),
-                    );
-                    let notification = crate::application::desk_notification(&title);
-                    notification.set_body(Some(&body));
-                    let target = id.to_variant();
-                    notification.add_button_with_target_value(
-                        "Snooze 10 min",
-                        "app.note-snooze",
-                        Some(&target),
-                    );
-                    notification.add_button_with_target_value(
-                        "Open note",
-                        "app.note-open",
-                        Some(&target),
-                    );
-                    notification
-                        .set_default_action_and_target_value("app.note-open", Some(&target));
-                    if let Some(app) = gio::Application::default() {
-                        app.send_notification(Some(&format!("note-reminder-{id}")), &notification);
-                    }
-                    local::change(|l| l.with_reminder(&id, |r| rem::mark_told(r, fire)));
-                }
-                _ => local::change(|l| l.set_reminder(&id, None)),
-            }
-        }
-        self.rebuild();
-        self.editor.refresh_chips();
     }
 
     fn quick_switcher(self: &Rc<Self>) {

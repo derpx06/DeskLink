@@ -1468,3 +1468,14 @@ fn a_phone_that_goes_silent_gets_the_pointer_back_unless_it_is_dozing() {
     );
     assert!(!link_silent(true, None, false));
 }
+
+#[test]
+fn turning_glide_on_for_another_phone_says_it_moved() {
+    let name = |id: &str| Some(format!("Phone {id}"));
+    assert_eq!(super::moved_words(None, "b", name), None);
+    assert_eq!(super::moved_words(Some("b"), "b", name), None);
+    assert_eq!(
+        super::moved_words(Some("a"), "b", name).as_deref(),
+        Some("Glide moved from Phone a to Phone b")
+    );
+}

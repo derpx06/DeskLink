@@ -7,6 +7,36 @@
 use super::*;
 
 impl DesklinkWindow {
+    /// Starts a shared shell at the desk off the GTK thread (a cold start waits
+    /// for the terminal host, up to seconds); `done` runs here once it exists,
+    /// `failure` is toasted when it does not.
+    pub(super) fn start_desk_terminal(
+        &self,
+        folder: Option<String>,
+        failure: &'static str,
+        done: impl FnOnce(&Self) + 'static,
+    ) {
+        let weak = self.downgrade();
+        glib::spawn_future_local(async move {
+            let result = gtk::gio::spawn_blocking(move || match folder {
+                Some(folder) => crate::device_links::pty::desk::new_desk_session_in(&folder),
+                None => crate::device_links::pty::desk::new_desk_session(),
+            })
+            .await
+            .unwrap_or_else(|_| Err("the start was interrupted".to_string()));
+            let Some(window) = weak.upgrade() else {
+                return;
+            };
+            match result {
+                Ok(_) => done(&window),
+                Err(error) => {
+                    eprintln!("[UI] {failure}: {error}");
+                    window.show_feature_toast(failure);
+                }
+            }
+        });
+    }
+
     /// Pairing dialogs, mirrored phone notifications and the error banner.
     ///
     /// Driven by every known device, not by the page on show: a pair request
@@ -262,6 +292,14 @@ impl DesklinkWindow {
             Some(&"notifications".to_variant()),
         );
         application.send_notification(Some(id), &notification);
+    }
+
+    /// [`Self::send_feature_notification`], only when the window is not the
+    /// one in front (a toast there is seen).
+    pub(super) fn notify_if_unseen(&self, id: &str, title: &str, body: &str) {
+        if !self.is_active() {
+            self.send_feature_notification(id, title, body);
+        }
     }
 
     pub(super) fn send_feature_notification(&self, id: &str, title: &str, body: &str) {
@@ -543,6 +581,12 @@ impl DesklinkWindow {
     /// A Wi-Fi QR code from the phone (F3): its text is already copied;
     /// Join adds the network through NetworkManager.
     pub(super) fn offer_wifi(&self, network: crate::device_links::webrtc::capture::Wifi) {
+        // A toast on a window nobody is looking at is lost: say it outside too.
+        self.notify_if_unseen(
+            "desklink-wifi-scanned",
+            &format!("Wi-Fi network “{}” scanned", network.ssid),
+            "The Join button is in DeskLink for 15 seconds.",
+        );
         let toast = adw::Toast::new(&format!("Wi-Fi network “{}” scanned", network.ssid));
         toast.set_use_markup(false);
         toast.set_timeout(15);
@@ -553,6 +597,13 @@ impl DesklinkWindow {
         let window = self.downgrade();
         toast.connect_button_clicked(move |_| {
             let (network, window) = (network.clone(), window.clone());
+            if let Some(window) = window.upgrade() {
+                window.show_feature_toast(&format!(
+                    "Joining “{}”. Your device may drop off DeskLink if this computer changes network",
+                    network.ssid
+                ));
+            }
+            let ssid = network.ssid.clone();
             let (sender, receiver) = std::sync::mpsc::channel();
             std::thread::spawn(move || {
                 let _ = sender.send(crate::device_links::webrtc::capture::join_wifi(&network));
@@ -564,13 +615,31 @@ impl DesklinkWindow {
                     // The worker died without answering: there is nothing to wait for.
                     Poll::Gone => Err("NetworkManager did not answer".to_string()),
                 };
-                if let (Err(error), Some(window)) = (result, window.upgrade()) {
-                    window.show_feature_toast(&format!("Could not join{}", because(&error)));
+                if let Some(window) = window.upgrade() {
+                    match result {
+                        Ok(()) => window.show_feature_toast(&format!("Joined “{ssid}”")),
+                        Err(error) => {
+                            window.show_feature_toast(&format!("Could not join{}", because(&error)))
+                        }
+                    }
                 }
                 glib::ControlFlow::Break
             });
         });
         self.queue_toast(&toast);
+    }
+
+    /// A dialog on the hidden window (DeskLink in the tray) is never seen and
+    /// the offer lapses: bring the window up first.
+    pub(super) fn raise_if_hidden(&self) {
+        if !self.is_visible() {
+            if let Some(app) = self
+                .application()
+                .and_downcast::<crate::DesklinkApplication>()
+            {
+                app.raise_main_window();
+            }
+        }
     }
 
     /// A phone wants to open `url`, which is not a web page: asked first, with

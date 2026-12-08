@@ -7,6 +7,9 @@
 
 use super::*;
 
+/// Why a file that arrived is not put in place: the rescan settles it.
+const CHANGED_HERE: &str = "changed here meanwhile";
+
 impl Worker {
     /// Starts the sends that may start now (see [`due_sends`]).
     pub(super) fn pump_sends(&mut self, index: usize, ended: &[String]) {
@@ -156,6 +159,24 @@ impl Worker {
                         .count()
                         < MAX_PAIRS_PER_DEVICE;
                 if known {
+                    // The phone offers a Bucket this desk already holds: its
+                    // pairing lost our `accept` (or we its `remove`). Answer
+                    // again, so the pair works instead of waiting out 10 minutes.
+                    if id == BUCKET_ID && packet.get_bool("bucket").unwrap_or(false) {
+                        if let Some(index) = self.index_of(device, &id) {
+                            send(device, &folders_packet("accept", json!({"id": id})));
+                            self.offered
+                                .retain(|(offer, _)| !(offer.id == id && offer.device == device));
+                            let live = &mut self.pairs[index];
+                            live.on_phone = true;
+                            live.dirty = Some(
+                                Instant::now()
+                                    .checked_sub(SETTLE)
+                                    .unwrap_or_else(Instant::now),
+                            );
+                            self.publish();
+                        }
+                    }
                     return;
                 }
                 if !room {
@@ -224,6 +245,9 @@ impl Worker {
                 if let Some((root, bucket, _)) = self.asked.remove(&(device.to_string(), id)) {
                     if bucket {
                         bookmark(&root, false);
+                        say_once(
+                            "The device declined the Bucket. Turn it on again when you want it.",
+                        );
                     }
                     self.publish();
                 }
@@ -303,6 +327,7 @@ impl Worker {
         let mut restored: Vec<String> = Vec::new();
         let mut rescan = false;
         let mut kept = false;
+        let mut deleted = false;
         {
             let live = &mut self.pairs[index];
             let manifest = &mut live.book.manifest;
@@ -368,6 +393,7 @@ impl Worker {
                     Step::Delete { path, entry } => match read_path(&root, &path) {
                         Ok(target) if unchanged(&target, manifest.get(&path)) => {
                             if !target.exists() || trash(&target) {
+                                deleted = true;
                                 manifest.insert(path, entry);
                             } else {
                                 // Kept: the next round asks again, the user
@@ -508,6 +534,11 @@ impl Worker {
         }
         self.request_more(index);
         let live = &mut self.pairs[index];
+        if kept {
+            live.trash_blocked = true;
+        } else if deleted {
+            live.trash_blocked = false;
+        }
         live.phase = if kept {
             Phase::Problem(TRASH_MISSING.into())
         } else if live.to_request.is_empty() && live.outstanding.is_empty() {
@@ -640,7 +671,7 @@ impl Worker {
         live.outstanding.retain(|path| *path != folder.relpath);
         let placed = target_path(&live.pair.root, &folder.relpath).and_then(|target| {
             if !unchanged(&target, live.book.manifest.get(&folder.relpath)) {
-                return Err("changed here meanwhile".into());
+                return Err(CHANGED_HERE.into());
             }
             put_in_place(stash, &target, entry.mtime)?;
             let metadata = fs::metadata(&target).map_err(|_| "vanished".to_string())?;
@@ -665,7 +696,14 @@ impl Worker {
                     },
                 );
             }
-            Err(_) => live.dirty = Some(Instant::now()),
+            Err(error) => {
+                live.dirty = Some(Instant::now());
+                // "Changed here meanwhile" heals by the rescan; a real failure
+                // shows as Failed on the item, and Retry asks for it again.
+                if error != CHANGED_HERE {
+                    live.failed.insert(folder.relpath.clone());
+                }
+            }
         }
         self.request_more(index);
         let live = &mut self.pairs[index];

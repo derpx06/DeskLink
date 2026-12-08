@@ -732,8 +732,8 @@ class BucketUi(
             if (view.phase == Phase.NOT_ON_DESK) Banner(stringResource(R.string.bucket_not_on_desk, desk), warn = true)
             if (view.storageFull) Banner(stringResource(R.string.bucket_storage_full), warn = true)
             if (view.phase == Phase.TOO_MANY) Banner(stringResource(R.string.bucket_too_many), warn = true)
-            if (view.bytes > FolderSync.WARN_BUCKET_BYTES) {
-                Banner(stringResource(if (view.bytes >= FolderSync.MAX_BUCKET_BYTES) R.string.bucket_full else R.string.bucket_large, org.desklink.mobile.helpers.Sizes.iec(view.bytes)), warn = view.bytes >= FolderSync.MAX_BUCKET_BYTES)
+            if (view.bytes > FolderSync.warnAt(view.limit)) {
+                Banner(stringResource(if (view.bytes >= view.limit) R.string.bucket_full else R.string.bucket_large, org.desklink.mobile.helpers.Sizes.iec(view.bytes)), warn = view.bytes >= view.limit)
             }
         }
     }
@@ -872,9 +872,9 @@ class BucketUi(
                     Icon(painterResource(R.drawable.sym_chevron_right), contentDescription = null, tint = t.textFaint, modifier = Modifier.size(16.dp))
                 }
                 if (summary == null && view.bytes > 0) {
-                    DeskProgressBar((view.bytes.toFloat() / FolderSync.MAX_BUCKET_BYTES).coerceIn(0.02f, 1f), Modifier.height(6.dp).fillMaxWidth(), track = t.fill)
+                    DeskProgressBar((view.bytes.toFloat() / view.limit).coerceIn(0.02f, 1f), Modifier.height(6.dp).fillMaxWidth(), track = t.fill)
                     Text(
-                        stringResource(R.string.bucket_used_of, org.desklink.mobile.helpers.Sizes.iec(view.bytes), org.desklink.mobile.helpers.Sizes.iec(FolderSync.MAX_BUCKET_BYTES)),
+                        stringResource(R.string.bucket_used_of, org.desklink.mobile.helpers.Sizes.iec(view.bytes), org.desklink.mobile.helpers.Sizes.iec(view.limit)),
                         style = DeskLinkType.metaSmall, color = t.textDim,
                     )
                 }
