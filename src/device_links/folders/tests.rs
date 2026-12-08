@@ -2680,7 +2680,7 @@ fn the_worker_naps_long_while_no_bucket_phone_is_connected() {
     assert_eq!(worker_nap(&pairs, &["other".to_string()].into()), long);
     assert_eq!(
         worker_nap(&pairs, &["phone-n".to_string()].into()),
-        Duration::from_millis(500)
+        Duration::from_millis(250)
     );
 }
 

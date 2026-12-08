@@ -1192,7 +1192,12 @@ pub(crate) fn dispatch_webrtc_feature_packet(
             let (device_id, packet) = (device_id.clone(), packet.clone());
             let instance = binding.link.info.instance_id.clone();
             crate::device_links::desk_features::run_later_reliably(move || {
+                let before = crate::device_links::notes::generation();
                 let answers = crate::device_links::notes::on_packet(&device_id, &packet);
+                // DATA-4: a change shows at once, not on the next 1 s tick.
+                if crate::device_links::notes::generation() != before {
+                    super::state::wake_ui();
+                }
                 // An index with nothing to fetch is fully applied: remembered
                 // for the next resync.
                 let feature =

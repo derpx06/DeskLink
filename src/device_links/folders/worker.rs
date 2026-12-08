@@ -155,7 +155,7 @@ fn run(context: &gtk::glib::MainContext, dir: PathBuf, desk: String, messages: &
 /// and file changes simply wait for the phone.
 pub(super) fn worker_nap(pairs: &[Live], ready: &HashSet<String>) -> Duration {
     if pairs.iter().any(|live| ready.contains(&live.pair.device)) {
-        Duration::from_millis(500)
+        Duration::from_millis(250)
     } else {
         Duration::from_secs(5)
     }
@@ -550,6 +550,7 @@ impl Worker {
                 into,
             } => self.import_bytes(&device, &name, bytes, &into),
             Message::Touched(device) => self.touched(&device),
+            Message::Wake => {}
             Message::SendFailed { device, path } => {
                 if let Some(index) = self.index_of(&device, BUCKET_ID) {
                     // Not sent for now (not connected, no room on the phone):

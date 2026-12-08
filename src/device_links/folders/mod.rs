@@ -113,7 +113,7 @@ const MAX_DEPTH: usize = 32;
 /// Folders inside a Bucket listed as not synced (F8b: files only).
 const MAX_SKIPPED_SHOWN: usize = 50;
 /// Local changes settle this long before a rescan.
-const SETTLE: Duration = Duration::from_secs(2);
+const SETTLE: Duration = Duration::from_millis(500);
 /// A full rescan this often while connected, monitors or not.
 const RESCAN_EVERY: Duration = Duration::from_secs(60);
 /// An unanswered pair offer lapses.
@@ -290,6 +290,8 @@ enum Message {
     },
     /// A copy lane finished: scan the Bucket soon.
     Touched(String),
+    /// Only wakes the worker's nap, so its tick runs now (DATA-1).
+    Wake,
     /// A send could not start: its slot is free again.
     SendFailed {
         device: String,
@@ -327,6 +329,12 @@ fn queue() -> &'static OnceLock<SyncSender<Message>> {
 }
 
 #[allow(clippy::result_large_err)] // the error is thrown away at once
+/// A Bucket transfer ended: the worker's tick frees its slot and starts the
+/// next file now, not after its nap (DATA-1).
+pub(crate) fn wake() {
+    let _ = queue().get().map(|sender| sender.try_send(Message::Wake));
+}
+
 fn send_message(message: Message) -> bool {
     match queue().get().map(|sender| sender.try_send(message)) {
         Some(Ok(())) => true,

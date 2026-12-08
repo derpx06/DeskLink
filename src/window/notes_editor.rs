@@ -27,7 +27,7 @@ use super::ui_kit;
 use crate::device_links::notes::{self, Note};
 
 /// Saved this long after the last keystroke.
-const SAVE_AFTER: Duration = Duration::from_millis(800);
+const SAVE_AFTER: Duration = Duration::from_millis(400);
 /// Styling gets this long per slice, so typing stays under a frame.
 const SLICE: Duration = Duration::from_millis(6);
 const TEXT_WIDTH: i32 = 720;

@@ -171,6 +171,7 @@ impl TransferBoard {
             if self.synced_ended.len() >= MAX_FINISHED {
                 self.synced_ended.pop_front();
             }
+            crate::device_links::folders::wake();
             self.synced_ended.push_back(SyncedEnd {
                 device: evicted.device_id,
                 name: evicted.name,
@@ -238,6 +239,7 @@ impl TransferBoard {
             if self.synced_ended.len() >= MAX_FINISHED {
                 self.synced_ended.pop_front();
             }
+            crate::device_links::folders::wake();
             self.synced_ended.push_back(SyncedEnd {
                 device: row.device_id,
                 name: row.name,
