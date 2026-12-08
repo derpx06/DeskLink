@@ -3172,3 +3172,43 @@ fn an_accept_for_a_pair_that_is_already_live_does_not_duplicate_it() {
     assert_eq!(worker.pairs.len(), 1);
     let _ = fs::remove_dir_all(&base);
 }
+
+/// BUCKET-1/2: a phone offering a Bucket the desk already holds is answered
+/// with `accept` again; an offer asked while the link was down is sent again
+/// when the link comes up.
+#[test]
+fn an_offer_on_a_known_bucket_is_accepted_and_a_lost_ask_is_sent_again() {
+    let device = format!(
+        "{}{}",
+        super::super::desk_features::TEST_OUTBOX_PREFIX,
+        uuid::Uuid::new_v4().simple()
+    );
+    let base = scratch("offer-again");
+    let root = base.join("bucket");
+    fs::create_dir_all(&root).unwrap();
+    let mut worker = bucket_worker_for(&base, &root, &device);
+    worker.pairs[0].on_phone = false;
+    worker.on_packet(
+        &device,
+        &folders_packet(
+            "offer",
+            json!({"id": BUCKET_ID, "name": "DeskLink Bucket", "bucket": true}),
+        ),
+    );
+    let ops = |device: &str| -> Vec<String> {
+        super::super::desk_features::test_sent(device)
+            .iter()
+            .filter_map(|packet| packet.get_str("op").map(str::to_string))
+            .collect()
+    };
+    assert!(ops(&device).contains(&"accept".to_string()));
+    assert!(worker.pairs[0].on_phone);
+
+    worker.pairs.clear();
+    worker
+        .asked
+        .insert((device.clone(), BUCKET_ID.into()), (root, true, Instant::now()));
+    worker.handle(Message::Link(device.clone(), true));
+    assert!(ops(&device).contains(&"offer".to_string()));
+    let _ = fs::remove_dir_all(base);
+}

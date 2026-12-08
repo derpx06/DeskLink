@@ -156,6 +156,24 @@ impl Worker {
                         .count()
                         < MAX_PAIRS_PER_DEVICE;
                 if known {
+                    // The phone offers a Bucket this desk already holds: its
+                    // pairing lost our `accept` (or we its `remove`). Answer
+                    // again, so the pair works instead of waiting out 10 minutes.
+                    if id == BUCKET_ID && packet.get_bool("bucket").unwrap_or(false) {
+                        if let Some(index) = self.index_of(device, &id) {
+                            send(device, &folders_packet("accept", json!({"id": id})));
+                            self.offered
+                                .retain(|(offer, _)| !(offer.id == id && offer.device == device));
+                            let live = &mut self.pairs[index];
+                            live.on_phone = true;
+                            live.dirty = Some(
+                                Instant::now()
+                                    .checked_sub(SETTLE)
+                                    .unwrap_or_else(Instant::now),
+                            );
+                            self.publish();
+                        }
+                    }
                     return;
                 }
                 if !room {

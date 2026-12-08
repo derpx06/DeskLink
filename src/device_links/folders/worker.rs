@@ -384,6 +384,19 @@ impl Worker {
                         .map(|live| live.pair.id.clone())
                         .collect();
                     send(&device, &folders_packet("pairs", json!({"ids": ids})));
+                    // An offer asked while the link was down never arrived
+                    // (`send` is silent then): ask again now it is up.
+                    for ((owner, id), (_, bucket, _)) in &self.asked {
+                        if *owner == device && *bucket {
+                            send(
+                                &device,
+                                &folders_packet(
+                                    "offer",
+                                    json!({"id": id, "name": "DeskLink Bucket", "bucket": true}),
+                                ),
+                            );
+                        }
+                    }
                     for live in self
                         .pairs
                         .iter_mut()
