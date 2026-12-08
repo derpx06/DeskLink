@@ -144,24 +144,26 @@ public class KeyListenerView extends View {
         plugin.sendPacket(np);
     }
 
+    /**
+     * Hardware-keyboard keys go on the way down, as they are pressed (a held Backspace or arrow repeats, and a tap is not
+     * delayed by how long the key is held); the key-up only consumes what the down sent.
+     */
     @Override
     public boolean onKeyDown(int keyCode, KeyEvent event) {
-        // consume events that otherwise would move the focus away from us
-        return keyCode == KeyEvent.KEYCODE_DPAD_DOWN ||
-            keyCode == KeyEvent.KEYCODE_DPAD_UP ||
-            keyCode == KeyEvent.KEYCODE_DPAD_LEFT ||
-            keyCode == KeyEvent.KEYCODE_DPAD_RIGHT ||
-            keyCode == KeyEvent.KEYCODE_NUMPAD_ENTER ||
-            keyCode == KeyEvent.KEYCODE_ENTER;
-    }
-
-    @Override
-    public boolean onKeyUp(int keyCode, KeyEvent event) {
-
         if (keyCode == KeyEvent.KEYCODE_BACK) {
             //We don't want to swallow the back button press
             return false;
         }
+        sendHardwareKey(keyCode, event);
+        return true;
+    }
+
+    @Override
+    public boolean onKeyUp(int keyCode, KeyEvent event) {
+        return keyCode != KeyEvent.KEYCODE_BACK;
+    }
+
+    private void sendHardwareKey(int keyCode, KeyEvent event) {
 
         // NOTE: Most keyboards, and specifically the Android default keyboard when
         // entering non-ascii characters, will not trigger KeyEvent events as documented
@@ -209,8 +211,6 @@ public class KeyListenerView extends View {
         }
 
         sendKeyPressPacket(np);
-        return true;
-
     }
 
 }
