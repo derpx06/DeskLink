@@ -189,7 +189,14 @@ struct Decoded {
 /// Decodes `path` (scaled to fit `fit`, or whole), unless its header claims
 /// more than the clipboard bound of pixels. Runs on a worker thread.
 fn decode_bounded(path: &Path, fit: Option<(i32, i32)>) -> Option<Decoded> {
-    if !crate::image_limits::file_within_bounds(path, crate::image_limits::MAX_CLIPBOARD_PIXELS) {
+    // A thumbnail is decoded scaled, so it may come from a bigger picture than
+    // a whole copy (a 50 MP camera photo is stored and must show).
+    let bound = if fit.is_some() {
+        crate::image_limits::MAX_DECODE_PIXELS
+    } else {
+        crate::image_limits::MAX_CLIPBOARD_PIXELS
+    };
+    if !crate::image_limits::file_within_bounds(path, bound) {
         return None;
     }
     let pixbuf = match fit {
@@ -272,7 +279,7 @@ pub(super) fn copy_image(widget: &impl IsA<gtk::Widget>, path: &Path) {
             }
             _ => toast_from(
                 &widget,
-                "Could not copy it: it is not a picture DeskLink can read",
+                "Could not copy it: it is too big or not a picture DeskLink can read. Use Open or Save instead",
             ),
         }
     });
