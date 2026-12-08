@@ -520,6 +520,16 @@ impl DesklinkApplication {
     /// and only from this click: a phone's packet never does.
     pub(crate) fn answer_ask(&self, device: &str, key: &str, allow: bool) {
         use crate::device_links::daemon::DaemonCommand;
+        // What lets a phone into the terminals, the unlock or the screen is not
+        // granted from a lock screen's notification button: the ask stays.
+        if allow
+            && matches!(key, "terminalAccess" | "unlockNearby" | "control")
+            && crate::desktop_env::locked_sampled() == Some(true)
+        {
+            self.main_window()
+                .show_feature_toast("Unlock this computer to allow that");
+            return;
+        }
         let Some(key) = crate::device_links::asks::take_incoming(device, key) else {
             // Nothing is turned on for a request that is gone (the gate holds); the click says so.
             self.main_window()

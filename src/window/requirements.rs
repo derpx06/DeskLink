@@ -1189,18 +1189,10 @@ pub(crate) fn card(daemon: &DaemonHandle, needs: &[Need]) -> Option<gtk::Box> {
                 a,
             )
         };
-        rgba(0.25);
+        // A plain ring: the card does not know how many steps there were in
+        // all, so no part of it claims progress (it was a fixed half arc).
+        rgba(0.6);
         cr.arc(cx, cy, radius, 0.0, std::f64::consts::TAU);
-        let _ = cr.stroke();
-        rgba(1.0);
-        cr.set_line_cap(gtk::cairo::LineCap::Round);
-        cr.arc(
-            cx,
-            cy,
-            radius,
-            -std::f64::consts::FRAC_PI_2,
-            std::f64::consts::FRAC_PI_2,
-        );
         let _ = cr.stroke();
     });
     let words = if left == 1 {
