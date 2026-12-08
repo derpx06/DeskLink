@@ -201,6 +201,10 @@ mod imp {
                 super::follow_activation_tokens(&connection);
             }
             crate::device_links::dnd::init();
+            // Accessibility a killed run left on goes back off.
+            let _ = std::thread::Builder::new()
+                .name("desklink-a11y-recover".into())
+                .spawn(crate::device_links::webrtc::text_focus::recover_accessibility);
             // Registered now (startup runs only in the primary instance), so
             // the notice is really shown before the crash is marked told.
             self.obj().report_previous_crash();

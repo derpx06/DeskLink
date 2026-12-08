@@ -152,6 +152,7 @@ pub(crate) fn hold_accessibility(holder: &str, wanted: bool) {
                     match set_accessibility(&session, true) {
                         Ok(()) => {
                             debug_log!("[DeskLink] Accessibility turned on for text focus");
+                            set_turned_on_marker(true);
                             if chromium_running() {
                                 HINT_PENDING.store(true, Ordering::Release);
                             }
@@ -170,9 +171,49 @@ pub(crate) fn hold_accessibility(holder: &str, wanted: bool) {
                 debug_log!("[DeskLink] Accessibility put back off");
                 let _ = set_accessibility(&session, false);
             }
+            set_turned_on_marker(false);
         }
         AccessibilityStep::Nothing => {}
     }
+}
+
+/// Remembers on disk that DeskLink turned accessibility on (it was off), so a
+/// crash or SIGKILL does not leave it on for good.
+fn turned_on_marker() -> std::path::PathBuf {
+    gtk::glib::user_data_dir()
+        .join("desklink")
+        .join("accessibility-turned-on")
+}
+
+fn set_turned_on_marker(on: bool) {
+    let path = turned_on_marker();
+    if on {
+        if let Some(dir) = path.parent() {
+            let _ = std::fs::create_dir_all(dir);
+        }
+        let _ = std::fs::write(&path, b"");
+    } else {
+        let _ = std::fs::remove_file(&path);
+    }
+}
+
+/// At start: accessibility that a previous run turned on and never put back
+/// (it died first) goes back off, unless something holds it already.
+/// Blocking D-Bus: not for the GTK thread.
+pub(crate) fn recover_accessibility() {
+    if !turned_on_marker().exists() {
+        return;
+    }
+    let Ok(state) = accessibility().lock() else {
+        return;
+    };
+    if state.holders.is_empty() {
+        if let Ok(session) = gio::bus_get_sync(gio::BusType::Session, None::<&gio::Cancellable>) {
+            debug_log!("[DeskLink] Accessibility put back off after an unclean exit");
+            let _ = set_accessibility(&session, false);
+        }
+    }
+    set_turned_on_marker(false);
 }
 
 /// Lets go of every hold (DeskLink is quitting): the setting goes back.
