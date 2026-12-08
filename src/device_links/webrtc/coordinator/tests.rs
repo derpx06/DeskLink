@@ -1288,8 +1288,10 @@ fn the_ui_says_checking_after_four_silent_seconds_but_never_while_dozing() {
     let s = std::time::Duration::from_secs;
     assert!(!is_quiet(Some(s(3)), Some(s(3)), false, false));
     assert!(is_quiet(Some(s(4)), Some(s(5)), false, false));
-    // Either path hearing the phone clears it.
-    assert!(!is_quiet(Some(s(9)), Some(s(1)), false, false));
+    // The data channel decides (CONNECTION-2): a LAN socket that still
+    // answers does not vouch for a dead data channel...
+    assert!(is_quiet(Some(s(9)), Some(s(1)), false, false));
+    // ...and a quiet LAN socket does not condemn a talking data channel.
     assert!(!is_quiet(Some(s(1)), Some(s(9)), false, false));
     // The LAN socket closed (`None`): the data path alone.
     assert!(is_quiet(Some(s(4)), None, false, false));

@@ -126,15 +126,15 @@ impl FeatureTransport {
         })
     }
 
-    /// How long this phone has been silent on both paths (the LAN link's
-    /// counts only while its socket is open).
+    /// How long this phone's data channel has been silent (the LAN link's
+    /// stands in only while there is no data channel; see `feature_silence`).
     fn silence(&self) -> Option<std::time::Duration> {
-        use crate::device_links::webrtc::coordinator::{data_silence, link_silence};
+        use crate::device_links::webrtc::coordinator::{data_silence, feature_silence};
         let id = &self.snapshot.binding.device_id;
         let lan = (!self.snapshot.binding.link.is_closed())
             .then(|| self.sessions.silence(id))
             .flatten();
-        link_silence(lan, data_silence(id))
+        feature_silence(lan, data_silence(id))
     }
 
     /// Whether the link is "Checking connection…" (see `is_quiet`).

@@ -925,7 +925,7 @@ mod tests {
         }
     }
 
-    /// "Checking connection…": a ready phone silent on both paths for 4 s is
+    /// "Checking connection…": a ready phone silent on the data channel for 4 s is
     /// quiet (derived once a second, nothing torn down), any packet clears it
     /// at once, and a dozing phone is never quiet.
     #[test]

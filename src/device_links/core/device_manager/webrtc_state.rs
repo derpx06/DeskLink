@@ -209,7 +209,7 @@ impl DeviceManager {
     }
 
     /// Queues a feature for a link that is feature-ready but quiet (silent on
-    /// both paths for a few seconds): the same bounded queue (64 entries,
+    /// the data channel for a few seconds): the same bounded queue (64 entries,
     /// 30 s, in order), drained by the daemon's tick once the phone answers
     /// again, or by the next feature-ready edge if it was rebuilt instead.
     pub fn queue_feature_while_quiet(

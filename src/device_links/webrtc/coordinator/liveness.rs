@@ -165,6 +165,19 @@ pub(crate) fn link_silence(
     }
 }
 
+/// The silence that "Checking connection…" and the click preflight judge: the
+/// data channel's, which is where every feature travels. The LAN socket only
+/// answers its own heartbeat, so it must not vouch for a dead data channel
+/// (clicks would go into it until the rebuild). Only with no data channel at
+/// all (not yet ready) does the LAN's clock stand in. Teardown thresholds
+/// still use both paths ([`link_silence`]).
+pub(crate) fn feature_silence(
+    lan: Option<std::time::Duration>,
+    data: Option<std::time::Duration>,
+) -> Option<std::time::Duration> {
+    data.or(lan)
+}
+
 /// Devices that said they are leaving, and when they said so.
 fn leaving_devices() -> &'static Mutex<std::collections::HashMap<String, std::time::Instant>> {
     static LEAVING: std::sync::OnceLock<
@@ -437,8 +450,8 @@ pub(crate) fn fast_dead(
         || (leaving && both(LEAVING_DEAD_AFTER))
 }
 
-/// Whether the UI should say "Checking connection…": the link has been
-/// silent on both paths for [`QUIET_AFTER`], or the phone said it is leaving.
+/// Whether the UI should say "Checking connection…": the data channel has been
+/// silent for [`QUIET_AFTER`] (see [`feature_silence`]), or the phone said it is leaving.
 /// Display only; never while dozing (a sleeping phone is silent by design).
 pub(crate) fn is_quiet(
     data: Option<std::time::Duration>,
@@ -446,7 +459,7 @@ pub(crate) fn is_quiet(
     dozing: bool,
     leaving: bool,
 ) -> bool {
-    !dozing && (leaving || link_silence(lan, data).is_some_and(|silence| silence >= QUIET_AFTER))
+    !dozing && (leaving || feature_silence(lan, data).is_some_and(|silence| silence >= QUIET_AFTER))
 }
 
 /// A wall-clock stamp (UTC, `HH:MM:SS.mmm`) for liveness debug lines: the

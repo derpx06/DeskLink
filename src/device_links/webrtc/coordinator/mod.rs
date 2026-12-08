@@ -101,8 +101,8 @@ pub(crate) use ice_setup::ice_config_for;
 #[cfg(test)]
 pub(crate) use liveness::note_data_inbound_ago;
 pub(crate) use liveness::{
-    await_proof, classify_peer_state, clear_leaving, data_silence, fast_dead, is_dozing,
-    is_leaving, is_quiet, leaving_since, link_silence, liveness, note_heartbeat,
+    await_proof, classify_peer_state, clear_leaving, data_silence, fast_dead, feature_silence,
+    is_dozing, is_leaving, is_quiet, leaving_since, link_silence, liveness, note_heartbeat,
     note_preflight_failed, preflight_failed_recently, probe_asap, probe_soon, probe_unanswered,
     stamp, Liveness, PeerStateAction, DESK_PROBE_AFTER, FAST_DEAD_AFTER, LEAVING_DEAD_AFTER,
     NEGOTIATION_TIMEOUT, PEER_PROBE_AFTER, PREFLIGHT_WAIT, TRANSIENT_DISCONNECT_GRACE,
