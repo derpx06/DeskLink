@@ -480,6 +480,97 @@ a=ssrc:3333333333 msid:desklink-audio 0b5e2d0c-7f1a-4d2e-9c3b-5a6f7e8d9c0b\r\n";
     peer.close();
 }
 
+/// The jitter buffer's latency is a loss-recovery window, not a delay: packets
+/// that arrive in order leave at once. Measured (rtpjitterbuffer 1.28, 3
+/// packets per frame at 60 fps): median 0.3 ms at 0, 10, 20 and 40 ms, so
+/// lowering `JITTER_BUFFER_LATENCY_MS` would save nothing on a clean link and
+/// only shorten the time a late packet has before it counts as lost (a
+/// keyframe). This pins both: the constant, and that in-order packets are not held.
+#[test]
+fn in_order_packets_are_not_held_by_the_jitter_buffer() {
+    use std::sync::Mutex as StdMutex;
+    use std::time::Instant;
+
+    assert_eq!(JITTER_BUFFER_LATENCY_MS, 40);
+    gst::init().unwrap();
+    let jitterbuffer = gst::ElementFactory::make("rtpjitterbuffer")
+        .property("latency", JITTER_BUFFER_LATENCY_MS)
+        .property("do-lost", true)
+        .property("rtx-next-seqnum", false)
+        .build()
+        .unwrap();
+    let source = gst::ElementFactory::make("appsrc")
+        .property(
+            "caps",
+            gst::Caps::builder("application/x-rtp")
+                .field("media", "video")
+                .field("clock-rate", 90_000i32)
+                .field("encoding-name", "H264")
+                .field("payload", 96i32)
+                .build(),
+        )
+        .property("is-live", true)
+        .property("do-timestamp", true)
+        .property("format", gst::Format::Time)
+        .build()
+        .unwrap();
+    let sink = gst::ElementFactory::make("fakesink")
+        .property("sync", false)
+        .build()
+        .unwrap();
+    let pipeline = gst::Pipeline::new();
+    pipeline.add_many([&source, &jitterbuffer, &sink]).unwrap();
+    gst::Element::link_many([&source, &jitterbuffer, &sink]).unwrap();
+    let sent: Arc<StdMutex<std::collections::HashMap<u16, Instant>>> = Arc::default();
+    let delays: Arc<StdMutex<Vec<u128>>> = Arc::default();
+    let (sent_probe, delays_probe) = (Arc::clone(&sent), Arc::clone(&delays));
+    sink.static_pad("sink")
+        .unwrap()
+        .add_probe(gst::PadProbeType::BUFFER, move |_, info| {
+            if let Some(gst::PadProbeData::Buffer(buffer)) = &info.data {
+                if let Ok(map) = buffer.map_readable() {
+                    let seq = u16::from_be_bytes([map[2], map[3]]);
+                    if let Some(at) = sent_probe.lock().unwrap().get(&seq) {
+                        delays_probe.lock().unwrap().push(at.elapsed().as_micros());
+                    }
+                }
+            }
+            gst::PadProbeReturn::Ok
+        });
+    pipeline.set_state(gst::State::Playing).unwrap();
+    let start = Instant::now();
+    let mut seq: u16 = 1000;
+    for frame in 0..60u64 {
+        let at = Duration::from_micros(frame * 16_667);
+        while start.elapsed() < at {
+            std::thread::sleep(Duration::from_micros(500));
+        }
+        for packet in 0..3 {
+            let mut bytes = vec![0x80, 96 | if packet == 2 { 0x80 } else { 0 }];
+            bytes.extend_from_slice(&seq.to_be_bytes());
+            bytes.extend_from_slice(&(90_000 + (frame as u32) * 1500).to_be_bytes());
+            bytes.extend_from_slice(&7u32.to_be_bytes());
+            bytes.extend_from_slice(&[0x41; 200]);
+            sent.lock().unwrap().insert(seq, Instant::now());
+            let _ = source.emit_by_name::<gst::FlowReturn>(
+                "push-buffer",
+                &[&gst::Buffer::from_mut_slice(bytes)],
+            );
+            seq = seq.wrapping_add(1);
+        }
+    }
+    std::thread::sleep(Duration::from_millis(100));
+    pipeline.set_state(gst::State::Null).unwrap();
+    let mut delays = delays.lock().unwrap().clone();
+    delays.sort_unstable();
+    assert!(delays.len() >= 150, "packets came out: {}", delays.len());
+    let median_ms = delays[delays.len() / 2] / 1000;
+    assert!(
+        median_ms < 10,
+        "in-order packets waited {median_ms} ms in the jitter buffer"
+    );
+}
+
 /// F24: a still phone screen is five refinement frames 100 ms apart, then
 /// nothing until the picture changes. The jitterbuffer used to guess the next
 /// packet's arrival, NACK it and declare it lost 40 ms after each pause: a
