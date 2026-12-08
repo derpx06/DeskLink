@@ -91,14 +91,16 @@ public class SharePlugin extends Plugin {
     public boolean onCreate() {
         mSharedPrefs = PreferenceManager.getDefaultSharedPreferences(context);
         createOrUpdateDynamicShortcut(null);
-        // Deliver URLs previously shared to this device now that it's connected
-        deliverPreviouslySentIntents();
+        // URLs shared while unreachable are delivered at feature-ready (onCreate runs before the transport can carry them).
         return true;
     }
 
     /** Files of a share that a drop or a restart interrupted go on from the queue (the one in flight resumes by itself). */
     @Override
     public void onFeatureReady() {
+        if (mSharedPrefs.getStringSet(KEY_UNREACHABLE_URL_LIST + device.getDeviceId(), null) != null) {
+            new Thread(this::deliverPreviouslySentIntents, "desklink-share-unreachable").start();
+        }
         if (uploadFileJob != null) return;
         if (ShareQueue.pending(context, device.getDeviceId()).isEmpty()) return;
         new Thread(() -> {
@@ -164,6 +166,7 @@ public class SharePlugin extends Plugin {
     private void deliverPreviouslySentIntents() {
         Set<String> currentUrlSet = mSharedPrefs.getStringSet(KEY_UNREACHABLE_URL_LIST + device.getDeviceId(), null);
         if (currentUrlSet != null) {
+            Set<String> remaining = new java.util.HashSet<>(currentUrlSet);
             for (String url : currentUrlSet) {
                 Intent intent;
                 try {
@@ -171,13 +174,13 @@ public class SharePlugin extends Plugin {
                     intent.putExtra(Intent.EXTRA_TEXT, url);
                 } catch (URISyntaxException ex) {
                     Log.e("SharePlugin", "Malformed URI");
+                    remaining.remove(url); // never parseable: not kept forever
                     continue;
                 }
-                if (intent != null) {
-                    share(intent);
-                }
+                // Dropped from the saved set only once handed on.
+                if (intent != null && share(intent)) remaining.remove(url);
             }
-            mSharedPrefs.edit().putStringSet(KEY_UNREACHABLE_URL_LIST + device.getDeviceId(), null).apply();
+            mSharedPrefs.edit().putStringSet(KEY_UNREACHABLE_URL_LIST + device.getDeviceId(), remaining.isEmpty() ? null : remaining).apply();
         }
     }
 
