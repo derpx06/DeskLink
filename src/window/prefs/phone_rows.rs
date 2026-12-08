@@ -499,6 +499,15 @@ pub(super) fn add_glide_rows(
     }
     match status.availability {
         Availability::Checking => return,
+        Availability::PortalStale => {
+            let row = adw::ActionRow::builder()
+                .title(esc(format!("Glide onto {}", device.name)))
+                .subtitle(esc(crate::device_links::portal_health::stale_words()))
+                .build();
+            with_icon(&row, "input-mouse-symbolic");
+            group.add(&row);
+            return;
+        }
         Availability::Unavailable(reason) => {
             let row = adw::ActionRow::builder()
                 .title(esc(format!("Glide onto {}", device.name)))

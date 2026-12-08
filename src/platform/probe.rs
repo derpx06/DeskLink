@@ -208,6 +208,23 @@ impl Probe {
                         .filter(|_| probe.portals.contains("ScreenCast"));
                 probe.input_capture = probe_mask(&bus, "InputCapture", "SupportedCapabilities", 3)
                     .filter(|_| probe.portals.contains("InputCapture"));
+                use crate::device_links::portal_health::{check, Health};
+                probe.screencast_stale = probe.portals.contains("ScreenCast")
+                    && probe.screencast_sources.is_none_or(|s| s & 4 == 0)
+                    && check(
+                        &bus,
+                        "org.freedesktop.portal.ScreenCast",
+                        "AvailableSourceTypes",
+                        4,
+                    ) == Health::FrontendStale;
+                probe.input_capture_stale = probe.portals.contains("InputCapture")
+                    && probe.input_capture.is_none_or(|c| c & 3 != 3)
+                    && check(
+                        &bus,
+                        "org.freedesktop.portal.InputCapture",
+                        "SupportedCapabilities",
+                        3,
+                    ) == Health::FrontendStale;
             }
         }
         if let Ok(bus) = gio::bus_get_sync(gio::BusType::System, gio::Cancellable::NONE) {

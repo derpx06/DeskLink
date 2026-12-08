@@ -246,6 +246,9 @@ pub(super) fn rows(facts: &Facts) -> Vec<Row> {
     // A check that failed: why, and its install command as the button.
     let broken = |id: &str| -> Option<Gate> {
         let check = check(id).filter(|check| check.level != Level::Ok)?;
+        if crate::device_links::portal_health::is_stale_words(&check.detail) {
+            return Some(stale_portal(&check.detail));
+        }
         Some(match facts.base.install(check) {
             Some(command) => (
                 State::Step(check.detail.clone()),
@@ -720,6 +723,24 @@ pub(super) fn rows(facts: &Facts) -> Vec<Row> {
     out
 }
 
+/// The screen sharing service started incompletely: one click restarts it,
+/// or, where that cannot be done from here, log out and back in. (The words
+/// never name a version: this is not a missing feature.)
+fn stale_portal(words: &str) -> Gate {
+    use crate::device_links::portal_health::can_restart;
+    if can_restart() {
+        (
+            State::Step(words.into()),
+            Some(("Fix".into(), Go::Do(Do::Fix(Fix::RestartPortal)))),
+        )
+    } else {
+        (
+            State::Step(format!("{words}. Log out and back in to fix it")),
+            Some(("Log out…".into(), Go::Do(Do::Fix(Fix::LogOut)))),
+        )
+    }
+}
+
 /// Glide's state, every one of them: this computer cannot capture the
 /// mouse; the phone is away or too old; off here (turn it on); the phone is
 /// locked or said no (unlock it, or ask it); the desktop's dialog is up or
@@ -727,6 +748,9 @@ pub(super) fn rows(facts: &Facts) -> Vec<Row> {
 fn glide(facts: &Facts, phone: &PhoneFacts, needs: &[Need]) -> Gate {
     if let Availability::Unavailable(why) = facts.glide {
         return (State::Off(why.to_string()), None);
+    }
+    if facts.glide == Availability::PortalStale {
+        return stale_portal(crate::device_links::portal_health::stale_words());
     }
     if let Some(gate) = blocker(
         Feature::Send(PACKET_TYPE_SHARE_INPUT_DEVICES_REQUEST),
@@ -1395,6 +1419,19 @@ mod tests {
         assert!(!matches!(screen.state, State::Off(_)), "{:?}", screen.state);
         assert!(screen.line.contains("not control it"), "{}", screen.line);
         assert!(!screen.line.contains(crate::platform::SHARE_THROUGH_DESKTOP));
+        // The portal started incompletely: the stale words and one Fix, no "needs a newer ...".
+        let mut stale = facts();
+        let words = "Plasma's screen sharing service started incompletely";
+        for check in stale.base.checks.iter_mut().filter(|c| c.id == "extend") {
+            check.level = Level::Missing;
+            check.detail = words.into();
+        }
+        let extend = row(&stale, "extend");
+        assert!(matches!(&extend.state, State::Step(shown) if shown.starts_with(words)));
+        assert!(matches!(
+            extend.button,
+            Some((_, Go::Do(Do::Fix(Fix::RestartPortal | Fix::LogOut))))
+        ));
         match row(&sway, "extend").state {
             State::Off(why) => assert!(why.contains("second screen"), "{why}"),
             other => panic!("extend: {other:?}"),
@@ -1504,6 +1541,19 @@ mod tests {
                 None
             )
         );
+        // The portal started incompletely: one button, never a version claim.
+        let mut stale = facts();
+        stale.glide = Availability::PortalStale;
+        let (state, button) = glide(&stale);
+        let State::Step(words) = state else {
+            panic!("stale portal is a step")
+        };
+        assert!(words.starts_with(crate::device_links::portal_health::stale_words()));
+        assert!(!words.contains("needs"));
+        assert!(matches!(
+            button,
+            Some((_, Go::Do(Do::Fix(Fix::RestartPortal | Fix::LogOut))))
+        ));
         // Off here: turn it on.
         assert_eq!(
             glide(&with_phone(|p| p.glide_here = false)),

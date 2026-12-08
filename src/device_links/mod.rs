@@ -30,6 +30,7 @@ pub(crate) mod mpris;
 pub(crate) mod notes;
 pub use crate::core::packet;
 pub mod pairing;
+pub(crate) mod portal_health;
 pub use crate::core::pairing_qr;
 pub mod pairing_transport;
 pub(crate) mod peers;
