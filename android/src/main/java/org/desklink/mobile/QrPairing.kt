@@ -218,8 +218,9 @@ object QrPairing {
             // can carry any desktop's public id. Only after the user confirmed
             // (replaceExisting) is the old record dropped, since its pinned
             // certificate would otherwise refuse the new one.
-            // The same computer, the same identity, paired already: nothing to do, and nothing half-paired.
-            application.getDevice(code.desktopId)?.takeIf { it.isPaired && isSamePairing(fingerprint(it.certificate), code.fingerprint) }?.let {
+            // The same computer, the same identity, paired already and working: nothing to do, and nothing half-paired. With no working
+            // link the computer may have lost its record (it forgot this phone): the proof is sent, which is how that is repaired.
+            application.getDevice(code.desktopId)?.takeIf { it.isPaired && it.hasActiveWebRtcFeatureTransport && isSamePairing(fingerprint(it.certificate), code.fingerprint) }?.let {
                 error(application.getString(R.string.qr_error_already_paired, it.name))
             }
             // The old record has to go before the new link can be pinned (its certificate would refuse
