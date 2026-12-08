@@ -28,11 +28,11 @@ const nav = navigator as Navigator & { deviceMemory?: number; connection?: { sav
 const LIGHT = (nav.deviceMemory ?? 4) <= 2 || !!nav.connection?.saveData || /(^|-)2g|3g/.test(nav.connection?.effectiveType ?? "");
 const pick = (ar: number) => ar < 0.66 && ds.phoneSet === "1" ? "phone" : ar >= 0.66 && ar < 1.15 && ds.tabletSet === "1" ? "tablet"
   : ar >= 1.15 && ar < 1.46 && ds.tabletlSet === "1" ? "tabletl" : ar >= 1.93 && ds.ultraSet === "1" && !matchMedia("(hover: none)").matches ? "ultra" : "desk";
-const BASE = pick(AR), PHONE = BASE === "phone", TABLET = BASE === "tablet", TABLET_L = BASE === "tabletl", ULTRA = BASE === "ultra";
+const W0 = innerWidth, BASE = pick(AR), PHONE = BASE === "phone", TABLET = BASE === "tablet", TABLET_L = BASE === "tabletl", ULTRA = BASE === "ultra";
 const ASPECT = PHONE ? 9 / 16 : TABLET ? 3 / 4 : TABLET_L ? 4 / 3 : ULTRA ? 21 / 9 : 16 / 10;
-// the set is chosen once; a screen that changes shape enough to want another one (a tablet turned, a resized window) reloads
+// the set is chosen once (a height-only change, like a phone URL bar, never reloads); a screen that changes shape enough to want another one (a tablet turned, a resized window) reloads
 let reshape = 0;
-addEventListener("resize", () => { clearTimeout(reshape); reshape = window.setTimeout(() => { if (pick(innerWidth / innerHeight) !== BASE) location.reload(); }, 400); });
+addEventListener("resize", () => { clearTimeout(reshape); reshape = window.setTimeout(() => { if (innerWidth !== W0 && pick(innerWidth / innerHeight) !== BASE) location.reload(); }, 400); });
 // night is used for this screen shape only once its own night set has been rendered (data-night-<shape> on <html>)
 const NIGHT = document.documentElement.dataset.theme === "night" && ds["night" + BASE[0].toUpperCase() + BASE.slice(1)] === "1";
 const SET = (PHONE ? "hero/phone/" : TABLET ? "hero/tablet/" : TABLET_L ? "hero/tabletl/" : ULTRA ? "hero/ultra/" : "hero/") + (NIGHT ? "night/" : "");
