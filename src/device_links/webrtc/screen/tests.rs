@@ -520,7 +520,7 @@ fn the_encoder_chain_is_tuned_for_screens() {
     gst::init().unwrap();
     let request = ScreenRequest::from_parts(Some(2400), Some(60)).served(2560, 1600);
     assert_eq!(request.fps, 30, "software VP8 above 1920 px runs at 30");
-    let (scale, convert, rate, filter, _queue, encoder, _payloader) =
+    let (scale, convert, rate, filter, queue, encoder, payloader) =
         encoder_chain(2560, 1600, request).unwrap();
     assert_eq!(
         scale
@@ -555,6 +555,25 @@ fn the_encoder_chain_is_tuned_for_screens() {
         encoder.property::<i32>("cpu-used"),
         -6,
         "real-time speed chosen per frame"
+    );
+    // Nothing may hold a frame: no encoder look-ahead, real-time deadline, CBR, a 1-buffer leaky queue
+    // (newest frame wins), and the picture ids libwebrtc recovers from loss with.
+    assert_eq!(encoder.property::<i32>("lag-in-frames"), 0, "no look-ahead");
+    assert_eq!(encoder.property::<i64>("deadline"), 1, "real-time");
+    assert!(
+        !encoder.property::<bool>("auto-alt-ref"),
+        "no hidden alt-ref frames"
+    );
+    let nick = |element: &gst::Element, name: &str| {
+        let value = element.property_value(name);
+        gst::glib::EnumValue::from_value(&value).map(|(_, v)| v.nick().to_string())
+    };
+    assert_eq!(nick(&encoder, "end-usage").as_deref(), Some("cbr"));
+    assert_eq!(queue.property::<u32>("max-size-buffers"), 1);
+    assert_eq!(nick(&queue, "leaky").as_deref(), Some("downstream"));
+    assert_eq!(
+        nick(&payloader, "picture-id-mode").as_deref(),
+        Some("15-bit")
     );
     // A phone that fits in 1920 gets its 60 fps.
     assert_eq!(
