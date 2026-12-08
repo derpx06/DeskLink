@@ -395,7 +395,7 @@ pub(crate) fn terminal_app_available() -> bool {
 /// Terminal programs and how each is told to run a command: the arguments
 /// that come before it (`{title}` is the window title). `x-terminal-emulator`
 /// is Debian's alternatives link, the user's choice on Debian and Ubuntu.
-const TERMINALS: [(&str, &[&str]); 20] = [
+const TERMINALS: [(&str, &[&str]); 22] = [
     // The first seven are the original order, unchanged: a GNOME or KDE
     // machine picks exactly what it always did.
     ("kgx", &["--title", "{title}", "--"]),
@@ -408,6 +408,11 @@ const TERMINALS: [(&str, &[&str]); 20] = [
     ("mate-terminal", &["--title", "{title}", "-x"]),
     ("lxterminal", &["--title={title}", "-e"]),
     ("qterminal", &["-e"]),
+    // COSMIC's own: everything after `-e` is the program and its arguments (src/main.rs of
+    // pop-os/cosmic-term); it has no title option. Ghostty: "`ghostty -e fish --with --custom
+    // --args`" (ghostty.org/docs/config/reference, `command`). Neither run on a live desktop here.
+    ("cosmic-term", &["-e"]),
+    ("ghostty", &["-e"]),
     ("x-terminal-emulator", &["-e"]),
     ("kitty", &["--title", "{title}"]),
     ("alacritty", &["--title", "{title}", "-e"]),
@@ -724,6 +729,16 @@ mod tests {
         // Shells' one-string `-e` terminals are not in the list.
         for left_out in ["tilix", "termite", "deepin-terminal"] {
             assert!(!order.iter().any(|p| p == left_out), "{left_out}");
+        }
+    }
+
+    #[test]
+    fn cosmic_and_ghostty_run_the_attach_command_after_dash_e() {
+        let client = vec!["desklink".to_string(), "--attach-terminal".to_string()];
+        let attempts = super::terminal_attempts(&client, "t", None);
+        for name in ["cosmic-term", "ghostty"] {
+            let (_, args) = attempts.iter().find(|(p, _)| p == name).expect(name);
+            assert_eq!(args, &["-e", "desklink", "--attach-terminal"], "{name}");
         }
     }
 

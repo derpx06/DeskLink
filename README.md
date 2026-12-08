@@ -41,6 +41,7 @@ the rest, build the package yourself ([`packaging/`](packaging/README.md)).
 | Fedora 43 and newer | native RPM ([`packaging/obs`](packaging/obs)) | H.264 needs `gstreamer1-plugin-openh264` or `gstreamer1-plugin-libav` |
 | openSUSE Tumbleweed (Leap 16 untested) | native RPM (OBS) | H.264 needs `gstreamer-plugins-libav` (Packman) |
 | Arch Linux, Manjaro | AUR | |
+| RHEL 9, AlmaLinux 9, Rocky 9, Debian 12, Ubuntu 22.04 | Flatpak bundle only | Their libadwaita (1.4 or older) is below the 1.5 DeskLink needs, so a native build stops with a message saying so; the Flatpak brings its own |
 | NixOS and Nix | `nix --extra-experimental-features "nix-command flakes" run github:derpx06/DeskLink` ([`flake.nix`](flake.nix)) | Add the flake package to `environment.systemPackages` or home-manager to keep it |
 
 Without an H.264 decoder DeskLink still works: it asks the phone for VP8

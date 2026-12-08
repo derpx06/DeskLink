@@ -447,6 +447,7 @@ fn production_sources() -> String {
             ("clients.rs", include_str!("clients.rs")),
             ("extension.rs", include_str!("extension.rs")),
             ("extension_files.rs", include_str!("extension_files.rs")),
+            ("glance.rs", include_str!("glance.rs")),
             ("methods.rs", include_str!("methods.rs")),
             ("model.rs", include_str!("model.rs")),
             ("variants.rs", include_str!("variants.rs")),

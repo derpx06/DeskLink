@@ -313,6 +313,7 @@ mod imp {
             crate::phone_mpris::start(&self.obj());
             crate::search_provider::export(&self.obj(), connection);
             crate::kde::export(&self.obj(), connection);
+            crate::shell_dbus::glance::export(&self.obj(), connection);
             crate::startup("D-Bus objects exported");
             Ok(())
         }

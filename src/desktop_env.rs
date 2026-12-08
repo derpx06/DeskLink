@@ -439,6 +439,14 @@ fn locker_commands(desktop: Desktop, wayland: bool) -> &'static [&'static [&'sta
 /// How long a lock screen gets to come up before DeskLink starts a locker.
 const LOCK_CHECK_AFTER: Duration = Duration::from_millis(1_500);
 
+/// Whether a locker of ours may follow a `Lock` somebody accepted. Only on a
+/// bare compositor or window manager: a named desktop DeskLink does not know
+/// (UKUI, Unity, Flashback) has a lock screen of its own, and a second locker on
+/// top of it could not be unlocked from the phone.
+fn may_stack_locker(desktop: Desktop, named: bool) -> bool {
+    desktop.bare() && !(desktop == Desktop::Other && named)
+}
+
 /// Locks this session every way a desktop might listen: logind's `Lock`,
 /// else the session-bus screensavers; and on a bare compositor that ignored
 /// both (no swayidle/hypridle/xss-lock `lock` hook), a locker started here.
@@ -458,7 +466,8 @@ pub(crate) fn lock() {
         }
     }
     let desktop = current();
-    if asked && !desktop.bare() {
+    let named = std::env::var("XDG_CURRENT_DESKTOP").is_ok_and(|name| !name.trim().is_empty());
+    if asked && !may_stack_locker(desktop, named) {
         return;
     }
     let wayland = std::env::var_os("WAYLAND_DISPLAY").is_some();
@@ -506,6 +515,20 @@ mod tests {
         assert_eq!(ui_lock_answer(Some((old, false)), now), (false, true));
         let stale = now - Duration::from_secs(11);
         assert_eq!(ui_lock_answer(Some((stale, false)), now), (true, true));
+    }
+
+    #[test]
+    fn a_named_unknown_desktop_keeps_its_own_lock_screen() {
+        assert!(
+            !may_stack_locker(Desktop::Other, true),
+            "UKUI, Unity, Flashback"
+        );
+        assert!(
+            may_stack_locker(Desktop::Other, false),
+            "a bare window manager"
+        );
+        assert!(may_stack_locker(Desktop::Sway, true));
+        assert!(!may_stack_locker(Desktop::Kde, true));
     }
 
     #[test]
