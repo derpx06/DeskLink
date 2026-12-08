@@ -96,6 +96,8 @@ object PaletteModel {
         const val SEND_CLIPBOARD = "action:send-clipboard"
         const val SEND_LINK = "action:send-link"
         const val DESK_SCREEN = "action:desk-screen"
+        /** The computer's screen as a second display: the same viewer, started on Extend. */
+        const val EXTEND_SCREEN = "action:extend-screen"
         const val RING = "action:ring"
         const val PING = "action:ping"
         const val LOCK = "action:lock"

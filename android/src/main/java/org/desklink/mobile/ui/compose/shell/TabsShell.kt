@@ -537,7 +537,7 @@ private fun tabState(tab: AppTab, badges: TabBadges): String? = when (tab) {
         else -> null
     }
     AppTab.TERMINALS -> stringResource(R.string.tab_terminals_attention).takeIf { badges.terminalsAttention }
-    AppTab.SETTINGS -> stringResource(R.string.tab_settings_attention).takeIf { badges.settingsAttention }
+    AppTab.SETTINGS -> (if (badges.settingsNeeds.isNotBlank()) stringResource(R.string.tab_settings_attention_named, badges.settingsNeeds) else stringResource(R.string.tab_settings_attention)).takeIf { badges.settingsAttention }
     AppTab.NOTES -> null
 }
 

@@ -412,8 +412,16 @@ private fun PageRow(page: SettingsPage, roomy: Boolean, summary: String, needsOk
     // Beside a page the list can be taller than the screen: the open page's row is scrolled into view.
     val bring = remember { androidx.compose.foundation.relocation.BringIntoViewRequester() }
     androidx.compose.runtime.LaunchedEffect(selected) { if (selected) { androidx.compose.runtime.withFrameNanos { }; bring.bringIntoView() } }
+    // The amber dot sent the person here: the row that needs their OK is scrolled into view and lit for a moment (it fades, or with
+    // reduced motion just stops, instead of staying lit).
+    var flash by remember { androidx.compose.runtime.mutableStateOf(needsOk) }
+    val reduced = org.desklink.mobile.ui.compose.components.rememberReducedMotion()
+    androidx.compose.runtime.LaunchedEffect(needsOk) {
+        if (needsOk) { flash = true; androidx.compose.runtime.withFrameNanos { }; bring.bringIntoView(); kotlinx.coroutines.delay(1600); flash = false } else flash = false
+    }
+    val lit by androidx.compose.animation.core.animateFloatAsState(if (flash) 1f else 0f, androidx.compose.animation.core.tween(if (reduced) 0 else 600), label = "needs-ok")
     Row(
-        Modifier.fillMaxWidth().bringIntoViewRequester(bring).then(if (selected) Modifier.background(t.accentContainer) else Modifier)
+        Modifier.fillMaxWidth().bringIntoViewRequester(bring).then(if (selected) Modifier.background(t.accentContainer) else if (lit > 0f) Modifier.background(t.accentContainer.copy(alpha = t.accentContainer.alpha * lit)) else Modifier)
             .semantics { if (selected) this.selected = true }.clickable(role = Role.Button, onClick = onClick).heightIn(min = 64.dp).padding(horizontal = 14.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp),
     ) {

@@ -84,6 +84,7 @@ internal fun openAction(id: String, actions: HomeActions, onSendLink: () -> Unit
         id == Action.SEND_CLIPBOARD -> actions.onSendClipboard()
         id == Action.SEND_LINK -> onSendLink()
         id == Action.DESK_SCREEN -> actions.onDeskScreen()
+        id == Action.EXTEND_SCREEN -> actions.onExtendScreen()
         id == Action.RING -> actions.onRing()
         id == Action.PING -> actions.onPing()
         id == Action.LOCK -> actions.onLock()

@@ -132,4 +132,11 @@ class EverythingTest {
         assertEquals(false, Everything.opensAfter(glide, FeatureStep.GlideAgain))
         assertEquals(false, Everything.opensAfter(f("ring"), FeatureStep.TurnOn))
     }
+
+    @Test fun extendOpensTheViewerOnExtendAndWaitsOnTheScreenFeature() {
+        val extend = Everything.features.first { it.id == "extend" }
+        assertEquals(PaletteModel.Action.EXTEND_SCREEN, extend.open)
+        // Its state is the desk screen's: off exactly when the computer cannot show its screen.
+        assertEquals(PaletteModel.Action.DESK_SCREEN, extend.action)
+    }
 }

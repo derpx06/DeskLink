@@ -64,7 +64,7 @@ object AllActions {
 
     /** Actions that only send something or ask for something here: the screen stays up under their message instead of closing. */
     val STAYS = setOf(
-        Action.SEND_FILES, Action.SEND_CLIPBOARD, Action.SEND_LINK, Action.DESK_SCREEN, Action.RING, Action.PING, Action.LOCK, Action.UNLOCK, Action.SHARE_SCREEN,
+        Action.SEND_FILES, Action.SEND_CLIPBOARD, Action.SEND_LINK, Action.DESK_SCREEN, Action.EXTEND_SCREEN, Action.RING, Action.PING, Action.LOCK, Action.UNLOCK, Action.SHARE_SCREEN,
     )
 
     val entries: List<ActionEntry> = Everything.features.flatMap { f ->

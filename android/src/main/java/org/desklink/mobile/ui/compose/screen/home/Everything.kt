@@ -132,7 +132,7 @@ object Everything {
         Feature("desk-screen", FeatureGroup.SCREEN, R.drawable.sym_desktop_windows, R.string.everything_desk_screen, R.string.everything_desk_screen_line,
             Action.DESK_SCREEN, R.string.settings_open, action = Action.DESK_SCREEN, palette = listOf(Action.DESK_SCREEN), guide = listOf("desk_screen"), words = R.string.kw_feature_desk_screen),
         Feature("extend", FeatureGroup.SCREEN, R.drawable.sym_aspect_ratio, R.string.everything_extend, R.string.everything_extend_line,
-            Action.DESK_SCREEN, R.string.settings_open, action = Action.DESK_SCREEN, guide = listOf("extend"), words = R.string.kw_feature_extend),
+            Action.EXTEND_SCREEN, R.string.settings_open, action = Action.DESK_SCREEN, guide = listOf("extend"), words = R.string.kw_feature_extend),
         Feature("share-screen", FeatureGroup.SCREEN, R.drawable.sym_mobile_screen_share, R.string.home_share_screen, R.string.everything_share_screen_line,
             Action.SHARE_SCREEN, R.string.everything_share, action = Action.SHARE_SCREEN, palette = listOf(Action.SHARE_SCREEN), guide = listOf("share_screen"), words = R.string.kw_feature_share_screen),
         Feature(GLIDE, FeatureGroup.SCREEN, R.drawable.sym_mouse, R.string.settings_glide_title, R.string.everything_glide_line,
