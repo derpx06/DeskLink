@@ -188,6 +188,7 @@ private const val STORAGE_LOCATION_CONFIGURED = 2020
 private const val STATE_STACK = "stack" // Saved only in onSaveInstanceState
 private const val STATE_TABS = "tabs"
 private const val STATE_NOTE = "note"
+private const val STATE_NOTES_SEGMENT = "notesSegment"
 private const val STATE_SELECTED_DEVICE = "selected_device" // Saved persistently in preferences
 private const val REFRESH_MS = 1_000L
 private const val PULSE_FLOOR_MS = 250L
@@ -311,6 +312,9 @@ class MainActivity : AppCompatActivity(), OnSharedPreferenceChangeListener {
         stack.addAll(savedInstanceState?.getStringArrayList(STATE_STACK)?.takeIf { it.isNotEmpty() } ?: listOf(HOME))
         savedInstanceState?.getStringArrayList(STATE_TABS)?.let { nav = TabNav.restore(it) }
         notesEditing.value = savedInstanceState?.getString(STATE_NOTE)
+        if (savedInstanceState?.containsKey(STATE_NOTES_SEGMENT) == true) notesSegment = savedInstanceState.getInt(STATE_NOTES_SEGMENT)
+        // A "replace this pairing?" question cannot be resumed (the scan is gone): a restored scan screen goes back to where it began.
+        if (savedInstanceState != null) while (stack.size > 1 && stack.last() == SCAN) stack.removeAt(stack.lastIndex)
         if (savedInstanceState == null) handleIntent(intent)
 
         // On a cold start it stays while the paired computer is looked for, [FirstRun.SPLASH_MAX_MS] at most, so Home does not
@@ -485,6 +489,7 @@ class MainActivity : AppCompatActivity(), OnSharedPreferenceChangeListener {
         outState.putStringArrayList(STATE_STACK, ArrayList(stack))
         outState.putStringArrayList(STATE_TABS, ArrayList(nav.snapshot()))
         notesEditing.value?.let { outState.putString(STATE_NOTE, it) }
+        notesSegment?.let { outState.putInt(STATE_NOTES_SEGMENT, it) }
         outState.putString(STATE_SELECTED_DEVICE, selectedId)
     }
 
@@ -865,7 +870,8 @@ class MainActivity : AppCompatActivity(), OnSharedPreferenceChangeListener {
         org.desklink.mobile.ui.compose.components.FirstShareDialog(
             device.name,
             onDone = { clipboard, notifications -> finish(clipboard, notifications, apply = true) },
-            onDismiss = { finish(clipboard = false, notifications = false, apply = false) },
+            // Back or a tap outside is "ask me later": nothing is marked done, so it comes again the next time the app opens.
+            onDismiss = { gone = true },
         )
     }
 
