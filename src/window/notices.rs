@@ -571,6 +571,13 @@ impl DesklinkWindow {
         let window = self.downgrade();
         toast.connect_button_clicked(move |_| {
             let (network, window) = (network.clone(), window.clone());
+            if let Some(window) = window.upgrade() {
+                window.show_feature_toast(&format!(
+                    "Joining “{}”. Your phone may drop off DeskLink if this computer changes network",
+                    network.ssid
+                ));
+            }
+            let ssid = network.ssid.clone();
             let (sender, receiver) = std::sync::mpsc::channel();
             std::thread::spawn(move || {
                 let _ = sender.send(crate::device_links::webrtc::capture::join_wifi(&network));
@@ -582,8 +589,13 @@ impl DesklinkWindow {
                     // The worker died without answering: there is nothing to wait for.
                     Poll::Gone => Err("NetworkManager did not answer".to_string()),
                 };
-                if let (Err(error), Some(window)) = (result, window.upgrade()) {
-                    window.show_feature_toast(&format!("Could not join{}", because(&error)));
+                if let Some(window) = window.upgrade() {
+                    match result {
+                        Ok(()) => window.show_feature_toast(&format!("Joined “{ssid}”")),
+                        Err(error) => {
+                            window.show_feature_toast(&format!("Could not join{}", because(&error)))
+                        }
+                    }
                 }
                 glib::ControlFlow::Break
             });
