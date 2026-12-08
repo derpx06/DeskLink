@@ -503,8 +503,8 @@ class MousePadActivity : AppCompatActivity(), SharedPreferences.OnSharedPreferen
             }
             private var lastDrag = Offset.Zero
             /** The last touch-mode spot of a drag / the scroll's start: sent on the reliable packet that follows (R-INPUT-3). */
-            private var lastDragPoint: ScreenPoint? = null
-            private var scrollAt: ScreenPoint? = null
+            private var lastDragPoint: ScreenPointF? = null
+            private var scrollAt: ScreenPointF? = null
 
             override fun dragStart(at: Offset, held: Boolean) {
                 lastDrag = at
