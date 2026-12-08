@@ -21,6 +21,9 @@ pub(super) struct Live {
     /// Watches its directories; a change marks it dirty.
     monitors: HashMap<PathBuf, gtk::gio::FileMonitor>,
     pub(super) dirty: Option<Instant>,
+    /// A deletion from the other side was kept because there is no trash here;
+    /// stays until a delete goes through, so a rescan does not clear the banner.
+    pub(super) trash_blocked: bool,
     scanned: Option<Instant>,
     /// The other side's manifest, being assembled: parts received.
     pub(super) incoming: BTreeMap<u32, Vec<(String, Entry)>>,
@@ -181,6 +184,7 @@ impl Live {
             phase: Phase::Waiting,
             monitors: HashMap::new(),
             dirty: None,
+            trash_blocked: false,
             scanned: None,
             incoming: BTreeMap::new(),
             on_phone: true,
@@ -773,6 +777,8 @@ impl Worker {
         }
         live.phase = if too_many {
             Phase::TooMany
+        } else if live.trash_blocked {
+            Phase::Problem(TRASH_MISSING.into())
         } else if live.outstanding.is_empty() && live.to_request.is_empty() {
             Phase::UpToDate
         } else {

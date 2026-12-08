@@ -321,6 +321,7 @@ impl Worker {
         let mut restored: Vec<String> = Vec::new();
         let mut rescan = false;
         let mut kept = false;
+        let mut deleted = false;
         {
             let live = &mut self.pairs[index];
             let manifest = &mut live.book.manifest;
@@ -386,6 +387,7 @@ impl Worker {
                     Step::Delete { path, entry } => match read_path(&root, &path) {
                         Ok(target) if unchanged(&target, manifest.get(&path)) => {
                             if !target.exists() || trash(&target) {
+                                deleted = true;
                                 manifest.insert(path, entry);
                             } else {
                                 // Kept: the next round asks again, the user
@@ -526,6 +528,11 @@ impl Worker {
         }
         self.request_more(index);
         let live = &mut self.pairs[index];
+        if kept {
+            live.trash_blocked = true;
+        } else if deleted {
+            live.trash_blocked = false;
+        }
         live.phase = if kept {
             Phase::Problem(TRASH_MISSING.into())
         } else if live.to_request.is_empty() && live.outstanding.is_empty() {

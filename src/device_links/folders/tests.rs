@@ -2210,6 +2210,9 @@ fn without_a_trash_a_deleted_file_is_kept_and_reported() {
     TEST_TRASH_FAILS.with(|fails| fails.set(false));
     assert!(root.join("a.txt").exists(), "never deleted for good");
     assert_eq!(worker.pairs[0].phase, Phase::Problem(TRASH_MISSING.into()));
+    // A rescan does not clear the banner while the deletion is still kept.
+    worker.rescan(0);
+    assert_eq!(worker.pairs[0].phase, Phase::Problem(TRASH_MISSING.into()));
     let _ = fs::remove_dir_all(&base);
 }
 
