@@ -326,7 +326,10 @@ fn players(bus: &gio::DBusConnection) -> Vec<Player> {
         gio::Cancellable::NONE,
     ) else {
         // MEDIA-10: a slow bus is not "no players": the last good list stands.
-        return LAST_PLAYERS.lock().map(|last| last.clone()).unwrap_or_default();
+        return LAST_PLAYERS
+            .lock()
+            .map(|last| last.clone())
+            .unwrap_or_default();
     };
     let names = reply
         .child_value(0)
@@ -995,7 +998,10 @@ mod tests {
             name: "Firefox".into(),
             ..Default::default()
         };
-        let mut players = vec![player("org.mpris.MediaPlayer2.a"), player("org.mpris.MediaPlayer2.b")];
+        let mut players = vec![
+            player("org.mpris.MediaPlayer2.a"),
+            player("org.mpris.MediaPlayer2.b"),
+        ];
         super::disambiguate(&mut players);
         assert_eq!(players[0].name, "Firefox");
         assert_eq!(players[1].name, "Firefox (2)");

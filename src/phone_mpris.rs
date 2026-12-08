@@ -546,15 +546,30 @@ mod tests {
         let mut m = media();
         m.is_playing = false;
         m.title.clear();
-        assert!(shown_for(&phone(Some(m), true)).is_none(), "an empty paused player");
+        assert!(
+            shown_for(&phone(Some(m), true)).is_none(),
+            "an empty paused player"
+        );
         let mut m = media();
         m.controls.next = Some(false);
         m.position_at = Some(std::time::Instant::now() - std::time::Duration::from_secs(5));
         let shown = shown_for(&phone(Some(m), true)).unwrap();
-        assert!(!player_property(&shown, "CanGoNext").unwrap().get::<bool>().unwrap());
-        assert!(player_property(&shown, "CanPlay").unwrap().get::<bool>().unwrap());
-        let position = player_property(&shown, "Position").unwrap().get::<i64>().unwrap();
-        assert!((16_900_000..18_000_000).contains(&position), "12 s + 5 s: {position}");
+        assert!(!player_property(&shown, "CanGoNext")
+            .unwrap()
+            .get::<bool>()
+            .unwrap());
+        assert!(player_property(&shown, "CanPlay")
+            .unwrap()
+            .get::<bool>()
+            .unwrap());
+        let position = player_property(&shown, "Position")
+            .unwrap()
+            .get::<i64>()
+            .unwrap();
+        assert!(
+            (16_900_000..18_000_000).contains(&position),
+            "12 s + 5 s: {position}"
+        );
     }
 
     #[test]

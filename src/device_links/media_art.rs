@@ -611,7 +611,10 @@ mod tests {
             return;
         }
         let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
-        let url = format!("http://127.0.0.1:{}/a", listener.local_addr().unwrap().port());
+        let url = format!(
+            "http://127.0.0.1:{}/a",
+            listener.local_addr().unwrap().port()
+        );
         let server = std::thread::spawn(move || {
             let (mut stream, _) = listener.accept().unwrap();
             let _ = stream.read(&mut [0u8; 2048]);

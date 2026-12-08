@@ -998,7 +998,7 @@ pub(crate) fn dispatch_webrtc_feature_packet(
             // Off for this phone means off both ways.
             let outcome =
                 if crate::device_links::config::app_settings().shares_clipboard_with(device_id) {
-                    apply_phone_packet(&packet, &binding.link.info.name)?
+                    apply_phone_packet(&packet, &binding.link.info.name, Some(device_id))?
                 } else {
                     "ignored: clipboard sync is off for this device"
                 };
