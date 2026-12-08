@@ -210,6 +210,9 @@ class MainActivity : AppCompatActivity(), OnSharedPreferenceChangeListener {
     /** The note being edited in the Notes tab: an id, `NotesActivity.NEW`, or null for the list. */
     private val notesEditing = mutableStateOf<String?>(null)
 
+    /** Opened from a widget, shortcut or notification straight onto [landingTab]: Back at that tab's root leaves the app instead of going Home. */
+    private var landingTab: AppTab? = null
+
     private var lastLookingMessageAt = -LOOKING_MESSAGE_EVERY_MS
 
     /** A segment of the Notes tab asked for from outside (the clipboard tile's long-press: Snippets); the tab takes it and clears it. */
@@ -398,12 +401,15 @@ class MainActivity : AppCompatActivity(), OnSharedPreferenceChangeListener {
             intent.getBooleanExtra(EXTRA_OPEN_NOTES, false) -> {
                 resetTo(HOME)
                 nav.select(AppTab.NOTES)
+                notesEditing.value = null
+                landingTab = AppTab.NOTES
                 if (intent.getBooleanExtra(EXTRA_SNIPPETS, false)) notesSegment = NOTES_SEGMENT_SNIPPETS
             }
             // Launcher shortcuts (long-press the icon).
             intent.action == ACTION_NEW_NOTE -> {
                 resetTo(HOME)
                 nav.select(AppTab.NOTES)
+                landingTab = AppTab.NOTES
                 notesEditing.value = org.desklink.mobile.plugins.notes.NotesActivity.NEW
             }
             // The Notes widget: "" is the list, an id is that note. Navigation only.
@@ -411,6 +417,8 @@ class MainActivity : AppCompatActivity(), OnSharedPreferenceChangeListener {
                 val noteId = intent.getStringExtra(EXTRA_NOTE_ID).orEmpty()
                 resetTo(HOME)
                 nav.select(AppTab.NOTES)
+                landingTab = AppTab.NOTES
+                notesEditing.value = null // a widget tap for the list must not leave an older editor open
                 if (noteId.isNotEmpty() && org.desklink.mobile.plugins.notes.NotesStore.note(this, noteId) != null) notesEditing.value = noteId
             }
             intent.action == ACTION_ADD_TO_BUCKET -> startActivity(org.desklink.mobile.plugins.folders.BucketActivity.intent(this, selectedId))
@@ -445,7 +453,7 @@ class MainActivity : AppCompatActivity(), OnSharedPreferenceChangeListener {
                     select(id)
                     resetTo(HOME)
                     // The transfer notification opens the Files tab; any other way in lands on Home.
-                    nav.select(if (intent.getBooleanExtra(EXTRA_OPEN_FILES, false)) AppTab.FILES else AppTab.HOME)
+                    nav.select(if (intent.getBooleanExtra(EXTRA_OPEN_FILES, false)) AppTab.FILES.also { landingTab = it } else AppTab.HOME)
                 }
             }
         }
@@ -583,7 +591,11 @@ class MainActivity : AppCompatActivity(), OnSharedPreferenceChangeListener {
         val onTabs = stack.last() == HOME && paired.isNotEmpty()
         // Enabled only while it handles Back (an enabled callback turns the system's back animation off): a pushed screen goes by the
         // predictive handler below, the tabs' own stack here.
-        BackHandler(enabled = stack.size == 1 && onTabs && nav.canGoBack) { nav.back() }
+        // A tab someone landed on from outside is left with one Back at its root; choosing another tab ends that.
+        LaunchedEffect(nav.selected) { if (nav.selected != landingTab) landingTab = null }
+        BackHandler(enabled = stack.size == 1 && onTabs && (nav.canGoBack || landingTab != null)) {
+            if (landingTab == nav.selected && nav.stack(nav.selected).isEmpty()) finish() else nav.back()
+        }
         var backProgress by androidx.compose.runtime.remember { androidx.compose.runtime.mutableFloatStateOf(0f) }
         androidx.activity.compose.PredictiveBackHandler(enabled = stack.size > 1) { events ->
             try {
