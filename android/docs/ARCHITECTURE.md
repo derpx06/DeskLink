@@ -141,3 +141,10 @@ New English-only strings are intended: the ~40 locale folders fall back to Engli
 new `values/strings_*.xml` file starts with `<resources xmlns:tools="http://schemas.android.com/tools" tools:ignore="MissingTranslation">`
 (as `strings_update.xml` does); a file that is fully translated drops the attribute. Do not switch MissingTranslation off
 globally and do not regenerate the baseline to hide new errors. In a string with a literal percent sign write `%%`.
+
+## Terminal alerts (owner decision 2026-12-08)
+
+The phone detaches from a terminal session when its screen is left (`TerminalActivity.onDestroy`, deliberate: battery and
+stream). A "waiting for input" alert therefore needs output while the phone is attached or a later reattach; a prompt that
+appeared while detached is seen when the person opens the session again. This is by design and is not changed; the
+"finished" alert is raised by the desk's exit report and does not depend on being attached.
