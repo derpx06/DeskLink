@@ -19,8 +19,27 @@ pub(crate) const KDE_BACKEND_BUS: &str = "org.freedesktop.impl.portal.desktop.kd
 const PATH: &str = "/org/freedesktop/portal/desktop";
 const CALL_TIMEOUT_MS: i32 = 3_000;
 
-/// Shown when [`Health::FrontendStale`].
-pub(crate) const STALE_WORDS: &str = "GNOME's screen sharing service started incompletely";
+/// Shown when [`Health::FrontendStale`], naming the desktop.
+pub(crate) fn stale_words_for(desktop: crate::desktop_env::Desktop) -> &'static str {
+    use crate::desktop_env::Desktop;
+    match desktop {
+        Desktop::Gnome => "GNOME's screen sharing service started incompletely",
+        Desktop::Kde => "Plasma's screen sharing service started incompletely",
+        _ => "The desktop's screen sharing service started incompletely",
+    }
+}
+
+pub(crate) fn stale_words() -> &'static str {
+    stale_words_for(crate::desktop_env::current())
+}
+
+/// Whether `words` are one of the stale texts.
+pub(crate) fn is_stale_words(words: &str) -> bool {
+    use crate::desktop_env::Desktop::{Gnome, Kde, Other};
+    [Gnome, Kde, Other]
+        .into_iter()
+        .any(|desktop| stale_words_for(desktop) == words)
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Health {
@@ -190,6 +209,7 @@ pub(crate) fn restart() {
             let _ = std::process::Command::new("systemctl")
                 .args(["--user", "restart", "xdg-desktop-portal.service"])
                 .status();
+            crate::platform::refresh();
         });
 }
 
@@ -228,6 +248,26 @@ mod tests {
         for other in [Sway, Hyprland, Xfce, Cosmic, Other] {
             assert_eq!(backend_bus(other), None);
         }
+    }
+
+    #[test]
+    fn the_stale_words_name_the_desktop() {
+        use crate::desktop_env::Desktop::*;
+        assert_eq!(
+            stale_words_for(Gnome),
+            "GNOME's screen sharing service started incompletely"
+        );
+        assert_eq!(
+            stale_words_for(Kde),
+            "Plasma's screen sharing service started incompletely"
+        );
+        for other in [Sway, Xfce, Other] {
+            assert_eq!(
+                stale_words_for(other),
+                "The desktop's screen sharing service started incompletely"
+            );
+        }
+        assert!(is_stale_words(stale_words_for(Kde)) && !is_stale_words("Glide"));
     }
 
     #[test]

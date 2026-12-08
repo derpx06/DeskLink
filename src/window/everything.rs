@@ -246,6 +246,9 @@ pub(super) fn rows(facts: &Facts) -> Vec<Row> {
     // A check that failed: why, and its install command as the button.
     let broken = |id: &str| -> Option<Gate> {
         let check = check(id).filter(|check| check.level != Level::Ok)?;
+        if crate::device_links::portal_health::is_stale_words(&check.detail) {
+            return Some(stale_portal(&check.detail));
+        }
         Some(match facts.base.install(check) {
             Some(command) => (
                 State::Step(check.detail.clone()),
@@ -723,16 +726,16 @@ pub(super) fn rows(facts: &Facts) -> Vec<Row> {
 /// The screen sharing service started incompletely: one click restarts it,
 /// or, where that cannot be done from here, log out and back in. (The words
 /// never name a version: this is not a missing feature.)
-fn stale_portal() -> Gate {
-    use crate::device_links::portal_health::{can_restart, STALE_WORDS};
+fn stale_portal(words: &str) -> Gate {
+    use crate::device_links::portal_health::can_restart;
     if can_restart() {
         (
-            State::Step(STALE_WORDS.into()),
+            State::Step(words.into()),
             Some(("Fix".into(), Go::Do(Do::Fix(Fix::RestartPortal)))),
         )
     } else {
         (
-            State::Step(format!("{STALE_WORDS}. Log out and back in to fix it")),
+            State::Step(format!("{words}. Log out and back in to fix it")),
             Some(("Log out…".into(), Go::Do(Do::Fix(Fix::LogOut)))),
         )
     }
@@ -747,7 +750,7 @@ fn glide(facts: &Facts, phone: &PhoneFacts, needs: &[Need]) -> Gate {
         return (State::Off(why.to_string()), None);
     }
     if facts.glide == Availability::PortalStale {
-        return stale_portal();
+        return stale_portal(crate::device_links::portal_health::stale_words());
     }
     if let Some(gate) = blocker(
         Feature::Send(PACKET_TYPE_SHARE_INPUT_DEVICES_REQUEST),
@@ -1532,7 +1535,7 @@ mod tests {
         let State::Step(words) = state else {
             panic!("stale portal is a step")
         };
-        assert!(words.starts_with("GNOME's screen sharing service started incompletely"));
+        assert!(crate::device_links::portal_health::is_stale_words(&words));
         assert!(!words.contains("needs"));
         assert!(matches!(
             button,
