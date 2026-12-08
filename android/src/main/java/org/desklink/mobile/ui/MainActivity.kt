@@ -1236,13 +1236,17 @@ class MainActivity : AppCompatActivity(), OnSharedPreferenceChangeListener {
      * at once (through the plugin's own explanation), or just where to turn it on at the computer. Nothing is sent to it.
      */
     private fun explainBlocked(device: Device, action: String, title: String, blocker: org.desklink.mobile.ui.compose.screen.home.Blocker) {
-        val message = if (blocker == org.desklink.mobile.ui.compose.screen.home.Blocker.PEER_BLOCKED) {
-            val reason = HomeModel.PEER_FEATURES[action]?.let { f ->
-                (org.desklink.mobile.plugins.permissions.PeerFeatures.effective(device.deviceId, f.key, f.types) as? org.desklink.mobile.plugins.permissions.Effective.Disabled)?.reason
-            }
-            getString(HomeDerive.peerReason(reason), title, device.name)
-        } else {
-            getString(HomeDerive.message(blocker), title, device.name)
+        val health = if (HomeModel.PEER_FEATURES.containsKey(action)) HomeModel.health(device, action) else null
+        val peerLine = health?.takeIf { it.side == org.desklink.mobile.plugins.permissions.Health.Side.PEER }
+        val message = when {
+            // The exact reason the other device reported, in the model's own words (docs/HEALTH.md).
+            peerLine != null && (blocker == org.desklink.mobile.ui.compose.screen.home.Blocker.PEER_BLOCKED || blocker == org.desklink.mobile.ui.compose.screen.home.Blocker.ASK_FIX) ->
+                peerLine.reason.words(device.name)
+            else -> getString(HomeDerive.message(blocker), title, device.name)
+        }
+        // The problem is also a notification (once per feature and requirement), with Ask <computer> where only its person can fix it.
+        if (health != null && peerLine != null && blocker != org.desklink.mobile.ui.compose.screen.home.Blocker.CANT_TELL) {
+            HomeModel.PEER_FEATURES[action]?.key?.let { org.desklink.mobile.plugins.permissions.FixNotices.problem(this, device, it, health) }
         }
         val plugin = HomeModel.PLUGIN_FOR[action]?.let { Plugin.getPluginKey(it) }
         when (HomeDerive.fix(blocker)) {
@@ -1259,6 +1263,15 @@ class MainActivity : AppCompatActivity(), OnSharedPreferenceChangeListener {
                 val key = HomeModel.PEER_FEATURES[action]?.key
                 if (key != null && asker?.askable(key) == true) {
                     showFix(message, getString(R.string.ask_peer_to_allow, device.name)) { asker.askDesk(key); tick++ }
+                } else {
+                    showMessage(message)
+                }
+            }
+            org.desklink.mobile.ui.compose.screen.home.Fix.ASK_FIX -> {
+                val asker = device.getPlugin(org.desklink.mobile.plugins.permissions.PermissionsPlugin::class.java)
+                val feature = HomeModel.PEER_FEATURES[action]?.key
+                if (health != null && asker?.fixAskable(health) == true) {
+                    showFix(message, getString(org.desklink.mobile.R.string.health_ask_other, device.name)) { asker.askFix(feature, health); tick++ }
                 } else {
                     showMessage(message)
                 }

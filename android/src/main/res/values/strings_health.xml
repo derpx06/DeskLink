@@ -55,4 +55,6 @@ SPDX-License-Identifier: GPL-2.0-only OR GPL-3.0-only OR LicenseRef-KDE-Accepted
     <string name="health_attention_many">%1$d things need attention</string>
     <string name="health_attention_fix">Fix</string>
     <string name="health_notifications_off">Notifications are off, so DeskLink can\'t tell you when something needs you</string>
+    <string name="home_blocked_ask_fix">%1$s needs something fixed on %2$s first.</string>
+    <string name="home_needs_ask_fix">Needs a fix: ask %1$s</string>
 </resources>
