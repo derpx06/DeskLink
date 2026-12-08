@@ -578,6 +578,8 @@ SPDX-License-Identifier: GPL-2.0-only OR GPL-3.0-only OR LicenseRef-KDE-Accepted
     <string name="widget_notes_locked">Unlock your phone to see your notes</string>
     <string name="widget_notes_locked_hint">Tap to open</string>
     <string name="widget_notes_none">No notes yet. Tap + to write one.</string>
+    <string name="notes_unavailable">Notes cannot be opened right now. Try again in a moment.</string>
+    <string name="notes_trashed_edit_kept">This note went to the trash on your computer, so the last change was not saved. Restore the note to keep editing.</string>
     <string name="widget_notes_unavailable">Notes are not available right now</string>
     <plurals name="widget_notes_more">
         <item quantity="one">+%1$d more</item>

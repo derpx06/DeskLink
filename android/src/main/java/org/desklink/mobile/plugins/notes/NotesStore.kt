@@ -15,6 +15,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import org.desklink.mobile.DeskLinkApplication
 import org.desklink.mobile.NetworkPacket
+import org.desklink.mobile.R
 import org.json.JSONObject
 import java.io.File
 import java.security.KeyStore
@@ -33,14 +34,14 @@ import javax.crypto.spec.GCMParameterSpec
  * user check: they open without a fingerprint).
  *
  * Local edits are pushed to every desk whose link is ready: snippets at once, notes after
- * [NOTE_PUSH_DELAY_MS] without typing.
+ * [NOTE_PUSH_DELAY_MS] (300 ms, the editor already waits 500 ms after the last key) without typing.
  */
 object NotesStore {
     private const val TAG = "DeskLink/Notes"
     private const val KEY_ALIAS = "desklink_notes"
     private const val FILE = "notes/shelf.sealed"
     internal const val BACKUP_V1 = "shelf.v1.bak.sealed"
-    private const val NOTE_PUSH_DELAY_MS = 2_000L
+    private const val NOTE_PUSH_DELAY_MS = 300L
     private const val OPEN_ATTEMPTS = 3
     private const val OPEN_RETRY_MS = 300L
 
@@ -267,6 +268,7 @@ object NotesStore {
         data object Empty : PinResult
         data object TooLong : PinResult
         /** [Shelf.MAX_SNIPPETS] are pinned: unpin one first. */
+        data object Unavailable : PinResult
         data object Full : PinResult
     }
 
@@ -287,6 +289,7 @@ object NotesStore {
             id to true
         }
         if (full) return PinResult.Full
+        if (_unavailable.value) return PinResult.Unavailable
         worker.execute { push(context.applicationContext, ShelfKind.SNIPPETS, listOf(id)) }
         return PinResult.Pinned
     }
@@ -307,6 +310,9 @@ object NotesStore {
 
     fun note(context: Context, id: String): Note? = with(context) { s -> s.notes[id]?.takeIf { !it.deleted } to false }
 
+    /** Why [newNote] returned null: the notes cannot be opened right now, or the cap. */
+    fun noNoteReason(): Int = if (_unavailable.value) R.string.notes_unavailable else R.string.notes_full
+
     /** A new note (`parent` 0); its id, or null at [Shelf.MAX_NOTES]. */
     fun newNote(context: Context, title: String = "", body: String = ""): String? {
         val id = with(context) { s ->
@@ -316,6 +322,8 @@ object NotesStore {
             s.notes[id] = Note(id, title.trim().takeCodePoints(Shelf.MAX_NOTE_TITLE_CHARS), clampBody(body), created = now, modified = now)
             id to true
         } ?: return null
+        // Made in a throwaway shelf when the real one cannot be opened: no id, so nothing believes it exists.
+        if (_unavailable.value) return null
         pushNoteSoon(context, id)
         return id
     }

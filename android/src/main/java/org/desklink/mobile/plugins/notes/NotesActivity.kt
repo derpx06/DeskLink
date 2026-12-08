@@ -131,7 +131,7 @@ class NotesActivity : AppCompatActivity() {
         val (body, cut) = NotesStore.fit(text)
         val id = NotesStore.newNote(this, subject.lineSequence().first(), body)
         // A text that is too long is never cut without saying so.
-        DeskToast.show(this, if (id == null) R.string.notes_full else if (cut) R.string.notes_saved_shared_cut else R.string.notes_saved_shared, true)
+        DeskToast.show(this, if (id == null) NotesStore.noNoteReason() else if (cut) R.string.notes_saved_shared_cut else R.string.notes_saved_shared, true)
         editing.value = id
     }
 
@@ -147,7 +147,7 @@ class NotesActivity : AppCompatActivity() {
     })
 
     private fun saveStreams(uris: List<android.net.Uri>) {
-        val id = NotesStore.newNote(this) ?: return DeskToast.show(this, R.string.notes_full)
+        val id = NotesStore.newNote(this) ?: return DeskToast.show(this, NotesStore.noNoteReason())
         org.desklink.mobile.helpers.ThreadHelper.execute {
             val lines = mutableListOf<String>()
             var refused: String? = null
@@ -254,6 +254,7 @@ class NotesActivity : AppCompatActivity() {
                 NotesStore.PinResult.Empty -> R.string.snippets_clipboard_empty
                 NotesStore.PinResult.TooLong -> R.string.snippets_too_long
                 NotesStore.PinResult.Full -> R.string.snippets_full
+                NotesStore.PinResult.Unavailable -> R.string.notes_unavailable
             }
             DeskToast.show(context, message)
         }

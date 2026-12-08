@@ -137,7 +137,7 @@ internal fun NotesUi.EditorScreen(start: String, embedded: Boolean, inPane: Bool
         val current = id
         if (current == null) {
             if (title.isBlank() && body.isBlank()) return
-            id = NotesStore.newNote(context, title, body) ?: return DeskToast.show(context, R.string.notes_full)
+            id = NotesStore.newNote(context, title, body) ?: return run { dirty = true; DeskToast.show(context, NotesStore.noNoteReason()) }
             id?.let { made -> look.changes().forEach { (field, v) -> NotesStore.editMeta(context, made, field, v) } }
         } else {
             // The version this save left, read in the same step as the save: a read afterwards could be the desk's edit that
@@ -150,6 +150,10 @@ internal fun NotesUi.EditorScreen(start: String, embedded: Boolean, inPane: Bool
             } else if (NotesStore.editLost(saved)) {
                 // The notes could not be opened (Keystore not answering): the edit stays unsaved and is tried again below.
                 dirty = true
+            } else if (NotesStore.note(context, current)?.let { it.isTrashed && (it.title != title || it.body != body) } == true) {
+                // Trashed on the computer while typing: the text is not lost, kept as a draft, and the person is told why it is not saved.
+                NoteDrafts.put(NoteDrafts.key(id), NoteDrafts.Draft(title, body, pinned, shown))
+                DeskToast.show(context, R.string.notes_trashed_edit_kept, true)
             }
             return
         }
