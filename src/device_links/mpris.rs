@@ -65,6 +65,16 @@ pub(crate) fn state_packet(players: &[Player], active: Option<&Player>) -> Netwo
             .map(|player| player.name.clone())
             .collect::<Vec<_>>(),
     );
+    // MEDIA-1: every player playing now, so the phone does not keep one that
+    // stopped as another started marked as playing (older phones ignore it).
+    packet.set(
+        "playingList",
+        players
+            .iter()
+            .filter(|player| player.playing)
+            .map(|player| player.name.clone())
+            .collect::<Vec<_>>(),
+    );
     if let Some(player) = active {
         packet.set("player", player.name.as_str());
         packet.set("title", player.title.as_str());
@@ -1003,6 +1013,11 @@ mod tests {
             "playing"
         );
         assert_eq!(name(target(&players, None, &none)), Some("Firefox".into()));
+        assert_eq!(
+            packet.body.get("playingList"),
+            Some(&serde_json::json!(["Firefox"])),
+            "MEDIA-1: the playing players are named"
+        );
         let paused = [player("Spotify", false), player("Firefox", false)];
         let mut last = HashMap::new();
         last.insert("org.mpris.MediaPlayer2.Spotify".to_string(), Instant::now());

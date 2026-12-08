@@ -377,6 +377,13 @@ class MprisPlugin : Plugin() {
             }
         }
 
+        // MEDIA-1: the desk names every player playing now, so a player that stopped as another started does not stay "playing".
+        // The named player's own state follows below. An older desk sends no list: nothing changes.
+        np.getStringList("playingList")?.let { playing ->
+            val named = if (np.has("player")) np.getString("player") else null
+            players.values.forEach { if (it.playerName != named) it.isPlaying = it.playerName in playing }
+        }
+
         if (np.has("player")) {
             val playerStatus = players[np.getString("player")]
             if (playerStatus != null) {
