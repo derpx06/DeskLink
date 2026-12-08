@@ -76,6 +76,12 @@ class ActivityPlugin : Plugin(), NotificationReceiver.NotificationListener {
         schedule()
     }
 
+    /** The listener is gone: the computer must not keep showing a battery percentage or a timer that nobody updates. Empty means unknown. */
+    override fun onListenerDisconnected() {
+        if (!::mainHandler.isInitialized) return
+        onTurnedOff()
+    }
+
     override fun onNotificationPosted(statusBarNotification: StatusBarNotification) = schedule()
 
     override fun onNotificationRemoved(statusBarNotification: StatusBarNotification?) = schedule()

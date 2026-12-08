@@ -40,6 +40,9 @@ public class NotificationReceiver extends NotificationListenerService {
         void onNotificationRemoved(StatusBarNotification statusBarNotification);
 
         void onListenerConnected(NotificationReceiver service);
+
+        /** Android unbound the listener: what a plugin shows from it is no longer known. */
+        default void onListenerDisconnected() {}
     }
 
     private final ArrayList<NotificationListener> listeners = new ArrayList<>();
@@ -113,6 +116,9 @@ public class NotificationReceiver extends NotificationListenerService {
         if (connectedInstance == this) connectedInstance = null;
         super.onListenerDisconnected();
         connected = false;
+        for (NotificationListener listener : new ArrayList<>(listeners)) {
+            listener.onListenerDisconnected();
+        }
         // Android may leave the listener unbound after this; ask for it back (rate limited, only while access is on).
         org.desklink.mobile.helpers.ListenerRebind.INSTANCE.requestIfNeeded(getApplicationContext(), false);
     }
