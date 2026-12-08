@@ -301,6 +301,11 @@ impl DaemonWorker {
                     settings.keep_awake_phones.insert(id);
                 } else {
                     settings.keep_awake_phones.remove(&id);
+                    // Keep-awake is computer-wide: with no phone left that may
+                    // change it, turning the switch off releases what it held.
+                    if settings.keep_awake_phones.is_empty() {
+                        settings.stay_awake = false;
+                    }
                 }
             }),
             DaemonCommand::SetUnlockNearby(id, on) => self.update_settings(|settings| {
