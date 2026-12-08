@@ -30,6 +30,11 @@ SPDX-License-Identifier: GPL-2.0-only OR GPL-3.0-only OR LicenseRef-KDE-Accepted
         <activity
             android:name="org.desklink.mobile.webrtc.AudioSelfTestActivity"
             android:exported="true" />
+        <!-- Soak probes (.tools/soak/featsoak.py): DUMP is held by adb shell only. -->
+        <receiver
+            android:name="org.desklink.mobile.DebugProbeReceiver"
+            android:exported="true"
+            android:permission="android.permission.DUMP" />
         <!-- F3: a made-up capture request, for screenshots. -->
         <activity
             android:name="org.desklink.mobile.plugins.capture.CaptureDemoActivity"

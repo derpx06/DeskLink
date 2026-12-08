@@ -371,7 +371,18 @@ fn board() -> MutexGuard<'static, TransferBoard> {
         .unwrap_or_else(|poisoned| poisoned.into_inner())
 }
 
+/// One `DESKLINK_DEBUG` line per transfer start and end, for `.tools/soak/featsoak.py`
+/// (parsed there: keep the shape). A resumed transfer starts again under its id.
+fn soak_line(row: &TransferRow, event: &str) -> String {
+    let way = if row.incoming { "in" } else { "out" };
+    format!(
+        "[DL-FILE] {} {way} {} {event} total={} name={:?}",
+        row.device_id, row.id, row.total, row.name
+    )
+}
+
 pub fn begin(row: TransferRow) -> bool {
+    debug_log!("{}", soak_line(&row, "start"));
     board().begin(row)
 }
 
@@ -401,6 +412,22 @@ pub fn finish(id: &str, outcome: Outcome) {
             .map(|row| (row.device_id.clone(), row.name.clone(), path.clone())),
         _ => None,
     };
+    if crate::debug_logging() {
+        let (event, tail) = match &outcome {
+            Outcome::Received(path) => ("received", format!(" path={path:?}")),
+            Outcome::Sent => ("sent", String::new()),
+            Outcome::Failed(why) => ("failed", format!(" why={why:?}")),
+            Outcome::Cancelled => ("cancelled", String::new()),
+        };
+        let line = board()
+            .rows
+            .iter()
+            .find(|row| row.id == id)
+            .map(|row| soak_line(row, event));
+        if let Some(line) = line {
+            eprintln!("{line}{tail}");
+        }
+    }
     board().finish(id, outcome);
     // Outside the board's lock: this writes a file.
     if let Some((device_id, name, path)) = received {
@@ -613,6 +640,16 @@ impl Drop for Preparing {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// `.tools/soak/featsoak.py` parses this line: its shape is pinned here.
+    #[test]
+    fn the_soak_line_has_the_shape_featsoak_reads() {
+        assert_eq!(
+            soak_line(&row("t1", "dev", true, 5), "start"),
+            "[DL-FILE] dev in t1 start total=5 name=\"t1.bin\""
+        );
+        assert!(soak_line(&row("t1", "dev", false, 5), "sent").contains(" dev out t1 sent "));
+    }
 
     /// A transfer that is over takes its lane tokens with it, and says no lane.
     #[test]

@@ -31,6 +31,7 @@ import androidx.annotation.MainThread
 import androidx.annotation.VisibleForTesting
 import androidx.core.content.ContextCompat
 import androidx.preference.PreferenceManager
+import org.desklink.mobile.BuildConfig
 import org.desklink.mobile.helpers.ThreadHelper.execute
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -313,6 +314,8 @@ class ClipboardListener private constructor(ctx: Context) {
     fun setText(text: String?) {
         if (text == null) return
         if (text == lastRemoteText && text == currentContent) return
+        // Soak probe (featsoak.py): length and String.hashCode only, never the text.
+        if (BuildConfig.DEBUG) Log.i("DeskLink/Clipboard", "[DL-CLIP] from desk len=${text.length} h=${text.hashCode()}")
         lastRemoteText = text
         remoteSetAt = SystemClock.elapsedRealtime()
         updateTimestamp = System.currentTimeMillis()
