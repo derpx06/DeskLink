@@ -47,7 +47,7 @@ class QueueAgeTest {
         TrustedDevices.removeTrustedDevice(app, id)
     }
 
-    private companion object {
+    companion object {
         val CERTIFICATE = """
             MIIDVzCCAj+gAwIBAgIBCjANBgkqhkiG9w0BAQUFADBVMS8wLQYDVQQDDCZfZGExNzlhOTFfZjA2
             NF80NzhlX2JlOGNfMTkzNWQ3NTQ0ZDU0XzEMMAoGA1UECgwDS0RFMRQwEgYDVQQLDAtLZGUgY29u

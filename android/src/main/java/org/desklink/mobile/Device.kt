@@ -752,7 +752,9 @@ class Device : PacketReceiver {
                 override fun onFailure(error: TransportError) {
                     // Held on the events channel when it closed (a Lock, a Ring): it was never sent, so a
                     // user action goes back to the offline queue, with its 30 s limit, not into the void.
-                    if (error.code == org.desklink.mobile.transport.TransportErrorCode.CLOSED && callback is UserActionCallback) {
+                    if (error.code == org.desklink.mobile.transport.TransportErrorCode.CLOSED && callback is UserActionCallback &&
+                        type != DeskLinkProtocol.PACKET_TYPE_MPRIS_REQUEST
+                    ) {
                         synchronized(sendOrderLock) {
                             pendingFeaturePackets.offerPreferring(QueuedFeature(packet, callback, since)) { it.callback !is UserActionCallback }
                                 ?.let { dropped -> reportNotSent(dropped.callback, "${dropped.packet.type}: the offline queue is full") }
@@ -1457,6 +1459,16 @@ class Device : PacketReceiver {
                 // Remote input is never queued: a stale tap replayed seconds
                 // later is worse than a dropped one, and its lease can only be
                 // minted by the WebRTC coordinator anyway.
+                // Media taps fail fast too, and say so: a Play, Pause or Next replayed on reconnect is stale.
+                if (np.type == DeskLinkProtocol.PACKET_TYPE_MPRIS_REQUEST) {
+                    callback.onFailure(IllegalStateException("${np.type}: the link is not up"))
+                    if (callback is UserActionCallback) {
+                        val message = context.getString(R.string.home_cant_reach, name)
+                        expiryHandler.post { DeskToast.show(context, message, true) }
+                    }
+                    countSent(deviceId, np.type, false)
+                    return false
+                }
                 if (np.type == DeskLinkProtocol.PACKET_TYPE_MOUSEPAD_REQUEST) {
                     callback.onFailure(
                         IllegalStateException(
