@@ -41,7 +41,7 @@ use selected_pair::*;
 use video_sdp::*;
 
 // The crate-facing surface (everything else stays inside).
-pub(crate) use rtp_tuning::granted_lan_ceiling_kbps;
+pub(crate) use rtp_tuning::{granted_lan_ceiling_kbps, receive_buffer_is_small};
 pub(crate) use selected_pair::{PathReading, SelectedPair};
 pub(crate) use video_sdp::H264_RECEIVE_LEVEL;
 

@@ -176,6 +176,12 @@ pub(crate) fn granted_lan_ceiling_kbps() -> Option<i64> {
     }
 }
 
+/// The receive buffer the kernel granted, when it holds the phone below the top ceiling (the System check's row).
+pub(crate) fn receive_buffer_is_small() -> bool {
+    let bytes = GRANTED_RECEIVE_BYTES.load(std::sync::atomic::Ordering::Relaxed);
+    bytes != 0 && lan_ceiling_kbps(bytes) < MAX_LAN_KBPS
+}
+
 /// Widens the receive buffer of the UDP socket(s) on `port`: libnice leaves
 /// its sockets at `rmem_default`, about 100 KB of payload once the kernel's
 /// per-packet overhead is counted. Measured on the phone mirror: a 10-15

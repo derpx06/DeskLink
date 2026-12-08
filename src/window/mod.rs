@@ -44,6 +44,7 @@ mod everything;
 mod find;
 mod gallery;
 pub(crate) mod insert;
+mod rmem_fix;
 mod sound;
 mod system_check;
 mod vault_banner;

@@ -35,7 +35,7 @@ pub(crate) use peer_backend::create_peer;
 #[allow(unused_imports)]
 pub use peer_backend::PeerBackend;
 pub(crate) use peer_connection::{
-    plugin_problem, register_bundled_paintable_sink, REQUIRED_ELEMENTS,
+    plugin_problem, receive_buffer_is_small, register_bundled_paintable_sink, REQUIRED_ELEMENTS,
 };
 #[allow(unused_imports)]
 pub use peer_connection::{DesktopWebRtcPeer, PeerEvent};

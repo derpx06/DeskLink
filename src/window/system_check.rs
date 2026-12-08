@@ -208,6 +208,9 @@ pub(crate) fn show_dialog(parent: &impl IsA<gtk::Widget>) {
                 .join(" · "),
             );
             body.append(&list(&rows, compact));
+            if let Some(row) = super::rmem_fix::row() {
+                body.append(&row);
+            }
             copy.set_sensitive(true);
         }
     };
