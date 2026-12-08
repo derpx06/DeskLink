@@ -135,7 +135,7 @@ object SessionLiveNotification {
     fun endAll(context: Context, deviceId: String) {
         val app = DeskLinkApplication.getInstance()
         app.stopRemoteSession(deviceId)
-        app.terminalClient(deviceId)?.detachAll()
+        app.terminalClient(deviceId)?.endAll()
         if (PhoneScreenCaptureService.sharingDeviceId == deviceId) {
             context.stopService(Intent(context, PhoneScreenCaptureService::class.java))
         }
