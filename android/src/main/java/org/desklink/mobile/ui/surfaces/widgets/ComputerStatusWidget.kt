@@ -18,7 +18,8 @@ class ComputerStatusWidget : FamilyWidget() {
         val v = views(context, R.layout.widget_status)
         val status = WidgetRules.status(facts)
         // Up to 3 cells: the short words ("Connected · Relay"); 4 cells: the full ones, as Home's header says them. Spoken: always the full ones.
-        val words = context.getString(if (size.width < 250f) shortLabel(status) else status.label)
+        // 2 cells wide has no room for "Connected · Wi-Fi": it says "Connected" whole (the path is in the spoken text).
+        val words = context.getString(when { size.width < 180f && status.tone == Tone.OK -> WidgetStatus.CONNECTED.label; size.width < 250f -> shortLabel(status); else -> status.label })
         val now = System.currentTimeMillis()
         val narrow = size.width < 180f
         val battery = facts?.takeIf { it.ready }?.let { DeskWidgets.batteryText(context, it) }

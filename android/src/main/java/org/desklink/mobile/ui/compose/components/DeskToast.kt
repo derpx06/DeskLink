@@ -88,6 +88,8 @@ object DeskToast {
         }
         runCatching { dialog.show() }.onFailure { return system(context, text, long) }
         showing = dialog
+        // A non-focusable window is announced late or not at all by TalkBack: say it outright.
+        bar.announceForAccessibility(text)
         // The bar's window belongs to the activity: gone with it, not left to leak until the timeout.
         activity.lifecycle.addObserver(object : androidx.lifecycle.DefaultLifecycleObserver {
             override fun onDestroy(owner: androidx.lifecycle.LifecycleOwner) {
