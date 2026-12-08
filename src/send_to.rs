@@ -376,7 +376,10 @@ impl Direct {
             Direct::Insert { .. } => {
                 Some(crate::device_links::packet::PACKET_TYPE_MOUSEPAD_REQUEST)
             }
-            Direct::Sound { .. } => None,
+            // The Sound button shares the screen capability (AV3).
+            Direct::Sound { .. } => {
+                Some(crate::device_links::packet::PACKET_TYPE_MOUSEPAD_REQUEST)
+            }
         }
     }
 
@@ -458,13 +461,13 @@ pub(crate) enum Pick<'a> {
 pub(crate) fn pick<'a>(
     devices: &'a [crate::device_links::device::DeviceView],
     named: &str,
-    needs: Option<&str>,
+    needs: Option<&'static str>,
 ) -> Pick<'a> {
     let mut able = devices.iter().filter(|phone| {
         phone.trusted
             && phone.feature_transport_ready
             && (named.is_empty() || phone.id == named)
-            && needs.is_none_or(|packet| crate::window::can_send_feature(phone, packet))
+            && needs.is_none_or(|packet| crate::window::can_use_feature(phone, packet))
     });
     match (able.next(), able.next()) {
         (Some(phone), None) => Pick::Phone(phone),
@@ -1408,6 +1411,9 @@ mod tests {
             crate::device_links::device::DeviceView::from_info(&info, "10.0.0.2".into(), true);
         device.trusted = true;
         device.feature_transport_ready = ready;
+        if ready {
+            device.status = crate::device_links::device::DeviceStatus::Paired;
+        }
         device.incoming_capabilities =
             vec![crate::device_links::packet::PACKET_TYPE_MOUSEPAD_REQUEST.to_string()];
         device
@@ -1506,7 +1512,7 @@ mod tests {
         );
         assert!(
             matches!(pick(&[old], "", None), Pick::Phone(_)),
-            "Sound has no such gate"
+            "no gate asked for"
         );
     }
 

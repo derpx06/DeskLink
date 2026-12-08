@@ -280,7 +280,12 @@ fn phone_more(phone: &DeviceView, settings: &AppSettings) -> Vec<TrayEntry> {
     }
     // Insert from the device (F3, C2): a photo, a scan, text, a QR code into
     // whatever is open here, without the window.
-    if phone.feature_transport_ready {
+    // Insert and Sound share the screen capability, as in the window (AV3).
+    let screen = crate::window::can_use_feature(
+        phone,
+        crate::device_links::packet::PACKET_TYPE_MOUSEPAD_REQUEST,
+    );
+    if phone.feature_transport_ready && screen {
         menu.push(TrayEntry::Submenu {
             label: format!(
                 "Insert from {}",
@@ -305,7 +310,7 @@ fn phone_more(phone: &DeviceView, settings: &AppSettings) -> Vec<TrayEntry> {
         );
     }
     // Sound both ways (F1).
-    if phone.feature_transport_ready {
+    if phone.feature_transport_ready && screen {
         let sound = phone.sound.clone().unwrap_or_default();
         for (what, on, label, icon) in [
             (
@@ -760,7 +765,10 @@ mod tests {
             name: format!("Phone {id}"),
             device_type: "phone".into(),
             protocol_version: 9,
-            incoming_capabilities: Vec::new(),
+            // The screen capability: Insert and Sound need it (AV3).
+            incoming_capabilities: vec![
+                crate::device_links::packet::PACKET_TYPE_MOUSEPAD_REQUEST.to_string()
+            ],
             outgoing_capabilities: Vec::new(),
             caps: Vec::new(),
             instance_id: None,
@@ -898,6 +906,18 @@ mod tests {
         assert!(!tray(phone("tray-insert", false))
             .iter()
             .any(|action| action.starts_with("insert-")));
+    }
+
+    /// AV3: a phone whose handover lacks the screen capability gets neither the
+    /// Insert nor the Sound rows in the tray, as in the window.
+    #[test]
+    fn the_tray_hides_insert_and_sound_for_a_phone_that_lacks_the_capability() {
+        let mut old = phone("tray-old", true);
+        old.incoming_capabilities.clear();
+        let shown = actions(&entries(&[old], &AppSettings::default(), &[], false));
+        assert!(!shown
+            .iter()
+            .any(|a| a.starts_with("insert-") || a.starts_with("desk-sound")));
     }
 
     /// A phone whose build has no recogniser answered `unsupported` once: the

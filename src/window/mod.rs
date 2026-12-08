@@ -616,6 +616,16 @@ pub(crate) fn can_send_feature(device: &DeviceView, packet_type: &str) -> bool {
             ))
 }
 
+/// Whether `packet_type` can run on `device` now, by the window's own check: this build sends it,
+/// the phone takes it, and nothing the window shows as a need stands in the way
+/// (`requirements::blocker`). The tray, the search provider and the send-to
+/// actions offer a row only when this holds (AV3).
+pub(crate) fn can_use_feature(device: &DeviceView, packet_type: &'static str) -> bool {
+    use requirements::{blocker, Feature, PhoneFacts};
+    can_send_feature(device, packet_type)
+        && blocker(Feature::Send(packet_type), &PhoneFacts::from_device(device)).is_none()
+}
+
 /// Why an action on `device` cannot run now, if it cannot.
 fn unavailable_reason(device: &DeviceView) -> Option<String> {
     match device.status {
