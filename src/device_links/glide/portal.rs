@@ -181,21 +181,56 @@ impl Portal {
 
     /// GetZones → SetPointerBarriers on `edge` → Enable. Zones are read
     /// afresh every time: they change with monitors, the lid and the scale.
+    ///
+    /// Not allowed to take longer than [`ARM_DEADLINE`]: a half-dead portal
+    /// (after a resume) would otherwise hold the worker for the request
+    /// timeout (two minutes). That is a retry, never "the session is gone".
     pub(super) fn arm(
         &mut self,
         context: &glib::MainContext,
         edge: Edge,
     ) -> Result<Barrier, ArmError> {
+        use std::sync::atomic::{AtomicBool, Ordering};
+        let cancel = AtomicBool::new(false);
+        let done = AtomicBool::new(false);
+        let result = std::thread::scope(|scope| {
+            scope.spawn(|| {
+                let end = Instant::now() + ARM_DEADLINE;
+                while !done.load(Ordering::Acquire) {
+                    if Instant::now() >= end {
+                        cancel.store(true, Ordering::Release);
+                        return;
+                    }
+                    std::thread::sleep(Duration::from_millis(50));
+                }
+            });
+            let result = self.arm_within(context, edge, &cancel);
+            done.store(true, Ordering::Release);
+            result
+        });
+        match result {
+            Err(ArmError::Gone(error)) if cancel.load(Ordering::Acquire) => Err(ArmError::Retry(
+                format!("Timed out waiting for the desktop ({error})"),
+            )),
+            other => other,
+        }
+    }
+
+    fn arm_within(
+        &mut self,
+        context: &glib::MainContext,
+        edge: Edge,
+        cancel: &std::sync::atomic::AtomicBool,
+    ) -> Result<Barrier, ArmError> {
         let now = Instant::now();
         self.armed_at
             .retain(|at| now.saturating_duration_since(*at) < MINUTE);
         self.armed_at.push_back(now);
-        let cancel = std::sync::atomic::AtomicBool::new(false);
         let session = object_path(&self.handle).map_err(ArmError::Gone)?;
         let zones = request(
             context,
             &self.connection,
-            &cancel,
+            cancel,
             PORTAL_PATH,
             INTERFACE,
             "GetZones",
@@ -228,7 +263,7 @@ impl Portal {
         let set = request(
             context,
             &self.connection,
-            &cancel,
+            cancel,
             PORTAL_PATH,
             INTERFACE,
             "SetPointerBarriers",
@@ -366,6 +401,8 @@ pub(super) fn arm_retry_after(failures: u32) -> Duration {
 
 /// Failed armings in a row before the window says so (it keeps trying).
 pub(super) const ARM_RETRIES: u32 = 3;
+/// The most GetZones + SetPointerBarriers + Enable may take together.
+pub(super) const ARM_DEADLINE: Duration = Duration::from_secs(5);
 
 /// Time spent suspended since boot: `CLOCK_BOOTTIME` counts a suspend and
 /// `CLOCK_MONOTONIC` does not, while a wall-clock step (NTP, a manual change)
