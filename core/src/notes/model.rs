@@ -256,11 +256,35 @@ impl Note {
         self.field("trashed").and_then(Value::as_i64).unwrap_or(0)
     }
 
+    /// What the 30-day trash clock counts from: the trash stamp, but never
+    /// before the note existed (a trasher's clock far behind would purge it at once).
+    pub fn trash_clock(&self) -> i64 {
+        self.trashed_at().max(self.created)
+    }
+
     pub fn is_trashed(&self) -> bool {
         self.trashed_at() > 0
     }
 
     pub fn is_archived(&self) -> bool {
         self.field_bool("archived")
+    }
+}
+
+#[cfg(test)]
+mod trash_clock_tests {
+    use super::*;
+
+    #[test]
+    fn a_trash_stamp_from_before_the_note_existed_counts_from_its_creation() {
+        let mut note = Note {
+            created: 5_000,
+            ..Default::default()
+        };
+        let mut meta = super::super::meta::Meta::default();
+        meta.set("trashed", Value::from(100), 1);
+        note.meta = Some(meta);
+        assert_eq!(note.trashed_at(), 100);
+        assert_eq!(note.trash_clock(), 5_000);
     }
 }

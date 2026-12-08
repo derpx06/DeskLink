@@ -367,7 +367,7 @@ pub(crate) fn empty_trash() -> usize {
 pub(crate) fn purge_expired(now: i64) -> usize {
     let ids: Vec<String> = trashed_notes()
         .into_iter()
-        .filter(|note| now - note.trashed_at() >= TRASH_KEEP_MS)
+        .filter(|note| now - note.trash_clock() >= TRASH_KEEP_MS)
         .map(|note| note.id)
         .collect();
     delete_many(&ids)
@@ -376,7 +376,7 @@ pub(crate) fn purge_expired(now: i64) -> usize {
 /// Whole days before a trashed note is deleted for good (at least 1 while it
 /// is still here).
 pub(crate) fn trash_days_left(note: &Note, now: i64) -> i64 {
-    let left = (note.trashed_at() + TRASH_KEEP_MS - now).max(0);
+    let left = (note.trash_clock() + TRASH_KEEP_MS - now).max(0);
     (left + 24 * 3600 * 1000 - 1) / (24 * 3600 * 1000)
 }
 
