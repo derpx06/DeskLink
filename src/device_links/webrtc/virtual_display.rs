@@ -364,13 +364,21 @@ impl VirtualDisplay {
         ))
     }
 
-    /// Records the monitor's logical size, once its scale is set, and waits
-    /// (briefly) for its input region.
+    /// Records the monitor's logical size, once its scale is set: all that
+    /// `screen-ready` needs (S1). The input region follows in
+    /// [`DesktopSession::settle_input`].
     pub(crate) fn settle(&self, logical: (i32, i32)) {
         let mut stream = self.stream.get();
         stream.width = logical.0.max(1);
         stream.height = logical.1.max(1);
         self.stream.set(stream);
+    }
+}
+
+impl VirtualDisplay {
+    /// Waits (briefly) for the monitor's input region, then primes the pointer.
+    fn wait_input_region(&self) {
+        let stream = self.stream.get();
         if let Some(input) = &self.input {
             let width = Some(stream.width as u32);
             if !input.wait_for_region(self.mapping_id.as_deref(), width, Duration::from_secs(4)) {
@@ -403,6 +411,10 @@ impl VirtualDisplay {
 }
 
 impl DesktopSession for VirtualDisplay {
+    fn settle_input(&self) {
+        self.wait_input_region();
+    }
+
     fn active(&self) -> PortalStream {
         self.stream.get()
     }
@@ -513,6 +525,7 @@ pub(crate) fn selftest(pixels: (i32, i32)) -> Result<String, String> {
     let scale = apply_scale(&before, pixels);
     let logical = logical_size(pixels, scale);
     display.settle(logical);
+    display.wait_input_region();
     let mut moves = Vec::new();
     for (x, y) in [
         (0.0, 0.0),

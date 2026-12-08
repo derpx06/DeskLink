@@ -460,6 +460,10 @@ pub(crate) trait DesktopSession {
     /// Makes the next shared screen the active one and returns it.
     fn next_stream(&self) -> PortalStream;
     fn knows_active_pixels(&self) -> bool;
+    /// Waits for the share's input to be usable (an extended display's EIS
+    /// region); run after `screen-ready` is sent, since only the first tap
+    /// needs it. Nothing to wait for by default.
+    fn settle_input(&self) {}
     /// Records the active screen's real pixel size (from the capture).
     fn set_active_pixels(&self, size: (i32, i32));
     /// Whether the session ended underneath the share (revoked, X server gone).

@@ -728,6 +728,9 @@ fn run_desktop_portal_worker(
     if let Err(error) = offer_screen_sound(&*peer, &wire, &attempt_id) {
         debug_log!("[DeskLink] Screen sound not offered: {error}");
     }
+    // S1: the ready and control answers are out; now wait for the input
+    // region, which only the first tap needs.
+    portal.settle_input();
     // (Re)starts capture of `stream` on the share's PipeWire connection.
     let capture = |stream: crate::device_links::webrtc::remote_desktop_portal::PortalStream| -> Result<(), String> {
         let source = match &switch_fd {
