@@ -38,7 +38,10 @@ pub(super) struct TerminalBridge {
     pub(super) outbox: VecDeque<TerminalEvent>,
     outbox_bytes: usize,
     /// One "input was refused" report per burst, not one per keystroke chunk.
-    input_refusal_reported: bool,
+    /// When input was last refused (the program is not reading): what follows
+    /// within [`BURST_GAP`] is the same paste and is dropped whole, not
+    /// written with a hole in it.
+    input_refused_at: Option<std::time::Instant>,
     /// Terminals another phone is attached to, refreshed before each use
     /// (for `sessions[].attached`).
     pub(super) elsewhere: HashSet<String>,
@@ -60,6 +63,9 @@ pub(super) fn rotated(mut ids: Vec<String>, next_first: &mut usize) -> Vec<Strin
     ids
 }
 
+/// Input chunks closer together than this after a refusal are one burst.
+const BURST_GAP: std::time::Duration = std::time::Duration::from_millis(500);
+
 impl TerminalBridge {
     pub(crate) fn new(wire: WebRtcWireBinding, token: u64) -> Self {
         Self {
@@ -68,7 +74,7 @@ impl TerminalBridge {
             attached: HashMap::new(),
             outbox: VecDeque::new(),
             outbox_bytes: 0,
-            input_refusal_reported: false,
+            input_refused_at: None,
             elsewhere: HashSet::new(),
             next_first: 0,
         }
@@ -376,16 +382,22 @@ impl TerminalBridge {
                 true,
             );
         }
+        let in_burst = self
+            .input_refused_at
+            .is_some_and(|at| at.elapsed() < BURST_GAP);
+        if in_burst {
+            // The rest of a paste that was refused: dropped, the gap kept open.
+            self.input_refused_at = Some(std::time::Instant::now());
+            return Ok(());
+        }
         match attachment.session.write_input(&chunk.data) {
-            Ok(()) => self.input_refusal_reported = false,
+            Ok(()) => self.input_refused_at = None,
             Err(message) => {
                 // Not a fault worth tearing anything down: the program simply is
                 // not reading. Say so once per burst so the phone can show it.
-                if !self.input_refusal_reported {
-                    self.input_refusal_reported = true;
-                    let id = chunk.terminal_id.clone();
-                    self.refuse(Some(id), &message);
-                }
+                self.input_refused_at = Some(std::time::Instant::now());
+                let id = chunk.terminal_id.clone();
+                self.refuse(Some(id), &message);
             }
         }
         Ok(())
