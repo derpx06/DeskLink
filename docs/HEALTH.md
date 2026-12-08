@@ -48,6 +48,18 @@ The blocker carries `side` (`here`/`peer`) and `action` for the viewer: `open` (
 
 Answer path: the peer shows a notification "<device> asks to <fix words>" with **Fix** and **Not now**. Fix opens the exact page or prompt; Not now is reported as `declined` in the peer's next report. The asker shows "Waiting for <device>" until a report clears the requirement, an answer arrives, or the wait ends. An unknown fix name, unknown feature, or a fix this device cannot show is dropped, logged and answered `unsupported` in the report, never silently.
 
+### The answer: `ans`
+
+A receiver says how it answered in its next `desklink.permissions` report, beside `req` (only with `health: 1`; part of `rev`):
+
+```
+"ans": [ { "f": "notifications", "id": "os.listener", "a": "declined", "n": 123456 } ]
+```
+
+- `f`: the request's feature key, or `"*"`. `id`: the requirement id. `n`: the request's nonce (required). `a`: `declined` (Not now, a locked session for a sensitive fix), `unsupported` (unknown fix/feature, or one this device cannot show) or `limited` (more than 6 prompts an hour from the asker; never dropped silently).
+- At most 8 entries (`MAX_ANS`), each repeated for 10 minutes. Malformed entries are dropped.
+- The asker settles a pending `(f, id, n)` from the next report: an `ans` entry with that nonce is the answer (`limited` reads "<device> has had too many asks; try again in a few minutes"); the requirement no longer in `req` means done. An answer with another nonce belongs to an older ask and is ignored.
+
 ## 5. Rate limits and security
 
 - One pending ask per `(device, f, id)`. 60 s wait; 300 s before a manual re-ask; an automatic re-ask never follows Not now (a button press does). The receiver drops a repeat within 5 s and replaces, never stacks, the prompt. At most 6 prompts per hour per peer.
