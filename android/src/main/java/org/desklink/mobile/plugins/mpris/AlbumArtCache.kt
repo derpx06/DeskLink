@@ -61,12 +61,12 @@ internal object AlbumArtCache {
     /**
      * A list of urls currently being fetched
      */
-    private val isFetchingList = ArrayList<Uri>()
+    private val isFetchingList = java.util.concurrent.ConcurrentHashMap.newKeySet<Uri>()
 
     /**
      * A integer indicating how many fetches are in progress.
      */
-    private var numFetching = 0
+    private val numFetching = java.util.concurrent.atomic.AtomicInteger()
 
     /**
      * A list of plugins to notify on fetched album art
@@ -261,26 +261,25 @@ internal object AlbumArtCache {
     private fun initiateFetch() {
         var url : Uri
         synchronized(fetchUrlList) {
-            if (numFetching >= 2 || fetchUrlList.isEmpty()) return
+            if (numFetching.get() >= 2 || fetchUrlList.isEmpty()) return
             //Fetch the last-requested url first, it will probably be needed first
             url = fetchUrlList.last()
             //Remove the url from the to-fetch list
             fetchUrlList.remove(url)
+            // Counted under the same lock that checked the bound.
+            numFetching.incrementAndGet()
+            isFetchingList.add(url)
         }
         if (url.scheme in REMOTE_FETCH_SCHEMES) {
             throw AssertionError("Only http(s) urls should be possible here!")
         }
 
-        //Download the album art ourselves
-        ++numFetching
-        //Add the url to the currently-fetching list
-        isFetchingList.add(url)
         try {
             val cacheItem = diskCache.edit(urlToDiskCacheKey(url.toString()))
             if (cacheItem == null) {
                 Log.e("DeskLink/Mpris/AlbumArtCache",
                         "Two disk cache edits happened at the same time, should be impossible!")
-                --numFetching
+                fetchEnded(url)
                 return
             }
 
@@ -288,7 +287,7 @@ internal object AlbumArtCache {
             cacheScope.launch { fetchURL(url, null, cacheItem) }
         } catch (e: IOException) {
             Log.e("DeskLink/Mpris/AlbumArtCache", "Problems with the disk cache", e)
-            --numFetching
+            fetchEnded(url)
         }
     }
 
@@ -348,14 +347,17 @@ internal object AlbumArtCache {
         }
 
         //Add it to the currently-fetching list
-        isFetchingList.add(url)
-        ++numFetching
+        if (!isFetchingList.add(url)) {
+            payload.close()
+            return
+        }
+        numFetching.incrementAndGet()
         try {
             val cacheItem = diskCache.edit(urlToDiskCacheKey(url.toString()))
             if (cacheItem == null) {
                 Log.e("DeskLink/Mpris/AlbumArtCache",
                         "Two disk cache edits happened at the same time, should be impossible!")
-                --numFetching
+                fetchEnded(url)
                 payload.close()
                 return
             }
@@ -364,8 +366,15 @@ internal object AlbumArtCache {
             cacheScope.launch { fetchURL(url, payload, cacheItem) }
         } catch (e: IOException) {
             Log.e("DeskLink/Mpris/AlbumArtCache", "Problems with the disk cache", e)
-            --numFetching
+            fetchEnded(url)
+            payload.close()
         }
+    }
+
+    /** A fetch is over on any exit: the url may be fetched again and its slot is free. */
+    private fun fetchEnded(url: Uri) {
+        isFetchingList.remove(url)
+        numFetching.decrementAndGet()
     }
 
     private class MemoryCacheItem(var failedFetch: Boolean = false, var albumArt: Bitmap? = null)
@@ -422,10 +431,8 @@ internal object AlbumArtCache {
             payload?.close()
         }
 
-        //Remove the url from the fetching list
-        isFetchingList.remove(url)
+        fetchEnded(url)
         //Fetch the next url (if any)
-        --numFetching
         initiateFetch()
     }
 
