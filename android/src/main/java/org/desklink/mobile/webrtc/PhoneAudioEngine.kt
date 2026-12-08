@@ -107,12 +107,20 @@ object PhoneAudioEngine {
                 Log.w(TAG, "Phone sound capture read returned $read")
             }
             if (read < bytes) silence(buffer, maxOf(read, 0), bytes)
+            if (needsPacing(read, bytes)) pace(bytes, channels, sampleRate)
         } else {
             silence(buffer, 0, bytes)
+            pace(bytes, channels, sampleRate)
         }
-        pace(bytes, channels, sampleRate)
         return captureTimeNs
     }
+
+    /**
+     * A full blocking read is its own clock. Pacing it as well made every buffer take 10 ms even
+     * when the AudioRecord held a backlog (startup, a stall), so the backlog never drained and its
+     * latency stayed for good. Only a buffer filled with silence needs the sleep.
+     */
+    internal fun needsPacing(read: Int, bytes: Int): Boolean = read < bytes
 
     @Volatile private var readErrorLogged = false
 

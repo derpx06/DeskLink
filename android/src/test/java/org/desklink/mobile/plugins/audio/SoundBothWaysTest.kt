@@ -37,6 +37,13 @@ class SoundBothWaysTest {
     }
 
 
+    @Test
+    fun aFullBlockingReadIsItsOwnClock() {
+        assertFalse(PhoneAudioEngine.needsPacing(read = 1920, bytes = 1920))
+        assertTrue(PhoneAudioEngine.needsPacing(read = 0, bytes = 1920))
+        assertTrue(PhoneAudioEngine.needsPacing(read = -1, bytes = 1920))
+        assertTrue(PhoneAudioEngine.needsPacing(read = 960, bytes = 1920))
+    }
 
     @Test
     fun netEqIsBounded() {
