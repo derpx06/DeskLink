@@ -1095,7 +1095,10 @@ pub(crate) fn dispatch_webrtc_feature_packet(
         PACKET_TYPE_NOTIFICATION_REQUEST => {
             // The phone asks once on load (`request: true`): the snapshot.
             match packet.get_str("cancel") {
-                Some(id) => crate::platform::Platform::current().notifier.close(id),
+                Some(id) => {
+                    crate::platform::Platform::current().notifier.close(id);
+                    crate::device_links::desk_notifications::cancel_on_other_phones(id, device_id);
+                }
                 None if packet.get_bool("request") == Some(true) => {
                     crate::device_links::desk_notifications::send_snapshot(Some(device_id))
                 }

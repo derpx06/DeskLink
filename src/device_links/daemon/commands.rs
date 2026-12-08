@@ -276,6 +276,10 @@ impl DaemonWorker {
             }
             DaemonCommand::SetForwardNotifications(on) => {
                 self.update_settings(|settings| settings.forward_notifications = on);
+                if on {
+                    // NOTIF-7a: watch from now on, phone connected or not.
+                    crate::platform::Platform::current().notifier.start();
+                }
                 crate::device_links::desk_notifications::send_snapshot(None);
             }
             DaemonCommand::SetForwardApp(app, on) => {

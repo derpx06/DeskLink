@@ -268,7 +268,8 @@ fn allowed(settings: &super::config::AppSettings, note: &DeskNote) -> bool {
 }
 
 fn to_phones(packet: NetworkPacket) {
-    super::desk_features::run_later(move || {
+    // NOTIF-6: a burst or a slow server must not drop a body or a cancel.
+    super::desk_features::run_later_reliably(move || {
         let settings = super::config::app_settings();
         for device_id in super::desk_features::ready_devices() {
             // Each phone's own switch (else the computer-wide one).
@@ -392,9 +393,31 @@ pub(crate) fn close_from_phone(id: &str) {
         return;
     };
     debug_log!("[Notifications] {id} dismissed on the device: closing it here");
-    // On the desk-features thread, blocking: this runs on a peer's event
-    // worker, where gio's async call panics (GTK owns the main context).
-    super::desk_features::run_later(move || close_on_the_server(&note));
+    // On a thread of its own, blocking: this runs on a peer's event worker,
+    // where gio's async call panics (GTK owns the main context), and a hung
+    // notification server (3 s) must not stall the desk-features jobs
+    // (SYNC-6).
+    let _ = std::thread::Builder::new()
+        .name("desklink-notify-close".into())
+        .spawn(move || close_on_the_server(&note));
+}
+
+/// The phone `requester` dismissed `id`: every other ready phone drops its
+/// copy too (NOTIF-10).
+pub(crate) fn cancel_on_other_phones(id: &str, requester: &str) {
+    if !id.starts_with(ID_PREFIX) {
+        return;
+    }
+    let (id, requester) = (id.to_string(), requester.to_string());
+    super::desk_features::run_later_reliably(move || {
+        for device_id in super::desk_features::ready_devices() {
+            if device_id != requester
+                && super::features::peer_accepts(&device_id, PACKET_TYPE_NOTIFICATION)
+            {
+                super::desk_features::send(&device_id, &cancel_packet(&id));
+            }
+        }
+    });
 }
 
 /// Asks the notification server to close `note` (the desk-features thread).
@@ -516,7 +539,14 @@ fn observe(message: &gio::DBusMessage) {
             Some("org.freedesktop.Notifications"),
             Some("NotificationClosed"),
         ) => {
-            if let Some(closed) = args.try_child_value(0).and_then(|id| id.get::<u32>()) {
+            // Reason 1 is a popup timing out: the notification stays in the
+            // server's list, so the phone's copy stays too (NOTIF-12).
+            let expired = args.try_child_value(1).and_then(|r| r.get::<u32>()) == Some(1);
+            if let Some(closed) = args
+                .try_child_value(0)
+                .and_then(|id| id.get::<u32>())
+                .filter(|_| !expired)
+            {
                 removed(
                     |origin| matches!(origin, Origin::Fdo { server_id, .. } if *server_id == closed),
                 );
