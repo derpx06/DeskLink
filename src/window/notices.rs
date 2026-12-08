@@ -663,11 +663,44 @@ impl DesklinkWindow {
     pub(crate) fn show_feature_toast(&self, message: &str) {
         let toast = adw::Toast::new(message);
         toast.set_use_markup(false);
-        toast.set_timeout(3);
+        toast.set_timeout(toast_seconds(message));
         self.imp()
             .last_feature_toast
             .replace(Some((toast.downgrade(), std::time::Instant::now())));
         self.queue_toast(&toast);
+    }
+}
+
+/// How long a feature toast stays: 2 s and 60 ms a character, from 3 to 8 s;
+/// one that tells the person what to do next (a sentence with a dash, or an
+/// instruction) at least 6 s, so it can be read and acted on.
+pub(super) fn toast_seconds(message: &str) -> u32 {
+    let ms = 2000 + 60 * message.chars().count() as u32;
+    let seconds = ms.div_ceil(1000).clamp(3, 8);
+    let words = message.to_lowercase();
+    let instruction = message.contains(" — ")
+        || [
+            "open ", "select ", "check ", "try ", "turn on", "scan ", "pick ", "switch ",
+        ]
+        .iter()
+        .any(|verb| words.contains(verb));
+    if instruction {
+        seconds.max(6)
+    } else {
+        seconds
+    }
+}
+
+#[cfg(test)]
+mod toast_time_tests {
+    use super::toast_seconds;
+
+    #[test]
+    fn a_toast_stays_as_long_as_it_takes_to_read() {
+        assert_eq!(toast_seconds("Sent"), 3);
+        assert_eq!(toast_seconds(&"x".repeat(200)), 8);
+        assert!(toast_seconds("That code has expired — scan the new one") >= 6);
+        assert!(toast_seconds("Select a device first") >= 6);
     }
 }
 
