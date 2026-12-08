@@ -9,7 +9,7 @@ import java.io.File
 
 /** What a release build must and must not do, read from the project files that decide it. */
 class ReleaseHygieneTest {
-    private fun project(path: String) = listOf(File(path), File("desklink-mobile/$path")).first { it.exists() }
+    private fun project(path: String) = listOf(File(path), File("desklink-mobile/$path"), File("../$path")).first { it.exists() }
 
     @Test
     fun theTransparentThemeIsNeverAFloatingWindow() {
