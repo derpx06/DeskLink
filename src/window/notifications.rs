@@ -303,7 +303,7 @@ impl Page {
                 super::confirm(
                     button,
                     &format!("Clear {count} notifications?"),
-                    "They are dismissed on the phone too, and cannot be brought back.",
+                    "They are dismissed on the device too, and cannot be brought back.",
                     "Clear",
                     clear_now,
                 );
@@ -981,7 +981,7 @@ fn keys_shown(has_keys: bool, narrow: bool, hover: bool, focus: bool, menu_open:
 /// "Clear all" (or "Clear these" while a filter is on) on the header's
 /// button: its words, which are the last child of its face.
 fn set_clear_words(clear: &gtk::Button, filter: Filter) {
-    clear.set_tooltip_text(Some("Dismisses them on the phone too"));
+    clear.set_tooltip_text(Some("Dismisses them on the device too"));
     clear.set_label(if filter == Filter::All {
         "Clear all"
     } else {

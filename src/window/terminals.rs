@@ -1760,7 +1760,7 @@ mod tests {
             assert_eq!(found, ["New terminal"]);
             let mut found = Vec::new();
             labels(page.off.root.upcast_ref(), &mut found);
-            assert_eq!(found, ["Open Settings"]);
+            assert_eq!(found, ["Allow terminals", "Open Settings"]);
         });
     }
 
