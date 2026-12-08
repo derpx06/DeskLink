@@ -502,7 +502,7 @@ pub(crate) fn entries(
         icon: "weather-clear-night-symbolic".into(),
     });
     more.push(TrayEntry::Toggle {
-        label: "Clipboard sync".into(),
+        label: clipboard_label(&phones, settings),
         action: if settings.clipboard_sync {
             "clipboard-off"
         } else {
@@ -580,6 +580,19 @@ pub(crate) fn entries(
 
 /// "Pause notifications" (or "Resume") for the first connected phone: the
 /// top bar's footer button, the same per-phone switch. It sits in More.
+/// CLIPBOARD-12e: the switch is the default for phones; a phone with its own
+/// choice that differs is why the row says so.
+fn clipboard_label(phones: &[&DeviceView], settings: &AppSettings) -> String {
+    if phones
+        .iter()
+        .any(|phone| settings.shares_clipboard_with(&phone.id) != settings.clipboard_sync)
+    {
+        "Clipboard sync (differs per phone)".into()
+    } else {
+        "Clipboard sync".into()
+    }
+}
+
 fn pause_entry(phones: &[&DeviceView], settings: &AppSettings) -> Option<TrayEntry> {
     let phone = phones.iter().find(|phone| phone.feature_transport_ready)?;
     let shown = settings.shows_notifications(&phone.id);
@@ -860,6 +873,22 @@ mod tests {
     /// A phone's ask waits in the tray too (where notifications show no
     /// buttons): the line, Allow and Not now, for a paired phone only; and it
     /// is a line, so the indicator asks for attention.
+    #[test]
+    fn the_clipboard_row_says_when_a_phone_differs() {
+        let mut settings = AppSettings::default();
+        let a = phone("clip-a", true);
+        assert_eq!(clipboard_label(&[&a], &settings), "Clipboard sync");
+        settings.set_peer_pref(
+            "clip-a",
+            crate::device_links::config::PeerPref::Clipboard,
+            !settings.clipboard_sync,
+        );
+        assert_eq!(
+            clipboard_label(&[&a], &settings),
+            "Clipboard sync (differs per phone)"
+        );
+    }
+
     #[test]
     fn a_phones_ask_is_answered_from_the_tray() {
         let asks = vec![crate::device_links::asks::Incoming {
