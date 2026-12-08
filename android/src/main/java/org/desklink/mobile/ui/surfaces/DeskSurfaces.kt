@@ -218,7 +218,7 @@ object DeskSurfaces {
             Action.LOCK -> {
                 if (device.getPlugin(org.desklink.mobile.plugins.lockdevice.LockDevicePlugin::class.java) == null) return tell(context.getString(R.string.home_feature_off_for, device.name))
                 device.sendUserAction(NetworkPacket(DeskLinkProtocol.PACKET_TYPE_LOCK_REQUEST).apply { this["setLocked"] = true })
-                tell(context.getString(R.string.home_locked, device.name))
+                // "Locked" is said when the desk reports it (LockDevicePlugin).
             }
             Action.RING -> {
                 if (device.getPlugin(org.desklink.mobile.plugins.findremotedevice.FindRemoteDevicePlugin::class.java) == null) return tell(context.getString(R.string.home_feature_off_for, device.name))

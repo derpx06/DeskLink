@@ -1074,7 +1074,7 @@ class MainActivity : AppCompatActivity(), OnSharedPreferenceChangeListener {
                     showMessage(getString(R.string.home_link_sent, device.name))
                 }
             },
-            onLock = { run(menu(R.string.lock_remote_device), R.string.home_locked) },
+            onLock = { run(menu(R.string.lock_remote_device), null) }, // "Locked" is said when the desk reports it (LockDevicePlugin)
             onShareScreen = {
                 when {
                     PhoneScreenCaptureService.sharingDeviceId == id -> SessionLiveNotification.endAll(this, id)
