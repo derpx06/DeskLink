@@ -56,6 +56,8 @@ data class BucketView(
     val summary: ProgressSummary? = null,
     /** "Pause sync" from the notification or the menu. */
     val userPaused: Boolean = false,
+    /** What the desk lets this Bucket hold (its own setting). */
+    val limit: Long = FolderSync.MAX_BUCKET_BYTES,
 )
 
 enum class Phase { OFF, ASKING, WAITING, NOT_ON_DESK, SCANNING, SYNCING, UP_TO_DATE, TOO_MANY, NO_ACCESS, HELD_EMPTY, LISTING_FAILED }

@@ -179,8 +179,10 @@ fn a_feature_ready_link_makes_the_bucket_sync_and_send_its_manifest() {
     assert!(listed.contains("hello.txt"), "{listed}");
     let pairs = super::super::desk_features::test_sent(&device)
         .into_iter()
-        .any(|packet| packet.get_str("op") == Some("pairs"));
-    assert!(pairs, "the device is told which pairs this side has");
+        .any(|packet| {
+            packet.get_str("op") == Some("pairs") && packet.get_i64("limitBytes").unwrap_or(0) > 0
+        });
+    assert!(pairs, "the device is told which pairs this side has, and the limit");
     let _ = fs::remove_dir_all(base);
 }
 

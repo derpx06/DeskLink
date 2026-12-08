@@ -58,6 +58,23 @@ pub(super) struct Live {
     pub(super) failed: HashSet<String>,
 }
 
+/// The Bucket limit each phone was last told (`pairs.limitBytes`).
+static TOLD_LIMIT: std::sync::LazyLock<Mutex<HashMap<String, u64>>> =
+    std::sync::LazyLock::new(Default::default);
+
+/// Tells `device` which pairs this side has, and how much its Bucket may hold
+/// (the phone shows and enforces the person's limit, not a fixed 10 GiB).
+fn send_pairs(device: &str, ids: &[String]) {
+    let limit = space::limit();
+    if let Ok(mut told) = TOLD_LIMIT.lock() {
+        told.insert(device.to_string(), limit);
+    }
+    send(
+        device,
+        &folders_packet("pairs", json!({"ids": ids, "limitBytes": limit})),
+    );
+}
+
 pub(super) struct Worker {
     pub(super) dir: PathBuf,
     pub(super) pairs: Vec<Live>,
@@ -383,7 +400,7 @@ impl Worker {
                         .filter(|live| live.pair.device == device)
                         .map(|live| live.pair.id.clone())
                         .collect();
-                    send(&device, &folders_packet("pairs", json!({"ids": ids})));
+                    send_pairs(&device, &ids);
                     // An offer asked while the link was down never arrived
                     // (`send` is silent then): ask again now it is up.
                     for ((owner, id), (_, bucket, _)) in &self.asked {
@@ -630,6 +647,19 @@ impl Worker {
             }
             if !failed.is_empty() {
                 self.request_more(index);
+            }
+        }
+        // A limit the person changed reaches the phones that are connected.
+        let limit = space::limit();
+        for device in self.ready.clone() {
+            if TOLD_LIMIT.lock().is_ok_and(|told| told.get(&device) != Some(&limit)) {
+                let ids: Vec<String> = self
+                    .pairs
+                    .iter()
+                    .filter(|live| live.pair.device == device)
+                    .map(|live| live.pair.id.clone())
+                    .collect();
+                send_pairs(&device, &ids);
             }
         }
         let before = self.offered.len() + self.asked.len();
