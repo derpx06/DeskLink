@@ -32,7 +32,7 @@
             android:paddingEnd="13dp"
             android:paddingBottom="5dp"
             android:src="@drawable/sym_desktop_windows"
-            android:tint="@color/widget_on_tonal" />
+            android:tint="@color/widget_glyph" />
 
         <TextView
             android:id="@+id/act_screen_label"
@@ -72,7 +72,7 @@
             android:paddingEnd="13dp"
             android:paddingBottom="5dp"
             android:src="@drawable/sym_upload_file"
-            android:tint="@color/widget_on_tonal" />
+            android:tint="@color/widget_glyph" />
 
         <TextView
             android:id="@+id/act_files_label"
@@ -112,7 +112,7 @@
             android:paddingEnd="13dp"
             android:paddingBottom="5dp"
             android:src="@drawable/sym_content_paste"
-            android:tint="@color/widget_on_tonal" />
+            android:tint="@color/widget_glyph" />
 
         <TextView
             android:id="@+id/act_clipboard_label"
@@ -151,8 +151,8 @@
             android:paddingTop="5dp"
             android:paddingEnd="13dp"
             android:paddingBottom="5dp"
-            android:src="@drawable/sym_vibration"
-            android:tint="@color/widget_on_tonal" />
+            android:src="@drawable/sym_notifications_active"
+            android:tint="@color/widget_glyph" />
 
         <TextView
             android:id="@+id/act_ring_label"
@@ -192,7 +192,7 @@
             android:paddingEnd="13dp"
             android:paddingBottom="5dp"
             android:src="@drawable/sym_lock"
-            android:tint="@color/widget_on_tonal" />
+            android:tint="@color/widget_glyph" />
 
         <TextView
             android:id="@+id/act_lock_label"

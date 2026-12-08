@@ -37,6 +37,11 @@ class QuickActionsWidget : FamilyWidget() {
             val slot = slots.getValue(ui.action)
             DeskWidgets.setEnabledLook(v, slot.icon, slot.label, ui.enabled)
             v.show(slot.label, labels)
+            // The button just pressed says what happened for 3 s ("Sent ✓" / "Didn't send"), in place of its name.
+            DeskWidgets.activeResult()?.takeIf { it.action == ui.action }?.let { r ->
+                v.show(slot.label, true)
+                v.setTextViewText(slot.label, context.getString(if (r.ok) R.string.widget_result_sent_short else R.string.widget_result_failed_short))
+            }
             val reason = ui.reason?.let { context.getString(it, name.orEmpty()) }
             v.setContentDescription(slot.root, DeskWidgets.spokenAction(context, DeskWidgets.named(context, slot.named, slot.plain, name), ui.enabled, reason))
             // A button that is off still answers a tap: with the reason, in Home's words. With no computer at all, the tap

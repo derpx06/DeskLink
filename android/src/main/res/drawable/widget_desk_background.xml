@@ -9,7 +9,7 @@
     </item>
     <item>
         <shape android:shape="rectangle">
-            <gradient android:type="radial" android:centerX="0.05" android:centerY="0.0" android:gradientRadius="260dp" android:startColor="@color/widget_glow" android:endColor="@android:color/transparent" />
+            <gradient android:type="radial" android:centerX="1.0" android:centerY="0.0" android:gradientRadius="300dp" android:startColor="@color/widget_glow" android:endColor="@android:color/transparent" />
             <corners android:radius="@dimen/widget_radius" />
         </shape>
     </item>

@@ -177,23 +177,66 @@ object DeskWidgets {
      * words, and a tap ([tap]; none when the whole widget is the target) that opens the app on it. Not paired: "DeskLink",
      * "No computer paired", and the tap opens the app to pair one.
      */
-    internal fun header(context: Context, v: RemoteViews, name: String?, tone: Tone, words: String, tap: PendingIntent?) {
-        v.setTextViewText(R.id.w_name, name ?: context.getString(R.string.app_name))
-        // At huge text the decorative mark gives its room to the name.
-        v.setViewVisibility(R.id.w_mark, if (WidgetRules.roomForExtras(fontScale(context))) View.VISIBLE else View.GONE)
-        v.setTextViewText(R.id.w_status, words)
-        // A widget cell cannot grow with the font: past 130 % the text stops scaling (fixed dp, as at 130 %), so the name and the state are never cut to "Conne".
-        val scale = fontScale(context)
-        if (scale > 1.3f) {
-            v.setTextViewTextSize(R.id.w_name, android.util.TypedValue.COMPLEX_UNIT_DIP, 15f * 1.3f)
-            v.setTextViewTextSize(R.id.w_status, android.util.TypedValue.COMPLEX_UNIT_DIP, 12f * 1.3f)
+    internal fun header(context: Context, v: RemoteViews, name: String?, tone: Tone, words: String, tap: PendingIntent?, detail: String? = null) {
+        // What a button just did, for 3 s, in the place the state is read (never silent; the state is back after).
+        val fresh = activeResult()
+        val shownTone = if (fresh != null) (if (fresh.ok) Tone.OK else Tone.OFF) else tone
+        val shownWords = fresh?.text ?: words
+        val shownDetail = if (fresh != null) null else detail
+        // Home's status line: the state in its colour, the rest ("· Wi-Fi · 33 ms") dim.
+        val line = android.text.SpannableStringBuilder()
+        val cut = shownWords.indexOf(" · ").takeIf { it > 0 } ?: shownWords.length
+        val dim = context.getColor(R.color.widget_text_dim)
+        line.append(shownWords.substring(0, cut))
+        line.setSpan(android.text.style.ForegroundColorSpan(context.getColor(when (shownTone) { Tone.OK -> R.color.widget_mint; Tone.WAIT -> R.color.widget_amber; Tone.OFF -> R.color.widget_text_dim })), 0, cut, 0)
+        val rest = listOfNotNull(shownWords.substring(cut).removePrefix(" · ").takeIf { it.isNotEmpty() }, shownDetail).joinToString(" · ")
+        if (rest.isNotEmpty()) { val at = line.length; line.append(" · ").append(rest); line.setSpan(android.text.style.ForegroundColorSpan(dim), at, line.length, 0) }
+        v.setTextViewText(R.id.w_status, line)
+        v.setImageViewResource(R.id.w_dot, dot(shownTone))
+        // The name as Home sets it: the display serif, a short suffix in italic and the accent ("manas-" + "82xf").
+        val shown = name ?: context.getString(R.string.app_name)
+        val (plain, suffix) = org.desklink.mobile.ui.compose.components.splitDeviceName(shown)
+        val title = android.text.SpannableStringBuilder(plain)
+        if (suffix.isNotEmpty()) {
+            title.append(suffix)
+            title.setSpan(android.text.style.StyleSpan(android.graphics.Typeface.ITALIC), plain.length, title.length, 0)
+            title.setSpan(android.text.style.ForegroundColorSpan(context.getColor(R.color.widget_glyph)), plain.length, title.length, 0)
         }
-        v.setImageViewResource(R.id.w_dot, dot(tone))
+        v.setTextViewText(R.id.w_name, title)
+        // A widget cell cannot grow with the font: past 130 % the text stops scaling (fixed dp, as at 130 %), so the name and the state are never cut.
+        if (fontScale(context) > 1.3f) {
+            v.setTextViewTextSize(R.id.w_name, android.util.TypedValue.COMPLEX_UNIT_DIP, 26f * 1.3f)
+            v.setTextViewTextSize(R.id.w_status, android.util.TypedValue.COMPLEX_UNIT_DIP, 11f * 1.3f)
+        }
         if (tap != null) {
             v.setOnClickPendingIntent(R.id.w_header, tap)
             val hint = if (name == null) context.getString(R.string.widget_not_paired_hint) else null
-            v.setContentDescription(R.id.w_header, listOfNotNull(named(context, R.string.widget_cd_open, R.string.widget_cd_open_app, name), words, hint).joinToString(". "))
+            v.setContentDescription(R.id.w_header, listOfNotNull(named(context, R.string.widget_cd_open, R.string.widget_cd_open_app, name), shownWords, shownDetail, hint).joinToString(". "))
         }
+    }
+
+    // ---- what a button just did ---------------------------------------------------------------
+
+    /** The last button's outcome: shown in the header (and on its own button) for [RESULT_MS], then the state is back. */
+    class Result(val text: String, val ok: Boolean, val action: WidgetAction?, val at: Long)
+
+    @Volatile
+    private var result: Result? = null
+
+    const val RESULT_MS = 3_000L
+
+    /** Whether a result made at [at] is still on show at [now]. */
+    internal fun resultFresh(at: Long, now: Long) = now - at in 0 until RESULT_MS
+
+    internal fun activeResult(now: Long = System.currentTimeMillis()): Result? = result?.takeIf { resultFresh(it.at, now) }
+
+    /** "Sent" or "Didn't send · why": drawn at once and taken back after [RESULT_MS] by one redraw (no polling). */
+    fun showResult(context: Context, text: String, ok: Boolean, action: WidgetAction? = null) {
+        val app = context.applicationContext
+        result = Result(text, ok, action, System.currentTimeMillis())
+        val main = android.os.Handler(android.os.Looper.getMainLooper())
+        main.post { runCatching { updateAll(app) } }
+        main.postDelayed({ runCatching { updateAll(app) } }, RESULT_MS + 150)
     }
 }
 
