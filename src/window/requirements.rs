@@ -899,14 +899,31 @@ pub(crate) fn run(anchor: &impl IsA<gtk::Widget>, need: &Need) {
             }
         }
         Fix::TurnOnGlide(id) => {
+            let mut moved = None;
             if let Some(daemon) = daemon {
+                let devices = daemon.devices();
+                moved = crate::device_links::glide::moved_words(
+                    crate::device_links::config::app_settings()
+                        .glide
+                        .as_ref()
+                        .map(|glide| glide.device.as_str()),
+                    id,
+                    |device| {
+                        devices
+                            .iter()
+                            .find(|view| view.id == device)
+                            .map(|view| view.name.clone())
+                    },
+                );
                 daemon.send(DaemonCommand::SetGlide(
                     id.clone(),
                     Some(crate::device_links::glide::Edge::Right),
                 ));
             }
             open_settings(&window, CONTROL_PAGE);
-            window.show_feature_toast("Glide turned on. Choose where the device sits");
+            window.show_feature_toast(&moved.unwrap_or_else(|| {
+                "Glide turned on. Choose where the device sits".to_string()
+            }));
         }
         Fix::TurnOnBucket(id) => {
             if crate::device_links::folders::turn_on_bucket(id) {

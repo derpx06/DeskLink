@@ -541,10 +541,28 @@ impl DesklinkApplication {
             "galleryAccepted" => daemon.send(DaemonCommand::SetGalleryAccept(id, true)),
             "keepAwakeAllowed" => daemon.send(DaemonCommand::SetKeepAwakeFrom(id, true)),
             "dndSync" => daemon.send(DaemonCommand::SetDndShare(id, true)),
-            "glide" => daemon.send(DaemonCommand::SetGlide(
-                id,
-                Some(crate::device_links::glide::Edge::Right),
-            )),
+            "glide" => {
+                let devices = daemon.devices();
+                if let Some(words) = crate::device_links::glide::moved_words(
+                    crate::device_links::config::app_settings()
+                        .glide
+                        .as_ref()
+                        .map(|glide| glide.device.as_str()),
+                    &id,
+                    |device| {
+                        devices
+                            .iter()
+                            .find(|view| view.id == device)
+                            .map(|view| view.name.clone())
+                    },
+                ) {
+                    self.main_window().show_feature_toast(&words);
+                }
+                daemon.send(DaemonCommand::SetGlide(
+                    id,
+                    Some(crate::device_links::glide::Edge::Right),
+                ))
+            }
             // A portal grant: Allow opens the desktop's own dialog.
             "control" => {
                 let window = self.main_window();
