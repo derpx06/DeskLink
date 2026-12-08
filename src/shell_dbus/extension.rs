@@ -286,8 +286,10 @@ pub(super) fn offer_extension(app: &DesklinkApplication) {
         gio::ActionEntry::builder("shell-extension-show")
             .activate(|app: &DesklinkApplication, _, _| {
                 let notification = match turn_on_extension() {
-                    Ok(false) => return,
-                    Ok(true) => {
+                    // Already on in the settings but not loaded: only a
+                    // log-in helps, and saying nothing looked like a dead button.
+                    Ok(false) if extension_active() => return,
+                    Ok(_) => {
                         let notification = gio::Notification::new("Top bar menu turned on");
                         notification.set_body(Some(RELOGIN_NOTE));
                         notification.add_button("Log out now", "app.log-out");
@@ -404,7 +406,10 @@ pub(super) fn offer_extension(app: &DesklinkApplication) {
             EXTENSION_UUID,
             move |reply| {
                 let Ok(reply) = reply else { return };
-                if is_active(&extension_info(&reply)) {
+                // Turned on but not loaded yet (needs a log-in): not offered again.
+                if is_active(&extension_info(&reply))
+                    || extension_status() == ExtensionStatus::NeedsLogin
+                {
                     return;
                 }
                 let notification =
