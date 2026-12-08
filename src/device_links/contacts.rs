@@ -552,13 +552,21 @@ fn with_live_book<T>(device_id: &str, job: impl FnOnce(&mut Book, &Path) -> T) -
 
 /// Runs `job` on `device_id`'s book (loaded from disk on first use).
 fn with_book<T>(device_id: &str, job: impl FnOnce(&mut Book, &Path) -> T) -> Option<T> {
+    // PHONE-EXTRAS-7: a book's first read (a decrypt) is not done under the
+    // store lock the call naming and the page wait on.
+    let (dir, loaded) = {
+        let guard = store().lock().ok()?;
+        let store = guard.as_ref()?;
+        (store.dir.clone(), store.books.contains_key(device_id))
+    };
+    let first = (!loaded).then(|| load(&dir, device_id).unwrap_or_default());
     let mut guard = store().lock().ok()?;
     let store = guard.as_mut()?;
     let dir = store.dir.clone();
     let book = store
         .books
         .entry(device_id.to_string())
-        .or_insert_with(|| load(&dir, device_id).unwrap_or_default());
+        .or_insert_with(|| first.unwrap_or_else(|| load(&dir, device_id).unwrap_or_default()));
     Some(job(book, &dir))
 }
 
