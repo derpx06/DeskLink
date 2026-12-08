@@ -376,7 +376,10 @@ class MousePadActivity : AppCompatActivity(), SharedPreferences.OnSharedPreferen
                 ExtendLayout.needsReask(measured, sentArea)
             ) {
                 kotlinx.coroutines.delay(REASK_DEBOUNCE_MS)
-                requestDesktopScreen()
+                // The keyboard shrinking the view (adjustResize, API 34 and older) is not a new layout: the monitor must not be recreated under the windows.
+                val imeUp = androidx.core.view.ViewCompat.getRootWindowInsets(window.decorView)
+                    ?.isVisible(androidx.core.view.WindowInsetsCompat.Type.ime()) == true
+                if (!imeUp) requestDesktopScreen()
             }
         }
         // Extend: ask once the view's size has settled (or after a short wait), so the computer adds a monitor that fits.
