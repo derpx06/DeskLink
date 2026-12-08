@@ -489,11 +489,13 @@ mod tests {
                 ClipboardItem {
                     text: "482 913".into(),
                     from: Some("Pixel 9".into()),
+                    device: None,
                     at: now - 300,
                 },
                 ClipboardItem {
                     text: "cargo test".into(),
                     from: None,
+                    device: None,
                     at: now - 3 * 3600,
                 },
             ];

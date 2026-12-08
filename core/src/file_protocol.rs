@@ -307,9 +307,18 @@ pub fn validate_relpath(value: &str) -> Result<(), String> {
     {
         return Err("Unsafe DeskLink synced path".to_string());
     }
+    // Kept as sent (a Bucket file's name is its path's last segment), so a
+    // segment that sanitising would change (bidi, control characters) is
+    // refused, not shown or written (C8).
     segments
         .iter()
-        .try_for_each(|segment| validate_filename(segment))
+        .try_for_each(|segment| {
+            validate_filename(segment)?;
+            if sanitize_filename(segment) != *segment {
+                return Err(String::new());
+            }
+            Ok(())
+        })
         .map_err(|_| "Unsafe DeskLink synced path".to_string())
 }
 
@@ -1205,6 +1214,27 @@ mod tests {
         json["relpath"] = "dir/a\u{202e}b".into();
         let kept = FileControl::from_json(&serde_json::to_vec(&json).unwrap()).unwrap();
         assert!(kept.filename.unwrap().contains('\u{202e}'));
+    }
+
+    /// C8: a Bucket path whose segment sanitising would change (bidi or
+    /// control characters) is refused here, not trusted to the phone.
+    #[test]
+    fn a_synced_path_with_bidi_or_control_characters_is_refused() {
+        for bad in [
+            "dir/photo\u{202e}gpj.exe",
+            "a\u{0007}b/c.txt",
+            "\u{2066}x/y",
+        ] {
+            assert!(validate_relpath(bad).is_err(), "{bad:?}");
+        }
+        assert!(validate_relpath("Trips/2024/IMG 1.jpg").is_ok());
+        let mut json = serde_json::to_value(offer()).unwrap();
+        json["filename"] = "photo\u{202e}gpj.exe".into();
+        json["folder"] = "bucket".into();
+        json["relpath"] = "Trips/photo\u{202e}gpj.exe".into();
+        json["contentSha256"] = "ab".repeat(32).into();
+        let offer = FileControl::from_json(&serde_json::to_vec(&json).unwrap()).unwrap();
+        assert!(offer.validate(&wire()).is_err());
     }
 
     #[test]

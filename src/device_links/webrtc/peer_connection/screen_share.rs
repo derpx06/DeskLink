@@ -77,6 +77,10 @@ impl DesktopWebRtcPeer {
             request,
             Some(self.screen_continuity()),
         )?;
+        // S3: a local pair (the same test as the fast lane's) starts at the LAN rate.
+        if self.lane_address().0.is_some() {
+            created.start_on_lan();
+        }
         let mut slot = self
             .desktop_screen_capture
             .lock()

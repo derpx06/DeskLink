@@ -57,10 +57,14 @@ fn list(rows: &[Check], compact: bool) -> gtk::ListBox {
         let command = row
             .install
             .filter(|_| row.level != Level::Ok)
-            .map(|packages| packages.command(distro));
+            .and_then(|packages| packages.command(distro));
         let subtitle = match &command {
             Some(_) => format!("{}\n\n{}", row.detail, super::INSTALL_HINT),
-            None => row.detail.clone(),
+            // No command to copy (NixOS, an unknown family): say it in words.
+            None => match row.install.filter(|_| row.level != Level::Ok) {
+                Some(packages) => format!("{}\n\n{}", row.detail, packages.advice(distro)),
+                None => row.detail.clone(),
+            },
         };
         let (class, chip_words) = look(row.level);
         let line = gtk::Box::builder()

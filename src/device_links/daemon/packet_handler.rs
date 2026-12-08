@@ -110,7 +110,14 @@ const NOT_PAIRED_NOTICE_INTERVAL: std::time::Duration = std::time::Duration::fro
 /// not be delivered, which is what makes a one-sided unpair possible in the
 /// first place. This is the repair: the peer finds out the next time it uses
 /// the connection, with no queue to persist and no retry to schedule.
-fn notify_peer_not_paired(binding: &SessionBinding, sessions: &Arc<DeviceManager>) {
+///
+/// Never while a QR code is live (as for the owed unpair): a phone re-pairing
+/// by scan still believes it is paired, and a `pair:false` ahead of its proof
+/// declines the pairing it is about to make (E3).
+pub(super) fn notify_peer_not_paired(binding: &SessionBinding, sessions: &Arc<DeviceManager>) {
+    if crate::device_links::pairing_qr::live_generation().is_some() {
+        return;
+    }
     if !sessions.claim_not_paired_notice(binding, NOT_PAIRED_NOTICE_INTERVAL) {
         return;
     }
@@ -991,7 +998,7 @@ pub(crate) fn dispatch_webrtc_feature_packet(
             // Off for this phone means off both ways.
             let outcome =
                 if crate::device_links::config::app_settings().shares_clipboard_with(device_id) {
-                    apply_phone_packet(&packet, &binding.link.info.name)?
+                    apply_phone_packet(&packet, &binding.link.info.name, Some(device_id))?
                 } else {
                     "ignored: clipboard sync is off for this device"
                 };
@@ -1045,6 +1052,9 @@ pub(crate) fn dispatch_webrtc_feature_packet(
                 // very rev that was.
                 crate::device_links::sync::forget_feature(device_id, "media");
             }
+            // SYNC-2/MEDIA-3: Home, the tray and the exported player follow
+            // at once, not on the next 1-3 s tick.
+            super::state::nudge_tickers();
             Ok(())
         }
         PACKET_TYPE_NOTIFICATION => {
@@ -1065,7 +1075,13 @@ pub(crate) fn dispatch_webrtc_feature_packet(
                 remove_notification(devices, device_id, id);
                 crate::device_links::sync::item_changed(device_id, "notifications", None);
             } else {
+                // The window reads it without blocking when it shows this one.
+                crate::desktop_env::refresh_locked_soon();
                 let stored = upsert_notification(devices, device_id, &packet);
+                if let Some(stored) = &stored {
+                    // Soak runs grep this (`.tools/soak/README.md`).
+                    debug_log!("[DL-NOTIF] {device_id} arrived {}", stored.id);
+                }
                 // The id a snapshot was waiting for completes it; any other
                 // upsert changes the list, so its remembered rev goes.
                 crate::device_links::sync::item_changed(
@@ -1074,6 +1090,8 @@ pub(crate) fn dispatch_webrtc_feature_packet(
                     stored.as_ref().map(|notification| notification.id.as_str()),
                 );
             }
+            // SYNC-1: the popup is built by the ticker; wake it now.
+            super::state::nudge_tickers();
             Ok(())
         }
         // The phone swiped away one of this computer's notifications (C1):
@@ -1081,7 +1099,10 @@ pub(crate) fn dispatch_webrtc_feature_packet(
         PACKET_TYPE_NOTIFICATION_REQUEST => {
             // The phone asks once on load (`request: true`): the snapshot.
             match packet.get_str("cancel") {
-                Some(id) => crate::platform::Platform::current().notifier.close(id),
+                Some(id) => {
+                    crate::platform::Platform::current().notifier.close(id);
+                    crate::device_links::desk_notifications::cancel_on_other_phones(id, device_id);
+                }
                 None if packet.get_bool("request") == Some(true) => {
                     crate::device_links::desk_notifications::send_snapshot(Some(device_id))
                 }
@@ -1178,7 +1199,12 @@ pub(crate) fn dispatch_webrtc_feature_packet(
             let (device_id, packet) = (device_id.clone(), packet.clone());
             let instance = binding.link.info.instance_id.clone();
             crate::device_links::desk_features::run_later_reliably(move || {
+                let before = crate::device_links::notes::generation();
                 let answers = crate::device_links::notes::on_packet(&device_id, &packet);
+                // DATA-4: a change shows at once, not on the next 1 s tick.
+                if crate::device_links::notes::generation() != before {
+                    super::state::wake_ui();
+                }
                 // An index with nothing to fetch is fully applied: remembered
                 // for the next resync.
                 let feature =
@@ -1221,6 +1247,7 @@ pub(crate) fn dispatch_webrtc_feature_packet(
         }
         PACKET_TYPE_FINDMYPHONE_REQUEST => {
             find_device_received(events, device_id, &binding.link.info.name, spawn_player);
+            repeat_ring();
             Ok(())
         }
         PACKET_TYPE_MOUSEPAD_REQUEST => {
@@ -1251,12 +1278,16 @@ pub(crate) fn dispatch_webrtc_feature_packet(
                     device_id.clone(),
                     packet.get_str("nonce").map(str::to_string),
                 );
-                crate::device_links::desk_features::run_later(move || {
-                    crate::device_links::desk_features::handle_unlock_approval(
-                        &device_id,
-                        nonce.as_deref(),
-                    )
-                });
+                // Its own thread (UNLOCK-7): logind and /proc waits (2 s each)
+                // must not stall the other desk-features jobs.
+                let _ = std::thread::Builder::new()
+                    .name("desklink-unlock".into())
+                    .spawn(move || {
+                        crate::device_links::desk_features::handle_unlock_approval(
+                            &device_id,
+                            nonce.as_deref(),
+                        )
+                    });
                 return Ok(());
             }
             // A lock command damped by the settle window (`apply_lock_request`
@@ -1488,6 +1519,12 @@ pub(crate) fn claim_lock_slot() {
     }
 }
 
+/// When the last lock or unlock was applied: a later one means the screen was
+/// locked again by another command, not that an unlock failed (UNLOCK-5b).
+pub(crate) fn last_lock_action() -> Option<std::time::Instant> {
+    LAST_LOCK_ACTION.lock().ok().and_then(|last| *last)
+}
+
 fn lock_slot(claim: bool) -> bool {
     // A peer repeating lock or unlock packets would otherwise flap the
     // screensaver and hammer logind. A timestamp rather than an in-flight
@@ -1553,6 +1590,32 @@ fn find_device_received(
     let _ = spawn("paplay", &[sound]).or_else(|_| spawn("pw-play", &[sound]));
 }
 
+/// PHONE-EXTRAS-11: the ring that is going (a new request starts a new one,
+/// the notification's Stop ends it).
+static RING: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
+/// Ends the ring.
+pub(crate) fn stop_ring() {
+    RING.fetch_add(1, std::sync::atomic::Ordering::AcqRel);
+}
+
+/// Rings again every 2 s for about 20 s, until [`stop_ring`] or a newer request.
+fn repeat_ring() {
+    use std::sync::atomic::Ordering;
+    let mine = RING.fetch_add(1, Ordering::AcqRel) + 1;
+    let _ = thread::Builder::new()
+        .name("desklink-ring".into())
+        .spawn(move || {
+            for _ in 0..9 {
+                thread::sleep(Duration::from_secs(2));
+                if RING.load(Ordering::Acquire) != mine {
+                    return;
+                }
+                let _ = spawn_player("canberra-gtk-play", &["-i", "bell"]);
+            }
+        });
+}
+
 /// Starts `program` and reaps it in the background.
 fn spawn_player(program: &str, args: &[&str]) -> std::io::Result<()> {
     let mut child = std::process::Command::new(program)
@@ -1569,6 +1632,21 @@ fn spawn_player(program: &str, args: &[&str]) -> std::io::Result<()> {
 
 #[cfg(test)]
 mod tests {
+
+    /// SYNC-1/SYNC-2: a phone notification and a media report wake the
+    /// tickers at once; the arms do not wait for the 1-3 s tick.
+    #[test]
+    fn notification_and_media_arms_wake_the_tickers() {
+        let source = crate::source_scan::production(include_str!("packet_handler.rs"));
+        for arm in [
+            "        PACKET_TYPE_MPRIS => {",
+            "        PACKET_TYPE_NOTIFICATION => {",
+        ] {
+            let body = source.split(arm).nth(1).expect(arm);
+            let body = body.split("\n        PACKET_TYPE_").next().unwrap();
+            assert!(body.contains("nudge_tickers()"), "{arm}");
+        }
+    }
 
     /// F30: the phone's `desklink.lock` report says a failed lock, and only that;
     /// a command-shaped body is read as nothing.

@@ -246,6 +246,8 @@ pub(super) fn connect_to_device(
         events,
         // This computer dialed the phone.
         true,
+        // The port it answered on.
+        Some(remote_port),
     )
 }
 

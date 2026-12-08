@@ -24,7 +24,7 @@ use gtk::prelude::*;
 
 use crate::application::DesklinkApplication;
 
-mod file_manager;
+pub(crate) mod file_manager;
 pub use file_manager::run_remove_cli;
 
 const APP_ID: &str = "derx06.desklink.com";
@@ -376,7 +376,8 @@ impl Direct {
             Direct::Insert { .. } => {
                 Some(crate::device_links::packet::PACKET_TYPE_MOUSEPAD_REQUEST)
             }
-            Direct::Sound { .. } => None,
+            // The Sound button shares the screen capability (AV3).
+            Direct::Sound { .. } => Some(crate::device_links::packet::PACKET_TYPE_MOUSEPAD_REQUEST),
         }
     }
 
@@ -458,13 +459,13 @@ pub(crate) enum Pick<'a> {
 pub(crate) fn pick<'a>(
     devices: &'a [crate::device_links::device::DeviceView],
     named: &str,
-    needs: Option<&str>,
+    needs: Option<&'static str>,
 ) -> Pick<'a> {
     let mut able = devices.iter().filter(|phone| {
         phone.trusted
             && phone.feature_transport_ready
             && (named.is_empty() || phone.id == named)
-            && needs.is_none_or(|packet| crate::window::can_send_feature(phone, packet))
+            && needs.is_none_or(|packet| crate::window::can_use_feature(phone, packet))
     });
     match (able.next(), able.next()) {
         (Some(phone), None) => Pick::Phone(phone),
@@ -649,6 +650,15 @@ pub(crate) fn add_bucket_action(app: &DesklinkApplication) {
 }
 
 fn to_bucket(app: &DesklinkApplication, device: &str, paths: Vec<PathBuf>) {
+    // The action is reachable by any process of this user's session.
+    if !BURST.with(|burst| burst.borrow_mut().allow(std::time::Instant::now())) {
+        say(
+            app,
+            "Too many requests",
+            "Wait a few seconds and try again.",
+        );
+        return;
+    }
     let buckets: Vec<String> = crate::device_links::folders::pairs()
         .into_iter()
         .filter(|view| view.pair.bucket)
@@ -744,14 +754,18 @@ fn queue_checked(
     };
     let now = std::time::Instant::now();
     let before = keyed.len();
+    let devices = daemon.devices();
+    let target = choose_phone(&devices, device);
     let paths: Vec<String> = keyed
         .into_iter()
         .filter(|(path, (size, mtime))| {
-            RECENT.with(|recent| {
-                recent
-                    .borrow_mut()
-                    .fresh((path.clone(), *size, *mtime), now)
-            })
+            // Only a request that will go somewhere counts as "just sent".
+            target.is_none()
+                || RECENT.with(|recent| {
+                    recent
+                        .borrow_mut()
+                        .fresh((path.clone(), *size, *mtime), now)
+                })
         })
         .map(|(path, _)| path)
         .collect();
@@ -767,8 +781,6 @@ fn queue_checked(
         say(app, "Can't send to phone", &body);
         return;
     }
-    let devices = daemon.devices();
-    let target = choose_phone(&devices, device);
     let notification = match target {
         Some(phone) => {
             for path in &paths {
@@ -1397,6 +1409,9 @@ mod tests {
             crate::device_links::device::DeviceView::from_info(&info, "10.0.0.2".into(), true);
         device.trusted = true;
         device.feature_transport_ready = ready;
+        if ready {
+            device.status = crate::device_links::device::DeviceStatus::Paired;
+        }
         device.incoming_capabilities =
             vec![crate::device_links::packet::PACKET_TYPE_MOUSEPAD_REQUEST.to_string()];
         device
@@ -1495,7 +1510,7 @@ mod tests {
         );
         assert!(
             matches!(pick(&[old], "", None), Pick::Phone(_)),
-            "Sound has no such gate"
+            "no gate asked for"
         );
     }
 

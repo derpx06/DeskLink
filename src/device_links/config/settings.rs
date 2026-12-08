@@ -457,10 +457,15 @@ pub(crate) fn set_remote_desktop_token(device_id: &str, token: Option<&str>) {
     // D-Bus calls. Not in tests, which must not change the desktop's setting.
     #[cfg(not(test))]
     {
-        let (holder, wanted) = (format!("grant-{device_id}"), token.is_some());
+        // The grant is read inside the thread, under one lock with the call:
+        // threads that run reordered still end on the latest state.
+        static ORDER: Mutex<()> = Mutex::new(());
+        let (holder, device) = (format!("grant-{device_id}"), device_id.to_string());
         let _ = std::thread::Builder::new()
             .name("desklink-a11y".into())
             .spawn(move || {
+                let _order = ORDER.lock().unwrap_or_else(|e| e.into_inner());
+                let wanted = remote_desktop_token(&device).is_some();
                 crate::device_links::webrtc::text_focus::hold_accessibility(&holder, wanted)
             });
     }

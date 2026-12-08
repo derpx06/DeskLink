@@ -68,6 +68,17 @@ pub(super) fn trusted_report(mut report: LinkReport, sent_bps: u64) -> LinkRepor
 /// Any other first report keeps the cautious start. Once, from the first report.
 pub(super) const LAN_START_BITRATE: u32 = 8_000_000;
 
+/// S3: where a share starts when the ICE pair already says the phone is on the
+/// local network (host/prflx on an attached subnet, as for a fast lane): the LAN
+/// start at once, not 2.5 Mbps until the first report a second in.
+pub(super) fn seeded_start_bitrate(current: u32, on_lan: bool) -> u32 {
+    if on_lan {
+        current.clamp(LAN_START_BITRATE, MAX_BITRATE)
+    } else {
+        current
+    }
+}
+
 pub(super) fn first_report_bitrate(current: u32, report: &LinkReport) -> u32 {
     let clean_lan = report.loss < 0.005
         && report.rtt_ms.is_some_and(|rtt| rtt < 20.0)
@@ -272,6 +283,7 @@ pub(super) fn next_fps(
 /// renegotiate). Debug builds log a stats line every 2 s. Holds only weak
 /// references, so it ends with the pipeline; the returned flag ends it with
 /// the capture.
+#[allow(clippy::too_many_arguments)]
 pub(super) fn spawn_bitrate_controller(
     webrtcbin: &gst::Element,
     encoder: &gst::Element,
@@ -280,6 +292,7 @@ pub(super) fn spawn_bitrate_controller(
     full_fps: i32,
     chain_stats: ChainStats,
     ssrc: Option<u32>,
+    on_lan: Arc<AtomicBool>,
 ) -> Arc<AtomicBool> {
     let stop = Arc::new(AtomicBool::new(false));
     let (webrtcbin, encoder, rate, filter, flag) = (
@@ -310,6 +323,13 @@ pub(super) fn spawn_bitrate_controller(
             while !flag.load(Ordering::Relaxed) {
                 std::thread::sleep(std::time::Duration::from_secs(1));
                 tick += 1;
+                // S3: the capture was told the phone is on the LAN (the encoder already
+                // runs at the seeded rate); the controller's own state follows.
+                if tick == 1 && on_lan.load(Ordering::Relaxed) {
+                    bitrate = seeded_start_bitrate(bitrate, true);
+                    quantizer = max_quantizer_for(bitrate);
+                    cap = fps_cap_for(bitrate, full_fps);
+                }
                 let (Some(webrtcbin), Some(encoder)) = (webrtcbin.upgrade(), encoder.upgrade())
                 else {
                     break;

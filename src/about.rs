@@ -221,9 +221,8 @@ mod tests {
             assert!(srcinfo.contains(&format!("pkgver = {version}")), ".SRCINFO");
             assert!(srcinfo.contains(&format!("v{version}")), ".SRCINFO source");
         }
-        assert!(
-            include_str!("../README.md").contains(&format!("desklink-{version}-x86_64.flatpak"))
-        );
+        // The README names the bundle by glob so it never goes stale.
+        assert!(include_str!("../README.md").contains("desklink-*-x86_64.flatpak"));
         assert!(include_str!("../flatpak/README.md").contains(&format!("v{version}")));
         // The AppStream release date and the Debian changelog's agree.
         let date = metainfo

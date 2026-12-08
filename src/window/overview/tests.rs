@@ -298,6 +298,7 @@ fn track(title: &str, playing: bool) -> crate::device_links::device::MediaStatus
         position: Some(72_000),
         length: Some(281_000),
         can_seek: true,
+        controls: Default::default(),
         position_at: None,
         seek_hold: None,
         album_art_url: None,

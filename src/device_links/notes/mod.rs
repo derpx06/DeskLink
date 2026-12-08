@@ -131,6 +131,11 @@ pub(crate) fn generation() -> u64 {
     GENERATION.load(Ordering::Relaxed)
 }
 
+/// Whether the shelf is loaded: without it every list reads as empty.
+pub(crate) fn available() -> bool {
+    store().lock().is_ok_and(|store| store.is_some())
+}
+
 const FILE: &str = "shelf.sealed";
 const AAD: &[u8] = b"desklink-snippets-and-notes";
 

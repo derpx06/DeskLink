@@ -130,7 +130,24 @@ fn read_source(url: &str) -> Result<Vec<u8>, String> {
     if !public_target(url) {
         return Err("album art from a local address is not fetched".to_string());
     }
-    fetch_http(url)
+    // MEDIA-5c: a redirect is followed by hand, each hop checked as the first was.
+    let mut url = url.to_string();
+    for _ in 0..4 {
+        let mut redirect = None;
+        match fetch_http(&url, &mut redirect) {
+            Ok(bytes) => return Ok(bytes),
+            Err(error) => match redirect {
+                Some(next) if next.to_ascii_lowercase().starts_with("http") => {
+                    if !public_target(&next) {
+                        return Err("album art from a local address is not fetched".to_string());
+                    }
+                    url = next;
+                }
+                _ => return Err(error),
+            },
+        }
+    }
+    Err("album art redirected too often".to_string())
 }
 
 /// Whether `ip` is somewhere other than the public internet: loopback,
@@ -222,8 +239,9 @@ fn read_capped(source: impl std::io::Read) -> Result<Vec<u8>, String> {
 }
 
 /// Fetches an http(s) URL with `souphttpsrc ! fakesink`, collecting the
-/// buffers; gives up past the size cap or the deadline.
-fn fetch_http(url: &str) -> Result<Vec<u8>, String> {
+/// buffers; gives up past the size cap or the deadline. A redirect is an error
+/// that leaves the address it points at in `redirect`.
+fn fetch_http(url: &str, redirect: &mut Option<String>) -> Result<Vec<u8>, String> {
     use gst::prelude::*;
     gst::init().map_err(|error| error.to_string())?;
     let source = gst::ElementFactory::make("souphttpsrc")
@@ -291,6 +309,9 @@ fn fetch_http(url: &str) -> Result<Vec<u8>, String> {
                     return finish(Ok(collected));
                 }
                 gst::MessageView::Error(error) => {
+                    *redirect = error
+                        .details()
+                        .and_then(|details| details.get::<String>("http-redirect-uri").ok());
                     return finish(Err(error.error().to_string()));
                 }
                 _ => {}
@@ -391,12 +412,15 @@ pub(crate) fn phone_art(data: &str) -> Option<PhoneArt> {
         .ok()
         .filter(|jpeg| jpeg.len() <= MAX_JPEG_BYTES && jpeg.starts_with(&[0xff, 0xd8, 0xff]))?;
     let id = art_id(&jpeg);
-    if let Some(known) = PHONE_ART
-        .lock()
-        .ok()
-        .and_then(|cache| cache.iter().find(|art| art.id == id).cloned())
-    {
-        return Some(known);
+    // MEDIA-11: a hit is the picture in use: it moves to the back.
+    let known = PHONE_ART.lock().ok().and_then(|mut cache| {
+        let at = cache.iter().position(|art| art.id == id)?;
+        let art = cache.remove(at)?;
+        cache.push_back(art.clone());
+        Some(art)
+    });
+    if known.is_some() {
+        return known;
     }
     let mut pixbuf =
         crate::image_limits::decode(&jpeg, Some("jpeg"), crate::image_limits::MAX_ART_PIXELS)?;
@@ -419,7 +443,8 @@ pub(crate) fn phone_art(data: &str) -> Option<PhoneArt> {
         pixels: pixbuf.read_pixel_bytes(),
     };
     if let Ok(mut cache) = PHONE_ART.lock() {
-        if cache.len() >= CACHED {
+        // ponytail: 8 files shared by all phones; per-phone keys if more than a few phones play at once
+        if cache.len() >= 2 * CACHED {
             if let Some(old) = cache.pop_front() {
                 if let Some(file) = old.file {
                     let _ = std::fs::remove_file(file);
@@ -554,7 +579,7 @@ mod tests {
             let _ = stream.write_all(head.as_bytes());
             let _ = stream.write_all(&body);
         });
-        let fetched = fetch_http(&url);
+        let fetched = fetch_http(&url, &mut None);
         let _ = server.join();
         fetched
     }
@@ -576,6 +601,31 @@ mod tests {
             "a server that never answers"
         );
         assert!(started.elapsed() < FETCH_TIMEOUT + Duration::from_secs(2));
+    }
+
+    /// MEDIA-5c: a 302 is reported with its target instead of failing blind.
+    #[test]
+    fn a_redirect_reports_where_it_points() {
+        use std::io::{Read, Write};
+        if gst::init().is_err() || gst::ElementFactory::find("souphttpsrc").is_none() {
+            return;
+        }
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let url = format!(
+            "http://127.0.0.1:{}/a",
+            listener.local_addr().unwrap().port()
+        );
+        let server = std::thread::spawn(move || {
+            let (mut stream, _) = listener.accept().unwrap();
+            let _ = stream.read(&mut [0u8; 2048]);
+            let _ = stream.write_all(
+                b"HTTP/1.1 302 Found\r\nLocation: http://example.invalid/b\r\nContent-Length: 0\r\nConnection: close\r\n\r\n",
+            );
+        });
+        let mut redirect = None;
+        assert!(fetch_http(&url, &mut redirect).is_err());
+        let _ = server.join();
+        assert_eq!(redirect.as_deref(), Some("http://example.invalid/b"));
     }
 
     #[test]

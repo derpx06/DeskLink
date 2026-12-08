@@ -43,6 +43,8 @@ struct Collector<'a> {
     bytes: u64,
     /// Free bytes on the Bucket's disk (unknown is not a refusal).
     free: Option<u64>,
+    /// DeskLink's own keys and state: never copied, whatever folder holds them.
+    protected: (Vec<PathBuf>, HashSet<(u64, u64)>),
 }
 
 impl Collector<'_> {
@@ -77,6 +79,15 @@ impl Collector<'_> {
         }
         if !name_ok(name) {
             self.report.bad_names += 1;
+            return;
+        }
+        if crate::send_to::file_manager::is_protected(
+            src,
+            &metadata,
+            &self.protected.0,
+            &self.protected.1,
+        ) {
+            self.report.hidden += 1;
             return;
         }
         if ignored(rel, false, &[]) {
@@ -160,6 +171,7 @@ pub(super) fn collect_with_free(
         used_items: used.1,
         bytes: 0,
         free,
+        protected: crate::send_to::file_manager::protected_set(),
     };
     let dest = if into.is_empty() {
         dest_root.to_path_buf()

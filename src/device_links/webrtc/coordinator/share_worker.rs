@@ -259,6 +259,7 @@ pub(super) fn start_desktop_portal_session(
 
     let id = NEXT_PORTAL_SERVICE_ID.fetch_add(1, Ordering::Relaxed);
     let cancel = Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let stopped = Arc::new(Mutex::new(None::<String>));
     let (sender, receiver) = mpsc::sync_channel(PORTAL_QUEUE);
     let (done_sender, done) = mpsc::channel();
     let previous_done = {
@@ -281,6 +282,7 @@ pub(super) fn start_desktop_portal_session(
                 can_control: false,
                 extended: request.extend.is_some(),
                 cancel: Arc::clone(&cancel),
+                stopped: Arc::clone(&stopped),
                 done,
             },
         );
@@ -303,7 +305,7 @@ pub(super) fn start_desktop_portal_session(
                 attempt_id,
                 wire,
                 peer,
-                cancel,
+                (cancel, stopped),
                 receiver,
                 (done_sender, previous_done),
                 request,
@@ -404,7 +406,10 @@ fn run_desktop_portal_worker(
     attempt_id: String,
     wire: WebRtcWireBinding,
     peer: Arc<dyn PeerBackend>,
-    cancel: Arc<std::sync::atomic::AtomicBool>,
+    (cancel, stopped): (
+        Arc<std::sync::atomic::AtomicBool>,
+        Arc<Mutex<Option<String>>>,
+    ),
     receiver: mpsc::Receiver<DesktopPortalCommand>,
     (done, previous_done): (mpsc::Sender<()>, Option<mpsc::Receiver<()>>),
     request: crate::device_links::webrtc::screen::ScreenRequest,
@@ -563,20 +568,32 @@ fn run_desktop_portal_worker(
     let (portal, width, height, can_control, switch_fd) = match setup {
         Ok(ready) => ready,
         Err(error) => {
-            // Released or replaced: nobody is waiting for an answer to *this*
-            // request, and a denial quoting its id would only confuse the phone.
-            if cancel.load(Ordering::Acquire) || !remove_service_if_current(&device_id, id) {
+            // Replaced: nobody is waiting for an answer to *this* request, and
+            // a denial quoting its id would only confuse the phone. Stopped at
+            // the desk (during the dialog): the phone is told, or it waits out
+            // its own timeout.
+            let told = cancel
+                .load(Ordering::Acquire)
+                .then(|| stopped.lock().ok().and_then(|mut slot| slot.take()))
+                .flatten();
+            if told.is_none()
+                && (cancel.load(Ordering::Acquire) || !remove_service_if_current(&device_id, id))
+            {
                 return;
             }
+            let error = told.clone().unwrap_or(error);
             eprintln!(
                 "[DeskLink] Desktop screen/control portal setup failed for {device_id}: {error}"
             );
-            let reason =
+            let reason = if told.is_some() {
+                error.clone()
+            } else {
                 crate::device_links::webrtc::remote_desktop_portal::plain_portal_error_when(
                     &error,
                     crate::desktop_env::locked(),
-                );
-            if tell_desk_about_failure(&reason) {
+                )
+            };
+            if told.is_none() && tell_desk_about_failure(&reason) {
                 if let Ok(mut failed) = share_failures().lock() {
                     failed.push((device_id.clone(), reason.clone()));
                 }
@@ -711,6 +728,9 @@ fn run_desktop_portal_worker(
     if let Err(error) = offer_screen_sound(&*peer, &wire, &attempt_id) {
         debug_log!("[DeskLink] Screen sound not offered: {error}");
     }
+    // S1: the ready and control answers are out; now wait for the input
+    // region, which only the first tap needs.
+    portal.settle_input();
     // (Re)starts capture of `stream` on the share's PipeWire connection.
     let capture = |stream: crate::device_links::webrtc::remote_desktop_portal::PortalStream| -> Result<(), String> {
         let source = match &switch_fd {
@@ -733,8 +753,9 @@ fn run_desktop_portal_worker(
     let switch_screen = || {
         let next = portal.next_stream();
         if let Err(error) = capture(next) {
+            // The active screen already moved on: announce it anyway, so the
+            // phone's size follows; the capture watchdog retries the rebuild.
             eprintln!("[DeskLink] Could not switch screens: {error}");
-            return;
         }
         shown.set((shown.get() + 1) % portal.stream_count().max(1));
         let sequence = remote_session::sessions().lock().ok().and_then(|mut open| {
@@ -819,6 +840,11 @@ fn run_desktop_portal_worker(
     let mut last_rebuild: Option<std::time::Instant> = None;
     let mut scroll_open: Option<std::time::Instant> = None;
     'serve: loop {
+        // The desk's stop, even when its `Stop` command found the queue full.
+        if cancel.load(Ordering::Acquire) {
+            stopped_here = stopped_here.or_else(|| stopped.lock().ok().and_then(|mut s| s.take()));
+            break;
+        }
         // A scroll gesture ends when its steps stop coming.
         if scroll_open.is_some_and(|last| last.elapsed() >= SCROLL_FINISH_AFTER) {
             let _ = portal.pointer_axis(0.0, 0.0, true);

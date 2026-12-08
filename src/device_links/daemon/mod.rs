@@ -94,19 +94,21 @@ pub(super) fn heartbeat_idle(
 /// How long the LAN link may be silent before the phone is declared gone.
 /// Dozing is never shortened. Awake, the 30 s budget gives way when the data
 /// channel has been silent too ([`FAST_DEAD_AFTER`]: silence on both paths is
-/// the evidence) or when the phone said it is leaving.
+/// the evidence) or when the phone said it is leaving: then
+/// [`LEAVING_DEAD_AFTER`] *more* of silence after the report (`leaving`: the
+/// LAN silence that predates it, which is not counted, E6).
 pub(super) fn lan_dead_after(
     dozing: bool,
-    leaving: bool,
+    leaving: Option<std::time::Duration>,
     data_silence: Option<std::time::Duration>,
 ) -> std::time::Duration {
     use crate::device_links::webrtc::coordinator::{FAST_DEAD_AFTER, LEAVING_DEAD_AFTER};
-    if !dozing && leaving {
-        LEAVING_DEAD_AFTER
-    } else if !dozing && data_silence.is_some_and(|silence| silence >= FAST_DEAD_AFTER) {
-        FAST_DEAD_AFTER
-    } else {
-        heartbeat_dead(dozing)
+    match leaving {
+        Some(before_report) if !dozing => LEAVING_DEAD_AFTER + before_report,
+        _ if !dozing && data_silence.is_some_and(|silence| silence >= FAST_DEAD_AFTER) => {
+            FAST_DEAD_AFTER
+        }
+        _ => heartbeat_dead(dozing),
     }
 }
 
@@ -223,7 +225,7 @@ fn run_liveness_tick(
     config: &Arc<Mutex<Config>>,
 ) {
     use crate::device_links::webrtc::coordinator::{
-        data_silence as clock, flush_pending_features, is_dozing, is_leaving,
+        data_silence as clock, flush_pending_features, is_dozing, leaving_since,
     };
     // The data clock means something only while a peer is feature-ready: a
     // stale one (the ladder ran out, a negotiation is under way) must not
@@ -236,12 +238,28 @@ fn run_liveness_tick(
         .collect();
     let data_silence =
         |device_id: &str| scoped_data_silence(ready.contains(device_id), clock(device_id));
+    // LAN silences of leaving phones, read BEFORE the tick: `liveness_tick` holds the
+    // sessions lock while it calls `dead_after`, so the closure must never lock it again
+    // (`sessions.silence` inside it deadlocked the daemon on every `leaving` report).
+    let leaving_silence: HashMap<String, std::time::Duration> = connections
+        .iter()
+        .filter(|connection| leaving_since(&connection.device_id).is_some())
+        .filter_map(|connection| {
+            sessions
+                .silence(&connection.device_id)
+                .map(|silence| (connection.device_id.clone(), silence))
+        })
+        .collect();
     let dead_after = |device_id: &str| {
-        lan_dead_after(
-            is_dozing(device_id),
-            is_leaving(device_id),
-            data_silence(device_id),
-        )
+        // The LAN silence from before the phone said it is leaving.
+        let leaving = leaving_since(device_id).map(|ago| {
+            leaving_silence
+                .get(device_id)
+                .copied()
+                .unwrap_or_default()
+                .saturating_sub(ago)
+        });
+        lan_dead_after(is_dozing(device_id), leaving, data_silence(device_id))
     };
     let tick = sessions.liveness_tick(
         std::time::Instant::now(),
@@ -311,8 +329,8 @@ fn run_liveness_tick(
 pub use commands::DaemonCommand;
 pub use handle::{DaemonEvent, DaemonHandle};
 pub(crate) use packet_handler::{
-    claim_lock_slot, held_links, is_desktop_locked as desktop_locked, lock_desktop,
-    lock_slot_is_free, open_link_now, take_held_link,
+    claim_lock_slot, held_links, is_desktop_locked as desktop_locked, last_lock_action,
+    lock_desktop, lock_slot_is_free, open_link_now, take_held_link,
 };
 pub(crate) use state::{push_error as push_user_error, push_event};
 
@@ -382,9 +400,16 @@ impl DaemonWorker {
         crate::startup("paired phones known");
         // What this computer must have for a link to work, said once and
         // plainly (not as "Can't reach the device", six rungs later).
-        if let Some(problem) = crate::device_links::webrtc::plugin_problem() {
-            eprintln!("[DeskLink] {problem}");
-            state::push_error(&errors, problem);
+        // On its own thread (UI1): after a registry rebuild it takes
+        // seconds, and the listener and redialer must not wait for it.
+        {
+            let errors = Arc::clone(&errors);
+            thread::spawn(move || {
+                if let Some(problem) = crate::device_links::webrtc::plugin_problem() {
+                    eprintln!("[DeskLink] {problem}");
+                    state::push_error(&errors, problem);
+                }
+            });
         }
         // Files that waited for a phone when DeskLink last ran.
         if !cfg!(test) {
@@ -583,7 +608,7 @@ impl DaemonWorker {
                     state::wake_ui();
                     state::nudge_tickers();
                 }
-                thread::sleep(std::time::Duration::from_millis(1000));
+                state::wait_for_reconcile(std::time::Duration::from_millis(1000));
             }
         });
     }
@@ -626,7 +651,12 @@ impl DaemonWorker {
             );
         }
 
-        while let Ok(command) = self.command_rx.recv() {
+        let mut carry = None;
+        while let Some(command) = carry
+            .take()
+            .or_else(|| self.command_rx.recv().ok())
+            .map(|command| latest_pointer_move(command, &self.command_rx, &mut carry))
+        {
             debug_log!("[Daemon] Received command: {}", command_name(&command));
             if self.handle_command(command) {
                 break;
@@ -638,6 +668,41 @@ impl DaemonWorker {
         }
         Ok(())
     }
+}
+
+/// The device a drag's pointer move (a mousepad request with nothing but `x`
+/// and `y`) is for.
+fn pointer_move_of(command: &DaemonCommand) -> Option<&str> {
+    match command {
+        DaemonCommand::SendMousepadRequest(id, payload)
+            if payload.len() == 2 && payload.contains_key("x") && payload.contains_key("y") =>
+        {
+            Some(id)
+        }
+        _ => None,
+    }
+}
+
+/// I3: after a stall the commands pile up, and a drag's moves would replay one
+/// by one. Of the moves waiting in a row for one phone only the newest is kept;
+/// the first command that is anything else ends the run and is handled next
+/// (`carry`), so every click, release and key still goes in order.
+fn latest_pointer_move(
+    mut command: DaemonCommand,
+    rx: &std::sync::mpsc::Receiver<DaemonCommand>,
+    carry: &mut Option<DaemonCommand>,
+) -> DaemonCommand {
+    while pointer_move_of(&command).is_some() {
+        match rx.try_recv() {
+            Ok(next) if pointer_move_of(&next) == pointer_move_of(&command) => command = next,
+            Ok(next) => {
+                *carry = Some(next);
+                break;
+            }
+            Err(_) => break,
+        }
+    }
+    command
 }
 
 /// A command as the log shows it: its name only. The fields carry what the
@@ -655,7 +720,38 @@ fn command_name(command: &DaemonCommand) -> String {
 
 #[cfg(test)]
 mod command_log_tests {
-    use super::{command_name, DaemonCommand};
+    use super::{command_name, latest_pointer_move, DaemonCommand};
+
+    /// I3: a backlog of drag moves is one move; a release behind it still follows.
+    #[test]
+    fn a_backlog_of_pointer_moves_keeps_the_newest_and_the_order_after_it() {
+        let moved = |x: i64| {
+            let mut payload = serde_json::Map::new();
+            payload.insert("x".into(), x.into());
+            payload.insert("y".into(), 0.into());
+            DaemonCommand::SendMousepadRequest("p".into(), payload)
+        };
+        let release = {
+            let mut payload = serde_json::Map::new();
+            payload.insert("singlerelease".into(), true.into());
+            DaemonCommand::SendMousepadRequest("p".into(), payload)
+        };
+        let (tx, rx) = std::sync::mpsc::channel();
+        for command in [moved(2), moved(3), release, moved(4)] {
+            tx.send(command).unwrap();
+        }
+        let mut carry = None;
+        let first = latest_pointer_move(moved(1), &rx, &mut carry);
+        assert!(matches!(&first, DaemonCommand::SendMousepadRequest(_, p) if p["x"] == 3));
+        assert!(
+            matches!(&carry, Some(DaemonCommand::SendMousepadRequest(_, p)) if p.contains_key("singlerelease"))
+        );
+        assert_eq!(
+            rx.try_recv().map(|_| ()).is_ok(),
+            true,
+            "the move after the release is still queued"
+        );
+    }
 
     #[test]
     fn a_logged_command_never_carries_what_was_typed() {

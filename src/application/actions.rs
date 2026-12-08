@@ -248,6 +248,12 @@ impl DesklinkApplication {
                 }
             })
             .build();
+        let glide_again_action = gio::ActionEntry::builder("glide-again")
+            .activate(|_: &Self, _, _| crate::device_links::glide::ask_again())
+            .build();
+        let stop_ring_action = gio::ActionEntry::builder("stop-ring")
+            .activate(|_: &Self, _, _| crate::device_links::daemon::packet_handler::stop_ring())
+            .build();
         crate::send_to::add_action(self);
         crate::send_to::add_bucket_action(self);
         crate::send_to::add_direct_actions(self);
@@ -274,6 +280,8 @@ impl DesklinkApplication {
             dial_action,
             open_held_link_action,
             ask_answer_action,
+            glide_again_action,
+            stop_ring_action,
         ]);
     }
 }
@@ -322,6 +330,11 @@ impl DesklinkApplication {
         let app = self.downgrade();
         self.platform().lock.watch_resume(Box::new(move || {
             let app = app.clone();
+            // At once, not after the network had its two seconds: the first
+            // click after a wake must not trust clocks that stood still.
+            if let Some(daemon) = app.upgrade().and_then(|app| app.daemon_handle()) {
+                daemon.send(crate::device_links::daemon::DaemonCommand::Resumed);
+            }
             glib::timeout_add_seconds_local_once(2, move || {
                 if let Some(daemon) = app.upgrade().and_then(|app| app.daemon_handle()) {
                     daemon.send(crate::device_links::daemon::DaemonCommand::NetworkChanged);

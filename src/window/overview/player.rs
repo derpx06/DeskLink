@@ -24,8 +24,26 @@ thread_local! {
 
 /// The player's identity for "did the track change": a rebuilt body only then, so a seek in
 /// progress is never interrupted.
-fn track_key(device: &DeviceView) -> Option<(String, String, bool)> {
-    media_to_show(device).map(|m| (m.player.clone(), track_title(m), m.is_playing))
+///
+/// Also what arrives late and changes what is drawn: the cover, the length (the seek bar) and
+/// whether a volume is known (the slider). The volume's value is not part of it: a drag must not
+/// be rebuilt under the hand (MEDIA-4).
+type TrackKey = (String, String, bool, (Option<String>, bool, bool, bool));
+
+fn track_key(device: &DeviceView) -> Option<TrackKey> {
+    media_to_show(device).map(|m| {
+        (
+            m.player.clone(),
+            track_title(m),
+            m.is_playing,
+            (
+                m.album_art_url.clone(),
+                m.album_art.is_some(),
+                m.length.is_some_and(|length| length > 0),
+                m.volume.is_some(),
+            ),
+        )
+    })
 }
 
 /// Opens the player window for `device` (or raises it).
@@ -381,6 +399,7 @@ mod tests {
             length: Some(281_000),
             position: Some(72_000),
             can_seek: true,
+            controls: Default::default(),
             player_list: Vec::new(),
             album: String::new(),
             position_at: None,

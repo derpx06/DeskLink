@@ -209,6 +209,14 @@ impl Store {
             if !ours {
                 continue;
             }
+            // `.desklink-<id>.<what>`: nothing of a download an engine has open.
+            let part = name
+                .split_once('.')
+                .and_then(|(_, rest)| rest.split_once('.'))
+                .map(|(stem, _)| self.state_root.join(format!(".{stem}.part")));
+            if part.is_some_and(|part| is_held(&part)) {
+                continue;
+            }
             let stale = fs::symlink_metadata(entry.path())
                 .ok()
                 .filter(|metadata| metadata.is_file())
@@ -1167,6 +1175,46 @@ fn looks_technical(text: &str) -> bool {
     })
 }
 
+/// The partial files engines have open now, with how many hold each.
+fn held_parts() -> &'static std::sync::Mutex<std::collections::HashMap<PathBuf, usize>> {
+    static HELD: std::sync::OnceLock<std::sync::Mutex<std::collections::HashMap<PathBuf, usize>>> =
+        std::sync::OnceLock::new();
+    HELD.get_or_init(Default::default)
+}
+
+/// A partial file an engine has open: the stale sweep and the partial cap
+/// leave it (and its records) alone while this lives (C5). Unlinked from
+/// under the engine, its writes went to a file nobody could publish.
+pub(super) struct HeldPart(PathBuf);
+
+impl HeldPart {
+    pub(super) fn hold(path: PathBuf) -> Self {
+        if let Ok(mut held) = held_parts().lock() {
+            *held.entry(path.clone()).or_default() += 1;
+        }
+        Self(path)
+    }
+}
+
+impl Drop for HeldPart {
+    fn drop(&mut self) {
+        if let Ok(mut held) = held_parts().lock() {
+            if let Some(count) = held.get_mut(&self.0) {
+                *count -= 1;
+                if *count == 0 {
+                    held.remove(&self.0);
+                }
+            }
+        }
+    }
+}
+
+fn is_held(path: &Path) -> bool {
+    held_parts()
+        .lock()
+        .is_ok_and(|held| held.contains_key(path))
+}
+
 /// All unfinished downloads together may hold this much disk (their ages
 /// alone allowed several 4 GiB files to pile up for the whole retention).
 pub const MAX_PARTIAL_BYTES: u64 = 16 * 1024 * 1024 * 1024;
@@ -1201,6 +1249,9 @@ pub fn enforce_partial_cap(root: &Path, cap: u64) {
     for (_, size, path) in parts {
         if total <= cap {
             break;
+        }
+        if is_held(&path) {
+            continue;
         }
         let stem = path.with_extension("");
         for suffix in ["json", "blocks", "sync"] {
@@ -1237,6 +1288,42 @@ mod partial_cap_tests {
         assert!(!dir.join(".desklink-a.json").exists(), "with its record");
         assert!(dir.join(".desklink-b.part").exists());
         assert!(dir.join(".desklink-c.part").exists());
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    /// C5: a download an engine has open is never swept or capped from
+    /// under it (its writes went to an unlinked file and the publish failed).
+    #[test]
+    fn a_live_transfers_partial_survives_the_sweep_and_the_cap() {
+        let dir = std::env::temp_dir().join(format!("desklink-held-{}", uuid::Uuid::new_v4()));
+        fs::create_dir_all(&dir).unwrap();
+        let old = SystemTime::now() - Duration::from_secs(30 * 24 * 3600);
+        for name in [
+            ".desklink-live.part",
+            ".desklink-live.json",
+            ".desklink-gone.part",
+        ] {
+            let file = File::create(dir.join(name)).unwrap();
+            file.set_len(10).unwrap();
+            file.set_modified(old).unwrap();
+        }
+        let held = HeldPart::hold(dir.join(".desklink-live.part"));
+        let store = Store {
+            state_root: dir.clone(),
+            destination_root: dir.clone(),
+        };
+        store.sweep_stale(STALE_AFTER);
+        assert!(dir.join(".desklink-live.part").exists(), "held: not stale");
+        assert!(dir.join(".desklink-live.json").exists(), "nor its record");
+        assert!(!dir.join(".desklink-gone.part").exists(), "nobody's: swept");
+        enforce_partial_cap(&dir, 0);
+        assert!(dir.join(".desklink-live.part").exists(), "held: not capped");
+        drop(held);
+        enforce_partial_cap(&dir, 0);
+        assert!(
+            !dir.join(".desklink-live.part").exists(),
+            "released: capped"
+        );
         let _ = fs::remove_dir_all(&dir);
     }
 }

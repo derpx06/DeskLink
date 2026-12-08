@@ -65,6 +65,16 @@ pub(crate) fn state_packet(players: &[Player], active: Option<&Player>) -> Netwo
             .map(|player| player.name.clone())
             .collect::<Vec<_>>(),
     );
+    // MEDIA-1: every player playing now, so the phone does not keep one that
+    // stopped as another started marked as playing (older phones ignore it).
+    packet.set(
+        "playingList",
+        players
+            .iter()
+            .filter(|player| player.playing)
+            .map(|player| player.name.clone())
+            .collect::<Vec<_>>(),
+    );
     if let Some(player) = active {
         packet.set("player", player.name.as_str());
         packet.set("title", player.title.as_str());
@@ -315,18 +325,49 @@ fn players(bus: &gio::DBusConnection) -> Vec<Player> {
         1000,
         gio::Cancellable::NONE,
     ) else {
-        return Vec::new();
+        // MEDIA-10: a slow bus is not "no players": the last good list stands.
+        return LAST_PLAYERS
+            .lock()
+            .map(|last| last.clone())
+            .unwrap_or_default();
     };
     let names = reply
         .child_value(0)
         .get::<Vec<String>>()
         .unwrap_or_default();
-    let mut players: Vec<Player> = player_names(&names)
-        .into_iter()
-        .filter_map(|name| read_player(bus, name))
-        .collect();
-    players.sort_by(|a, b| a.name.cmp(&b.name));
+    // MEDIA-10: each player is read on its own thread, so one slow player
+    // costs its own timeout, not everyone's.
+    let mut players: Vec<Player> = std::thread::scope(|scope| {
+        let reads: Vec<_> = player_names(&names)
+            .into_iter()
+            .map(|name| scope.spawn(move || read_player(bus, name)))
+            .collect();
+        reads
+            .into_iter()
+            .filter_map(|read| read.join().ok().flatten())
+            .collect()
+    });
+    players.sort_by(|a, b| (&a.name, &a.bus_name).cmp(&(&b.name, &b.bus_name)));
+    disambiguate(&mut players);
+    if let Ok(mut last) = LAST_PLAYERS.lock() {
+        last.clone_from(&players);
+    }
     players
+}
+
+static LAST_PLAYERS: Mutex<Vec<Player>> = Mutex::new(Vec::new());
+
+/// MEDIA-6: two players with one Identity (two browsers) get "Name (2)" by
+/// bus-name order, so a request names exactly one and the phone lists both.
+fn disambiguate(players: &mut [Player]) {
+    let mut seen: HashMap<String, usize> = HashMap::new();
+    for player in players.iter_mut() {
+        let count = seen.entry(player.name.clone()).or_insert(0);
+        *count += 1;
+        if *count > 1 {
+            player.name = format!("{} ({count})", player.name);
+        }
+    }
 }
 
 /// Pauses every player that is playing, for a phone call; returns their
@@ -367,6 +408,9 @@ struct Shown {
 
 static SHOWN: Mutex<Option<Shown>> = Mutex::new(None);
 
+/// MEDIA-5a: wakes the player reader (art arrived, so look now).
+static WAKE: std::sync::OnceLock<std::sync::mpsc::Sender<()>> = std::sync::OnceLock::new();
+
 /// How long the player reader waits for a player's own signal before it
 /// looks anyway (players that do not announce their changes): short while
 /// something plays, long while players only sit there, longest with none.
@@ -394,6 +438,7 @@ pub(crate) fn start() {
                     return;
                 };
                 let (changed, signals) = std::sync::mpsc::channel::<()>();
+                let _ = WAKE.set(changed.clone());
                 // Kept for as long as the thread lives.
                 let _subscriptions = [
                     // A player starts or quits.
@@ -537,6 +582,9 @@ fn current_art(player: &Player) -> Option<std::sync::Arc<super::media_art::Art>>
             if let Some(shown) = shown.as_mut() {
                 shown.key = None;
             }
+        }
+        if let Some(wake) = WAKE.get() {
+            let _ = wake.send(());
         }
     })
 }
@@ -944,6 +992,22 @@ mod latest_tests {
 #[cfg(test)]
 mod tests {
     #[test]
+    fn two_players_with_one_name_get_stable_distinct_names() {
+        let player = |bus: &str| super::Player {
+            bus_name: bus.into(),
+            name: "Firefox".into(),
+            ..Default::default()
+        };
+        let mut players = vec![
+            player("org.mpris.MediaPlayer2.a"),
+            player("org.mpris.MediaPlayer2.b"),
+        ];
+        super::disambiguate(&mut players);
+        assert_eq!(players[0].name, "Firefox");
+        assert_eq!(players[1].name, "Firefox (2)");
+    }
+
+    #[test]
     fn the_player_reader_slows_down_when_nothing_plays() {
         use super::look_again_after;
         use std::time::Duration;
@@ -1037,6 +1101,11 @@ mod tests {
         assert_eq!(
             packet.body.get("playerList"),
             Some(&serde_json::json!(["Spotify", "Firefox"]))
+        );
+        assert_eq!(
+            packet.body.get("playingList"),
+            Some(&serde_json::json!(["Firefox"])),
+            "MEDIA-1: the playing players are named"
         );
 
         let paused = [player("Spotify", false), player("Firefox", false)];

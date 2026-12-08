@@ -41,6 +41,15 @@ pub(super) fn beacon_again() {
     wake.notify_all();
 }
 
+/// Wakes the redialer (and the broadcaster, which only re-checks) without
+/// asking for a new beacon burst: a link closed, a candidate address
+/// arrived, a phone was paired (C3). Per-address backoff still bounds it.
+pub(super) fn wake_redialer() {
+    let (lock, wake) = &*BEACON_WAKE;
+    let _held = lock.lock().unwrap_or_else(|e| e.into_inner());
+    wake.notify_all();
+}
+
 /// What the broadcaster sleeps on: a network change wakes it at once, so it
 /// no longer polls the flag 4 times a second (240 wakeups a minute).
 static BEACON_WAKE: std::sync::LazyLock<(Mutex<()>, std::sync::Condvar)> =
@@ -120,22 +129,21 @@ pub(super) fn known_endpoints() -> &'static Mutex<HashMap<String, (DeviceInfo, u
     KNOWN.get_or_init(Default::default)
 }
 
-/// Records a paired phone's listening port from an identity packet (a
-/// beacon, or an incoming connection's first line). Identities are
-/// unauthenticated, so strangers' are not kept: the map would grow with
-/// every spoofed id. The address is remembered across restarts only once a
-/// paired link authenticates (`persist_paired_endpoint`).
-pub(super) fn remember_endpoint(info: &DeviceInfo, packet: &NetworkPacket, trusted: bool) {
-    let Some(port) = packet
+/// The listening port an identity packet claims, if it is a valid one. Only
+/// a claim: a beacon or a pre-TLS line is unauthenticated, so the port is
+/// dialled but never remembered until a pinned handshake over it works.
+pub(super) fn claimed_port(packet: &NetworkPacket) -> Option<u16> {
+    packet
         .get_i64("tcpPort")
         .and_then(|port| u16::try_from(port).ok())
         .filter(|port| (MIN_TCP_PORT..=MAX_TCP_PORT).contains(port))
-    else {
-        return;
-    };
-    if !trusted {
-        return;
-    }
+}
+
+/// Records where a paired phone listens, once a link to it authenticated
+/// with its pinned certificate (`finish_secure_link`). Never from a beacon:
+/// anyone on the LAN can send one with a paired phone's id, and a wrong port
+/// or version here made every redial of that phone fail (E1).
+pub(super) fn remember_endpoint(info: &DeviceInfo, port: u16) {
     if let Ok(mut known) = known_endpoints().lock() {
         known.insert(info.id.clone(), (info.clone(), port));
     }
@@ -719,6 +727,7 @@ pub(super) fn note_candidate_address(device_id: &str, ip: std::net::IpAddr) {
     if let Ok(mut book) = addresses().lock() {
         book.candidate(device_id, ip);
     }
+    wake_redialer();
 }
 
 /// The paired phones to dial now: no live bootstrap link (whether or not
@@ -782,15 +791,21 @@ impl DaemonWorker {
         let events = Arc::clone(&self.events);
         let shutdown = Arc::clone(&self.shutdown);
         thread::spawn(move || {
+            // C2: the first pass runs at once; only later ones rest.
+            let mut first = true;
             while !shutdown.load(Ordering::Acquire) {
                 // Nothing paired: nothing to redial, so it parks (a network
                 // change or beacon wakes it) instead of ticking every second.
                 let paired = devices
                     .lock()
                     .is_ok_and(|devices| devices.values().any(|device| device.trusted));
-                let (lock, wake) = &*BEACON_WAKE;
-                let held = lock.lock().unwrap_or_else(|e| e.into_inner());
-                let _ = wake.wait_timeout(held, if paired { REDIAL_EVERY } else { REDIAL_IDLE });
+                if !(first && paired) {
+                    let (lock, wake) = &*BEACON_WAKE;
+                    let held = lock.lock().unwrap_or_else(|e| e.into_inner());
+                    let _ =
+                        wake.wait_timeout(held, if paired { REDIAL_EVERY } else { REDIAL_IDLE });
+                }
+                first = false;
                 if !paired {
                     continue;
                 }
@@ -1003,13 +1018,36 @@ impl DaemonWorker {
         let spawned = thread::Builder::new()
             .name("desklink-mdns".to_string())
             .spawn(move || {
-                let daemon = match mdns_sd::ServiceDaemon::new() {
-                    Ok(daemon) => daemon,
-                    Err(error) => {
-                        eprintln!("[Daemon] mDNS advertising unavailable: {error}");
-                        return;
+                // Tried again with a growing gap (5 s, doubling to 5 min): a
+                // network that is not up yet at login is the usual reason.
+                let mut gap = Duration::from_secs(5);
+                let daemon = loop {
+                    match mdns_sd::ServiceDaemon::new() {
+                        Ok(daemon) => break daemon,
+                        Err(error) => {
+                            crate::device_links::limits::log_limited(
+                                "mdns-start",
+                                &format!("[Daemon] mDNS advertising unavailable: {error}"),
+                            );
+                            let until = std::time::Instant::now() + gap;
+                            while std::time::Instant::now() < until {
+                                if shutdown.load(Ordering::Acquire) {
+                                    return;
+                                }
+                                thread::sleep(Duration::from_millis(500));
+                            }
+                            gap = (gap * 2).min(Duration::from_secs(300));
+                        }
                     }
                 };
+                // Virtual interfaces (docker0, virbr0, tun0...) would advertise addresses the phone
+                // cannot reach, and Android's NSD keeps only one of them.
+                // ponytail: interfaces present at start only; re-run on a network change if needed.
+                for (name, _) in super::network::local_interfaces() {
+                    if is_virtual_interface(&name) {
+                        let _ = daemon.disable_interface(mdns_sd::IfKind::Name(name));
+                    }
+                }
                 let protocol = info.protocol_version.to_string();
                 let properties = [
                     ("id", info.id.as_str()),
@@ -1041,9 +1079,14 @@ impl DaemonWorker {
                         thread::sleep(Duration::from_secs(5));
                         continue;
                     };
-                    if let Ok(mdns_sd::ServiceEvent::ServiceResolved(found)) =
-                        browser.recv_timeout(Duration::from_secs(2))
-                    {
+                    let waited = std::time::Instant::now();
+                    let event = browser.recv_timeout(Duration::from_secs(2));
+                    if event.is_err() && waited.elapsed() < Duration::from_millis(500) {
+                        // Returned at once: a browser whose daemon is gone
+                        // (not a timeout); no spinning on it.
+                        thread::sleep(Duration::from_secs(2));
+                    }
+                    if let Ok(mdns_sd::ServiceEvent::ServiceResolved(found)) = event {
                         let Some(id) = found.get_property_val_str("id").map(str::to_string) else {
                             continue;
                         };
@@ -1078,14 +1121,64 @@ pub(super) fn broadcast_identity(config: &Arc<Mutex<Config>>, tcp_port: u16) -> 
         .lock()
         .map_err(|_| "Config lock poisoned".to_string())?
         .local_device_info()
-        .to_identity_packet(tcp_port);
-    socket
-        .send_to(
-            &packet.serialize_line().map_err(|err| err.to_string())?,
-            ("255.255.255.255", UDP_PORT),
-        )
+        .to_identity_packet(tcp_port)
+        .serialize_line()
         .map_err(|err| err.to_string())?;
-    Ok(())
+    // The limited broadcast follows only the default route (a full-tunnel VPN or a wired default
+    // with the phone on Wi-Fi never reaches the phone's network), so each local subnet gets its own.
+    let mut targets = vec![std::net::Ipv4Addr::BROADCAST];
+    targets.extend(directed_broadcasts(
+        &crate::device_links::lan_scope::local_interfaces(),
+    ));
+    let mut last_error = None;
+    let mut sent = false;
+    for target in targets {
+        match socket.send_to(&packet, (target, UDP_PORT)) {
+            Ok(_) => sent = true,
+            Err(error) => last_error = Some(error.to_string()),
+        }
+    }
+    match (sent, last_error) {
+        (false, Some(error)) => Err(error),
+        _ => Ok(()),
+    }
+}
+
+/// The directed broadcast address of every private IPv4 subnet this computer is on.
+fn directed_broadcasts(interfaces: &[(std::net::IpAddr, u8)]) -> Vec<std::net::Ipv4Addr> {
+    let mut found = Vec::new();
+    for (ip, prefix) in interfaces {
+        let std::net::IpAddr::V4(ip) = ip else {
+            continue;
+        };
+        if *prefix >= 31 || !ip.is_private() {
+            continue;
+        }
+        let host_bits = u32::MAX >> prefix;
+        let broadcast = std::net::Ipv4Addr::from(u32::from(*ip) | host_bits);
+        if !found.contains(&broadcast) {
+            found.push(broadcast);
+        }
+    }
+    found
+}
+
+/// Container, VM and tunnel interfaces: not where a phone is.
+fn is_virtual_interface(name: &str) -> bool {
+    [
+        "docker",
+        "br-",
+        "veth",
+        "virbr",
+        "tun",
+        "wg",
+        "tailscale",
+        "vmnet",
+        "lxc",
+        "podman",
+    ]
+    .iter()
+    .any(|prefix| name.starts_with(prefix))
 }
 
 /// Sends the identity beacon straight to each paired device that is not
@@ -1144,9 +1237,9 @@ fn beacon_unreachable_paired(
 }
 
 /// Whether a beacon from `ip` may act at all: a private or link-local
-/// address (the local network), or loopback (the isolated test harness).
+/// address (the local network), CGNAT (a hotspot, a mesh VPN: what TCP accepts too) or loopback.
 fn beacon_source_ok(ip: std::net::IpAddr) -> bool {
-    ip.is_loopback() || crate::device_links::lan_scope::is_private_or_link_local(ip)
+    crate::device_links::lan_scope::inbound_source_ok(ip)
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -1231,17 +1324,10 @@ fn handle_identity_packet(
         return;
     }
     upsert_from_beacon(devices, &info, address.ip().to_string(), paired);
-    remember_endpoint(&info, &packet, paired);
 
-    let Some(remote_port) = packet
-        .get_i64("tcpPort")
-        .and_then(|port| u16::try_from(port).ok())
-    else {
+    let Some(remote_port) = claimed_port(&packet) else {
         return;
     };
-    if !(MIN_TCP_PORT..=MAX_TCP_PORT).contains(&remote_port) {
-        return;
-    }
     // Dialling this computer's own listener reaches only itself (an emulator
     // behind its NAT beacons from its address).
     if remote_port == local_tcp_port && is_own_address(address.ip(), &own_addresses()) {
@@ -1313,6 +1399,27 @@ fn handle_identity_packet(
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn every_private_subnet_gets_its_own_broadcast_and_virtual_interfaces_are_skipped() {
+        let ip = |text: &str| text.parse::<std::net::IpAddr>().unwrap();
+        let found = super::directed_broadcasts(&[
+            (ip("192.168.1.20"), 24),
+            (ip("10.1.2.3"), 16),
+            (ip("8.8.8.8"), 24),
+            (ip("fe80::1"), 64),
+            (ip("172.16.0.1"), 32),
+        ]);
+        assert_eq!(
+            found,
+            vec![
+                "192.168.1.255".parse::<std::net::Ipv4Addr>().unwrap(),
+                "10.1.255.255".parse().unwrap()
+            ]
+        );
+        assert!(super::is_virtual_interface("virbr0") && super::is_virtual_interface("docker0"));
+        assert!(!super::is_virtual_interface("wlp3s0"));
+    }
+
     use super::*;
 
     /// F26: a beacon's dial and the redialer's never dial one phone address at
@@ -1389,11 +1496,11 @@ mod tests {
         let mut beacon = NetworkPacket::new(PACKET_TYPE_IDENTITY);
         beacon.set("tcpPort", 1716);
         for id in ["linked", "unlinked", "stranger", "relay-only"] {
-            remember_endpoint(&info(id), &beacon, true);
+            remember_endpoint(&info(id), claimed_port(&beacon).unwrap());
         }
         let mut odd = NetworkPacket::new(PACKET_TYPE_IDENTITY);
         odd.set("tcpPort", 22);
-        remember_endpoint(&info("no-port"), &odd, true);
+        assert_eq!(claimed_port(&odd), None, "not a port a phone listens on");
         let known = known_endpoints().lock().unwrap().clone();
         // `wants` is the session's view: here only "linked" has a live socket.
         let mut persisted = HashMap::new();
@@ -1909,29 +2016,9 @@ mod tests {
         assert_eq!(sent(&mut book, at + 3), 1);
     }
 
-    /// Only paired phones are remembered, strangers' identities are not
-    /// kept even in memory, and the file stays bounded.
+    /// Only paired phones are remembered and the file stays bounded.
     #[test]
     fn only_paired_phones_endpoints_are_kept_and_the_file_is_bounded() {
-        let info = |id: &str| DeviceInfo {
-            id: id.to_string(),
-            name: id.to_string(),
-            device_type: "phone".to_string(),
-            protocol_version: crate::device_links::packet::PROTOCOL_VERSION,
-            incoming_capabilities: Vec::new(),
-            outgoing_capabilities: Vec::new(),
-            caps: Vec::new(),
-            instance_id: None,
-            app_version: None,
-        };
-        let mut beacon = NetworkPacket::new(PACKET_TYPE_IDENTITY);
-        beacon.set("tcpPort", 1716);
-        remember_endpoint(&info("spoofed-stranger"), &beacon, false);
-        assert!(!known_endpoints()
-            .lock()
-            .unwrap()
-            .contains_key("spoofed-stranger"));
-
         let address: SocketAddr = "10.0.0.9:1716".parse().unwrap();
         let mut trusted: std::collections::HashSet<String> =
             ["phone".to_string(), "kept".to_string()].into();
@@ -1952,6 +2039,57 @@ mod tests {
         let capped = updated_endpoints(many, "phone", address, &trusted);
         assert_eq!(capped.len(), MAX_PERSISTED_ENDPOINTS);
         assert!(capped.contains_key("phone"), "the one just seen stays");
+    }
+
+    /// E1: a beacon carrying a paired phone's id (unauthenticated, anyone on
+    /// the LAN can send one) never rewrites where that phone is redialled.
+    /// Only a pinned handshake commits a port.
+    #[test]
+    fn a_spoofed_beacon_leaves_the_redial_port_unchanged() {
+        let dir = std::env::temp_dir().join(format!("desklink-e1-{}", uuid::Uuid::new_v4()));
+        let mut config = Config::load_from_dir(dir.clone()).unwrap();
+        let id = format!("e1-phone-{}", uuid::Uuid::new_v4().simple());
+        let phone = DeviceInfo {
+            id: id.clone(),
+            name: "phone".into(),
+            device_type: "phone".into(),
+            protocol_version: crate::device_links::packet::PROTOCOL_VERSION,
+            incoming_capabilities: Vec::new(),
+            outgoing_capabilities: Vec::new(),
+            caps: Vec::new(),
+            instance_id: None,
+            app_version: None,
+        };
+        config.trust_device(&phone, "cert".into()).unwrap();
+        known_endpoints()
+            .lock()
+            .unwrap()
+            .insert(id.clone(), (phone.clone(), 1716));
+
+        let mut spoof = phone.clone();
+        spoof.protocol_version += 1;
+        spoof.instance_id = Some("random".into());
+        let mut beacon = spoof.to_identity_packet(1717);
+        beacon.set("tcpPort", 1717);
+        // The beacon's port equals this computer's own and its source is this
+        // computer: the handler stops before dialling anything.
+        handle_identity_packet(
+            beacon,
+            "127.0.0.1:1716".parse().unwrap(),
+            1717,
+            &Arc::new(Mutex::new(config)),
+            &Arc::default(),
+            &Arc::new(DeviceManager::new()),
+            &Arc::default(),
+            &Arc::default(),
+            &Arc::default(),
+        );
+        let known = known_endpoints().lock().unwrap().get(&id).cloned();
+        let (info, port) = known.expect("the verified entry stays");
+        assert_eq!(port, 1716, "the claimed port is only a candidate");
+        assert_eq!(info.protocol_version, phone.protocol_version);
+        assert_eq!(info.instance_id, None);
+        let _ = std::fs::remove_dir_all(dir);
     }
 
     #[test]
@@ -1978,6 +2116,7 @@ mod tests {
         assert!(beacon_source_ok(ip("192.168.1.3")));
         assert!(beacon_source_ok(ip("fe80::1")));
         assert!(beacon_source_ok(ip("127.0.0.1")));
+        assert!(beacon_source_ok(ip("100.100.1.2")));
         assert!(!beacon_source_ok(ip("8.8.8.8")));
         assert!(!beacon_source_ok(ip("2a00:1450::1")));
         let info = |name: &str| DeviceInfo {

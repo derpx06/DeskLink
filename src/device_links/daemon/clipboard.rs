@@ -1,7 +1,7 @@
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::thread;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use super::state::push_error;
 use super::DaemonWorker;
@@ -33,6 +33,8 @@ pub struct ClipboardItem {
     pub text: String,
     /// The phone it came from; `None` when it was copied here.
     pub from: Option<String>,
+    /// That phone's id, so unpairing it takes its items out of the list.
+    pub device: Option<String>,
     /// Unix seconds.
     pub at: u64,
 }
@@ -51,7 +53,7 @@ pub fn history() -> Vec<ClipboardItem> {
 /// Debug builds only: lists an item, for screenshots without a phone.
 #[cfg(debug_assertions)]
 pub fn debug_remember(text: &str, from: Option<&str>) {
-    remember(text, from);
+    remember(text, from, None);
 }
 
 /// Debug builds only: a phone's copied image arriving, for isolated tests.
@@ -69,7 +71,7 @@ pub fn debug_receive(text: &str) {
     debug_log!("[Clipboard] test copy: {outcome}");
 }
 
-fn remember(text: &str, from: Option<&str>) {
+fn remember(text: &str, from: Option<&str>, device: Option<&str>) {
     let at = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map_or(0, |since| since.as_secs());
@@ -79,6 +81,7 @@ fn remember(text: &str, from: Option<&str>) {
             ClipboardItem {
                 text: text.to_string(),
                 from: from.map(str::to_string),
+                device: device.map(str::to_string),
                 at,
             },
         );
@@ -307,6 +310,7 @@ fn clipboard_is_empty() -> bool {
 pub(super) fn apply_phone_packet(
     packet: &NetworkPacket,
     device_name: &str,
+    device_id: Option<&str>,
 ) -> Result<&'static str, String> {
     let content = packet
         .get_str("content")
@@ -323,6 +327,7 @@ pub(super) fn apply_phone_packet(
         device_name,
         connect,
         number("copiedAt"),
+        device_id,
     ))
 }
 
@@ -343,7 +348,7 @@ fn poll_pause(sharing: bool, watched: bool) -> Duration {
 static POLLER: std::sync::OnceLock<thread::Thread> = std::sync::OnceLock::new();
 
 /// The clipboard changed owner, or the watch ended: the poll looks now.
-fn wake_poller() {
+pub(crate) fn wake_poller() {
     if let Some(poller) = POLLER.get() {
         poller.unpark();
     }
@@ -356,7 +361,7 @@ pub(super) fn clipboard_from_phone(
     device_name: &str,
     connect_timestamp: Option<Option<u64>>,
 ) -> &'static str {
-    clipboard_from_phone_at(content, device_name, connect_timestamp, None)
+    clipboard_from_phone_at(content, device_name, connect_timestamp, None, None)
 }
 
 /// A phone's copy that reached us late (it queued while the phone slept)
@@ -383,6 +388,7 @@ pub(super) fn clipboard_from_phone_at(
     device_name: &str,
     connect_timestamp: Option<Option<u64>>,
     copied_at: Option<u64>,
+    device_id: Option<&str>,
 ) -> &'static str {
     // Whether *this* phone is shared with is the caller's check
     // (`packet_handler`); here it is whether anyone is.
@@ -426,7 +432,7 @@ pub(super) fn clipboard_from_phone_at(
             }
         }
     }
-    remember(content, Some(device_name));
+    remember(content, Some(device_name), device_id);
     set_clipboard_text_from_remote(content);
     "placed on the clipboard"
 }
@@ -469,7 +475,7 @@ const WL_COPY_ARGS: &[&str] = &["--type", "text/plain;charset=utf-8"];
 /// Hands `text` to a clipboard program on its standard input (`wl-copy`
 /// forks into the background to keep serving the selection and exits at
 /// once). `false` when the program is missing or fails.
-fn pipe_to_copier(program: &str, args: &[&str], text: &str) -> bool {
+fn pipe_to_copier(program: &str, args: &[&str], data: impl AsRef<[u8]>) -> bool {
     use std::io::Write;
     let Ok(mut child) = std::process::Command::new(program)
         .args(args)
@@ -483,7 +489,7 @@ fn pipe_to_copier(program: &str, args: &[&str], text: &str) -> bool {
     let written = child
         .stdin
         .take()
-        .is_some_and(|mut stdin| stdin.write_all(text.as_bytes()).is_ok());
+        .is_some_and(|mut stdin| stdin.write_all(data.as_ref()).is_ok());
     child.wait().is_ok_and(|status| status.success()) && written
 }
 
@@ -515,6 +521,9 @@ fn set_x11(text: &str, still_latest: &dyn Fn() -> bool) -> bool {
 
 /// Forgets what was sent to `device_id` (it is no longer paired).
 pub(crate) fn forget_sent_to(device_id: &str) {
+    if let Ok(mut history) = HISTORY.lock() {
+        history.retain(|item| item.device.as_deref() != Some(device_id));
+    }
     if let Some(sent) = LAST_SENT_BY_DEVICE.get() {
         if let Ok(mut sent) = sent.lock() {
             sent.remove(device_id);
@@ -639,8 +648,38 @@ static OWNER_WATCHED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicB
 /// Marks the owner watch as running for as long as it lives.
 struct Watching;
 
+/// CLIPBOARD-5: each watcher thread is running (cleared when it ends), and a
+/// watch has run at least once (a restart then bumps the owner generation).
+static X_ALIVE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+static WAYLAND_ALIVE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+static EVER_WATCHED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// Clears a "watcher is running" flag when its thread ends, however it ends.
+struct Alive(&'static std::sync::atomic::AtomicBool);
+
+impl Drop for Alive {
+    fn drop(&mut self) {
+        self.0.store(false, Ordering::Release);
+    }
+}
+
+/// Starts whichever watcher is not running. Called from the poll with a backoff.
+fn revive_watchers() {
+    if EVER_WATCHED.load(Ordering::Acquire) && !OWNER_WATCHED.load(Ordering::Acquire) {
+        // The clipboard may have changed while nothing was watching.
+        OWNER_GEN.fetch_add(1, Ordering::AcqRel);
+    }
+    if !X_ALIVE.swap(true, Ordering::AcqRel) {
+        watch_owner_changes();
+    }
+    if !WAYLAND_ALIVE.swap(true, Ordering::AcqRel) {
+        watch_wayland_changes();
+    }
+}
+
 impl Watching {
     fn begin() -> Self {
+        EVER_WATCHED.store(true, Ordering::Release);
         OWNER_WATCHED.store(true, Ordering::Release);
         Self
     }
@@ -673,13 +712,10 @@ fn should_read(watched: bool, generation: u64, read: u64, nobody: bool) -> bool 
 static WAYLAND_READ: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
 /// Whether to read the Wayland clipboard: a Wayland session that is not
-/// GNOME. Mutter mirrors every copy into Xwayland and has no data-control
+/// GNOME Shell (Budgie and Flashback list `GNOME` too, but run other compositors). Mutter mirrors every copy into Xwayland and has no data-control
 /// (`wl-paste` would open a window there to get the clipboard).
 fn wayland_reader_wanted(wayland_display: bool, desktop: &str) -> bool {
-    wayland_display
-        && !desktop
-            .split(':')
-            .any(|name| name.eq_ignore_ascii_case("GNOME"))
+    wayland_display && !crate::platform::is_gnome_shell(desktop)
 }
 
 /// `wl-paste` with `args`, given at most two seconds (a copying app that
@@ -713,20 +749,32 @@ fn watch_wayland_changes() {
         std::env::var_os("WAYLAND_DISPLAY").is_some(),
         &std::env::var("XDG_CURRENT_DESKTOP").unwrap_or_default(),
     ) {
+        WAYLAND_ALIVE.store(false, Ordering::Release);
         return;
     }
-    let _ = thread::Builder::new()
+    let spawned = thread::Builder::new()
         .name("desklink-clip-wayland".into())
         .spawn(|| {
+            let _alive = Alive(&WAYLAND_ALIVE);
             use std::io::BufRead;
             // One line per change; the command drains what it is handed.
-            let Ok(mut child) = std::process::Command::new("wl-paste")
+            use std::os::unix::process::CommandExt;
+            let mut command = std::process::Command::new("wl-paste");
+            command
                 .args(["--watch", "sh", "-c", "cat > /dev/null; echo"])
                 .stdin(std::process::Stdio::null())
                 .stdout(std::process::Stdio::piped())
-                .stderr(std::process::Stdio::null())
-                .spawn()
-            else {
+                .stderr(std::process::Stdio::null());
+            // SAFETY: prctl is async-signal-safe and touches nothing of ours. The watcher must
+            // not outlive DeskLink (it would run on, and a restart would start a second one);
+            // this thread lives as long as the watch, so the signal means the process is gone.
+            unsafe {
+                command.pre_exec(|| {
+                    libc::prctl(libc::PR_SET_PDEATHSIG, libc::SIGTERM);
+                    Ok(())
+                });
+            }
+            let Ok(mut child) = command.spawn() else {
                 return;
             };
             let Some(changes) = child.stdout.take() else {
@@ -743,12 +791,16 @@ fn watch_wayland_changes() {
             drop(watching);
             let _ = child.wait();
         });
+    if spawned.is_err() {
+        WAYLAND_ALIVE.store(false, Ordering::Release);
+    }
 }
 
 fn watch_owner_changes() {
-    let _ = thread::Builder::new()
+    let spawned = thread::Builder::new()
         .name("desklink-clip-owner".into())
         .spawn(|| {
+            let _alive = Alive(&X_ALIVE);
             use x11rb::connection::Connection;
             use x11rb::protocol::xfixes::{ConnectionExt as _, SelectionEventMask};
             use x11rb::protocol::xproto::ConnectionExt as _;
@@ -790,6 +842,9 @@ fn watch_owner_changes() {
                 }
             }
         });
+    if spawned.is_err() {
+        X_ALIVE.store(false, Ordering::Release);
+    }
 }
 
 /// RGBA pixels (tightly packed) from a PNG or JPEG, for `arboard`.
@@ -873,30 +928,57 @@ fn place_image(png: &[u8]) {
     debug_log!("[Clipboard] Image from the device: {} bytes", png.len());
     let png = png.to_vec();
     thread::spawn(move || {
-        let placed = image_to_rgba(&png).is_some_and(|(width, height, rgba)| {
-            X11_CLIPBOARD.lock().is_ok_and(|mut held| {
-                if held.is_none() {
-                    *held = arboard::Clipboard::new().ok();
-                }
-                held.as_mut().is_some_and(|clipboard| {
-                    clipboard
-                        .set_image(arboard::ImageData {
-                            width,
-                            height,
-                            bytes: rgba.into(),
-                        })
-                        .is_ok()
-                })
+        // Decoded once, within the bound, here: a picture over it is refused
+        // outright, never handed to GTK to decode unbounded on the main loop
+        // (C1: a 50 MP photo froze the window, a crafted PNG risked an OOM).
+        let Some((width, height, rgba)) = image_to_rgba(&png) else {
+            debug_log!("[Clipboard] Image from the device refused: too large or undecodable");
+            return;
+        };
+        // Wayland sessions that read the clipboard with wl-paste (Plasma, sway, COSMIC...) get it
+        // from wl-copy too: arboard writes the X11 selection, which KWin shows only to X11 windows.
+        if WAYLAND_READ.load(Ordering::Acquire)
+            && pipe_to_copier("wl-copy", &["--type", "image/png"], &png)
+        {
+            // CLIPBOARD-10: stamped again once it is placed: a slow decode
+            // must not let the poll read it back as the user's own copy.
+            REMOTE_AT.store(now_ms(), Ordering::Release);
+            return;
+        }
+        drop(png);
+        let placed = X11_CLIPBOARD.lock().is_ok_and(|mut held| {
+            if held.is_none() {
+                *held = arboard::Clipboard::new().ok();
+            }
+            held.as_mut().is_some_and(|clipboard| {
+                clipboard
+                    .set_image(arboard::ImageData {
+                        width,
+                        height,
+                        bytes: rgba.as_slice().into(),
+                    })
+                    .is_ok()
             })
         });
         if placed {
+            REMOTE_AT.store(now_ms(), Ordering::Release);
             return;
         }
+        let (Ok(w), Ok(h)) = (i32::try_from(width), i32::try_from(height)) else {
+            return;
+        };
         gtk::glib::MainContext::default().invoke(move || {
-            let texture = gtk::gdk::Texture::from_bytes(&gtk::glib::Bytes::from_owned(png));
-            if let (Some(display), Ok(texture)) = (gtk::gdk::Display::default(), texture) {
+            let texture = gtk::gdk::MemoryTexture::new(
+                w,
+                h,
+                gtk::gdk::MemoryFormat::R8g8b8a8,
+                &gtk::glib::Bytes::from_owned(rgba),
+                width * 4,
+            );
+            if let Some(display) = gtk::gdk::Display::default() {
                 gtk::prelude::DisplayExt::clipboard(&display).set_texture(&texture);
             }
+            REMOTE_AT.store(now_ms(), Ordering::Release);
         });
     });
 }
@@ -910,6 +992,27 @@ fn copied_image(clipboard: &mut arboard::Clipboard) -> Option<std::path::PathBuf
     }
     let image = clipboard.get_image().ok()?;
     let png = rgba_to_png(image.width, image.height, image.bytes.into_owned())?;
+    write_clipboard_png(&png)
+}
+
+/// An image on the Wayland clipboard (read with `wl-paste`), as a PNG file; `None` when there is
+/// none, it is a password manager's, or it is over the size bound.
+// ponytail: image/png only; a copy offered only as JPEG is not shared. Convert if it is seen.
+fn wayland_image() -> Option<std::path::PathBuf> {
+    let types = wl_paste(&["--list-types"]).filter(|output| output.status.success())?;
+    let types: Vec<String> = String::from_utf8_lossy(&types.stdout)
+        .lines()
+        .map(str::to_string)
+        .collect();
+    if is_password_hint(&types) || !types.iter().any(|kind| kind == "image/png") {
+        return None;
+    }
+    let png = wl_paste(&["--type", "image/png"]).filter(|output| output.status.success())?;
+    write_clipboard_png(&png.stdout)
+}
+
+/// `png` as a private file to send, unless it is over the bound.
+fn write_clipboard_png(png: &[u8]) -> Option<std::path::PathBuf> {
     if png.len() as u64 > crate::device_links::webrtc::transfer_manager::MAX_CLIPBOARD_IMAGE_BYTES {
         return None;
     }
@@ -920,7 +1023,7 @@ fn copied_image(clipboard: &mut arboard::Clipboard) -> Option<std::path::PathBuf
     crate::device_links::private_fs::create_dir_all(&dir).ok()?;
     let path = dir.join("clipboard.png");
     debug_log!("[Clipboard] Image copied here: {} bytes of PNG", png.len());
-    crate::device_links::private_fs::write(&path, &png).ok()?;
+    crate::device_links::private_fs::write(&path, png).ok()?;
     Some(path)
 }
 
@@ -941,10 +1044,14 @@ impl DaemonWorker {
             // Learn up front whether passwords can be recognised here, so the
             // Clipboard page can say so before anything is copied.
             record_detection(x11rb::connect(None).is_ok());
-            watch_owner_changes();
-            watch_wayland_changes();
+            revive_watchers();
+            // CLIPBOARD-5: a watcher that ended is started again, after 5 s, then 10 s, ... 5 min.
+            let mut revive_at = Instant::now() + Duration::from_secs(5);
+            let mut revive_wait = Duration::from_secs(5);
             // The owner change last looked at for an image.
             let mut image_gen = OWNER_GEN.load(Ordering::Acquire);
+            // Polls a not-ready phone is waited for (CLIPBOARD-11).
+            let mut image_retries = 0u8;
             // One connection to the clipboard, kept (a new one every second
             // was most of what an idle DeskLink did), and the owner change
             // last read for text.
@@ -955,6 +1062,13 @@ impl DaemonWorker {
             while !shutdown.load(Ordering::Acquire) {
                 // Woken early by a copy (see `wake_poller`).
                 thread::park_timeout(pause);
+                if X_ALIVE.load(Ordering::Acquire) && WAYLAND_ALIVE.load(Ordering::Acquire) {
+                    revive_wait = Duration::from_secs(5);
+                } else if Instant::now() >= revive_at {
+                    revive_watchers();
+                    revive_at = Instant::now() + revive_wait;
+                    revive_wait = (revive_wait * 2).min(Duration::from_secs(300));
+                }
                 let sharing = crate::device_links::config::app_settings()
                     .peer_pref_anywhere(PeerPref::Clipboard);
                 // A copy that could not be checked is asked about again soon.
@@ -999,19 +1113,29 @@ impl DaemonWorker {
                 note_current(&current_text);
                 forget_examined(&mut examined, &current_text);
                 if current_text.is_empty() {
-                    // Images are read from X11 only: a Wayland reader's X11
-                    // selection may be an old copy.
-                    if wayland {
-                        continue;
-                    }
                     // No text: perhaps an image, read once per copy.
                     let generation = OWNER_GEN.load(Ordering::Acquire);
                     if generation != image_gen {
                         image_gen = generation;
                         let seen = now_ms();
                         if !superseded(seen, REMOTE_AT.load(Ordering::Acquire)) {
-                            if let Some(path) = handle.as_mut().and_then(copied_image) {
-                                send_image(&sessions, &path);
+                            // A Wayland reader's X11 selection may be an old copy: ask Wayland.
+                            let path = if wayland {
+                                wayland_image()
+                            } else {
+                                handle.as_mut().and_then(copied_image)
+                            };
+                            if let Some(path) = path {
+                                if send_image(&sessions, &path) && image_retries < 15 {
+                                    // A phone was not ready: read it again
+                                    // next poll, not lost (CLIPBOARD-11);
+                                    // 15 tries bound the re-encoding.
+                                    image_retries += 1;
+                                    image_gen = u64::MAX;
+                                    text_gen = read_again();
+                                } else {
+                                    image_retries = 0;
+                                }
                                 if let Some(dir) = path.parent() {
                                     let _ = std::fs::remove_dir_all(dir);
                                 }
@@ -1021,7 +1145,7 @@ impl DaemonWorker {
                     continue;
                 }
 
-                let Ok(last) = get_last_clipboard().lock() else {
+                let Ok(mut last) = get_last_clipboard().lock() else {
                     continue;
                 };
                 if *last == current_text {
@@ -1030,6 +1154,9 @@ impl DaemonWorker {
                     examined = None;
                     continue;
                 }
+                // CLIPBOARD-2: a copy made here replaces what the phone put
+                // there, so the phone's text copied again later is news.
+                last.clear();
                 drop(last);
                 if examined
                     .as_ref()
@@ -1046,7 +1173,7 @@ impl DaemonWorker {
                     UNCHECKED.store(false, Ordering::Relaxed);
                     let seen = now_ms();
                     if !secret {
-                        remember(&current_text, None);
+                        remember(&current_text, None, None);
                     }
                     if !superseded(seen, REMOTE_AT.load(Ordering::Acquire)) {
                         LOCAL_COPY_AT.store(seen, Ordering::Release);
@@ -1064,7 +1191,14 @@ impl DaemonWorker {
                 let settings = crate::device_links::config::app_settings();
                 for binding in sessions.current_bindings() {
                     // This phone's own switch (else the computer-wide one).
-                    if !settings.shares_clipboard_with(&binding.device_id) {
+                    // CLIPBOARD-1: nor to a phone whose handover lacks the
+                    // clipboard (its plugin is off): that send is an error.
+                    if !settings.shares_clipboard_with(&binding.device_id)
+                        || !crate::device_links::features::peer_accepts(
+                            &binding.device_id,
+                            PACKET_TYPE_CLIPBOARD,
+                        )
+                    {
                         continue;
                     }
                     let already_sent = LAST_SENT_BY_DEVICE
@@ -1170,22 +1304,52 @@ fn too_large_words() -> String {
         .to_string()
 }
 
+/// The text on the clipboard now, read the way the poll reads it: Wayland's
+/// on compositors where X11's is stale (CLIPBOARD-8). `Ok("")` when there is
+/// none.
+pub(crate) fn read_text_now() -> Result<String, arboard::Error> {
+    if WAYLAND_READ.load(Ordering::Acquire) {
+        return Ok(wayland_text());
+    }
+    match arboard::Clipboard::new().and_then(|mut clipboard| clipboard.get_text()) {
+        Err(arboard::Error::ContentNotAvailable) => Ok(String::new()),
+        other => other,
+    }
+}
+
 /// Sends a copied image to every phone with a ready link (the transfer
 /// keeps its own snapshot, so `path` may go right after).
-fn send_image(sessions: &Arc<crate::device_links::core::DeviceManager>, path: &std::path::Path) {
+///
+/// Only to a phone that shares the clipboard and takes it (CLIPBOARD-3).
+/// True when a paired, sharing phone was not ready: the copy is then looked
+/// at again on the next poll (CLIPBOARD-11).
+fn send_image(
+    sessions: &Arc<crate::device_links::core::DeviceManager>,
+    path: &std::path::Path,
+) -> bool {
+    let settings = crate::device_links::config::app_settings();
+    let mut waiting = false;
     for binding in sessions.current_bindings() {
         let paired = sessions
             .with_session(&binding, |session| {
                 session.pairing.state == PairState::Paired
             })
             .unwrap_or(false);
-        if !paired || !sessions.is_current(&binding) {
+        if !paired
+            || !sessions.is_current(&binding)
+            || !settings.shares_clipboard_with(&binding.device_id)
+            || !crate::device_links::features::peer_accepts(
+                &binding.device_id,
+                PACKET_TYPE_CLIPBOARD,
+            )
+        {
             continue;
         }
         let result = FeatureTransport::for_binding(sessions, &binding).and_then(|transport| {
             if transport.is_ready() {
                 transport.send_clipboard_image(path)
             } else {
+                waiting = true;
                 Ok(())
             }
         });
@@ -1197,6 +1361,7 @@ fn send_image(sessions: &Arc<crate::device_links::core::DeviceManager>, path: &s
             ),
         }
     }
+    waiting
 }
 
 /// Records `text` as sent to `device_id` only when it really went.
@@ -1223,6 +1388,8 @@ mod tests {
         for desktop in ["GNOME", "ubuntu:GNOME", "Pop:GNOME", "gnome"] {
             assert!(!wayland_reader_wanted(true, desktop), "{desktop}");
         }
+        // Budgie on labwc lists GNOME too but is not Mutter.
+        assert!(wayland_reader_wanted(true, "Budgie:GNOME"));
         assert!(!wayland_reader_wanted(false, "KDE"), "an X11 session");
     }
 
@@ -1240,6 +1407,22 @@ mod tests {
         assert!(!tell_too_large("clip-off-phone"));
         forget_peer_profile("clip-on-phone");
         forget_peer_profile("clip-off-phone");
+    }
+
+    /// CLIPBOARD-1/2/3: the poll and the image send both ask whether the
+    /// phone takes the clipboard, and a copy made here clears what a phone
+    /// put there.
+    #[test]
+    fn copies_go_only_to_phones_that_take_them_and_a_local_copy_clears_the_last() {
+        let source = crate::source_scan::production(include_str!("clipboard.rs"));
+        assert!(
+            source.matches("peer_accepts(").count() >= 3,
+            "text, image, too-large"
+        );
+        let image = source.split("fn send_image(").nth(1).unwrap();
+        let image = image.split("\nfn ").next().unwrap();
+        assert!(image.contains("shares_clipboard_with") && image.contains("peer_accepts"));
+        assert!(source.contains("last.clear();"));
     }
 
     #[test]
@@ -1318,8 +1501,20 @@ mod tests {
         ClipboardItem {
             text: text.into(),
             from: None,
+            device: None,
             at: 0,
         }
+    }
+
+    #[test]
+    fn unpairing_a_phone_takes_its_items_out_of_the_history() {
+        let id = format!("clip-12d-{}", std::process::id());
+        remember(&format!("secret-{id}"), Some("Pixel"), Some(&id));
+        remember(&format!("mine-{id}"), None, None);
+        forget_sent_to(&id);
+        let texts: Vec<String> = history().into_iter().map(|item| item.text).collect();
+        assert!(!texts.contains(&format!("secret-{id}")));
+        assert!(texts.contains(&format!("mine-{id}")));
     }
 
     #[test]
@@ -1367,6 +1562,21 @@ mod tests {
         let big = rgba_to_png(5000, 10, vec![255; 5000 * 10 * 4]).unwrap();
         let (width, height, _) = image_to_rgba(&big).unwrap();
         assert_eq!((width, height), (4096, 8), "long side capped, shape kept");
+    }
+
+    /// C1: a picture over the bound is refused, and nothing in this file hands
+    /// the raw bytes to GTK to decode unbounded on the main loop.
+    #[test]
+    fn a_picture_over_the_bound_is_never_decoded() {
+        // A PNG header claiming 6000 x 6000 (36 Mpx, over the 32 Mpx bound).
+        let mut png = vec![0x89, b'P', b'N', b'G', 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13];
+        png.extend_from_slice(b"IHDR");
+        png.extend_from_slice(&6000u32.to_be_bytes());
+        png.extend_from_slice(&6000u32.to_be_bytes());
+        png.extend_from_slice(&[8, 6, 0, 0, 0, 0, 0, 0, 0]);
+        assert_eq!(image_to_rgba(&png), None);
+        let production = crate::source_scan::production(include_str!("clipboard.rs"));
+        assert!(!production.contains("Texture::from_bytes"));
     }
 
     /// A phone's photo arrives as JPEG (F3): recognised and decoded too.
@@ -1508,7 +1718,8 @@ mod tests {
                 &format!("live-{}", uuid::Uuid::new_v4().simple()),
                 "Pixel",
                 None,
-                Some(started + 1_000)
+                Some(started + 1_000),
+                None,
             ),
             "placed on the clipboard"
         );
@@ -1517,7 +1728,8 @@ mod tests {
                 &format!("before-{}", uuid::Uuid::new_v4().simple()),
                 "Pixel",
                 None,
-                Some(started - 60_000)
+                Some(started - 60_000),
+                None,
             ),
             "ignored: older than a copy made at this computer"
         );
@@ -1534,23 +1746,23 @@ mod tests {
         let text = |tag: &str| format!("{tag}-{}", uuid::Uuid::new_v4().simple());
         let (old, near, none) = (text("old"), text("near"), text("none"));
         assert_eq!(
-            clipboard_from_phone_at(&old, "Pixel", None, Some(base - 60_000)),
+            clipboard_from_phone_at(&old, "Pixel", None, Some(base - 60_000), None),
             "ignored: older than a copy made at this computer",
             "made a minute before the desk's copy"
         );
         assert_eq!(
-            clipboard_from_phone_at(&near, "Pixel", None, Some(base - 2_000)),
+            clipboard_from_phone_at(&near, "Pixel", None, Some(base - 2_000), None),
             "placed on the clipboard",
             "within the clock skew"
         );
         assert_eq!(
-            clipboard_from_phone_at(&none, "Pixel", None, None),
+            clipboard_from_phone_at(&none, "Pixel", None, None, None),
             "placed on the clipboard",
             "an older phone says nothing: news"
         );
         let newer = text("newer");
         assert_eq!(
-            clipboard_from_phone_at(&newer, "Pixel", None, Some(base + 5_000)),
+            clipboard_from_phone_at(&newer, "Pixel", None, Some(base + 5_000), None),
             "placed on the clipboard"
         );
         LOCAL_COPY_AT.store(0, Ordering::Release);
@@ -1623,7 +1835,7 @@ mod tests {
                 // Never over what the desk holds, however new; fills an empty one.
                 reset(60_000);
                 assert_eq!(
-                    apply_phone_packet(&packet, "Pixel"),
+                    apply_phone_packet(&packet, "Pixel", None),
                     Ok("ignored: this computer's clipboard is not empty"),
                     "{name}: the desk holds something"
                 );
@@ -1632,7 +1844,7 @@ mod tests {
                 }
                 TEST_CLIPBOARD_EMPTY.store(true, Ordering::Release);
                 assert_eq!(
-                    apply_phone_packet(&packet, "Pixel"),
+                    apply_phone_packet(&packet, "Pixel", None),
                     Ok("placed on the clipboard"),
                     "{name}: an empty clipboard"
                 );
@@ -1643,7 +1855,7 @@ mod tests {
             // within the skew margin and placed; one made 2 minutes earlier
             // lost, unless it was clamped to now.
             reset(0);
-            let outcome = apply_phone_packet(&packet, "Pixel").unwrap();
+            let outcome = apply_phone_packet(&packet, "Pixel", None).unwrap();
             let age = case["copiedAtMsBeforeNow"].as_i64().unwrap().max(0) as u64;
             if age + 500 > CLOCK_SKEW_MS && age > 0 {
                 assert_eq!(
@@ -1656,7 +1868,7 @@ mod tests {
             // The desk copied long before the phone: always placed.
             reset(600_000);
             assert_eq!(
-                apply_phone_packet(&packet, "Pixel"),
+                apply_phone_packet(&packet, "Pixel", None),
                 Ok("placed on the clipboard"),
                 "{name}: nothing newer at the desk"
             );

@@ -30,6 +30,9 @@ KDE product and does not interoperate with KDE Connect peers.
 
 ### Supported distributions
 
+Packages are built from this repository, not published for every distribution
+listed: only the Flatpak bundle and the AUR packages are ready to install. For
+the rest, build the package yourself ([`packaging/`](packaging/README.md)).
 | Distribution | How | Notes |
 |---|---|---|
 | Any (x86_64) | Flatpak bundle from GitHub Releases | Everything bundled; not a sandbox (see below) |
@@ -38,7 +41,7 @@ KDE product and does not interoperate with KDE Connect peers.
 | Fedora 43 and newer | native RPM ([`packaging/obs`](packaging/obs)) | H.264 needs `gstreamer1-plugin-openh264` or `gstreamer1-plugin-libav` |
 | openSUSE Tumbleweed (Leap 16 untested) | native RPM (OBS) | H.264 needs `gstreamer-plugins-libav` (Packman) |
 | Arch Linux, Manjaro | AUR | |
-| NixOS and Nix | `nix run github:derpx06/DeskLink` ([`flake.nix`](flake.nix)) | |
+| NixOS and Nix | `nix --extra-experimental-features "nix-command flakes" run github:derpx06/DeskLink` ([`flake.nix`](flake.nix)) | Add the flake package to `environment.systemPackages` or home-manager to keep it |
 
 Without an H.264 decoder DeskLink still works: it asks the phone for VP8
 instead, which costs the phone more power.
@@ -59,10 +62,13 @@ screen sharing. It captures every monitor as one picture.
 
 ### Flatpak bundle
 
+Needs Flatpak itself (Ubuntu and Debian do not ship it: `sudo apt install flatpak`,
+then log out and in; other distributions: <https://flatpak.org/setup/>).
+
 ```sh
 # once, if you have no Flathub remote yet (the GNOME runtime comes from it)
 flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
-flatpak install --user ./desklink-0.3.0-x86_64.flatpak
+flatpak install --user ./desklink-*-x86_64.flatpak
 ```
 
 The bundle is on GitHub Releases. It is not on Flathub: shared terminals need
@@ -79,6 +85,12 @@ limitations.
 ```sh
 yay -S desklink       # builds the tagged release from source
 yay -S desklink-bin   # installs the prebuilt release tarball
+```
+
+Without an AUR helper (plain Arch, Manjaro with pamac):
+
+```sh
+git clone https://aur.archlinux.org/desklink-bin.git && cd desklink-bin && makepkg -si
 ```
 
 ### GitHub Releases
@@ -110,6 +122,13 @@ openSUSE Build Service, which publishes repositories for all of them).
 nix run github:derpx06/DeskLink
 nix develop    # a shell with every build dependency
 ```
+
+On a stock NixOS, where flakes are off, add
+`--extra-experimental-features "nix-command flakes"` after `nix`. `nix run` only
+runs the build from the store, which a garbage collection or a new revision
+removes, so "Start at login" can end up pointing at a missing file. To keep
+DeskLink, install the flake's `packages.<system>.default` through
+`environment.systemPackages` or home-manager.
 
 ### Runtime requirements
 
@@ -219,7 +238,7 @@ Details are in [`SECURITY.md`](SECURITY.md).
 
 DeskLink tells you, when you open it, that a newer version exists and shows the right way to update for
 how you installed it (it never installs anything itself). The check is one anonymous HTTPS request a day
-for a signed file; no name, device ID or pairing data is sent. Turn it off in Settings > About. Details:
+for a signed file; no name, device ID or pairing data is sent. Turn it off in Settings > Advanced. Details:
 [`docs/UPDATES.md`](docs/UPDATES.md).
 
 ## What it does not do
@@ -271,3 +290,9 @@ To remove the file-manager entries first, turn off Settings > Files > "Show Send
 `~/.local/share/Thunar/sendto/*` DeskLink wrote, and the Open With entries
 `~/.local/share/applications/derx06.desklink.com.{SendTo,Bucket}.desktop`. Restart Files (`nautilus -q`) afterwards.
 Your pairing data in `~/.config/desklink` is kept on purpose.
+
+Run `desklink --remove-integration` **before** uninstalling: no package hook does it, so
+the file-manager entries above otherwise stay behind, as do the update-check
+state `~/.config/desklink/update.json`, your `~/DeskLink Bucket` folder (your files; delete it
+if you want) and the autostart entry
+`~/.config/autostart/derx06.desklink.com.desktop` (turn off "Start at login" first, or delete it).

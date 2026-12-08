@@ -712,6 +712,8 @@ class NotificationsPlugin : Plugin(), NotificationReceiver.NotificationListener 
         val intent = pendingActions.find(key) { it.first == label }?.second?.actionIntent
         if (intent == null) {
             Log.w(TAG, "Notification action not found (the notification was updated or removed)")
+            // The desk is told, so it drops a card that does nothing (NOTIF-4c).
+            key?.let(::sendNotificationCancellation)
             return
         }
         try {
@@ -723,8 +725,11 @@ class NotificationsPlugin : Plugin(), NotificationReceiver.NotificationListener 
 
     private fun dismissNotification(dismissedId: String) {
         // Only a notification this phone mirrored: a desk must not clear another app's (an excluded app's code) by its key.
-        synchronized(notificationDeliveryLock) {
-            if (!currentNotifications.remove(dismissedId)) return
+        val mirrored = synchronized(notificationDeliveryLock) { currentNotifications.remove(dismissedId) }
+        if (!mirrored) {
+            // Not (or no longer) mirrored: the desk drops its card instead of keeping a dead one (NOTIF-4c).
+            sendNotificationCancellation(dismissedId)
+            return
         }
         NotificationReceiver.WithService(context) { service ->
             service.cancelNotification(dismissedId)

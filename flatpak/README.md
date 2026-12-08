@@ -86,7 +86,10 @@ that changes, a submission needs:
   through `flatpak-spawn --host` for shared terminals. Justify it in the PR.
 - **`--system-talk-name=org.freedesktop.login1`** holds the stay-awake
   inhibitor and locks the session on the phone's request.
-- **ScreenSaver names** are used to lock the screen.
+- **ScreenSaver names** (freedesktop, GNOME, Cinnamon, MATE, Xfce) are used to
+  lock the screen and read its lock state.
+- **`--talk-name=org.gnome.Mutter.DisplayConfig`** sets the scale of the
+  "Extend" virtual monitor on GNOME; without it the extra display stays at 1.0.
 - **`org.kde.StatusNotifierWatcher`** registers the tray item under
   `org.kde.StatusNotifierItem-<pid>-1`; the app is PID 2 in the sandbox, hence
   `--own-name=org.kde.StatusNotifierItem-2-1`. Without it the item falls back
@@ -106,6 +109,11 @@ that changes, a submission needs:
 
 ## Known sandbox caveats
 
+- **No Wi-Fi join, no portal restart from the sandbox.** The sandbox has no
+  NetworkManager (system bus) and no `systemd1`, so DeskLink does not offer
+  "Join Wi-Fi" there, and the attempt to restart the screen-sharing portal after
+  a failed share (`RestartUnit`) is refused; it only logs. Neither is granted on
+  purpose.
 - **Shared terminals run on the host.** Inside the sandbox (`/.flatpak-info`
   exists) the app starts shells and agent CLIs with `flatpak-spawn --host
   --watch-bus setsid --ctty --wait`, so the phone gets the user's real login

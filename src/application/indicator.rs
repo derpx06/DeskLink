@@ -44,6 +44,7 @@ impl DesklinkApplication {
         let mut asked = std::collections::HashSet::<String>::new();
         let mut approving = std::collections::HashSet::<String>::new();
         let mut glide_asking = std::collections::HashSet::<String>::new();
+        let mut glide_paused = std::collections::HashSet::<String>::new();
         let mut notices = crate::transfer_notice::Notices::default();
         crate::ticker::every_tick(move || {
             crate::guard("app tick", glib::ControlFlow::Continue, || {
@@ -206,6 +207,34 @@ impl DesklinkApplication {
                 for device in to_withdraw {
                     app.withdraw_notification(&format!("glide-ask-{device}"));
                 }
+                // Glide ended with the person here and waits for them: said
+                // once, withdrawn when it is on again (GL5).
+                let (to_post, to_withdraw) = approval_changes(
+                    &glide_waiting(
+                        glide.paused(),
+                        crate::device_links::config::app_settings()
+                            .glide
+                            .map(|setting| setting.device),
+                    ),
+                    &mut glide_paused,
+                );
+                for device in to_post {
+                    let notification = gio::Notification::new("Glide paused");
+                    notification.set_body(Some(
+                        "The desktop ended Glide's permission. Turn it on again from the tray \
+                         or the phone's page.",
+                    ));
+                    notification.set_icon(&gio::ThemedIcon::new("derx06.desklink.com-symbolic"));
+                    notification.add_button_with_target_value(
+                        "Turn on again",
+                        "app.glide-again",
+                        None,
+                    );
+                    app.send_notification(Some(&format!("glide-paused-{device}")), &notification);
+                }
+                for device in to_withdraw {
+                    app.withdraw_notification(&format!("glide-paused-{device}"));
+                }
                 {
                     let devices = daemon.devices();
                     app.walk_away_step(&devices);
@@ -269,10 +298,15 @@ impl DesklinkApplication {
                 }
                 if let Some(tray) = app.imp().tray.borrow().as_ref() {
                     let devices = daemon.devices();
-                    let hand_off = devices.iter().any(|device| device.feature_transport_ready)
-                        && crate::terminal_previews::sessions()
-                            .iter()
-                            .any(|info| info.exit_status.is_none());
+                    let hand_off = devices.iter().any(|device| {
+                        device.feature_transport_ready
+                            && crate::window::can_send_feature(
+                                device,
+                                crate::device_links::packet::PACKET_TYPE_HANDOFF,
+                            )
+                    }) && crate::terminal_previews::sessions()
+                        .iter()
+                        .any(|info| info.exit_status.is_none());
                     let menu = crate::desk_menu::entries(
                         &devices,
                         &crate::device_links::config::app_settings(),

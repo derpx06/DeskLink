@@ -371,8 +371,21 @@ pub(super) fn streams() -> &'static Mutex<std::collections::HashMap<String, Scre
     STREAMS.get_or_init(|| Mutex::new(std::collections::HashMap::new()))
 }
 
+static ON_PUBLISH: std::sync::OnceLock<fn(&str)> = std::sync::OnceLock::new();
+
+/// S2: `hook` runs (on the publishing thread) when a stream is published, so the
+/// window shows it now, not at its next 100 ms poll. Set once.
+pub(crate) fn on_publish(hook: fn(&str)) {
+    let _ = ON_PUBLISH.set(hook);
+}
+
 /// Records an inbound stream for a device, replacing any previous one.
 pub(crate) fn publish_stream(device_id: &str, stream: ScreenStream) {
+    let published = |device_id: &str| {
+        if let Some(hook) = ON_PUBLISH.get() {
+            hook(device_id);
+        }
+    };
     let previous = streams()
         .lock()
         .ok()
@@ -380,6 +393,7 @@ pub(crate) fn publish_stream(device_id: &str, stream: ScreenStream) {
     if let Some(previous) = previous {
         previous.stop();
     }
+    published(device_id);
 }
 
 /// Drops a device's stream when its session or screen share ends.

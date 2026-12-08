@@ -2680,7 +2680,7 @@ fn the_worker_naps_long_while_no_bucket_phone_is_connected() {
     assert_eq!(worker_nap(&pairs, &["other".to_string()].into()), long);
     assert_eq!(
         worker_nap(&pairs, &["phone-n".to_string()].into()),
-        Duration::from_millis(500)
+        Duration::from_millis(250)
     );
 }
 
@@ -3107,4 +3107,68 @@ fn a_stale_arrival_keeps_the_newer_request() {
     );
     assert!(take_wanted_matching(&key, &newer, 10).is_some());
     assert!(!accepts(&device, &wanted, &newer, 10));
+}
+
+#[test]
+fn a_change_in_one_phones_bucket_marks_only_that_phones_pair_dirty() {
+    let (base, root, mut worker) = scratch_bucket("bucket-dirty-device");
+    let mut other = worker.pairs[0].pair.clone();
+    other.device = "phone-c".into();
+    worker.pairs.push(Live::new(other, Book::default()));
+    worker.pairs[0].dirty = None;
+    super::worker::live_dirty(&worker.dirty, "phone-c", BUCKET_ID);
+    worker.tick();
+    assert!(
+        worker.pairs[0].dirty.is_none(),
+        "phone-b's Bucket untouched"
+    );
+    assert!(worker.pairs[1].dirty.is_some(), "phone-c's Bucket scanned");
+    let _ = (root, fs::remove_dir_all(&base));
+}
+
+#[test]
+fn a_folder_holding_desklinks_own_state_is_copied_without_it() {
+    let secrets = gtk::glib::user_config_dir().join("desklink");
+    fs::create_dir_all(&secrets).unwrap();
+    fs::write(secrets.join("privateKey.pem"), "secret").unwrap();
+    let base = scratch("bucket-protected");
+    let root = base.join("bucket");
+    fs::create_dir_all(&root).unwrap();
+    let mut report = Report::default();
+    let adds = collect_free(
+        &[gtk::glib::user_config_dir()],
+        &root,
+        "",
+        (0, 0),
+        &mut report,
+    );
+    assert!(
+        adds.iter().all(|add| !add.rel.contains("privateKey")),
+        "{:?}",
+        adds.iter().map(|a| &a.rel).collect::<Vec<_>>()
+    );
+    let _ = fs::remove_dir_all(&base);
+}
+
+#[test]
+fn a_phone_named_with_only_dots_gets_an_ordinary_folder() {
+    for name in [".", "..", "...", " .. "] {
+        assert_eq!(disk::folder_name(name), "phone", "{name:?}");
+    }
+    assert_eq!(disk::folder_name("A.b"), "A.b");
+}
+
+#[test]
+fn an_accept_for_a_pair_that_is_already_live_does_not_duplicate_it() {
+    let (base, root, mut worker) = scratch_bucket("bucket-cross-accept");
+    worker.asked.insert(
+        ("phone-b".into(), BUCKET_ID.into()),
+        (root, true, Instant::now()),
+    );
+    worker.on_packet(
+        "phone-b",
+        &folders_packet("accept", json!({"id": BUCKET_ID})),
+    );
+    assert_eq!(worker.pairs.len(), 1);
+    let _ = fs::remove_dir_all(&base);
 }

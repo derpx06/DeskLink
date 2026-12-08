@@ -302,3 +302,19 @@ fn a_progress_row_moves_with_the_blocks_and_never_goes_back() {
 fn blocks_for_matches_what_the_frames_carry() {
     assert_eq!(blocks_for(3 * BLOCK_BYTES + 1), 4);
 }
+
+/// The checkpoint is JSON, so a source under a folder whose name is not UTF-8 is refused at the offer.
+#[test]
+fn a_source_under_a_non_utf8_folder_is_refused() {
+    use std::os::unix::ffi::OsStrExt;
+    let rig = Rig::new("non-utf8-parent");
+    let dir = rig
+        .base
+        .join("src")
+        .join(std::ffi::OsStr::from_bytes(b"caf\xe9"));
+    fs::create_dir_all(&dir).unwrap();
+    let source = dir.join("a.txt");
+    fs::write(&source, b"x").unwrap();
+    let error = rig.a().start_send(&source).unwrap_err();
+    assert!(error.contains("UTF-8"), "{error}");
+}

@@ -28,11 +28,11 @@ const nav = navigator as Navigator & { deviceMemory?: number; connection?: { sav
 const LIGHT = (nav.deviceMemory ?? 4) <= 2 || !!nav.connection?.saveData || /(^|-)2g|3g/.test(nav.connection?.effectiveType ?? "");
 const pick = (ar: number) => ar < 0.66 && ds.phoneSet === "1" ? "phone" : ar >= 0.66 && ar < 1.15 && ds.tabletSet === "1" ? "tablet"
   : ar >= 1.15 && ar < 1.46 && ds.tabletlSet === "1" ? "tabletl" : ar >= 1.93 && ds.ultraSet === "1" && !matchMedia("(hover: none)").matches ? "ultra" : "desk";
-const BASE = pick(AR), PHONE = BASE === "phone", TABLET = BASE === "tablet", TABLET_L = BASE === "tabletl", ULTRA = BASE === "ultra";
+const W0 = innerWidth, BASE = pick(AR), PHONE = BASE === "phone", TABLET = BASE === "tablet", TABLET_L = BASE === "tabletl", ULTRA = BASE === "ultra";
 const ASPECT = PHONE ? 9 / 16 : TABLET ? 3 / 4 : TABLET_L ? 4 / 3 : ULTRA ? 21 / 9 : 16 / 10;
-// the set is chosen once; a screen that changes shape enough to want another one (a tablet turned, a resized window) reloads
+// the set is chosen once (a height-only change, like a phone URL bar, never reloads); a screen that changes shape enough to want another one (a tablet turned, a resized window) reloads
 let reshape = 0;
-addEventListener("resize", () => { clearTimeout(reshape); reshape = window.setTimeout(() => { if (pick(innerWidth / innerHeight) !== BASE) location.reload(); }, 400); });
+addEventListener("resize", () => { clearTimeout(reshape); reshape = window.setTimeout(() => { if (innerWidth !== W0 && pick(innerWidth / innerHeight) !== BASE) location.reload(); }, 400); });
 // night is used for this screen shape only once its own night set has been rendered (data-night-<shape> on <html>)
 const NIGHT = document.documentElement.dataset.theme === "night" && ds["night" + BASE[0].toUpperCase() + BASE.slice(1)] === "1";
 const SET = (PHONE ? "hero/phone/" : TABLET ? "hero/tablet/" : TABLET_L ? "hero/tabletl/" : ULTRA ? "hero/ultra/" : "hero/") + (NIGHT ? "night/" : "");
@@ -292,6 +292,10 @@ const tick = () => {
   shown += (ceiling - shown) * 0.12; ldNum.textContent = String(Math.round(shown * 100)); loader.style.setProperty("--lp", shown.toFixed(3));
   if (!loader.classList.contains("done")) requestAnimationFrame(tick);
 };
+// the page under the loader is not reachable by keyboard until it opens
+const under = document.querySelectorAll<HTMLElement>("header.top, main");
+under.forEach((e) => (e.inert = true));
+const open = () => { loader.classList.add("done"); under.forEach((e) => (e.inert = false)); };
 requestAnimationFrame(tick);
 const slow = setTimeout(() => loader.classList.add("slow"), INTRO_MS + 200);
 const ready = async () => {
@@ -301,12 +305,12 @@ const ready = async () => {
   await Promise.race([allFrames, new Promise((ok) => setTimeout(ok, 300))]);
   if (new URLSearchParams(location.search).has("loader")) return;   // test hook: ?loader holds the loading screen
   clearTimeout(slow); ceiling = 1;
-  setTimeout(() => { born = performance.now(); ldNum.textContent = "100"; loader.classList.add("done"); lenis?.start(); $<HTMLElement>("dapple").style.opacity = "0.12"; },
+  setTimeout(() => { born = performance.now(); ldNum.textContent = "100"; open(); lenis?.start(); $<HTMLElement>("dapple").style.opacity = "0.12"; },
     Math.max(150, INTRO_MS - (performance.now() - t0)));
 };
 // the heavy set-up (WebGL, textures) waits until the desk and the phone have arrived
 // never trap anyone under the loader: a slow network or a stuck GPU opens the page after 6 s anyway
-setTimeout(() => { if (!loader.classList.contains("done") && !new URLSearchParams(location.search).has("loader")) { born = performance.now(); loader.classList.add("done"); lenis?.start(); } }, 6000);
+setTimeout(() => { if (!loader.classList.contains("done") && !new URLSearchParams(location.search).has("loader")) { born = performance.now(); open(); lenis?.start(); } }, 6000);
 setTimeout(() => (wide.complete && wide.naturalWidth ? ready() : wide.addEventListener("load", ready, { once: true })), 300);
 
 let ZOOM = 2.38, FOCUS_X = 0.5, LID_W = 0.3;
@@ -341,7 +345,7 @@ const lidP = fetch(SET + "lid.json").then((r) => r.json()).then((j: { pts: [numb
 
 /* ---------- in-page links ---------- */
 document.querySelectorAll<HTMLAnchorElement>('a[href^="#"]').forEach((a) => a.addEventListener("click", (e) => {
-  const id = a.getAttribute("href")!; if (id.length < 2) return; e.preventDefault(); jumpUntil = performance.now() + 2500; lenis ? lenis.scrollTo(id, { duration: 1.6 }) : document.querySelector(id)?.scrollIntoView({ behavior: reduced ? "auto" : "smooth" });
+  const id = a.getAttribute("href")!; if (id.length < 2) return; e.preventDefault(); const t = document.querySelector<HTMLElement>(id); if (t) { t.tabIndex = -1; t.focus({ preventScroll: true }); } jumpUntil = performance.now() + 2500; lenis ? lenis.scrollTo(id, { duration: 1.6 }) : document.querySelector(id)?.scrollIntoView({ behavior: reduced ? "auto" : "smooth" });
 }));
 
 /* ---------- camera flight: rendered frames scrubbed by scroll ---------- */

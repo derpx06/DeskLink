@@ -326,6 +326,9 @@ pub(super) fn update_pair_state(
             device.verification_key = verification_key;
         }
     }
+    // A hidden window polls every few seconds: a pairing request must not
+    // wait for the next tick to be seen (its 30 s clock is running).
+    wake_ui();
 }
 
 pub(super) fn mark_status(
@@ -435,6 +438,30 @@ pub(crate) fn set_quiet(devices: &Arc<Mutex<HashMap<String, DeviceView>>>, devic
     }
 }
 
+/// What the reconciler waits on: a link going up or down (or an unpair)
+/// pokes it so the UI hears within milliseconds, with the 1 s tick as the
+/// fallback (UI2).
+static RECONCILE_POKE: (Mutex<bool>, std::sync::Condvar) =
+    (Mutex::new(false), std::sync::Condvar::new());
+
+pub(crate) fn poke_reconciler() {
+    *RECONCILE_POKE.0.lock().unwrap_or_else(|e| e.into_inner()) = true;
+    RECONCILE_POKE.1.notify_all();
+}
+
+/// Sleeps up to `tick`, or until [`poke_reconciler`].
+pub(super) fn wait_for_reconcile(tick: std::time::Duration) {
+    let (flag, wake) = &RECONCILE_POKE;
+    let mut poked = flag.lock().unwrap_or_else(|e| e.into_inner());
+    if !*poked {
+        poked = wake
+            .wait_timeout(poked, tick)
+            .unwrap_or_else(|e| e.into_inner())
+            .0;
+    }
+    *poked = false;
+}
+
 /// Tells every main-loop ticker to look now (who is reachable changed): the
 /// window refreshes through [`wake_ui`], the others (tray, top bar, players,
 /// the Bucket's sampler) through this.
@@ -468,6 +495,26 @@ pub(crate) fn wake_ui() {
     });
 }
 
+fn blank_media() -> MediaStatus {
+    MediaStatus {
+        player: String::new(),
+        player_list: Vec::new(),
+        title: String::new(),
+        artist: String::new(),
+        album: String::new(),
+        is_playing: false,
+        volume: None,
+        position: None,
+        length: None,
+        can_seek: false,
+        controls: Default::default(),
+        position_at: None,
+        seek_hold: None,
+        album_art_url: None,
+        album_art: None,
+    }
+}
+
 pub(super) fn update_media_from_packet(
     devices: &Arc<Mutex<HashMap<String, DeviceView>>>,
     device_id: &str,
@@ -490,22 +537,7 @@ pub(super) fn update_media_from_packet(
                 .as_ref()
                 .is_none_or(|players| players.contains(&media.player))
         });
-        let mut media = cached.unwrap_or_else(|| MediaStatus {
-            player: String::new(),
-            player_list: Vec::new(),
-            title: String::new(),
-            artist: String::new(),
-            album: String::new(),
-            is_playing: false,
-            volume: None,
-            position: None,
-            length: None,
-            can_seek: false,
-            position_at: None,
-            seek_hold: None,
-            album_art_url: None,
-            album_art: None,
-        });
+        let mut media = cached.unwrap_or_else(blank_media);
 
         if let Some(players) = string_vec(packet.body.get("playerList")) {
             // No players on the phone: nothing to show.
@@ -519,7 +551,24 @@ pub(super) fn update_media_from_packet(
             }
         }
         if let Some(player) = packet.get_str("player") {
-            media.player = sanitize_text(player, 120);
+            let player = sanitize_text(player, 120);
+            if !media.player.is_empty() && media.player != player {
+                // MEDIA-2: another player's state. A paused one never
+                // replaces the one that plays; one that plays (or when none
+                // does) starts from its own state, not the previous one's.
+                let incoming_playing = packet
+                    .get_bool("isPlaying")
+                    .or_else(|| packet.get_bool("playing"))
+                    .unwrap_or(false);
+                if media.is_playing && !incoming_playing {
+                    device.media_status = Some(media);
+                    return None;
+                }
+                let list = std::mem::take(&mut media.player_list);
+                media = blank_media();
+                media.player_list = list;
+            }
+            media.player = player;
         }
         if let Some(title) = packet.get_str("title") {
             media.title = sanitize_text(title, 240);
@@ -553,6 +602,16 @@ pub(super) fn update_media_from_packet(
         }
         if let Some(can_seek) = packet.get_bool("canSeek") {
             media.can_seek = can_seek;
+        }
+        for (key, slot) in [
+            ("canPlay", &mut media.controls.play),
+            ("canPause", &mut media.controls.pause),
+            ("canGoNext", &mut media.controls.next),
+            ("canGoPrevious", &mut media.controls.previous),
+        ] {
+            if let Some(value) = packet.get_bool(key) {
+                *slot = Some(value);
+            }
         }
         if let Some(album_art_url) = packet.get_str("albumArtUrl") {
             let url = sanitize_text(album_art_url, 1024);
@@ -769,7 +828,7 @@ pub(super) fn upsert_notification_for(
             120,
         ),
         title: sanitize_text(packet.get_str("title").unwrap_or_default(), 240),
-        text: sanitize_text(
+        text: sanitize_words(
             packet
                 .get_str("text")
                 .or_else(|| packet.get_str("message"))
@@ -843,6 +902,19 @@ fn sanitize_text(value: &str, max_chars: usize) -> String {
         .collect()
 }
 
+/// [`sanitize_text`] for words a person reads: a cut ends in an ellipsis, so
+/// a long message does not look complete (NOTIF-13).
+fn sanitize_words(value: &str, max_chars: usize) -> String {
+    let cut = sanitize_text(value, max_chars + 1);
+    if cut.chars().count() > max_chars {
+        let mut words: String = cut.chars().take(max_chars - 1).collect();
+        words.push('\u{2026}');
+        words
+    } else {
+        cut
+    }
+}
+
 fn string_vec(value: Option<&Value>) -> Option<Vec<String>> {
     value.and_then(|value| {
         value.as_array().map(|items| {
@@ -905,6 +977,28 @@ mod tests {
     }
     use serde_json::json;
 
+    /// NOTIF-13: a cut message ends in an ellipsis; a short one is untouched.
+    #[test]
+    fn a_cut_notification_text_ends_in_an_ellipsis() {
+        assert_eq!(sanitize_words("short", 500), "short");
+        let cut = sanitize_words(&"a".repeat(600), 500);
+        assert_eq!(cut.chars().count(), 500);
+        assert!(cut.ends_with('\u{2026}'));
+    }
+
+    /// UI2: a poke ends the reconciler's wait at once; no poke waits the tick.
+    #[test]
+    fn a_poke_ends_the_reconcilers_wait() {
+        use std::time::{Duration, Instant};
+        poke_reconciler();
+        let start = Instant::now();
+        wait_for_reconcile(Duration::from_secs(5));
+        assert!(start.elapsed() < Duration::from_secs(1));
+        let start = Instant::now();
+        wait_for_reconcile(Duration::from_millis(50));
+        assert!(start.elapsed() >= Duration::from_millis(50));
+    }
+
     fn test_devices() -> (Arc<Mutex<HashMap<String, DeviceView>>>, DeviceInfo) {
         let info = DeviceInfo::local(
             "0123456789abcdef0123456789abcdef".to_string(),
@@ -925,7 +1019,7 @@ mod tests {
         }
     }
 
-    /// "Checking connection…": a ready phone silent on both paths for 4 s is
+    /// "Checking connection…": a ready phone silent on the data channel for 4 s is
     /// quiet (derived once a second, nothing torn down), any packet clears it
     /// at once, and a dozing phone is never quiet.
     #[test]
@@ -959,7 +1053,10 @@ mod tests {
             "4 s+"
         );
         assert!(!quiet(9, 1, true).0, "the data path heard it");
-        assert!(!quiet(1, 9, true).0, "the LAN link heard it");
+        assert!(
+            quiet(1, 9, true).0,
+            "a LAN answer does not vouch for the data path"
+        );
         // Raised, then cleared at once by any inbound packet.
         assert!(quiet(5, 5, true).0);
         clear_quiet(&devices, &info.id);
@@ -1195,6 +1292,31 @@ mod tests {
         none.set("playerList", serde_json::json!([]));
         update_media_from_packet(&devices, &info.id, &none);
         assert_eq!(title(&devices), None);
+    }
+
+    /// MEDIA-2: a paused player's state never replaces the one that plays; a
+    /// playing one takes over with its own state.
+    #[test]
+    fn a_paused_player_does_not_replace_the_one_that_plays() {
+        let (devices, info) = test_devices();
+        let state = |player: &str, title: &str, playing: bool| {
+            let mut packet = NetworkPacket::new(crate::device_links::packet::PACKET_TYPE_MPRIS);
+            packet.set("playerList", serde_json::json!(["Spotify", "Firefox"]));
+            packet.set("player", player);
+            packet.set("title", title);
+            packet.set("isPlaying", playing);
+            packet
+        };
+        let shown = |devices: &Arc<Mutex<HashMap<String, DeviceView>>>| {
+            let devices = devices.lock().unwrap();
+            let media = devices[&info.id].media_status.clone().unwrap();
+            (media.player, media.title)
+        };
+        update_media_from_packet(&devices, &info.id, &state("Spotify", "Blurred", true));
+        update_media_from_packet(&devices, &info.id, &state("Firefox", "A video", false));
+        assert_eq!(shown(&devices), ("Spotify".into(), "Blurred".into()));
+        update_media_from_packet(&devices, &info.id, &state("Firefox", "A video", true));
+        assert_eq!(shown(&devices), ("Firefox".into(), "A video".into()));
     }
 
     #[test]

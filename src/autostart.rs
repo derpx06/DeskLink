@@ -13,6 +13,12 @@ use gtk::glib::variant::ToVariant;
 
 const APP_ID: &str = "derx06.desklink.com";
 
+/// A store path dies with the next garbage collection or update, and desktops then skip the entry
+/// while the switch still reads on.
+const NIX_STORE_NOTICE: &str =
+    "DeskLink is running from the Nix store, whose path changes on every update. \
+Install it with environment.systemPackages or home-manager, then turn this on again.";
+
 fn in_flatpak() -> bool {
     std::path::Path::new("/.flatpak-info").exists()
 }
@@ -30,11 +36,11 @@ fn entry_path() -> Option<PathBuf> {
 /// often lacks `~/.local/bin`, and systemd's autostart generator drops an
 /// entry whose `TryExec` it cannot find.
 pub(crate) fn entry(executable: &str) -> String {
-    // The `Exec` path is quoted (an AppImage's mount point or a home folder
-    // can hold spaces). `TryExec` makes every desktop skip the entry once the
+    // An absolute `Exec` path is always quoted: whitespace, quotes, `%`, `$`,
+    // `&`, `;`, parentheses... in a folder name all break GLib's parsing. `TryExec` makes every desktop skip the entry once the
     // program is gone, so an uninstall leaves no broken autostart behind; it
     // is written only for a path that cannot be misread as a name to search.
-    let exec = if executable.contains(char::is_whitespace) {
+    let exec = if executable.starts_with('/') {
         crate::send_to::desktop_exec_quoted(std::path::Path::new(executable))
     } else {
         executable.to_string()
@@ -72,8 +78,16 @@ fn executable(path_var: Option<std::ffi::OsString>, current: Option<PathBuf>) ->
                 .metadata()
                 .is_ok_and(|meta| meta.is_file() && meta.permissions().mode() & 0o111 != 0)
         })
-        .or(current)
+        .or(current.map(live_path))
         .filter(|path| path.is_absolute())
+}
+
+/// After an update replaced the binary while it ran, Linux names it
+/// ".../desklink (deleted)"; the new file at the same path is the one to start.
+fn live_path(path: PathBuf) -> PathBuf {
+    path.to_str()
+        .and_then(|text| text.strip_suffix(" (deleted)"))
+        .map_or(path.clone(), PathBuf::from)
 }
 
 /// The file that started this DeskLink: an AppImage's own file, not the
@@ -102,6 +116,9 @@ pub fn set(enabled: bool) -> Result<(), String> {
         .ok_or("DeskLink could not find its own program to start at login")?
         .to_string_lossy()
         .into_owned();
+    if executable.starts_with("/nix/store/") {
+        return Err(NIX_STORE_NOTICE.to_string());
+    }
     if let Some(dir) = path.parent() {
         std::fs::create_dir_all(dir).map_err(|error| error.to_string())?;
     }
@@ -182,7 +199,7 @@ mod tests {
     #[test]
     fn the_entry_starts_the_background_service_without_a_window() {
         let entry = super::entry("/usr/bin/desklink");
-        assert!(entry.contains("Exec=/usr/bin/desklink --gapplication-service\n"));
+        assert!(entry.contains("Exec=\"/usr/bin/desklink\" --gapplication-service\n"));
         assert!(entry.contains("TryExec=/usr/bin/desklink\n"));
         assert!(entry.contains("NoDisplay=true"));
     }
@@ -192,6 +209,22 @@ mod tests {
         let spaced = super::entry("/tmp/My Apps/desklink");
         assert!(spaced.contains("TryExec=/tmp/My Apps/desklink\n"));
         assert!(spaced.contains("Exec=\"/tmp/My Apps/desklink\" --gapplication-service\n"));
+    }
+
+    #[test]
+    fn a_path_with_shell_or_field_characters_is_quoted() {
+        let odd = super::entry("/home/o'neil/100%/a&b;(c)/desklink");
+        assert!(
+            odd.contains("Exec=\"/home/o'neil/100%%/a&b;(c)/desklink\" --gapplication-service\n")
+        );
+    }
+
+    #[test]
+    fn a_replaced_binary_is_started_by_its_path_not_its_deleted_name() {
+        assert_eq!(
+            super::executable(None, Some(PathBuf::from("/opt/d/desklink (deleted)"))),
+            Some(PathBuf::from("/opt/d/desklink"))
+        );
     }
 
     #[test]

@@ -36,6 +36,7 @@ pub(super) fn finish_secure_link(
     sessions: Arc<DeviceManager>,
     events: Arc<Mutex<Vec<DaemonEvent>>>,
     dialed_by_us: bool,
+    listen_port: Option<u16>,
 ) -> Result<bool, String> {
     let identity = config
         .lock()
@@ -167,6 +168,11 @@ pub(super) fn finish_secure_link(
     // reachability, and asserting it from a handshake path is what previously
     // left dead devices reading as connected.
     if paired {
+        // Authenticated: now what it says about itself, and the port this
+        // link proved, are where it is redialled (E1).
+        if let Some(port) = listen_port {
+            super::discovery::remember_endpoint(&secure_info, port);
+        }
         if let (Ok(ip), Ok(config)) = (address.parse(), config.lock()) {
             let trusted = config
                 .trusted_devices()
@@ -286,6 +292,9 @@ pub(crate) fn attach_bootstrap_link(
             "[DL-WRTC-BOOT] {} restarted (new instance); replacing its session",
             device_id
         );
+        // What the old process confirmed in its handover is not known of the
+        // new one (an update may have changed it): the next handover decides.
+        crate::device_links::features::forget_peer_profile(device_id);
     }
 
     // The incumbent is closed, or open but silent (a frozen phone's old socket
@@ -429,6 +438,7 @@ pub(crate) fn attach_bootstrap_link(
         .register_link(device_id.to_string(), link, paired)
         .map_err(|error| error.to_string())?;
     crate::device_links::webrtc::coordinator::clear_leaving(device_id);
+    super::state::poke_reconciler();
     if let Some(replaced) = registration.replaced_link {
         replaced.close();
     }
@@ -438,6 +448,12 @@ pub(crate) fn attach_bootstrap_link(
 
     let binding = registration.binding;
     answer_owed_not_paired(&binding, paired);
+    if registration.abandoned_pairing {
+        // The peer may still show the prompt of the request this side just
+        // dropped: tell it now rather than at its next feature packet. Only
+        // a message; trust is not touched.
+        super::packet_handler::notify_peer_not_paired(&binding, &sessions);
+    }
     debug_log!(
         "[DL-WRTC-BOOT] secure bootstrap link ready for {} (session {}, generation {})",
         binding.device_id,
@@ -851,6 +867,9 @@ fn disconnected(
         peer.close();
     }
     mark_status(devices, &binding.device_id, DeviceStatus::Unreachable);
+    // The redialer and the UI hear now, not on their next 1 s tick (C3, UI2).
+    super::discovery::wake_redialer();
+    super::state::poke_reconciler();
     true
 }
 

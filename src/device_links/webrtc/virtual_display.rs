@@ -30,6 +30,15 @@ const LOGICAL_LONG_SIDE: (f64, f64) = (1280.0, 1600.0);
 /// level.
 const KEY_LEFTSHIFT: u32 = 42;
 const KEY_RIGHTALT: u32 = 100;
+/// The modifier keys a key's shift level is pressed with.
+fn level_modifiers(level: i32) -> &'static [u32] {
+    match level {
+        1 => &[KEY_LEFTSHIFT],
+        2 => &[KEY_RIGHTALT],
+        3 => &[KEY_LEFTSHIFT, KEY_RIGHTALT],
+        _ => &[],
+    }
+}
 /// How long a keysym's key is remembered, and how many are.
 const KEY_TTL: Duration = Duration::from_secs(30);
 const KEY_CACHE_MAX: usize = 1024;
@@ -355,13 +364,21 @@ impl VirtualDisplay {
         ))
     }
 
-    /// Records the monitor's logical size, once its scale is set, and waits
-    /// (briefly) for its input region.
+    /// Records the monitor's logical size, once its scale is set: all that
+    /// `screen-ready` needs (S1). The input region follows in
+    /// [`DesktopSession::settle_input`].
     pub(crate) fn settle(&self, logical: (i32, i32)) {
         let mut stream = self.stream.get();
         stream.width = logical.0.max(1);
         stream.height = logical.1.max(1);
         self.stream.set(stream);
+    }
+}
+
+impl VirtualDisplay {
+    /// Waits (briefly) for the monitor's input region, then primes the pointer.
+    fn wait_input_region(&self) {
+        let stream = self.stream.get();
         if let Some(input) = &self.input {
             let width = Some(stream.width as u32);
             if !input.wait_for_region(self.mapping_id.as_deref(), width, Duration::from_secs(4)) {
@@ -394,6 +411,10 @@ impl VirtualDisplay {
 }
 
 impl DesktopSession for VirtualDisplay {
+    fn settle_input(&self) {
+        self.wait_input_region();
+    }
+
     fn active(&self) -> PortalStream {
         self.stream.get()
     }
@@ -448,24 +469,20 @@ impl DesktopSession for VirtualDisplay {
     fn keyboard_keysym(&self, keysym: i32, pressed: bool) -> Result<(), String> {
         let (code, level) = keycode_for(keysym as u32)
             .ok_or_else(|| format!("No key types keysym {keysym:#x} here"))?;
-        // A shifted level is pressed with its modifier around it.
-        let modifier = match level {
-            1 => Some(KEY_LEFTSHIFT),
-            2 => Some(KEY_RIGHTALT),
-            3 => Some(KEY_LEFTSHIFT),
-            _ => None,
-        };
+        // A shifted level is pressed with its modifiers around it (level 3 is
+        // Shift+AltGr).
+        let modifiers = level_modifiers(level);
         if pressed {
-            if let Some(modifier) = modifier {
-                self.send(Command::Key(modifier, true))?;
+            for modifier in modifiers {
+                self.send(Command::Key(*modifier, true))?;
             }
             self.send(Command::Key(code, true))
         } else {
             self.send(Command::Key(code, false))?;
-            match modifier {
-                Some(modifier) => self.send(Command::Key(modifier, false)),
-                None => Ok(()),
-            }
+            modifiers
+                .iter()
+                .rev()
+                .try_for_each(|modifier| self.send(Command::Key(*modifier, false)))
         }
     }
 }
@@ -508,6 +525,7 @@ pub(crate) fn selftest(pixels: (i32, i32)) -> Result<String, String> {
     let scale = apply_scale(&before, pixels);
     let logical = logical_size(pixels, scale);
     display.settle(logical);
+    display.wait_input_region();
     let mut moves = Vec::new();
     for (x, y) in [
         (0.0, 0.0),
@@ -557,6 +575,12 @@ pub(crate) fn selftest(pixels: (i32, i32)) -> Result<String, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn level_three_is_shift_and_altgr() {
+        assert_eq!(level_modifiers(3), &[KEY_LEFTSHIFT, KEY_RIGHTALT]);
+        assert_eq!(level_modifiers(0), &[] as &[u32]);
+    }
 
     #[test]
     fn the_phones_monitor_is_found_among_new_ones() {

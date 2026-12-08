@@ -60,6 +60,9 @@ pub(super) struct DesktopPortalService {
     /// the GNOME consent dialog gives up, instead of starting a capture nobody
     /// asked for.
     pub(super) cancel: Arc<std::sync::atomic::AtomicBool>,
+    /// What the phone is told when the desk ended the share, read by a worker
+    /// that `cancel` reached before (or without) its `Stop` command.
+    pub(super) stopped: Arc<Mutex<Option<String>>>,
     /// Disconnects when the worker has finished, its portal closed included.
     pub(super) done: mpsc::Receiver<()>,
 }
@@ -335,6 +338,7 @@ pub(super) fn stop_desktop_portal_session(device_id: &str, tell: Option<&str>) {
         .and_then(|mut services| services.remove(device_id));
     if let Some(DesktopPortalService {
         cancel,
+        stopped,
         sender,
         done,
         ..
@@ -345,6 +349,10 @@ pub(super) fn stop_desktop_portal_session(device_id: &str, tell: Option<&str>) {
         retire(device_id, done);
         // Cancelling too: a worker still waiting on the consent dialog never
         // reads the `Stop` command until that dialog is answered.
+        // The reason goes first: a worker that sees `cancel` must find it.
+        if let (Some(reason), Ok(mut slot)) = (tell, stopped.lock()) {
+            *slot = Some(reason.to_string());
+        }
         cancel.store(true, std::sync::atomic::Ordering::Release);
         let _ = sender.try_send(DesktopPortalCommand::Stop(tell.map(str::to_string)));
     }

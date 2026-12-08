@@ -3,8 +3,8 @@
 //! with a bar, GNOME with an AppIndicator extension). The same actions are in
 //! the application window.
 
+use gtk::gio;
 use gtk::prelude::*;
-use gtk::{gio, glib};
 
 use crate::application::DesklinkApplication;
 use crate::device_links::config::AppSettings;
@@ -31,18 +31,16 @@ pub(crate) fn status_words(device: &DeviceView) -> String {
         }
         return parts.join(" · ");
     }
+    if device.gave_up() {
+        return "Can't reach · Try again".to_string();
+    }
     if matches!(
         device.status,
         crate::device_links::device::DeviceStatus::Paired
     ) {
         return "Connecting…".to_string();
     }
-    device
-        .last_seen
-        .and_then(|seen| glib::DateTime::from_unix_local(seen as i64).ok())
-        .and_then(|seen| seen.format("last seen %H:%M").ok())
-        .map(|words| words.to_string())
-        .unwrap_or_else(|| "Not connected".to_string())
+    crate::window::last_seen_words(device).unwrap_or_else(|| "Not connected".to_string())
 }
 
 /// "Incoming call: Alice", "On a call with Alice" — no timer, so the menu
@@ -189,6 +187,20 @@ fn phone_primary(phone: &DeviceView, settings: &AppSettings) -> Vec<TrayEntry> {
         .glide
         .as_ref()
         .is_some_and(|glide| glide.device == phone.id)
+        && crate::device_links::glide::status().paused()
+    {
+        // The desktop ended Glide's permission with the person here: nothing
+        // asks again on its own, so it says so and offers the one click.
+        menu.push(TrayEntry::Label("Glide paused".to_string()));
+        menu.push(TrayEntry::action(
+            "Turn on again".to_string(),
+            format!("glide-again:{}", phone.id),
+        ));
+    }
+    if settings
+        .glide
+        .as_ref()
+        .is_some_and(|glide| glide.device == phone.id)
         && crate::device_links::glide::phone_needs_service(&phone.id)
     {
         // The same need Settings and Find anything show: the step, and the
@@ -268,7 +280,12 @@ fn phone_more(phone: &DeviceView, settings: &AppSettings) -> Vec<TrayEntry> {
     }
     // Insert from the device (F3, C2): a photo, a scan, text, a QR code into
     // whatever is open here, without the window.
-    if phone.feature_transport_ready {
+    // Insert and Sound share the screen capability, as in the window (AV3).
+    let screen = crate::window::can_use_feature(
+        phone,
+        crate::device_links::packet::PACKET_TYPE_MOUSEPAD_REQUEST,
+    );
+    if phone.feature_transport_ready && screen {
         menu.push(TrayEntry::Submenu {
             label: format!(
                 "Insert from {}",
@@ -293,7 +310,7 @@ fn phone_more(phone: &DeviceView, settings: &AppSettings) -> Vec<TrayEntry> {
         );
     }
     // Sound both ways (F1).
-    if phone.feature_transport_ready {
+    if phone.feature_transport_ready && screen {
         let sound = phone.sound.clone().unwrap_or_default();
         for (what, on, label, icon) in [
             (
@@ -485,7 +502,7 @@ pub(crate) fn entries(
         icon: "weather-clear-night-symbolic".into(),
     });
     more.push(TrayEntry::Toggle {
-        label: "Clipboard sync".into(),
+        label: clipboard_label(&phones, settings),
         action: if settings.clipboard_sync {
             "clipboard-off"
         } else {
@@ -563,6 +580,19 @@ pub(crate) fn entries(
 
 /// "Pause notifications" (or "Resume") for the first connected phone: the
 /// top bar's footer button, the same per-phone switch. It sits in More.
+/// CLIPBOARD-12e: the switch is the default for phones; a phone with its own
+/// choice that differs is why the row says so.
+fn clipboard_label(phones: &[&DeviceView], settings: &AppSettings) -> String {
+    if phones
+        .iter()
+        .any(|phone| settings.shares_clipboard_with(&phone.id) != settings.clipboard_sync)
+    {
+        "Clipboard sync (differs per device)".into()
+    } else {
+        "Clipboard sync".into()
+    }
+}
+
 fn pause_entry(phones: &[&DeviceView], settings: &AppSettings) -> Option<TrayEntry> {
     let phone = phones.iter().find(|phone| phone.feature_transport_ready)?;
     let shown = settings.shows_notifications(&phone.id);
@@ -613,6 +643,7 @@ pub(crate) fn run(app: &DesklinkApplication, action: &str) {
             None,
         )),
         "lock" => daemon.send(DaemonCommand::SendLockRequest(target, true)),
+        "glide-again" => crate::device_links::glide::ask_again(),
         "ask-control" => {
             crate::device_links::asks::ask_phone(&target, "control", true);
         }
@@ -747,7 +778,10 @@ mod tests {
             name: format!("Phone {id}"),
             device_type: "phone".into(),
             protocol_version: 9,
-            incoming_capabilities: Vec::new(),
+            // The screen capability: Insert and Sound need it (AV3).
+            incoming_capabilities: vec![
+                crate::device_links::packet::PACKET_TYPE_MOUSEPAD_REQUEST.to_string()
+            ],
             outgoing_capabilities: Vec::new(),
             caps: Vec::new(),
             instance_id: None,
@@ -806,9 +840,55 @@ mod tests {
         crate::device_links::glide::forget_phone(&id);
     }
 
+    /// GL5: a Glide that ended with the person here says so and offers the click.
+    #[test]
+    fn the_tray_offers_turn_on_again_for_a_paused_glide() {
+        let id = format!("tray-paused-{}", uuid::Uuid::new_v4().simple());
+        let settings = AppSettings {
+            glide: Some(crate::device_links::glide::GlideSetting {
+                device: id.clone(),
+                edge: crate::device_links::glide::Edge::Right,
+            }),
+            ..AppSettings::default()
+        };
+        crate::device_links::glide::set_status_for_test(|status| {
+            status.problem = Some(
+                crate::device_links::glide_consent::Why::Closed
+                    .words()
+                    .to_string(),
+            );
+            status.can_ask_again = true;
+        });
+        let tray = entries(&[phone(&id, true)], &settings, &[], false);
+        crate::device_links::glide::set_status_for_test(|status| {
+            status.problem = None;
+            status.can_ask_again = false;
+        });
+        assert!(tray.contains(&TrayEntry::Label("Glide paused".into())));
+        assert!(actions(&tray)
+            .iter()
+            .any(|action| action == &format!("glide-again:{id}")));
+    }
+
     /// A phone's ask waits in the tray too (where notifications show no
     /// buttons): the line, Allow and Not now, for a paired phone only; and it
     /// is a line, so the indicator asks for attention.
+    #[test]
+    fn the_clipboard_row_says_when_a_phone_differs() {
+        let mut settings = AppSettings::default();
+        let a = phone("clip-a", true);
+        assert_eq!(clipboard_label(&[&a], &settings), "Clipboard sync");
+        settings.set_peer_pref(
+            "clip-a",
+            crate::device_links::config::PeerPref::Clipboard,
+            !settings.clipboard_sync,
+        );
+        assert_eq!(
+            clipboard_label(&[&a], &settings),
+            "Clipboard sync (differs per device)"
+        );
+    }
+
     #[test]
     fn a_phones_ask_is_answered_from_the_tray() {
         let asks = vec![crate::device_links::asks::Incoming {
@@ -855,6 +935,18 @@ mod tests {
         assert!(!tray(phone("tray-insert", false))
             .iter()
             .any(|action| action.starts_with("insert-")));
+    }
+
+    /// AV3: a phone whose handover lacks the screen capability gets neither the
+    /// Insert nor the Sound rows in the tray, as in the window.
+    #[test]
+    fn the_tray_hides_insert_and_sound_for_a_phone_that_lacks_the_capability() {
+        let mut old = phone("tray-old", true);
+        old.incoming_capabilities.clear();
+        let shown = actions(&entries(&[old], &AppSettings::default(), &[], false));
+        assert!(!shown
+            .iter()
+            .any(|a| a.starts_with("insert-") || a.starts_with("desk-sound")));
     }
 
     /// A phone whose build has no recogniser answered `unsupported` once: the

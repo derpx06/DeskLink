@@ -292,25 +292,13 @@ pub fn is_unlocked(device_id: &str, session: u64) -> bool {
 /// slow part — hashing — runs outside the shared lock, so one phone guessing
 /// never stalls another phone's typing.
 pub fn check(device_id: &str, session: u64, offered: Option<&str>) -> Result<(), String> {
-    let stored = crate::device_links::config::app_settings().session_password;
-    let precheck = shared()
-        .lock()
-        .map_err(|_| PASSWORD_REQUIRED.to_string())?
-        .begin(stored.as_ref(), device_id, session, offered, Instant::now());
-    let result = match precheck {
-        Precheck::Allowed => return Ok(()),
-        Precheck::Denied(reason) => Err(reason),
-        Precheck::Verify(epoch) => {
-            let offered = offered.unwrap_or_default();
-            let correct = stored
-                .as_ref()
-                .is_some_and(|stored| matches(offered, stored));
-            shared()
-                .lock()
-                .map_err(|_| PASSWORD_REQUIRED.to_string())?
-                .finish(device_id, session, offered, correct, epoch, Instant::now())
-        }
-    };
+    let result = check_with(
+        shared(),
+        || crate::device_links::config::app_settings().session_password,
+        device_id,
+        session,
+        offered,
+    );
     if result.is_err() && offered.is_some() {
         crate::device_links::connection_log::record(
             device_id,
@@ -318,6 +306,38 @@ pub fn check(device_id: &str, session: u64, offered: Option<&str>) -> Result<(),
         );
     }
     result
+}
+
+/// [`check`] against `lock`, the stored hash read by `stored`. The hash is
+/// read under the same lock as `begin`: read before it, an old hash could
+/// pair with the epoch after a password change's `relock_all`, and the old
+/// password unlocked (C6).
+fn check_with(
+    lock: &Mutex<SessionLock>,
+    stored: impl FnOnce() -> Option<PasswordHash>,
+    device_id: &str,
+    session: u64,
+    offered: Option<&str>,
+) -> Result<(), String> {
+    let (stored, precheck) = {
+        let mut lock = lock.lock().map_err(|_| PASSWORD_REQUIRED.to_string())?;
+        let stored = stored();
+        let precheck = lock.begin(stored.as_ref(), device_id, session, offered, Instant::now());
+        (stored, precheck)
+    };
+    match precheck {
+        Precheck::Allowed => Ok(()),
+        Precheck::Denied(reason) => Err(reason),
+        Precheck::Verify(epoch) => {
+            let offered = offered.unwrap_or_default();
+            let correct = stored
+                .as_ref()
+                .is_some_and(|stored| matches(offered, stored));
+            lock.lock()
+                .map_err(|_| PASSWORD_REQUIRED.to_string())?
+                .finish(device_id, session, offered, correct, epoch, Instant::now())
+        }
+    }
 }
 
 #[cfg(test)]
@@ -332,6 +352,28 @@ mod tests {
             hash: b64.encode(derive(password, &salt, 1000).unwrap()),
             iterations: 1000,
         }
+    }
+
+    /// C6: the stored hash is read under the lock `begin` takes, so a
+    /// password change (save, then `relock_all` under that lock) can never
+    /// pair the old hash with the new epoch: the old password fails.
+    #[test]
+    fn a_changed_password_never_accepts_the_old_one() {
+        let lock = Mutex::new(SessionLock::default());
+        let (old, new) = (cheap("old"), cheap("new"));
+        let read = || {
+            assert!(lock.try_lock().is_err(), "read under the lock");
+            Some(old.clone())
+        };
+        assert_eq!(check_with(&lock, read, "p", 1, Some("old")), Ok(()));
+        // The change: the new hash saved, then every unlock forgotten.
+        lock.lock().unwrap().relock_all();
+        let read = || Some(new.clone());
+        assert!(check_with(&lock, read, "p", 1, Some("old")).is_err());
+        assert_eq!(
+            check_with(&lock, || Some(new.clone()), "p", 1, Some("new")),
+            Ok(())
+        );
     }
 
     #[test]
@@ -437,7 +479,7 @@ mod tests {
         );
         let sources = [
             ("coordinator/", coordinator.as_str(), 2usize),
-            ("terminal_bridge/", terminal_bridge.as_str(), 3usize),
+            ("terminal_bridge/", terminal_bridge.as_str(), 4usize),
         ];
         for (name, source, expected) in sources {
             let production = crate::source_scan::production(source);

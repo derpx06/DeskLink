@@ -124,6 +124,10 @@ pub enum DaemonCommand {
     /// only when an interface a phone's link can depend on changed
     /// (`network::network_view`), never for a container's veth or bridge.
     NetworkMaybeChanged,
+    /// The computer woke from sleep: its monotonic clocks did not run while
+    /// it slept, so every link is asked "are you there?" now and what was
+    /// queued before the sleep (stale by hours) is dropped.
+    Resumed,
     /// Set, change (`Some`) or remove (`None`) the session password.
     SetSessionPassword(Option<String>),
     /// Stop phones viewing/controlling this screen and detach their
@@ -272,6 +276,10 @@ impl DaemonWorker {
             }
             DaemonCommand::SetForwardNotifications(on) => {
                 self.update_settings(|settings| settings.forward_notifications = on);
+                if on {
+                    // NOTIF-7a: watch from now on, phone connected or not.
+                    crate::platform::Platform::current().notifier.start();
+                }
                 crate::device_links::desk_notifications::send_snapshot(None);
             }
             DaemonCommand::SetForwardApp(app, on) => {
@@ -358,6 +366,14 @@ impl DaemonWorker {
                 }
             }
             DaemonCommand::NetworkChanged => self.network_changed(),
+            DaemonCommand::Resumed => {
+                // C1: announce at once; the 2 s teardown follows as before.
+                super::discovery::beacon_again();
+                for binding in self.sessions.current_bindings() {
+                    self.sessions.drop_queued_features(&binding);
+                    crate::device_links::webrtc::coordinator::probe_asap(&binding.device_id);
+                }
+            }
             DaemonCommand::NetworkMaybeChanged => {
                 let changed = super::network::note_network_view(self.network_view());
                 if changed.is_empty() {
@@ -418,7 +434,11 @@ impl DaemonWorker {
             DaemonCommand::SetOnboardingSeen(on) => {
                 self.update_settings(|settings| settings.onboarding_seen = on)
             }
-            DaemonCommand::SendFindPhone(id) => self.send_find_phone(&id),
+            DaemonCommand::SendFindPhone(id) => {
+                self.send_find_phone(&id);
+                // PHONE-EXTRAS-3: a dozing phone is thawed now, not by the next 10 s heartbeat.
+                crate::device_links::desk_features::thaw_dozing_phone(&id);
+            }
             DaemonCommand::RequestContacts(id) => {
                 self.with_feature_transport(&id, |transport| {
                     transport.send(&crate::device_links::contacts::refresh_request())
@@ -702,9 +722,36 @@ impl DaemonWorker {
             );
             return;
         };
+        // PHONE-EXTRAS-2: Calls is off there (a phone's default): say so and ask it.
+        if device.feature_transport_ready
+            && !device
+                .incoming_capabilities
+                .iter()
+                .any(|capability| capability == PACKET_TYPE_TELEPHONY_REQUEST)
+        {
+            crate::device_links::asks::ask_phone(&device.id, "calls", true);
+            push_error(
+                &self.errors,
+                format!(
+                    "Calls are off on {}. Tap Allow there to turn them on, then try again.",
+                    device.name
+                ),
+            );
+            return;
+        }
         match crate::device_links::calls::request(device.call_status.as_ref(), action, number) {
             Ok(packet) => {
-                self.with_feature_transport(&device.id, |transport| transport.send(&packet));
+                let sent =
+                    self.with_feature_transport(&device.id, |transport| transport.send(&packet));
+                // PHONE-EXTRAS-1: a dial waits for the person's Allow on the phone.
+                if sent && packet.body.contains_key("number") {
+                    super::state::push_event(
+                        &self.events,
+                        super::handle::DaemonEvent::DeskNotice {
+                            message: format!("Tap Allow on {} to place the call.", device.name),
+                        },
+                    );
+                }
             }
             Err(error) => push_error(&self.errors, error),
         }
@@ -882,10 +929,9 @@ impl DaemonWorker {
     }
 
     fn send_clipboard(&self, device_id: &str) {
-        let text = match arboard::Clipboard::new().and_then(|mut clipboard| clipboard.get_text()) {
+        let text = match super::clipboard::read_text_now() {
             Ok(text) => text,
             // Not text (a picture, or nothing) is the "no text" case below; anything else is a failure.
-            Err(arboard::Error::ContentNotAvailable) => String::new(),
             Err(error) => {
                 push_error(
                     &self.errors,

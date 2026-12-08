@@ -337,6 +337,7 @@ impl DeviceManager {
                 session.connection_generation = session.connection_generation.saturating_add(1);
                 session.cancellation = Arc::new(AtomicBool::new(false));
                 session.clear_webrtc_state();
+                let mut abandoned_pairing = false;
 
                 // A pairing negotiation belongs to the link that started it.
                 //
@@ -358,6 +359,7 @@ impl DeviceManager {
                         | crate::device_links::pairing::PairState::RequestedByPeer
                 ) {
                     session.pairing = PairingHandler::new(false);
+                    abandoned_pairing = true;
                 }
 
                 // The trust store is the authority on every new link, in both
@@ -396,6 +398,7 @@ impl DeviceManager {
                     replaced_link,
                     replaced_generation,
                     replaced_webrtc,
+                    abandoned_pairing,
                 }
             } else {
                 let session_id = self.next_session_id.fetch_add(1, Ordering::Relaxed);
@@ -432,6 +435,7 @@ impl DeviceManager {
                     replaced_link: None,
                     replaced_generation: None,
                     replaced_webrtc: None,
+                    abandoned_pairing: false,
                 }
             }
         };

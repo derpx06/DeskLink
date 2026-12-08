@@ -333,6 +333,9 @@ pub(crate) fn on_feature_ready(device_id: &str) {
             &device_id,
             &super::sync::have_packet(&device_id, peer_instance(&device_id).as_deref()),
         );
+        // SYNC-3: a copy made during the handover goes out now, not after the
+        // poll's 10 s rest.
+        super::daemon::clipboard::wake_poller();
         // Folder sync (F8): runs only while connected. Without this the
         // Bucket's worker never counts the phone as ready and nothing syncs.
         super::folders::link(&device_id, true);
@@ -734,6 +737,38 @@ pub(crate) fn remember_folder(folder: &str) {
 
 /// What the desk knows when deciding about an unlock for `device_id`.
 fn conditions(device_id: &str) -> Conditions {
+    conditions_for(device_id, device(device_id).as_ref())
+}
+
+/// [`conditions`] for an approval: the connection path read now. The view's
+/// is refreshed only every few seconds and can still say "lan" and nearby
+/// for a peer just rebuilt over the relay (C7). Off the UI thread.
+fn live_conditions(device_id: &str) -> Conditions {
+    let reading = DAEMON
+        .get()
+        .and_then(|daemon| daemon.sessions.ready_peer(device_id))
+        .and_then(|(peer, via_relay)| peer.path(via_relay))
+        .map(|reading| (reading.label, reading.nearby));
+    let conditions = conditions_for(device_id, with_path(device(device_id), reading).as_ref());
+    // UNLOCK-6a: a logind that did not answer is "maybe locked", not "unlocked":
+    // Session.Unlock on an unlocked session is harmless, a refused real unlock is not.
+    Conditions {
+        locked: conditions.locked || crate::platform::Platform::current().lock.locked().is_none(),
+        ..conditions
+    }
+}
+
+/// `view` with the path `reading` (label, nearby) in place of its own; no
+/// reading (no ready peer) is no path.
+fn with_path(view: Option<DeviceView>, reading: Option<(&str, bool)>) -> Option<DeviceView> {
+    view.map(|mut view| {
+        view.connection_path = reading.map(|(label, _)| label.to_string());
+        view.connection_nearby = reading.is_some_and(|(_, nearby)| nearby);
+        view
+    })
+}
+
+fn conditions_for(device_id: &str, view: Option<&DeviceView>) -> Conditions {
     Conditions {
         allowed: super::config::app_settings().unlocks_from(device_id),
         locked: super::daemon::desktop_locked(),
@@ -741,7 +776,7 @@ fn conditions(device_id: &str) -> Conditions {
             crate::desktop_env::route(&crate::desktop_env::running_lockers()),
             crate::desktop_env::Route::Cannot(_)
         ),
-        ..device_conditions(device(device_id).as_ref())
+        ..device_conditions(view)
     }
 }
 
@@ -771,13 +806,50 @@ pub(crate) fn offer_unlock(device_id: &str, reason: &str) -> bool {
             let mut packet = NetworkPacket::new(PACKET_TYPE_UNLOCK_REQUEST);
             packet.set("nonce", unlock::issue(device_id));
             packet.set("reason", reason);
-            send(device_id, &packet);
-            true
+            // UNLOCK-2b: only an offer that reached a ready connection counts.
+            let delivered = try_send(device_id, &packet);
+            thaw_dozing_phone(device_id);
+            if !delivered {
+                refuse(device_id, Refusal::NotReady);
+                tell_button(reason, device_id, Refusal::NotReady);
+            }
+            delivered
         }
         Err(refusal) => {
             refuse(device_id, refusal);
+            tell_button(reason, device_id, refusal);
             false
         }
+    }
+}
+
+/// UNLOCK-2a: the lock-screen button's refusal goes to the person at the
+/// desk too (the phone alone got it before).
+fn tell_button(reason: &str, device_id: &str, refusal: Refusal) {
+    if reason != "button" {
+        return;
+    }
+    let name = device(device_id).map_or_else(|| "the device".to_string(), |view| view.name);
+    super::webrtc::capture::notify(super::daemon::DaemonEvent::DeskNotice {
+        message: format!("Could not ask {name} to unlock: {}", refusal.words()),
+    });
+}
+
+/// A phone whose screen is off is frozen by its OS and only inbound TCP thaws
+/// it, so the offer (which rides the data channel) would wait for the next
+/// 10 s LAN heartbeat: one goes now (UNLOCK-3). LAN carries no feature packet;
+/// this is the same bare heartbeat the tick sends.
+pub(crate) fn thaw_dozing_phone(device_id: &str) {
+    if !super::webrtc::coordinator::is_dozing(device_id) {
+        return;
+    }
+    if let Some(binding) = DAEMON
+        .get()
+        .and_then(|daemon| daemon.sessions.current_binding(device_id))
+    {
+        let _ = binding
+            .link
+            .send_packet(&NetworkPacket::new(super::packet::PACKET_TYPE_HEARTBEAT));
     }
 }
 
@@ -797,12 +869,9 @@ pub(crate) fn handle_unlock_approval(device_id: &str, nonce: Option<&str>) {
         refuse(device_id, Refusal::NotReady);
         return;
     }
-    match unlock::approve(device_id, nonce, conditions(device_id)) {
+    match unlock::approve(device_id, nonce, live_conditions(device_id)) {
         Ok(()) => match unlock_taking_the_slot() {
-            Ok(route) => {
-                record_detail(device_id, ConnectionEvent::UnlockedByPhone, "nearby");
-                confirm_unlocked(device_id, route);
-            }
+            Ok(route) => confirm_unlocked(device_id, route),
             Err(crate::desktop_env::UnlockError::Unsupported(locker)) => {
                 eprintln!("[DeskLink] {locker} cannot be unlocked from the device");
                 refuse(device_id, Refusal::Unsupported);
@@ -831,11 +900,23 @@ const UNLOCK_CHECK_AFTER: Duration = Duration::from_secs(3);
 /// "unsupported", a signalled locker that stayed is "failed".
 fn confirm_unlocked(device_id: &str, route: crate::desktop_env::Route) {
     let device_id = device_id.to_string();
+    // This unlock's own claim of the settle window (it was just taken).
+    let claimed = super::daemon::last_lock_action();
     std::thread::spawn(move || {
         std::thread::sleep(UNLOCK_CHECK_AFTER);
-        if crate::desktop_env::locked() {
+        // A lock applied since (a re-lock, a walk-away lock) is not this
+        // unlock failing, and the unlock did happen (UNLOCK-5b).
+        let relocked = super::daemon::last_lock_action() != claimed;
+        if crate::desktop_env::locked() && !relocked {
             eprintln!("[DeskLink] The lock screen stayed up after the unlock ({route:?})");
             refuse(&device_id, unlock_stayed(&route));
+        } else if !crate::desktop_env::locked() {
+            // Recorded once it is real, and told to the phone (UNLOCK-5a).
+            record_detail(&device_id, ConnectionEvent::UnlockedByPhone, "nearby");
+            let mut packet = NetworkPacket::new(PACKET_TYPE_LOCK);
+            packet.set("isLocked", false);
+            packet.set("unlocked", true);
+            send(&device_id, &packet);
         }
     });
 }
@@ -890,6 +971,7 @@ pub(crate) fn could_unlock(device: &DeviceView, settings: &AppSettings) -> bool 
     let conditions = Conditions {
         allowed: settings.unlocks_from(&device.id),
         locked: true,
+        unlockable: crate::desktop_env::unlockable_cached(),
         ..device_conditions(Some(device))
     };
     unlock::may_offer(conditions).is_ok()
@@ -907,12 +989,15 @@ pub(crate) fn handoff_packet(session_id: &str, title: &str, path: &str) -> Netwo
 }
 
 /// Locks this computer, always and first, then offers the newest terminal
-/// to every connected phone with terminal access (best effort).
+/// to every connected phone with terminal access that has proved the
+/// session password, the gate terminals and `finished` alerts sit behind
+/// (best effort).
 pub(crate) fn lock_and_hand_off() -> Result<(), String> {
     let phones: Vec<(String, bool)> = ready_devices()
         .into_iter()
         .map(|id| {
-            let access = super::config::terminal_access_allowed(&id);
+            let access = super::config::terminal_access_allowed(&id)
+                && super::webrtc::terminal_bridge::password_proved(&id);
             (id, access)
         })
         .collect();
@@ -1374,6 +1459,20 @@ mod tests {
         assert_eq!(*order.borrow(), ["lock"], "locked even with no phone");
     }
 
+    /// C3: hand-off sits behind the same gate as terminals: terminal access
+    /// and the session password proved on the current connection.
+    #[test]
+    fn hand_off_needs_the_session_password_too() {
+        let production = crate::source_scan::production(include_str!("desk_features.rs"));
+        let start = production.find("fn lock_and_hand_off").unwrap();
+        let body = &production[start..start + 600];
+        assert!(body.contains("terminal_access_allowed(&id)"));
+        assert!(body.contains("password_proved(&id)"));
+        // No password set (the test settings): a phone without a terminal
+        // open is not held back by a gate that does not exist.
+        assert!(crate::device_links::webrtc::terminal_bridge::password_proved("c3-phone"));
+    }
+
     /// A lock screen that ignored logind's Unlock is named as such to the
     /// phone; a signalled swaylock/hyprlock that stayed up is a failure.
     #[test]
@@ -1386,6 +1485,42 @@ mod tests {
                 name: "swaylock".into()
             }),
             Refusal::Failed
+        );
+    }
+
+    /// C7: an approval is judged on the path read now: a cached "lan" and
+    /// nearby from the previous peer does not pass once the path is the relay.
+    #[test]
+    fn an_approval_reads_the_live_path_not_the_cached_one() {
+        let mut view = DeviceView::from_info(
+            &crate::device_links::device_info::DeviceInfo {
+                id: "c7-phone".into(),
+                name: "Phone".into(),
+                device_type: "phone".into(),
+                protocol_version: 9,
+                incoming_capabilities: Vec::new(),
+                outgoing_capabilities: Vec::new(),
+                caps: Vec::new(),
+                instance_id: None,
+                app_version: None,
+            },
+            "10.0.0.3".into(),
+            true,
+        );
+        view.status = DeviceStatus::Paired;
+        view.feature_transport_ready = true;
+        view.connection_path = Some("lan".into());
+        view.connection_nearby = true;
+        assert!(device_conditions(Some(&view)).local, "the cached view");
+        let relay = with_path(Some(view.clone()), Some(("relay", false)));
+        assert!(!device_conditions(relay.as_ref()).local, "now the relay");
+        let none = with_path(Some(view.clone()), None);
+        assert!(!device_conditions(none.as_ref()).local, "no ready peer");
+        let lan = with_path(Some(view), Some(("lan", true)));
+        assert!(device_conditions(lan.as_ref()).local);
+        let production = crate::source_scan::production(include_str!("desk_features.rs"));
+        assert!(
+            production.contains("unlock::approve(device_id, nonce, live_conditions(device_id))")
         );
     }
 

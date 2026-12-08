@@ -237,7 +237,13 @@ impl Consent {
             Outcome::Allowed => Phase::Open(now),
             Outcome::Declined => Phase::Held(Why::Declined, now, Some(now + DECLINED_FOR)),
             Outcome::Unanswered => Phase::Held(Why::Unanswered, now, Some(now + UNANSWERED_FOR)),
-            Outcome::Failed => Phase::Held(Why::Failed, now, Some(now + FAILED_FOR)),
+            Outcome::Failed => {
+                // A portal that is not up yet (login) is not the person's
+                // doing and the 5 min wait already spaces it: it must not
+                // use up the asks and end in "Limit".
+                self.asks = self.asks.saturating_sub(1);
+                Phase::Held(Why::Failed, now, Some(now + FAILED_FOR))
+            }
         };
     }
 
@@ -503,12 +509,23 @@ mod tests {
     }
 
     #[test]
+    fn a_failing_portal_is_asked_again_and_never_ends_in_limit() {
+        let (mut c, mut t) = (Consent::new(), Instant::now());
+        for _ in 0..ASKS_PER_RUN * 3 {
+            assert_eq!(c.step(t, true, HERE), Step::Ask);
+            c.answered(t, Outcome::Failed);
+            t += FAILED_FOR;
+        }
+        assert_eq!(c.step(t, true, HERE), Step::Ask);
+    }
+
+    #[test]
     fn automatic_asks_are_capped_per_run_until_the_person_acts() {
         let (mut c, mut t) = (Consent::new(), Instant::now());
         for _ in 0..ASKS_PER_RUN {
             assert_eq!(c.step(t, true, HERE), Step::Ask);
-            c.answered(t, Outcome::Failed);
-            t += FAILED_FOR;
+            c.answered(t, Outcome::Unanswered);
+            t += UNANSWERED_FOR;
         }
         assert_eq!(c.step(t, true, HERE), Step::Wait);
         assert_eq!(c.held(), Some(Why::Limit));

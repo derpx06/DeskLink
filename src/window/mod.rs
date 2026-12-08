@@ -434,7 +434,7 @@ impl Drop for RefreshGuard<'_> {
 /// "14:02" for `time`, or nothing.
 /// "last seen 14:02" (or "last seen 3 Oct 14:02") while the phone's link is
 /// down and what it last reported is stale; `None` while it is live.
-pub(super) fn last_seen_words(device: &DeviceView) -> Option<String> {
+pub(crate) fn last_seen_words(device: &DeviceView) -> Option<String> {
     if device.feature_transport_ready {
         return None;
     }
@@ -614,6 +614,16 @@ pub(crate) fn can_send_feature(device: &DeviceView, packet_type: &str) -> bool {
                 device.permission(Key::Screen),
                 Some(Effective::Disabled(Why::Peer(_) | Why::Here(_)))
             ))
+}
+
+/// Whether `packet_type` can run on `device` now, by the window's own check: this build sends it,
+/// the phone takes it, and nothing the window shows as a need stands in the way
+/// (`requirements::blocker`). The tray, the search provider and the send-to
+/// actions offer a row only when this holds (AV3).
+pub(crate) fn can_use_feature(device: &DeviceView, packet_type: &'static str) -> bool {
+    use requirements::{blocker, Feature, PhoneFacts};
+    can_send_feature(device, packet_type)
+        && blocker(Feature::Send(packet_type), &PhoneFacts::from_device(device)).is_none()
 }
 
 /// Why an action on `device` cannot run now, if it cannot.

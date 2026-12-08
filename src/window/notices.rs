@@ -24,9 +24,7 @@ impl DesklinkWindow {
             .filter(|device| matches!(device.status, DeviceStatus::PairRequestedByPeer))
             .map(|device| device.id.clone())
             .collect::<std::collections::HashSet<_>>();
-        imp.notified_pair_requests
-            .borrow_mut()
-            .retain(|device_id| current_pair_requests.contains(device_id));
+        self.forget_pair_requests(|device_id| current_pair_requests.contains(device_id));
         // A request that ended (accepted on the phone, timed out) or whose code
         // changed takes its dialog with it.
         let stale: Vec<(String, adw::AlertDialog)> = {
@@ -108,6 +106,19 @@ impl DesklinkWindow {
             crate::shell_dbus::client_handles("notifications"),
             std::time::Instant::now(),
         );
+        // A notification that left the phone's list leaves the desktop's
+        // too (NOTIF-2).
+        let withdrawn = imp
+            .notified_remote_notifications
+            .borrow_mut()
+            .take_withdrawn();
+        if let Some(application) = self.application().filter(|_| !withdrawn.is_empty()) {
+            for id in withdrawn {
+                application.withdraw_notification(&format!("phone-notification-{id}"));
+            }
+        }
+        // Once per batch, and never blocking the main loop (C2).
+        let locked = !announce.is_empty() && crate::desktop_env::locked_for_ui();
         for (device, notification) in announce {
             let unique_id = format!("{}:{}", device.id, notification.id);
             let settings = crate::device_links::config::app_settings();
@@ -117,7 +128,7 @@ impl DesklinkWindow {
                 &notification.app_name,
                 &notification.title,
                 super::notifications::body(notification),
-                crate::desktop_env::locked(),
+                locked,
                 settings.caller_on_lock_screen,
             );
             // In front of the user: a toast; otherwise the desktop's own.
@@ -170,6 +181,23 @@ impl DesklinkWindow {
         };
         daemon.send(command);
         self.show_feature_toast(&message);
+    }
+
+    /// Forgets the pair requests `keep` rejects and takes their notification
+    /// down: a request that ended (accepted on the phone, timed out) must not
+    /// leave its code in the shade.
+    pub(super) fn forget_pair_requests(&self, keep: impl Fn(&String) -> bool) {
+        let ended: Vec<String> = {
+            let mut notified = self.imp().notified_pair_requests.borrow_mut();
+            let ended = notified.iter().filter(|id| !keep(id)).cloned().collect();
+            notified.retain(|id| keep(id));
+            ended
+        };
+        if let Some(application) = self.application() {
+            for id in ended {
+                application.withdraw_notification(&format!("pair-request-{id}"));
+            }
+        }
     }
 
     fn send_app_notification(&self, id: &str, title: &str, body: &str) {
@@ -518,7 +546,10 @@ impl DesklinkWindow {
         let toast = adw::Toast::new(&format!("Wi-Fi network “{}” scanned", network.ssid));
         toast.set_use_markup(false);
         toast.set_timeout(15);
-        toast.set_button_label(Some("Join"));
+        // The sandbox has no NetworkManager (system bus): there the text is only copied.
+        if !crate::device_links::pty::host::in_flatpak() {
+            toast.set_button_label(Some("Join"));
+        }
         let window = self.downgrade();
         toast.connect_button_clicked(move |_| {
             let (network, window) = (network.clone(), window.clone());

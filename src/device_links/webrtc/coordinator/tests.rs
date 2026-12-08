@@ -272,6 +272,7 @@ fn register_share(
             can_control: false,
             extended: false,
             cancel: Arc::clone(&cancel),
+            stopped: Default::default(),
             done,
         },
     );
@@ -361,6 +362,20 @@ fn stopping_a_share_cancels_a_worker_waiting_on_the_consent_dialog() {
         .lock()
         .unwrap()
         .contains_key(device));
+}
+
+/// The reason survives a full command queue and a worker still on the dialog:
+/// it is in shared state beside `cancel`.
+#[test]
+fn a_desk_stop_leaves_its_reason_beside_the_cancel_flag() {
+    let device = "test-device-stop-reason";
+    let (_cancel, _receiver) = register_share(device, 11);
+    let stopped = Arc::clone(&desktop_portal_services().lock().unwrap()[device].stopped);
+    end_screen_session(device);
+    assert_eq!(
+        stopped.lock().unwrap().as_deref(),
+        Some(SHARING_STOPPED_AT_DESK)
+    );
 }
 
 /// "Stop Sharing" at the desk tells the phone, so it leaves the desk
@@ -1273,8 +1288,10 @@ fn the_ui_says_checking_after_four_silent_seconds_but_never_while_dozing() {
     let s = std::time::Duration::from_secs;
     assert!(!is_quiet(Some(s(3)), Some(s(3)), false, false));
     assert!(is_quiet(Some(s(4)), Some(s(5)), false, false));
-    // Either path hearing the phone clears it.
-    assert!(!is_quiet(Some(s(9)), Some(s(1)), false, false));
+    // The data channel decides (CONNECTION-2): a LAN socket that still
+    // answers does not vouch for a dead data channel...
+    assert!(is_quiet(Some(s(9)), Some(s(1)), false, false));
+    // ...and a quiet LAN socket does not condemn a talking data channel.
     assert!(!is_quiet(Some(s(1)), Some(s(9)), false, false));
     // The LAN socket closed (`None`): the data path alone.
     assert!(is_quiet(Some(s(4)), None, false, false));
@@ -1433,6 +1450,94 @@ fn the_worker_guard_clears_its_attempt_on_panic_but_not_a_newer_one() {
         sessions: Arc::clone(&desktop.sessions),
     });
     assert_eq!(attempt(&desktop).as_deref(), Some("a2"));
+}
+
+/// E2: an event worker whose thread cannot start (the process at its thread
+/// limit) leaves no peer installed: the attempt is cleared, so every
+/// recovery path can start a new one.
+#[test]
+fn a_worker_that_cannot_start_leaves_no_peer_installed() {
+    use super::{spawn_guarded, PeerWorkerGuard};
+    use crate::device_links::core::test_link::TestNetwork;
+    use crate::device_links::daemon::test_peer::peer_pair;
+    let net = TestNetwork::new();
+    let (desktop, _phone) = peer_pair(&net, "nospawn-desk", "nospawn-phone");
+    let attempt = || {
+        desktop
+            .sessions
+            .with_session(&desktop.binding, |session| {
+                session.webrtc_attempt_id.clone()
+            })
+            .unwrap()
+    };
+    desktop
+        .sessions
+        .with_session(&desktop.binding, |session| {
+            session.webrtc_attempt_id = Some("e2".to_string());
+        })
+        .unwrap();
+    let guard = PeerWorkerGuard {
+        binding: desktop.binding.clone(),
+        attempt_id: "e2".into(),
+        sessions: Arc::clone(&desktop.sessions),
+    };
+    let started = spawn_guarded(
+        guard,
+        |_body| Err(std::io::Error::from_raw_os_error(11)),
+        || unreachable!("never runs"),
+    );
+    assert!(started.is_err());
+    assert_eq!(attempt(), None, "the stuck attempt is cleared");
+}
+
+/// E5: a peer reporting `degraded` after feature-ready is cleared, not left
+/// installed and not ready with nothing to rebuild it.
+#[test]
+fn a_degraded_peer_is_cleared() {
+    use crate::device_links::core::test_link::TestNetwork;
+    use crate::device_links::daemon::test_peer::peer_pair;
+    use crate::device_links::webrtc::{HandoverRuntime, WebRtcWireBinding};
+    let net = TestNetwork::new();
+    let (desktop, phone) = peer_pair(&net, "degraded-desk", "degraded-phone");
+    let attempt = uuid::Uuid::new_v4().to_string();
+    let wire = WebRtcWireBinding::from_attempt("desktop", &phone.peer_id(), &attempt).unwrap();
+    desktop
+        .sessions
+        .with_session(&desktop.binding, |session| {
+            let mut handover = HandoverRuntime::new(attempt.clone(), wire);
+            handover.record_offer("offer".into()).unwrap();
+            handover.record_answer("answer".into()).unwrap();
+            handover.mark_local_authenticated().unwrap();
+            handover.mark_remote_authenticated().unwrap();
+            handover.mark_local_capabilities_confirmed().unwrap();
+            handover.mark_remote_capabilities_confirmed().unwrap();
+            handover.mark_local_feature_ready().unwrap();
+            handover.mark_remote_feature_ready().unwrap();
+            session.webrtc_handover = Some(handover);
+            session.webrtc_attempt_id = Some(attempt.clone());
+            // Past the ladder: nothing is scheduled (no real peer in a test).
+            session.webrtc_recovery_attempt = 99;
+        })
+        .unwrap();
+    super::peer_degraded(
+        &desktop.binding,
+        &attempt,
+        &desktop.sessions,
+        &desktop.config,
+        &desktop.devices,
+        &desktop.events,
+    )
+    .unwrap();
+    let left = desktop
+        .sessions
+        .with_session(&desktop.binding, |session| {
+            (
+                session.webrtc_attempt_id.clone(),
+                session.webrtc_handover.is_some(),
+            )
+        })
+        .unwrap();
+    assert_eq!(left, (None, false), "nothing left installed");
 }
 
 /// F-QA3-4 hardening: an OLD generation's worker leaving late, after a redial
@@ -1912,6 +2017,27 @@ fn a_resume_or_network_change_probes_the_peer_at_once() {
     super::probe_soon(id);
     assert!(super::take_probe_now(id), "probed on the next pass");
     assert!(!super::take_probe_now(id), "once");
+}
+
+/// E4: a wake or network-change sign that arrives while no peer is ready is
+/// spent then, not kept to reset the ladder at a later ready edge.
+#[test]
+fn a_sign_before_the_peer_is_ready_is_not_acted_on_at_ready() {
+    let id = "e4-phone";
+    super::probe_soon(id);
+    assert!(
+        !super::take_wake(id, false),
+        "no ready peer: nothing to probe"
+    );
+    assert!(
+        !super::take_wake(id, true),
+        "and nothing left for the ready edge"
+    );
+    super::probe_soon(id);
+    assert!(
+        super::take_wake(id, true),
+        "while ready: probed (and reset)"
+    );
 }
 
 #[test]

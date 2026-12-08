@@ -150,6 +150,9 @@ pub(super) fn forget(device_id: &str) {
     if let Ok(mut failed) = preflight_failures().lock() {
         failed.remove(device_id);
     }
+    if let Ok(mut sent) = probes_sent().lock() {
+        sent.remove(device_id);
+    }
 }
 
 /// The silence of a link seen through both clocks: whichever heard the phone
@@ -165,17 +168,39 @@ pub(crate) fn link_silence(
     }
 }
 
-fn leaving_devices() -> &'static Mutex<std::collections::HashSet<String>> {
-    static LEAVING: std::sync::OnceLock<Mutex<std::collections::HashSet<String>>> =
-        std::sync::OnceLock::new();
+/// The silence that "Checking connection…" and the click preflight judge: the
+/// data channel's, which is where every feature travels. The LAN socket only
+/// answers its own heartbeat, so it must not vouch for a dead data channel
+/// (clicks would go into it until the rebuild). Only with no data channel at
+/// all (not yet ready) does the LAN's clock stand in. Teardown thresholds
+/// still use both paths ([`link_silence`]).
+pub(crate) fn feature_silence(
+    lan: Option<std::time::Duration>,
+    data: Option<std::time::Duration>,
+) -> Option<std::time::Duration> {
+    data.or(lan)
+}
+
+/// Devices that said they are leaving, and when they said so.
+fn leaving_devices() -> &'static Mutex<std::collections::HashMap<String, std::time::Instant>> {
+    static LEAVING: std::sync::OnceLock<
+        Mutex<std::collections::HashMap<String, std::time::Instant>>,
+    > = std::sync::OnceLock::new();
     LEAVING.get_or_init(Default::default)
 }
 
 /// Whether `device_id` said it is leaving and has not spoken since.
 pub(crate) fn is_leaving(device_id: &str) -> bool {
+    leaving_since(device_id).is_some()
+}
+
+/// How long ago `device_id` said it is leaving, if it has not spoken since.
+pub(crate) fn leaving_since(device_id: &str) -> Option<std::time::Duration> {
     leaving_devices()
         .lock()
-        .is_ok_and(|devices| devices.contains(device_id))
+        .ok()?
+        .get(device_id)
+        .map(std::time::Instant::elapsed)
 }
 
 fn dozing_devices() -> &'static Mutex<std::collections::HashSet<String>> {
@@ -195,7 +220,7 @@ pub(crate) fn note_heartbeat(device_id: &str, packet: &NetworkPacket) -> bool {
     let leaving = reports_leaving(packet);
     if let Ok(mut devices) = leaving_devices().lock() {
         if leaving {
-            devices.insert(device_id.to_string());
+            devices.insert(device_id.to_string(), std::time::Instant::now());
         } else {
             devices.remove(device_id);
         }
@@ -331,6 +356,14 @@ pub(super) fn take_probe_now(device_id: &str) -> bool {
         .is_ok_and(|mut woke| woke.remove(device_id))
 }
 
+/// [`take_probe_now`] for one worker pass: always taken, acted on only while
+/// the peer is feature-ready. A sign that came while no peer was ready is
+/// spent (the sign itself reset the ladder); kept, it reset the ladder at the
+/// next ready edge, rungs later, though feature-ready never resets it (E4).
+pub(super) fn take_wake(device_id: &str, ready: bool) -> bool {
+    take_probe_now(device_id) && ready
+}
+
 /// Records the phone's doze state. Only the phone clears it: a finished
 /// handover says nothing about whether its screen is on. Whether it woke.
 fn set_dozing(device_id: &str, dozing: bool) -> bool {
@@ -420,8 +453,8 @@ pub(crate) fn fast_dead(
         || (leaving && both(LEAVING_DEAD_AFTER))
 }
 
-/// Whether the UI should say "Checking connection…": the link has been
-/// silent on both paths for [`QUIET_AFTER`], or the phone said it is leaving.
+/// Whether the UI should say "Checking connection…": the data channel has been
+/// silent for [`QUIET_AFTER`] (see [`feature_silence`]), or the phone said it is leaving.
 /// Display only; never while dozing (a sleeping phone is silent by design).
 pub(crate) fn is_quiet(
     data: Option<std::time::Duration>,
@@ -429,7 +462,7 @@ pub(crate) fn is_quiet(
     dozing: bool,
     leaving: bool,
 ) -> bool {
-    !dozing && (leaving || link_silence(lan, data).is_some_and(|silence| silence >= QUIET_AFTER))
+    !dozing && (leaving || feature_silence(lan, data).is_some_and(|silence| silence >= QUIET_AFTER))
 }
 
 /// A wall-clock stamp (UTC, `HH:MM:SS.mmm`) for liveness debug lines: the
@@ -472,6 +505,26 @@ pub(crate) fn await_proof(
     false
 }
 
+/// When each phone's last data-channel probe went out, for the soak log's
+/// round trip (`DESKLINK_DEBUG` only reads it).
+fn probes_sent() -> &'static Mutex<std::collections::HashMap<String, std::time::Instant>> {
+    static SENT: std::sync::OnceLock<Mutex<std::collections::HashMap<String, std::time::Instant>>> =
+        std::sync::OnceLock::new();
+    SENT.get_or_init(Default::default)
+}
+
+/// A reply to a probe arrived: `[DL-LIVE] <id> rtt <ms>` (soak runs grep it;
+/// see `.tools/soak/README.md`).
+pub(super) fn note_probe_reply(device_id: &str) {
+    let sent = probes_sent()
+        .lock()
+        .ok()
+        .and_then(|mut sent| sent.remove(device_id));
+    if let Some(sent) = sent {
+        debug_log!("[DL-LIVE] {device_id} rtt {}", sent.elapsed().as_millis());
+    }
+}
+
 /// Sends a data-channel heartbeat; `reply` marks an answer, which is never
 /// answered in turn.
 pub(super) fn send_keepalive(
@@ -487,6 +540,10 @@ pub(super) fn send_keepalive(
     let mut packet = NetworkPacket::new(crate::device_links::packet::PACKET_TYPE_HEARTBEAT);
     if reply {
         packet.set("reply", true);
+    } else if let Ok(mut sent) = probes_sent().lock() {
+        // The first unanswered probe keeps its time: the round trip is from it.
+        sent.entry(wire.peer_device_id.clone())
+            .or_insert_with(std::time::Instant::now);
     }
     let envelope = WebRtcPacketBridge::encode(wire, &packet, now_millis())?;
     let text = String::from_utf8(envelope.to_json()?)

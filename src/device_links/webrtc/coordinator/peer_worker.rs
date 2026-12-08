@@ -87,13 +87,16 @@ pub(super) fn spawn_event_worker(
     events: Arc<Mutex<Vec<DaemonEvent>>>,
     transfer_manager: Arc<WebRtcTransferManager>,
 ) -> Result<(), String> {
-    thread::spawn(move || {
-        // Held for the worker's whole life; see `PeerWorkerGuard`.
-        let _guard = PeerWorkerGuard {
-            binding: binding.clone(),
-            attempt_id: attempt_id.clone(),
-            sessions: Arc::clone(&sessions),
-        };
+    // Held for the worker's whole life; see `PeerWorkerGuard`. Made before
+    // the thread: a thread that cannot start drops it at once, which clears
+    // the peer just installed instead of leaving it orphaned with no worker
+    // and every recovery path refusing to start (E2).
+    let guard = PeerWorkerGuard {
+        binding: binding.clone(),
+        attempt_id: attempt_id.clone(),
+        sessions: Arc::clone(&sessions),
+    };
+    let body = move || {
         let mut disconnected_since: Option<std::time::Instant> = None;
         let mut next_remote_heartbeat =
             std::time::Instant::now() + remote_session::HEARTBEAT_INTERVAL;
@@ -117,6 +120,8 @@ pub(super) fn spawn_event_worker(
                 // terminal message while reading as connected: torn down,
                 // so the ladder (and the guard) take over.
                 eprintln!("[DeskLink] {error}");
+                transfer_manager.detach();
+                transfer_manager.shut_down();
                 rebuild_peer(
                     &binding,
                     &attempt_id,
@@ -202,9 +207,9 @@ pub(super) fn spawn_event_worker(
                 );
                 break;
             }
+            let woke = take_wake(&binding.device_id, ready);
             if ready {
                 let dozing = is_dozing(&binding.device_id);
-                let woke = take_probe_now(&binding.device_id);
                 last_inbound = clock_after_wake(woke, last_inbound, std::time::Instant::now());
                 if woke {
                     let _ = sessions.with_session(&binding, |session| {
@@ -599,8 +604,31 @@ pub(super) fn spawn_event_worker(
         transfer_manager.detach();
         // And its thread ends with it, whoever else still holds the manager.
         transfer_manager.shut_down();
-    });
-    Ok(())
+    };
+    spawn_guarded(
+        guard,
+        |body| {
+            thread::Builder::new()
+                .name("desklink-peer-events".into())
+                .spawn(body)
+                .map(|_| ())
+        },
+        body,
+    )
+}
+
+/// Runs `body` on a thread started by `spawn`, holding `guard` for its whole
+/// life. A thread that does not start drops the guard with the body.
+pub(super) fn spawn_guarded(
+    guard: PeerWorkerGuard,
+    spawn: impl FnOnce(Box<dyn FnOnce() + Send>) -> std::io::Result<()>,
+    body: impl FnOnce() + Send + 'static,
+) -> Result<(), String> {
+    spawn(Box::new(move || {
+        let _guard = guard;
+        body();
+    }))
+    .map_err(|error| format!("Could not start the WebRTC event worker: {error}"))
 }
 
 /// Ends everything keyed by device rather than by attempt: desktop screen

@@ -650,12 +650,15 @@ fn an_awake_phone_is_probed_every_two_seconds_and_judged_on_both_paths() {
         HEARTBEAT_IDLE,
         "the thaw stays 10 s"
     );
-    assert_eq!(lan_dead_after(false, false, None), HEARTBEAT_DEAD);
-    assert_eq!(lan_dead_after(false, false, Some(s(7))), HEARTBEAT_DEAD);
-    assert_eq!(lan_dead_after(false, false, Some(s(8))), s(8));
-    assert_eq!(lan_dead_after(false, true, Some(s(0))), s(3));
+    assert_eq!(lan_dead_after(false, None, None), HEARTBEAT_DEAD);
+    assert_eq!(lan_dead_after(false, None, Some(s(7))), HEARTBEAT_DEAD);
+    assert_eq!(lan_dead_after(false, None, Some(s(8))), s(8));
+    assert_eq!(lan_dead_after(false, Some(s(0)), Some(s(0))), s(3));
+    // E6: the LAN was already 8 s quiet when the phone said it is leaving
+    // (normal: it answers about every 10 s): 3 s *more*, not cut at once.
+    assert_eq!(lan_dead_after(false, Some(s(8)), Some(s(0))), s(11));
     assert_eq!(
-        lan_dead_after(true, true, Some(s(60))),
+        lan_dead_after(true, Some(s(0)), Some(s(60))),
         HEARTBEAT_DEAD_DOZING
     );
 
@@ -665,7 +668,7 @@ fn an_awake_phone_is_probed_every_two_seconds_and_judged_on_both_paths() {
         desktop.sessions.liveness_tick(
             std::time::Instant::now() + silence,
             |_| heartbeat_idle(dozing, data),
-            |_| lan_dead_after(dozing, false, data),
+            |_| lan_dead_after(dozing, None, data),
         )
     };
     assert!(
@@ -707,7 +710,7 @@ fn a_stale_data_clock_without_a_ready_peer_does_not_tighten_the_lan_rules() {
         HEARTBEAT_IDLE
     );
     assert_eq!(
-        lan_dead_after(false, false, scoped_data_silence(false, stale)),
+        lan_dead_after(false, None, scoped_data_silence(false, stale)),
         HEARTBEAT_DEAD
     );
     assert_eq!(scoped_data_silence(true, stale), stale);
@@ -1156,6 +1159,10 @@ fn an_unpair_that_arrives_on_a_superseded_link_is_honoured() {
 #[test]
 fn the_not_paired_notice_is_sent_once_not_once_per_packet() {
     use crate::device_links::packet::PACKET_TYPE_PING;
+    // No QR code live (one would hold the notice back).
+    let _one_code = crate::device_links::pairing_qr::TEST_LOCK
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
 
     let net = TestNetwork::new();
     let (mut desktop, phone) = peer_pair(&net, "desktop-1", "phone-1");
@@ -1175,6 +1182,40 @@ fn the_not_paired_notice_is_sent_once_not_once_per_packet() {
         .filter(|packet| packet.get_bool("pair") == Some(false))
         .count();
     assert_eq!(notices, 1, "five refusals, one notice");
+}
+
+/// E3: while a QR code is live the notice is held back: the phone scanning it
+/// may still believe it is paired, and a `pair:false` ahead of its proof
+/// would decline the pairing it is making.
+#[test]
+fn no_not_paired_notice_while_a_qr_code_is_live() {
+    use crate::device_links::packet::PACKET_TYPE_PING;
+    use crate::device_links::pairing_qr;
+    let _one_code = pairing_qr::TEST_LOCK
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
+    let net = TestNetwork::new();
+    let (mut desktop, phone) = peer_pair(&net, "desktop-1", "phone-1");
+    let der = desktop
+        .config
+        .lock()
+        .unwrap()
+        .certificate()
+        .to_der()
+        .unwrap();
+    pairing_qr::start(&desktop.local_id(), &der, None, &[], 1716).unwrap();
+    let mut ping = NetworkPacket::new(PACKET_TYPE_PING);
+    ping.set("message", "still paired, it thinks");
+    phone.binding.link.send_packet(&ping).expect("phone sends");
+    net.advance(0);
+    desktop.pump();
+    pairing_qr::cancel();
+    let notices = net
+        .sent_by(0)
+        .into_iter()
+        .filter(|packet| packet.get_bool("pair") == Some(false))
+        .count();
+    assert_eq!(notices, 0);
 }
 
 /// **S2/S3 — both users tap Pair at the same moment.**
@@ -2896,4 +2937,27 @@ mod introductions {
         )
         .is_err());
     }
+}
+
+/// `liveness_tick` holds the sessions lock while it asks `dead_after`; a closure that
+/// locks the sessions again (`sessions.silence`) deadlocked the daemon on every
+/// `leaving` report. The silences must be read before the tick.
+#[test]
+fn the_dead_after_closure_never_locks_the_sessions_again() {
+    let source = include_str!("../mod.rs");
+    let body = source
+        .split("fn run_liveness_tick(")
+        .nth(1)
+        .expect("run_liveness_tick exists");
+    let closure = body
+        .split("let dead_after =")
+        .nth(1)
+        .expect("dead_after closure")
+        .split("let tick =")
+        .next()
+        .unwrap();
+    assert!(
+        !closure.contains("sessions.") && !closure.contains("sessions\n"),
+        "dead_after runs under the sessions lock and must not lock it again:\n{closure}"
+    );
 }

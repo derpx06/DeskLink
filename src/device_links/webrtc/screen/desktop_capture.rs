@@ -26,6 +26,8 @@ pub(crate) struct DesktopScreenCapture {
     _pipewire_fd: Option<OwnedFd>,
     /// Stops the adaptive bitrate controller; see [`spawn_bitrate_controller`].
     rate_control_stop: Arc<AtomicBool>,
+    /// S3: the phone is on the local network; set after the attach.
+    on_lan: Arc<AtomicBool>,
     #[cfg_attr(not(test), allow(dead_code))]
     chain_stats: ChainStats,
 }
@@ -318,6 +320,7 @@ impl DesktopScreenCapture {
             }
             Ok((sink_pad, payload_type))
         };
+        let on_lan = Arc::new(AtomicBool::new(false));
         match build() {
             Ok((sink_pad, payload_type)) => Ok(Self {
                 rate_control_stop: spawn_bitrate_controller(
@@ -328,7 +331,9 @@ impl DesktopScreenCapture {
                     request.fps,
                     chain_stats.clone(),
                     continuity.map(|continuity| continuity.ssrc),
+                    Arc::clone(&on_lan),
                 ),
+                on_lan,
                 chain_stats,
                 pipeline: pipeline.clone(),
                 webrtcbin: webrtcbin.clone(),
@@ -418,6 +423,16 @@ impl DesktopScreenCapture {
             .iter()
             .find(|element| element.has_property("target-bitrate", None))
             .map(|encoder| encoder.property::<i32>("target-bitrate"))
+    }
+
+    /// S3: the ICE pair is a local one: the encoder starts at the LAN rate now.
+    pub(crate) fn start_on_lan(&self) {
+        self.on_lan.store(true, Ordering::Relaxed);
+        for encoder in self.elements.iter().filter(|element| {
+            element.has_property("target-bitrate", None) || element.has_property("bitrate", None)
+        }) {
+            set_encoder_bitrate(encoder, seeded_start_bitrate(START_BITRATE, true));
+        }
     }
 
     /// The VP8 payload type this capture packetises with.

@@ -45,14 +45,25 @@ fn person_is_here(device: &str) -> bool {
     }
     let _ = device;
     let lock = crate::platform::Platform::current().lock;
-    lock.locked() != Some(true) && lock.idle_hint() != Some(true)
+    let locked = lock.locked() == Some(true);
+    if locked {
+        SESSION_AT_RISK.store(true, std::sync::atomic::Ordering::Release);
+    }
+    !locked && lock.idle_hint() != Some(true)
 }
+
+/// A lock or a sleep was seen since the person last came back: only then may
+/// the desktop have dropped the session, so only then is the edge re-armed on
+/// return. A plain idle spell (screen blanked, no lock) keeps it.
+static SESSION_AT_RISK: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
 /// The barrier is armed only for a phone whose link is ready, that is not
 /// silent and that has said it allows glide. Nothing else turns it off for
-/// good: a failed arming is tried again ([`arm_retry_after`]).
-pub(super) fn wants_barrier(silent: bool, ready: bool, allowed: bool) -> bool {
-    !silent && ready && allowed
+/// good: a failed arming is tried again ([`arm_retry_after`]). A dozing phone
+/// (screen off, frozen by its OS) is not a place to cross to: the first
+/// crossing would hit it asleep and capture the pointer for a second.
+pub(super) fn wants_barrier(silent: bool, ready: bool, allowed: bool, awake: bool) -> bool {
+    !silent && ready && allowed && awake
 }
 
 /// Whether the phone has said it allows glide (debug builds: or a test
@@ -648,6 +659,7 @@ fn check(
         // A wake is a return (even with no lock screen) and a new chance to arm.
         debug_log!("[Glide] the computer slept");
         state.consent.was_away(now);
+        SESSION_AT_RISK.store(true, std::sync::atomic::Ordering::Release);
         state.arm_now();
     }
     let setting = crate::device_links::config::app_settings().glide;
@@ -736,8 +748,8 @@ fn check(
             .as_deref()
             .is_none_or(|device| state.consent.here(now, &mut || person_is_here(device)));
     let back = here && !std::mem::replace(&mut state.was_here, here);
-    if back && !gliding {
-        // Back at the computer (an unlock, the end of an idle spell): the
+    if back && !gliding && SESSION_AT_RISK.swap(false, std::sync::atomic::Ordering::AcqRel) {
+        // Back at the computer (an unlock after a lock or a sleep): the
         // edge is set again on fresh zones, which also finds out at once
         // whether the desktop kept the session through the lock.
         if let Some(portal) = state.portal.as_mut() {
@@ -785,7 +797,8 @@ fn check(
     // The barrier is armed only while the phone says it allows glide: an
     // unknown state (an older phone, no report yet) is not a yes.
     let allowed = device.as_deref().is_some_and(allows_glide);
-    let want = wants_barrier(silent, is_ready, allowed);
+    let awake = gliding || !device.as_deref().is_some_and(is_dozing);
+    let want = wants_barrier(silent, is_ready, allowed, awake);
     if state.portal.is_none() {
         // The one place a session is created, and so the one place the
         // desktop's dialog can come from.

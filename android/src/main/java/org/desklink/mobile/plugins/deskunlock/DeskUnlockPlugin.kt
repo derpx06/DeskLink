@@ -83,7 +83,12 @@ class DeskUnlockPlugin : Plugin() {
                     DeskToast.show(context, message, true)
                 }
             }
-            np.has("unlockRefused")
+            // The desk checked that its lock screen went away (UNLOCK-5a).
+            if (np.getBoolean("unlocked", false)) {
+                val message = context.getString(R.string.unlock_done, device.name)
+                android.os.Handler(android.os.Looper.getMainLooper()).post { DeskToast.show(context, message, false) }
+            }
+            np.has("unlockRefused") || np.has("unlocked")
         }
         else -> false
     }

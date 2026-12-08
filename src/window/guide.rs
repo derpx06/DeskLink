@@ -356,6 +356,12 @@ pub(super) fn cards(facts: &Facts) -> Vec<Card> {
             "Copy firewall command".to_string(),
             Do::Fix(Fix::Copy(command.clone())),
         ));
+    } else if crate::device_links::pty::host::in_flatpak() {
+        // The sandbox cannot see the host's firewall tools, so no button: only the ports.
+        how.push_str(
+            " If this computer has a firewall, let DeskLink through it (ports 1716 to 1764, and \
+             5353 for finding devices).",
+        );
     }
     out.push(Card {
         id: "trouble",

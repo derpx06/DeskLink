@@ -298,6 +298,13 @@ pub(crate) fn current(app: &DesklinkApplication) -> Vec<Candidate> {
                 .devices()
                 .into_iter()
                 .filter(|device| device.trusted && device.feature_transport_ready)
+                // "Ring" is offered only where the window's Ring is (AV3).
+                .filter(|device| {
+                    crate::window::can_use_feature(
+                        device,
+                        crate::device_links::packet::PACKET_TYPE_FINDMYPHONE_REQUEST,
+                    )
+                })
                 .map(|device| (device.id, device.name))
                 .collect()
         })

@@ -361,22 +361,58 @@ fn icon_for(mime: &str) -> &'static str {
 
 // ── Decoding a picture ─────────────────────────────────────────────────────
 
-/// The picture of `hash` as a texture, never decoded bigger than
-/// [`MAX_VIEW_PIXELS`]; remembered for a while.
-fn texture_of(hash: &str) -> Option<gdk::Texture> {
+/// A note's pictures are decoded at most this long on their long side (the
+/// text column on a 2x screen); the viewer decodes at [`MAX_VIEW_SIDE`].
+const NOTE_PICTURE_SIDE: i32 = 2 * TEXT_WIDTH;
+
+/// The picture of `hash` as a texture, its long side at most `side` (and
+/// never more than [`MAX_VIEW_PIXELS`]), handed to `done` on the main thread.
+/// Reading and decrypting the blob and decoding it run off the main thread:
+/// a camera photo held the editor for a second at every layout (C4).
+/// Remembered for a while.
+fn load_texture(hash: &str, side: i32, done: impl FnOnce(Option<gdk::Texture>) + 'static) {
+    let key = format!("{hash}@{side}");
     if let Some(known) = TEXTURES.with(|t| {
         t.borrow()
             .iter()
-            .find(|(known, _)| known == hash)
+            .find(|(known, _)| *known == key)
             .map(|(_, texture)| texture.clone())
     }) {
-        return Some(known);
+        return done(Some(known));
     }
+    let hash = hash.to_string();
+    glib::spawn_future_local(async move {
+        let decoded = gio::spawn_blocking(move || decode_picture(&hash, side))
+            .await
+            .ok()
+            .flatten();
+        let texture = decoded.map(|(width, height, stride, pixels)| {
+            gdk::MemoryTexture::new(width, height, gdk::MemoryFormat::R8g8b8a8, &pixels, stride)
+                .upcast::<gdk::Texture>()
+        });
+        if let Some(texture) = &texture {
+            TEXTURES.with(|t| {
+                let mut list = t.borrow_mut();
+                list.retain(|(known, _)| *known != key);
+                list.push((key, texture.clone()));
+                if list.len() > 12 {
+                    list.remove(0);
+                }
+            });
+        }
+        done(texture);
+    });
+}
+
+/// RGBA pixels of the picture of `hash`, upright, its long side at most
+/// `side`. Safe off the main thread: the pixbuf stays inside.
+fn decode_picture(hash: &str, side: i32) -> Option<(i32, i32, usize, glib::Bytes)> {
     let bytes = notes::att_blobs()?.read_all(hash, 12 << 20)?;
     let loader = gtk::gdk_pixbuf::PixbufLoader::new();
-    loader.connect_size_prepared(|loader, width, height| {
-        if i64::from(width) * i64::from(height) > MAX_VIEW_PIXELS {
-            let scale = f64::from(MAX_VIEW_SIDE) / f64::from(width.max(height));
+    loader.connect_size_prepared(move |loader, width, height| {
+        let long = width.max(height);
+        if long > side || i64::from(width) * i64::from(height) > MAX_VIEW_PIXELS {
+            let scale = f64::from(side.min(MAX_VIEW_SIDE)) / f64::from(long);
             loader.set_size(
                 ((f64::from(width) * scale) as i32).max(1),
                 ((f64::from(height) * scale) as i32).max(1),
@@ -387,21 +423,13 @@ fn texture_of(hash: &str) -> Option<gdk::Texture> {
     loader.close().ok()?;
     let pixbuf = loader.pixbuf()?;
     let pixbuf = pixbuf.apply_embedded_orientation().unwrap_or(pixbuf);
-    #[allow(deprecated)]
-    let texture = gdk::Texture::for_pixbuf(&pixbuf);
-    DIMS.with(|dims| {
-        dims.borrow_mut()
-            .insert(hash.to_string(), (texture.width(), texture.height()))
-    });
-    TEXTURES.with(|t| {
-        let mut list = t.borrow_mut();
-        list.retain(|(known, _)| known != hash);
-        list.push((hash.to_string(), texture.clone()));
-        if list.len() > 12 {
-            list.remove(0);
-        }
-    });
-    Some(texture)
+    let pixbuf = pixbuf.add_alpha(false, 0, 0, 0).ok()?;
+    Some((
+        pixbuf.width(),
+        pixbuf.height(),
+        usize::try_from(pixbuf.rowstride()).ok()?,
+        pixbuf.read_pixel_bytes(),
+    ))
 }
 
 /// A photo for the note: upright, at most [`PHOTO_MAX_EDGE`] on its long
@@ -864,12 +892,23 @@ impl Editor {
         let weak = Rc::downgrade(self);
         glib::spawn_future_local(async move {
             let result = gio::spawn_blocking(move || {
-                let file =
-                    std::env::temp_dir().join(format!("desklink-paste-{}", std::process::id()));
-                // Re-encoded through the same path as a picked photo.
-                let _ = std::fs::write(&file, &bytes);
-                let done = reencode(&file);
-                let _ = std::fs::remove_file(&file);
+                // Re-encoded through the same path as a picked photo, from a
+                // private file of its own (never a guessable /tmp name).
+                let done = dirs::runtime_dir()
+                    .or_else(dirs::cache_dir)
+                    .map(|d| d.join("desklink"))
+                    .and_then(|dir| {
+                        crate::device_links::private_fs::create_dir_all(&dir).ok()?;
+                        let file = dir.join(format!("paste-{}", uuid::Uuid::new_v4().simple()));
+                        let written = crate::device_links::private_fs::options()
+                            .write(true)
+                            .create_new(true)
+                            .open(&file)
+                            .and_then(|mut out| std::io::Write::write_all(&mut out, &bytes));
+                        let done = written.ok().and_then(|()| reencode(&file));
+                        let _ = std::fs::remove_file(&file);
+                        done
+                    });
                 let (bytes, mime) = done.unwrap_or((bytes, "image/png"));
                 let name = if mime == "image/jpeg" {
                     name.replace(".png", ".jpg")
@@ -1036,7 +1075,7 @@ impl Card {
             self.widget.add_css_class("dl-att-chip");
             self.widget.add_css_class("dl-att-muted");
             content.set_size_request(column.min(360), slot - GAP);
-            self.fill_chip(
+            fill_chip(
                 &content,
                 "desklink-broken-image-symbolic",
                 "Attachment unavailable",
@@ -1054,24 +1093,33 @@ impl Card {
                     fit(w, h, column.min(TEXT_WIDTH))
                 });
             content.set_size_request(w, h);
-            match texture_of(&reference.hash) {
-                Some(texture) => {
-                    let picture = gtk::Picture::for_paintable(&texture);
-                    picture.set_content_fit(gtk::ContentFit::Cover);
-                    picture.set_can_shrink(true);
-                    picture.set_accessible_role(gtk::AccessibleRole::Presentation);
-                    content.append(&picture);
+            // Shown when decoded; the sized, empty content holds its place.
+            let widget = self.widget.clone();
+            let shown = content.clone();
+            load_texture(&reference.hash, NOTE_PICTURE_SIDE, move |texture| {
+                // Redrawn meanwhile: this content is gone.
+                if shown.parent().is_none() {
+                    return;
                 }
-                None => {
-                    self.widget.add_css_class("dl-att-chip");
-                    self.fill_chip(
-                        &content,
-                        "desklink-broken-image-symbolic",
-                        "This picture can't be shown",
-                        None,
-                    );
+                match texture {
+                    Some(texture) => {
+                        let picture = gtk::Picture::for_paintable(&texture);
+                        picture.set_content_fit(gtk::ContentFit::Cover);
+                        picture.set_can_shrink(true);
+                        picture.set_accessible_role(gtk::AccessibleRole::Presentation);
+                        shown.append(&picture);
+                    }
+                    None => {
+                        widget.add_css_class("dl-att-chip");
+                        fill_chip(
+                            &shown,
+                            "desklink-broken-image-symbolic",
+                            "This picture can't be shown",
+                            None,
+                        );
+                    }
                 }
-            }
+            });
         } else {
             self.widget.add_css_class("dl-att-chip");
             let size = held.as_ref().map(|e| e.size).unwrap_or(0);
@@ -1085,7 +1133,7 @@ impl Card {
                 "Waiting for the device".to_string()
             };
             content.set_size_request(column.min(420), slot - GAP);
-            self.fill_chip(&content, icon_for(&mime), label_text, Some(&words));
+            fill_chip(&content, icon_for(&mime), label_text, Some(&words));
         }
         self.widget.set_tooltip_text(Some(label_text));
         let state = if present { "" } else { ", not here yet" };
@@ -1106,31 +1154,31 @@ impl Card {
             });
         }
     }
+}
 
-    fn fill_chip(&self, content: &gtk::Box, icon: &str, name: &str, detail: Option<&str>) {
-        let row = gtk::Box::builder()
-            .spacing(10)
-            .valign(gtk::Align::Center)
-            .hexpand(true)
-            .build();
-        row.append(&gtk::Image::from_icon_name(icon));
-        let title = gtk::Label::builder()
-            .label(name)
-            .xalign(0.0)
-            .hexpand(true)
-            .ellipsize(gtk::pango::EllipsizeMode::Middle)
-            .build();
-        row.append(&title);
-        if let Some(detail) = detail {
-            row.append(
-                &gtk::Label::builder()
-                    .label(detail)
-                    .css_classes(["dl-secondary"])
-                    .build(),
-            );
-        }
-        content.append(&row);
+fn fill_chip(content: &gtk::Box, icon: &str, name: &str, detail: Option<&str>) {
+    let row = gtk::Box::builder()
+        .spacing(10)
+        .valign(gtk::Align::Center)
+        .hexpand(true)
+        .build();
+    row.append(&gtk::Image::from_icon_name(icon));
+    let title = gtk::Label::builder()
+        .label(name)
+        .xalign(0.0)
+        .hexpand(true)
+        .ellipsize(gtk::pango::EllipsizeMode::Middle)
+        .build();
+    row.append(&title);
+    if let Some(detail) = detail {
+        row.append(
+            &gtk::Label::builder()
+                .label(detail)
+                .css_classes(["dl-secondary"])
+                .build(),
+        );
     }
+    content.append(&row);
 }
 
 impl Shared {
@@ -1228,35 +1276,49 @@ fn open_in_app(widget: &impl IsA<gtk::Widget>, hash: &str, name: &str) {
         .recursive(true)
         .mode(0o700)
         .create(&dir);
-    for old in std::fs::read_dir(&dir).into_iter().flatten().flatten() {
-        let stale = old
-            .metadata()
-            .and_then(|m| m.modified())
-            .ok()
-            .and_then(|t| t.elapsed().ok())
-            .is_none_or(|age| age.as_secs() > 3600);
-        if stale {
-            let _ = std::fs::remove_dir_all(old.path());
-        }
-    }
     let target = dir.join(&hash[..16]);
-    let _ = std::fs::DirBuilder::new()
-        .recursive(true)
-        .mode(0o700)
-        .create(&target);
+    let hash = hash.to_string();
     let file = target.join(notes::clean_name(name));
-    let _ = std::fs::remove_file(&file);
-    if store.export(hash, &file).is_err() {
-        super::toast_from(widget, "That file could not be opened.");
-        return;
-    }
-    let launcher = gtk::FileLauncher::new(Some(&gio::File::for_path(&file)));
     let window = widget.root().and_downcast::<gtk::Window>();
     let anchor = widget.as_ref().clone();
-    launcher.launch(window.as_ref(), gio::Cancellable::NONE, move |result| {
-        if result.is_err() {
-            super::toast_from(&anchor, "No app could open that file.");
+    // The decrypting export and its fsync run off the UI thread: a large
+    // attachment must not freeze the window.
+    glib::spawn_future_local(async move {
+        let exported = gio::spawn_blocking({
+            let (file, target) = (file.clone(), target.clone());
+            let dir = dir.clone();
+            move || {
+                for old in std::fs::read_dir(&dir).into_iter().flatten().flatten() {
+                    let stale = old
+                        .metadata()
+                        .and_then(|m| m.modified())
+                        .ok()
+                        .and_then(|t| t.elapsed().ok())
+                        .is_none_or(|age| age.as_secs() > 3600);
+                    if stale {
+                        let _ = std::fs::remove_dir_all(old.path());
+                    }
+                }
+                let _ = std::fs::DirBuilder::new()
+                    .recursive(true)
+                    .mode(0o700)
+                    .create(&target);
+                let _ = std::fs::remove_file(&file);
+                store.export(&hash, &file).is_ok()
+            }
+        })
+        .await
+        .unwrap_or(false);
+        if !exported {
+            super::toast_from(&anchor, "That file could not be opened.");
+            return;
         }
+        let launcher = gtk::FileLauncher::new(Some(&gio::File::for_path(&file)));
+        launcher.launch(window.as_ref(), gio::Cancellable::NONE, move |result| {
+            if result.is_err() {
+                super::toast_from(&anchor, "No app could open that file.");
+            }
+        });
     });
 }
 
@@ -1295,14 +1357,19 @@ fn save_as(widget: &impl IsA<gtk::Widget>, hash: &str, name: &str) {
 
 /// The picture at full size in a window of its own: Save as, Escape closes.
 fn show_picture(editor: &Rc<Editor>, hash: &str, name: &str) {
+    let (shown, hash_owned, name_owned) = (Rc::clone(editor), hash.to_string(), name.to_string());
+    load_texture(hash, MAX_VIEW_SIDE, move |texture| match texture {
+        Some(texture) => show_texture(&shown, &hash_owned, &name_owned, &texture),
+        None => super::toast_from(&shown.body, "This picture can't be shown."),
+    });
+}
+
+/// [`show_picture`] once its picture is decoded.
+fn show_texture(editor: &Rc<Editor>, hash: &str, name: &str, texture: &gdk::Texture) {
     let Some(window) = editor.root.root().and_downcast::<gtk::Window>() else {
         return;
     };
-    let Some(texture) = texture_of(hash) else {
-        super::toast_from(&editor.body, "This picture can't be shown.");
-        return;
-    };
-    let picture = gtk::Picture::for_paintable(&texture);
+    let picture = gtk::Picture::for_paintable(texture);
     picture.set_content_fit(gtk::ContentFit::Contain);
     picture.set_can_shrink(true);
     picture.update_property(&[gtk::accessible::Property::Label(name)]);
@@ -1348,6 +1415,26 @@ fn show_picture(editor: &Rc<Editor>, hash: &str, name: &str) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// C4: no picture is read or decoded on the main thread: the only decode
+    /// runs inside `gio::spawn_blocking`, at the size it is shown.
+    #[test]
+    fn pictures_are_decoded_off_the_main_thread() {
+        let production = crate::source_scan::production(include_str!("att.rs"));
+        assert!(!production.contains("fn texture_of"));
+        assert!(production.contains("gio::spawn_blocking(move || decode_picture(&hash, side))"));
+        assert_eq!(
+            production.matches("decode_picture(").count(),
+            2,
+            "defined and spawned"
+        );
+        assert_eq!(
+            production.matches(".read_all(").count(),
+            1,
+            "only in decode_picture"
+        );
+        assert!(production.contains("load_texture(&reference.hash, NOTE_PICTURE_SIDE"));
+    }
 
     fn line(hash_char: char) -> String {
         format!(

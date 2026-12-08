@@ -180,6 +180,7 @@ impl PhoneFacts {
                     Reach::Checking
                 }
                 DeviceStatus::Paired if device.feature_transport_ready => Reach::Ready,
+                DeviceStatus::Paired if device.gave_up() => Reach::Offline,
                 DeviceStatus::Paired => Reach::Connecting,
                 _ => Reach::Offline,
             },
@@ -264,7 +265,7 @@ impl Facts {
         check
             .install
             .filter(|_| check.level != Level::Ok)
-            .map(|packages| packages.command(self.distro))
+            .and_then(|packages| packages.command(self.distro))
     }
 }
 

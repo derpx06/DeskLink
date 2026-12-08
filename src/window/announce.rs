@@ -76,11 +76,18 @@ pub struct Tracker {
     twins: HashMap<(String, u64), Instant>,
     /// The last verdict logged per id: the log says a verdict once, not every pass.
     logged: HashMap<String, (bool, &'static str)>,
+    /// Ids that left the list since last taken: their banners are withdrawn.
+    withdrawn: Vec<String>,
     #[cfg(test)]
     lines: usize,
 }
 
 impl Tracker {
+    /// The ids whose notification left the phone's list (NOTIF-2).
+    pub fn take_withdrawn(&mut self) -> Vec<String> {
+        std::mem::take(&mut self.withdrawn)
+    }
+
     pub fn clear(&mut self) {
         *self = Self::default();
     }
@@ -122,6 +129,7 @@ impl Tracker {
             if !present.contains(&id) {
                 self.logged.remove(&id);
                 if let Some(seen) = self.seen.remove(&id) {
+                    self.withdrawn.push(id.clone());
                     self.gone.insert(id, (seen.signature, now));
                 }
             }
@@ -306,5 +314,18 @@ mod tests {
         let mut tracker = Tracker::default();
         assert_eq!(tracker.pass(&views, &|_| true, false, t0).len(), 3);
         assert!(tracker.pass(&views, &|_| true, false, t0).is_empty());
+    }
+
+    /// NOTIF-2: an id that leaves the list is handed back once, to withdraw
+    /// its banner.
+    #[test]
+    fn a_notification_that_left_the_list_is_withdrawn_once() {
+        let t0 = Instant::now();
+        let mut tracker = Tracker::default();
+        tracker.pass(&[view(&[("a", "hi", false)])], &|_| true, false, t0);
+        assert!(tracker.take_withdrawn().is_empty());
+        tracker.pass(&[view(&[])], &|_| true, false, t0);
+        assert_eq!(tracker.take_withdrawn().len(), 1);
+        assert!(tracker.take_withdrawn().is_empty());
     }
 }
