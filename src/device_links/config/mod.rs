@@ -707,6 +707,9 @@ impl Config {
         successor: Option<&str>,
     ) -> Result<(), String> {
         let previous = self.stored.trusted_devices.remove(device_id);
+        // The per-phone choices go with the pairing, but only if it saves:
+        // kept to put back when the save fails and the pairing returns.
+        let settings_before = self.stored.settings.clone();
         mirror_terminal_access(device_id, false);
         // Remote control of this desktop is a property of the pairing too,
         // and so is the contacts cache.
@@ -754,7 +757,11 @@ impl Config {
             }
             mirror_settings(&self.stored.settings);
         }
-        self.save_or_restore(device_id, previous)?;
+        if let Err(error) = self.save_or_restore(device_id, previous) {
+            self.stored.settings = settings_before;
+            mirror_settings(&self.stored.settings);
+            return Err(error);
+        }
         crate::device_links::relay_link::client::reset();
         Ok(())
     }

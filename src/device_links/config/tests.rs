@@ -1233,3 +1233,23 @@ fn a_newer_builds_per_device_fields_are_kept_and_an_unpair_forgets_the_choices()
     settings.set_peer_pref("x", PeerPref::DeskMic, true);
     let _ = fs::remove_dir_all(dir);
 }
+
+/// PAIRING-8: an unpair whose save fails leaves the pairing and the choices
+/// made for that phone together (not a trusted phone without its consents).
+#[test]
+fn a_failed_unpair_keeps_the_phones_choices() {
+    let dir = std::env::temp_dir().join(format!("desklink-unpair-fail-{}", Uuid::new_v4()));
+    let mut config = Config::load_from_dir(dir).unwrap();
+    let id = format!("phone-{}", Uuid::new_v4().simple());
+    config
+        .trust_device(
+            &DeviceInfo::local(id.clone(), "Pixel".into()),
+            "cert-1".into(),
+        )
+        .unwrap();
+    config.stored.settings.gallery_devices.insert(id.clone());
+    config.read_only = true;
+    assert!(config.untrust_device(&id).is_err());
+    assert!(config.stored.trusted_devices.contains_key(&id));
+    assert!(config.stored.settings.accepts_gallery_from(&id));
+}
