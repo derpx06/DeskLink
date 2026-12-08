@@ -28,6 +28,7 @@ use adw::subclass::prelude::*;
 
 use super::ui_kit::{self, ButtonKind, Status};
 use super::{confirm, ellipsized, named_widgets, text, toast_from, wrapped, DesklinkWindow};
+use crate::device_links::daemon::DaemonCommand;
 use crate::device_links::device::DeviceView;
 use crate::device_links::pty::registry::SessionInfo;
 use crate::device_links::webrtc::terminal_bridge::{attached_devices, end_device_sessions};
@@ -207,7 +208,7 @@ pub(super) struct Page {
     empty: super::clipboard::EmptyState,
     off: super::clipboard::EmptyState,
     /// "Open Settings" on the banner and on the empty page: hidden when the peer cannot open terminals at all.
-    settings_buttons: [gtk::Button; 2],
+    settings_buttons: [gtk::Button; 4],
     /// A search that finds nothing.
     none: super::clipboard::EmptyState,
     detail: gtk::Box,
@@ -221,6 +222,17 @@ pub(super) struct Page {
     /// The New Terminal menu's "Start in" folders, and what they were.
     folders: gtk::gio::Menu,
     shown_folders: RefCell<Vec<String>>,
+}
+
+/// The switch itself, on the page: lets the selected phone open terminals
+/// here (what Settings, Privacy and security, Terminal access does).
+fn allow_terminals(button: &gtk::Button) {
+    if let Some(window) = button.root().and_downcast::<DesklinkWindow>() {
+        if let (Some(daemon), Some(id)) = (window.daemon(), window.selected_id()) {
+            daemon.send(DaemonCommand::SetTerminalAccess(id, true));
+            window.refresh_soon();
+        }
+    }
 }
 
 fn open_privacy(button: &gtk::Button) {
@@ -269,6 +281,9 @@ impl Page {
             Some("Turn it on under Privacy and security to open these on the device."),
         );
         access.root.set_visible(false);
+        let allow_banner = ui_kit::button(ButtonKind::Primary, "Allow", None);
+        allow_banner.connect_clicked(allow_terminals);
+        access.add_action(&allow_banner);
         let open_settings = ui_kit::button(ButtonKind::Tonal, "Open Settings", None);
         open_settings.connect_clicked(open_privacy);
         access.add_action(&open_settings);
@@ -290,7 +305,11 @@ impl Page {
             "Terminal access is off",
             "Terminals still work here. Turn on access to open them from the device too.",
         );
-        let turn_on = ui_kit::button(ButtonKind::Primary, "Open Settings", None);
+        let allow = ui_kit::button(ButtonKind::Primary, "Allow terminals", None);
+        allow.set_halign(gtk::Align::Center);
+        allow.connect_clicked(allow_terminals);
+        off.root.append(&allow);
+        let turn_on = ui_kit::button(ButtonKind::Text, "Open Settings", None);
         turn_on.set_halign(gtk::Align::Center);
         turn_on.connect_clicked(open_privacy);
         off.root.append(&turn_on);
@@ -379,7 +398,7 @@ impl Page {
             list,
             note,
             access,
-            settings_buttons: [open_settings, turn_on],
+            settings_buttons: [open_settings, turn_on, allow_banner, allow],
             empty,
             off,
             none,
