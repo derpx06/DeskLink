@@ -261,14 +261,15 @@ class MousePadActivity : AppCompatActivity(), SharedPreferences.OnSharedPreferen
         val stage = ScreenControlPlugin.latestStatus
         val pending = !live && plugin?.viewRequestedAt != null &&
             (stage == getString(R.string.remote_screen_requesting) || stage == getString(R.string.remote_screen_waiting_frame))
-        when (backgroundAction(interactive, isFinishing, isChangingConfigurations, live, pending)) {
+        val extendLive = plugin?.remoteDisplay == org.desklink.mobile.plugins.screen.ScreenDisplay.EXTEND
+        when (backgroundAction(interactive, isFinishing, isChangingConfigurations, live, pending, extendLive)) {
             BackgroundAction.END_NOW -> {
                 stoppedForScreenOff = true
                 sendStopScreen()
             }
             // Left for another app: the desk keeps encoding and the phone decoding at full rate to nobody, so after a grace
             // period (coming back within it changes nothing) the view ends; the live notification can end it sooner.
-            BackgroundAction.END_AFTER_GRACE -> backgroundHandler.postDelayed(endInBackground, BACKGROUND_GRACE_MS)
+            BackgroundAction.END_AFTER_GRACE -> backgroundHandler.postDelayed(endInBackground, if (extendLive) EXTEND_BACKGROUND_GRACE_MS else BACKGROUND_GRACE_MS)
             BackgroundAction.NONE -> Unit
         }
     }
@@ -723,7 +724,9 @@ class MousePadActivity : AppCompatActivity(), SharedPreferences.OnSharedPreferen
             return
         }
         ViewerStatus(
-            extend = displayMode == org.desklink.mobile.plugins.screen.ScreenDisplay.EXTEND,
+            // Asked for Extend; once the computer's screen-ready says it mirrors instead (an older desk), the tag follows it.
+            extend = displayMode == org.desklink.mobile.plugins.screen.ScreenDisplay.EXTEND &&
+                !(stage == getString(R.string.remote_screen_waiting_frame) && plugin?.remoteDisplay != org.desklink.mobile.plugins.screen.ScreenDisplay.EXTEND),
             deviceName = deviceName(),
             stage = stage,
             waiting = waiting,
@@ -1216,16 +1219,20 @@ class MousePadActivity : AppCompatActivity(), SharedPreferences.OnSharedPreferen
         /** A view of the desk left running behind another app ends after this long. */
         const val BACKGROUND_GRACE_MS = 60_000L
 
+        /** An Extend monitor holds the computer's windows: ending it moves them, so it gets a longer grace, screen off too. */
+        const val EXTEND_BACKGROUND_GRACE_MS = 300_000L
+
         fun backgroundAction(
             interactive: Boolean,
             finishing: Boolean,
             changingConfiguration: Boolean,
             live: Boolean,
             pending: Boolean = false,
+            extend: Boolean = false,
         ): BackgroundAction = when {
             finishing || changingConfiguration -> BackgroundAction.NONE
             !live -> if (pending) BackgroundAction.END_NOW else BackgroundAction.NONE
-            !interactive -> BackgroundAction.END_NOW
+            !interactive && !extend -> BackgroundAction.END_NOW
             else -> BackgroundAction.END_AFTER_GRACE
         }
 
