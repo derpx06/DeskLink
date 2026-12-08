@@ -326,6 +326,9 @@ pub(super) fn update_pair_state(
             device.verification_key = verification_key;
         }
     }
+    // A hidden window polls every few seconds: a pairing request must not
+    // wait for the next tick to be seen (its 30 s clock is running).
+    wake_ui();
 }
 
 pub(super) fn mark_status(
