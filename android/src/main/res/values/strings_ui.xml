@@ -1614,6 +1614,8 @@ SPDX-License-Identifier: GPL-2.0-only OR GPL-3.0-only OR LicenseRef-KDE-Accepted
     <string name="accent_green">Green</string>
     <string name="terminal_preview_cursor_hint">Terminal preview</string>
     <string name="remote_screen_not_allowed">%1$s does not allow screen sharing. Ask it to allow it, then try again.</string>
+    <string name="remote_screen_not_supported">%1$s cannot share its screen with DeskLink on this system.</string>
+    <string name="remote_screen_unsupported_here">%1$s cannot do that kind of screen sharing here. Try again as a mirror.</string>
     <string name="remote_screen_declined">%1$s said no to sharing its screen.</string>
     <string name="remote_control_peer_off">%1$s has not allowed control. Ask it to allow control.</string>
     <string name="remote_control_blocked_accessibility_off">Control is blocked: accessibility is off on %1$s.</string>

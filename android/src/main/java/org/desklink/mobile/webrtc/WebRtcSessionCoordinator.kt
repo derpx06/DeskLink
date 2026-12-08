@@ -2410,6 +2410,8 @@ class WebRtcSessionCoordinator(
                         when (message.reason) {
                             ScreenExchange.REASON_NOT_ALLOWED -> context.getString(R.string.remote_screen_not_allowed, device.name)
                             ScreenControlPlugin.REASON_DECLINED -> context.getString(R.string.remote_screen_declined, device.name)
+                            ScreenExchange.REASON_NOT_SUPPORTED -> context.getString(R.string.remote_screen_not_supported, device.name)
+                            "unsupported" -> context.getString(R.string.remote_screen_unsupported_here, device.name)
                             else -> message.reason
                         },
                     )
