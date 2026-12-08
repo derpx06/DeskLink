@@ -495,6 +495,25 @@ pub(crate) fn wake_ui() {
     });
 }
 
+fn blank_media() -> MediaStatus {
+    MediaStatus {
+        player: String::new(),
+        player_list: Vec::new(),
+        title: String::new(),
+        artist: String::new(),
+        album: String::new(),
+        is_playing: false,
+        volume: None,
+        position: None,
+        length: None,
+        can_seek: false,
+        position_at: None,
+        seek_hold: None,
+        album_art_url: None,
+        album_art: None,
+    }
+}
+
 pub(super) fn update_media_from_packet(
     devices: &Arc<Mutex<HashMap<String, DeviceView>>>,
     device_id: &str,
@@ -517,22 +536,7 @@ pub(super) fn update_media_from_packet(
                 .as_ref()
                 .is_none_or(|players| players.contains(&media.player))
         });
-        let mut media = cached.unwrap_or_else(|| MediaStatus {
-            player: String::new(),
-            player_list: Vec::new(),
-            title: String::new(),
-            artist: String::new(),
-            album: String::new(),
-            is_playing: false,
-            volume: None,
-            position: None,
-            length: None,
-            can_seek: false,
-            position_at: None,
-            seek_hold: None,
-            album_art_url: None,
-            album_art: None,
-        });
+        let mut media = cached.unwrap_or_else(blank_media);
 
         if let Some(players) = string_vec(packet.body.get("playerList")) {
             // No players on the phone: nothing to show.
@@ -546,7 +550,24 @@ pub(super) fn update_media_from_packet(
             }
         }
         if let Some(player) = packet.get_str("player") {
-            media.player = sanitize_text(player, 120);
+            let player = sanitize_text(player, 120);
+            if !media.player.is_empty() && media.player != player {
+                // MEDIA-2: another player's state. A paused one never
+                // replaces the one that plays; one that plays (or when none
+                // does) starts from its own state, not the previous one's.
+                let incoming_playing = packet
+                    .get_bool("isPlaying")
+                    .or_else(|| packet.get_bool("playing"))
+                    .unwrap_or(false);
+                if media.is_playing && !incoming_playing {
+                    device.media_status = Some(media);
+                    return None;
+                }
+                let list = std::mem::take(&mut media.player_list);
+                media = blank_media();
+                media.player_list = list;
+            }
+            media.player = player;
         }
         if let Some(title) = packet.get_str("title") {
             media.title = sanitize_text(title, 240);
@@ -1260,6 +1281,31 @@ mod tests {
         none.set("playerList", serde_json::json!([]));
         update_media_from_packet(&devices, &info.id, &none);
         assert_eq!(title(&devices), None);
+    }
+
+    /// MEDIA-2: a paused player's state never replaces the one that plays; a
+    /// playing one takes over with its own state.
+    #[test]
+    fn a_paused_player_does_not_replace_the_one_that_plays() {
+        let (devices, info) = test_devices();
+        let state = |player: &str, title: &str, playing: bool| {
+            let mut packet = NetworkPacket::new(crate::device_links::packet::PACKET_TYPE_MPRIS);
+            packet.set("playerList", serde_json::json!(["Spotify", "Firefox"]));
+            packet.set("player", player);
+            packet.set("title", title);
+            packet.set("isPlaying", playing);
+            packet
+        };
+        let shown = |devices: &Arc<Mutex<HashMap<String, DeviceView>>>| {
+            let devices = devices.lock().unwrap();
+            let media = devices[&info.id].media_status.clone().unwrap();
+            (media.player, media.title)
+        };
+        update_media_from_packet(&devices, &info.id, &state("Spotify", "Blurred", true));
+        update_media_from_packet(&devices, &info.id, &state("Firefox", "A video", false));
+        assert_eq!(shown(&devices), ("Spotify".into(), "Blurred".into()));
+        update_media_from_packet(&devices, &info.id, &state("Firefox", "A video", true));
+        assert_eq!(shown(&devices), ("Firefox".into(), "A video".into()));
     }
 
     #[test]

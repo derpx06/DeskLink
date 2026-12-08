@@ -1013,11 +1013,6 @@ mod tests {
             "playing"
         );
         assert_eq!(name(target(&players, None, &none)), Some("Firefox".into()));
-        assert_eq!(
-            packet.body.get("playingList"),
-            Some(&serde_json::json!(["Firefox"])),
-            "MEDIA-1: the playing players are named"
-        );
         let paused = [player("Spotify", false), player("Firefox", false)];
         let mut last = HashMap::new();
         last.insert("org.mpris.MediaPlayer2.Spotify".to_string(), Instant::now());
@@ -1052,6 +1047,11 @@ mod tests {
         assert_eq!(
             packet.body.get("playerList"),
             Some(&serde_json::json!(["Spotify", "Firefox"]))
+        );
+        assert_eq!(
+            packet.body.get("playingList"),
+            Some(&serde_json::json!(["Firefox"])),
+            "MEDIA-1: the playing players are named"
         );
 
         let paused = [player("Spotify", false), player("Firefox", false)];
