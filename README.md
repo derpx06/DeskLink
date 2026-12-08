@@ -30,6 +30,9 @@ KDE product and does not interoperate with KDE Connect peers.
 
 ### Supported distributions
 
+Packages are built from this repository, not published for every distribution
+listed: only the Flatpak bundle and the AUR packages are ready to install. For
+the rest, build the package yourself ([`packaging/`](packaging/README.md)).
 | Distribution | How | Notes |
 |---|---|---|
 | Any (x86_64) | Flatpak bundle from GitHub Releases | Everything bundled; not a sandbox (see below) |
@@ -235,7 +238,7 @@ Details are in [`SECURITY.md`](SECURITY.md).
 
 DeskLink tells you, when you open it, that a newer version exists and shows the right way to update for
 how you installed it (it never installs anything itself). The check is one anonymous HTTPS request a day
-for a signed file; no name, device ID or pairing data is sent. Turn it off in Settings > About. Details:
+for a signed file; no name, device ID or pairing data is sent. Turn it off in Settings > Advanced. Details:
 [`docs/UPDATES.md`](docs/UPDATES.md).
 
 ## What it does not do

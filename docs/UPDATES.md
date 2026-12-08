@@ -21,7 +21,7 @@ has already seen. Nothing in it can run a command: it can only show text and a l
 no account, and no cookies. The only thing about you in it is DeskLink's version number, in the
 `User-Agent` line. The server can see your network address and the time, as any website can.
 
-**Turn it off.** Settings > About > Updates > **Check automatically**. With it off, DeskLink makes no
+**Turn it off.** Settings > Advanced > Updates > **Check automatically**. With it off, DeskLink makes no
 update request at all; **Check for updates** still works when you press it. A build that was made
 without an update address shows "Updates aren't set up in this build" and does nothing.
 
