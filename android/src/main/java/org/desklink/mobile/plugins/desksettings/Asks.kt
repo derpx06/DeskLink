@@ -359,10 +359,12 @@ class AskBook(private val now: () -> Long = System::currentTimeMillis) {
     fun state(key: String, promptsOff: Boolean = false): State? {
         val ask = asks[key] ?: return null
         return when {
-            ask.undelivered -> State.UNDELIVERED
+            // The desk's own order (asks.rs state_of): declined, undelivered, blocked, then timed out. With its prompts off the ask is
+            // blocked for as long as the desk keeps it, not "didn't answer" after a minute.
             ask.declined -> State.DECLINED
-            now() - ask.at >= Asks.WAIT_MS -> State.TIMED_OUT
+            ask.undelivered -> State.UNDELIVERED
             promptsOff -> State.BLOCKED
+            now() - ask.at >= Asks.WAIT_MS -> State.TIMED_OUT
             else -> State.WAITING
         }
     }

@@ -125,6 +125,8 @@ class DeskSettingsPlugin : Plugin() {
             sendAsk(key)
         }
         asksChanged++
+        // Nobody answering is a state change nothing else announces: the screens redraw when the wait ends, so "Waiting" becomes "Ask again".
+        android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({ asksChanged++ }, Asks.WAIT_MS + 50)
         return true
     }
 
