@@ -757,9 +757,8 @@ mod command_log_tests {
         assert!(
             matches!(&carry, Some(DaemonCommand::SendMousepadRequest(_, p)) if p.contains_key("singlerelease"))
         );
-        assert_eq!(
-            rx.try_recv().map(|_| ()).is_ok(),
-            true,
+        assert!(
+            rx.try_recv().is_ok(),
             "the move after the release is still queued"
         );
     }

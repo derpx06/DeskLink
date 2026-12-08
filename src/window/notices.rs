@@ -786,19 +786,6 @@ pub(super) fn toast_seconds(message: &str) -> u32 {
     }
 }
 
-#[cfg(test)]
-mod toast_time_tests {
-    use super::toast_seconds;
-
-    #[test]
-    fn a_toast_stays_as_long_as_it_takes_to_read() {
-        assert_eq!(toast_seconds("Sent"), 3);
-        assert_eq!(toast_seconds(&"x".repeat(200)), 8);
-        assert!(toast_seconds("That code has expired — scan the new one") >= 6);
-        assert!(toast_seconds("Select a device first") >= 6);
-    }
-}
-
 /// How long after a feature toast a failing click still takes it down.
 const OPTIMISTIC_TOAST_LIFE: std::time::Duration = std::time::Duration::from_secs(6);
 
@@ -864,4 +851,17 @@ pub(super) fn connect_words(introducer: &str, name: &str) -> (String, String) {
              it can use only what you then allow."
         ),
     )
+}
+
+#[cfg(test)]
+mod toast_time_tests {
+    use super::toast_seconds;
+
+    #[test]
+    fn a_toast_stays_as_long_as_it_takes_to_read() {
+        assert_eq!(toast_seconds("Sent"), 3);
+        assert_eq!(toast_seconds(&"x".repeat(200)), 8);
+        assert!(toast_seconds("That code has expired — scan the new one") >= 6);
+        assert!(toast_seconds("Select a device first") >= 6);
+    }
 }
