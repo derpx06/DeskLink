@@ -109,14 +109,22 @@ class UnlockActivity : AppCompatActivity() {
         authenticate()
     }
 
+    /** A prompt is up: a second offer arriving meanwhile (singleTop) must not stack another over it (UNLOCK-8a). */
+    private var prompting = false
+
     private fun authenticate() {
         val desk = DeskNames.of(deviceId)
         if (!Biometrics.available(this, Biometrics.STRONG_OR_CREDENTIAL)) {
-            // No screen lock at all: nothing proves it is the owner holding the phone.
-            DeskToast.show(this, R.string.unlock_no_screen_lock, true)
+            // No screen lock at all: nothing proves it is the owner holding the phone. Said, and the sheet goes: its button could never work (UNLOCK-8b).
+            DeskToast.system(this, R.string.unlock_no_screen_lock, true)
+            plugin?.decline()
+            finish()
             return
         }
+        if (prompting) return
+        prompting = true
         Biometrics.prompt(this, getString(R.string.unlock_title, desk), getString(R.string.unlock_prompt_subtitle), Biometrics.STRONG_OR_CREDENTIAL, negative = null) { result ->
+            prompting = false
             when (result) {
                 is BiometricResult.Succeeded -> {
                     val sent = plugin?.approve() == true
