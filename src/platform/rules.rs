@@ -608,9 +608,21 @@ pub fn evaluate(probe: &Probe) -> Vec<Check> {
         )
     });
 
+    let stale = crate::device_links::portal_health::stale_words_for(crate::desktop_env::detect(
+        &probe.desktop,
+    ));
     // A second display.
     rows.push(
-        if wayland
+        if wayland && probe.screencast_stale {
+            check(
+                "extend",
+                "Device as a second display (Extend)",
+                Level::Missing,
+                stale,
+                None,
+            )
+            .tech("The portal frontend reports no virtual source while the desktop's backend has one.")
+        } else if wayland
             && has_portal("ScreenCast")
             && probe.screencast_sources.is_some_and(|s| s & 4 != 0)
             // Hyprland's VIRTUAL source shares a workspace, not a new monitor,
@@ -649,28 +661,37 @@ pub fn evaluate(probe: &Probe) -> Vec<Check> {
     );
 
     // Glide.
-    rows.push(
-        if wayland && has_portal("InputCapture") && probe.input_capture.is_some_and(|c| c & 3 == 3)
-        {
-            check(
-                "glide",
-                "Move the pointer to the device (Glide)",
-                Level::Ok,
-                "This desktop can hand the mouse and keyboard to the device.",
-                None,
-            )
-        } else {
-            check(
-                "glide",
-                "Move the pointer to the device (Glide)",
-                Level::Missing,
-                "This desktop cannot hand the mouse and keyboard to another device. GNOME 45 \
+    rows.push(if wayland && probe.input_capture_stale {
+        check(
+            "glide",
+            "Move the pointer to the device (Glide)",
+            Level::Missing,
+            stale,
+            None,
+        )
+        .tech("The portal frontend reports no input capture while the desktop's backend has it.")
+    } else if wayland
+        && has_portal("InputCapture")
+        && probe.input_capture.is_some_and(|c| c & 3 == 3)
+    {
+        check(
+            "glide",
+            "Move the pointer to the device (Glide)",
+            Level::Ok,
+            "This desktop can hand the mouse and keyboard to the device.",
+            None,
+        )
+    } else {
+        check(
+            "glide",
+            "Move the pointer to the device (Glide)",
+            Level::Missing,
+            "This desktop cannot hand the mouse and keyboard to another device. GNOME 45 \
                  or later and KDE Plasma 6.1 or later can, in a Wayland session.",
-                None,
-            )
-            .tech("Needs the InputCapture portal with keyboard and pointer (SupportedCapabilities 3).")
-        },
-    );
+            None,
+        )
+        .tech("Needs the InputCapture portal with keyboard and pointer (SupportedCapabilities 3).")
+    });
 
     // Lock, unlock, resume.
     rows.push(if probe.system_names.contains(LOGIND) {

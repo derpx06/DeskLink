@@ -1027,3 +1027,36 @@ fn a_wobbly_windows_extension_is_reported_as_hiding_a_dragged_window() {
     assert_eq!(row.level, Level::Limited);
     assert!(row.tech.contains("compiz-windows-effect"));
 }
+
+/// A frontend that started incompletely says so, naming the desktop, and
+/// never claims a version is needed.
+#[test]
+fn a_stale_portal_is_told_as_such_for_extend_and_glide() {
+    for (desktop, words) in [
+        (
+            "GNOME",
+            "GNOME's screen sharing service started incompletely",
+        ),
+        (
+            "KDE",
+            "Plasma's screen sharing service started incompletely",
+        ),
+        (
+            "sway",
+            "The desktop's screen sharing service started incompletely",
+        ),
+    ] {
+        let rows = evaluate(&Probe {
+            desktop: desktop.into(),
+            screencast_sources: Some(3),
+            input_capture: Some(0),
+            screencast_stale: true,
+            input_capture_stale: true,
+            ..full()
+        });
+        for id in ["extend", "glide"] {
+            assert_eq!(row(&rows, id).level, Level::Missing, "{desktop} {id}");
+            assert_eq!(row(&rows, id).detail, words, "{desktop} {id}");
+        }
+    }
+}

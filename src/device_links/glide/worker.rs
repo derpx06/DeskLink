@@ -504,6 +504,7 @@ fn wait_until_available(context: &glib::MainContext, connection: &gio::DBusConne
         if SHUTDOWN.load(std::sync::atomic::Ordering::Acquire) {
             return false;
         }
+        crate::platform::refresh();
     }
 }
 

@@ -206,6 +206,11 @@ pub struct Probe {
     pub screencast_sources: Option<u32>,
     /// InputCapture `SupportedCapabilities` (3 is keyboard and pointer).
     pub input_capture: Option<u32>,
+    /// The portal frontend lacks the virtual source while the desktop's own
+    /// backend has it (it started incompletely).
+    pub screencast_stale: bool,
+    /// The same for input capture.
+    pub input_capture_stale: bool,
     /// GStreamer elements found, from the list [`WATCHED_ELEMENTS`].
     pub elements: BTreeSet<String>,
     pub pipewire_socket: bool,
@@ -368,8 +373,16 @@ fn spawn_probe(log: bool, after: std::time::Duration) {
                     eprintln!("[DeskLink] {}: {} {}", row.title, row.detail, row.tech);
                 }
             }
+            let stale = rows
+                .iter()
+                .any(|row| crate::device_links::portal_health::is_stale_words(&row.detail));
             store(rows);
             PROBING.store(false, Ordering::Release);
+            crate::device_links::daemon::state::wake_ui();
+            // A stale portal is looked at again until it is fixed.
+            if stale {
+                spawn_probe(false, std::time::Duration::from_secs(30));
+            }
         });
 }
 
