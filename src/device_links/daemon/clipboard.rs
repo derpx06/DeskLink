@@ -469,7 +469,7 @@ const WL_COPY_ARGS: &[&str] = &["--type", "text/plain;charset=utf-8"];
 /// Hands `text` to a clipboard program on its standard input (`wl-copy`
 /// forks into the background to keep serving the selection and exits at
 /// once). `false` when the program is missing or fails.
-fn pipe_to_copier(program: &str, args: &[&str], text: &str) -> bool {
+fn pipe_to_copier(program: &str, args: &[&str], data: impl AsRef<[u8]>) -> bool {
     use std::io::Write;
     let Ok(mut child) = std::process::Command::new(program)
         .args(args)
@@ -483,7 +483,7 @@ fn pipe_to_copier(program: &str, args: &[&str], text: &str) -> bool {
     let written = child
         .stdin
         .take()
-        .is_some_and(|mut stdin| stdin.write_all(text.as_bytes()).is_ok());
+        .is_some_and(|mut stdin| stdin.write_all(data.as_ref()).is_ok());
     child.wait().is_ok_and(|status| status.success()) && written
 }
 
@@ -673,13 +673,10 @@ fn should_read(watched: bool, generation: u64, read: u64, nobody: bool) -> bool 
 static WAYLAND_READ: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
 /// Whether to read the Wayland clipboard: a Wayland session that is not
-/// GNOME. Mutter mirrors every copy into Xwayland and has no data-control
+/// GNOME Shell (Budgie and Flashback list `GNOME` too, but run other compositors). Mutter mirrors every copy into Xwayland and has no data-control
 /// (`wl-paste` would open a window there to get the clipboard).
 fn wayland_reader_wanted(wayland_display: bool, desktop: &str) -> bool {
-    wayland_display
-        && !desktop
-            .split(':')
-            .any(|name| name.eq_ignore_ascii_case("GNOME"))
+    wayland_display && !crate::platform::is_gnome_shell(desktop)
 }
 
 /// `wl-paste` with `args`, given at most two seconds (a copying app that
@@ -720,13 +717,23 @@ fn watch_wayland_changes() {
         .spawn(|| {
             use std::io::BufRead;
             // One line per change; the command drains what it is handed.
-            let Ok(mut child) = std::process::Command::new("wl-paste")
+            use std::os::unix::process::CommandExt;
+            let mut command = std::process::Command::new("wl-paste");
+            command
                 .args(["--watch", "sh", "-c", "cat > /dev/null; echo"])
                 .stdin(std::process::Stdio::null())
                 .stdout(std::process::Stdio::piped())
-                .stderr(std::process::Stdio::null())
-                .spawn()
-            else {
+                .stderr(std::process::Stdio::null());
+            // SAFETY: prctl is async-signal-safe and touches nothing of ours. The watcher must
+            // not outlive DeskLink (it would run on, and a restart would start a second one);
+            // this thread lives as long as the watch, so the signal means the process is gone.
+            unsafe {
+                command.pre_exec(|| {
+                    libc::prctl(libc::PR_SET_PDEATHSIG, libc::SIGTERM);
+                    Ok(())
+                });
+            }
+            let Ok(mut child) = command.spawn() else {
                 return;
             };
             let Some(changes) = child.stdout.take() else {
@@ -880,6 +887,13 @@ fn place_image(png: &[u8]) {
             debug_log!("[Clipboard] Image from the device refused: too large or undecodable");
             return;
         };
+        // Wayland sessions that read the clipboard with wl-paste (Plasma, sway, COSMIC...) get it
+        // from wl-copy too: arboard writes the X11 selection, which KWin shows only to X11 windows.
+        if WAYLAND_READ.load(Ordering::Acquire)
+            && pipe_to_copier("wl-copy", &["--type", "image/png"], &png)
+        {
+            return;
+        }
         drop(png);
         let placed = X11_CLIPBOARD.lock().is_ok_and(|mut held| {
             if held.is_none() {
@@ -925,6 +939,27 @@ fn copied_image(clipboard: &mut arboard::Clipboard) -> Option<std::path::PathBuf
     }
     let image = clipboard.get_image().ok()?;
     let png = rgba_to_png(image.width, image.height, image.bytes.into_owned())?;
+    write_clipboard_png(&png)
+}
+
+/// An image on the Wayland clipboard (read with `wl-paste`), as a PNG file; `None` when there is
+/// none, it is a password manager's, or it is over the size bound.
+// ponytail: image/png only; a copy offered only as JPEG is not shared. Convert if it is seen.
+fn wayland_image() -> Option<std::path::PathBuf> {
+    let types = wl_paste(&["--list-types"]).filter(|output| output.status.success())?;
+    let types: Vec<String> = String::from_utf8_lossy(&types.stdout)
+        .lines()
+        .map(str::to_string)
+        .collect();
+    if is_password_hint(&types) || !types.iter().any(|kind| kind == "image/png") {
+        return None;
+    }
+    let png = wl_paste(&["--type", "image/png"]).filter(|output| output.status.success())?;
+    write_clipboard_png(&png.stdout)
+}
+
+/// `png` as a private file to send, unless it is over the bound.
+fn write_clipboard_png(png: &[u8]) -> Option<std::path::PathBuf> {
     if png.len() as u64 > crate::device_links::webrtc::transfer_manager::MAX_CLIPBOARD_IMAGE_BYTES {
         return None;
     }
@@ -935,7 +970,7 @@ fn copied_image(clipboard: &mut arboard::Clipboard) -> Option<std::path::PathBuf
     crate::device_links::private_fs::create_dir_all(&dir).ok()?;
     let path = dir.join("clipboard.png");
     debug_log!("[Clipboard] Image copied here: {} bytes of PNG", png.len());
-    crate::device_links::private_fs::write(&path, &png).ok()?;
+    crate::device_links::private_fs::write(&path, png).ok()?;
     Some(path)
 }
 
@@ -1014,18 +1049,19 @@ impl DaemonWorker {
                 note_current(&current_text);
                 forget_examined(&mut examined, &current_text);
                 if current_text.is_empty() {
-                    // Images are read from X11 only: a Wayland reader's X11
-                    // selection may be an old copy.
-                    if wayland {
-                        continue;
-                    }
                     // No text: perhaps an image, read once per copy.
                     let generation = OWNER_GEN.load(Ordering::Acquire);
                     if generation != image_gen {
                         image_gen = generation;
                         let seen = now_ms();
                         if !superseded(seen, REMOTE_AT.load(Ordering::Acquire)) {
-                            if let Some(path) = handle.as_mut().and_then(copied_image) {
+                            // A Wayland reader's X11 selection may be an old copy: ask Wayland.
+                            let path = if wayland {
+                                wayland_image()
+                            } else {
+                                handle.as_mut().and_then(copied_image)
+                            };
+                            if let Some(path) = path {
                                 send_image(&sessions, &path);
                                 if let Some(dir) = path.parent() {
                                     let _ = std::fs::remove_dir_all(dir);
@@ -1238,6 +1274,8 @@ mod tests {
         for desktop in ["GNOME", "ubuntu:GNOME", "Pop:GNOME", "gnome"] {
             assert!(!wayland_reader_wanted(true, desktop), "{desktop}");
         }
+        // Budgie on labwc lists GNOME too but is not Mutter.
+        assert!(wayland_reader_wanted(true, "Budgie:GNOME"));
         assert!(!wayland_reader_wanted(false, "KDE"), "an X11 session");
     }
 
