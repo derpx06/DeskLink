@@ -128,4 +128,12 @@ class HealthReportTest {
         assertEquals("power.battery", PeerPermissions.get("d")!!.req.single().id)
         PeerPermissions.clear()
     }
+
+    @Test
+    fun theAttentionCountMergesWhatSeveralPhonesListOnce() {
+        val battery = Health.Reported(null, "power.battery", Health.Reason.BATTERY_OPTIMISED, Health.Fix.OPEN_BATTERY)
+        val glide = Health.Reported(Neutral.GLIDE, "service.accessibility", Health.Reason.ACCESSIBILITY_OFF, Health.Fix.OPEN_ACCESSIBILITY)
+        val control = glide.copy(feature = Neutral.CONTROL)
+        assertEquals(listOf(battery, glide, control), LocalHealth.merge(listOf(listOf(battery, glide), listOf(battery, control))))
+    }
 }

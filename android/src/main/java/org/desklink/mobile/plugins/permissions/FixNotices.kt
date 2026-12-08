@@ -74,7 +74,7 @@ object FixNotices {
     private fun gateKey(deskId: String, feature: String, id: String) = "$deskId|$feature|$id"
 
     @StringRes
-    private fun featureName(key: String?): Int = when (key) {
+    fun featureName(key: String?): Int = when (key) {
         Neutral.SCREEN -> R.string.health_feature_screen
         Neutral.CONTROL -> R.string.health_feature_control
         Neutral.NOTIFICATIONS -> R.string.health_feature_notifications

@@ -528,11 +528,22 @@ class BackgroundService : Service() {
             notification.setContentTitle(getString(R.string.app_name))
         }
 
+        // One line when something needs the person (docs/HEALTH.md): the count first, the connection after it.
+        val attention = if (::applicationInstance.isInitialized) org.desklink.mobile.plugins.permissions.LocalHealth.attention(this).size else 0
+        val attentionLine = when {
+            attention == 1 -> getString(R.string.health_attention_one)
+            attention > 1 -> getString(R.string.health_attention_many, attention)
+            else -> null
+        }
+        if (attentionLine != null) {
+            val open = Intent(this, MainActivity::class.java).putExtra(MainActivity.EXTRA_SETTINGS_PAGE, org.desklink.mobile.ui.compose.screen.settings.SettingsPage.PERMISSIONS)
+            notification.addAction(0, getString(R.string.health_attention_title), PendingIntent.getActivity(this, 5, open, UPDATE_IMMUTABLE_FLAGS))
+        }
         if (connectedDevices.isEmpty()) {
-            notification.setContentText(getString(R.string.foreground_notification_no_devices))
+            notification.setContentText(attentionLine ?: getString(R.string.foreground_notification_no_devices))
         }
         else {
-            notification.setContentText(getString(R.string.foreground_notification_devices, connectedDevices.joinToString(", ")))
+            notification.setContentText(attentionLine ?: getString(R.string.foreground_notification_devices, connectedDevices.joinToString(", ")))
 
             val powerManager = getSystemService<PowerManager>()
             val ignoresBatteryOptimizations = powerManager

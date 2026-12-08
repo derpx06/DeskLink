@@ -52,6 +52,24 @@ object LocalHealth {
     /** [key]'s first unmet requirement here, or null: what a notification "<Feature> can't work" is made from. */
     fun firstFor(f: LocalFacts, key: String): Reported? = req(f).firstOrNull { it.feature == key }
 
+    /** One entry per requirement and feature, the device-wide ones once however many phones list them. */
+    fun merge(lists: List<List<Reported>>): List<Reported> = lists.flatten().distinctBy { (it.feature ?: "*") + "|" + it.id }
+
+    /** The line of the foreground notification and the Settings list: "N things need attention" counts these. */
+    fun attention(context: Context): List<Reported> = runCatching {
+        val devices = org.desklink.mobile.DeskLinkApplication.getInstance().devices.values.filter { it.isPaired }
+        if (devices.isEmpty()) {
+            val h = read(context)
+            return@runCatching merge(listOf(buildList {
+                fun add(id: String) { Health.requirement(id)?.let { add(Reported.of(it, null)) } }
+                if (!h.notificationsOk) add("os.notifications")
+                if (!h.batteryExempt) add("power.battery")
+                if (h.autostartUnseen) add("power.autostart")
+            }))
+        }
+        merge(devices.map { req(LocalPermissions.facts(context, it)) })
+    }.getOrDefault(emptyList())
+
     fun read(context: Context): HealthFacts {
         val prefs = PreferenceManager.getDefaultSharedPreferences(context)
         val verdict = runCatching { RequestReach.check(context, NotificationHelper.Channels.REQUESTS, inFront = false) }.getOrNull()
