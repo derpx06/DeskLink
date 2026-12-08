@@ -496,7 +496,8 @@ class BackgroundService : Service() {
         // Safe mode (onCreate returned early) has no application instance: the "no devices" notification.
         val devices = if (::applicationInstance.isInitialized) applicationInstance.devices.values else emptyList()
         for (device in devices) {
-            if (device.isReachable && device.isPaired) {
+            // Features flowing, not just a bootstrap link: "Connected" is said only when it is true (CONNECTION-4).
+            if (device.hasActiveWebRtcFeatureTransport && device.isPaired) {
                 connectedDeviceIds.add(device.deviceId)
                 connectedDevices.add(device.name)
             }
