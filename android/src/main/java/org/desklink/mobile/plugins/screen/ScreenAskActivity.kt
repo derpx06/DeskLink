@@ -121,7 +121,7 @@ class ScreenAskActivity : AppCompatActivity() {
 
         /** The ask is moot (the share ended, the desk gave up): its pop-up goes, without telling the desk anything. */
         fun finishFor(deviceId: String) {
-            current?.get()?.takeIf { it.deviceId == deviceId }?.runOnUiThread { it.answered = true; it.finish() }
+            current?.get()?.takeIf { it.deviceId == deviceId }?.let { a -> a.runOnUiThread { a.answered = true; a.finish() } }
         }
 
         /** The desk whose ask is on screen now, if any: the heads-up fallback is not posted over it. */
