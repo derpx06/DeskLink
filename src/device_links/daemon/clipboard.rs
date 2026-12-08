@@ -892,6 +892,9 @@ fn place_image(png: &[u8]) {
         if WAYLAND_READ.load(Ordering::Acquire)
             && pipe_to_copier("wl-copy", &["--type", "image/png"], &png)
         {
+            // CLIPBOARD-10: stamped again once it is placed: a slow decode
+            // must not let the poll read it back as the user's own copy.
+            REMOTE_AT.store(now_ms(), Ordering::Release);
             return;
         }
         drop(png);
@@ -910,6 +913,7 @@ fn place_image(png: &[u8]) {
             })
         });
         if placed {
+            REMOTE_AT.store(now_ms(), Ordering::Release);
             return;
         }
         let (Ok(w), Ok(h)) = (i32::try_from(width), i32::try_from(height)) else {
@@ -926,6 +930,7 @@ fn place_image(png: &[u8]) {
             if let Some(display) = gtk::gdk::Display::default() {
                 gtk::prelude::DisplayExt::clipboard(&display).set_texture(&texture);
             }
+            REMOTE_AT.store(now_ms(), Ordering::Release);
         });
     });
 }
@@ -995,6 +1000,8 @@ impl DaemonWorker {
             watch_wayland_changes();
             // The owner change last looked at for an image.
             let mut image_gen = OWNER_GEN.load(Ordering::Acquire);
+            // Polls a not-ready phone is waited for (CLIPBOARD-11).
+            let mut image_retries = 0u8;
             // One connection to the clipboard, kept (a new one every second
             // was most of what an idle DeskLink did), and the owner change
             // last read for text.
@@ -1062,7 +1069,16 @@ impl DaemonWorker {
                                 handle.as_mut().and_then(copied_image)
                             };
                             if let Some(path) = path {
-                                send_image(&sessions, &path);
+                                if send_image(&sessions, &path) && image_retries < 15 {
+                                    // A phone was not ready: read it again
+                                    // next poll, not lost (CLIPBOARD-11);
+                                    // 15 tries bound the re-encoding.
+                                    image_retries += 1;
+                                    image_gen = u64::MAX;
+                                    text_gen = read_again();
+                                } else {
+                                    image_retries = 0;
+                                }
                                 if let Some(dir) = path.parent() {
                                     let _ = std::fs::remove_dir_all(dir);
                                 }
@@ -1072,7 +1088,7 @@ impl DaemonWorker {
                     continue;
                 }
 
-                let Ok(last) = get_last_clipboard().lock() else {
+                let Ok(mut last) = get_last_clipboard().lock() else {
                     continue;
                 };
                 if *last == current_text {
@@ -1081,6 +1097,9 @@ impl DaemonWorker {
                     examined = None;
                     continue;
                 }
+                // CLIPBOARD-2: a copy made here replaces what the phone put
+                // there, so the phone's text copied again later is news.
+                last.clear();
                 drop(last);
                 if examined
                     .as_ref()
@@ -1115,7 +1134,14 @@ impl DaemonWorker {
                 let settings = crate::device_links::config::app_settings();
                 for binding in sessions.current_bindings() {
                     // This phone's own switch (else the computer-wide one).
-                    if !settings.shares_clipboard_with(&binding.device_id) {
+                    // CLIPBOARD-1: nor to a phone whose handover lacks the
+                    // clipboard (its plugin is off): that send is an error.
+                    if !settings.shares_clipboard_with(&binding.device_id)
+                        || !crate::device_links::features::peer_accepts(
+                            &binding.device_id,
+                            PACKET_TYPE_CLIPBOARD,
+                        )
+                    {
                         continue;
                     }
                     let already_sent = LAST_SENT_BY_DEVICE
@@ -1221,22 +1247,52 @@ fn too_large_words() -> String {
         .to_string()
 }
 
+/// The text on the clipboard now, read the way the poll reads it: Wayland's
+/// on compositors where X11's is stale (CLIPBOARD-8). `Ok("")` when there is
+/// none.
+pub(crate) fn read_text_now() -> Result<String, arboard::Error> {
+    if WAYLAND_READ.load(Ordering::Acquire) {
+        return Ok(wayland_text());
+    }
+    match arboard::Clipboard::new().and_then(|mut clipboard| clipboard.get_text()) {
+        Err(arboard::Error::ContentNotAvailable) => Ok(String::new()),
+        other => other,
+    }
+}
+
 /// Sends a copied image to every phone with a ready link (the transfer
 /// keeps its own snapshot, so `path` may go right after).
-fn send_image(sessions: &Arc<crate::device_links::core::DeviceManager>, path: &std::path::Path) {
+///
+/// Only to a phone that shares the clipboard and takes it (CLIPBOARD-3).
+/// True when a paired, sharing phone was not ready: the copy is then looked
+/// at again on the next poll (CLIPBOARD-11).
+fn send_image(
+    sessions: &Arc<crate::device_links::core::DeviceManager>,
+    path: &std::path::Path,
+) -> bool {
+    let settings = crate::device_links::config::app_settings();
+    let mut waiting = false;
     for binding in sessions.current_bindings() {
         let paired = sessions
             .with_session(&binding, |session| {
                 session.pairing.state == PairState::Paired
             })
             .unwrap_or(false);
-        if !paired || !sessions.is_current(&binding) {
+        if !paired
+            || !sessions.is_current(&binding)
+            || !settings.shares_clipboard_with(&binding.device_id)
+            || !crate::device_links::features::peer_accepts(
+                &binding.device_id,
+                PACKET_TYPE_CLIPBOARD,
+            )
+        {
             continue;
         }
         let result = FeatureTransport::for_binding(sessions, &binding).and_then(|transport| {
             if transport.is_ready() {
                 transport.send_clipboard_image(path)
             } else {
+                waiting = true;
                 Ok(())
             }
         });
@@ -1248,6 +1304,7 @@ fn send_image(sessions: &Arc<crate::device_links::core::DeviceManager>, path: &s
             ),
         }
     }
+    waiting
 }
 
 /// Records `text` as sent to `device_id` only when it really went.
@@ -1293,6 +1350,19 @@ mod tests {
         assert!(!tell_too_large("clip-off-phone"));
         forget_peer_profile("clip-on-phone");
         forget_peer_profile("clip-off-phone");
+    }
+
+    /// CLIPBOARD-1/2/3: the poll and the image send both ask whether the
+    /// phone takes the clipboard, and a copy made here clears what a phone
+    /// put there.
+    #[test]
+    fn copies_go_only_to_phones_that_take_them_and_a_local_copy_clears_the_last() {
+        let source = crate::source_scan::production(include_str!("clipboard.rs"));
+        assert!(source.matches("peer_accepts(").count() >= 3, "text, image, too-large");
+        let image = source.split("fn send_image(").nth(1).unwrap();
+        let image = image.split("\nfn ").next().unwrap();
+        assert!(image.contains("shares_clipboard_with") && image.contains("peer_accepts"));
+        assert!(source.contains("last.clear();"));
     }
 
     #[test]

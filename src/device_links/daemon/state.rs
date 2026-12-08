@@ -454,7 +454,10 @@ pub(super) fn wait_for_reconcile(tick: std::time::Duration) {
     let (flag, wake) = &RECONCILE_POKE;
     let mut poked = flag.lock().unwrap_or_else(|e| e.into_inner());
     if !*poked {
-        poked = wake.wait_timeout(poked, tick).unwrap_or_else(|e| e.into_inner()).0;
+        poked = wake
+            .wait_timeout(poked, tick)
+            .unwrap_or_else(|e| e.into_inner())
+            .0;
     }
     *poked = false;
 }

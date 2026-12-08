@@ -108,7 +108,10 @@ impl DesklinkWindow {
         );
         // A notification that left the phone's list leaves the desktop's
         // too (NOTIF-2).
-        let withdrawn = imp.notified_remote_notifications.borrow_mut().take_withdrawn();
+        let withdrawn = imp
+            .notified_remote_notifications
+            .borrow_mut()
+            .take_withdrawn();
         if let Some(application) = self.application().filter(|_| !withdrawn.is_empty()) {
             for id in withdrawn {
                 application.withdraw_notification(&format!("phone-notification-{id}"));

@@ -1597,7 +1597,10 @@ mod tests {
     #[test]
     fn notification_and_media_arms_wake_the_tickers() {
         let source = crate::source_scan::production(include_str!("packet_handler.rs"));
-        for arm in ["        PACKET_TYPE_MPRIS => {", "        PACKET_TYPE_NOTIFICATION => {"] {
+        for arm in [
+            "        PACKET_TYPE_MPRIS => {",
+            "        PACKET_TYPE_NOTIFICATION => {",
+        ] {
             let body = source.split(arm).nth(1).expect(arm);
             let body = body.split("\n        PACKET_TYPE_").next().unwrap();
             assert!(body.contains("nudge_tickers()"), "{arm}");
