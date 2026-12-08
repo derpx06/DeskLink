@@ -19,19 +19,51 @@ pub(crate) struct Env {
     /// The text of `/etc/os-release` ("" when unreadable).
     pub(crate) os_release: String,
     pub(crate) home: Option<PathBuf>,
+    /// Under `/usr` but known to belong to no package (a tarball copied over `/usr`).
+    pub(crate) untracked: bool,
 }
 
 impl Env {
     pub(crate) fn detect() -> Env {
+        let exe = std::env::current_exe().unwrap_or_default();
+        let os_release = ["/etc/os-release", "/usr/lib/os-release"]
+            .iter()
+            .find_map(|path| std::fs::read_to_string(path).ok())
+            .unwrap_or_default();
+        let untracked = untracked_in_package_db(&exe, family(&os_release));
         Env {
+            untracked,
             flatpak_info: Path::new("/.flatpak-info").exists(),
             appimage: std::env::var_os("APPIMAGE")
                 .map(PathBuf::from)
                 .filter(|path| path.exists()),
-            exe: std::env::current_exe().unwrap_or_default(),
-            os_release: std::fs::read_to_string("/etc/os-release").unwrap_or_default(),
+            exe,
+            os_release,
             home: dirs::home_dir(),
         }
+    }
+}
+
+/// Whether the package database of `family` shows that nothing installed `exe`. Only Arch (a
+/// `desklink*` entry in the pacman database) and Debian (`desklink.list`) can be told cheaply;
+/// elsewhere a program under `/usr` is taken to be packaged.
+fn untracked_in_package_db(exe: &Path, family: Family) -> bool {
+    if !exe.starts_with("/usr") {
+        return false;
+    }
+    match family {
+        Family::Arch => std::fs::read_dir("/var/lib/pacman/local").is_ok_and(|dir| {
+            !dir.flatten().any(|entry| {
+                let name = entry.file_name();
+                let name = name.to_string_lossy();
+                name == "desklink" || name.starts_with("desklink-")
+            })
+        }),
+        Family::Debian => {
+            Path::new("/var/lib/dpkg/info").is_dir()
+                && !Path::new("/var/lib/dpkg/info/desklink.list").exists()
+        }
+        _ => false,
     }
 }
 
@@ -76,7 +108,11 @@ pub(crate) fn detect(env: &Env) -> Source {
         Source::AppImage
     } else if exe.starts_with("/nix/store") {
         Source::Nix
-    } else if exe.starts_with("/usr") && !under_home(exe, env) {
+    } else if exe.starts_with("/usr")
+        && !exe.starts_with("/usr/local")
+        && !under_home(exe, env)
+        && !env.untracked
+    {
         Source::Package(family(&env.os_release))
     } else {
         Source::Manual

@@ -39,6 +39,14 @@ fn the_install_source_is_found_in_the_documented_order() {
         Source::Manual
     );
     assert_eq!(detect(&env("/opt/desklink/desklink", "")), Source::Manual);
+    // A copy in /usr/local, or one no package owns, is a download, not "yay -Syu desklink".
+    assert_eq!(
+        detect(&env("/usr/local/bin/desklink", "ID=arch")),
+        Source::Manual
+    );
+    let mut untracked = env("/usr/bin/desklink", "ID=arch");
+    untracked.untracked = true;
+    assert_eq!(detect(&untracked), Source::Manual);
     assert_eq!(detect(&Env::default()), Source::Manual);
 }
 
