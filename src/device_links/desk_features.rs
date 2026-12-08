@@ -433,8 +433,13 @@ fn initial_snapshots(
 ) -> (Vec<NetworkPacket>, Option<MediaSnapshot>) {
     let wanted = |feature: &str, rev: &str| super::sync::should_send(theirs, own, feature, rev);
     let mut packets = Vec::new();
-    let settings = settings_packet(&super::config::app_settings(), device_id);
-    if wanted("settings", settings.get_str("rev").unwrap_or_default()) {
+    let mut settings = settings_packet(&super::config::app_settings(), device_id);
+    // A decline the phone missed goes with these, whatever its rev says.
+    let declined = take_declined(device_id);
+    if !declined.is_empty() {
+        settings.set("declined", serde_json::json!(declined));
+        packets.push(settings);
+    } else if wanted("settings", settings.get_str("rev").unwrap_or_default()) {
         packets.push(settings);
     }
     // What this computer allows the peer to do to it (any-to-any).
@@ -543,7 +548,31 @@ pub(crate) fn settings_packet(settings: &AppSettings, device_id: &str) -> Networ
 pub(crate) fn push_declined(device_id: &str, key: &str) {
     let mut packet = settings_packet(&super::config::app_settings(), device_id);
     packet.set("declined", serde_json::json!([key]));
-    send(device_id, &packet);
+    // A phone that is away still hears it, with the settings sent when it is back.
+    if !try_send(device_id, &packet) {
+        hold_declined(device_id, key);
+    }
+}
+
+/// Declines the phone has not heard yet, by device.
+static UNHEARD_DECLINES: Mutex<Vec<(String, String)>> = Mutex::new(Vec::new());
+
+fn hold_declined(device_id: &str, key: &str) {
+    if let Ok(mut held) = UNHEARD_DECLINES.lock() {
+        let entry = (device_id.to_string(), key.to_string());
+        if !held.contains(&entry) {
+            held.push(entry);
+        }
+    }
+}
+
+fn take_declined(device_id: &str) -> Vec<String> {
+    let Ok(mut held) = UNHEARD_DECLINES.lock() else {
+        return Vec::new();
+    };
+    let (mine, rest): (Vec<_>, Vec<_>) = held.drain(..).partition(|(device, _)| device == device_id);
+    *held = rest;
+    mine.into_iter().map(|(_, key)| key).collect()
 }
 
 /// Whether `device_id`'s handover says it takes `desklink.permissions` (an
@@ -1001,6 +1030,22 @@ fn hand_off(
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn a_decline_the_phone_missed_goes_with_its_next_settings() {
+        hold_declined("away-phone", "terminalAccess");
+        hold_declined("away-phone", "terminalAccess");
+        hold_declined("other-phone", "glide");
+        let (packets, _) = initial_snapshots("away-phone", None, "own", true);
+        let settings = packets
+            .iter()
+            .find(|packet| packet.packet_type == PACKET_TYPE_SETTINGS)
+            .unwrap();
+        assert_eq!(settings.body["declined"], serde_json::json!(["terminalAccess"]));
+        // Said once, and the other phone's stays held.
+        assert!(take_declined("away-phone").is_empty());
+        assert_eq!(take_declined("other-phone"), vec!["glide"]);
+    }
+
     #[test]
     fn a_setting_that_could_not_be_saved_is_told_in_plain_words() {
         let words = setting_not_saved_words("disk full");
