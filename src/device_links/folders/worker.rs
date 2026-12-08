@@ -663,8 +663,12 @@ impl Worker {
         }
         let before = self.offered.len() + self.asked.len();
         self.offered.retain(|(_, at)| at.elapsed() < OFFER_LAPSES);
+        let asked_before = self.asked.len();
         self.asked
             .retain(|_, (_, _, at)| at.elapsed() < OFFER_LAPSES);
+        if self.asked.len() < asked_before {
+            say_once("The device did not answer the Bucket request, so it was dropped. Turn the Bucket on again to ask again.");
+        }
         let mut changed = before != self.offered.len() + self.asked.len();
         for index in 0..self.pairs.len() {
             let live = &self.pairs[index];

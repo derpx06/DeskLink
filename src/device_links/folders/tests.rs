@@ -3221,3 +3221,11 @@ fn an_offer_on_a_known_bucket_is_accepted_and_a_lost_ask_is_sent_again() {
     assert!(ops(&device).contains(&"offer".to_string()));
     let _ = fs::remove_dir_all(base);
 }
+
+#[test]
+fn a_declined_or_lapsed_bucket_request_is_said_once() {
+    say_once("x test words");
+    say_once("x test words");
+    let notice = take_notice().unwrap();
+    assert_eq!(notice.matches("x test words").count(), 1);
+}

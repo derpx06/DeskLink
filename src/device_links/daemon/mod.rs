@@ -560,6 +560,9 @@ impl DaemonWorker {
                 if let Some(notice) = crate::device_links::vault::take_notice() {
                     state::push_error(&errors, notice);
                 }
+                if let Some(notice) = crate::device_links::folders::take_notice() {
+                    state::push_error(&errors, notice);
+                }
                 // Files chosen while a phone was away go out now.
                 let ready: Vec<String> = connections
                     .iter()

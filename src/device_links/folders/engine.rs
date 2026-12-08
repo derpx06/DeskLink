@@ -245,6 +245,7 @@ impl Worker {
                 if let Some((root, bucket, _)) = self.asked.remove(&(device.to_string(), id)) {
                     if bucket {
                         bookmark(&root, false);
+                        say_once("The device declined the Bucket. Turn it on again when you want it.");
                     }
                     self.publish();
                 }
