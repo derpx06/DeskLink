@@ -68,12 +68,16 @@ pub(crate) struct Candidate {
     pub(crate) icon: &'static str,
     /// What a search term is matched against, lowercased.
     haystack: String,
+    /// The name alone, lowercased: all a two-letter term is matched against.
+    name_lower: String,
 }
 
 impl Candidate {
     fn new(id: String, name: String, description: String, icon: &'static str, words: &str) -> Self {
         let haystack = format!("{name} {description} {words}").to_lowercase();
+        let name_lower = name.to_lowercase();
         Self {
+            name_lower,
             id,
             name,
             description,
@@ -238,7 +242,18 @@ pub(crate) fn matching(candidates: &[Candidate], terms: &[String]) -> Vec<String
     }
     candidates
         .iter()
-        .filter(|candidate| terms.iter().all(|term| candidate.haystack.contains(term)))
+        .filter(|candidate| {
+            terms.iter().all(|term| {
+                // Hidden words and descriptions ("ring find phone", "file
+                // transfer") only answer a term of three letters or more:
+                // "in" or "fi" would list everything.
+                if term.chars().count() >= 3 {
+                    candidate.haystack.contains(term)
+                } else {
+                    candidate.name_lower.contains(term)
+                }
+            })
+        })
         .map(|candidate| candidate.id.clone())
         .collect()
 }
@@ -476,6 +491,22 @@ mod tests {
     use super::*;
     use crate::device_links::pty::registry::SessionInfo;
     use crate::device_links::transfer_log::LoggedFile;
+
+    /// DESKINT-7: a two-letter term meets names only, never hidden words.
+    #[test]
+    fn two_letters_match_names_and_hidden_words_need_three() {
+        let ring = Candidate::new(
+            "ring:p".into(),
+            "Ring Pixel".into(),
+            "Make it ring".into(),
+            "x",
+            "find phone",
+        );
+        let found = |term: &str| matching(std::slice::from_ref(&ring), &[term.to_string()]);
+        assert_eq!(found("ri").len(), 1, "in the name");
+        assert!(found("fi").is_empty(), "only in a hidden word");
+        assert_eq!(found("fin").len(), 1);
+    }
 
     fn sources_and<R>(run: impl FnOnce(&Sources) -> R) -> R {
         let terminals = [
