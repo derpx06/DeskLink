@@ -844,12 +844,16 @@ mod tests {
             super::super::remote::PROTOCOL,
             super::super::remote::PROTOCOL
         );
+        let (connected, wait) = std::sync::mpsc::channel::<()>();
         let talker = std::thread::spawn(move || {
             let (mut stream, _) = listener.accept().unwrap();
             stream.write_all(hello.as_bytes()).unwrap();
-            // The listener and the stream drop here: the host is gone.
+            // Hold the stream until the client has its hello (closing at once
+            // raced the handshake); then listener and stream drop: host gone.
+            let _ = wait.recv();
         });
         let client = HostClient::connect(&path).ok().expect("connect");
+        connected.send(()).unwrap();
         talker.join().unwrap();
         std::fs::remove_file(&path).unwrap();
         assert!(client.create(sh("true")).is_err());

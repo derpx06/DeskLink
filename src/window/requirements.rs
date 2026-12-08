@@ -1317,6 +1317,16 @@ mod tests {
         ),
         // A call notice on a server that draws no buttons: the Answer and
         // Decline buttons exist whenever it does (`with_hint`).
+        // Glide's reasons (`why_not_armed`, `refusal_words`): the phone has not
+        // answered, so nothing here can open DeskLink on it; the row says so.
+        (
+            "has not said whether Glide is allowed. Open DeskLink on",
+            "Glide's waiting-for-the-phone reason; nothing on this side can ask a phone that has not answered",
+        ),
+        (
+            "it did not answer. Open DeskLink on it",
+            "Glide's refused-crossing reason when the phone did not answer; there is no one to ask",
+        ),
         (
             "Open DeskLink to answer",
             "notification server without action buttons; the notice has Answer/Decline otherwise",
