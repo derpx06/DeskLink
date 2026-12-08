@@ -72,6 +72,8 @@ pub enum PeerEvent {
     ConnectionChanged(String),
     /// An inbound screen stream is decoding and ready to be displayed.
     ScreenStream(super::screen::ScreenStream),
+    /// The inbound screen could not be attached for display.
+    ScreenFailed(String),
     Error(String),
     Closed,
 }

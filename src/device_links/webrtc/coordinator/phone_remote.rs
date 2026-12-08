@@ -175,6 +175,45 @@ pub(crate) fn start_phone_remote_control(
 /// while its person tapped Allow). Published regardless, it stayed in the
 /// registry: the next Phone Screen window showed its frozen last frame at once
 /// as the live picture, over "tap Allow there", and never timed out the ask.
+/// This computer could not attach the phone's picture: end the view, tell the
+/// phone, and let the window say so (it otherwise blames the phone after 60 s).
+pub(super) fn fail_phone_view(
+    binding: &SessionBinding,
+    attempt_id: &str,
+    wire: &WebRtcWireBinding,
+    sessions: &Arc<DeviceManager>,
+    detail: &str,
+) {
+    let reason = "This computer could not show the picture";
+    debug_log!("[DeskLink] {reason}: {detail}");
+    let release = remote_session::sessions().lock().ok().and_then(|mut open| {
+        let session = open.get_mut(&wire.peer_device_id)?;
+        if session.direction() != Some(remote_session::ScreenDirection::PhoneToDesktop) {
+            return None;
+        }
+        let id = session.remote_session_id().map(str::to_string);
+        let sequence = session.next_sequence();
+        session.fail_viewing(reason);
+        id.map(|id| {
+            let mut release = remote_session::ControlMessage::new(
+                remote_session::ControlKind::Release,
+                attempt_id,
+                wire,
+                &id,
+                sequence,
+                now_millis(),
+            );
+            release.reason = Some(reason.to_string());
+            release
+        })
+    });
+    crate::device_links::webrtc::screen::clear_stream(&wire.peer_device_id);
+    if let (Some(release), Ok(peer)) = (release, sessions.active_webrtc_peer(binding, attempt_id)) {
+        let _ = send_remote_session_message(&*peer, wire, &release);
+        end_screen_sound(&*peer, wire, attempt_id);
+    }
+}
+
 pub(super) fn show_phone_stream(
     device_id: &str,
     stream: crate::device_links::webrtc::screen::ScreenStream,

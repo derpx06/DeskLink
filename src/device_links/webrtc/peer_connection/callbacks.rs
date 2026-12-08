@@ -157,7 +157,7 @@ pub(super) fn install_webrtcbin_callbacks(
                 let _ = media_events.send(PeerEvent::ScreenStream(stream));
             }
             Err(error) => {
-                let _ = media_events.send(PeerEvent::Error(format!(
+                let _ = media_events.send(PeerEvent::ScreenFailed(format!(
                     "Could not display the paired device's screen: {error}"
                 )));
             }

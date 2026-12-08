@@ -478,6 +478,10 @@ pub(super) fn spawn_event_worker(
                         );
                         show_phone_stream(&binding.device_id, stream);
                     }
+                    PeerEvent::ScreenFailed(error) => {
+                        eprintln!("[DeskLink] WebRTC peer error: {error}");
+                        fail_phone_view(&binding, &attempt_id, &wire, &sessions, &error);
+                    }
                     // Most peer errors are not fatal (an oversized candidate, an
                     // empty message); a negotiation that truly cannot finish is
                     // caught by NEGOTIATION_TIMEOUT instead.

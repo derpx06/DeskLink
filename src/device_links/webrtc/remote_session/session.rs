@@ -753,6 +753,17 @@ impl RemoteSession {
         }
     }
 
+    /// Ends the view because this computer could not show the picture; the
+    /// window says `reason`.
+    pub fn fail_viewing(&mut self, reason: &str) {
+        let viewing = self.direction == Some(ScreenDirection::PhoneToDesktop);
+        self.stop();
+        if viewing {
+            self.viewer_end = Some(ViewerEnd::Stopped(Some(reason.to_string())));
+            self.ended_reason = Some(reason.to_string());
+        }
+    }
+
     /// Converts a pending host authorization into a revocable peer-owned lease.
     /// Call only after the platform portal has granted keyboard/pointer access.
     pub fn grant_peer_control(
