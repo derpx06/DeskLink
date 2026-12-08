@@ -795,6 +795,8 @@ impl DesklinkWindow {
         // Redrawn on the next look.
         imp.snapshots.borrow_mut().remove("bucket");
         self.replace_body("bucket", &gtk::Box::new(gtk::Orientation::Vertical, 0));
+        // glibc only: musl (Alpine) has no malloc_trim, and the libc crate does not declare it there.
+        #[cfg(target_env = "gnu")]
         // SAFETY: malloc_trim has no preconditions; it only returns free memory.
         unsafe {
             libc::malloc_trim(0);
