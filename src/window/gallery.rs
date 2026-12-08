@@ -309,8 +309,24 @@ fn pump_thumbnails() {
             })
             .await;
             DECODING.with(|n| n.set(n.get().saturating_sub(1)));
-            if let (Some(picture), Ok(Some(decoded))) = (weak.upgrade(), decoded) {
-                picture.set_paintable(Some(&decoded.texture()));
+            if let Some(picture) = weak.upgrade() {
+                match decoded {
+                    Ok(Some(decoded)) => picture.set_paintable(Some(&decoded.texture())),
+                    // Not readable here (HEIC without its loader, or too large):
+                    // a picture icon, with the file name under it, not a blank tile.
+                    _ => {
+                        let icon = gtk::IconTheme::for_display(&picture.display()).lookup_icon(
+                            "image-x-generic-symbolic",
+                            &[],
+                            64,
+                            picture.scale_factor(),
+                            gtk::TextDirection::None,
+                            gtk::IconLookupFlags::empty(),
+                        );
+                        picture.set_content_fit(gtk::ContentFit::ScaleDown);
+                        picture.set_paintable(Some(&icon));
+                    }
+                }
             }
             pump_thumbnails();
         });
