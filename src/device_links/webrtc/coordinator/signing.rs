@@ -220,8 +220,11 @@ pub(super) fn send_signed_signal(
     let result = binding.link.send_packet(&packet);
     match &result {
         Ok(()) => eprintln!(
-            "[DL-WRTC-BOOT] sent {message_type:?} to {} on session {} generation {}",
-            binding.device_id, binding.session_id, binding.generation
+            "[DL-WRTC-BOOT] {} sent {message_type:?} to {} on session {} generation {}",
+            super::stamp(),
+            binding.device_id,
+            binding.session_id,
+            binding.generation
         ),
         Err(error) => {
             eprintln!(
