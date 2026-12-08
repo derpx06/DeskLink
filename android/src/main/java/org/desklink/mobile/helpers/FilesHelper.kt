@@ -108,6 +108,7 @@ object FilesHelper {
     @JvmStatic
     @WorkerThread
     fun uriToNetworkPacket(context: Context, uri: Uri, type: String?): NetworkPacket? {
+        var inputStream: java.io.InputStream? = null
         try {
             val contentResolver = context.contentResolver
             // A file: path inside this app's private storage is never read for sending (the pairing key lives there).
@@ -115,7 +116,7 @@ object FilesHelper {
                 Log.w(LOG_TAG, "Refused a file inside the app's own storage")
                 return null
             }
-            val inputStream = contentResolver.openInputStream(uri)
+            inputStream = contentResolver.openInputStream(uri)
 
             val packet = NetworkPacket(type!!)
 
@@ -192,6 +193,7 @@ object FilesHelper {
         }
         catch (e: Exception) {
             Log.e(LOG_TAG, "Exception creating network packet (${e.javaClass.simpleName})")
+            runCatching { inputStream?.close() } // opened above, never handed to a packet
             return null
         }
     }
