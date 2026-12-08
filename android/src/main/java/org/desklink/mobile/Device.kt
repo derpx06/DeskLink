@@ -218,7 +218,7 @@ class Device : PacketReceiver {
 
     /** Interactive packets before bulk ones (contacts, file requests, manifests); a full lane is reported. */
     private val outbound = OutboundQueue<NetworkPacketWithCallback>(onExpired = { item ->
-        item.np.payload?.close()
+        item.np.payload?.release()
         failExpired(listOf(QueuedFeature(item.np, item.callback, item.queuedAt)))
     })
 
@@ -782,7 +782,7 @@ class Device : PacketReceiver {
         // again said "not reachable" until the link died, up to 5 minutes).
         // Bootstrap packets stay: the pair:false PairingHandler.unpair() just queued must still go out.
         outbound.drain { queued -> isBootstrapPacketType(queued.np.type) }.forEach { queued ->
-            queued.np.payload?.close()
+            queued.np.payload?.release()
             queued.callback.onFailure(IllegalStateException("Device was unpaired"))
         }
         payloadPacketHandler = null
@@ -791,7 +791,7 @@ class Device : PacketReceiver {
             controlPacketHandler = null
             pendingControlPackets.drain()
         }
-        pending.forEach { it.payload?.close() }
+        pending.forEach { it.payload?.release() }
     }
 
     /** Every rung of the recovery ladder failed: shown as "unavailable" until a reset event or feature-ready. */
@@ -1284,7 +1284,7 @@ class Device : PacketReceiver {
 
     private fun enqueue(np: NetworkPacket, callback: SendPacketStatusCallback, bulk: Boolean) {
         if (!outbound.offer(NetworkPacketWithCallback(np, callback), bulk)) {
-            np.payload?.close() // a SAF stream would otherwise leak
+            np.payload?.release() // a SAF stream would otherwise leak
             reportNotSent(callback, "outbound queue is full")
             return
         }
@@ -1306,7 +1306,7 @@ class Device : PacketReceiver {
         try {
             fileSendPool.execute { sendPacketBlocking(np, callback) }
         } catch (_: java.util.concurrent.RejectedExecutionException) {
-            np.payload?.close()
+            np.payload?.release()
             reportNotSent(callback, "too many files are waiting to send")
         }
     }
@@ -1384,7 +1384,7 @@ class Device : PacketReceiver {
         val paired = isPaired
         if (!paired && !bootstrapPacket) {
             callback.onFailure(IllegalStateException("${deviceInfo.name} is not paired"))
-            np.payload?.close()
+            np.payload?.release()
             return false
         }
 
@@ -1398,7 +1398,7 @@ class Device : PacketReceiver {
                 "${np.type} is not enabled with ${deviceInfo.name} (outside the shared feature profile)",
             )
             callback.onFailure(error)
-            np.payload?.close()
+            np.payload?.release()
             countSent(deviceId, np.type, false)
             return false
         }
@@ -1434,7 +1434,7 @@ class Device : PacketReceiver {
                 "Payload-bearing ${np.type} has no WebRTC media/attachment transport",
             )
             callback.onFailure(error)
-            np.payload?.close()
+            np.payload?.release()
             countSent(deviceId, np.type, false)
             return false
         }
@@ -1476,7 +1476,7 @@ class Device : PacketReceiver {
                     "Payload-bearing ${np.type} has no WebRTC attachment transport",
                 )
                 callback.onFailure(error)
-                np.payload?.close()
+                np.payload?.release()
                 countSent(deviceId, np.type, false)
                 return false
             }
@@ -1513,7 +1513,7 @@ class Device : PacketReceiver {
         // The LAN link carries bootstrap packets only, paired or not: nothing else may ever reach the line below.
         if (!bootstrapPacket) {
             callback.onFailure(IllegalStateException("${np.type} is not a bootstrap packet: never sent on the LAN link"))
-            np.payload?.close()
+            np.payload?.release()
             countSent(deviceId, np.type, false)
             return false
         }
