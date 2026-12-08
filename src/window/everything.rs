@@ -1419,6 +1419,19 @@ mod tests {
         assert!(!matches!(screen.state, State::Off(_)), "{:?}", screen.state);
         assert!(screen.line.contains("not control it"), "{}", screen.line);
         assert!(!screen.line.contains(crate::platform::SHARE_THROUGH_DESKTOP));
+        // The portal started incompletely: the stale words and one Fix, no "needs a newer ...".
+        let mut stale = facts();
+        let words = "Plasma's screen sharing service started incompletely";
+        for check in stale.base.checks.iter_mut().filter(|c| c.id == "extend") {
+            check.level = Level::Missing;
+            check.detail = words.into();
+        }
+        let extend = row(&stale, "extend");
+        assert!(matches!(&extend.state, State::Step(shown) if shown.starts_with(words)));
+        assert!(matches!(
+            extend.button,
+            Some((_, Go::Do(Do::Fix(Fix::RestartPortal | Fix::LogOut))))
+        ));
         match row(&sway, "extend").state {
             State::Off(why) => assert!(why.contains("second screen"), "{why}"),
             other => panic!("extend: {other:?}"),
@@ -1535,7 +1548,7 @@ mod tests {
         let State::Step(words) = state else {
             panic!("stale portal is a step")
         };
-        assert!(crate::device_links::portal_health::is_stale_words(&words));
+        assert!(words.starts_with(crate::device_links::portal_health::stale_words()));
         assert!(!words.contains("needs"));
         assert!(matches!(
             button,
