@@ -793,7 +793,7 @@ pub(super) fn upsert_notification_for(
             120,
         ),
         title: sanitize_text(packet.get_str("title").unwrap_or_default(), 240),
-        text: sanitize_text(
+        text: sanitize_words(
             packet
                 .get_str("text")
                 .or_else(|| packet.get_str("message"))
@@ -867,6 +867,19 @@ fn sanitize_text(value: &str, max_chars: usize) -> String {
         .collect()
 }
 
+/// [`sanitize_text`] for words a person reads: a cut ends in an ellipsis, so
+/// a long message does not look complete (NOTIF-13).
+fn sanitize_words(value: &str, max_chars: usize) -> String {
+    let cut = sanitize_text(value, max_chars + 1);
+    if cut.chars().count() > max_chars {
+        let mut words: String = cut.chars().take(max_chars - 1).collect();
+        words.push('\u{2026}');
+        words
+    } else {
+        cut
+    }
+}
+
 fn string_vec(value: Option<&Value>) -> Option<Vec<String>> {
     value.and_then(|value| {
         value.as_array().map(|items| {
@@ -928,6 +941,15 @@ mod tests {
         assert!(!view.feature_transport_ready);
     }
     use serde_json::json;
+
+    /// NOTIF-13: a cut message ends in an ellipsis; a short one is untouched.
+    #[test]
+    fn a_cut_notification_text_ends_in_an_ellipsis() {
+        assert_eq!(sanitize_words("short", 500), "short");
+        let cut = sanitize_words(&"a".repeat(600), 500);
+        assert_eq!(cut.chars().count(), 500);
+        assert!(cut.ends_with('\u{2026}'));
+    }
 
     /// UI2: a poke ends the reconciler's wait at once; no poke waits the tick.
     #[test]
