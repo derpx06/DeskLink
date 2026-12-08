@@ -256,7 +256,7 @@ pub(in crate::window) fn flatpak_commands_dialog(anchor: &impl IsA<gtk::Widget>)
         .wrap_mode(gtk::pango::WrapMode::WordChar)
         .xalign(0.0)
         .use_markup(false)
-        .width_request(340)
+        .width_request(280)
         .css_classes(["monospace", "dl-code-panel"])
         .build();
     code.update_property(&[gtk::accessible::Property::Label("Command and script")]);
@@ -791,8 +791,8 @@ pub(super) fn ask_for_password(
     // scrolls, and a line under the fields would be out of sight.
     fields.append(&problem);
     fields.append(&list);
-    // Wide enough that Cancel and Set password sit side by side.
-    fields.set_width_request(340);
+    // Wide enough for the fields; the buttons stack when they do not fit.
+    fields.set_width_request(280);
 
     let dialog = crate::window::ui_kit::alert(
         Some("Session password"),

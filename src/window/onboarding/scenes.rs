@@ -24,7 +24,7 @@ pub(super) fn glance_page(narrow: &dyn Fn(&gtk::Widget, &str, glib::Value)) -> W
         .spacing(16)
         .valign(gtk::Align::Center)
         .vexpand(true)
-        .width_request(300)
+        .width_request(240)
         .build();
     let brand = gtk::Box::builder().spacing(12).build();
     brand.append(

@@ -330,6 +330,10 @@ pub(crate) fn segmented(
             .css_classes(["dl-segment"])
             .accessible_role(gtk::AccessibleRole::Tab)
             .build();
+        // A long word ends in an ellipsis rather than widening the page.
+        if let Some(words) = segment.child().and_downcast::<gtk::Label>() {
+            words.set_ellipsize(gtk::pango::EllipsizeMode::End);
+        }
         match &first {
             Some(first) => segment.set_group(Some(first)),
             None => first = Some(segment.clone()),

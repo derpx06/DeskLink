@@ -137,7 +137,17 @@ fn toolbar(device: &DeviceView) -> gtk::Box {
         .css_classes(["bucket-tools"])
         .build();
     bar.set_widget_name("responsive");
-    let left = gtk::Box::builder().spacing(8).build();
+    // The three buttons wrap onto a second line rather than widen the page.
+    let left = gtk::FlowBox::builder()
+        .selection_mode(gtk::SelectionMode::None)
+        .max_children_per_line(3)
+        .column_spacing(8)
+        .row_spacing(8)
+        .homogeneous(false)
+        .halign(gtk::Align::Start)
+        .valign(gtk::Align::Center)
+        .css_classes(["bucket-tool-flow"])
+        .build();
     let add = ui_kit::button(
         ButtonKind::Primary,
         "Add files…",

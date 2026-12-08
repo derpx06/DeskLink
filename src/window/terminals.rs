@@ -1049,7 +1049,15 @@ fn detail_skeleton(info: &SessionInfo) -> (gtk::Box, Detail) {
         .margin_bottom(12)
         .css_classes(["dl-term-tabs", "dl-term-edge"])
         .build();
-    screen.append(&tabs);
+    // Many sessions scroll sideways; they never widen the page.
+    screen.append(
+        &gtk::ScrolledWindow::builder()
+            .child(&tabs)
+            .hscrollbar_policy(gtk::PolicyType::Automatic)
+            .vscrollbar_policy(gtk::PolicyType::Never)
+            .propagate_natural_height(true)
+            .build(),
+    );
 
     // The bar: Back, the name, the size, Details (narrow only), Open in
     // terminal window, End.
@@ -1094,6 +1102,7 @@ fn detail_skeleton(info: &SessionInfo) -> (gtk::Box, Detail) {
         "End",
         Some("desklink-stop-circle-symbolic"),
     );
+    super::transfers::mark_compact(&end);
     end.set_tooltip_text(Some("End this session"));
     end.set_valign(gtk::Align::Center);
     let id = info.id.clone();

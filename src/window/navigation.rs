@@ -603,25 +603,36 @@ impl DesklinkWindow {
             row.append(&title);
             row.append(&actions);
             // The page's own actions go under the title when beside it they
-            // would leave the title less than ~6 characters (or push the page
-            // wider than the window): checked as the width changes.
-            let sides = actions.clone();
+            // would not leave the title its own words (or push the page wider
+            // than the window), and the edges tighten on a narrow window:
+            // checked as the width changes.
+            let (sides, words) = (actions.clone(), title.clone());
+            let state = std::cell::Cell::new((false, false));
             row.add_tick_callback(move |row, _| {
-                let beside = sides.measure(gtk::Orientation::Horizontal, -1).0 + 64 + 8 + 96;
-                let stacked = sides.is_visible() && row.width() > 0 && beside > row.width();
-                let orientation = if stacked {
-                    gtk::Orientation::Vertical
-                } else {
-                    gtk::Orientation::Horizontal
-                };
-                if row.orientation() != orientation {
-                    row.set_orientation(orientation);
-                    sides.set_halign(if stacked {
-                        gtk::Align::Start
-                    } else {
-                        gtk::Align::Fill
-                    });
-                    sides.set_margin_start(if stacked { 32 } else { 0 });
+                let room = row.parent().map_or(0, |bin| bin.width());
+                if room > 0 {
+                    let beside = words.measure(gtk::Orientation::Horizontal, -1).0
+                        + sides.measure(gtk::Orientation::Horizontal, -1).0
+                        + 8;
+                    let now = (sides.is_visible() && beside > room, room < 480);
+                    if state.replace(now) != now {
+                        let (stacked, tight) = now;
+                        row.set_orientation(if stacked {
+                            gtk::Orientation::Vertical
+                        } else {
+                            gtk::Orientation::Horizontal
+                        });
+                        sides.set_halign(if stacked {
+                            gtk::Align::Start
+                        } else {
+                            gtk::Align::Fill
+                        });
+                        let edge = if tight { 16 } else { 32 };
+                        words.set_margin_start(edge);
+                        words.set_margin_end(edge);
+                        sides.set_margin_start(if stacked { edge } else { 0 });
+                        sides.set_margin_end(edge);
+                    }
                 }
                 glib::ControlFlow::Continue
             });
