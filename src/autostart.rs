@@ -146,6 +146,31 @@ pub fn turned_off_elsewhere() -> bool {
         && entry_path().is_some_and(|path| !starts(std::fs::read_to_string(path).ok().as_deref()))
 }
 
+/// An entry whose `TryExec` program is gone: desktops skip it while the switch
+/// reads on. One a person edited to a program that exists is left alone.
+fn try_exec_missing(text: &str) -> bool {
+    text.lines()
+        .find_map(|line| line.trim().strip_prefix("TryExec="))
+        .is_some_and(|path| path.starts_with('/') && !std::path::Path::new(path).exists())
+}
+
+/// At start, with the setting on: write the entry again from the running
+/// program when the one on disk points at a binary that is gone (a dev build,
+/// an AppImage or `~/.local/bin` copy later replaced by a package).
+pub fn repair_stale_entry() {
+    if in_flatpak() {
+        return;
+    }
+    let stale = entry_path()
+        .and_then(|path| std::fs::read_to_string(path).ok())
+        .is_some_and(|text| starts(Some(&text)) && try_exec_missing(&text));
+    if stale {
+        if let Err(error) = set(true) {
+            eprintln!("[Autostart] Could not repair the entry: {error}");
+        }
+    }
+}
+
 /// `org.freedesktop.portal.Background.RequestBackground`. Fire and forget:
 /// the portal may show its own dialog, and its answer arrives later as a
 /// signal nobody needs here. A portal that is missing is an error.
@@ -194,6 +219,13 @@ mod tests {
             "X-GNOME-Autostart-enabled=true",
             "X-GNOME-Autostart-enabled=false"
         ))));
+    }
+
+    #[test]
+    fn an_entry_for_a_program_that_is_gone_is_stale() {
+        assert!(super::try_exec_missing(&super::entry("/nonexistent/desklink")));
+        assert!(!super::try_exec_missing(&super::entry("/bin/sh")));
+        assert!(!super::try_exec_missing(&super::entry("desklink")));
     }
 
     #[test]

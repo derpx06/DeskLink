@@ -628,6 +628,7 @@ impl DaemonWorker {
             Some(true) if crate::autostart::turned_off_elsewhere() => {
                 self.set_start_at_login(false)
             }
+            Some(true) => crate::autostart::repair_stale_entry(),
             Some(_) => {}
         }
         // Compiled out: no relay thread, no connection, no TURN requests.
