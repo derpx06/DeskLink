@@ -87,7 +87,7 @@ pub(crate) struct WireState {
     pub(crate) idle_ms: u64,
 }
 
-#[derive(Debug, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(tag = "op", rename_all = "snake_case")]
 pub(crate) enum Req {
     Create {
@@ -386,8 +386,20 @@ impl HostClient {
         }
         *guard = None;
         // A creation that may already have run is never sent twice.
+        // Unless nothing answers any more: a host that idle-exited cannot have
+        // run it, so it is marked lost and the caller starts a fresh one.
         if matches!(request, Req::Create { .. }) {
-            return Err("The terminal host did not answer".into());
+            return match open(&self.path) {
+                Ok(conn) => {
+                    *guard = Some(conn);
+                    Err("The terminal host did not answer".into())
+                }
+                Err(_) => {
+                    drop(guard);
+                    self.mark_lost();
+                    Err("The terminal host stopped".into())
+                }
+            };
         }
         match open(&self.path) {
             Ok(mut conn) => {
@@ -746,7 +758,8 @@ pub(crate) fn link() -> Link {
 /// Said once, in plain words, when the host stopped under live terminals.
 pub(crate) fn lost_notice() -> Option<String> {
     let mut global = global().lock().ok()?;
-    let Link::Lost { ended } = global.link else {
+    // A host that left with nothing running (idle exit) lost nothing.
+    let Link::Lost { ended: ended @ 1.. } = global.link else {
         return None;
     };
     if global.told_lost {
@@ -754,8 +767,7 @@ pub(crate) fn lost_notice() -> Option<String> {
     }
     global.told_lost = true;
     Some(match ended {
-        0 => "The terminal host stopped.".to_string(),
-        1 => "The terminal host stopped: 1 terminal ended.".to_string(),
+        0 | 1 => "The terminal host stopped: 1 terminal ended.".to_string(),
         n => format!("The terminal host stopped: {n} terminals ended."),
     })
 }

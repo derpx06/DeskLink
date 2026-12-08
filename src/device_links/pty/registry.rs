@@ -173,20 +173,26 @@ impl TerminalRegistry {
         if !self.host {
             return PtySession::spawn_in(command, rows, cols, cwd, title);
         }
-        match super::remote::host(true) {
-            Ok(client) => client.create(super::remote::Req::Create {
-                rows,
-                cols,
-                owner: owner.to_string(),
-                cwd: cwd.map(|cwd| cwd.display().to_string()),
-                title: title.map(str::to_string),
-                argv: command.map(|c| {
-                    c.get_argv()
-                        .iter()
-                        .map(|a| a.to_string_lossy().into_owned())
-                        .collect()
-                }),
+        let request = super::remote::Req::Create {
+            rows,
+            cols,
+            owner: owner.to_string(),
+            cwd: cwd.map(|cwd| cwd.display().to_string()),
+            title: title.map(str::to_string),
+            argv: command.as_ref().map(|c| {
+                c.get_argv()
+                    .iter()
+                    .map(|a| a.to_string_lossy().into_owned())
+                    .collect()
             }),
+        };
+        match super::remote::host(true) {
+            Ok(client) => match client.create(request.clone()) {
+                // The host left (idle exit) after we last spoke to it: it ran
+                // nothing, so one fresh host is started for this terminal.
+                Err(_) if client.is_lost() => super::remote::host(true)?.create(request),
+                other => other,
+            },
             Err(error) if matches!(super::remote::link(), super::remote::Link::Deferred(_)) => {
                 eprintln!("[DeskLink] {error} Starting this terminal inside DeskLink.");
                 PtySession::spawn_in(command, rows, cols, cwd, title)
