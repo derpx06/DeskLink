@@ -635,6 +635,10 @@ pub(crate) fn phone_step(phone: &PhoneFacts, key: &str) -> Option<Need> {
     if step.on != Some(false) || !(phone.reports || key == "glide") {
         return None;
     }
+    // "Not now" is an answer: the feature is not wanted, so it is not a step.
+    if step.ask == Some(AskState::Declined) {
+        return None;
+    }
     let name = &phone.name;
     let waiting = step.ask == Some(AskState::Waiting);
     Some(Need {
@@ -1238,11 +1242,13 @@ pub(crate) fn card(daemon: &DaemonHandle, needs: &[Need]) -> Option<gtk::Box> {
     Some(card)
 }
 
-/// The ids of `needs`, for a page's redraw key.
+/// What a page's redraw key is made of: each need's id, its words and its
+/// button, so a row that goes from "Ask on phone" to Waiting or Timed out
+/// (same id) is drawn again.
 pub(crate) fn key(needs: &[Need]) -> String {
     needs
         .iter()
-        .map(|need| need.id)
+        .map(|need| format!("{}:{}:{:?}", need.id, need.title, need.fix))
         .collect::<Vec<_>>()
         .join(",")
 }
@@ -1437,6 +1443,10 @@ mod tests {
         );
     }
 
+    fn key_of(phone: &PhoneFacts, key: &str) -> String {
+        super::key(&phone_step(phone, key).into_iter().collect::<Vec<_>>())
+    }
+
     /// Each feature only the phone can turn on has its ask: off there, the
     /// need says so with Ask on phone; asked, where it stands; waiting, no
     /// button; on, nothing. An older phone that sends no report: no need.
@@ -1457,7 +1467,6 @@ mod tests {
             assert_eq!(need.fix.label(), Some("Ask on phone"));
             assert!(need.detail.contains("Allow"), "{key}: {}", need.detail);
             for (state, label) in [
-                (AskState::Declined, Some("Ask again")),
                 (AskState::TimedOut, Some("Ask again")),
                 (AskState::Undelivered, Some("Ask again")),
                 (AskState::Blocked, Some("Ask again")),
@@ -1471,6 +1480,19 @@ mod tests {
                 );
                 assert_eq!(need.fix.label(), label, "{key} {state:?}");
             }
+            // ASKS-1: each state is a different row, so a page redraws.
+            let keys: Vec<String> = [None, Some(AskState::Waiting), Some(AskState::TimedOut)]
+                .into_iter()
+                .map(|ask| {
+                    phone.steps[0].ask = ask;
+                    key_of(&phone, key)
+                })
+                .collect();
+            assert!(keys[0] != keys[1] && keys[1] != keys[2], "{keys:?}");
+            // ASKS-2: after Not now it is not a step.
+            phone.steps[0].ask = Some(AskState::Declined);
+            assert_eq!(phone_step(&phone, key), None, "{key}: declined");
+            phone.steps[0].ask = None;
             phone.steps[0].on = Some(true);
             assert_eq!(phone_step(&phone, key), None, "{key}: on");
             phone.steps[0].on = Some(false);
