@@ -1,0 +1,14 @@
+{
+    "KPlugin": {
+        "Id": "derx06.desklink.com.plasmoid",
+        "Name": "DeskLink",
+        "Description": "Your phones' state and battery, and a way to open DeskLink",
+        "Icon": "derx06.desklink.com",
+        "Authors": [{ "Name": "DeskLink" }],
+        "Category": "System Information",
+        "License": "GPL-3.0-or-later",
+        "Website": "https://github.com/derpx06/DeskLink"
+    },
+    "X-Plasma-API-Minimum-Version": "6.0",
+    "KPackageStructure": "Plasma/Applet"
+}
