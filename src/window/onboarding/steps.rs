@@ -70,7 +70,7 @@ pub(in crate::window) const DESKTOP_TOUR: [DeskPage; 4] = [
     DeskPage {
         kicker: "Files",
         title: "Files land in one folder",
-        body: "Files from your phone are saved in Downloads/DeskLink, and the Bucket keeps files ready to send back.",
+        body: "Files from your phone are saved in Downloads/DeskLink, and the Bucket, a shared folder, keeps files ready to send back.",
         note: Some("Drop a file on DeskLink to add it to the Bucket."),
     },
     DeskPage {
