@@ -1017,11 +1017,14 @@ fn a_packaged_copy_counts_as_installed_and_a_matching_one_is_not_shadowed() {
         .join(EXTENSION_UUID);
     std::fs::create_dir_all(&dir).unwrap();
     assert!(
-        system_copies(&[data.clone()]).is_empty(),
+        system_copies(std::slice::from_ref(&data)).is_empty(),
         "no metadata, no copy"
     );
     install_extension_files(&dir).unwrap();
-    assert_eq!(system_copies(&[data.clone()]), vec![dir.clone()]);
+    assert_eq!(
+        system_copies(std::slice::from_ref(&data)),
+        vec![dir.clone()]
+    );
     assert!(is_shipped_copy(&dir));
     std::fs::write(dir.join("metadata.json"), "{}").unwrap();
     assert!(

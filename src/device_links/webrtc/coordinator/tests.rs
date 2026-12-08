@@ -1498,7 +1498,7 @@ fn a_degraded_peer_is_cleared() {
     let net = TestNetwork::new();
     let (desktop, phone) = peer_pair(&net, "degraded-desk", "degraded-phone");
     let attempt = uuid::Uuid::new_v4().to_string();
-    let wire = WebRtcWireBinding::from_attempt("desktop", &phone.peer_id(), &attempt).unwrap();
+    let wire = WebRtcWireBinding::from_attempt("desktop", phone.peer_id(), &attempt).unwrap();
     desktop
         .sessions
         .with_session(&desktop.binding, |session| {
