@@ -3118,7 +3118,10 @@ fn a_change_in_one_phones_bucket_marks_only_that_phones_pair_dirty() {
     worker.pairs[0].dirty = None;
     super::worker::live_dirty(&worker.dirty, "phone-c", BUCKET_ID);
     worker.tick();
-    assert!(worker.pairs[0].dirty.is_none(), "phone-b's Bucket untouched");
+    assert!(
+        worker.pairs[0].dirty.is_none(),
+        "phone-b's Bucket untouched"
+    );
     assert!(worker.pairs[1].dirty.is_some(), "phone-c's Bucket scanned");
     let _ = (root, fs::remove_dir_all(&base));
 }
@@ -3158,9 +3161,10 @@ fn a_phone_named_with_only_dots_gets_an_ordinary_folder() {
 #[test]
 fn an_accept_for_a_pair_that_is_already_live_does_not_duplicate_it() {
     let (base, root, mut worker) = scratch_bucket("bucket-cross-accept");
-    worker
-        .asked
-        .insert(("phone-b".into(), BUCKET_ID.into()), (root, true, Instant::now()));
+    worker.asked.insert(
+        ("phone-b".into(), BUCKET_ID.into()),
+        (root, true, Instant::now()),
+    );
     worker.on_packet(
         "phone-b",
         &folders_packet("accept", json!({"id": BUCKET_ID})),
