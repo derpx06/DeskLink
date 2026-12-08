@@ -602,6 +602,29 @@ impl DesklinkWindow {
                 .build();
             row.append(&title);
             row.append(&actions);
+            // The page's own actions go under the title when beside it they
+            // would leave the title less than ~6 characters (or push the page
+            // wider than the window): checked as the width changes.
+            let sides = actions.clone();
+            row.add_tick_callback(move |row, _| {
+                let beside = sides.measure(gtk::Orientation::Horizontal, -1).0 + 64 + 8 + 96;
+                let stacked = sides.is_visible() && row.width() > 0 && beside > row.width();
+                let orientation = if stacked {
+                    gtk::Orientation::Vertical
+                } else {
+                    gtk::Orientation::Horizontal
+                };
+                if row.orientation() != orientation {
+                    row.set_orientation(orientation);
+                    sides.set_halign(if stacked {
+                        gtk::Align::Start
+                    } else {
+                        gtk::Align::Fill
+                    });
+                    sides.set_margin_start(if stacked { 32 } else { 0 });
+                }
+                glib::ControlFlow::Continue
+            });
             imp.title_actions.replace(Some(actions));
             column.append(&row);
             column.append(&imp.page_stack.get());

@@ -1145,6 +1145,8 @@ fn build_card(
     let entry = gtk::Entry::builder()
         .placeholder_text(format!("Reply to {who}"))
         .hexpand(true)
+        // A narrow card shrinks the field, not the page.
+        .width_chars(8)
         .css_classes(["flat"])
         .build();
     entry.update_property(&[gtk::accessible::Property::Label(&format!("Reply to {who}"))]);
