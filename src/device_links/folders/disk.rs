@@ -112,7 +112,7 @@ pub(super) fn bucket_parent(home: &Path) -> PathBuf {
 }
 
 /// A phone's name as a folder name: no separators or control characters, at most 40 characters.
-fn folder_name(phone: &str) -> String {
+pub(super) fn folder_name(phone: &str) -> String {
     let phone: String = phone
         .chars()
         .map(|c| {
@@ -125,7 +125,13 @@ fn folder_name(phone: &str) -> String {
         .take(40)
         .collect();
     let phone = phone.trim();
-    if phone.is_empty() { "phone" } else { phone }.to_string()
+    // "." and ".." are not names: the folder would be (or hold) the parent.
+    if phone.is_empty() || phone.chars().all(|c| c == '.') {
+        "phone"
+    } else {
+        phone
+    }
+    .to_string()
 }
 
 /// `name`, `name 2`, `name 3` … the first not in `used`.

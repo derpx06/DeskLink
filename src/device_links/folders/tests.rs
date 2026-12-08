@@ -3146,3 +3146,11 @@ fn a_folder_holding_desklinks_own_state_is_copied_without_it() {
     );
     let _ = fs::remove_dir_all(&base);
 }
+
+#[test]
+fn a_phone_named_with_only_dots_gets_an_ordinary_folder() {
+    for name in [".", "..", "...", " .. "] {
+        assert_eq!(disk::folder_name(name), "phone", "{name:?}");
+    }
+    assert_eq!(disk::folder_name("A.b"), "A.b");
+}
