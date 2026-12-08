@@ -31,6 +31,35 @@ pub(super) fn without_video_ssrcs(sdp: &str) -> String {
     out
 }
 
+/// `a=ptime:10` in the audio section (A1), so the phone's libwebrtc encodes 10 ms Opus frames like the
+/// desk does (its default is 20). `webrtcbin` does not write it from caps, so the text is changed.
+pub(super) fn with_audio_ptime(sdp: &str) -> String {
+    let mut out = String::with_capacity(sdp.len() + 16);
+    let mut in_audio = false;
+    let mut has = false;
+    let lines: Vec<&str> = sdp.split_inclusive('\n').collect();
+    for (i, line) in lines.iter().enumerate() {
+        if line.starts_with("a=ptime:") && in_audio {
+            has = true;
+        }
+        if line.starts_with("m=") {
+            in_audio = line.starts_with("m=audio");
+            has = false;
+        }
+        out.push_str(line);
+        let ends = lines.get(i + 1).is_none_or(|next| next.starts_with("m="));
+        if in_audio && ends && !has {
+            let eol = if line.ends_with("\r\n") { "\r\n" } else { "\n" };
+            if !line.ends_with('\n') {
+                out.push_str(eol);
+            }
+            out.push_str("a=ptime:10");
+            out.push_str(eol);
+        }
+    }
+    out
+}
+
 /// The H.264 level this desk decodes, written into its description
 /// (contract V2): constrained baseline level 4.0 (`42e028`), so the phone may
 /// send up to 1920 px. `webrtcbin` echoes the offer's level (3.1 from

@@ -33,9 +33,19 @@ class SoundBothWaysTest {
         assertEquals(noAudio, WebRtcAudioSdp.withOpusParameters(noAudio))
         // An Opus line without fmtp gets one.
         val bare = WebRtcAudioSdp.withOpusParameters("m=audio 9 RTP 111\na=rtpmap:111 opus/48000/2")
-        assertTrue(bare.endsWith("a=rtpmap:111 opus/48000/2\na=fmtp:111 minptime=10;useinbandfec=1;stereo=1;maxaveragebitrate=128000"))
+        assertTrue(bare.endsWith("a=rtpmap:111 opus/48000/2\na=fmtp:111 minptime=10;useinbandfec=1;stereo=1;maxaveragebitrate=128000\n" + "a=ptime:10"))
     }
 
+    @Test
+    fun ptimeIsTenInTheAudioSectionOnly() {
+        val out = WebRtcAudioSdp.withOpusParameters(sdp)
+        val audio = out.substringAfter("m=audio").substringBefore("m=application")
+        assertEquals(1, Regex("a=ptime:10").findAll(out).count())
+        assertTrue(audio.contains("a=ptime:10"))
+        // A 20 ms ptime from libwebrtc is replaced, not duplicated.
+        val twenty = WebRtcAudioSdp.withOpusParameters(sdp.replace("a=fmtp:63 111/111", "a=fmtp:63 111/111\r\na=ptime:20"))
+        assertTrue(twenty.contains("a=ptime:10") && !twenty.contains("a=ptime:20"))
+    }
 
     @Test
     fun aFullBlockingReadIsItsOwnClock() {
