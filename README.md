@@ -38,7 +38,7 @@ KDE product and does not interoperate with KDE Connect peers.
 | Fedora 43 and newer | native RPM ([`packaging/obs`](packaging/obs)) | H.264 needs `gstreamer1-plugin-openh264` or `gstreamer1-plugin-libav` |
 | openSUSE Tumbleweed (Leap 16 untested) | native RPM (OBS) | H.264 needs `gstreamer-plugins-libav` (Packman) |
 | Arch Linux, Manjaro | AUR | |
-| NixOS and Nix | `nix run github:derpx06/DeskLink` ([`flake.nix`](flake.nix)) | |
+| NixOS and Nix | `nix --extra-experimental-features "nix-command flakes" run github:derpx06/DeskLink` ([`flake.nix`](flake.nix)) | Add the flake package to `environment.systemPackages` or home-manager to keep it |
 
 Without an H.264 decoder DeskLink still works: it asks the phone for VP8
 instead, which costs the phone more power.
@@ -119,6 +119,13 @@ openSUSE Build Service, which publishes repositories for all of them).
 nix run github:derpx06/DeskLink
 nix develop    # a shell with every build dependency
 ```
+
+On a stock NixOS, where flakes are off, add
+`--extra-experimental-features "nix-command flakes"` after `nix`. `nix run` only
+runs the build from the store, which a garbage collection or a new revision
+removes, so "Start at login" can end up pointing at a missing file. To keep
+DeskLink, install the flake's `packages.<system>.default` through
+`environment.systemPackages` or home-manager.
 
 ### Runtime requirements
 
