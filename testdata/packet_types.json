@@ -11,6 +11,7 @@
     "desklink.contacts.response_vcards",
     "desklink.filelane.v1",
     "desklink.findmyphone.request",
+    "desklink.fix.request",
     "desklink.folders",
     "desklink.handoff",
     "desklink.heartbeat",

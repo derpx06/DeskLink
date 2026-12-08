@@ -18,6 +18,9 @@ pub const CONTROL_HOST: &str = "control.host";
 pub const CONTROL_CLIENT: &str = "control.client";
 /// Bucket version vectors keyed by device id (`vv2`, `docs/ANY-TO-ANY.md` section 9).
 pub const BUCKET_VV2: &str = "bucket.vv2";
+/// Capability for `desklink.fix.request` (`docs/HEALTH.md`). Not derived and
+/// not sent until a handler exists on both apps.
+pub const FIXREQUEST_V1: &str = "fixrequest.v1";
 
 /// The caps implied by the packet lists of a peer that sends none.
 pub fn derive(incoming: &[String], outgoing: &[String]) -> BTreeSet<String> {

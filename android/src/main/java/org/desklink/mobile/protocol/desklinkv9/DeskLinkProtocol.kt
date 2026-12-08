@@ -79,6 +79,9 @@ object DeskLinkProtocol {
     /** Phone → desk: `{set: {key: bool}}` for the allow-listed desk settings. */
     const val PACKET_TYPE_SETTINGS_REQUEST = "desklink.settings.request"
 
+    /** Both ways: ask the peer's person to fix one named requirement, `{f, id, fix, n}` (docs/HEALTH.md); a request, never an action. */
+    const val PACKET_TYPE_FIX_REQUEST = "desklink.fix.request"
+
     /** Both ways: the desk's unlock nonce (`{nonce, reason}`), or the phone asking for one (`{ask: true}`). */
     const val PACKET_TYPE_UNLOCK_REQUEST = "desklink.unlock.request"
 

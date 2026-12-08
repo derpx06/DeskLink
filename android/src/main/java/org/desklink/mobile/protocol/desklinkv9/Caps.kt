@@ -11,6 +11,9 @@ import org.desklink.mobile.protocol.desklinkv9.DeskLinkProtocol as P
 object Caps {
     const val BUCKET_VV2 = "bucket.vv2"
 
+    /** Capability for `desklink.fix.request` (docs/HEALTH.md). Not in [local] until a handler exists on both apps. */
+    const val FIXREQUEST_V1 = "fixrequest.v1"
+
     /** What the desk assumes of a phone or tablet that sends no caps (`MOBILE_HALVES`). */
     private val MOBILE_HALVES = listOf("glide.receive", "unlock.approve", "terminal.client", "telephony.host", "contacts.host", "dnd.host")
 
