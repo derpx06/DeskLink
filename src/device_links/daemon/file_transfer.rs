@@ -12,6 +12,9 @@ use crate::device_links::webrtc::transfer_board::Preparing;
 /// holds a row in the transfers window until the manager lists it itself.
 const MAX_QUEUED: usize = 500;
 
+/// How long one file waits for a free row on the transfers board.
+const ROOM_WAIT: std::time::Duration = std::time::Duration::from_secs(30 * 60);
+
 static QUEUED: AtomicUsize = AtomicUsize::new(0);
 
 struct SendJob {
@@ -43,12 +46,21 @@ fn preparer() -> &'static Sender<SendJob> {
                         errors,
                         preparing,
                     } = job;
+                    // A started send is a row on the board, which holds a bounded
+                    // number: wait for room (the rest stay "preparing") instead
+                    // of failing every file past it.
+                    let give_up = std::time::Instant::now() + ROOM_WAIT;
+                    while !crate::device_links::webrtc::transfer_board::has_room()
+                        && std::time::Instant::now() < give_up
+                    {
+                        std::thread::sleep(std::time::Duration::from_millis(500));
+                    }
                     if let Err(error) = transport.send_file(&path) {
-                        let message = format!(
-                            "DeskLink WebRTC file transfer for {device_id} failed: {error}"
-                        );
-                        debug_log!("[Daemon] {message}");
-                        push_error(&errors, message);
+                        let name = path
+                            .file_name()
+                            .map_or_else(|| "a file".into(), |n| n.to_string_lossy());
+                        debug_log!("[Daemon] file transfer of {name} to {device_id} failed: {error}");
+                        push_error(&errors, format!("{name} was not sent: {error}"));
                     }
                     // Whatever happened, the placeholder goes; a transfer that
                     // started has its own row and a failed one an error.
