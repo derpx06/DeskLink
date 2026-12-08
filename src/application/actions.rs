@@ -251,6 +251,9 @@ impl DesklinkApplication {
         let glide_again_action = gio::ActionEntry::builder("glide-again")
             .activate(|_: &Self, _, _| crate::device_links::glide::ask_again())
             .build();
+        let stop_ring_action = gio::ActionEntry::builder("stop-ring")
+            .activate(|_: &Self, _, _| crate::device_links::daemon::packet_handler::stop_ring())
+            .build();
         crate::send_to::add_action(self);
         crate::send_to::add_bucket_action(self);
         crate::send_to::add_direct_actions(self);
@@ -278,6 +281,7 @@ impl DesklinkApplication {
             open_held_link_action,
             ask_answer_action,
             glide_again_action,
+            stop_ring_action,
         ]);
     }
 }

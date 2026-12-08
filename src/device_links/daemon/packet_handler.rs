@@ -1247,6 +1247,7 @@ pub(crate) fn dispatch_webrtc_feature_packet(
         }
         PACKET_TYPE_FINDMYPHONE_REQUEST => {
             find_device_received(events, device_id, &binding.link.info.name, spawn_player);
+            repeat_ring();
             Ok(())
         }
         PACKET_TYPE_MOUSEPAD_REQUEST => {
@@ -1587,6 +1588,32 @@ fn find_device_received(
         return;
     };
     let _ = spawn("paplay", &[sound]).or_else(|_| spawn("pw-play", &[sound]));
+}
+
+/// PHONE-EXTRAS-11: the ring that is going (a new request starts a new one,
+/// the notification's Stop ends it).
+static RING: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
+/// Ends the ring.
+pub(crate) fn stop_ring() {
+    RING.fetch_add(1, std::sync::atomic::Ordering::AcqRel);
+}
+
+/// Rings again every 2 s for about 20 s, until [`stop_ring`] or a newer request.
+fn repeat_ring() {
+    use std::sync::atomic::Ordering;
+    let mine = RING.fetch_add(1, Ordering::AcqRel) + 1;
+    let _ = thread::Builder::new()
+        .name("desklink-ring".into())
+        .spawn(move || {
+            for _ in 0..9 {
+                thread::sleep(Duration::from_secs(2));
+                if RING.load(Ordering::Acquire) != mine {
+                    return;
+                }
+                let _ = spawn_player("canberra-gtk-play", &["-i", "bell"]);
+            }
+        });
 }
 
 /// Starts `program` and reaps it in the background.

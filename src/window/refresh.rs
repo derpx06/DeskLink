@@ -268,14 +268,24 @@ impl DesklinkWindow {
                     device_id,
                     device_name,
                 } => {
-                    self.send_feature_notification(
-                        &format!("desklink-find-phone-{device_id}-{}", glib::monotonic_time()),
-                        &crate::application::notice_text::title(
-                            &device_name,
-                            "Looking for this computer",
-                        ),
-                        "Your device asked this computer to ring.",
-                    );
+                    if let Some(application) = self.application() {
+                        let notification =
+                            gio::Notification::new(&crate::application::notice_text::title(
+                                &device_name,
+                                "Looking for this computer",
+                            ));
+                        notification.set_body(Some("Your device asked this computer to ring."));
+                        notification.set_priority(gio::NotificationPriority::High);
+                        notification.add_button("Stop", "app.stop-ring");
+                        crate::application::open_on_click(&notification, "app.show-window", None);
+                        application.send_notification(
+                            Some(&format!(
+                                "desklink-find-phone-{device_id}-{}",
+                                glib::monotonic_time()
+                            )),
+                            &notification,
+                        );
+                    }
                     self.show_feature_toast(&format!("Find phone request from {device_name}"));
                 }
                 DaemonEvent::PairedByQr {
