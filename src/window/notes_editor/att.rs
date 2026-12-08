@@ -1276,35 +1276,49 @@ fn open_in_app(widget: &impl IsA<gtk::Widget>, hash: &str, name: &str) {
         .recursive(true)
         .mode(0o700)
         .create(&dir);
-    for old in std::fs::read_dir(&dir).into_iter().flatten().flatten() {
-        let stale = old
-            .metadata()
-            .and_then(|m| m.modified())
-            .ok()
-            .and_then(|t| t.elapsed().ok())
-            .is_none_or(|age| age.as_secs() > 3600);
-        if stale {
-            let _ = std::fs::remove_dir_all(old.path());
-        }
-    }
     let target = dir.join(&hash[..16]);
-    let _ = std::fs::DirBuilder::new()
-        .recursive(true)
-        .mode(0o700)
-        .create(&target);
+    let hash = hash.to_string();
     let file = target.join(notes::clean_name(name));
-    let _ = std::fs::remove_file(&file);
-    if store.export(hash, &file).is_err() {
-        super::toast_from(widget, "That file could not be opened.");
-        return;
-    }
-    let launcher = gtk::FileLauncher::new(Some(&gio::File::for_path(&file)));
     let window = widget.root().and_downcast::<gtk::Window>();
     let anchor = widget.as_ref().clone();
-    launcher.launch(window.as_ref(), gio::Cancellable::NONE, move |result| {
-        if result.is_err() {
-            super::toast_from(&anchor, "No app could open that file.");
+    // The decrypting export and its fsync run off the UI thread: a large
+    // attachment must not freeze the window.
+    glib::spawn_future_local(async move {
+        let exported = gio::spawn_blocking({
+            let (file, target) = (file.clone(), target.clone());
+            let dir = dir.clone();
+            move || {
+                for old in std::fs::read_dir(&dir).into_iter().flatten().flatten() {
+                    let stale = old
+                        .metadata()
+                        .and_then(|m| m.modified())
+                        .ok()
+                        .and_then(|t| t.elapsed().ok())
+                        .is_none_or(|age| age.as_secs() > 3600);
+                    if stale {
+                        let _ = std::fs::remove_dir_all(old.path());
+                    }
+                }
+                let _ = std::fs::DirBuilder::new()
+                    .recursive(true)
+                    .mode(0o700)
+                    .create(&target);
+                let _ = std::fs::remove_file(&file);
+                store.export(&hash, &file).is_ok()
+            }
+        })
+        .await
+        .unwrap_or(false);
+        if !exported {
+            super::toast_from(&anchor, "That file could not be opened.");
+            return;
         }
+        let launcher = gtk::FileLauncher::new(Some(&gio::File::for_path(&file)));
+        launcher.launch(window.as_ref(), gio::Cancellable::NONE, move |result| {
+            if result.is_err() {
+                super::toast_from(&anchor, "No app could open that file.");
+            }
+        });
     });
 }
 
