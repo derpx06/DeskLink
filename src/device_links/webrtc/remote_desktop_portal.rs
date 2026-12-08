@@ -72,6 +72,15 @@ pub(crate) fn pointer_move(
     ((ax, ay), nudge)
 }
 
+/// The real pixel size `pointer_move` may scale by: GNOME only. Mutter's absolute motion was measured
+/// to take real pixels (above). The portal's own rule, and what xdg-desktop-portal-kde does (its
+/// `NotifyPointerMotionAbsolute` hands `x, y` unscaled to KWin's EIS device, which adds the
+/// stream's region origin; nothing multiplies by a scale), is plain stream coordinates, so every
+/// other backend gets those. Verified by source, not on hardware.
+pub(crate) fn pixels_for_backend(desktop: &str, pixels: Option<(i32, i32)>) -> Option<(i32, i32)> {
+    pixels.filter(|_| crate::platform::is_gnome_shell(desktop))
+}
+
 /// One shared screen.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct PortalStream {
@@ -880,7 +889,10 @@ impl DesktopSession for RemoteDesktopPortal {
             x,
             y,
             (stream.width, stream.height),
-            self.active_pixels.get(),
+            pixels_for_backend(
+                &std::env::var("XDG_CURRENT_DESKTOP").unwrap_or_default(),
+                self.active_pixels.get(),
+            ),
         );
         self.notify(
             "NotifyPointerMotionAbsolute",
@@ -1870,6 +1882,26 @@ mod tests {
         assert_eq!(
             pointer_move(5000.0, -3.0, (1920, 1080), None),
             ((1919.0, 0.0), None)
+        );
+    }
+
+    #[test]
+    fn only_gnome_gets_pixel_scaled_pointer_positions() {
+        let pixels = Some((2560, 1600));
+        assert_eq!(pixels_for_backend("GNOME", pixels), pixels);
+        assert_eq!(pixels_for_backend("ubuntu:GNOME", pixels), pixels);
+        for desktop in ["KDE", "COSMIC", "sway", "Hyprland", "", "X-Cinnamon"] {
+            assert_eq!(pixels_for_backend(desktop, pixels), None, "{desktop}");
+        }
+        // Plasma at 133 %: the point asked for goes to the portal as it is, no nudge.
+        assert_eq!(
+            pointer_move(
+                1800.0,
+                1150.0,
+                (1920, 1200),
+                pixels_for_backend("KDE", pixels)
+            ),
+            ((1800.0, 1150.0), None)
         );
     }
 
