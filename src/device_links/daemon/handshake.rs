@@ -447,6 +447,12 @@ pub(crate) fn attach_bootstrap_link(
 
     let binding = registration.binding;
     answer_owed_not_paired(&binding, paired);
+    if registration.abandoned_pairing {
+        // The peer may still show the prompt of the request this side just
+        // dropped: tell it now rather than at its next feature packet. Only
+        // a message; trust is not touched.
+        super::packet_handler::notify_peer_not_paired(&binding, &sessions);
+    }
     debug_log!(
         "[DL-WRTC-BOOT] secure bootstrap link ready for {} (session {}, generation {})",
         binding.device_id,

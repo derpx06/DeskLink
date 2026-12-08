@@ -153,6 +153,28 @@ fn pairing_state_follows_the_trust_store_across_transport_replacement() {
 }
 
 #[test]
+fn a_replaced_link_reports_the_pairing_request_it_abandoned() {
+    let manager = DeviceManager::new();
+    let first = manager
+        .register_link("phone-1".to_string(), link("phone-1"), false)
+        .unwrap();
+    assert!(!first.abandoned_pairing);
+    manager
+        .with_session(&first.binding, |session| {
+            session.pairing.state = crate::device_links::pairing::PairState::RequestedByPeer;
+        })
+        .unwrap();
+    let second = manager
+        .register_link("phone-1".to_string(), link("phone-1"), false)
+        .unwrap();
+    assert!(second.abandoned_pairing, "PAIRING-5");
+    let third = manager
+        .register_link("phone-1".to_string(), link("phone-1"), false)
+        .unwrap();
+    assert!(!third.abandoned_pairing);
+}
+
+#[test]
 fn only_one_reconnect_lease_can_be_claimed() {
     let manager = DeviceManager::new();
     let binding = manager

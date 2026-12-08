@@ -64,6 +64,9 @@ pub struct RegistrationResult {
     pub replaced_link: Option<Arc<SessionLink>>,
     pub replaced_generation: Option<ConnectionGeneration>,
     pub replaced_webrtc: Option<Arc<dyn PeerBackend>>,
+    /// A pairing request in flight was dropped with the replaced link (it
+    /// belongs to the link that started it): the peer is told, by the caller.
+    pub abandoned_pairing: bool,
 }
 
 #[allow(dead_code)]

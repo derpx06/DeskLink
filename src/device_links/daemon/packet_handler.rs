@@ -114,7 +114,7 @@ const NOT_PAIRED_NOTICE_INTERVAL: std::time::Duration = std::time::Duration::fro
 /// Never while a QR code is live (as for the owed unpair): a phone re-pairing
 /// by scan still believes it is paired, and a `pair:false` ahead of its proof
 /// declines the pairing it is about to make (E3).
-fn notify_peer_not_paired(binding: &SessionBinding, sessions: &Arc<DeviceManager>) {
+pub(super) fn notify_peer_not_paired(binding: &SessionBinding, sessions: &Arc<DeviceManager>) {
     if crate::device_links::pairing_qr::live_generation().is_some() {
         return;
     }
