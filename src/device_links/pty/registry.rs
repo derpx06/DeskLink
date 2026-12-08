@@ -417,14 +417,18 @@ pub(crate) fn folders(sessions: &[SessionInfo], recent: &[String]) -> Vec<String
     folders
 }
 
-/// The newest session still running, for Lock & Hand Off.
+/// The session still running that was last used (typed in or wrote output),
+/// for Lock & Hand Off; ties go to the newer one.
 pub(crate) fn newest_session() -> Option<SessionInfo> {
     let registry = registry().lock().ok()?;
     registry
         .list()
         .into_iter()
         .filter(|info| info.exit_status.is_none())
-        .max_by_key(|info| info.started_at)
+        .min_by_key(|info| {
+            let idle = registry.get(&info.id).map(|session| session.idle_for());
+            (idle, std::cmp::Reverse(info.started_at))
+        })
 }
 
 /// The idle limit for unattended sessions: `DESKLINK_TERMINAL_IDLE_SECS`, else
