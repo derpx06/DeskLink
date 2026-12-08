@@ -106,6 +106,14 @@ impl DesklinkWindow {
             crate::shell_dbus::client_handles("notifications"),
             std::time::Instant::now(),
         );
+        // A notification that left the phone's list leaves the desktop's
+        // too (NOTIF-2).
+        let withdrawn = imp.notified_remote_notifications.borrow_mut().take_withdrawn();
+        if let Some(application) = self.application().filter(|_| !withdrawn.is_empty()) {
+            for id in withdrawn {
+                application.withdraw_notification(&format!("phone-notification-{id}"));
+            }
+        }
         // Once per batch, and never blocking the main loop (C2).
         let locked = !announce.is_empty() && crate::desktop_env::locked_for_ui();
         for (device, notification) in announce {
