@@ -165,6 +165,28 @@ fn protected_ids(dirs: &[PathBuf]) -> std::collections::HashSet<(u64, u64)> {
     ids
 }
 
+/// Whether `path` is one of DeskLink's own files (or a hard link to one).
+pub(crate) fn is_protected(
+    path: &Path,
+    meta: &std::fs::Metadata,
+    dirs: &[PathBuf],
+    ids: &std::collections::HashSet<(u64, u64)>,
+) -> bool {
+    use std::os::unix::fs::MetadataExt;
+    path.canonicalize()
+        .is_ok_and(|real| dirs.iter().any(|dir| real.starts_with(dir)))
+        || dirs.iter().any(|dir| path.starts_with(dir))
+        // A hard link to one of our files, from anywhere.
+        || (meta.nlink() > 1 && ids.contains(&(meta.dev(), meta.ino())))
+}
+
+/// The folders and files of DeskLink's own state, for [`is_protected`].
+pub(crate) fn protected_set() -> (Vec<PathBuf>, std::collections::HashSet<(u64, u64)>) {
+    let dirs = protected_dirs();
+    let ids = protected_ids(&dirs);
+    (dirs, ids)
+}
+
 /// Re-checks every path at action time: an existing, readable, ordinary file
 /// (symlinks followed), not under DeskLink's own folders. Returns the
 /// sendable paths and why the others are not.
@@ -202,16 +224,7 @@ pub(crate) fn classify(paths: &[PathBuf]) -> (Vec<String>, Skipped) {
         } else if !meta.is_file() {
             // A device, FIFO or socket: opening one can block forever.
             skipped.special += 1;
-        } else if path
-            .canonicalize()
-            .is_ok_and(|real| protected.iter().any(|dir| real.starts_with(dir)))
-            || protected.iter().any(|dir| path.starts_with(dir))
-            || {
-                // A hard link to one of our files, from anywhere.
-                use std::os::unix::fs::MetadataExt;
-                meta.nlink() > 1 && protected_ids.contains(&(meta.dev(), meta.ino()))
-            }
-        {
+        } else if is_protected(path, &meta, &protected, &protected_ids) {
             skipped.protected += 1;
         } else if std::fs::File::open(path).is_err() {
             skipped.unreadable += 1;

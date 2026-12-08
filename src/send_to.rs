@@ -24,7 +24,7 @@ use gtk::prelude::*;
 
 use crate::application::DesklinkApplication;
 
-mod file_manager;
+pub(crate) mod file_manager;
 pub use file_manager::run_remove_cli;
 
 const APP_ID: &str = "derx06.desklink.com";
@@ -649,6 +649,15 @@ pub(crate) fn add_bucket_action(app: &DesklinkApplication) {
 }
 
 fn to_bucket(app: &DesklinkApplication, device: &str, paths: Vec<PathBuf>) {
+    // The action is reachable by any process of this user's session.
+    if !BURST.with(|burst| burst.borrow_mut().allow(std::time::Instant::now())) {
+        say(
+            app,
+            "Too many requests",
+            "Wait a few seconds and try again.",
+        );
+        return;
+    }
     let buckets: Vec<String> = crate::device_links::folders::pairs()
         .into_iter()
         .filter(|view| view.pair.bucket)

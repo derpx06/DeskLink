@@ -3122,3 +3122,27 @@ fn a_change_in_one_phones_bucket_marks_only_that_phones_pair_dirty() {
     assert!(worker.pairs[1].dirty.is_some(), "phone-c's Bucket scanned");
     let _ = (root, fs::remove_dir_all(&base));
 }
+
+#[test]
+fn a_folder_holding_desklinks_own_state_is_copied_without_it() {
+    let secrets = gtk::glib::user_config_dir().join("desklink");
+    fs::create_dir_all(&secrets).unwrap();
+    fs::write(secrets.join("privateKey.pem"), "secret").unwrap();
+    let base = scratch("bucket-protected");
+    let root = base.join("bucket");
+    fs::create_dir_all(&root).unwrap();
+    let mut report = Report::default();
+    let adds = collect_free(
+        &[gtk::glib::user_config_dir()],
+        &root,
+        "",
+        (0, 0),
+        &mut report,
+    );
+    assert!(
+        adds.iter().all(|add| !add.rel.contains("privateKey")),
+        "{:?}",
+        adds.iter().map(|a| &a.rel).collect::<Vec<_>>()
+    );
+    let _ = fs::remove_dir_all(&base);
+}
