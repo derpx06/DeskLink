@@ -218,22 +218,22 @@ object DeskWidgets {
     // ---- what a button just did ---------------------------------------------------------------
 
     /** The last button's outcome: shown in the header (and on its own button) for [RESULT_MS], then the state is back. */
-    class Result(val text: String, val ok: Boolean, val action: WidgetAction?, val at: Long)
+    class ButtonResult(val text: String, val ok: Boolean, val action: WidgetAction?, val at: Long)
 
     @Volatile
-    private var result: Result? = null
+    private var result: ButtonResult? = null
 
     const val RESULT_MS = 3_000L
 
     /** Whether a result made at [at] is still on show at [now]. */
     internal fun resultFresh(at: Long, now: Long) = now - at in 0 until RESULT_MS
 
-    internal fun activeResult(now: Long = System.currentTimeMillis()): Result? = result?.takeIf { resultFresh(it.at, now) }
+    internal fun activeResult(now: Long = System.currentTimeMillis()): ButtonResult? = result?.takeIf { resultFresh(it.at, now) }
 
     /** "Sent" or "Didn't send · why": drawn at once and taken back after [RESULT_MS] by one redraw (no polling). */
     fun showResult(context: Context, text: String, ok: Boolean, action: WidgetAction? = null) {
         val app = context.applicationContext
-        result = Result(text, ok, action, System.currentTimeMillis())
+        result = ButtonResult(text, ok, action, System.currentTimeMillis())
         val main = android.os.Handler(android.os.Looper.getMainLooper())
         main.post { runCatching { updateAll(app) } }
         main.postDelayed({ runCatching { updateAll(app) } }, RESULT_MS + 150)

@@ -18,7 +18,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
-/** The widgets wear the app's own palette: a colour in res/values*/colors_widget.xml that drifts from the tokens fails here. */
+/** The widgets wear the app's own palette: a colour in colors_widget.xml (every values folder) that drifts from the tokens fails here. */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34])
 class WidgetPaletteTest {
