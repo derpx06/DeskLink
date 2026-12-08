@@ -135,19 +135,26 @@ pub fn distro() -> Option<Distro> {
 }
 
 impl Packages {
-    /// What to type to install them on `distro`; every family's list when it
-    /// is not known.
-    pub fn command(&self, distro: Option<Distro>) -> String {
+    /// What to type to install them on `distro`; `None` where there is no command to run (NixOS,
+    /// a family not known): "Copy command" must never copy prose.
+    pub fn command(&self, distro: Option<Distro>) -> Option<String> {
+        match distro? {
+            Distro::Debian => Some(format!("sudo apt install {}", self.debian)),
+            Distro::Fedora => Some(format!("sudo dnf install {}", self.fedora)),
+            Distro::Arch => Some(format!("sudo pacman -S {}", self.arch)),
+            Distro::Suse => Some(format!("sudo zypper install {}", self.opensuse)),
+            Distro::Nix => None,
+        }
+    }
+
+    /// Words for the person where there is no command: the NixOS hint, or every family's list.
+    pub fn advice(&self, distro: Option<Distro>) -> String {
         match distro {
-            Some(Distro::Debian) => format!("sudo apt install {}", self.debian),
-            Some(Distro::Fedora) => format!("sudo dnf install {}", self.fedora),
-            Some(Distro::Arch) => format!("sudo pacman -S {}", self.arch),
-            Some(Distro::Suse) => format!("sudo zypper install {}", self.opensuse),
             // Nothing is installed imperatively on NixOS.
             Some(Distro::Nix) => "add the GStreamer plugins to your NixOS configuration \
                                   (the DeskLink flake wraps them in already)"
                 .to_string(),
-            None => self.lines(),
+            _ => self.command(distro).unwrap_or_else(|| self.lines()),
         }
     }
 }
@@ -241,7 +248,7 @@ pub fn as_text(rows: &[Check], distro: Option<Distro>) -> String {
             text.push_str(&format!("           ({})\n", row.tech));
         }
         if let Some(packages) = row.install.filter(|_| row.level != Level::Ok) {
-            for line in packages.command(distro).lines() {
+            for line in packages.advice(distro).lines() {
                 text.push_str(&format!("           {line}\n"));
             }
         }
@@ -399,7 +406,7 @@ fn sticky_from(
                     && (row.level == Level::Missing
                         || (row.id == "discovery" && row.level == Level::Limited))
             })?;
-        let command = row.install.map(|packages| packages.command(distro));
+        let command = row.install.and_then(|packages| packages.command(distro));
         Some((*id, row.detail.clone(), command))
     })
 }

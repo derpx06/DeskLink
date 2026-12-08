@@ -264,7 +264,7 @@ impl Facts {
         check
             .install
             .filter(|_| check.level != Level::Ok)
-            .map(|packages| packages.command(self.distro))
+            .and_then(|packages| packages.command(self.distro))
     }
 }
 

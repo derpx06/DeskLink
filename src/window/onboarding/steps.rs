@@ -285,7 +285,7 @@ pub(in crate::window) fn setup_rows(facts: &SetupFacts) -> Vec<SetupRow> {
         check
             .install
             .filter(|_| check.level != Level::Ok)
-            .map(|packages| packages.command(facts.distro))
+            .and_then(|packages| packages.command(facts.distro))
     };
     let with_install = |check: &Check| match install(check) {
         Some(_) => format!("{}\n\n{}", check.detail, crate::window::INSTALL_HINT),

@@ -740,15 +740,17 @@ fn os_release_maps_to_a_family_and_a_command() {
     assert_eq!(id("ID=void"), None);
     assert_eq!(id(""), None);
     assert_eq!(
-        GST_BAD.command(Some(Distro::Debian)),
-        "sudo apt install gstreamer1.0-plugins-bad gstreamer1.0-nice"
+        GST_BAD.command(Some(Distro::Debian)).as_deref(),
+        Some("sudo apt install gstreamer1.0-plugins-bad gstreamer1.0-nice")
     );
     assert_eq!(
-        GST_BAD.command(Some(Distro::Arch)),
-        "sudo pacman -S gst-plugins-bad libnice"
+        GST_BAD.command(Some(Distro::Arch)).as_deref(),
+        Some("sudo pacman -S gst-plugins-bad libnice")
     );
-    assert!(GST_BAD.command(Some(Distro::Nix)).contains("NixOS"));
-    assert!(GST_BAD.command(None).contains("Fedora:"));
+    assert_eq!(GST_BAD.command(Some(Distro::Nix)), None);
+    assert!(GST_BAD.advice(Some(Distro::Nix)).contains("NixOS"));
+    assert_eq!(GST_BAD.command(None), None);
+    assert!(GST_BAD.advice(None).contains("Fedora:"));
 }
 
 #[test]
