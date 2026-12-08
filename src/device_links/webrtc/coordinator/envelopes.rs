@@ -96,6 +96,7 @@ pub(super) fn handle_peer_envelope(
                 crate::device_links::daemon::state::set_quiet(devices, &wire.peer_device_id);
             }
             return if packet.get_bool("reply").unwrap_or(false) {
+                super::liveness::note_probe_reply(&wire.peer_device_id);
                 Ok(())
             } else {
                 send_keepalive(binding, attempt_id, wire, sessions, true)

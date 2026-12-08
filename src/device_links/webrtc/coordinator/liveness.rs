@@ -502,6 +502,26 @@ pub(crate) fn await_proof(
     false
 }
 
+/// When each phone's last data-channel probe went out, for the soak log's
+/// round trip (`DESKLINK_DEBUG` only reads it).
+fn probes_sent() -> &'static Mutex<std::collections::HashMap<String, std::time::Instant>> {
+    static SENT: std::sync::OnceLock<Mutex<std::collections::HashMap<String, std::time::Instant>>> =
+        std::sync::OnceLock::new();
+    SENT.get_or_init(Default::default)
+}
+
+/// A reply to a probe arrived: `[DL-LIVE] <id> rtt <ms>` (soak runs grep it;
+/// see `.tools/soak/README.md`).
+pub(super) fn note_probe_reply(device_id: &str) {
+    let sent = probes_sent()
+        .lock()
+        .ok()
+        .and_then(|mut sent| sent.remove(device_id));
+    if let Some(sent) = sent {
+        debug_log!("[DL-LIVE] {device_id} rtt {}", sent.elapsed().as_millis());
+    }
+}
+
 /// Sends a data-channel heartbeat; `reply` marks an answer, which is never
 /// answered in turn.
 pub(super) fn send_keepalive(
@@ -517,6 +537,10 @@ pub(super) fn send_keepalive(
     let mut packet = NetworkPacket::new(crate::device_links::packet::PACKET_TYPE_HEARTBEAT);
     if reply {
         packet.set("reply", true);
+    } else if let Ok(mut sent) = probes_sent().lock() {
+        // The first unanswered probe keeps its time: the round trip is from it.
+        sent.entry(wire.peer_device_id.clone())
+            .or_insert_with(std::time::Instant::now);
     }
     let envelope = WebRtcPacketBridge::encode(wire, &packet, now_millis())?;
     let text = String::from_utf8(envelope.to_json()?)

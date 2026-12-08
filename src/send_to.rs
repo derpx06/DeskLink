@@ -377,9 +377,7 @@ impl Direct {
                 Some(crate::device_links::packet::PACKET_TYPE_MOUSEPAD_REQUEST)
             }
             // The Sound button shares the screen capability (AV3).
-            Direct::Sound { .. } => {
-                Some(crate::device_links::packet::PACKET_TYPE_MOUSEPAD_REQUEST)
-            }
+            Direct::Sound { .. } => Some(crate::device_links::packet::PACKET_TYPE_MOUSEPAD_REQUEST),
         }
     }
 

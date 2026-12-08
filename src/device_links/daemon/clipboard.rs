@@ -1358,7 +1358,10 @@ mod tests {
     #[test]
     fn copies_go_only_to_phones_that_take_them_and_a_local_copy_clears_the_last() {
         let source = crate::source_scan::production(include_str!("clipboard.rs"));
-        assert!(source.matches("peer_accepts(").count() >= 3, "text, image, too-large");
+        assert!(
+            source.matches("peer_accepts(").count() >= 3,
+            "text, image, too-large"
+        );
         let image = source.split("fn send_image(").nth(1).unwrap();
         let image = image.split("\nfn ").next().unwrap();
         assert!(image.contains("shares_clipboard_with") && image.contains("peer_accepts"));
