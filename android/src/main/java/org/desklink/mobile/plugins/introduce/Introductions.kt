@@ -46,16 +46,53 @@ object Introductions {
         val result = book().receive(device.deviceId, key, body) { app.getDevice(it)?.isPaired == true }
         if (result is IntroductionBook.Result.Refused) Log.i(TAG, "Refused an introduction from ${device.deviceId}: ${result.why}")
         offersState.value = book().offers()
+        // Nobody looks at the phone: the question must not lapse unseen (120 s) with the app closed.
+        if (result is IntroductionBook.Result.Accepted && !org.desklink.mobile.helpers.LifecycleHelper.isInForeground) {
+            offersState.value.lastOrNull()?.let { runCatching { notifyOffer(app, device.name, it) } }
+        }
         return result is IntroductionBook.Result.Accepted
     }
 
+    private const val NOTIFICATION_ID = 1743
+
+    /** A heads-up that opens the app, where the Connect / Decline question is (what a yes does is decided there, never from a notification button). */
+    private fun notifyOffer(context: android.content.Context, introducer: String, offer: Offer) {
+        val manager = androidx.core.app.NotificationManagerCompat.from(context)
+        if (!manager.areNotificationsEnabled()) return
+        if (android.os.Build.VERSION.SDK_INT >= 33 &&
+            androidx.core.content.ContextCompat.checkSelfPermission(context, android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED
+        ) return
+        val open = context.packageManager.getLaunchIntentForPackage(context.packageName) ?: return
+        val tap = android.app.PendingIntent.getActivity(context, NOTIFICATION_ID, open, android.app.PendingIntent.FLAG_UPDATE_CURRENT or android.app.PendingIntent.FLAG_IMMUTABLE)
+        manager.notify(
+            NOTIFICATION_ID,
+            androidx.core.app.NotificationCompat.Builder(context, org.desklink.mobile.helpers.NotificationHelper.Channels.REQUESTS)
+                .setSmallIcon(org.desklink.mobile.R.drawable.ic_notification)
+                .setContentTitle(context.getString(org.desklink.mobile.R.string.introduce_title, offer.name))
+                .setContentText(context.getString(org.desklink.mobile.R.string.introduce_body, introducer, offer.name))
+                .setContentIntent(tap)
+                .setPriority(androidx.core.app.NotificationCompat.PRIORITY_HIGH)
+                .setAutoCancel(true)
+                .setTimeoutAfter(120_000)
+                .build(),
+        )
+    }
+
     /** Drops offers that waited too long (the dialog goes). */
-    fun refresh() { offersState.value = book().offers() }
+    fun refresh() {
+        offersState.value = book().offers()
+        if (offersState.value.isEmpty()) cancelNotice()
+    }
+
+    private fun cancelNotice() {
+        runCatching { androidx.core.app.NotificationManagerCompat.from(DeskLinkApplication.getInstance()).cancel(NOTIFICATION_ID) }
+    }
 
     /** The person answered "Connect to <name>?". */
     fun answer(offer: Offer, accept: Boolean) {
         book().answer(offer, accept)
         offersState.value = book().offers()
+        if (offersState.value.isEmpty()) cancelNotice()
         if (accept) DeskLinkApplication.getInstance().getDevice(offer.to)?.let(::onLink)
     }
 
