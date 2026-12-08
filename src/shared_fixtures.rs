@@ -169,7 +169,7 @@ fn the_webrtc_profile_is_the_phones_and_the_removed_types_stay_out() {
         .map(|name| name.to_string())
         .collect();
     ours.sort();
-    assert_eq!(ours.len(), 37);
+    assert_eq!(ours.len(), 38);
     assert_eq!(ours, strings(&f["desk"]), "the desk's profile");
     assert_eq!(ours, strings(&f["phone"]), "and the device's, equal today");
 

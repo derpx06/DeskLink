@@ -18,8 +18,8 @@ pub const CONTROL_HOST: &str = "control.host";
 pub const CONTROL_CLIENT: &str = "control.client";
 /// Bucket version vectors keyed by device id (`vv2`, `docs/ANY-TO-ANY.md` section 9).
 pub const BUCKET_VV2: &str = "bucket.vv2";
-/// Capability for `desklink.fix.request` (`docs/HEALTH.md`). Not derived and
-/// not sent until a handler exists on both apps.
+/// Capability for `desklink.fix.request` (`docs/HEALTH.md`): sent in every
+/// desk's `caps` once both apps handle the packet. Not derived from lists.
 pub const FIXREQUEST_V1: &str = "fixrequest.v1";
 
 /// The caps implied by the packet lists of a peer that sends none.
@@ -77,6 +77,7 @@ pub fn local_caps(
     caps.remove(SCREEN_VIEW);
     caps.extend(kind_halves(false).into_iter().map(String::from));
     caps.insert(BUCKET_VV2.to_string());
+    caps.insert(FIXREQUEST_V1.to_string());
     if share {
         caps.insert(SCREEN_SHARE.to_string());
     }

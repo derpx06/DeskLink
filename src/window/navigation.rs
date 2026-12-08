@@ -329,6 +329,20 @@ impl DesklinkWindow {
         }
         // Earlier names, and the tabs of Notes & Clipboard.
         let (name, tab) = resolve_page(name);
+        // The person went to a feature: a problem with it is worth a
+        // notification (`fix_ask::Problems`).
+        if let Some(id) = self.selected_id() {
+            use crate::device_links::permissions::Key;
+            for key in match name {
+                "files" => &[Key::Files, Key::Photos][..],
+                "notifications" => &[Key::Notifications],
+                "terminals" => &[Key::Terminals],
+                "contacts" => &[Key::Contacts, Key::Calls],
+                _ => &[],
+            } {
+                crate::device_links::fix_ask::note_tried(&id, *key);
+            }
+        }
         // Settings is a searchable dialog (the inline page stays for tests and
         // for `DESKLINK_INLINE_SETTINGS`, which the debug verbs use).
         if name == "settings"

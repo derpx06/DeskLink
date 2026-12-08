@@ -107,3 +107,32 @@ pub fn rows(device_id: &str) -> Vec<PermissionRow> {
         })
         .collect()
 }
+
+/// The first blocker of `key` for `device_id` (`evaluate`), with `local` the
+/// state of this computer. `None`: it can work.
+pub fn blocker_with(
+    device_id: &str,
+    key: Key,
+    local: &super::health::Local,
+) -> Option<crate::core::permissions::health::Blocker> {
+    let (grant, blocked) = grant(device_id, key);
+    crate::core::permissions::health::evaluate(
+        key,
+        negotiated(device_id, key),
+        &super::health::here_for(local, key),
+        &crate::core::permissions::health::PeerState {
+            grant,
+            blocked,
+            req: store::req_of(device_id),
+        },
+    )
+}
+
+/// Every feature that cannot work with `device_id` now, with why.
+pub fn blockers(device_id: &str) -> Vec<(Key, crate::core::permissions::health::Blocker)> {
+    let local = super::health::Local::now(device_id);
+    Key::ALL
+        .into_iter()
+        .filter_map(|key| Some((key, blocker_with(device_id, key, &local)?)))
+        .collect()
+}

@@ -1415,6 +1415,20 @@ pub(crate) fn dispatch_webrtc_feature_packet(
             );
             Ok(())
         }
+        // Ask the device: a request to fix what blocks a feature. A closed
+        // table lookup makes a prompt here; nothing changes until the
+        // person's tap, and what is refused is answered in the next report.
+        crate::device_links::packet::PACKET_TYPE_FIX_REQUEST => {
+            let locked = crate::desktop_env::locked_sampled() == Some(true);
+            if !matches!(
+                crate::device_links::fix_ask::on_request(device_id, &packet, locked),
+                crate::device_links::fix_ask::Received::Shown
+                    | crate::device_links::fix_ask::Received::Deduped
+            ) {
+                crate::device_links::desk_features::push_settings();
+            }
+            Ok(())
+        }
         // An introduction: a report that a paired device offers another one.
         // It is checked against the introducer's stored certificate and only
         // asks this computer's person (`daemon::introductions`).

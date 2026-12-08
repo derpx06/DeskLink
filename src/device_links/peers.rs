@@ -31,6 +31,7 @@ pub(crate) fn forget_identity_state(device_id: &str) {
     crate::device_links::unlock::forget(device_id);
     glide::forget_phone(device_id);
     crate::device_links::asks::forget(device_id);
+    crate::device_links::fix_ask::forget(device_id);
     crate::device_links::introductions::forget_peer(device_id);
     crate::device_links::permissions::store::forget(device_id);
     crate::device_links::walk_away::forget(device_id);
@@ -104,6 +105,9 @@ mod tests {
             "device_links/webrtc/coordinator/recovery.rs:STREAKS",
             "device_links/glide/mod.rs:ALLOWED",
             "device_links/asks.rs:ASKS",
+            "device_links/fix_ask.rs:SENT",
+            "device_links/fix_ask.rs:RECEIVED",
+            "device_links/fix_ask.rs:PROBLEMS",
             "device_links/asks.rs:REPORTS",
             "device_links/permissions/store.rs:PEERS",
             "device_links/caps.rs:PEERS",
