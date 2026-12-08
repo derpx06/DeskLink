@@ -6,6 +6,7 @@ import android.content.ContentValues
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import android.os.Build
 import android.os.Environment
 import android.provider.MediaStore
 import android.util.Log
@@ -42,6 +43,9 @@ class DebugProbeReceiver : BroadcastReceiver() {
                 Log.i(TAG, "[DL-PROBE] clip sent=$sent len=${text.length} h=${text.hashCode()}")
             }
             "file" -> {
+                if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
+                    Log.w(TAG, "[DL-PROBE] $op needs Android 10+ (MediaStore.Downloads); not run"); return
+                }
                 val name = intent.getStringExtra("name") ?: return
                 val size = intent.getLongExtra("size", 0)
                 val seed = intent.getLongExtra("seed", 1)
@@ -70,6 +74,9 @@ class DebugProbeReceiver : BroadcastReceiver() {
                 Log.i(TAG, "[DL-PROBE] file shared=$shared name=$name")
             }
             "file-rm" -> {
+                if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
+                    Log.w(TAG, "[DL-PROBE] $op needs Android 10+ (MediaStore.Downloads); not run"); return
+                }
                 val name = intent.getStringExtra("name") ?: return
                 val n = context.contentResolver.delete(MediaStore.Downloads.EXTERNAL_CONTENT_URI, "${MediaStore.Downloads.DISPLAY_NAME} = ?", arrayOf(name))
                 Log.i(TAG, "[DL-PROBE] file-rm name=$name rows=$n")
