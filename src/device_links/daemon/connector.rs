@@ -90,7 +90,7 @@ pub(super) fn incoming_tcp_loop(
                 }
             }
             Err(error) if error.kind() == std::io::ErrorKind::WouldBlock => {
-                thread::sleep(Duration::from_millis(50));
+                thread::sleep(Duration::from_millis(5));
             }
             Err(error) => {
                 push_error(&errors, format!("TCP listener failed: {error}"));

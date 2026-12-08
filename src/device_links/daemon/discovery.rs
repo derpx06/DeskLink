@@ -41,6 +41,15 @@ pub(super) fn beacon_again() {
     wake.notify_all();
 }
 
+/// Wakes the redialer (and the broadcaster, which only re-checks) without
+/// asking for a new beacon burst: a link closed, a candidate address
+/// arrived, a phone was paired (C3). Per-address backoff still bounds it.
+pub(super) fn wake_redialer() {
+    let (lock, wake) = &*BEACON_WAKE;
+    let _held = lock.lock().unwrap_or_else(|e| e.into_inner());
+    wake.notify_all();
+}
+
 /// What the broadcaster sleeps on: a network change wakes it at once, so it
 /// no longer polls the flag 4 times a second (240 wakeups a minute).
 static BEACON_WAKE: std::sync::LazyLock<(Mutex<()>, std::sync::Condvar)> =
@@ -718,6 +727,7 @@ pub(super) fn note_candidate_address(device_id: &str, ip: std::net::IpAddr) {
     if let Ok(mut book) = addresses().lock() {
         book.candidate(device_id, ip);
     }
+    wake_redialer();
 }
 
 /// The paired phones to dial now: no live bootstrap link (whether or not
@@ -781,15 +791,21 @@ impl DaemonWorker {
         let events = Arc::clone(&self.events);
         let shutdown = Arc::clone(&self.shutdown);
         thread::spawn(move || {
+            // C2: the first pass runs at once; only later ones rest.
+            let mut first = true;
             while !shutdown.load(Ordering::Acquire) {
                 // Nothing paired: nothing to redial, so it parks (a network
                 // change or beacon wakes it) instead of ticking every second.
                 let paired = devices
                     .lock()
                     .is_ok_and(|devices| devices.values().any(|device| device.trusted));
-                let (lock, wake) = &*BEACON_WAKE;
-                let held = lock.lock().unwrap_or_else(|e| e.into_inner());
-                let _ = wake.wait_timeout(held, if paired { REDIAL_EVERY } else { REDIAL_IDLE });
+                if !(first && paired) {
+                    let (lock, wake) = &*BEACON_WAKE;
+                    let held = lock.lock().unwrap_or_else(|e| e.into_inner());
+                    let _ =
+                        wake.wait_timeout(held, if paired { REDIAL_EVERY } else { REDIAL_IDLE });
+                }
+                first = false;
                 if !paired {
                     continue;
                 }

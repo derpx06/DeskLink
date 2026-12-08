@@ -438,6 +438,27 @@ pub(crate) fn set_quiet(devices: &Arc<Mutex<HashMap<String, DeviceView>>>, devic
     }
 }
 
+/// What the reconciler waits on: a link going up or down (or an unpair)
+/// pokes it so the UI hears within milliseconds, with the 1 s tick as the
+/// fallback (UI2).
+static RECONCILE_POKE: (Mutex<bool>, std::sync::Condvar) =
+    (Mutex::new(false), std::sync::Condvar::new());
+
+pub(crate) fn poke_reconciler() {
+    *RECONCILE_POKE.0.lock().unwrap_or_else(|e| e.into_inner()) = true;
+    RECONCILE_POKE.1.notify_all();
+}
+
+/// Sleeps up to `tick`, or until [`poke_reconciler`].
+pub(super) fn wait_for_reconcile(tick: std::time::Duration) {
+    let (flag, wake) = &RECONCILE_POKE;
+    let mut poked = flag.lock().unwrap_or_else(|e| e.into_inner());
+    if !*poked {
+        poked = wake.wait_timeout(poked, tick).unwrap_or_else(|e| e.into_inner()).0;
+    }
+    *poked = false;
+}
+
 /// Tells every main-loop ticker to look now (who is reachable changed): the
 /// window refreshes through [`wake_ui`], the others (tray, top bar, players,
 /// the Bucket's sampler) through this.
@@ -907,6 +928,19 @@ mod tests {
         assert!(!view.feature_transport_ready);
     }
     use serde_json::json;
+
+    /// UI2: a poke ends the reconciler's wait at once; no poke waits the tick.
+    #[test]
+    fn a_poke_ends_the_reconcilers_wait() {
+        use std::time::{Duration, Instant};
+        poke_reconciler();
+        let start = Instant::now();
+        wait_for_reconcile(Duration::from_secs(5));
+        assert!(start.elapsed() < Duration::from_secs(1));
+        let start = Instant::now();
+        wait_for_reconcile(Duration::from_millis(50));
+        assert!(start.elapsed() >= Duration::from_millis(50));
+    }
 
     fn test_devices() -> (Arc<Mutex<HashMap<String, DeviceView>>>, DeviceInfo) {
         let info = DeviceInfo::local(

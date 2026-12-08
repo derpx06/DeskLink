@@ -363,6 +363,8 @@ impl DaemonWorker {
             }
             DaemonCommand::NetworkChanged => self.network_changed(),
             DaemonCommand::Resumed => {
+                // C1: announce at once; the 2 s teardown follows as before.
+                super::discovery::beacon_again();
                 for binding in self.sessions.current_bindings() {
                     self.sessions.drop_queued_features(&binding);
                     crate::device_links::webrtc::coordinator::probe_asap(&binding.device_id);

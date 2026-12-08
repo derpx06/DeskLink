@@ -438,6 +438,7 @@ pub(crate) fn attach_bootstrap_link(
         .register_link(device_id.to_string(), link, paired)
         .map_err(|error| error.to_string())?;
     crate::device_links::webrtc::coordinator::clear_leaving(device_id);
+    super::state::poke_reconciler();
     if let Some(replaced) = registration.replaced_link {
         replaced.close();
     }
@@ -866,6 +867,9 @@ fn disconnected(
         peer.close();
     }
     mark_status(devices, &binding.device_id, DeviceStatus::Unreachable);
+    // The redialer and the UI hear now, not on their next 1 s tick (C3, UI2).
+    super::discovery::wake_redialer();
+    super::state::poke_reconciler();
     true
 }
 

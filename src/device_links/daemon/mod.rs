@@ -400,9 +400,16 @@ impl DaemonWorker {
         crate::startup("paired phones known");
         // What this computer must have for a link to work, said once and
         // plainly (not as "Can't reach the device", six rungs later).
-        if let Some(problem) = crate::device_links::webrtc::plugin_problem() {
-            eprintln!("[DeskLink] {problem}");
-            state::push_error(&errors, problem);
+        // On its own thread (UI1): after a registry rebuild it takes
+        // seconds, and the listener and redialer must not wait for it.
+        {
+            let errors = Arc::clone(&errors);
+            thread::spawn(move || {
+                if let Some(problem) = crate::device_links::webrtc::plugin_problem() {
+                    eprintln!("[DeskLink] {problem}");
+                    state::push_error(&errors, problem);
+                }
+            });
         }
         // Files that waited for a phone when DeskLink last ran.
         if !cfg!(test) {
@@ -601,7 +608,7 @@ impl DaemonWorker {
                     state::wake_ui();
                     state::nudge_tickers();
                 }
-                thread::sleep(std::time::Duration::from_millis(1000));
+                state::wait_for_reconcile(std::time::Duration::from_millis(1000));
             }
         });
     }
