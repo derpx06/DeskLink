@@ -477,6 +477,11 @@ pub(crate) fn sweep(at: i64, immediate: bool) -> usize {
     let Some(store) = blobs() else {
         return 0;
     };
+    // The notes could not be read (a blocked vault reads as no notes): every
+    // blob would look unreferenced.
+    if notes_unreadable() {
+        return 0;
+    }
     let mut busy: std::collections::HashSet<String> = statuses().keys().cloned().collect();
     {
         let hub = hub();
@@ -502,11 +507,18 @@ pub(crate) fn sweep(at: i64, immediate: bool) -> usize {
     plan.delete.len()
 }
 
+fn notes_unreadable() -> bool {
+    !crate::device_links::vault::blocked_under("notes").is_empty()
+}
+
 /// Bytes `sweep(.., true)` would free.
 pub(crate) fn freeable() -> u64 {
     let Some(store) = blobs() else {
         return 0;
     };
+    if notes_unreadable() {
+        return 0;
+    }
     let kept = referenced();
     store
         .list()

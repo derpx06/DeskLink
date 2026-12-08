@@ -128,6 +128,8 @@ object Attachments {
     fun sweep(context: Context, now: Long = System.currentTimeMillis(), immediate: Boolean = false): Int {
         val s = store(context)
         val referenced = NotesStore.with(context) { sh -> AttGc.referenced(sh.notes.values) to false }
+        // An unopened shelf reads empty: every blob would look unreferenced.
+        if (NotesStore.unavailable.value) return 0
         val held = s.list()
         // A blob put in the last [AttGc.FRESH_MS] may be waiting for its note to be saved: never swept, "Free space" included.
         val busy = AttStatus.items.value.keys + AttHub.sending() + held.filter { s.touchedWithin(it, AttGc.FRESH_MS, now) }
@@ -149,6 +151,7 @@ object Attachments {
     fun freeable(context: Context): Long {
         val s = store(context)
         val referenced = NotesStore.with(context) { sh -> AttGc.referenced(sh.notes.values) to false }
+        if (NotesStore.unavailable.value) return 0L
         return s.list().filter { it !in referenced }.sumOf { s.size(it) ?: 0L }
     }
 
