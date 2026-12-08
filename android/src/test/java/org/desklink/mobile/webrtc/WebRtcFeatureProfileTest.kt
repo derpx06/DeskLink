@@ -26,6 +26,7 @@ class WebRtcFeatureProfileTest {
                 "desklink.contacts.response_uids_timestamps",
                 "desklink.contacts.response_vcards",
                 "desklink.findmyphone.request",
+                "desklink.fix.request",
                 "desklink.folders",
                 "desklink.handoff",
                 "desklink.lock",
@@ -168,6 +169,7 @@ class WebRtcFeatureProfileTest {
             "desklink.notification.cancel", "desklink.telephony.request_mute", REMOVED_SMS,
         )
         val ALL_PACKET_TYPES = setOf(
+            DeskLinkProtocol.PACKET_TYPE_FIX_REQUEST,
             DeskLinkProtocol.PACKET_TYPE_FOLDERS,
             DeskLinkProtocol.PACKET_TYPE_BATTERY,
             DeskLinkProtocol.PACKET_TYPE_CLIPBOARD,

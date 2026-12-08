@@ -203,8 +203,8 @@ class LocalPermissionsTest {
     @Test
     fun thePluginSupportsAndSendsTheTypeSoItIsAdvertised() {
         val p = plugin(device())
-        assertEquals(listOf(DeskLinkProtocol.PACKET_TYPE_PERMISSIONS), p.supportedPacketTypes.toList())
-        assertEquals(listOf(DeskLinkProtocol.PACKET_TYPE_PERMISSIONS), p.outgoingPacketTypes.toList())
+        assertEquals(listOf(DeskLinkProtocol.PACKET_TYPE_PERMISSIONS, DeskLinkProtocol.PACKET_TYPE_FIX_REQUEST), p.supportedPacketTypes.toList())
+        assertEquals(listOf(DeskLinkProtocol.PACKET_TYPE_PERMISSIONS, DeskLinkProtocol.PACKET_TYPE_FIX_REQUEST), p.outgoingPacketTypes.toList())
     }
 
     @Test

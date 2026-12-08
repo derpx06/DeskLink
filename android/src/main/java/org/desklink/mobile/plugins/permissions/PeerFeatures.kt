@@ -33,6 +33,26 @@ object PeerFeatures {
         return effective(negotiation, key, PeerPermissions.get(deviceId), localBlocked)
     }
 
+    /**
+     * Why [key] cannot work with [deviceId] (docs/HEALTH.md section 3), or null when it can: [Health.evaluate] over the live handover,
+     * what is unmet here ([here]) and what the peer reported (its grant, older `blocked` entry and `req`). A peer that never reported
+     * reads `unknown.peer` ("Can't tell yet"), never "fine". A feature without a grant ([key] null) needs only the handover.
+     */
+    fun health(deviceId: String, key: String?, types: List<String>, here: List<Health.Requirement> = emptyList()): Health.Blocker? {
+        val target = org.desklink.mobile.DeskLinkApplication.getInstance().getDevice(deviceId)?.let { PeerKind.of(it.deviceType) } ?: PeerKind.DESKTOP
+        val negotiated = when {
+            key != null && !Compat.supported(PeerKind.PHONE, target, key) -> Health.Negotiated.NOT_ON_PEER
+            else -> when (negotiation(deviceId, types)) {
+                Negotiation.CONNECTING -> Health.Negotiated.NO_HANDOVER
+                Negotiation.UNSUPPORTED -> Health.Negotiated.MISSING
+                Negotiation.OK -> Health.Negotiated.YES
+            }
+        }
+        if (key == null) return Health.evaluate("*", negotiated, here, Health.PeerState(grant = Grant.ON))
+        val report = PeerPermissions.get(deviceId)
+        return Health.evaluate(key, negotiated, here, Health.PeerState(report?.grantOf(key), report?.blockedReason(key), report?.req.orEmpty()))
+    }
+
     /** What the peer allows now, as neutral keys: `on` or `ask` and not blocked. */
     fun allowed(deviceId: String): List<String> =
         PeerPermissions.get(deviceId)?.let { r -> Neutral.KEYS.filter { r.grantOf(it) != Grant.OFF } }.orEmpty()

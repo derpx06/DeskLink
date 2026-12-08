@@ -82,6 +82,11 @@ data class PermissionReport(
     val grants: Map<String, Grant>,
     val blocked: Map<String, String> = emptyMap(),
     val legacy: Boolean = false,
+    /** docs/HEALTH.md: the unmet requirements the reporter lists about itself (`req`), and its schema (`health`; 0 = an older peer). */
+    val req: List<Health.Reported> = emptyList(),
+    val health: Int = 0,
+    /** docs/HEALTH.md section 4: what the reporter answered to fix requests it could not or would not act on (`ans`). */
+    val ans: List<FixAnswer> = emptyList(),
 ) {
     /** What the peer's person allows: a blocked key reads off, a missing one off; an older peer's ungated keys read on. */
     fun grantOf(key: String): Grant = when {
@@ -97,6 +102,11 @@ data class PermissionReport(
         this["rev"] = rev
         this["grants"] = JSONObject().also { body -> Neutral.KEYS.forEach { key -> grants[key]?.let { body.put(key, it.wire) } } }
         this["blocked"] = JSONObject().also { body -> Neutral.KEYS.forEach { key -> blocked[key]?.let { body.put(key, it) } } }
+        if (health > 0) {
+            this["health"] = health
+            this["req"] = Health.reqToJson(req)
+            if (ans.isNotEmpty()) this["ans"] = FixAnswer.toJson(ans)
+        }
     }
 
     companion object {
@@ -107,11 +117,24 @@ data class PermissionReport(
         const val MAX_REV_LENGTH = SyncDigest.MAX_REV_LENGTH
 
         /** A report for [grants]/[blocked] with a rev that changes only when the content does (independent of insertion order). */
-        fun of(grants: Map<String, Grant>, blocked: Map<String, String> = emptyMap(), legacy: Boolean = false): PermissionReport {
+        fun of(
+            grants: Map<String, Grant>,
+            blocked: Map<String, String> = emptyMap(),
+            legacy: Boolean = false,
+            req: List<Health.Reported> = emptyList(),
+            health: Int = 0,
+            ans: List<FixAnswer> = emptyList(),
+        ): PermissionReport {
             val g = Neutral.KEYS.filter { it in grants }.associateWith { grants.getValue(it) }
             val b = Neutral.KEYS.filter { it in blocked }.associateWith { blocked.getValue(it) }
-            val rev = SyncDigest.rev(g.map { "${it.key}=${it.value.wire}" } + b.map { "${it.key}!${it.value}" })
-            return PermissionReport(rev, g, b, legacy)
+            val r = req.take(Health.MAX_REQ)
+            // An empty req/ans adds nothing, so a report without health keeps the rev it always had.
+            val rev = SyncDigest.rev(
+                g.map { "${it.key}=${it.value.wire}" } + b.map { "${it.key}!${it.value}" } +
+                    r.map { "req:${it.feature ?: "*"}|${it.id}|${it.reason.wire}|${it.fix?.wire.orEmpty()}" } +
+                    ans.map { "ans:${it.feature}|${it.id}|${it.answer.wire}|${it.nonce}" },
+            )
+            return PermissionReport(rev, g, b, legacy, r, health, ans)
         }
 
         /**
@@ -142,10 +165,16 @@ data class PermissionReport(
                     key to (reason.takeIf { it in Neutral.BLOCKED_REASONS } ?: Neutral.NOT_SUPPORTED)
                 }.toMap()
             }.orEmpty()
-            return PermissionReport(rev.ifEmpty { of(grants, blocked).rev }, grants, blocked)
+            val health = (body.opt("health") as? Int ?: 0).coerceIn(0, 99)
+            // `req` only means something from a peer that says it speaks it; a field that is not an array reads as no entries.
+            val req = if (health >= 1) Health.parseReq(body.opt("req")) else emptyList()
+            val ans = if (health >= 1) FixAnswer.parse(body.opt("ans")) else emptyList()
+            return PermissionReport(rev.ifEmpty { of(grants, blocked, req = req, health = health, ans = ans).rev }, grants, blocked, false, req, health, ans)
         }
 
-        fun parse(np: NetworkPacket): PermissionReport? =
-            parse(JSONObject().put("rev", np.getStringOrNull("rev")).put("grants", np.getJSONObject("grants")).put("blocked", np.getJSONObject("blocked")))
+        fun parse(np: NetworkPacket): PermissionReport? = parse(
+            JSONObject().put("rev", np.getStringOrNull("rev")).put("grants", np.getJSONObject("grants")).put("blocked", np.getJSONObject("blocked"))
+                .put("health", np.getIntOrNull("health")).put("req", np.getJSONArray("req")).put("ans", np.getJSONArray("ans")),
+        )
     }
 }

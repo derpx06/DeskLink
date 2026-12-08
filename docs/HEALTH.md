@@ -46,6 +46,8 @@ The blocker carries `side` (`here`/`peer`) and `action` for the viewer: `open` (
 
 `{ "f": "<key>", "id": "<requirement id>", "fix": "<fix name>", "n": <nonce> }`, capability `fixrequest.v1`. The constants exist on both sides (`PACKET_TYPE_FIX_REQUEST`, `FIXREQUEST_V1`) but **nothing advertises or handles them yet**: the step that adds the handlers also adds the packet to `WEBRTC_PROFILE` / `WebRtcFeatureProfile.enabled`, the registry and the plugin lists, and `fixrequest.v1` to the sent caps, together (a capability is advertised only when both apps handle it).
 
+Answer shape: `desklink.permissions` carries an optional `"ans": [ { "f": "<key or *>", "id": "<requirement id>", "a": "declined" | "unsupported" | "limited", "n": <request nonce> } ]` beside `req`. At most 8 entries (`MAX_ANS`); `f` is a neutral key or `*`, `id` a token, `n` the nonce of the request answered and **required** (an entry without it is dropped); sent only with `health: 1`. The answering side repeats an answer in every report for 10 minutes, and it is part of the report's `rev`. `declined` is Not now, `unsupported` is a name this device cannot show, `limited` is a request over the 6 prompts per hour cap (never dropped silently; it is logged, and the asker shows "<device> has had too many asks; try again in a few minutes"). The asker settles a pending `(f, id, n)` from the next report: an `ans` entry with its `n` is declined/unsupported/limited; the requirement no longer in `req` (with `health: 1`) is done. A peer without `health` settles nothing (the wait ends by itself).
+
 Answer path: the peer shows a notification "<device> asks to <fix words>" with **Fix** and **Not now**. Fix opens the exact page or prompt; Not now is reported as `declined` in the peer's next report. The asker shows "Waiting for <device>" until a report clears the requirement, an answer arrives, or the wait ends. An unknown fix name, unknown feature, or a fix this device cannot show is dropped, logged and answered `unsupported` in the report, never silently.
 
 ### The answer: `ans`
@@ -62,7 +64,7 @@ A receiver says how it answered in its next `desklink.permissions` report, besid
 
 ## 5. Rate limits and security
 
-- One pending ask per `(device, f, id)`. 60 s wait; 300 s before a manual re-ask; an automatic re-ask never follows Not now (a button press does). The receiver drops a repeat within 5 s and replaces, never stacks, the prompt. At most 6 prompts per hour per peer.
+- One pending ask per `(device, f, id)`. 60 s wait; 300 s before a manual re-ask; an automatic re-ask never follows Not now (a button press does). The receiver drops a repeat within 5 s and replaces, never stacks, the prompt. At most 6 prompts per hour per peer; beyond that a request is answered `limited` (section 4).
 - A request changes nothing: it only produces a notification or banner; a person's tap opens a settings page or system prompt where the person flips the switch.
 - Only from a paired, pinned, feature-ready peer, over the WebRTC control channel; refused on LAN (`FeatureOnLan`) and never carried by the relay.
 - The prompt text is built locally from the closed names; no peer-supplied string reaches a notification.

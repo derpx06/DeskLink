@@ -25,13 +25,13 @@ object RequestReach {
         else -> Verdict.OK
     }
 
-    fun check(context: Context, channelId: String): Verdict {
+    fun check(context: Context, channelId: String, inFront: Boolean = LifecycleHelper.isInForeground): Verdict {
         val manager = NotificationManagerCompat.from(context)
         val permitted = Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
             ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
         val channel = runCatching { manager.getNotificationChannelCompat(channelId) }.getOrNull()
         val groupBlocked = runCatching { channel?.group?.let { manager.getNotificationChannelGroupCompat(it)?.isBlocked } }.getOrNull() == true
         val importance = if (groupBlocked) NotificationManagerCompat.IMPORTANCE_NONE else channel?.importance
-        return verdict(LifecycleHelper.isInForeground, permitted && manager.areNotificationsEnabled(), importance)
+        return verdict(inFront, permitted && manager.areNotificationsEnabled(), importance)
     }
 }

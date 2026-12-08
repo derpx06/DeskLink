@@ -153,12 +153,14 @@ class PaletteModelTest {
         assertEquals(Fix.TURN_ON_HERE, fixes[Blocker.PHONE_OFF])
         assertEquals(Fix.ALLOW, fixes[Blocker.PERMISSION])
         assertEquals(Fix.NONE, fixes[Blocker.DESK_OFF])
+        assertEquals(Fix.ASK_FIX, fixes[Blocker.ASK_FIX])
+        assertEquals(Fix.NONE, fixes[Blocker.CANT_TELL])
         assertEquals("off at the computer: asked from here", Fix.ASK_COMPUTER, fixes[Blocker.UNLOCK_OFF])
         val app = ApplicationProvider.getApplicationContext<Application>()
         Blocker.entries.forEach { b ->
             val line = app.getString(HomeDerive.message(b), "Ring", "arch-desk")
             assertTrue("$b: $line", "Ring" in line || "Unlock" in line || b == Blocker.UNLOCK_OFF)
-            assertTrue(app.getString(HomeDerive.needs(b), "arch-desk").startsWith("Needs"))
+            assertTrue(app.getString(HomeDerive.needs(b), "arch-desk").let { it.startsWith("Needs") || (b == Blocker.CANT_TELL && it == "Can't tell yet") })
         }
         assertEquals(null, HomeDerive.fixLabel(Fix.ALLOW))
     }

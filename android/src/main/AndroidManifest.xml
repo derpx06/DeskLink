@@ -131,6 +131,12 @@ SPDX-License-Identifier: GPL-2.0-only OR GPL-3.0-only OR LicenseRef-KDE-Accepted
             android:exported="false"
             android:excludeFromRecents="true"
             android:taskAffinity="" />
+        <!-- Fix on a computer's fix request, or on a problem here: opens the one page or prompt. Not exported. -->
+        <activity
+            android:name="org.desklink.mobile.plugins.permissions.FixActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:taskAffinity="" />
         <activity
             android:name="org.desklink.mobile.plugins.notifications.NotificationAccessSetupActivity"
             android:exported="false"
@@ -243,6 +249,14 @@ SPDX-License-Identifier: GPL-2.0-only OR GPL-3.0-only OR LicenseRef-KDE-Accepted
         <!-- Not now on a desk's ask (asks.json). Not exported: no other app may answer for the person. -->
         <receiver
             android:name="org.desklink.mobile.plugins.desksettings.Asks$AskReceiver"
+            android:exported="false" />
+
+        <!-- Not now on a computer's fix request, and Ask <computer> on a problem notification. Not exported. -->
+        <receiver
+            android:name="org.desklink.mobile.plugins.permissions.FixPrompts$Receiver"
+            android:exported="false" />
+        <receiver
+            android:name="org.desklink.mobile.plugins.permissions.FixNotices$Receiver"
             android:exported="false" />
 
         <!-- Not now on a desk's ask to see this screen. Not exported: no other app may answer it. -->

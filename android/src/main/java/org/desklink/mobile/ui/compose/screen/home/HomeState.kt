@@ -67,6 +67,8 @@ data class HomeOffers(
      * [Blocker.ASK_PEER] when its person has it off, [Blocker.PEER_BLOCKED] when its system blocks it. Missing: usable.
      */
     val peer: Map<String, Blocker> = emptyMap(),
+    /** The model behind [peer] (docs/HEALTH.md): the first unmet requirement per action, for the exact line and the ask. */
+    val health: Map<String, org.desklink.mobile.plugins.permissions.Health.Blocker> = emptyMap(),
 )
 
 @Immutable

@@ -284,7 +284,8 @@ class AsksTest {
         book.onReport(mapOf("unlockNearby" to false), listOf("unlockNearby"))
         assertEquals(AskBook.State.DECLINED, book.state("unlockNearby"))
         now += Asks.REASK_MS
-        assertTrue(book.mayAsk("unlockNearby", manual = false))
+        assertFalse("Not now is an answer: never asked again by the clock (docs/HEALTH.md section 5)", book.mayAsk("unlockNearby", manual = false))
+        assertTrue("a press asks again", book.mayAsk("unlockNearby", manual = true))
     }
 
     @Test
