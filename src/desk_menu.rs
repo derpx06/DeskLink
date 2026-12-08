@@ -240,7 +240,7 @@ fn phone_primary(phone: &DeviceView, settings: &AppSettings) -> Vec<TrayEntry> {
 
 /// The phone-specific part of More: next track, insert, files, sound,
 /// notifications.
-fn phone_more(phone: &DeviceView, settings: &AppSettings) -> Vec<TrayEntry> {
+fn phone_more(phone: &DeviceView) -> Vec<TrayEntry> {
     let mut menu = Vec::new();
     if phone
         .media_status
@@ -273,20 +273,10 @@ fn phone_more(phone: &DeviceView, settings: &AppSettings) -> Vec<TrayEntry> {
             icon: "camera-photo-symbolic".into(),
         });
     }
-    // The Bucket (F8b): how its sync is going, and the way to it.
-    if let Some(summary) = crate::bucket_progress::summary(&phone.id) {
-        menu.push(TrayEntry::Label(summary.line()));
-    }
-    if crate::device_links::folders::bucket_on(&phone.id) {
-        menu.push(
-            TrayEntry::action("Open files", format!("open-bucket:{}", phone.id))
-                .icon("folder-symbolic"),
-        );
-    }
-    // Sound both ways (F1).
+    // Sound both ways (F1), then the Bucket (F8b): one submenu each, so More stays short.
     if phone.feature_transport_ready && screen {
         let sound = phone.sound.clone().unwrap_or_default();
-        for (what, on, label, icon) in [
+        let children = [
             (
                 "desk-sound",
                 sound.sending.is_some(),
@@ -299,26 +289,51 @@ fn phone_more(phone: &DeviceView, settings: &AppSettings) -> Vec<TrayEntry> {
                 format!("Use {} as microphone", phone.name),
                 "audio-input-microphone-symbolic",
             ),
-        ] {
-            menu.push(TrayEntry::Toggle {
-                label,
-                action: format!("{what}-{}:{}", if on { "off" } else { "on" }, phone.id),
-                on,
-                icon: icon.into(),
-            });
-        }
+        ]
+        .into_iter()
+        .map(|(what, on, label, icon)| TrayEntry::Toggle {
+            label,
+            action: format!("{what}-{}:{}", if on { "off" } else { "on" }, phone.id),
+            on,
+            icon: icon.into(),
+        })
+        .collect();
+        menu.push(TrayEntry::Submenu {
+            label: "Sound".into(),
+            children,
+            icon: "audio-speakers-symbolic".into(),
+        });
     }
-    let unread = phone.notifications.len();
-    if unread > 0 && settings.shows_notifications(&phone.id) {
-        menu.push(
-            TrayEntry::action(
-                format!("Notifications ({unread})"),
-                format!("notifications:{}", phone.id),
-            )
-            .icon("preferences-system-notifications-symbolic"),
+    let mut files = Vec::new();
+    if let Some(summary) = crate::bucket_progress::summary(&phone.id) {
+        files.push(TrayEntry::Label(summary.line()));
+    }
+    if crate::device_links::folders::bucket_on(&phone.id) {
+        files.push(
+            TrayEntry::action("Open files", format!("open-bucket:{}", phone.id))
+                .icon("folder-symbolic"),
         );
     }
+    if !files.is_empty() {
+        menu.push(TrayEntry::Submenu {
+            label: "Files".into(),
+            children: files,
+            icon: "folder-symbolic".into(),
+        });
+    }
     menu
+}
+
+/// "Notifications (n)" for a phone with some shown here: last of its group in More.
+fn notifications_entry(phone: &DeviceView, settings: &AppSettings) -> Option<TrayEntry> {
+    let unread = phone.notifications.len();
+    (unread > 0 && settings.shows_notifications(&phone.id)).then(|| {
+        TrayEntry::action(
+            format!("Notifications ({unread})"),
+            format!("notifications:{}", phone.id),
+        )
+        .icon("preferences-system-notifications-symbolic")
+    })
 }
 
 /// The whole menu: each phone (status, call, actions, music, notifications),
@@ -468,32 +483,7 @@ pub(crate) fn entries(
 
     let mut more = Vec::new();
     if let Some(phone) = first_ready.map(|index| phones[index]) {
-        more.extend(phone_more(phone, settings));
-    }
-    more.push(TrayEntry::Toggle {
-        label: "Keep awake".into(),
-        action: if settings.stay_awake {
-            "keep-awake-off"
-        } else {
-            "keep-awake-on"
-        }
-        .into(),
-        on: settings.stay_awake,
-        icon: "weather-clear-night-symbolic".into(),
-    });
-    more.push(TrayEntry::Toggle {
-        label: clipboard_label(&phones, settings),
-        action: if settings.clipboard_sync {
-            "clipboard-off"
-        } else {
-            "clipboard-on"
-        }
-        .into(),
-        on: settings.clipboard_sync,
-        icon: "edit-copy-symbolic".into(),
-    });
-    if hand_off {
-        more.push(TrayEntry::action("Lock and hand off", "lock-hand-off").icon("send-to-symbolic"));
+        more.extend(phone_more(phone));
     }
     if !recent.is_empty() {
         more.push(TrayEntry::Submenu {
@@ -534,6 +524,36 @@ pub(crate) fn entries(
     }
     if !phones.is_empty() {
         more.push(TrayEntry::action("New note", "new-note").icon("document-edit-symbolic"));
+    }
+    if let Some(phone) = first_ready.map(|index| phones[index]) {
+        more.extend(notifications_entry(phone, settings));
+    }
+    // This computer's own switches.
+    more.push(TrayEntry::Separator);
+    more.push(TrayEntry::Toggle {
+        label: "Keep awake".into(),
+        action: if settings.stay_awake {
+            "keep-awake-off"
+        } else {
+            "keep-awake-on"
+        }
+        .into(),
+        on: settings.stay_awake,
+        icon: "weather-clear-night-symbolic".into(),
+    });
+    more.push(TrayEntry::Toggle {
+        label: clipboard_label(&phones, settings),
+        action: if settings.clipboard_sync {
+            "clipboard-off"
+        } else {
+            "clipboard-on"
+        }
+        .into(),
+        on: settings.clipboard_sync,
+        icon: "edit-copy-symbolic".into(),
+    });
+    if hand_off {
+        more.push(TrayEntry::action("Lock and hand off", "lock-hand-off").icon("send-to-symbolic"));
     }
     let settings_phone = first_ready
         .map(|index| phones[index])
@@ -1005,15 +1025,17 @@ mod tests {
         let _shared = crate::bucket_progress::test_lock();
         use crate::device_links::webrtc::transfer_board::TransferRow;
         let ready = phone("tray-bucket", true);
-        let labels = |menu: &[TrayEntry]| -> Vec<String> {
+        fn all_labels(menu: &[TrayEntry]) -> Vec<String> {
             menu.iter()
-                .filter_map(|entry| match entry {
-                    TrayEntry::Label(label) => Some(label.clone()),
-                    _ => None,
+                .flat_map(|entry| match entry {
+                    TrayEntry::Label(label) => vec![label.clone()],
+                    TrayEntry::Submenu { children, .. } => all_labels(children),
+                    _ => Vec::new(),
                 })
                 .collect()
-        };
-        let menu = phone_more(&ready, &AppSettings::default());
+        }
+        let labels = |menu: &[TrayEntry]| -> Vec<String> { all_labels(menu) };
+        let menu = phone_more(&ready);
         assert!(!actions(&menu).contains(&"open-bucket:tray-bucket".to_string()));
         folders::debug_show(
             vec![PairView {
@@ -1046,7 +1068,7 @@ mod tests {
             preparing: false,
             paused: false,
         }]);
-        let menu = phone_more(&ready, &AppSettings::default());
+        let menu = phone_more(&ready);
         assert!(labels(&menu).contains(&format!(
             "Syncing 1 file · {} of {}",
             crate::bucket_progress::size_words(1_100_000_000),
@@ -1054,10 +1076,52 @@ mod tests {
         )));
         assert!(actions(&menu).contains(&"open-bucket:tray-bucket".to_string()));
         crate::bucket_progress::sample_for_test(Vec::new());
-        let menu = phone_more(&ready, &AppSettings::default());
+        let menu = phone_more(&ready);
         assert!(!labels(&menu)
             .iter()
             .any(|label| label.starts_with("Syncing")));
+    }
+
+    #[test]
+    fn more_is_grouped_and_every_action_stays_reachable() {
+        let mut ready = phone("p1", true);
+        ready.incoming_capabilities =
+            vec![crate::device_links::packet::PACKET_TYPE_MOUSEPAD_REQUEST.to_string()];
+        let menu = entries(&[ready], &AppSettings::default(), &[], true);
+        let Some(TrayEntry::Submenu { children, .. }) = menu
+            .iter()
+            .find(|entry| matches!(entry, TrayEntry::Submenu { label, .. } if label == "More"))
+        else {
+            panic!("no More submenu");
+        };
+        let shown: Vec<String> = children
+            .iter()
+            .map(|entry| match entry {
+                TrayEntry::Submenu { label, .. } => format!("{label} >"),
+                TrayEntry::Toggle { label, .. } | TrayEntry::Action { label, .. } => label.clone(),
+                TrayEntry::Separator => "-".into(),
+                _ => "?".into(),
+            })
+            .collect();
+        // Phone things first, this computer's switches after a separator, then Settings.
+        assert_eq!(
+            shown,
+            [
+                "Insert from phone >",
+                "Sound >",
+                "New note",
+                "-",
+                "Keep awake",
+                "Clipboard sync",
+                "Lock and hand off",
+                "-",
+                "Settings",
+                "Pause notifications",
+            ]
+        );
+        for wanted in ["desk-sound-on:p1", "phone-mic-on:p1"] {
+            assert!(actions(children).contains(&wanted.to_string()), "{wanted}");
+        }
     }
 
     #[test]
