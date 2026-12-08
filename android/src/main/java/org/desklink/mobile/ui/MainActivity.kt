@@ -32,6 +32,7 @@ import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.core.tween
@@ -580,14 +581,30 @@ class MainActivity : AppCompatActivity(), OnSharedPreferenceChangeListener {
             }
         }
         val onTabs = stack.last() == HOME && paired.isNotEmpty()
-        BackHandler(enabled = stack.size > 1 || (onTabs && nav.canGoBack)) {
-            if (stack.size > 1) onBack(stack.last()) else nav.back()
+        // Enabled only while it handles Back (an enabled callback turns the system's back animation off): a pushed screen goes by the
+        // predictive handler below, the tabs' own stack here.
+        BackHandler(enabled = stack.size == 1 && onTabs && nav.canGoBack) { nav.back() }
+        var backProgress by androidx.compose.runtime.remember { androidx.compose.runtime.mutableFloatStateOf(0f) }
+        androidx.activity.compose.PredictiveBackHandler(enabled = stack.size > 1) { events ->
+            try {
+                events.collect { backProgress = it.progress }
+                backProgress = 0f
+                onBack(stack.last())
+            } catch (e: kotlin.coroutines.cancellation.CancellationException) {
+                backProgress = 0f
+                throw e
+            }
         }
         // Edge to edge: sideways, the navigation bar (3-button) and a camera cutout sit at the left or right edge.
         Box(Modifier.fillMaxSize().background(tokens.bg).windowInsetsPadding(WindowInsets.systemBars.union(WindowInsets.displayCutout).only(WindowInsetsSides.Horizontal))) {
             val reducedMotion = org.desklink.mobile.ui.compose.LocalReducedMotion.current
             val rtl = androidx.compose.ui.platform.LocalLayoutDirection.current == androidx.compose.ui.unit.LayoutDirection.Rtl
             AnimatedContent(
+                modifier = Modifier.graphicsLayer {
+                    // The screen shrinks a little and lifts under the finger of a back swipe (before it is released).
+                    val p = if (reducedMotion) 0f else backProgress
+                    scaleX = 1f - 0.08f * p; scaleY = scaleX; alpha = 1f - 0.2f * p
+                },
                 targetState = stack.last(),
                 transitionSpec = {
                     val ease = org.desklink.mobile.ui.compose.DeskLinkMotion.emphasized
@@ -797,7 +814,7 @@ class MainActivity : AppCompatActivity(), OnSharedPreferenceChangeListener {
         }
         // Settings opens at its list: a sub-page is not kept while another tab is showing.
         androidx.compose.runtime.LaunchedEffect(nav.selected) { if (nav.selected != AppTab.SETTINGS) nav.reset(AppTab.SETTINGS) }
-        TabsShell(nav, badges, onQuickAction = { quickAction(it, device) }, contentBehindBar = setOf(AppTab.HOME)) { tab ->
+        TabsShell(nav, badges, onQuickAction = { quickAction(it, device) }, contentBehindBar = setOf(AppTab.HOME), swipeEnabled = notesEditing.value == null) { tab ->
             when (tab) {
                 AppTab.HOME -> HomeTab(device, paired)
                 AppTab.FILES -> FilesContent(device)
