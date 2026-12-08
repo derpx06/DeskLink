@@ -383,10 +383,11 @@ fn place(root: &gtk::Grid, columns: i32) {
     }
     let order = [
         "home-w-head",
+        // Above the cards, not among them: it is what is left to do, not content.
+        "finish-setup",
         "home-w-device",
         "home-w-quick",
         "home-w-media",
-        "finish-setup",
         "home-w-notifications",
         "home-w-notes",
     ];

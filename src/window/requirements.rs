@@ -2100,7 +2100,7 @@ mod tests {
             // Dozing: the word, not the stale number.
             window.imp().fake_devices.borrow_mut()[0].dozing = true;
             settle();
-            assert_eq!(chip().label(), "· ASLEEP");
+            assert_eq!(chip().label(), "· SCREEN OFF");
             assert!(!chip().has_css_class("dl-rtt-ok"));
             // Checking connection: nothing.
             {
@@ -2227,8 +2227,8 @@ mod tests {
                 tiles.is_ancestor(&grid),
                 "the quick actions are in the grid"
             );
-            // The needs line is one cell of the bento, under the hero and the
-            // Quick card.
+            // The needs line is one cell of the bento, above the hero and
+            // the Quick card (what is left to do comes first).
             assert!(card.is_ancestor(&grid), "the needs line is in the grid");
             let (_, row, _, _) = grid
                 .downcast_ref::<gtk::Grid>()
@@ -2239,8 +2239,8 @@ mod tests {
                 .expect("a grid")
                 .query_child(&find(&root, &|w| w.widget_name() == "home-w-quick").expect("Quick"));
             assert!(
-                row > tiles_row,
-                "the needs line comes under the quick actions"
+                row < tiles_row,
+                "the needs line comes above the quick actions"
             );
             assert_eq!(
                 card.observe_children().n_items(),
