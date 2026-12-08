@@ -330,14 +330,14 @@ class Shelf {
                 when (kind) {
                     ShelfKind.SNIPPETS -> {
                         val snippet = snippetFrom(item)?.takeIf(::validSnippet) ?: continue
-                        if (snippet.id !in snippets && snippets.size >= MAX_STORED_SNIPPETS) continue
+                        if (snippet.id !in snippets && snippets.size >= MAX_STORED_SNIPPETS && !dropOldestTombstone(snippets) { it.deleted to it.modified }) continue
                         val older = snippets[snippet.id]?.let { it.modified > snippet.modified } == true
                         if (mergeSnippet(snippet)) changed = true else if (older) sendBack += snippet.id
                     }
                     ShelfKind.NOTES -> {
                         val note = noteFrom(item)?.takeIf(::validNote) ?: continue
                         // A conflict may add a copy too, hence the 1 spare.
-                        if (note.id !in notes && notes.size >= MAX_STORED_NOTES - 1) continue
+                        if (note.id !in notes && notes.size >= MAX_STORED_NOTES - 1 && !dropOldestTombstone(notes) { it.deleted to it.modified }) continue
                         val before = notes[note.id]?.let { it.meta to it.extra }
                         val outcome = mergeNote(note, peer)
                         val after = notes[note.id]?.let { it.meta to it.extra }
@@ -704,4 +704,10 @@ class Shelf {
             return x.size - y.size
         }
     }
+}
+
+/** A full shelf makes room for a live entry by forgetting its oldest tombstone; false when it holds none (the entry is refused). */
+internal fun <T> dropOldestTombstone(map: MutableMap<String, T>, view: (T) -> Pair<Boolean, Long>): Boolean {
+    val oldest = map.entries.filter { view(it.value).first }.minByOrNull { view(it.value).second }?.key ?: return false
+    return map.remove(oldest) != null
 }
