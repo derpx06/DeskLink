@@ -321,7 +321,7 @@ fn sync_key_of(kept: &SendCheckpoint) -> Option<(String, String, String, u64)> {
 impl Outgoing {
     /// Looks at the source and records the send, without reading it.
     pub fn prepare(
-        store: &Store,
+        _store: &Store,
         source: &Path,
         clipboard_mime: Option<&str>,
         folder: Option<FolderRef>,
@@ -382,7 +382,6 @@ impl Outgoing {
             },
             0,
         );
-        store.save_send(&outgoing.record())?;
         Ok(outgoing)
     }
 
