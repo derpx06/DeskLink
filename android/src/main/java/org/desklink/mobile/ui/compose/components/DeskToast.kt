@@ -88,6 +88,12 @@ object DeskToast {
         }
         runCatching { dialog.show() }.onFailure { return system(context, text, long) }
         showing = dialog
+        // The bar's window belongs to the activity: gone with it, not left to leak until the timeout.
+        activity.lifecycle.addObserver(object : androidx.lifecycle.DefaultLifecycleObserver {
+            override fun onDestroy(owner: androidx.lifecycle.LifecycleOwner) {
+                if (showing === dialog) clear()
+            }
+        })
         hide = Runnable { clear() }.also { main.postDelayed(it, durationOf(activity, text, long)) }
     }
 
