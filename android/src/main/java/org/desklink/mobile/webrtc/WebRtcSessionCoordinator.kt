@@ -680,12 +680,21 @@ class WebRtcSessionCoordinator(
     /** The screen went off: a freeze may begin, and its silence is never judged afterwards. */
     fun onScreenOff() = synchronized(lock) { peerLiveness.restart(SystemClock.elapsedRealtime()) }
 
+    /** "Try again" on the unavailable card: the ladder starts over and the desk is asked to offer (a responder), over the LAN link even when UDP is the broken part (CONNECTION-5). */
+    fun retryNow() {
+        resetLadder("user retry")
+        requestPeerRestart()
+    }
+
     /** An event that means "start over": the next failure takes the first rung, and "unavailable" clears. */
     private fun resetLadder(why: String) {
         recovery.reset()
         // A rung already waiting (up to 16 s) is pointless now: bring it forward.
         pendingInitiation.expedite(RESET_EXPEDITE_MS)
+        val wasUnavailable = device.webRtcUnavailable
         device.setWebRtcUnavailable(false)
+        // The card says so now, not at the next publish (CONNECTION-9).
+        if (wasUnavailable) publish("LadderReset", why)
         Log.d(TAG, "Recovery ladder reset: $why")
     }
 

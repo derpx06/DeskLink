@@ -1040,6 +1040,11 @@ class MainActivity : AppCompatActivity(), OnSharedPreferenceChangeListener {
             onPairAnother = { push(CHOOSE) },
             onRetry = {
                 BackgroundService.ForceRefreshConnections(this)
+                if (device.isPaired && device.isReachable && !device.hasActiveWebRtcFeatureTransport) {
+                    org.desklink.mobile.helpers.ThreadHelper.execute {
+                        org.desklink.mobile.DeskLinkApplication.getInstance().webRtcCoordinator(device.deviceId)?.retryNow()
+                    }
+                }
                 // Every pull asks again, but the line is said once in a while, not queued up behind itself.
                 val now = SystemClock.elapsedRealtime()
                 if (messageDue(now, lastLookingMessageAt, LOOKING_MESSAGE_EVERY_MS)) {
