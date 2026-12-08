@@ -40,7 +40,7 @@ class SendSelectedTextActivity : AppCompatActivity() {
         if (SendSelected.plan(text, targets.size) == SendSelected.Plan.NO_COMPUTER && org.desklink.mobile.BackgroundService.instance == null) {
             runCatching { org.desklink.mobile.BackgroundService.ForceRefreshConnections(this) }
             DeskToast.system(this, getString(R.string.send_selected_connecting))
-            val deadline = android.os.SystemClock.elapsedRealtime() + RECONNECT_WAIT_MS
+            val deadline = android.os.SystemClock.elapsedRealtime() + SendSelected.RECONNECT_WAIT_MS
             val handler = android.os.Handler(android.os.Looper.getMainLooper())
             handler.post(object : Runnable {
                 override fun run() {
