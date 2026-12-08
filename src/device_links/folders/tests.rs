@@ -3154,3 +3154,17 @@ fn a_phone_named_with_only_dots_gets_an_ordinary_folder() {
     }
     assert_eq!(disk::folder_name("A.b"), "A.b");
 }
+
+#[test]
+fn an_accept_for_a_pair_that_is_already_live_does_not_duplicate_it() {
+    let (base, root, mut worker) = scratch_bucket("bucket-cross-accept");
+    worker
+        .asked
+        .insert(("phone-b".into(), BUCKET_ID.into()), (root, true, Instant::now()));
+    worker.on_packet(
+        "phone-b",
+        &folders_packet("accept", json!({"id": BUCKET_ID})),
+    );
+    assert_eq!(worker.pairs.len(), 1);
+    let _ = fs::remove_dir_all(&base);
+}

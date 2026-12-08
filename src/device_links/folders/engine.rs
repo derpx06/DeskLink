@@ -191,6 +191,14 @@ impl Worker {
                     .chars()
                     .take(MAX_NAME_CHARS)
                     .collect();
+                // The same pair may be live already (an offer and an ask crossed
+                // on "bucket"): a second one would duplicate it.
+                if self.index_of(device, &id).is_some() {
+                    self.offered
+                        .retain(|(offer, _)| !(offer.id == id && offer.device == device));
+                    self.publish();
+                    return;
+                }
                 let mut live = Live::new(
                     Pair {
                         id,
