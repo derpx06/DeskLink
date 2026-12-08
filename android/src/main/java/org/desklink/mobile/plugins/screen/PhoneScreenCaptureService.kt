@@ -77,6 +77,8 @@ class PhoneScreenCaptureService : Service() {
         sharingDeviceId = deviceId
         if (!DeskLinkApplication.getInstance().startWebRtcScreenCapture(deviceId, data)) {
             Log.w(TAG, "Could not start the authenticated DeskLink WebRTC screen track")
+            // The link dropped while Android's sheet was up: say so here, the desk only sees a share that never came.
+            org.desklink.mobile.ui.compose.components.DeskToast.show(this, getString(R.string.screen_share_link_lost, desk), true)
             DeskLinkApplication.getInstance().reportWebRtcScreenCaptureFailure(
                 deviceId,
                 "Could not start the DeskLink WebRTC screen track",

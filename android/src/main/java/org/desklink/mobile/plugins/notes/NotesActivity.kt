@@ -131,7 +131,7 @@ class NotesActivity : AppCompatActivity() {
         val (body, cut) = NotesStore.fit(text)
         val id = NotesStore.newNote(this, subject.lineSequence().first(), body)
         // A text that is too long is never cut without saying so.
-        DeskToast.show(this, if (id == null) R.string.notes_full else if (cut) R.string.notes_saved_shared_cut else R.string.notes_saved_shared, true)
+        DeskToast.show(this, if (id == null) NotesStore.noNoteReason() else if (cut) R.string.notes_saved_shared_cut else R.string.notes_saved_shared, true)
         editing.value = id
     }
 
@@ -146,8 +146,20 @@ class NotesActivity : AppCompatActivity() {
         else -> emptyList()
     })
 
+    private var sharedText: String? = null
+
+    /** Cancel on a share question ends this screen: it must not open the Notes tab as if something had been saved. */
+    private var cancelled = false
+
+    private fun cancelShare() {
+        cancelled = true
+        pendingShare.value = null
+        pendingStreams.value = null
+        finish()
+    }
+
     private fun saveStreams(uris: List<android.net.Uri>) {
-        val id = NotesStore.newNote(this) ?: return DeskToast.show(this, R.string.notes_full)
+        val id = NotesStore.newNote(this, "", sharedText?.let { NotesStore.fit(it).first }.orEmpty()) ?: return DeskToast.show(this, NotesStore.noNoteReason())
         org.desklink.mobile.helpers.ThreadHelper.execute {
             val lines = mutableListOf<String>()
             var refused: String? = null
@@ -158,7 +170,7 @@ class NotesActivity : AppCompatActivity() {
                     is org.desklink.mobile.plugins.notes.att.AttImport.Result.Refused -> refused = org.desklink.mobile.plugins.notes.att.AttMessages.refusal(this, r)
                 }
             }
-            if (lines.isNotEmpty()) NotesStore.editNote(this, id) { it.copy(body = lines.joinToString("\n")) }
+            if (lines.isNotEmpty()) NotesStore.editNote(this, id) { it.copy(body = (listOf(it.body).filter { b -> b.isNotEmpty() } + lines).joinToString("\n")) }
             runOnUiThread {
                 refused?.let { DeskToast.show(this, it, true) }
                 editing.value = id
@@ -168,7 +180,11 @@ class NotesActivity : AppCompatActivity() {
 
     private fun handle(intent: Intent) {
         when {
-            sharedStreams(intent).isNotEmpty() -> pendingStreams.value = sharedStreams(intent)
+            sharedStreams(intent).isNotEmpty() -> {
+                // Text that came with the pictures is the note's own words, not dropped.
+                sharedText = intent.getStringExtra(Intent.EXTRA_TEXT)?.takeIf { it.isNotBlank() }
+                pendingStreams.value = sharedStreams(intent)
+            }
             intent.action == Intent.ACTION_SEND -> {
                 // Any app can send this intent: asked first (see Root), saved only on a yes.
                 pendingShare.value = org.desklink.mobile.plugins.share.ShareIntake.forNotes(intent) ?: return
@@ -187,26 +203,26 @@ class NotesActivity : AppCompatActivity() {
     private fun Root() {
         pendingShare.value?.let { (subject, text) ->
             DeskDialog(
-                onDismissRequest = { pendingShare.value = null },
+                onDismissRequest = { cancelShare() },
                 title = stringResource(R.string.notes_confirm_save_title),
                 text = { androidx.compose.material3.Text((subject.ifBlank { text }).take(200)) },
                 confirm = DialogAction(stringResource(R.string.notes_confirm_save)) { pendingShare.value = null; saveShared(subject, text) },
-                dismiss = DialogAction(stringResource(R.string.cancel)) { pendingShare.value = null },
+                dismiss = DialogAction(stringResource(R.string.cancel)) { cancelShare() },
             )
         }
         pendingStreams.value?.let { uris ->
             DeskDialog(
-                onDismissRequest = { pendingStreams.value = null },
+                onDismissRequest = { cancelShare() },
                 title = stringResource(R.string.att_share_title),
                 text = { androidx.compose.material3.Text(androidx.compose.ui.res.pluralStringResource(R.plurals.att_share_body, uris.size, uris.size)) },
                 confirm = DialogAction(stringResource(R.string.notes_confirm_save)) { pendingStreams.value = null; saveStreams(uris) },
-                dismiss = DialogAction(stringResource(R.string.cancel)) { pendingStreams.value = null },
+                dismiss = DialogAction(stringResource(R.string.cancel)) { cancelShare() },
             )
         }
         val id = editing.value
         // Nothing to edit, or the editor closed (and no share question open): the Notes tab, which is where the notes are listed.
         LaunchedEffect(id, pendingShare.value, pendingStreams.value) {
-            if (id == null && pendingShare.value == null && pendingStreams.value == null) {
+            if (id == null && pendingShare.value == null && pendingStreams.value == null && !cancelled && !isFinishing) {
                 // A share from another app ends here, in that app's task: DeskLink's own screen would trap its Back.
                 if (!sharedIn(intent)) startActivity(org.desklink.mobile.ui.MainActivity.notesIntent(this@NotesActivity, snippets))
                 finish()
@@ -258,6 +274,7 @@ class NotesActivity : AppCompatActivity() {
                 NotesStore.PinResult.Empty -> R.string.snippets_clipboard_empty
                 NotesStore.PinResult.TooLong -> R.string.snippets_too_long
                 NotesStore.PinResult.Full -> R.string.snippets_full
+                NotesStore.PinResult.Unavailable -> R.string.notes_unavailable
             }
             DeskToast.show(context, message)
         }

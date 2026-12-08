@@ -109,7 +109,7 @@ public class KeyListenerView extends View {
     }
 
     public void sendChars(CharSequence chars) {
-        if (!inputEnabled) {
+        if (!inputEnabled || chars.length() == 0) {
             return;
         }
         MousePadPlugin plugin = DeskLinkApplication.getInstance().getDevicePlugin(deviceId, MousePadPlugin.class);
@@ -119,11 +119,13 @@ public class KeyListenerView extends View {
         if (stickyModifiers != null && stickyModifiers.getAny()) {
             // A shortcut: the modifiers go with the first character only.
             final NetworkPacket np = new NetworkPacket(MousePadPlugin.PACKET_TYPE_MOUSEPAD_REQUEST);
-            np.set("key", chars.subSequence(0, 1).toString().toLowerCase());
+            final String text = chars.toString();
+            final int first = text.offsetByCodePoints(0, 1);
+            np.set("key", text.substring(0, first).toLowerCase(java.util.Locale.ROOT));
             stickyModifiers.applyTo(np);
             plugin.sendPacket(np);
-            if (chars.length() > 1) {
-                plugin.sendText(chars.subSequence(1, chars.length()).toString());
+            if (text.length() > first) {
+                plugin.sendText(text.substring(first));
             }
             return;
         }
@@ -204,7 +206,7 @@ public class KeyListenerView extends View {
             //Alt will change the utf symbol to non-ascii characters, we want the plain original letter
             //Since getDisplayLabel will always have a value, we have to check for special keys before
             char keyCharacter = event.getDisplayLabel();
-            np.set("key", String.valueOf(keyCharacter).toLowerCase());
+            np.set("key", String.valueOf(keyCharacter).toLowerCase(java.util.Locale.ROOT));
         } else {
             //A normal key, but still not handled by the KeyInputConnection (happens with numbers)
             np.set("key", String.valueOf((char) event.getUnicodeChar()));

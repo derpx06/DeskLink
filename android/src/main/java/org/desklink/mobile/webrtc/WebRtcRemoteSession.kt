@@ -573,7 +573,9 @@ class WebRtcRemoteSessionController(
             WebRtcRemoteSessionControlKind.CONTROL_GRANTED,
             WebRtcRemoteSessionControlKind.TAKEOVER_GRANTED -> {
                 requireSession(message.remoteSessionId)
-                val expiresAt = requireNotNull(message.leaseExpiresAt) { "DeskLink control grant has no expiry" }
+                // The expiry is the desk's clock; the envelope tolerates 60 s of skew, so the remaining time is rebased onto ours.
+                val expiresAt = System.currentTimeMillis() +
+                    (requireNotNull(message.leaseExpiresAt) { "DeskLink control grant has no expiry" } - message.timestamp)
                 require(expiresAt > System.currentTimeMillis()) { "DeskLink control grant has expired" }
                 lease = Lease(
                     id = requireNotNull(message.leaseId) { "DeskLink control grant has no lease" },

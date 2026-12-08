@@ -272,6 +272,15 @@ public class SharePlugin extends Plugin {
                 || scheme.equals("tel") || scheme.equals("geo") || scheme.equals("sms");
     }
 
+    /** One link and nothing else: a shareable scheme, no whitespace or control characters. */
+    static boolean isLinkText(@NonNull String text) {
+        if (text.isEmpty()) return false;
+        for (int i = 0; i < text.length(); i++) {
+            if (Character.isWhitespace(text.charAt(i)) || Character.isISOControl(text.charAt(i))) return false;
+        }
+        return isShareableUrl(Uri.parse(text));
+    }
+
     private void receiveUrl(NetworkPacket np) {
         String url = np.getString("url");
 
@@ -373,13 +382,11 @@ public class SharePlugin extends Plugin {
                     }
                 }
 
-                boolean isUrl;
-                try {
-                    new URL(text);
-                    isUrl = true;
-                } catch (MalformedURLException e) {
-                    isUrl = false;
-                }
+                // The computer refuses a link with whitespace or control characters around or inside it: sent trimmed, and classified by the
+                // same scheme set the receiving side opens (new URL() knew http and ftp but not mailto, tel, geo or sms).
+                text = text.trim();
+                if (text.isEmpty()) return false;
+                boolean isUrl = isLinkText(text);
                 NetworkPacket np = new NetworkPacket(SharePlugin.PACKET_TYPE_SHARE_REQUEST);
                 np.set(isUrl ? "url" : "text", text);
                 device.sendPacket(np);

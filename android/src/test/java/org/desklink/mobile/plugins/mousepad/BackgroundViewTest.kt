@@ -17,6 +17,13 @@ class BackgroundViewTest {
     }
 
     @Test
+    fun anExtendMonitorGetsAFiveMinuteGraceAlsoWithTheScreenOff() {
+        assertEquals(BackgroundAction.END_AFTER_GRACE, MousePadActivity.backgroundAction(false, false, false, true, false, extend = true))
+        assertEquals(BackgroundAction.END_AFTER_GRACE, MousePadActivity.backgroundAction(true, false, false, true, false, extend = true))
+        assertEquals(300_000L, MousePadActivity.EXTEND_BACKGROUND_GRACE_MS)
+    }
+
+    @Test
     fun nothingEndsWithoutAViewOrOnARotationOrWhileTheScreenIsLeavingForGood() {
         assertEquals(BackgroundAction.NONE, action(live = false))
         assertEquals(BackgroundAction.NONE, action(rotating = true))

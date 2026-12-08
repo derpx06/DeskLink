@@ -641,6 +641,14 @@ internal fun permissionRows(
             relevant = needs.notificationAccess || NotificationManagerCompat.getEnabledListenerPackages(context).contains(context.packageName),
             id = "notification_access",
         ))
+        // Allowed in Android's list but not bound: nothing is mirrored, which the row above alone would not say.
+        if (needs.notificationAccess && org.desklink.mobile.helpers.ListenerRebind.allowedButUnbound(context)) {
+            add(PermissionRow(
+                R.drawable.sym_notifications, context.getString(R.string.settings_listener_unbound_title), context.getString(R.string.settings_listener_unbound_summary, desk),
+                granted = false, id = "notification_listener_unbound",
+                allow = { Thread { org.desklink.mobile.helpers.ListenerRebind.requestIfNeeded(context) }.start() },
+            ))
+        }
         if (needs.calls) {
             val calls = buildList {
                 add(Manifest.permission.READ_PHONE_STATE)
@@ -696,11 +704,12 @@ internal fun permissionRows(
         }
         add(PermissionRow(
             R.drawable.sym_accessibility_new, context.getString(R.string.settings_perm_accessibility), context.getString(R.string.settings_perm_accessibility_summary, desk),
-            AccessibilitySetupActivity.running(),
-            unknown = !needs.accessibility && !AccessibilitySetupActivity.running(),
+            // Available, as every other screen reads it: a gate-managed service is idle between uses, not missing.
+            org.desklink.mobile.plugins.mousereceiver.AccessibilityGate.available(context),
+            unknown = !needs.accessibility && !org.desklink.mobile.plugins.mousereceiver.AccessibilityGate.available(context),
             allow = { AccessibilitySetupActivity.open(context) },
             review = { org.desklink.mobile.helpers.SystemSettingsOpener.open(context, Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) },
-            relevant = needs.accessibility || AccessibilitySetupActivity.running(),
+            relevant = needs.accessibility || org.desklink.mobile.plugins.mousereceiver.AccessibilityGate.available(context),
             id = "accessibility",
         ))
     }

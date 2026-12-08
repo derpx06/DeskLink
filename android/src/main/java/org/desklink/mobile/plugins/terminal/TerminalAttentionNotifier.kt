@@ -45,6 +45,8 @@ class TerminalAttentionNotifier(
     }
 
     override fun onEnded(screen: TerminalScreen, exitStatus: Long?) {
+        // The person pressed End on this phone: a "finished" notice for what they just did is noise.
+        if (closedByPhone.remove(terminalId) && exitStatus == null) return
         if (TerminalForeground.terminalId == terminalId) return
         post(TerminalAttention.FINISHED, exitStatus?.let { context.getString(R.string.terminal_exited, it) }.orEmpty(), yesNo = false)
     }
@@ -121,6 +123,9 @@ class TerminalAttentionNotifier(
     private fun requestCode(kind: String) = "$deviceId/$terminalId/$kind".hashCode()
 
     companion object {
+        /** Terminals this phone asked the desk to close (TerminalClient.close): their end is not announced. */
+        val closedByPhone: MutableSet<String> = java.util.concurrent.ConcurrentHashMap.newKeySet()
+
         /** Output must be quiet this long before it is judged. */
         const val SETTLE_MILLIS = 1500L
         private const val TAIL_ROWS = 16

@@ -232,6 +232,11 @@ class ShareActivity : AppCompatActivity() {
     /** "Send to <desk>?" with what is being sent; nothing leaves before Send. */
     private fun confirmShare(deviceId: String, intent: Intent) {
         val device = DeskLinkApplication.getInstance().getDevice(id = deviceId) ?: return finish()
+        // Files cannot wait for a computer that is away (only a link can): said now, not after the person has tapped Send.
+        if (!doesIntentContainUrl(intent) && !device.isReachable) {
+            DeskToast.system(this, getString(R.string.share_desk_away, device.name), true)
+            return finish()
+        }
         val what = ShareEntry.summary(
             this, intent.getStringExtra(Intent.EXTRA_TEXT),
             ShareUris.fromOutside(this, streamUris(intent)),

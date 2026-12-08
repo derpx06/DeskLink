@@ -38,6 +38,10 @@ class WidgetActionActivity : Activity() {
     private fun run() {
         val action = intent.getStringExtra(EXTRA_ACTION)?.let { runCatching { WidgetAction.valueOf(it) }.getOrNull() } ?: return
         val app = DeskLinkApplication.getInstance()
+        // A tap is a user action: the one place a killed service may be started again (a tile's listening callback may not).
+        if (org.desklink.mobile.BackgroundService.instance == null) {
+            runCatching { org.desklink.mobile.BackgroundService.ForceRefreshConnections(this) }
+        }
         val baked = intent.getStringExtra(EXTRA_DEVICE_ID)
         // The widget names its computer: act on that one or on nothing. A computer that is gone is never swapped for another.
         val device = if (baked != null) app.getDevice(baked)?.takeIf { it.isPaired } else DeskSurfaces.currentDesk(this)

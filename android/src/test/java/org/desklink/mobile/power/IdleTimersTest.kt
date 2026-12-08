@@ -50,6 +50,7 @@ class IdleTimersTest {
         "update/UpdateRuntime.kt" to "the daily update-check refresh: runs only while BackgroundService does, cancelled in onDestroy",
         "plugins/mousereceiver/AccessibilityGate.kt" to "the 10 s idle sweep: runs only while DeskLink's accessibility service is listed as enabled and ends the moment it is switched off",
         "Device.kt" to "the doze/peer expiry handler: armed only for a live link",
+        "plugins/clipboard/SendSelectedTextActivity.kt" to "waits at most 3 s (RECONNECT_WAIT_MS) for a killed service to bring the computer back after a text-selection tap; stops at the deadline or when the screen ends",
         "plugins/findmyphone/FlashlightManager.kt" to "the flash blink, only while the phone is ringing (60 s limit)",
         "plugins/mprisreceiver/MprisReceiverPlugin.java" to "position ticks, only while media plays",
     )

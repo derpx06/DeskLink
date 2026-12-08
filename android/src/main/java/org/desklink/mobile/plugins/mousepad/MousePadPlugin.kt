@@ -123,9 +123,11 @@ class MousePadPlugin : Plugin() {
         sendPacket(np)
     }
 
-    fun sendRightClick() {
+    /** With [x],[y] (touch mode) the click carries its own spot: the position packets ride an unordered channel, this one is reliable. */
+    fun sendRightClick(x: Int? = null, y: Int? = null) {
         val np = NetworkPacket(PACKET_TYPE_MOUSEPAD_REQUEST)
         np["rightclick"] = true
+        if (x != null && y != null) { np["x"] = x; np["y"] = y }
         sendPacket(np)
     }
 
@@ -135,24 +137,29 @@ class MousePadPlugin : Plugin() {
         sendPacket(np)
     }
 
-    fun sendSingleRelease() {
+    fun sendSingleRelease(x: Int? = null, y: Int? = null) {
         val np = NetworkPacket(PACKET_TYPE_MOUSEPAD_REQUEST)
         np["singlerelease"] = true
+        if (x != null && y != null) { np["x"] = x; np["y"] = y }
         sendPacket(np)
     }
 
-    fun sendScroll(dx: Double, dy: Double) {
+    fun sendScroll(dx: Double, dy: Double, x: Int? = null, y: Int? = null) {
         val np = NetworkPacket(PACKET_TYPE_MOUSEPAD_REQUEST)
         np["scroll"] = true
         np["dx"] = dx
         np["dy"] = dy
+        if (x != null && y != null) { np["x"] = x; np["y"] = y }
         sendPacket(np)
     }
 
+    /** Long text goes in packets of at most [TEXT_CHUNK_CHARS] (the desk refuses a key packet over 1 KiB), never cut inside a surrogate pair. */
     fun sendText(content: String) {
-        val np = NetworkPacket(PACKET_TYPE_MOUSEPAD_REQUEST)
-        np["key"] = content
-        sendPacket(np)
+        for (chunk in chunks(content)) {
+            val np = NetworkPacket(PACKET_TYPE_MOUSEPAD_REQUEST)
+            np["key"] = chunk
+            sendPacket(np)
+        }
     }
 
     /** Any non-motion packet: pending pointer motion goes out ahead of it. */
@@ -168,5 +175,21 @@ class MousePadPlugin : Plugin() {
 
     companion object {
         const val PACKET_TYPE_MOUSEPAD_REQUEST: String = DeskLinkProtocol.PACKET_TYPE_MOUSEPAD_REQUEST
+
+        /** Well inside the desktop's per-packet limit even at four bytes a character. */
+        const val TEXT_CHUNK_CHARS = 200
+
+        fun chunks(text: String): List<String> {
+            if (text.length <= TEXT_CHUNK_CHARS) return listOf(text)
+            val out = ArrayList<String>()
+            var start = 0
+            while (start < text.length) {
+                var end = minOf(start + TEXT_CHUNK_CHARS, text.length)
+                if (end < text.length && Character.isHighSurrogate(text[end - 1])) end--
+                out += text.substring(start, end)
+                start = end
+            }
+            return out
+        }
     }
 }

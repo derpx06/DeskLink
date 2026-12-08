@@ -88,6 +88,8 @@ object BucketEngine {
         val incoming = sortedMapOf<Int, List<Pair<String, Entry>>>()
         val toRequest = ArrayDeque<String>()
         val outstanding = LinkedHashSet<String>()
+        /** Paths waiting out a retry backoff: not "up to date" meanwhile, and put back to be asked for when it ends. */
+        val backingOff = HashSet<String>()
         /** Desk files not taken because another name here differs only in capitals. */
         val remoteClashes = LinkedHashSet<String>()
         /** Of the desk's own manifest, the later of two names differing only in capitals (dropped before planning). */
@@ -851,8 +853,25 @@ object BucketEngine {
                 if (entry != null) { live.gaveUp[path] = entry.sha256; live.gaveUpEntries[path] = entry }
                 save()
             }
-            is FetchTracker.Decision.Retry -> runCatching {
-                worker.schedule({ live.dirtyAt = SystemClock.elapsedRealtime() }, decision.afterMs, TimeUnit.MILLISECONDS)
+            is FetchTracker.Decision.Retry -> {
+                live.backingOff += path
+                // After the backoff the path is asked for again itself: a rescan finds the phone's manifest unchanged and the desk
+                // sends nothing, so the dirty flag alone never re-requested it (and Bucket then read "up to date").
+                val scheduled = runCatching {
+                    worker.schedule({
+                        if (buckets[live.deviceId] !== live || !live.backingOff.remove(path)) return@schedule
+                        if (entry != null) {
+                            synchronized(wanted) { wanted[live.deviceId to path] = entry }
+                            live.toRequest.add(path)
+                            live.phase = Phase.SYNCING
+                            requestMore(live)
+                        } else {
+                            live.dirtyAt = SystemClock.elapsedRealtime()
+                        }
+                        publish()
+                    }, decision.afterMs, TimeUnit.MILLISECONDS)
+                }
+                if (scheduled.isFailure) live.backingOff -= path
             }
         }
         // The next file does not wait on this one.
@@ -861,7 +880,7 @@ object BucketEngine {
     }
 
     private fun settle(live: Live) {
-        live.phase = if (live.toRequest.isEmpty() && live.outstanding.isEmpty()) {
+        live.phase = if (live.toRequest.isEmpty() && live.outstanding.isEmpty() && live.backingOff.isEmpty()) {
             live.lastSync = System.currentTimeMillis()
             Phase.UP_TO_DATE
         } else {
@@ -1182,7 +1201,7 @@ object BucketEngine {
         live.restored.retainAll(found.keys)
         live.phase = when {
             live.manifest.values.count { !it.deleted } >= FolderSync.MAX_BUCKET_ITEMS -> Phase.TOO_MANY
-            live.toRequest.isEmpty() && live.outstanding.isEmpty() -> Phase.UP_TO_DATE.also { live.lastSync = live.lastSync ?: System.currentTimeMillis() }
+            live.toRequest.isEmpty() && live.outstanding.isEmpty() && live.backingOff.isEmpty() -> Phase.UP_TO_DATE.also { live.lastSync = live.lastSync ?: System.currentTimeMillis() }
             else -> Phase.SYNCING
         }
         if (changed) save()

@@ -37,4 +37,32 @@ class MousePadPluginTest {
             })
         }
     }
+
+    @Test
+    fun longTextGoesInPacketsOfAtMost200CharsNeverCuttingASurrogatePair() {
+        val text = "a".repeat(199) + "\uD83D\uDE00" + "b".repeat(450)
+        val parts = MousePadPlugin.chunks(text)
+        org.junit.Assert.assertEquals(text, parts.joinToString(""))
+        org.junit.Assert.assertTrue(parts.all { it.length <= MousePadPlugin.TEXT_CHUNK_CHARS })
+        org.junit.Assert.assertTrue(parts.none { Character.isHighSurrogate(it.last()) })
+        org.junit.Assert.assertEquals(listOf("hi"), MousePadPlugin.chunks("hi"))
+    }
+
+    @Test
+    fun aRightClickScrollAndReleaseCanCarryTheirOwnSpot() {
+        val sent = ArrayList<org.desklink.mobile.NetworkPacket>()
+        val plugin = MousePadPlugin()
+        val context = mockk<Context> { every { getSharedPreferences(any(), any()) } returns mockk<SharedPreferences>() }
+        val device = mockk<Device> {
+            every { deviceId } returns "d"
+            every { sendPacket(capture(sent)) } returns Unit
+        }
+        plugin.setContext(context, device)
+        plugin.sendRightClick(5, 6)
+        plugin.sendScroll(1.0, 2.0, 7, 8)
+        plugin.sendSingleRelease(9, 10)
+        plugin.sendRightClick()
+        org.junit.Assert.assertEquals(listOf(5 to 6, 7 to 8, 9 to 10), sent.take(3).map { it.getInt("x") to it.getInt("y") })
+        org.junit.Assert.assertFalse(sent[3].has("x"))
+    }
 }

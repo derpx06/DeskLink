@@ -148,9 +148,11 @@ public class CompositeUploadFileJob extends BackgroundJob<Device, Void> {
                 reportError(e);
                 return;
             }
+            boolean waitingForLink = false;
             if (failureKind == ShareFailure.Kind.NOT_READY) {
                 // The link was not ready: every entry stays for the next feature-ready, three tries at most, then one card.
                 int attempts = ShareQueue.notReady(getDevice().getContext(), getDevice().getDeviceId());
+                waitingForLink = attempts < ShareFailure.MAX_NOT_READY_ATTEMPTS;
                 if (attempts >= ShareFailure.MAX_NOT_READY_ATTEMPTS) {
                     int waiting = ShareQueue.pending(getDevice().getContext(), getDevice().getDeviceId()).size();
                     ShareQueue.forgetDevice(getDevice().getContext(), getDevice().getDeviceId());
@@ -167,6 +169,13 @@ public class CompositeUploadFileJob extends BackgroundJob<Device, Void> {
             int failedFiles;
             synchronized (lock) {
                 failedFiles = (totalNumFiles - currentFileNum + 1);
+                if (waitingForLink) {
+                    // Not failed yet: it goes on by itself when the computer is back, and a red card here would stay after the retry says Sent.
+                    uploadNotification.setResuming(getDevice().getContext().getString(R.string.transfer_resuming, currentFileName, getDevice().getName()));
+                    uploadNotification.show();
+                    reportError(e);
+                    return;
+                }
                 uploadNotification.setFailed(getDevice().getContext().getResources()
                         .getQuantityString(R.plurals.send_files_fail_title, failedFiles, getDevice().getName(),
                                 failedFiles, totalNumFiles), failureReason());

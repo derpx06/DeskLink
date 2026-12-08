@@ -116,6 +116,8 @@ class CaptureActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         request = PhoneCapture.opened(this) ?: return finish()
+        // The computer stops waiting for an answer after about 150 s: a camera left open past 120 s ends here and says so, not on a result nobody takes.
+        openCap.postDelayed({ if (!sent && !isFinishing) { DeskToast.show(this, R.string.capture_timed_out, true); cancel("timeout") } }, OPEN_CAP_MS)
         setContent {
             DeskLinkDarkTheme(this) {
                 // The desk withdrew it, or it timed out: nothing more to do here.
@@ -403,9 +405,16 @@ class CaptureActivity : AppCompatActivity() {
         }
     }
 
+    private val openCap = android.os.Handler(android.os.Looper.getMainLooper())
+
     override fun onDestroy() {
+        openCap.removeCallbacksAndMessages(null)
         // Leaving without sending is a cancel (closed from recents, the desk's own cancel already handled).
         if (isFinishing && !sent && PhoneCapture.current?.captureId == request?.captureId) PhoneCapture.finish(this, "user")
         super.onDestroy()
+    }
+
+    private companion object {
+        const val OPEN_CAP_MS = 120_000L
     }
 }

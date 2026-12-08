@@ -261,14 +261,15 @@ class MousePadActivity : AppCompatActivity(), SharedPreferences.OnSharedPreferen
         val stage = ScreenControlPlugin.latestStatus
         val pending = !live && plugin?.viewRequestedAt != null &&
             (stage == getString(R.string.remote_screen_requesting) || stage == getString(R.string.remote_screen_waiting_frame))
-        when (backgroundAction(interactive, isFinishing, isChangingConfigurations, live, pending)) {
+        val extendLive = plugin?.remoteDisplay == org.desklink.mobile.plugins.screen.ScreenDisplay.EXTEND
+        when (backgroundAction(interactive, isFinishing, isChangingConfigurations, live, pending, extendLive)) {
             BackgroundAction.END_NOW -> {
                 stoppedForScreenOff = true
                 sendStopScreen()
             }
             // Left for another app: the desk keeps encoding and the phone decoding at full rate to nobody, so after a grace
             // period (coming back within it changes nothing) the view ends; the live notification can end it sooner.
-            BackgroundAction.END_AFTER_GRACE -> backgroundHandler.postDelayed(endInBackground, BACKGROUND_GRACE_MS)
+            BackgroundAction.END_AFTER_GRACE -> backgroundHandler.postDelayed(endInBackground, if (extendLive) EXTEND_BACKGROUND_GRACE_MS else BACKGROUND_GRACE_MS)
             BackgroundAction.NONE -> Unit
         }
     }
@@ -375,7 +376,10 @@ class MousePadActivity : AppCompatActivity(), SharedPreferences.OnSharedPreferen
                 ExtendLayout.needsReask(measured, sentArea)
             ) {
                 kotlinx.coroutines.delay(REASK_DEBOUNCE_MS)
-                requestDesktopScreen()
+                // The keyboard shrinking the view (adjustResize, API 34 and older) is not a new layout: the monitor must not be recreated under the windows.
+                val imeUp = androidx.core.view.ViewCompat.getRootWindowInsets(window.decorView)
+                    ?.isVisible(androidx.core.view.WindowInsetsCompat.Type.ime()) == true
+                if (!imeUp) requestDesktopScreen()
             }
         }
         // Extend: ask once the view's size has settled (or after a short wait), so the computer adds a monitor that fits.
@@ -494,10 +498,13 @@ class MousePadActivity : AppCompatActivity(), SharedPreferences.OnSharedPreferen
                 val p = point(at) ?: return
                 pad()?.apply {
                     sendMousePosition(p.x.toInt(), p.y.toInt())
-                    sendRightClick()
+                    sendRightClick(p.x.toInt(), p.y.toInt())
                 }
             }
             private var lastDrag = Offset.Zero
+            /** The last touch-mode spot of a drag / the scroll's start: sent on the reliable packet that follows (R-INPUT-3). */
+            private var lastDragPoint: ScreenPointF? = null
+            private var scrollAt: ScreenPointF? = null
 
             override fun dragStart(at: Offset, held: Boolean) {
                 lastDrag = at
@@ -507,6 +514,7 @@ class MousePadActivity : AppCompatActivity(), SharedPreferences.OnSharedPreferen
                     return
                 }
                 val p = point(at) ?: return
+                lastDragPoint = p
                 pad()?.sendScreenHold(p.x.toInt(), p.y.toInt())
             }
             override fun dragMove(to: Offset) {
@@ -517,17 +525,20 @@ class MousePadActivity : AppCompatActivity(), SharedPreferences.OnSharedPreferen
                     return
                 }
                 val p = point(to) ?: return
+                lastDragPoint = p
                 pad()?.sendMousePosition(p.x.toInt(), p.y.toInt())
             }
             override fun dragEnd(held: Boolean) {
                 if (trackpad && !held) return
                 val plugin = if (controlEnabled) mousePadPlugin() else null
-                if (plugin != null) plugin.sendSingleRelease() else releaseOwed = true
+                val at = if (trackpad) null else lastDragPoint
+                if (plugin != null) plugin.sendSingleRelease(at?.x?.toInt(), at?.y?.toInt()) else releaseOwed = true
             }
             override fun scrollStart(at: Offset) {
                 // The desktop scrolls whatever is under its pointer.
                 if (trackpad) return
                 val p = point(at) ?: return
+                scrollAt = p
                 pad()?.sendMousePosition(p.x.toInt(), p.y.toInt())
             }
             override fun scroll(by: Offset) {
@@ -535,7 +546,9 @@ class MousePadActivity : AppCompatActivity(), SharedPreferences.OnSharedPreferen
                 // speed whatever the zoom.
                 val k = desktopPixelsPerViewPixel(zoomTransform, size.width, size.height, desktopWidth, desktopHeight) *
                     scrollCoefficient * scrollDirection
-                pad()?.sendScroll(-by.x.toDouble() * k, -by.y.toDouble() * k)
+                val first = scrollAt
+                scrollAt = null
+                pad()?.sendScroll(-by.x.toDouble() * k, -by.y.toDouble() * k, first?.x?.toInt(), first?.y?.toInt())
             }
             override fun zoom(factor: Float, focus: Offset) {
                 zoomTransform = zoomTransform.zoomedBy(
@@ -723,7 +736,9 @@ class MousePadActivity : AppCompatActivity(), SharedPreferences.OnSharedPreferen
             return
         }
         ViewerStatus(
-            extend = displayMode == org.desklink.mobile.plugins.screen.ScreenDisplay.EXTEND,
+            // Asked for Extend; once the computer's screen-ready says it mirrors instead (an older desk), the tag follows it.
+            extend = displayMode == org.desklink.mobile.plugins.screen.ScreenDisplay.EXTEND &&
+                !(stage == getString(R.string.remote_screen_waiting_frame) && plugin?.remoteDisplay != org.desklink.mobile.plugins.screen.ScreenDisplay.EXTEND),
             deviceName = deviceName(),
             stage = stage,
             waiting = waiting,
@@ -1217,23 +1232,25 @@ class MousePadActivity : AppCompatActivity(), SharedPreferences.OnSharedPreferen
         /** A view of the desk left running behind another app ends after this long. */
         const val BACKGROUND_GRACE_MS = 60_000L
 
+        /** An Extend monitor holds the computer's windows: ending it moves them, so it gets a longer grace, screen off too. */
+        const val EXTEND_BACKGROUND_GRACE_MS = 300_000L
+
         fun backgroundAction(
             interactive: Boolean,
             finishing: Boolean,
             changingConfiguration: Boolean,
             live: Boolean,
             pending: Boolean = false,
+            extend: Boolean = false,
         ): BackgroundAction = when {
             finishing || changingConfiguration -> BackgroundAction.NONE
             !live -> if (pending) BackgroundAction.END_NOW else BackgroundAction.NONE
-            !interactive -> BackgroundAction.END_NOW
+            !interactive && !extend -> BackgroundAction.END_NOW
             else -> BackgroundAction.END_AFTER_GRACE
         }
 
         private const val STANDARD_DPI = 240.0f
         private const val REASK_DEBOUNCE_MS = 500L
-        /** Well inside the desktop's per-packet limit even at four bytes a character. */
-        private const val TEXT_CHUNK_CHARS = 200
         private const val CONTROL_RETRY_MS = 3_000L
         private const val NOTICE_AUTO_HIDE_MS = 12_000L
         private const val HINT_MS = 7_000L

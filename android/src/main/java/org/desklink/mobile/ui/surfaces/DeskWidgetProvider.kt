@@ -20,7 +20,6 @@ import android.util.SizeF
 import android.view.View
 import android.widget.RemoteViews
 import org.desklink.mobile.R
-import org.desklink.mobile.plugins.clipboard.ClipboardFloatingActivity
 import org.desklink.mobile.ui.MainActivity
 import org.desklink.mobile.ui.surfaces.widgets.DeskWidgets
 
@@ -105,7 +104,7 @@ class DeskWidgetProvider : AppWidgetProvider() {
             val terminals = activity(context, 2, MainActivity.terminalsIntent(context, desk?.id))
             button(R.id.widget_lock, R.id.widget_lock_icon, R.id.widget_lock_label, R.string.widget_cd_lock, R.string.home_lock_desk, ready, action(context, DeskSurfaces.Action.LOCK, desk?.id))
             // Android 10+ reads the clipboard only for the app in front: the floating activity is it.
-            button(R.id.widget_clipboard, R.id.widget_clipboard_icon, R.id.widget_clipboard_label, R.string.widget_cd_clipboard, R.string.send_clipboard, ready, activity(context, 3, ClipboardFloatingActivity.getIntent(context, true)))
+            button(R.id.widget_clipboard, R.id.widget_clipboard_icon, R.id.widget_clipboard_label, R.string.widget_cd_clipboard, R.string.send_clipboard, ready, DeskWidgets.act(context, org.desklink.mobile.ui.surfaces.widgets.WidgetAction.CLIPBOARD, desk?.id))
             button(R.id.widget_ring, R.id.widget_ring_icon, R.id.widget_ring_label, R.string.widget_cd_ring, R.string.home_ring_desk, ready, action(context, DeskSurfaces.Action.RING, desk?.id))
             button(R.id.widget_terminals, R.id.widget_terminals_icon, R.id.widget_terminals_label, R.string.widget_cd_terminals, R.string.widget_open_terminals, desk != null, terminals)
             // The badge is a number on the button: its meaning goes into the spoken name.
