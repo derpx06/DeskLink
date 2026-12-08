@@ -311,6 +311,8 @@ class NotificationsPlugin : Plugin(), NotificationReceiver.NotificationListener 
     private fun isMirrored(statusBarNotification: StatusBarNotification): Boolean {
         val notification = statusBarNotification.notification
         if (neverMirrored(statusBarNotification)) return false
+        // The desk keeps at most 240 characters of an id, so a longer key could never be dismissed from there.
+        if (getNotificationKeyCompat(statusBarNotification).length > MAX_ID_CHARS) return false
         val packageName = statusBarNotification.packageName
         if (!appDatabase.isEnabled(packageName)) return false
         // Android's own "secret" mark: never copied (one-time codes, banking).
@@ -755,6 +757,8 @@ class NotificationsPlugin : Plugin(), NotificationReceiver.NotificationListener 
 
 
     companion object {
+        private const val MAX_ID_CHARS = 240
+
         /**
          * What each desk was sent and acknowledged (device id → key → [contentSignature]), for the life of the process: the plugin
          * is destroyed whenever the phone stops being reachable, and its [NotificationDedupe] with it.
