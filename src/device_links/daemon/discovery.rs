@@ -1091,7 +1091,9 @@ pub(super) fn broadcast_identity(config: &Arc<Mutex<Config>>, tcp_port: u16) -> 
     // The limited broadcast follows only the default route (a full-tunnel VPN or a wired default
     // with the phone on Wi-Fi never reaches the phone's network), so each local subnet gets its own.
     let mut targets = vec![std::net::Ipv4Addr::BROADCAST];
-    targets.extend(directed_broadcasts(&crate::device_links::lan_scope::local_interfaces()));
+    targets.extend(directed_broadcasts(
+        &crate::device_links::lan_scope::local_interfaces(),
+    ));
     let mut last_error = None;
     let mut sent = false;
     for target in targets {
@@ -1127,9 +1129,20 @@ fn directed_broadcasts(interfaces: &[(std::net::IpAddr, u8)]) -> Vec<std::net::I
 
 /// Container, VM and tunnel interfaces: not where a phone is.
 fn is_virtual_interface(name: &str) -> bool {
-    ["docker", "br-", "veth", "virbr", "tun", "wg", "tailscale", "vmnet", "lxc", "podman"]
-        .iter()
-        .any(|prefix| name.starts_with(prefix))
+    [
+        "docker",
+        "br-",
+        "veth",
+        "virbr",
+        "tun",
+        "wg",
+        "tailscale",
+        "vmnet",
+        "lxc",
+        "podman",
+    ]
+    .iter()
+    .any(|prefix| name.starts_with(prefix))
 }
 
 /// Sends the identity beacon straight to each paired device that is not
