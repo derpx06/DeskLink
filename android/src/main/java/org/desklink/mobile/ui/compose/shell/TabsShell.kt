@@ -60,6 +60,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.animation.togetherWith
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -144,7 +145,29 @@ val LocalFloatingBarInset = compositionLocalOf { 0.dp }
 /** The tab changes, as motion: a neighbour slides, a far jump crossfades. Pure, so a test can pin the rule. */
 object TabMotion {
     const val CROSSFADE_MS = DeskLinkMotion.BASE
+    /** A neighbour slides over this long (Material 3 emphasized easing, [DeskLinkMotion.emphasized]). */
+    const val SLIDE_MS = DeskLinkMotion.NAV
     fun slides(from: Int, to: Int) = kotlin.math.abs(from - to) <= 1
+
+    /** How far a page that is [distance] pages from the front (0 = in front, 1 = a whole page away) is faded: 1 in front, 0.5 a page away. */
+    fun pageAlpha(distance: Float) = 1f - 0.5f * distance.coerceIn(0f, 1f)
+
+    /** The scale of such a page: 1 in front, 0.94 a page away (the page behind the swipe recedes a little). */
+    fun pageScale(distance: Float) = 1f - 0.06f * distance.coerceIn(0f, 1f)
+}
+
+/** Which way a screen over the tabs moves: pure, so a test can pin it. */
+object RouteMotion {
+    /** +1 when [to] was opened over [from] (forward), -1 when [from] was left for the one under it (back), 0 when unrelated (a reset, a swap). */
+    fun direction(stack: List<String>, from: String, to: String): Int {
+        val a = stack.indexOf(from)
+        val b = stack.indexOf(to)
+        return when {
+            a >= 0 && b > a -> 1
+            a < 0 && b >= 0 -> -1
+            else -> 0
+        }
+    }
 }
 
 /** The glow's colour for a link state: calm blue, amber while connecting, red when it cannot be reached. */
@@ -186,6 +209,8 @@ fun TabsShell(
     wide: Boolean = isWide(),
     contentBehindBar: Set<AppTab> = emptySet(),
     blurBar: Boolean = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S,
+    /** False while something under the pager needs horizontal drags (the note editor): no tab change by swiping then. */
+    swipeEnabled: Boolean = true,
     content: @Composable (AppTab) -> Unit,
 ) {
     val tabs = AppTab.entries
@@ -199,37 +224,38 @@ fun TabsShell(
     // Tapping a tab scrolls the pager; swiping the pager selects the tab.
     LaunchedEffect(nav.selected) {
         val target = nav.selected.ordinal
-        if (pager.currentPage != target && !pager.isScrollInProgress) {
+        if (!wide && pager.currentPage != target && !pager.isScrollInProgress) {
             when {
                 reduced -> pager.scrollToPage(target)
-                TabMotion.slides(pager.currentPage, target) -> pager.animateScrollToPage(target)
+                TabMotion.slides(pager.currentPage, target) -> pager.animateScrollToPage(target, animationSpec = tween(TabMotion.SLIDE_MS, easing = DeskLinkMotion.emphasized))
                 else -> {
-                    fade.snapTo(0f)
+                    // Out, swap, in: the old page does not vanish in one frame.
+                    fade.animateTo(0f, tween(DeskLinkMotion.FAST * 3 / 4))
                     pager.scrollToPage(target)
-                    fade.animateTo(1f, tween(TabMotion.CROSSFADE_MS))
+                    fade.animateTo(1f, tween(TabMotion.CROSSFADE_MS, easing = DeskLinkMotion.emphasized))
                 }
             }
         }
     }
-    LaunchedEffect(pager) {
+    // The pager is only on screen on a phone. Coming back to it (a rotation) it first goes to the selected tab, then follows swipes again.
+    LaunchedEffect(pager, wide) {
+        if (wide) return@LaunchedEffect
+        if (pager.currentPage != nav.selected.ordinal) pager.scrollToPage(nav.selected.ordinal)
         snapshotFlow { pager.settledPage }.collect { nav.select(tabs[it]) }
     }
+    // One holder for both layouts: a page's remembered state goes in when it leaves and comes out when it returns, across the bar <-> rail flip.
+    val holder = androidx.compose.runtime.saveable.rememberSaveableStateHolder()
     val onSelect: (AppTab) -> Unit = { tab -> if (tab != nav.selected) haptics.perform(Haptic.TICK); nav.select(tab) }
     val onQuick: (QuickAction) -> Unit = { action -> haptics.perform(Haptic.LONG_PRESS); onQuickAction(action) }
     val navInset = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     val barInset = if (wide) 0.dp else TabBarPillHeight + navInset
     val source = org.desklink.mobile.ui.compose.components.rememberFrostSource(blurBar)
 
-    val pages: @Composable (Modifier) -> Unit = { mod ->
-        HorizontalPager(
-            state = pager,
-            modifier = mod,
-            beyondViewportPageCount = 0,
-            key = { tabs[it].key },
-        ) { index ->
-            val tab = tabs[index]
+    // One call site for a page, whatever the layout: a pager page on a phone, the one selected tab on a wide window.
+    val page: @Composable (AppTab, Modifier) -> Unit = { tab, layer ->
+        holder.SaveableStateProvider(tab.key) {
             val scroll = remember { AtmosphereScroll() }
-            Box(Modifier.fillMaxSize().graphicsLayer { alpha = fade.value }, contentAlignment = Alignment.TopCenter) {
+            Box(layer.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
                 // On a phone the glow is part of the page (it scrolls away with it); on a wide window it is fixed behind everything.
                 if (!wide) Atmosphere(tone = tone, scroll = { scroll.px })
                 val behind = !wide && tab in contentBehindBar
@@ -256,25 +282,50 @@ fun TabsShell(
             }
         }
     }
-    if (wide) {
-        Box(modifier.fillMaxSize().background(t.bg)) {
-            Atmosphere(tone = tone)
-            Row(Modifier.fillMaxSize()) {
-                CappedFontScale(1.2f) { Rail(nav.selected, badges, onSelect, onQuick) }
-                androidx.compose.runtime.CompositionLocalProvider(org.desklink.mobile.ui.compose.screen.tabs.LocalTitleMark provides false) { pages(Modifier.weight(1f).fillMaxHeight()) }
+    val pages: @Composable (Modifier) -> Unit = { mod ->
+        if (wide) {
+            // No pager and no swiping on a rail: the tab is chosen on the rail, the page fades through.
+            androidx.compose.animation.AnimatedContent(
+                targetState = nav.selected,
+                modifier = mod,
+                transitionSpec = {
+                    val ms = if (reduced) 0 else TabMotion.CROSSFADE_MS
+                    androidx.compose.animation.fadeIn(tween(ms, delayMillis = ms / 3, easing = DeskLinkMotion.emphasized)) togetherWith
+                        androidx.compose.animation.fadeOut(tween(ms / 3))
+                },
+                label = "tab",
+            ) { tab -> page(tab, Modifier) }
+        } else {
+            HorizontalPager(
+                state = pager,
+                modifier = mod,
+                userScrollEnabled = swipeEnabled,
+                // One page each side stays composed: the page about to come in is built before the slide starts, not in its first frame.
+                beyondViewportPageCount = 1,
+                key = { tabs[it].key },
+            ) { index ->
+                page(
+                    tabs[index],
+                    Modifier.graphicsLayer {
+                        // Read here, in the draw phase: a swipe moves the offset every frame without recomposing the page.
+                        val distance = if (reduced) 0f else kotlin.math.abs(pager.currentPage - index + pager.currentPageOffsetFraction)
+                        alpha = fade.value * TabMotion.pageAlpha(distance)
+                        TabMotion.pageScale(distance).let { scaleX = it; scaleY = it }
+                    },
+                )
             }
         }
-    } else {
-        Box(modifier.fillMaxSize().background(t.bg)) {
-            pages(
-                Modifier.fillMaxSize()
-                    .frostSource(source),
-            )
-            FloatingBar(
-                nav.selected, badges, onSelect, onQuick, source,
-                Modifier.align(Alignment.BottomCenter),
-            )
+    }
+    // One tree for both layouts, so the page host keeps its place when a rotation flips the bar to a rail.
+    Box(modifier.fillMaxSize().background(t.bg)) {
+        if (wide) Atmosphere(tone = tone)
+        Row(Modifier.fillMaxSize()) {
+            if (wide) CappedFontScale(1.2f) { Rail(nav.selected, badges, onSelect, onQuick) }
+            androidx.compose.runtime.CompositionLocalProvider(org.desklink.mobile.ui.compose.screen.tabs.LocalTitleMark provides !wide) {
+                pages(Modifier.weight(1f).fillMaxHeight().then(if (wide) Modifier else Modifier.frostSource(source)))
+            }
         }
+        if (!wide) FloatingBar(nav.selected, badges, onSelect, onQuick, source, Modifier.align(Alignment.BottomCenter))
     }
 }
 

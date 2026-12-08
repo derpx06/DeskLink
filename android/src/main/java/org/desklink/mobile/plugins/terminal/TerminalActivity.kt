@@ -295,7 +295,8 @@ class TerminalActivity : AppCompatActivity() {
         if (isFinishing) return // already on its way (an End session and the session going are one leave)
         // Whatever was asked for and not shown is dropped: not resent after a password, not opened by the next screen.
         client?.abandonCreate()
-        startActivity(org.desklink.mobile.ui.MainActivity.terminalsIntent(this, deviceId, message))
+        // Opened over the app (not as its own task): Back just leaves, so the system's back animation shows the screen underneath.
+        if (message != null || isTaskRoot) startActivity(org.desklink.mobile.ui.MainActivity.terminalsIntent(this, deviceId, message))
         finish()
     }
 

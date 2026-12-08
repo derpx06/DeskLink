@@ -102,10 +102,13 @@ fun Modifier.frosted(source: FrostSource?, shape: Shape, radius: Dp = FrostRadiu
                 // Opaque page colour first: the recorded page is transparent where it has no background of its own, and the crisp page under the bar would show through the blur.
                 drawRect(t.bg)
                 translate(-pad, -pad) { drawLayer(blurLayer) }
+                // Solid backing: what runs under the bar reads as a colour, never as text, whatever the blur leaves.
+                drawRect(t.bg.copy(alpha = 0.7f))
                 drawRect(tint.copy(alpha = if (t.isDark) 0.42f else 0.5f))
                 // Explicit end: the sheen fades out exactly at the half, never leaves a hard edge across the bar.
                 drawRect(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(t.glassStrong, t.glassStrong.copy(alpha = 0f)), startY = 0f, endY = size.height * 0.5f), size = size.copy(height = size.height * 0.5f))
             } else {
+                drawRect(t.bg)
                 drawRect(tint.copy(alpha = 0.9f))
             }
         }

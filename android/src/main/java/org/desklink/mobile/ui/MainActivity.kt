@@ -32,6 +32,9 @@ import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -185,6 +188,7 @@ private const val STORAGE_LOCATION_CONFIGURED = 2020
 private const val STATE_STACK = "stack" // Saved only in onSaveInstanceState
 private const val STATE_TABS = "tabs"
 private const val STATE_NOTE = "note"
+private const val STATE_NOTES_SEGMENT = "notesSegment"
 private const val STATE_SELECTED_DEVICE = "selected_device" // Saved persistently in preferences
 private const val REFRESH_MS = 1_000L
 private const val PULSE_FLOOR_MS = 250L
@@ -206,6 +210,9 @@ class MainActivity : AppCompatActivity(), OnSharedPreferenceChangeListener {
 
     /** The note being edited in the Notes tab: an id, `NotesActivity.NEW`, or null for the list. */
     private val notesEditing = mutableStateOf<String?>(null)
+
+    /** Opened from a widget, shortcut or notification straight onto [landingTab]: Back at that tab's root leaves the app instead of going Home. */
+    private var landingTab: AppTab? = null
 
     private var lastLookingMessageAt = -LOOKING_MESSAGE_EVERY_MS
 
@@ -305,6 +312,9 @@ class MainActivity : AppCompatActivity(), OnSharedPreferenceChangeListener {
         stack.addAll(savedInstanceState?.getStringArrayList(STATE_STACK)?.takeIf { it.isNotEmpty() } ?: listOf(HOME))
         savedInstanceState?.getStringArrayList(STATE_TABS)?.let { nav = TabNav.restore(it) }
         notesEditing.value = savedInstanceState?.getString(STATE_NOTE)
+        if (savedInstanceState?.containsKey(STATE_NOTES_SEGMENT) == true) notesSegment = savedInstanceState.getInt(STATE_NOTES_SEGMENT)
+        // A "replace this pairing?" question cannot be resumed (the scan is gone): a restored scan screen goes back to where it began.
+        if (savedInstanceState != null) while (stack.size > 1 && stack.last() == SCAN) stack.removeAt(stack.lastIndex)
         if (savedInstanceState == null) handleIntent(intent)
 
         // On a cold start it stays while the paired computer is looked for, [FirstRun.SPLASH_MAX_MS] at most, so Home does not
@@ -395,12 +405,15 @@ class MainActivity : AppCompatActivity(), OnSharedPreferenceChangeListener {
             intent.getBooleanExtra(EXTRA_OPEN_NOTES, false) -> {
                 resetTo(HOME)
                 nav.select(AppTab.NOTES)
+                notesEditing.value = null
+                landingTab = AppTab.NOTES
                 if (intent.getBooleanExtra(EXTRA_SNIPPETS, false)) notesSegment = NOTES_SEGMENT_SNIPPETS
             }
             // Launcher shortcuts (long-press the icon).
             intent.action == ACTION_NEW_NOTE -> {
                 resetTo(HOME)
                 nav.select(AppTab.NOTES)
+                landingTab = AppTab.NOTES
                 notesEditing.value = org.desklink.mobile.plugins.notes.NotesActivity.NEW
             }
             // The Notes widget: "" is the list, an id is that note. Navigation only.
@@ -408,6 +421,8 @@ class MainActivity : AppCompatActivity(), OnSharedPreferenceChangeListener {
                 val noteId = intent.getStringExtra(EXTRA_NOTE_ID).orEmpty()
                 resetTo(HOME)
                 nav.select(AppTab.NOTES)
+                landingTab = AppTab.NOTES
+                notesEditing.value = null // a widget tap for the list must not leave an older editor open
                 if (noteId.isNotEmpty() && org.desklink.mobile.plugins.notes.NotesStore.note(this, noteId) != null) notesEditing.value = noteId
             }
             intent.action == ACTION_ADD_TO_BUCKET -> startActivity(org.desklink.mobile.plugins.folders.BucketActivity.intent(this, selectedId))
@@ -442,7 +457,7 @@ class MainActivity : AppCompatActivity(), OnSharedPreferenceChangeListener {
                     select(id)
                     resetTo(HOME)
                     // The transfer notification opens the Files tab; any other way in lands on Home.
-                    nav.select(if (intent.getBooleanExtra(EXTRA_OPEN_FILES, false)) AppTab.FILES else AppTab.HOME)
+                    nav.select(if (intent.getBooleanExtra(EXTRA_OPEN_FILES, false)) AppTab.FILES.also { landingTab = it } else AppTab.HOME)
                 }
             }
         }
@@ -474,6 +489,7 @@ class MainActivity : AppCompatActivity(), OnSharedPreferenceChangeListener {
         outState.putStringArrayList(STATE_STACK, ArrayList(stack))
         outState.putStringArrayList(STATE_TABS, ArrayList(nav.snapshot()))
         notesEditing.value?.let { outState.putString(STATE_NOTE, it) }
+        notesSegment?.let { outState.putInt(STATE_NOTES_SEGMENT, it) }
         outState.putString(STATE_SELECTED_DEVICE, selectedId)
     }
 
@@ -578,14 +594,50 @@ class MainActivity : AppCompatActivity(), OnSharedPreferenceChangeListener {
             }
         }
         val onTabs = stack.last() == HOME && paired.isNotEmpty()
-        BackHandler(enabled = stack.size > 1 || (onTabs && nav.canGoBack)) {
-            if (stack.size > 1) onBack(stack.last()) else nav.back()
+        // Enabled only while it handles Back (an enabled callback turns the system's back animation off): a pushed screen goes by the
+        // predictive handler below, the tabs' own stack here.
+        // A tab someone landed on from outside is left with one Back at its root; choosing another tab ends that.
+        LaunchedEffect(nav.selected) { if (nav.selected != landingTab) landingTab = null }
+        BackHandler(enabled = stack.size == 1 && onTabs && (nav.canGoBack || landingTab != null)) {
+            if (landingTab == nav.selected && nav.stack(nav.selected).isEmpty()) finish() else nav.back()
+        }
+        var backProgress by androidx.compose.runtime.remember { androidx.compose.runtime.mutableFloatStateOf(0f) }
+        androidx.activity.compose.PredictiveBackHandler(enabled = stack.size > 1) { events ->
+            try {
+                events.collect { backProgress = it.progress }
+                backProgress = 0f
+                onBack(stack.last())
+            } catch (e: kotlin.coroutines.cancellation.CancellationException) {
+                backProgress = 0f
+                throw e
+            }
         }
         // Edge to edge: sideways, the navigation bar (3-button) and a camera cutout sit at the left or right edge.
         Box(Modifier.fillMaxSize().background(tokens.bg).windowInsetsPadding(WindowInsets.systemBars.union(WindowInsets.displayCutout).only(WindowInsetsSides.Horizontal))) {
+            val reducedMotion = org.desklink.mobile.ui.compose.LocalReducedMotion.current
+            val rtl = androidx.compose.ui.platform.LocalLayoutDirection.current == androidx.compose.ui.unit.LayoutDirection.Rtl
             AnimatedContent(
+                modifier = Modifier.graphicsLayer {
+                    // The screen shrinks a little and lifts under the finger of a back swipe (before it is released).
+                    val p = if (reducedMotion) 0f else backProgress
+                    scaleX = 1f - 0.08f * p; scaleY = scaleX; alpha = 1f - 0.2f * p
+                },
                 targetState = stack.last(),
-                transitionSpec = { fadeIn(tween(160)) togetherWith fadeOut(tween(120)) },
+                transitionSpec = {
+                    val ease = org.desklink.mobile.ui.compose.DeskLinkMotion.emphasized
+                    val ms = org.desklink.mobile.ui.compose.DeskLinkMotion.NAV
+                    // A route opened over the one before slides in from the side and the old one drifts back; going back reverses it.
+                    val dir = org.desklink.mobile.ui.compose.shell.RouteMotion.direction(stack, initialState, targetState)
+                    when {
+                        reducedMotion -> fadeIn(tween(org.desklink.mobile.ui.compose.DeskLinkMotion.REDUCED_FADE)) togetherWith fadeOut(tween(0))
+                        dir == 0 -> fadeIn(tween(ms - 100, delayMillis = 90)) togetherWith fadeOut(tween(90)) // unrelated: fade through
+                        else -> {
+                            val s = if (rtl) -dir else dir
+                            (slideInHorizontally(tween(ms, easing = ease)) { s * it / 8 } + fadeIn(tween(ms, easing = ease))) togetherWith
+                                (slideOutHorizontally(tween(ms, easing = ease)) { -s * it / 8 } + fadeOut(tween(ms * 2 / 3, easing = ease)))
+                        }
+                    }.apply { targetContentZIndex = if (dir < 0) 0f else 1f }
+                },
                 label = "screen",
             ) { route ->
                 holder.SaveableStateProvider(route) { Screen(route, paired) }
@@ -779,7 +831,7 @@ class MainActivity : AppCompatActivity(), OnSharedPreferenceChangeListener {
         }
         // Settings opens at its list: a sub-page is not kept while another tab is showing.
         androidx.compose.runtime.LaunchedEffect(nav.selected) { if (nav.selected != AppTab.SETTINGS) nav.reset(AppTab.SETTINGS) }
-        TabsShell(nav, badges, onQuickAction = { quickAction(it, device) }, contentBehindBar = setOf(AppTab.HOME)) { tab ->
+        TabsShell(nav, badges, onQuickAction = { quickAction(it, device) }, contentBehindBar = setOf(AppTab.HOME), swipeEnabled = notesEditing.value == null) { tab ->
             when (tab) {
                 AppTab.HOME -> HomeTab(device, paired)
                 AppTab.FILES -> FilesContent(device)
@@ -818,7 +870,8 @@ class MainActivity : AppCompatActivity(), OnSharedPreferenceChangeListener {
         org.desklink.mobile.ui.compose.components.FirstShareDialog(
             device.name,
             onDone = { clipboard, notifications -> finish(clipboard, notifications, apply = true) },
-            onDismiss = { finish(clipboard = false, notifications = false, apply = false) },
+            // Back or a tap outside is "ask me later": nothing is marked done, so it comes again the next time the app opens.
+            onDismiss = { gone = true },
         )
     }
 

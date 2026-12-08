@@ -924,7 +924,8 @@ class MousePadActivity : AppCompatActivity(), SharedPreferences.OnSharedPreferen
                 controlEnabled = controlEnabled,
                 mode = controlMode,
                 onMode = { touch(); controlMode = it },
-                onBack = { finish() },
+                // Extend is a second monitor: the arrow puts the viewer away (the session lives on, End stops it) so a stray tap does not remove the monitor.
+                onBack = { if (displayMode == org.desklink.mobile.plugins.screen.ScreenDisplay.EXTEND && live) moveTaskToBack(false) else finish() },
                 onEnd = { finish() },
                 onLeft = { touch(); mousePadPlugin()?.sendLeftClick() },
                 onRight = { touch(); mousePadPlugin()?.sendRightClick() },

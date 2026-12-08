@@ -207,7 +207,8 @@ class NotesActivity : AppCompatActivity() {
         // Nothing to edit, or the editor closed (and no share question open): the Notes tab, which is where the notes are listed.
         LaunchedEffect(id, pendingShare.value, pendingStreams.value) {
             if (id == null && pendingShare.value == null && pendingStreams.value == null) {
-                startActivity(org.desklink.mobile.ui.MainActivity.notesIntent(this@NotesActivity, snippets))
+                // A share from another app ends here, in that app's task: DeskLink's own screen would trap its Back.
+                if (!sharedIn(intent)) startActivity(org.desklink.mobile.ui.MainActivity.notesIntent(this@NotesActivity, snippets))
                 finish()
             }
         }
@@ -226,6 +227,9 @@ class NotesActivity : AppCompatActivity() {
 
     companion object {
         const val NEW = "\u0000new"
+
+        /** True for a share sheet's intent: such a launch must finish without opening the app. */
+        fun sharedIn(intent: Intent?) = intent?.action == Intent.ACTION_SEND || intent?.action == Intent.ACTION_SEND_MULTIPLE
         private const val STATE_EDITING = "editing"
         const val EXTRA_SNIPPETS = "snippets"
 
