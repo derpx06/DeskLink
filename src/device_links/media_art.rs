@@ -243,7 +243,6 @@ fn read_capped(source: impl std::io::Read) -> Result<Vec<u8>, String> {
 /// that leaves the address it points at in `redirect`.
 fn fetch_http(url: &str, redirect: &mut Option<String>) -> Result<Vec<u8>, String> {
     use gst::prelude::*;
-    let plain = |error: String| (error, None::<String>);
     gst::init().map_err(|error| error.to_string())?;
     let source = gst::ElementFactory::make("souphttpsrc")
         .property("location", url)
