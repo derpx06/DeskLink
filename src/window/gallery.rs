@@ -51,8 +51,11 @@ fn build(
     items: &[Item],
     downloads: Option<PathBuf>,
 ) -> Option<gtk::Box> {
-    if !on || items.is_empty() {
+    if items.is_empty() {
         return None;
+    }
+    if !on {
+        return Some(kept_region(device));
     }
     // A region like the others: its head, then the strip, no card around.
     let card = gtk::Box::builder()
@@ -91,6 +94,50 @@ fn build(
             .build(),
     );
     Some(card)
+}
+
+/// With Accept photos off the strip is gone, but what was kept stays on disk
+/// for days: one line says so and Remove all deletes it (after a question).
+fn kept_region(device: &DeviceView) -> gtk::Box {
+    let region = gtk::Box::builder().spacing(8).build();
+    let note = super::ellipsized(
+        &format!("Pictures kept from {} (Accept photos is off)", device.name),
+        &["dl-secondary"],
+    );
+    note.set_hexpand(true);
+    region.append(&note);
+    let button = gtk::Button::with_label("Remove all");
+    let id = device.id.clone();
+    button.connect_clicked(move |button| {
+        let id = id.clone();
+        ask_remove(
+            button,
+            "Remove all kept pictures?",
+            "They are deleted from this computer.",
+            move || gallery::forget(&id),
+        );
+    });
+    region.append(&button);
+    region
+}
+
+/// Asks before deleting; `then` runs on "Remove".
+fn ask_remove(button: &gtk::Button, heading: &str, body: &str, then: impl Fn() + 'static) {
+    let dialog = ui_kit::alert(Some(heading), Some(body));
+    dialog.add_response("cancel", "_Cancel");
+    dialog.add_response("remove", "_Remove");
+    dialog.set_response_appearance("remove", adw::ResponseAppearance::Destructive);
+    dialog.set_default_response(Some("cancel"));
+    dialog.set_close_response("cancel");
+    let window = button.root().and_downcast::<DesklinkWindow>();
+    let refresh = window.clone();
+    dialog.connect_response(Some("remove"), move |_, _| {
+        then();
+        if let Some(window) = &refresh {
+            window.refresh_soon();
+        }
+    });
+    dialog.present(window.as_ref());
 }
 
 fn tile(item: &Item, downloads: Option<PathBuf>) -> gtk::Box {
@@ -165,12 +212,16 @@ fn tile(item: &Item, downloads: Option<PathBuf>) -> gtk::Box {
         "desklink-delete-symbolic",
         "Remove",
         Box::new(move |button| {
-            if gallery::remove(&path) {
+            let path = path.clone();
+            ask_remove(
+                button,
+                "Remove this picture?",
+                "It is deleted from this computer.",
                 // The page redraws on the new generation.
-                if let Some(window) = button.root().and_downcast::<DesklinkWindow>() {
-                    window.refresh_soon();
-                }
-            }
+                move || {
+                    gallery::remove(&path);
+                },
+            );
         }),
     );
     tile.append(&buttons);
