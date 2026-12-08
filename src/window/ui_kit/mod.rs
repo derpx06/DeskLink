@@ -708,9 +708,11 @@ pub(crate) fn serif_title(text: &str, css_class: &str) -> gtk::Label {
     let label = gtk::Label::builder()
         .xalign(0.0)
         .wrap(true)
-        // A title's least width is its longest word, and at the title size on a wider font ("notifications," on CI's fallback) that
-        // was 410 px: a page's column, and the picture's card with it, grew. Break a word only when it cannot fit at all.
-        .wrap_mode(gtk::pango::WrapMode::WordChar)
+        // Never broken inside a word (no "Fi-les"): it wraps at spaces, up to two lines, then ends in an ellipsis. Ellipsizing also
+        // keeps a long word from setting the page's least width (it was 410 px on a wider fallback font).
+        .wrap_mode(gtk::pango::WrapMode::Word)
+        .ellipsize(gtk::pango::EllipsizeMode::End)
+        .lines(2)
         .css_classes(["dl-serif", css_class])
         .accessible_role(gtk::AccessibleRole::Heading)
         .build();

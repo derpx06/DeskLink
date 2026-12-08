@@ -436,6 +436,12 @@ impl Sidebar {
             list.connect_row_activated(move |_, row| {
                 if let Some(window) = window.upgrade() {
                     window.show_page(&row.widget_name());
+                    // Settings opens a dialog and leaves the page as it was:
+                    // the list's own selection must go back to that page.
+                    let page = window.imp().page.borrow().clone();
+                    if let Some(sidebar) = window.imp().sidebar.borrow().as_ref() {
+                        sidebar.select(&page);
+                    }
                 }
             });
         }
