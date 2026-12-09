@@ -397,6 +397,9 @@ SPDX-License-Identifier: GPL-2.0-only OR GPL-3.0-only OR LicenseRef-KDE-Accepted
     <string name="remote_key_delete">Delete</string>
     <string name="remote_key_pgup">Page up</string>
     <string name="remote_key_pgdn">Page down</string>
+    <string name="remote_key_insert">Insert</string>
+    <string name="remote_key_print">Print Screen</string>
+    <string name="remote_key_caps">Caps Lock</string>
     <string name="remote_mod_once">On for the next key</string>
     <string name="remote_mod_locked">Locked until tapped again</string>
     <string name="remote_key_paste">Type the phone\'s clipboard</string>

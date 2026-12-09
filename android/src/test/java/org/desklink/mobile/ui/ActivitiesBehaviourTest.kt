@@ -438,6 +438,7 @@ class ActivitiesBehaviourTest {
         val table = mutableMapOf(
             "TAB" to 2, "LEFT" to 4, "UP" to 5, "RIGHT" to 6, "DOWN" to 7, "ESCAPE" to 14, "SUPER" to 40,
             "ENTER" to 12, "BACKSPACE" to 1, "DELETE" to 13, "HOME" to 10, "END" to 11, "PAGE_UP" to 8, "PAGE_DOWN" to 9,
+            "PRINT" to 15, "INSERT" to 17, "CAPS_LOCK" to 18,
         )
         for (n in 1..12) table["F$n"] = 20 + n
         assertEquals(k.size, table.size)

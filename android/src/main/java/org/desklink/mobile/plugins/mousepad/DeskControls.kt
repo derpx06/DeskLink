@@ -587,7 +587,7 @@ internal fun ToolChip(@DrawableRes icon: Int, description: String, enabled: Bool
 }
 
 /** The keys a phone keyboard lacks. F1..F12 are `FUNCTION[n-1]`. */
-enum class DeskKey { ESCAPE, TAB, SUPER, LEFT, UP, DOWN, RIGHT, ENTER, BACKSPACE, DELETE, HOME, END, PAGE_UP, PAGE_DOWN, F1, F2, F3, F4, F5, F6, F7, F8, F9, F10, F11, F12 }
+enum class DeskKey { ESCAPE, TAB, SUPER, LEFT, UP, DOWN, RIGHT, ENTER, BACKSPACE, DELETE, HOME, END, PAGE_UP, PAGE_DOWN, INSERT, PRINT, CAPS_LOCK, F1, F2, F3, F4, F5, F6, F7, F8, F9, F10, F11, F12 }
 
 /**
  * The key row over the picture: rounded caps (40 dp to see, 48 dp to touch), mono labels. Ctrl, Shift, Alt and Super
@@ -657,6 +657,9 @@ fun DeskKeyRow(
                 KeyCap("End", null, enabled) { onKey(DeskKey.END) }
                 KeyCap("PgUp", stringResource(R.string.remote_key_pgup), enabled) { onKey(DeskKey.PAGE_UP) }
                 KeyCap("PgDn", stringResource(R.string.remote_key_pgdn), enabled) { onKey(DeskKey.PAGE_DOWN) }
+                KeyCap("Ins", stringResource(R.string.remote_key_insert), enabled) { onKey(DeskKey.INSERT) }
+                KeyCap("PrtSc", stringResource(R.string.remote_key_print), enabled) { onKey(DeskKey.PRINT) }
+                KeyCap("Caps", stringResource(R.string.remote_key_caps), enabled) { onKey(DeskKey.CAPS_LOCK) }
             }
         }
     }

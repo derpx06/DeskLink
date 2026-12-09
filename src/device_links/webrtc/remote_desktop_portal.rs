@@ -1171,6 +1171,11 @@ fn special_key_to_keysym(key: i64) -> Option<i32> {
         11 => 0xff57,                          // End
         13 => 0xffff,                          // Delete
         14 => 0xff1b,                          // Escape
+        15 => 0xff61,                          // Print Screen (SysRq)
+        16 => 0xff14,                          // Scroll Lock
+        17 => 0xff63,                          // Insert
+        18 => 0xffe5,                          // Caps Lock
+        19 => 0xff7f,                          // Num Lock
         21..=32 => 0xffbe + (key as i32 - 21), // F1..F12
         40 => 0xffeb,                          // Super (GNOME Activities)
         _ => return None,
@@ -1784,6 +1789,9 @@ mod tests {
         assert_eq!(pressed(8), Some(0xff55), "previous slide is Page Up");
         assert_eq!(pressed(25), Some(0xffc2), "start the show is F5");
         assert_eq!(pressed(14), Some(0xff1b), "leave it is Escape");
+        assert_eq!(pressed(15), Some(0xff61), "a screenshot is Print");
+        assert_eq!(pressed(17), Some(0xff63), "Insert");
+        assert_eq!(pressed(18), Some(0xffe5), "Caps Lock");
         let mut blank = NetworkPacket::new("desklink.mousepad.request");
         blank.set("key", "b");
         assert!(input_actions(&blank).unwrap().iter().any(

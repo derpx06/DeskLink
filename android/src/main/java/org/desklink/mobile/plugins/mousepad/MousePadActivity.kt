@@ -1257,6 +1257,9 @@ class MousePadActivity : AppCompatActivity(), SharedPreferences.OnSharedPreferen
             DeskKey.END -> 11
             DeskKey.PAGE_UP -> 8
             DeskKey.PAGE_DOWN -> 9
+            DeskKey.PRINT -> 15
+            DeskKey.INSERT -> 17
+            DeskKey.CAPS_LOCK -> 18
             else -> 21 + (key.ordinal - DeskKey.F1.ordinal) // F1..F12
         }
 

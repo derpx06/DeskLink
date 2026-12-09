@@ -43,9 +43,9 @@ public class KeyListenerView extends View {
         SpecialKeysMap.put(KeyEvent.KEYCODE_ESCAPE, ++i);       // 14
         SpecialKeysMap.put(KeyEvent.KEYCODE_SYSRQ, ++i);        // 15
         SpecialKeysMap.put(KeyEvent.KEYCODE_SCROLL_LOCK, ++i);  // 16
-        ++i;           // 17
-        ++i;           // 18
-        ++i;           // 19
+        SpecialKeysMap.put(KeyEvent.KEYCODE_INSERT, ++i);       // 17
+        ++i;           // 18 Caps Lock (key row only: a hardware Caps Lock stays local)
+        ++i;           // 19 Num Lock (likewise)
         ++i;           // 20
         SpecialKeysMap.put(KeyEvent.KEYCODE_F1, ++i);           // 21
         SpecialKeysMap.put(KeyEvent.KEYCODE_F2, ++i);           // 22
