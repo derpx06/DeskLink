@@ -67,4 +67,20 @@ class ScreenLinkMonitorTest {
         assertEquals(300_000, monitor.floor)
         assertEquals(30, monitor.fps)
     }
+
+    /** Tablet -> phone, 2026-12-09: the round trip read 8-17 ms while the pacer held packets 0.6-1.4 s. */
+    @Test
+    fun aPacerQueueOnAQuickNetworkIsStillAQueue() {
+        val monitor = ScreenLinkMonitor(1_000_000, 30)
+        val pacer = listOf(52L, 630L, 1127L, 1428L, 944L, 630L)
+        val changed = pacer.map { monitor.onRoundTrip(14.0, it) }
+        assertTrue(changed.any { it })
+        assertEquals(500_000, monitor.floor)
+        // A scroll on a good link (pacer ~100 ms) never steps anything down, and a drained pacer gives it back.
+        val good = ScreenLinkMonitor(4_000_000, 60)
+        repeat(30) { assertFalse(good.onRoundTrip(6.0, 100L)) }
+        assertEquals(4_000_000, good.floor)
+        repeat(ScreenLinkMonitor.CLEAN_SECONDS) { monitor.onRoundTrip(14.0, 5L) }
+        assertEquals(1_000_000, monitor.floor)
+    }
 }

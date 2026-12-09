@@ -830,6 +830,14 @@ class WebRtcSessionCoordinator(
         }
     }
 
+    /** The holder's own code for a refusal read from its report, so the viewer offers the same button as for its answer. */
+    private fun localControlRefusalCode(e: org.desklink.mobile.plugins.permissions.Effective): String? = when (e) {
+        is org.desklink.mobile.plugins.permissions.Effective.Enabled -> null
+        is org.desklink.mobile.plugins.permissions.Effective.AskPeer -> ScreenExchange.REASON_NOT_ALLOWED
+        is org.desklink.mobile.plugins.permissions.Effective.Disabled ->
+            if (e.reason == org.desklink.mobile.plugins.permissions.Neutral.ACCESSIBILITY_OFF) ScreenExchange.REASON_ACCESSIBILITY_OFF else e.reason
+    }
+
     /** Whether a view of this peer's screen asks for control with it: unless the peer's own report says it cannot be controlled at all. */
     private fun wantsControlWithView(): Boolean {
         if (!neutralPeer) return true
@@ -837,8 +845,12 @@ class WebRtcSessionCoordinator(
         return !(e is org.desklink.mobile.plugins.permissions.Effective.Disabled && e.reason == org.desklink.mobile.plugins.permissions.Neutral.NOT_SUPPORTED)
     }
 
-    /** Called from the viewer UI when control has not come with the view (an older holder, a lost answer, the person's Ask again). */
-    fun requestRemoteControl() {
+    /**
+     * Called from the viewer UI when control has not come with the view (an older holder, a lost answer, the person's Ask again).
+     * [explicit]: the person pressed "Ask to turn on"; the request goes to the holder even when its report says control is blocked
+     * there, so the holder can tell its person what to turn on (it still decides: accessibility, consent and password are its own).
+     */
+    fun requestRemoteControl(explicit: Boolean = false) {
         remoteActionExecutor.execute {
             try {
                 synchronized(lock) {
@@ -854,9 +866,10 @@ class WebRtcSessionCoordinator(
                         return@synchronized
                     }
                     // A phone or tablet host: its `control` grant must be on (the effective view), else say why and do not ask.
-                    if (neutralPeer) {
+                    if (neutralPeer && !explicit) {
                         val plugin = device.getPlugin(ScreenControlPlugin::class.java)
-                        val refusal = when (val e = org.desklink.mobile.plugins.permissions.PeerFeatures.effective(device.deviceId, org.desklink.mobile.plugins.permissions.Neutral.CONTROL, emptyList())) {
+                        val effective = org.desklink.mobile.plugins.permissions.PeerFeatures.effective(device.deviceId, org.desklink.mobile.plugins.permissions.Neutral.CONTROL, emptyList())
+                        val refusal = when (val e = effective) {
                             is org.desklink.mobile.plugins.permissions.Effective.Enabled -> null
                             is org.desklink.mobile.plugins.permissions.Effective.AskPeer -> context.getString(R.string.remote_control_peer_off, device.name)
                             is org.desklink.mobile.plugins.permissions.Effective.Disabled ->
@@ -864,7 +877,7 @@ class WebRtcSessionCoordinator(
                                 else context.getString(R.string.remote_control_denied)
                         }
                         if (refusal != null) {
-                            plugin?.onRemoteControlDenied(refusal)
+                            plugin?.onRemoteControlDenied(refusal, code = localControlRefusalCode(effective))
                             publish("RemoteControlBlocked", refusal)
                             return@synchronized
                         }
@@ -2255,6 +2268,7 @@ class WebRtcSessionCoordinator(
                     // The plan (ScreenExchange.holderPlan): a `screen` grant of `on`, or a consent given within 10 minutes, skips only
                     // this app's prompt, never Android's consent sheet (single use on API 34+).
                     transport?.viewerLanCeilingKbps = message.maxKbps
+                    transport?.phoneViewer = neutralPeer
                     val wantControl = message.wantControl == true
                     wantControlSession = message.remoteSessionId.takeIf { wantControl }
                     // Asked again while the capture runs: no prompt is needed, and the new session is ready now.
@@ -2310,7 +2324,14 @@ class WebRtcSessionCoordinator(
                     // that Android made is told here, once.
                     org.desklink.mobile.plugins.mousereceiver.AccessibilitySetupActivity.tellIfStopped(context)
                     remoteSession.controlRequestTimedOut(message.remoteSessionId) // back to viewing, not left "requesting"
-                    if (message.neutral) accessibilityDeniedSession = message.remoteSessionId
+                    if (message.neutral) {
+                        accessibilityDeniedSession = message.remoteSessionId
+                        // A phone or tablet asks for control on its own only with the view; a separate request is its person's
+                        // "Ask to turn on", so this device says what is missing, with the button that opens the setup.
+                        org.desklink.mobile.plugins.mousereceiver.AccessibilitySetupActivity.tellControlWanted(
+                            context, device.deviceId, message.remoteSessionId, device.name, again = true,
+                        )
+                    }
                     sendRemoteSessionControlLocked(
                         binding,
                         attemptId,

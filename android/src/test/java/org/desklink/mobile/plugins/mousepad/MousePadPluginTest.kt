@@ -38,6 +38,26 @@ class MousePadPluginTest {
         }
     }
 
+    /** The viewer's Back / Home / Recents for a phone or tablet holder: the holder's Accessibility global actions (MouseReceiverPlugin). */
+    @Test
+    fun theNavigationRowSendsBackHomeAndRecents() {
+        val plugin = MousePadPlugin()
+        val context = mockk<Context> { every { getSharedPreferences(any(), any()) } returns mockk<SharedPreferences>() }
+        val sent = ArrayList<org.desklink.mobile.NetworkPacket>()
+        val device = mockk<Device> {
+            every { deviceId } returns "device-id"
+            every { sendPacket(capture(sent)) } returns Unit
+        }
+        plugin.setContext(context, device)
+        plugin.sendBackClick()
+        plugin.sendMiddleClick()
+        plugin.sendForwardClick()
+        org.junit.Assert.assertEquals(listOf("backclick", "middleclick", "forwardclick"), sent.map { p ->
+            listOf("backclick", "middleclick", "forwardclick").single { p.getBoolean(it, false) }
+        })
+        org.junit.Assert.assertTrue(sent.all { it.type == MousePadPlugin.PACKET_TYPE_MOUSEPAD_REQUEST })
+    }
+
     @Test
     fun longTextGoesInPacketsOfAtMost200CharsNeverCuttingASurrogatePair() {
         val text = "a".repeat(199) + "\uD83D\uDE00" + "b".repeat(450)

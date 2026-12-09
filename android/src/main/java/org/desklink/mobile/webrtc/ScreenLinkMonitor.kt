@@ -4,7 +4,7 @@ package org.desklink.mobile.webrtc
  * A weak link must not be held above what it carries. The LAN floor (4 Mbps) and the panel's frame rate are
  * right for a good Wi-Fi, but a crowded one, a hotspot or a 3G/4G-class path carries a fraction of it, and
  * libwebrtc clamps its own estimate to the floor, so the queue (and every frame's lag) only grows. The one
- * signal that survives the clamp is the round trip: fed once a second during a share, it halves the floor
+ * signals that survive the clamp are the round trip and the pacer's wait: fed once a second during a share, it halves the floor
  * (down to [MIN_FLOOR]) and then the frame rate (down to [MIN_FPS]) after 5 s of a queue (on a 60 fps LAN the frame rate is never stepped), and gives both back,
  * one step at a time, after 10 s of a clean link. No device or network is named anywhere.
  */
@@ -27,13 +27,19 @@ internal class ScreenLinkMonitor(private var baseFloor: Int, private var baseFps
         good = 0
     }
 
-    /** One round-trip sample a second; true when [floor] or [fps] changed. */
-    fun onRoundTrip(rttMs: Double): Boolean {
+    /**
+     * One round-trip sample a second, with the mean pacer wait of the packets sent since the last one ([pacerMs], null when
+     * none went or it is unknown); true when [floor] or [fps] changed. The pacer counts as a queue on its own: the round trip
+     * times only the network, so a sender held at the floor above what the link carries queued in its pacer for seconds while
+     * the round trip read 14 ms (tablet -> phone, 2026-12-09: pacer 0.6-1.4 s, rtt 8-17 ms).
+     */
+    fun onRoundTrip(rttMs: Double, pacerMs: Long? = null): Boolean {
         // The baseline is the lowest lately, and follows a link that got slower for good.
         baselineMs = minOf(baselineMs * 1.01, rttMs)
+        val pacerQueued = (pacerMs ?: 0) >= PACER_QUEUE_MS
         when {
-            rttMs > baselineMs * 2 + 40 -> { bad++; good = 0 }
-            rttMs < baselineMs * 1.3 + 15 -> { good++; bad = 0 }
+            rttMs > baselineMs * 2 + 40 || pacerQueued -> { bad++; good = 0 }
+            rttMs < baselineMs * 1.3 + 15 && (pacerMs ?: 0) < PACER_QUEUE_MS / 2 -> { good++; bad = 0 }
             else -> bad = 0
         }
         if (bad >= QUEUE_SECONDS) {
@@ -63,5 +69,7 @@ internal class ScreenLinkMonitor(private var baseFloor: Int, private var baseFps
         /** A scroll burst alone queues Wi-Fi for 1-3 s; only a longer queue is a weak link. */
         const val QUEUE_SECONDS = 5
         const val CLEAN_SECONDS = 10
+        /** A pacer wait this long is a queue (a scroll on a good LAN stays under ~100 ms; the pacer's own limit is 250). */
+        const val PACER_QUEUE_MS = 250L
     }
 }

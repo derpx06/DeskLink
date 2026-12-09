@@ -97,6 +97,22 @@ class ScreenQualityTest {
         assertEquals(2_500_000, startScreenBitrate(lan = false))
     }
 
+    /** Pinned (CLAUDE.md latency contract): a phone or tablet viewer shares one Wi-Fi's airtime with the sender. */
+    @Test
+    fun aPhoneViewerGets30FpsA1280LongSideAndOneToEightMegabits() {
+        assertEquals(30, screenMaxFramerate(60, lan = true, phoneViewer = true))
+        assertEquals(30, screenMaxFramerate(60, lan = false, phoneViewer = true))
+        assertEquals(1_000_000, minScreenBitrate(lan = true, phoneViewer = true))
+        assertEquals(4_000_000, startScreenBitrate(lan = true, phoneViewer = true))
+        assertEquals(8_000_000, maxScreenBitrate(lan = true, viewerKbps = 40_000, phoneViewer = true))
+        assertEquals(1280, startCaptureLongSide(2136, 3200, phoneViewer = true))
+        assertEquals(1280, startCaptureLongSide(1080, 2400, phoneViewer = true))
+        assertEquals(1280, startCaptureLongSide(800, 1280, phoneViewer = true))
+        // Off the LAN nothing changes but the ceiling it already had.
+        assertEquals(300_000, minScreenBitrate(lan = false, phoneViewer = true))
+        assertEquals(2_500_000, startScreenBitrate(lan = false, phoneViewer = true))
+    }
+
     @Test
     fun onTheLanTheScreenNeverFallsBelowFourMegabits() {
         // A still screen sends far below its target, and one Wi-Fi delay spike used to drop the

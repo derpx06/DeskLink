@@ -333,10 +333,10 @@ class DeskLinkApplication : Application() {
         }.getOrDefault(false)
     }
 
-    fun requestRemoteControl(deviceId: String?): Boolean {
+    fun requestRemoteControl(deviceId: String?, explicit: Boolean = false): Boolean {
         val device = getDevice(deviceId) ?: return false
         return runCatching {
-            webRtcCoordinatorFor(device).requestRemoteControl()
+            webRtcCoordinatorFor(device).requestRemoteControl(explicit)
             true
         }.onFailure { error ->
             Log.w("DeskLink/RemoteSession", "Could not request remote control", error)

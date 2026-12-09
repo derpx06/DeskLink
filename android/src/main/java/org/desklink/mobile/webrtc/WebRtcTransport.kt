@@ -95,7 +95,16 @@ internal fun screenDegradationPreference(controlled: Boolean, lan: Boolean = fal
  * The frame rate the screen is sent at: the display's (60 on a 60 Hz-or-faster panel) on the LAN,
  * at most 30 elsewhere. libwebrtc's frame-rate limiter holds the capture to this.
  */
-internal fun screenMaxFramerate(displayFps: Int, lan: Boolean): Int = if (lan) displayFps else minOf(displayFps, 30)
+internal fun screenMaxFramerate(displayFps: Int, lan: Boolean, phoneViewer: Boolean = false): Int =
+    if (lan && !phoneViewer) displayFps else minOf(displayFps, 30)
+
+/*
+ * A phone or tablet viewer ([phoneViewer]) gets its own limits: 30 fps, a 1280 long side, 1 / 4 / 8 Mbps
+ * (floor / start / ceiling). Two Wi-Fi devices share one radio's airtime, so the desk's LAN numbers do not fit:
+ * Xiaomi tablet -> realme 14 5G on the LAN, 2026-12-09 (c2.qti.avc.encoder, 1632x1088 at 60 fps): congestion
+ * control's estimate came in at 4.2-5.1 Mbps, the encoder was held at the 4 Mbps floor, and the pacer held
+ * packets 630, 1127, 1428, 944, 630 ms (screen-stats t=1.0-3.0 s): every frame was over a second late.
+ */
 
 /** Mean pacer wait (ms) of the packets sent between two stats reads; null when none were sent. */
 internal fun pacerWaitMs(lastPackets: Long, lastDelaySeconds: Double, packets: Long, delaySeconds: Double): Long? =
@@ -109,7 +118,8 @@ internal fun phoneScreenFps(refreshHz: Float): Int = if (refreshHz >= 59f) 60 el
  * 2.5x the estimate, so at 2.5 Mbps a 150 KB keyframe of a 1080p-class screen took ~200 ms to
  * leave the phone; on the LAN it starts at 8 Mbps (~60 ms) and probes up from there.
  */
-internal fun startScreenBitrate(lan: Boolean): Int = if (lan) 8_000_000 else 2_500_000
+internal fun startScreenBitrate(lan: Boolean, phoneViewer: Boolean = false): Int =
+    if (lan && phoneViewer) 4_000_000 else if (lan) 8_000_000 else 2_500_000
 
 /**
  * The screen's bitrate floor: 4 Mbps on the LAN, 300 kbps elsewhere. A phone screen is mostly still,
@@ -118,7 +128,8 @@ internal fun startScreenBitrate(lan: Boolean): Int = if (lan) 8_000_000 else 2_5
  * opened at 300 kbps for ~6 s (a smeared 864x1920 picture, 70-160 ms per packet in the pacer), and
  * mid-share spikes fell to ~2 Mbps. The LAN carries 16 Mbps at 6 ms RTT, so 4 is far inside it.
  */
-internal fun minScreenBitrate(lan: Boolean): Int = if (lan) 4_000_000 else 300_000
+internal fun minScreenBitrate(lan: Boolean, phoneViewer: Boolean = false): Int =
+    if (lan && phoneViewer) 1_000_000 else if (lan) 4_000_000 else 300_000
 
 /**
  * The screen's bitrate ceiling: 24 Mbps on the LAN, 8 elsewhere; congestion control backs off below it.
@@ -126,8 +137,8 @@ internal fun minScreenBitrate(lan: Boolean): Int = if (lan) 4_000_000 else 300_0
  * at 30 at QP 10-12 but the desk lost packets (its UDP receive buffer, 208 KB here) and congestion
  * control fell to the floor mid-scroll.
  */
-internal fun maxScreenBitrate(lan: Boolean, viewerKbps: Int? = null): Int =
-    if (lan) viewerLanCeilingBps(viewerKbps) else 8_000_000
+internal fun maxScreenBitrate(lan: Boolean, viewerKbps: Int? = null, phoneViewer: Boolean = false): Int =
+    if (lan && !phoneViewer) viewerLanCeilingBps(viewerKbps) else 8_000_000
 
 /**
  * The LAN ceiling the viewing desk asked for (`request-view.maxKbps`, from the receive buffer its kernel granted):
@@ -141,12 +152,16 @@ internal fun viewerLanCeilingBps(viewerKbps: Int?): Int =
  * (864x1920 = 1.66 MP) is unchanged; a tablet (1281x1920 = 2.46 MP) went to c2.qti.avc at 20 Mbps and logged
  * "Dropped frame, encoder queue full" about 8 times a second, which is the viewer's lag (Xiaomi Pad 7, 2026-11-24).
  */
-internal fun startCaptureLongSide(width: Int, height: Int): Int {
+internal fun startCaptureLongSide(width: Int, height: Int, phoneViewer: Boolean = false): Int {
     val long = maxOf(width, height, 1)
     val short = minOf(width, height).coerceAtLeast(1)
     val bySize = Math.sqrt(MAX_CAPTURE_PIXELS.toDouble() * long / short).toInt()
-    return minOf(CAPTURE_LONG_SIDES.first(), long, maxOf(bySize, CAPTURE_LONG_SIDES.last()))
+    val most = if (phoneViewer) PHONE_VIEWER_LONG_SIDE else CAPTURE_LONG_SIDES.first()
+    return minOf(most, long, maxOf(bySize, CAPTURE_LONG_SIDES.last()))
 }
+
+/** A phone or tablet viewer's capture long side (see [screenMaxFramerate]). */
+internal const val PHONE_VIEWER_LONG_SIDE = 1280
 
 internal const val MAX_CAPTURE_PIXELS = 1_800_000
 
@@ -738,7 +753,7 @@ class WebRtcTransport(
                 context,
                 if (org.desklink.mobile.BuildConfig.DEBUG) firstFrameLogged(observer) else observer,
             )
-            val longSide = startCaptureLongSide(width, height)
+            val longSide = startCaptureLongSide(width, height, phoneViewer)
             captureLongSide.set(longSide)
             DeskLinkVideoEncoderFactories.setFailureListener(encoderFailureListener)
             val (w, h) = captureSize(longSide)
@@ -982,6 +997,9 @@ class WebRtcTransport(
     /** Once a second during a share: the round trip steps a weak link's floor and frame rate down and back up. */
     private fun startScreenLinkMonitor() {
         screenLinkTimer?.cancel()
+        // Only this timer's (and libwebrtc's stats callback's, one at a time) use of the last pacer totals.
+        var lastPackets = -1L
+        var lastDelay = 0.0
         screenLinkTimer = java.util.Timer("DeskLink-screen-link", true).apply {
             schedule(object : java.util.TimerTask() {
                 override fun run() {
@@ -991,7 +1009,13 @@ class WebRtcTransport(
                                 it.type == "candidate-pair" && it.members["nominated"] == true && it.members["state"] == "succeeded"
                             }?.members
                             val rttMs = (pair?.get("currentRoundTripTime") as? Number)?.toDouble()?.times(1000) ?: return@getStats
-                            if (linkMonitor.onRoundTrip(rttMs)) runCatching { pathExecutor.execute { applyScreenLimitsIfSharing() } }
+                            // The pacer's queue: invisible to the round trip, which only times the network (ScreenLinkMonitor).
+                            val out = report.statsMap.values.firstOrNull { it.type == "outbound-rtp" && it.members["kind"] == "video" }?.members
+                            val packets = (out?.get("packetsSent") as? Number)?.toLong()
+                            val delay = (out?.get("totalPacketSendDelay") as? Number)?.toDouble()
+                            val pacerMs = if (packets != null && delay != null && lastPackets >= 0) pacerWaitMs(lastPackets, lastDelay, packets, delay) else null
+                            if (packets != null && delay != null) { lastPackets = packets; lastDelay = delay }
+                            if (linkMonitor.onRoundTrip(rttMs, pacerMs)) runCatching { pathExecutor.execute { applyScreenLimitsIfSharing() } }
                         }
                     } }
                 }
@@ -1078,8 +1102,8 @@ class WebRtcTransport(
      */
     @Synchronized
     private fun configureScreenSender(fps: Int) {
-        val baseFps = screenMaxFramerate(fps, onLan)
-        linkMonitor.reset(minScreenBitrate(onLan), baseFps)
+        val baseFps = screenMaxFramerate(fps, onLan, phoneViewer)
+        linkMonitor.reset(minScreenBitrate(onLan, phoneViewer), baseFps)
         applyScreenLimits(fps, restart = true)
     }
 
@@ -1087,13 +1111,17 @@ class WebRtcTransport(
     /** The viewing desk's own LAN ceiling (kbit/s), set from its `request-view`; null = the 24 Mbps default. */
     @Volatile var viewerLanCeilingKbps: Int? = null
 
+    /** The viewer is a phone or tablet, set from its `request-view` before the capture starts: its own limits ([screenMaxFramerate]). */
+    @Volatile var phoneViewer = false
+
     @Volatile private var linkMonitor = ScreenLinkMonitor(minScreenBitrate(false), 30)
 
     /** [restart] sets the start bitrate (a share's beginning); a monitor step moves the bounds only, so the estimate is not reset. */
     private fun applyScreenLimits(fps: Int, restart: Boolean = false) {
-        val (min, max) = linkMonitor.floor to maxScreenBitrate(onLan, viewerLanCeilingKbps)
-        peerGate.ifOpen { runCatching { peer.setBitrate(min, if (restart) maxOf(min, startScreenBitrate(onLan)) else null, max) } }
-        if (org.desklink.mobile.BuildConfig.DEBUG) Log.i(TAG, "screen sender lan=$onLan bitrate $min/${startScreenBitrate(onLan)}/$max fps=${screenMaxFramerate(fps, onLan)}")
+        val (min, max) = linkMonitor.floor to maxScreenBitrate(onLan, viewerLanCeilingKbps, phoneViewer)
+        val start = startScreenBitrate(onLan, phoneViewer)
+        peerGate.ifOpen { runCatching { peer.setBitrate(min, if (restart) maxOf(min, start) else null, max) } }
+        if (org.desklink.mobile.BuildConfig.DEBUG) Log.i(TAG, "screen sender lan=$onLan phoneViewer=$phoneViewer bitrate $min/$start/$max fps=${linkMonitor.fps}")
         updateScreenSender { parameters ->
             parameters.degradationPreference = screenDegradationPreference(screenControlled, onLan)
             parameters.encodings.forEach { encoding ->

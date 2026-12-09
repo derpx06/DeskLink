@@ -95,6 +95,7 @@ android {
             // Robolectric and the screenshot harness keep the default 512 MB test JVM near its limit; the whole suite ran it out of memory.
             all {
                 it.maxHeapSize = "2g"
+                it.setForkEvery(300)
                 // -Ddesklink.shots=<dir>: where the screenshot harness writes (it reads the property in the test JVM).
                 System.getProperty("desklink.shots")?.let { dir -> it.systemProperty("desklink.shots", dir) }
             }

@@ -29,7 +29,7 @@ class ScreenControlPluginRemoteViewTest {
             every { getString(any()) } returns "status"
             every { getString(any(), any()) } returns "status"
         }
-        val device = mockk<Device> { every { deviceId } returns "device-id" }
+        val device = mockk<Device> { every { deviceId } returns "device-id"; every { name } returns "Xiaomi Pad" }
         plugin.setContext(context, device)
     }
 
@@ -51,6 +51,44 @@ class ScreenControlPluginRemoteViewTest {
         assertEquals("accessibility_off", plugin.controlDenialCode)
         plugin.onRemoteControlGranted()
         assertNull(plugin.controlDenialCode)
+    }
+
+    /**
+     * 2026-12-09: "Ask to turn it on" restarted the share, so the holder only showed "share screen" again. It now asks on the live
+     * share and says it is waiting; the holder's `accessibility_off` that comes with its notice keeps the waiting words, anything
+     * else (or a grant) replaces them.
+     */
+    @Test
+    fun `asking the holder to turn control on waits on the live share until it answers`() {
+        plugin.onRemoteControlDenied("View only", code = "accessibility_off")
+        plugin.onControlAskSent("Xiaomi Pad")
+        assertEquals(ScreenControlPlugin.CODE_WAITING, plugin.controlDenialCode)
+        assertTrue("no automatic asking meanwhile", plugin.remoteControlRefused)
+        plugin.onRemoteControlDenied("View only", code = "accessibility_off")
+        assertEquals("the holder's answer: asked there, retry offered", "accessibility_off", plugin.controlDenialCode)
+        assertTrue(plugin.remoteControlRefused)
+        plugin.onRemoteControlDenied("did not allow", code = "not_allowed")
+        assertEquals("not_allowed", plugin.controlDenialCode)
+        plugin.onControlAskSent("Xiaomi Pad")
+        plugin.onRemoteControlGranted()
+        assertNull(plugin.controlDenialCode)
+        assertNull(plugin.controlDenial)
+    }
+
+    @Test
+    fun `the strip's button asks on a live phone share, never a new view, and none for the person's own no`() {
+        val ask = org.desklink.mobile.plugins.mousepad.MousePadActivity.Companion::controlAsk
+        val here = org.desklink.mobile.plugins.mousepad.ControlAsk.ON_THIS_SHARE
+        val view = org.desklink.mobile.plugins.mousepad.ControlAsk.NEW_VIEW
+        val none = org.desklink.mobile.plugins.mousepad.ControlAsk.NONE
+        assertEquals(none, ask(false, "accessibility_off", true))
+        assertEquals(here, ask(true, "accessibility_off", true))
+        assertEquals(here, ask(true, ScreenControlPlugin.CODE_WAITING, true))
+        assertEquals(here, ask(true, null, true))
+        assertEquals(view, ask(true, "accessibility_off", false))
+        assertEquals(view, ask(true, null, false))
+        assertEquals(none, ask(true, "not_allowed", true))
+        assertEquals(none, ask(true, "not_supported", false))
     }
 
     @Test

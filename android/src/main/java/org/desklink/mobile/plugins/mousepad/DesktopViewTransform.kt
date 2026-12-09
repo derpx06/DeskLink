@@ -104,3 +104,33 @@ fun desktopPixelsPerViewPixel(
 }
 
 data class ScreenPointF(val x: Float, val y: Float)
+
+/**
+ * The viewer's own quarter turn (0..3, clockwise) of a phone or tablet's picture: the layer that puts content of the swapped
+ * size into an [outerW] x [outerH] view (transform origin at the content's top left, rotation, then translation).
+ */
+data class QuarterTurn(val degrees: Float, val tx: Float, val ty: Float)
+
+fun quarterTurn(turns: Int, outerW: Float, outerH: Float): QuarterTurn = when (turns.mod(4)) {
+    1 -> QuarterTurn(90f, outerW, 0f)
+    2 -> QuarterTurn(180f, outerW, outerH)
+    3 -> QuarterTurn(270f, 0f, outerH)
+    else -> QuarterTurn(0f, 0f, 0f)
+}
+
+/** The turned content's size for an [outerW] x [outerH] view: swapped on a quarter or three-quarter turn. */
+fun turnedSize(turns: Int, outerW: Int, outerH: Int): Pair<Int, Int> = if (turns.mod(2) == 1) outerH to outerW else outerW to outerH
+
+/** Where a touch at ([x], [y]) of the view lands in the turned content: the inverse of [quarterTurn], as Compose applies it to input. */
+fun outerToTurned(x: Float, y: Float, turns: Int, outerW: Float, outerH: Float): Pair<Float, Float> {
+    val q = quarterTurn(turns, outerW, outerH)
+    val dx = x - q.tx
+    val dy = y - q.ty
+    return when (turns.mod(4)) {
+        1 -> dy to -dx
+        2 -> -dx to -dy
+        3 -> -dy to dx
+        else -> dx to dy
+    }
+}
+
