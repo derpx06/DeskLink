@@ -842,13 +842,7 @@ class MousePadActivity : AppCompatActivity(), SharedPreferences.OnSharedPreferen
             return
         }
         val plugin = mousePadPlugin() ?: return controlNotReady()
-        var start = 0
-        while (start < text.length) {
-            var end = minOf(start + TEXT_CHUNK_CHARS, text.length)
-            if (end < text.length && Character.isHighSurrogate(text[end - 1])) end--
-            plugin.sendText(text.substring(start, end))
-            start = end
-        }
+        plugin.sendText(text) // in 200-char packets
         keyboardView?.resetTextMirror()
     }
 
