@@ -100,7 +100,8 @@ public class KeyListenerView extends View {
         // sensitive (screenshots black) and lost typed text.
         outAttrs.inputType = android.text.InputType.TYPE_CLASS_TEXT
             | android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS;
-        return new KeyInputConnection(this, true);
+        connection = new KeyInputConnection(this, true);
+        return connection;
     }
 
     @Override
@@ -108,40 +109,107 @@ public class KeyListenerView extends View {
         return true;
     }
 
-    public void sendChars(CharSequence chars) {
+    @Nullable
+    private androidx.core.util.Consumer<NetworkPacket> packetSink;
+
+    /** Tests read the packets here instead of going through the device's plugin. */
+    public void setPacketSink(@Nullable androidx.core.util.Consumer<NetworkPacket> sink) {
+        packetSink = sink;
+    }
+
+    @Nullable
+    private KeyInputConnection connection;
+
+    /** Sends one packet to the desk; false (and nothing sent) when input is off or control is not ready. */
+    private boolean emit(NetworkPacket np) {
         if (!inputEnabled) {
-            return;
+            return false;
+        }
+        if (packetSink != null) {
+            packetSink.accept(np);
+            return true;
         }
         MousePadPlugin plugin = DeskLinkApplication.getInstance().getDevicePlugin(deviceId, MousePadPlugin.class);
         if (plugin == null) {
+            return false;
+        }
+        plugin.sendPacket(np);
+        return true;
+    }
+
+    private static NetworkPacket request() {
+        return new NetworkPacket(MousePadPlugin.PACKET_TYPE_MOUSEPAD_REQUEST);
+    }
+
+    public void sendChars(CharSequence chars) {
+        if (chars.length() == 0) {
             return;
         }
         if (stickyModifiers != null && stickyModifiers.getAny()) {
-            // A shortcut: the modifiers go with the first character only.
-            final NetworkPacket np = new NetworkPacket(MousePadPlugin.PACKET_TYPE_MOUSEPAD_REQUEST);
-            np.set("key", chars.subSequence(0, 1).toString().toLowerCase());
+            // A shortcut: the modifiers go with the first character only (never half a surrogate pair).
+            int first = Character.charCount(Character.codePointAt(chars, 0));
+            final NetworkPacket np = request();
+            np.set("key", chars.subSequence(0, first).toString().toLowerCase());
             stickyModifiers.applyTo(np);
-            plugin.sendPacket(np);
-            if (chars.length() > 1) {
-                plugin.sendText(chars.subSequence(1, chars.length()).toString());
+            emit(np);
+            if (chars.length() > first) {
+                sendText(chars.subSequence(first, chars.length()).toString());
             }
             return;
         }
-        plugin.sendText(chars.toString());
+        sendText(chars.toString());
+    }
+
+    private void sendText(String text) {
+        final NetworkPacket np = request();
+        np.set("key", text);
+        emit(np);
+    }
+
+    /** One desk key by its `specialKey` code, with the latched modifiers. */
+    public void sendSpecial(int code) {
+        final NetworkPacket np = request();
+        np.set("specialKey", code);
+        sendKeyPressPacket(np);
+    }
+
+    /** What the keyboard believes is typed is no longer what the desk's cursor follows: start it over. */
+    public void resetTextMirror() {
+        if (connection != null) {
+            connection.reset();
+        }
+    }
+
+    /** Re-reads the field in the keyboard, only while it is on screen: never the thing that opens it. */
+    void restartKeyboardIfShown() {
+        androidx.core.view.WindowInsetsCompat insets = androidx.core.view.ViewCompat.getRootWindowInsets(this);
+        if (insets == null || !insets.isVisible(androidx.core.view.WindowInsetsCompat.Type.ime())) {
+            return;
+        }
+        android.view.inputmethod.InputMethodManager imm =
+            (android.view.inputmethod.InputMethodManager) getContext().getSystemService(Context.INPUT_METHOD_SERVICE);
+        if (imm != null) {
+            imm.restartInput(this);
+        }
     }
 
     private void sendKeyPressPacket(final NetworkPacket np) {
         if (!inputEnabled) {
             return;
         }
-        MousePadPlugin plugin = DeskLinkApplication.getInstance().getDevicePlugin(deviceId, MousePadPlugin.class);
-        if (plugin == null) {
-            return;
-        }
         if (stickyModifiers != null) {
             stickyModifiers.applyTo(np);
         }
-        plugin.sendPacket(np);
+        emit(np);
+    }
+
+    private static boolean isModifierKey(int keyCode) {
+        return keyCode == KeyEvent.KEYCODE_SHIFT_LEFT || keyCode == KeyEvent.KEYCODE_SHIFT_RIGHT
+            || keyCode == KeyEvent.KEYCODE_CTRL_LEFT || keyCode == KeyEvent.KEYCODE_CTRL_RIGHT
+            || keyCode == KeyEvent.KEYCODE_ALT_LEFT || keyCode == KeyEvent.KEYCODE_ALT_RIGHT
+            || keyCode == KeyEvent.KEYCODE_META_LEFT || keyCode == KeyEvent.KEYCODE_META_RIGHT
+            || keyCode == KeyEvent.KEYCODE_CAPS_LOCK || keyCode == KeyEvent.KEYCODE_NUM_LOCK
+            || keyCode == KeyEvent.KEYCODE_FUNCTION;
     }
 
     @Override
@@ -172,7 +240,12 @@ public class KeyListenerView extends View {
         //Log.e("KeyDown", "utfChar:" + (char)event.getUnicodeChar());
         //Log.e("KeyDown", "intUtfChar:" + event.getUnicodeChar());
 
-        final NetworkPacket np = new NetworkPacket(MousePadPlugin.PACKET_TYPE_MOUSEPAD_REQUEST);
+        if (isModifierKey(keyCode)) {
+            // A hardware Shift or Ctrl on its own is not a character: it rides along with the next key.
+            return true;
+        }
+
+        final NetworkPacket np = request();
 
         boolean modifier = false;
         if (event.isAltPressed()) {
