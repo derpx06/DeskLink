@@ -549,9 +549,16 @@ impl DaemonWorker {
                 // is offline and looks like the same machine, and the user is
                 // told.
                 for candidate in super::config::take_replacement_candidates() {
-                    pairing_commands::consider_replacement(
-                        &sessions, &devices, &config, &events, &errors, candidate,
-                    );
+                    if pairing_commands::consider_replacement(
+                        &sessions,
+                        &devices,
+                        &config,
+                        &events,
+                        &errors,
+                        candidate.clone(),
+                    ) {
+                        super::config::requeue_replacement_candidate(candidate);
+                    }
                 }
                 run_liveness_tick(&sessions, &devices, &config);
                 let connections = sessions.connection_snapshot();

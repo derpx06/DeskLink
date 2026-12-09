@@ -589,6 +589,16 @@ pub(crate) fn note_reinstalled(
 /// was replaced. (The old record's identity is not kept: a phone that was
 /// replaced by mistake is told `pair:false` when it next sends anything and
 /// has to be paired again.)
+/// How long a same-machine older record that still looks connected is judged
+/// again before it is kept as a second phone.
+const RECHECK_FOR: std::time::Duration = std::time::Duration::from_secs(180);
+
+fn rechecks() -> &'static Mutex<HashMap<(String, String), std::time::Instant>> {
+    static WAITING: std::sync::OnceLock<Mutex<HashMap<(String, String), std::time::Instant>>> =
+        std::sync::OnceLock::new();
+    WAITING.get_or_init(Default::default)
+}
+
 pub(super) fn consider_replacement(
     sessions: &Arc<DeviceManager>,
     devices: &Arc<Mutex<HashMap<String, DeviceView>>>,
@@ -596,7 +606,7 @@ pub(super) fn consider_replacement(
     events: &Arc<Mutex<Vec<super::DaemonEvent>>>,
     errors: &Arc<Mutex<Vec<String>>>,
     candidate: crate::device_links::config::ReplacementCandidate,
-) {
+) -> bool {
     let address = |id: &str| {
         devices.lock().ok().and_then(|devices| {
             devices
@@ -613,21 +623,38 @@ pub(super) fn consider_replacement(
             .and_then(|old| old.reinstalled_as.as_deref())
             == Some(candidate.new_id.as_str())
     });
-    let verdict = replacement_verdict(
-        sessions.current_binding(&candidate.old_id).is_some(),
-        marked
-            || same_machine(
-                address(&candidate.old_id),
-                remembered,
-                address(&candidate.new_id),
-            ),
-    );
+    let same = marked
+        || same_machine(
+            address(&candidate.old_id),
+            remembered,
+            address(&candidate.new_id),
+        );
+    let verdict = replacement_verdict(sessions.current_binding(&candidate.old_id).is_some(), same);
+    // The same machine that still looks connected is, most often, a phone
+    // reinstalled and paired again before its old session timed out (up to
+    // 35 s while dozing). Judged again every tick until that settles, for at
+    // most RECHECK_FOR; a second phone of one model stays connected and is
+    // then kept.
+    let key = (candidate.old_id.clone(), candidate.new_id.clone());
+    if verdict == Replacement::KeepOnline && same {
+        let mut waiting = rechecks().lock().unwrap_or_else(|e| e.into_inner());
+        let since = *waiting
+            .entry(key.clone())
+            .or_insert_with(std::time::Instant::now);
+        if since.elapsed() < RECHECK_FOR {
+            return true;
+        }
+    }
+    rechecks()
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .remove(&key);
     if verdict != Replacement::Replace {
         debug_log!(
             "[Pairing] kept the older pairing of {} next to the new one: {verdict:?}",
             candidate.name
         );
-        return;
+        return false;
     }
     let removed = config
         .lock()
@@ -640,7 +667,7 @@ pub(super) fn consider_replacement(
         });
     if let Err(error) = removed {
         super::state::push_error(errors, error);
-        return;
+        return false;
     }
     // Files that waited for the old phone: carried over only on a proven
     // pairing, and the person is told either way.
@@ -656,11 +683,9 @@ pub(super) fn consider_replacement(
             name: candidate.name,
         },
     );
+    false
 }
 
-/// Everything the daemon holds for a pairing that a newer one replaced (or
-/// that was removed): its session and peer, its card, the addresses it was
-/// dialled at and what was remembered of its snapshots.
 pub(super) fn forget_replaced(
     sessions: &Arc<DeviceManager>,
     devices: &Arc<Mutex<HashMap<String, DeviceView>>>,
@@ -975,6 +1000,62 @@ mod replaced_tests {
 
     /// Review finding C: a record with a live session is never replaced, even
     /// at the same address.
+    #[test]
+    fn a_reinstalled_phone_whose_old_session_is_still_winding_down_is_replaced_once_it_ends() {
+        let setup = replacing("10.5.0.7", "10.5.0.7");
+        setup
+            .sessions
+            .register_link(
+                "old-phone".into(),
+                crate::device_links::core::SessionLink::test_placeholder("old-phone"),
+                true,
+            )
+            .unwrap();
+        // Paired again before the old session timed out: judged again, not kept.
+        assert!(consider_replacement(
+            &setup.sessions,
+            &setup.devices,
+            &setup.config,
+            &setup.events,
+            &setup.errors,
+            candidate(),
+        ));
+        assert!(setup.config.lock().unwrap().is_trusted("old-phone"));
+        // The uninstalled app's old session finally times out.
+        setup.sessions.terminate_all();
+        assert!(setup.sessions.current_binding("old-phone").is_none());
+        assert!(!consider_replacement(
+            &setup.sessions,
+            &setup.devices,
+            &setup.config,
+            &setup.events,
+            &setup.errors,
+            candidate(),
+        ));
+        assert!(!setup.config.lock().unwrap().is_trusted("old-phone"));
+    }
+
+    #[test]
+    fn a_connected_twin_at_another_address_is_not_judged_again() {
+        let setup = replacing("10.5.0.7", "10.5.0.9");
+        setup
+            .sessions
+            .register_link(
+                "old-phone".into(),
+                crate::device_links::core::SessionLink::test_placeholder("old-phone"),
+                true,
+            )
+            .unwrap();
+        assert!(!consider_replacement(
+            &setup.sessions,
+            &setup.devices,
+            &setup.config,
+            &setup.events,
+            &setup.errors,
+            candidate(),
+        ));
+    }
+
     #[test]
     fn a_connected_record_is_never_replaced() {
         let setup = replacing("10.5.0.7", "10.5.0.7");

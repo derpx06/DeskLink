@@ -64,18 +64,15 @@ fun frostMode(sdk: Int, highContrast: Boolean, hasSource: Boolean): FrostMode = 
 /** Blur (edge-clamped) of the already saturated backdrop; null below Android 12. Built once, never per frame. */
 private fun frostEffect(radiusPx: Float): androidx.compose.ui.graphics.RenderEffect? {
     if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return null
-    val sat = android.graphics.ColorMatrix().apply { setSaturation(1.4f) }
-    val color = android.graphics.RenderEffect.createColorFilterEffect(android.graphics.ColorMatrixColorFilter(sat))
-    val blur = android.graphics.RenderEffect.createBlurEffect(radiusPx, radiusPx, color, android.graphics.Shader.TileMode.CLAMP)
-    return blur.asComposeRenderEffect()
+    // A plain blur: no saturation lift (the owner asked for a simple blur, not glass).
+    return android.graphics.RenderEffect.createBlurEffect(radiusPx, radiusPx, android.graphics.Shader.TileMode.CLAMP).asComposeRenderEffect()
 }
 
 /** The blur radius of a frosted bar. */
 val FrostRadius = 24.dp
 
 /**
- * A frosted bar: what [source] holds behind it is blurred (24 dp, a little more saturated) and washed with the bar tint, with a
- * hairline edge and a soft fade at the top. High contrast: a solid surface. No source: a more opaque tint, no blur.
+ * A plainly blurred bar: what [source] holds behind it is blurred (24 dp) under one flat tint. No sheen, no edge. High contrast: a solid surface. No source: a more opaque tint, no blur.
  */
 @Composable
 fun Modifier.frosted(source: FrostSource?, shape: Shape, radius: Dp = FrostRadius): Modifier {
@@ -105,12 +102,9 @@ fun Modifier.frosted(source: FrostSource?, shape: Shape, radius: Dp = FrostRadiu
                 // Solid backing: what runs under the bar reads as a colour, never as text, whatever the blur leaves.
                 drawRect(t.bg.copy(alpha = 0.7f))
                 drawRect(tint.copy(alpha = if (t.isDark) 0.42f else 0.5f))
-                // Explicit end: the sheen fades out exactly at the half, never leaves a hard edge across the bar.
-                drawRect(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(t.glassStrong, t.glassStrong.copy(alpha = 0f)), startY = 0f, endY = size.height * 0.5f), size = size.copy(height = size.height * 0.5f))
             } else {
                 drawRect(t.bg)
                 drawRect(tint.copy(alpha = 0.9f))
             }
         }
-        .border(1.dp, t.hairline, shape)
 }

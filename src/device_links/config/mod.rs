@@ -133,6 +133,15 @@ fn replacement_candidates() -> &'static Mutex<Vec<ReplacementCandidate>> {
 /// replace, since last asked. Nothing is removed here: the daemon decides
 /// (only a record with no live session, that looks like the same machine) and
 /// then calls [`Config::untrust_device`].
+/// Puts a candidate back to be judged again on the next tick: the older
+/// record still looked connected, but only because its dead session had not
+/// timed out yet (a phone reinstalled and paired again within a minute).
+pub fn requeue_replacement_candidate(candidate: ReplacementCandidate) {
+    if let Ok(mut queued) = replacement_candidates().lock() {
+        queued.push(candidate);
+    }
+}
+
 pub fn take_replacement_candidates() -> Vec<ReplacementCandidate> {
     replacement_candidates()
         .lock()
