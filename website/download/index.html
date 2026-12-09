@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <link rel="icon" href="../app-icon.svg" type="image/svg+xml">
+  <title>Download · DeskLink</title>
+  <meta name="description" content="Download DeskLink for Android and Linux: the APK and the Flatpak from GitHub Releases, with checksums. Google Play, Flathub, AUR, .deb and .rpm are coming.">
+  <link rel="canonical" href="https://derpx06.github.io/DeskLink/download/">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="Download DeskLink">
+  <meta property="og:description" content="Install DeskLink on your Linux computer and your Android phone. Free and open source, no account.">
+  <meta property="og:image" content="https://derpx06.github.io/DeskLink/og.png">
+  <meta property="og:url" content="https://derpx06.github.io/DeskLink/download/">
+  <meta property="og:site_name" content="DeskLink">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="DeskLink: your phone and desktop, finally one">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="Download DeskLink">
+  <meta name="twitter:description" content="Install DeskLink on your Linux computer and your Android phone. Free and open source, no account.">
+  <meta name="twitter:image" content="https://derpx06.github.io/DeskLink/og.png">
+  <link rel="apple-touch-icon" href="../apple-touch-icon.png">
+  <meta name="theme-color" content="#f7f5fc">
+  <script type="module" src="../src/doc.ts"></script>
+</head>
+<body class="doc">
+<!-- @header -->
+<main id="main">
+  <article class="prose">
+    <p class="kicker">Download · 0.3 beta</p>
+    <h1>Get <em>DeskLink</em></h1>
+    <p class="lede">Install it on your Linux computer and on your Android phone, then pair them with a QR code. Free and open source, no account.</p>
+
+    <h2 id="linux">Linux computer</h2>
+    <div class="panel">
+      <h3>Flatpak bundle, any distribution</h3>
+      <p>Download <code>desklink-<i>version</i>-x86_64.flatpak</code> from <a href="https://github.com/derpx06/DeskLink/releases" rel="noopener">GitHub Releases</a>, then, in the folder you saved it to:</p>
+      <div class="line"><code>flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo</code><button type="button" data-copy="flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo">Copy</button></div>
+      <div class="line"><code>flatpak install --user ./desklink-*-x86_64.flatpak</code><button type="button" data-copy="flatpak install --user ./desklink-*-x86_64.flatpak">Copy</button></div>
+      <p>The first command lets Flatpak fetch the GNOME runtime DeskLink needs. On X11 desktops (Cinnamon, MATE, Xfce) the Flatpak cannot share or control the screen: use a native build there.</p>
+      <p>Each release also has a prebuilt tarball, <code>desklink-<i>version</i>-x86_64.tar.gz</code>, for packagers.</p>
+    </div>
+    <div class="panels">
+      <div class="panel"><h3>Flathub <span class="soon">coming soon</span></h3><p>One-click install from GNOME Software and KDE Discover.</p></div>
+      <div class="panel"><h3>Arch Linux (AUR) <span class="soon">coming soon</span></h3><p><code>desklink</code> and <code>desklink-bin</code>, for Arch, Manjaro and EndeavourOS.</p></div>
+      <div class="panel"><h3>.deb <span class="soon">coming soon</span></h3><p>Debian 13, Ubuntu 24.04 and newer, Linux Mint 22, Pop!_OS 24.04.</p></div>
+      <div class="panel"><h3>.rpm <span class="soon">coming soon</span></h3><p>Fedora 42 and newer, openSUSE Tumbleweed.</p></div>
+    </div>
+    <p>Until these are published, you can build a native package yourself with the recipes in <a href="https://github.com/derpx06/DeskLink/tree/master/packaging" rel="noopener">packaging/</a>. Debian 12 and Ubuntu 22.04 are too old for a native build; use the Flatpak.</p>
+
+    <h2 id="android">Android phone or tablet</h2>
+    <p>Android 7 or newer.</p>
+    <div class="panel">
+      <h3>APK from GitHub Releases</h3>
+      <p>On the phone, open <a href="https://github.com/derpx06/DeskLink/releases" rel="noopener">GitHub Releases</a> and download <code>desklink-<i>version</i>.apk</code> from the newest Android release (tagged <code>android-v…</code>). Open it and allow your browser to install apps when Android asks.</p>
+    </div>
+    <div class="panels">
+      <div class="panel"><h3>Google Play <span class="soon">coming soon</span></h3><p>Automatic updates through the Play Store.</p></div>
+    </div>
+
+    <h2 id="verify">Check your download</h2>
+    <p>Every release lists the SHA-256 checksum of each file in <code>SHA256SUMS</code>. Download it into the same folder as your file, then run:</p>
+    <div class="line"><code>sha256sum --check --ignore-missing SHA256SUMS</code><button type="button" data-copy="sha256sum --check --ignore-missing SHA256SUMS">Copy</button></div>
+    <p>It should print <code>OK</code> next to your file. Anything else means the file is damaged or not the one we published: do not install it. To check an APK, download it on a computer and run the same command.</p>
+
+    <h2 id="next">Next</h2>
+    <p>Open DeskLink on both devices and follow the <a href="../support/#pairing">pairing steps</a>. Something not working? See <a href="../support/">Help</a>. Want to know what DeskLink sends and stores? Read the <a href="../privacy/">privacy policy</a>.</p>
+  </article>
+</main>
+<!-- @footer -->
+</body>
+</html>

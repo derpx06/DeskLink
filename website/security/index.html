@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <link rel="icon" href="../app-icon.svg" type="image/svg+xml">
+  <title>Security · DeskLink</title>
+  <meta name="description" content="How to report a security problem in DeskLink privately, what is in scope, and how DeskLink protects the link between your phone and your computer.">
+  <link rel="canonical" href="https://derpx06.github.io/DeskLink/security/">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="Security · DeskLink">
+  <meta property="og:description" content="Report a vulnerability privately, and read how DeskLink's pairing and encryption work.">
+  <meta property="og:image" content="https://derpx06.github.io/DeskLink/og.png">
+  <meta property="og:url" content="https://derpx06.github.io/DeskLink/security/">
+  <meta property="og:site_name" content="DeskLink">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="DeskLink: your phone and desktop, finally one">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="Security · DeskLink">
+  <meta name="twitter:description" content="Report a vulnerability privately, and read how DeskLink's pairing and encryption work.">
+  <meta name="twitter:image" content="https://derpx06.github.io/DeskLink/og.png">
+  <link rel="apple-touch-icon" href="../apple-touch-icon.png">
+  <meta name="theme-color" content="#f7f5fc">
+  <script type="module" src="../src/doc.ts"></script>
+</head>
+<body class="doc">
+<!-- @header -->
+<main id="main">
+  <article class="prose">
+    <p class="kicker">Security</p>
+    <h1>Found a security problem? <em>Tell us privately.</em></h1>
+    <p class="lede">DeskLink can see your screen, type for you and run terminals on your computer, so security problems matter. Report them privately, not in a public issue.</p>
+
+    <h2 id="report">How to report</h2>
+    <ol>
+      <li>Open <a href="https://github.com/derpx06/DeskLink/security/advisories/new" rel="noopener">Report a vulnerability</a> on the DeskLink repository (on GitHub: <strong>Security</strong>, then <strong>Report a vulnerability</strong>). Only the maintainers can read it.</li>
+      <li>Say which DeskLink version you used, how you installed it (APK, Flatpak, package), your phone model and Android version or your Linux distribution and desktop, and the steps that show the problem.</li>
+      <li>Please do not open a public issue or post details anywhere until a fix is out.</li>
+    </ol>
+    <p>You should get a first reply within a week. Fixes ship as soon as they are ready, and the advisory is published once people can update. We are happy to credit you in it.</p>
+    <p class="quiet">Machine-readable contact details are in <a href="../.well-known/security.txt">security.txt</a>.</p>
+
+    <h2 id="scope">What is in scope</h2>
+    <div class="panels">
+      <div class="panel"><h3>In scope</h3>
+          <ul>
+            <li>The DeskLink Android app</li>
+            <li>The DeskLink Linux desktop app, its GNOME Shell extension and its packages</li>
+            <li>The DeskLink protocol: discovery, pairing, the WebRTC link, file transfer</li>
+            <li>The relay server code in the repository, even though 0.3 ships with the relay switched off</li>
+            <li>This website</li>
+          </ul>
+      </div>
+      <div class="panel"><h3>Out of scope</h3>
+          <ul>
+            <li>Bugs in other projects (Android, GNOME, GStreamer, KDE Connect): please report them there</li>
+            <li>Attacks that need a device that is already compromised (root, or malware running as you)</li>
+            <li>Versions older than 0.3</li>
+            <li>Scanner output with no working impact</li>
+          </ul>
+      </div>
+    </div>
+    <p>Supported versions: <strong>0.3.x</strong> (beta). Earlier development builds were never published and are not supported.</p>
+
+    <h2 id="model">How DeskLink protects you</h2>
+    <h3>Pairing is by QR code and pins certificates</h3>
+    <p>Each device makes its own key and certificate. When you pair, by scanning the code the computer shows, each side stores the other's certificate. From then on a connection whose certificate does not match the stored one is refused before any of its messages are handled.</p>
+    <h3>Everything you use travels end to end encrypted</h3>
+    <p>Screens, input, terminals, files, clipboard and notifications travel only over a WebRTC connection between your two devices, encrypted with DTLS and SRTP and checked against the paired certificates. The first contact on your network uses TLS with the same pinned certificates.</p>
+    <h3>Only your local network can knock</h3>
+    <p>The computer listens on TCP 1716 to 1764 and accepts connections only from local addresses: private ranges, link-local, IPv6 unique-local, loopback, and 100.64.0.0/10 (used by phone hotspots and Tailscale). Anything else is dropped before a byte is read.</p>
+    <h3>Nothing goes through a DeskLink server</h3>
+    <p>Version 0.3 works on your local network only. The relay is compiled in but switched off, and no STUN or TURN servers are set. There is no account and no cloud copy of anything.</p>
+    <h3>Extra locks you choose</h3>
+    <ul>
+      <li><strong>Session password</strong> (optional): asked once per connection before the phone can view or control the screen or open terminals.</li>
+      <li><strong>Remote control</strong> of the computer needs your approval in the desktop's own screen-sharing prompt.</li>
+      <li><strong>Unlock with the phone</strong> is off by default and turned on per phone. It works only on the local network, for one single-use code that expires after 60 seconds.</li>
+    </ul>
+
+    <h2 id="limits">Known limits</h2>
+    <p>Being honest about these helps you decide how far to trust DeskLink:</p>
+    <ul>
+      <li>The phone's private key is kept in the app's private storage, not in the Android Keystore. Someone with root on the phone, or a forensic copy of an unlocked phone, can read it.</li>
+      <li>On the computer, notes, snippets and contacts are sealed with AES-256-GCM, but the key sits beside them in the same folder. This guards against casual reading, not against someone with your files. Use full-disk encryption for that.</li>
+      <li>The Flatpak is not a sandbox: shared terminals need permission to start your shell on the host, which removes the isolation.</li>
+      <li>Anyone on a network in the 100.64.0.0/10 range with you (for example other members of a Tailscale network) can reach the listener. They still cannot pair without the code you confirm.</li>
+    </ul>
+    <p>The full write-up, with every Flatpak permission explained, is <a href="https://github.com/derpx06/DeskLink/blob/master/SECURITY.md" rel="noopener">SECURITY.md</a> in the repository. What the apps send and store is in the <a href="../privacy/">privacy policy</a>.</p>
+  </article>
+</main>
+<!-- @footer -->
+</body>
+</html>

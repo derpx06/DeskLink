@@ -1,0 +1,160 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <link rel="icon" href="../app-icon.svg" type="image/svg+xml">
+  <title>Privacy policy · DeskLink</title>
+  <meta name="description" content="DeskLink's privacy policy for the Android app, the Linux desktop app and this website: what moves between your devices, the few internet requests, what is stored and how to delete it.">
+  <link rel="canonical" href="https://derpx06.github.io/DeskLink/privacy/">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="Privacy policy · DeskLink">
+  <meta property="og:description" content="Your data moves only between your own paired devices, end to end encrypted. The developers collect nothing.">
+  <meta property="og:image" content="https://derpx06.github.io/DeskLink/og.png">
+  <meta property="og:url" content="https://derpx06.github.io/DeskLink/privacy/">
+  <meta property="og:site_name" content="DeskLink">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="DeskLink: your phone and desktop, finally one">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="Privacy policy · DeskLink">
+  <meta name="twitter:description" content="Your data moves only between your own paired devices, end to end encrypted. The developers collect nothing.">
+  <meta name="twitter:image" content="https://derpx06.github.io/DeskLink/og.png">
+  <link rel="apple-touch-icon" href="../apple-touch-icon.png">
+  <meta name="theme-color" content="#f7f5fc">
+  <script type="module" src="../src/doc.ts"></script>
+</head>
+<body class="doc">
+<!-- @header -->
+<main id="main">
+  <article class="prose">
+    <p class="kicker">Last updated 9 December 2026 · version 0.3</p>
+    <h1>Privacy policy</h1>
+    <p class="lede">This policy covers the DeskLink Android app (<code>org.desklink.mobile</code>), the DeskLink Linux desktop app and this website.</p>
+
+    <ul class="tldr">
+      <li>The developers of DeskLink collect no personal data. There is no account, no analytics, no ads and no crash reporting service.</li>
+      <li>Your data moves only between your own paired devices, end to end encrypted. It never passes through a DeskLink server.</li>
+      <li>A few small internet requests exist, all listed below. None of them carries your data.</li>
+      <li>Everything DeskLink keeps stays on your devices. Unpair, uninstall or delete a folder to remove it.</li>
+      <li>We never sell data. We have none to sell.</li>
+    </ul>
+
+    <nav class="toc" aria-label="On this page"><b>On this page</b><ol>
+      <li><a href="#devices">Between your devices</a></li>
+      <li><a href="#internet">Requests to the internet</a></li>
+      <li><a href="#network">What your local network can see</a></li>
+      <li><a href="#stored">What is stored, and how to delete it</a></li>
+      <li><a href="#permissions">Android permissions</a></li>
+      <li><a href="#website">This website</a></li>
+      <li><a href="#children">Children</a></li>
+      <li><a href="#contact">Contact and changes</a></li>
+    </ol></nav>
+
+    <h2 id="devices">Between your devices</h2>
+    <p>DeskLink links a phone and a computer that you paired by scanning a QR code. Each feature sends data only to the device you paired, and only while that feature is on. Features that read sensitive data (contacts, calls, microphone, notifications, accessibility) are off until you turn them on and Android asks you.</p>
+    <p>What can move between your devices, depending on what you use:</p>
+    <ul>
+      <li><strong>Notifications</strong>: app name and icon, title, text and reply actions.</li>
+      <li><strong>Clipboard</strong>: text and images you copy, while clipboard sync is on.</li>
+      <li><strong>Files and links</strong> you send, the Bucket folder you choose, and new photos or screenshots from folders you pick (off by default).</li>
+      <li><strong>Contacts</strong>, if you turn on contact sharing: names, phone numbers, email addresses, organisation, the contact's note and photo.</li>
+      <li><strong>Calls</strong>: call state, number and caller name, so you can see, answer and end calls on the computer. A call the computer asks for is placed only after you tap Allow on the phone.</li>
+      <li><strong>Battery</strong> level and charging state, and Do Not Disturb state if you turn on that sync.</li>
+      <li><strong>Media</strong>: title, artist, album, position and cover of what is playing, both ways.</li>
+      <li><strong>Screen</strong> pictures, only while you share a screen. <strong>Sound and microphone</strong>, only when you allow it.</li>
+      <li><strong>Input</strong>: taps, pointer and keys, when you control one device from the other.</li>
+      <li><strong>Notes and snippets</strong> you write, and <strong>terminal</strong> text you type into a terminal running on the computer.</li>
+      <li><strong>Device details</strong> for pairing: device name, model type, an app-generated device ID and the device's certificate.</li>
+    </ul>
+    <p>All of this travels directly between the two devices over an encrypted connection (WebRTC, with DTLS and SRTP, checked against the certificates you paired). In version 0.3 DeskLink works on your local network only: the relay is switched off and no STUN or TURN server is set, so there is no server in between, ours or anyone's.</p>
+    <p>The phone never reads your text messages, your call log or your location, and the computer cannot browse the phone's storage.</p>
+
+    <h2 id="internet">Requests to the internet</h2>
+    <p>These are all the requests either app makes to anything other than your own paired devices.</p>
+
+    <h3>Update check (both apps)</h3>
+    <p>About once a day, when you open the app and the last answer is more than a day old, and when you press Check for updates, DeskLink downloads one small signed file that says whether a newer version exists. It is served by Firebase Hosting (Google). The request carries only DeskLink's version number (in the User-Agent) and a cache tag. It carries no name, no device ID, no account and no cookies. A random install number used to stage roll-outs stays on your device and is never sent. Like any web server, Firebase Hosting can see your IP address and the time. DeskLink never downloads or installs an update by itself.</p>
+    <ul>
+      <li><strong>Turn it off on the computer:</strong> Settings, Updates, <em>Check automatically</em>.</li>
+      <li><strong>Turn it off on the phone:</strong> Settings, About, Updates, <em>Check automatically</em>. Automatic checks run only on Wi-Fi by default (<em>Only on Wi-Fi</em>); the check when you open the app does not follow that setting.</li>
+      <li>A build made without an update address (for example most distribution packages) never checks.</li>
+    </ul>
+
+    <h3>Phone model names (Android)</h3>
+    <p>To give your phone a readable default name (for example "Pixel 9 Pro" instead of a model code), the app downloads Google Play's public list of device models from <code>storage.googleapis.com</code>, once, until it has a name. No data from DeskLink is sent, but Google can see your IP address, and Android's standard User-Agent, which usually names your Android version and phone model.</p>
+
+    <h3>Album covers (both apps)</h3>
+    <p>When a music or video player on one device gives an internet address for its cover picture, DeskLink fetches that picture so it can show it on the other device. The phone does this only on unmetered networks, and both apps fetch only from public internet addresses. The server that hosts the cover (usually the streaming service the player uses) can see your IP address.</p>
+
+    <h3>Things you start yourself</h3>
+    <ul>
+      <li>Links you tap or click (to GitHub, a store page, a link in a note) open in your browser.</li>
+      <li>Dictating into a phone terminal uses your phone's own speech recognition app, under that app's own privacy policy.</li>
+    </ul>
+    <p>Neither app includes Firebase, Crashlytics, Sentry, Google Play services, advertising or analytics libraries. If the app crashes, the report is saved on the device only, and you decide whether to share it.</p>
+
+    <h2 id="network">What your local network can see</h2>
+    <p>To find each other, both apps announce themselves on the local network (UDP port 1716 and mDNS) with the device name, type and DeskLink device ID. Others on the same network can see these announcements, but cannot connect without pairing. On the phone you can limit this to Wi-Fi networks you trust.</p>
+
+    <h2 id="stored">What is stored, and how to delete it</h2>
+    <h3>On the computer</h3>
+    <div class="tbl"><table>
+      <thead><tr><th>Where</th><th>What</th></tr></thead>
+      <tbody>
+        <tr><td><code>~/.config/desklink/</code></td><td>This computer's key and certificate, paired devices, settings, notes, snippets and contacts (sealed), update check state.</td></tr>
+        <tr><td><code>~/.local/state/desklink/</code></td><td>Last known addresses of your phones, transfers in progress, the gallery, crash reports.</td></tr>
+        <tr><td><code>~/.cache/desklink/</code></td><td>Thumbnails, clipboard images, app icons.</td></tr>
+        <tr><td>Downloads, <code>~/DeskLink Bucket</code></td><td>Files you received, and the Bucket folder.</td></tr>
+      </tbody>
+    </table></div>
+    <p>To forget one phone, unpair it. To remove everything, uninstall DeskLink and delete those three <code>desklink</code> folders. With the Flatpak: <code>flatpak uninstall --delete-data derx06.desklink.com</code>.</p>
+
+    <h3>On the phone</h3>
+    <p>The app keeps its key and certificate, the list of paired computers, settings, notes (encrypted with a key in the Android Keystore), sync state, a list of files sent and received, a small privacy-filtered event log you can export, and crash reports, all in its private app storage. Files you receive are saved where you choose. App data is excluded from Android backups and device-to-device transfers.</p>
+    <p>To forget a computer, unpair it. To remove everything, uninstall the app, or use Android's Settings, Apps, DeskLink, Storage, Clear storage.</p>
+
+    <h2 id="permissions">Android permissions</h2>
+    <p>Every permission the app asks for, what it is for, and what happens to the data. In every case the data stays on your devices.</p>
+    <div class="tbl"><table>
+      <thead><tr><th>Permission</th><th>Used for</th></tr></thead>
+      <tbody>
+        <tr><td>Location (approximate and precise)</td><td>Android only reveals the name of the Wi-Fi network to apps with location permission. DeskLink reads the Wi-Fi name to recognise your trusted networks. It never reads your location.</td></tr>
+        <tr><td>Notification access</td><td>Showing your phone's notifications on the computer, replying to them, and showing what is playing.</td></tr>
+        <tr><td>Accessibility service</td><td>Letting your paired computer control the phone: taps, gestures, keys, typing into the focused field. Only when you turn it on, after an explanation. DeskLink does not collect or send screen content through it.</td></tr>
+        <tr><td>Contacts</td><td>Contact sharing (off by default) and naming callers.</td></tr>
+        <tr><td>Phone state, answer calls, make calls</td><td>Showing, answering and ending calls from the computer, and dialling from it after you tap Allow.</td></tr>
+        <tr><td>Microphone</td><td>Sending the phone's microphone or sound to the computer when you allow it, and the phone's sound while sharing its screen.</td></tr>
+        <tr><td>Camera</td><td>Scanning the pairing QR code, the flashlight for Find my phone, and photos or scans you take to insert on the computer.</td></tr>
+        <tr><td>Screen capture</td><td>Sharing the phone's screen. Android asks every time.</td></tr>
+        <tr><td>Do Not Disturb access</td><td>Keeping Do Not Disturb in step between the devices, if you turn it on.</td></tr>
+        <tr><td>Ignore battery optimisation</td><td>Keeping the connection alive when the screen is off.</td></tr>
+        <tr><td>Notifications</td><td>Showing transfer progress, calls, find-my-phone and connection status.</td></tr>
+        <tr><td>Foreground service, wake lock, start at boot</td><td>Keeping the connection running in the background and starting it after a restart.</td></tr>
+        <tr><td>Internet, network and Wi-Fi state, Wi-Fi multicast</td><td>Connecting to your computer over the local network and finding it (mDNS), plus the requests listed above.</td></tr>
+        <tr><td>Biometrics</td><td>The optional app lock. Your fingerprint never leaves Android.</td></tr>
+        <tr><td>Storage (Android 10 and older only)</td><td>Saving received files to a shared folder.</td></tr>
+        <tr><td>Vibrate, change audio settings</td><td>Find my phone, and muting the microphone during calls.</td></tr>
+        <tr><td>Write secure settings</td><td>Not granted by default; only if you grant it yourself with adb, to switch the accessibility service on and off.</td></tr>
+      </tbody>
+    </table></div>
+
+    <h2 id="website">This website</h2>
+    <p>This site has no analytics, no cookies, no ads and no tracking. Its fonts, pictures and code are all served from the site itself: nothing is loaded from another server. On slow devices the home page remembers, in your browser's local storage, to show a lighter animation; nothing is sent anywhere.</p>
+    <p>The site is hosted on GitHub Pages. GitHub logs the IP address of visitors for security, as described in the <a href="https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement" rel="noopener">GitHub General Privacy Statement</a>. Downloads from GitHub Releases are handled by GitHub in the same way.</p>
+
+    <h2 id="children">Children</h2>
+    <p>DeskLink is not directed at children under 13, and it collects no data from anyone.</p>
+
+    <h2 id="contact">Contact and changes</h2>
+    <p>DeskLink is an open source project, maintained as <a href="https://github.com/derpx06/DeskLink" rel="noopener">derpx06/DeskLink</a> on GitHub. Because the developers collect no personal data, there is none we can show, correct or delete: everything is on your devices, under your control. For questions, open an <a href="https://github.com/derpx06/DeskLink/issues" rel="noopener">issue on GitHub</a>. For a security problem, see the <a href="../security/">security page</a>.</p>
+    <p>If this policy changes, the new version is published here with a new date, and the full history is in the <a href="https://github.com/derpx06/DeskLink/commits/master/website/privacy/index.html" rel="noopener">repository</a>.</p>
+    <h3>Changes</h3>
+    <ul>
+      <li><strong>9 December 2026</strong>: one policy for the Android app, the desktop app and the website. Adds the album cover and device model requests and the exported event log to what the Android policy of 25 October 2026 said, and lists contact details shared in full.</li>
+    </ul>
+  </article>
+</main>
+<!-- @footer -->
+</body>
+</html>

@@ -1,0 +1,5 @@
+Contact: https://github.com/derpx06/DeskLink/security/advisories/new
+Expires: 2027-12-09T00:00:00.000Z
+Policy: https://derpx06.github.io/DeskLink/security/
+Preferred-Languages: en
+Canonical: https://derpx06.github.io/DeskLink/.well-known/security.txt
