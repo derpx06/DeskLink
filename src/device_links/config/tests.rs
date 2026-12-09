@@ -277,7 +277,7 @@ fn pairing_a_lookalike_queues_a_candidate_and_deletes_nothing() {
     };
     let tag = Uuid::new_v4().simple().to_string();
     let (old, fresh) = (format!("old-{tag}"), format!("new-{tag}"));
-    let (other, tablet) = (format!("other-{tag}"), format!("tablet-{tag}"));
+    let (other, desk) = (format!("other-{tag}"), format!("desk-{tag}"));
     let name = format!("Pixel {tag}");
     config
         .trust_device(&info(&old, &name, "phone"), "cert-old".into())
@@ -286,7 +286,7 @@ fn pairing_a_lookalike_queues_a_candidate_and_deletes_nothing() {
         .trust_device(&info(&other, "Another phone", "phone"), "cert-o".into())
         .unwrap();
     config
-        .trust_device(&info(&tablet, &name, "tablet"), "cert-t".into())
+        .trust_device(&info(&desk, &name, "desktop"), "cert-t".into())
         .unwrap();
     let _ = take_replacement_candidates();
     // Re-confirming the same id (even with a new certificate) is nothing.
@@ -318,7 +318,7 @@ fn pairing_a_lookalike_queues_a_candidate_and_deletes_nothing() {
             new_id: fresh.clone(),
             name: name.clone(),
         }],
-        "only the same name and type"
+        "only the same name and kind (a phone and a tablet are one kind)"
     );
     assert_eq!(ours(take_replacement_candidates()), 0, "taken once");
     let _ = fs::remove_dir_all(dir);

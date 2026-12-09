@@ -745,9 +745,11 @@ fn redial_targets(
     wants: impl Fn(&str) -> bool,
 ) -> Vec<(DeviceInfo, std::net::IpAddr, u16)> {
     let mut targets = Vec::new();
+    // A phone that was reset or reinstalled is not dialled: its old identity
+    // is gone, and every dial is refused (until any sign of it, or Remove).
     for device in devices
         .values()
-        .filter(|device| device.trusted && wants(&device.id))
+        .filter(|device| device.trusted && device.reinstalled_as.is_none() && wants(&device.id))
     {
         // Where it listens, and who it is: what it announced this run, else
         // what the trust store and the remembered address say.

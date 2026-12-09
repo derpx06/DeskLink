@@ -174,6 +174,9 @@ pub(super) fn update(win: &DesklinkWindow, daemon: &DaemonHandle, device: &Devic
         // Try again; the quick actions (each "Can't reach") and the setup
         // steps (they need the phone; Settings lists them all the same) wait
         // until it is back. What came in stays.
+        if device.was_reinstalled() {
+            page.append(&reinstalled_row(daemon, device));
+        }
         let away = phone_away(device);
         // Can't reach is said once, in the card, with its Try again.
         if device.status == DeviceStatus::Paired && !device.feature_transport_ready && !away {

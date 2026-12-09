@@ -382,6 +382,49 @@ pub(in crate::window) fn ask_unpair(
     );
 }
 
+/// The question before "Remove <name>": a reachable device is unpaired (it
+/// is sent `pair:false`); one that is away or was reset or reinstalled is
+/// only forgotten here (it is told when it next speaks, as for any unpair).
+/// Its notes notebook stays on this computer, listed as not paired.
+fn remove_question(device: &DeviceView) -> (String, String, &'static str) {
+    let away = device.reinstalled_as.is_some()
+        || !matches!(
+            device.status,
+            crate::device_links::device::DeviceStatus::Paired
+        );
+    let notes = format!(
+        "Its notes stay on this computer, under \u{201c}{} (not paired)\u{201d}.",
+        device.name
+    );
+    let body = if device.reinstalled_as.is_some() {
+        format!(
+            "This is the old pairing of {}, from before it was reset or reinstalled. {notes}",
+            device.name
+        )
+    } else if away {
+        format!(
+            "It is not connected, so it is only forgotten here. It can connect again only after pairing again. {notes}"
+        )
+    } else {
+        format!("It can connect again only after pairing again. {notes}")
+    };
+    (format!("Remove {}?", device.name), body, "_Remove")
+}
+
+/// Asks "Remove <name>?" once, in the app's own dialog, then unpairs it.
+pub(crate) fn ask_remove(
+    anchor: &impl IsA<gtk::Widget>,
+    daemon: &DaemonHandle,
+    device: &DeviceView,
+) {
+    let (heading, body, verb) = remove_question(device);
+    let (daemon, id) = (daemon.clone(), device.id.clone());
+    crate::window::confirm(anchor, &heading, &body, verb, move || {
+        debug_log!("[UI] Remove clicked for {}", id);
+        daemon.send(DaemonCommand::Unpair(id.clone()));
+    });
+}
+
 /// "Unpair Pixel 9…", red, after asking.
 pub(super) fn unpair_row(daemon: &DaemonHandle, device: &DeviceView) -> adw::ActionRow {
     let row = adw::ActionRow::builder()

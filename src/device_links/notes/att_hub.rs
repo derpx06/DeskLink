@@ -115,17 +115,18 @@ static SWEPT_ONCE: AtomicBool = AtomicBool::new(false);
 /// hash: what this desk wants to hold.
 pub(crate) fn wants() -> Vec<Want> {
     let mut seen = std::collections::HashSet::new();
-    with_shelf(|shelf| {
-        let list: Vec<Want> = shelf
-            .notes
-            .values()
-            .filter(|note| !note.deleted)
-            .flat_map(|note| super::att::live_entries(note.meta.as_ref()))
-            .filter(|want| seen.insert(want.hash.clone()))
-            .collect();
-        (list, false)
-    })
-    .unwrap_or_default()
+    let mut list = Vec::new();
+    each_book(|shelf| {
+        list.extend(
+            shelf
+                .notes
+                .values()
+                .filter(|note| !note.deleted)
+                .flat_map(|note| super::att::live_entries(note.meta.as_ref()))
+                .filter(|want| seen.insert(want.hash.clone())),
+        );
+    });
+    list
 }
 
 /// The store's cap in bytes: 2 GiB (a test makes it small).

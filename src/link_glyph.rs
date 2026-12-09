@@ -34,6 +34,9 @@ pub(crate) enum LinkState {
 
 impl LinkState {
     pub(crate) fn of(device: &DeviceView) -> Self {
+        if device.was_reinstalled() {
+            return Self::Offline;
+        }
         match device.status {
             DeviceStatus::Paired if device.gave_up() => Self::Offline,
             DeviceStatus::Paired if !device.feature_transport_ready => Self::Connecting,
@@ -195,12 +198,16 @@ impl Presentation {
                     "Wants to pair",
                     "Wants to pair",
                 ),
-                DeviceStatus::PairRequested => make(
-                    Status::Idle,
-                    "Waiting…",
-                    "Accept the request on the phone",
-                    "Accept on the phone",
-                ),
+                DeviceStatus::PairRequested => {
+                    // Its own kind: a tablet is not told about "the phone".
+                    let noun = crate::peer_words::peer_noun(&device.device_type);
+                    make(
+                        Status::Idle,
+                        "Waiting…",
+                        &format!("Accept the request on the {noun}"),
+                        &format!("Accept on the {noun}"),
+                    )
+                }
                 DeviceStatus::Discovered | DeviceStatus::Connected => {
                     make(Status::Idle, "Nearby", "Not paired yet", "Not paired yet")
                 }
@@ -246,6 +253,13 @@ impl Presentation {
                     "Checking",
                 )
             },
+            LinkState::Offline if device.was_reinstalled() => Self {
+                status: Status::Err,
+                word: "Reset or reinstalled",
+                card: "Reinstalled",
+                detail: reinstalled_words(&device.name),
+                short: "Pair again, or Remove".to_string(),
+            },
             LinkState::Offline => Self {
                 status: Status::Err,
                 word: "Can't reach",
@@ -266,6 +280,13 @@ impl Presentation {
             crate::bidi::strip_isolates(&format!("{} {}", self.word, self.detail))
         }
     }
+}
+
+/// What a paired phone that was reset or reinstalled says, everywhere.
+pub(crate) fn reinstalled_words(name: &str) -> String {
+    format!(
+        "{name} was reset or reinstalled: a new {name} answers at its address. Pair again, or Remove this one."
+    )
 }
 
 /// The 6 px coral dot: another device is using this right now.
@@ -298,6 +319,30 @@ mod tests {
             app_version: None,
         };
         DeviceView::from_info(&info, String::new(), true)
+    }
+
+    /// A paired phone that was reset or reinstalled reads as away, with what
+    /// to do, in the pill, the tray and top-bar words and the shell model.
+    #[test]
+    fn a_reinstalled_phone_reads_as_away_with_what_to_do_everywhere() {
+        let mut phone = device();
+        phone.status = DeviceStatus::Unreachable;
+        phone.reinstalled_as = Some("new-id".into());
+        assert_eq!(LinkState::of(&phone), LinkState::Offline);
+        let words = Presentation::of(&phone);
+        assert_eq!(words.word, "Reset or reinstalled");
+        assert!(
+            words.detail.contains("Pair again, or Remove"),
+            "{}",
+            words.detail
+        );
+        assert_eq!(
+            crate::desk_menu::status_words(&phone),
+            "Reset or reinstalled · Pair again or Remove"
+        );
+        // Even with a LAN socket that answers, it is not "Connecting…".
+        phone.status = DeviceStatus::Paired;
+        assert_eq!(LinkState::of(&phone), LinkState::Offline);
     }
 
     /// CONNECTION-1: after the last rung with a live LAN socket the pill, the

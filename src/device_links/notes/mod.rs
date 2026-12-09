@@ -1,5 +1,7 @@
 //! Snippets and notes (DeskLink 1.2, F6): the user's, kept here encrypted
-//! whatever happens to the pairing, and synced with each connected phone.
+//! whatever happens to the pairing, one notebook per phone (`books`): each
+//! phone syncs only with its own, nothing passes from one phone to another,
+//! and "This computer" syncs with none.
 //!
 //! Both sides send an index on feature-ready and fetch what they lack or
 //! what differs. Snippets: the newer `modified` wins. Notes: a version
@@ -8,7 +10,7 @@
 //! under an id both sides derive alike, so neither has to send it.
 //!
 //! Layout: this file holds the limits, the sealed store and its packet entry
-//! point, relaying to other phones and the shared size helpers; `model` the
+//! point, one notebook per phone (`books`) and the shared size helpers; `model` the
 //! snippet and note types, `merge` taking what a peer sends, `wire` the
 //! packets, `edits` the window's changes. No cycles.
 
@@ -22,9 +24,11 @@ use std::sync::{Mutex, OnceLock};
 use serde_json::json;
 use serde_json::Value;
 
+use super::packet::NetworkPacket;
+#[cfg(test)]
+use super::packet::PACKET_TYPE_NOTES;
 #[cfg(test)]
 use super::packet::PACKET_TYPE_SNIPPETS;
-use super::packet::{NetworkPacket, PACKET_TYPE_NOTES};
 use crate::core::notes::*;
 use crate::core::notes::{merge, meta, model, wire};
 
@@ -32,6 +36,7 @@ mod att;
 mod att_hub;
 mod att_store;
 mod att_sync;
+mod books;
 mod edits;
 #[cfg(test)]
 use edits::*;
@@ -116,7 +121,9 @@ pub(crate) fn meta_for_test() -> meta::Meta {
 
 struct Store {
     dir: PathBuf,
-    shelf: Shelf,
+    books: books::Books,
+    /// The notebook the window shows and edits (and a note made here goes to).
+    selected: String,
 }
 
 fn store() -> &'static Mutex<Option<Store>> {
@@ -139,13 +146,29 @@ pub(crate) fn available() -> bool {
 const FILE: &str = "shelf.sealed";
 const AAD: &[u8] = b"desklink-snippets-and-notes";
 
-/// Loads the shelf from `dir` (`<config>/notes`). Called once at startup.
+/// Every notebook tidied as at load: old tombstones pruned, duplicates gone.
+fn tidy(books: &mut books::Books) {
+    for shelf in books.books.values_mut() {
+        prune(shelf, now_ms());
+        remove_duplicates_in(shelf, false);
+    }
+}
+
+/// Loads the notebooks from `dir` (`<config>/notes`), splitting a layout-1
+/// shelf per phone once (see [`books`]). Called once at startup.
 pub(crate) fn install(dir: PathBuf) {
-    let mut shelf: Shelf = super::vault::open_or_quarantine(&dir, &dir.join(FILE), AAD);
-    prune(&mut shelf, now_ms());
-    remove_duplicates_in(&mut shelf, false);
+    let path = dir.join(FILE);
+    let (mut books, migrated) = books::load(&dir, &path, AAD);
+    tidy(&mut books);
+    if migrated {
+        books::save_migrated(&dir, &path, AAD, &books);
+    }
     if let Ok(mut store) = store().lock() {
-        *store = Some(Store { dir, shelf });
+        *store = Some(Store {
+            dir,
+            books,
+            selected: books::THIS_COMPUTER.to_string(),
+        });
     }
     GENERATION.fetch_add(1, Ordering::Relaxed);
     // Blobs nobody refers to go 7 days after the last reference (section 7).
@@ -167,21 +190,23 @@ pub(crate) fn retry_blocked() -> bool {
     let Some(store) = guard.as_mut() else {
         return false;
     };
-    let mut disk: Shelf = super::vault::open_or_quarantine(&store.dir, &store.dir.join(FILE), AAD);
+    let (mut disk, _) = books::load(&store.dir, &store.dir.join(FILE), AAD);
     if !super::vault::blocked_under("notes").is_empty() {
         return false;
     }
-    let typed = std::mem::take(&mut store.shelf);
-    for (_, snippet) in typed.snippets {
-        merge_snippet(&mut disk, snippet);
+    let typed = std::mem::take(&mut store.books);
+    for (id, shelf) in typed.books {
+        let book = disk.books.entry(id).or_default();
+        for (_, snippet) in shelf.snippets {
+            merge_snippet(book, snippet);
+        }
+        for (_, note) in shelf.notes {
+            merge_note(book, note);
+        }
     }
-    for (_, note) in typed.notes {
-        merge_note(&mut disk, note);
-    }
-    store.shelf = disk;
-    if let Ok(plain) = serde_json::to_vec(&store.shelf) {
-        super::vault::seal_later(&store.dir, &store.dir.join(FILE), AAD, plain);
-    }
+    disk.names.extend(typed.names);
+    store.books = disk;
+    save(store);
     GENERATION.fetch_add(1, Ordering::Relaxed);
     true
 }
@@ -208,38 +233,63 @@ fn prune(shelf: &mut Shelf, now: i64) {
     shelf.sent.retain(|id, _| notes.contains_key(id));
 }
 
-/// Runs `job` on the shelf; saves it and bumps the generation when it says
-/// it changed it. After any change, identical conflicted copies are cleared
-/// (the same trigger on the phone) and the result is saved with it and sent.
+/// Sealed and written off this thread (often the GTK one, typing).
+fn save(store: &Store) {
+    match serde_json::to_vec(&store.books) {
+        Ok(plain) => super::vault::seal_later(&store.dir, &store.dir.join(FILE), AAD, plain),
+        Err(_) => eprintln!("[Notes] Could not save snippets and notes"),
+    }
+}
+
+/// Runs `job` on the notebook the window shows (see [`with_book`]).
 fn with_shelf<T>(job: impl FnOnce(&mut Shelf) -> (T, bool)) -> Option<T> {
+    with_book(None, job)
+}
+
+/// The notebook the window shows.
+fn selected_book() -> String {
+    store()
+        .lock()
+        .ok()
+        .and_then(|store| store.as_ref().map(|store| store.selected.clone()))
+        .unwrap_or_default()
+}
+
+/// Runs `job` on notebook `book` (the selected one for `None`); saves it and
+/// bumps the generation when it says it changed it. After any change,
+/// identical conflicted copies are cleared (the same trigger on the phone)
+/// and the result is saved with it and sent to that notebook's phone.
+fn with_book<T>(book: Option<&str>, job: impl FnOnce(&mut Shelf) -> (T, bool)) -> Option<T> {
     let mut guard = store().lock().ok()?;
     let store = guard.as_mut()?;
-    let (result, changed) = job(&mut store.shelf);
+    let book = book.map_or_else(|| store.selected.clone(), str::to_string);
+    let shelf = store.books.books.entry(book.clone()).or_default();
+    let (result, changed) = job(shelf);
     let mut tidied = Vec::new();
     if changed {
-        tidied = remove_duplicates_in(&mut store.shelf, false);
-        // Sealed and written off this thread (often the GTK one, typing).
-        match serde_json::to_vec(&store.shelf) {
-            Ok(plain) => super::vault::seal_later(&store.dir, &store.dir.join(FILE), AAD, plain),
-            Err(_) => eprintln!("[Notes] Could not save snippets and notes"),
-        }
+        tidied = remove_duplicates_in(shelf, false);
+        save(store);
         GENERATION.fetch_add(1, Ordering::Relaxed);
     }
     drop(guard);
     if !tidied.is_empty() {
-        push(Kind::Notes, tidied);
+        push_to(&book, Kind::Notes, tidied);
     }
     Some(result)
 }
 
 /// A `desklink.snippets` or `desklink.notes` packet from `device_id`: the
-/// packets to answer with.
+/// packets to answer with. It reaches that phone's notebook only: nothing a
+/// phone sends goes on to another phone.
 pub(crate) fn on_packet(device_id: &str, packet: &NetworkPacket) -> Vec<NetworkPacket> {
     static PACKETS: super::limits::Buckets =
         super::limits::Buckets::new(PACKETS_PER_MINUTE, std::time::Duration::from_secs(60));
     let Some(kind) = Kind::from_packet(&packet.packet_type) else {
         return Vec::new();
     };
+    if device_id.is_empty() {
+        return Vec::new();
+    }
     if !PACKETS.allow(device_id) {
         super::limits::log_limited("notes-rate", "Too many note packets from a device; dropped");
         return Vec::new();
@@ -250,30 +300,11 @@ pub(crate) fn on_packet(device_id: &str, packet: &NetworkPacket) -> Vec<NetworkP
         att_hub::on_op(device_id, packet);
         return Vec::new();
     }
-    let before = GENERATION.load(Ordering::Relaxed);
-    let answers =
-        with_shelf(|shelf| handle_from(shelf, kind, packet, device_id)).unwrap_or_default();
-    // What one phone changed reaches the others now, not when they next
-    // reconnect (I15).
-    if packet.get_str("op") == Some("items") && GENERATION.load(Ordering::Relaxed) != before {
-        let others = relay_targets(&super::desk_features::ready_devices(), device_id);
-        if !others.is_empty() {
-            let relayed = packet.clone();
-            mark_relayed(&others, &relayed);
-            // An old build gets exactly today's items: no meta, no unknown keys.
-            let legacy = legacy_relay(&relayed);
-            super::desk_features::run_later(move || {
-                for device in &others {
-                    let packet = if peer_is_capable(device) {
-                        &relayed
-                    } else {
-                        &legacy
-                    };
-                    super::desk_features::send(device, packet);
-                }
-            });
-        }
-    }
+    remember_name(device_id);
+    let answers = with_book(Some(device_id), |shelf| {
+        handle_from(shelf, kind, packet, device_id)
+    })
+    .unwrap_or_default();
     // A note landed: the blobs it names may be missing here.
     if packet.get_str("op") == Some("items") && kind == Kind::Notes {
         att_hub::note_merged(device_id);
@@ -287,72 +318,44 @@ pub(crate) fn on_packet(device_id: &str, packet: &NetworkPacket) -> Vec<NetworkP
     answers
 }
 
-/// `packet` with every note item cut to the keys older builds know.
-fn legacy_relay(packet: &NetworkPacket) -> NetworkPacket {
-    let mut legacy = packet.clone();
-    if packet.packet_type == PACKET_TYPE_NOTES {
-        if let Some(Value::Array(items)) = legacy.body.get_mut("items") {
-            for item in items {
-                if let Some(object) = item.as_object_mut() {
-                    object.retain(|key, _| NOTE_KEYS.contains(&key.as_str()));
-                }
-            }
-        }
-    }
-    legacy
-}
-
-/// A packet of notes relayed to `others`: they will hold those versions.
-fn mark_relayed(others: &[String], packet: &NetworkPacket) {
-    if packet.packet_type != PACKET_TYPE_NOTES {
+/// Keeps the phone's name with its notebook (saved with its next change), so
+/// the notebook of a phone later unpaired is still listed under its name.
+fn remember_name(device_id: &str) {
+    let name = super::connection_log::name_of(device_id);
+    if name.is_empty() {
         return;
     }
-    let items: Vec<(String, i64)> = packet
-        .body
-        .get("items")
-        .and_then(Value::as_array)
-        .into_iter()
-        .flatten()
-        .filter_map(|item| {
-            Some((
-                item.get("id")?.as_str()?.to_string(),
-                item.get("modified")?.as_i64()?,
-            ))
-        })
-        .collect();
-    with_shelf(|shelf| {
-        for device in others {
-            for (id, modified) in &items {
-                shelf.record_sent(id, device, *modified);
+    if let Ok(mut guard) = store().lock() {
+        if let Some(store) = guard.as_mut() {
+            if store.books.names.get(device_id) != Some(&name) {
+                store.books.names.insert(device_id.to_string(), name);
             }
         }
-        ((), false)
-    });
+    }
 }
 
-/// A phone was unpaired: what the notes remembered of it goes (the notes stay).
+/// A phone was unpaired: what the notes remembered of it goes. Its notebook
+/// stays, listed under its name as "not paired", until the user deletes it.
 pub(crate) fn forget_peer(device_id: &str) {
     att_hub::close(device_id);
-    with_shelf(|shelf| {
-        shelf.forget_phone(device_id);
-        ((), false)
-    });
+    if let Ok(mut guard) = store().lock() {
+        if let Some(shelf) = guard
+            .as_mut()
+            .and_then(|store| store.books.books.get_mut(device_id))
+        {
+            shelf.forget_phone(device_id);
+        }
+    }
 }
 
-/// The ready phones other than `source`: where a change it made goes next.
-fn relay_targets(ready: &[String], source: &str) -> Vec<String> {
-    ready
-        .iter()
-        .filter(|device| device.as_str() != source)
-        .cloned()
-        .collect()
-}
-
-/// Both indexes, for phone `device_id` whose connection just came up: one group
-/// of packets per kind (a group is sent whole or not at all).
+/// Both indexes of phone `device_id`'s notebook, for its connection that just
+/// came up: one group of packets per kind (a group is sent whole or not at all).
 pub(crate) fn indexes(device_id: &str) -> Vec<Vec<NetworkPacket>> {
+    if device_id.is_empty() {
+        return Vec::new();
+    }
     let capable = peer_is_capable(device_id);
-    with_shelf(|shelf| {
+    with_book(Some(device_id), |shelf| {
         (
             vec![
                 index_packets(shelf, Kind::Snippets, false),
@@ -364,33 +367,188 @@ pub(crate) fn indexes(device_id: &str) -> Vec<Vec<NetworkPacket>> {
     .unwrap_or_default()
 }
 
-/// Sends `ids` to every connected phone (a local change).
+/// Sends `ids` of the selected notebook to its phone (a local change).
 fn push(kind: Kind, ids: Vec<String>) {
-    let devices = super::desk_features::ready_devices();
-    // Per phone: what it understands (a note without meta toward an old build).
-    let Some(jobs) = with_shelf(|shelf| {
-        let jobs: Vec<(String, Vec<NetworkPacket>)> = devices
+    // ponytail: read apart from the edit, so a notebook switch in between
+    // sends to the newly selected phone; the switch saves the editor first.
+    push_to(&selected_book(), kind, ids);
+}
+
+/// Sends `ids` of notebook `book` to its phone, when it is connected. This
+/// computer's notebook goes nowhere; a phone away gets it from the index on
+/// its next connection.
+fn push_to(book: &str, kind: Kind, ids: Vec<String>) {
+    if book == books::THIS_COMPUTER
+        || !super::desk_features::ready_devices()
             .iter()
-            .map(|device| {
-                let values = item_values(shelf, kind, &ids, peer_is_capable(device));
-                (device.clone(), items_packets(kind, values))
-            })
-            .collect();
-        // Each of them will hold what is being sent (or the version it held).
-        for device in &devices {
-            sent_to(shelf, kind, &ids, device);
-        }
-        (jobs, false)
+            .any(|device| device == book)
+    {
+        return;
+    }
+    let device = book.to_string();
+    let capable = peer_is_capable(&device);
+    let Some(packets) = with_book(Some(book), |shelf| {
+        let values = item_values(shelf, kind, &ids, capable);
+        // It will hold what is being sent (or the version it held).
+        sent_to(shelf, kind, &ids, &device);
+        (items_packets(kind, values), false)
     }) else {
         return;
     };
     super::desk_features::run_later(move || {
-        for (device, packets) in &jobs {
-            for packet in packets {
-                super::desk_features::send(device, packet);
-            }
+        for packet in &packets {
+            super::desk_features::send(&device, packet);
         }
     });
+}
+
+// ── Notebooks ──────────────────────────────────────────────────────────────
+
+pub(crate) use books::{Notebook, THIS_COMPUTER};
+
+/// The notebooks to pick from, given the paired phones as `(id, name)`; their
+/// names are remembered for when they are unpaired.
+pub(crate) fn notebooks(paired: &[(String, String)]) -> Vec<Notebook> {
+    let Ok(mut guard) = store().lock() else {
+        return Vec::new();
+    };
+    let Some(store) = guard.as_mut() else {
+        return Vec::new();
+    };
+    let mut renamed = false;
+    for (id, name) in paired {
+        if !id.is_empty() && store.books.names.get(id) != Some(name) {
+            store.books.names.insert(id.clone(), name.clone());
+            renamed = true;
+        }
+    }
+    if renamed {
+        save(store);
+    }
+    books::listing(&store.books, paired)
+}
+
+/// The notebook the window shows.
+pub(crate) fn selected() -> String {
+    selected_book()
+}
+
+/// Shows notebook `id` (a phone's device id, or [`THIS_COMPUTER`]).
+pub(crate) fn select(id: &str) {
+    if let Ok(mut guard) = store().lock() {
+        if let Some(store) = guard.as_mut() {
+            if store.selected != id {
+                store.selected = id.to_string();
+                GENERATION.fetch_add(1, Ordering::Relaxed);
+            }
+        }
+    }
+}
+
+/// Moves note `id` from the selected notebook to notebook `to`: it is taken
+/// out of the first (its phone deletes it) and added to the other (its phone
+/// receives it). Its attachments stay here and are fetched from here.
+pub(crate) fn move_note(id: &str, to: &str) -> Result<(), String> {
+    let from = selected_book();
+    if from == to {
+        return Ok(());
+    }
+    let mut guard = store().lock().map_err(|_| "Notes are not available")?;
+    let store = guard.as_mut().ok_or("Notes are not available")?;
+    let source = store
+        .books
+        .books
+        .get_mut(&from)
+        .ok_or("That note is not here any more")?;
+    let mut note = source
+        .notes
+        .get(id)
+        .filter(|note| !note.deleted)
+        .cloned()
+        .ok_or("That note is not here any more")?;
+    let now = now_ms();
+    if from == books::THIS_COMPUTER {
+        source.notes.remove(id);
+    } else if let Some(left) = source.notes.get_mut(id) {
+        // A tombstone, so the phone it leaves deletes it too.
+        left.ancestors = model::ancestors_after(left, &[]);
+        left.parent = left.modified;
+        left.modified = now.max(left.modified + 1);
+        left.deleted = true;
+    }
+    let target = store.books.books.entry(to.to_string()).or_default();
+    // Arrives as a note of its own there: no phone of that notebook holds it.
+    target.held.remove(id);
+    target.sent.remove(id);
+    target.synced.remove(id);
+    note.modified = now.max(note.modified + 1);
+    target.notes.insert(id.to_string(), note);
+    save(store);
+    GENERATION.fetch_add(1, Ordering::Relaxed);
+    drop(guard);
+    push_to(&from, Kind::Notes, vec![id.to_string()]);
+    push_to(to, Kind::Notes, vec![id.to_string()]);
+    Ok(())
+}
+
+/// Deletes the notebook of a phone that is no longer paired, with its notes
+/// (only on the user's word; the window asks first).
+pub(crate) fn delete_notebook(id: &str) {
+    if id == books::THIS_COMPUTER {
+        return;
+    }
+    if let Ok(mut guard) = store().lock() {
+        if let Some(store) = guard.as_mut() {
+            store.books.books.remove(id);
+            store.books.names.remove(id);
+            if store.selected == id {
+                store.selected = books::THIS_COMPUTER.to_string();
+            }
+            save(store);
+            GENERATION.fetch_add(1, Ordering::Relaxed);
+        }
+    }
+}
+
+/// A phone paired again under a new id replaced `old` (the same phone,
+/// reinstalled): its notebook becomes the new pairing's, merged into anything
+/// the new one already sent. The new phone holds none of it yet, so it is
+/// sent everything on its next sync.
+pub(crate) fn adopt_notebook(old: &str, new: &str) {
+    if old == books::THIS_COMPUTER || new == books::THIS_COMPUTER || old == new {
+        return;
+    }
+    if let Ok(mut guard) = store().lock() {
+        if let Some(store) = guard.as_mut() {
+            let Some(mut gone) = store.books.books.remove(old) else {
+                return;
+            };
+            gone.forget_phone(old);
+            let book = store.books.books.entry(new.to_string()).or_default();
+            for (_, snippet) in gone.snippets {
+                merge_snippet(book, snippet);
+            }
+            for (_, note) in gone.notes {
+                merge_note(book, note);
+            }
+            store.books.names.remove(old);
+            if store.selected == old {
+                store.selected = new.to_string();
+            }
+            save(store);
+            GENERATION.fetch_add(1, Ordering::Relaxed);
+        }
+    }
+}
+
+/// Every notebook's shelf, read (attachments are this computer's, whichever
+/// notebook names them).
+fn each_book(mut read: impl FnMut(&Shelf)) {
+    if let Ok(guard) = store().lock() {
+        if let Some(store) = guard.as_ref() {
+            store.books.books.values().for_each(&mut read);
+        }
+    }
 }
 
 pub(crate) use crate::core::notes::TOO_LONG;
@@ -398,9 +556,9 @@ pub(crate) use crate::core::notes::TOO_LONG;
 #[cfg(test)]
 mod att_tests;
 #[cfg(test)]
-mod meta_tests;
+mod books_tests;
 #[cfg(test)]
-mod relay_tests;
+mod meta_tests;
 #[cfg(test)]
 mod sync_scenarios;
 #[cfg(test)]

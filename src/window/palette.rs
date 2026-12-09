@@ -169,21 +169,11 @@ fn gather(window: &DesklinkWindow) -> Sources {
                 device.id.clone(),
                 device.name.clone(),
                 super::device_type_icon(&device.device_type),
-                super::unavailable_reason(device).map_or_else(
-                    || "Connected".to_string(),
-                    |_| {
-                        if device.status == crate::device_links::device::DeviceStatus::Paired
-                            && device.quiet
-                        {
-                            "Checking connection…".to_string()
-                        } else if device.status == crate::device_links::device::DeviceStatus::Paired
-                        {
-                            "Connecting…".to_string()
-                        } else {
-                            "Offline".to_string()
-                        }
-                    },
-                ),
+                // The words every surface shares: a ladder that gave up or a
+                // phone reset or reinstalled is away, never "Connecting…".
+                crate::link_glyph::Presentation::steady(device)
+                    .word
+                    .to_string(),
             )
         })
         .collect();

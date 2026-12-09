@@ -831,7 +831,8 @@ fn a_capable_peer_is_asked_for_what_a_merged_note_lists_and_answered() {
     assert!(sent
         .iter()
         .any(|p| att_sync::none_of(p) == Some((ask.clone(), "gone".into()))));
-    // The note-level status says it is on its way.
+    // The note-level status says it is on its way (in that phone's notebook).
+    super::select(&phone);
     let held = note("n1").unwrap();
     let status = att::status_for(&held);
     assert_eq!((status.total, status.here, status.syncing), (1, 0, 1));

@@ -102,6 +102,18 @@ struct StoredConfig {
     settings: AppSettings,
 }
 
+/// Whether two device types are the same kind of device for telling a
+/// reinstalled phone: equal, or both handhelds. A phone and a tablet are one
+/// kind here because one Android build announced a tablet as a phone when it
+/// first started in a floating window (2026-12-09), so the tablet paired again
+/// under a new id was not matched with its old record. Computers are never
+/// one kind: two desktops of one name (a default hostname) are two machines.
+pub(crate) fn same_kind(a: &str, b: &str) -> bool {
+    let handheld = |kind: &str| matches!(kind, "phone" | "tablet" | "smartphone");
+    let computer = |kind: &str| matches!(kind, "laptop" | "desktop");
+    !computer(a) && !computer(b) && (a == b || (handheld(a) && handheld(b)))
+}
+
 /// A pairing record that a newer pairing may be the reinstalled same phone
 /// of: same name and type, another id.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -532,6 +544,31 @@ impl Config {
     /// record. It fails *closed* — if the setting cannot be written, a grant is
     /// not applied, and a revocation still is: the person who turned it off
     /// must not find it still on because the disk was full.
+    /// Keeps a paired record's name and type as its own pinned identity now
+    /// says them (a tablet once announced as a phone stays shown as a phone
+    /// after every restart otherwise). Only those two display fields, only for
+    /// the same certificate; id, certificate and choices are untouched.
+    pub fn refresh_identity(&mut self, info: &DeviceInfo, certificate_pem: &str) {
+        let Some(record) = self.stored.trusted_devices.get_mut(&info.id) else {
+            return;
+        };
+        if record.certificate_pem != certificate_pem
+            || (record.name == info.name && record.device_type == info.device_type)
+            || info.name.trim().is_empty()
+            || info.device_type.trim().is_empty()
+        {
+            return;
+        }
+        let before = (record.name.clone(), record.device_type.clone());
+        record.name = info.name.clone();
+        record.device_type = info.device_type.clone();
+        if self.save().is_err() {
+            if let Some(record) = self.stored.trusted_devices.get_mut(&info.id) {
+                (record.name, record.device_type) = before;
+            }
+        }
+    }
+
     pub fn set_terminal_access(&mut self, device_id: &str, allowed: bool) -> Result<(), String> {
         self.stored
             .trusted_devices
@@ -647,7 +684,7 @@ impl Config {
             .filter(|known| {
                 known.id != info.id
                     && known.name == info.name
-                    && known.device_type == info.device_type
+                    && same_kind(&known.device_type, &info.device_type)
             })
             .map(|known| ReplacementCandidate {
                 old_id: known.id.clone(),

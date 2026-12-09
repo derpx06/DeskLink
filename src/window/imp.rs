@@ -621,6 +621,25 @@ impl ObjectImpl for DesklinkWindow {
             gio::ActionEntry::builder("dial-pad")
                 .activate(|window: &super::DesklinkWindow, _, _| window.show_dial_pad())
                 .build(),
+            // The main menu's "Remove this device…": the device shown.
+            gio::ActionEntry::builder("remove-device")
+                .activate(|window: &super::DesklinkWindow, _, _| {
+                    let (Some(daemon), Some(id)) = (window.daemon(), window.selected_id()) else {
+                        window.show_feature_toast("No device is shown to remove");
+                        return;
+                    };
+                    match window
+                        .paired_devices()
+                        .into_iter()
+                        .find(|device| device.id == id)
+                    {
+                        Some(device) => super::prefs::ask_remove(window, &daemon, &device),
+                        None => window.show_feature_toast(
+                            "This device is not paired, so there is nothing to remove",
+                        ),
+                    }
+                })
+                .build(),
             gio::ActionEntry::builder("pair-new")
                 .activate(|window: &super::DesklinkWindow, _, _| window.show_discovery_dialog(true))
                 .build(),

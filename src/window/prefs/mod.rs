@@ -28,6 +28,7 @@ use appearance::tabs;
 pub(in crate::window) use appearance::{accent_row, appearance_row, live_preview};
 use computer_rows::*;
 use groups::*;
+pub(crate) use phone_rows::ask_remove;
 use phone_rows::*;
 use search::*;
 

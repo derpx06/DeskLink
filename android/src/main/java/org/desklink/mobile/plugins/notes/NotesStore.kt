@@ -228,7 +228,7 @@ object NotesStore {
 
     private fun push(context: Context, kind: ShelfKind, ids: Collection<String>) {
         val devices = DeskLinkApplication.getInstance().devices.values
-            .filter { it.isPaired && it.hasActiveWebRtcFeatureTransport && it.getPlugin(NotesPlugin::class.java) != null }
+            .filter { it.isPaired && it.hasActiveWebRtcFeatureTransport && it.getPlugin(NotesPlugin::class.java) != null && NotesPlugin.syncsWith(it) }
         // Per peer: one with the meta capability gets meta and unknown keys, any other exactly the old format.
         val (plain, rich) = with(context) { s ->
             // Each of them will hold what is being sent (or the version it held).

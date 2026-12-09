@@ -515,6 +515,74 @@ pub(super) fn same_machine(
     old_card == Some(new_card) || old_remembered == Some(new_card)
 }
 
+/// The paired records that the unpaired identity `new`, which just proved its
+/// own key at `at`, shows were reset or reinstalled: same name and kind,
+/// another id, no live session, and last seen at exactly `at` (its card's
+/// address or the one remembered across runs). Two phones of one model on
+/// different addresses are never matched, and nothing is removed here.
+pub(super) fn reinstalled_records(
+    devices: &HashMap<String, DeviceView>,
+    new: &crate::device_links::device_info::DeviceInfo,
+    at: std::net::IpAddr,
+    live: impl Fn(&str) -> bool,
+    remembered: impl Fn(&str) -> Option<std::net::IpAddr>,
+) -> Vec<String> {
+    devices
+        .values()
+        .filter(|old| {
+            old.trusted
+                && old.id != new.id
+                && old.name == new.name
+                && crate::device_links::config::same_kind(&old.device_type, &new.device_type)
+                && !live(&old.id)
+                && same_machine(old.address.parse().ok(), remembered(&old.id), Some(at))
+        })
+        .map(|old| old.id.clone())
+        .collect()
+}
+
+/// [`reinstalled_records`], applied: each such record says "reset or
+/// reinstalled" (every surface) and is no longer redialled. Logged once per
+/// record; any sign of its own identity clears it (`reconcile`, a beacon).
+pub(crate) fn note_reinstalled(
+    sessions: &Arc<DeviceManager>,
+    devices: &Arc<Mutex<HashMap<String, DeviceView>>>,
+    new: &crate::device_links::device_info::DeviceInfo,
+    address: &str,
+) {
+    let Ok(at) = address.parse::<std::net::IpAddr>() else {
+        return;
+    };
+    let Ok(mut devices) = devices.lock() else {
+        return;
+    };
+    let gone = reinstalled_records(
+        &devices,
+        new,
+        at,
+        |id| sessions.current_binding(id).is_some(),
+        super::discovery::persisted_ip,
+    );
+    let mut marked = false;
+    for id in gone {
+        if let Some(old) = devices.get_mut(&id) {
+            if old.reinstalled_as.as_deref() != Some(new.id.as_str()) {
+                eprintln!(
+                    "[DeskLink] {} answers at {at} under a new identity: its old pairing ({}) was reset or reinstalled; not redialled",
+                    old.name,
+                    id.chars().take(8).collect::<String>()
+                );
+                old.reinstalled_as = Some(new.id.clone());
+                marked = true;
+            }
+        }
+    }
+    drop(devices);
+    if marked {
+        super::state::wake_ui();
+    }
+}
+
 /// A pairing succeeded for `candidate.new_id`; `candidate.old_id` has the same
 /// name and type. Replaced only when its record has no live session and the
 /// new phone is at its last known address; the user is told which pairing
@@ -537,13 +605,22 @@ pub(super) fn consider_replacement(
         })
     };
     let remembered = super::discovery::persisted_ip(&candidate.old_id);
+    // Already shown to be this phone reinstalled: the new identity proved
+    // itself at the old one's address while the old one was away.
+    let marked = devices.lock().is_ok_and(|devices| {
+        devices
+            .get(&candidate.old_id)
+            .and_then(|old| old.reinstalled_as.as_deref())
+            == Some(candidate.new_id.as_str())
+    });
     let verdict = replacement_verdict(
         sessions.current_binding(&candidate.old_id).is_some(),
-        same_machine(
-            address(&candidate.old_id),
-            remembered,
-            address(&candidate.new_id),
-        ),
+        marked
+            || same_machine(
+                address(&candidate.old_id),
+                remembered,
+                address(&candidate.new_id),
+            ),
     );
     if verdict != Replacement::Replace {
         debug_log!(
@@ -571,6 +648,8 @@ pub(super) fn consider_replacement(
         super::state::push_error(errors, told);
     }
     forget_replaced(sessions, devices, &candidate.old_id);
+    // Its notebook is the reinstalled phone's: kept, under the new pairing.
+    crate::device_links::notes::adopt_notebook(&candidate.old_id, &candidate.new_id);
     super::state::push_event(
         events,
         super::DaemonEvent::PairingReplaced {
@@ -725,6 +804,73 @@ mod replaced_tests {
             &setup.errors,
             candidate(),
         );
+    }
+
+    fn card(id: &str, kind: &str, address: &str) -> DeviceView {
+        let mut info = info(id, "Pad 7");
+        info.device_type = kind.into();
+        DeviceView::from_info(&info, address.into(), true)
+    }
+
+    fn marked(cards: &[DeviceView], new_kind: &str, at: &str, live: &[&str]) -> Vec<String> {
+        let devices: HashMap<String, DeviceView> = cards
+            .iter()
+            .map(|card| (card.id.clone(), card.clone()))
+            .collect();
+        let mut new = info("new-pad", "Pad 7");
+        new.device_type = new_kind.into();
+        let mut found = reinstalled_records(
+            &devices,
+            &new,
+            at.parse().unwrap(),
+            |id| live.contains(&id),
+            |_| None,
+        );
+        found.sort();
+        found
+    }
+
+    /// Uninstalled, then reinstalled: the new identity proves itself at the
+    /// old one's address while the old one is away: the old one was reset or
+    /// reinstalled. A twin elsewhere, a live phone or a computer never is.
+    #[test]
+    fn a_new_identity_at_an_away_phones_address_marks_it_reinstalled() {
+        let old = card("old-pad", "tablet", "192.168.1.11");
+        let twin = card("twin-pad", "tablet", "192.168.1.40");
+        assert_eq!(
+            marked(&[old.clone(), twin.clone()], "tablet", "192.168.1.11", &[]),
+            ["old-pad"]
+        );
+        // Announced as a phone (the floating-window bug): the same kind.
+        assert_eq!(
+            marked(&[old.clone()], "phone", "192.168.1.11", &[]),
+            ["old-pad"]
+        );
+        assert!(marked(&[old.clone()], "tablet", "192.168.1.11", &["old-pad"]).is_empty());
+        assert!(marked(&[twin], "tablet", "192.168.1.11", &[]).is_empty());
+        let mut unpaired = old.clone();
+        unpaired.trusted = false;
+        assert!(marked(&[unpaired], "tablet", "192.168.1.11", &[]).is_empty());
+        let laptop = card("old-laptop", "laptop", "192.168.1.11");
+        assert!(marked(&[laptop], "laptop", "192.168.1.11", &[]).is_empty());
+    }
+
+    /// A record marked reset or reinstalled by the new identity is replaced
+    /// when that identity pairs, even from another address (DHCP moved it).
+    #[test]
+    fn a_record_marked_reinstalled_is_replaced_by_the_new_pairing() {
+        let setup = replacing("10.5.0.7", "10.5.0.99");
+        setup
+            .devices
+            .lock()
+            .unwrap()
+            .get_mut("old-phone")
+            .unwrap()
+            .reinstalled_as = Some("new-phone".into());
+        run(&setup);
+        assert!(!setup.config.lock().unwrap().is_trusted("old-phone"));
+        assert_eq!(setup.devices.lock().unwrap().len(), 1, "exactly one entry");
+        assert_eq!(setup.events.lock().unwrap().len(), 1, "told once");
     }
 
     /// Review finding C: an offline twin at the same address is the same

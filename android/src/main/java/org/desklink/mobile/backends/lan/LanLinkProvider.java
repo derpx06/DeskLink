@@ -85,6 +85,13 @@ public class LanLinkProvider extends BaseLinkProvider {
 
     final ConcurrentHashMap<String, LanLink> visibleDevices = new ConcurrentHashMap<>(); // Links by device id
 
+    /** Desks not to dial: those linked now, and those reset or reinstalled (their old identity is gone). */
+    private java.util.Set<String> notDialled() {
+        java.util.Set<String> skip = new java.util.HashSet<>(visibleDevices.keySet());
+        skip.addAll(org.desklink.mobile.ReinstalledDesks.INSTANCE.ids());
+        return skip;
+    }
+
     final static int MAX_RATE_LIMIT_ENTRIES = 255;
     final ConcurrentHashMap<String, Long> lastConnectionTimeByDeviceId = new ConcurrentHashMap<>();
     final ConcurrentHashMap<InetAddress, Long> lastConnectionTimeByIp = new ConcurrentHashMap<>();
@@ -345,7 +352,7 @@ public class LanLinkProvider extends BaseLinkProvider {
         // Same rule as broadcasting: nothing is announced to, or dialed on, a network that is not trusted.
         if (!TrustedNetworkHelper.isTrustedNetwork(context)) return;
         long now = android.os.SystemClock.elapsedRealtime();
-        for (LastLanAddress.Dial dial : LastLanAddress.INSTANCE.dialTargets(context, new java.util.HashSet<>(visibleDevices.keySet()), dialBackoff, now, true)) {
+        for (LastLanAddress.Dial dial : LastLanAddress.INSTANCE.dialTargets(context, notDialled(), dialBackoff, now, true)) {
             final String key = LastLanAddress.INSTANCE.key(dial);
             if (!dialsInFlight.add(key)) continue;
             ThreadHelper.execute(() -> {
@@ -904,7 +911,7 @@ public class LanLinkProvider extends BaseLinkProvider {
             ArrayList<InetAddress> ipList = new ArrayList<>();
             // Paired desks with no link yet: also announce to where each was last reached.
             if (TrustedNetworkHelper.isTrustedNetwork(context)) {
-                for (InetAddress last : LastLanAddress.INSTANCE.targets(context, new java.util.HashSet<>(visibleDevices.keySet()), TrustedNetworkHelper.isTrustedNetwork(context))) {
+                for (InetAddress last : LastLanAddress.INSTANCE.targets(context, notDialled(), TrustedNetworkHelper.isTrustedNetwork(context))) {
                     if (!ipList.contains(last)) ipList.add(last);
                 }
             }

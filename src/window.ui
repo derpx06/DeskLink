@@ -454,6 +454,10 @@
         <attribute name="label" translatable="yes">_Search for devices</attribute>
         <attribute name="action">win.discover</attribute>
       </item>
+      <item>
+        <attribute name="label" translatable="yes">_Remove this device…</attribute>
+        <attribute name="action">win.remove-device</attribute>
+      </item>
     </section>
     <section>
       <item>

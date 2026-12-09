@@ -1697,4 +1697,14 @@ SPDX-License-Identifier: GPL-2.0-only OR GPL-3.0-only OR LicenseRef-KDE-Accepted
     </plurals>
     <string name="setup_sheet_sub">Allow only what you use.</string>
     <string name="your_devices_paired">%d paired</string>
+    <!-- Remove a paired device from the list (owner, 2026-12-09) -->
+    <string name="remove_device_menu">Remove %1$s</string>
+    <string name="remove_device_more">More for %1$s</string>
+    <string name="remove_device_title">Remove %1$s?</string>
+    <string name="remove_device_body">It can connect again only after pairing again.</string>
+    <string name="remove_device_body_away">%1$s is not connected, so it is only forgotten here. It can connect again only after pairing again.</string>
+    <string name="remove_device_confirm">Remove</string>
+    <string name="remove_device_done">%1$s removed</string>
+    <string name="desk_reinstalled">%1$s was reset or reinstalled. Pair again, or remove the old one in Your devices.</string>
+    <string name="device_reinstalled_chip">Reset or reinstalled</string>
 </resources>

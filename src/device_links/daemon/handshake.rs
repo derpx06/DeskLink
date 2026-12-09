@@ -173,6 +173,9 @@ pub(super) fn finish_secure_link(
         if let Some(port) = listen_port {
             super::discovery::remember_endpoint(&secure_info, port);
         }
+        if let Ok(mut config) = config.lock() {
+            config.refresh_identity(&secure_info, &link.certificate_pem);
+        }
         if let (Ok(ip), Ok(config)) = (address.parse(), config.lock()) {
             let trusted = config
                 .trusted_devices()
@@ -180,6 +183,11 @@ pub(super) fn finish_secure_link(
                 .collect();
             super::discovery::persist_paired_endpoint(&secure_info.id, ip, trusted);
         }
+    }
+    if !paired {
+        // A new identity of a paired phone's name, proven at that phone's
+        // address: the phone was reset or reinstalled (said, not redialled).
+        super::pairing_commands::note_reinstalled(&sessions, &devices, &secure_info, &address);
     }
     upsert_device(&devices, &secure_info, address, paired);
     super::state::note_app_version(&devices, &secure_info);

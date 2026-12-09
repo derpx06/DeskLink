@@ -355,6 +355,190 @@ fn menu_item(label: &str) -> gtk::Button {
     button
 }
 
+/// The paired phones as `(id, name)`, from the window `widget` is in.
+fn paired_of(widget: &impl IsA<gtk::Widget>) -> Vec<(String, String)> {
+    widget
+        .root()
+        .and_downcast::<DesklinkWindow>()
+        .map(|window| {
+            window
+                .paired_devices()
+                .into_iter()
+                .map(|device| (device.id, device.name))
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+/// A notebook's name in the picker: an unpaired phone's says so.
+fn notebook_words(book: &notes::Notebook) -> String {
+    if book.paired {
+        book.name.clone()
+    } else {
+        format!("{} (not paired)", book.name)
+    }
+}
+
+/// The user chose a notebook (or one was chosen for them): no more automatic
+/// choice of the first phone.
+static NOTEBOOK_CHOSEN: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// Puts the selected notebook's name on `button`. Until one is chosen, the
+/// first paired phone is shown (a note made here then goes to it), not this
+/// computer's notebook, which syncs with no phone.
+fn label_picker(button: &gtk::MenuButton) {
+    use std::sync::atomic::Ordering;
+    let books = notes::notebooks(&paired_of(button));
+    if !NOTEBOOK_CHOSEN.load(Ordering::Relaxed) && notes::selected() == notes::THIS_COMPUTER {
+        if let Some(first) = books
+            .iter()
+            .find(|book| book.paired && book.id != notes::THIS_COMPUTER)
+        {
+            notes::select(&first.id);
+            NOTEBOOK_CHOSEN.store(true, Ordering::Relaxed);
+        }
+    }
+    let selected = notes::selected();
+    let words = books
+        .iter()
+        .find(|book| book.id == selected)
+        .map_or_else(|| "This computer".to_string(), notebook_words);
+    if let Some(label) = button.child().and_downcast::<gtk::Label>() {
+        label.set_label(&words);
+    }
+    button.set_tooltip_text(Some(&format!(
+        "Notebook: {words}. Each device syncs only its own notebook; a note made here goes to the one shown."
+    )));
+}
+
+/// The notebook picker: one notebook per paired phone, "This computer" (syncs
+/// with no phone) and an unpaired phone's, kept until deleted here.
+pub(super) fn notebook_picker() -> gtk::MenuButton {
+    let button = gtk::MenuButton::builder()
+        .valign(gtk::Align::Center)
+        .css_classes(["flat", "dl-notebook-picker"])
+        .always_show_arrow(true)
+        .build();
+    // Ellipsized, so a long phone name never widens the page header.
+    button.set_child(Some(
+        &gtk::Label::builder()
+            .ellipsize(gtk::pango::EllipsizeMode::End)
+            .max_width_chars(14)
+            .build(),
+    ));
+    button.update_property(&[gtk::accessible::Property::Label("Notebook")]);
+    let popover = gtk::Popover::new();
+    button.set_popover(Some(&popover));
+    button.connect_map(label_picker);
+    {
+        let button = button.downgrade();
+        popover.connect_show(move |popover| {
+            let Some(button) = button.upgrade() else {
+                return;
+            };
+            fill_picker(&button, popover);
+        });
+    }
+    button
+}
+
+fn fill_picker(button: &gtk::MenuButton, popover: &gtk::Popover) {
+    let list = gtk::Box::new(gtk::Orientation::Vertical, 2);
+    let selected = notes::selected();
+    for book in notes::notebooks(&paired_of(button)) {
+        let row = gtk::Box::builder().spacing(4).build();
+        let words = format!(
+            "{}{} \u{b7} {} {}",
+            if book.id == selected { "\u{2713} " } else { "" },
+            notebook_words(&book),
+            book.notes,
+            if book.notes == 1 { "note" } else { "notes" }
+        );
+        let item = menu_item(&words);
+        item.set_hexpand(true);
+        {
+            let (id, button, popover) = (book.id.clone(), button.clone(), popover.clone());
+            item.connect_clicked(move |_| {
+                popover.popdown();
+                NOTEBOOK_CHOSEN.store(true, std::sync::atomic::Ordering::Relaxed);
+                notes::select(&id);
+                label_picker(&button);
+            });
+        }
+        row.append(&item);
+        if !book.paired {
+            let delete = ui_kit::icon_button(
+                "desklink-delete-symbolic",
+                &format!("Delete the notebook of {}", book.name),
+            );
+            let (book, button, popover) = (book.clone(), button.clone(), popover.clone());
+            delete.connect_clicked(move |_| {
+                popover.popdown();
+                let (id, label) = (book.id.clone(), button.clone());
+                confirm(
+                    &button,
+                    &format!("Delete the notebook of {}?", book.name),
+                    &format!(
+                        "Its {} {} and snippets are deleted from this computer. {} is not paired, so nothing changes on it.",
+                        book.notes,
+                        if book.notes == 1 { "note" } else { "notes" },
+                        book.name
+                    ),
+                    "_Delete",
+                    move || {
+                        notes::delete_notebook(&id);
+                        label_picker(&label);
+                    },
+                );
+            });
+            row.append(&delete);
+        }
+        list.append(&row);
+    }
+    popover.set_child(Some(&list));
+}
+
+/// "Move to <notebook>" items for note `id`, filled when its menu opens.
+fn fill_move_items(
+    into: &gtk::Box,
+    id: &str,
+    popover: &gtk::Popover,
+    anchor: &gtk::Widget,
+    weak: &std::rc::Weak<Inner>,
+) {
+    while let Some(child) = into.first_child() {
+        into.remove(&child);
+    }
+    let selected = notes::selected();
+    for book in notes::notebooks(&paired_of(anchor)) {
+        if book.id == selected || !book.paired {
+            continue;
+        }
+        let item = menu_item(&format!("Move to {}", book.name));
+        let (id, popover, anchor, weak) = (
+            id.to_string(),
+            popover.clone(),
+            anchor.clone(),
+            weak.clone(),
+        );
+        item.connect_clicked(move |_| {
+            popover.popdown();
+            let Some(inner) = weak.upgrade() else {
+                return;
+            };
+            inner.editor.save();
+            match notes::move_note(&id, &book.id) {
+                Ok(()) => {
+                    toast_from(&anchor, &format!("Moved to {}", book.name));
+                    inner.after_removal(&id);
+                }
+                Err(error) => toast_from(&anchor, &error),
+            }
+        });
+        into.append(&item);
+    }
+}
+
 impl Inner {
     /// The reminder chip's words and tone for a note's card, if it has one.
     fn reminder_chip(local: &local::Local, id: &str) -> Option<(String, &'static str)> {
@@ -694,6 +878,14 @@ impl Inner {
                 }
             });
             list.append(&item);
+        }
+        if view != View::Trash {
+            let moves = gtk::Box::new(gtk::Orientation::Vertical, 2);
+            list.append(&moves);
+            let (weak, id, column) = (weak.clone(), id.clone(), column.clone());
+            popover.connect_show(move |popover| {
+                fill_move_items(&moves, &id, popover, column.upcast_ref(), &weak);
+            });
         }
         popover.set_child(Some(&list));
         menu.set_popover(Some(&popover));
@@ -1596,6 +1788,7 @@ impl Page {
         mode.append(&mode_grid);
         mode.append(&mode_list);
         let bar = gtk::Box::builder().spacing(6).build();
+        bar.append(&notebook_picker());
         bar.append(&mode);
         bar.append(&add);
 
