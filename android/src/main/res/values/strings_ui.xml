@@ -1650,7 +1650,7 @@ SPDX-License-Identifier: GPL-2.0-only OR GPL-3.0-only OR LicenseRef-KDE-Accepted
     <string name="remote_screen_unsupported_here">%1$s cannot do that kind of screen sharing here. Try again as a mirror.</string>
     <string name="remote_screen_declined">%1$s said no to sharing its screen.</string>
     <string name="remote_control_peer_off">%1$s has not allowed control. Ask it to allow control.</string>
-    <string name="remote_control_blocked_accessibility_off">Control is blocked: accessibility is off on %1$s.</string>
+    <string name="remote_control_blocked_accessibility_off">View only: %1$s needs DeskLink turned on in Accessibility before it can be controlled.</string>
     <string name="screen_offered_by">%1$s offers its screen. Open its screen to watch.</string>
     <string name="viewer_requesting">Asking %1$s to share its screen</string>
     <string name="viewer_waiting_for_approval">Waiting for %1$s to allow…</string>

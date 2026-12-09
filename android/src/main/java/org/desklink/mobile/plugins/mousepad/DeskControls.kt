@@ -189,6 +189,8 @@ fun DeskControls(
     onBackKey: () -> Unit = {},
     onHome: () -> Unit = {},
     onRecents: () -> Unit = {},
+    /** Turns a phone or tablet's picture a quarter (shown for a touch holder only). */
+    onRotate: () -> Unit = {},
     /** Edge to edge (true) or the whole desktop (false), and flipping it. */
     fill: Boolean = false,
     onFill: () -> Unit = {},
@@ -319,6 +321,7 @@ fun DeskControls(
                                 PillText(stringResource(R.string.remote_right_click), input, description = stringResource(R.string.remote_right_click_description), onClick = onRight)
                             }
                             screenLabel?.let { PillText(it, true, description = stringResource(R.string.remote_switch_screen), onClick = onSwitchScreen) }
+                            if (touchHolder) ToolChip(R.drawable.sym_rotate_right, stringResource(R.string.remote_rotate), onClick = onRotate)
                             ToolChip(R.drawable.sym_keyboard, stringResource(R.string.remote_key_keyboard), enabled = input, onClick = onKeyboard)
                             PillText(stringResource(R.string.remote_keys_toggle), input, selected = keysShown, mono = true, description = stringResource(R.string.remote_keys_toggle_description), onClick = onKeys)
                             if (!compact) {

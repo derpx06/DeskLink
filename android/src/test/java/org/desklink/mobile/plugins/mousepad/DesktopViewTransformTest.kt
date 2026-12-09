@@ -77,4 +77,35 @@ class DesktopViewTransformTest {
         val two = desktopPixelsPerViewPixel(DesktopViewTransform(scale = 2f), w, h, dw, dh)
         assertEquals(one / 2f, two, 0.001f)
     }
+
+    /**
+     * Rotate: a portrait phone (1080x2400) turned a quarter on a landscape tablet view (2000x1000). A touch reaches the picture
+     * through the inverse turn, then the letterbox: the view's top right is the phone's top left, its centre the phone's centre.
+     */
+    @Test
+    fun aTouchMapsThroughTheQuarterTurnAndTheLetterbox() {
+        val (w, h) = turnedSize(1, 2000, 1000)
+        org.junit.Assert.assertEquals(1000 to 2000, w to h)
+        fun phone(x: Float, y: Float, turns: Int): ScreenPointF? {
+            val (tw, th) = turnedSize(turns, 2000, 1000)
+            val (cx, cy) = outerToTurned(x, y, turns, 2000f, 1000f)
+            return desktopPointFor(cx, cy, DesktopViewTransform(), tw, th, 1080, 2400)
+        }
+        val topLeft = phone(1999f, 51f, 1)!!
+        org.junit.Assert.assertTrue("$topLeft", topLeft.x < 3f && topLeft.y < 3f)
+        val centre = phone(1000f, 500f, 1)!!
+        org.junit.Assert.assertEquals(540f, centre.x, 1f)
+        org.junit.Assert.assertEquals(1200f, centre.y, 1f)
+        // Half a turn: the view's bottom right is the phone's top left (portrait in a portrait-turned view, no turn of size).
+        val upside = outerToTurned(1999f, 999f, 2, 2000f, 1000f)
+        org.junit.Assert.assertEquals(1f, upside.first, 0.01f)
+        org.junit.Assert.assertEquals(1f, upside.second, 0.01f)
+        // Three quarters: the view's bottom left is the content's top left; a full turn is none.
+        val three = outerToTurned(0f, 1000f, 3, 2000f, 1000f)
+        org.junit.Assert.assertEquals(0f, three.first, 0.01f)
+        org.junit.Assert.assertEquals(0f, three.second, 0.01f)
+        org.junit.Assert.assertEquals(quarterTurn(0, 2000f, 1000f), quarterTurn(4, 2000f, 1000f))
+        // The bar beside the turned picture is not the phone.
+        org.junit.Assert.assertNull(phone(100f, 500f, 0))
+    }
 }

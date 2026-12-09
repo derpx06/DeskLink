@@ -162,9 +162,12 @@ class AccessibilitySetupActivity : AppCompatActivity() {
          * setup, with the ColorOS "restricted setting" steps), never a repeat for the same share; the viewer's Ask again starts a
          * new share and so says it once more.
          */
-        fun tellControlWanted(context: Context, deviceId: String, sessionId: String, peerName: String) {
-            if (toldControl.put(deviceId, sessionId) == sessionId) return
-            notify(context, context.getString(R.string.accessibility_stopped_title), context.getString(R.string.remote_control_accessibility_prompt, peerName))
+        fun tellControlWanted(context: Context, deviceId: String, sessionId: String, peerName: String, again: Boolean = false) {
+            // [again]: the viewer's person pressed "Ask to turn on" on this very share, so it is said once more (it replaces the last).
+            if (toldControl.put(deviceId, sessionId) == sessionId && !again) return
+            // The ask machinery's heads-up ("<peer> asks to control this device", Allow opens this setup) and, with notifications
+            // off on a fresh install, the banner in the app: a plain notice here was easy to miss behind Android's share sheet.
+            org.desklink.mobile.plugins.desksettings.Asks.onAsked(context, deviceId, peerName, org.desklink.mobile.plugins.desksettings.Asks.Feature.CONTROL, on = false)
         }
 
         private fun notify(context: Context, title: String, text: String) {
@@ -186,6 +189,7 @@ class AccessibilitySetupActivity : AppCompatActivity() {
                     .setStyle(NotificationCompat.BigTextStyle().bigText(text))
                     .setContentIntent(tap)
                     .setAutoCancel(true)
+                    .addAction(0, context.getString(R.string.remote_control_turn_on), tap)
                     .build(),
             )
         }

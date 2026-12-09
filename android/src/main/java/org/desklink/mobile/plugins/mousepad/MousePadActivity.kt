@@ -154,6 +154,7 @@ class MousePadActivity : AppCompatActivity(), SharedPreferences.OnSharedPreferen
         // The computer's screen is on this window: no screenshot, recording or recents thumbnail of it by another app.
         org.desklink.mobile.ui.compose.SecureWindows.enter(this)
         deviceId = intent.getStringExtra("deviceId")
+        viewTurns = androidx.preference.PreferenceManager.getDefaultSharedPreferences(this).getInt(turnsKey(), 0).mod(4)
         displayDpiMultiplier = STANDARD_DPI / resources.displayMetrics.xdpi
         statusText = getString(R.string.remote_screen_requesting)
 
@@ -213,6 +214,8 @@ class MousePadActivity : AppCompatActivity(), SharedPreferences.OnSharedPreferen
      * the view as it is (see [ExtendLayout]).
      */
     private fun forceLandscape() {
+        // A phone or tablet's picture takes its own orientation once its size is known ([lockToPicture]).
+        if (peerIsPhone()) return
         requestedOrientation = android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
     }
 
@@ -289,7 +292,9 @@ class MousePadActivity : AppCompatActivity(), SharedPreferences.OnSharedPreferen
     }
 
     private fun restoreOrientation() {
-        if (requestedOrientation == android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE) {
+        if (requestedOrientation == android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE ||
+            requestedOrientation == android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT
+        ) {
             requestedOrientation = android.content.pm.ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
         }
     }
@@ -411,6 +416,47 @@ class MousePadActivity : AppCompatActivity(), SharedPreferences.OnSharedPreferen
         }
     }
 
+    /** The person's quarter turns of a phone or tablet's picture (Rotate), remembered per device. */
+    private var viewTurns by mutableStateOf(0)
+
+    private fun turnsKey() = "viewer_turns_$deviceId"
+
+    private fun rotateView() {
+        viewTurns = (viewTurns + 1) % 4
+        androidx.preference.PreferenceManager.getDefaultSharedPreferences(this).edit().putInt(turnsKey(), viewTurns).apply()
+    }
+
+    /** [content] laid out at the turned size and drawn turned by [turns] quarter turns ([quarterTurn]); its input arrives unturned. */
+    @Composable
+    private fun Turned(turns: Int, modifier: Modifier, content: @Composable () -> Unit) {
+        androidx.compose.ui.layout.Layout(content = content, modifier = modifier.clipToBounds()) { measurables, constraints ->
+            val (w, h) = turnedSize(turns, constraints.maxWidth, constraints.maxHeight)
+            val placeables = measurables.map { it.measure(androidx.compose.ui.unit.Constraints.fixed(w, h)) }
+            layout(constraints.maxWidth, constraints.maxHeight) {
+                val q = quarterTurn(turns, constraints.maxWidth.toFloat(), constraints.maxHeight.toFloat())
+                placeables.forEach {
+                    it.placeWithLayer(0, 0) {
+                        transformOrigin = TransformOrigin(0f, 0f)
+                        rotationZ = q.degrees
+                        translationX = q.tx
+                        translationY = q.ty
+                    }
+                }
+            }
+        }
+    }
+
+    /**
+     * A phone or tablet's picture in its own orientation: this viewer is locked to the side that fits it best (a portrait phone
+     * shown portrait), turned by Rotate. Android 16 ignores the lock on screens of 600 dp and more; Rotate turns the picture there.
+     */
+    private fun lockToPicture(width: Int, height: Int) {
+        if (width <= 0 || height <= 0 || !peerIsPhone()) return
+        val portrait = (height > width) != (viewTurns % 2 == 1)
+        requestedOrientation = if (portrait) android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT
+        else android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+    }
+
     /** The person cancelled the password prompt for control: stop asking for it. */
     private var controlPasswordDeclined by mutableStateOf(false)
 
@@ -434,6 +480,8 @@ class MousePadActivity : AppCompatActivity(), SharedPreferences.OnSharedPreferen
         val desktopWidth = plugin?.remoteScreenWidth ?: 0
         val desktopHeight = plugin?.remoteScreenHeight ?: 0
         var size by remember { mutableStateOf(IntSize.Zero) }
+        // The source's orientation, followed live (it rotates: its size changes), and the person's turn.
+        LaunchedEffect(desktopWidth, desktopHeight, viewTurns) { lockToPicture(desktopWidth, desktopHeight) }
         // Fill (no bars, edges cropped) or fit; recomputed when the view or the
         // desktop changes size, e.g. on rotation.
         LaunchedEffect(fill, size, desktopWidth, desktopHeight) {
@@ -928,7 +976,8 @@ class MousePadActivity : AppCompatActivity(), SharedPreferences.OnSharedPreferen
         LaunchedEffect(controlEnabled, noticeKey) {
             if (controlEnabled && controlMode != ControlMode.View) {
                 dismissedKey = null
-            } else {
+            } else if (denial == null) {
+                // Only "asking" goes by itself: a refusal says why it is view only until it is dismissed or answered.
                 kotlinx.coroutines.delay(NOTICE_AUTO_HIDE_MS)
                 dismissedKey = noticeKey
             }
@@ -944,20 +993,26 @@ class MousePadActivity : AppCompatActivity(), SharedPreferences.OnSharedPreferen
             }
         }
         Box(modifier = Modifier.fillMaxSize().background(Color.Black)) {
-            DesktopScreen(
+            // A phone or tablet's picture can be turned by the person (Rotate); touches reach it in its own, turned space.
+            Turned(
+                turns = if (peerIsPhone()) viewTurns else 0,
                 // The picture keeps out of the camera cutout (black beside it) unless "edge to edge" asks to fill; Extend
                 // measures this box, so the computer's new monitor is exactly what can be seen.
                 modifier = Modifier.fillMaxSize().then(
                     if (fillScreen) Modifier else Modifier.windowInsetsPadding(WindowInsets.displayCutout),
                 ),
-                controlEnabled = input,
-                rounded = false,
-                fill = fillScreen,
-                onBarsTapped = {
-                    controlsVisible = !controlsVisible
-                    touch()
-                },
-            )
+            ) {
+                DesktopScreen(
+                    modifier = Modifier.fillMaxSize(),
+                    controlEnabled = input,
+                    rounded = false,
+                    fill = fillScreen,
+                    onBarsTapped = {
+                        controlsVisible = !controlsVisible
+                        touch()
+                    },
+                )
+            }
             DeskControls(
                 visible = controlsVisible,
                 deviceName = deviceName,
@@ -987,14 +1042,18 @@ class MousePadActivity : AppCompatActivity(), SharedPreferences.OnSharedPreferen
                 onDismissNotice = { dismissedKey = noticeKey },
                 // A holder that only needs Accessibility turned on is asked again with its own name for it: the new request makes the
                 // holder say it once more (a notification that opens the setup).
-                onAllowControl = if (plugin?.remoteControlRefused == true && plugin.controlDenialCode != org.desklink.mobile.webrtc.ScreenExchange.REASON_NOT_ALLOWED &&
-                    plugin.controlDenialCode != org.desklink.mobile.webrtc.ScreenExchange.REASON_NOT_SUPPORTED) ({ requestDesktopScreen() }) else null,
+                onAllowControl = when (controlAsk(plugin?.remoteControlRefused == true, plugin?.controlDenialCode, peerIsPhone() && plugin?.remoteLive == true)) {
+                    ControlAsk.NONE -> null
+                    ControlAsk.ON_THIS_SHARE -> ({ askHolderForControl() })
+                    ControlAsk.NEW_VIEW -> ({ requestDesktopScreen() })
+                },
                 allowLabel = if (plugin?.controlDenialCode == org.desklink.mobile.webrtc.ScreenExchange.REASON_ACCESSIBILITY_OFF) stringResource(R.string.remote_ask_turn_on, deviceName()) else null,
                 // The same conditions as the asking loop: not while the password is asked for or was declined, nor in View.
                 asking = controlMode != ControlMode.View && !controlPasswordDeclined && plugin?.passwordPrompt == null,
                 hint = hint,
                 display = displayMode,
                 touchHolder = peerIsPhone(),
+                onRotate = { touch(); rotateView() },
                 onBackKey = { touch(); mousePadPlugin()?.sendBackClick() },
                 onHome = { touch(); mousePadPlugin()?.sendMiddleClick() },
                 onRecents = { touch(); mousePadPlugin()?.sendForwardClick() },
@@ -1152,6 +1211,19 @@ class MousePadActivity : AppCompatActivity(), SharedPreferences.OnSharedPreferen
         }
     }
 
+    /**
+     * "Ask <holder> to turn it on" on a phone or tablet's live share: a control request on that share, never a new view. A new view
+     * ended the share, and the holder's Android asked its person to share the screen again (single-use consent) while control was
+     * still off: the "it only gives the share screen option" of 2026-12-09. The holder now posts "<this> wants to control this
+     * device" with Turn on, and grants on this share by itself once the service is up.
+     */
+    private fun askHolderForControl() {
+        screenControlPlugin()?.onControlAskSent(deviceName())
+        if (!DeskLinkApplication.getInstance().requestRemoteControl(deviceId, explicit = true)) {
+            screenControlPlugin()?.onRemoteControlDenied(getString(R.string.remote_screen_not_ready))
+        }
+    }
+
     private fun requestDesktopScreen() {
         controlPasswordDeclined = false
         // Extend: the view as it is now is what the computer is asked for (the coordinator reads it, now and on later re-asks).
@@ -1281,6 +1353,19 @@ class MousePadActivity : AppCompatActivity(), SharedPreferences.OnSharedPreferen
         private const val REASK_DEBOUNCE_MS = 500L
         private const val CONTROL_RETRY_MS = 3_000L
         private const val NOTICE_AUTO_HIDE_MS = 12_000L
+
+        /**
+         * What the strip's button does after control was refused ([code], the holder's reason). The person's own View only and a
+         * holder that cannot be controlled get none; a phone or tablet whose share is live ([liveHolderShare]) is asked on that share;
+         * anything else asks for the view again (a desk asks its portal anew).
+         */
+        @JvmStatic
+        fun controlAsk(refused: Boolean, code: String?, liveHolderShare: Boolean): ControlAsk = when {
+            !refused -> ControlAsk.NONE
+            code == org.desklink.mobile.webrtc.ScreenExchange.REASON_NOT_ALLOWED || code == org.desklink.mobile.webrtc.ScreenExchange.REASON_NOT_SUPPORTED -> ControlAsk.NONE
+            liveHolderShare -> ControlAsk.ON_THIS_SHARE
+            else -> ControlAsk.NEW_VIEW
+        }
         private const val HINT_MS = 7_000L
         private const val CONTROLS_HIDE_MS = 4_000L
         // Desktop `specialKey` codes (KeyListenerView.SpecialKeysMap, and the
@@ -1295,3 +1380,6 @@ class MousePadActivity : AppCompatActivity(), SharedPreferences.OnSharedPreferen
         private const val SPECIAL_SUPER = 40
     }
 }
+
+/** What the viewer's strip button does after control was refused ([MousePadActivity.controlAsk]). */
+enum class ControlAsk { NONE, ON_THIS_SHARE, NEW_VIEW }

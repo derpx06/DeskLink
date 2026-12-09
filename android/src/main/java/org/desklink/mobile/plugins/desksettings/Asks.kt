@@ -261,7 +261,9 @@ object Asks {
             flags,
         )
         val title = context.getString(R.string.ask_prompt, deskName, context.getString(feature.phrase))
-        val text = context.getString(R.string.ask_prompt_text)
+        // Control names the one step it needs (the service only the person turns on); the rest say nothing changes without Allow.
+        val text = if (feature == Feature.CONTROL) context.getString(R.string.remote_control_accessibility_prompt, deskName)
+        else context.getString(R.string.ask_prompt_text)
         // On the lock screen: that something asks, never who or what.
         val public = NotificationCompat.Builder(context, NotificationHelper.Channels.REQUESTS)
             .setSmallIcon(R.drawable.ic_notification)

@@ -40,7 +40,14 @@ class ScreenAskActivity : AppCompatActivity() {
         // One prompt for view and control when the viewer wanted both (ScreenExchange.holderPrompt): the answers are remembered, never re-asked.
         withControl = intent.getBooleanExtra(EXTRA_WITH_CONTROL, false)
         val title = getString(if (withControl) R.string.screen_control_prompt_title else R.string.screen_share_prompt_title, device.name)
-        val message = getString(if (withControl) R.string.screen_control_prompt_text else R.string.screen_share_prompt_text, device.name)
+        // Every viewer asks for control with the view; with the service off this prompt can only share, so it says so here, where the
+        // person decides, instead of the viewer silently getting view only (2026-12-09).
+        val viewOnlyNote = if (!withControl && !org.desklink.mobile.plugins.mousereceiver.AccessibilityGate.available(this)) {
+            "\n\n" + getString(R.string.screen_share_prompt_view_only_note, device.name)
+        } else {
+            ""
+        }
+        val message = getString(if (withControl) R.string.screen_control_prompt_text else R.string.screen_share_prompt_text, device.name) + viewOnlyNote
         setContent {
             DeskLinkTheme(this) {
                 // Allow goes on to Android's capture prompt: dead for a moment and while another window covers the pop-up. Outside taps do not answer it.

@@ -263,6 +263,14 @@ class ScreenControlPlugin : Plugin() {
      */
     fun onRemoteControlDenied(reason: String?, code: String? = null) {
         if (remoteControlEnabled) return
+        // The holder's answer to "Set up control" is `accessibility_off`, sent as it put up its prompt: said as asked, not as a new refusal.
+        if (stillWaitingFor(controlDenialCode, code)) {
+            controlDenialCode = code
+            val asked = context.getString(R.string.remote_control_prompted_there, device.name)
+            controlDenial = asked
+            latestStatus = asked
+            return
+        }
         controlDenialCode = code
         val text = reason?.takeIf(String::isNotBlank) ?: context.getString(R.string.remote_control_denied)
         if (remoteControlRefused && controlDenial == text) return
@@ -352,6 +360,19 @@ class ScreenControlPlugin : Plugin() {
 
     /** The person asked for control again. */
     fun askControlAgain() { remoteControlRefused = false }
+
+    /**
+     * The person pressed "Ask <holder> to turn it on" on a live share: the holder was asked for control on that share and shows its
+     * person what to turn on. Said here as waiting (never as view only with nothing happening); control comes by itself when allowed.
+     */
+    fun onControlAskSent(holderName: String) {
+        if (remoteControlEnabled) return
+        remoteControlRefused = true // no automatic asking meanwhile: the holder answers this one
+        controlDenialCode = CODE_WAITING
+        val waiting = context.getString(R.string.remote_control_waiting_accessibility, holderName)
+        controlDenial = waiting
+        latestStatus = waiting
+    }
 
     private fun resetView() {
         remoteControlRefused = false
@@ -571,6 +592,14 @@ class ScreenControlPlugin : Plugin() {
     enum class AskRoute { POPUP, NOTICE }
 
     companion object {
+        /** [controlDenialCode] while the holder was asked to turn control on and has not answered with a grant (local, never on the wire). */
+        const val CODE_WAITING = "waiting"
+
+        /** A denial that only repeats what the holder was just asked to fix: "it was asked", with Set up control as the retry. */
+        @JvmStatic
+        fun stillWaitingFor(current: String?, incoming: String?): Boolean =
+            current == CODE_WAITING && incoming == org.desklink.mobile.webrtc.ScreenExchange.REASON_ACCESSIBILITY_OFF
+
         private const val TAG = "DeskLink/ScreenControl"
         const val PACKET_TYPE_SCREEN_REQUEST = DeskLinkProtocol.PACKET_TYPE_SCREEN_REQUEST
         const val PACKET_TYPE_SCREEN_READY = DeskLinkProtocol.PACKET_TYPE_SCREEN_READY
