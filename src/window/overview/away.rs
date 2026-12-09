@@ -58,10 +58,15 @@ pub(super) fn card(daemon: &DaemonHandle, device: &DeviceView) -> gtk::Box {
         "Can't reach |this phone.",
         "away-title",
     ));
-    words.append(&text(
+    let advice = text(
         "Check both devices are on the same Wi-Fi and that DeskLink is open on the phone. We keep trying.",
         &["dl-secondary"],
-    ));
+    );
+    // Wraps: one long line would set the page's least width.
+    advice.set_wrap(true);
+    advice.set_wrap_mode(gtk::pango::WrapMode::WordChar);
+    advice.set_xalign(0.0);
+    words.append(&advice);
     let retry = button(ButtonKind::Primary, "Try again", None);
     retry.set_widget_name("hero-reconnect");
     let (daemon_for_retry, id, phone) = (daemon.clone(), device.id.clone(), device.name.clone());
