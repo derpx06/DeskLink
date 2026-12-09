@@ -23,7 +23,7 @@ pub(super) fn card(daemon: &DaemonHandle, device: &DeviceView) -> gtk::Box {
     kicker.append(&crate::window::ui_kit::status_dot(
         crate::window::ui_kit::Status::Idle,
     ));
-    kicker.append(&text(&format!("CAN'T REACH{seen}"), &["dl-micro"]));
+    kicker.append(&ellipsized(&format!("CAN'T REACH{seen}"), &["dl-micro"]));
     root.append(&kicker);
     let name = crate::window::ui_kit::serif_title(&device.name, "dl-band-name");
     name.add_css_class("away-name");
