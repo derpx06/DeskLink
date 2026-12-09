@@ -117,10 +117,14 @@ pub(super) fn card(daemon: &DaemonHandle, device: &DeviceView) -> gtk::Box {
         places.append(&gtk::Box::builder().css_classes(["away-place"]).build());
     }
     root.append(&places);
-    root.append(&text(
+    let back = text(
         "Actions turn on again when the phone is back.",
         &["dl-secondary", "dl-caption"],
-    ));
+    );
+    back.set_wrap(true);
+    back.set_wrap_mode(gtk::pango::WrapMode::WordChar);
+    back.set_xalign(0.0);
+    root.append(&back);
     root
 }
 
