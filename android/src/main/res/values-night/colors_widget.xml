@@ -1,20 +1,25 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- The home-screen widgets, in the app's own palette (DarkTokens): ui/compose/DeskLinkTheme.kt is the one source and
+     WidgetPaletteTest fails when a value here drifts from it. The Home hero card is raised + an accent glow in its top right corner. -->
 <resources>
-    <color name="widget_bg">#FF171A1F</color>
-    <color name="widget_button_bg">#14FFFFFF</color>
-    <color name="widget_text">#FFF1F3F8</color>
-    <color name="widget_text_dim">#FFA2A9BB</color>
+    <color name="widget_bg">#FF1F1D1B</color>
+    <color name="widget_button_bg">#0FFFFFFF</color>
+    <color name="widget_text">#FFEDEAE5</color>
+    <color name="widget_text_dim">#FFB8B2A9</color>
     <color name="widget_mint">#FF5FE0B0</color>
-    <color name="widget_amber">#FFFFC16B</color>
-    <color name="widget_faint">#FF7B829A</color>
+    <color name="widget_amber">#FFEDB64A</color>
+    <color name="widget_faint">#FF8F897F</color>
     <color name="widget_coral">#FFFFB87A</color>
     <color name="widget_on_coral">#FF0A0C11</color>
-    <color name="widget_tonal">#FF202B45</color>
-    <color name="widget_on_tonal">#FFDCE6FF</color>
-    <color name="widget_accent">#FF6F9BFF</color>
-    <color name="widget_on_accent">#FF07163A</color>
+    <color name="widget_tonal">#FF262B6B</color>
+    <color name="widget_on_tonal">#FFDDE1FF</color>
+    <color name="widget_accent">#FFA9B4FF</color>
+    <color name="widget_on_accent">#FF0F1659</color>
     <color name="widget_ripple">#29FFFFFF</color>
-    <color name="widget_accent_2">#FF8FB4FF</color>
-    <color name="widget_glow">#476F9BFF</color>
+    <color name="widget_accent_2">#FFA9B4FF</color>
+    <color name="widget_glow">#24A9B4FF</color>
     <color name="widget_hair">#17FFFFFF</color>
+    <!-- Shortcut tiles: the faint fill with the glyph in the accent text colour, as Home's Shortcuts grid. -->
+    <color name="widget_tile">#0FFFFFFF</color>
+    <color name="widget_glyph">#FFA9B4FF</color>
 </resources>

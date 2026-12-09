@@ -215,7 +215,12 @@ object DeskSurfaces {
     fun perform(context: Context, action: Action, deviceId: String? = null) {
         // A widget names its computer: act on that one, or say it is gone and redraw; never swap in another.
         val device = if (deviceId != null) DeskLinkApplication.getInstance().getDevice(deviceId)?.takeIf { it.isPaired } else currentDesk(context)
-        fun tell(message: String) = DeskToast.show(context, message)
+        val shown = when (action) { Action.LOCK -> org.desklink.mobile.ui.surfaces.widgets.WidgetAction.LOCK; Action.RING -> org.desklink.mobile.ui.surfaces.widgets.WidgetAction.RING; else -> null }
+        // The toast, and the same words in the widget for 3 s: "Sent" or "Didn't send · why". A failure is never only a toast.
+        fun tell(message: String, ok: Boolean = false) {
+            DeskToast.show(context, message)
+            if (shown != null) org.desklink.mobile.ui.surfaces.widgets.DeskWidgets.showResult(context, if (ok) "\u2713 $message" else context.getString(R.string.widget_result_failed, message), ok, shown)
+        }
         if (deviceId != null && device == null) { refresh(context); return tell(context.getString(R.string.widget_unpaired)) }
         if (device == null) return tell(context.getString(R.string.surfaces_not_paired))
         // Home's own wording for a computer that is not ready (Still connecting / Can't set up / offline / update needed).
@@ -225,12 +230,13 @@ object DeskSurfaces {
             Action.LOCK -> {
                 if (device.getPlugin(org.desklink.mobile.plugins.lockdevice.LockDevicePlugin::class.java) == null) return tell(context.getString(R.string.home_feature_off_for, device.name))
                 device.sendUserAction(NetworkPacket(DeskLinkProtocol.PACKET_TYPE_LOCK_REQUEST).apply { this["setLocked"] = true })
-                // "Locked" is said when the desk reports it (LockDevicePlugin).
+                // "Locked" is said when the desk reports it (LockDevicePlugin); the widget says it was sent.
+                org.desklink.mobile.ui.surfaces.widgets.DeskWidgets.showResult(context, "\u2713 " + context.getString(R.string.widget_result_lock_sent, device.name), true, shown)
             }
             Action.RING -> {
                 if (device.getPlugin(org.desklink.mobile.plugins.findremotedevice.FindRemoteDevicePlugin::class.java) == null) return tell(context.getString(R.string.home_feature_off_for, device.name))
                 device.sendUserAction(NetworkPacket(DeskLinkProtocol.PACKET_TYPE_FINDMYPHONE_REQUEST))
-                tell(context.getString(R.string.home_rang, device.name))
+                tell(context.getString(R.string.home_rang, device.name), ok = true)
             }
             Action.PLAY_PAUSE -> device.getPlugin(MprisPlugin::class.java)?.togglePlayPause() ?: tell(context.getString(R.string.home_feature_off_for, device.name))
             Action.KEEP_AWAKE -> {

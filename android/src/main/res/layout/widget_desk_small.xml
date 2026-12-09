@@ -48,7 +48,7 @@
                 android:paddingEnd="13dp"
                 android:paddingBottom="5dp"
                 android:src="@drawable/sym_lock"
-                android:tint="@color/widget_on_tonal" />
+                android:tint="@color/widget_glyph" />
 
             <TextView
                 android:id="@+id/widget_lock_label"
@@ -88,7 +88,7 @@
                 android:paddingEnd="13dp"
                 android:paddingBottom="5dp"
                 android:src="@drawable/sym_content_paste"
-                android:tint="@color/widget_on_tonal" />
+                android:tint="@color/widget_glyph" />
 
             <TextView
                 android:id="@+id/widget_clipboard_label"

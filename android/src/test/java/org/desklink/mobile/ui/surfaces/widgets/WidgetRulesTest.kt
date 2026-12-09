@@ -197,14 +197,11 @@ class WidgetRulesTest {
         Regex("""<color name="([^"]+)"""").findAll(java.io.File("src/main/res/$path/colors_widget.xml").readText()).map { it.groupValues[1] }.toSet()
 
     @Test
-    fun theWallpaperColoursAreOnlyAnOverlayOnTheDeskLinkTokens() {
-        // Before Android 12 (and wherever the system gives no palette) the tokens in values/ and values-night/ are what shows,
-        // so they must define every colour the Android 12 sets override, and the light and dark token sets must match.
+    fun theWidgetsWearTheAppsOwnPalette() {
+        // One palette, the app's (WidgetPaletteTest pins the values): no wallpaper overlay, and light and dark define the same names.
         assertEquals(colorNames("values"), colorNames("values-night"))
-        assertTrue(colorNames("values").containsAll(colorNames("values-v31")))
-        assertEquals(colorNames("values-v31"), colorNames("values-night-v31"))
-        // The family's own colours are among them.
-        assertTrue(colorNames("values-v31").containsAll(listOf("widget_bg", "widget_text", "widget_text_dim", "widget_tonal", "widget_on_tonal", "widget_accent", "widget_on_accent")))
+        assertTrue(!java.io.File("src/main/res/values-v31/colors_widget.xml").exists())
+        assertTrue(!java.io.File("src/main/res/values-night-v31/colors_widget.xml").exists())
     }
 
     // ---- a widget whose computer is gone ------------------------------------------------------------------------------
