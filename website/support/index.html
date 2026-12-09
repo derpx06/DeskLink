@@ -1,0 +1,118 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <link rel="icon" href="../app-icon.svg" type="image/svg+xml">
+  <title>Help and FAQ · DeskLink</title>
+  <meta name="description" content="Get DeskLink working: pairing, phones that stop background apps, firewall ports, Wayland and X11 remote control, KDE Connect and GSConnect, and how to report a bug.">
+  <link rel="canonical" href="https://derpx06.github.io/DeskLink/support/">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="Help and FAQ · DeskLink">
+  <meta property="og:description" content="Pairing, background limits on Xiaomi, Samsung, Oppo, realme and OnePlus, firewall ports, remote control, and reporting a bug.">
+  <meta property="og:image" content="https://derpx06.github.io/DeskLink/og.png">
+  <meta property="og:url" content="https://derpx06.github.io/DeskLink/support/">
+  <meta property="og:site_name" content="DeskLink">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="DeskLink: your phone and desktop, finally one">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="Help and FAQ · DeskLink">
+  <meta name="twitter:description" content="Pairing, background limits, firewall ports, remote control, and reporting a bug.">
+  <meta name="twitter:image" content="https://derpx06.github.io/DeskLink/og.png">
+  <link rel="apple-touch-icon" href="../apple-touch-icon.png">
+  <meta name="theme-color" content="#f7f5fc">
+  <script type="module" src="../src/doc.ts"></script>
+</head>
+<body class="doc">
+<!-- @header -->
+<main id="main">
+  <article class="prose">
+    <p class="kicker">Support</p>
+    <h1>Help and <em>questions</em></h1>
+    <p class="lede">Most problems come from the network or from the phone stopping DeskLink in the background. Start here. On the computer, <code>desklink --check</code> lists anything missing and how to fix it.</p>
+
+    <nav class="toc" aria-label="On this page"><b>On this page</b><ol>
+      <li><a href="#pairing">Pairing</a></li>
+      <li><a href="#background">Phones that stop background apps</a></li>
+      <li><a href="#firewall">Firewall</a></li>
+      <li><a href="#remote">Screen sharing and remote control</a></li>
+      <li><a href="#kde">KDE Connect and GSConnect</a></li>
+      <li><a href="#bug">Reporting a bug</a></li>
+    </ol></nav>
+
+    <h2 id="pairing">Pairing</h2>
+    <ol>
+      <li>Put the phone and the computer on the <strong>same network</strong>. A phone hotspot works too: connect the computer to the phone's hotspot.</li>
+      <li>On the computer, open DeskLink and choose <strong>Pair a device</strong> (later: Settings, <strong>Pair another device…</strong>). It shows a QR code.</li>
+      <li>On the phone, open DeskLink and scan the code. Confirm on both sides.</li>
+    </ol>
+    <div class="qa">
+      <details><summary>The phone does not find the computer</summary>
+        <p>Check that both are on the same Wi-Fi and not on a guest network: guest networks often keep devices apart. If you set <em>Trusted networks</em> on the phone, the current Wi-Fi must be on that list. Then check the <a href="#firewall">firewall</a> and whether <a href="#kde">another KDE Connect app</a> is running.</p></details>
+      <details><summary>Does it need the internet?</summary>
+        <p>No. Version 0.3 works on your local network only, and the two devices talk directly. Nothing goes through a server.</p></details>
+      <details><summary>It worked, then the computer shows the phone as unreachable</summary>
+        <p>Usually the phone stopped DeskLink to save battery. See the next section. Pressing <em>Try again</em> on the computer, or opening the app on the phone, reconnects at once.</p></details>
+      <details><summary>Is there an iPhone, Windows or macOS version?</summary>
+        <p>No. DeskLink is for Android phones and tablets (Android 7 and newer) and Linux computers.</p></details>
+    </div>
+
+    <h2 id="background">Phones that stop background apps</h2>
+    <p>Many phones close apps in the background to save battery, which drops the connection when the screen is off. DeskLink tells you when this happens and can open the right setting. Setting names change between versions; these are the usual places. <a href="https://dontkillmyapp.com/" rel="noopener">dontkillmyapp.com</a> has more detail per brand.</p>
+    <p>On every phone, first: <strong>Settings, Apps, DeskLink, Battery: Unrestricted</strong> (DeskLink asks for this when you set it up).</p>
+    <div class="tbl"><table>
+      <thead><tr><th>Phone</th><th>Also change</th></tr></thead>
+      <tbody>
+        <tr><td>Xiaomi, Redmi, POCO (HyperOS, MIUI)</td><td>Security, Permissions, <strong>Autostart</strong>: turn DeskLink on. App info, <strong>Battery saver: No restrictions</strong>. App info, Other permissions: allow <strong>Display pop-up windows while running in the background</strong>.</td></tr>
+        <tr><td>Samsung (One UI)</td><td>Settings, Battery, <strong>Background usage limits</strong>: add DeskLink to <strong>Never sleeping apps</strong>, and make sure it is not in Sleeping or Deep sleeping apps.</td></tr>
+        <tr><td>Oppo, realme (ColorOS, realme UI)</td><td>App info, Battery usage: turn on <strong>Allow background activity</strong> and <strong>Allow auto launch</strong>.</td></tr>
+        <tr><td>OnePlus (OxygenOS)</td><td>App info, Battery: <strong>Unrestricted</strong> or <strong>Allow background activity</strong>, and allow <strong>auto launch</strong>. Newer OxygenOS uses the ColorOS names above.</td></tr>
+      </tbody>
+    </table></div>
+    <p class="quiet">On Oppo, realme and OnePlus, the phone also blacks out its status bar and notification shade in any screen share. That is the phone's own protection; no app can change it.</p>
+
+    <h2 id="firewall">Firewall</h2>
+    <p>DeskLink on the computer uses these ports on your local network:</p>
+    <ul>
+      <li><strong>TCP 1716 to 1764</strong>: the connection from the phone (1716 first, the next free one if it is taken).</li>
+      <li><strong>UDP 1716</strong>: finding devices.</li>
+      <li><strong>UDP 5353</strong> (mDNS): finding devices.</li>
+    </ul>
+    <p>The encrypted link that follows uses WebRTC on random UDP ports, which firewalls normally let through because the computer takes part in opening it. If you run a firewall, open the ports above. DeskLink shows the right command in its <em>Can't connect?</em> help:</p>
+    <h3>firewalld (Fedora, openSUSE)</h3>
+    <div class="line"><code>sudo firewall-cmd --permanent --add-port=1716-1764/tcp --add-port=1716/udp --add-service=mdns &amp;&amp; sudo firewall-cmd --reload</code><button type="button" data-copy="sudo firewall-cmd --permanent --add-port=1716-1764/tcp --add-port=1716/udp --add-service=mdns &amp;&amp; sudo firewall-cmd --reload">Copy</button></div>
+    <h3>ufw (Ubuntu, Linux Mint)</h3>
+    <div class="line"><code>sudo ufw allow 1716:1764/tcp &amp;&amp; sudo ufw allow 1716/udp &amp;&amp; sudo ufw allow 5353/udp</code><button type="button" data-copy="sudo ufw allow 1716:1764/tcp &amp;&amp; sudo ufw allow 1716/udp &amp;&amp; sudo ufw allow 5353/udp">Copy</button></div>
+    <p>For your safety, DeskLink only accepts connections from local addresses (home networks, hotspots and Tailscale), whatever the firewall allows.</p>
+
+    <h2 id="remote">Screen sharing and remote control</h2>
+    <div class="qa">
+      <details open><summary>Wayland: the "Allow Remote Interaction" prompt</summary>
+        <p>On Wayland (GNOME and KDE Plasma by default) apps cannot see or control the screen on their own: your desktop asks you first. When the phone wants to view or control the computer, a screen-sharing prompt appears at the desk. Choose the screen, and on GNOME turn on <strong>Allow Remote Interaction</strong> if the phone should control the pointer and keyboard. Without it the phone can only watch.</p>
+        <p>DeskLink remembers an approval that includes control until it restarts, so you do not have to approve it again during that session. Someone has to be at the computer to approve the first time.</p></details>
+      <details><summary>X11 desktops (Cinnamon, MATE, Xfce)</summary>
+        <p>Screen sharing and remote control need a native build of DeskLink there (see <a href="../download/">Download</a>). The Flatpak cannot capture an X11 screen.</p></details>
+      <details><summary>Which desktops are supported?</summary>
+        <p>Everything works on GNOME and KDE Plasma. On Cinnamon, MATE and Xfce, see above. Sway can share its screen but cannot be controlled.</p></details>
+    </div>
+
+    <h2 id="kde">KDE Connect and GSConnect</h2>
+    <p>KDE Connect, GSConnect, Zorin Connect and Valent listen on the same discovery port as DeskLink (UDP 1716). They can run at the same time, but they can take the messages your phone sends to DeskLink, so the phone may take minutes to reconnect. <code>desklink --check</code> tells you if one is running.</p>
+    <p>If reconnecting is slow, turn the other app off: quit it and stop it starting at login (for GSConnect, turn off the extension in Extensions), or uninstall it. Then restart DeskLink. DeskLink does not talk to KDE Connect apps; it uses its own protocol.</p>
+
+    <h2 id="bug">Reporting a bug</h2>
+    <p>Open an issue on <a href="https://github.com/derpx06/DeskLink/issues/new" rel="noopener">GitHub</a>. Search the <a href="https://github.com/derpx06/DeskLink/issues" rel="noopener">existing issues</a> first. Please include:</p>
+    <ul>
+      <li>Phone model and Android version, and the DeskLink version on the phone.</li>
+      <li>Linux distribution and version, desktop (GNOME, KDE Plasma, …), Wayland or X11, and the DeskLink version on the computer.</li>
+      <li>How you installed DeskLink: APK, Flatpak, AUR, .deb, .rpm or Nix.</li>
+      <li>What you did, what you expected, and what happened instead.</li>
+      <li>The output of <code>desklink --check</code>, and if you can, the phone's log (Settings, <em>Export DeskLink logs</em>) or a crash report. Look through them first and remove anything you do not want to share.</li>
+    </ul>
+    <p>Security problems are different: please report them privately, as described on the <a href="../security/">security page</a>.</p>
+  </article>
+</main>
+<!-- @footer -->
+</body>
+</html>
