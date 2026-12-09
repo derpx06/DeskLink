@@ -247,7 +247,7 @@ public class KeyListenerView extends View {
 
         if (isModifierKey(keyCode)) {
             // A hardware Shift or Ctrl on its own is not a character: it rides along with the next key.
-            return true;
+            return;
         }
 
         final NetworkPacket np = request();
