@@ -870,6 +870,17 @@ mod tests {
         while context.iteration(false) {}
     }
 
+    /// Lets a dialog finish presenting. libadwaita 1.5 (Ubuntu 24.04) drops a close that arrives in
+    /// the same main-loop turn as the present, and leaves the dialog up for good; no person can
+    /// click that fast, so the tests wait out the opening before they press anything.
+    fn settle() {
+        let context = glib::MainContext::default();
+        for _ in 0..30 {
+            while context.iteration(false) {}
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
+    }
+
     /// The main menu, Find anything and Settings each open it, and a card's
     /// button closes it and does what it says.
     #[test]
@@ -947,6 +958,7 @@ mod tests {
             window.end_onboarding(false, false);
             gtk::prelude::WidgetExt::activate_action(&window, "win.guide", None).unwrap();
             let dialog = window.visible_dialog().expect("the guide");
+            settle();
             let all = super::super::named_widgets(dialog.upcast_ref(), "");
             let rows: Vec<_> = all
                 .iter()

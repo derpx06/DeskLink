@@ -188,6 +188,9 @@ meson test -C build
 sudo meson install -C build
 ```
 
+A Plasma 6 distribution package can add the read-only panel widget (each phone's state and battery,
+"Open DeskLink") with `meson setup build -Dplasma_widget=true`; it is off by default.
+
 With Cargo only (just the binary; useful for development):
 
 ```sh

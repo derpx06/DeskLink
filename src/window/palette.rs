@@ -1197,9 +1197,24 @@ mod tests {
             );
             assert_eq!(row.subtitle().as_deref(), Some("Chapters 4 to 7"));
             let row = row_for(note, Group::Notes, true, false, "chap");
-            assert!(row
-                .subtitle()
-                .is_some_and(|s| s.contains(">Chap</span>ters 4 to 7")));
+            // Read from the drawn label: libadwaita 1.5 and 1.7 hand `subtitle()` back with the
+            // markup stripped (the row still draws it), newer ones return the markup.
+            fn drawn_labels(widget: &gtk::Widget, out: &mut Vec<String>) {
+                if let Some(label) = widget.downcast_ref::<gtk::Label>() {
+                    out.push(label.label().to_string());
+                }
+                let mut child = widget.first_child();
+                while let Some(next) = child {
+                    drawn_labels(&next, out);
+                    child = next.next_sibling();
+                }
+            }
+            let mut drawn = Vec::new();
+            drawn_labels(row.upcast_ref(), &mut drawn);
+            assert!(
+                drawn.iter().any(|s| s.contains(">Chap</span>ters 4 to 7")),
+                "{drawn:?}"
+            );
             // Nothing typed, nothing marked.
             assert_eq!(
                 row_for(note, Group::Notes, true, false, "").title(),

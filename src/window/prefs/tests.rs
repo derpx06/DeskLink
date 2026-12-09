@@ -1318,9 +1318,12 @@ fn appearance_choice_rows_are_as_tall_as_their_wrapped_choices() {
                 if let Some(bounds) = next.compute_bounds(&flow) {
                     assert!(
                         bounds.y() + bounds.height() <= flow.height() as f32 + 1.0,
-                        "a choice ends at {} below its row's {}",
+                        "a choice ({}) ends at {} below its row's {} (row {:?} {:?})",
+                        next.type_().name(),
                         bounds.y() + bounds.height(),
-                        flow.height()
+                        flow.height(),
+                        flow.css_classes(),
+                        flow.widget_name()
                     );
                 }
                 child = next.next_sibling();

@@ -487,6 +487,15 @@ mod clicks {
         condition()
     }
 
+    /// Lets a popup finish presenting: libadwaita 1.5 (Ubuntu 24.04) drops a close that comes in the
+    /// same main-loop turn as the present and leaves the dialog up for good. Nobody clicks that fast.
+    fn settle() {
+        for _ in 0..30 {
+            while glib::MainContext::default().iteration(false) {}
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
+    }
+
     fn walk(widget: &gtk::Widget, found: &mut Vec<gtk::Widget>) {
         found.push(widget.clone());
         let mut child = widget.first_child();
@@ -809,6 +818,7 @@ mod clicks {
             let ports = fake_ports(sink);
             presented_with(&window, &ports);
             assert!(until(|| blocked(&window)), "the open showed no popup");
+            settle();
             assert_eq!(dialogs(&window), 1);
             // A second open while it is up: nothing stacks on it.
             presented_with(&window, &ports);
@@ -839,6 +849,7 @@ mod clicks {
                 until(|| blocked(&window)),
                 "the next open showed nothing after a dismissal"
             );
+            settle();
             // Two opens in one go (hide and show at once): one popup.
             if let Some(dialog) = window.visible_dialog() {
                 dialog.close();
@@ -847,6 +858,7 @@ mod clicks {
             presented_with(&window, &ports);
             presented_with(&window, &ports);
             assert!(until(|| blocked(&window)));
+            settle();
             for _ in 0..30 {
                 glib::MainContext::default().iteration(false);
                 std::thread::sleep(std::time::Duration::from_millis(10));

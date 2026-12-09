@@ -863,11 +863,13 @@ fn the_banner_shows_every_sentence_whole_at_420_px() {
         .collect();
         assert!(texts.len() >= 4);
         // The probe sees a cut when there is one: the old, long sentence.
-        let long = "View only: DeskLink\u{2019}s accessibility service is not running on Pixel 9 (some devices turn it off after an update or a force stop). Turn it on again there (off and on, if it still shows on).";
+        // Said three times: a narrower font (Cantarell) fits the one sentence in the banner's three
+        // lines, so the probe needs enough text to be cut in any font.
+        let long = "View only: DeskLink\u{2019}s accessibility service is not running on Pixel 9 (some devices turn it off after an update or a force stop). Turn it on again there (off and on, if it still shows on). ".repeat(3);
         {
             let banner = adw::Banner::builder()
                 .use_markup(false)
-                .title(long)
+                .title(&long)
                 .button_label("Ask on phone")
                 .revealed(true)
                 .build();

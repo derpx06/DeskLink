@@ -514,8 +514,8 @@ checkbutton.dl-theme-card:checked .dl-theme-thumb { box-shadow: 0 0 0 3px @dl_ac
 .ob-art-phone { border-radius: 34px; transform: rotate(5deg); animation: ob-float-b 6s ease-in-out infinite; }
 .ob-art-screen { border-radius: 26px; }
 .ob-art-phone { box-shadow: 0 34px 64px alpha(black, 0.38); }
-@keyframes ob-float-a { 0%, 100% { transform: translateY(0) rotate(-4deg); } 50% { transform: translateY(-8px) rotate(-4deg); } }
-@keyframes ob-float-b { 0%, 100% { transform: translateY(0) rotate(5deg); } 50% { transform: translateY(-8px) rotate(5deg); } }
+@keyframes ob-float-a { 0% { transform: translateY(0) rotate(-4deg); } 50% { transform: translateY(-8px) rotate(-4deg); } 100% { transform: translateY(0) rotate(-4deg); } }
+@keyframes ob-float-b { 0% { transform: translateY(0) rotate(5deg); } 50% { transform: translateY(-8px) rotate(5deg); } 100% { transform: translateY(0) rotate(5deg); } }
 /* Pair your first device: the sidebar greyed beside the page, two soft glows. */
 .ghost-side { padding: 16px 14px; background-color: @dl_sidebar; }
 .ghost-card { padding: 12px; border-radius: 18px; background-color: @dl_surface; box-shadow: inset 0 0 0 1px @dl_edge; border: 1px dashed @dl_outline; }
