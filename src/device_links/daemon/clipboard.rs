@@ -1508,6 +1508,7 @@ mod tests {
 
     #[test]
     fn unpairing_a_phone_takes_its_items_out_of_the_history() {
+        let _globals = clipboard_globals();
         let id = format!("clip-12d-{}", std::process::id());
         remember(&format!("secret-{id}"), Some("Pixel"), Some(&id));
         remember(&format!("mine-{id}"), None, None);
