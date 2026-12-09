@@ -7,6 +7,7 @@ package org.desklink.mobile
 
 import android.app.Application
 import android.os.Build
+import android.os.Handler
 import android.os.StrictMode
 import android.os.StrictMode.ThreadPolicy
 import android.os.StrictMode.VmPolicy
@@ -164,26 +165,6 @@ class DeskLinkApplication : Application() {
         // (a background thread could lose the race with plugin loading and leave them off for one run).
         step("Privacy defaults") { runCatching { org.desklink.mobile.helpers.PrivacyDefaults.grandfather(this) } }
         step("Remembered devices") { loadRememberedDevicesFromSettings() }
-        // The transfer history keeps 30 days: prune it once per start, off the main thread.
-        org.desklink.mobile.helpers.ThreadHelper.execute { org.desklink.mobile.plugins.share.TransferHistory.store(this).prune() }
-        // Long-press the app icon: "New note" and "Add to Bucket" (added beside the share shortcuts).
-        // A binder call to the launcher: off the main thread, so it is not on the way to the first frame.
-        org.desklink.mobile.helpers.ThreadHelper.execute { runCatching {
-            listOf(
-                Triple("new_note", R.string.shortcut_new_note, R.drawable.shortcut_new_note) to org.desklink.mobile.ui.MainActivity.ACTION_NEW_NOTE,
-                Triple("add_to_bucket", R.string.shortcut_add_to_bucket, R.drawable.shortcut_bucket) to org.desklink.mobile.ui.MainActivity.ACTION_ADD_TO_BUCKET,
-            ).forEach { (info, action) ->
-                val (id, label, icon) = info
-                androidx.core.content.pm.ShortcutManagerCompat.pushDynamicShortcut(
-                    this,
-                    androidx.core.content.pm.ShortcutInfoCompat.Builder(this, id)
-                        .setShortLabel(getString(label))
-                        .setIcon(androidx.core.graphics.drawable.IconCompat.createWithResource(this, icon))
-                        .setIntent(android.content.Intent(action).setClass(this, org.desklink.mobile.ui.MainActivity::class.java))
-                        .build(),
-                )
-            }
-        } }
         // Snippets and notes (F6): opened and pruned off the main thread, before a screen asks.
         org.desklink.mobile.plugins.notes.NotesStore.preload(this)
         // The Bucket's state: read once off the main thread.
@@ -192,15 +173,14 @@ class DeskLinkApplication : Application() {
         }
         // Gallery: the folder watchers of the computers that accept images, registered once per process.
         org.desklink.mobile.plugins.gallery.GalleryWatcher.kick(this)
-        org.desklink.mobile.helpers.ThreadHelper.execute { runCatching { org.desklink.mobile.plugins.share.TransferNotification.sweep(this) } }
         // 0.3 removed several features: what they stored is deleted once, off the main thread.
         org.desklink.mobile.helpers.ThreadHelper.execute {
             org.desklink.mobile.helpers.RemovedFeatures.runOnce(this)
             runCatching { org.desklink.mobile.plugins.findmyphone.RingVolume.restoreIfLeft(this) }
             runCatching { org.desklink.mobile.plugins.battery.DndSync.Restore.resumeAfterRestart(this) }
         }
-        // Received files that could not be saved are kept a week; leftovers of a crash a day. Not only when a transfer starts.
-        org.desklink.mobile.helpers.ThreadHelper.execute { runCatching { org.desklink.mobile.plugins.share.UnpublishedFiles.prune(this) } }
+        // Housekeeping nobody waits for: one thread, in order, a few seconds after the first screens (deferred, not dropped).
+        Handler(mainLooper).postDelayed({ org.desklink.mobile.helpers.ThreadHelper.execute(::housekeeping) }, HOUSEKEEPING_DELAY_MS)
 
         if (BuildConfig.DEBUG && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             StrictMode.setVmPolicy(
@@ -225,6 +205,32 @@ class DeskLinkApplication : Application() {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
                 startupProcessAgeMs = android.os.SystemClock.elapsedRealtime() - android.os.Process.getStartElapsedRealtime()
                 Log.i("DeskLink/Startup", "Application.onCreate done $startupProcessAgeMs ms after the process started")
+            }
+        }
+    }
+
+    /** What start-up used to run in parallel at once, now one after the other on a worker; each step fails alone. */
+    private fun housekeeping() {
+        // The transfer history keeps 30 days: pruned once per start.
+        runCatching { org.desklink.mobile.plugins.share.TransferHistory.store(this).prune() }
+        runCatching { org.desklink.mobile.plugins.share.TransferNotification.sweep(this) }
+        // Received files that could not be saved are kept a week; leftovers of a crash a day. Not only when a transfer starts.
+        runCatching { org.desklink.mobile.plugins.share.UnpublishedFiles.prune(this) }
+        // Long-press the app icon: "New note" and "Add to Bucket" (added beside the share shortcuts). A binder call to the launcher.
+        runCatching {
+            listOf(
+                Triple("new_note", R.string.shortcut_new_note, R.drawable.shortcut_new_note) to org.desklink.mobile.ui.MainActivity.ACTION_NEW_NOTE,
+                Triple("add_to_bucket", R.string.shortcut_add_to_bucket, R.drawable.shortcut_bucket) to org.desklink.mobile.ui.MainActivity.ACTION_ADD_TO_BUCKET,
+            ).forEach { (info, action) ->
+                val (id, label, icon) = info
+                androidx.core.content.pm.ShortcutManagerCompat.pushDynamicShortcut(
+                    this,
+                    androidx.core.content.pm.ShortcutInfoCompat.Builder(this, id)
+                        .setShortLabel(getString(label))
+                        .setIcon(androidx.core.graphics.drawable.IconCompat.createWithResource(this, icon))
+                        .setIntent(android.content.Intent(action).setClass(this, org.desklink.mobile.ui.MainActivity::class.java))
+                        .build(),
+                )
             }
         }
     }
@@ -739,6 +745,9 @@ class DeskLinkApplication : Application() {
         }
 
     companion object {
+        /** Housekeeping (history prune, stale-notification sweep, shortcuts) waits this long after the process starts. */
+        const val HOUSEKEEPING_DELAY_MS = 5_000L
+
         @JvmStatic
         private lateinit var _instance: DeskLinkApplication
 
