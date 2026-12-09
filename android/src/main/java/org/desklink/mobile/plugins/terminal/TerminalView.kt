@@ -772,41 +772,71 @@ class TerminalView(context: Context, private val host: Host) : View(context), Te
         return object : BaseInputConnection(this, true) {
             // What the keyboard is still composing has already gone to the session: a terminal has no "pending" text, and
             // keyboards that keep the last word composing until the next key (the tablet's did) left the last letters of
-            // everything typed unsent ("ech" of "echo"). A change to the composing text is sent as what changed.
-            private var composing = ""
+            // everything typed unsent ("ech" of "echo"). So every change is sent as what changed, against a mirror of what
+            // this keyboard has typed since the last Enter or key: a word it finishes, declares composing again or re-sends
+            // (Gboard after a Backspace, resynchronising keyboards) is the same text and sends nothing twice.
+            private val mirror = StringBuilder()
+            private var compStart = -1
+            private var epoch = keyEpoch
+
+            private fun fresh() {
+                if (epoch != keyEpoch) { mirror.setLength(0); compStart = -1; epoch = keyEpoch }
+            }
 
             override fun setComposingText(text: CharSequence, newCursorPosition: Int): Boolean {
-                replaceComposing(text.toString())
+                fresh()
+                val start = if (compStart in 0..mirror.length) compStart else mirror.length
+                replace(start, text.toString())
+                compStart = start
                 return true
             }
 
             override fun commitText(text: CharSequence, newCursorPosition: Int): Boolean {
-                replaceComposing(text.toString())
-                composing = ""
+                fresh()
+                replace(if (compStart in 0..mirror.length) compStart else mirror.length, text.toString())
+                compStart = -1
                 return true
             }
 
             override fun finishComposingText(): Boolean {
-                composing = ""
+                compStart = -1
+                return true
+            }
+
+            override fun setComposingRegion(start: Int, end: Int): Boolean {
+                fresh()
+                // Only a region ending at the cursor is text this mirror knows; anything else starts over.
+                compStart = if (end == mirror.length && start in 0..end) start else -1
                 return true
             }
 
             override fun deleteSurroundingText(beforeLength: Int, afterLength: Int): Boolean {
+                fresh()
                 // Some IMEs (Samsung with spell check) delete several characters at once.
                 repeat(beforeLength) { sendKey(KeyEvent.KEYCODE_DEL, null) }
-                composing = composing.dropLast(minOf(beforeLength, composing.length))
+                mirror.setLength(maxOf(0, mirror.length - beforeLength))
+                if (compStart > mirror.length) compStart = -1
                 return true
             }
 
-            private fun replaceComposing(next: String) {
+            override fun getTextBeforeCursor(n: Int, flags: Int): CharSequence = mirror.takeLast(maxOf(0, n)).toString()
+            override fun getTextAfterCursor(n: Int, flags: Int): CharSequence = ""
+            override fun getSelectedText(flags: Int): CharSequence? = null
+
+            /** Makes mirror[start..] read [next], sending only the difference (Backspaces, then the new tail). */
+            private fun replace(start: Int, next: String) {
+                val old = mirror.substring(start)
                 var keep = 0
-                while (keep < composing.length && keep < next.length && composing[keep] == next[keep]) keep++
+                while (keep < old.length && keep < next.length && old[keep] == next[keep]) keep++
                 // Never between the halves of a surrogate pair.
-                if (keep in 1 until composing.length && Character.isHighSurrogate(composing[keep - 1])) keep--
-                repeat(composing.codePointCount(keep, composing.length)) { sendKey(KeyEvent.KEYCODE_DEL, null) }
+                if (keep in 1 until old.length && Character.isHighSurrogate(old[keep - 1])) keep--
+                repeat(old.codePointCount(keep, old.length)) { sendKey(KeyEvent.KEYCODE_DEL, null) }
                 val rest = next.substring(keep)
                 if (rest.isNotEmpty()) sendText(rest)
-                composing = next
+                mirror.setLength(start)
+                mirror.append(next)
+                if ('\n' in next) { mirror.setLength(0); compStart = -1 } // a new line: nothing before it is editable
+                if (mirror.length > MIRROR_MAX) { val cut = mirror.length - MIRROR_MAX; mirror.delete(0, cut); compStart = -1 }
             }
         }
     }
@@ -819,8 +849,12 @@ class TerminalView(context: Context, private val host: Host) : View(context), Te
         host.send(TerminalKeys.text(text.replace('\n', '\r'), modifiers.ctrl, modifiers.alt))
     }
 
+    /** Bumped by every key that does not come from the keyboard's text: its mirror then starts over. */
+    private var keyEpoch = 0
+
     private fun sendKey(keyCode: Int, event: KeyEvent?): Boolean {
         val s = screen ?: return false
+        if (event != null) keyEpoch++
         stopSelection()
         toLive()
         val modifiers = host.takeModifiers()
@@ -908,6 +942,8 @@ class TerminalView(context: Context, private val host: Host) : View(context), Te
             if (keepPlace) (topRow - shift).coerceIn(-history, 0) else 0
 
         private const val BLINK_MS = 530L
+        /** The keyboard mirror keeps this much typed text (a terminal line); older text is not editable anyway. */
+        private const val MIRROR_MAX = 200
         private const val PAD_X_DP = 6f
         private const val PAD_Y_DP = 4f
         private const val HANDLE_DP = 10f

@@ -162,11 +162,13 @@ class KeyInputConnectionTest {
     }
 
     @Test fun aHardwareShiftOnItsOwnSendsNothingAndALetterKeepsItsModifiers() {
-        assertTrue(view.onKeyUp(KeyEvent.KEYCODE_SHIFT_LEFT, KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_SHIFT_LEFT)))
+        // Hardware keys go out on key-down (a held key repeats); the key-up only consumes.
+        assertTrue(view.onKeyDown(KeyEvent.KEYCODE_SHIFT_LEFT, KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_SHIFT_LEFT)))
         assertEquals(emptyList<String>(), sent())
         mods.tap(Mod.ALT, 0)
-        val ev = KeyEvent(0, 0, KeyEvent.ACTION_UP, KeyEvent.KEYCODE_T, 0, KeyEvent.META_CTRL_ON)
-        view.onKeyUp(KeyEvent.KEYCODE_T, ev)
+        val ev = KeyEvent(0, 0, KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_T, 0, KeyEvent.META_CTRL_ON)
+        view.onKeyDown(KeyEvent.KEYCODE_T, ev)
+        assertTrue(view.onKeyUp(KeyEvent.KEYCODE_T, KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_T)))
         assertEquals(listOf("ctrl+alt+t"), sent())
     }
 
