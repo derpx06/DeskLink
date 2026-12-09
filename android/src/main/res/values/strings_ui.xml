@@ -391,6 +391,20 @@ SPDX-License-Identifier: GPL-2.0-only OR GPL-3.0-only OR LicenseRef-KDE-Accepted
     <string name="remote_key_home_description">Home on %1$s</string>
     <string name="remote_key_recents_description">Recents on %1$s</string>
     <string name="remote_key_super">Super key</string>
+    <string name="remote_key_fn">Function keys F1 to F12</string>
+    <string name="remote_key_enter">Enter</string>
+    <string name="remote_key_backspace">Backspace</string>
+    <string name="remote_key_delete">Delete</string>
+    <string name="remote_key_pgup">Page up</string>
+    <string name="remote_key_pgdn">Page down</string>
+    <string name="remote_mod_once">On for the next key</string>
+    <string name="remote_mod_locked">Locked until tapped again</string>
+    <string name="remote_key_paste">Type the phone\'s clipboard</string>
+    <string name="remote_key_middle_click">Middle click</string>
+    <string name="remote_paste_empty">The phone\'s clipboard has no text</string>
+    <string name="remote_keys_toggle">Keys</string>
+    <string name="remote_keys_toggle_description">Show or hide the key row</string>
+    <string name="remote_keys_hint">Tap a modifier for the next key; hold it to lock.</string>
     <string name="remote_zoom_reset">Reset zoom</string>
     <!-- UI v4: transfers -->
     <string name="transfers_speed">%1$s/s</string>

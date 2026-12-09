@@ -67,12 +67,13 @@ abstract class ActivitiesShots : ShotTest() {
         mode: ControlMode = ControlMode.Touch, granted: Boolean = true, visible: Boolean = true, display: String = "mirror", soundOn: Boolean = false, fill: Boolean = false,
         keys: Boolean = false, reason: String? = null, askAgain: Boolean = false, asking: Boolean = true, hint: String? = null,
     ) = @Composable {
+        val keyMods = androidx.compose.runtime.remember { org.desklink.mobile.plugins.mousepad.StickyModifiers().apply { ctrl = true } }
         Desktop {
             DeskControls(
                 visible = visible, deviceName = desk, rttMs = 9, live = true, controlEnabled = granted, mode = mode,
                 onMode = {}, onBack = {}, onEnd = {}, onLeft = {}, onRight = {}, onKeyboard = {}, onMore = {},
                 reason = reason, onAllowControl = if (askAgain) ({}) else null, asking = asking, display = display, soundOn = soundOn, fill = fill, hint = hint,
-                keys = { if (keys) DeskKeyRow(granted, ctrl = true, alt = false, onKey = {}, onCtrl = {}, onAlt = {}) },
+                keys = { if (keys) DeskKeyRow(granted, keyMods, onKey = {}, onMod = {}, onModHold = {}) },
             )
         }
     }

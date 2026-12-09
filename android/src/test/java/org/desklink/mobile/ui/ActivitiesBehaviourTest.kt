@@ -20,7 +20,9 @@ import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.longClick
 import androidx.compose.ui.unit.dp
 import org.desklink.mobile.plugins.capture.CaptureAction
 import org.desklink.mobile.plugins.capture.CaptureActions
@@ -188,30 +190,52 @@ class ActivitiesBehaviourTest {
         compose.onNodeWithContentDescription("End").assertExists()
     }
 
-    @Test fun theKeyRowSendsItsKeysAndLatchesCtrlAndAlt() {
+    @Test fun theKeyRowSendsItsKeysAndShowsEachModifiersState() {
         val log = mutableListOf<String>()
+        val mods = org.desklink.mobile.plugins.mousepad.StickyModifiers()
+        mods.ctrl = true
+        mods.hold(org.desklink.mobile.plugins.mousepad.Mod.ALT)
         compose.setContent {
-            DeskLinkDarkTheme(compose.activity) { DeskKeyRow(true, ctrl = true, alt = false, onKey = { log += it.name }, onCtrl = { log += "ctrl" }, onAlt = { log += "alt" }) }
+            DeskLinkDarkTheme(compose.activity) { DeskKeyRow(true, mods, onKey = { log += it.name }, onMod = { log += it.name }, onModHold = { log += "hold" + it.name }) }
         }
-        compose.onNodeWithText("esc").performClick()
-        compose.onNodeWithText("tab").performClick()
-        compose.onNodeWithText("ctrl").performClick()
-        compose.onNodeWithText("alt").performClick()
+        compose.onNodeWithText("Esc").performClick()
+        compose.onNodeWithText("Tab").performClick()
+        compose.onNodeWithText("Ctrl").performClick()
+        compose.onNodeWithText("Shift").performClick()
+        compose.onNodeWithText("Shift").performTouchInput { longClick() }
         compose.onNodeWithContentDescription("Super key").performClick()
         compose.onNodeWithContentDescription("Left arrow").performClick()
-        compose.onNodeWithContentDescription("Up arrow").performClick()
-        compose.onNodeWithContentDescription("Down arrow").performClick()
-        compose.onNodeWithContentDescription("Right arrow").performClick()
-        assertEquals(listOf("ESCAPE", "TAB", "ctrl", "alt", "SUPER", "LEFT", "UP", "DOWN", "RIGHT"), log)
-        // Ctrl is latched, alt is not: the state is in the tree, not only in the colour.
-        compose.onNodeWithText("ctrl").assertIsSelected()
-        compose.onNodeWithText("alt").assertIsNotSelected()
+        compose.onNodeWithContentDescription("Enter").performClick()
+        compose.onNodeWithContentDescription("Backspace").performClick()
+        compose.onNodeWithContentDescription("Page down").performScrollTo().performClick()
+        assertEquals(listOf("ESCAPE", "TAB", "CTRL", "SHIFT", "holdSHIFT", "SUPER", "LEFT", "ENTER", "BACKSPACE", "PAGE_DOWN"), log)
+        // Ctrl is latched once, Alt locked (shown in capitals), Shift off: the state is in the tree, not only in the colour.
+        compose.onNodeWithText("Ctrl").assertIsSelected()
+        compose.onNodeWithText("ALT").assertIsSelected()
+        compose.onNodeWithText("Shift").assertIsNotSelected()
+        // "Fn" swaps the row to F1-F12.
+        compose.onNodeWithText("Fn").performClick()
+        compose.onNodeWithText("F5").performClick()
+        compose.onNodeWithText("Esc").assertDoesNotExist()
+        assertEquals("F5", log.last())
+    }
+
+    @Test fun theKeyRowOffersPasteAndMiddleClick() {
+        val log = mutableListOf<String>()
+        compose.setContent {
+            DeskLinkDarkTheme(compose.activity) {
+                DeskKeyRow(true, org.desklink.mobile.plugins.mousepad.StickyModifiers(), {}, {}, {}, onPaste = { log += "paste" }, onMiddleClick = { log += "mid" })
+            }
+        }
+        compose.onNodeWithText("Paste").performClick()
+        compose.onNodeWithText("Mid").performClick()
+        assertEquals(listOf("paste", "mid"), log)
     }
 
     @Test fun aDisabledKeyRowSendsNothing() {
         val log = mutableListOf<String>()
-        compose.setContent { DeskLinkDarkTheme(compose.activity) { DeskKeyRow(false, false, false, { log += "k" }, { log += "c" }, { log += "a" }) } }
-        compose.onNodeWithText("esc").assertIsNotEnabled()
+        compose.setContent { DeskLinkDarkTheme(compose.activity) { DeskKeyRow(false, org.desklink.mobile.plugins.mousepad.StickyModifiers(), { log += "k" }, { log += "m" }, { log += "h" }) } }
+        compose.onNodeWithText("Esc").assertIsNotEnabled()
         compose.onNodeWithContentDescription("Super key").assertIsNotEnabled()
         assertEquals(emptyList<String>(), log)
     }
@@ -410,14 +434,14 @@ class ActivitiesBehaviourTest {
 
     @Test fun theKeyRowMapsToTheDesktopsSpecialKeyCodes() {
         // The desktop's `special_key_to_keysym` codes, written out: a wrong mapping types the wrong key on the computer.
-        val table = mapOf(
-            org.desklink.mobile.plugins.mousepad.DeskKey.TAB to 2, org.desklink.mobile.plugins.mousepad.DeskKey.LEFT to 4,
-            org.desklink.mobile.plugins.mousepad.DeskKey.UP to 5, org.desklink.mobile.plugins.mousepad.DeskKey.RIGHT to 6,
-            org.desklink.mobile.plugins.mousepad.DeskKey.DOWN to 7, org.desklink.mobile.plugins.mousepad.DeskKey.ESCAPE to 14,
-            org.desklink.mobile.plugins.mousepad.DeskKey.SUPER to 40,
+        val k = org.desklink.mobile.plugins.mousepad.DeskKey.values().associateBy { it.name }
+        val table = mutableMapOf(
+            "TAB" to 2, "LEFT" to 4, "UP" to 5, "RIGHT" to 6, "DOWN" to 7, "ESCAPE" to 14, "SUPER" to 40,
+            "ENTER" to 12, "BACKSPACE" to 1, "DELETE" to 13, "HOME" to 10, "END" to 11, "PAGE_UP" to 8, "PAGE_DOWN" to 9,
         )
-        assertEquals(org.desklink.mobile.plugins.mousepad.DeskKey.values().size, table.size)
-        for ((key, code) in table) assertEquals(key.name, code, org.desklink.mobile.plugins.mousepad.MousePadActivity.specialKeyCode(key))
+        for (n in 1..12) table["F$n"] = 20 + n
+        assertEquals(k.size, table.size)
+        for ((name, code) in table) assertEquals(name, code, org.desklink.mobile.plugins.mousepad.MousePadActivity.specialKeyCode(k.getValue(name)))
     }
 
     @Test fun theLatencyIsOneLeftToRightRunAndTheLiveBadgeShows() {
