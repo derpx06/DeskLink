@@ -72,7 +72,7 @@ abstract class ActivitiesShots : ShotTest() {
                 visible = visible, deviceName = desk, rttMs = 9, live = true, controlEnabled = granted, mode = mode,
                 onMode = {}, onBack = {}, onEnd = {}, onLeft = {}, onRight = {}, onKeyboard = {}, onMore = {},
                 reason = reason, onAllowControl = if (askAgain) ({}) else null, asking = asking, display = display, soundOn = soundOn, fill = fill, hint = hint,
-                keys = { if (keys) DeskKeyRow(granted, ctrl = true, alt = false, onKey = {}, onCtrl = {}, onAlt = {}) },
+                keys = { if (keys) DeskKeyRow(granted, org.desklink.mobile.plugins.mousepad.StickyModifiers().apply { ctrl = true }, onKey = {}, onMod = {}, onModHold = {}) },
             )
         }
     }

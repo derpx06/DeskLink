@@ -49,6 +49,10 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
@@ -192,6 +196,9 @@ fun DeskControls(
     soundOn: Boolean = false,
     onSound: () -> Unit = {},
     keys: @Composable () -> Unit = {},
+    /** The key row without the soft keyboard: shown, and flipping it. */
+    keysShown: Boolean = false,
+    onKeys: () -> Unit = {},
     /** Gets whether the bottom bar is too narrow for Fit and Sound: they then belong in the menu. */
     moreMenu: @Composable (compact: Boolean) -> Unit = {},
     /** Keep the chrome out of the camera cutout (landscape: the notch is a side edge); shots pass a notch. */
@@ -313,6 +320,7 @@ fun DeskControls(
                             }
                             screenLabel?.let { PillText(it, true, description = stringResource(R.string.remote_switch_screen), onClick = onSwitchScreen) }
                             ToolChip(R.drawable.sym_keyboard, stringResource(R.string.remote_key_keyboard), enabled = input, onClick = onKeyboard)
+                            PillText(stringResource(R.string.remote_keys_toggle), input, selected = keysShown, mono = true, description = stringResource(R.string.remote_keys_toggle_description), onClick = onKeys)
                             if (!compact) {
                                 // Switches with fixed names: a screen reader says "Desk sound, on", not a label that flips with the state.
                                 if (!extend) ToolChip(R.drawable.sym_aspect_ratio, stringResource(R.string.remote_zoom_fill), selected = fill, toggle = true, onClick = onFill)
@@ -517,24 +525,41 @@ internal fun PillText(
 }
 
 /** A key cap of the keyboard row: a 40 dp 12 dp-rounded key on the raised surface with an edge, 48 dp to touch. A [label] or an [icon]. */
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
-internal fun KeyCap(label: String?, description: String?, enabled: Boolean, @DrawableRes icon: Int? = null, selected: Boolean = false, onClick: () -> Unit) {
+internal fun KeyCap(
+    label: String?,
+    description: String?,
+    enabled: Boolean,
+    @DrawableRes icon: Int? = null,
+    selected: Boolean = false,
+    /** Held until tapped again: drawn with a heavy edge, and said so to a screen reader. */
+    locked: Boolean = false,
+    /** What the tap/hold does, spoken after the key's name ("on for the next key" / "locked"). */
+    state: String? = null,
+    onLongClick: (() -> Unit)? = null,
+    onClick: () -> Unit,
+) {
     val c = chrome()
-    val ink = if (selected) c.onSelected else if (enabled) c.ink else c.off
+    val ink = if (selected || locked) c.onSelected else if (enabled) c.ink else c.off
     Box(
         Modifier
             .heightIn(min = 48.dp)
             .widthIn(min = 48.dp)
-            .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
-            .semantics { this.selected = selected; description?.let { contentDescription = it } },
+            .combinedClickable(enabled = enabled, role = Role.Button, onLongClick = onLongClick, onClick = onClick)
+            .semantics {
+                this.selected = selected || locked
+                description?.let { contentDescription = it }
+                state?.let { stateDescription = it }
+            },
         contentAlignment = Alignment.Center,
     ) {
         Box(
             Modifier
                 .heightIn(min = 40.dp)
                 .widthIn(min = 44.dp)
-                .background(if (selected) c.selected else c.key, ButtonShape)
-                .border(1.dp, c.keyEdge, ButtonShape)
+                .background(if (selected || locked) c.selected else c.key, ButtonShape)
+                .border(if (locked) 2.5.dp else 1.dp, if (locked) c.onSelected else c.keyEdge, ButtonShape)
                 .padding(horizontal = 10.dp),
             contentAlignment = Alignment.Center,
         ) {
@@ -561,40 +586,74 @@ internal fun ToolChip(@DrawableRes icon: Int, description: String, enabled: Bool
     }
 }
 
-/** The keys a phone keyboard lacks. */
-enum class DeskKey { ESCAPE, TAB, SUPER, LEFT, UP, DOWN, RIGHT }
+/** The keys a phone keyboard lacks. F1..F12 are `FUNCTION[n-1]`. */
+enum class DeskKey { ESCAPE, TAB, SUPER, LEFT, UP, DOWN, RIGHT, ENTER, BACKSPACE, DELETE, HOME, END, PAGE_UP, PAGE_DOWN, F1, F2, F3, F4, F5, F6, F7, F8, F9, F10, F11, F12 }
 
 /**
- * The key row over the picture while the keyboard is up: rounded caps (40 dp to see, 48 dp to touch), mono labels, Ctrl and
- * Alt latch ([ctrl], [alt] say whether they are latched). It scrolls under a fading edge where it is wider than the screen.
+ * The key row over the picture: rounded caps (40 dp to see, 48 dp to touch), mono labels. Ctrl, Shift, Alt and Super
+ * latch: a tap holds one for the next key, a long press or a quick second tap locks it until tapped again ([mods] holds
+ * the state, [onMod] and [onModHold] change it). "Fn" swaps the row to F1-F12. It scrolls under a fading edge where it is
+ * wider than the screen; [hint] is the one-line first-time explanation above it.
  */
 @Composable
 fun DeskKeyRow(
     enabled: Boolean,
-    ctrl: Boolean,
-    alt: Boolean,
+    mods: StickyModifiers,
     onKey: (DeskKey) -> Unit,
-    onCtrl: () -> Unit,
-    onAlt: () -> Unit,
+    onMod: (Mod) -> Unit,
+    onModHold: (Mod) -> Unit,
     modifier: Modifier = Modifier,
     /** A phone or tablet has no Super key. */
     showSuper: Boolean = true,
+    hint: String? = null,
 ) {
     val scroll = rememberScrollState()
-    Row(
-        modifier = modifier.edgeFade(scroll).horizontalScroll(scroll),
-        horizontalArrangement = Arrangement.spacedBy(2.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        KeyCap("esc", null, enabled) { onKey(DeskKey.ESCAPE) }
-        KeyCap("tab", null, enabled) { onKey(DeskKey.TAB) }
-        KeyCap("ctrl", null, enabled, selected = ctrl) { onCtrl() }
-        KeyCap("alt", null, enabled, selected = alt) { onAlt() }
-        if (showSuper) KeyCap("super", stringResource(R.string.remote_key_super), enabled) { onKey(DeskKey.SUPER) }
-        KeyCap(null, stringResource(R.string.terminal_key_left), enabled, R.drawable.sym_arrow_back) { onKey(DeskKey.LEFT) }
-        KeyCap(null, stringResource(R.string.terminal_key_up), enabled, R.drawable.sym_arrow_upward) { onKey(DeskKey.UP) }
-        KeyCap(null, stringResource(R.string.terminal_key_down), enabled, R.drawable.sym_arrow_downward) { onKey(DeskKey.DOWN) }
-        KeyCap(null, stringResource(R.string.terminal_key_right), enabled, R.drawable.sym_arrow_forward) { onKey(DeskKey.RIGHT) }
+    var fn by remember { mutableStateOf(false) }
+    val c = chrome()
+    @Composable
+    fun mod(m: Mod, label: String, description: String?) {
+        val latch = mods[m]
+        KeyCap(
+            if (latch == Latch.LOCKED) label.uppercase() else label, description, enabled,
+            selected = latch == Latch.ONCE, locked = latch == Latch.LOCKED,
+            state = when (latch) {
+                Latch.OFF -> null
+                Latch.ONCE -> stringResource(R.string.remote_mod_once)
+                Latch.LOCKED -> stringResource(R.string.remote_mod_locked)
+            },
+            onLongClick = { onModHold(m) },
+        ) { onMod(m) }
+    }
+    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        if (hint != null) Text(hint, style = org.desklink.mobile.ui.compose.DeskLinkType.metaSmall, color = c.ink, modifier = Modifier.background(c.bar, ButtonShape).padding(horizontal = 10.dp, vertical = 4.dp))
+        Row(
+            modifier = modifier.edgeFade(scroll).horizontalScroll(scroll),
+            horizontalArrangement = Arrangement.spacedBy(2.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            mod(Mod.CTRL, "Ctrl", null)
+            mod(Mod.SHIFT, "Shift", null)
+            mod(Mod.ALT, "Alt", null)
+            if (showSuper) mod(Mod.SUPER, "Super", stringResource(R.string.remote_key_super))
+            KeyCap("Fn", stringResource(R.string.remote_key_fn), enabled, selected = fn) { fn = !fn }
+            if (fn) {
+                for (n in 1..12) KeyCap("F$n", null, enabled) { onKey(DeskKey.valueOf("F$n")) }
+            } else {
+                KeyCap("Esc", null, enabled) { onKey(DeskKey.ESCAPE) }
+                KeyCap("Tab", null, enabled) { onKey(DeskKey.TAB) }
+                KeyCap("Enter", stringResource(R.string.remote_key_enter), enabled) { onKey(DeskKey.ENTER) }
+                KeyCap("\u232b", stringResource(R.string.remote_key_backspace), enabled) { onKey(DeskKey.BACKSPACE) }
+                KeyCap("Del", stringResource(R.string.remote_key_delete), enabled) { onKey(DeskKey.DELETE) }
+                KeyCap(null, stringResource(R.string.terminal_key_left), enabled, R.drawable.sym_arrow_back) { onKey(DeskKey.LEFT) }
+                KeyCap(null, stringResource(R.string.terminal_key_up), enabled, R.drawable.sym_arrow_upward) { onKey(DeskKey.UP) }
+                KeyCap(null, stringResource(R.string.terminal_key_down), enabled, R.drawable.sym_arrow_downward) { onKey(DeskKey.DOWN) }
+                KeyCap(null, stringResource(R.string.terminal_key_right), enabled, R.drawable.sym_arrow_forward) { onKey(DeskKey.RIGHT) }
+                KeyCap("Home", null, enabled) { onKey(DeskKey.HOME) }
+                KeyCap("End", null, enabled) { onKey(DeskKey.END) }
+                KeyCap("PgUp", stringResource(R.string.remote_key_pgup), enabled) { onKey(DeskKey.PAGE_UP) }
+                KeyCap("PgDn", stringResource(R.string.remote_key_pgdn), enabled) { onKey(DeskKey.PAGE_DOWN) }
+            }
+        }
     }
 }
 

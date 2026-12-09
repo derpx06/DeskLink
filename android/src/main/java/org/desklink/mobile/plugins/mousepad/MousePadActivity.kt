@@ -135,7 +135,6 @@ class MousePadActivity : AppCompatActivity(), SharedPreferences.OnSharedPreferen
     private var displayDpiMultiplier = 1.0f
     private var scrollDirection = 1
     private var scrollCoefficient = 1.0
-    private var autoKeyboard by mutableStateOf(true)
     private var autoHideControls by mutableStateOf(true)
     private var haptics = true
     private var accelerationProfile = PointerAccelerationProfileFactory.getProfileWithName("default")
@@ -341,14 +340,9 @@ class MousePadActivity : AppCompatActivity(), SharedPreferences.OnSharedPreferen
         }
         LaunchedEffect(Unit) { setSystemBarsHidden(true); barsHidden = true }
         HiddenKeyboard()
-        // A text input on the desktop took focus: up comes the keyboard, the
-        // way it does for the phone's own fields — and down when it leaves.
-        val textFocus = plugin?.desktopTextFocus
         val input = controlInputEnabled(controlEnabled, controlMode)
-        // Keyed on the report itself, not its Boolean: each report runs this again.
-        LaunchedEffect(textFocus, input) {
-            keyboardForTextFocus(textFocus, input, autoKeyboard)?.let(::setKeyboardShown)
-        }
+        // The soft keyboard opens only from the keyboard button (or a hardware keyboard): never from the desktop's
+        // text focus, a resume, a rotation or a tap on the picture.
         // View sends nothing: the keyboard goes away and what is still typed is dropped.
         LaunchedEffect(input) {
             keyboardView?.setInputEnabled(input)
@@ -793,26 +787,43 @@ class MousePadActivity : AppCompatActivity(), SharedPreferences.OnSharedPreferen
      */
     @Composable
     private fun KeyBar(controlEnabled: Boolean, modifier: Modifier = Modifier, onUsed: () -> Unit = {}) {
-        val pad = { mousePadPlugin() }
-        fun special(code: Int) {
+        val prefs = remember { androidx.preference.PreferenceManager.getDefaultSharedPreferences(this@MousePadActivity) }
+        var hint by remember { mutableStateOf(!prefs.getBoolean(KEYS_HINT_SEEN, false)) }
+        fun used() {
             onUsed()
-            val np = NetworkPacket(MousePadPlugin.PACKET_TYPE_MOUSEPAD_REQUEST)
-            np["specialKey"] = code
-            stickyModifiers.applyTo(np)
-            pad()?.sendPacket(np)
+            if (hint) { hint = false; prefs.edit().putBoolean(KEYS_HINT_SEEN, true).apply() }
         }
         DeskKeyRow(
             enabled = controlEnabled,
-            ctrl = stickyModifiers.ctrl,
-            alt = stickyModifiers.alt,
+            mods = stickyModifiers,
             onKey = { key ->
-                special(specialKeyCode(key))
+                used()
+                pressSpecial(specialKeyCode(key))
             },
-            onCtrl = { onUsed(); stickyModifiers.ctrl = !stickyModifiers.ctrl },
-            onAlt = { onUsed(); stickyModifiers.alt = !stickyModifiers.alt },
+            onMod = { m ->
+                used()
+                // A second tap on a one-shot Super is the Super key on its own (the desk's Activities).
+                if (m == Mod.SUPER && stickyModifiers[Mod.SUPER] == Latch.ONCE) {
+                    pressSpecial(SPECIAL_SUPER)
+                } else {
+                    stickyModifiers.tap(m, SystemClock.uptimeMillis())
+                }
+            },
+            onModHold = { used(); stickyModifiers.hold(it) },
             modifier = modifier,
             showSuper = !peerIsPhone(),
+            hint = if (hint) getString(R.string.remote_keys_hint) else null,
         )
+    }
+
+    /** One desk key with the latched modifiers; a Super latch that no key followed goes out with it. */
+    private fun pressSpecial(code: Int) {
+        val np = NetworkPacket(MousePadPlugin.PACKET_TYPE_MOUSEPAD_REQUEST)
+        np["specialKey"] = code
+        stickyModifiers.applyTo(np)
+        val plugin = mousePadPlugin()
+        if (plugin == null) controlNotReady() else plugin.sendPacket(np)
+        keyboardView?.resetTextMirror()
     }
 
     /** The view the soft keyboard types into; composed in every layout so a
@@ -877,6 +888,7 @@ class MousePadActivity : AppCompatActivity(), SharedPreferences.OnSharedPreferen
         }
         val input = controlInputEnabled(controlEnabled, controlMode)
         val keyboardUp = WindowInsets.isImeVisible
+        var keysShown by remember { mutableStateOf(false) }
         // The strip is dismissed by the person or after a while, once per distinct state (a new refusal is a new
         // state); control granted clears it at once, and a later loss of control may show it again.
         val plugin = screenControlPlugin()
@@ -933,7 +945,9 @@ class MousePadActivity : AppCompatActivity(), SharedPreferences.OnSharedPreferen
                 onFill = { touch(); fillScreen = !fillScreen },
                 soundOn = soundOn,
                 onSound = onSoundToggle,
-                keys = { if (keyboardUp) KeyBar(input, onUsed = touch) },
+                keys = { if (keyboardUp || keysShown) KeyBar(input, onUsed = touch) },
+                keysShown = keysShown,
+                onKeys = { touch(); keysShown = !keysShown },
                 onMore = { touch(); more = true },
                 screenLabel = screenControlPlugin()?.takeIf { it.remoteScreenCount > 1 }?.let { stringResource(R.string.remote_screen_of, it.remoteScreenIndex + 1, it.remoteScreenCount) },
                 onSwitchScreen = { touch(); DeskLinkApplication.getInstance().switchRemoteScreen(deviceId) },
@@ -1163,8 +1177,7 @@ class MousePadActivity : AppCompatActivity(), SharedPreferences.OnSharedPreferen
 
         // A percentage: 100 moves the content exactly with the fingers.
         scrollCoefficient = 1.0
-        // Fixed defaults (no longer settings): the keyboard opens for a text field, the controls hide, the screen stays on.
-        autoKeyboard = true
+        // Fixed defaults (no longer settings): the controls hide, the screen stays on.
         autoHideControls = true
         haptics = true
         window.addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
@@ -1191,17 +1204,6 @@ class MousePadActivity : AppCompatActivity(), SharedPreferences.OnSharedPreferen
     enum class BackgroundAction { NONE, END_NOW, END_AFTER_GRACE }
 
     companion object {
-        /**
-         * What a desktop text-focus report does to the keyboard while control is held: up for a
-         * text field (every report, also after Back put it away), down for anything else; nothing
-         * without input or before any report. Null: leave it as it is.
-         */
-        fun keyboardForTextFocus(
-            focus: org.desklink.mobile.plugins.screen.DesktopTextFocus?,
-            input: Boolean,
-            autoKeyboard: Boolean,
-        ): Boolean? = focus?.takeIf { input && autoKeyboard && it.serial > 0 }?.editable
-
         /** The desktop's `specialKey` code for a key of the key row (pinned by a literal table in a test). */
         fun specialKeyCode(key: DeskKey): Int = when (key) {
             DeskKey.ESCAPE -> SPECIAL_ESCAPE
@@ -1211,6 +1213,14 @@ class MousePadActivity : AppCompatActivity(), SharedPreferences.OnSharedPreferen
             DeskKey.UP -> SPECIAL_UP
             DeskKey.DOWN -> SPECIAL_DOWN
             DeskKey.RIGHT -> SPECIAL_RIGHT
+            DeskKey.ENTER -> 12
+            DeskKey.BACKSPACE -> 1
+            DeskKey.DELETE -> 13
+            DeskKey.HOME -> 10
+            DeskKey.END -> 11
+            DeskKey.PAGE_UP -> 8
+            DeskKey.PAGE_DOWN -> 9
+            else -> 21 + (key.ordinal - DeskKey.F1.ordinal) // F1..F12
         }
 
         /** A view of the desk left running behind another app ends after this long. */
@@ -1239,6 +1249,7 @@ class MousePadActivity : AppCompatActivity(), SharedPreferences.OnSharedPreferen
         private const val CONTROLS_HIDE_MS = 4_000L
         // Desktop `specialKey` codes (KeyListenerView.SpecialKeysMap, and the
         // desktop's `special_key_to_keysym`).
+        private const val KEYS_HINT_SEEN = "remote_keys_hint_seen"
         private const val SPECIAL_TAB = 2
         private const val SPECIAL_LEFT = 4
         private const val SPECIAL_UP = 5
