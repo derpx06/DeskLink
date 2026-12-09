@@ -9,7 +9,7 @@
 .prose h1 em{font-style:italic;color:var(--acc-text)}
 .lede{margin:22px 0 0;max-width:58ch;font-size:clamp(18px,.4vw + 15px,21px);line-height:1.55;color:var(--fg2)}
 .prose h2{margin:2.4em 0 .5em;font-size:clamp(27px,1.6vw + 14px,38px);line-height:1.1;scroll-margin-top:88px}
-.prose h3{margin:1.8em 0 .4em;font-size:19px;line-height:1.3;letter-spacing:-.015em;scroll-margin-top:88px}
+.prose h3{margin:1.8em 0 .4em;font-size:22px;line-height:1.25;letter-spacing:-.015em;scroll-margin-top:88px}
 .prose p,.prose ul,.prose ol{margin:0 0 1em}
 .prose ul,.prose ol{padding-left:1.3em}
 .prose li{margin:.35em 0}
