@@ -1440,7 +1440,11 @@ class Device : PacketReceiver {
         }
         if (paired && !bootstrapPacket && np.payload != null) {
             val error = IllegalStateException(
-                "Payload-bearing ${np.type} has no WebRTC media/attachment transport",
+                if (np.type == DeskLinkProtocol.PACKET_TYPE_SHARE_REQUEST) {
+                    "The file's name could not be read, so it was not sent. Share it again."
+                } else {
+                    "Payload-bearing ${np.type} has no WebRTC media/attachment transport"
+                },
             )
             callback.onFailure(error)
             np.payload?.release()

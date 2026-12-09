@@ -143,23 +143,31 @@ object FilesHelper {
                 // Since we used Intent.CATEGORY_OPENABLE, these two columns are the only ones we are guaranteed to have: https://developer.android.com/reference/android/provider/OpenableColumns
                 val proj = arrayOf(OpenableColumns.SIZE, OpenableColumns.DISPLAY_NAME)
 
-                try {
-                    contentResolver.query(uri, proj, null, null, null).use { cursor ->
-                        val nameColumnIndex = cursor!!.getColumnIndexOrThrow(MediaStore.MediaColumns.DISPLAY_NAME)
-                        val sizeColumnIndex = cursor.getColumnIndexOrThrow(MediaStore.MediaColumns.SIZE)
-                        cursor.moveToFirst()
-
-                        val filename = cursor.getString(nameColumnIndex)
-                        // It is recommended to check for the value to be null because there are situations were we don't know the size (for instance, if the file is not local to the device)
-                        val size = if (!cursor.isNull(sizeColumnIndex)) cursor.getLong(sizeColumnIndex) else sizeDefault
-                        val lastModified = getLastModifiedTime(context, uri)
-                        return Triple(filename, size, lastModified)
+                // A file saved a moment ago can be missing from the provider's answer (null cursor, measured on a Xiaomi
+                // MediaStore right after insert): asked again shortly after, it is there. Without a name the share failed.
+                for (attempt in 0 until 3) {
+                    try {
+                        contentResolver.query(uri, proj, null, null, null)?.use { cursor ->
+                            if (cursor.moveToFirst()) {
+                                val nameColumnIndex = cursor.getColumnIndexOrThrow(OpenableColumns.DISPLAY_NAME)
+                                val sizeColumnIndex = cursor.getColumnIndexOrThrow(OpenableColumns.SIZE)
+                                val filename = cursor.getString(nameColumnIndex)
+                                // The size can be unknown (for instance, a file that is not local to the device).
+                                val size = if (!cursor.isNull(sizeColumnIndex)) cursor.getLong(sizeColumnIndex) else sizeDefault
+                                if (filename != null) return Triple(filename, size, getLastModifiedTime(context, uri))
+                            }
+                        }
                     }
+                    catch (e: Exception) {
+                        Log.e(LOG_TAG, "Problem getting file information (${e.javaClass.simpleName}), attempt ${attempt + 1}")
+                    }
+                    Thread.sleep(150L * (attempt + 1))
                 }
-                catch (e: Exception) {
-                    Log.e(LOG_TAG, "Problem getting file information (${e.javaClass.simpleName})")
-                }
-                return Triple(null, sizeDefault, null)
+                // Still nothing: a name from the address and the size from the open file, so the file is sent, not refused.
+                val size = runCatching { contentResolver.openAssetFileDescriptor(uri, "r")?.use { it.length } }.getOrNull() ?: sizeDefault
+                val name = uri.lastPathSegment?.substringAfterLast('/')?.takeIf { it.isNotBlank() } ?: "file"
+                Log.w(LOG_TAG, "No file information from the provider; sending under the name from its address")
+                return Triple(name, size, getLastModifiedTime(context, uri))
             }
 
             val (filename, size, lastModified) = when (uri.scheme) {
