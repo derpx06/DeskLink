@@ -764,6 +764,8 @@ fn os_release_maps_to_a_family_and_a_command() {
         Some(Distro::Suse)
     );
     assert_eq!(id("ID=nixos"), Some(Distro::Nix));
+    assert_eq!(id("ID=alpine\nVERSION_ID=3.22.0"), Some(Distro::Alpine));
+    assert_eq!(id("ID=postmarketos\nID_LIKE=alpine"), Some(Distro::Alpine));
     assert_eq!(id("ID=void"), None);
     assert_eq!(id(""), None);
     assert_eq!(
@@ -1088,4 +1090,60 @@ fn a_stale_portal_is_told_as_such_for_extend_and_glide() {
             assert_eq!(row(&rows, id).detail, words, "{desktop} {id}");
         }
     }
+}
+
+/// Every package constant's Alpine names, each checked against Alpine 3.22's main and community
+/// repositories with `apk search -x` (the names below exist there). An empty name is a package
+/// Alpine lacks: it gets no command.
+#[test]
+fn alpine_has_a_verified_name_for_every_package_set() {
+    use super::rules::alpine_sets;
+    const IN_ALPINE_322: &[&str] = &[
+        "gst-plugins-bad",
+        "libnice-gstreamer",
+        "gst-plugins-base",
+        "gst-plugins-good",
+        "gst-libav",
+        "gst-plugin-pipewire",
+        "pipewire",
+        "pipewire-pulse",
+        "wireplumber",
+        "xdg-desktop-portal-gnome",
+        "xdg-desktop-portal-kde",
+        "xdg-desktop-portal-wlr",
+        "xdg-desktop-portal-gtk",
+        "dunst",
+        "wl-clipboard",
+    ];
+    let sets = alpine_sets();
+    assert!(
+        sets.len() >= 12,
+        "every constant and portal family is listed"
+    );
+    for (what, packages) in sets {
+        for name in packages.alpine.split_whitespace() {
+            assert!(
+                IN_ALPINE_322.contains(&name),
+                "{what}: {name} is not an Alpine package"
+            );
+        }
+        match packages.command(Some(Distro::Alpine)) {
+            Some(command) => assert!(command.starts_with("doas apk add "), "{what}: {command}"),
+            None => assert!(packages.alpine.is_empty(), "{what}"),
+        }
+        // Unlisted names are never copied as a command, and the lines name Alpine only if it has it.
+        assert_eq!(
+            packages.lines().contains("Alpine:"),
+            !packages.alpine.is_empty()
+        );
+    }
+    // The two Alpine lacks get no command, and the others do.
+    assert_eq!(
+        Packages::same_except_alpine("x").command(Some(Distro::Alpine)),
+        None
+    );
+    assert_eq!(
+        GST_BAD.command(Some(Distro::Alpine)).as_deref(),
+        Some("doas apk add gst-plugins-bad libnice-gstreamer")
+    );
 }

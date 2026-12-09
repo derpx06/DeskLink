@@ -113,13 +113,14 @@ fn portal_backend(family: Family) -> &'static str {
 /// The same package on every family of distribution, so the System check can print the
 /// one command (Hyprland's own backend is named in the sentence above it).
 fn portal_packages(family: Family) -> Packages {
-    Packages::same(match family {
-        Family::Gnome => "xdg-desktop-portal-gnome",
-        Family::Kde => "xdg-desktop-portal-kde",
-        Family::Cosmic => "xdg-desktop-portal-cosmic",
-        Family::Wlroots => "xdg-desktop-portal-wlr",
-        Family::Classic | Family::BareWm => "xdg-desktop-portal-gtk",
-    })
+    match family {
+        Family::Gnome => Packages::same("xdg-desktop-portal-gnome"),
+        Family::Kde => Packages::same("xdg-desktop-portal-kde"),
+        // Alpine has no COSMIC portal.
+        Family::Cosmic => Packages::same_except_alpine("xdg-desktop-portal-cosmic"),
+        Family::Wlroots => Packages::same("xdg-desktop-portal-wlr"),
+        Family::Classic | Family::BareWm => Packages::same("xdg-desktop-portal-gtk"),
+    }
 }
 
 // ---- the judgement ----------------------------------------------------------
@@ -146,38 +147,45 @@ pub(super) const GST_BAD: Packages = Packages {
     fedora: "gstreamer1-plugins-bad-free libnice-gstreamer1",
     arch: "gst-plugins-bad libnice",
     opensuse: "gstreamer-plugins-bad gstreamer-libnice",
+    alpine: "gst-plugins-bad libnice-gstreamer",
 };
 const GST_BASE: Packages = Packages {
     debian: "gstreamer1.0-plugins-base",
     fedora: "gstreamer1-plugins-base",
     arch: "gst-plugins-base",
     opensuse: "gstreamer-plugins-base",
+    alpine: "gst-plugins-base",
 };
 const GST_GOOD: Packages = Packages {
     debian: "gstreamer1.0-plugins-good gstreamer1.0-x",
     fedora: "gstreamer1-plugins-good",
     arch: "gst-plugins-good",
     opensuse: "gstreamer-plugins-good",
+    alpine: "gst-plugins-good",
 };
 const GST_VIDEO: Packages = Packages {
     debian: "gstreamer1.0-plugins-good gstreamer1.0-libav",
     fedora: "gstreamer1-plugins-good gstreamer1-plugin-libav",
     arch: "gst-plugins-good gst-libav",
     opensuse: "gstreamer-plugins-good gstreamer-plugins-libav",
+    alpine: "gst-plugins-good gst-libav",
 };
 const GST_PIPEWIRE: Packages = Packages {
     debian: "gstreamer1.0-pipewire",
     fedora: "pipewire-gstreamer",
     arch: "gst-plugin-pipewire",
     opensuse: "gstreamer-plugin-pipewire",
+    alpine: "gst-plugin-pipewire",
 };
 const PIPEWIRE: Packages = Packages {
     debian: "pipewire pipewire-pulse wireplumber",
     fedora: "pipewire pipewire-pulseaudio wireplumber",
     arch: "pipewire pipewire-pulse wireplumber",
     opensuse: "pipewire pipewire-pulseaudio wireplumber",
+    alpine: "pipewire pipewire-pulse wireplumber",
 };
-const APPINDICATOR: Packages = Packages::same("gnome-shell-extension-appindicator");
+// GNOME's extension: Alpine does not package it.
+const APPINDICATOR: Packages = Packages::same_except_alpine("gnome-shell-extension-appindicator");
 const NOTIFIER: Packages = Packages::same("dunst");
 
 /// Judges `probe`: one row per feature that depends on the system, in the
@@ -833,4 +841,30 @@ pub fn evaluate(probe: &Probe) -> Vec<Check> {
         );
     }
     rows
+}
+
+/// Every package set this file offers, by name, for the test that checks Alpine's names.
+#[cfg(test)]
+pub(super) fn alpine_sets() -> Vec<(&'static str, Packages)> {
+    let mut sets = vec![
+        ("GST_BAD", GST_BAD),
+        ("GST_BASE", GST_BASE),
+        ("GST_GOOD", GST_GOOD),
+        ("GST_VIDEO", GST_VIDEO),
+        ("GST_PIPEWIRE", GST_PIPEWIRE),
+        ("PIPEWIRE", PIPEWIRE),
+        ("APPINDICATOR", APPINDICATOR),
+        ("NOTIFIER", NOTIFIER),
+        ("wl-clipboard", Packages::same("wl-clipboard")),
+    ];
+    for (name, family) in [
+        ("portal gnome", Family::Gnome),
+        ("portal kde", Family::Kde),
+        ("portal cosmic", Family::Cosmic),
+        ("portal wlroots", Family::Wlroots),
+        ("portal gtk", Family::Classic),
+    ] {
+        sets.push((name, portal_packages(family)));
+    }
+    sets
 }

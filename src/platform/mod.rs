@@ -59,6 +59,8 @@ pub struct Packages {
     pub fedora: &'static str,
     pub arch: &'static str,
     pub opensuse: &'static str,
+    /// Alpine's package names; empty where Alpine does not package it (no command is offered).
+    pub alpine: &'static str,
 }
 
 impl Packages {
@@ -68,15 +70,28 @@ impl Packages {
             fedora: name,
             arch: name,
             opensuse: name,
+            alpine: name,
+        }
+    }
+
+    /// The same name everywhere but Alpine, which does not package it.
+    const fn same_except_alpine(name: &'static str) -> Self {
+        Self {
+            alpine: "",
+            ..Self::same(name)
         }
     }
 
     /// One line per family, for the dialog and the docs.
     pub fn lines(&self) -> String {
-        format!(
+        let mut lines = format!(
             "Debian/Ubuntu: {}\nFedora: {}\nArch: {}\nopenSUSE: {}",
             self.debian, self.fedora, self.arch, self.opensuse
-        )
+        );
+        if !self.alpine.is_empty() {
+            lines.push_str(&format!("\nAlpine: {}", self.alpine));
+        }
+        lines
     }
 }
 
@@ -87,6 +102,7 @@ pub enum Distro {
     Fedora,
     Arch,
     Suse,
+    Alpine,
     Nix,
 }
 
@@ -115,6 +131,7 @@ pub fn distro_from_os_release(text: &str) -> Option<Distro> {
                 "opensuse" | "opensuse-leap" | "opensuse-tumbleweed" | "suse" | "sles" => {
                     Distro::Suse
                 }
+                "alpine" | "postmarketos" => Distro::Alpine,
                 "nixos" => Distro::Nix,
                 _ => return None,
             })
@@ -143,6 +160,11 @@ impl Packages {
             Distro::Fedora => Some(format!("sudo dnf install {}", self.fedora)),
             Distro::Arch => Some(format!("sudo pacman -S {}", self.arch)),
             Distro::Suse => Some(format!("sudo zypper install {}", self.opensuse)),
+            // Alpine's stock install has `doas` (setup-user), not sudo; an empty name is a package
+            // Alpine does not have, and nothing is offered rather than a name that does not exist.
+            Distro::Alpine => {
+                (!self.alpine.is_empty()).then(|| format!("doas apk add {}", self.alpine))
+            }
             Distro::Nix => None,
         }
     }
