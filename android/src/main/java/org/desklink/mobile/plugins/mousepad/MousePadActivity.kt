@@ -812,8 +812,29 @@ class MousePadActivity : AppCompatActivity(), SharedPreferences.OnSharedPreferen
             onModHold = { used(); stickyModifiers.hold(it) },
             modifier = modifier,
             showSuper = !peerIsPhone(),
+            onPaste = { used(); pasteClipboard() },
+            onMiddleClick = if (peerIsPhone()) null else ({ used(); mousePadPlugin()?.sendMiddleClick() ?: controlNotReady() }),
             hint = if (hint) getString(R.string.remote_keys_hint) else null,
         )
+    }
+
+    /** The phone's clipboard text, typed at the computer in chunks (an empty clipboard is said, not ignored). */
+    private fun pasteClipboard() {
+        val clip = getSystemService(android.content.ClipboardManager::class.java)?.primaryClip
+        val text = clip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.coerceToText(this)?.toString().orEmpty()
+        if (text.isEmpty()) {
+            org.desklink.mobile.ui.compose.components.DeskToast.show(this, R.string.remote_paste_empty)
+            return
+        }
+        val plugin = mousePadPlugin() ?: return controlNotReady()
+        var start = 0
+        while (start < text.length) {
+            var end = minOf(start + TEXT_CHUNK_CHARS, text.length)
+            if (end < text.length && Character.isHighSurrogate(text[end - 1])) end--
+            plugin.sendText(text.substring(start, end))
+            start = end
+        }
+        keyboardView?.resetTextMirror()
     }
 
     /** One desk key with the latched modifiers; a Super latch that no key followed goes out with it. */

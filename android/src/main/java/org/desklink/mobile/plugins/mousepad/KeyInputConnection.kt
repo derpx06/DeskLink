@@ -23,10 +23,12 @@ import android.view.inputmethod.BaseInputConnection
 internal class KeyInputConnection(private val view: KeyListenerView, fullEditor: Boolean) :
     BaseInputConnection(view, fullEditor) {
 
+    private val buf: android.text.Editable get() = editable!!
+
     private inline fun mirrored(edit: () -> Boolean): Boolean {
-        val before = editable.toString()
+        val before = buf.toString()
         val ok = edit()
-        send(before, editable.toString())
+        send(before, buf.toString())
         return ok
     }
 
@@ -52,7 +54,7 @@ internal class KeyInputConnection(private val view: KeyListenerView, fullEditor:
     override fun setComposingRegion(start: Int, end: Int) = mirrored { super.setComposingRegion(start, end) }
 
     override fun deleteSurroundingText(beforeLength: Int, afterLength: Int): Boolean {
-        val text = editable
+        val text = buf
         val cursor = android.text.Selection.getSelectionStart(text).coerceAtLeast(0)
         val have = minOf(beforeLength, cursor)
         val deleted = text.subSequence(cursor - have, cursor).toString().let { it.codePointCount(0, it.length) }
@@ -65,7 +67,7 @@ internal class KeyInputConnection(private val view: KeyListenerView, fullEditor:
     }
 
     override fun deleteSurroundingTextInCodePoints(beforeLength: Int, afterLength: Int): Boolean {
-        val text = editable
+        val text = buf
         val ok = super.deleteSurroundingTextInCodePoints(beforeLength, afterLength)
         repeat(beforeLength) { view.sendSpecial(SPECIAL_BACKSPACE) }
         repeat(afterLength) { view.sendSpecial(SPECIAL_DELETE) }
@@ -77,19 +79,20 @@ internal class KeyInputConnection(private val view: KeyListenerView, fullEditor:
         if (event.action == KeyEvent.ACTION_DOWN) {
             when (event.keyCode) {
                 KeyEvent.KEYCODE_DEL -> {
-                    val at = android.text.Selection.getSelectionStart(editable)
-                    if (at > 0) editable.delete(at - Character.charCount(Character.codePointBefore(editable, at)), at)
+                    val at = android.text.Selection.getSelectionStart(buf)
+                    if (at > 0) buf.delete(at - Character.charCount(Character.codePointBefore(buf, at)), at)
                 }
-                KeyEvent.KEYCODE_ENTER -> editable.clear()
+                KeyEvent.KEYCODE_ENTER -> buf.clear()
             }
         }
         return super.sendKeyEvent(event)
     }
 
     /** The mirror starts over; the keyboard is told only while it is on screen (never to open it). */
+    @JvmOverloads
     fun reset(restart: Boolean = true) {
-        if (editable.isEmpty()) return
-        editable.clear()
+        if (buf.isEmpty()) return
+        buf.clear()
         if (restart) view.restartKeyboardIfShown()
     }
 

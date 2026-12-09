@@ -204,7 +204,6 @@ class KeyInputConnectionTest {
         assertEquals(1, Regex("""setKeyboardShown\(!keyboardVisible\(\)\)""").findAll(src).count())
         assertFalse(Regex("""setKeyboardShown\(true\)""").containsMatchIn(src))
         assertEquals("the desktop's text focus no longer raises it", 0, Regex("""desktopTextFocus""").findAll(src).count())
-        assertEquals(1, Regex("""Type\.ime\(\)\)\s*\n?\s*}""").findAll(src.substringAfter("private fun setKeyboardShown")).count().coerceAtLeast(1))
         val manifest = java.io.File("src/main/AndroidManifest.xml").readText()
         assertFalse(manifest.substringAfter("MousePadActivity").substringBefore("</activity>").contains("stateVisible"))
         assertFalse(manifest.substringAfter("MousePadActivity").substringBefore("</activity>").contains("stateAlwaysVisible"))

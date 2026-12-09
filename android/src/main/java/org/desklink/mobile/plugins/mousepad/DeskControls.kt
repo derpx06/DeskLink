@@ -606,6 +606,9 @@ fun DeskKeyRow(
     /** A phone or tablet has no Super key. */
     showSuper: Boolean = true,
     hint: String? = null,
+    /** The phone's clipboard typed at the computer, and a middle click; a row without them leaves them out. */
+    onPaste: (() -> Unit)? = null,
+    onMiddleClick: (() -> Unit)? = null,
 ) {
     val scroll = rememberScrollState()
     var fn by remember { mutableStateOf(false) }
@@ -639,6 +642,8 @@ fun DeskKeyRow(
             if (fn) {
                 for (n in 1..12) KeyCap("F$n", null, enabled) { onKey(DeskKey.valueOf("F$n")) }
             } else {
+                onPaste?.let { KeyCap("Paste", stringResource(R.string.remote_key_paste), enabled, onClick = it) }
+                onMiddleClick?.let { KeyCap("Mid", stringResource(R.string.remote_key_middle_click), enabled, onClick = it) }
                 KeyCap("Esc", null, enabled) { onKey(DeskKey.ESCAPE) }
                 KeyCap("Tab", null, enabled) { onKey(DeskKey.TAB) }
                 KeyCap("Enter", stringResource(R.string.remote_key_enter), enabled) { onKey(DeskKey.ENTER) }

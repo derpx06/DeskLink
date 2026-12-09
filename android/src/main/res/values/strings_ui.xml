@@ -395,6 +395,9 @@ SPDX-License-Identifier: GPL-2.0-only OR GPL-3.0-only OR LicenseRef-KDE-Accepted
     <string name="remote_key_pgdn">Page down</string>
     <string name="remote_mod_once">On for the next key</string>
     <string name="remote_mod_locked">Locked until tapped again</string>
+    <string name="remote_key_paste">Type the phone\'s clipboard</string>
+    <string name="remote_key_middle_click">Middle click</string>
+    <string name="remote_paste_empty">The phone\'s clipboard has no text</string>
     <string name="remote_keys_toggle">Keys</string>
     <string name="remote_keys_toggle_description">Show or hide the key row</string>
     <string name="remote_keys_hint">Tap a modifier for the next key; hold it to lock.</string>

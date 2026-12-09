@@ -20,6 +20,7 @@ import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.unit.dp
@@ -206,7 +207,7 @@ class ActivitiesBehaviourTest {
         compose.onNodeWithContentDescription("Left arrow").performClick()
         compose.onNodeWithContentDescription("Enter").performClick()
         compose.onNodeWithContentDescription("Backspace").performClick()
-        compose.onNodeWithContentDescription("Page down").performClick()
+        compose.onNodeWithContentDescription("Page down").performScrollTo().performClick()
         assertEquals(listOf("ESCAPE", "TAB", "CTRL", "SHIFT", "holdSHIFT", "SUPER", "LEFT", "ENTER", "BACKSPACE", "PAGE_DOWN"), log)
         // Ctrl is latched once, Alt locked (shown in capitals), Shift off: the state is in the tree, not only in the colour.
         compose.onNodeWithText("Ctrl").assertIsSelected()
@@ -217,6 +218,18 @@ class ActivitiesBehaviourTest {
         compose.onNodeWithText("F5").performClick()
         compose.onNodeWithText("Esc").assertDoesNotExist()
         assertEquals("F5", log.last())
+    }
+
+    @Test fun theKeyRowOffersPasteAndMiddleClick() {
+        val log = mutableListOf<String>()
+        compose.setContent {
+            DeskLinkDarkTheme(compose.activity) {
+                DeskKeyRow(true, org.desklink.mobile.plugins.mousepad.StickyModifiers(), {}, {}, {}, onPaste = { log += "paste" }, onMiddleClick = { log += "mid" })
+            }
+        }
+        compose.onNodeWithText("Paste").performClick()
+        compose.onNodeWithText("Mid").performClick()
+        assertEquals(listOf("paste", "mid"), log)
     }
 
     @Test fun aDisabledKeyRowSendsNothing() {
