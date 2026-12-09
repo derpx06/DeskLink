@@ -890,9 +890,10 @@ pub(in crate::window) fn accent_row() -> adw::PreferencesRow {
         None,
     ));
     // One tight wrapping row: 36 px discs, a 12 px gap (a 3 px ring each side).
+    // Filled like every other choice row (see `flow`): a Start-aligned FlowBox is measured for one
+    // line and drawn on two by GTK 4.14 (Ubuntu 24.04, found by the full suite in its container),
+    // and the discs sat on the row below. The discs still start the line.
     let swatches = flow(2);
-    swatches.set_halign(gtk::Align::Start);
-    swatches.set_hexpand(false);
     swatches.set_margin_top(8);
     swatches.update_property(&[gtk::accessible::Property::Label("Accent colour")]);
     let mut first: Option<gtk::CheckButton> = None;
