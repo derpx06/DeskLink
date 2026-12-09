@@ -9,10 +9,8 @@ import org.desklink.mobile.QrPairing
 import org.desklink.mobile.R
 import org.desklink.mobile.ui.QrScanFlow
 import org.desklink.mobile.ui.compose.screen.onboarding.OnboardingScreen
-import org.desklink.mobile.ui.compose.screen.onboarding.GlanceScreen
 import org.desklink.mobile.ui.compose.screen.guide.GuideScreen
-import org.desklink.mobile.ui.compose.screen.onboarding.PermissionsChecklistScreen
-import org.desklink.mobile.ui.compose.screen.onboarding.PermissionsSetupScreen
+import org.desklink.mobile.ui.compose.screen.onboarding.StayConnectedScreen
 import org.desklink.mobile.ui.compose.screen.onboarding.FinishSetupCard
 import org.desklink.mobile.ui.compose.screen.pairing.InstallLinkContent
 import org.desklink.mobile.ui.compose.screen.pairing.NearbyComputer
@@ -37,17 +35,12 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
 /**
- * The first-run screens, light and dark: the five tour pages, the permissions setup, welcome, scan, compare codes and the permissions checklist.
+ * The first-run screens, light and dark: the welcome, scan, compare codes and "Stay connected".
  * `./gradlew testDebugUnitTest --tests "*FirstRunShots*"`; images land in `~/.cache/android-ui/shots/` as `<form>-fr-<screen>-<theme>.png`.
  */
 abstract class FirstRunShots : ShotTest() {
-    private fun tour(page: Int) = @Composable { OnboardingScreen(page, {}, paired = false, onFinish = {}, onSkip = {}) }
-
-    @Test fun glance() = shoot("fr-glance") { GlanceScreen(onStart = {}, onSkip = {}) }
-    @Test fun tour1() = shoot("fr-tour-1", tour(0))
-    @Test fun tour2() = shoot("fr-tour-2", tour(1))
-    @Test fun tour3() = shoot("fr-tour-3", tour(2))
-    @Test fun tourReplayPaired() = shoot("fr-tour-3-replay") { OnboardingScreen(2, {}, paired = true, onFinish = {}, onSkip = {}) }
+    @Test fun firstRun() = shoot("fr-first-run") { OnboardingScreen(paired = false, onPair = {}, onSkip = {}) }
+    @Test fun firstRunReplayPaired() = shoot("fr-first-run-replay") { OnboardingScreen(paired = true, onPair = {}, onSkip = {}) }
 
     private val guideState = HomeState("d1", "arch-desk", DeviceConnection.LOCAL, listOf(ComputerRow("d1", "arch-desk", DeviceConnection.LOCAL)))
     @Test fun guideUnpaired() = shoot("fr-guide-unpaired") { GuideScreen(null, onBack = {}, onAction = {}, trouble = setupRows.filter { it.id == "battery" || it.id == "oem" }) }
@@ -110,9 +103,10 @@ abstract class FirstRunShots : ShotTest() {
         row(R.drawable.sym_accessibility_new, "Accessibility", "Let arch-desk control this device", granted = false),
     )
 
-    @Test fun permissions() = shoot("fr-permissions") { PermissionsChecklistScreen("arch-desk", perms) {} }
-    @Test fun glanceRtl() = shoot("fr-glance-rtl") {
-        androidx.compose.runtime.CompositionLocalProvider(androidx.compose.ui.platform.LocalLayoutDirection provides androidx.compose.ui.unit.LayoutDirection.Rtl) { GlanceScreen(onStart = {}, onSkip = {}) }
+    private val stay = perms.filter { it.title == "Unrestricted battery" || it.title == "Keep DeskLink running" }
+    @Test fun stayConnected() = shoot("fr-stay") { StayConnectedScreen("arch-desk", stay) {} }
+    @Test fun firstRunRtl() = shoot("fr-first-run-rtl") {
+        androidx.compose.runtime.CompositionLocalProvider(androidx.compose.ui.platform.LocalLayoutDirection provides androidx.compose.ui.unit.LayoutDirection.Rtl) { OnboardingScreen(paired = false, onPair = {}, onSkip = {}) }
     }
 
     private fun setupRow(id: String, icon: Int, title: String, summary: String, granted: Boolean, perms: List<String> = emptyList(), unknown: Boolean = false, blocked: Boolean = false) =
@@ -128,12 +122,6 @@ abstract class FirstRunShots : ShotTest() {
         setupRow("battery", R.drawable.sym_battery_full, "Unrestricted battery", "Stay reachable in the background", granted = false),
         setupRow("oem", R.drawable.sym_restart_alt, "Keep DeskLink running", "This device stops apps in the background. Allow background activity and auto-launch so your computer stays connected.", granted = false, unknown = true),
     )
-
-    @Test fun setup() = shoot("fr-setup") { PermissionsSetupScreen(setupRows, onAllowAll = {}, onDone = {}) }
-
-    @Test fun setupAllOn() = shoot("fr-setup-done") {
-        PermissionsSetupScreen(setupRows.map { setupRow(it.id, it.icon, it.title, it.summary, granted = !it.unknown, unknown = it.unknown) }, onAllowAll = {}, onDone = {})
-    }
 
     @Test fun setupStep() = shoot("fr-setup-step") {
         Box(androidx.compose.ui.Modifier.fillMaxSize().background(tokens.bg), contentAlignment = androidx.compose.ui.Alignment.Center) {
@@ -174,8 +162,8 @@ abstract class FirstRunShots : ShotTest() {
         org.desklink.mobile.ui.compose.screen.home.PaletteScreen(blockedState, homeActions, onClose = {}, onSendLink = {})
     }
 
-    @Test fun permissionsAllOn() = shoot("fr-permissions-done") {
-        PermissionsChecklistScreen("arch-desk", perms.map { PermissionRow(it.icon, it.title, it.summary, true) { } }) {}
+    @Test fun stayConnectedAllOn() = shoot("fr-stay-done") {
+        StayConnectedScreen("arch-desk", stay.map { PermissionRow(it.icon, it.title, it.summary, true) { } }) {}
     }
 }
 

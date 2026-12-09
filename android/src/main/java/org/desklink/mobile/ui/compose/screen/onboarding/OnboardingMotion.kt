@@ -10,7 +10,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -27,16 +26,6 @@ import org.desklink.mobile.ui.compose.components.AppMark
 import org.desklink.mobile.ui.compose.tokens
 
 // The first-run motion: one-shot, nothing loops at rest, and every piece is a short fade under reduced motion.
-
-/** How far a finger has dragged the stage, -1..1 (right is positive): layers of a scene follow it by their own depth. */
-val LocalParallax = compositionLocalOf<() -> Float> { { 0f } }
-
-/** Moves this layer sideways by [depth] x the drag: the nearer a layer, the larger its depth (a negative depth moves against the finger). */
-fun Modifier.parallax(depth: Dp): Modifier = composed {
-    val shift = LocalParallax.current
-    val px = with(LocalDensity.current) { depth.toPx() }
-    graphicsLayer { translationX = shift() * px }
-}
 
 /**
  * Staggered reveal of a line of text: fades in and rises 10 dp over 420 ms, [index] x 110 ms after [after] ms. Once, when it enters.

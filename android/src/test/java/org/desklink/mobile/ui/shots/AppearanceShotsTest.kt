@@ -12,7 +12,7 @@ import androidx.preference.PreferenceManager
 import org.desklink.mobile.ui.compose.AccentTheme
 import org.desklink.mobile.ui.compose.DeskLinkFixedTheme
 import org.desklink.mobile.ui.compose.REDUCE_MOTION_KEY
-import org.desklink.mobile.ui.compose.screen.onboarding.GlanceScreen
+import org.desklink.mobile.ui.compose.screen.onboarding.OnboardingScreen
 import org.desklink.mobile.ui.compose.screen.settings.AppearancePage
 import org.desklink.mobile.ui.compose.screen.settings.SettingsActions
 import org.desklink.mobile.ui.compose.screen.settings.SettingsColumn
@@ -46,7 +46,7 @@ class AccentShots : ShotTest() {
 
     @Test fun welcomeInRose() {
         AccentTheme.set(compose.activity, AccentTheme.ROSE)
-        shoot("welcome-rose") { GlanceScreen(onStart = {}, onSkip = {}) }
+        shoot("welcome-rose") { OnboardingScreen(paired = false, onPair = {}, onSkip = {}) }
     }
 }
 

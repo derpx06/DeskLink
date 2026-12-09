@@ -27,10 +27,9 @@ import org.desklink.mobile.ui.compose.screen.home.HomeOffers
 import org.desklink.mobile.ui.compose.screen.home.HomeState
 import org.desklink.mobile.ui.compose.screen.home.PaletteModel
 import org.desklink.mobile.ui.compose.screen.home.PaletteScreen
-import org.desklink.mobile.ui.compose.screen.onboarding.Glance
+import org.desklink.mobile.ui.compose.screen.onboarding.Welcome
 import org.desklink.mobile.ui.compose.screen.onboarding.OnboardingRoute
-import org.desklink.mobile.ui.compose.screen.onboarding.PermissionsChecklistScreen
-import org.desklink.mobile.ui.compose.screen.onboarding.TourPages
+import org.desklink.mobile.ui.compose.screen.onboarding.StayConnectedScreen
 import org.desklink.mobile.ui.compose.screen.pairing.WelcomeScreen
 import org.desklink.mobile.ui.compose.screen.settings.SettingsActions
 import org.desklink.mobile.ui.compose.screen.settings.SettingsTab
@@ -60,27 +59,9 @@ class GuideAndGlanceTest {
     fun theFirstScreenSaysWhatTheDeskSays() {
         assertEquals("Welcome to DeskLink", s(R.string.ob_glance_kicker))
         assertEquals("Your devices, together", s(R.string.ob_glance_title))
-        assertEquals(
-            listOf("See and control one screen from the other", "Send files, and copy on one, paste on the other", "Notifications and terminals on both"),
-            Glance.lines.map { s(it.text) },
-        )
         assertEquals("Start in 3 steps", s(R.string.ob_glance_steps))
-        assertEquals(listOf("Install DeskLink on both", "Pair once with a code", "Done: they connect on their own"), Glance.steps.map(::s))
+        assertEquals(listOf("Install DeskLink on both", "Pair once with a code", "Done: they connect on their own"), Welcome.steps.map(::s))
         assertEquals("No account. Only your paired devices can connect.", s(R.string.ob_glance_private))
-        assertEquals("Get started", s(R.string.ob_glance_start))
-    }
-
-    @Test
-    fun theTourIsThreePagesOfOneSentenceEachAndMatchesTheDesk() {
-        assertEquals(
-            listOf(
-                Triple("Screens", "See it. Steer it.", "Watch one screen on the other, and use this device as a touchpad and keyboard."),
-                Triple("Share", "Files and copies, both ways", "Send a file in a tap, and copy on one device to paste on the other."),
-                Triple("Terminals", "Terminals that follow you", "Start a terminal on the computer and pick it up on this device."),
-            ),
-            TourPages.map { Triple(s(it.kicker), s(it.title), s(it.body)) },
-        )
-        TourPages.forEach { assertEquals("one sentence: ${s(it.body)}", 1, s(it.body).count { c -> c == '.' }) }
     }
 
     @Test
@@ -105,7 +86,7 @@ class GuideAndGlanceTest {
             "\\b(webrtc|tls|relay|turn server|stun|ice|peer|daemon|protocol|plugin|packet|mdns|lan|ssh|api|fingerprint|certificate|away from home|anywhere|internet)\\b",
             RegexOption.IGNORE_CASE,
         )
-        val ours = R.string::class.java.fields.filter { f -> listOf("ob_glance_", "ob_tour_", "guide_").any { f.name.startsWith(it) } && f.name != "guide_keywords" }
+        val ours = R.string::class.java.fields.filter { f -> listOf("ob_glance_", "ob_welcome_", "ob_stay_", "guide_").any { f.name.startsWith(it) } && f.name != "guide_keywords" }
         assertTrue(ours.size > 40)
         ours.forEach { f ->
             val text = s(f.getInt(null))
@@ -113,37 +94,36 @@ class GuideAndGlanceTest {
         }
     }
 
-    // ---- first run: glance -> tour -> pairing ----------------------------------------------------------------
+    // ---- first run: one welcome -> pairing ------------------------------------------------------------------
 
     @Test
-    fun theGlanceLeadsIntoTheTourAndTheTourEndsInPairing() {
-        var finished = 0
+    fun theFirstRunIsOneScreenThatEndsInPairing() {
+        var paired = 0
         var skipped = 0
-        compose.setContent { DeskLinkFixedTheme(compose.activity, false) { OnboardingRoute(paired = false, onFinish = { finished++ }, onSkip = { skipped++ }) } }
+        compose.setContent { DeskLinkFixedTheme(compose.activity, false) { OnboardingRoute(paired = false, onPair = { paired++ }, onSkip = { skipped++ }) } }
         compose.onNodeWithText("Your devices, together").assertExists()
-        compose.onNodeWithText("Skip").assertExists()
         // One primary button.
-        assertEquals(1, compose.onAllNodes(hasText("Get started") and hasClickAction()).fetchSemanticsNodes().size)
-        compose.onNodeWithText("Get started").performClick()
-        compose.onNodeWithText("See it. Steer it.").assertExists()
-        compose.onNodeWithText("Next").performClick()
-        compose.onNodeWithText("Files and copies, both ways").assertExists()
-        compose.onNodeWithText("Next").performClick()
-        compose.onNodeWithText("Terminals that follow you").assertExists()
+        assertEquals(1, compose.onAllNodes(hasText("Pair with a computer") and hasClickAction()).fetchSemanticsNodes().size)
         compose.onNodeWithText("Pair with a computer").performClick()
-        assertEquals(1, finished)
+        assertEquals(1, paired)
         assertEquals(0, skipped)
     }
 
     @Test
-    fun skipLeavesFromTheGlanceAndBackFromTheFirstPageReturnsToIt() {
+    fun exploreFirstLeavesTheWelcome() {
         var skipped = 0
-        compose.setContent { DeskLinkFixedTheme(compose.activity, false) { OnboardingRoute(paired = false, onFinish = {}, onSkip = { skipped++ }) } }
-        compose.onNodeWithText("Get started").performClick()
-        compose.onNode(androidx.compose.ui.test.hasContentDescription("Back")).performClick()
-        compose.onNodeWithText("Your devices, together").assertExists()
-        compose.onNodeWithText("Skip").performClick()
+        compose.setContent { DeskLinkFixedTheme(compose.activity, false) { OnboardingRoute(paired = false, onPair = {}, onSkip = { skipped++ }) } }
+        compose.onNodeWithText("Explore first").performClick()
         assertEquals(1, skipped)
+    }
+
+    @Test
+    fun theWelcomeAsksForNothing() {
+        // Pairing asks for notifications, the scan screen for the camera, each feature for its own: no permission row here.
+        compose.setContent { DeskLinkFixedTheme(compose.activity, false) { OnboardingRoute(paired = false, onPair = {}, onSkip = {}) } }
+        listOf("Allow", "Allow all", "Camera", "Contacts", "Notification access").forEach {
+            assertEquals(it, 0, compose.onAllNodes(hasText(it)).fetchSemanticsNodes().size)
+        }
     }
 
     // ---- the guide ---------------------------------------------------------------------------------------------
@@ -228,7 +208,7 @@ class GuideAndGlanceTest {
         compose.setContent {
             DeskLinkFixedTheme(compose.activity, false) {
                 if (screen == 0) WelcomeScreen(onPair = {}, onSettings = {}, onGuide = { opened++ })
-                else PermissionsChecklistScreen("arch-desk", emptyList(), onSeeWhatYouCanDo = { opened++ }) {}
+                else StayConnectedScreen("arch-desk", emptyList(), onSeeWhatYouCanDo = { opened++ }) {}
             }
         }
         compose.onNodeWithText("Get started guide").performClick()

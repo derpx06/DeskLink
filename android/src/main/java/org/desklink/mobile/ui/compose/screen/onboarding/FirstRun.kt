@@ -11,7 +11,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.core.content.edit
 
-/** What shows before Home: the launch splash held while the paired computer is looked for, and the tour on a first run. Pure, so it is tested without a screen. */
+/** What shows before Home: the launch splash held while the paired computer is looked for, and the welcome on a first run. Pure, so it is tested without a screen. */
 object FirstRun {
     /** A new default-preferences key; no existing key is read or rewritten. */
     const val KEY_ONBOARDING_SEEN = "onboarding_seen"
@@ -26,7 +26,7 @@ object FirstRun {
     fun showSplash(coldStart: Boolean, pairedName: String?, reachable: Boolean, expired: Boolean): Boolean =
         coldStart && pairedName != null && !reachable && !expired
 
-    /** The tour is for someone who has not paired and has not seen it; a paired person never sees it unasked. */
+    /** The welcome is for someone who has not paired and has not seen it; a paired person (an existing user updating) never sees it unasked. */
     fun showOnboarding(seen: Boolean, pairedCount: Int): Boolean = !seen && pairedCount == 0
 
     fun seen(prefs: SharedPreferences): Boolean = prefs.getBoolean(KEY_ONBOARDING_SEEN, false)
@@ -35,22 +35,10 @@ object FirstRun {
         if (!seen(prefs)) prefs.edit { putBoolean(KEY_ONBOARDING_SEEN, true) }
     }
 
-    /** Set once the first-run permissions step is left with Continue or Skip, or once a computer is paired. A new key, like [KEY_ONBOARDING_SEEN]. */
-    const val KEY_SETUP_DONE = "permissions_setup_done"
-
-    /** "Pair with a computer" goes through the permissions step first, once, and only for someone who has never paired. */
-    fun showSetup(done: Boolean, pairedCount: Int): Boolean = !done && pairedCount == 0
-
-    fun setupDone(prefs: SharedPreferences): Boolean = prefs.getBoolean(KEY_SETUP_DONE, false)
-
-    fun markSetupDone(prefs: SharedPreferences) {
-        if (!setupDone(prefs)) prefs.edit { putBoolean(KEY_SETUP_DONE, true) }
-    }
-
     /** Home's "Finish setting up" card, folded by the person. */
     const val KEY_HOME_SETUP_COLLAPSED = "home_setup_collapsed"
 
-    /** A pairing finished with something still to allow: the checklist waits for the screen to be free. Kept across a restart. */
+    /** A pairing finished with "Stay connected" still to do: it waits for the screen to be free. Kept across a restart (the key keeps its old name). */
     const val KEY_CHECKLIST_PENDING = "permissions_checklist_pending"
 
     /** The paired computers last seen, so a pairing that finished while the activity was gone still counts as new. */
@@ -66,7 +54,7 @@ object FirstRun {
     fun setKnownPaired(prefs: SharedPreferences, ids: Set<String>) = prefs.edit { putStringSet(KEY_KNOWN_PAIRED, ids.toSet()) }
 }
 
-/** Forgets what a screen remembered once the person has left it, so coming back starts afresh (the tour replays from page one). */
+/** Forgets what a screen remembered once the person has left it, so coming back starts afresh (a replay starts afresh). */
 @androidx.compose.runtime.Composable
 fun ForgetLeftRoutes(top: String, holder: androidx.compose.runtime.saveable.SaveableStateHolder, routes: Set<String>) {
     var previous by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(top) }
@@ -79,7 +67,7 @@ fun ForgetLeftRoutes(top: String, holder: androidx.compose.runtime.saveable.Save
 /** The route stack after a pairing, as a pure function (the compare-codes, scan and desk-initiated paths all end here). */
 object PairingStack {
     /**
-     * Drops the screens a pairing used ([isPairing]: scan, pair) and keeps the rest in order, so a checklist pushed by whichever
+     * Drops the screens a pairing used ([isPairing]: scan, pair) and keeps the rest in order, so a "Stay connected" pushed by whichever
      * path finished first is not wiped by the one that finished second. [home] stays at the bottom.
      */
     fun settle(stack: List<String>, home: String, isPairing: (String) -> Boolean): List<String> {

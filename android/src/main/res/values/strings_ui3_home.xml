@@ -18,5 +18,4 @@
     <string name="perm_xiaomi_step_autostart">Security → Permissions → Autostart: turn DeskLink on.</string>
     <string name="perm_xiaomi_step_battery">App info → Battery saver: choose No restrictions.</string>
     <string name="perm_xiaomi_step_popups">App info → Other permissions: allow Display pop-up windows while running in the background.</string>
-    <string name="ob_chip_code" translatable="false">git push</string>
 </resources>
