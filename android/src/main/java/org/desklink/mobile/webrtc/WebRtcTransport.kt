@@ -974,7 +974,7 @@ class WebRtcTransport(
         if (activeScreenCaptureEpoch != null) applyScreenLimits(captureFps)
     }
 
-    /** Debug builds: a line every 500 ms for a share's first 3 s, then every 2 s, of what the screen
+    /** Debug builds: a line every 500 ms for a share's first 3 s, then the timer stops, of what the screen
      * sender is doing — the only way to see why libwebrtc holds frames back on a real network. */
     private fun startScreenStatsLog() {
         screenStatsTimer?.cancel()
@@ -988,10 +988,10 @@ class WebRtcTransport(
         screenStatsTimer = java.util.Timer("DeskLink-screen-stats", true).apply {
             schedule(object : java.util.TimerTask() {
                 override fun run() {
-                    // Every 500 ms for the first 3 s of a share (its start is what lags), then every 2 s.
-                    // Only this timer's thread touches tick and the last* values.
+                    // Every 500 ms for the first 3 s of a share (its start is what lags), then the timer ends:
+                    // no getStats polling for the rest of the share. Only this timer's thread touches tick and the last* values.
                     tick++
-                    if (tick > 6 && tick % 4 != 0) return
+                    if (tick > 6) { screenStatsTimer?.cancel(); return }
                     peerGate.ifOpen { runCatching {
                         peer.getStats { report ->
                             val out = report.statsMap.values.firstOrNull {
