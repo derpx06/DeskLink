@@ -28,6 +28,18 @@ class ReleaseHygieneTest {
     }
 
     @Test
+    fun lowLatencyWifiIsForScreensAndGlideOnly() {
+        assertFalse("a terminal or a file", BackgroundService.wifiLatencyWork(deskScreen = false, phoneScreenShared = false, gliding = false, screenOn = true))
+        assertTrue(BackgroundService.wifiLatencyWork(deskScreen = true, phoneScreenShared = false, gliding = false, screenOn = true))
+        assertTrue(BackgroundService.wifiLatencyWork(deskScreen = false, phoneScreenShared = true, gliding = false, screenOn = true))
+        assertTrue(BackgroundService.wifiLatencyWork(deskScreen = false, phoneScreenShared = false, gliding = true, screenOn = true))
+        assertFalse("screen off", BackgroundService.wifiLatencyWork(deskScreen = true, phoneScreenShared = true, gliding = true, screenOn = false))
+        assertEquals(android.net.wifi.WifiManager.WIFI_MODE_FULL_LOW_LATENCY, BackgroundService.wifiLockMode(34, true))
+        assertEquals(android.net.wifi.WifiManager.WIFI_MODE_FULL_HIGH_PERF, BackgroundService.wifiLockMode(34, false))
+        assertEquals(android.net.wifi.WifiManager.WIFI_MODE_FULL_HIGH_PERF, BackgroundService.wifiLockMode(28, true))
+    }
+
+    @Test
     fun withTheScreenOffOnlyAMovingFileHoldsTheWakeLock() {
         assertFalse("a terminal left attached", BackgroundService.isActiveWork(true, false, false, false, screenOn = false))
         assertFalse("the desk's screen", BackgroundService.isActiveWork(false, true, false, false, screenOn = false))

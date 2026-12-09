@@ -39,13 +39,19 @@ internal object UpdateRuntime {
         }
     }
 
+    /** The first check waits this long after the service starts: the first screens and the first link come first. */
+    const val STARTUP_QUIET_MS = 30_000L
+
     fun startBackground(context: Context) {
         runCatching {
             // An empty build URL (and no debug override to look at) is strictly inert: nothing is built, nothing runs.
             if (BuildConfig.DEFAULT_UPDATE_URL.isBlank() && !BuildConfig.DEBUG) return
-            val h = get(context)
-            if (!h.engine.configured() || job?.isActive == true) return
+            if (job?.isActive == true) return
+            // Everything, the store's disk reads included, runs in the IO scope, not on the service's main thread.
             job = scope.launch {
+                delay(STARTUP_QUIET_MS)
+                val h = get(context)
+                if (!h.engine.configured()) return@launch
                 delay(h.engine.initialDelayMs())
                 while (isActive) {
                     runCatching { h.engine.refresh() }

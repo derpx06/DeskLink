@@ -73,17 +73,25 @@ public class MprisReceiverPlugin extends Plugin {
     private final Handler handler = new Handler(Looper.getMainLooper());
     private final HashMap<String, Long> lastSent = new HashMap<>();
     private final HashMap<String, Runnable> deferred = new HashMap<>();
+    /** Main looper only. The tick runs while a player plays and stops itself otherwise; sendMetadata of a playing player re-arms it. */
+    private boolean tickScheduled;
     private final Runnable positionTick = new Runnable() {
         @Override
         public void run() {
+            tickScheduled = false;
             if (players != null) {
                 for (MprisReceiverPlayer player : new ArrayList<>(players.values())) {
-                    if (player.isPlaying()) sendMetadata(player);
+                    if (player.isPlaying()) sendMetadata(player); // re-arms the tick
                 }
             }
-            handler.postDelayed(this, POSITION_INTERVAL_MS);
         }
     };
+
+    private void armPositionTick() {
+        if (tickScheduled) return;
+        tickScheduled = true;
+        handler.postDelayed(positionTick, POSITION_INTERVAL_MS);
+    }
 
     @Override
     public boolean onCreate() {
@@ -104,8 +112,7 @@ public class MprisReceiverPlugin extends Plugin {
             // The maps are the main looper's (see onMain): the first players are made there too.
             onMain(() -> {
                 createPlayers(manager.getActiveSessions(new ComponentName(context, NotificationReceiver.class)));
-                sendFullState();
-                handler.postDelayed(positionTick, POSITION_INTERVAL_MS);
+                sendFullState(); // arms the position tick only if something plays
             });
         } catch (Exception e) {
             Log.e(TAG, "Exception", e);
@@ -138,6 +145,7 @@ public class MprisReceiverPlugin extends Plugin {
 
     private void destroyOnMain() {
         handler.removeCallbacksAndMessages(null);
+        tickScheduled = false;
         MediaSessionManager manager = ContextCompat.getSystemService(context, MediaSessionManager.class);
         if (manager != null && mediaSessionChangeListener != null) {
             manager.removeOnActiveSessionsChangedListener(mediaSessionChangeListener);
@@ -403,6 +411,7 @@ public class MprisReceiverPlugin extends Plugin {
             return;
         }
         lastSent.put(key, now);
+        if (player.isPlaying()) armPositionTick();
         NetworkPacket np = new NetworkPacket(MprisReceiverPlugin.PACKET_TYPE_MPRIS);
         np.set("player", player.getName());
         np.set("title", player.getTitle());

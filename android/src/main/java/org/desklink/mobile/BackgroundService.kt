@@ -472,22 +472,44 @@ class BackgroundService : Service() {
         }
     }
 
+    private var wifiLockLowLatency = false
+
+    /** Safety net: the Wi-Fi lock has no timeout of its own, so a recheck that never comes cannot keep it past one lease. */
+    private val wifiLockExpiry = Runnable { releaseWifiLock() }
+
     private fun releaseWifiLock() {
+        leaseRecheck.removeCallbacks(wifiLockExpiry)
         wifiLock?.let { lock -> if (lock.isHeld) runCatching { lock.release() } }
         wifiLock = null
     }
 
+    /** Whether work that is held for its latency (a screen, glide) is going on; a terminal or a file only needs the radio awake. */
+    private fun needsLowLatencyWifi(): Boolean {
+        val screenOn = getSystemService<PowerManager>()?.isInteractive != false
+        return applicationInstance.devices.values.any { device ->
+            device.isPaired && wifiLatencyWork(
+                deskScreen = device.getPlugin(org.desklink.mobile.plugins.screen.ScreenControlPlugin::class.java)?.remoteLive == true,
+                phoneScreenShared = org.desklink.mobile.plugins.screen.PhoneScreenCaptureService.sharingDeviceId == device.deviceId,
+                gliding = org.desklink.mobile.plugins.inputdevicesreceiver.Glide.activeDesk == device.deviceId,
+                screenOn = screenOn,
+            )
+        }
+    }
+
     private fun acquireWifiLock() {
-        if (wifiLock?.isHeld == true) return
+        val lowLatency = needsLowLatencyWifi()
+        // Called on every lease check while work lasts: the expiry is pushed out each time, never left to run out under live work.
+        leaseRecheck.removeCallbacks(wifiLockExpiry)
+        leaseRecheck.postDelayed(wifiLockExpiry, WORK_LEASE_MS)
+        if (wifiLock?.isHeld == true) {
+            if (wifiLockLowLatency == lowLatency) return
+            releaseWifiLock() // the mode changed (a share began or ended): hold the one the work needs
+            leaseRecheck.postDelayed(wifiLockExpiry, WORK_LEASE_MS)
+        }
         val wifiManager = getSystemService<WifiManager>() ?: return
         if (!wifiManager.isWifiEnabled) return
-        val mode = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            WifiManager.WIFI_MODE_FULL_LOW_LATENCY
-        } else {
-            @Suppress("DEPRECATION")
-            WifiManager.WIFI_MODE_FULL_HIGH_PERF
-        }
-        wifiLock = wifiManager.createWifiLock(mode, "DeskLink:lan").apply {
+        wifiLockLowLatency = lowLatency
+        wifiLock = wifiManager.createWifiLock(wifiLockMode(Build.VERSION.SDK_INT, lowLatency), "DeskLink:lan").apply {
             setReferenceCounted(false)
             acquire()
         }
@@ -652,10 +674,7 @@ class BackgroundService : Service() {
             Log.d(LOG_TAG, "Link providers were already stopping", error)
         }
         networkChangeExecutor.shutdown()
-        wifiLock?.let { lock ->
-            if (lock.isHeld) lock.release()
-        }
-        wifiLock = null
+        releaseWifiLock()
         leaseRecheck.removeCallbacks(leaseRecheckTask)
         releaseConnectionWakeLock()
         connectionWakeLock = null
@@ -766,6 +785,16 @@ class BackgroundService : Service() {
          */
         fun isActiveWork(terminalAttached: Boolean, deskScreen: Boolean, phoneScreenShared: Boolean, transferring: Boolean, gliding: Boolean = false, screenOn: Boolean = true): Boolean =
             transferring || (screenOn && (terminalAttached || deskScreen || phoneScreenShared || gliding))
+
+        /** Low latency is for someone looking at a screen or gliding; the screen-off case holds nothing of it (see [isActiveWork]). */
+        fun wifiLatencyWork(deskScreen: Boolean, phoneScreenShared: Boolean, gliding: Boolean, screenOn: Boolean): Boolean =
+            screenOn && (deskScreen || phoneScreenShared || gliding)
+
+        /** FULL_LOW_LATENCY costs power: only latency work gets it, a terminal or a file transfer holds the plain high-performance mode. */
+        @Suppress("DEPRECATION")
+        fun wifiLockMode(sdk: Int, lowLatency: Boolean): Int =
+            if (lowLatency && sdk >= Build.VERSION_CODES.Q) WifiManager.WIFI_MODE_FULL_LOW_LATENCY
+            else WifiManager.WIFI_MODE_FULL_HIGH_PERF
 
         @JvmStatic
         var instance: BackgroundService? = null
