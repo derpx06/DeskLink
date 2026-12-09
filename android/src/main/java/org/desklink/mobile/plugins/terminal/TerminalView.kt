@@ -64,6 +64,9 @@ class TerminalView(context: Context, private val host: Host) : View(context), Te
         fun onTap()
 
         fun onFontSizeChanged(sizePx: Int)
+
+        /** A link in the output was tapped: the screen asks before opening it ([TerminalLinkDialog]). UI thread. */
+        fun onLinkTapped(url: String)
     }
 
     private var screen: TerminalScreen? = null
@@ -170,7 +173,7 @@ class TerminalView(context: Context, private val host: Host) : View(context), Te
                     return true
                 }
                 val s = screen ?: return true
-                if (s.withEmulator { !it.isMouseTrackingActive }) linkAt(e)?.let { confirmOpen(it); return true }
+                if (s.withEmulator { !it.isMouseTrackingActive }) linkAt(e)?.let { host.onLinkTapped(it); return true }
                 if (s.withEmulator { it.isMouseTrackingActive }) {
                     // A tap is a click for programs that track the mouse (tmux, vim with mouse=a).
                     val (col, row) = screenCell(e)
@@ -556,24 +559,6 @@ class TerminalView(context: Context, private val host: Host) : View(context), Te
         val y = row + topRow
         val line = s.withEmulator { it.getSelectedText(0, y, it.mColumns - 1, y) }
         return TerminalLinks.at(line, col)
-    }
-
-    private fun confirmOpen(url: String) {
-        android.app.AlertDialog.Builder(context)
-            .setTitle(R.string.terminal_open_link_title)
-            .setMessage(url)
-            .setPositiveButton(R.string.terminal_open_link) { _, _ ->
-                try {
-                    context.startActivity(
-                        android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(url))
-                            .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK),
-                    )
-                } catch (e: android.content.ActivityNotFoundException) {
-                    android.widget.Toast.makeText(context, R.string.terminal_open_link_failed, android.widget.Toast.LENGTH_LONG).show()
-                }
-            }
-            .setNegativeButton(android.R.string.cancel, null)
-            .show()
     }
 
     private fun scrollRows(rowsDown: Int, x: Float, y: Float) {

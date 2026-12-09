@@ -53,6 +53,7 @@ fun LiveTerminalPane(client: TerminalClient, id: String, modifier: Modifier = Mo
     }
     var viewRef by remember { mutableStateOf<TerminalView?>(null) }
     var focused by remember { mutableStateOf(false) }
+    var link by remember { mutableStateOf<String?>(null) }
     val host = remember(id) {
         object : TerminalView.Host {
             override fun send(bytes: ByteArray) = client.sendInput(id, bytes)
@@ -60,8 +61,10 @@ fun LiveTerminalPane(client: TerminalClient, id: String, modifier: Modifier = Mo
             override fun onGridChanged(rows: Int, cols: Int) = client.attachOrResize(id, rows, cols)
             override fun onTap() { viewRef?.showKeyboard() }
             override fun onFontSizeChanged(sizePx: Int) = Unit
+            override fun onLinkTapped(url: String) { link = url }
         }
     }
+    TerminalLinkDialog(link) { link = null }
     val owner = remember { Any() }
     DisposableEffect(id) {
         client.hold(id, owner)
@@ -107,4 +110,27 @@ private fun Key(label: String, onClick: () -> Unit) {
             Text(label, style = DeskLinkType.key, color = t.text, maxLines = 1)
         }
     }
+}
+
+/** Asks before a tapped link leaves for the browser: the app's own dialog, and an app that cannot open it is told. */
+@Composable
+internal fun TerminalLinkDialog(url: String?, onDone: () -> Unit) {
+    if (url == null) return
+    val context = LocalContext.current
+    org.desklink.mobile.ui.compose.components.DeskDialog(
+        onDismissRequest = onDone,
+        title = androidx.compose.ui.res.stringResource(org.desklink.mobile.R.string.terminal_open_link_title),
+        confirm = org.desklink.mobile.ui.compose.components.DialogAction(androidx.compose.ui.res.stringResource(org.desklink.mobile.R.string.terminal_open_link)) {
+            onDone()
+            try {
+                context.startActivity(
+                    android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(url))
+                        .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK),
+                )
+            } catch (_: android.content.ActivityNotFoundException) {
+                org.desklink.mobile.ui.compose.components.DeskToast.show(context, org.desklink.mobile.R.string.terminal_open_link_failed, long = true)
+            }
+        },
+        dismiss = org.desklink.mobile.ui.compose.components.DialogAction(androidx.compose.ui.res.stringResource(android.R.string.cancel), onClick = onDone),
+    ) { Text(url) }
 }

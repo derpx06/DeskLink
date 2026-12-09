@@ -84,7 +84,7 @@ class MainThreadWorkTest {
         val notifications = source("plugins/notifications/NotificationsPlugin.kt")
         val current = notifications.substringAfter("private fun sendCurrentNotifications(service: NotificationReceiver").substringBefore("private fun sendCurrentNotifications(notifications")
         assertTrue("the active notifications are asked for in the background", current.indexOf("ThreadHelper.execute") in 0 until current.indexOf("getActiveNotifications"))
-        assertTrue("and a label is looked up at the post, not at the send", notifications.contains("ThreadHelper.execute { appNameLookup(context, pkg) }"))
+        assertTrue("and a label is looked up at the post, in the background, not at the send", Regex("""ThreadHelper\.execute \{\s*appNameLookup\(context, pkg\)""").containsMatchIn(notifications))
     }
 
     @Test

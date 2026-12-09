@@ -88,6 +88,55 @@ class LiveTerminalPaneTypingTest {
         assertEquals("helo\u007flo", inputs().joinToString("") { String(it.data) })
     }
 
+    private fun typed() = inputs().joinToString("") { String(it.data) }
+
+    @Test fun aKeyboardReopeningTheLastWordDoesNotSendItAgain() {
+        val view = open()
+        val ic = view.onCreateInputConnection(EditorInfo())
+        // Gboard: "abc", space, Backspace, then the word before the cursor is composing again and "d" extends it.
+        ic.setComposingText("abc", 1)
+        ic.commitText("abc", 1)
+        ic.commitText(" ", 1)
+        ic.deleteSurroundingText(1, 0)
+        ic.setComposingRegion(0, 3)
+        ic.setComposingText("abcd", 1)
+        assertEquals("the shell reads abcd, not abcabcd", "abc \u007fd", typed())
+    }
+
+    @Test fun aKeyboardResendingItsComposingWordAfterFinishingItSendsNothingTwice() {
+        val view = open()
+        val ic = view.onCreateInputConnection(EditorInfo())
+        ic.setComposingText("abc", 1)
+        ic.finishComposingText()
+        // Resynchronising: the same word declared composing again and re-sent.
+        ic.setComposingRegion(0, 3)
+        ic.setComposingText("abc", 1)
+        ic.commitText("abc", 1)
+        assertEquals("abc", typed())
+    }
+
+    @Test fun aSuggestionReplacesTheWordAndBackspaceWithNothingKnownStillDeletes() {
+        val view = open()
+        val ic = view.onCreateInputConnection(EditorInfo())
+        ic.setComposingText("hel", 1)
+        ic.commitText("hello ", 1)
+        ic.commitText("\n", 1)
+        // After Enter the line is new: a keyboard that still deletes is obeyed.
+        ic.deleteSurroundingText(1, 0)
+        assertEquals("hello \r\u007f", typed())
+    }
+
+    @Test fun enterStartsAFreshLineForTheKeyboard() {
+        val view = open()
+        val ic = view.onCreateInputConnection(EditorInfo())
+        ic.commitText("ls", 1)
+        assertTrue(view.onKeyDown(KeyEvent.KEYCODE_ENTER, KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_ENTER)))
+        val ic2 = view.onCreateInputConnection(EditorInfo())
+        assertEquals("nothing of the old line is offered to the keyboard", "", ic2.getTextBeforeCursor(10, 0).toString())
+        ic2.setComposingText("pwd", 1)
+        assertEquals("ls\rpwd", typed())
+    }
+
     @Test fun hardwareKeysThroughTheWindowReachTheSession() {
         val view = open()
         assertTrue("the tap's focus request must succeed", view.requestFocus())

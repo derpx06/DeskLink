@@ -172,6 +172,7 @@ abstract class NotesTerminalsShots : ShotTest() {
                         override fun onGridChanged(rows: Int, cols: Int) = Unit
                         override fun onTap() = Unit
                         override fun onFontSizeChanged(sizePx: Int) = Unit
+                        override fun onLinkTapped(url: String) = Unit
                     }).also { it.attach(screen) }
                 })
                 if (composing) ComposeBar("git status", {}, true) {}

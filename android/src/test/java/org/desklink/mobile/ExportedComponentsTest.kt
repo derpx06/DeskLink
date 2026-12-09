@@ -18,9 +18,11 @@ import org.robolectric.RobolectricTestRunner
 class ExportedComponentsTest {
     private val app = ApplicationProvider.getApplicationContext<Application>()
 
+    // The debug-only soak probe (src/debug) is reachable only with DUMP, which adb's shell holds and no app can.
     private fun exportedReceivers(): Set<String> = app.packageManager
         .getPackageInfo(app.packageName, PackageManager.GET_RECEIVERS).receivers.orEmpty()
-        .filter { it.exported }.map { it.name.substringAfterLast('.') }.toSet()
+        .filter { it.exported && !(it.name.endsWith(".DebugProbeReceiver") && it.permission == "android.permission.DUMP") }
+        .map { it.name.substringAfterLast('.') }.toSet()
 
     @Test
     fun theOnlyExportedReceiversAreTheMediaButtonAndTheHomeWidgets() {

@@ -567,6 +567,7 @@ class TerminalActivity : AppCompatActivity() {
         var ctrl by remember { mutableStateOf(Sticky.OFF) }
         var alt by remember { mutableStateOf(Sticky.OFF) }
         var viewRef by remember { mutableStateOf<TerminalView?>(null) }
+        var link by remember { mutableStateOf<String?>(null) }
         // The key bar's measured height: the snackbar sits above it, whatever the font size, the bar's rows or the window.
         var keyBarPx by remember { androidx.compose.runtime.mutableIntStateOf(0) }
         val hardKeys = hasHardKeyboard(androidx.compose.ui.platform.LocalConfiguration.current)
@@ -598,8 +599,11 @@ class TerminalActivity : AppCompatActivity() {
                 }
 
                 override fun onFontSizeChanged(sizePx: Int) = Unit
+
+                override fun onLinkTapped(url: String) { link = url }
             }
         }
+        TerminalLinkDialog(link) { link = null }
 
         val name = labels[id] ?: session?.title?.let { agentName(it) ?: it.ifBlank { null } } ?: id.take(8)
         val rttMs = rememberConnectionStats(deviceId)?.roundTripTimeMs

@@ -32,6 +32,7 @@ class TerminalShotsTest {
         override fun onGridChanged(rows: Int, cols: Int) = Unit
         override fun onTap() = Unit
         override fun onFontSizeChanged(sizePx: Int) = Unit
+        override fun onLinkTapped(url: String) = Unit
     }
 
     private val dir = File(System.getProperty("desklink.terminals") ?: (System.getProperty("user.home") + "/.cache/android-ui/terminals")).also { it.mkdirs() }
