@@ -1806,6 +1806,9 @@ mod tests {
             utf8_fix(None, None, some("POSIX")),
             Some(("LANG", "C.UTF-8"))
         );
+        // musl reports UTF-8 for every locale name (its only charset), so only glibc can tell
+        // an ISO-8859-1 locale apart.
+        #[cfg(target_env = "gnu")]
         assert_eq!(
             utf8_fix(None, None, some("en_GB.ISO-8859-1")),
             Some(("LANG", "C.UTF-8"))
@@ -1828,6 +1831,14 @@ mod tests {
 
     #[test]
     fn the_shell_environment_is_utf8_even_when_the_parent_is_not() {
+        // The probe asks `locale charmap`; musl systems (Alpine) ship no `locale` program.
+        let has_locale = std::process::Command::new("/bin/sh")
+            .args(["-c", "command -v locale"])
+            .output()
+            .is_ok_and(|out| out.status.success());
+        if !has_locale {
+            return;
+        }
         let mut command = CommandBuilder::new("/bin/sh");
         command.args(["-c", "printf 'cs=[%s]' \"$(locale charmap)\"; sleep 5"]);
         std::env::set_var("LC_ALL", "C");
