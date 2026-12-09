@@ -25,8 +25,7 @@ import org.desklink.mobile.ui.about.AboutPerson
 import org.desklink.mobile.ui.compose.DeskLinkFixedTheme
 import org.desklink.mobile.ui.compose.screen.about.AboutScreen
 import org.desklink.mobile.ui.compose.screen.onboarding.OnboardingScreen
-import org.desklink.mobile.ui.compose.screen.onboarding.PermissionsChecklistScreen
-import org.desklink.mobile.ui.compose.screen.onboarding.PermissionsSetupScreen
+import org.desklink.mobile.ui.compose.screen.onboarding.StayConnectedScreen
 import org.desklink.mobile.ui.compose.screen.pairing.NearbyComputer
 import org.desklink.mobile.ui.compose.screen.pairing.PairCodeScreen
 import org.desklink.mobile.ui.compose.screen.pairing.PairCodeState
@@ -58,67 +57,52 @@ class FlowsBehaviourTest {
     private fun row(id: String, title: String, granted: Boolean, unknown: Boolean = false, blocked: Boolean = false, log: MutableList<String> = mutableListOf()) =
         PermissionRow(R.drawable.sym_notifications, title, "what $title is for", granted, unknown, id = id, blocked = blocked) { log += "allow $id" }
 
-    @Test fun everySetupRowHasOneControlAnAllowButtonOrAnOnPillAndNeverASwitch() {
+    @Test fun everyStayConnectedRowHasOneControlAnAllowButtonOrAnOnPillAndNeverASwitch() {
         val log = mutableListOf<String>()
         val rows = listOf(
-            row("notifications", "Notifications", granted = true, log = log),
-            row("camera", "Camera", granted = false, log = log),
-            row("contacts", "Contacts", granted = false, blocked = true, log = log),
+            row("battery", "Unrestricted battery", granted = true, log = log),
             row("oem", "Keep DeskLink running", granted = false, unknown = true, log = log),
         )
-        show { PermissionsSetupScreen(rows, onAllowAll = { log += "all" }, onDone = { log += "done" }) }
-        // No switch anywhere on the page.
+        show { StayConnectedScreen("arch-desk", rows, onDone = { log += "done" }) }
         val switches = compose.onAllNodes(androidx.compose.ui.test.isToggleable()).fetchSemanticsNodes() +
             compose.onAllNodes(androidx.compose.ui.test.SemanticsMatcher("is a switch") { it.config.getOrNull(SemanticsProperties.Role) == Role.Switch }).fetchSemanticsNodes()
         assertEquals("no row is a switch", 0, switches.size)
-        // Done: an "On" label that is not a button. To do: a named button.
-        compose.onNodeWithContentDescription("On Notifications").assertIsDisplayed()
-        assertTrue("the On pill is a state, not a button", compose.onAllNodes(hasContentDescription("On Notifications") and hasClickAction()).fetchSemanticsNodes().isEmpty())
-        compose.onNodeWithContentDescription("Allow Camera").performClick()
-        compose.onNodeWithContentDescription("Open settings Contacts").performClick()
+        compose.onNodeWithContentDescription("On Unrestricted battery").assertIsDisplayed()
+        assertTrue("the On pill is a state, not a button", compose.onAllNodes(hasContentDescription("On Unrestricted battery") and hasClickAction()).fetchSemanticsNodes().isEmpty())
         compose.onNodeWithContentDescription("Open Keep DeskLink running").performClick()
-        assertEquals(listOf("allow camera", "allow contacts", "allow oem"), log)
-        // Exactly one control per row: four rows, so four control labels in all (On, Allow, Open settings, Open).
-        val controls = compose.onAllNodes(hasContentDescription("Notifications", substring = true) or hasContentDescription("Camera", substring = true) or
-            hasContentDescription("Contacts", substring = true) or hasContentDescription("Keep DeskLink running", substring = true)).fetchSemanticsNodes()
-        assertEquals(4, controls.size)
+        assertEquals(listOf("allow oem"), log)
     }
 
-    @Test fun theSetupFootOffersAllowAllAndSkipWhileSomethingIsMissingThenOnlyContinue() {
+    @Test fun stayConnectedHasOnePrimaryActionForWhatIsNextAndSkipUntilAllIsOn() {
         val log = mutableListOf<String>()
-        var rows = listOf(row("camera", "Camera", granted = false))
-        show { PermissionsSetupScreen(rows, onAllowAll = { log += "all" }, onDone = { log += "done" }) }
-        compose.onNodeWithText("Allow all").performClick()
-        compose.onNodeWithText("Skip for now").performClick()
-        assertEquals(listOf("all", "done"), log)
-        compose.onNodeWithContentDescription("0 of 1 allowed").assertIsDisplayed()
-    }
-
-    @Test fun theChecklistAfterPairingIsTheSameControlsAndContinueWhenAllIsOn() {
-        val log = mutableListOf<String>()
-        show { PermissionsChecklistScreen("arch-desk", listOf(row("camera", "Camera", granted = true), row("notifications", "Notifications", granted = true)), onDone = { log += "done" }) }
-        compose.onNodeWithText("Continue").performClick()
-        assertEquals(listOf("done"), log)
-        assertEquals(0, compose.onAllNodes(hasText("Allow all")).fetchSemanticsNodes().size)
-    }
-
-    @Test fun theTourMovesOnlyWhenAskedAndTheLastPageEndsInPairingWithNoSkip() {
-        val log = mutableListOf<String>()
-        var page by androidx.compose.runtime.mutableIntStateOf(0)
-        show { OnboardingScreen(page, { log += "page $it"; page = it }, paired = false, onFinish = { log += "finish" }, onSkip = { log += "skip" }) }
-        compose.onNodeWithText("Next").performClick()
-        compose.onNodeWithText("Back").performClick()
+        show {
+            StayConnectedScreen("arch-desk", listOf(row("battery", "Unrestricted battery", granted = false, log = log), row("oem", "Keep DeskLink running", granted = false, unknown = true, log = log)), onDone = { log += "done" })
+        }
+        compose.onNodeWithText("Stay connected").assertExists()
+        assertEquals(1, compose.onAllNodes(hasText("Allow background running") and hasClickAction()).fetchSemanticsNodes().size)
+        compose.onNodeWithText("Allow background running").performClick()
         compose.onNodeWithText("Skip").performClick()
-        compose.onAllNodesWithContentDescription("Go to page 4")[0].performClick()
-        assertEquals(listOf("page 1", "page 0", "skip", "page 2"), log)
-        assertEquals("on the last page there is nothing left to skip", 0, compose.onAllNodes(hasText("Skip")).fetchSemanticsNodes().size)
-        compose.onNodeWithText("Pair with a computer").performClick()
-        assertEquals("finish", log.last())
+        assertEquals("the primary asks for the first thing missing; Skip leaves", listOf("allow battery", "done"), log)
     }
 
-    @Test fun theTourHasFourSegmentsTheGlanceAndThreeScenes() {
-        show { OnboardingScreen(0, {}, paired = false, onFinish = {}, onSkip = {}) }
-        assertEquals(4, compose.onAllNodes(hasContentDescription("Go to page", substring = true)).fetchSemanticsNodes().size)
+    @Test fun stayConnectedEndsInDoneWithNothingToSkipOnceAllIsOn() {
+        val log = mutableListOf<String>()
+        show { StayConnectedScreen("arch-desk", listOf(row("battery", "Unrestricted battery", granted = true), row("oem", "Keep DeskLink running", granted = true)), onDone = { log += "done" }) }
+        assertEquals(0, compose.onAllNodes(hasText("Skip")).fetchSemanticsNodes().size)
+        assertEquals(0, compose.onAllNodes(hasText("Allow background running")).fetchSemanticsNodes().size)
+        compose.onNodeWithText("Done").performClick()
+        assertEquals(listOf("done"), log)
+    }
+
+    @Test fun theFirstRunIsOneScreenWithOnePrimaryPairButtonAndAWayOut() {
+        val log = mutableListOf<String>()
+        show { OnboardingScreen(paired = false, onPair = { log += "pair" }, onSkip = { log += "skip" }, onInstall = { log += "install" }) }
+        assertEquals(1, compose.onAllNodes(hasText("Pair with a computer") and hasClickAction()).fetchSemanticsNodes().size)
+        assertEquals("no pager, no Next", 0, compose.onAllNodes(hasText("Next")).fetchSemanticsNodes().size)
+        compose.onNodeWithText("Send it the install link").performClick()
+        compose.onNodeWithText("Explore first").performClick()
+        compose.onNodeWithText("Pair with a computer").performClick()
+        assertEquals(listOf("install", "skip", "pair"), log)
     }
 
     @Test fun theWelcomeHasOnePrimaryPairButtonAndItsLinks() {
@@ -189,7 +173,7 @@ class FlowsBehaviourTest {
         show { AboutScreen(about, onOpenUrl = { log += it }, onCopyDetails = { log += "copy" }, onLicensesClicked = { log += "licenses" }, onReplayTour = { log += "tour" }) }
         compose.onNodeWithText("Report a problem").performScrollTo().performClick()
         compose.onNodeWithText("Licenses").performScrollTo().performClick()
-        compose.onNodeWithText("Welcome tour").performScrollTo().performClick()
+        compose.onNodeWithText("Welcome screen").performScrollTo().performClick()
         compose.onNodeWithText("Privacy policy").performScrollTo().performClick()
         assertEquals(listOf("https://example.org/bugs", "licenses", "tour", "https://example.org/privacy"), log)
         // The credits stay, and the sentence that DeskLink is not made or endorsed by KDE.

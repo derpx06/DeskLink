@@ -33,7 +33,6 @@ import org.desklink.mobile.ui.compose.screen.home.HomeMedia
 import org.desklink.mobile.ui.compose.screen.home.HomeScreen
 import org.desklink.mobile.ui.compose.screen.home.HomeState
 import org.desklink.mobile.ui.compose.screen.home.LiveSessions
-import org.desklink.mobile.ui.compose.screen.onboarding.GlanceScreen
 import org.desklink.mobile.ui.compose.screen.onboarding.OnboardingScreen
 import org.desklink.mobile.ui.compose.screen.pairing.PairCodeScreen
 import org.desklink.mobile.ui.compose.screen.pairing.PairCodeState
@@ -183,8 +182,7 @@ abstract class TabletShots : ShotTest() {
     @Test fun settingsList() = shoot("tb-settings", settings(null))
     @Test fun settingsPage() = shoot("tb-settings-sharing", settings("sharing"))
 
-    @Test fun glance() = shoot("tb-glance") { GlanceScreen(onStart = {}, onSkip = {}) }
-    @Test fun tour() = shoot("tb-tour") { OnboardingScreen(1, {}, paired = false, onFinish = {}, onSkip = {}) }
+    @Test fun firstRun() = shoot("tb-first-run") { OnboardingScreen(paired = false, onPair = {}, onSkip = {}) }
     @Test fun welcome() = shoot("tb-welcome") { WelcomeScreen(onPair = {}, onSettings = {}) }
     @Test fun codes() = shoot("tb-codes") { PairCodeScreen(PairCodeState("arch-desk", "482913", PairStage.ASKED), {}, {}, {}) }
 

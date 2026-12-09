@@ -7,8 +7,6 @@ import org.desklink.mobile.R
 import org.desklink.mobile.ui.compose.screen.onboarding.FirstRun
 import org.desklink.mobile.ui.compose.screen.onboarding.PairingStack
 import org.desklink.mobile.ui.compose.screen.onboarding.checklistCounted
-import org.desklink.mobile.ui.compose.screen.onboarding.TourPages
-import org.desklink.mobile.ui.compose.screen.onboarding.cursorAt
 import org.desklink.mobile.ui.compose.screen.onboarding.checklistRows
 import org.desklink.mobile.ui.compose.screen.onboarding.hasChecklistWork
 import org.desklink.mobile.ui.compose.screen.settings.PermissionRow
@@ -22,15 +20,16 @@ import org.robolectric.RobolectricTestRunner
 @RunWith(RobolectricTestRunner::class)
 class FirstRunTest {
     @Test
-    fun theTourIsForAnUnpairedPersonWhoHasNotSeenIt() {
+    fun theWelcomeIsForAnUnpairedPersonWhoHasNotSeenItNeverForSomeoneUpdating() {
         assertTrue(FirstRun.showOnboarding(seen = false, pairedCount = 0))
         assertFalse("seen once", FirstRun.showOnboarding(seen = true, pairedCount = 0))
         assertFalse("a paired person never sees it unasked", FirstRun.showOnboarding(seen = false, pairedCount = 1))
         assertFalse(FirstRun.showOnboarding(seen = true, pairedCount = 3))
     }
 
+    /** An existing user updating keeps the key written by every earlier build, so the redesigned welcome never shows to them. */
     @Test
-    fun theSeenFlagIsANewDefaultPreferencesKeyAndSticks() {
+    fun theSeenFlagIsTheSameDefaultPreferencesKeyAndSticks() {
         val prefs = PreferenceManager.getDefaultSharedPreferences(ApplicationProvider.getApplicationContext())
         assertEquals("onboarding_seen", FirstRun.KEY_ONBOARDING_SEEN)
         assertFalse(FirstRun.seen(prefs))
@@ -48,21 +47,6 @@ class FirstRunTest {
         assertFalse("found: never held back", FirstRun.showSplash(true, "arch-desk", reachable = true, expired = false))
         assertFalse("never longer than the cap", FirstRun.showSplash(true, "arch-desk", reachable = false, expired = true))
         assertTrue("the cap is about a second", FirstRun.SPLASH_MAX_MS in 500..1_000)
-    }
-
-    @Test
-    fun theTourHasThreePagesAndEachSaysSomething() {
-        assertEquals(3, TourPages.size)
-        assertEquals(TourPages.size, TourPages.map { it.title }.toSet().size)
-        assertEquals(TourPages.size, TourPages.map { it.scene }.toSet().size)
-        assertEquals(R.string.ob_tour_screens_kicker, TourPages.first().kicker)
-    }
-
-    @Test
-    fun thePointerStartsAndEndsWhereItBegan() {
-        assertEquals(cursorAt(0f), cursorAt(1f))
-        val (x, y) = cursorAt(0.3f)
-        assertTrue(x in 0f..1f && y in 0f..1f)
     }
 
     private fun row(granted: Boolean, relevant: Boolean = true) = PermissionRow(R.drawable.sym_info, "t", "s", granted, relevant = relevant) { }

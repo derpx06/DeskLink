@@ -13,9 +13,8 @@ import org.desklink.mobile.ui.compose.screen.home.HomeScreen
 import org.desklink.mobile.ui.compose.screen.home.HomeState
 import org.desklink.mobile.ui.compose.screen.home.PaletteScreen
 import org.desklink.mobile.ui.compose.screen.onboarding.FinishSetupCard
-import org.desklink.mobile.ui.compose.screen.onboarding.GlanceScreen
 import org.desklink.mobile.ui.compose.screen.onboarding.OnboardingScreen
-import org.desklink.mobile.ui.compose.screen.onboarding.PermissionsChecklistScreen
+import org.desklink.mobile.ui.compose.screen.onboarding.StayConnectedScreen
 import org.desklink.mobile.ui.compose.screen.pairing.NearbyComputer
 import org.desklink.mobile.ui.compose.screen.pairing.PairCodeScreen
 import org.desklink.mobile.ui.compose.screen.pairing.PairCodeState
@@ -92,14 +91,10 @@ abstract class Ui3HomeShots : ShotTest() {
 
     @Test fun welcome() = shoot("u3-welcome") { WelcomeScreen(onPair = {}, onSettings = {}) }
 
-    @Test fun glance() = shoot("u3-glance") { GlanceScreen(onStart = {}, onSkip = {}) }
-
-    @Test fun tour0() = shoot("u3-tour0") { OnboardingScreen(0, {}, false, {}, {}) }
-    @Test fun tour1() = shoot("u3-tour1") { OnboardingScreen(1, {}, false, {}, {}) }
-    @Test fun tour2() = shoot("u3-tour2") { OnboardingScreen(2, {}, false, {}, {}) }
+    @Test fun firstRun() = shoot("u3-first-run") { OnboardingScreen(paired = false, onPair = {}, onSkip = {}) }
 
     @Test fun checklistXiaomi() = shoot("u3-checklist") {
-        PermissionsChecklistScreen(desk, missing + PermissionRow(R.drawable.sym_battery_full, "Unrestricted battery", "Stay reachable", true, id = "battery") { }, manufacturer = "Xiaomi", onDone = {})
+        StayConnectedScreen(desk, missing.filter { it.id == "oem" } + PermissionRow(R.drawable.sym_battery_full, "Unrestricted battery", "Stay reachable", true, id = "battery") { }, manufacturer = "Xiaomi", onDone = {})
     }
 
     @Test fun licenses() = shoot("u3-licenses") { LicensesScreen(kotlinx.coroutines.flow.MutableSharedFlow()) }

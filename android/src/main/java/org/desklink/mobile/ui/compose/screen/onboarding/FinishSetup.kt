@@ -76,13 +76,6 @@ import org.desklink.mobile.ui.compose.screen.settings.rememberPermissionAsker
 import org.desklink.mobile.ui.compose.screen.settings.rememberResumeTick
 import org.desklink.mobile.ui.compose.tokens
 
-/** Rows of the first group: what pairing and a link that survives the screen going off need. The rest is per feature. */
-internal val SetupConnectIds = setOf("notifications", "camera", "battery", "oem")
-
-/** The setup's two groups (to pair and stay connected, for the features), each in [permissionRows] order. */
-internal fun setupGroups(rows: List<PermissionRow>): Pair<List<PermissionRow>, List<PermissionRow>> =
-    checklistRows(rows).partition { it.id in SetupConnectIds }
-
 /** "Allow all": every runtime permission still missing, in one system request. Those Android will not ask for again are left to their row's "Open settings". */
 internal fun allowAllRequest(rows: List<PermissionRow>): List<String> =
     checklistRows(rows).filter { !it.granted && !it.blocked }.flatMap { it.permissions }.distinct()
@@ -102,31 +95,6 @@ internal fun stepExplanation(id: String): Int? = when (id) {
     "battery" -> R.string.setup_step_battery
     "oem" -> R.string.setup_step_oem
     else -> null
-}
-
-/** Accesses asked in context, listed so nothing comes as a surprise: none of them has a button here. */
-internal class LaterItem(@DrawableRes val icon: Int, @StringRes val title: Int, @StringRes val summary: Int)
-
-internal val SetupLater = listOf(
-    LaterItem(R.drawable.sym_mobile_screen_share, R.string.setup_later_screen, R.string.setup_later_screen_summary),
-    LaterItem(R.drawable.sym_accessibility_new, R.string.settings_perm_accessibility, R.string.setup_later_accessibility_summary),
-    LaterItem(R.drawable.sym_notifications, R.string.setup_later_dnd, R.string.setup_later_dnd_summary),
-    LaterItem(R.drawable.sym_public, R.string.setup_later_location, R.string.setup_later_location_summary),
-)
-
-/**
- * Before the first pairing: everything DeskLink's features use, with "Allow all" (one system request for the runtime permissions,
- * then each special access with a line of explanation) and an Allow per row. Nothing is asked without a tap and nothing blocks
- * pairing: [onDone] ("Skip for now" or "Continue") goes on to the scan screen. The rows follow the system when the person comes back.
- */
-@Composable
-fun PermissionsSetupRoute(onDone: () -> Unit) {
-    val context = LocalContext.current
-    val tick = rememberResumeTick()
-    val asker = rememberPermissionAsker()
-    val desk = stringResource(R.string.settings_your_computer)
-    val rows = remember(tick, asker.asked) { permissionRows(context, desk, asker.ask, PermissionNeeds.setup) }
-    PermissionsSetupScreen(rows, rememberAllowAll(rows, asker), onDone)
 }
 
 /**
@@ -159,58 +127,6 @@ internal fun rememberAllowAll(rows: List<PermissionRow>, asker: PermissionAsker)
         val request = allowAllRequest(rows)
         // Waits for the answer only when a request is really up: otherwise the walk starts at once.
         if (request.isNotEmpty()) asking = asker.request(request.toTypedArray())
-    }
-}
-
-@Composable
-internal fun PermissionsSetupScreen(rows: List<PermissionRow>, onAllowAll: () -> Unit, onDone: () -> Unit) {
-    val t = tokens
-    val (connect, features) = setupGroups(rows)
-    val counted = checklistCounted(rows)
-    val allDone = counted.all { it.granted }
-    val granted = counted.count { it.granted }
-    Box(Modifier.fillMaxSize().background(t.bg).safeContentHorizontal(), contentAlignment = Alignment.TopCenter) {
-    org.desklink.mobile.ui.compose.Atmosphere()
-    Column(Modifier.widthIn(max = 720.dp).fillMaxSize().screenTopPadding().navigationBarsPadding()) {
-        Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
-            Row(Modifier.padding(start = 24.dp, end = 24.dp, top = 20.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                if (counted.isNotEmpty()) ProgressRing(granted, counted.size)
-                Column(Modifier.weight(1f)) {
-                    Text(stringResource(R.string.setup_kicker), style = DeskLinkType.section, color = t.accentText)
-                    Text(stringResource(R.string.setup_title), style = DeskLinkType.screenTitle, color = t.text, modifier = Modifier.padding(top = 2.dp).semantics { heading() })
-                }
-            }
-            Text(stringResource(R.string.setup_body), style = DeskLinkType.lead, color = t.textDim, modifier = Modifier.padding(start = 24.dp, end = 24.dp, top = 8.dp))
-            // One grouped surface for every row, as on the mockup; the "asked later" lines are quiet text under it.
-            Column(Modifier.padding(horizontal = 16.dp).padding(top = 16.dp, bottom = 16.dp)) {
-                Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(t.surface).border(1.dp, t.hairline, RoundedCornerShape(24.dp)).padding(vertical = 4.dp)) {
-                    SetupGroup(stringResource(R.string.setup_group_connect), connect)
-                    SetupGroup(stringResource(R.string.setup_group_features), features)
-                }
-                SectionLabel(stringResource(R.string.setup_group_later), Modifier.padding(start = 8.dp, top = 20.dp))
-                SetupLater.forEachIndexed { i, item ->
-                    GroupRow(stringResource(item.title), icon = item.icon, subtitle = stringResource(item.summary), plain = true, wide = true)
-                    if (i < SetupLater.lastIndex) FlatDivider(start = 56.dp)
-                }
-            }
-        }
-        SetupButtons(allDone, onAllowAll, onDone)
-    }
-    }
-}
-
-/** The foot of the setup and of the checklist, under a hairline: "Allow all" over "Skip for now" while something is missing, then "Continue". */
-@Composable
-internal fun SetupButtons(allDone: Boolean, onAllowAll: () -> Unit, onDone: () -> Unit) {
-    val t = tokens
-    Box(Modifier.fillMaxWidth().height(1.dp).background(t.hairline))
-    Column(Modifier.fillMaxWidth().padding(start = 24.dp, end = 24.dp, bottom = 10.dp, top = 12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-        if (allDone) {
-            PrimaryButton(stringResource(R.string.perm_continue), onDone, Modifier.fillMaxWidth())
-        } else {
-            PrimaryButton(stringResource(R.string.setup_allow_all), onAllowAll, Modifier.fillMaxWidth())
-            DeskTextButton(stringResource(R.string.perm_skip), onDone, Modifier.padding(top = 4.dp))
-        }
     }
 }
 
@@ -285,24 +201,6 @@ internal fun FinishSetupCard(rows: List<PermissionRow>, expanded: Boolean, onExp
             }
             org.desklink.mobile.ui.compose.SecondaryButton(stringResource(R.string.setup_allow_all), onAllowAll, Modifier.fillMaxWidth().padding(16.dp), height = 48.dp, tonal = true)
         }
-    }
-}
-
-@Composable
-private fun SetupGroup(label: String, rows: List<PermissionRow>) {
-    if (rows.isEmpty()) return
-    SectionLabel(label, Modifier.padding(start = 8.dp, top = 4.dp))
-    rows.forEachIndexed { i, row ->
-        ChecklistRow(
-            icon = row.icon,
-            title = row.title,
-            description = row.summary,
-            state = if (row.granted) ChecklistState.Done else ChecklistState.Todo,
-            actionLabel = stringResource(row.actionLabel()),
-            doneLabel = stringResource(R.string.perm_on),
-            onClick = if (row.granted) null else row.allow,
-            last = i == rows.lastIndex,
-        )
     }
 }
 

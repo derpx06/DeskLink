@@ -9,10 +9,8 @@ import org.desklink.mobile.QrPairing
 import org.desklink.mobile.R
 import org.desklink.mobile.ui.QrScanFlow
 import org.desklink.mobile.ui.compose.screen.onboarding.OnboardingScreen
-import org.desklink.mobile.ui.compose.screen.onboarding.GlanceScreen
 import org.desklink.mobile.ui.compose.screen.guide.GuideScreen
-import org.desklink.mobile.ui.compose.screen.onboarding.PermissionsChecklistScreen
-import org.desklink.mobile.ui.compose.screen.onboarding.PermissionsSetupScreen
+import org.desklink.mobile.ui.compose.screen.onboarding.StayConnectedScreen
 import org.desklink.mobile.ui.compose.screen.onboarding.FinishSetupCard
 import org.desklink.mobile.ui.compose.screen.pairing.InstallLinkContent
 import org.desklink.mobile.ui.compose.screen.pairing.NearbyComputer
@@ -42,7 +40,7 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
 /**
- * The onboarding redesign board: welcome, glance, tour, pairing, show code, Your devices, guide and setup, in four forms (phone,
+ * The onboarding redesign board: welcome, the first run, pairing, show code, Your devices, guide and "Stay connected", in four forms (phone,
  * font 1.3, tablet, landscape). Images land in `~/.cache/android-ui/shots/` as `<form>-ob-<screen>-<theme>.png`.
  */
 abstract class ObShots : ShotTest() {
@@ -55,9 +53,7 @@ abstract class ObShots : ShotTest() {
     @Test fun accessGuide() = shoot("ob-access-guide") { org.desklink.mobile.ui.compose.screen.onboarding.AccessibilityGuideScreen(false, {}, {}, {}) }
     @Test fun setupSheet() = shoot("ob-setup-sheet") { androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.fillMaxSize().background(tokens.surface2)) { org.desklink.mobile.ui.compose.screen.onboarding.SetupStepsContentForShot(rows) } }
     @Test fun devicesSheet() = shoot("ob-devices-sheet") { androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.fillMaxSize().background(tokens.surface2)) { org.desklink.mobile.ui.compose.screen.devices.YourDevicesSheetContent(listOf(dev("a", "arch-desk", PeerKind.DESKTOP, DeviceConnection.LOCAL, 8, 12), dev("b", "Pixel 9", PeerKind.PHONE, DeviceConnection.OFFLINE, null, 0)), {}) } }
-    @Test fun glance() = shoot("ob-glance") { GlanceScreen(onStart = {}, onSkip = {}) }
-    @Test fun tour1() = shoot("ob-tour-1") { OnboardingScreen(0, {}, paired = false, onFinish = {}, onSkip = {}) }
-    @Test fun tour3() = shoot("ob-tour-3") { OnboardingScreen(2, {}, paired = false, onFinish = {}, onSkip = {}) }
+    @Test fun firstRun() = shoot("ob-first-run") { OnboardingScreen(paired = false, onPair = {}, onSkip = {}) }
     @Test fun codes() = shoot("ob-codes") { PairCodeScreen(PairCodeState("arch-desk", "482913", PairStage.ASKED), {}, {}, {}) }
     @Test fun codesWaiting() = shoot("ob-codes-waiting") { PairCodeScreen(PairCodeState("arch-desk", "482913", PairStage.WAITING), {}, {}, {}) }
     @Test fun codesRefused() = shoot("ob-codes-refused") { PairCodeScreen(PairCodeState("arch-desk", null, PairStage.IDLE, "arch-desk said no. Try again, and accept the request on your computer."), {}, {}, {}) }
@@ -82,7 +78,7 @@ abstract class ObShots : ShotTest() {
         r("battery", R.drawable.sym_battery_full, "Unrestricted battery", "Stay reachable in the background", false),
         r("oem", R.drawable.sym_restart_alt, "Keep DeskLink running", "Allow background activity and auto-launch so your computer stays connected.", false, unknown = true),
     )
-    @Test fun setup() = shoot("ob-setup") { PermissionsSetupScreen(rows, onAllowAll = {}, onDone = {}) }
+    @Test fun stayConnected() = shoot("ob-stay") { StayConnectedScreen("arch-desk", rows, onDone = {}) }
     @Test fun finish() = shoot("ob-finish") {
         HomePage(state, HomeActions({}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {})) { FinishSetupCard(rows, expanded = true, onExpanded = {}, onAllowAll = {}) }
     }

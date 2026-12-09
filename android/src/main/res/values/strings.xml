@@ -320,7 +320,7 @@ SPDX-License-Identifier: GPL-2.0-only OR GPL-3.0-only OR LicenseRef-KDE-Accepted
     <string name="about_copied">Details copied. Paste them into your report.</string>
     <string name="about_source_code_summary">DeskLink is free software on GitHub</string>
     <string name="about_licenses_summary">The open-source code DeskLink uses</string>
-    <string name="about_welcome_tour_summary">See the first-run tour again</string>
+    <string name="about_welcome_tour_summary">See the first-run welcome again</string>
     <string name="about_credits">Credits</string>
     <string name="about_developer_role">Builds and looks after DeskLink</string>
     <string name="about_based_on">Based on KDE Connect</string>

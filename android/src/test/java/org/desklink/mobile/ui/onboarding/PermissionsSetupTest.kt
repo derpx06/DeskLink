@@ -13,7 +13,7 @@ import org.desklink.mobile.ui.compose.screen.onboarding.hasChecklistWork
 import org.desklink.mobile.ui.compose.screen.onboarding.allowAllRequest
 import org.desklink.mobile.ui.compose.screen.onboarding.checklistRows
 import org.desklink.mobile.ui.compose.screen.onboarding.currentStep
-import org.desklink.mobile.ui.compose.screen.onboarding.setupGroups
+import org.desklink.mobile.ui.compose.screen.onboarding.stayConnectedRows
 import org.desklink.mobile.ui.compose.screen.onboarding.specialSteps
 import org.desklink.mobile.ui.compose.screen.onboarding.stepExplanation
 import org.desklink.mobile.ui.compose.screen.onboarding.stillMissing
@@ -30,7 +30,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 
-/** The first-run permissions step: what it lists on each Android release, what "Allow all" asks, the order of the special accesses, and that it shows once. */
+/** The permission rows behind Home's "Finish setting up" and "Stay connected": what they list on each Android release, what "Allow all" asks, the order of the special accesses. */
 @RunWith(RobolectricTestRunner::class)
 class PermissionsSetupTest {
     private val app = ApplicationProvider.getApplicationContext<Application>()
@@ -115,22 +115,12 @@ class PermissionsSetupTest {
     }
 
     @Test
-    fun theFirstGroupIsWhatPairingAndStayingConnectedNeed() {
-        val (connect, features) = setupGroups(setup(34))
-        assertEquals(listOf("notifications", "camera", "battery"), connect.map { it.id })
-        assertEquals(listOf("notification_access", "calls", "contacts", "microphone"), features.map { it.id })
-    }
-
-    @Test
-    fun theStepShowsOnceAndNeverToAPairedPerson() {
-        val prefs = PreferenceManager.getDefaultSharedPreferences(app)
-        assertEquals("permissions_setup_done", FirstRun.KEY_SETUP_DONE)
-        assertTrue(FirstRun.showSetup(FirstRun.setupDone(prefs), pairedCount = 0))
-        assertFalse("a paired person goes straight to the scan screen", FirstRun.showSetup(done = false, pairedCount = 1))
-        FirstRun.markSetupDone(prefs)
-        assertFalse(FirstRun.showSetup(FirstRun.setupDone(prefs), pairedCount = 0))
-        FirstRun.markSetupDone(prefs) // idempotent
-        assertTrue(FirstRun.setupDone(prefs))
+    fun stayConnectedAsksOnlyForWhatKeepsTheLinkAliveNeverForAFeature() {
+        val rows = stayConnectedRows(setup(34))
+        assertEquals(listOf("battery"), rows.map { it.id })
+        val all = listOf("notifications", "camera", "notification_access", "calls", "contacts", "microphone", "battery", "oem", "accessibility").map { row(it, unknown = it == "oem") }
+        assertEquals(listOf("battery", "oem"), stayConnectedRows(all).map { it.id })
+        assertFalse("feature permissions missing are not a reason to show it", hasChecklistWork(stayConnectedRows(all.map { if (it.id == "battery") row("battery", granted = true) else it })))
     }
 
     @Test

@@ -22,15 +22,15 @@ import org.desklink.mobile.ui.compose.DeskLinkShape
 import org.desklink.mobile.ui.compose.components.glass
 import org.desklink.mobile.ui.compose.components.rememberReducedMotion
 
-/** A drawn [scene] on a glass card, scaled to fit whatever room the caller gives it. Decorative; it keeps its size at any system font. */
+/** The welcome's drawn scene on a glass card, scaled to fit whatever room the caller gives it (up to [maxScale]). Decorative; it keeps its size at any system font. */
 @Composable
-fun SceneStage(scene: Scene, modifier: Modifier = Modifier) {
+fun SceneStage(modifier: Modifier = Modifier, maxScale: Float = 1.4f) {
     val reduced = rememberReducedMotion()
     Box(modifier.clip(DeskLinkShape.hero).glass(DeskLinkShape.hero).clearAndSetSemantics { }) {
         CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, 1f)) {
             BoxWithConstraints(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                val k = minOf(maxWidth.value / SceneWidth, maxHeight.value / SceneHeight).coerceIn(0.4f, 1.4f)
-                OnboardingScene(scene, reduced, Modifier.graphicsLayer { scaleX = k; scaleY = k })
+                val k = minOf(maxWidth.value / SceneWidth, maxHeight.value / SceneHeight).coerceIn(0.4f, maxScale)
+                OnboardingScene(reduced, Modifier.graphicsLayer { scaleX = k; scaleY = k })
             }
         }
     }

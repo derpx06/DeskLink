@@ -6,37 +6,15 @@
 
 package org.desklink.mobile.ui.compose.screen.onboarding
 
-import org.desklink.mobile.ui.compose.screenTopPadding
-import androidx.annotation.StringRes
-import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.EnterTransition
-import androidx.compose.animation.ExitTransition
-import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.spring
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.foundation.layout.width
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
-import kotlinx.coroutines.launch
-import org.desklink.mobile.ui.compose.Atmosphere
-import org.desklink.mobile.ui.compose.components.glass
-import androidx.compose.animation.core.snap
-import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.BoxWithConstraintsScope
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -45,251 +23,149 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.platform.LocalConfiguration
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.unit.Density
-import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.LiveRegionMode
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
-import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
-import androidx.compose.ui.semantics.liveRegion
-import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.stateDescription
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import org.desklink.mobile.R
-import org.desklink.mobile.ui.compose.components.safeContentHorizontal
-import org.desklink.mobile.ui.compose.DeskLinkShape
-import org.desklink.mobile.ui.compose.DeskLinkMotion
+import org.desklink.mobile.ui.compose.Atmosphere
 import org.desklink.mobile.ui.compose.DeskLinkType
-import org.desklink.mobile.ui.compose.SecondaryButton
-import org.desklink.mobile.ui.compose.PrimaryButton
 import org.desklink.mobile.ui.compose.DeskTextButton
-import org.desklink.mobile.ui.compose.components.rememberReducedMotion
+import org.desklink.mobile.ui.compose.MonoFamily
+import org.desklink.mobile.ui.compose.PrimaryButton
+import org.desklink.mobile.ui.compose.components.DeskBottomSheet
+import org.desklink.mobile.ui.compose.components.StepRow
+import org.desklink.mobile.ui.compose.components.safeContentHorizontal
+import org.desklink.mobile.ui.compose.screen.pairing.InstallLinkContent
+import org.desklink.mobile.ui.compose.screenTopPadding
 import org.desklink.mobile.ui.compose.tokens
-import kotlin.math.min
 
-/** What one page of the tour says, and the scene beside it. */
-class TourPage(@StringRes val kicker: Int, @StringRes val title: Int, @StringRes val body: Int, val scene: Scene)
-
-/** One idea a page; the desk's tour says the same (both apps' tests pin it). */
-val TourPages = listOf(
-    TourPage(R.string.ob_tour_screens_kicker, R.string.ob_tour_screens_title, R.string.ob_tour_screens_body, Scene.CONTROL),
-    TourPage(R.string.ob_tour_share_kicker, R.string.ob_tour_share_title, R.string.ob_tour_share_body, Scene.SHARE),
-    TourPage(R.string.ob_tour_terminals_kicker, R.string.ob_tour_terminals_title, R.string.ob_tour_terminals_body, Scene.TERMINALS),
-)
-
-/** The page before the tour's first: the glance. */
-const val GLANCE_PAGE = -1
-
-/**
- * The first run: the glance, then the tour, with its own page memory (kept across a rotation). The glance's "Get started" opens
- * the tour; Back from the tour's first page returns to it.
- */
-@Composable
-fun OnboardingRoute(paired: Boolean, onFinish: () -> Unit, onSkip: () -> Unit) {
-    var page by rememberSaveable { mutableIntStateOf(GLANCE_PAGE) }
-    if (page == GLANCE_PAGE) GlanceScreen(onStart = { page = 0 }, onSkip = onSkip, onPage = { page = it.coerceIn(GLANCE_PAGE, TourPages.lastIndex) })
-    else OnboardingScreen(page, { page = it.coerceIn(GLANCE_PAGE, TourPages.lastIndex) }, paired, onFinish, onSkip)
+/** The welcome's words. The kicker, title, steps and privacy line are the desk's glance words too (both apps' tests pin them). */
+object Welcome {
+    val steps = listOf(R.string.ob_glance_step_install, R.string.ob_glance_step_pair, R.string.ob_glance_step_done)
 }
 
 /**
- * The tour: segment bars on top with Skip beside them (tap a bar to jump), a calm scene card, the page's words, and Back / Next
- * under a hairline (Back on the first page returns to the glance). The last page ends with [onFinish] ("Pair with a computer", or
- * Done when replayed on a paired phone). Pages change only when the person asks: there is no timer. [onSkip] leaves the tour from
- * any page but the last. On a tablet the page is one 720 dp column.
+ * The first run is one screen: what DeskLink is, how it works, and "Pair with a computer" ([onPair]). [onSkip] ("Explore first", pinned
+ * top right) leaves for Home. Replayed on a paired phone ([paired]) the button is Done and there is nothing to skip.
+ * Nothing is asked here: notifications are asked as pairing starts, the camera on the scan screen, the rest when a feature is used.
  */
 @Composable
-fun OnboardingScreen(page: Int, onPage: (Int) -> Unit, paired: Boolean, onFinish: () -> Unit, onSkip: () -> Unit) {
-    val t = tokens
-    val reduced = rememberReducedMotion()
-    val last = page == TourPages.lastIndex
-    val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
-    // Layers of the scene follow a finger by their own depth, and settle from the side the page came from (parallax).
-    val drag = remember { Animatable(0f) }
-    val scope = rememberCoroutineScope()
-    val density = LocalDensity.current.density
-    var previous by remember { mutableIntStateOf(page) }
-    LaunchedEffect(page) {
-        if (!reduced && page != previous) {
-            drag.snapTo((if (page > previous) 1f else -1f) * (if (rtl) -1f else 1f) * 120f * density)
-            drag.animateTo(0f, spring(dampingRatio = 0.8f, stiffness = 60f))
-        }
-        previous = page
-    }
-    val parallax: () -> Float = { if (reduced) 0f else (drag.value / density / 160f).coerceIn(-1f, 1f) }
-    Box(Modifier.fillMaxSize().background(t.bg).safeContentHorizontal(), contentAlignment = Alignment.TopCenter) {
-    Atmosphere()
-    Column(Modifier.widthIn(max = 1040.dp).fillMaxSize().screenTopPadding().navigationBarsPadding()) {
-        // Wide (a tablet, landscape, a big floating window): the stage beside the words; else the stage above them.
-        BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
-        val wide = maxWidth >= 600.dp
-        val availableHeight = maxHeight
-        val stage: @Composable (Modifier) -> Unit = { m ->
-            val shape = DeskLinkShape.hero
-            Box(
-                m
-                    .clip(shape)
-                    .glass(shape)
-                    .pointerInput(page, rtl) {
-                        var dragged = 0f
-                        detectHorizontalDragGestures(
-                            onDragStart = { dragged = 0f },
-                            onDragEnd = {
-                                val forward = if (rtl) dragged > 80f else dragged < -80f
-                                val back = if (rtl) dragged < -80f else dragged > 80f
-                                if (forward) onPage(page + 1) else if (back) onPage(page - 1)
-                                // A page change settles the layers from its own side; otherwise they spring back.
-                                if (!forward && !back) scope.launch { drag.animateTo(0f, spring(dampingRatio = 0.7f, stiffness = 300f)) }
-                            },
-                            onDragCancel = { scope.launch { drag.animateTo(0f, spring(dampingRatio = 0.7f, stiffness = 300f)) } },
-                        ) { _, delta -> dragged += delta; scope.launch { drag.snapTo(dragged) } }
-                    }
-                    .clearAndSetSemantics { },
-            ) {
-                // A fresh scene per page; the 328 x 350 canvas is scaled to the card.
-                AnimatedContent(
-                    page,
-                    transitionSpec = { if (reduced) EnterTransition.None togetherWith ExitTransition.None else fadeIn(tween(DeskLinkMotion.SLOW)) togetherWith fadeOut(tween(DeskLinkMotion.BASE)) },
-                    label = "scene",
-                ) { p ->
-                    // An illustration, not text to read: it keeps its size when the system font is large (the page's words do not).
-                    val density = LocalDensity.current
-                    CompositionLocalProvider(LocalDensity provides Density(density.density, fontScale = 1f), LocalParallax provides parallax) {
-                        BoxWithConstraints(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                            val s = min(maxWidth.value / SceneWidth, maxHeight.value / SceneHeight).coerceIn(0.5f, 1.4f)
-                            OnboardingScene(TourPages[p].scene, reduced, Modifier.graphicsLayer { scaleX = s; scaleY = s })
-                        }
-                    }
-                }
-            }
-        }
-        val words: @Composable (Modifier) -> Unit = { m ->
-            val copy = TourPages[page]
-            // The words slide in with the page (a short rise and fade); still under "Remove animations".
-            AnimatedContent(
-                page,
-                modifier = m,
-                transitionSpec = {
-                    // The lines reveal themselves (staggered, below): the container only swaps.
-                    if (reduced) EnterTransition.None togetherWith ExitTransition.None
-                    else fadeIn(tween(1)) togetherWith fadeOut(tween(DeskLinkMotion.FAST))
-                },
-                label = "words",
-            ) { p ->
-                val c = TourPages[p]
-                Column(Modifier.fillMaxWidth().padding(start = 8.dp, end = 8.dp, top = 22.dp, bottom = 16.dp).semantics { liveRegion = LiveRegionMode.Polite }) {
-                    Text(stringResource(c.kicker), style = DeskLinkType.section, color = t.accentText, modifier = Modifier.reveal(0, after = 120))
-                    SerifHeadline(stringResource(c.title), "", size = 38.sp, modifier = Modifier.reveal(1, after = 120).padding(top = 6.dp))
-                    Text(stringResource(c.body), modifier = Modifier.reveal(2, after = 120).padding(top = 10.dp), style = org.desklink.mobile.ui.compose.DeskLinkType.lede, color = t.textDim)
-                }
-            }
-        }
+fun OnboardingRoute(paired: Boolean, onPair: () -> Unit, onSkip: () -> Unit) {
+    var installSheet by rememberSaveable { mutableStateOf(false) }
+    OnboardingScreen(paired, onPair, onSkip, onInstall = { installSheet = true })
+    if (installSheet) DeskBottomSheet(onDismiss = { installSheet = false }) { InstallLinkContent() }
+}
+
+/** The welcome, laid out for its window: the picture beside the words when the window is wider than tall, else above them. */
+@Composable
+fun OnboardingScreen(paired: Boolean, onPair: () -> Unit, onSkip: () -> Unit, onInstall: () -> Unit = {}) {
+    OnboardingFrame(onSkip = if (paired) null else onSkip, skipLabel = stringResource(R.string.ob_explore_first)) {
+        val wide = maxWidth >= 600.dp && maxWidth >= maxHeight
+        val actions: @Composable ColumnScope.() -> Unit = { WelcomeActions(paired, onPair, onInstall) }
         if (wide) {
-            Row(Modifier.fillMaxSize().padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(24.dp), verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.weight(1.1f)) { stage(Modifier.fillMaxWidth().heightIn(min = 220.dp).height((availableHeight - 96.dp).coerceIn(220.dp, SceneHeight.dp * 1.2f))) }
-                Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
-                    TourHeader(current = page + 1, onPage = { onPage(it - 1) }, reduced = reduced, onSkip = if (last) null else onSkip, stackSkip = true)
-                    words(Modifier)
+            // Two panes that fill the window: the picture takes the height, the words keep a readable 360-560 dp column.
+            val column = (maxWidth * 0.42f).coerceIn(360.dp, 560.dp)
+            val bodyHeight = maxHeight
+            Row(Modifier.fillMaxSize().padding(start = 24.dp, end = 24.dp, bottom = 16.dp), horizontalArrangement = Arrangement.spacedBy(40.dp)) {
+                SceneStage(Modifier.weight(1f).fillMaxHeight(), maxScale = 2f)
+                // The words and their button as one group, centred on the picture; on a short window it all scrolls as one.
+                Column(
+                    Modifier.width(column).fillMaxHeight().verticalScroll(rememberScrollState()).heightIn(min = bodyHeight - 16.dp),
+                    verticalArrangement = Arrangement.Center,
+                ) {
+                    WelcomeWords(headline = if (bodyHeight < 480.dp) 36.sp else 52.sp)
+                    Spacer(Modifier.height(32.dp))
+                    actions()
                 }
             }
         } else {
-            // The stage takes whatever height the words leave (never under 160 dp), so there is no dead space at any font or height.
-            Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).heightIn(min = availableHeight).padding(horizontal = 16.dp)) {
-                // Not on the last page: nothing is left to skip.
-                TourHeader(current = page + 1, onPage = { onPage(it - 1) }, reduced = reduced, onSkip = if (last) null else onSkip)
-                stage(Modifier.weight(1f).fillMaxWidth().heightIn(min = 160.dp, max = SceneHeight.dp * 1.3f))
-                words(Modifier)
+            // One column: the picture takes 40 % of the room (180 dp at least), the words follow and scroll; the buttons stay at the foot.
+            Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
+                BoxWithConstraints(Modifier.weight(1f).widthIn(max = 640.dp).fillMaxWidth()) {
+                    val viewport = maxHeight
+                    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 24.dp)) {
+                        SceneStage(Modifier.fillMaxWidth().height((viewport * 0.4f).coerceIn(180.dp, 560.dp)), maxScale = 1.8f)
+                        WelcomeWords(headline = 36.sp, Modifier.padding(top = 24.dp, bottom = 16.dp))
+                    }
+                }
+                FootDivider()
+                Column(Modifier.widthIn(max = 640.dp).fillMaxWidth().padding(start = 24.dp, end = 24.dp, top = 12.dp, bottom = 8.dp), content = actions)
             }
         }
-        }
-        Box(Modifier.fillMaxWidth().height(1.dp).background(t.hairline))
-        // Side by side; at a large font one under the other (the primary first), where two buttons broke "computer" in the middle.
-        val stacked = LocalDensity.current.fontScale > 1.3f
-        val back = stringResource(R.string.ob_back)
-        val primary: @Composable (Modifier) -> Unit = { m ->
-            if (last) {
-                PrimaryButton(stringResource(if (paired) R.string.ob_done else R.string.welcome_pair), onFinish, m, icon = if (paired) null else R.drawable.sym_qr_code_scanner)
-            } else {
-                PrimaryButton(stringResource(R.string.ob_next), { onPage(page + 1) }, m)
-            }
-        }
-        // On the first page too: Back goes to the glance.
-        val backButton: @Composable (Modifier) -> Unit = { m -> SecondaryButton(back, { onPage(page - 1) }, m.semantics { contentDescription = back }, tonal = true) }
-        val foot = Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 12.dp, top = 12.dp)
-        if (stacked) {
-            Column(foot, verticalArrangement = Arrangement.spacedBy(8.dp)) { primary(Modifier.fillMaxWidth()); backButton(Modifier.fillMaxWidth()) }
-        } else {
-            Row(foot, horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) { backButton(Modifier); primary(Modifier.weight(1f)) }
-        }
-    }
     }
 }
 
-/** The top row of the tour and of the glance: the segment bars, and Skip beside them while there is something to skip. */
 @Composable
-internal fun TourHeader(current: Int, onPage: (Int) -> Unit, reduced: Boolean, onSkip: (() -> Unit)?, stackSkip: Boolean = false) {
-    val count = TourPages.size + 1
-    val pageLabel = stringResource(R.string.ob_page_of, current + 1, count)
-    // Skip beside the bars; at a large font it goes under them, so each bar keeps its 48 dp to touch.
-    val stacked = stackSkip || LocalDensity.current.fontScale > 1.3f
-    val bars: @Composable (Modifier) -> Unit = { m ->
-        Row(m.semantics(mergeDescendants = false) { stateDescription = pageLabel }, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-            (0 until count).forEach { i -> SegmentBar(i, filled = i <= current, selected = i == current, reduced = reduced, modifier = Modifier.width(48.dp)) { onPage(i) } }
+private fun WelcomeWords(headline: androidx.compose.ui.unit.TextUnit, modifier: Modifier = Modifier) {
+    val t = tokens
+    Column(modifier.fillMaxWidth()) {
+        Text(stringResource(R.string.ob_glance_kicker), style = DeskLinkType.section, color = t.accentText)
+        SerifHeadline(stringResource(R.string.ob_glance_title), "", size = headline, modifier = Modifier.padding(top = 8.dp))
+        Text(stringResource(R.string.ob_welcome_body), style = DeskLinkType.lede, color = t.textDim, modifier = Modifier.padding(top = 12.dp))
+        Column(Modifier.padding(top = 28.dp).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Text(stringResource(R.string.ob_glance_steps), style = DeskLinkType.rowTitle, color = t.text, modifier = Modifier.semantics { heading() })
+            Welcome.steps.forEachIndexed { i, step -> StepRow(i + 1, stringResource(step)) }
+        }
+        Row(Modifier.padding(top = 24.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Icon(painterResource(R.drawable.sym_encrypted), contentDescription = null, tint = t.textDim, modifier = Modifier.size(18.dp))
+            Text(stringResource(R.string.ob_glance_private), style = DeskLinkType.meta, color = t.textDim, modifier = Modifier.weight(1f))
         }
     }
-    if (stacked) {
-        Column(Modifier.fillMaxWidth()) {
-            bars(Modifier.fillMaxWidth())
-            if (onSkip != null) Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.CenterEnd) { DeskTextButton(stringResource(R.string.ob_skip), onSkip) }
-        }
-    } else {
-        Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
-            bars(Modifier.weight(1f))
-            if (onSkip != null) DeskTextButton(stringResource(R.string.ob_skip), onSkip, Modifier.padding(start = 4.dp))
-        }
+}
+
+/** The one primary button, then the install link as quiet text (not when replayed on a paired phone). */
+@Composable
+private fun ColumnScope.WelcomeActions(paired: Boolean, onPair: () -> Unit, onInstall: () -> Unit) {
+    if (paired) {
+        PrimaryButton(stringResource(R.string.ob_done), onPair, Modifier.fillMaxWidth())
+        return
     }
+    PrimaryButton(stringResource(R.string.welcome_pair), onPair, Modifier.fillMaxWidth(), icon = R.drawable.sym_qr_code_scanner)
+    DeskTextButton(stringResource(R.string.welcome_send_install_link), onInstall, Modifier.align(Alignment.CenterHorizontally).padding(top = 4.dp))
 }
 
 /**
- * One mark of the page indicator: a dot that is a bar while it is the current page (it stretches from a dot to the full slot on a spring and takes the accent) and
- * is dimmer once passed. 4 dp to look at, 48 dp tall to touch. The weight, colour and fill morph together; reduced motion jumps.
+ * The frame every first-run step shares, so nothing moves between them: the mark and name on the left and the skip action on the
+ * right of one pinned 56 dp row, then [body] with the rest of the window (top-aligned by the caller).
  */
 @Composable
-private fun RowScope.SegmentBar(index: Int, filled: Boolean, selected: Boolean, reduced: Boolean, modifier: Modifier, onClick: () -> Unit) {
+internal fun OnboardingFrame(onSkip: (() -> Unit)?, skipLabel: String = stringResource(R.string.ob_skip), body: @Composable BoxWithConstraintsScope.() -> Unit) {
     val t = tokens
-    // The pager dots of the mockup: a long accent pill for the current page, small dots for the others (passed ones a shade stronger).
-    val width by animateDpAsState(if (selected) 22.dp else 6.dp, if (reduced) snap() else spring(dampingRatio = 0.7f, stiffness = 300f), label = "dot")
-    val go = stringResource(R.string.ob_go_to_page, index + 1)
-    Box(
-        modifier.heightIn(min = 48.dp).clickable(role = Role.Button, onClick = onClick).semantics { contentDescription = go; this.selected = selected },
-        contentAlignment = Alignment.Center,
-    ) {
-        Box(Modifier.width(width).height(6.dp).clip(CircleShape).background(if (selected) t.accent else if (filled) t.accent.copy(alpha = 0.45f) else t.hairlineStrong))
+    Box(Modifier.fillMaxSize().background(t.bg).safeContentHorizontal(), contentAlignment = Alignment.TopCenter) {
+        Atmosphere()
+        Column(Modifier.widthIn(max = 1280.dp).fillMaxSize().screenTopPadding().navigationBarsPadding()) {
+            Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(start = 24.dp, end = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                LogoTile(28.dp, Modifier.clearAndSetSemantics { })
+                // The wordmark is a logo: it keeps its size at a large font, so it never breaks beside the skip action.
+                Box(Modifier.padding(start = 10.dp).weight(1f)) {
+                    org.desklink.mobile.ui.compose.components.CappedFontScale(1f) {
+                        Text(stringResource(R.string.app_name).uppercase(), style = DeskLinkType.meta.copy(fontFamily = MonoFamily, letterSpacing = 1.4.sp), color = t.textDim, maxLines = 1)
+                    }
+                }
+                if (onSkip != null) DeskTextButton(skipLabel, onSkip)
+            }
+            BoxWithConstraints(Modifier.weight(1f).fillMaxWidth(), content = body)
+        }
     }
 }
+
+/** The hairline over a pinned foot. */
+@Composable
+internal fun FootDivider() = Box(Modifier.fillMaxWidth().height(1.dp).background(tokens.hairline))

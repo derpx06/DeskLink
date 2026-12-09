@@ -147,8 +147,7 @@ import org.desklink.mobile.ui.compose.screen.onboarding.FirstRun
 import org.desklink.mobile.ui.compose.screen.onboarding.ForgetLeftRoutes
 import org.desklink.mobile.ui.compose.screen.onboarding.PairingStack
 import org.desklink.mobile.ui.compose.screen.onboarding.OnboardingRoute
-import org.desklink.mobile.ui.compose.screen.onboarding.PermissionsChecklistRoute
-import org.desklink.mobile.ui.compose.screen.onboarding.PermissionsSetupRoute
+import org.desklink.mobile.ui.compose.screen.onboarding.StayConnectedRoute
 import org.desklink.mobile.ui.compose.screen.onboarding.FinishSetupCard
 import org.desklink.mobile.ui.compose.screen.onboarding.finishSetupRows
 import org.desklink.mobile.ui.compose.screen.onboarding.hasChecklistWork
@@ -157,7 +156,7 @@ import org.desklink.mobile.ui.compose.screen.settings.PermissionNeeds
 import org.desklink.mobile.ui.compose.screen.settings.permissionRows
 import org.desklink.mobile.ui.compose.screen.settings.rememberPermissionAsker
 import org.desklink.mobile.ui.compose.screen.settings.rememberResumeTick
-import org.desklink.mobile.ui.compose.screen.onboarding.needsPermissionsChecklist
+import org.desklink.mobile.ui.compose.screen.onboarding.needsStayConnected
 import org.desklink.mobile.ui.compose.screen.settings.DeskSettings
 import org.desklink.mobile.ui.compose.screen.settings.SettingsActions
 import org.desklink.mobile.ui.compose.screen.settings.SettingsPage
@@ -277,11 +276,8 @@ class MainActivity : AppCompatActivity(), OnSharedPreferenceChangeListener {
     private var knownPaired: Set<String>? = null
     private val defaultPrefs: SharedPreferences by lazy { PreferenceManager.getDefaultSharedPreferences(applicationContext) }
 
-    /** Whether the tour has been seen (or the person had paired before it existed): a new default-preferences key. */
+    /** Whether the welcome has been seen (or the person had paired before it existed): a default-preferences key. */
     private var onboardingSeen by mutableStateOf(false)
-
-    /** Whether the first-run permissions step was left (or a computer paired): a new default-preferences key. */
-    private var setupDone by mutableStateOf(false)
     private val selection: SharedPreferences by lazy { applicationContext.getSharedPreferences("stored_menu_selection", MODE_PRIVATE) } // the application context has the path cached (no main-thread disk check)
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -308,7 +304,6 @@ class MainActivity : AppCompatActivity(), OnSharedPreferenceChangeListener {
         }
         DeviceHelper.getDeviceName(this)
         onboardingSeen = FirstRun.seen(defaultPrefs)
-        setupDone = FirstRun.setupDone(defaultPrefs)
 
         selectedId = savedInstanceState?.getString(STATE_SELECTED_DEVICE) ?: selection.getString(STATE_SELECTED_DEVICE, null)
         stack.addAll(savedInstanceState?.getStringArrayList(STATE_STACK)?.takeIf { it.isNotEmpty() } ?: listOf(HOME))
@@ -398,7 +393,7 @@ class MainActivity : AppCompatActivity(), OnSharedPreferenceChangeListener {
     /** Launcher, notifications and shortcuts: which computer, and the pairing screen if one waits. */
     private fun handleIntent(intent: Intent) {
         when {
-            // Debug builds only: opens the welcome flow (the glance, then the tour) over whatever is showing, touching no stored data,
+            // Debug builds only: opens the first-run welcome over whatever is showing, touching no stored data,
             // so it can be seen on a real device: adb shell am start -n org.desklink.mobile.debug/org.desklink.mobile.ui.MainActivity --ez desklink.debug.welcome true
             BuildConfig.DEBUG && intent.getBooleanExtra(EXTRA_DEBUG_WELCOME, false) -> { resetTo(HOME); push(ONBOARDING) }
             // Long-press on the clipboard tile: the Snippets of the Notes tab (F6), not the home screen.
@@ -511,7 +506,7 @@ class MainActivity : AppCompatActivity(), OnSharedPreferenceChangeListener {
     }
 
     /** The screens a pairing passes through: the first-run permissions step (a desk may start the pairing while it is open), scan and compare codes. */
-    private fun isPairingRoute(route: String) = route == SETUP || route == CHOOSE || route == SCAN || route == SHOW_CODE || route.startsWith(PAIR_PREFIX)
+    private fun isPairingRoute(route: String) = route == CHOOSE || route == SCAN || route == SHOW_CODE || route.startsWith(PAIR_PREFIX)
 
     /** A pairing completed: the scan and pair screens go, anything else stays (the checklist may already be up, whichever finished first). */
     private fun settleAfterPairing() {
@@ -563,20 +558,24 @@ class MainActivity : AppCompatActivity(), OnSharedPreferenceChangeListener {
             // The connected screen, over Home, for a pairing the person just did (not for a quiet restore).
             if (pairedHere && stack.size == 1 && stack.first() == HOME) push(CONNECTED_PREFIX + Uri.encode(name))
             showFix(getString(R.string.pair_paired_with, name), getString(R.string.guide_see_what)) { push(GUIDE) }
-            // Queued, not pushed: a desk's prompt, the pairing screens or the first-share question may be in front right now.
-            if (needsPermissionsChecklist(this, name)) FirstRun.setChecklistPending(defaultPrefs, true)
+            // "Stay connected", queued, not pushed: a desk's prompt, the pairing screens or the first-share question may be in front right now.
+            if (needsStayConnected(this, name)) FirstRun.setChecklistPending(defaultPrefs, true)
         } else if (selectedId !in ids) {
             select(paired.firstOrNull { it.isReachable }?.deviceId ?: paired.firstOrNull()?.deviceId)
         }
         DeskLinkApplication.getInstance().devices.values
             .firstOrNull { it.pairStatus == PairState.RequestedByPeer && it.isReachable }
             ?.let { asking -> if (stack.none { it == pairRoute(asking.deviceId) }) push(pairRoute(asking.deviceId)) }
-        // The checklist comes up once the screen is free: this activity in front and nothing but Home under it.
+        offerStayConnected(paired)
+    }
+
+    /** "Stay connected" comes up once the screen is free: this activity in front and nothing but Home under it. */
+    private fun offerStayConnected(paired: List<Device>) {
         val resumed = lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)
         if (PairingStack.offerChecklistNow(FirstRun.checklistPending(defaultPrefs), resumed, paired.isNotEmpty(), stack, HOME)) {
             FirstRun.setChecklistPending(defaultPrefs, false)
             val name = paired.firstOrNull { it.deviceId == selectedId }?.name ?: paired.first().name
-            if (needsPermissionsChecklist(this, name)) push(PERMISSIONS)
+            if (needsStayConnected(this, name)) push(PERMISSIONS)
         }
     }
 
@@ -588,12 +587,9 @@ class MainActivity : AppCompatActivity(), OnSharedPreferenceChangeListener {
         LaunchedEffect(tick) { reconcile(paired) }
         val holder = rememberSaveableStateHolder()
         ForgetLeftRoutes(stack.last(), holder, setOf(ONBOARDING, GUIDE))
-        // A paired person never sees the tour, now or if they unpair later.
+        // A paired person never sees the welcome, now or if they unpair later.
         LaunchedEffect(paired.isNotEmpty()) {
-            if (paired.isNotEmpty()) {
-                FirstRun.markSeen(defaultPrefs).also { onboardingSeen = true }
-                FirstRun.markSetupDone(defaultPrefs).also { setupDone = true }
-            }
+            if (paired.isNotEmpty()) FirstRun.markSeen(defaultPrefs).also { onboardingSeen = true }
         }
         val onTabs = stack.last() == HOME && paired.isNotEmpty()
         // Enabled only while it handles Back (an enabled callback turns the system's back animation off): a pushed screen goes by the
@@ -686,8 +682,23 @@ class MainActivity : AppCompatActivity(), OnSharedPreferenceChangeListener {
         pop()
     }
 
-    /** "Pair with a computer": the permissions step first on a first run, then the scan screen. */
-    private fun startPairing(pairedCount: Int) = push(if (FirstRun.showSetup(setupDone, pairedCount)) SETUP else CHOOSE)
+    /** "Pair with a computer": how to pair. Nothing is asked first; the scan screen asks for the camera itself. */
+    private fun startPairing() = push(CHOOSE)
+
+    /**
+     * The first run's "Pair with a computer": the same screen, with the one permission pairing itself needs asked over it, once:
+     * notifications on Android 13+, because a computer's pairing request arrives as one. The primer explains it first; a no is fine.
+     */
+    private fun startFirstPairing() {
+        startPairing()
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+        ) {
+            org.desklink.mobile.helpers.PermissionRecovery.requestOrExplain(this, arrayOf(Manifest.permission.POST_NOTIFICATIONS), auto = true) { asking ->
+                ActivityCompat.requestPermissions(this, asking, RESULT_NOTIFICATIONS_ENABLED)
+            }
+        }
+    }
 
     private fun markOnboardingSeen() {
         FirstRun.markSeen(defaultPrefs)
@@ -709,25 +720,19 @@ class MainActivity : AppCompatActivity(), OnSharedPreferenceChangeListener {
                 device != null -> TabsRoute(device, paired)
                 FirstRun.showOnboarding(onboardingSeen, paired.size) -> OnboardingRoute(
                     paired = false,
-                    onFinish = { markOnboardingSeen(); startPairing(paired.size) },
+                    onPair = { markOnboardingSeen(); startFirstPairing() },
                     onSkip = ::markOnboardingSeen,
                 )
-                else -> WelcomeScreen(onPair = { startPairing(paired.size) }, onSettings = { push(SETTINGS) }, onGuide = { push(GUIDE) }, onShowCode = { push(SHOW_CODE) })
+                else -> WelcomeScreen(onPair = ::startPairing, onSettings = { push(SETTINGS) }, onGuide = { push(GUIDE) }, onShowCode = { push(SHOW_CODE) })
             }
             route == ONBOARDING -> OnboardingRoute(
                 paired = device != null,
-                onFinish = { pop(); if (device == null) startPairing(paired.size) },
+                onPair = { pop(); if (device == null) startPairing() },
                 onSkip = ::pop,
             )
-            route == PERMISSIONS -> PermissionsChecklistRoute(device?.name ?: getString(R.string.settings_your_computer), onSeeWhatYouCanDo = { resetTo(HOME); push(GUIDE) }) { resetTo(HOME) }
+            route == PERMISSIONS -> StayConnectedRoute(device?.name ?: getString(R.string.settings_your_computer), onSeeWhatYouCanDo = { resetTo(HOME); push(GUIDE) }) { resetTo(HOME) }
             route == GUIDE -> GuideRoute(device, paired, ::pop)
             route == ACTIONS || route == ACTIONS_SEARCH -> if (device != null) AllActionsRoute(device, paired, searchFirst = route == ACTIONS_SEARCH) else LaunchedEffect(route) { pop() }
-            route == SETUP -> PermissionsSetupRoute {
-                FirstRun.markSetupDone(defaultPrefs)
-                setupDone = true
-                pop()
-                push(CHOOSE)
-            }
             route == CHOOSE -> org.desklink.mobile.ui.compose.screen.pairing.PairChooseScreen(
                 onScan = { push(SCAN) },
                 onType = { startActivity(Intent(this, org.desklink.mobile.ui.CustomDevicesActivity::class.java)) },
@@ -736,7 +741,8 @@ class MainActivity : AppCompatActivity(), OnSharedPreferenceChangeListener {
             )
             route.startsWith(CONNECTED_PREFIX) -> org.desklink.mobile.ui.compose.screen.pairing.PairSuccessScreen(
                 Uri.decode(route.removePrefix(CONNECTED_PREFIX)),
-                onHome = { resetTo(HOME) },
+                // Straight on to "Stay connected" when it waits, without Home in between.
+                onHome = { resetTo(HOME); offerStayConnected(paired) },
                 onAnother = { pop(); push(CHOOSE) },
             )
             route == SCAN -> ScanRoute()
@@ -787,15 +793,15 @@ class MainActivity : AppCompatActivity(), OnSharedPreferenceChangeListener {
     /** A guide card's button: every action goes where Home's button (or Settings' row) for it goes. */
     private fun guideAction(action: org.desklink.mobile.ui.compose.screen.guide.GuideAction, device: Device?, actions: HomeActions?, pairedCount: Int) {
         // A tab or a Settings page: the guide goes, so what it opened is on screen.
-        fun onTab(open: (HomeActions) -> Unit) = actions?.let { resetTo(HOME); open(it) } ?: startPairing(pairedCount)
+        fun onTab(open: (HomeActions) -> Unit) = actions?.let { resetTo(HOME); open(it) } ?: startPairing()
         when (action) {
-            org.desklink.mobile.ui.compose.screen.guide.GuideAction.PAIR -> if (device == null) startPairing(pairedCount) else push(CHOOSE)
-            org.desklink.mobile.ui.compose.screen.guide.GuideAction.SEND_FILE -> actions?.onSendFiles?.invoke() ?: startPairing(pairedCount)
-            org.desklink.mobile.ui.compose.screen.guide.GuideAction.SEND_CLIPBOARD -> actions?.onSendClipboard?.invoke() ?: startPairing(pairedCount)
-            org.desklink.mobile.ui.compose.screen.guide.GuideAction.DESK_SCREEN -> actions?.onDeskScreen?.invoke() ?: startPairing(pairedCount)
-            org.desklink.mobile.ui.compose.screen.guide.GuideAction.SHARE_SCREEN -> actions?.onShareScreen?.invoke() ?: startPairing(pairedCount)
-            org.desklink.mobile.ui.compose.screen.guide.GuideAction.RING -> actions?.onRing?.invoke() ?: startPairing(pairedCount)
-            org.desklink.mobile.ui.compose.screen.guide.GuideAction.LOCK -> actions?.onLock?.invoke() ?: startPairing(pairedCount)
+            org.desklink.mobile.ui.compose.screen.guide.GuideAction.PAIR -> if (device == null) startPairing() else push(CHOOSE)
+            org.desklink.mobile.ui.compose.screen.guide.GuideAction.SEND_FILE -> actions?.onSendFiles?.invoke() ?: startPairing()
+            org.desklink.mobile.ui.compose.screen.guide.GuideAction.SEND_CLIPBOARD -> actions?.onSendClipboard?.invoke() ?: startPairing()
+            org.desklink.mobile.ui.compose.screen.guide.GuideAction.DESK_SCREEN -> actions?.onDeskScreen?.invoke() ?: startPairing()
+            org.desklink.mobile.ui.compose.screen.guide.GuideAction.SHARE_SCREEN -> actions?.onShareScreen?.invoke() ?: startPairing()
+            org.desklink.mobile.ui.compose.screen.guide.GuideAction.RING -> actions?.onRing?.invoke() ?: startPairing()
+            org.desklink.mobile.ui.compose.screen.guide.GuideAction.LOCK -> actions?.onLock?.invoke() ?: startPairing()
             org.desklink.mobile.ui.compose.screen.guide.GuideAction.NOTIFICATIONS -> onTab { it.onOpenSettings(SettingsPage.SHARING.at("notifications")) }
             org.desklink.mobile.ui.compose.screen.guide.GuideAction.GLIDE -> onTab { it.onOpenSettings(SettingsPage.CONTROL.route) }
             org.desklink.mobile.ui.compose.screen.guide.GuideAction.TERMINALS -> onTab { it.onTerminals() }
@@ -2078,7 +2084,6 @@ class MainActivity : AppCompatActivity(), OnSharedPreferenceChangeListener {
         private const val SETTINGS = "settings"
         private const val ONBOARDING = "onboarding"
         private const val PERMISSIONS = "permissions"
-        private const val SETUP = "setup"
         private const val GUIDE = "guide"
         private const val ACTIONS = "actions"
         /** "All actions" opened from Home's search button: the keyboard is already up. */
