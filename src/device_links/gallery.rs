@@ -385,9 +385,15 @@ pub(crate) struct Arrived {
 }
 
 static ARRIVED: Mutex<Vec<Arrived>> = Mutex::new(Vec::new());
+/// Arrivals kept for a window that is not there: only the newest few are
+/// worth a toast, and with no window open they must not pile up.
+const MAX_ARRIVED: usize = 16;
 
 pub(crate) fn announce(device_id: &str, path: &Path) {
     if let Ok(mut arrived) = ARRIVED.lock() {
+        if arrived.len() >= MAX_ARRIVED {
+            arrived.remove(0);
+        }
         arrived.push(Arrived {
             device_id: device_id.to_string(),
             path: path.to_path_buf(),
@@ -406,6 +412,15 @@ pub(crate) fn take_arrived() -> Vec<Arrived> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// With no window to toast them, arrivals do not pile up.
+    #[test]
+    fn arrivals_nobody_took_stay_bounded() {
+        for n in 0..(MAX_ARRIVED * 3) {
+            announce("p", Path::new(&format!("/tmp/{n}.png")));
+        }
+        assert!(take_arrived().len() <= MAX_ARRIVED);
+    }
 
     fn scratch() -> PathBuf {
         let dir = std::env::temp_dir().join(format!("desklink-gallery-{}", uuid::Uuid::new_v4()));
