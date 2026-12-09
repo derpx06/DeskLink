@@ -31,6 +31,9 @@ pub(crate) fn status_words(device: &DeviceView) -> String {
         }
         return parts.join(" · ");
     }
+    if device.was_reinstalled() {
+        return "Reset or reinstalled · Pair again or Remove".to_string();
+    }
     if device.gave_up() {
         return "Can't reach · Try again".to_string();
     }

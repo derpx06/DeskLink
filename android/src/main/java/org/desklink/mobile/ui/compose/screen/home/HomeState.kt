@@ -184,4 +184,6 @@ class HomeActions(
     val onFixBackground: () -> Unit = {},
     /** The banner's Not now. */
     val onDismissBackground: () -> Unit = {},
+    /** "Remove <name>" from the computers sheet (long-press or its "⋮"): asks once, then unpairs it. */
+    val onRemoveComputer: ((String) -> Unit)? = null,
 )

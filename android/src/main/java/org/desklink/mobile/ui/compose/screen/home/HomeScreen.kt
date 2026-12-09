@@ -796,6 +796,7 @@ internal fun ComputersContent(state: HomeState, onDismiss: () -> Unit, actions: 
         selectedId = state.deviceId,
         onSelect = { onDismiss(); actions.onSelectComputer(it) },
         onPairAnother = { onDismiss(); actions.onPairAnother() },
+        onRemove = actions.onRemoveComputer?.let { remove -> { id: String -> onDismiss(); remove(id) } },
     )
 }
 

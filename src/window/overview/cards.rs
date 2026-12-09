@@ -79,6 +79,42 @@ pub(super) fn live_detail(summary: &str, since: Option<&str>) -> String {
     detail
 }
 
+/// A paired phone that was reset or reinstalled: said once, with Pair again
+/// (asks the new identity to pair; pairing replaces this record) and Remove.
+pub(super) fn reinstalled_row(daemon: &DaemonHandle, device: &DeviceView) -> gtk::Box {
+    let banner = banner(
+        BannerKind::Warn,
+        "desklink-link-off-symbolic",
+        &format!("{} was reset or reinstalled", device.name),
+        Some(&format!(
+            "A new {0} answers at its address, so this pairing cannot connect. Pair again to use it (this old pairing is then replaced), or remove it.",
+            device.name
+        )),
+    );
+    let pair = button(ButtonKind::Tonal, "Pair again", None);
+    if let Some(new_id) = device.reinstalled_as.clone() {
+        let daemon = daemon.clone();
+        pair.connect_clicked(move |button| {
+            daemon.send(crate::device_links::daemon::DaemonCommand::RequestPair(
+                new_id.clone(),
+            ));
+            if let Some(window) = button.root().and_downcast::<DesklinkWindow>() {
+                window.select_device(&new_id);
+            }
+        });
+    }
+    banner.add_action(&pair);
+    let remove = button(ButtonKind::Danger, "Remove", None);
+    {
+        let (daemon, device) = (daemon.clone(), device.clone());
+        remove.connect_clicked(move |button| {
+            crate::window::prefs::ask_remove(button, &daemon, &device);
+        });
+    }
+    banner.add_action(&remove);
+    banner.root
+}
+
 /// Reachable, the encrypted connection still being set up.
 pub(super) fn reconnecting_row(device: &DeviceView) -> gtk::Box {
     banner(

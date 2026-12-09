@@ -61,6 +61,10 @@ pub(crate) fn inbound_silence(device_id: &str) -> Option<std::time::Duration> {
 
 /// The phones with their encrypted connection up.
 pub(crate) fn ready_devices() -> Vec<String> {
+    #[cfg(test)]
+    if let Some(ready) = TEST_READY.lock().ok().filter(|ready| !ready.is_empty()) {
+        return ready.clone();
+    }
     let Some(daemon) = DAEMON.get() else {
         return Vec::new();
     };
@@ -125,6 +129,10 @@ pub(crate) fn try_send(device_id: &str, packet: &NetworkPacket) -> bool {
 /// instead of going to a connection.
 #[cfg(test)]
 pub(crate) const TEST_OUTBOX_PREFIX: &str = "test-outbox-";
+
+/// Tests: the outbox phones that read as connected (none: the daemon's).
+#[cfg(test)]
+pub(crate) static TEST_READY: Mutex<Vec<String>> = Mutex::new(Vec::new());
 
 #[cfg(test)]
 static TEST_SENT: Mutex<Vec<(String, NetworkPacket)>> = Mutex::new(Vec::new());

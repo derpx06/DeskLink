@@ -646,6 +646,7 @@ class MainActivity : AppCompatActivity(), OnSharedPreferenceChangeListener {
             }
             org.desklink.mobile.ui.compose.update.UpdatePromptHost(updateUi.sheetModel, updateUi.sheetActions)
             IntroductionPrompt()
+            RemovePrompt()
             legacyDialog?.let { LegacyDialogHost(it) { legacyDialog = null } }
             // A computer's ask waiting for the person: on top of every screen, with the notification's own Allow / Not now.
             androidx.compose.foundation.layout.Column(Modifier.align(Alignment.TopCenter).screenTopPadding()) {
@@ -1104,6 +1105,7 @@ class MainActivity : AppCompatActivity(), OnSharedPreferenceChangeListener {
             }
         }
         return HomeActions(
+            onRemoveComputer = { removingId = it },
             onSelectComputer = ::select,
             onPairAnother = { push(CHOOSE) },
             onRetry = {
@@ -1554,19 +1556,47 @@ class MainActivity : AppCompatActivity(), OnSharedPreferenceChangeListener {
             org.desklink.mobile.ui.compose.screen.devices.YourDevice(
                 d.deviceId, d.name, kind, d.toUiModel().connection, rtt, available, total, notHere,
                 introducible = d.hasActiveWebRtcFeatureTransport && org.desklink.mobile.webrtc.WebRtcFeatureProfile.peerAccepts(d.deviceId, org.desklink.mobile.protocol.desklinkv9.DeskLinkProtocol.PACKET_TYPE_INTRODUCE),
+                type = d.deviceType,
+                reinstalled = org.desklink.mobile.ReinstalledDesks.isMarked(d.deviceId),
             )
         }
         var offered by rememberSaveable { mutableStateOf<String?>(null) }
+
         org.desklink.mobile.ui.compose.screen.devices.YourDevicesScreen(
             rows,
             onBack = ::pop,
             offered = offered,
+            onRemove = { removingId = it.id },
             onOffer = { p ->
                 val app = DeskLinkApplication.getInstance()
                 val a = app.getDevice(p.a.id); val b = app.getDevice(p.b.id)
                 offered = if (a != null && b != null && org.desklink.mobile.plugins.introduce.Introductions.offer(a, b)) getString(R.string.your_devices_offer_sent, p.a.name, p.b.name) else getString(R.string.your_devices_offer_why)
             },
         )
+    }
+
+    /** The device whose "Remove" is being asked about (the device list, the computers sheet). */
+    private var removingId by mutableStateOf<String?>(null)
+
+    /** "Remove <name>?" for [removingId], over every screen. */
+    @Composable
+    private fun RemovePrompt() {
+        val id = removingId ?: return
+        val d = DeskLinkApplication.getInstance().getDevice(id)
+        if (d == null) {
+            removingId = null
+            return
+        }
+        org.desklink.mobile.ui.compose.screen.devices.RemoveDeviceDialog(d.name, away = !d.isReachable, onRemove = { removeDevice(d) }, onDismiss = { removingId = null })
+    }
+
+    /** "Remove": unpairs [d] (told now if it is connected, else when it next connects) and says so. */
+    private fun removeDevice(d: org.desklink.mobile.Device) {
+        val wasSelected = d.deviceId == selectedId
+        d.unpair()
+        if (wasSelected) select(null)
+        tick++
+        showMessage(getString(R.string.remove_device_done, d.name))
     }
 
     /** "Connect to <name>?": the oldest waiting introduction, Decline by default; a yes only lets the two pair when they meet. */

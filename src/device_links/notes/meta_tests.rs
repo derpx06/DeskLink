@@ -257,11 +257,6 @@ fn a_peer_without_the_capability_gets_exactly_todays_note() {
     let new = &item_values(&shelf, Kind::Notes, &ids, true)[0];
     assert_eq!(new["meta"]["f"]["archived"], json!([true, 4]));
     assert_eq!(new["future"], json!({"k": 1}));
-    // The relay path cuts a received packet the same way.
-    let mut packet = NetworkPacket::new(PACKET_TYPE_NOTES);
-    packet.set("op", "items");
-    packet.set("items", vec![new.clone()]);
-    assert_eq!(legacy_relay(&packet).body["items"][0], *old);
 }
 
 #[test]

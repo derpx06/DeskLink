@@ -284,6 +284,12 @@ pub struct DeviceView {
     /// stale — kept, shown as "last seen", never acted on.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub last_seen: Option<u64>,
+    /// A paired phone that was reset or reinstalled: another identity of the
+    /// same name and kind (this one) proved itself at the address it was last
+    /// seen on, while it was away. Its redials stop; any sign of this pairing's
+    /// own identity clears it; pairing the new one replaces it. In memory only.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reinstalled_as: Option<String>,
     pub verification_key: Option<String>,
     pub last_error: Option<String>,
     pub media_status: Option<MediaStatus>,
@@ -332,6 +338,11 @@ pub struct DeviceView {
 }
 
 impl DeviceView {
+    /// A paired phone whose old identity is gone: see `reinstalled_as`.
+    pub(crate) fn was_reinstalled(&self) -> bool {
+        self.trusted && self.reinstalled_as.is_some() && !self.feature_transport_ready
+    }
+
     /// The reconnect ladder ran out ("Can't reach … · Try again") and no
     /// feature link is up: whatever the LAN socket says, the phone is not
     /// connecting, it is away.
@@ -424,6 +435,7 @@ impl DeviceView {
             connection_nearby: false,
             rtt_ms: None,
             last_seen: None,
+            reinstalled_as: None,
             verification_key: None,
             last_error: None,
             media_status: None,

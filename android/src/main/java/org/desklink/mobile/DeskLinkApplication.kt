@@ -476,6 +476,29 @@ class DeskLinkApplication : Application() {
         }
     }
 
+    /**
+     * A link proved [device]'s identity. Paired: it is not a reset or reinstalled computer after all. Not paired, on the LAN: a
+     * paired, away computer of its name and kind last seen at its address was reset or reinstalled ([ReinstalledDesks]); told once.
+     */
+    private fun noteReinstalled(device: Device, link: BaseLink) {
+        if (device.isPaired) {
+            ReinstalledDesks.clear(device.deviceId)
+            return
+        }
+        if (link !is LanLink) return
+        val fresh = PairingReplacement.Entry(device.deviceId, device.name, device.deviceType.toString(), true, true, setOfNotNull(device.lanAddress))
+        val others = devices.values.filter { it !== device }.map {
+            PairingReplacement.Entry(it.deviceId, it.name, it.deviceType.toString(), it.isPaired, it.isReachable, org.desklink.mobile.backends.lan.LastLanAddress.hostsOf(this, it.deviceId))
+        }
+        val gone = PairingReplacement.superseded(fresh, others)
+        if (gone.isEmpty() || !ReinstalledDesks.mark(gone, device.deviceId)) return
+        Log.i("DeskLink", "A paired computer answers under a new identity at its address: reset or reinstalled; not dialled")
+        android.os.Handler(android.os.Looper.getMainLooper()).post {
+            org.desklink.mobile.ui.compose.components.DeskToast.show(this, getString(R.string.desk_reinstalled, device.name), true)
+        }
+        onDeviceListChanged()
+    }
+
     /** [fresh] was just paired: its offline twins (same name and model) are unpaired, with no prompt. */
     fun dropSupersededPairings(fresh: Device) {
         fun entry(d: Device, fresh: Boolean) = PairingReplacement.Entry(
@@ -535,6 +558,8 @@ class DeskLinkApplication : Application() {
                     created.addPairingCallback(devicePairingCallback)
                 }
             }
+
+            noteReinstalled(device, link)
 
             // A relay link is a bootstrap link only while no LAN link exists; it
             // stays attached otherwise, as the failover path (docs/RELAY.md §4).

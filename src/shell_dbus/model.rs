@@ -300,10 +300,13 @@ pub(super) fn shell_device(device: &DeviceView, settings: &AppSettings) -> Shell
         name: device.name.clone(),
         kind: device.device_type.clone(),
         paired: device.trusted,
+        // As every surface says it: a ladder that gave up, or a phone that
+        // was reset or reinstalled, is away, not "Connecting…" for ever.
         reachable: !matches!(
             device.status,
             DeviceStatus::Discovered | DeviceStatus::Unreachable
-        ),
+        ) && crate::link_glyph::LinkState::of(device)
+            != crate::link_glyph::LinkState::Offline,
         ready: device.feature_transport_ready,
         quiet: device.feature_transport_ready && device.quiet,
         // Only a live reading: a stale one would read as current in the top bar.

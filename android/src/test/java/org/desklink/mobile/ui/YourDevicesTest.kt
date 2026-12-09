@@ -32,4 +32,14 @@ class YourDevicesTest {
         val pairs = YourDevices.offers(listOf(dev("a", true), dev("b", true), dev("c", false), dev("d", true)))
         assertEquals(listOf("a-b", "a-d", "b-d"), pairs.map { it.a.id + "-" + it.b.id })
     }
+
+    /** A tablet peer is drawn as a tablet (it was a phone glyph on the realme, and a laptop in the computers sheet). */
+    @Test
+    fun aTabletIsDrawnAsATablet() {
+        val tablet = YourDevice("t", "Pad 7", PeerKind.PHONE, DeviceConnection.LOCAL, null, 0, 14, emptyList(), false, type = org.desklink.mobile.DeviceType.TABLET)
+        assertEquals(org.desklink.mobile.R.drawable.ic_device_tablet_32dp, tablet.icon)
+        assertEquals(org.desklink.mobile.R.drawable.ic_device_phone_32dp, dev("p", false).icon)
+        assertEquals(org.desklink.mobile.R.string.device_kind_tablet, org.desklink.mobile.ui.compose.screen.home.HomeDerive.kindWord(org.desklink.mobile.DeviceType.TABLET))
+        assertEquals(org.desklink.mobile.R.string.peer_word_tablet, org.desklink.mobile.ui.compose.screen.home.HomeDerive.peerWord(org.desklink.mobile.DeviceType.TABLET))
+    }
 }

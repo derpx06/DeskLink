@@ -1392,6 +1392,32 @@ mod welcome_tests {
         assert!(WELCOME_BODY.contains("scan the code"));
     }
 
+    /// A tablet is a tablet everywhere: its kind word, its glyph, the noun in
+    /// sentences and the pairing lines (it once read "Accept the request on
+    /// the phone", and the Android app announced a tablet as a phone).
+    #[test]
+    fn a_tablet_reads_as_a_tablet_everywhere() {
+        let mut device = nearby();
+        device.device_type = "tablet".into();
+        assert_eq!(discovery_subtitle(&device), "Tablet");
+        device.status = DeviceStatus::PairRequested;
+        assert_eq!(
+            discovery_subtitle(&device),
+            "Tablet · Accept the request on the tablet"
+        );
+        assert_eq!(
+            crate::window::device_type_icon("tablet"),
+            "desklink-device-tablet-symbolic"
+        );
+        assert_eq!(crate::window::device_type_label("tablet"), "Tablet");
+        assert_eq!(crate::peer_words::peer_noun("tablet"), "tablet");
+        assert_eq!(crate::peer_words::peer_possessive("tablet"), "your tablet");
+        // A phone and a tablet of one name are one kind when telling a
+        // reinstalled device; computers stay apart.
+        assert!(crate::device_links::config::same_kind("phone", "tablet"));
+        assert!(!crate::device_links::config::same_kind("tablet", "laptop"));
+    }
+
     /// A nearby phone's line says what it is and, once a request went
     /// wrong, why, in plain sentence-case words.
     #[test]

@@ -131,9 +131,13 @@ pub(crate) fn upsert_from_beacon(
     address: String,
     paired: bool,
 ) {
-    let known = devices
-        .lock()
-        .is_ok_and(|devices| devices.contains_key(&info.id));
+    let known = devices.lock().is_ok_and(|mut devices| {
+        devices.get_mut(&info.id).is_some_and(|device| {
+            // A beacon under the old identity is a sign of it: dialled again.
+            device.reinstalled_as = None;
+            true
+        })
+    });
     if paired && known {
         return;
     }
@@ -215,6 +219,10 @@ pub(crate) fn reconcile_connection_status(
             device.last_seen = None;
         }
         device.feature_transport_ready = ready;
+        // Its own identity is back (a pinned link): it was not reinstalled.
+        if reachable && connection.is_some_and(|connection| connection.paired) {
+            device.reinstalled_as = None;
+        }
         // Ready but silent: "Checking connection…" until anything arrives
         // (the packet handler clears it at once; this raises and re-derives).
         {

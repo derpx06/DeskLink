@@ -198,7 +198,10 @@ impl Page {
             .transition_type(gtk::StackTransitionType::None)
             .build();
         action.add_named(&notes.bar, Some("notes"));
-        action.add_named(&add_snippet, Some("snippets"));
+        let snippet_bar = gtk::Box::builder().spacing(6).build();
+        snippet_bar.append(&notes::notebook_picker());
+        snippet_bar.append(&add_snippet);
+        action.add_named(&snippet_bar, Some("snippets"));
         action.add_named(
             &gtk::Box::new(gtk::Orientation::Horizontal, 0),
             Some("none"),

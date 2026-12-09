@@ -636,7 +636,11 @@ pub(crate) fn can_use_feature(device: &DeviceView, packet_type: &'static str) ->
 
 /// Why an action on `device` cannot run now, if it cannot.
 fn unavailable_reason(device: &DeviceView) -> Option<String> {
+    if device.was_reinstalled() {
+        return Some(crate::link_glyph::reinstalled_words(&device.name));
+    }
     match device.status {
+        DeviceStatus::Paired if device.gave_up() => Some(format!("Can't reach {}", device.name)),
         DeviceStatus::Paired if device.feature_transport_ready && device.quiet => {
             Some(format!("Checking the connection to {}…", device.name))
         }

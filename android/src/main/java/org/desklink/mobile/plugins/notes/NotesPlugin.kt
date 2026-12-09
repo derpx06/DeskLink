@@ -36,6 +36,8 @@ class NotesPlugin : Plugin() {
     override val outgoingPacketTypes: Array<String> = supportedPacketTypes
 
     override fun onFeatureReady() {
+        // One notebook per phone on each computer: notes sync only with computers, never phone to phone.
+        if (!syncsWith(device)) return
         ThreadHelper.execute {
             // Per index: on a new link the desk may already hold exactly this one.
             NotesStore.indexes(context, peerHasMeta(device.deviceId)).groupBy { it.type }.forEach { (type, packets) ->
@@ -60,6 +62,10 @@ class NotesPlugin : Plugin() {
 
     override fun onPacketReceived(np: NetworkPacket): Boolean {
         if (ShelfKind.of(np.type) == null) return false
+        if (!syncsWith(device)) {
+            android.util.Log.i("DeskLink/Notes", "Notes from ${device.name} ignored: notes sync only with computers, never phone to phone")
+            return true
+        }
         if (!limiter.allow(np.type)) return true
         if (NotesAttOps.isAttOp(np)) {
             // From a desk without the capability an att op is not ours to answer (nothing att-specific is ever sent to it).
@@ -75,6 +81,10 @@ class NotesPlugin : Plugin() {
     }
 
     companion object {
+        /** Notes sync with computers only: each keeps one notebook per phone, and nothing passes from phone to phone. */
+        fun syncsWith(device: org.desklink.mobile.Device): Boolean =
+            org.desklink.mobile.plugins.permissions.PeerKind.of(device.deviceType) == org.desklink.mobile.plugins.permissions.PeerKind.DESKTOP
+
         /**
          * The index's rev from its content only: every `id@modified@deleted`, sorted. A packet's own
          * serialization carries a timestamp id, so hashing it would change the rev on every call.

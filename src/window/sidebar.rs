@@ -1351,6 +1351,9 @@ impl Sidebar {
                 );
             }
             let row = gtk::ListBoxRow::builder().child(&content).build();
+            if device.trusted {
+                content.append(&row_menu(&row, device, &self.switcher));
+            }
             row.set_widget_name(&device.id);
             if current {
                 row.add_css_class("current");
@@ -1363,6 +1366,86 @@ impl Sidebar {
         }
         self.switcher_details.replace(details);
     }
+}
+
+/// A switcher row's "⋮" menu: "Remove…" (asks once, then unpairs or forgets
+/// it). Also opened by a right click or a long press on the row, and by the
+/// Menu key or Shift+F10 while the row has the focus.
+fn row_menu(row: &gtk::ListBoxRow, device: &DeviceView, list: &gtk::ListBox) -> gtk::MenuButton {
+    let label = format!("More for {}", device.name);
+    let more = gtk::MenuButton::builder()
+        .icon_name("desklink-more-vert-symbolic")
+        .tooltip_text(&label)
+        .valign(gtk::Align::Center)
+        .css_classes(["flat", "dl-icon-btn"])
+        .build();
+    more.update_property(&[gtk::accessible::Property::Label(&label)]);
+    let popover = gtk::Popover::new();
+    let remove = gtk::Button::builder()
+        .label(format!("Remove {}\u{2026}", device.name))
+        .css_classes(["flat", "dl-menu-item", "error"])
+        .build();
+    popover.set_child(Some(&remove));
+    more.set_popover(Some(&popover));
+    {
+        let (device, list, popover) = (device.clone(), list.downgrade(), popover.clone());
+        remove.connect_clicked(move |button| {
+            popover.popdown();
+            let Some(window) = button.root().and_downcast::<DesklinkWindow>() else {
+                return;
+            };
+            // The switcher's own popover closes too: the question is the window's.
+            if let Some(outer) = list
+                .upgrade()
+                .and_then(|list| list.ancestor(gtk::Popover::static_type()))
+                .and_downcast::<gtk::Popover>()
+            {
+                outer.popdown();
+            }
+            match window.daemon() {
+                Some(daemon) => super::prefs::ask_remove(&window, &daemon, &device),
+                None => window.show_feature_toast("DeskLink is not ready yet. Try again"),
+            }
+        });
+    }
+    let open = {
+        let more = more.downgrade();
+        move || {
+            if let Some(more) = more.upgrade() {
+                more.popup();
+            }
+        }
+    };
+    let click = gtk::GestureClick::builder().button(3).build();
+    {
+        let open = open.clone();
+        click.connect_pressed(move |gesture, _, _, _| {
+            gesture.set_state(gtk::EventSequenceState::Claimed);
+            open();
+        });
+    }
+    row.add_controller(click);
+    let long = gtk::GestureLongPress::new();
+    {
+        let open = open.clone();
+        long.connect_pressed(move |gesture, _, _| {
+            gesture.set_state(gtk::EventSequenceState::Claimed);
+            open();
+        });
+    }
+    row.add_controller(long);
+    let keys = gtk::EventControllerKey::new();
+    keys.connect_key_pressed(move |_, key, _, state| {
+        let menu_key = key == gtk::gdk::Key::Menu
+            || (key == gtk::gdk::Key::F10 && state.contains(gtk::gdk::ModifierType::SHIFT_MASK));
+        if menu_key {
+            open();
+            return glib::Propagation::Stop;
+        }
+        glib::Propagation::Proceed
+    });
+    row.add_controller(keys);
+    more
 }
 
 /// "Drop to send to Pixel 9": files dragged anywhere over the window are

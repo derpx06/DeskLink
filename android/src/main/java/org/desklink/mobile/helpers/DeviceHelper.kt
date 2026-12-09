@@ -52,9 +52,24 @@ object DeviceHelper {
     val isTablet: Boolean by lazy {
         val config = Resources.getSystem().configuration
         val metrics = Resources.getSystem().displayMetrics
-        val smallestDp = minOf(metrics.widthPixels, metrics.heightPixels) / metrics.density
-        isTabletBySize(smallestDp, config.screenLayout and Configuration.SCREENLAYOUT_SIZE_MASK)
+        val processDp = minOf(metrics.widthPixels, metrics.heightPixels) / metrics.density
+        // The process's metrics follow its window on some builds: a Xiaomi Pad that first started DeskLink in a HyperOS floating
+        // window announced itself as a phone, so the desk paired it as one and never matched it with its earlier record
+        // (2026-12-09). The panel itself, at its stable density, does not change with any window.
+        isTabletBySize(maxOf(processDp, panelSmallestDp() ?: 0f), config.screenLayout and Configuration.SCREENLAYOUT_SIZE_MASK)
     }
+
+    /** The built-in panel's short side in dp at the device's stable density, or null when it cannot be read. */
+    private fun panelSmallestDp(): Float? = runCatching {
+        val context = org.desklink.mobile.DeskLinkApplication.getInstance()
+        val display = context.getSystemService(android.hardware.display.DisplayManager::class.java)
+            ?.getDisplay(android.view.Display.DEFAULT_DISPLAY) ?: return null
+        panelDp(display.mode.physicalWidth, display.mode.physicalHeight, android.util.DisplayMetrics.DENSITY_DEVICE_STABLE)
+    }.getOrNull()
+
+    /** A panel of [widthPx] x [heightPx] at [densityDpi]: its short side in dp. */
+    internal fun panelDp(widthPx: Int, heightPx: Int, densityDpi: Int): Float? =
+        if (widthPx <= 0 || heightPx <= 0 || densityDpi <= 0) null else minOf(widthPx, heightPx) * 160f / densityDpi
 
     internal fun isTabletBySize(smallestWidthDp: Float, screenLayoutSize: Int): Boolean =
         smallestWidthDp >= 600f || screenLayoutSize >= Configuration.SCREENLAYOUT_SIZE_LARGE
