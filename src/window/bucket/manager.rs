@@ -255,10 +255,13 @@ fn sort_menu() -> gtk::MenuButton {
         menu.append(&item);
     }
     let content = gtk::Box::builder().spacing(8).build();
-    content.append(&gtk::Label::new(Some(&format!(
-        "Sort by {}",
-        sort_name(now.key)
-    ))));
+    // Cut with an ellipsis before it widens a narrow page.
+    content.append(
+        &gtk::Label::builder()
+            .label(format!("Sort by {}", sort_name(now.key)))
+            .ellipsize(gtk::pango::EllipsizeMode::End)
+            .build(),
+    );
     content.append(&ui_kit::icon("desklink-expand-more-symbolic", 16));
     let button = gtk::MenuButton::builder()
         .child(&content)
@@ -341,6 +344,9 @@ pub(super) fn body(
         controls.append(&toolbar(&device));
         populate(&win, &results, &view, &device);
         refresh_selection();
+        // What was just built is laid out for the window's width now (the
+        // toolbar stacks, the "modified" column goes), not at the next resize.
+        win.apply_layout();
     });
     draw();
     REDRAW.with(|cell| *cell.borrow_mut() = Some(draw));

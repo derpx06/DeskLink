@@ -76,3 +76,4 @@ button.dl-btn.dl-btn-primary.dl-side-send:not(:disabled) { box-shadow: 0 10px 22
 .home-notif-actions .dl-btn { min-width: 0; }
 .dl-note-actions flowboxchild, .home-notif-actions flowboxchild,
 .dl-actions-list flowbox flowboxchild { padding: 0; background: none; border-radius: 0; }
+.away-card flowboxchild { padding: 0; background: none; border-radius: 0; }

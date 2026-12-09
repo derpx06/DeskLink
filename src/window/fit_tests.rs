@@ -172,8 +172,33 @@ fn every_page_fits_the_window_at_every_width() {
                 settings.set_gtk_xft_dpi((96.0 * 1024.0 * scale) as i32);
             }
             let window = window_at(width);
-            for (page, _, _) in PAGES {
+            for (page, label) in PAGES.iter().map(|(page, _, _)| (*page, *page)).chain([
+                ("files", "bucket-list"),
+                ("files", "bucket-grid"),
+                ("home", "home-away"),
+            ]) {
                 window.show_page(page);
+                if label.starts_with("bucket") {
+                    // The open Bucket, with files in it, as a list and as a grid.
+                    for (verb, id, arg) in [
+                        ("fake-bucket", "", ""),
+                        ("bucket-open", "top", ""),
+                        ("bucket-mode", &label[7..], ""),
+                    ] {
+                        debug_verbs::debug_ui_verb(&window, verb, id, arg);
+                    }
+                }
+                if label == "home-away" {
+                    // Home with the phone out of reach (the last view: the window is not reused).
+                    for (verb, id, arg) in [
+                        ("fake-clear", "", ""),
+                        ("fake-device", "unreachable", "Pixel_9"),
+                        ("select", "0", ""),
+                    ] {
+                        debug_verbs::debug_ui_verb(&window, verb, id, arg);
+                    }
+                    window.show_page(page);
+                }
                 spin();
                 spin();
                 // The column holding the title row and the page.
@@ -186,23 +211,23 @@ fn every_page_fits_the_window_at_every_width() {
                 {
                     let imp = window.imp();
                     eprintln!(
-                        "STATE {page} {width}: narrow {} compact {} class {}",
+                        "STATE {label} {width}: narrow {} compact {} class {}",
                         imp.narrow.get(),
                         imp.compact.get(),
                         window.has_css_class("narrow")
                     );
                 }
                 let cut = past_the_edge(&column, room);
-                eprintln!("FIT {page} {width} x{scale}: least {least} room {room}; cut {cut:?}");
+                eprintln!("FIT {label} {width} x{scale}: least {least} room {room}; cut {cut:?}");
                 if least > room || !cut.is_empty() {
                     eprintln!(
-                        "CHAIN {page} {width} x{scale}: {:#?}",
+                        "CHAIN {label} {width} x{scale}: {:#?}",
                         widest_chain(&column)
                     );
-                    bad.push((*page, width));
-                    if !KNOWN_TOO_WIDE.contains(&(*page, width)) {
+                    bad.push((label, width));
+                    if !KNOWN_TOO_WIDE.contains(&(label, width)) {
                         wrong.push(format!(
-                            "{page} at {width} x{scale}: needs {least}, has {room}, cut {:?}",
+                            "{label} at {width} x{scale}: needs {least}, has {room}, cut {:?}",
                             &cut[..cut.len().min(6)]
                         ));
                     }

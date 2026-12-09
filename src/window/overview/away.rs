@@ -23,7 +23,7 @@ pub(super) fn card(daemon: &DaemonHandle, device: &DeviceView) -> gtk::Box {
     kicker.append(&crate::window::ui_kit::status_dot(
         crate::window::ui_kit::Status::Idle,
     ));
-    kicker.append(&text(&format!("CAN'T REACH{seen}"), &["dl-micro"]));
+    kicker.append(&ellipsized(&format!("CAN'T REACH{seen}"), &["dl-micro"]));
     root.append(&kicker);
     let name = crate::window::ui_kit::serif_title(&device.name, "dl-band-name");
     name.add_css_class("away-name");
@@ -34,6 +34,8 @@ pub(super) fn card(daemon: &DaemonHandle, device: &DeviceView) -> gtk::Box {
         .spacing(22)
         .css_classes(["away-card"])
         .build();
+    // The picture goes over the words when the window is compact.
+    panel.set_widget_name("responsive");
     // The device, drawn dashed in the accent's tint (decoration).
     let art = gtk::CenterBox::builder()
         .valign(gtk::Align::Center)
@@ -56,10 +58,15 @@ pub(super) fn card(daemon: &DaemonHandle, device: &DeviceView) -> gtk::Box {
         "Can't reach |this phone.",
         "away-title",
     ));
-    words.append(&text(
+    let advice = text(
         "Check both devices are on the same Wi-Fi and that DeskLink is open on the phone. We keep trying.",
         &["dl-secondary"],
-    ));
+    );
+    // Wraps: one long line would set the page's least width.
+    advice.set_wrap(true);
+    advice.set_wrap_mode(gtk::pango::WrapMode::WordChar);
+    advice.set_xalign(0.0);
+    words.append(&advice);
     let retry = button(ButtonKind::Primary, "Try again", None);
     retry.set_widget_name("hero-reconnect");
     let (daemon_for_retry, id, phone) = (daemon.clone(), device.id.clone(), device.name.clone());
@@ -70,8 +77,12 @@ pub(super) fn card(daemon: &DaemonHandle, device: &DeviceView) -> gtk::Box {
     });
     let by_address = button(ButtonKind::Tonal, "Add by address", None);
     by_address.set_widget_name("add-address");
-    let buttons = gtk::Box::builder()
-        .spacing(8)
+    // (a flow: the second button goes under the first on a narrow card)
+    let buttons = gtk::FlowBox::builder()
+        .selection_mode(gtk::SelectionMode::None)
+        .column_spacing(8)
+        .row_spacing(8)
+        .homogeneous(false)
         .halign(gtk::Align::Start)
         .margin_top(8)
         .build();
@@ -106,10 +117,14 @@ pub(super) fn card(daemon: &DaemonHandle, device: &DeviceView) -> gtk::Box {
         places.append(&gtk::Box::builder().css_classes(["away-place"]).build());
     }
     root.append(&places);
-    root.append(&text(
+    let back = text(
         "Actions turn on again when the phone is back.",
         &["dl-secondary", "dl-caption"],
-    ));
+    );
+    back.set_wrap(true);
+    back.set_wrap_mode(gtk::pango::WrapMode::WordChar);
+    back.set_xalign(0.0);
+    root.append(&back);
     root
 }
 
@@ -126,6 +141,7 @@ pub(super) fn address_row(daemon: &DaemonHandle, device_id: &str) -> gtk::Box {
     let field = gtk::Entry::builder()
         .placeholder_text("192.168.1.20 or phone.local")
         .hexpand(true)
+        .width_chars(8)
         .build();
     field.set_widget_name("address-entry");
     field.update_property(&[gtk::accessible::Property::Label(
