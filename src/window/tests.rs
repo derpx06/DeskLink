@@ -171,8 +171,19 @@ fn a_standing_problem_stays_in_the_banner_until_it_is_dismissed_or_fixed() {
         assert!(banner.title().contains("Devices cannot connect"));
         // What to install is behind the button, never in the words.
         assert!(!banner.title().contains("Install:") && !banner.title().contains("sudo"));
-        assert!(banner.title().contains(INSTALL_HINT));
-        assert_eq!(banner.button_label().as_deref(), Some("Copy command"));
+        // The button copies a command only where this machine's package family has one (Alpine,
+        // Void and the like are not in the table: they get "Dismiss" and no hint).
+        let has_command =
+            crate::platform::sticky_notice().is_some_and(|(_, _, command)| command.is_some());
+        assert_eq!(banner.title().contains(INSTALL_HINT), has_command);
+        assert_eq!(
+            banner.button_label().as_deref(),
+            Some(if has_command {
+                "Copy command"
+            } else {
+                "Dismiss"
+            })
+        );
         broken(true, true);
         assert!(!window.assert_sticky_notice());
         assert!(!banner.is_revealed());

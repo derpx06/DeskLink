@@ -1214,18 +1214,40 @@ mod tests {
         };
         let (all, _) = initial_snapshots(device, None, own, true);
         assert_eq!(has_permissions(&all), 1, "no `have`: sent");
-        let rev = all
-            .iter()
-            .find(|p| p.packet_type == PACKET_TYPE_PERMISSIONS)
-            .and_then(|p| p.get_str("rev"))
-            .unwrap()
-            .to_string();
-        let held = crate::device_links::sync::Theirs {
-            peer_instance: own.to_string(),
-            have: [("permissions".to_string(), rev)].into(),
-        };
-        let (delta, _) = initial_snapshots(device, Some(&held), own, true);
-        assert_eq!(has_permissions(&delta), 0, "held: not sent");
+        // The rev covers the System check report, a process-wide value that other tests in this
+        // binary replace while they run (a probe finishing between the two calls changes the rev
+        // honestly). A held rev must stay unsent; a changed rev may be sent. So: take the rev and
+        // ask again, and only count a miss when the rev did not change in between.
+        let mut held = None;
+        let mut sent_though_held = true;
+        for _ in 0..20 {
+            let (all, _) = initial_snapshots(device, None, own, true);
+            let rev = all
+                .iter()
+                .find(|p| p.packet_type == PACKET_TYPE_PERMISSIONS)
+                .and_then(|p| p.get_str("rev"))
+                .unwrap()
+                .to_string();
+            let theirs = crate::device_links::sync::Theirs {
+                peer_instance: own.to_string(),
+                have: [("permissions".to_string(), rev.clone())].into(),
+            };
+            let (delta, _) = initial_snapshots(device, Some(&theirs), own, true);
+            let (again, _) = initial_snapshots(device, None, own, true);
+            let rev_after = again
+                .iter()
+                .find(|p| p.packet_type == PACKET_TYPE_PERMISSIONS)
+                .and_then(|p| p.get_str("rev"))
+                .unwrap_or_default()
+                .to_string();
+            held = Some(theirs);
+            if rev_after == rev {
+                sent_though_held = has_permissions(&delta) != 0;
+                break;
+            }
+        }
+        assert!(!sent_though_held, "held: not sent");
+        let held = held.unwrap();
         let stale = crate::device_links::sync::Theirs {
             have: [("permissions".to_string(), "older".to_string())].into(),
             ..held.clone()
