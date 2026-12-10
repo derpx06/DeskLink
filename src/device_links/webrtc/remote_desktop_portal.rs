@@ -1096,7 +1096,13 @@ pub(crate) fn input_actions(
             modifiers: modifier_mask(packet),
         });
     } else if let Some(key) = packet.get_i64("specialKey") {
-        if let Some(keysym) = special_key_to_keysym(key) {
+        // A key this build does not know is said, never dropped in silence.
+        let Some(keysym) = special_key_to_keysym(key) else {
+            return Err(format!(
+                "This computer does not know a key your device sent (code {key}). Update DeskLink on this computer."
+            ));
+        };
+        {
             let modifiers = modifier_keysyms(modifier_mask(packet));
             for modifier in &modifiers {
                 actions.push(Action::Key {
@@ -1797,6 +1803,18 @@ mod tests {
 
     /// Special keys from the phone reach the desktop as the keys apps
     /// expect: Page Down/Up, F5, Escape; a letter is typed.
+    #[test]
+    fn an_unknown_special_key_is_refused_with_its_reason() {
+        let mut packet =
+            crate::device_links::packet::NetworkPacket::new("desklink.mousepad.request");
+        packet.set("specialKey", 99);
+        let error = super::input_actions(&packet).unwrap_err();
+        assert!(
+            error.contains("code 99") && error.contains("Update"),
+            "{error}"
+        );
+    }
+
     #[test]
     fn shift_is_never_held_around_a_letter_or_a_shifted_symbol() {
         use super::{shifted, SHIFT_BIT};

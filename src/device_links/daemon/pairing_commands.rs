@@ -599,6 +599,14 @@ fn rechecks() -> &'static Mutex<HashMap<(String, String), std::time::Instant>> {
     WAITING.get_or_init(Default::default)
 }
 
+/// A device that was removed has no replacement left to wait for.
+pub(crate) fn forget_rechecks(device_id: &str) {
+    rechecks()
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .retain(|(old, new), _| old != device_id && new != device_id);
+}
+
 pub(super) fn consider_replacement(
     sessions: &Arc<DeviceManager>,
     devices: &Arc<Mutex<HashMap<String, DeviceView>>>,
@@ -607,6 +615,14 @@ pub(super) fn consider_replacement(
     errors: &Arc<Mutex<Vec<String>>>,
     candidate: crate::device_links::config::ReplacementCandidate,
 ) -> bool {
+    // Removed meanwhile (by the person, while it was being judged again):
+    // there is nothing left to replace, and its notes stay where they are.
+    let both = config.lock().is_ok_and(|config| {
+        config.is_trusted(&candidate.old_id) && config.is_trusted(&candidate.new_id)
+    });
+    if !both {
+        return false;
+    }
     let address = |id: &str| {
         devices.lock().ok().and_then(|devices| {
             devices
@@ -1033,6 +1049,20 @@ mod replaced_tests {
             candidate(),
         ));
         assert!(!setup.config.lock().unwrap().is_trusted("old-phone"));
+    }
+
+    #[test]
+    fn a_record_removed_while_it_is_judged_again_is_left_alone() {
+        let setup = replacing("10.5.0.7", "10.5.0.7");
+        setup
+            .config
+            .lock()
+            .unwrap()
+            .untrust_device_for("old-phone", None)
+            .unwrap();
+        run(&setup);
+        assert!(setup.events.lock().unwrap().is_empty());
+        assert!(setup.config.lock().unwrap().is_trusted("new-phone"));
     }
 
     #[test]

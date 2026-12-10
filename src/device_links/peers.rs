@@ -52,6 +52,7 @@ fn forget_live_and_connection_state(device_id: &str) {
     daemon::discovery::forget_addresses(device_id);
     daemon::file_transfer::forget_waiting(device_id);
     daemon::pairing_commands::forget_proven(device_id);
+    daemon::pairing_commands::forget_rechecks(device_id);
     daemon::packet_handler::forget_links(device_id);
     daemon::state::forget_error_time(device_id);
     daemon::state::forget_art_requests(device_id);
@@ -94,6 +95,7 @@ mod tests {
             "device_links/webrtc/coordinator/ice_setup.rs:USED",
             "device_links/webrtc/coordinator/liveness.rs:DOZING",
             "device_links/daemon/pairing_commands.rs:PROVEN",
+            "device_links/daemon/pairing_commands.rs:WAITING",
             "device_links/daemon/packet_handler.rs:LINKS",
             "device_links/webrtc/coordinator/liveness.rs:HEARD",
             "device_links/webrtc/screen/inbound.rs:PARKED",
