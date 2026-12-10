@@ -200,12 +200,12 @@ class KeyInputConnectionTest {
         assertFalse(shadowOf(c.getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager).isSoftInputVisible)
     }
 
-    @Test fun onlyTheKeyboardButtonOpensTheKeyboardInTheRemoteScreen() {
+    @Test fun theRemoteScreenOpensTheKeyboardFromItsButtonAndFromATextFieldOnly() {
         val src = java.io.File("src/main/java/org/desklink/mobile/plugins/mousepad/MousePadActivity.kt").readText()
-        // The one place that shows the IME is setKeyboardShown(true), reached from the button's toggle only.
+        // setKeyboardShown(true) has two ways in: the button's toggle and the other side's text focus. Never a tap or a resume.
         assertEquals(1, Regex("""setKeyboardShown\(!keyboardVisible\(\)\)""").findAll(src).count())
         assertFalse(Regex("""setKeyboardShown\(true\)""").containsMatchIn(src))
-        assertEquals("the desktop's text focus no longer raises it", 0, Regex("""desktopTextFocus""").findAll(src).count())
+        assertEquals("a focused text field raises it", 1, Regex("""keyboardForTextFocus\(textFocus, input\)""").findAll(src).count())
         val manifest = java.io.File("src/main/AndroidManifest.xml").readText()
         assertFalse(manifest.substringAfter("MousePadActivity").substringBefore("</activity>").contains("stateVisible"))
         assertFalse(manifest.substringAfter("MousePadActivity").substringBefore("</activity>").contains("stateAlwaysVisible"))

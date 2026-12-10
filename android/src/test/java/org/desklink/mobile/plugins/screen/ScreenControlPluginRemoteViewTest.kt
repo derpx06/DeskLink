@@ -91,6 +91,26 @@ class ScreenControlPluginRemoteViewTest {
         assertEquals(none, ask(true, "not_supported", false))
     }
 
+    /** The owner's report, twice: no keyboard when tapping a text field on the computer's screen. */
+    @Test
+    fun `every editable report raises the keyboard again and a non-editable one drops it`() {
+        val keyboard = { input: Boolean ->
+            org.desklink.mobile.plugins.mousepad.MousePadActivity.keyboardForTextFocus(plugin.desktopTextFocus, input)
+        }
+        org.junit.Assert.assertNull("nothing reported yet", keyboard(true))
+        plugin.onDesktopTextFocus(true)
+        val first = plugin.desktopTextFocus
+        org.junit.Assert.assertEquals(true, keyboard(true))
+        plugin.onDesktopTextFocus(true)
+        org.junit.Assert.assertTrue("a repeated report is a new value, so the screen reacts again", first != plugin.desktopTextFocus)
+        plugin.onDesktopTextFocus(false)
+        org.junit.Assert.assertEquals(false, keyboard(true))
+        org.junit.Assert.assertNull("without control nothing is typed: the keyboard is left alone", keyboard(false))
+        plugin.onDesktopTextFocus(true)
+        plugin.onRemoteScreenRequesting()
+        org.junit.Assert.assertNull("a new view forgets the last view's focus", keyboard(true))
+    }
+
     @Test
     fun `no geometry is known until the desktop reports it`() {
         assertEquals(0, plugin.remoteScreenWidth)

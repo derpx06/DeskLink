@@ -347,8 +347,13 @@ class MousePadActivity : AppCompatActivity(), SharedPreferences.OnSharedPreferen
         LaunchedEffect(Unit) { setSystemBarsHidden(true); barsHidden = true }
         HiddenKeyboard()
         val input = controlInputEnabled(controlEnabled, controlMode)
-        // The soft keyboard opens only from the keyboard button (or a hardware keyboard): never from the desktop's
-        // text focus, a resume, a rotation or a tap on the picture.
+        // A text field on the other side took focus: up comes the keyboard, the way it does for this phone's own fields,
+        // and down when focus leaves. The owner relies on this; the keyboard button works as well.
+        val textFocus = plugin?.desktopTextFocus
+        // Keyed on the report itself, not its Boolean: each report runs this again.
+        LaunchedEffect(textFocus, input) {
+            keyboardForTextFocus(textFocus, input)?.let(::setKeyboardShown)
+        }
         // View sends nothing: the keyboard goes away and what is still typed is dropped.
         LaunchedEffect(input) {
             keyboardView?.setInputEnabled(input)
@@ -1308,6 +1313,13 @@ class MousePadActivity : AppCompatActivity(), SharedPreferences.OnSharedPreferen
     enum class BackgroundAction { NONE, END_NOW, END_AFTER_GRACE }
 
     companion object {
+        /**
+         * What a text-focus report does to the keyboard while control is held: up for a text field (every report, also after
+         * Back put it away), down for anything else. Null (no control, or no report yet): leave it as it is.
+         */
+        fun keyboardForTextFocus(focus: org.desklink.mobile.plugins.screen.DesktopTextFocus?, input: Boolean): Boolean? =
+            focus?.takeIf { input && it.serial > 0 }?.editable
+
         /** The desktop's `specialKey` code for a key of the key row (pinned by a literal table in a test). */
         fun specialKeyCode(key: DeskKey): Int = when (key) {
             DeskKey.ESCAPE -> SPECIAL_ESCAPE

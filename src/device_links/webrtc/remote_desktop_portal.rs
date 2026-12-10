@@ -1182,6 +1182,31 @@ fn special_key_to_keysym(key: i64) -> Option<i32> {
     })
 }
 
+/// The bit of Shift in [`modifier_mask`].
+const SHIFT_BIT: u32 = 4;
+
+/// The keysym and modifiers to send for one typed character. Shift alone is
+/// never held around a letter or a shifted symbol: the compositor presses
+/// Shift itself for such a keysym, and a second press of ours on top of it
+/// ("multiple virtual key presses", gnome-shell 2026-12-10) left the desk's
+/// Shift held after remote typing. A letter is sent in its capital instead.
+/// With Ctrl, Alt or Super, Shift is part of the shortcut and stays.
+fn shifted(keysym: i32, mask: u32) -> (i32, u32) {
+    if mask != SHIFT_BIT {
+        return (keysym, mask);
+    }
+    let Some(character) = u8::try_from(keysym).ok().map(char::from) else {
+        return (keysym, mask);
+    };
+    if character.is_ascii_alphabetic() {
+        return (i32::from(character.to_ascii_uppercase() as u8), 0);
+    }
+    if "!@#$%^&*()_+{}|:\"<>?~".contains(character) {
+        return (keysym, 0);
+    }
+    (keysym, mask)
+}
+
 /// The error a display's keyboard gives for a keysym no key types.
 pub(crate) const NO_KEY_TYPES: &str = "No key types keysym";
 
@@ -1198,6 +1223,9 @@ fn type_text(
     for chunk in keysyms.chunks(16) {
         let mut events = Vec::with_capacity(chunk.len() * (2 + 2 * modifiers.len()));
         for keysym in chunk {
+            let (keysym, mask) = shifted(*keysym, modifier_mask);
+            let keysym = &keysym;
+            let modifiers = modifier_keysyms(mask);
             events.extend(modifiers.iter().map(|modifier| (*modifier, true)));
             events.push((*keysym, true));
             events.push((*keysym, false));
@@ -1769,6 +1797,22 @@ mod tests {
 
     /// Special keys from the phone reach the desktop as the keys apps
     /// expect: Page Down/Up, F5, Escape; a letter is typed.
+    #[test]
+    fn shift_is_never_held_around_a_letter_or_a_shifted_symbol() {
+        use super::{shifted, SHIFT_BIT};
+        assert_eq!(shifted('s' as i32, SHIFT_BIT), ('S' as i32, 0));
+        assert_eq!(shifted('S' as i32, SHIFT_BIT), ('S' as i32, 0));
+        assert_eq!(shifted('!' as i32, SHIFT_BIT), ('!' as i32, 0));
+        // An unshifted key keeps Shift (Shift+Space, Shift+1), and so does a shortcut.
+        assert_eq!(shifted(' ' as i32, SHIFT_BIT), (' ' as i32, SHIFT_BIT));
+        assert_eq!(shifted('1' as i32, SHIFT_BIT), ('1' as i32, SHIFT_BIT));
+        assert_eq!(
+            shifted('c' as i32, SHIFT_BIT | 1),
+            ('c' as i32, SHIFT_BIT | 1)
+        );
+        assert_eq!(shifted('s' as i32, 0), ('s' as i32, 0));
+    }
+
     #[test]
     fn special_keys_reach_the_desktop_as_the_keys_apps_expect() {
         let pressed = |special: i64| {
