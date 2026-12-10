@@ -161,3 +161,14 @@ private suspend fun androidx.compose.ui.input.pointer.AwaitPointerEventScope.two
     if (mode == TwoFingerMode.Undecided) startCentroid?.let(sink::rightClick)
     drainUntilAllUp()
 }
+
+/** A phone or tablet moves its finger [PHONE_SCROLL_PX] pixels per scroll unit (MouseReceiverService.SCROLL_PIXELS_PER_UNIT). */
+internal const val PHONE_SCROLL_PX = 30.0
+
+/**
+ * The scroll packet for a two-finger move of [dx],[dy] remote pixels. A computer takes pixels, wheel-signed (negated). A phone
+ * or tablet takes units of [PHONE_SCROLL_PX] and moves its own finger the same way as the person's, so the content follows the
+ * fingers there too; sending it pixels swiped it 30 times too far, every flush cancelling the last, and nothing scrolled.
+ */
+internal fun scrollToSend(dx: Double, dy: Double, peerIsPhone: Boolean): Pair<Double, Double> =
+    if (peerIsPhone) dx / PHONE_SCROLL_PX to dy / PHONE_SCROLL_PX else -dx to -dy

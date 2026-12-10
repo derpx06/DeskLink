@@ -21,3 +21,13 @@ class TwoFingerModeTest {
         assertEquals(TwoFingerMode.Undecided, twoFingerMode(travel = 10f, spread = 30f, slop = slop))
     }
 }
+
+class ScrollToSendTest {
+    @org.junit.Test
+    fun aPhoneGetsUnitsAndItsFingerFollowsTheFingers() {
+        // 30 remote pixels down is one unit down on a phone (its finger moves down too).
+        org.junit.Assert.assertEquals(0.0 to 1.0, scrollToSend(0.0, 30.0, peerIsPhone = true))
+        // A computer keeps pixels, wheel-signed.
+        org.junit.Assert.assertEquals(-0.0 to -30.0, scrollToSend(0.0, 30.0, peerIsPhone = false))
+    }
+}

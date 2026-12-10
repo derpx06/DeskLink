@@ -590,7 +590,8 @@ class MousePadActivity : AppCompatActivity(), SharedPreferences.OnSharedPreferen
                     scrollCoefficient * scrollDirection
                 val first = scrollAt
                 scrollAt = null
-                pad()?.sendScroll(-by.x.toDouble() * k, -by.y.toDouble() * k, first?.x?.toInt(), first?.y?.toInt())
+                val (dx, dy) = scrollToSend(by.x * k, by.y * k, peerIsPhone())
+                pad()?.sendScroll(dx, dy, first?.x?.toInt(), first?.y?.toInt())
             }
             override fun zoom(factor: Float, focus: Offset) {
                 zoomTransform = zoomTransform.zoomedBy(
