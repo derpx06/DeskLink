@@ -1038,11 +1038,29 @@ fn page(daemon: &DaemonHandle, device: &DeviceView, rows: &[Row]) -> (adw::Clamp
         column.append(&block);
         blocks.push((block, found));
     }
-    let none = label("No action matches. Try another word.", &["dl-secondary"]);
-    none.set_widget_name("everything-none");
-    none.set_visible(false);
-    column.append(&none);
+    // Nothing found: what was searched, and "Clear search" (the box is in
+    // the window's search bar, found when pressed).
+    let none = ui_kit::banner::empty_state_illustrated(
+        ui_kit::empty_scenes::EmptyKind::NoResults,
+        "",
+        "Try another word, or what the action does.",
+    );
+    none.root.set_widget_name("everything-none");
+    none.root.set_visible(false);
+    ui_kit::banner::empty_action(&none, "Clear search", |button| {
+        if let Some(entry) = button
+            .root()
+            .and_downcast::<DesklinkWindow>()
+            .and_then(|win| win.actions_entry())
+        {
+            entry.set_text("");
+            entry.grab_focus();
+        }
+    });
+    column.append(&none.root);
+    let (none_title, none) = (none.title, none.root);
     let filter = move |query: &str| {
+        none_title.set_label(&ui_kit::search::nothing_matches(query));
         let mut any = false;
         for (block, rows) in &blocks {
             let mut shown = false;
@@ -1061,6 +1079,7 @@ fn page(daemon: &DaemonHandle, device: &DeviceView, rows: &[Row]) -> (adw::Clamp
         .tightening_threshold(COLUMN)
         .child(&column)
         .build();
+    clamp.set_widget_name("everything-page");
     (clamp, Rc::new(filter))
 }
 
@@ -1074,15 +1093,29 @@ thread_local! {
 /// Escape closes it and clears the filter.
 fn ensure_search(win: &DesklinkWindow) -> Option<gtk::SearchEntry> {
     let bar = win.actions_bar()?;
-    let entry = match bar.child().and_downcast::<gtk::SearchEntry>() {
+    let entry = match win.actions_entry() {
         Some(entry) => entry,
         None => {
-            let entry = gtk::SearchEntry::builder()
-                .placeholder_text("Search actions")
-                .hexpand(true)
-                .width_chars(12)
-                .build();
-            entry.update_property(&[gtk::accessible::Property::Label("Search actions")]);
+            let entry = ui_kit::search::search_entry("Search actions");
+            entry.set_width_chars(12);
+            // Enter: the first action found runs, as a click on its row.
+            entry.connect_activate(|entry| {
+                let page = entry.root().and_then(|root| {
+                    super::named_widgets(root.upcast_ref(), "everything-page")
+                        .into_iter()
+                        .find(|page| page.is_mapped())
+                });
+                let first = page.and_then(|page| {
+                    ui_kit::search::first_shown(&page, |widget| {
+                        widget
+                            .downcast_ref::<gtk::ListBoxRow>()
+                            .is_some_and(|row| row.is_activatable())
+                    })
+                });
+                if let Some(row) = first.and_downcast::<gtk::ListBoxRow>() {
+                    row.emit_activate();
+                }
+            });
             // Ctrl+F finds it by name; Escape clears it.
             super::find::register(&entry);
             entry.connect_search_changed(|entry| {
@@ -1091,7 +1124,14 @@ fn ensure_search(win: &DesklinkWindow) -> Option<gtk::SearchEntry> {
                     filter(&query);
                 }
             });
-            bar.set_child(Some(&entry));
+            bar.add_css_class("dl-search-bar");
+            bar.set_child(Some(
+                &adw::Clamp::builder()
+                    .maximum_size(COLUMN)
+                    .tightening_threshold(COLUMN)
+                    .child(&entry)
+                    .build(),
+            ));
             bar.connect_entry(&entry);
             // Closed: nothing stays filtered.
             bar.connect_search_mode_enabled_notify({

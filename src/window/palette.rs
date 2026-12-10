@@ -299,28 +299,7 @@ fn section_title(group: Group) -> gtk::Widget {
     header.upcast()
 }
 
-/// Pango markup for `text` with what `query` matched in bold on a tint of
-/// the accent (bold alone shows in high contrast, where tints are dropped).
-fn highlighted(text: &str, query: &str) -> String {
-    let c = crate::application::token_color("dl_accent");
-    let hex = format!(
-        "#{:02x}{:02x}{:02x}",
-        (c.red() * 255.0).round() as u8,
-        (c.green() * 255.0).round() as u8,
-        (c.blue() * 255.0).round() as u8
-    );
-    model::matched_runs(text, query)
-        .into_iter()
-        .map(|(run, on)| {
-            let run = glib::markup_escape_text(&run);
-            if on {
-                format!("<span weight=\"bold\" bgcolor=\"{hex}\" bgalpha=\"25%\">{run}</span>")
-            } else {
-                run.to_string()
-            }
-        })
-        .collect()
-}
+use ui_kit::search::highlighted;
 
 fn row_for(item: &Item, group: Group, keys: bool, idle: bool, query: &str) -> adw::ActionRow {
     let subtitle = (!(item.subtitle.is_empty() || idle && item.private_subtitle))
@@ -472,11 +451,8 @@ impl Palette {
 }
 
 fn present(window: &DesklinkWindow, items: Vec<Item>, sources: &Sources, query: &str) {
-    let entry = gtk::SearchEntry::builder()
-        .placeholder_text("Type to search")
-        .hexpand(true)
-        .search_delay(0)
-        .build();
+    let entry = ui_kit::search::search_entry("Type to search");
+    entry.set_search_delay(0);
     entry.update_property(&[gtk::accessible::Property::Label("Find anything")]);
     let scope = gtk::Label::builder()
         .label(model::scope_line(sources.paired, sources.phone.as_ref()))
@@ -538,6 +514,7 @@ fn present(window: &DesklinkWindow, items: Vec<Item>, sources: &Sources, query: 
         "Nothing matches",
         "Try the name of a device, a file, a note, a setting or something to do.",
     );
+    ui_kit::search::follow(&entry, &empty.title, &empty.root);
     let stack = gtk::Stack::builder().vexpand(true).build();
     stack.add_named(&scroll, Some("list"));
     stack.add_named(&empty.root, Some("empty"));

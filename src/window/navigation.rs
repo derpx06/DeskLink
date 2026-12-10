@@ -697,10 +697,21 @@ impl DesklinkWindow {
             .is_some_and(|slot| slot.first_child().is_some())
     }
 
-    /// The All actions page's search entry (in its bar, shown or not).
+    /// The All actions page's search entry (in its bar, shown or not; the
+    /// bar holds it in a clamp, as wide as the page's column).
+    pub(super) fn actions_entry(&self) -> Option<gtk::SearchEntry> {
+        self.actions_bar()?
+            .child()?
+            .downcast::<adw::Clamp>()
+            .ok()?
+            .child()
+            .and_downcast()
+    }
+
+    /// The All actions page's search entry, for tests.
     #[cfg(test)]
     pub(super) fn page_search_entry(&self) -> Option<gtk::SearchEntry> {
-        self.actions_bar()?.child().and_downcast()
+        self.actions_entry()
     }
 
     /// Puts `actions` (page actions, the primary one last) in the header,

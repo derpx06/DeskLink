@@ -270,7 +270,7 @@ struct Source {
 
 /// What the no-match state says.
 fn no_match_words(terms: &str) -> String {
-    format!("No contacts match \u{201c}{}\u{201d}", terms.trim())
+    ui_kit::search::nothing_matches(terms)
 }
 
 /// Rebuilds the rows for the terms: at most [`MAX_ROWS`], in order.
@@ -282,9 +282,10 @@ fn draw(list: &gtk::ListBox, count: &gtk::Label, source: &Source) {
     source.none_title.set_label(&no_match_words(&source.terms));
     let (shown, matched) = select_in(&source.all, &source.haystacks, &source.terms);
     for contact in &shown {
+        // What was typed is marked in the name.
         let row = adw::ActionRow::builder()
-            .title(&contact.name)
-            .use_markup(false)
+            .title(ui_kit::search::highlighted(&contact.name, &source.terms))
+            .use_markup(true)
             .activatable(true)
             .css_classes(["dl-contact"])
             .build();
@@ -412,11 +413,7 @@ fn empty_words(phone: &str, step: bool, reachable: bool) -> String {
 
 impl Page {
     pub(super) fn new(win: &DesklinkWindow) -> Self {
-        let search = gtk::SearchEntry::builder()
-            .placeholder_text("Search contacts")
-            .hexpand(true)
-            .build();
-        search.update_property(&[gtk::accessible::Property::Label("Search contacts")]);
+        let search = ui_kit::search::search_entry("Search contacts");
         super::find::register(&search);
         let refresh = ui_kit::icon_button("desklink-refresh-symbolic", "Refresh from the phone");
         refresh.set_valign(gtk::Align::Center);
@@ -451,6 +448,7 @@ impl Page {
             "Try another name or number.",
         );
         none.root.set_margin_top(32);
+        ui_kit::search::follow(&search, &none.title, &none.root);
         list.set_placeholder(Some(&none.root));
         let list_stack = gtk::Stack::builder()
             .hhomogeneous(false)
@@ -585,8 +583,13 @@ impl Page {
         source.borrow_mut().none_title = none.title.clone();
         list.set_header_func(|row, before| {
             let title = |row: &gtk::ListBoxRow| {
-                row.downcast_ref::<adw::ActionRow>()
-                    .map(|row| section(&row.title()))
+                row.downcast_ref::<adw::ActionRow>().map(|row| {
+                    // The title is markup (the marked match).
+                    let title = row.title();
+                    let plain = gtk::pango::parse_markup(&title, '\0')
+                        .map_or_else(|_| title.to_string(), |(_, text, _)| text.to_string());
+                    section(&plain)
+                })
             };
             let letter = title(row);
             if before.and_then(title) == letter {
@@ -601,6 +604,15 @@ impl Page {
             search.connect_search_changed(move |entry| {
                 source.borrow_mut().terms = entry.text().trim().to_lowercase();
                 draw(&list, &count, &source.borrow());
+            });
+        }
+        {
+            // Enter: the first contact found opens.
+            let list = list.clone();
+            search.connect_activate(move |_| {
+                if let Some(row) = list.row_at_index(0) {
+                    row.emit_activate();
+                }
             });
         }
         let device: Rc<RefCell<(String, bool, String)>> = Rc::default();
@@ -1353,7 +1365,7 @@ mod tests {
     fn the_empty_and_no_match_words_say_why_and_what_to_do() {
         assert_eq!(
             no_match_words(" zed "),
-            "No contacts match \u{201c}zed\u{201d}"
+            "Nothing matches \u{201c}zed\u{201d}"
         );
         assert!(empty_words("Pixel 9", false, true).starts_with("Allow contacts on Pixel 9"));
         assert_eq!(

@@ -106,12 +106,9 @@ fn section(title: &str, count: Option<usize>) -> gtk::Box {
 /// The rounded search field: filters by name as you type, in the folder
 /// shown, or in the whole Bucket once something is typed.
 fn search_field() -> gtk::SearchEntry {
-    let field = gtk::SearchEntry::builder()
-        .placeholder_text("Search the Bucket")
-        .hexpand(true)
-        .css_classes(["bucket-search"])
-        .build();
-    field.update_property(&[gtk::accessible::Property::Label("Search the Bucket")]);
+    let field = ui_kit::search::search_entry("Search the Bucket");
+    // Ctrl+F finds it, as every page's search box.
+    crate::window::find::register(&field);
     field.set_text(&BROWSE.with(|browse| browse.borrow().query.clone()));
     field.connect_search_changed(|field| {
         let query = field.text().to_string();
@@ -123,6 +120,22 @@ fn search_field() -> gtk::SearchEntry {
         });
         if changed {
             redraw();
+        }
+    });
+    // Enter: the first item found opens, as a click on it would.
+    field.connect_activate(|field| {
+        let Some(page) = field.ancestor(gtk::ScrolledWindow::static_type()) else {
+            return;
+        };
+        let first = ui_kit::search::first_shown(&page, |widget| {
+            widget.has_css_class("bucket-tile")
+                || widget.is::<gtk::ListBoxRow>()
+                    && widget
+                        .parent()
+                        .is_some_and(|list| list.has_css_class("files-list"))
+        });
+        if let Some(first) = first {
+            first.activate();
         }
     });
     FIELD.with(|cell| *cell.borrow_mut() = Some(field.downgrade()));
@@ -430,11 +443,20 @@ fn populate(win: &DesklinkWindow, results: &gtk::Box, view: &PairView, device: &
     ));
     if items.is_empty() {
         let state = if searching {
-            ui_kit::banner::empty_state_illustrated(
+            let state = ui_kit::banner::empty_state_illustrated(
                 ui_kit::empty_scenes::EmptyKind::NoResults,
-                "No match",
-                &format!("Nothing in the Bucket is named like “{}”.", query.trim()),
-            )
+                &ui_kit::search::nothing_matches(&query),
+                "No file or folder in the Bucket has that in its name.",
+            );
+            ui_kit::banner::empty_action(&state, "Clear search", |_| {
+                FIELD.with(|cell| {
+                    if let Some(field) = cell.borrow().as_ref().and_then(|weak| weak.upgrade()) {
+                        field.set_text("");
+                        field.grab_focus();
+                    }
+                });
+            });
+            state
         } else {
             ui_kit::banner::empty_state_illustrated(
                 ui_kit::empty_scenes::EmptyKind::Bucket,

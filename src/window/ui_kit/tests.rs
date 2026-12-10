@@ -1063,3 +1063,31 @@ fn no_window_is_given_square_corners() {
         }
     }
 }
+
+#[test]
+fn a_search_that_finds_nothing_says_what_was_searched() {
+    assert_eq!(
+        super::search::nothing_matches("  rome "),
+        "Nothing matches \u{201c}rome\u{201d}"
+    );
+}
+
+/// Every search box is the kit's: no page builds a `gtk::SearchEntry` of
+/// its own (libadwaita's in Settings is dressed by `search::dress`).
+#[test]
+fn every_search_box_is_the_kits() {
+    let mut own = Vec::new();
+    rust_sources(
+        &std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src"),
+        &mut |path, text| {
+            let production = crate::source_scan::production(text);
+            if !crate::source_scan::is_test_file(path)
+                && !path.ends_with("ui_kit/search.rs")
+                && production.contains("SearchEntry::builder")
+            {
+                own.push(path.display().to_string());
+            }
+        },
+    );
+    assert!(own.is_empty(), "{own:?}");
+}

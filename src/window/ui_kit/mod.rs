@@ -28,6 +28,7 @@ pub(crate) mod icons;
 pub(crate) mod illustration;
 pub(crate) mod masonry;
 pub(crate) mod page_frame;
+pub(crate) mod search;
 mod sheet;
 pub(crate) mod split;
 pub(crate) mod tokens;

@@ -441,11 +441,7 @@ impl Editor {
             .build();
 
         // Find and replace (Ctrl+F).
-        let find_entry = gtk::SearchEntry::builder()
-            .placeholder_text("Find in note")
-            .hexpand(true)
-            .build();
-        find_entry.update_property(&[gtk::accessible::Property::Label("Find in note")]);
+        let find_entry = ui_kit::search::search_entry("Find in note");
         let replace = gtk::Entry::builder()
             .placeholder_text("Replace with")
             .hexpand(true)

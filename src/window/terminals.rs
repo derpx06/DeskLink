@@ -169,7 +169,7 @@ fn matches_query(title: &str, query: &str) -> bool {
 
 /// The no-match state's words.
 fn no_match_title(query: &str) -> String {
-    format!("No terminal matches \u{201c}{}\u{201d}", query.trim())
+    ui_kit::search::nothing_matches(query)
 }
 
 /// The open detail's parts: the screen stays, the bar's words and the side
@@ -242,11 +242,7 @@ fn open_privacy(button: &gtk::Button) {
 
 impl Page {
     pub(super) fn new(win: &DesklinkWindow) -> Self {
-        let search = gtk::SearchEntry::builder()
-            .placeholder_text("Search terminals")
-            .hexpand(true)
-            .build();
-        search.update_property(&[gtk::accessible::Property::Label("Search terminals")]);
+        let search = ui_kit::search::search_entry("Search terminals");
         super::find::register(&search);
         let detach = ui_kit::button(ButtonKind::Text, "Detach terminals", None);
         detach.set_visible(false);
@@ -367,6 +363,18 @@ impl Page {
         #[cfg(feature = "vte")]
         super::terminal_view::hand_keys_to_terminals(win);
 
+        {
+            // Enter: the first terminal found opens.
+            let list = list.clone();
+            search.connect_activate(move |_| {
+                let first = ui_kit::search::first_shown(&list, |widget| {
+                    widget.widget_name().starts_with("terminal-tile:")
+                });
+                if let Some(button) = first.and_downcast::<gtk::Button>() {
+                    button.emit_clicked();
+                }
+            });
+        }
         let window = win.downgrade();
         search.connect_search_changed(move |_| {
             if let Some(window) = window.upgrade() {
@@ -1599,7 +1607,7 @@ mod tests {
         assert!(!matches_query("-bash", "zsh"));
         assert_eq!(
             no_match_title(" zsh "),
-            "No terminal matches \u{201c}zsh\u{201d}"
+            "Nothing matches \u{201c}zsh\u{201d}"
         );
     }
 

@@ -1398,3 +1398,201 @@ fn shot_main_window() {
         window.close();
     });
 }
+
+/// Not a check: `DESKLINK_SHOT_DIR=… cargo test shot_search_surfaces -- --ignored`
+/// saves every search box of the window, with a query that finds something
+/// and one that finds nothing, light and dark, 360 and 1180 wide, as
+/// `search-<surface>-<query>-<scheme>-<width>.png`.
+#[test]
+#[ignore]
+fn shot_search_surfaces() {
+    crate::test_display::run(|| {
+        let Some(dir) = std::env::var_os("DESKLINK_SHOT_DIR").map(std::path::PathBuf::from) else {
+            return;
+        };
+        let resources = crate::load_resources().expect("the bundled resources");
+        gio::resources_register(&resources);
+        let app = adw::Application::builder()
+            .application_id("derx06.desklink.com.test")
+            .build();
+        let display = gtk::gdk::Display::default().expect("a display");
+        for name in [
+            "style.css",
+            "ui-kit.css",
+            "files-ui.css",
+            "wave-c.css",
+            "home.css",
+            "audit-c.css",
+        ] {
+            let sheet = gtk::CssProvider::new();
+            sheet.load_from_resource(&format!("/derx06/desklink/com/{name}"));
+            gtk::style_context_add_provider_for_display(&display, &sheet, 600);
+        }
+        // The app's icons (the app id's resource path is not this test's).
+        gtk::IconTheme::for_display(&display).add_resource_path("/derx06/desklink/com/icons");
+        // A shelf and a contact store of the test's own, never the real ones.
+        let _shelf = crate::device_links::notes::tests::ONE_SHELF
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        let scratch =
+            std::env::temp_dir().join(format!("desklink-shot-search-{}", std::process::id()));
+        crate::device_links::notes::install(scratch.join("notes"));
+        let _ = std::fs::create_dir_all(scratch.join("contacts"));
+        crate::device_links::contacts::install(scratch.join("contacts"));
+        let palette_css = gtk::CssProvider::new();
+        gtk::style_context_add_provider_for_display(&display, &palette_css, 601);
+        let window = DesklinkWindow::new(&app);
+        let (daemon, _commands) = DaemonHandle::detached();
+        window.set_daemon(daemon.clone());
+        let phone = debug_fake_device("paired", "Pixel 9");
+        let id = phone.id.clone();
+        let device = phone.clone();
+        {
+            use adw::subclass::prelude::ObjectSubclassIsExt;
+            window.imp().fake_devices.borrow_mut().push(phone);
+            window.select_device(&id);
+            window.imp().split_view.set_show_content(true);
+        }
+        for (verb, id, arg) in [("fake-contacts", "24", "")] {
+            debug_verbs::debug_ui_verb(&window, verb, id, arg);
+        }
+        window.set_default_size(1180, 760);
+        window.present();
+        let spin = |n: usize| {
+            let context = glib::MainContext::default();
+            for _ in 0..n {
+                while context.iteration(false) {}
+                std::thread::sleep(std::time::Duration::from_millis(10));
+            }
+        };
+        let shoot = |name: &str| {
+            spin(60);
+            let Some(renderer) = window.renderer() else {
+                return;
+            };
+            let paintable = gtk::WidgetPaintable::new(Some(&window));
+            let snapshot = gtk::Snapshot::new();
+            paintable.snapshot(
+                &snapshot,
+                f64::from(window.width()),
+                f64::from(window.height()),
+            );
+            if let Some(node) = snapshot.to_node() {
+                let _ = renderer
+                    .render_texture(node, None)
+                    .save_to_png(dir.join(format!("search-{name}.png")));
+            }
+        };
+        let page_entry = |window: &DesklinkWindow| {
+            named_widgets(window.upcast_ref(), super::find::PAGE_SEARCH)
+                .into_iter()
+                .filter(|w| w.is_mapped())
+                .find_map(|w| w.downcast::<gtk::SearchEntry>().ok())
+        };
+        let notes_made = std::cell::Cell::new(false);
+        for width in [1180, 360] {
+            window.set_default_size(width, 760);
+            for dark in [false, true] {
+                adw::StyleManager::default().set_color_scheme(if dark {
+                    adw::ColorScheme::ForceDark
+                } else {
+                    adw::ColorScheme::ForceLight
+                });
+                palette_css
+                    .load_from_string(&crate::window::ui_kit::tokens::css(dark, true, false));
+                spin(100);
+                let tag = format!("{}-{width}", if dark { "dark" } else { "light" });
+                for (page, hit) in [
+                    ("settings", "sound"),
+                    ("notes", "rome"),
+                    ("contacts", "ma"),
+                    ("terminals", "zsh"),
+                    ("files", "rome"),
+                    ("actions", "send"),
+                ] {
+                    window.show_page(page);
+                    if page == "notes" && !notes_made.replace(true) {
+                        // In the notebook the page shows.
+                        for (id, arg) in [
+                            ("Trip_to_Rome|Tickets_and_the_hotel", ""),
+                            ("Groceries|Milk,_rice,_tea", ""),
+                        ] {
+                            debug_verbs::debug_ui_verb(&window, "fake-titled-note", id, arg);
+                        }
+                        debug_verbs::debug_ui_verb(&window, "fake-note", "", "");
+                        spin(40);
+                    }
+                    if page == "files" {
+                        debug_verbs::debug_ui_verb(&window, "fake-bucket", "", "");
+                        debug_verbs::debug_ui_verb(&window, "bucket-open", "top", "");
+                    }
+                    if page == "actions" {
+                        if let Some(bar) = window.actions_bar() {
+                            bar.set_search_mode(true);
+                        }
+                    }
+                    spin(40);
+                    for query in ["", hit, "zqx"] {
+                        if page == "files" {
+                            // The Bucket's box is not a page search (Ctrl+F).
+                            debug_verbs::debug_ui_verb(
+                                &window,
+                                "bucket-find",
+                                if query.is_empty() { "none" } else { query },
+                                "",
+                            );
+                        } else if let Some(entry) = page_entry(&window) {
+                            entry.set_text(query);
+                            entry.emit_by_name::<()>("search-changed", &[]);
+                        }
+                        let name = if query.is_empty() {
+                            "empty"
+                        } else if query == hit {
+                            "hit"
+                        } else {
+                            "none"
+                        };
+                        shoot(&format!("{page}-{name}-{tag}"));
+                    }
+                    if let Some(entry) = page_entry(&window) {
+                        entry.set_text("");
+                        entry.emit_by_name::<()>("search-changed", &[]);
+                    }
+                }
+                // Find anything (Ctrl+K).
+                window.show_page("home");
+                for (name, query) in [("hit", "note"), ("none", "zqx")] {
+                    super::palette::toggle(&window, query);
+                    shoot(&format!("palette-{name}-{tag}"));
+                    super::palette::toggle(&window, "");
+                    spin(20);
+                }
+                // Settings as the app shows it: the searchable dialog.
+                super::prefs::present_dialog(&window, &daemon, &device);
+                spin(40);
+                let Some(dialog) = window.visible_dialog() else {
+                    continue;
+                };
+                let entry = named_widgets(dialog.upcast_ref(), "")
+                    .into_iter()
+                    .find_map(|w| w.downcast::<gtk::SearchEntry>().ok());
+                for toggle in named_widgets(dialog.upcast_ref(), "") {
+                    if let Some(toggle) = toggle.downcast_ref::<gtk::ToggleButton>() {
+                        if toggle.icon_name().as_deref() == Some("edit-find-symbolic") {
+                            toggle.set_active(true);
+                        }
+                    }
+                }
+                for (name, query) in [("empty", ""), ("hit", "sound"), ("none", "zqx")] {
+                    if let Some(entry) = &entry {
+                        entry.set_text(query);
+                    }
+                    shoot(&format!("settings-dialog-{name}-{tag}"));
+                }
+                dialog.close();
+                spin(20);
+            }
+        }
+        window.close();
+    });
+}

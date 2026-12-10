@@ -364,6 +364,39 @@ button.dl-btn.dl-side-send.rail { padding: 0; min-width: 0; }
 .dl-search-field:focus-visible { outline: 2px solid @dl_accent_text; outline-offset: 2px; }
 .dl-search-field .dl-search-placeholder { color: @dl_text_dim; }
 
+/* ── Search box (ui_kit::search): every search field, one flat pill ──── */
+.dl-search {
+  min-height: 40px;
+  padding: 0 12px;
+  border: none;
+  border-radius: 999px;
+  background-color: @dl_surface_2;
+  background-image: none;
+  box-shadow: inset 0 0 0 1px @dl_edge;
+  outline: none;
+  color: @dl_text;
+  border-spacing: 8px;
+  transition: box-shadow 120ms linear, background-color 120ms linear;
+}
+.dl-search:hover { box-shadow: inset 0 0 0 1px @dl_hairline_strong; }
+.dl-search:focus-within {
+  background-color: @dl_surface;
+  box-shadow: inset 0 0 0 2px @dl_accent_text;
+  outline: none;
+}
+.dl-search > text > placeholder { color: @dl_text_faint; }
+.dl-search > image { color: @dl_text_dim; -gtk-icon-size: 16px; }
+.dl-search:focus-within > image:first-child { color: @dl_accent_text; }
+.dl-search > image:last-child:not(:first-child) { color: @dl_text_faint; }
+.dl-search > image:last-child:not(:first-child):hover { color: @dl_text; }
+/* A search bar (All actions) is flat: the field alone, no strip under it. */
+searchbar.dl-search-bar > revealer > box {
+  padding: 4px 16px 12px 16px;
+  background: none;
+  border: none;
+  box-shadow: none;
+}
+
 /* ── Toast (the inverse snackbar; AdwToast inside `.dl-toasts` too) ─────── */
 .dl-toast, .dl-toasts toast {
   padding: 12px 16px;

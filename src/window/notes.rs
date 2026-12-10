@@ -1184,8 +1184,17 @@ impl Inner {
         let grid = self.grid_mode.get();
         self.title_label.set_label(&view.title().to_uppercase());
         let (title, words) = view.empty();
-        self.none_title.set_label(title);
-        self.none_body.set_label(words);
+        let typed = self.search.text();
+        if typed.trim().is_empty() {
+            self.none_title.set_label(title);
+            self.none_body.set_label(words);
+        } else {
+            // A search that finds nothing says what was searched.
+            self.none_title
+                .set_label(&ui_kit::search::nothing_matches(&typed));
+            self.none_body
+                .set_label("Try other words, or clear the search.");
+        }
         self.index
             .borrow_mut()
             .retain(|id, _| all.iter().any(|n| n.id == *id));
@@ -1573,16 +1582,15 @@ impl Inner {
         let Some(window) = self.list.root().and_downcast::<DesklinkWindow>() else {
             return;
         };
-        let entry = gtk::SearchEntry::builder()
-            .placeholder_text("Go to note")
-            .hexpand(true)
-            .build();
-        entry.update_property(&[gtk::accessible::Property::Label("Go to note")]);
+        let entry = ui_kit::search::search_entry("Go to note");
         let results = gtk::ListBox::builder()
             .selection_mode(gtk::SelectionMode::Single)
             .css_classes(["dl-complete-list"])
             .build();
         results.update_property(&[gtk::accessible::Property::Label("Matching notes")]);
+        results.set_placeholder(Some(
+            &ui_kit::search::no_results(&entry, "Try another word, or a part of the title.").root,
+        ));
         let column = gtk::Box::builder()
             .orientation(gtk::Orientation::Vertical)
             .spacing(8)
@@ -1618,7 +1626,8 @@ impl Inner {
                 found.sort_by(|a, b| b.0.cmp(&a.0).then(b.1.modified.cmp(&a.1.modified)));
                 for (_, note) in found.into_iter().take(12) {
                     let label = gtk::Label::builder()
-                        .label(note.label())
+                        .label(ui_kit::search::highlighted(&note.label(), query))
+                        .use_markup(true)
                         .xalign(0.0)
                         .ellipsize(gtk::pango::EllipsizeMode::End)
                         .build();
@@ -1760,11 +1769,7 @@ fn pin_mark() -> gtk::Image {
 
 impl Page {
     pub(super) fn new(win: &DesklinkWindow) -> Self {
-        let search = gtk::SearchEntry::builder()
-            .placeholder_text("Search notes")
-            .hexpand(true)
-            .build();
-        search.update_property(&[gtk::accessible::Property::Label("Search notes")]);
+        let search = ui_kit::search::search_entry("Search notes");
         super::find::register(&search);
         let add = ui_kit::button(
             ButtonKind::Primary,
@@ -1872,6 +1877,9 @@ impl Page {
             "Try other words.",
         );
         items.set_placeholder(Some(&none_items.root));
+        // Both say what was searched, with "Clear search", while something is typed.
+        ui_kit::search::follow(&search, &none.title, &none.root);
+        ui_kit::search::follow(&search, &none_items.title, &none_items.root);
         let blank = clipboard::empty_state(
             ui_kit::empty_scenes::EmptyKind::Notes,
             "A blank page",
@@ -2225,6 +2233,21 @@ impl Page {
                 inner.query.replace(md::parse_query(&entry.text()));
                 // Redrawn: the cards show what matched.
                 inner.refresh_now();
+            }
+        });
+        // Enter in the search: the first note it found opens.
+        let w = weak(inner);
+        inner.search.connect_activate(move |_| {
+            if let Some(inner) = w.upgrade() {
+                let first = inner
+                    .listed
+                    .borrow()
+                    .iter()
+                    .find(|id| inner.visible(id))
+                    .cloned();
+                if let Some(id) = first {
+                    inner.open_note(&id, None);
+                }
             }
         });
         let w = weak(inner);

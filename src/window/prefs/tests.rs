@@ -1350,17 +1350,25 @@ fn settings_dialog_has_a_page_per_section_and_search() {
         let mut titles = Vec::new();
         all_titles(page.upcast_ref(), &mut titles);
         assert!(titles.iter().any(|t| t == "Start at login"), "{titles:?}");
-        // The no-result page speaks as the palette does, not the stock "No Results Found".
+        // The no-result page speaks as the palette does, not the stock "No
+        // Results Found": it says what was searched and offers a way out.
         dialog.present(Some(&adw::Window::new()));
         say_nothing_matches(&dialog);
+        let entry = super::super::named_widgets(dialog.upcast_ref(), "")
+            .into_iter()
+            .find_map(|w| w.downcast::<gtk::SearchEntry>().ok())
+            .expect("the dialog's search box");
+        entry.set_text("zqx");
+        entry.emit_by_name::<()>("search-changed", &[]);
         let empties: Vec<_> = super::super::named_widgets(dialog.upcast_ref(), "")
             .into_iter()
             .filter_map(|w| w.downcast::<adw::StatusPage>().ok())
             .collect();
         assert!(
-            empties
-                .iter()
-                .any(|empty| empty.title() == "Nothing matches"),
+            empties.iter().any(
+                |empty| empty.title() == "Nothing matches \u{201c}zqx\u{201d}"
+                    && empty.child().is_some()
+            ),
             "{:?}",
             empties.iter().map(|e| e.title()).collect::<Vec<_>>()
         );

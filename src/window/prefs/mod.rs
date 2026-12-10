@@ -416,10 +416,7 @@ fn side_list(nav: &adw::NavigationView) -> gtk::Widget {
     select(nav);
     nav.connect_visible_page_notify(select);
     // Search from any page: it opens the full list and types into its search.
-    let search = gtk::SearchEntry::builder()
-        .placeholder_text("Search settings")
-        .build();
-    search.update_property(&[gtk::accessible::Property::Label("Search settings")]);
+    let search = ui_kit::search::search_entry("Search settings");
     super::find::register(&search);
     {
         let nav = nav.downgrade();
@@ -947,17 +944,29 @@ fn build_view(
         .orientation(gtk::Orientation::Vertical)
         .spacing(16)
         .build();
-    let nothing = super::wrapped("No setting matches. Try another word.", &["dl-secondary"]);
-    nothing.set_visible(false);
-    results.append(&nothing);
+    // Made with the search box below: it says what was searched.
+    let nothing_slot = gtk::Box::builder().build();
+    results.append(&nothing_slot);
     let stack = gtk::Stack::builder().vhomogeneous(false).build();
     stack.add_named(&list, Some("list"));
     stack.add_named(&results, Some("results"));
-    let search = gtk::SearchEntry::builder()
-        .placeholder_text("Search settings")
-        .build();
-    search.update_property(&[gtk::accessible::Property::Label("Search settings")]);
+    let search = ui_kit::search::search_entry("Search settings");
     super::find::register(&search);
+    let nothing = ui_kit::search::no_results(&search, SEARCH_HINT).root;
+    nothing.set_visible(false);
+    nothing_slot.append(&nothing);
+    {
+        // Enter: the first setting found takes the focus, so Space or a
+        // click is the change (Enter alone never changes a setting).
+        let results = results.clone();
+        search.connect_activate(move |_| {
+            if let Some(row) =
+                ui_kit::search::first_shown(&results, |widget| widget.is::<adw::PreferencesRow>())
+            {
+                row.grab_focus();
+            }
+        });
+    }
     {
         let (groups, results, stack, nothing) = (
             groups.clone(),
@@ -1323,11 +1332,19 @@ pub(in crate::window) fn build_dialog(
     (dialog, folds)
 }
 
-/// Searching opens every folded group, so a result is never behind a closed
-/// one. The search entry exists once the dialog is presented.
+/// What a search for a setting that finds nothing suggests.
+const SEARCH_HINT: &str = "Try another word, or a part of a setting's name.";
+
+/// libadwaita's own search box, as every other search box in the app: the
+/// kit's pill, "Search settings", and searching opens every folded group, so
+/// a result is never behind a closed one. Enter is libadwaita's: the first
+/// result. The entry exists once the dialog is presented.
 fn open_all_on_search(dialog: &adw::PreferencesDialog, folds: Vec<Fold>) {
     for widget in super::named_widgets(dialog.upcast_ref(), "") {
         if let Some(entry) = widget.downcast_ref::<gtk::SearchEntry>() {
+            ui_kit::search::dress(entry);
+            entry.set_placeholder_text(Some("Search settings"));
+            entry.update_property(&[gtk::accessible::Property::Label("Search settings")]);
             let folds = folds.clone();
             entry.connect_search_changed(move |entry| {
                 if !entry.text().is_empty() {
@@ -1338,13 +1355,40 @@ fn open_all_on_search(dialog: &adw::PreferencesDialog, folds: Vec<Fold>) {
     }
 }
 
-/// The stock "No Results Found" says it in the palette's words. The dialog
-/// builds that page when it is presented, so this runs after `present`.
+/// The stock "No Results Found" says what was searched, in the palette's
+/// words, with "Clear search". The dialog builds that page when it is
+/// presented, so this runs after `present`.
 fn say_nothing_matches(dialog: &adw::PreferencesDialog) {
-    for widget in super::named_widgets(dialog.upcast_ref(), "") {
+    let widgets = super::named_widgets(dialog.upcast_ref(), "");
+    let Some(entry) = widgets
+        .iter()
+        .find_map(|widget| widget.downcast_ref::<gtk::SearchEntry>().cloned())
+    else {
+        return;
+    };
+    for widget in &widgets {
         if let Some(empty) = widget.downcast_ref::<adw::StatusPage>() {
-            empty.set_title("Nothing matches");
-            empty.set_description(Some("Try another word, or a part of a setting's name."));
+            empty.set_icon_name(Some("desklink-search-symbolic"));
+            empty.set_description(Some(SEARCH_HINT));
+            empty.add_css_class("compact");
+            let clear = ui_kit::button(ui_kit::ButtonKind::Tonal, "Clear search", None);
+            clear.set_halign(gtk::Align::Center);
+            let weak = entry.downgrade();
+            clear.connect_clicked(move |_| {
+                if let Some(entry) = weak.upgrade() {
+                    entry.set_text("");
+                    entry.grab_focus();
+                }
+            });
+            empty.set_child(Some(&clear));
+            let page = empty.downgrade();
+            let title = move |entry: &gtk::SearchEntry| {
+                if let Some(page) = page.upgrade() {
+                    page.set_title(&ui_kit::search::nothing_matches(&entry.text()));
+                }
+            };
+            title(&entry);
+            entry.connect_search_changed(title);
         }
     }
 }
