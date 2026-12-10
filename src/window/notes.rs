@@ -1793,7 +1793,6 @@ impl Page {
         mode.append(&mode_grid);
         mode.append(&mode_list);
         let bar = gtk::Box::builder().spacing(6).build();
-        bar.append(&notebook_picker());
         bar.append(&mode);
         bar.append(&add);
 
@@ -1816,6 +1815,9 @@ impl Page {
         top.append(&title_label);
         top.append(&count);
         top.append(&gtk::Box::builder().hexpand(true).build());
+        // Whose notes these are: beside the list's own head, not in the page
+        // header, where it squeezed the Clipboard tab to "Clipbo…".
+        top.append(&notebook_picker());
         let search_row = gtk::Box::builder()
             .margin_start(12)
             .margin_end(12)
