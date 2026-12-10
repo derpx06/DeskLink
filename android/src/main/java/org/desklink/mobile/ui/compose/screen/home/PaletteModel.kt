@@ -90,6 +90,17 @@ object PaletteModel {
         }
     }
 
+    /**
+     * Where each word of [query] shows in [title], to be marked: the first place a word of the title starts with it, else
+     * the first place it appears. Case is ignored; a word found only in the hint or keywords marks nothing.
+     */
+    fun matches(title: String, query: String): List<org.desklink.mobile.plugins.notes.Span> =
+        query.trim().split(BLANKS).filter { it.isNotEmpty() }.mapNotNull { word ->
+            val start = Regex("(?<![\\p{L}\\p{N}])" + Regex.escape(word), RegexOption.IGNORE_CASE).find(title)?.range?.first
+                ?: title.indexOf(word, ignoreCase = true).takeIf { it >= 0 }
+            start?.let { org.desklink.mobile.plugins.notes.Span(it, it + word.length) }
+        }
+
     /** Ids of the actions. */
     object Action {
         const val SEND_FILES = "action:send-files"

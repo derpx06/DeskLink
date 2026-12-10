@@ -18,6 +18,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import org.desklink.mobile.plugins.notes.Span
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 
@@ -171,5 +172,15 @@ class PaletteModelTest {
         assertEquals(Blocker.PHONE_OFF, HomeModel.blocker(loaded = false, enabledHere = false, needsPermission = false))
         assertEquals(Blocker.PERMISSION, HomeModel.blocker(loaded = false, enabledHere = true, needsPermission = true))
         assertEquals(Blocker.DESK_OFF, HomeModel.blocker(loaded = false, enabledHere = true, needsPermission = false))
+    }
+
+    @Test
+    fun aMatchIsMarkedAtTheWordItStarts() {
+        val span = ::Span
+        // "se" marks "Send", not the "se" inside "Close"; a second word gets its own mark; nothing found marks nothing.
+        assertEquals(listOf(span(6, 8)), PaletteModel.matches("Close Send", "se"))
+        assertEquals(listOf(span(0, 4), span(5, 10)), PaletteModel.matches("Send files", "send FILES"))
+        assertEquals(listOf(span(2, 4)), PaletteModel.matches("Unlock", "lo"))
+        assertEquals(emptyList<Any>(), PaletteModel.matches("Ring", "zz"))
     }
 }

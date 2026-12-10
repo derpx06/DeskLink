@@ -71,11 +71,11 @@ internal fun ActionRow(
     divider: Boolean = true,
     /** The width the glyph is centred in: 40 where the list also has pictures (Recently), else 24. */
     iconBox: Dp = 24.dp,
-    /** Set: a glass row with a hue-tinted 40 dp icon tile (the "All actions" look). Unset: the flat list row. */
+    /** Set: a row of a grouped card with a tinted 40 dp icon tile (the "All actions" look, see [inGroup]). Unset: the flat list row. */
     hue: androidx.compose.ui.graphics.Color? = null,
 ) {
     val t = tokens
-    if (hue != null) { HuedRow(icon, title, line, spoken, label, onClick, modifier, pill, dimmed, hue); return }
+    if (hue != null) { HuedRow(icon, title, line, spoken, label, onClick, modifier, pill, dimmed, hue, divider); return }
     Column(modifier.fillMaxWidth()) {
         Row(
             Modifier
@@ -112,17 +112,22 @@ internal fun ActionRow(
     }
 }
 
-/** The glass row: 40 dp hue tile, title 14.5/600, line 12/500 dim (two lines, whole at a large font), a faint 16 dp chevron; a 56 dp target. */
+/**
+ * A row of a grouped list ("All actions"): 40 dp tinted tile, title 14.5/600, line 12/500 dim (two lines, whole at a large
+ * font), a faint 16 dp chevron, a 64 dp target, and an inset hairline under it unless it is the group's last. Transparent:
+ * the group it sits in ([inGroup]) is the surface.
+ */
 @Composable
 private fun HuedRow(
     @DrawableRes icon: Int, title: String, line: String, spoken: String, label: String, onClick: () -> Unit, modifier: Modifier,
-    pill: RowPill, dimmed: Boolean, hue: androidx.compose.ui.graphics.Color,
+    pill: RowPill, dimmed: Boolean, hue: androidx.compose.ui.graphics.Color, divider: Boolean,
 ) {
     val t = tokens
     val tint = t.hueTint(hue)
     val large = androidx.compose.ui.platform.LocalDensity.current.fontScale > org.desklink.mobile.ui.compose.TextScale.LARGE
+    Column(modifier.fillMaxWidth()) {
     Row(
-        modifier.fillMaxWidth().pressScale().glass(Radius16).clip(Radius16)
+        Modifier.fillMaxWidth()
             .clickable(role = Role.Button, onClickLabel = label, onClick = onClick)
             .clearAndSetSemantics {
                 contentDescription = spoken
@@ -131,7 +136,8 @@ private fun HuedRow(
             }
             .heightIn(min = 64.dp)
             .padding(if (large) 12.dp else 15.dp),
-        verticalAlignment = Alignment.CenterVertically,
+        // Large text wraps to several lines: the tile stays beside the name, not adrift in the middle of the words.
+        verticalAlignment = if (large) Alignment.Top else Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(if (large) 10.dp else 14.dp),
     ) {
         // Large text gives the words the width: a 32 dp tile, no chevron, tighter padding.
@@ -146,9 +152,24 @@ private fun HuedRow(
         }
         if (large) Unit else if (pill != RowPill.NONE) Pill(pill) else if (!large) Icon(painterResource(R.drawable.sym_chevron_right), contentDescription = null, tint = t.textFaint, modifier = Modifier.size(16.dp))
     }
+    if (divider) GroupDivider(if (large) 54.dp else 69.dp)
+    }
 }
 
-private val Radius16 = androidx.compose.foundation.shape.RoundedCornerShape(16.dp)
+/** The hairline between two rows of a group, from where the words start to the group's edge. */
+@Composable
+internal fun GroupDivider(start: Dp) = Box(Modifier.fillMaxWidth().padding(start = start).height(1.dp).background(tokens.hairline))
+
+/**
+ * One row's share of a group's surface: a flat card (the page's surface colour, 20 dp corners) made of consecutive rows of a
+ * lazy list, rounded only at the group's [first] and [last] row, so the group reads as one card with no square corner.
+ */
+@Composable
+internal fun Modifier.inGroup(first: Boolean, last: Boolean): Modifier {
+    val r = 20.dp
+    val shape = RoundedCornerShape(topStart = if (first) r else 0.dp, topEnd = if (first) r else 0.dp, bottomStart = if (last) r else 0.dp, bottomEnd = if (last) r else 0.dp)
+    return clip(shape).background(tokens.surface)
+}
 
 @Composable
 private fun Pill(pill: RowPill) {
