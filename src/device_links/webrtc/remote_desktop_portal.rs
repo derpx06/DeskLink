@@ -483,9 +483,10 @@ pub(crate) trait DesktopSession {
     fn pointer_button(&self, evdev_button: i32, pressed: bool) -> Result<(), String>;
     fn pointer_axis(&self, dx: f64, dy: f64, finish: bool) -> Result<(), String>;
     fn keyboard_keysym(&self, keysym: i32, pressed: bool) -> Result<(), String>;
-    /// Several key events, in order (I1). The portal sends them without waiting
-    /// for each reply; an error is the first one any call gave, the later calls
-    /// having been made all the same.
+    /// Several key events, in order: each is answered before the next is sent.
+    /// The portal handles calls side by side, so a release sent early can
+    /// overtake its press and leave the key held. An error is the first one any
+    /// call gave, the later calls having been made all the same.
     fn keyboard_keysyms(&self, keys: &[(i32, bool)]) -> Result<(), String> {
         let mut first = Ok(());
         for (keysym, pressed) in keys {
@@ -813,10 +814,6 @@ impl RemoteDesktopPortal {
         Ok(unsafe { OwnedFd::from_raw_fd(raw) })
     }
 
-    fn notify_batch(&self, calls: Vec<(&'static str, glib::Variant)>) -> Result<(), String> {
-        call_batch(&self.context, &self.connection, calls)
-    }
-
     fn notify(&self, method: &str, parameters: glib::Variant) -> Result<(), String> {
         self.connection
             .call_sync(
@@ -943,25 +940,6 @@ impl DesktopSession for RemoteDesktopPortal {
                 keysym.to_variant(),
                 u32::from(pressed).to_variant(),
             ]),
-        )
-    }
-
-    fn keyboard_keysyms(&self, keys: &[(i32, bool)]) -> Result<(), String> {
-        let handle = object_path(&self.session_handle)?;
-        self.notify_batch(
-            keys.iter()
-                .map(|(keysym, pressed)| {
-                    (
-                        "NotifyKeyboardKeysym",
-                        tuple([
-                            handle.clone(),
-                            options(|_| {}),
-                            keysym.to_variant(),
-                            u32::from(*pressed).to_variant(),
-                        ]),
-                    )
-                })
-                .collect(),
         )
     }
 }
@@ -1294,50 +1272,6 @@ fn text_keysyms(text: &str) -> Vec<i32> {
         .collect()
 }
 
-/// I1: `calls` (portal methods on the RemoteDesktop interface) go out one after
-/// another without waiting for each reply (the bus keeps their order), then
-/// every reply is waited for. The first error is returned.
-fn call_batch(
-    context: &glib::MainContext,
-    connection: &gio::DBusConnection,
-    calls: Vec<(&'static str, glib::Variant)>,
-) -> Result<(), String> {
-    let pending = std::rc::Rc::new(std::cell::Cell::new(calls.len()));
-    let failed: std::rc::Rc<std::cell::RefCell<Option<String>>> = std::rc::Rc::default();
-    context
-        .with_thread_default(|| {
-            for (method, parameters) in calls {
-                let (pending, failed) = (pending.clone(), failed.clone());
-                connection.call(
-                    Some(PORTAL_BUS),
-                    PORTAL_PATH,
-                    REMOTE_INTERFACE,
-                    method,
-                    Some(&parameters),
-                    None,
-                    gio::DBusCallFlags::NONE,
-                    2_000,
-                    None::<&gio::Cancellable>,
-                    move |reply| {
-                        if let Err(error) = reply {
-                            failed.borrow_mut().get_or_insert_with(|| {
-                                format!("Desktop portal rejected {method}: {error}")
-                            });
-                        }
-                        pending.set(pending.get() - 1);
-                    },
-                );
-            }
-            // Each call has its own 2 s timeout, so a reply (or an error) always comes.
-            while pending.get() > 0 {
-                context.iteration(true);
-            }
-        })
-        .map_err(|error| error.to_string())?;
-    let failed = failed.borrow_mut().take();
-    failed.map_or(Ok(()), Err)
-}
-
 pub(crate) fn request(
     context: &glib::MainContext,
     connection: &gio::DBusConnection,
@@ -1493,11 +1427,10 @@ pub(crate) fn token() -> String {
 mod tests {
     use super::*;
 
-    /// I1, measured against a stand-in portal on a private bus that takes 200 us
-    /// per key event (a compositor's work): the same 400 events one blocking call
-    /// at a time (before) and as a batch (after).
+    /// A key held down on the computer ("yyyy…") came from key events sent
+    /// without waiting for each reply.
     #[test]
-    fn a_batch_of_key_events_is_faster_than_one_blocking_call_each() {
+    fn a_key_is_never_sent_before_the_one_before_it_is_answered() {
         use std::io::BufRead;
         let Ok(mut daemon) = std::process::Command::new("dbus-daemon")
             .args(["--session", "--nofork", "--print-address"])
@@ -1532,6 +1465,9 @@ mod tests {
         };
         let (ready_tx, ready_rx) = std::sync::mpsc::channel();
         let server_address = address.clone();
+        let most = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        let waiting = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        let seen = most.clone();
         std::thread::spawn(move || {
             let context = glib::MainContext::new();
             context
@@ -1547,9 +1483,16 @@ mod tests {
                     .unwrap();
                     server
                         .register_object(PORTAL_PATH, &node.interfaces()[0])
-                        .method_call(|_, _, _, _, _, _, invocation| {
-                            std::thread::sleep(std::time::Duration::from_micros(200));
-                            invocation.return_value(None);
+                        .method_call(move |_, _, _, _, _, _, invocation| {
+                            use std::sync::atomic::Ordering::SeqCst;
+                            let now = waiting.fetch_add(1, SeqCst) + 1;
+                            most.fetch_max(now, SeqCst);
+                            let waiting = waiting.clone();
+                            glib::spawn_future_local(async move {
+                                glib::timeout_future(std::time::Duration::from_millis(5)).await;
+                                waiting.fetch_sub(1, SeqCst);
+                                invocation.return_value(None);
+                            });
                         })
                         .build()
                         .unwrap();
@@ -1572,50 +1515,28 @@ mod tests {
                 .unwrap();
         });
         ready_rx.recv().unwrap();
-        let client = connect(&address);
-        let context = glib::MainContext::new();
-        let event = |n: i32| {
-            tuple([
-                object_path("/org/freedesktop/portal/desktop/session/x/y").unwrap(),
-                options(|_| {}),
-                n.to_variant(),
-                1u32.to_variant(),
-            ])
+        let connection = connect(&address);
+        let handle = "/org/freedesktop/portal/desktop/session/x/y".to_string();
+        let portal = RemoteDesktopPortal {
+            session_guard: PortalSessionGuard {
+                connection: connection.clone(),
+                handle: handle.clone(),
+                closed: true,
+            },
+            connection,
+            session_handle: handle,
+            streams: Vec::new(),
+            active_stream: Default::default(),
+            active_pixels: Default::default(),
+            context: glib::MainContext::new(),
+            session_closed: Default::default(),
+            closed_subscription: None,
         };
-        // The best of three, so a loaded test machine does not decide it.
-        let mut one_by_one = std::time::Duration::MAX;
-        let mut batched = std::time::Duration::MAX;
-        for _ in 0..3 {
-            let started = std::time::Instant::now();
-            for n in 0..400 {
-                client
-                    .call_sync(
-                        Some(PORTAL_BUS),
-                        PORTAL_PATH,
-                        REMOTE_INTERFACE,
-                        "NotifyKeyboardKeysym",
-                        Some(&event(n)),
-                        None,
-                        gio::DBusCallFlags::NONE,
-                        2_000,
-                        gio::Cancellable::NONE,
-                    )
-                    .unwrap();
-            }
-            one_by_one = one_by_one.min(started.elapsed());
-            let started = std::time::Instant::now();
-            call_batch(
-                &context,
-                &client,
-                (0..400)
-                    .map(|n| ("NotifyKeyboardKeysym", event(n)))
-                    .collect(),
-            )
-            .unwrap();
-            batched = batched.min(started.elapsed());
-        }
-        eprintln!("400 key events: one by one {one_by_one:?}, batched {batched:?}");
-        assert!(batched < one_by_one, "{batched:?} vs {one_by_one:?}");
+        // The real portal handles calls side by side: a release sent while its
+        // press is still being handled can overtake it, and the key stays down.
+        let keys: Vec<(i32, bool)> = (0..8).flat_map(|n| [(n, true), (n, false)]).collect();
+        portal.keyboard_keysyms(&keys).unwrap();
+        assert_eq!(seen.load(std::sync::atomic::Ordering::SeqCst), 1);
     }
 
     /// A keyboard that cannot type `?` and records every press and release.
