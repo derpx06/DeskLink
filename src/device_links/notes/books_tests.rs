@@ -100,7 +100,7 @@ fn a_note_made_here_for_a_reaches_only_a() {
     let _ready = Ready::set(&[&a, &b]);
     select(&a);
     let id = new_note("For the phone A").unwrap();
-    assert_eq!(ids_sent_to(&a, Some(&id)), [id.clone()]);
+    assert_eq!(ids_sent_to(&a, Some(&id)), std::slice::from_ref(&id));
     std::thread::sleep(std::time::Duration::from_millis(100));
     assert!(ids_sent_to(&b, None).is_empty());
     assert!(!live_ids_in(&b).contains(&id));
@@ -122,8 +122,8 @@ fn moving_a_note_from_this_computer_sends_it_to_that_phone_only() {
     let id = new_note("Move me").unwrap();
     move_note(&id, &a).unwrap();
     assert!(live_ids_in(THIS_COMPUTER).is_empty());
-    assert_eq!(live_ids_in(&a), [id.clone()]);
-    assert_eq!(ids_sent_to(&a, Some(&id)), [id.clone()]);
+    assert_eq!(live_ids_in(&a), std::slice::from_ref(&id));
+    assert_eq!(ids_sent_to(&a, Some(&id)), std::slice::from_ref(&id));
     assert!(ids_sent_to(&b, None).is_empty());
 }
 
