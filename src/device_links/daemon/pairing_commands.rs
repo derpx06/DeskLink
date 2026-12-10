@@ -843,10 +843,16 @@ mod replaced_tests {
         );
         // Announced as a phone (the floating-window bug): the same kind.
         assert_eq!(
-            marked(&[old.clone()], "phone", "192.168.1.11", &[]),
+            marked(std::slice::from_ref(&old), "phone", "192.168.1.11", &[]),
             ["old-pad"]
         );
-        assert!(marked(&[old.clone()], "tablet", "192.168.1.11", &["old-pad"]).is_empty());
+        assert!(marked(
+            std::slice::from_ref(&old),
+            "tablet",
+            "192.168.1.11",
+            &["old-pad"]
+        )
+        .is_empty());
         assert!(marked(&[twin], "tablet", "192.168.1.11", &[]).is_empty());
         let mut unpaired = old.clone();
         unpaired.trusted = false;

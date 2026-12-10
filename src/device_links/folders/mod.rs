@@ -354,9 +354,9 @@ pub(crate) fn wake() {
 }
 
 fn send_message(message: Message) -> bool {
-    match queue().get().map(|sender| sender.try_send(message)) {
-        Some(Ok(())) => true,
-        Some(Err(_)) => {
+    match queue().get().map(|sender| sender.try_send(message).is_ok()) {
+        Some(true) => true,
+        Some(false) => {
             log_limited("queue", "Folder sync is busy; a message was dropped");
             false
         }
