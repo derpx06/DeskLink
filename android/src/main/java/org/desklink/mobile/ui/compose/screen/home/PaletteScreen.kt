@@ -73,6 +73,9 @@ import org.desklink.mobile.ui.compose.components.SectionHeader
 import org.desklink.mobile.ui.compose.screen.home.PaletteModel.Action
 import org.desklink.mobile.ui.compose.screen.settings.SettingsPage
 import org.desklink.mobile.ui.compose.tokens
+import org.desklink.mobile.ui.compose.hueTint
+import androidx.compose.animation.animateContentSize
+import androidx.compose.ui.draw.clip
 
 /**
  * What an action or Settings id ("action:ring", "settings:calls") opens: the palette's actions and Home's "Everything DeskLink does"
@@ -197,10 +200,11 @@ fun PaletteScreen(
             )
         }
         if (all) {
-            Column(Modifier.padding(horizontal = 20.dp)) {
+            // While something is typed the line under the title steps aside: the results get the room.
+            Column(Modifier.padding(horizontal = 20.dp).animateContentSize(androidx.compose.animation.core.tween(org.desklink.mobile.ui.compose.DeskLinkMotion.BASE))) {
                 org.desklink.mobile.ui.compose.components.CircleIconButton(R.drawable.sym_arrow_back, stringResource(R.string.navigate_up), close, Modifier.offset(x = (-5).dp))
-                org.desklink.mobile.ui.compose.components.TabHeader(stringResource(R.string.home_all_actions), stringResource(R.string.all_subtitle, state.name))
-                search(Modifier.padding(top = 16.dp, bottom = 4.dp))
+                org.desklink.mobile.ui.compose.components.TabHeader(stringResource(R.string.home_all_actions), stringResource(R.string.all_subtitle, state.name).takeIf { query.isBlank() })
+                search(Modifier.padding(top = 16.dp, bottom = 8.dp))
             }
         } else {
             Row(Modifier.padding(start = 8.dp, end = 16.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -213,17 +217,17 @@ fun PaletteScreen(
         androidx.compose.foundation.lazy.LazyColumn(
             Modifier.weight(1f),
             contentPadding = androidx.compose.foundation.layout.PaddingValues(top = 4.dp, bottom = if (all) 40.dp else 24.dp),
-            verticalArrangement = Arrangement.spacedBy(if (all) 8.dp else 4.dp),
+            verticalArrangement = Arrangement.spacedBy(if (all) 0.dp else 4.dp),
         ) {
             itemsIndexed(rows, key = { _, r -> r.key }) { i, row ->
                 // "All actions": staggered entrance for the first rows only (a scroll never replays it), placement animated while searching.
                 val m = if (all) Modifier.animateItem().then(if (i < 8) Modifier.enter(i) else Modifier).padding(horizontal = 20.dp) else Modifier
                 when (row) {
                     is PRow.Header -> if (all) {
-                        org.desklink.mobile.ui.compose.components.GroupLabel(row.title(groupTitleOf = { groupTitle(it, state) }), m, top = 12.dp)
+                        org.desklink.mobile.ui.compose.components.GroupLabel(row.title(groupTitleOf = { groupTitle(it, state) }), m.padding(start = 4.dp, bottom = 6.dp), top = if (i == 0) 8.dp else 22.dp)
                     } else SectionHeader(row.title(groupTitleOf = { groupTitle(it, state) }))
-                    is PRow.Found -> Box(m) { PaletteRow(row.item) { run(row.item.id) } }
-                    is PRow.Entry -> Box(m) {
+                    is PRow.Found -> Box(if (all) m.inGroup(row.first, row.last) else m) { PaletteRow(row.item, query, divider = all && !row.last) { run(row.item.id) } }
+                    is PRow.Entry -> Box(m.inGroup(row.first, row.last)) {
                         row.entry.feature?.let { f -> FeatureActionRow(f, state, divider = !row.last, hue = AllActions.hue(f.id)) { _, _ -> onFeature(f) } }
                         row.entry.extra?.let { e -> ExtraActionRow(e, state, divider = !row.last, hue = AllActions.hue(e.action)) { run(e.action) } }
                     }
@@ -244,14 +248,14 @@ private sealed class PRow(private val base: String) {
     class Header(val group: ActionGroup?, val palette: PaletteGroup?) : PRow("h:" + (group?.name ?: palette!!.name)) {
         @Composable fun title(groupTitleOf: @Composable (PaletteGroup) -> String): String = if (group != null) stringResource(group.title) else groupTitleOf(palette!!)
     }
-    class Found(val item: PaletteItem) : PRow("i:" + item.id)
-    class Entry(val entry: ActionEntry, val last: Boolean) : PRow("e:" + entry.id)
+    class Found(val item: PaletteItem, val first: Boolean, val last: Boolean) : PRow("i:" + item.id)
+    class Entry(val entry: ActionEntry, val first: Boolean, val last: Boolean) : PRow("e:" + entry.id)
 }
 
 private fun paletteRows(unfiltered: Boolean, sections: List<PaletteSection>): List<PRow> = uniqueKeys(
     if (unfiltered) AllActions.grouped.flatMap { (group, entries) ->
-        listOf<PRow>(PRow.Header(group, null)) + entries.mapIndexed { i, e -> PRow.Entry(e, i == entries.lastIndex) }
-    } else sections.flatMap { s -> listOf<PRow>(PRow.Header(null, s.group)) + s.items.map { PRow.Found(it) } },
+        listOf<PRow>(PRow.Header(group, null)) + entries.mapIndexed { i, e -> PRow.Entry(e, i == 0, i == entries.lastIndex) }
+    } else sections.flatMap { s -> listOf<PRow>(PRow.Header(null, s.group)) + s.items.mapIndexed { i, it -> PRow.Found(it, i == 0, i == s.items.lastIndex) } },
 )
 
 /** One id can be listed twice (a Settings page and a setting that opens it): a lazy list needs every key once, so a repeat is numbered. */
@@ -261,18 +265,13 @@ private fun uniqueKeys(rows: List<PRow>): List<PRow> {
     return rows
 }
 
-/** The empty search: a quiet glyph, one sentence, and where to look instead. */
+/** The empty search: the app's empty state (a soft tile, one sentence, where to look instead) and a way back. TalkBack reads it once. */
 @Composable
 private fun NothingFound(query: String, onClear: () -> Unit) {
-    val t = tokens
-    Column(
-        Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 32.dp).semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite },
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+    org.desklink.mobile.ui.compose.components.EmptyState(
+        R.drawable.sym_search, stringResource(R.string.palette_nothing, query), stringResource(R.string.palette_nothing_try),
+        Modifier.semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite },
     ) {
-        Icon(painterResource(R.drawable.sym_search), contentDescription = null, tint = t.textFaint, modifier = Modifier.size(40.dp))
-        Text(stringResource(R.string.palette_nothing, query), fontSize = 15.sp, lineHeight = 22.sp, color = t.text, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
-        Text(stringResource(R.string.palette_nothing_try), fontSize = 13.sp, lineHeight = 18.sp, color = t.textDim, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
         org.desklink.mobile.ui.compose.components.PillButton(stringResource(R.string.all_clear_search), onClear, kind = org.desklink.mobile.ui.compose.components.PillKind.GLASS)
     }
 }
@@ -290,34 +289,49 @@ private fun groupTitle(group: PaletteGroup, state: HomeState): String = stringRe
     },
 )
 
+/**
+ * A found item, drawn like the rows of "All actions" (a row of its group's card, [divider] under it): a 40 dp tile, the title with what matched in bold
+ * accent (underlined, so it reads without colour too), and its hint. A dimmed item says why under its name.
+ */
 @Composable
-private fun PaletteRow(item: PaletteItem, onClick: () -> Unit) {
+private fun PaletteRow(item: PaletteItem, query: String, divider: Boolean, onClick: () -> Unit) {
     val t = tokens
+    val dimmed = item.blocked != null
+    val tint = t.hueTint(org.desklink.mobile.ui.compose.IconHues.more)
+    val large = androidx.compose.ui.platform.LocalDensity.current.fontScale > org.desklink.mobile.ui.compose.TextScale.LARGE
+    val title = remember(item.title, query, t.accentText) {
+        org.desklink.mobile.plugins.notes.highlighted(item.title, PaletteModel.matches(item.title, query), t.accentText)
+    }
     // A sentence (why it is dimmed, or a feature's state and its step) goes whole under the name; a short word stays at
     // the end while it fits beside the name, else it goes under it too (measured: never "Make it ri…", never "Notificat…").
-    val below = item.blocked != null || item.group == PaletteGroup.FEATURES
+    // Large text: the hint always goes under, so the name keeps the width and is never cut ("Share this device's…").
+    val below = dimmed || item.group == PaletteGroup.FEATURES || large
+    Column(Modifier.fillMaxWidth()) {
     Row(
         Modifier
             .fillMaxWidth()
             .clickable(role = Role.Button, onClickLabel = item.title, onClick = onClick)
             .semantics(mergeDescendants = true) {}
-            .heightIn(min = 56.dp)
-            .padding(horizontal = 16.dp, vertical = 8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(16.dp),
+            .heightIn(min = 64.dp)
+            .padding(horizontal = if (large) 12.dp else 15.dp, vertical = 12.dp),
+        verticalAlignment = if (large) Alignment.Top else Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(if (large) 10.dp else 14.dp),
     ) {
-        Icon(painterResource(item.icon), contentDescription = null, tint = if (item.blocked == null) t.textDim else t.textFaint, modifier = Modifier.size(24.dp))
+        Box(Modifier.size(if (large) 32.dp else 40.dp).background(tint.tile, androidx.compose.foundation.shape.RoundedCornerShape(if (large) 10.dp else 13.dp)), contentAlignment = Alignment.Center) {
+            Icon(painterResource(item.icon), contentDescription = null, tint = if (dimmed) t.textFaint else tint.glyph, modifier = Modifier.size(if (large) 16.dp else 20.dp))
+        }
         org.desklink.mobile.ui.compose.components.TextAndTrailing(
             Modifier.weight(1f),
             text = {
-                Column {
-                    Text(item.title, fontSize = 15.sp, lineHeight = 20.sp, maxLines = org.desklink.mobile.ui.compose.screen.transfers.nameLines(item.title), overflow = TextOverflow.MiddleEllipsis, color = if (item.blocked == null) t.text else t.textDim)
-                    // What a dimmed action needs is said whole, under its name.
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(title, fontSize = 14.5.sp, lineHeight = 20.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold, maxLines = if (large) Int.MAX_VALUE else org.desklink.mobile.ui.compose.screen.transfers.nameLines(item.title), overflow = TextOverflow.MiddleEllipsis, color = if (dimmed) t.textDim else t.text)
                     if (below && item.hint.isNotEmpty()) Text(item.hint, fontSize = 12.sp, lineHeight = 16.sp, color = t.textDim)
                 }
             },
             trailing = { if (!below && item.hint.isNotEmpty()) Text(item.hint, fontSize = 12.sp, lineHeight = 16.sp, color = t.textDim) },
         )
+    }
+    if (divider) GroupDivider(if (large) 54.dp else 69.dp)
     }
 }
 

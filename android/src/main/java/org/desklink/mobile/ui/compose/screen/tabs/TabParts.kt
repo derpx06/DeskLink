@@ -37,6 +37,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
@@ -109,37 +111,14 @@ fun SurfaceGroup(modifier: Modifier = Modifier, radius: Int = 24, content: @Comp
     Column(modifier.fillMaxWidth().clip(shape).background(tokens.surface).border(1.dp, tokens.hairline, shape)) { content() }
 }
 
-/** The 46 dp pill search field: a surface-2 pill, a search glyph, the text at 15 sp and a clear button once something is typed. */
+/** Notes' and Terminals' search: the app's one search field ([org.desklink.mobile.ui.compose.components.GlassSearchField]). */
 @Composable
 fun PillSearchField(
     value: String, onValueChange: (String) -> Unit, placeholder: String, clearLabel: String,
     modifier: Modifier = Modifier, focusRequester: FocusRequester? = null,
-) {
-    val t = tokens
-    val keyboard = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
-    Row(
-        modifier.fillMaxWidth().heightIn(min = 48.dp).clip(CircleShape).background(t.surface2).padding(start = 16.dp, end = 4.dp),
-        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp),
-    ) {
-        Icon(painterResource(R.drawable.sym_search), contentDescription = null, tint = t.textDim, modifier = Modifier.size(20.dp))
-        Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
-            if (value.isEmpty()) Text(placeholder, fontSize = 15.sp, color = t.textDim, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            BasicTextField(
-                value, onValueChange, singleLine = true,
-                textStyle = TextStyle(fontSize = 15.sp, lineHeight = 22.sp, color = t.text), cursorBrush = SolidColor(t.accent),
-                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search), keyboardActions = KeyboardActions(onSearch = { keyboard?.hide() }),
-                decorationBox = { inner -> Box(Modifier.fillMaxWidth().heightIn(min = 48.dp), contentAlignment = Alignment.CenterStart) { inner() } },
-                modifier = Modifier.fillMaxWidth().semantics { contentDescription = placeholder }
-                    .then(if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier),
-            )
-        }
-        if (value.isNotEmpty()) {
-            Box(Modifier.size(48.dp).clip(CircleShape).clickable(role = Role.Button, onClickLabel = clearLabel) { onValueChange("") }, contentAlignment = Alignment.Center) {
-                Icon(painterResource(R.drawable.sym_close), contentDescription = clearLabel, tint = t.textDim, modifier = Modifier.size(20.dp))
-            }
-        }
-    }
-}
+) = org.desklink.mobile.ui.compose.components.GlassSearchField(
+    value, onValueChange, placeholder, clearLabel, modifier, focusRequester,
+)
 
 /** The mono date at the end of a row ("NOV 20"): 11 sp, dim. */
 @Composable
@@ -151,7 +130,8 @@ fun MonoWhen(text: String, modifier: Modifier = Modifier, color: Color = tokens.
 @Composable
 fun TonalChips(options: List<String>, selected: Int, onSelect: (Int) -> Unit, modifier: Modifier = Modifier) {
     val t = tokens
-    Row(modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(0.dp)) {
+    val scroll = rememberScrollState()
+    Row(modifier.scrollFade(scroll).horizontalScroll(scroll), horizontalArrangement = Arrangement.spacedBy(0.dp)) {
         options.forEachIndexed { i, label ->
             val on = i == selected
             Box(
@@ -167,6 +147,27 @@ fun TonalChips(options: List<String>, selected: Int, onSelect: (Int) -> Unit, mo
         }
     }
 }
+
+/**
+ * A 24 dp fade at each end a sideways row can still scroll towards, so a chip under the edge reads as "more this way",
+ * not as a cut. Nothing is faded at an end the row has reached.
+ */
+fun Modifier.scrollFade(scroll: androidx.compose.foundation.ScrollState): Modifier = this
+    .graphicsLayer(compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen)
+    .drawWithContent {
+        drawContent()
+        val w = 24.dp.toPx().coerceAtMost(size.width / 2)
+        val rtl = layoutDirection == androidx.compose.ui.unit.LayoutDirection.Rtl
+        val left = if (rtl) scroll.canScrollForward else scroll.canScrollBackward
+        val right = if (rtl) scroll.canScrollBackward else scroll.canScrollForward
+        val clear = Color.Transparent
+        if (left) drawRect(Brush.horizontalGradient(listOf(clear, Color.Black), 0f, w), size = androidx.compose.ui.geometry.Size(w, size.height), blendMode = androidx.compose.ui.graphics.BlendMode.DstIn)
+        if (right) drawRect(
+            Brush.horizontalGradient(listOf(Color.Black, clear), size.width - w, size.width),
+            topLeft = androidx.compose.ui.geometry.Offset(size.width - w, 0f), size = androidx.compose.ui.geometry.Size(w, size.height),
+            blendMode = androidx.compose.ui.graphics.BlendMode.DstIn,
+        )
+    }
 
 /** The round accent "+" (44 dp visible, 48 dp target): a tap acts, a long press may choose. */
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)

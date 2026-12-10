@@ -152,7 +152,10 @@ abstract class ShotTest {
 
     fun shoot(name: String, content: @Composable () -> Unit) = shootIn(name, false, content)
 
-    private fun shootIn(name: String, darkOnly: Boolean, content: @Composable () -> Unit) {
+    /** As [shoot], with [act] run once the screen is up and before the pictures (type into a field, tap a chip). */
+    fun shootAfter(name: String, act: () -> Unit, content: @Composable () -> Unit) = shootIn(name, false, content, act)
+
+    private fun shootIn(name: String, darkOnly: Boolean, content: @Composable () -> Unit, act: () -> Unit = {}) {
         // One composition, switched from light to dark in place (a rule can set its content only once).
         val dark = androidx.compose.runtime.mutableStateOf(false)
         compose.setContent {
@@ -171,6 +174,8 @@ abstract class ShotTest {
                 }
             }
         }
+        compose.waitForIdle()
+        act()
         compose.waitForIdle()
         // The pictures first: a shot that fails a check below is still there to look at.
         for (isDark in if (darkOnly) listOf(true) else listOf(false, true)) {

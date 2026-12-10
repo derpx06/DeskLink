@@ -283,13 +283,26 @@ private fun SettingsList(
         DeskSearchField(query, { query = it }, stringResource(R.string.settings_search), stringResource(R.string.palette_clear))
         if (query.isNotBlank()) {
             if (results.isEmpty()) {
-                Text(stringResource(R.string.settings_search_none, query.trim()), style = org.desklink.mobile.ui.compose.DeskLinkType.rowSummary, color = t.textDim, modifier = Modifier.padding(horizontal = 6.dp).semantics { liveRegion = LiveRegionMode.Polite })
+                // The same empty search as Home's: what was not found, what to try, and a way back to the full list.
+                org.desklink.mobile.ui.compose.components.EmptyState(
+                    R.drawable.sym_search, stringResource(R.string.settings_search_none, query.trim()), stringResource(R.string.settings_search_none_body),
+                    Modifier.semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite },
+                ) {
+                    org.desklink.mobile.ui.compose.components.PillButton(stringResource(R.string.all_clear_search), { query = "" }, kind = org.desklink.mobile.ui.compose.components.PillKind.GLASS)
+                }
             }
             results.groupBy { it.page }.forEach { (page, found) ->
                 Column {
                     SettingsSection(stringResource(page.title))
                     // The section itself is left out when rows of it match too: "Sharing" under the label "Sharing" says nothing.
-                    found.filter { !it.isPage || found.size == 1 }.forEach { e -> GroupRow(e.title, subtitle = e.summary, plain = true, wide = true, onClick = { onOpen(e.route) }) { Chevron() } }
+                    val rows = found.filter { !it.isPage || found.size == 1 }
+                    // Each page's matches on one card, as the list they come from is drawn.
+                    GroupCard {
+                        rows.forEachIndexed { i, e ->
+                            GroupRow(e.title, subtitle = e.summary, plain = true, wide = true, onClick = { onOpen(e.route) }) { Chevron() }
+                            if (i < rows.lastIndex) InsetDivider(14.dp)
+                        }
+                    }
                 }
             }
             return@SettingsColumn
