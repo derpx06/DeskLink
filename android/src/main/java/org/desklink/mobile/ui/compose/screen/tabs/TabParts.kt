@@ -37,7 +37,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.res.painterResource
@@ -55,6 +54,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import org.desklink.mobile.ui.compose.edgeFadeBrush
 import org.desklink.mobile.R
 import org.desklink.mobile.ui.compose.DeskLinkType
 import org.desklink.mobile.ui.compose.MonoFamily
@@ -160,10 +160,9 @@ fun Modifier.scrollFade(scroll: androidx.compose.foundation.ScrollState): Modifi
         val rtl = layoutDirection == androidx.compose.ui.unit.LayoutDirection.Rtl
         val left = if (rtl) scroll.canScrollForward else scroll.canScrollBackward
         val right = if (rtl) scroll.canScrollBackward else scroll.canScrollForward
-        val clear = Color.Transparent
-        if (left) drawRect(Brush.horizontalGradient(listOf(clear, Color.Black), 0f, w), size = androidx.compose.ui.geometry.Size(w, size.height), blendMode = androidx.compose.ui.graphics.BlendMode.DstIn)
+        if (left) drawRect(edgeFadeBrush(atStart = true, 0f, w), size = androidx.compose.ui.geometry.Size(w, size.height), blendMode = androidx.compose.ui.graphics.BlendMode.DstIn)
         if (right) drawRect(
-            Brush.horizontalGradient(listOf(Color.Black, clear), size.width - w, size.width),
+            edgeFadeBrush(atStart = false, size.width - w, size.width),
             topLeft = androidx.compose.ui.geometry.Offset(size.width - w, 0f), size = androidx.compose.ui.geometry.Size(w, size.height),
             blendMode = androidx.compose.ui.graphics.BlendMode.DstIn,
         )

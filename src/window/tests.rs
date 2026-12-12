@@ -1453,9 +1453,7 @@ fn shot_search_surfaces() {
             window.select_device(&id);
             window.imp().split_view.set_show_content(true);
         }
-        for (verb, id, arg) in [("fake-contacts", "24", "")] {
-            debug_verbs::debug_ui_verb(&window, verb, id, arg);
-        }
+        debug_verbs::debug_ui_verb(&window, "fake-contacts", "24", "");
         window.set_default_size(1180, 760);
         window.present();
         let spin = |n: usize| {

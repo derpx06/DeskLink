@@ -13,6 +13,12 @@ fun scrollFadeBrush(card: Color, top: Boolean): Brush {
     return Brush.verticalGradient(if (top) fade else fade.reversed())
 }
 
+/** The mask that fades one end of a sideways-scrolling row, between [startX] and [endX]: [atStart] fades the left end, else the right. */
+fun edgeFadeBrush(atStart: Boolean, startX: Float, endX: Float): Brush {
+    val fade = listOf(Color.Transparent, Color.Black)
+    return Brush.horizontalGradient(if (atStart) fade else fade.reversed(), startX, endX)
+}
+
 /** Under the title row of the camera: the live picture darkens toward the top so white words stay readable on a white wall. */
 fun scanScrimBrush(): Brush = Brush.verticalGradient(listOf(DeskLinkFixed.scanBg.copy(alpha = 0.6f), Color.Transparent))
 

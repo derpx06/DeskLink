@@ -346,13 +346,14 @@ fn queue() -> &'static OnceLock<SyncSender<Message>> {
     &SENDER
 }
 
-#[allow(clippy::result_large_err)] // the error is thrown away at once
 /// A Bucket transfer ended: the worker's tick frees its slot and starts the
 /// next file now, not after its nap (DATA-1).
+#[allow(clippy::result_large_err)] // the error is thrown away at once
 pub(crate) fn wake() {
     let _ = queue().get().map(|sender| sender.try_send(Message::Wake));
 }
 
+#[allow(clippy::result_large_err)] // the error is thrown away at once
 fn send_message(message: Message) -> bool {
     match queue().get().map(|sender| sender.try_send(message)) {
         Some(Ok(())) => true,
