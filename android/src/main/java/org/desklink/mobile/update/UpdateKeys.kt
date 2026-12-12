@@ -11,8 +11,8 @@ import org.desklink.mobile.BuildConfig
  * `#forbidden-string` still asserts it).
  */
 internal object UpdateKeys {
-    const val K1 = ""
-    const val K2 = ""
+    const val K1 = "CB3Qo_8HfmNMmXxOP98US2TMcelMLln2iEL2slbuYz0"
+    const val K2 = "kb9hSO8vDL8j-rYV1HGyKwxkCRHaXWoZFM3tCSWkrlw"
 
     /** The keys a build trusts: the real ones; a DEBUG build also the published test keys, found by name in the debug source set. [debug] is a parameter so a test can check both. */
     fun forBuild(debug: Boolean): Map<String, ByteArray> {

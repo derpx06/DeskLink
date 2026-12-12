@@ -13,7 +13,10 @@ use base64::Engine as _;
 /// (kid, 32-byte public key as base64url). An empty key is a slot the owner
 /// has not filled yet (`docs/UPDATES.md` 3.8 step 5): it trusts nothing, so
 /// every manifest is refused until it is set.
-const PRODUCTION: [(&str, &str); 2] = [("k1", ""), ("k2", "")];
+const PRODUCTION: [(&str, &str); 2] = [
+    ("k1", "CB3Qo_8HfmNMmXxOP98US2TMcelMLln2iEL2slbuYz0"),
+    ("k2", "kb9hSO8vDL8j-rYV1HGyKwxkCRHaXWoZFM3tCSWkrlw"),
+];
 
 /// The throwaway test keys (`test1`, `test2`; their private halves are in the
 /// shared fixtures, openly labelled). Debug builds only: a release build does
