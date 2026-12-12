@@ -227,7 +227,7 @@ class UpdateVerifierTest {
         c.put("notesUrl", "http://github.com/x")
         val got = beta(verify(Signer.envelope(Signer.payload(beta = c))))!!
         assertNull(got.apkUrl); assertNull(got.releaseUrl); assertNull(got.notesUrl)
-        assertNull(beta(verify(Signer.envelope(Signer.payload(beta = Signer.component("0.4.0", 20400).also { it.getJSONObject("downloads").getJSONObject("apk").put("url", "https://github.com/derpx06/desklink-mobile/releases/download/v0.5.0/desklink-0.5.0.apk") }))))!!.apkUrl) // another version
+        assertNull(beta(verify(Signer.envelope(Signer.payload(beta = Signer.component("0.4.0", 20400).also { it.getJSONObject("downloads").getJSONObject("apk").put("url", "https://github.com/derpx06/DeskLink/releases/download/android-v0.5.0/desklink-0.5.0.apk") }))))!!.apkUrl) // another version
         assertTrue(beta(verify(Signer.envelope(Signer.payload())))!!.apkUrl != null)
     }
 

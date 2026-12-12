@@ -85,21 +85,21 @@
       false
     ],
     [
-      "https://github.com/derpx06/desklink-mobile/releases/download/v0.4.0/desklink-0.4.0.apk",
+      "https://github.com/derpx06/DeskLink/releases/download/android-v0.4.0/desklink-0.4.0.apk",
       "desktop",
       "tarball",
       "0.4.0",
       false
     ],
     [
-      "https://github.com/derpx06/desklink-mobile/releases/download/v0.4.0/desklink-0.4.0.apk",
+      "https://github.com/derpx06/DeskLink/releases/download/android-v0.4.0/desklink-0.4.0.apk",
       "android",
       "apk",
       "0.4.0",
       true
     ],
     [
-      "https://github.com/derpx06/desklink-mobile/releases/download/v0.4.0/desklink-0.4.0.apk",
+      "https://github.com/derpx06/DeskLink/releases/download/android-v0.4.0/desklink-0.4.0.apk",
       "android",
       "notesUrl",
       "0.4.0",
@@ -113,7 +113,7 @@
       false
     ],
     [
-      "https://github.com/derpx06/desklink-mobile/releases/tag/v0.4.0",
+      "https://github.com/derpx06/DeskLink/releases/tag/android-v0.4.0",
       "android",
       "notesUrl",
       "0.4.0",
@@ -127,7 +127,7 @@
       false
     ],
     [
-      "https://github.com/derpx06/desklink-mobile/releases/tag/v0.4.0",
+      "https://github.com/derpx06/DeskLink/releases/tag/android-v0.4.0",
       "desktop",
       "notesUrl",
       "0.4.0",
@@ -148,7 +148,7 @@
       false
     ],
     [
-      "https://github.com/derpx06/desklink-mobile/releases/download/v0.4.0/desklink-0.4.0.apk",
+      "https://github.com/derpx06/DeskLink/releases/download/android-v0.4.0/desklink-0.4.0.apk",
       "android",
       "apk",
       "0.4.1",
@@ -389,7 +389,7 @@
       true
     ],
     [
-      "https://github.com/derpx06/desklink-mobile/releases/tag/v0.4.0",
+      "https://github.com/derpx06/DeskLink/releases/tag/android-v0.4.0",
       true
     ],
     [
@@ -397,7 +397,7 @@
       true
     ],
     [
-      "https://github.com/derpx06/desklink-mobile/releases/download/v0.4.0/desklink-0.4.0.apk",
+      "https://github.com/derpx06/DeskLink/releases/download/android-v0.4.0/desklink-0.4.0.apk",
       true
     ],
     [
@@ -561,15 +561,15 @@
       false
     ],
     [
-      "https://github.com/derpx06/desklink-mobile/releases/download/v0.4.0/desklink-0.4.0-x86_64.tar.gz",
+      "https://github.com/derpx06/DeskLink/releases/download/android-v0.4.0/desklink-0.4.0-x86_64.tar.gz",
       false
     ],
     [
-      "https://github.com/derpx06/desklink-mobile/releases/download/v0.4.0/desklink-0.4.0.apk.sig",
+      "https://github.com/derpx06/DeskLink/releases/download/android-v0.4.0/desklink-0.4.0.apk.sig",
       false
     ],
     [
-      "https://github.com/derpx06/desklink-mobile/releases/download/v0.4.0/sub/desklink-0.4.0.apk",
+      "https://github.com/derpx06/DeskLink/releases/download/android-v0.4.0/sub/desklink-0.4.0.apk",
       false
     ],
     [

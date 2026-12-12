@@ -102,8 +102,8 @@ internal object UrlAllowlist {
     private const val HEAD = "(?i:https)://(?i:github\\.com)(?::443)?/derpx06"
     private val RAW = Regex("[\\x21-\\x7e]{1,300}")
     private val TAG_D = Regex("$HEAD/DeskLink/releases/tag/v$V")
-    private val TAG_A = Regex("$HEAD/desklink-mobile/releases/tag/v$V")
-    private val APK = Regex("$HEAD/desklink-mobile/releases/download/v$V/desklink-$V\\.apk")
+    private val TAG_A = Regex("$HEAD/DeskLink/releases/tag/android-v$V")
+    private val APK = Regex("$HEAD/DeskLink/releases/download/android-v$V/desklink-$V\\.apk")
     private val TARBALL = Regex("$HEAD/DeskLink/releases/download/v$V/desklink-$V-x86_64\\.tar\\.gz")
     private val PLAY = Regex("(?i:https)://(?i:play\\.google\\.com)(?::443)?/store/apps/details\\?id=org\\.desklink\\.mobile")
 

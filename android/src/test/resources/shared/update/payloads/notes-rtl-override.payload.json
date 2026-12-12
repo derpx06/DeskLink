@@ -55,11 +55,11 @@
         "size": 41234567,
         "downloads": {
           "apk": {
-            "url": "https://github.com/derpx06/desklink-mobile/releases/download/v0.4.0/desklink-0.4.0.apk",
+            "url": "https://github.com/derpx06/DeskLink/releases/download/android-v0.4.0/desklink-0.4.0.apk",
             "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
             "size": 41234567
           },
-          "releaseUrl": "https://github.com/derpx06/desklink-mobile/releases/tag/v0.4.0",
+          "releaseUrl": "https://github.com/derpx06/DeskLink/releases/tag/android-v0.4.0",
           "play": {
             "id": "org.desklink.mobile"
           }

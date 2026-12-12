@@ -46,7 +46,7 @@ internal object Signer {
         .put("version", version).put("versionCode", code).put("rollout", rollout)
         .apply { if (minSupported != null) put("minSupported", minSupported) }
         .put("notes", notes ?: JSONArray().put(JSONObject().put("title", "Faster reconnects").put("detail", "Back online in seconds.").put("glyph", "refresh")))
-        .put("downloads", JSONObject().put("apk", JSONObject().put("url", "https://github.com/derpx06/desklink-mobile/releases/download/v$version/desklink-$version.apk").put("sha256", "0".repeat(64))).put("releaseUrl", "https://github.com/derpx06/desklink-mobile/releases/tag/v$version"))
+        .put("downloads", JSONObject().put("apk", JSONObject().put("url", "https://github.com/derpx06/DeskLink/releases/download/android-v$version/desklink-$version.apk").put("sha256", "0".repeat(64))).put("releaseUrl", "https://github.com/derpx06/DeskLink/releases/tag/android-v$version"))
 
     const val NOW = 1_795_000_000L
 }
