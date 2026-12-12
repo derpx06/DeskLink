@@ -15,7 +15,7 @@ pub(super) const RELEASE_NOTES: &str = "Release notes";
 pub(super) const OPEN_DOWNLOAD_PAGE: &str = "Open the download page";
 pub(super) const REQUIRED_TITLE: &str = "Update needed";
 pub(super) const REQUIRED_BODY: &str =
-    "This version of DeskLink can't connect to your phone any more. Update to keep using it.";
+    "This version of DeskLink can't connect to your phone any more. Update to keep using it. Your phone stays paired.";
 
 pub(super) const CHECK_ROW: &str = "Check for updates";
 pub(super) const CHECK_BUTTON: &str = "Check";

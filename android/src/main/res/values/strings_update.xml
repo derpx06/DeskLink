@@ -31,7 +31,7 @@
     <string name="update_skip">Skip this version</string>
     <string name="update_signature_note">Install the update the same way you installed DeskLink. An app signed with a different key can\'t update this one; you would have to uninstall it first, which removes its pairings.</string>
     <string name="update_required_title">Update needed</string>
-    <string name="update_required_body">This version can\'t connect to computers running DeskLink %1$s or newer. Update to keep using it.</string>
+    <string name="update_required_body">This version can\'t connect to computers running DeskLink %1$s or newer. Update to keep using it. Your computers stay paired.</string>
     <string name="update_no_browser">Couldn\'t open the link</string>
 
     <!-- Settings > Updates -->
