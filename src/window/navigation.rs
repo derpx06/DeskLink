@@ -609,7 +609,12 @@ impl DesklinkWindow {
             let (sides, words) = (actions.clone(), title.clone());
             let state = std::cell::Cell::new((false, false));
             row.add_tick_callback(move |row, _| {
-                let room = row.parent().map_or(0, |bin| bin.width());
+                // The breakpoint bin's width, not the column's: the column grows
+                // with this row, so it would always answer "it fits".
+                let room = row
+                    .parent()
+                    .and_then(|column| column.parent())
+                    .map_or(0, |bin| bin.width());
                 if room > 0 {
                     let beside = words.measure(gtk::Orientation::Horizontal, -1).0
                         + sides.measure(gtk::Orientation::Horizontal, -1).0
