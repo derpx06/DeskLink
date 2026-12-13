@@ -1107,6 +1107,9 @@ fn command_failure(error: &str) -> CommandFailure {
         CommandFailure::Unreachable
     } else if error.contains("replaced by a newer session generation")
         || error.contains("Stale DeskLink session")
+        // Remote control clicked while the link is being rebuilt: the screen window says
+        // "Connecting" and asks again once it is back.
+        || error.contains("needs a ready WebRTC session")
     {
         CommandFailure::Recovering
     } else if error.contains("is not enabled in the DeskLink")
@@ -1258,6 +1261,10 @@ mod tests {
         );
         assert_eq!(
             command_failure("Binding was replaced by a newer session generation"),
+            CommandFailure::Recovering
+        );
+        assert_eq!(
+            command_failure("DeskLink remote control needs a ready WebRTC session"),
             CommandFailure::Recovering
         );
         assert_eq!(

@@ -233,6 +233,10 @@ impl DesktopWebRtcPeer {
     ) -> Result<Self, String> {
         ensure_gstreamer()?;
         let pipeline = gst::Pipeline::new();
+        // Never a sound element's clock. The PipeWire source and sink both offer one, and
+        // they come and go with each sound or share: the pipeline that had taken it froze
+        // when it was removed, and the whole connection (data channels too) died with it.
+        pipeline.use_clock(Some(&gst::SystemClock::obtain()));
         log_pipeline_problems(&pipeline);
         let webrtcbin = gst::ElementFactory::make("webrtcbin")
             .build()

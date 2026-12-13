@@ -269,6 +269,17 @@ fn wait_for_answer(receiver: &mpsc::Receiver<PeerEvent>) -> String {
     }
 }
 
+#[test]
+fn the_connection_never_borrows_a_sound_clock() {
+    ensure_gstreamer().unwrap();
+    let (sender, _receiver) = mpsc::channel();
+    let peer = DesktopWebRtcPeer::new(false, sender, &IceServerConfig::default()).unwrap();
+    assert!(peer
+        .pipeline
+        .pipeline_flags()
+        .contains(gst::PipelineFlags::FIXED_CLOCK));
+}
+
 /// An answerer with the phone's offer applied and answered — the state the
 /// desktop is in when a screen share starts.
 fn answered_peer(offer: &str) -> DesktopWebRtcPeer {
