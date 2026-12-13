@@ -196,6 +196,9 @@ pub(crate) fn process_envelope(
             let handled = with_bridge(wire, |bridge, registry| {
                 bridge.handle_control_in(&control, registry, &start)
             });
+            if handled.is_ok() && control.action == TerminalAction::Publish {
+                sharing_changed();
+            }
             // Remembered after every lock is released (it writes the config).
             if let (Ok(()), Start::In(path)) = (&handled, start) {
                 let folder = crate::device_links::pty::registry::tilde(&path);
@@ -283,8 +286,6 @@ fn attached_elsewhere(open: &HashMap<String, TerminalBridge>, device_id: &str) -
         .collect()
 }
 
-/// A long job in `terminal_id` finished: every phone with the terminal
-/// channel open is told (it stays quiet if that terminal is on screen).
 /// Whether `device` passed the session-password gate on its current
 /// connection, as for opening a terminal: no password set, or proved on the
 /// open bridge's session. A phone with no bridge has proved nothing.
@@ -302,6 +303,33 @@ pub(crate) fn password_proved(device: &str) -> bool {
     }
 }
 
+/// Tells every phone that may have terminals now what it may see.
+pub(crate) fn sharing_changed() {
+    let (Ok(mut open), Ok(mut registry)) = (bridges().lock(), registry().lock()) else {
+        return;
+    };
+    for bridge in open.values_mut() {
+        let device = bridge.device();
+        if terminal_access_allowed(device)
+            && crate::device_links::session_lock::is_unlocked(device, bridge.wire.session_id)
+        {
+            bridge.sharing_changed(&mut registry);
+        }
+    }
+    drop((registry, open));
+    wake_pumps();
+}
+
+/// [`sharing_changed`] after switching session `id` at this computer.
+pub(crate) fn set_public(id: &str, public: bool) {
+    if let Ok(mut registry) = registry().lock() {
+        registry.set_public(id, public);
+    }
+    sharing_changed();
+}
+
+/// A long job in `terminal_id` finished: every phone with the terminal
+/// channel open is told (it stays quiet if that terminal is on screen).
 pub(crate) fn announce_finished(terminal_id: &str, job: &str, secs: u64) {
     let settings = crate::device_links::config::app_settings();
     let (Ok(mut open), Ok(registry)) = (bridges().lock(), registry().lock()) else {

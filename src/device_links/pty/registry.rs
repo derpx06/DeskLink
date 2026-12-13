@@ -65,6 +65,9 @@ pub(crate) struct TerminalRegistry {
     sessions: HashMap<String, Arc<PtySession>>,
     /// Which device created each session, for the per-device cap.
     owners: HashMap<String, String>,
+    /// Sessions shared with every paired phone. Every other one is its maker's
+    /// alone. Not kept past this run: private is the safe default.
+    public: std::collections::HashSet<String>,
     /// Which device may currently type into each session.
     ///
     /// Single writer, many viewers: everyone attached sees the same screen, but
@@ -107,17 +110,35 @@ impl TerminalRegistry {
         self.sessions.clear();
         self.owners.clear();
         self.writers.clear();
+        self.public.clear();
     }
 
     pub(crate) fn owner_of(&self, id: &str) -> Option<&str> {
         self.owners.get(id).map(String::as_str)
     }
 
-    /// Whether phone `device_id` may see session `id`: it made it, or it was
-    /// started at this computer.
+    /// Whether phone `device_id` may see session `id`: it made it, or it is
+    /// public.
     pub(crate) fn may_see(&self, id: &str, device_id: &str) -> bool {
-        self.owner_of(id)
-            .is_some_and(|owner| owner == device_id || owner == super::desk::DESK_OWNER)
+        self.owner_of(id) == Some(device_id) || self.is_public(id)
+    }
+
+    pub(crate) fn is_public(&self, id: &str) -> bool {
+        self.public.contains(id)
+    }
+
+    /// Callers tell the phones ([`sharing_changed`]).
+    pub(crate) fn set_public(&mut self, id: &str, public: bool) {
+        if public && self.sessions.contains_key(id) {
+            self.public.insert(id.to_string());
+        } else {
+            self.public.remove(id);
+        }
+    }
+
+    /// Typing takes the keyboard from whoever had it.
+    pub(crate) fn take_writer(&mut self, id: &str, device_id: &str) {
+        self.writers.insert(id.to_string(), device_id.to_string());
     }
 
     /// [`newest_session`] among those `device_id` may see.
@@ -244,6 +265,7 @@ impl TerminalRegistry {
     /// gone is success, because a client retrying after a dropped reply must
     /// not see an error for work that already happened.
     pub(crate) fn close(&mut self, id: &str) {
+        self.public.remove(id);
         self.writers.remove(id);
         self.owners.remove(id);
         if let Some(session) = self.sessions.remove(id) {
@@ -305,6 +327,7 @@ impl TerminalRegistry {
         self.sessions.remove(id);
         self.writers.remove(id);
         self.owners.remove(id);
+        self.public.remove(id);
     }
 
     /// Grants `device_id` the write lease for `terminal_id`, if free or already

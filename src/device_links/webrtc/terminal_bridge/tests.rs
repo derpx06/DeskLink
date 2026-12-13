@@ -62,7 +62,7 @@ fn input(id: &str, bytes: &[u8]) -> TerminalChunk {
     }
 }
 
-/// A session started at the computer, which every phone may see.
+/// A session started at the computer and made public: every phone may see it.
 fn desk_session(registry: &mut TerminalRegistry, argv: Vec<String>) -> String {
     let command = CommandBuilder::from_argv(argv.into_iter().map(Into::into).collect());
     registry
@@ -72,8 +72,11 @@ fn desk_session(registry: &mut TerminalRegistry, argv: Vec<String>) -> String {
             80,
             crate::device_links::pty::desk::DESK_OWNER,
         )
+        .map(|info| {
+            registry.set_public(&info.id, true);
+            info.id
+        })
         .unwrap()
-        .id
 }
 
 /// Sends the newline a [`printing_command`] session is waiting for.
@@ -584,7 +587,7 @@ fn a_snapshot_is_released_against_the_budget_not_all_at_once() {
 /// Single writer, many viewers: the second device may watch but its
 /// keystrokes must never reach the PTY.
 #[test]
-fn only_the_first_attached_device_may_type() {
+fn a_second_phone_on_a_public_terminal_can_type() {
     let mut registry = TerminalRegistry::new();
     let mut first = new_bridge("phone-1");
     let mut second = new_bridge("phone-2");
@@ -600,25 +603,18 @@ fn only_the_first_attached_device_may_type() {
     attach(&mut first, &mut registry, &id);
     attach(&mut second, &mut registry, &id);
 
-    assert!(registry.is_writer(&id, "phone-1"));
-    assert!(!registry.is_writer(&id, "phone-2"));
+    assert!(registry.is_writer(&id, "phone-1"), "the first to attach");
 
     second
-        .handle_chunk(&input(&id, b"nope\n"), &mut registry)
-        .unwrap();
-    first
         .handle_chunk(&input(&id, b"yes\n"), &mut registry)
         .unwrap();
+    assert!(registry.is_writer(&id, "phone-2"), "the last to type");
 
     let seen = pump_until_text(&mut first, &mut registry, "got:");
     let text = String::from_utf8_lossy(&seen);
     assert!(
         text.contains("got:yes"),
         "writer's input did not land: {text}"
-    );
-    assert!(
-        !text.contains("nope"),
-        "viewer's input reached the PTY: {text}"
     );
     registry.close(&id);
 }
@@ -1003,6 +999,8 @@ fn the_biggest_possible_session_list_fits_an_envelope() {
     message.sessions = Some(
         (0..crate::device_links::pty::registry::MAX_SESSIONS)
             .map(|_| TerminalSessionInfo {
+                public: false,
+                mine: false,
                 terminal_id: Uuid::new_v4().to_string(),
                 // Multi-byte characters: the limit is in characters, the
                 // payload in bytes.
@@ -1614,6 +1612,36 @@ fn another_phones_terminal_is_neither_listed_nor_attached() {
     assert_eq!(newest("phone-b"), Some(desk.clone()), "hand-off too");
     registry.close(&private);
     registry.close(&desk);
+}
+
+#[test]
+fn a_public_terminal_is_shared_until_it_is_made_private_again() {
+    let mut registry = TerminalRegistry::new();
+    let mut a = new_bridge("phone-a");
+    let mut b = new_bridge("phone-b");
+    let id = create(&mut a, &mut registry, Some(sleeping_command()));
+    let publish = |bridge: &mut TerminalBridge, registry: &mut TerminalRegistry, public| {
+        let mut control = TerminalControl::new(TerminalAction::Publish, &bridge.wire);
+        control.terminal_id = Some(id.clone());
+        control.public = Some(public);
+        bridge.handle_control(&control, registry).unwrap();
+    };
+
+    publish(&mut b, &mut registry, true);
+    assert!(!registry.may_see(&id, "phone-b"), "not b's to share");
+
+    publish(&mut a, &mut registry, true);
+    assert!(error_of(&attach(&mut b, &mut registry, &id)).is_none());
+    // Whoever types takes the keyboard.
+    b.handle_chunk(&input(&id, b"x"), &mut registry).unwrap();
+    assert!(registry.is_writer(&id, "phone-b"));
+
+    publish(&mut a, &mut registry, false);
+    b.sharing_changed(&mut registry);
+    assert_eq!(b.offset_for(&id), None, "b is detached");
+    assert!(!registry.is_writer(&id, "phone-b"));
+    assert!(!registry.may_see(&id, "phone-b"));
+    registry.close(&id);
 }
 
 #[test]

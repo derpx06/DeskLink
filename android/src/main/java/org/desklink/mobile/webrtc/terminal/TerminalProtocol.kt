@@ -76,6 +76,8 @@ enum class TerminalAction(val wire: String, val hostAuthored: Boolean) {
     ATTACHED("attached", true),
     DETACH("detach", false),
     CLOSE("close", false),
+    /** Shares this phone's own session with every paired device (`public`), or takes it back. */
+    PUBLISH("publish", false),
     CLOSED("closed", true),
     RESIZE("resize", false),
     ERROR("error", true),
@@ -108,6 +110,10 @@ data class TerminalSessionInfo(
     val startedAt: Long? = null,
     /** The shell's basename ("zsh"); omitted when unknown. */
     val shell: String? = null,
+    /** Every paired device may see it and type in it. Omitted when false. */
+    val public: Boolean = false,
+    /** This phone made it, so it may switch [public]. Omitted when false. */
+    val mine: Boolean = false,
 )
 
 /**
@@ -145,6 +151,8 @@ data class TerminalControl(
     val job: String? = null,
     /** With [TerminalAction.FINISHED]: how long it ran, in seconds. */
     val secs: Long? = null,
+    /** With [TerminalAction.PUBLISH]: share with every paired device, or not. */
+    val public: Boolean? = null,
 ) {
     fun toJson(): ByteArray {
         val out = StringBuilder(160)
@@ -177,6 +185,8 @@ data class TerminalControl(
                         info.cwd?.let { append(",\"cwd\":").append(quote(it)) }
                         info.startedAt?.let { append(",\"startedAt\":").append(it) }
                         info.shell?.let { append(",\"shell\":").append(quote(it)) }
+                        if (info.public) append(",\"public\":true")
+                        if (info.mine) append(",\"mine\":true")
                         append('}')
                     }
                 },
@@ -199,6 +209,7 @@ data class TerminalControl(
         folders?.let { list -> out.append(",\"folders\":[").append(list.joinToString(",") { quote(it) }).append(']') }
         job?.let { out.append(",\"job\":").append(quote(it)) }
         secs?.let { out.append(",\"secs\":").append(it) }
+        public?.let { out.append(",\"public\":").append(it) }
         out.append('}')
         return out.toString().toByteArray(Charsets.UTF_8)
     }
@@ -302,6 +313,8 @@ data class TerminalControl(
                             cwd = item.optionalString("cwd")?.takeIf(::validCwd),
                             startedAt = item.optionalInteger("startedAt"),
                             shell = item.optionalString("shell")?.take(TerminalProtocol.MAX_SHELL_CHARS),
+                            public = item.present("public")?.let { it as? Boolean ?: bad("public") } ?: false,
+                            mine = item.present("mine")?.let { it as? Boolean ?: bad("mine") } ?: false,
                         )
                     }
                 },

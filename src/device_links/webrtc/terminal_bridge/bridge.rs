@@ -25,9 +25,6 @@ pub(super) struct Attachment {
     told_desk_window: (bool, bool),
     /// The size this peer's screen wants, from its last `Resize`.
     viewport: Option<(u16, u16)>,
-    /// A viewer (another device types here) was told once that its typing is
-    /// not taken.
-    viewer_told: bool,
 }
 
 pub(super) struct TerminalBridge {
@@ -70,9 +67,6 @@ pub(super) fn rotated(mut ids: Vec<String>, next_first: &mut usize) -> Vec<Strin
     }
     ids
 }
-
-/// Said to a device whose typing another device's lease holds back.
-pub(super) const VIEW_ONLY: &str = "Another device is typing here. This one is view only.";
 
 /// Input chunks closer together than this after a refusal are one burst.
 const BURST_GAP: std::time::Duration = std::time::Duration::from_millis(500);
@@ -268,8 +262,8 @@ impl TerminalBridge {
                     return Ok(());
                 }
 
-                // Attaching claims the write lease when it is free. A second
-                // device attaching still sees everything; it just cannot type.
+                // Attaching claims the keyboard when it is free (it decides whose
+                // screen sizes the program); typing takes it.
                 registry.claim_writer(id, &self.wire.peer_device_id);
                 session.touch();
                 audit("attach", self.device(), Some(id));
@@ -282,7 +276,6 @@ impl TerminalBridge {
                         told_size: (rows, cols),
                         told_desk_window: desk_window,
                         viewport: None,
-                        viewer_told: false,
                     },
                 );
                 Ok(())
@@ -301,6 +294,19 @@ impl TerminalBridge {
                 // until this device disconnects altogether.
                 registry.release_terminal_writer(id, &self.wire.peer_device_id);
                 Ok(())
+            }
+
+            TerminalAction::Publish => {
+                let id = require_id(control)?;
+                // Only the phone that made it decides.
+                if registry.owner_of(id) == Some(self.wire.peer_device_id.as_str()) {
+                    registry.set_public(id, control.public == Some(true));
+                    audit("publish", self.device(), Some(id));
+                }
+                // The others are told once the locks are free
+                // (`sharing_changed`).
+                let sessions = sessions_event(&self.wire, registry, &self.elsewhere);
+                self.queue(vec![sessions])
             }
 
             TerminalAction::Close => {
@@ -381,22 +387,15 @@ impl TerminalBridge {
         if chunk.kind != ChunkKind::Input {
             return Err("DeskLink terminal host accepts only input chunks".to_string());
         }
-        // Typing needs an attachment, and the keyboard. Being attached with the
-        // lease free — because the previous writer detached — is enough to take
-        // it; a viewer while somebody else holds it is dropped, not an error.
-        if !self.attached.contains_key(&chunk.terminal_id) {
+        // Typing needs an attachment to a session this phone may still see.
+        // Whoever types takes the keyboard: two phones share a session only
+        // when it is public.
+        if !self.attached.contains_key(&chunk.terminal_id)
+            || !registry.may_see(&chunk.terminal_id, &self.wire.peer_device_id)
+        {
             return Ok(());
         }
-        if !registry.claim_writer(&chunk.terminal_id, &self.wire.peer_device_id) {
-            // Said once per attach, so the phone can show "view only" instead
-            // of typing into nothing.
-            if let Some(attachment) = self.attached.get_mut(&chunk.terminal_id) {
-                if !std::mem::replace(&mut attachment.viewer_told, true) {
-                    self.refuse(Some(chunk.terminal_id.clone()), VIEW_ONLY);
-                }
-            }
-            return Ok(());
-        }
+        registry.take_writer(&chunk.terminal_id, &self.wire.peer_device_id);
         let Some(attachment) = self.attached.get(&chunk.terminal_id) else {
             return Ok(());
         };
@@ -430,6 +429,30 @@ impl TerminalBridge {
             }
         }
         Ok(())
+    }
+
+    /// What is public changed: this phone is detached from what it may no
+    /// longer see and gets the new list.
+    pub(super) fn sharing_changed(&mut self, registry: &mut TerminalRegistry) {
+        let device = self.wire.peer_device_id.clone();
+        let gone: Vec<String> = self
+            .attached
+            .keys()
+            .filter(|id| !registry.may_see(id, &device))
+            .cloned()
+            .collect();
+        for id in gone {
+            if let Some(attachment) = self.attached.remove(&id) {
+                attachment.session.release_phone_claim(&device);
+            }
+            registry.release_terminal_writer(&id, &device);
+            let mut closed = TerminalControl::new(TerminalAction::Closed, &self.wire);
+            closed.terminal_id = Some(id);
+            closed.error = Some(TERMINAL_ENDED.to_string());
+            self.queue_always(TerminalEvent::SendControl(closed));
+        }
+        let list = sessions_event(&self.wire, registry, &self.elsewhere);
+        self.queue_always(list);
     }
 
     /// Everything that should go to the peer now, within `budget` bytes.
@@ -729,7 +752,11 @@ fn sessions_event(
             .map(|info| {
                 // Attached by a phone other than the one asking.
                 let attached = elsewhere.contains(&info.id);
+                let public = registry.is_public(&info.id);
+                let mine = registry.owner_of(&info.id) == Some(wire.peer_device_id.as_str());
                 TerminalSessionInfo {
+                    public,
+                    mine,
                     terminal_id: info.id,
                     title: info.title,
                     rows: info.rows,

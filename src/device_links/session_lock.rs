@@ -479,7 +479,7 @@ mod tests {
         );
         let sources = [
             ("coordinator/", coordinator.as_str(), 2usize),
-            ("terminal_bridge/", terminal_bridge.as_str(), 4usize),
+            ("terminal_bridge/", terminal_bridge.as_str(), 5usize),
         ];
         for (name, source, expected) in sources {
             let production = crate::source_scan::production(source);

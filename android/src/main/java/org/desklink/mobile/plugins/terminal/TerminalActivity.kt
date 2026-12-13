@@ -667,6 +667,13 @@ class TerminalActivity : AppCompatActivity() {
                                     onClick = { menu = false; client.claimSize(id, !session.phoneSize) },
                                 )
                             }
+                            if (session?.mine == true) {
+                                DropdownMenuItem(
+                                    text = { Text(stringResource(if (session.isPublic) R.string.terminal_make_private else R.string.terminal_make_public)) },
+                                    enabled = connected,
+                                    onClick = { menu = false; client.setPublic(id, !session.isPublic) },
+                                )
+                            }
                             DropdownMenuItem(
                                 text = { Text(stringResource(if (fitWidth) R.string.terminal_actual_size else R.string.terminal_fit_width)) },
                                 onClick = { menu = false; fitWidth = !fitWidth; viewRef?.fitWidth = fitWidth },

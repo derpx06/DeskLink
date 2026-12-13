@@ -25,6 +25,13 @@ pub(crate) fn sessions() -> Vec<SessionInfo> {
     sessions
 }
 
+/// Whether every paired phone may use session `id`.
+pub(crate) fn is_public(id: &str) -> bool {
+    registry()
+        .lock()
+        .is_ok_and(|registry| registry.is_public(id))
+}
+
 /// When session `id` started, as local "HH:MM".
 pub(crate) fn started(id: &str) -> Option<String> {
     let started = registry().lock().ok()?.get(id)?.started();

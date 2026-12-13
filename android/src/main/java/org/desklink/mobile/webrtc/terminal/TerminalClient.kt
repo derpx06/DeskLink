@@ -81,6 +81,10 @@ data class TerminalSessionState(
     val deskWindow: Boolean = false,
     /** This phone sets the size even though a desk window is open. */
     val phoneSize: Boolean = false,
+    /** Every paired device may use it. */
+    val isPublic: Boolean = false,
+    /** This phone made it, so it may share it. */
+    val mine: Boolean = false,
 )
 
 data class TerminalClientState(
@@ -393,6 +397,11 @@ class TerminalClient(
     fun leave(id: String, owner: Any) = post {
         sessions[id]?.holders?.remove(owner)
         purge()
+    }
+
+    /** Shares a session this phone made with every paired device, or takes it back. */
+    fun setPublic(id: String, public: Boolean) = post {
+        if (linkUp) sendControl(control(TerminalAction.PUBLISH).copy(terminalId = id, public = public))
     }
 
     /** Ends the session on the desktop. */
@@ -852,6 +861,8 @@ class TerminalClient(
                     shell = info.shell,
                     deskWindow = info.deskWindow,
                     phoneSize = info.phoneSize,
+                    isPublic = info.public,
+                    mine = info.mine,
                 )
             },
             listLoaded = listLoaded,

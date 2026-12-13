@@ -31,7 +31,9 @@ use super::{confirm, ellipsized, named_widgets, text, toast_from, wrapped, Deskl
 use crate::device_links::daemon::DaemonCommand;
 use crate::device_links::device::DeviceView;
 use crate::device_links::pty::registry::SessionInfo;
-use crate::device_links::webrtc::terminal_bridge::{attached_devices, end_device_sessions};
+use crate::device_links::webrtc::terminal_bridge::{
+    attached_devices, end_device_sessions, set_public,
+};
 use crate::link_glyph::presence_dot;
 use crate::terminal_previews::{
     display_title, screen_lines, screen_view, sessions, started, waiting_for_input, CARD_LINES,
@@ -781,6 +783,7 @@ impl Page {
             info.exit_status,
             info.desk_window,
             info.phone_size,
+            crate::terminal_previews::is_public(&info.id),
             (info.rows, info.cols),
             attached,
             &info.cwd,
@@ -1441,7 +1444,21 @@ fn fill_side(
         ));
     }
     who.append(&list);
-    if !attached.contains(&device.id) {
+    let public = crate::terminal_previews::is_public(&info.id);
+    let switch = adw::SwitchRow::builder()
+        .title("Public")
+        .subtitle("Every paired phone can see it and type in it")
+        .active(public)
+        .build();
+    let id = info.id.clone();
+    switch.connect_active_notify(move |row| set_public(&id, row.is_active()));
+    let sharing = gtk::ListBox::builder()
+        .selection_mode(gtk::SelectionMode::None)
+        .css_classes(["boxed-list"])
+        .build();
+    sharing.append(&switch);
+    who.append(&sharing);
+    if public && !attached.contains(&device.id) {
         let note = text(
             &format!(
                 "Not open on {}. It can join from its Terminals tab.",

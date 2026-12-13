@@ -79,6 +79,9 @@ pub enum TerminalAction {
     Detach,
     /// Client ends a session deliberately.
     Close,
+    /// Client shares its own session with every paired device (`public`), or
+    /// takes it back.
+    Publish,
     /// Host reports a session ended, whether closed or exited on its own.
     Closed,
     /// Client's terminal viewport changed.
@@ -121,6 +124,12 @@ pub struct TerminalSessionInfo {
     /// The shell's name ("bash").
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub shell: Option<String>,
+    /// Every paired device may see it and type in it. Omitted when false.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub public: bool,
+    /// The receiver made it, so it may switch `public`. Omitted when false.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub mine: bool,
 }
 
 /// A `desklink.terminal.control.v1` message.
@@ -182,6 +191,9 @@ pub struct TerminalControl {
     /// `Finished`: how long it ran, in seconds.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub secs: Option<u64>,
+    /// `Publish`: share with every paired device, or not.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub public: Option<bool>,
 }
 
 impl TerminalControl {
@@ -207,6 +219,7 @@ impl TerminalControl {
             folders: None,
             job: None,
             secs: None,
+            public: None,
         }
     }
 
@@ -241,7 +254,10 @@ impl TerminalControl {
         }
         if matches!(
             self.action,
-            TerminalAction::Attach | TerminalAction::Detach | TerminalAction::Close
+            TerminalAction::Attach
+                | TerminalAction::Detach
+                | TerminalAction::Close
+                | TerminalAction::Publish
         ) && self.terminal_id.is_none()
         {
             return Err("DeskLink terminal request needs a terminal id".to_string());
@@ -253,6 +269,9 @@ impl TerminalControl {
             if self.rows.is_none() || self.cols.is_none() {
                 return Err("DeskLink terminal resize needs both dimensions".to_string());
             }
+        }
+        if self.action == TerminalAction::Publish && self.public.is_none() {
+            return Err("DeskLink terminal publish needs `public`".to_string());
         }
         validate_dimensions(self.rows, self.cols)?;
         if let Some(command) = &self.command {
@@ -452,6 +471,8 @@ mod tests {
             cwd: None,
             started_at: None,
             shell: None,
+            public: false,
+            mine: false,
         };
         assert!(!serde_json::to_string(&info).unwrap().contains("phoneSize"));
         info.phone_size = true;
@@ -496,6 +517,8 @@ mod tests {
             cwd: None,
             started_at: None,
             shell: None,
+            public: false,
+            mine: false,
         };
         let json = serde_json::to_string(&info).unwrap();
         assert!(!json.contains("deskWindow"), "{json}");
@@ -525,6 +548,8 @@ mod tests {
             cwd: Some("~/api".into()),
             started_at: Some(1_700_000_000),
             shell: Some("zsh".into()),
+            public: false,
+            mine: false,
         };
         let json = serde_json::to_string(&info).unwrap();
         for field in [
