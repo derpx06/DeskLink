@@ -109,6 +109,7 @@ class ClipboardPlugin : Plugin() {
     fun sendNow(): Boolean = ClipboardListener.instance(context).sync(force = true, only = observer)
 
     private fun sendConnectPacket() {
+        if (ClipboardListener.instance(context).fromPeer) return // another computer's copy is not this phone's to pass on
         val content = ClipboardListener.instance(context).currentContent?.takeIf(::fitsWire) ?: return // Send clipboard only if it had been initialized
         val np = NetworkPacket(PACKET_TYPE_CLIPBOARD_CONNECT)
         val timestamp = ClipboardListener.instance(context).updateTimestamp

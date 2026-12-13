@@ -210,6 +210,7 @@ class ClipboardListener private constructor(ctx: Context) {
             null
         }
         if (content.isNullOrEmpty()) return null
+        fromPeer = runCatching { cm.primaryClipDescription?.label?.toString() == PEER_LABEL }.getOrDefault(false)
         currentContent = content
         currentImage = null
         // When the copy was made, not when it was read: every app start reads the clipboard, and a connect packet
@@ -254,6 +255,8 @@ class ClipboardListener private constructor(ctx: Context) {
         // Unreadable now (no focus on Android 10+): forget the stamp so the same copy is tried again when focus comes.
         val content = readNow() ?: run { lastClipStamp = 0L; return false }
         if (!force && content == previous) return false
+        // One computer's copy is never handed to another by itself (nor, after a restart, read back and re-sent).
+        if (!force && fromPeer) return false
         // A fresh process on Android 7 knows no copy time: this is what was there before the app started, not a new copy.
         // Sent as one "made now", it replaced a newer copy made on the computer.
         if (!force && !autoSendable(previous, stamp, copiedAt)) return false
@@ -298,10 +301,15 @@ class ClipboardListener private constructor(ctx: Context) {
     fun setImage(uri: android.net.Uri) {
         remoteSetAt = SystemClock.elapsedRealtime()
         updateTimestamp = System.currentTimeMillis()
+        fromPeer = true
         currentImage = "image:$uri"
         currentContent = null
         cm.setPrimaryClip(ClipData.newUri(context.contentResolver, "DeskLink", uri))
     }
+
+    /** The clipboard holds what a computer sent: it goes to another only when the person asks ("Send clipboard"). */
+    @Volatile var fromPeer = false
+        private set
 
     /** The text the desk last put on this clipboard: the same text arriving again is not put again. */
     private var lastRemoteText: String? = null
@@ -321,7 +329,8 @@ class ClipboardListener private constructor(ctx: Context) {
         updateTimestamp = System.currentTimeMillis()
         currentContent = text
         currentImage = null
-        cm.setPrimaryClip(ClipData.newPlainText("DeskLink", text))
+        fromPeer = true
+        cm.setPrimaryClip(ClipData.newPlainText(PEER_LABEL, text))
     }
 
     /** Whether the logcat watch is running now (and so whether the person's phone copies sync by themselves). */
@@ -436,6 +445,9 @@ class ClipboardListener private constructor(ctx: Context) {
     }
 
     companion object {
+        /** The clip label of a copy that came from a computer: it survives a restart of this app. */
+        const val PEER_LABEL = "DeskLink peer"
+
         private const val PREVIEW_CHECK_MS = 2_000L
         private const val TAG = "DeskLink/Clipboard"
         /** The old stored switch: it made a grant alone start the watch at launch. Removed quietly (see RemovedFeatures). */

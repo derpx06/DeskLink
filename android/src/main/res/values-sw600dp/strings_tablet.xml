@@ -37,4 +37,5 @@
     <string name="terminal_open_link_failed">No app on this tablet can open that link.</string>
     <string name="terminal_use_phone_size">Use tablet size</string>
     <string name="pref_plugin_mprisreceiver_desc">Control your tablet\'s media players from your computer</string>
+    <string name="notes_this_device">This tablet</string>
 </resources>

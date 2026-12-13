@@ -41,6 +41,7 @@ object NotesStore {
     private const val KEY_ALIAS = "desklink_notes"
     private const val FILE = "notes/shelf.sealed"
     internal const val BACKUP_V1 = "shelf.v1.bak.sealed"
+    internal const val BACKUP_V2 = "shelf.v2.bak.sealed"
     private const val NOTE_PUSH_DELAY_MS = 300L
     private const val OPEN_ATTEMPTS = 3
     private const val OPEN_RETRY_MS = 300L
@@ -52,10 +53,18 @@ object NotesStore {
     }
     private val AAD = "desklink-snippets-and-notes".toByteArray()
 
-    private var shelf: Shelf? = null
+    private var books: NotesBooks? = null
+
+    /** The paired computers, id to name: the notebooks there are. */
+    internal var computers: () -> Map<String, String> = ::pairedComputers
+
+    internal fun pairedComputers(): Map<String, String> = runCatching {
+        DeskLinkApplication.getInstance().devices.values.filter { it.isPaired && NotesPlugin.syncsWith(it) }
+            .sortedWith(compareBy({ it.name }, { it.deviceId })).associate { it.deviceId to it.name }
+    }.getOrDefault(emptyMap())
     private lateinit var file: AtomicFile
     private val worker = org.desklink.mobile.helpers.Guarded.Scheduled("DeskLink-notes")
-    private val pendingNotes = LinkedHashSet<String>()
+    private val pendingNotes = LinkedHashSet<Pair<String, String>>() // notebook to note id
     private var notePush: ScheduledFuture<*>? = null
 
     private val _revision = MutableStateFlow(0)
@@ -75,18 +84,58 @@ object NotesStore {
     /** An edit that came back unsaved ([saved] null) while the shelf could not be opened: it was dropped, so the editor keeps it unsaved and tries again. */
     fun editLost(saved: Long?): Boolean = saved == null && _unavailable.value
 
-    /** Runs [job] on the shelf, loading it first; saves when it says it changed it. */
-    fun <T> with(context: Context, job: (Shelf) -> Pair<T, Boolean>): T {
+    /** Runs [job] on the notebook the screens show; saves when it says it changed it. */
+    fun <T> with(context: Context, job: (Shelf) -> Pair<T, Boolean>): T = onBook(context, { b, c -> b.current(c) }, job)
+
+    /** [with] the notebook of computer [peer]: everything a computer sends or is sent goes through this. */
+    internal fun <T> withPeer(context: Context, peer: String, job: (Shelf) -> Pair<T, Boolean>): T = onBook(context, { _, _ -> peer }, job)
+
+    /** [with] the notebook that holds note [id] (an editor or a widget may name one that is not the shown one). */
+    private fun <T> withNote(context: Context, id: String, job: (Shelf) -> Pair<T, Boolean>): T = onBook(context, { b, c -> b.bookOf(id, c) }, job)
+
+    /** Every notebook's notes, to read: attachments are this phone's, whichever notebook names them. */
+    internal fun allNotes(context: Context): List<Note> = read(context, emptyList()) { b, _ -> b.books.values.flatMap { it.notes.values } }
+
+    /** The notebooks to pick from as (id, name; "" = This phone or unknown) and the shown one. */
+    fun notebooks(context: Context): Pair<List<Pair<String, String>>, String> =
+        read(context, emptyList<Pair<String, String>>() to NotesBooks.LOCAL) { b, c -> b.listing(c).map { it to (b.names[it].orEmpty()) } to b.current(c) }
+
+    /** Shows notebook [id]. */
+    fun select(context: Context, id: String) {
+        read(context, Unit) { b, _ -> b.selected = id }
+        synchronized(this) { saveSoon() }
+        _revision.value++
+        org.desklink.mobile.ui.surfaces.DeskSurfaces.refresh(context)
+    }
+
+    private fun <T> read(context: Context, otherwise: T, job: (NotesBooks, Map<String, String>) -> T): T {
+        val loaded = if (synchronized(this) { books } == null) load(context.applicationContext) else null
+        val paired = computers()
+        return synchronized(this) {
+            val current = books ?: loaded?.also { books = it }
+            _unavailable.value = current == null
+            if (current == null) return@synchronized otherwise
+            if (current.resolve(paired)) saveSoon()
+            job(current, paired)
+        }
+    }
+
+    private fun <T> onBook(context: Context, pick: (NotesBooks, Map<String, String>) -> String, job: (Shelf) -> Pair<T, Boolean>): T {
         // Loaded outside the monitor: a Keystore that is slow to answer never holds up everyone else.
-        val loaded = if (synchronized(this) { shelf } == null) load(context.applicationContext) else null
+        val loaded = if (synchronized(this) { books } == null) load(context.applicationContext) else null
+        val paired = computers()
         var tidied: List<String> = emptyList()
+        var id = NotesBooks.LOCAL
         val result = synchronized(this) {
-            val current = shelf ?: loaded?.also { shelf = it }
-            if (current == null) {
+            val all = books ?: loaded?.also { books = it }
+            if (all == null) {
                 _unavailable.value = true
                 return@synchronized job(Shelf()).first
             }
             _unavailable.value = false
+            if (all.resolve(paired)) saveSoon()
+            id = pick(all, paired)
+            val current = all.book(id)
             val (result, changed) = job(current)
             if (changed) {
                 // After any change, identical conflicted copies are cleared (the desk does the same) and the result is saved with it.
@@ -98,7 +147,7 @@ object NotesStore {
             }
             result
         }
-        if (tidied.isNotEmpty()) worker.execute { push(context.applicationContext, ShelfKind.NOTES, tidied) }
+        if (tidied.isNotEmpty()) worker.execute { push(context.applicationContext, ShelfKind.NOTES, id, tidied) }
         return result
     }
 
@@ -111,7 +160,7 @@ object NotesStore {
         worker.execute {
             val plain = synchronized(this) {
                 saveQueued = false
-                shelf?.toStored()?.toString()
+                books?.toStored()?.toString()
             } ?: return@execute
             if (!write(plain)) retrySave()
         }
@@ -131,25 +180,31 @@ object NotesStore {
         worker.execute { with(context) { Unit to false } }
     }
 
-    /** The shelf, or null when it cannot be opened *yet*: then nothing is moved aside and the next call tries again. */
-    private fun load(context: Context): Shelf? {
+    /** The notebooks, or null when it cannot be opened *yet*: then nothing is moved aside and the next call tries again. */
+    private fun load(context: Context): NotesBooks? {
         file = AtomicFile(File(context.filesDir, FILE).apply { parentFile?.mkdirs() })
         val onMain = Looper.myLooper() == Looper.getMainLooper()
         var attempt = 0
         while (true) {
             try {
-                val opened = if (!file.baseFile.exists()) Shelf() else {
+                val opened = if (!file.baseFile.exists()) NotesBooks() else {
                     val sealed = file.readFully()
                     val json = JSONObject(String(open(sealed), Charsets.UTF_8))
-                    // A v1 file is about to become v2, which older APKs cannot read: keep the v1 bytes once.
-                    if (json.optInt("version", 1) < 2) runCatching { backupV1(file.baseFile, sealed) }
-                    Shelf.fromStored(json)
+                    // An older file is about to become one older APKs cannot read: keep its bytes once.
+                    val version = json.optInt("version", 1)
+                    if (version < 2) runCatching { backupV1(file.baseFile, sealed) }
+                    else if (version < NotesBooks.VERSION) runCatching { backup(file.baseFile, sealed, BACKUP_V2) }
+                    NotesBooks.fromStored(json).also { if (version < NotesBooks.VERSION) write(it.toStored().toString()) }
                 }
                 val now = System.currentTimeMillis()
-                val pruned = opened.prune(now)
-                val purged = opened.purgeExpired(now).isNotEmpty()
-                val tidied = opened.removeDuplicates(false, now).isNotEmpty()
-                if (pruned || tidied || purged) write(opened.toStored().toString())
+                var cleaned = false
+                opened.books.values.forEach {
+                    val pruned = it.prune(now)
+                    val purged = it.purgeExpired(now).isNotEmpty()
+                    val tidied = it.removeDuplicates(false, now).isNotEmpty()
+                    cleaned = cleaned || pruned || purged || tidied
+                }
+                if (cleaned) write(opened.toStored().toString())
                 return opened
             } catch (e: Exception) {
                 if (isTransient(e)) {
@@ -165,14 +220,16 @@ object NotesStore {
                 // starts empty; a desk still holding the notes sends them back.
                 Log.w(TAG, "Could not open the snippets and notes (${e.javaClass.simpleName}); starting empty")
                 runCatching { file.baseFile.renameTo(File(file.baseFile.path + ".unreadable-" + System.currentTimeMillis())) }
-                return Shelf()
+                return NotesBooks()
             }
         }
     }
 
     /** Copies the sealed v1 shelf to `shelf.v1.bak.sealed` beside it; never overwrites an existing backup. */
-    internal fun backupV1(base: File, sealed: ByteArray) {
-        val backup = File(base.parentFile, BACKUP_V1)
+    internal fun backupV1(base: File, sealed: ByteArray) = backup(base, sealed, BACKUP_V1)
+
+    private fun backup(base: File, sealed: ByteArray, name: String) {
+        val backup = File(base.parentFile, name)
         if (backup.exists()) return
         val tmp = File(backup.path + ".tmp")
         tmp.writeBytes(sealed)
@@ -200,12 +257,12 @@ object NotesStore {
     /** A peer's packet: the answers to send back. */
     fun onPacket(context: Context, packet: NetworkPacket, peer: String = "", meta: Boolean = false): List<NetworkPacket> {
         val kind = ShelfKind.of(packet.type) ?: return emptyList()
-        return with(context) { it.handle(kind, packet, peer, meta) }
+        return withPeer(context, peer) { it.handle(kind, packet, peer, meta) }
     }
 
     /** A desk was unpaired: what the notes remembered of it goes (the notes stay). */
     fun forgetPeer(context: Context, deviceId: String) {
-        worker.execute { with(context) { s -> s.forgetPeer(deviceId).let { Unit to it } } } // saved: the dropped marks must not come back from the file
+        worker.execute { withPeer(context, deviceId) { s -> s.forgetPeer(deviceId).let { Unit to it } } } // saved: the dropped marks must not come back from the file
     }
 
     /** "Remove duplicate copies": (copies that would go, copies that stay because their text exists nowhere else). */
@@ -217,20 +274,22 @@ object NotesStore {
 
     /** Deletes the duplicate copies (a delete like any other: it syncs); how many went. */
     fun removeDuplicateCopies(context: Context): Int {
+        val book = notebooks(context).second
         val removed = with(context) { s -> s.removeDuplicates(true, System.currentTimeMillis()).let { it to it.isNotEmpty() } }
-        if (removed.isNotEmpty()) worker.execute { push(context.applicationContext, ShelfKind.NOTES, removed) }
+        if (removed.isNotEmpty()) worker.execute { push(context.applicationContext, ShelfKind.NOTES, book, removed) }
         return removed.size
     }
 
     /** Both indexes, for a desk whose link just became ready. */
-    fun indexes(context: Context, meta: Boolean = false): List<NetworkPacket> =
-        with(context) { it.indexPackets(ShelfKind.SNIPPETS) + it.indexPackets(ShelfKind.NOTES, meta) to false }
+    fun indexes(context: Context, peer: String, meta: Boolean = false): List<NetworkPacket> =
+        withPeer(context, peer) { it.indexPackets(ShelfKind.SNIPPETS) + it.indexPackets(ShelfKind.NOTES, meta) to false }
 
-    private fun push(context: Context, kind: ShelfKind, ids: Collection<String>) {
+    /** Sends [ids] of notebook [book] to its computer, and to no one else. */
+    private fun push(context: Context, kind: ShelfKind, book: String, ids: Collection<String>) {
         val devices = DeskLinkApplication.getInstance().devices.values
-            .filter { it.isPaired && it.hasActiveWebRtcFeatureTransport && it.getPlugin(NotesPlugin::class.java) != null && NotesPlugin.syncsWith(it) }
+            .filter { it.deviceId == book && it.isPaired && it.hasActiveWebRtcFeatureTransport && it.getPlugin(NotesPlugin::class.java) != null && NotesPlugin.syncsWith(it) }
         // Per peer: one with the meta capability gets meta and unknown keys, any other exactly the old format.
-        val (plain, rich) = with(context) { s ->
+        val (plain, rich) = withPeer(context, book) { s ->
             // Each of them will hold what is being sent (or the version it held).
             devices.forEach { s.sentTo(kind, ids, it.deviceId) }
             (Shelf.itemsPackets(kind, s.itemValues(kind, ids)) to Shelf.itemsPackets(kind, s.itemValues(kind, ids, meta = true))) to false
@@ -238,22 +297,26 @@ object NotesStore {
         devices.forEach { device -> (if (NotesPlugin.peerHasMeta(device.deviceId)) rich else plain).forEach(device::sendPacket) }
     }
 
-    private fun pushNoteSoon(context: Context, id: String) = synchronized(pendingNotes) {
-        pendingNotes += id
+    private fun pushNoteSoon(context: Context, id: String) {
+        val book = read(context, NotesBooks.LOCAL) { b, c -> b.bookOf(id, c) }
+        synchronized(pendingNotes) {
+        pendingNotes += book to id
         notePush?.cancel(false)
         notePush = worker.schedule({
-            val ids = synchronized(pendingNotes) { pendingNotes.toList().also { pendingNotes.clear() } }
-            push(context.applicationContext, ShelfKind.NOTES, ids)
+            pushPending(context)
         }, NOTE_PUSH_DELAY_MS, TimeUnit.MILLISECONDS)
+        }
+    }
+
+    private fun pushPending(context: Context) {
+        val waiting = synchronized(pendingNotes) { pendingNotes.toList().also { pendingNotes.clear() } }
+        waiting.groupBy({ it.first }, { it.second }).forEach { (book, ids) -> push(context.applicationContext, ShelfKind.NOTES, book, ids) }
     }
 
     /** The app is leaving the screen: an edit still waiting for its delay is sent now, not lost with the process. */
     fun flush(context: Context) {
-        val ids = synchronized(pendingNotes) {
-            notePush?.cancel(false)
-            pendingNotes.toList().also { pendingNotes.clear() }
-        }
-        if (ids.isNotEmpty()) worker.execute { push(context.applicationContext, ShelfKind.NOTES, ids) }
+        synchronized(pendingNotes) { notePush?.cancel(false) }
+        worker.execute { pushPending(context) }
     }
 
     // ---- local edits -----------------------------------------------------------------------------------------
@@ -290,17 +353,19 @@ object NotesStore {
         }
         if (full) return PinResult.Full
         if (_unavailable.value) return PinResult.Unavailable
-        worker.execute { push(context.applicationContext, ShelfKind.SNIPPETS, listOf(id)) }
+        val book = notebooks(context).second
+        worker.execute { push(context.applicationContext, ShelfKind.SNIPPETS, book, listOf(id)) }
         return PinResult.Pinned
     }
 
     fun deleteSnippet(context: Context, id: String) {
+        val book = notebooks(context).second
         val done = with(context) { s ->
             val old = s.snippets[id]?.takeIf { !it.deleted } ?: return@with false to false
             s.snippets[id] = old.copy(text = "", title = "", deleted = true, modified = later(old.modified))
             true to true
         }
-        if (done) worker.execute { push(context.applicationContext, ShelfKind.SNIPPETS, listOf(id)) }
+        if (done) worker.execute { push(context.applicationContext, ShelfKind.SNIPPETS, book, listOf(id)) }
     }
 
     /** Live notes: pinned first, then newest (N3). */
@@ -308,7 +373,7 @@ object NotesStore {
         s.notes.values.filter { !it.deleted }.sortedWith(compareByDescending<Note> { it.pinned }.thenByDescending { it.modified }) to false
     }
 
-    fun note(context: Context, id: String): Note? = with(context) { s -> s.notes[id]?.takeIf { !it.deleted } to false }
+    fun note(context: Context, id: String): Note? = withNote(context, id) { s -> s.notes[id]?.takeIf { !it.deleted } to false }
 
     /** Why [newNote] returned null: the notes cannot be opened right now, or the cap. */
     fun noNoteReason(): Int = if (_unavailable.value) R.string.notes_unavailable else R.string.notes_full
@@ -335,7 +400,7 @@ object NotesStore {
      * overwritten without a word.
      */
     fun editNote(context: Context, id: String, loaded: Long? = null, change: (Note) -> Note): Long? {
-        val (ids, modified) = with(context) { s ->
+        val (ids, modified) = withNote(context, id) { s ->
             val edit = s.applyEdit(id, loaded, System.currentTimeMillis(), change)
             edit to (edit.second != null)
         }
@@ -357,14 +422,14 @@ object NotesStore {
      * last write, saved and pushed like a body edit; `modified` and the version chain do not move. False when nothing changed.
      */
     fun editMeta(context: Context, id: String, field: String, value: Any): Boolean {
-        val done = with(context) { s -> s.applyMeta(id, field, value, System.currentTimeMillis()).let { it to it } }
+        val done = withNote(context, id) { s -> s.applyMeta(id, field, value, System.currentTimeMillis()).let { it to it } }
         if (done) pushNoteSoon(context, id)
         return done
     }
 
     /** A meta edit made by [change] (attachments): saved and pushed like [editMeta]. False when nothing changed. */
     fun editMetaWith(context: Context, id: String, change: (NoteMeta) -> NoteMeta?): Boolean {
-        val done = with(context) { s -> s.applyMetaChange(id, change).let { it to it } }
+        val done = withNote(context, id) { s -> s.applyMetaChange(id, change).let { it to it } }
         if (done) pushNoteSoon(context, id)
         return done
     }
@@ -375,7 +440,9 @@ object NotesStore {
     private var cachedKey: SecretKey? = null
 
     /** Pushes [id] to the desks now (an attachment changed what they need to see). */
-    internal fun pushNow(context: Context, id: String) = worker.execute { push(context.applicationContext, ShelfKind.NOTES, listOf(id)) }
+    internal fun pushNow(context: Context, id: String) = worker.execute {
+        push(context.applicationContext, ShelfKind.NOTES, read(context, NotesBooks.LOCAL) { b, c -> b.bookOf(id, c) }, listOf(id))
+    }
 
     // ---- archive, trash, duplicate (notes meta; see NotesMeta.kt) ---------------------------------------------------
 
@@ -395,14 +462,15 @@ object NotesStore {
 
     /** Tombstones every note trashed longer than [TRASH_KEEP_MS] ago; how many went. Also runs on load. */
     fun purgeExpired(context: Context, now: Long = System.currentTimeMillis()): Int {
-        val ids = with(context) { s -> s.purgeExpired(now).let { it to it.isNotEmpty() } }
+        val ids = read(context, emptyList<String>()) { b, _ -> b.books.values.flatMap { it.purgeExpired(now) } }
+        if (ids.isNotEmpty()) { synchronized(this) { saveSoon() }; _revision.value++ }
         ids.forEach { pushNoteSoon(context, it) }
         return ids.size
     }
 
     /** A copy of [id] titled "<title> (copy)" ([copySuffix] is the localised "(copy)"); its id, or null at the note cap. */
     fun duplicate(context: Context, id: String, copySuffix: String): String? {
-        val copy = with(context) { s -> s.duplicate(id, System.currentTimeMillis(), copySuffix).let { it to (it != null) } } ?: return null
+        val copy = withNote(context, id) { s -> s.duplicate(id, System.currentTimeMillis(), copySuffix).let { it to (it != null) } } ?: return null
         pushNoteSoon(context, copy)
         return copy
     }

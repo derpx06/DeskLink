@@ -24,7 +24,13 @@ import java.util.UUID
 /** The provider could not list a folder just now; what was listed so far is not a picture of the folder. */
 class SafListingException : java.io.IOException("The folder could not be listed")
 
-class SafTree(private val resolver: ContentResolver, val tree: Uri, private val folder: String? = null) {
+class SafTree(
+    private val resolver: ContentResolver,
+    val tree: Uri,
+    private val folder: String? = null,
+    /** Folders at the top that belong to other computers: never listed. */
+    private val others: Set<String> = emptySet(),
+) {
     data class Item(val documentId: String, val dir: Boolean, val size: Long, val mtime: Long)
 
     /** A scan: what may sync (files and folders), and what may not, with why. */
@@ -79,6 +85,7 @@ class SafTree(private val resolver: ContentResolver, val tree: Uri, private val 
         while (queue.isNotEmpty()) {
             val (docId, prefix) = queue.removeFirst()
             for ((name, item) in children(docId).toSortedMap()) {
+                if (prefix.isEmpty() && item.dir && name in others) continue
                 val path = prefix + name
                 if (FolderSync.ignored(path, includeHidden = false)) continue
                 val reason = FolderSync.skipReason(path, item.dir) ?: if (!item.dir && item.size > FolderSync.MAX_BUCKET_FILE_BYTES) Skip.TOO_LARGE else null
@@ -103,6 +110,7 @@ class SafTree(private val resolver: ContentResolver, val tree: Uri, private val 
         while (queue.isNotEmpty() && out.size < cap) {
             val (id, prefix) = queue.removeFirst()
             for ((name, item) in children(id).toSortedMap()) {
+                if (prefix.isEmpty() && item.dir && name in others) continue
                 if (out.size >= cap) break
                 out[prefix + name] = item
                 if (item.dir) queue += item.documentId to "$prefix$name/"
@@ -261,6 +269,14 @@ class SafTree(private val resolver: ContentResolver, val tree: Uri, private val 
         /** Not-synced items listed (the count beyond is still shown). */
         const val MAX_SKIPPED = 200
         const val WALK_CAP = 5_000
+
+        /** [desk] with a number after it until its folder name is none of [taken] (names differing only in case are one folder). */
+        fun freeName(desk: String, taken: Collection<String>): String {
+            var name = desk
+            var n = 2
+            while (taken.any { it.equals(folderName(name), ignoreCase = true) }) name = "${desk.take(60)} ${n++}"
+            return name
+        }
 
         /** A computer's name as a folder name (one Bucket per computer). */
         fun folderName(desk: String): String {

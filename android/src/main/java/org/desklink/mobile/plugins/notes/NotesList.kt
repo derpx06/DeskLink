@@ -165,6 +165,7 @@ internal fun NotesUi.NotesListScreen(
             DeskSearchField(ownQuery, { ownQuery = it }, stringResource(R.string.notes_search), stringResource(R.string.palette_clear), Modifier.padding(horizontal = 16.dp))
         }
         var confirmForever by remember { mutableStateOf<List<String>?>(null) }
+        if (!state.selecting) NotebookPicker(Modifier.padding(horizontal = 4.dp))
         if (state.selecting) NotesSelectionBar(state, snap) { confirmForever = it }
         else if (chips) NotesViewChips(state, snap, Modifier.padding(top = 4.dp))
         // Counted off the main thread: a big shelf of copies is real work.
@@ -438,6 +439,7 @@ internal fun NotesUi.SnippetsScreen(externalQuery: String) {
     val snippets = remember(all, externalQuery) { all.filter { NotesModel.matches(it, externalQuery) } }
     val haptics = org.desklink.mobile.ui.compose.components.rememberDeskHaptics()
     Column(Modifier.fillMaxSize()) {
+        NotebookPicker(Modifier.padding(horizontal = 4.dp))
         // Pinning the clipboard is the list's first row, like New terminal on the Terminals tab.
         Row(
             Modifier.fillMaxWidth().heightIn(min = 56.dp).clickable(role = Role.Button) { pinClipboard(host) }.padding(horizontal = 16.dp),

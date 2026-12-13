@@ -433,7 +433,7 @@ class BackgroundService : Service() {
     }
     private val leaseRecheckTask = Runnable { updateConnectionPowerLease() }
 
-    /** The screen went off: the locks held only for someone looking go now, not at the next check. */
+    /** The screen went off, or a share or view began or ended: the locks follow now, not at the next check. */
     fun recheckPowerLease() {
         leaseRecheck.post(leaseRecheckTask)
     }

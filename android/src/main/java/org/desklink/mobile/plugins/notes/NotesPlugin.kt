@@ -40,7 +40,7 @@ class NotesPlugin : Plugin() {
         if (!syncsWith(device)) return
         ThreadHelper.execute {
             // Per index: on a new link the desk may already hold exactly this one.
-            NotesStore.indexes(context, peerHasMeta(device.deviceId)).groupBy { it.type }.forEach { (type, packets) ->
+            NotesStore.indexes(context, device.deviceId, peerHasMeta(device.deviceId)).groupBy { it.type }.forEach { (type, packets) ->
                 val feature = if (type == DeskLinkProtocol.PACKET_TYPE_NOTES) SyncDigest.NOTES else SyncDigest.SNIPPETS
                 device.sendSnapshot(feature, indexRev(packets), packets)
             }

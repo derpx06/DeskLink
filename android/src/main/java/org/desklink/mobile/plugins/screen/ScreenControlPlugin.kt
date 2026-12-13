@@ -210,6 +210,7 @@ class ScreenControlPlugin : Plugin() {
         if (frameSeen.compareAndSet(false, true)) {
             Log.i(TAG, "First desktop frame ${viewRequestedAt?.let { ViewWait.clockMs() - it } ?: -1} ms after the view request")
             remoteLive = true
+            org.desklink.mobile.BackgroundService.instance?.recheckPowerLease()
             latestStatus = context.getString(R.string.remote_screen_connected)
         }
     }
@@ -381,6 +382,7 @@ class ScreenControlPlugin : Plugin() {
         frameSeen.set(false)
         lastFrameAt = 0L
         remoteLive = false
+        org.desklink.mobile.BackgroundService.instance?.recheckPowerLease()
         remoteScreenWidth = 0
         remoteScreenHeight = 0
     }

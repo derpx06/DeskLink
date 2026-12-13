@@ -75,6 +75,7 @@ class PhoneScreenCaptureService : Service() {
             return
         }
         sharingDeviceId = deviceId
+        org.desklink.mobile.BackgroundService.instance?.recheckPowerLease()
         if (!DeskLinkApplication.getInstance().startWebRtcScreenCapture(deviceId, data)) {
             Log.w(TAG, "Could not start the authenticated DeskLink WebRTC screen track")
             // The link dropped while Android's sheet was up: say so here, the desk only sees a share that never came.
@@ -89,6 +90,7 @@ class PhoneScreenCaptureService : Service() {
 
     override fun onDestroy() {
         if (sharingDeviceId == deviceId) sharingDeviceId = null
+        org.desklink.mobile.BackgroundService.instance?.recheckPowerLease()
         DeskLinkApplication.getInstance().stopWebRtcScreenCapture(deviceId)
         super.onDestroy()
     }

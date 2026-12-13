@@ -508,4 +508,5 @@ SPDX-License-Identifier: GPL-2.0-only OR GPL-3.0-only OR LicenseRef-KDE-Accepted
     <string name="privacy_policy_summary">What DeskLink accesses and shares</string>
     <string name="privacy_policy_url" translatable="false">https://github.com/derpx06/desklink-mobile/blob/master/PRIVACY.md</string>
     <string name="mouse_receiver_service_description">Lets your paired computer control this device while you share its screen: taps, swipes, typing, and back, home, recents and lock, and, when you turn on \"Let your computer control this device\", its pointer and keyboard. DeskLink acts only on input you send from your own computer, and does not collect or share data through this service.</string>
+    <string name="notes_this_device">This phone</string>
 </resources>

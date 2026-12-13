@@ -18,7 +18,7 @@ class NotesStoreUnavailableTest {
     fun aKeystoreThatCannotAnswerLeavesTheFileAloneAndTheNextCallTriesAgain() {
         val context = ApplicationProvider.getApplicationContext<Application>()
         // The application's own start-up preload may have cached an empty shelf already: start from "not loaded".
-        NotesStore::class.java.getDeclaredField("shelf").apply { isAccessible = true }.set(NotesStore, null)
+        NotesStore::class.java.getDeclaredField("books").apply { isAccessible = true }.set(NotesStore, null)
         val sealed = File(context.filesDir, "notes/shelf.sealed").apply { parentFile!!.mkdirs(); writeBytes(ByteArray(64) { it.toByte() }) }
         // Robolectric has no AndroidKeyStore: opening fails with a KeyStoreException, which is a "not yet", not "lost".
         val notes = NotesStore.notes(context)

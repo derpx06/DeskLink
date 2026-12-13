@@ -389,7 +389,11 @@ fun NotesTab(
         val revision by org.desklink.mobile.plugins.notes.NotesStore.revision.collectAsState()
         val count = remember(revision) { org.desklink.mobile.plugins.notes.NotesStore.notes(host).count { !it.isTrashed } }
         val synced by notes.rememberSynced()
-        val sub = if (synced) androidx.compose.ui.res.pluralStringResource(R.plurals.notes_count_synced, count, count, deskName) else androidx.compose.ui.res.pluralStringResource(R.plurals.notes_count_local, count, count)
+        // The computer whose notebook is shown, not merely the one the home screen is on.
+        val bookName = remember(revision) {
+            org.desklink.mobile.plugins.notes.NotesStore.notebooks(host).let { (books, shown) -> books.firstOrNull { it.first == shown }?.second }
+        }.orEmpty().ifEmpty { deskName }
+        val sub = if (synced) androidx.compose.ui.res.pluralStringResource(R.plurals.notes_count_synced, count, count, bookName) else androidx.compose.ui.res.pluralStringResource(R.plurals.notes_count_local, count, count)
         Row(Modifier.fillMaxWidth().padding(top = 10.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.Bottom) {
             Column(Modifier.weight(1f)) {
                 SerifTitle(stringResource(R.string.notes_title), mark = true)

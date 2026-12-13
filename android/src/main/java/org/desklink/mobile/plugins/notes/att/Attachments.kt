@@ -28,10 +28,14 @@ object Attachments {
     private fun dir(context: Context) = File(context.applicationContext.filesDir, "notes/att").apply { mkdirs() }
 
     /** Live manifest entries of every live note, one per hash, as the sync wants them. */
-    fun wants(context: Context): List<AttWant> = NotesStore.with(context) { s ->
+    fun wants(context: Context, peer: String): List<AttWant> = NotesStore.withPeer(context, peer) { s ->
         s.notes.values.filter { !it.deleted }.flatMap { n -> AttManifest.live(n.meta).map { (h, e) -> AttWant(h, (e["s"] as? Long) ?: 0L, e["m"] as? String ?: "") } }
             .distinctBy { it.hash } to false
     }
+
+    /** Whether a live note in [peer]'s own notebook names [hash]. */
+    fun names(context: Context, peer: String, hash: String): Boolean =
+        NotesStore.withPeer(context, peer) { s -> (hash in AttGc.referenced(s.notes.values)) to false }
 
     /** The warning threshold of the whole store: 80 % of [AttLimits.STORE_CAP_BYTES]. */
     fun storeWarning(context: Context): Boolean = AttLimits.storeVerdict(store(context).used(), 0) == "warn"
@@ -127,7 +131,7 @@ object Attachments {
     /** Frees every blob no live note references for [AttGc.GRACE_MS] ([immediate]: now, the "Free space" action); how many went. */
     fun sweep(context: Context, now: Long = System.currentTimeMillis(), immediate: Boolean = false): Int {
         val s = store(context)
-        val referenced = NotesStore.with(context) { sh -> AttGc.referenced(sh.notes.values) to false }
+        val referenced = AttGc.referenced(NotesStore.allNotes(context))
         // An unopened shelf reads empty: every blob would look unreferenced.
         if (NotesStore.unavailable.value) return 0
         val held = s.list()
@@ -150,7 +154,7 @@ object Attachments {
     /** Bytes [sweep] with `immediate` would free. */
     fun freeable(context: Context): Long {
         val s = store(context)
-        val referenced = NotesStore.with(context) { sh -> AttGc.referenced(sh.notes.values) to false }
+        val referenced = AttGc.referenced(NotesStore.allNotes(context))
         if (NotesStore.unavailable.value) return 0L
         return s.list().filter { it !in referenced }.sumOf { s.size(it) ?: 0L }
     }

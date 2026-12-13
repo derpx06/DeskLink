@@ -21,6 +21,15 @@ object DndSync {
         isDnd(context.getSystemService(NotificationManager::class.java).currentInterruptionFilter)
     }.getOrDefault(false)
 
+    /**
+     * The phone's Do Not Disturb as [deviceId] may hear it: a filter another computer set is not told to this one; it gets what
+     * the phone had before that.
+     */
+    fun ownDnd(context: Context, deviceId: String): Boolean = runCatching {
+        val filter = context.getSystemService(NotificationManager::class.java).currentInterruptionFilter
+        isDnd(Restore.beforeOthers(context, deviceId, filter))
+    }.getOrDefault(false)
+
     fun canSet(context: Context): Boolean = runCatching {
         context.getSystemService(NotificationManager::class.java).isNotificationPolicyAccessGranted
     }.getOrDefault(false)
@@ -105,6 +114,14 @@ object DndSync {
 
         /** Pure: the person's own change since is left alone. */
         fun shouldRestore(current: Int, setTo: Int) = current == setTo
+
+        /** [filter], or what it was before another computer than [deviceId] set it. */
+        @Synchronized
+        fun beforeOthers(context: Context, deviceId: String, filter: Int): Int {
+            if ((saved[deviceId] ?: stored(context, deviceId))?.setTo == filter) return filter // this computer asked for it too
+            val others = store(context).all.filterKeys { it != deviceId }.values.mapNotNull { decode(it as? String) }
+            return others.firstOrNull { it.second == filter }?.first ?: filter
+        }
 
         @Synchronized
         fun restoreNow(context: Context, deviceId: String): Boolean {

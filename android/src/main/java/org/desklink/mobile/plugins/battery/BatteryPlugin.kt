@@ -32,7 +32,7 @@ class BatteryPlugin : Plugin() {
         np["isCharging"] = batteryInfo.getBoolean("isCharging")
         np["thresholdEvent"] = batteryInfo.getInt("thresholdEvent")
         np["chargeTimeRemaining"] = batteryInfo.getLong("chargeTimeRemaining", -1)
-        DndSync.keys(dndSyncOn, DndSync.phoneDnd(context), DndSync.canSet(context)).forEach { (k, v) -> np[k] = v }
+        DndSync.keys(dndSyncOn, dndSyncOn && DndSync.ownDnd(context, device.deviceId), DndSync.canSet(context)).forEach { (k, v) -> np[k] = v }
     }
 
     /** The computer's `dndSync` / `dnd` arrived (every settings report): report ours, and follow its change when allowed. */
@@ -60,7 +60,7 @@ class BatteryPlugin : Plugin() {
             val granted = intent.action == NotificationManager.ACTION_NOTIFICATION_POLICY_ACCESS_GRANTED_CHANGED
             // Access given after the computer's value arrived: that value is applied now.
             if (granted) dndLoop.reapply(DndSync.phoneDnd(context), DndSync.canSet(context))?.let { DndSync.apply(context, device.deviceId, it) }
-            if (granted || dndLoop.localChange(DndSync.phoneDnd(context))) device.sendPacket(outgoing())
+            if (granted || dndLoop.localChange(DndSync.ownDnd(context, device.deviceId))) device.sendPacket(outgoing())
         }
     }
 

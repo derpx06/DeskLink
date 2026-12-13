@@ -47,6 +47,8 @@ class AttSync(
     private val status: (String, AttProgress?) -> Unit = AttStatus::set,
     /** Runs a block after a delay (the hub's timer): a back-off or a cut transfer must be asked for again without waiting for an unrelated event. */
     private val later: (delayMs: Long, block: () -> Unit) -> Unit = { _, _ -> },
+    /** Whether this computer's own notebook names the blob: another computer's file is never sent, known hash or not. */
+    private val may: (String) -> Boolean = { true },
 ) {
     private val asked = HashMap<String, Long>()
     private val tries = HashMap<String, Int>()
@@ -105,7 +107,7 @@ class AttSync(
     }
 
     private fun serve(hash: String) {
-        val size = store().size(hash)
+        val size = if (may(hash)) store().size(hash) else null
         when {
             size == null -> out(NotesAttOps.none(hash, "gone"))
             size > AttLimits.FILE_MAX_BYTES -> out(NotesAttOps.none(hash, "toolarge"))

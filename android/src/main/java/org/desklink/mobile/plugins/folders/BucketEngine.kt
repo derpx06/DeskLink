@@ -217,7 +217,7 @@ object BucketEngine {
         val computer = DeskLinkApplication.getInstance().getDevice(deviceId)?.name
         worker.execute {
             if (offers.remove(deviceId) != null) {
-                buckets[deviceId] = Live(deviceId, tree.toString(), computer).also { it.dirtyAt = 0; watch(it) }
+                buckets[deviceId] = Live(deviceId, tree.toString(), folderFor(deviceId, tree.toString(), computer)).also { it.dirtyAt = 0; watch(it) }
                 save()
                 send(deviceId, packet("accept").apply { this["id"] = FolderSync.BUCKET_ID })
             } else {
@@ -233,6 +233,13 @@ object BucketEngine {
             publish()
         }
         return true
+    }
+
+    /** [name], numbered when another computer's Bucket in [tree] already has that folder: two never share one. */
+    private fun folderFor(deviceId: String, tree: String, name: String?): String? {
+        if (name == null) return null
+        val taken = buckets.values.filter { it.deviceId != deviceId && it.treeUri == tree }.mapNotNull { it.computer?.let(SafTree::folderName) }
+        return SafTree.freeName(name, taken)
     }
 
     /** "Turn off": the Bucket stops on both sides; its files stay where they are. */
@@ -616,7 +623,7 @@ object BucketEngine {
                 // Both turned it on at once: the phone's own ask already holds a folder.
                 deviceId in asked -> {
                     val (tree, _) = asked.remove(deviceId)!!
-                    buckets[deviceId] = Live(deviceId, tree, computerOf(deviceId)).also { it.dirtyAt = 0; watch(it) }
+                    buckets[deviceId] = Live(deviceId, tree, folderFor(deviceId, tree, computerOf(deviceId))).also { it.dirtyAt = 0; watch(it) }
                     save()
                     send(deviceId, packet("accept").apply { this["id"] = FolderSync.BUCKET_ID })
                 }
@@ -626,7 +633,7 @@ object BucketEngine {
                 }
             }
             "accept" -> if (bucket) asked.remove(deviceId)?.let { (tree, _) ->
-                buckets[deviceId] = Live(deviceId, tree, computerOf(deviceId)).also { it.dirtyAt = 0; watch(it) }
+                buckets[deviceId] = Live(deviceId, tree, folderFor(deviceId, tree, computerOf(deviceId))).also { it.dirtyAt = 0; watch(it) }
                 save()
             }
             "decline" -> if (bucket) asked.remove(deviceId)?.let { (tree, _) -> release(tree) }
@@ -1217,7 +1224,10 @@ object BucketEngine {
             return null
         }
         // One Bucket per computer: its own folder inside the picked one (a state saved before that keeps the root).
-        return SafTree(app.contentResolver, uri, live.computer?.let(SafTree::folderName))
+        // An old Bucket in the root leaves the other computers' folders inside it alone.
+        val others = if (live.computer != null) emptySet() else buckets.values
+            .filter { it.deviceId != live.deviceId && it.treeUri == live.treeUri }.mapNotNullTo(HashSet()) { it.computer?.let(SafTree::folderName) }
+        return SafTree(app.contentResolver, uri, live.computer?.let(SafTree::folderName), others)
     }
 
     /** Something the person just did in the Bucket (our own, finished writes): looked at now, not at the next 5 s tick, and sent on. */

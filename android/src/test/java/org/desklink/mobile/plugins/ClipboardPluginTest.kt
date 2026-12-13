@@ -37,6 +37,8 @@ class ClipboardPluginTest {
 
         mockkObject(ClipboardListener.Companion)
         every { ClipboardListener.instance(context) } returns clipboardListener
+        // The copy under test is this phone's own unless a test says otherwise (the listener outlives each test).
+        every { clipboardListener.fromPeer } returns false
 
         device = mockk {
             every { name } returns "Desk"

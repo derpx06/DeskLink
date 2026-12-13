@@ -46,7 +46,8 @@ object AttHub {
         lateinit var session: AttSync
         session = AttSync(
             store = { Attachments.store(app) },
-            wants = { Attachments.wants(app) },
+            wants = { Attachments.wants(app, deviceId) },
+            may = { hash -> Attachments.names(app, deviceId, hash) },
             out = { device.sendPacket(it) },
             startSend = { hash, size -> send(app, device, session, hash, size) },
             now = { SystemClock.elapsedRealtime() },
