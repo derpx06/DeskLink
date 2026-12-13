@@ -37,8 +37,9 @@ class CrashLoopTest {
     @Test
     fun aServiceCreatedInSafeModeSetsNothingUp() {
         CrashLoop.clear(app)
+        // In the past: the service may be created within 2 ms, and a crash "in the future" is not counted.
         val t = System.currentTimeMillis()
-        repeat(3) { CrashLoop.recordCrash(app, t + it) }
+        repeat(3) { CrashLoop.recordCrash(app, t - 1_000 + it) }
         val controller = org.robolectric.Robolectric.buildService(org.desklink.mobile.BackgroundService::class.java).create()
         assertTrue("no instance was registered", org.desklink.mobile.BackgroundService.instance == null)
         controller.destroy()

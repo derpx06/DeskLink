@@ -19,6 +19,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
 import java.io.File
 import java.util.UUID
 
@@ -153,7 +154,9 @@ class PeerStateTest {
         assertTrue("$what (engine started=${engine.isStarted}, buckets=${engine.views.value.keys})", condition())
     }
 
+    // A plain Application: DeskLinkApplication starts the engine on a background thread, which can land after the reset.
     @Test
+    @Config(application = Application::class)
     fun anUnpairBeforeStartDoesNotStopTheEngineFromStartingAfterwards() {
         val state = File(app.filesDir, "bucket/state.json").apply { parentFile!!.mkdirs() }
         fun record(id: String) = org.json.JSONObject().put("deviceId", id).put("treeUri", "content://tree/$id").put("computer", id).put("entries", org.json.JSONArray())
