@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<!-- "This device" on a large screen: the words in values/ that say phone, said as tablet. A translation in values-xx wins over these. -->
+<resources xmlns:tools="http://schemas.android.com/tools" tools:ignore="MissingTranslation">
+    <string name="ne_slash_image_hint">A photo from your tablet</string>
+    <string name="health_this_phone">this tablet</string>
+    <string name="guide_desk_title">See your %2$s\'s screen on the tablet</string>
+    <string name="guide_extend_title">Use the tablet as a second screen</string>
+    <string name="guide_share_title">Share your tablet\'s screen to the %2$s</string>
+    <string name="guide_notif_title">Tablet notifications on the %2$s</string>
+    <string name="guide_find_title">Find my tablet</string>
+    <string name="guide_glide_title">Glide: the mouse moves onto the tablet</string>
+    <string name="home_live_sound_to">tablet sound to the %1$s</string>
+    <string name="home_share_screen">Tablet screen</string>
+    <string name="audio_desk_refused">%1$s did not share its sound with this tablet.</string>
+    <string name="home_live_sound">tablet sound to the computer</string>
+    <string name="remote_key_paste">Type the tablet\'s clipboard</string>
+    <string name="remote_paste_empty">The tablet\'s clipboard has no text</string>
+    <string name="unlock_refused_wrong_device">That unlock request was for another tablet.</string>
+    <string name="unlock_refused_unsupported">%1$s\'s lock screen can\'t be unlocked from the tablet. Unlock it at the computer.</string>
+    <string name="handoff_text">Continue %1$s on your tablet?</string>
+    <string name="widget_desk_preview_status">Connected · Tablet 82%</string>
+    <string name="widget_battery">Tablet %1$d%%</string>
+    <string name="widget_battery_charging">Tablet %1$d%%, charging</string>
+    <string name="widget_notes_description">Your newest notes and a button for a new one. Titles stay hidden while the tablet is locked.</string>
+    <string name="widget_notes_locked">Unlock your tablet to see your notes</string>
+    <string name="glide_refused_locked">%1$s tried to glide here, but the tablet is locked or its screen is off</string>
+    <string name="bucket_storage_full">Tablet storage is full: files from the computer wait until there is room</string>
+    <string name="unlock_first">Unlock your tablet first.</string>
+    <string name="sum_settings_theme">Light, dark, or the same as your tablet</string>
+    <string name="ring_phone_is_ringing">Your tablet is ringing so you can find it.</string>
+    <string name="ring_notification_text">Your tablet is ringing so you can find it.</string>
+    <string name="channel_find_phone">Find my tablet</string>
+    <string name="findmyphone_title">Find my tablet</string>
+    <string name="about_copy_details_summary">Version, Android version, tablet model and paired computers. Nothing personal.</string>
+    <string name="findmyphone_notifications_explanation">The notifications permission is needed so the tablet can ring when the app is in the background</string>
+    <string name="terminal_open_link_failed">No app on this tablet can open that link.</string>
+    <string name="terminal_use_phone_size">Use tablet size</string>
+    <string name="pref_plugin_mprisreceiver_desc">Control your tablet\'s media players from your computer</string>
+</resources>
