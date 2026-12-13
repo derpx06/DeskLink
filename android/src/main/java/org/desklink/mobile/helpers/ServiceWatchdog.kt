@@ -64,7 +64,7 @@ object ServiceWatchdog {
         // sticky-restarted the service before the alarm looked, or the alarm was removed): recorded, so Home's "keeps stopping" can show.
         val boot = bootCount(c)
         val p = prefs(c)
-        if (diedUncleanly(p.getBoolean("running", false), p.getInt("boot", -1), boot) && !userStopped(c)) recordStop(c)
+        if (diedUncleanly(p.getBoolean("running", false), p.getInt("boot", -1), boot) && !stoppedOnPurpose(c)) recordStop(c)
         p.edit().putBoolean("running", true).putInt("boot", boot).apply()
         prefs(c).edit().putBoolean("wanted", true).putBoolean("told", false).putBoolean("untold", false).apply()
         NotificationManagerCompat.from(c).cancel(NOTIFICATION_ID)
@@ -79,10 +79,17 @@ object ServiceWatchdog {
 
     private fun bootCount(c: Context) = runCatching { android.provider.Settings.Global.getInt(c.contentResolver, android.provider.Settings.Global.BOOT_COUNT, 0) }.getOrDefault(0)
 
-    /** The person force-stopped the app from Settings (API 30+ says so): not the system's doing, not counted. */
-    private fun userStopped(c: Context): Boolean = Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && runCatching {
-        c.getSystemService(android.app.ActivityManager::class.java)
-            ?.getHistoricalProcessExitReasons(c.packageName, 0, 1)?.firstOrNull()?.reason == android.app.ApplicationExitInfo.REASON_USER_REQUESTED
+    /** A process end that was asked for (force-stop from Settings, an app update), not the system killing DeskLink. Pure. */
+    fun deliberate(exitReason: Int?) = exitReason == android.app.ApplicationExitInfo.REASON_USER_REQUESTED ||
+        exitReason == android.app.ApplicationExitInfo.REASON_PACKAGE_UPDATED ||
+        exitReason == android.app.ApplicationExitInfo.REASON_PACKAGE_STATE_CHANGE
+
+    /** The last process end was [deliberate] (API 30+ says why): not counted. */
+    private fun stoppedOnPurpose(c: Context): Boolean = Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && runCatching {
+        deliberate(
+            c.getSystemService(android.app.ActivityManager::class.java)
+                ?.getHistoricalProcessExitReasons(c.packageName, 0, 1)?.firstOrNull()?.reason,
+        )
     }.getOrDefault(false)
 
     /** The system stopped it while the process lives: say so at once. */
