@@ -432,7 +432,10 @@ impl DesklinkApplication {
         for notice in fix_ask::ask_notices(unmet) {
             let (title, body) = fix_ask::ask_words(&notice, &name_of(&notice.device));
             let notification = crate::application::desk_notification(&title);
-            notification.set_body(body.as_deref());
+            // GIO refuses a null body (a critical in the log): leave it unset.
+            if let Some(body) = body {
+                notification.set_body(Some(&body));
+            }
             self.send_notification(Some(&notice.id), &notification);
         }
         let current: Vec<_> = devices
