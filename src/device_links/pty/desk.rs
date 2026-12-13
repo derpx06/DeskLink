@@ -318,7 +318,7 @@ pub(crate) fn new_desk_session_in(folder: &str) -> Result<String, String> {
 }
 
 /// The registry owner of sessions started at this computer.
-const DESK_OWNER: &str = "desk";
+pub(crate) const DESK_OWNER: &str = "desk";
 
 /// Opens a window on this desktop showing session `id`. Trying terminals
 /// waits on each (a failed one exits at once), so it runs off the caller's

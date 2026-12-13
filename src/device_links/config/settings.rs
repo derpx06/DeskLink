@@ -74,9 +74,10 @@ pub struct AppSettings {
     /// pill), besides the Quick Settings menu. Off by default.
     #[serde(default)]
     pub top_bar_pill: bool,
-    /// The last folders a phone started a terminal in, newest first.
-    #[serde(skip_serializing_if = "Vec::is_empty")]
-    pub recent_folders: Vec<String>,
+    /// The last folders each phone started a terminal in, newest first: a
+    /// phone is only told its own. (The old list for all phones is not read.)
+    #[serde(skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    pub folders_by_phone: std::collections::BTreeMap<String, Vec<String>>,
     /// Preferences → Notifications to Phone: send this computer's
     /// notifications to the phones (off by default), only from these apps
     /// (app id, desktop entry or name).
@@ -180,7 +181,7 @@ impl Default for AppSettings {
             gallery_devices: Default::default(),
             dnd_devices: Default::default(),
             top_bar_pill: false,
-            recent_folders: Vec::new(),
+            folders_by_phone: Default::default(),
             forward_notifications: false,
             forward_apps: Default::default(),
             desk_mic_to_phone: false,
@@ -225,6 +226,23 @@ impl AppSettings {
     /// Whether `device_id` hears about long commands finishing.
     pub fn lets_keep_awake(&self, device_id: &str) -> bool {
         self.keep_awake_phones.contains(device_id)
+    }
+
+    pub fn recent_folders(&self, device_id: &str) -> &[String] {
+        self.folders_by_phone
+            .get(device_id)
+            .map_or(&[], Vec::as_slice)
+    }
+
+    /// Phone `device_id` started a terminal in `folder` (newest first, five).
+    pub fn remember_folder(&mut self, device_id: &str, folder: &str) {
+        let folders = self
+            .folders_by_phone
+            .entry(device_id.to_string())
+            .or_default();
+        folders.retain(|known| known != folder);
+        folders.insert(0, folder.to_string());
+        folders.truncate(5);
     }
 
     pub fn alerts_commands_to(&self, device_id: &str) -> bool {

@@ -28,8 +28,7 @@ fn clipboard_and_notifications_default_on_for_older_settings() {
         "per phone"
     );
     assert!(one.alerts_commands_to("phone") && !one.alerts_commands_to("tablet"));
-    assert!(old.recent_folders.is_empty());
-    assert!(!written.contains("recent_folders"));
+    assert!(!written.contains("folders_by_phone"));
 
     let mut hidden = AppSettings::default();
     hidden.hidden_notifications.insert("phone".into());
@@ -1252,4 +1251,27 @@ fn a_failed_unpair_keeps_the_phones_choices() {
     assert!(config.untrust_device(&id).is_err());
     assert!(config.stored.trusted_devices.contains_key(&id));
     assert!(config.stored.settings.accepts_gallery_from(&id));
+}
+
+/// A phone's terminal folders are told to that phone only, and go with its
+/// pairing.
+#[test]
+fn a_phones_folders_are_its_own_and_go_with_the_pairing() {
+    let dir = std::env::temp_dir().join(format!("desklink-folders-{}", uuid::Uuid::new_v4()));
+    let mut config = Config::load_from_dir(dir.clone()).unwrap();
+    let info = DeviceInfo::local("folders-a".to_string(), "A".to_string());
+    config.trust_device(&info, "cert".to_string()).unwrap();
+    config
+        .update_settings(|settings| settings.remember_folder("folders-a", "~/private"))
+        .unwrap();
+    let settings = &config.stored.settings;
+    assert_eq!(settings.recent_folders("folders-a"), ["~/private"]);
+    assert!(settings.recent_folders("folders-b").is_empty());
+    config.untrust_device("folders-a").unwrap();
+    assert!(config
+        .stored
+        .settings
+        .recent_folders("folders-a")
+        .is_empty());
+    let _ = std::fs::remove_dir_all(dir);
 }

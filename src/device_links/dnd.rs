@@ -81,6 +81,12 @@ pub(crate) struct Engine {
 }
 
 impl Engine {
+    /// The phone the desk is in Do Not Disturb for, while that is DeskLink's
+    /// doing (not the person's): no other phone is told it.
+    fn cause(&self) -> Option<&str> {
+        self.written.and(self.owner.as_deref())
+    }
+
     /// A phone's report. `None` for `dnd`: the phone sent none.
     pub(crate) fn on_phone(&mut self, id: &str, dnd: Option<bool>) {
         let phone = self.phones.entry(id.to_string()).or_default();
@@ -268,6 +274,23 @@ pub(crate) fn debug_set_desk_state(state: Option<bool>) {
     }
 }
 
+/// [`desk_state`] as `device_id` may be told it: nothing while another phone
+/// is the reason for it.
+pub(crate) fn desk_state_for(device_id: &str) -> Option<bool> {
+    // Both read under the engine lock, which [`step`] holds while it updates
+    // them.
+    with(|engine| desk_state().filter(|_| engine.cause().is_none_or(|cause| cause == device_id)))
+        .flatten()
+}
+
+#[cfg(test)]
+pub(crate) fn set_cause_for_tests(phone: Option<&str>) {
+    with(|engine| {
+        engine.owner = phone.map(str::to_string);
+        engine.written = phone.map(|_| false);
+    });
+}
+
 #[cfg(test)]
 pub(crate) fn set_desk_state_for_tests(state: Option<bool>) {
     if let Ok(mut desk) = DESK.lock() {
@@ -392,12 +415,15 @@ pub(crate) fn init() {
 /// returns something to tell the person, if any.
 pub(crate) fn step(shared: &HashSet<String>, ready: &HashSet<String>) -> Option<String> {
     let outcome = with_gnome(|banners| {
-        with(|engine| engine.look(Instant::now(), shared, ready, banners, &mut FileJournal))
+        with(|engine| {
+            let outcome = engine.look(Instant::now(), shared, ready, banners, &mut FileJournal);
+            if let Ok(mut desk) = DESK.lock() {
+                *desk = banners.shown().map(|shown| !shown);
+            }
+            outcome
+        })
     })
     .flatten()?;
-    if let Ok(mut desk) = DESK.lock() {
-        *desk = with_gnome(|banners| banners.shown().map(|shown| !shown)).flatten();
-    }
     if outcome.desk_changed.is_some() {
         crate::device_links::desk_features::push_settings();
     }
@@ -501,6 +527,7 @@ mod tests {
         let out = engine.look(t0, &both, &both, &mut banners, &mut note);
         assert_eq!(banners.shown, Some(false));
         assert_eq!(out.desk_changed, Some(true), "the followers hear it too");
+        assert_eq!(engine.cause(), Some("p"), "but only p is told the state");
         // The note is written before the setting changes.
         assert_eq!(*banners.log.borrow(), ["save true false", "set false"]);
         assert_eq!(
@@ -557,6 +584,7 @@ mod tests {
         banners.shown = Some(true);
         let out = engine.look(t0, &p, &p, &mut banners, &mut note);
         assert_eq!(out.desk_changed, Some(false), "the device is told");
+        assert_eq!(engine.cause(), None, "the person's own goes to all");
         assert_eq!(banners.writes, [false], "and DeskLink does not fight back");
         engine.on_phone("p", Some(false));
         engine.look(t0, &p, &p, &mut banners, &mut note);

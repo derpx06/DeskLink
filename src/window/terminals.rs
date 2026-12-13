@@ -434,12 +434,12 @@ impl Page {
     }
 
     /// The folders New Terminal offers: home, the open sessions' folders,
-    /// then the recent ones (the same list the phone gets).
+    /// then the recent ones.
     fn update_folders(&self, all: &[SessionInfo]) {
-        let folders = crate::device_links::pty::registry::folders(
-            all,
-            &crate::device_links::config::app_settings().recent_folders,
-        );
+        // At the desk, every phone's.
+        let recent = crate::device_links::config::app_settings().folders_by_phone;
+        let recent: Vec<String> = recent.into_values().flatten().collect();
+        let folders = crate::device_links::pty::registry::folders(all, &recent);
         if *self.shown_folders.borrow() == folders {
             return;
         }

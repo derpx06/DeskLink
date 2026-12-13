@@ -433,6 +433,9 @@ pub(super) fn clipboard_from_phone_at(
         }
     }
     remember(content, Some(device_name), device_id);
+    if let Some(device_id) = device_id {
+        note_from_phone(content, device_id);
+    }
     set_clipboard_text_from_remote(content);
     "placed on the clipboard"
 }
@@ -517,6 +520,30 @@ fn set_x11(text: &str, still_latest: &dyn Fn() -> bool) -> bool {
         *held = None;
     }
     false
+}
+
+/// Text phones put on this computer's clipboard, newest first, with the
+/// phone's id: none of it may follow the pointer to another phone. Kept past
+/// unpairing, as the clipboard itself may still hold it.
+static FROM_PHONE: Mutex<std::collections::VecDeque<(String, String)>> =
+    Mutex::new(std::collections::VecDeque::new());
+
+/// `device_id` is about to place `text` here.
+pub(crate) fn note_from_phone(text: &str, device_id: &str) {
+    if let Ok(mut placed) = FROM_PHONE.lock() {
+        placed.retain(|(known, _)| known != text);
+        placed.push_front((text.to_string(), device_id.to_string()));
+        placed.truncate(HISTORY_LEN);
+    }
+}
+
+/// Whether `text` was put here by a phone other than `device_id`.
+pub(crate) fn from_another_phone(text: &str, device_id: &str) -> bool {
+    FROM_PHONE.lock().map_or(true, |placed| {
+        placed
+            .iter()
+            .any(|(known, owner)| known == text && owner != device_id)
+    })
 }
 
 /// Forgets what was sent to `device_id` (it is no longer paired).

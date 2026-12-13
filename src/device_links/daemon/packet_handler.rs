@@ -1014,6 +1014,7 @@ pub(crate) fn dispatch_webrtc_feature_packet(
             if let Some(text) = packet.get_str("text") {
                 // Off means off both ways, here as for clipboard packets.
                 if crate::device_links::config::app_settings().shares_clipboard_with(device_id) {
+                    super::clipboard::note_from_phone(text, device_id);
                     crate::platform::Platform::current()
                         .clipboard
                         .set_text_from_peer(text);

@@ -113,6 +113,25 @@ impl TerminalRegistry {
         self.owners.get(id).map(String::as_str)
     }
 
+    /// Whether phone `device_id` may see session `id`: it made it, or it was
+    /// started at this computer.
+    pub(crate) fn may_see(&self, id: &str, device_id: &str) -> bool {
+        self.owner_of(id)
+            .is_some_and(|owner| owner == device_id || owner == super::desk::DESK_OWNER)
+    }
+
+    /// [`newest_session`] among those `device_id` may see.
+    pub(crate) fn newest_for(&self, device_id: Option<&str>) -> Option<SessionInfo> {
+        self.list()
+            .into_iter()
+            .filter(|info| info.exit_status.is_none())
+            .filter(|info| device_id.is_none_or(|device| self.may_see(&info.id, device)))
+            .min_by_key(|info| {
+                let idle = self.get(&info.id).map(|session| session.idle_for());
+                (idle, std::cmp::Reverse(info.started_at))
+            })
+    }
+
     /// Starts a session for `owner`. `None` gives the user's login shell.
     pub(crate) fn create(
         &mut self,
@@ -420,15 +439,7 @@ pub(crate) fn folders(sessions: &[SessionInfo], recent: &[String]) -> Vec<String
 /// The session still running that was last used (typed in or wrote output),
 /// for Lock & Hand Off; ties go to the newer one.
 pub(crate) fn newest_session() -> Option<SessionInfo> {
-    let registry = registry().lock().ok()?;
-    registry
-        .list()
-        .into_iter()
-        .filter(|info| info.exit_status.is_none())
-        .min_by_key(|info| {
-            let idle = registry.get(&info.id).map(|session| session.idle_for());
-            (idle, std::cmp::Reverse(info.started_at))
-        })
+    registry().lock().ok()?.newest_for(None)
 }
 
 /// The idle limit for unattended sessions: `DESKLINK_TERMINAL_IDLE_SECS`, else

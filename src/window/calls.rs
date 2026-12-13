@@ -817,7 +817,7 @@ fn confirm_telephony(
     DIAL_DIALOG.with(|slot| *slot.borrow_mut() = Some(dialog.downgrade()));
     dialog.connect_response(Some("go"), move |_, _| {
         if action == "dial" {
-            crate::device_links::dial_recents::add(&number);
+            crate::device_links::dial_recents::add(&phone.id, &number);
         }
         daemon.send(DaemonCommand::Telephony(
             phone.id.clone(),

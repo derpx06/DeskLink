@@ -214,7 +214,10 @@ impl TerminalBridge {
 
             TerminalAction::Attach => {
                 let id = require_id(control)?;
-                let Some(session) = registry.get(id) else {
+                let Some(session) = registry
+                    .get(id)
+                    .filter(|_| registry.may_see(id, &self.wire.peer_device_id))
+                else {
                     self.refuse(Some(id.to_string()), "No such DeskLink terminal");
                     return Ok(());
                 };
@@ -303,8 +306,11 @@ impl TerminalBridge {
             TerminalAction::Close => {
                 let id = require_id(control)?;
                 self.attached.remove(id);
-                registry.close(id);
-                audit("close", self.device(), Some(id));
+                // Another phone's is answered like one already gone.
+                if registry.may_see(id, &self.wire.peer_device_id) {
+                    registry.close(id);
+                    audit("close", self.device(), Some(id));
+                }
                 let mut reply = TerminalControl::new(TerminalAction::Closed, &self.wire);
                 reply.terminal_id = Some(id.to_string());
                 let sessions = sessions_event(&self.wire, registry, &self.elsewhere);
@@ -704,13 +710,15 @@ fn sessions_event(
     registry: &mut TerminalRegistry,
     elsewhere: &HashSet<String>,
 ) -> TerminalEvent {
-    let listed = registry.list();
+    let mut listed = registry.list();
+    listed.retain(|info| registry.may_see(&info.id, &wire.peer_device_id));
     registry.reap();
     let mut message = TerminalControl::new(TerminalAction::Sessions, wire);
     let recent = if cfg!(test) {
         Vec::new()
     } else {
-        crate::device_links::config::app_settings().recent_folders
+        let settings = crate::device_links::config::app_settings();
+        settings.recent_folders(&wire.peer_device_id).to_vec()
     };
     message.folders = Some(crate::device_links::pty::registry::folders(
         &listed, &recent,

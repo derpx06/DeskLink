@@ -639,6 +639,7 @@ impl Config {
                 settings.walk_away_devices.remove(&info.id),
                 settings.gallery_devices.remove(&info.id),
                 settings.dnd_devices.remove(&info.id),
+                settings.folders_by_phone.remove(&info.id).is_some(),
                 // A new identity starts from the computer-wide switches.
                 settings.peer_prefs.remove(&info.id).is_some(),
             ];
@@ -773,6 +774,7 @@ impl Config {
             settings.walk_away_devices.remove(device_id),
             settings.gallery_devices.remove(device_id),
             settings.dnd_devices.remove(device_id),
+            settings.folders_by_phone.remove(device_id).is_some(),
             // What was chosen for that phone alone: not inherited by a later
             // phone under the same id.
             settings.hidden_notifications.remove(device_id),

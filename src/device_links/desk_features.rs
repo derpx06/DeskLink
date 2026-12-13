@@ -535,7 +535,8 @@ pub(crate) fn settings_packet(settings: &AppSettings, device_id: &str) -> Networ
     // desktop has a setting for it, the desk's own state.
     let desk_dnd = super::dnd::desk_state().filter(|_| settings.shares_dnd_with(device_id));
     packet.set("dndSync", desk_dnd.is_some());
-    if let Some(dnd) = desk_dnd {
+    // Left out (the phone then changes nothing) while another phone is why.
+    if let Some(dnd) = desk_dnd.and_then(|_| super::dnd::desk_state_for(device_id)) {
         packet.set("dnd", dnd);
     }
     // Ask on computer (asks.json): what the phone may ask for, on or off,
@@ -762,17 +763,12 @@ pub(crate) fn cancel_transfer(device_id: &str, transfer_id: &str) -> Result<(), 
 }
 
 /// Remembers a folder a phone started a terminal in (newest first, five).
-pub(crate) fn remember_folder(folder: &str) {
+pub(crate) fn remember_folder(device_id: &str, folder: &str) {
     let Some(daemon) = DAEMON.get() else {
         return;
     };
-    let folder = folder.to_string();
     if let Ok(mut config) = daemon.config.lock() {
-        let _ = config.update_settings(|settings| {
-            settings.recent_folders.retain(|known| *known != folder);
-            settings.recent_folders.insert(0, folder);
-            settings.recent_folders.truncate(5);
-        });
+        let _ = config.update_settings(|settings| settings.remember_folder(device_id, folder));
     }
 }
 
@@ -1049,24 +1045,24 @@ fn handoff_phones() -> Vec<(String, bool)> {
 /// and a terminal still running. The one answer for the tray, the top bar and
 /// the window, so none offers what then fails after locking.
 pub(crate) fn handoff_possible() -> bool {
-    handoff_phones().iter().any(|(_, access)| *access)
-        && crate::terminal_previews::sessions()
-            .iter()
-            .any(|info| info.exit_status.is_none())
+    handoff_phones()
+        .iter()
+        .any(|(phone, access)| *access && newest_for(phone).is_some())
 }
 
-/// Locks this computer, always and first, then offers the newest terminal
-/// to every connected phone with terminal access that has proved the
-/// session password, the gate terminals and `finished` alerts sit behind
-/// (best effort).
+/// The newest running terminal `phone` may see.
+fn newest_for(phone: &str) -> Option<super::pty::registry::SessionInfo> {
+    let registry = super::pty::registry::registry().lock().ok()?;
+    registry.newest_for(Some(phone))
+}
+
+/// Locks this computer, always and first, then offers each connected phone
+/// with terminal access that has proved the session password (the gate
+/// terminals and `finished` alerts sit behind) its newest terminal: one it
+/// made or one started here (best effort).
 pub(crate) fn lock_and_hand_off() -> Result<(), String> {
     let phones = handoff_phones();
-    hand_off(
-        super::daemon::lock_desktop,
-        super::pty::registry::newest_session().as_ref(),
-        &phones,
-        try_send,
-    )
+    hand_off(super::daemon::lock_desktop, newest_for, &phones, try_send)
 }
 
 /// [`lock_and_hand_off`] with its effects passed in: `lock` runs first,
@@ -1074,23 +1070,29 @@ pub(crate) fn lock_and_hand_off() -> Result<(), String> {
 /// access.
 fn hand_off(
     lock: impl FnOnce(),
-    newest: Option<&super::pty::registry::SessionInfo>,
+    newest: impl Fn(&str) -> Option<super::pty::registry::SessionInfo>,
     phones: &[(String, bool)],
     mut send: impl FnMut(&str, &NetworkPacket) -> bool,
 ) -> Result<(), String> {
     lock();
-    let newest = newest.ok_or("Locked. No terminal was open to hand off")?;
-    let packet = handoff_packet(
-        &newest.id,
-        &newest.title,
-        newest.cwd.as_deref().unwrap_or("~"),
-    );
-    let mut sent = 0;
+    let (mut sent, mut none_open) = (0, false);
     for (phone, _) in phones.iter().filter(|(_, access)| *access) {
+        let Some(newest) = newest(phone) else {
+            none_open = true;
+            continue;
+        };
+        let packet = handoff_packet(
+            &newest.id,
+            &newest.title,
+            newest.cwd.as_deref().unwrap_or("~"),
+        );
         // Only a packet that went to a ready connection counts.
         if send(phone, &packet) {
             sent += 1;
         }
+    }
+    if sent == 0 && none_open {
+        return Err("Locked. No terminal was open to hand off".into());
     }
     if sent == 0 {
         return Err("Locked. No connected phone could take the terminal: it needs Terminal access, the session password entered on it, and a live connection".into());
@@ -1491,6 +1493,18 @@ mod tests {
             none.get_str("rev"),
             "a change is a new rev"
         );
+        // The desk is in Do Not Disturb because of `phone`: the tablet, which
+        // shares too, is not told.
+        settings.dnd_devices.insert("tablet".into());
+        super::super::dnd::set_cause_for_tests(Some("phone"));
+        let other = settings_packet(&settings, "tablet");
+        assert_eq!(other.get_bool("dndSync"), Some(true));
+        assert_eq!(other.get_bool("dnd"), None);
+        assert_eq!(
+            settings_packet(&settings, "phone").get_bool("dnd"),
+            Some(true)
+        );
+        super::super::dnd::set_cause_for_tests(None);
         super::super::dnd::set_desk_state_for_tests(None);
     }
 
@@ -1539,7 +1553,7 @@ mod tests {
         };
         hand_off(
             || order.borrow_mut().push("lock".into()),
-            Some(&session),
+            |_| Some(session.clone()),
             &phones,
             record,
         )
@@ -1553,7 +1567,7 @@ mod tests {
         order.borrow_mut().clear();
         assert!(hand_off(
             || order.borrow_mut().push("lock".into()),
-            None,
+            |_| None,
             &phones,
             record
         )
@@ -1562,7 +1576,7 @@ mod tests {
         order.borrow_mut().clear();
         assert!(hand_off(
             || order.borrow_mut().push("lock".into()),
-            Some(&session),
+            |_| Some(session.clone()),
             &[],
             record
         )

@@ -1580,3 +1580,13 @@ mod why_not_armed_table {
         assert!(refusal_words("Pad", false, None).contains("did not answer"));
     }
 }
+
+/// What one phone put on the desk clipboard never follows the pointer to
+/// another; text copied at the desk still does.
+#[test]
+fn another_phones_clipboard_does_not_glide() {
+    crate::device_links::daemon::clipboard::note_from_phone("glide: a's secret", "glide-a");
+    assert!(glide_packet("glide-b", "glide: a's secret".into()).is_none());
+    assert!(glide_packet("glide-a", "glide: a's secret".into()).is_some());
+    assert!(glide_packet("glide-b", "glide: typed at the desk".into()).is_some());
+}

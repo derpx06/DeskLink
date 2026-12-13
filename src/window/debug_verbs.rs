@@ -1016,7 +1016,11 @@ pub(super) fn debug_ui_verb(win: &DesklinkWindow, verb: &str, id: &str, arg: &st
             }
         }
         // "fake-dial-recent NUMBER": a number dialled from here lately.
-        "fake-dial-recent" => crate::device_links::dial_recents::add(id),
+        "fake-dial-recent" => {
+            if let Some(device) = win.selected_id() {
+                crate::device_links::dial_recents::add(&device, id);
+            }
+        }
         "dial-pad" => win.show_dial_pad(),
         // "open-contact UID": the selected device's contact, as from search.
         "open-contact" => {

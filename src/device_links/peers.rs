@@ -39,6 +39,7 @@ pub(crate) fn forget_identity_state(device_id: &str) {
     mpris::forget_art_sent(device_id);
     mpris::forget_latest(device_id);
     daemon::clipboard::forget_sent_to(device_id);
+    crate::device_links::dial_recents::clear(device_id);
 }
 
 /// The rest of [`forget_peer`]: ends live shares (which waits on the main

@@ -110,6 +110,14 @@ pub(super) fn clipboard_packet(text: String) -> Option<NetworkPacket> {
     crate::device_links::webrtc::fits_on_wire(&packet).then_some(packet)
 }
 
+/// [`clipboard_packet`] for `device`: never text another phone put here.
+pub(super) fn glide_packet(device: &str, text: String) -> Option<NetworkPacket> {
+    if crate::device_links::daemon::clipboard::from_another_phone(&text, device) {
+        return None;
+    }
+    clipboard_packet(text)
+}
+
 /// G6, off the worker thread (a clipboard read may wait on another app).
 fn send_clipboard(device: &str) {
     static BUSY: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
@@ -131,7 +139,7 @@ fn send_clipboard(device: &str) {
                     .and_then(|mut clipboard| clipboard.get_text())
                     .unwrap_or_default()
             };
-            if let Some(packet) = clipboard_packet(text) {
+            if let Some(packet) = glide_packet(&device, text) {
                 deliver(&device, &packet);
             }
             BUSY.store(false, std::sync::atomic::Ordering::Release);

@@ -289,11 +289,41 @@ pub(crate) fn pad(
     }
 }
 
+/// The phone a number dialled from `selected`'s pad goes to. One out of that
+/// phone's contacts or recents goes to it alone (`confirm_dial` says so if it
+/// cannot call); one typed by hand may go to `able`, a phone that can.
+fn dial_with(
+    number: &str,
+    selected: Option<&str>,
+    contacts: &[Contact],
+    recents: &[String],
+    able: Option<String>,
+) -> Option<String> {
+    let digits = |text: &str| {
+        text.chars()
+            .filter(char::is_ascii_digit)
+            .collect::<String>()
+    };
+    let typed = digits(number);
+    let theirs = contacts
+        .iter()
+        .flat_map(|contact| &contact.phones)
+        .map(|phone| &phone.number)
+        .chain(recents)
+        .any(|known| digits(known) == typed);
+    selected.filter(|_| theirs).map(str::to_string).or(able)
+}
+
 /// Opens the dial pad over `win` for the selected phone's contacts.
 pub(super) fn show(win: &DesklinkWindow) {
-    let contacts = win
-        .selected_id()
-        .map(|id| crate::device_links::contacts::list_for_search(&id))
+    let selected = win.selected_id();
+    let contacts = selected
+        .as_deref()
+        .map(crate::device_links::contacts::list_for_search)
+        .unwrap_or_default();
+    let recents = selected
+        .as_deref()
+        .map(crate::device_links::dial_recents::load)
         .unwrap_or_default();
     let dialog = adw::Dialog::builder()
         .title("Dial")
@@ -302,22 +332,29 @@ pub(super) fn show(win: &DesklinkWindow) {
     let (weak_dialog, weak_win) = (dialog.downgrade(), win.downgrade());
     let (clear_dialog,) = (dialog.downgrade(),);
     let close_dialog = dialog.downgrade();
+    let (theirs, their_recents, phone) = (contacts.clone(), recents.clone(), selected.clone());
     let pad = pad(
         contacts,
-        crate::device_links::dial_recents::load(),
+        recents,
         move |number| {
             if let Some(dialog) = weak_dialog.upgrade() {
                 dialog.close();
             }
             if let Some(win) = weak_win.upgrade() {
-                // The pad suggests the selected phone's contacts: it dials with
-                // that phone, as it is when the button is pressed.
-                let caller = super::calls::selected_caller(&win);
+                let caller = dial_with(
+                    &number,
+                    phone.as_deref(),
+                    &theirs,
+                    &their_recents,
+                    super::calls::selected_caller(&win),
+                );
                 super::confirm_dial(&win, &number, caller.as_deref());
             }
         },
         move || {
-            crate::device_links::dial_recents::clear();
+            if let Some(id) = &selected {
+                crate::device_links::dial_recents::clear(id);
+            }
             if let Some(dialog) = clear_dialog.upgrade() {
                 dialog.close();
             }
@@ -362,6 +399,23 @@ mod tests {
         assert_eq!(press("", "+"), "+");
         assert_eq!(press("1", "+"), "1");
         assert_eq!(press(&"1".repeat(MAX_CHARS), "2").len(), MAX_CHARS);
+    }
+
+    /// One phone's contacts and recents never go out through another.
+    #[test]
+    fn a_number_from_one_phone_is_not_dialled_through_another() {
+        let book = [contact("Alice", "+1 555 0100")];
+        let recents = ["555-0199".to_string()];
+        let b = || Some("b".to_string());
+        // `a` is selected and cannot call; `b` can.
+        for number in ["+15550100", "5550199"] {
+            assert_eq!(
+                dial_with(number, Some("a"), &book, &recents, b()).as_deref(),
+                Some("a"),
+                "{number}"
+            );
+        }
+        assert_eq!(dial_with("12345", Some("a"), &book, &recents, b()), b());
     }
 
     #[test]

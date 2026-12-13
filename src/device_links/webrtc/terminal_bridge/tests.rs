@@ -62,6 +62,20 @@ fn input(id: &str, bytes: &[u8]) -> TerminalChunk {
     }
 }
 
+/// A session started at the computer, which every phone may see.
+fn desk_session(registry: &mut TerminalRegistry, argv: Vec<String>) -> String {
+    let command = CommandBuilder::from_argv(argv.into_iter().map(Into::into).collect());
+    registry
+        .create(
+            Some(command),
+            24,
+            80,
+            crate::device_links::pty::desk::DESK_OWNER,
+        )
+        .unwrap()
+        .id
+}
+
 /// Sends the newline a [`printing_command`] session is waiting for.
 fn poke(bridge: &mut TerminalBridge, registry: &mut TerminalRegistry, id: &str) {
     bridge.handle_chunk(&input(id, b"\n"), registry).unwrap();
@@ -397,7 +411,7 @@ fn the_phone_that_made_the_session_keeps_the_size_until_the_desk_acts() {
 fn typing_does_not_override_another_phones_claim() {
     let mut registry = TerminalRegistry::new();
     let mut first = new_bridge("phone-1");
-    let id = create(&mut first, &mut registry, Some(sleeping_command()));
+    let id = desk_session(&mut registry, sleeping_command());
     let session = registry.get(&id).unwrap();
     session.release_phone_claim("phone-1");
     attach(&mut first, &mut registry, &id);
@@ -423,7 +437,7 @@ fn typing_does_not_override_another_phones_claim() {
 fn only_the_writer_can_claim_the_size() {
     let mut registry = TerminalRegistry::new();
     let mut owner = new_bridge("phone-1");
-    let id = create(&mut owner, &mut registry, Some(sleeping_command()));
+    let id = desk_session(&mut registry, sleeping_command());
     let session = registry.get(&id).unwrap();
     session.release_phone_claim("phone-1");
     let desk_window = session.desk_window_opened();
@@ -575,14 +589,13 @@ fn only_the_first_attached_device_may_type() {
     let mut first = new_bridge("phone-1");
     let mut second = new_bridge("phone-2");
 
-    let id = create(
-        &mut first,
+    let id = desk_session(
         &mut registry,
-        Some(vec![
+        vec![
             "/bin/sh".into(),
             "-c".into(),
             "read line; printf 'got:%s' \"$line\"".into(),
-        ]),
+        ],
     );
     attach(&mut first, &mut registry, &id);
     attach(&mut second, &mut registry, &id);
@@ -617,14 +630,13 @@ fn detaching_hands_the_keyboard_to_the_next_device() {
     let mut registry = TerminalRegistry::new();
     let mut first = new_bridge("phone-1");
     let mut second = new_bridge("phone-2");
-    let id = create(
-        &mut first,
+    let id = desk_session(
         &mut registry,
-        Some(vec![
+        vec![
             "/bin/sh".into(),
             "-c".into(),
             "read line; printf 'got:%s' \"$line\"".into(),
-        ]),
+        ],
     );
     attach(&mut first, &mut registry, &id);
     attach(&mut second, &mut registry, &id);
@@ -852,7 +864,7 @@ fn a_finished_session_is_listed_once_with_its_status() {
 fn revoking_detaches_frees_the_lease_and_leaves_the_session_running() {
     let mut registry = TerminalRegistry::new();
     let mut bridge = new_bridge("phone-1");
-    let id = create(&mut bridge, &mut registry, Some(printing_command("secret")));
+    let id = desk_session(&mut registry, printing_command("secret"));
     attach(&mut bridge, &mut registry, &id);
     assert!(registry.is_writer(&id, "phone-1"));
 
@@ -1568,4 +1580,55 @@ fn an_attached_phone_touches_its_sessions_hourly_so_the_host_keeps_them() {
     // Past it: the session reads as in use.
     bridge.touch_attached(Instant::now() + super::bridge::TOUCH_EVERY);
     assert!(session.idle_for() < Duration::from_millis(50));
+}
+
+/// A phone sees, attaches and closes only its own terminals and the desk's:
+/// another phone's is not listed, and its id is refused.
+#[test]
+fn another_phones_terminal_is_neither_listed_nor_attached() {
+    let mut registry = TerminalRegistry::new();
+    let mut a = new_bridge("phone-a");
+    let mut b = new_bridge("phone-b");
+    let private = create(&mut a, &mut registry, Some(sleeping_command()));
+    let desk = desk_session(&mut registry, sleeping_command());
+
+    let events = attach(&mut b, &mut registry, &private);
+    assert!(error_of(&events).is_some());
+    assert!(output_of(&events).is_empty());
+    assert_eq!(b.offset_for(&private), None);
+
+    control_request(&mut b, &mut registry, TerminalAction::Close, &private);
+    assert!(registry.get(&private).is_some(), "not b's to close");
+    let listed: Vec<String> = b
+        .pump(usize::MAX / 2, &mut registry)
+        .into_iter()
+        .filter_map(|event| match event {
+            TerminalEvent::SendControl(c) => c.sessions,
+            TerminalEvent::SendChunk(_) => None,
+        })
+        .flatten()
+        .map(|info| info.terminal_id)
+        .collect();
+    assert_eq!(listed, std::slice::from_ref(&desk));
+    let newest = |device| registry.newest_for(Some(device)).map(|info| info.id);
+    assert_eq!(newest("phone-b"), Some(desk.clone()), "hand-off too");
+    registry.close(&private);
+    registry.close(&desk);
+}
+
+#[test]
+fn another_phones_finished_job_is_not_announced() {
+    let (a_id, b_id) = (unique("alert-a"), unique("alert-b"));
+    set_consent(&a_id, true);
+    set_consent(&b_id, true);
+    let a = connect(&a_id, true);
+    let b = connect(&b_id, true);
+    let id = create_through(&a.wire);
+    a.replies();
+    announce_finished(&id, "make", 90);
+    assert!(a.replies().iter().any(is_control(TerminalAction::Finished)));
+    assert!(!b.replies().iter().any(is_control(TerminalAction::Finished)));
+    close_globally(&id);
+    end(&a_id, a.token);
+    end(&b_id, b.token);
 }

@@ -199,8 +199,9 @@ pub(crate) fn process_envelope(
             // Remembered after every lock is released (it writes the config).
             if let (Ok(()), Start::In(path)) = (&handled, start) {
                 let folder = crate::device_links::pty::registry::tilde(&path);
+                let device = wire.peer_device_id.clone();
                 crate::device_links::desk_features::run_later(move || {
-                    crate::device_links::desk_features::remember_folder(&folder)
+                    crate::device_links::desk_features::remember_folder(&device, &folder)
                 });
             }
             handled
@@ -303,13 +304,14 @@ pub(crate) fn password_proved(device: &str) -> bool {
 
 pub(crate) fn announce_finished(terminal_id: &str, job: &str, secs: u64) {
     let settings = crate::device_links::config::app_settings();
-    let Ok(mut open) = bridges().lock() else {
+    let (Ok(mut open), Ok(registry)) = (bridges().lock(), registry().lock()) else {
         return;
     };
     for bridge in open.values_mut() {
         // Only phones that could open the terminal now, and want to hear.
         let device = bridge.device();
-        if !settings.alerts_commands_to(device)
+        if !registry.may_see(terminal_id, device)
+            || !settings.alerts_commands_to(device)
             || !terminal_access_allowed(device)
             || !crate::device_links::session_lock::is_unlocked(device, bridge.wire.session_id)
         {
@@ -321,7 +323,7 @@ pub(crate) fn announce_finished(terminal_id: &str, job: &str, secs: u64) {
         finished.secs = Some(secs);
         bridge.queue_always(TerminalEvent::SendControl(finished));
     }
-    drop(open);
+    drop((registry, open));
     wake_pumps();
 }
 

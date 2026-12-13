@@ -790,6 +790,7 @@ pub(super) fn handle_capture_message(
     use crate::device_links::webrtc::capture::{self, Outcome};
     match capture::handle(device_id, phone, message) {
         Outcome::Text { kind, text } => {
+            crate::device_links::daemon::clipboard::note_from_phone(&text, device_id);
             crate::platform::Platform::current()
                 .clipboard
                 .set_text_from_peer(&text);
