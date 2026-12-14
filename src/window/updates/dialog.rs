@@ -211,7 +211,10 @@ pub(super) fn present(window: &DesklinkWindow, model: Popup, sink: Sink) -> adw:
         .margin_start(24)
         .margin_end(24)
         .build();
-    let picture = super::illustration::illustration(model.required);
+    let picture = super::illustration::illustration(
+        model.required,
+        model.to.split(' ').next().unwrap_or(&model.to),
+    );
     content.append(&picture);
     // Hidden when the guidance shows, so the command and Done are in view
     // without scrolling in a dialog that was sized for the first stage.

@@ -32,5 +32,5 @@ DeskLink needs the DeskLink desktop app on your Linux computer.
 - Screen capture: asked each time you share the phone's screen.
 - Camera: to scan the pairing QR code.
 
-DeskLink is free software, based on KDE Connect. Source code: https://github.com/derpx06/desklink-mobile
-Privacy policy: https://github.com/derpx06/desklink-mobile/blob/master/PRIVACY.md
+DeskLink is free software, based on KDE Connect. Source code: https://github.com/derpx06/DeskLink
+Privacy policy: https://github.com/derpx06/DeskLink/blob/master/android/PRIVACY.md

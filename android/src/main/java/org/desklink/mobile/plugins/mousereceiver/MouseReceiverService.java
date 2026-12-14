@@ -124,7 +124,12 @@ public class MouseReceiverService extends AccessibilityService {
      * outside the phone is in control. [edge] is Glide's edge constant. Not touchable, so it never steals a tap.
      */
     public void showEdgeCue(int edge) {
-        hideEdgeCue();
+        // Packets arrive off the main thread, where a window cannot be added. Show and hide are both posted, so they keep their order.
+        if (runHandler != null) runHandler.post(() -> addEdgeCue(edge));
+    }
+
+    private void addEdgeCue(int edge) {
+        removeEdgeCue();
         if (windowManager == null) return;
         final float dp = getResources().getDisplayMetrics().density;
         final int line = Math.max(2, Math.round(3 * dp));
@@ -149,6 +154,10 @@ public class MouseReceiverService extends AccessibilityService {
     }
 
     public void hideEdgeCue() {
+        if (runHandler != null) runHandler.post(this::removeEdgeCue);
+    }
+
+    private void removeEdgeCue() {
         final View v = edgeCue;
         edgeCue = null;
         if (v == null || windowManager == null) return;

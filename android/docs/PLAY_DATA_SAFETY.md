@@ -160,7 +160,7 @@ Access Framework. `MANAGE_EXTERNAL_STORAGE` is not in the manifest.
 
 ## App content
 
-- Privacy policy: https://github.com/derpx06/desklink-mobile/blob/master/PRIVACY.md
+- Privacy policy: https://github.com/derpx06/DeskLink/blob/master/android/PRIVACY.md
 - Ads: no. Target audience: 18+ (developer tool). Content rating: utility, no
   user-generated content shared with others.
 - App access: the reviewer needs the DeskLink desktop app; provide instructions or

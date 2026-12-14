@@ -74,7 +74,7 @@ internal fun UpdateSheetContent(model: UpdateSheetModel, actions: UpdateSheetAct
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         // A landscape phone has no height to spare: the picture goes, the words and buttons keep the room.
-        if (androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp >= 480) UpdateIllustrationCard(warning = model.required)
+        if (androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp >= 480) UpdateIllustrationCard(model.version, warning = model.required)
         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text(
                 title, style = org.desklink.mobile.ui.compose.DeskLinkType.sheetTitle, color = t.text,

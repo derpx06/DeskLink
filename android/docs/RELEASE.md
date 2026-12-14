@@ -135,7 +135,7 @@ Use screenshots of a test session: no real notifications, names or terminal outp
 
 Play Console forms (data safety, permission declarations): see
 `docs/PLAY_DATA_SAFETY.md`. Privacy policy URL:
-https://github.com/derpx06/desklink-mobile/blob/master/PRIVACY.md
+https://github.com/derpx06/DeskLink/blob/master/android/PRIVACY.md
 
 ## 7. Checklist
 

@@ -42,3 +42,6 @@ fun valueBrush(): Brush = Brush.verticalGradient(listOf(Color.Transparent, Color
 
 /** The "Custom" swatch before a colour is chosen: all the hues around a disc. */
 fun rainbowSweepBrush(): Brush = Brush.sweepGradient((0..6).map { Color.hsv(it * 60f % 360f, 0.75f, 1f) })
+
+/** The update sheet's banner: a deep diagonal from [top] to [bottom]. */
+fun updateBannerBrush(top: Color, bottom: Color): Brush = Brush.linearGradient(listOf(top, bottom))
