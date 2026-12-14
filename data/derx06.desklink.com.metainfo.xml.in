@@ -60,7 +60,7 @@
   </branding>
 
   <releases>
-    <release version="0.3.0" type="development" date="2026-11-17">
+    <release version="0.3.0" type="development" date="2026-12-15">
       <description translate="no">
         <p>The first public release, a beta: a steadier connection, notes, and a calmer Home.</p>
         <ul>
