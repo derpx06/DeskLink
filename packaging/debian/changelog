@@ -3,4 +3,4 @@ desklink (0.3.0) unstable; urgency=medium
   * First public release, a beta (see the AppStream release notes).
   * Recommends gstreamer1.0-x: screen sharing on X11 sessions without a portal.
 
- -- derpx06 <manaskhairnar1511@gmail.com>  Tue, 17 Nov 2026 12:00:00 +0000
+ -- derpx06 <manaskhairnar1511@gmail.com>  Tue, 15 Dec 2026 12:00:00 +0000

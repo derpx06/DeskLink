@@ -938,5 +938,5 @@ window.dl-player-window {
 .dl-player-window .dl-art-big { box-shadow: 0 18px 40px alpha(@dl_terminal_bg, 0.38); }
 
 /* The update popup's banner: the new version in the display face. */
-.dl-update-version { font-family: "Instrument Serif", Georgia, serif; font-size: 52px; line-height: 1; }
-.dl-update-version.dl-on-art { color: white; }
+.dl-update-version { font-family: "Instrument Serif", Georgia, serif; font-size: 4em; line-height: 1; }
+.dl-update-version.dl-on-art { color: @dl_terminal_fg; }
