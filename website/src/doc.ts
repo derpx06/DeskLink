@@ -17,7 +17,7 @@ document.addEventListener("click", (e) => {
   }, () => {});
 });
 
-// 404.html sets <base href="/DeskLink/"> so it works at any depth; keep its in-page links (skip, back to top) on this page.
+// 404.html sets <base href="/"> so it works at any depth; keep its in-page links (skip, back to top) on this page.
 if (document.querySelector("base")) {
   for (const a of document.querySelectorAll<HTMLAnchorElement>('a[href^="#"]')) a.href = location.pathname + location.search + a.getAttribute("href");
 }
