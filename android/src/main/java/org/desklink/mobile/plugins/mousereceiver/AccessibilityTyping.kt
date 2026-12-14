@@ -422,10 +422,20 @@ object AccessibilityTyping {
         return node.performAction(AccessibilityNodeInfo.ACTION_PASTE)
     }
 
+    /**
+     * Whether the field is empty and its text is only a placeholder. Usually the field says so. WhatsApp's message box
+     * does not: it reports "Message" as text, with no caret and no letter positions, which a field holding text has.
+     */
+    private fun showsPlaceholder(node: AccessibilityNodeInfo): Boolean =
+        Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && (
+            node.isShowingHintText || (
+                node.textSelectionStart < 0 && node.textSelectionEnd < 0 &&
+                    AccessibilityNodeInfo.EXTRA_DATA_TEXT_CHARACTER_LOCATION_KEY !in node.availableExtraData
+                )
+            )
+
     private fun apply(node: AccessibilityNodeInfo, key: String?, special: Int, ctrl: Boolean, shift: Boolean = false): Boolean {
-        // An empty field reports its hint as its text.
-        val showingHint = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && node.isShowingHintText
-        val current = if (showingHint) "" else node.text?.toString().orEmpty()
+        val current = if (showsPlaceholder(node)) "" else node.text?.toString().orEmpty()
         val reported = Field(current, node.textSelectionStart.takeIf { it >= 0 } ?: current.length,
             node.textSelectionEnd.takeIf { it >= 0 } ?: current.length)
         val owner = node.hashCode() // the node's window and id: another field never inherits a direction
