@@ -2043,6 +2043,13 @@ class WebRtcSessionCoordinator(
             sendAudioLocked(WebRtcRemoteSessionControlKind.AUDIO_DENIED, session, reason = "busy")
             return false
         }
+        // Phone sound is captured through AudioPlaybackCapture, which exists from Android 10: below it the stream would be
+        // silence while the desk reads "sharing". Refused at once, in words (the desk says "it needs Android 10").
+        if (session.source == "system" && !PhoneAudioEngine.supportsPhoneSound()) {
+            audioSessions.end(session.remoteSessionId)
+            sendAudioLocked(WebRtcRemoteSessionControlKind.AUDIO_DENIED, session, reason = "unsupported")
+            return false
+        }
         // A microphone start for a session the desk has since replaced with one for phone sound: a refusal, never a throw
         // out of the service's onStartCommand (that killed the app).
         if (session.source == "system" && projection == null) return false

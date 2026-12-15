@@ -59,6 +59,9 @@ object PhoneAudioEngine {
         .also { it.setAudioRecordEnabled(false) }
         .also { module = it }
 
+    /** AudioPlaybackCapture, the only way to take the phone's own sound, exists from Android 10 (API 29). */
+    fun supportsPhoneSound(sdk: Int = Build.VERSION.SDK_INT) = sdk >= Build.VERSION_CODES.Q
+
     /** The microphone feeds the audio track (opened only once a peer records). */
     fun useMicrophone() {
         releaseCapture()

@@ -24,7 +24,9 @@ Phone and desk as one (owner, 2026-12-07): everything works both ways, smoothly,
 - Grew out of KDE Connect; does not interoperate with it.
 
 ## Never claim
-"End-to-end encrypted" (only the disabled relay is), "sandboxed" Flatpak, Play Store or F-Droid availability, or any feature removed in 0.3 (phone file browsing, presenter, Bluetooth, run commands, drawing pad, webcam, system volume, SMS, automations, Type).
+"sandboxed" Flatpak, Play Store or F-Droid availability, or any feature removed in 0.3 (phone file browsing, presenter, Bluetooth, run commands, drawing pad, webcam, system volume, SMS, automations, Type).
+
+"End-to-end encrypted" is allowed (owner, 2026-12-15): the link is mutual TLS straight between the paired devices (and an end-to-end layer through the optional relay), with no server in the middle that could read it.
 
 ## Brand
 Name: DeskLink. Never presented as a KDE product; no KDE artwork. Icon colours blue #4F88FF→#3B5BF0, teal #30BCA2, coral #FF6A55. App accent for marketing assets: periwinkle #A9B4FF on near-black (owner's choice, 2026-12-04).
