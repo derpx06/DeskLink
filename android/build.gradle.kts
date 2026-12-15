@@ -99,6 +99,9 @@ android {
                 it.setForkEvery(300)
                 // -Ddesklink.shots=<dir>: where the screenshot harness writes (it reads the property in the test JVM).
                 System.getProperty("desklink.shots")?.let { dir -> it.systemProperty("desklink.shots", dir) }
+                // -ProbolectricRepoUrl=<maven mirror>: where Robolectric downloads its Android jars (CI's second try uses Google's mirror
+                // of Maven Central when GitHub's runners are refused by repo1.maven.org).
+                providers.gradleProperty("robolectricRepoUrl").orNull?.let { url -> it.systemProperty("robolectric.dependency.repo.url", url) }
             }
         }
     }

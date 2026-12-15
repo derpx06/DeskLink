@@ -42,7 +42,7 @@ jobs:
             # Robolectric class at once (it did on 2026-12-15). Only that failure is retried; a real test failure is not.
             grep -q MavenArtifactFetcher /tmp/ci-unit.log || exit 1
             echo "::warning::Robolectric could not download its Android jars; running the tests once more"
-            ./gradlew --no-daemon testDebugUnitTest 2>&1 | tee /tmp/ci-unit.log
+            ./gradlew --no-daemon testDebugUnitTest -ProbolectricRepoUrl=https://maven-central.storage-download.googleapis.com/maven2 2>&1 | tee /tmp/ci-unit.log
           }
 
       # The log is not readable without a login, so say what failed as annotations.
