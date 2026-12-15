@@ -18,10 +18,11 @@ object RingVolume {
 
     @JvmStatic
     fun remember(context: Context, volume: Int) =
-        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit { putInt(KEY, volume) }
+        // commit, not apply: the whole point is that a ring that dies right after still finds its volume waiting.
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit(commit = true) { putInt(KEY, volume) }
 
     @JvmStatic
-    fun forget(context: Context) = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit { remove(KEY) }
+    fun forget(context: Context) = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit(commit = true) { remove(KEY) }
 
     /** The volume a dead ring left to restore, or null. */
     fun pending(context: Context): Int? =

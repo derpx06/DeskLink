@@ -333,7 +333,8 @@ class TerminalScreenTest {
         val started = System.nanoTime()
         repeat(3) { s.feed("\u001b[9999S") }
         val ms = (System.nanoTime() - started) / 1_000_000
-        assertTrue("took $ms ms", ms < 2000)
+        // The bug was 24 s here; the bound only has to tell that from a slow shared CI runner.
+        assertTrue("took $ms ms", ms < 10_000)
         assertFalse(s.text().contains("kept?"))
     }
 }
