@@ -1,5 +1,5 @@
 /* The Get it switcher: Linux or Android, then the distribution, with the exact commands and copy buttons. */
-const REL = "https://github.com/derpx06/DeskLink/releases/latest";
+const REL = "https://github.com/derpx06/DeskLink/releases";
 const $ = <T extends HTMLElement>(sel: string, r: ParentNode = document) => r.querySelector<T>(sel)!;
 
 /* Get it: Linux or Android, then the distribution; the exact commands, with copy buttons */

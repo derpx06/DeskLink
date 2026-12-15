@@ -554,6 +554,8 @@ class NotificationsPlugin : Plugin(), NotificationReceiver.NotificationListener 
         val repliableNotification = pendingIntents.get(id)
         if (repliableNotification == null) {
             Log.e(TAG, "No such notification")
+            // The card on the desk is for a notification that is gone: it is taken down, never left to fail silently.
+            sendNotificationCancellation(id)
             return
         }
         val remoteInputs = arrayOfNulls<RemoteInput>(repliableNotification.remoteInputs.size)
@@ -571,6 +573,8 @@ class NotificationsPlugin : Plugin(), NotificationReceiver.NotificationListener 
             sendFromBackground(repliableNotification.pendingIntent, localIntent)
         } catch (e: PendingIntent.CanceledException) {
             Log.e(TAG, "replyToNotification error (" + e.javaClass.getSimpleName() + ")")
+            // The app cancelled the reply handle (the conversation was dismissed): the desk's card goes, as for any other action.
+            sendNotificationCancellation(id)
         }
         // Not taken: the card stays open and a second reply goes through the same handle (removal drops it).
     }

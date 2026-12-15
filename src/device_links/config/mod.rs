@@ -684,7 +684,11 @@ impl Config {
     /// Computers are never candidates: two desktops of one name (a default
     /// hostname) are two machines, and both are paired on purpose.
     fn queue_lookalikes(&mut self, info: &DeviceInfo) {
-        if matches!(info.device_type.as_str(), "laptop" | "desktop") {
+        self.queue_lookalikes_of(&info.id, &info.name, &info.device_type);
+    }
+
+    fn queue_lookalikes_of(&mut self, id: &str, name: &str, device_type: &str) {
+        if matches!(device_type, "laptop" | "desktop") {
             return;
         }
         let candidates: Vec<ReplacementCandidate> = self
@@ -692,18 +696,25 @@ impl Config {
             .trusted_devices
             .values()
             .filter(|known| {
-                known.id != info.id
-                    && known.name == info.name
-                    && same_kind(&known.device_type, &info.device_type)
+                known.id != id && known.name == name && same_kind(&known.device_type, device_type)
             })
             .map(|known| ReplacementCandidate {
                 old_id: known.id.clone(),
-                new_id: info.id.clone(),
-                name: info.name.clone(),
+                new_id: id.to_string(),
+                name: name.to_string(),
             })
             .collect();
         if let Ok(mut queued) = replacement_candidates().lock() {
             queued.extend(candidates);
+        }
+    }
+
+    /// Queues the lookalike records of an already paired, connected device to be judged again. The queue lives in memory and
+    /// is filled once, when a pairing succeeds: a twin kept then (the old record was at another address) was never judged
+    /// again, after a restart or ever, and a setting bound to it (Glide) waited for a phone that no longer exists.
+    pub fn queue_twins_of(&mut self, device_id: &str) {
+        if let Some(known) = self.stored.trusted_devices.get(device_id).cloned() {
+            self.queue_lookalikes_of(&known.id, &known.name, &known.device_type);
         }
     }
 

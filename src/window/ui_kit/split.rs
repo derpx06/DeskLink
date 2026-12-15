@@ -140,7 +140,9 @@ fn save(key: &str, width: i32) {
         let _ = std::fs::create_dir_all(dir);
     }
     if let Ok(text) = serde_json::to_string(&all) {
-        if let Err(error) = std::fs::write(&path, text) {
+        // Atomic (a temporary file, then a rename): a crash or a power cut mid-save left an empty file, and every divider
+        // then silently went back to its default width.
+        if let Err(error) = crate::device_links::config::write_private(&path, text.as_bytes()) {
             eprintln!("[UI] Could not save the layout: {error}");
         }
     }

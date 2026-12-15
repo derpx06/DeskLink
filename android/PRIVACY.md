@@ -1,6 +1,6 @@
 # DeskLink privacy policy
 
-Last updated: 2026-10-25. Applies to the DeskLink Android app (`org.desklink.mobile`)
+Last updated: 2026-12-15. Applies to the DeskLink Android app (`org.desklink.mobile`)
 from version 0.3.0.
 
 DeskLink connects your phone to your own computer running DeskLink. It has no

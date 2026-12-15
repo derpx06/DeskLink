@@ -442,6 +442,20 @@ pub(crate) fn attach_bootstrap_link(
         crate::device_links::core::Adoption::Register => {}
     }
 
+    // `paired` was read from the trust store at the start of this handshake, and a slow one (it can wait for the phone's
+    // other connection) outlives an unpair: registering it would make a Paired session for a phone the person just removed,
+    // with features flowing until the link dropped. The store is asked again here, at the one place every link is attached.
+    if paired
+        && !config
+            .lock()
+            .map(|config| config.is_trusted(device_id))
+            .unwrap_or(false)
+    {
+        link.close();
+        return Err(format!(
+            "Refused a link for {device_id}: it was unpaired while the link was being set up"
+        ));
+    }
     let registration = sessions
         .register_link(device_id.to_string(), link, paired)
         .map_err(|error| error.to_string())?;

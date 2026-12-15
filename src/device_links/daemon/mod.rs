@@ -520,6 +520,8 @@ impl DaemonWorker {
             let mut tick: u32 = 0;
             let mut last_reachable: Vec<(String, bool)> = Vec::new();
             let mut last_quiet: Vec<String> = Vec::new();
+            let mut last_twin_check =
+                std::time::Instant::now() - std::time::Duration::from_secs(30);
             while !shutdown.load(Ordering::Acquire) {
                 tick = tick.wrapping_add(1);
                 // Every second while a window shows them, else every five.
@@ -562,6 +564,19 @@ impl DaemonWorker {
                 }
                 run_liveness_tick(&sessions, &devices, &config);
                 let connections = sessions.connection_snapshot();
+                // A twin record of a phone that is connected right now is judged again every 30 s (same machine, offline:
+                // replaced, and a Glide setting moves with it; a second phone of one model stays).
+                if last_twin_check.elapsed() >= std::time::Duration::from_secs(30) {
+                    last_twin_check = std::time::Instant::now();
+                    if let Ok(mut config) = config.lock() {
+                        for connection in connections
+                            .iter()
+                            .filter(|c| c.feature_transport_ready && c.paired)
+                        {
+                            config.queue_twins_of(&connection.device_id);
+                        }
+                    }
+                }
                 state::reconcile_connection_status(&devices, &connections);
                 // "Checking connection…" shows or clears: the window learns
                 // at once, not at its next tick.

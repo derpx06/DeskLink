@@ -1308,14 +1308,39 @@ pub(crate) fn dispatch_webrtc_feature_packet(
                 );
                 // Its own thread (UNLOCK-7): logind and /proc waits (2 s each)
                 // must not stall the other desk-features jobs.
-                let _ = std::thread::Builder::new()
+                // A paired device that loops sends no more than a few at once: the rest are dropped, said once in a while
+                // (each thread waits on logind and /proc, so an unbounded count was a way to pile them up).
+                static UNLOCK_IN_FLIGHT: std::sync::atomic::AtomicUsize =
+                    std::sync::atomic::AtomicUsize::new(0);
+                const MAX_UNLOCK_THREADS: usize = 4;
+                struct Slot;
+                impl Drop for Slot {
+                    fn drop(&mut self) {
+                        UNLOCK_IN_FLIGHT.fetch_sub(1, std::sync::atomic::Ordering::SeqCst);
+                    }
+                }
+                if UNLOCK_IN_FLIGHT.fetch_add(1, std::sync::atomic::Ordering::SeqCst)
+                    >= MAX_UNLOCK_THREADS
+                {
+                    UNLOCK_IN_FLIGHT.fetch_sub(1, std::sync::atomic::Ordering::SeqCst);
+                    crate::device_links::limits::log_limited(
+                        "unlock-flood",
+                        "too many unlock approvals at once from a paired device; the extra ones were dropped",
+                    );
+                    return Ok(());
+                }
+                let slot = Slot;
+                let spawned = std::thread::Builder::new()
                     .name("desklink-unlock".into())
                     .spawn(move || {
+                        let _slot = slot;
                         crate::device_links::desk_features::handle_unlock_approval(
                             &device_id,
                             nonce.as_deref(),
                         )
                     });
+                // A thread that could not start never ran, and its `slot` was dropped with the closure: nothing leaks.
+                drop(spawned);
                 return Ok(());
             }
             // A lock command damped by the settle window (`apply_lock_request`

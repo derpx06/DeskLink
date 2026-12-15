@@ -828,6 +828,16 @@ class WebRtcTransport(
             if (!encoderGaveUp) {
                 encoderGaveUp = true
                 Log.e(TAG, "Screen encoder failed at ${width}x$height, the smallest capture size; giving up")
+                // A share that says "on" and sends nothing is never left: it ends, the person is told why and the
+                // computer is told it ended (the same path as a revoked capture). Off the encoder thread and outside
+                // this monitor, as the retry below.
+                thread(name = "DeskLink-encoder-gaveup") {
+                    val live = synchronized(this) { activeScreenCaptureEpoch != null }
+                    if (live) {
+                        stopScreenCapture()
+                        observer.onScreenCaptureStopped("This phone's video encoder failed at every size. Try sharing again")
+                    }
+                }
             }
             return
         }

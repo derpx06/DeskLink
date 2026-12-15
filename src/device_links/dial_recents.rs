@@ -62,7 +62,7 @@ fn save_to(path: &Path, device: &str, numbers: Vec<String>) {
         // Dialled numbers: private and atomic, like every other store.
         let _ = crate::device_links::private_fs::create_dir_all(dir);
         let _ = serde_json::to_string(&all)
-            .map(|text| crate::device_links::private_fs::write(path, text.as_bytes()));
+            .map(|text| crate::device_links::config::write_private(path, text.as_bytes()));
     }
 }
 

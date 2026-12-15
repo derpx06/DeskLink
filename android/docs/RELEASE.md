@@ -93,7 +93,8 @@ versionCode, not the version) for each release; Play, F-Droid and the GitHub rel
 
 - `ci.yml` runs unit tests, `lintDebug` and an unsigned `assembleRelease` on every
   push and pull request.
-- `release.yml` runs on a `v*` tag (`git tag v0.3.0 && git push origin v0.3.0`; the tag must equal `versionName`).
+- `android-release.yml` runs on an `android-v*` tag (`git tag android-v0.3.0 && git push origin android-v0.3.0`; the tag
+  without `android-` must equal `versionName`). A plain `v*` tag is the DESKTOP release (`release.yml`) and builds no APK.
   It checks the tag against `versionName`, runs the unit tests and the dex guard,
   builds the APK and AAB, signs them if the secrets below exist, writes `SHA256SUMS`, and
   publishes everything to a GitHub **prerelease** (0.x is a beta) whose notes are the version's

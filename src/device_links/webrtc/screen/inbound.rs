@@ -284,6 +284,11 @@ pub(crate) fn resume_parked(device_id: &str) -> bool {
         }
         Err(error) => {
             eprintln!("[DeskLink] Could not show the phone's screen again: {error}");
+            // Kept, not lost: webrtcbin makes this pad once per connection, so a pad dropped here left every later
+            // view of this phone blank until the peer was rebuilt. The next view tries again.
+            if let Ok(mut map) = parked().lock() {
+                map.insert(device_id.to_string(), (pipeline, pad));
+            }
             false
         }
     }

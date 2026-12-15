@@ -141,8 +141,10 @@ class NotesActivity : AppCompatActivity() {
     @Suppress("DEPRECATION")
     // The sender's word: file: paths and this app's own provider are refused (as ShareIntake does).
     private fun sharedStreams(intent: Intent): List<android.net.Uri> = org.desklink.mobile.plugins.share.ShareUris.fromOutside(this, when (intent.action) {
-        Intent.ACTION_SEND -> listOfNotNull(intent.getParcelableExtra<android.net.Uri>(Intent.EXTRA_STREAM))
-        Intent.ACTION_SEND_MULTIPLE -> intent.getParcelableArrayListExtra<android.net.Uri>(Intent.EXTRA_STREAM).orEmpty()
+        // Read as Parcelable and kept only when a Uri: another app may send anything in the extra (a list of strings
+        // threw a ClassCastException here, on the main thread, from an exported alias).
+        Intent.ACTION_SEND -> listOfNotNull(runCatching { intent.getParcelableExtra<android.os.Parcelable>(Intent.EXTRA_STREAM) as? android.net.Uri }.getOrNull())
+        Intent.ACTION_SEND_MULTIPLE -> runCatching { intent.getParcelableArrayListExtra<android.os.Parcelable>(Intent.EXTRA_STREAM).orEmpty().filterIsInstance<android.net.Uri>() }.getOrDefault(emptyList())
         else -> emptyList()
     })
 

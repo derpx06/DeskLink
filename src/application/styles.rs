@@ -232,7 +232,8 @@ pub(crate) fn save_appearance(choice: &str) {
         if let Some(dir) = path.parent() {
             let _ = std::fs::create_dir_all(dir);
         }
-        if let Err(error) = std::fs::write(&path, choice) {
+        // Atomic: an empty file after a crash read as "system" and silently dropped the person's light or dark choice.
+        if let Err(error) = crate::device_links::config::write_private(&path, choice.as_bytes()) {
             eprintln!("[UI] Could not save the appearance: {error}");
         }
     }

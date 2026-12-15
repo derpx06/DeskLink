@@ -193,6 +193,11 @@ impl SessionLock {
         if correct && (changed || state.locked_until.is_some_and(|until| until > now)) {
             return Err(PASSWORD_REQUIRED.to_string());
         }
+        // A WRONG answer to a question asked before the password changed or the phone was unpaired counts for nothing
+        // either: it was a guess at a password that no longer exists, and must not count towards a lockout of the new one.
+        if !correct && changed {
+            return Err(PASSWORD_REQUIRED.to_string());
+        }
         if correct {
             *state = DeviceState {
                 unlocked_session: Some(session),

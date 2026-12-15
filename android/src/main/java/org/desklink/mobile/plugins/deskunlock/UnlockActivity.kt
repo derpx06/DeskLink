@@ -123,11 +123,14 @@ class UnlockActivity : AppCompatActivity() {
         }
         if (prompting) return
         prompting = true
+        // The desk this prompt names: a second desk's ask arriving meanwhile moves [deviceId] (onNewIntent), and the person's
+        // fingerprint must approve the one the prompt said, never the newer one.
+        val askedBy = deviceId
         Biometrics.prompt(this, getString(R.string.unlock_title, desk), getString(R.string.unlock_prompt_subtitle), Biometrics.STRONG_OR_CREDENTIAL, negative = null) { result ->
             prompting = false
             when (result) {
                 is BiometricResult.Succeeded -> {
-                    val sent = plugin?.approve() == true
+                    val sent = DeskLinkApplication.getInstance().getDevicePlugin(askedBy, DeskUnlockPlugin::class.java)?.approve() == true
                     if (!sent) DeskToast.system(this, R.string.unlock_expired, true)
                     finish()
                 }

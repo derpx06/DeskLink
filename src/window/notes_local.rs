@@ -94,10 +94,23 @@ fn path() -> PathBuf {
 }
 
 fn load() -> Local {
-    std::fs::read(path())
-        .ok()
-        .and_then(|bytes| serde_json::from_slice(&bytes).ok())
-        .unwrap_or_default()
+    let Ok(bytes) = std::fs::read(path()) else {
+        return Local::default();
+    };
+    serde_json::from_slice(&bytes).unwrap_or_else(|error| {
+        // A damaged file is kept aside, never silently replaced by the next save: the labels and reminders in it are
+        // the person's, and the copy can be read or repaired by hand.
+        let ms = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map_or(0, |d| d.as_millis());
+        let aside = path().with_extension(format!("corrupt-{ms}"));
+        eprintln!(
+            "[UI] The notes labels file could not be read ({error}); kept as {}",
+            aside.display()
+        );
+        let _ = std::fs::rename(path(), aside);
+        Local::default()
+    })
 }
 
 fn save(local: &Local) {

@@ -320,6 +320,25 @@ fn pairing_a_lookalike_queues_a_candidate_and_deletes_nothing() {
         "only the same name and kind (a phone and a tablet are one kind)"
     );
     assert_eq!(ours(take_replacement_candidates()), 0, "taken once");
+    // A twin kept at pairing time (or lost with a restart) is judged again for a device that is connected now.
+    config.queue_twins_of(&fresh);
+    let again: Vec<_> = take_replacement_candidates()
+        .into_iter()
+        .filter(|candidate| candidate.new_id == fresh)
+        .collect();
+    assert_eq!(
+        again.len(),
+        1,
+        "the old record is queued again, nothing else"
+    );
+    assert_eq!(again[0].old_id, old);
+    config.queue_twins_of(&desk);
+    assert!(
+        take_replacement_candidates()
+            .into_iter()
+            .all(|candidate| candidate.new_id != desk),
+        "a computer never has twins"
+    );
     let _ = fs::remove_dir_all(dir);
 }
 
