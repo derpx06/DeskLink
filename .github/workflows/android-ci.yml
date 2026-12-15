@@ -7,6 +7,7 @@ on:
     paths: ['android/**', '.github/workflows/android-ci.yml']
   pull_request:
     paths: ['android/**', '.github/workflows/android-ci.yml']
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -35,7 +36,14 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
       - name: Unit tests
         shell: bash
-        run: ./gradlew --no-daemon testDebugUnitTest 2>&1 | tee /tmp/ci-unit.log
+        run: |
+          ./gradlew --no-daemon testDebugUnitTest 2>&1 | tee /tmp/ci-unit.log || {
+            # Robolectric fetches its Android jars from Maven Central at test time; one failed download fails every
+            # Robolectric class at once (it did on 2026-12-15). Only that failure is retried; a real test failure is not.
+            grep -q MavenArtifactFetcher /tmp/ci-unit.log || exit 1
+            echo "::warning::Robolectric could not download its Android jars; running the tests once more"
+            ./gradlew --no-daemon testDebugUnitTest 2>&1 | tee /tmp/ci-unit.log
+          }
 
       # The log is not readable without a login, so say what failed as annotations.
       - name: What failed

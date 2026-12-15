@@ -9,6 +9,7 @@ on:
     paths-ignore: ['android/**', '.github/workflows/android-*.yml']
   # The release workflow runs this first and publishes only if it passes.
   workflow_call:
+  workflow_dispatch:
 
 # One run per branch; a newer push cancels the older one.
 concurrency:
@@ -138,6 +139,8 @@ jobs:
     steps:
       - name: Install dependencies
         run: |
+          # A mirror that hiccups once (apt exit 100) must not fail the release: retry each download.
+          echo 'Acquire::Retries "5";' > /etc/apt/apt.conf.d/80retries
           apt-get update
           apt-get install -y --no-install-recommends \
             build-essential ca-certificates curl git pkg-config gettext \
