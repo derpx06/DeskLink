@@ -606,6 +606,9 @@ fn run_desktop_portal_worker(
             if told.is_none() && tell_desk_about_failure(&reason) {
                 if let Ok(mut failed) = share_failures().lock() {
                     failed.push((device_id.clone(), reason.clone()));
+                    // Only the newest are worth showing: a phone that keeps asking must not grow this unseen.
+                    let extra = failed.len().saturating_sub(16);
+                    failed.drain(..extra);
                 }
                 crate::device_links::daemon::state::nudge_tickers();
             }

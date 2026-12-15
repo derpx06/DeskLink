@@ -108,11 +108,12 @@ impl DeviceInfo {
             name,
             device_type: packet
                 .get_str("deviceType")
+                .filter(|kind| kind.len() <= 32)
                 .unwrap_or("unknown")
                 .to_string(),
             protocol_version: packet.get_i64("protocolVersion").unwrap_or(-1),
-            incoming_capabilities: string_array(packet.body.get("incomingCapabilities")),
-            outgoing_capabilities: string_array(packet.body.get("outgoingCapabilities")),
+            incoming_capabilities: bounded_capabilities(packet.body.get("incomingCapabilities")),
+            outgoing_capabilities: bounded_capabilities(packet.body.get("outgoingCapabilities")),
             caps: {
                 let mut caps = string_array(packet.body.get("caps"));
                 caps.retain(|cap| cap.len() <= 48);
@@ -182,6 +183,15 @@ fn is_valid_device_id(id: &str) -> bool {
             .all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-')
 }
 
+/// A peer's capability list as it announced it, but no more than a real peer has (a packet type name is short and there
+/// are a few dozen): a hostile identity packet must not make every device record carry thousands of long strings.
+fn bounded_capabilities(value: Option<&serde_json::Value>) -> Vec<String> {
+    let mut list = string_array(value);
+    list.retain(|capability| capability.len() <= 96);
+    list.truncate(256);
+    list
+}
+
 #[cfg(test)]
 mod tests {
     #[test]
@@ -200,6 +210,32 @@ mod tests {
                 .app_version,
             None
         );
+    }
+
+    /// A hostile identity packet cannot make a device record carry thousands of long strings.
+    #[test]
+    fn an_identity_packets_lists_and_type_are_bounded() {
+        let info =
+            super::DeviceInfo::local("abcdefgh_1234_abcdefgh_1234_abcd".into(), "Desk".into());
+        let mut packet = info.to_identity_packet(1716);
+        let many: Vec<serde_json::Value> = (0..5000)
+            .map(|n| serde_json::Value::from(format!("desklink.type.{n}")))
+            .chain([serde_json::Value::from("x".repeat(500))])
+            .collect();
+        packet
+            .body
+            .insert("incomingCapabilities".into(), many.clone().into());
+        packet
+            .body
+            .insert("outgoingCapabilities".into(), many.into());
+        packet
+            .body
+            .insert("deviceType".into(), "y".repeat(200).into());
+        let back = super::DeviceInfo::from_identity_packet(&packet).unwrap();
+        assert_eq!(back.incoming_capabilities.len(), 256);
+        assert_eq!(back.outgoing_capabilities.len(), 256);
+        assert!(back.incoming_capabilities.iter().all(|c| c.len() <= 96));
+        assert_eq!(back.device_type, "unknown");
     }
 
     #[test]
