@@ -120,14 +120,18 @@ class ScreenControlPlugin : Plugin() {
      * when a frame actually reaches a renderer ([noteRemoteFrame]).
      */
     fun onRemoteVideoTrack(track: VideoTrack) {
+        val id = device.deviceId
         synchronized(remoteVideoLock) {
-            remoteVideoTrack?.let { oldTrack ->
-                remoteVideoSinks.values.forEach { runCatching { oldTrack.removeSink(it) } }
+            // Per computer: a second paired computer's track must not take this one's renderers, and its peer closing must
+            // not blank this one's picture (the track and the viewers were once one shared field for the whole app).
+            remoteVideoTracks[id]?.let { oldTrack ->
+                viewersOf(id).forEach { runCatching { oldTrack.removeSink(it.forwarding) } }
             }
-            remoteVideoTrack = track
-            Log.i(TAG, "Desktop video track installed (${track.id()}), ${remoteVideoSinks.size} renderer(s) waiting")
-            remoteVideoSinks.values.forEach { sink ->
-                runCatching { track.addSink(sink) }
+            remoteVideoTracks[id] = track
+            val waiting = viewersOf(id)
+            Log.i(TAG, "Desktop video track installed (${track.id()}), ${waiting.size} renderer(s) waiting")
+            waiting.forEach { viewer ->
+                runCatching { track.addSink(viewer.forwarding) }
                     .onFailure { Log.w(TAG, "Could not attach a renderer to the desktop track", it) }
             }
         }
@@ -144,12 +148,13 @@ class ScreenControlPlugin : Plugin() {
             // saw a frame and said "Connecting" over a moving picture, and never asked for control.
             val id = device.deviceId
             val forwardingSink = SizeTrackingVideoSink(sink) { (of(id) ?: this).noteRemoteFrame() }
-            remoteVideoSinks[sink] = forwardingSink
-            Log.i(TAG, "Renderer attached; desktop track ${if (remoteVideoTrack == null) "not yet installed" else "present"}")
+            remoteVideoSinks[sink] = Viewer(id, forwardingSink)
+            val track = remoteVideoTracks[id]
+            Log.i(TAG, "Renderer attached; desktop track ${if (track == null) "not yet installed" else "present"}")
             // A track from a peer that has since closed is disposed; touching it
             // throws, and this runs on the UI thread.
-            remoteVideoTrack?.let { track ->
-                runCatching { track.addSink(forwardingSink) }
+            track?.let {
+                runCatching { it.addSink(forwardingSink) }
                     .onFailure { Log.w(TAG, "Could not attach a renderer to the desktop track", it) }
             }
         }
@@ -158,18 +163,18 @@ class ScreenControlPlugin : Plugin() {
     /** Detaches a renderer and stops forwarding frames to it. */
     fun detachRemoteVideoSink(sink: VideoSink) {
         synchronized(remoteVideoLock) {
-            remoteVideoSinks.remove(sink)?.let { forwardingSink ->
-                remoteVideoTrack?.let { runCatching { it.removeSink(forwardingSink) } }
+            remoteVideoSinks.remove(sink)?.let { viewer ->
+                remoteVideoTracks[viewer.deviceId]?.let { runCatching { it.removeSink(viewer.forwarding) } }
             }
         }
     }
 
     fun clearRemoteVideoTrack() {
+        val id = device.deviceId
         synchronized(remoteVideoLock) {
-            remoteVideoTrack?.let { track ->
-                remoteVideoSinks.values.forEach { runCatching { track.removeSink(it) } }
+            remoteVideoTracks.remove(id)?.let { track ->
+                viewersOf(id).forEach { runCatching { track.removeSink(it.forwarding) } }
             }
-            remoteVideoTrack = null
         }
     }
 
@@ -752,8 +757,12 @@ class ScreenControlPlugin : Plugin() {
         fun of(deviceId: String?): ScreenControlPlugin? = deviceId?.let { current[it] }
 
         private val remoteVideoLock = Any()
-        private var remoteVideoTrack: VideoTrack? = null
-        private val remoteVideoSinks = ConcurrentHashMap<VideoSink, VideoSink>()
+        private val remoteVideoTracks = ConcurrentHashMap<String, VideoTrack>()
+
+        /** A renderer shown for one computer, and the forwarder that feeds it that computer's frames. */
+        private class Viewer(val deviceId: String, val forwarding: VideoSink)
+        private val remoteVideoSinks = ConcurrentHashMap<VideoSink, Viewer>()
+        private fun viewersOf(deviceId: String) = remoteVideoSinks.values.filter { it.deviceId == deviceId }
 
         private class SizeTrackingVideoSink(
             private val downstream: VideoSink,
