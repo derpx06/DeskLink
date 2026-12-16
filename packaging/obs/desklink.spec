@@ -113,6 +113,8 @@ export RUSTFLAGS="%{?build_rustflags} -Cdebuginfo=0"
 %doc README.md
 %{_bindir}/%{name}
 %{_datadir}/%{name}/
+# meson installs it for a /usr prefix (bigger UDP buffer for the phone's screen).
+%{_prefix}/lib/sysctl.d/60-desklink.conf
 %{_datadir}/gnome-shell/extensions/desklink@derx06.github.io/
 %{_datadir}/gnome-shell/search-providers/%{appid}.search-provider.ini
 %{_datadir}/applications/%{appid}.desktop

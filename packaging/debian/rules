@@ -22,6 +22,11 @@ override_dh_auto_configure:
 	fi
 	dh_auto_configure
 
+# dh_clean deletes *.orig, which would remove the vendored crates' Cargo.toml.orig and fail
+# cargo's checksum check.
+override_dh_clean:
+	dh_clean -X.orig
+
 override_dh_auto_clean:
 	dh_auto_clean
 	rm -rf $(CARGO_HOME)
