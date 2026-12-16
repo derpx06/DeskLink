@@ -730,7 +730,16 @@ fn run_desktop_portal_worker(
     // bring the viewer's `audio-request` (it is refused without a share).
     pinging.store(false, Ordering::Release);
     crate::device_links::webrtc::audio_session::begin_screen(&device_id);
-    if send_remote_session_message(&*peer, &wire, &ready).is_err() {
+    if let Err(error) = send_remote_session_message(&*peer, &wire, &ready) {
+        // The share is over before it began: what was opened for it is closed, and it is said.
+        eprintln!("[DeskLink] Could not tell the device the screen is ready: {error}");
+        if let Ok(mut open) = remote_session::sessions().lock() {
+            if let Some(session) = open.get_mut(&device_id) {
+                session.stop_if_current(&session_id);
+            }
+        }
+        end_screen_sound(&*peer, &wire, &attempt_id);
+        portal.release_all();
         return;
     }
     // The viewer wanted control with the view: the portal dialog just answered it
