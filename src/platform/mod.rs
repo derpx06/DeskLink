@@ -254,6 +254,9 @@ pub struct Probe {
     /// `wl-paste` is not on `PATH`. Only ever true on a real machine that was asked; an empty
     /// machine does not claim it, so the facts of a test stay unchanged.
     pub wl_clipboard_missing: bool,
+    /// `wl-paste --watch` exits at once here (a compositor that dropped the protocol this
+    /// wl-clipboard speaks, such as Plasma 6.6). Only asked on a Wayland session, as above.
+    pub wl_watch_refused: bool,
     /// Enabled GNOME Shell extensions that deform a window while it moves (wobbly windows). The
     /// compositor's screen capture does not see a deformed window, so a shared screen loses it
     /// for the whole drag (GNOME Shell issue 7116). Empty on any machine that was not asked.

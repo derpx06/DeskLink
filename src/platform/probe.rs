@@ -244,6 +244,9 @@ impl Probe {
         }
         probe.terminals = crate::device_links::pty::desk::installed_terminals();
         probe.wl_clipboard_missing = !on_path("wl-paste");
+        probe.wl_watch_refused = !probe.wl_clipboard_missing
+            && std::env::var_os("WAYLAND_DISPLAY").is_some()
+            && wl_watch_refused();
         probe.capture_hiding_extensions = capture_hiding_extensions();
         probe.config_writable = config_writable();
         probe.discovery_sharers = discovery_sharers();
@@ -435,3 +438,15 @@ const PORTAL_INTERFACES: [&str; 5] = [
     "Background",
     "Notification",
 ];
+
+/// Whether the clipboard watch DeskLink uses ends by itself with a failure. A working watch
+/// runs until `timeout` stops it (status 124).
+fn wl_watch_refused() -> bool {
+    std::process::Command::new("timeout")
+        .args(["1", "wl-paste", "--watch", "true"])
+        .stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .status()
+        .is_ok_and(|status| status.code() != Some(124) && !status.success())
+}

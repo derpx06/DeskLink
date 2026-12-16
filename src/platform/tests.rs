@@ -407,8 +407,15 @@ fn wayland_copies_on_a_non_gnome_desktop_need_wl_clipboard_and_say_so() {
     assert_eq!(clipboard.level, Level::Limited);
     assert!(clipboard.detail.contains("wl-clipboard"));
     assert_eq!(level(&evaluate(&kde(false)), "clipboard"), Level::Ok);
+    // Installed, but the desktop refuses its watch: not reported as working.
+    let refused = Probe {
+        wl_watch_refused: true,
+        ..kde(false)
+    };
+    assert_eq!(level(&evaluate(&refused), "clipboard"), Level::Limited);
     // GNOME reads Wayland copies through Xwayland: nothing to install.
     let gnome = Probe {
+        wl_watch_refused: true,
         wl_clipboard_missing: true,
         ..full()
     };

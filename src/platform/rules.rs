@@ -410,6 +410,17 @@ pub fn evaluate(probe: &Probe) -> Vec<Check> {
                 Some(Packages::same("wl-clipboard")),
             )
             .tech("No wl-paste on PATH: only the X11 selection (Xwayland apps) is read here.")
+        } else if wayland && probe.wl_watch_refused && !matches!(family, Family::Gnome) {
+            check(
+                "clipboard",
+                "Shared clipboard",
+                Level::Limited,
+                "Copies made in Wayland apps may not reach the device: the installed wl-clipboard \
+                 cannot watch the clipboard on this desktop. A newer wl-clipboard can; the \
+                 device's copies still arrive.",
+                None,
+            )
+            .tech("`wl-paste --watch` exits at once: the compositor offers no protocol it speaks.")
         } else {
             check(
                 "clipboard",
