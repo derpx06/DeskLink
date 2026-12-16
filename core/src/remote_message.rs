@@ -658,7 +658,9 @@ impl ControlMessage {
             let expires = self
                 .lease_expires_at
                 .ok_or_else(|| "A granted lease needs an expiry".to_string())?;
-            if expires <= now {
+            // The expiry is on the granter's clock, so it is judged against the granter's own
+            // timestamp: judged against ours, two clocks 30 s apart refused every grant.
+            if expires <= self.timestamp {
                 return Err("A granted lease is already expired".to_string());
             }
             if self.lease_id.is_none() {

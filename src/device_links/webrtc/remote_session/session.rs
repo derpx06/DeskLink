@@ -511,6 +511,8 @@ impl RemoteSession {
                 let expires_at = message
                     .lease_expires_at
                     .ok_or_else(|| "A granted lease needs an expiry".to_string())?;
+                // Rebased from the granter's clock onto ours, as the phone does.
+                let expires_at = now + (expires_at - message.timestamp);
                 self.lease = Some(ControlLease { id, expires_at });
                 self.peer_input_lease = None;
                 self.control_denial = None;

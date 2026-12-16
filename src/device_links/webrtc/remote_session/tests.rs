@@ -257,10 +257,26 @@ fn validation_mirrors_the_peers_rules() {
     assert!(grant
         .validate(&wire, "01234567-89ab-cdef-0123-456789abcdef", 1_000)
         .is_err());
-    grant.lease_expires_at = Some(60_000);
+    grant.lease_expires_at = Some(31_000);
     assert!(grant
         .validate(&wire, "01234567-89ab-cdef-0123-456789abcdef", 1_000)
         .is_ok());
+
+    // Our clock 49 s ahead of the granter's: still a 30 s lease, counted from now.
+    assert!(grant
+        .validate(&wire, "01234567-89ab-cdef-0123-456789abcdef", 50_000)
+        .is_ok());
+    let mut ahead = RemoteSession::new();
+    let id = ahead.begin_view(ScreenDirection::PhoneToDesktop);
+    ahead
+        .accept(&message(ControlKind::ScreenReady, &id), 50_000)
+        .unwrap();
+    ahead.begin_control().unwrap();
+    grant.remote_session_id = id;
+    ahead.accept(&grant, 50_000).unwrap();
+    let mut packet = crate::device_links::packet::NetworkPacket::new("desklink.mousepad.request");
+    ahead.stamp_input_at(&mut packet, 79_000).unwrap();
+    assert!(ahead.stamp_input_at(&mut packet, 81_000).is_err());
 }
 
 /// The peer keeps one `lastSequence` per lease and advances it from both
