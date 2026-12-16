@@ -63,7 +63,7 @@ object BucketOpen {
     fun kind(name: String) = previewKind(null, name)
 
     /** The file name made safe as one path segment of the cache copy. */
-    fun safeName(name: String): String = name.replace(Regex("[/\\\\\u0000]"), "_").trim().ifEmpty { "file" }.take(150)
+    fun safeName(name: String): String = name.replace(Regex("[/\\\\\u0000]"), "_").trim().take(150).let { if (it.isEmpty() || it == "." || it == "..") "file" else it }
 
     /** A copy of [source] in the cache (shared through FileProvider with a read grant): what other apps are handed. Off the main thread. */
     fun stage(context: Context, source: Uri, name: String): Uri {

@@ -759,7 +759,7 @@ class WebRtcTransport(
             val (w, h) = captureSize(longSide)
             capturer.startCapture(w, h, captureFps)
         } catch (error: Throwable) {
-            releaseScreenCaptureLocked(stopCapture = true)
+            synchronized(this) { releaseScreenCaptureLocked(stopCapture = true) }()
             throw error
         }
         configureScreenSender(captureFps)
@@ -1173,36 +1173,37 @@ class WebRtcTransport(
      * revocation. The MediaProjection callback may arrive later, so it is
      * bound to the exact capture epoch and cannot pause a newer capture.
      */
-    @Synchronized
     fun stopScreenCapture() {
-        val epoch = activeScreenCaptureEpoch ?: return
-        suppressedStopEpoch = epoch
-        releaseScreenCaptureLocked(stopCapture = true)
+        val release = synchronized(this) {
+            val epoch = activeScreenCaptureEpoch ?: return
+            suppressedStopEpoch = epoch
+            releaseScreenCaptureLocked(stopCapture = true)
+        }
+        release()
     }
 
     private fun onScreenCaptureStopped(captureEpoch: Long) {
-        val shouldNotify = synchronized(this) {
+        var release: (() -> Unit)? = null
+        synchronized(this) {
             when {
-                suppressedStopEpoch == captureEpoch -> {
-                    suppressedStopEpoch = null
-                    false
-                }
-                activeScreenCaptureEpoch != captureEpoch -> false
-                else -> {
-                    releaseScreenCaptureLocked(stopCapture = false)
-                    true
-                }
+                suppressedStopEpoch == captureEpoch -> suppressedStopEpoch = null
+                activeScreenCaptureEpoch == captureEpoch -> release = releaseScreenCaptureLocked(stopCapture = false)
             }
         }
-        if (shouldNotify) {
+        release?.let {
+            it()
             observer.onScreenCaptureStopped(
                 "Android screen capture permission was revoked or stopped",
             )
         }
     }
 
-    /** Caller holds this instance monitor. */
-    private fun releaseScreenCaptureLocked(stopCapture: Boolean) {
+    /**
+     * Caller holds this instance monitor, and runs the returned teardown after leaving it: stopCapture() waits for the
+     * capture thread, which takes this monitor in onStop (Android's own "Stop sharing"), so tearing down inside it could
+     * leave the two waiting on each other for good.
+     */
+    private fun releaseScreenCaptureLocked(stopCapture: Boolean): () -> Unit {
         refinement?.stop()
         refinement = null
         screenStatsTimer?.cancel()
@@ -1216,9 +1217,11 @@ class WebRtcTransport(
         activeScreenCaptureEpoch = null
         captureLongSide.set(0)
         DeskLinkVideoEncoderFactories.clearFailureListener(encoderFailureListener)
-        if (stopCapture) runCatching { capturer?.stopCapture() }
-        capturer?.dispose()
-        helper?.dispose()
+        return {
+            if (stopCapture) runCatching { capturer?.stopCapture() }
+            capturer?.dispose()
+            helper?.dispose()
+        }
     }
 
     override fun close(reason: DisconnectReason) {

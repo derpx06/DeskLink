@@ -20,12 +20,25 @@ use std::sync::mpsc::{channel, RecvTimeoutError, Sender};
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::Duration;
 
-/// The update address baked in at build time (`DESKLINK_UPDATE_URL`, like the
-/// relay's). Empty means the feature is inert and hidden. Release builds have
-/// no other source: no config key, no environment variable.
+/// The update address baked in at build time. A release build uses the project's
+/// own unless `DESKLINK_UPDATE_URL` names another; `off` (or a debug build with
+/// none) leaves the feature inert and hidden. Release builds have no runtime
+/// source: no config key, no environment variable.
 pub(crate) const BUILD_URL: &str = match option_env!("DESKLINK_UPDATE_URL") {
-    Some(url) => url,
-    None => "",
+    // Matched as bytes: text cannot be compared in a constant.
+    Some(url) => match url.as_bytes() {
+        b"off" => "",
+        b"" => PROJECT_URL,
+        _ => url,
+    },
+    None => PROJECT_URL,
+};
+
+/// The project's signed manifest; a debug build has none of its own.
+const PROJECT_URL: &str = if cfg!(debug_assertions) {
+    ""
+} else {
+    "https://desklink-updates.web.app/latest.json"
 };
 
 /// The address in use: debug builds may override it with the environment (the

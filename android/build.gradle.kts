@@ -151,6 +151,11 @@ android {
             isMinifyEnabled = true
             isShrinkResources = true
             signingConfig = signingConfigs.findByName("release")
+            // Release builds check the project's update address unless DESKLINK_UPDATE_URL names another; "off" leaves the
+            // check inert. Debug builds (defaultConfig) stay inert unless given one.
+            val releaseUpdateUrl = releaseSigningValue("DESKLINK_UPDATE_URL")?.ifBlank { null } ?: "https://desklink-updates.web.app/latest.json"
+            val bakedUpdateUrl = if (releaseUpdateUrl == "off") "" else releaseUpdateUrl
+            buildConfigField("String", "DEFAULT_UPDATE_URL", "\"${bakedUpdateUrl.replace("\\", "\\\\").replace("\"", "\\\"")}\"")
             // Phones are ARM: the x86 builds of libwebrtc and ML Kit (about 36 MB) are for emulators, which use debug builds.
             // (-PallAbis builds every ABI, to measure.)
             if (!providers.gradleProperty("allAbis").isPresent) ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") }
@@ -213,7 +218,6 @@ dependencies {
     implementation(libs.commons.collections4)
     implementation(libs.commons.lang3)
 
-    implementation(libs.univocity.parsers)
     implementation(libs.okhttp)
     implementation(libs.zxing.android.embedded) { isTransitive = false }
     implementation(libs.zxing.core)

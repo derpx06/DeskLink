@@ -82,7 +82,9 @@ the live Shell.
 
 **Publish an update.** The owner's one-time setup and the deliberate publish step are in
 `docs/update/OWNER-SETUP.md` (in the `desklink-updates` repo). Releases set `DESKLINK_UPDATE_URL` the
-same way as `DESKLINK_RELAY_URL`; an empty value makes the feature inert.
+same way as `DESKLINK_RELAY_URL`. A release build with no value uses `https://desklink-updates.web.app/latest.json`; the value `off` makes the
+feature inert (for packagers who update only through their package manager). Debug builds are inert
+unless given one.
 
 **Changing the top-bar extension.** Any change to a file in `gnome-shell-extension/` changes the
 extension digest: add the new one to `KNOWN_BUILDS` in `src/shell_dbus/extension_files.rs` (the test

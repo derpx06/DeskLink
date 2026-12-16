@@ -270,9 +270,14 @@ fn the_test_key_only_exists_in_debug_builds() {
 fn an_empty_build_address_means_inert() {
     // No address: no fetcher, so the engine reports NotConfigured and never fetches.
     assert!(crate::update::fetch::HttpsFetcher::new("").is_none());
+    // Debug builds (what tests are) stay inert unless an address is given; release builds have the project's.
     assert_eq!(
         crate::update::service::BUILD_URL.is_empty(),
-        option_env!("DESKLINK_UPDATE_URL").is_none()
+        matches!(
+            option_env!("DESKLINK_UPDATE_URL"),
+            None | Some("") | Some("off")
+        ) && cfg!(debug_assertions)
+            || option_env!("DESKLINK_UPDATE_URL") == Some("off")
     );
 }
 

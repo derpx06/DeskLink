@@ -52,9 +52,9 @@ jobs:
           fi
           # The update address: https only, read from the environment (never interpolated here).
           if [ -z "$DESKLINK_UPDATE_URL" ]; then
-            echo "::warning::update check inert: DESKLINK_UPDATE_URL not set"
+            echo "::warning::DESKLINK_UPDATE_URL not set: the built-in update address is used"
             echo "## Update check inert" >> "$GITHUB_STEP_SUMMARY"
-            echo "DESKLINK_UPDATE_URL is not set: this build never checks for updates." >> "$GITHUB_STEP_SUMMARY"
+            echo "DESKLINK_UPDATE_URL is not set: this build checks the built-in update address." >> "$GITHUB_STEP_SUMMARY"
           elif ! printf '%s' "$DESKLINK_UPDATE_URL" | grep -Eq '^https://[A-Za-z0-9.-]+(:[0-9]+)?(/[A-Za-z0-9._~%/-]*)?$'; then
             echo "::error::DESKLINK_UPDATE_URL must be an https:// address"
             exit 1

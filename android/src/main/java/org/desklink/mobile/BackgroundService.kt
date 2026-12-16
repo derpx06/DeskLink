@@ -396,7 +396,8 @@ class BackgroundService : Service() {
      * nothing is checked, and nothing needs to be.
      */
     private fun updateConnectionPowerLease() {
-        if (!::applicationInstance.isInitialized) return
+        // Run after onDestroy it would take the locks again and reschedule itself for good.
+        if (destroyed || !::applicationInstance.isInitialized) return
         val working = applicationInstance.devices.values.any { device -> device.isPaired && hasActiveWork(device) }
         if (working) acquireWorkWakeLock() else releaseConnectionWakeLock()
         // Notification access that is allowed but not bound (an OEM after a force stop or an update) is asked for again at every look; rate limited inside.

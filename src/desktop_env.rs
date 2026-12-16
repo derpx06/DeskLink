@@ -326,6 +326,16 @@ fn screensaver_active() -> bool {
     })
 }
 
+/// Whether any screensaver is there at all to hear a `Lock`.
+fn screensaver_answers() -> bool {
+    let Ok(bus) = gio::bus_get_sync(gio::BusType::Session, gio::Cancellable::NONE) else {
+        return false;
+    };
+    SCREENSAVERS
+        .iter()
+        .any(|screensaver| screensaver_call(&bus, *screensaver, "GetActive").is_some())
+}
+
 /// Whether this session is locked: logind's `LockedHint`, a standalone
 /// locker running, or the desktop's screensaver saying so.
 pub(crate) fn locked() -> bool {
@@ -468,6 +478,14 @@ pub(crate) fn lock() {
     let desktop = current();
     let named = std::env::var("XDG_CURRENT_DESKTOP").is_ok_and(|name| !name.trim().is_empty());
     if asked && !may_stack_locker(desktop, named) {
+        // The desktop's own lock screen is left to do it, but logind accepts a
+        // Lock with nobody listening (no locker running): that is said.
+        std::thread::spawn(|| {
+            std::thread::sleep(LOCK_CHECK_AFTER);
+            if !locked() && !screensaver_answers() {
+                not_locked("This computer may not have locked: no screen locker is running");
+            }
+        });
         return;
     }
     let wayland = std::env::var_os("WAYLAND_DISPLAY").is_some();
@@ -488,13 +506,20 @@ pub(crate) fn lock() {
                 return;
             }
         }
-        eprintln!("[DeskLink] Nothing locked this session: no lock screen answered and no locker is installed");
-        crate::device_links::webrtc::capture::notify(
-            crate::device_links::daemon::DaemonEvent::DeskNotice {
-                message: "This computer could not be locked: no lock screen answered and no locker is installed".into(),
-            },
+        not_locked(
+            "This computer could not be locked: no lock screen answered and no locker is installed",
         );
     });
+}
+
+/// A `Lock` from a device that locked nothing is told at this computer.
+fn not_locked(message: &str) {
+    eprintln!("[DeskLink] {message}");
+    crate::device_links::webrtc::capture::notify(
+        crate::device_links::daemon::DaemonEvent::DeskNotice {
+            message: message.into(),
+        },
+    );
 }
 
 #[cfg(test)]

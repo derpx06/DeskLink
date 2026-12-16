@@ -68,7 +68,7 @@ class ReleaseHygieneTest {
     fun theReleaseWorkflowPassesTheUpdateAddressToTheBuild() {
         val workflow = project(".github/workflows/android-release.yml").readText()
         assertTrue("DESKLINK_UPDATE_URL: \${{ vars.DESKLINK_UPDATE_URL }}" in workflow)
-        assertTrue("update check inert: DESKLINK_UPDATE_URL not set" in workflow)
+        assertTrue("DESKLINK_UPDATE_URL not set: the built-in update address is used" in workflow)
         assertTrue("the build reads it", "DESKLINK_UPDATE_URL" in project("build.gradle.kts").readText())
     }
 

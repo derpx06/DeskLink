@@ -17,22 +17,28 @@ import org.robolectric.RobolectricTestRunner
 class RingVolumeTest {
     private val app = ApplicationProvider.getApplicationContext<Application>()
 
+    // Storage of its own: the app's start restores a left-over volume on a background thread, which on a slow machine
+    // consumed the value a test had just saved.
+    private val own = object : android.content.ContextWrapper(app) {
+        override fun getSharedPreferences(name: String, mode: Int) = app.getSharedPreferences("test_$name", mode)
+    }
+
     @Test
     fun aVolumeLeftByARingThatDiedIsPutBackAtTheNextStart() {
-        RingVolume.remember(app, 3)
-        assertEquals(3, RingVolume.pending(app))
+        RingVolume.remember(own, 3)
+        assertEquals(3, RingVolume.pending(own))
         val audio = mockk<AudioManager>(relaxed = true)
-        RingVolume.restoreIfLeft(app, audio)
+        RingVolume.restoreIfLeft(own, audio)
         verify { audio.setStreamVolume(AudioManager.STREAM_ALARM, 3, 0) }
-        assertNull("only once", RingVolume.pending(app))
+        assertNull("only once", RingVolume.pending(own))
     }
 
     @Test
     fun aRingThatEndedNormallyLeavesNothingToRestore() {
-        RingVolume.remember(app, 5)
-        RingVolume.forget(app)
+        RingVolume.remember(own, 5)
+        RingVolume.forget(own)
         val audio = mockk<AudioManager>(relaxed = true)
-        RingVolume.restoreIfLeft(app, audio)
+        RingVolume.restoreIfLeft(own, audio)
         verify(exactly = 0) { audio.setStreamVolume(any(), any(), any()) }
     }
 

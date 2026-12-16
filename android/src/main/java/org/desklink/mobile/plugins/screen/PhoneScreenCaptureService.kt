@@ -159,6 +159,8 @@ class PhoneScreenCaptureService : Service() {
                 .addAction(R.drawable.sym_stop_circle, context.getString(R.string.screen_share_stop), stop)
                 .build()
             runCatching { @Suppress("MissingPermission") manager.notify(NOTIFICATION_ID, notification) }
+            // The share ended while this was being built: nothing is shared, so no notice may stay behind.
+            if (sharingDeviceId == null) runCatching { manager.cancel(NOTIFICATION_ID) }
         }
 
         private const val TAG = "DeskLink/PhoneScreen"

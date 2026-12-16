@@ -57,9 +57,8 @@ build() {
   export RUSTUP_TOOLCHAIN=stable
   export CARGO_NET_OFFLINE=true
   export DESKLINK_RELAY_URL="$_relay_url"
-  # The update check is inert unless this is set to the signed manifest's address
-  # (https://..., see docs/UPDATES.md); a distribution package normally leaves it empty
-  # and updates through its package manager.
+  # Empty uses the project's signed update address (it only tells the person a newer
+  # version exists and shows the command; it never installs). Set to "off" to disable.
   export DESKLINK_UPDATE_URL="$_update_url"
   arch-meson "DeskLink-$pkgver" build
   meson compile -C build
