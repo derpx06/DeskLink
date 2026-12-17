@@ -60,7 +60,7 @@ build() {
   # Empty uses the project's signed update address (it only tells the person a newer
   # version exists and shows the command; it never installs). Set to "off" to disable.
   export DESKLINK_UPDATE_URL="$_update_url"
-  arch-meson "DeskLink-$pkgver" build
+  arch-meson "DeskLink-$pkgver" build -Dplasma_widget=true
   meson compile -C build
 }
 

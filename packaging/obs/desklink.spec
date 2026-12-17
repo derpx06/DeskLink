@@ -93,7 +93,7 @@ offline = true
 CARGOEOF
 
 %build
-%meson
+%meson -Dplasma_widget=true
 # Fedora's build flags ask rustc for full debug info, which this package
 # does not ship (see debug_package above); with the release profile's LTO it
 # took the final link past 4 GiB.
@@ -116,6 +116,7 @@ export RUSTFLAGS="%{?build_rustflags} -Cdebuginfo=0"
 # meson installs it for a /usr prefix (bigger UDP buffer for the phone's screen).
 %{_prefix}/lib/sysctl.d/60-desklink.conf
 %{_datadir}/gnome-shell/extensions/desklink@derx06.github.io/
+%{_datadir}/plasma/plasmoids/derx06.desklink.com.plasmoid/
 %{_datadir}/gnome-shell/search-providers/%{appid}.search-provider.ini
 %{_datadir}/applications/%{appid}.desktop
 %{_datadir}/metainfo/%{appid}.metainfo.xml

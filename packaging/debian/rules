@@ -20,7 +20,7 @@ override_dh_auto_configure:
 	  printf '[source.crates-io]\nreplace-with = "vendored-sources"\n\n[source.vendored-sources]\ndirectory = "%s/vendor"\n\n[net]\noffline = true\n' \
 	    "$(CURDIR)" > $(CARGO_HOME)/config.toml; \
 	fi
-	dh_auto_configure
+	dh_auto_configure -- -Dplasma_widget=true
 
 # dh_clean deletes *.orig, which would remove the vendored crates' Cargo.toml.orig and fail
 # cargo's checksum check.
