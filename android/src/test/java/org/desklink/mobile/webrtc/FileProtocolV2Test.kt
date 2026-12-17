@@ -50,7 +50,7 @@ class FileProtocolV2Test {
         assertEquals(1, FileV2.blockCount(FileV2.BLOCK_BYTES.toLong()))
         assertEquals(2, FileV2.blockCount(FileV2.BLOCK_BYTES + 1L))
         assertEquals(1024, FileV2.blockCount(1L shl 30))
-        assertEquals(4096, FileV2.blockCount(FileV2.MAX_TRANSFER_BYTES))
+        assertEquals(12288, FileV2.blockCount(FileV2.MAX_TRANSFER_BYTES))
         assertEquals(WebRtcFileControl.MAX_BLOCKS, FileV2.blockCount(FileV2.MAX_TRANSFER_BYTES))
     }
 

@@ -149,11 +149,11 @@ fn an_offer_with_no_room_is_refused_before_a_byte_arrives() {
     assert!(error.message.unwrap_or_default().contains("free space"));
     assert!(hand.incoming().is_empty());
 
-    // Four 4 GiB partials from this phone already wait (16 GiB): one more is
+    // Two 12 GiB partials from this phone already wait (24 GiB): one more is
     // refused.
     let full = Hand::new("partials-full");
     let fresh = || uuid::Uuid::new_v4().hyphenated().to_string();
-    let (mine, theirs): (Vec<String>, String) = ((0..4).map(|_| fresh()).collect(), fresh());
+    let (mine, theirs): (Vec<String>, String) = ((0..2).map(|_| fresh()).collect(), fresh());
     full.manager.probe(move |engine| {
         engine.faults.free_bytes = Some(1 << 50);
         for held in &mine {
@@ -188,7 +188,7 @@ fn an_offer_with_no_room_is_refused_before_a_byte_arrives() {
     assert_eq!(
         full.manager
             .probe(|engine| engine.store.held_for("alpha").len()),
-        4
+        2
     );
 }
 

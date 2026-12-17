@@ -44,7 +44,7 @@ pub const FRAME_BYTES_MAX: usize = 196_608;
 pub const FRAME_BYTES_PROVEN: usize = FRAME_BYTES_DEFAULT;
 pub const FRAME_HEADER_BYTES: usize = 40;
 pub const BLOCK_TRAILER_BYTES: usize = 32;
-pub const MAX_TRANSFER_BYTES: u64 = 4 * 1024 * 1024 * 1024;
+pub const MAX_TRANSFER_BYTES: u64 = 12 * 1024 * 1024 * 1024;
 /// A sender queues frames only while the channel holds less than this.
 pub const IN_FLIGHT_TARGET: u64 = 4 * 1024 * 1024;
 /// The channel's buffered-amount-low threshold: the sender is woken here.
@@ -940,7 +940,7 @@ mod tests {
         assert_eq!(FRAME_BYTES_MAX, 196_608);
         assert_eq!(FRAME_HEADER_BYTES, 40);
         assert_eq!(BLOCK_TRAILER_BYTES, 32);
-        assert_eq!(MAX_TRANSFER_BYTES, 4 << 30);
+        assert_eq!(MAX_TRANSFER_BYTES, 12 << 30);
         assert_eq!(IN_FLIGHT_TARGET, 4 << 20);
         assert_eq!(IN_FLIGHT_LOW, 1 << 20);
         assert_eq!(UNACKED_MAX, 8 << 20);
@@ -963,7 +963,7 @@ mod tests {
         assert_eq!(blocks_for(1), 1);
         assert_eq!(blocks_for(BLOCK_BYTES), 1);
         assert_eq!(blocks_for(BLOCK_BYTES + 1), 2);
-        assert_eq!(blocks_for(MAX_TRANSFER_BYTES), 4096);
+        assert_eq!(blocks_for(MAX_TRANSFER_BYTES), 12_288);
     }
 
     #[test]
@@ -1563,12 +1563,12 @@ mod tests {
         let vectors: Vec<(String, Check)> = vec![
             (
                 format!(
-                    r#"{{{},"filename":"big.iso","totalSize":4294967296,"mtime":1700000000000,"blockSize":1048576,"maxFrameBytes":61440}}"#,
+                    r#"{{{},"filename":"big.iso","totalSize":12884901888,"mtime":1700000000000,"blockSize":1048576,"maxFrameBytes":61440}}"#,
                     common("offer")
                 ),
                 Box::new(|c| {
                     assert_eq!(c.action, FileAction::Offer);
-                    assert_eq!(c.total_size, Some(4_294_967_296));
+                    assert_eq!(c.total_size, Some(12_884_901_888));
                     assert_eq!(c.mtime, Some(1_700_000_000_000));
                     assert_eq!(
                         (c.block_size, c.max_frame_bytes),
@@ -1639,11 +1639,11 @@ mod tests {
             ),
             (
                 format!(
-                    r#"{{{},"fileHash":"{sha}","blocks":4096,"totalSize":4294967296}}"#,
+                    r#"{{{},"fileHash":"{sha}","blocks":12288,"totalSize":12884901888}}"#,
                     common("done")
                 ),
                 Box::new(|c| {
-                    assert_eq!((c.blocks, c.total_size), (Some(4096), Some(4_294_967_296)))
+                    assert_eq!((c.blocks, c.total_size), (Some(12_288), Some(12_884_901_888)))
                 }),
             ),
             (

@@ -555,7 +555,7 @@ Spec: `docs/WEBRTC.md` "File transfer"; code: `webrtc/file_protocol.rs`, `transf
 | Checkpoints | every 8 blocks (`CHECKPOINT_BLOCKS`) or 2 s (`CHECKPOINT_MS`), with fsync | `:53-55` |
 | Rewinds / restarts | `MAX_REWINDS` 3, `MAX_RESTARTS` 2 | `:65-66` |
 | Queue | `FILE_QUEUE_MAX_BYTES` 32 MiB; overflow restarts at the last verified block under a new `pass`, never drops silently; the receiver asks the sender to `pause` (`backlog`) past half | `:68` |
-| Max size | 4 GiB (`MAX_TRANSFER_BYTES`) | `:45` |
+| Max size | 12 GiB (`MAX_TRANSFER_BYTES`) | `:45` |
 | No deadline | a full disk pauses ("checked every 5 s"); `NO_PROGRESS_MS` 60 s only informs | `:57` |
 | Cleanup | partials untouched for 7 days removed (`STALE_AFTER`); hourly sweep; at most 16 GiB of partials | `store.rs:23,108,979` |
 

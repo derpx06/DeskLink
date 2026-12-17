@@ -464,8 +464,8 @@ impl Engine {
         if total > MAX_TRANSFER_BYTES {
             self.refused(
                 &message,
-                "over 4 GiB",
-                Some("That file is over 4 GiB, which DeskLink does not receive."),
+                "over 12 GiB",
+                Some("That file is over 12 GiB, which DeskLink does not receive."),
             );
             return refuse(code::TOO_LARGE, None);
         }

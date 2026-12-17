@@ -40,7 +40,7 @@ android {
         // versionCode is independent of versionName and only ever goes up: the first build was numbered
         // 2.0.0 / 20000, so the product version 0.3.0 (the first public beta) is 20300 and the next
         // beta or stable upload takes 20301, 20400, ... (never lower). Each upload needs a higher code.
-        versionCode = 20300
+        versionCode = 20301
         versionName = "0.3.0"
         // English only on purpose: the new strings (strings_ui, everything, guide: ~1260 keys) have no translations, so the
         // generated per-app language list (generateLocaleConfig) offers English alone rather than a mostly-English "German".

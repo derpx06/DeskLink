@@ -178,7 +178,7 @@ impl Store {
     }
 
     /// Removes the files of transfers nobody has touched for `max_age`: a
-    /// partial download of up to 4 GiB would otherwise sit on the disk for
+    /// partial download of up to 12 GiB would otherwise sit on the disk for
     /// ever. Only files this manager names (`.desklink-…`) are looked at,
     /// and only regular ones.
     pub fn sweep_stale(&self, max_age: Duration) {
@@ -1227,8 +1227,8 @@ fn is_held(path: &Path) -> bool {
 }
 
 /// All unfinished downloads together may hold this much disk (their ages
-/// alone allowed several 4 GiB files to pile up for the whole retention).
-pub const MAX_PARTIAL_BYTES: u64 = 16 * 1024 * 1024 * 1024;
+/// alone allowed several large files to pile up for the whole retention).
+pub const MAX_PARTIAL_BYTES: u64 = 24 * 1024 * 1024 * 1024;
 
 /// Removes the oldest `.part` files (and the records beside them) until the
 /// partials fit `cap`. A removed download restarts from its beginning, which

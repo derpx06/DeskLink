@@ -19,7 +19,7 @@ object FileV2 {
     const val FRAME_BYTES_PROVEN = FRAME_BYTES_DEFAULT
     const val FRAME_HEADER_BYTES = 40
     const val BLOCK_TRAILER_BYTES = 32
-    const val MAX_TRANSFER_BYTES = 4L * 1024 * 1024 * 1024
+    const val MAX_TRANSFER_BYTES = 12L * 1024 * 1024 * 1024
     const val IN_FLIGHT_TARGET = 4L * 1024 * 1024
     const val IN_FLIGHT_LOW = 1L * 1024 * 1024
     const val UNACKED_MAX = 8L * 1024 * 1024
@@ -208,8 +208,8 @@ data class WebRtcFileControl(
         const val VERSION = 2
         const val CONTROL_MESSAGE_TYPE = "desklink.file.control.v2"
 
-        /** A file of [FileV2.MAX_TRANSFER_BYTES] is 4096 blocks. */
-        const val MAX_BLOCKS = 4096
+        /** A file of [FileV2.MAX_TRANSFER_BYTES] is 12288 blocks. */
+        const val MAX_BLOCKS = 12288
 
         fun fromJson(value: JSONObject): WebRtcFileControl {
             fun str(key: String) = value.optString(key).takeIf { value.has(key) && it.isNotEmpty() }

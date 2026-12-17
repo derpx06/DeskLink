@@ -53,14 +53,14 @@ fn a_dropped_frame_says_which_transfer_and_why() {
     let key = id_bytes(id(1)).unwrap();
     let why = |hand: &Hand| hand.manager.probe(move |engine| engine.why_unknown(&key));
     assert_eq!(why(&hand), "never offered");
-    // An offer that is refused (over 4 GiB) is listed as failed and remembered.
+    // An offer that is refused (over 12 GiB) is listed as failed and remembered.
     hand.send(hand.offer(
         id(1),
         "huge.bin",
         crate::device_links::webrtc::transfer_manager::MAX_TRANSFER_BYTES + 1,
     ));
     eventually("the refusal", || hand.reply(FileAction::Error));
-    assert!(failed_with(id(1)).is_some_and(|words| words.contains("4 GiB")));
+    assert!(failed_with(id(1)).is_some_and(|words| words.contains("12 GiB")));
     assert_eq!(why(&hand), "refused");
     // A finished one.
     let (data, hashes) = three_blocks(51);
