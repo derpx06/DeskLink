@@ -68,10 +68,10 @@ there; the System check and the feature's own row say why and give the step.
 | Clipboard both ways | yes (via Xwayland) R | yes R (wl-clipboard: `wl-paste` reads Wayland apps' copies, `wl-copy` places the phone's) (5) | yes | yes R | yes R on sway with wl-clipboard (5); without Xwayland only phone → desk, said (1) | as wlroots | yes |
 | Send to phone from the file manager | Files: Scripts | Dolphin menu | Dolphin menu | Thunar "Send To", Nemo and Caja Scripts (2) | "Open With" entry | "Open With" entry | "Open With" entry |
 | Search from the desktop | Activities search | KRunner | KRunner | in-app palette | in-app palette | in-app palette | in-app palette |
-| This screen on the phone, phone controls it | yes (portal) R | yes (portal) R | yes, X11 capture + XTest after approval at the desk | same as Plasma X11 R (Xfce, Cinnamon, MATE) | diff: view only (3) R(sway) | diff: view only unless its portal has RemoteDesktop | yes, X11 capture R(check) |
+| This screen on the phone, phone controls it | yes (portal) R | yes (portal) R | yes, X11 capture + XTest after approval at the desk | same as Plasma X11 R (Xfce, Cinnamon, MATE); the Flatpak builds its own `ximagesrc` | yes on sway and Hyprland: portal picture, DeskLink's own input after approval at the desk (6); other wlroots view only (3) | diff: view only unless its portal has RemoteDesktop | yes, X11 capture R(check) |
 | Phone screen on this computer | yes | yes | yes | yes | yes | yes | yes |
-| Phone as a second display (Extend) | Wayland only | yes, no per-monitor scale | no | no | no | no | no |
-| Glide (pointer onto the phone) | GNOME 45+, Wayland | Plasma 6.1+ | no | no | no | no | no |
+| Phone as a second display (Extend) | Wayland only | yes, no per-monitor scale | on a spare video output (6) | on a spare video output (6) | sway, Hyprland (6); labwc, river, niri no | no | on a spare video output (6) |
+| Glide (pointer onto the phone) | GNOME 45+, Wayland | Plasma 6.1+ | yes (6) | yes (6) | yes where layer shell and pointer lock exist: sway, Hyprland, labwc, river, niri (6) | no | yes (6) |
 | Sound with the phone | PipeWire (PulseAudio-only: no, install line given) | same | same | same | same | same | same |
 | Lock from the phone | yes | yes | yes | yes (their screensavers) | needs swayidle/hypridle | yes | needs xss-lock or a locker |
 | Unlock with the phone | yes | yes | yes | limited: not promised | swaylock/hyprlock yes; others refused, said | limited | i3lock & co. refused, said |
@@ -91,6 +91,25 @@ there; the System check and the feature's own row say why and give the step.
    The row is Limited ("can watch this screen but not control it"), the
    approve-control button is off with that reason, Extend gives its own reason.
    Before: no share at all. T + R(see below)
+6. New (2026-12-18), none of it yet run in a real login with a phone:
+   - Control on wlroots (`webrtc/wlr_input.rs`): virtual pointer and keyboard
+     with a keymap that grows for any character. Run against a headless
+     sway 1.12: click, "Hi é!" typed, Ctrl+A, scroll, absolute motion.
+   - Glide on X11 (`glide/x11.rs`: XFixes barrier, raw motion, pointer and
+     keyboard grab). Run against Xvfb: edge crossing, motion, click, key,
+     hand-back without a bounce.
+   - Glide on wlroots (`glide/wlr.rs`: one-pixel layer-shell strip, pointer
+     lock, relative motion, shortcuts inhibitor). Run against a headless sway.
+   - Extend on sway/Hyprland (`webrtc/wlr_extend.rs`, `screen/wlr_capture.rs`):
+     a headless output made and removed by the compositor, read with
+     wlr-screencopy. Run against a headless sway: size, place, frames, removal.
+     Hyprland not run (it will not start nested here).
+   - Extend on X11 (`webrtc/x11_extend.rs`): a spare unplugged output (empty
+     HDMI/DisplayPort) switched on right of a wider screen; a RandR monitor
+     with no output cannot be reached by the pointer. Only the refusal without
+     a spare output was run (Xvnc).
+   Neither wlroots nor X11 asks anybody, so control and Extend there need the
+   device approved at the desk first. T + headless runs as above
 5. New (phase 2.6): on a Wayland session that is not GNOME, `wl-paste --watch`
    wakes the clipboard poll and the text and password hint are read with
    `wl-paste`; a phone's copy goes through `wl-copy` first. KWin hands a
@@ -194,8 +213,10 @@ screenshotted.
 
 ## Still needs a real install or the owner
 
-- A real phone share on sway/Hyprland (view only end to end), and on Plasma 6
+- A real phone share on sway/Hyprland (now with control), and on Plasma 6
   Wayland (portal dialog, control, Extend without scale).
+- Everything in note 6 in a real login with the phone: control, Glide and
+  Extend on Xfce, Cinnamon, MATE, sway and Hyprland.
 - Cinnamon, MATE and Budgie sessions (only their `XDG_CURRENT_DESKTOP` logic
   and X11 path were exercised), COSMIC, and lock/unlock on each lock screen.
 - The tray icon on each panel applet, and the Thunar/Nemo/Caja menus with a

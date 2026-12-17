@@ -302,7 +302,7 @@ wasm-bindgen-macro-support 0.2.126: MIT OR Apache-2.0 (https://github.com/wasm-b
 wasm-bindgen-shared 0.2.126: MIT OR Apache-2.0 (https://github.com/wasm-bindgen/wasm-bindgen/tree/master/crates/shared)
 wayland-backend 0.3.17: MIT (https://github.com/smithay/wayland-rs)
 wayland-client 0.31.15: MIT (https://github.com/smithay/wayland-rs)
-wayland-protocols 0.32.13: MIT (https://github.com/smithay/wayland-rs)
+wayland-protocols 0.32.12: MIT (https://github.com/smithay/wayland-rs)
 wayland-protocols-misc 0.3.12: MIT (https://github.com/smithay/wayland-rs)
 wayland-protocols-wlr 0.3.12: MIT (https://github.com/smithay/wayland-rs)
 wayland-scanner 0.31.11: MIT (https://github.com/smithay/wayland-rs)
@@ -9146,7 +9146,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 
 ------------------------------------------------------------------------
-Used by: wayland-backend 0.3.17, wayland-client 0.31.15, wayland-protocols 0.32.13, wayland-protocols-misc 0.3.12, wayland-protocols-wlr 0.3.12, wayland-scanner 0.31.11, wayland-sys 0.31.11
+Used by: wayland-backend 0.3.17, wayland-client 0.31.15, wayland-protocols 0.32.12, wayland-protocols-misc 0.3.12, wayland-protocols-wlr 0.3.12, wayland-scanner 0.31.11, wayland-sys 0.31.11
 ------------------------------------------------------------------------
 Copyright (c) 2015 Elinor Berger
 

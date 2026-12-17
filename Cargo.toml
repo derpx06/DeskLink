@@ -49,7 +49,8 @@ vte4 = { version = "0.8", features = ["v0_76"], optional = true }
 # portal has no RemoteDesktop: the virtual pointer and keyboard protocols.
 # Pure Rust (no libwayland).
 wayland-client = "0.31"
-wayland-protocols = { version = "0.32", features = ["client", "unstable"] }
+# 0.32.13 needs Rust 1.86; Debian 13 ships 1.85 (rust-version above).
+wayland-protocols = { version = ">=0.32, <0.32.13", features = ["client", "unstable"] }
 wayland-protocols-misc = { version = "0.3", features = ["client"] }
 wayland-protocols-wlr = { version = "0.3", features = ["client"] }
 # X11 fallback for sharing the desktop where no ScreenCast portal exists.

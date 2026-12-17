@@ -219,8 +219,11 @@ fn unsendable_sources_are_refused_before_anything_is_offered() {
         rig.a().start_send(&odd).is_ok(),
         "a control character is only a name"
     );
+    // The offer goes out from the file thread; nothing for the refused ones.
+    eventually("the offer", || {
+        (!rig.ab.sent(FileAction::Offer).is_empty()).then_some(())
+    });
     std::thread::sleep(Duration::from_millis(100));
-    // Nothing for the refused ones.
     assert_eq!(rig.ab.sent(FileAction::Offer).len(), 1);
     // Detached: nothing starts.
     rig.a().detach();
