@@ -47,6 +47,7 @@ use crate::device_links::webrtc::remote_desktop_portal::{
 mod input_packets;
 mod machine;
 mod portal;
+mod wlr;
 mod worker;
 mod x11;
 use input_packets::*;
@@ -56,6 +57,12 @@ use worker::*;
 
 // The crate-facing surface (everything else stays inside).
 pub(crate) use worker::shutdown;
+
+/// Whether the compositor can hand the pointer over without a portal
+/// (wlroots: layer shell, pointer lock, relative motion).
+pub(crate) fn compositor_can_glide() -> bool {
+    wlr::supported()
+}
 
 const INTERFACE: &str = "org.freedesktop.portal.InputCapture";
 

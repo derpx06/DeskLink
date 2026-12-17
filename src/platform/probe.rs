@@ -250,6 +250,8 @@ impl Probe {
         probe.capture_hiding_extensions = capture_hiding_extensions();
         probe.wlr_input =
             probe.wayland_display && crate::device_links::webrtc::wlr_input::offered();
+        probe.wlr_glide =
+            probe.wayland_display && crate::device_links::glide::compositor_can_glide();
         probe.config_writable = config_writable();
         probe.discovery_sharers = discovery_sharers();
         probe

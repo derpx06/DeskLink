@@ -265,6 +265,9 @@ pub struct Probe {
     /// portal without RemoteDesktop can still be controlled. Only asked on a
     /// Wayland session.
     pub wlr_input: bool,
+    /// The compositor can capture the pointer itself (wlroots layer shell and
+    /// pointer lock), for Glide without an InputCapture portal.
+    pub wlr_glide: bool,
 }
 
 /// The report as plain text (the `--check` output and Copy Report), with the

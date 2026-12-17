@@ -334,6 +334,18 @@ fn a_wlroots_compositor_with_virtual_input_can_be_controlled() {
 }
 
 #[test]
+fn a_wlroots_compositor_glides_through_its_own_pointer_lock() {
+    let rows = evaluate(&Probe {
+        desktop: "sway".into(),
+        portals: names(&["ScreenCast"]),
+        wlr_glide: true,
+        ..full()
+    });
+    assert_eq!(level(&rows, "glide"), Level::Ok);
+    assert!(row(&rows, "glide").tech.contains("Layer shell"));
+}
+
+#[test]
 fn a_wlroots_portal_without_remote_desktop_shares_view_only() {
     let rows = evaluate(&Probe {
         desktop: "sway".into(),

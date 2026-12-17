@@ -402,14 +402,14 @@ impl WlrInput {
         slot.1.clone()
     }
 
-    fn motion(&self, dx: f64, dy: f64) -> Result<(), String> {
+    pub(crate) fn motion(&self, dx: f64, dy: f64) -> Result<(), String> {
         let pointer = self.pointer.borrow().1.clone();
         pointer.motion(self.time(), dx, dy);
         pointer.frame();
         self.flush()
     }
 
-    fn motion_absolute(
+    pub(crate) fn motion_absolute(
         &self,
         stream: &PortalStream,
         position: Option<(i32, i32)>,
@@ -425,7 +425,7 @@ impl WlrInput {
         self.flush()
     }
 
-    fn button(&self, evdev_button: i32, pressed: bool) -> Result<(), String> {
+    pub(crate) fn button(&self, evdev_button: i32, pressed: bool) -> Result<(), String> {
         let pointer = self.pointer.borrow().1.clone();
         let state = if pressed {
             wl_pointer::ButtonState::Pressed
@@ -456,7 +456,7 @@ impl WlrInput {
         self.flush()
     }
 
-    fn key(&self, keysym: i32, pressed: bool) -> Result<(), String> {
+    pub(crate) fn key(&self, keysym: i32, pressed: bool) -> Result<(), String> {
         let keysym = keysym as u32;
         let key = if pressed {
             let (key, changed) = self.keymap.borrow_mut().key(keysym);

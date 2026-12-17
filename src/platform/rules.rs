@@ -726,6 +726,17 @@ pub fn evaluate(probe: &Probe) -> Vec<Check> {
             "This desktop can hand the mouse and keyboard to the device.",
             None,
         )
+    } else if wayland && probe.wlr_glide {
+        // wlroots: a strip on the edge, the pointer locked to it.
+        check(
+            "glide",
+            "Move the pointer to the device (Glide)",
+            Level::Ok,
+            "DeskLink hands the mouse and keyboard to the device itself, through this \
+             desktop's own pointer lock.",
+            None,
+        )
+        .tech("Layer shell edge strip, pointer constraints, relative pointer, shortcuts inhibit.")
     } else if !wayland
         && x11_session(
             probe.session_type.as_deref(),

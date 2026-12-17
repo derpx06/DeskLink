@@ -27,6 +27,8 @@ pub(super) struct Portal {
     /// Set on X11, which has no InputCapture portal: the capture is done
     /// there instead, and the D-Bus fields are unused.
     x11: Option<super::x11::X11Capture>,
+    /// Set on wlroots compositors, whose portal has no InputCapture.
+    wlr: Option<super::wlr::WlrCapture>,
     subscriptions: Vec<gio::SignalSubscriptionId>,
     pub(super) enabled: bool,
     /// When the barrier was last (re)armed, for [`REARMS_PER_MINUTE`].
@@ -41,6 +43,9 @@ impl Portal {
     ) -> Result<Self, String> {
         if !wayland_session() {
             return Self::open_x11(connection);
+        }
+        if wlr_wanted(connection) {
+            return Self::open_wlr(connection);
         }
         // Cleared as a new ask begins; "Ask again" sets it to end the wait for an unseen dialog.
         super::CANCEL_ASK.store(false, std::sync::atomic::Ordering::Release);
@@ -74,6 +79,7 @@ impl Portal {
             enabled: false,
             armed_at: VecDeque::new(),
             x11: None,
+            wlr: None,
         };
         if granted & 3 != 3 {
             return Err("This computer allowed only part of the input".to_string());
@@ -104,6 +110,25 @@ impl Portal {
             enabled: false,
             armed_at: VecDeque::new(),
             x11: Some(capture),
+            wlr: None,
+        })
+    }
+
+    /// wlroots: no dialog, no portal; a strip on the edge captures.
+    fn open_wlr(connection: &gio::DBusConnection) -> Result<Self, String> {
+        let generation = next_generation();
+        let signals: std::sync::Arc<std::sync::Mutex<VecDeque<Signal>>> = Default::default();
+        let capture = super::wlr::WlrCapture::open(generation, std::sync::Arc::clone(&signals))?;
+        Ok(Self {
+            generation,
+            connection: connection.clone(),
+            handle: String::new(),
+            signals,
+            subscriptions: Vec::new(),
+            enabled: false,
+            armed_at: VecDeque::new(),
+            x11: None,
+            wlr: Some(capture),
         })
     }
 
@@ -267,6 +292,11 @@ impl Portal {
             self.enabled = true;
             return Ok(barrier);
         }
+        if let Some(capture) = &self.wlr {
+            let barrier = capture.arm(edge)?;
+            self.enabled = true;
+            return Ok(barrier);
+        }
         let session = object_path(&self.handle).map_err(ArmError::Gone)?;
         let zones = request(
             context,
@@ -341,6 +371,11 @@ impl Portal {
             self.enabled = false;
             return;
         }
+        if let Some(capture) = &self.wlr {
+            capture.disable();
+            self.enabled = false;
+            return;
+        }
         if let Ok(session) = object_path(&self.handle) {
             let _ = self.call("Disable", tuple([session, options(|_| {})]));
         }
@@ -351,6 +386,9 @@ impl Portal {
     /// disables the session, which ends it too).
     pub(super) fn release(&self, activation: u32, x: f64, y: f64) -> bool {
         if let Some(capture) = &self.x11 {
+            return capture.release(activation, x, y);
+        }
+        if let Some(capture) = &self.wlr {
             return capture.release(activation, x, y);
         }
         let Ok(session) = object_path(&self.handle) else {
@@ -378,7 +416,7 @@ impl Drop for Portal {
         for id in self.subscriptions.drain(..) {
             self.connection.signal_unsubscribe(id);
         }
-        if self.x11.is_some() {
+        if self.x11.is_some() || self.wlr.is_some() {
             // The capture lets go as it drops; there is no portal session.
             return;
         }
@@ -523,6 +561,10 @@ pub(super) fn check_availability(connection: &gio::DBusConnection) -> (Availabil
          KDE Plasma 6.1 or later)",
     );
     let health = check(connection, INTERFACE, "SupportedCapabilities", 3);
+    if matches!(health, Health::Unsupported | Health::Unknown) && super::wlr::supported() {
+        // wlroots: no InputCapture, but the compositor's own protocols do it.
+        return (Availability::Available, false);
+    }
     let availability = match health {
         Health::Healthy => Availability::Available,
         Health::FrontendStale => Availability::PortalStale,
@@ -536,6 +578,15 @@ pub(super) fn check_availability(connection: &gio::DBusConnection) -> (Availabil
 fn wayland_session() -> bool {
     std::env::var_os("WAYLAND_DISPLAY").is_some()
         && !std::env::var("GDK_BACKEND").is_ok_and(|backend| backend.starts_with("x11"))
+}
+
+/// Whether to capture through the compositor (wlroots) rather than the portal.
+fn wlr_wanted(connection: &gio::DBusConnection) -> bool {
+    use crate::device_links::portal_health::{check, Health};
+    matches!(
+        check(connection, INTERFACE, "SupportedCapabilities", 3),
+        Health::Unsupported | Health::Unknown
+    ) && super::wlr::supported()
 }
 
 fn next_generation() -> u64 {
