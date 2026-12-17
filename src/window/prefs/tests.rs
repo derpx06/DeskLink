@@ -148,7 +148,7 @@ fn the_contract_file_is_the_six_section_v2() {
         // 8: the Accent colour row joined This device (ui2 settings look).
         ("This device", 10, 2),
         ("Sharing", 18, 0),
-        ("Screen and control", 2, 0),
+        ("Screen and control", 3, 0),
         ("Privacy and security", 5, 0),
         ("Updates", 3, 0),
         ("Advanced", 4, 0),

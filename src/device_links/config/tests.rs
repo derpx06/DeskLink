@@ -511,6 +511,34 @@ fn a_remembered_desktop_grant_belongs_to_the_pairing() {
     let _ = fs::remove_dir_all(dir);
 }
 
+/// Opted in, the approval survives a restart; not opted in it does not; and it
+/// leaves with the pairing.
+#[test]
+fn a_kept_screen_approval_survives_a_restart_only_when_opted_in() {
+    use super::settings::forget_tokens_in_memory as restart;
+    let dir = std::env::temp_dir().join(format!("desklink-rd-keep-{}", Uuid::new_v4()));
+    let id = format!("phone-{}", Uuid::new_v4().simple());
+    let mut config = trusted_config(&dir, &id, "cert-a");
+
+    set_remote_desktop_token(&id, Some("t1"));
+    restart(&id);
+    assert_eq!(
+        remote_desktop_token(&id),
+        None,
+        "kept without being asked to"
+    );
+
+    set_keeps_screen_approval(&id, true);
+    set_remote_desktop_token(&id, Some("t2"));
+    restart(&id);
+    assert_eq!(remote_desktop_token(&id).as_deref(), Some("t2"));
+
+    config.untrust_device(&id).unwrap();
+    assert!(!keeps_screen_approval(&id), "unpairing kept the opt-in");
+    assert_eq!(remote_desktop_token(&id), None);
+    let _ = fs::remove_dir_all(dir);
+}
+
 /// Re-confirming a pairing keeps the user's choice; unpairing, or a new
 /// certificate behind the same id, resets it to off.
 #[test]

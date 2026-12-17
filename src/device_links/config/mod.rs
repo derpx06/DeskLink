@@ -29,6 +29,7 @@ use super::device_info::DeviceInfo;
 
 mod cleanup;
 mod files;
+mod screen_approvals;
 mod settings;
 use cleanup::*;
 use files::*;
@@ -37,6 +38,7 @@ use settings::*;
 // The crate-facing surface (everything else stays inside).
 pub(crate) use cleanup::SAVE_FAILED;
 pub(crate) use files::{desklink_config_root, write_private};
+pub(crate) use screen_approvals::{keeps_screen_approval, set_keeps_screen_approval};
 #[cfg(test)]
 pub(crate) use settings::set_gallery_for_tests;
 #[cfg(test)]
@@ -616,6 +618,7 @@ impl Config {
         if !same_identity {
             // A new identity does not inherit remote control of this desktop,
             // nor the contacts the old one shared.
+            set_keeps_screen_approval(&info.id, false);
             set_remote_desktop_token(&info.id, None);
             crate::device_links::contacts::forget_in(&self.contacts_dir(), &info.id);
             crate::device_links::session_lock::forget_unlock(&info.id);
@@ -771,6 +774,7 @@ impl Config {
         mirror_terminal_access(device_id, false);
         // Remote control of this desktop is a property of the pairing too,
         // and so is the contacts cache.
+        set_keeps_screen_approval(device_id, false);
         set_remote_desktop_token(device_id, None);
         crate::device_links::contacts::forget_in(&self.contacts_dir(), device_id);
         crate::device_links::session_lock::forget_unlock(device_id);

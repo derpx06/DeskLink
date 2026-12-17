@@ -33,6 +33,8 @@ const REQUEST_TIMEOUT: Duration = Duration::from_secs(120);
 /// keeps the switch; after one approval at the desk, later phone sessions
 /// resume silently (0.1 s, keyboard + pointer) until DeskLink restarts.
 const PERSIST_FOR_SESSION: u32 = 1;
+/// For a phone opted in to keep its approval: remembered until revoked.
+const PERSIST_UNTIL_REVOKED: u32 = 2;
 /// Largest screen dimension accepted anywhere in the remote-desktop path.
 const MAX_SCREEN_DIMENSION: f64 = 8192.0;
 /// Longest run of typed text one input packet may carry.
@@ -538,8 +540,14 @@ impl RemoteDesktopPortal {
         parent_window: &str,
         cancel: &AtomicBool,
         restore_token: Option<&str>,
+        keep: bool,
     ) -> Result<(Self, PortalScreenSource), String> {
-        Self::start_sources(parent_window, cancel, restore_token, None)
+        let persist = if keep {
+            PERSIST_UNTIL_REVOKED
+        } else {
+            PERSIST_FOR_SESSION
+        };
+        Self::start_sources(parent_window, cancel, restore_token, None, persist)
     }
 
     /// A new virtual monitor of `size` pixels instead of a monitor (F2's
@@ -550,7 +558,7 @@ impl RemoteDesktopPortal {
         restore_token: Option<&str>,
         size: (i32, i32),
     ) -> Result<(Self, PortalScreenSource), String> {
-        Self::start_sources("", cancel, restore_token, Some(size))
+        Self::start_sources("", cancel, restore_token, Some(size), PERSIST_FOR_SESSION)
     }
 
     fn start_sources(
@@ -558,6 +566,7 @@ impl RemoteDesktopPortal {
         cancel: &AtomicBool,
         restore_token: Option<&str>,
         virtual_size: Option<(i32, i32)>,
+        persist: u32,
     ) -> Result<(Self, PortalScreenSource), String> {
         let connection = gio::bus_get_sync(gio::BusType::Session, None::<&gio::Cancellable>)
             .map_err(|error| format!("Could not connect to the desktop portal: {error}"))?;
@@ -630,9 +639,9 @@ impl RemoteDesktopPortal {
                             std::env::var("DESKLINK_PORTAL_PERSIST")
                                 .ok()
                                 .and_then(|mode| mode.parse().ok())
-                                .unwrap_or(PERSIST_FOR_SESSION)
+                                .unwrap_or(persist)
                         } else {
-                            PERSIST_FOR_SESSION
+                            persist
                         };
                         dict.insert("persist_mode", persist_mode);
                         if let Some(restore) = restore_token {
@@ -976,7 +985,8 @@ pub(crate) fn preauthorize_remote_control(device_id: &str) -> Result<bool, Strin
         return Ok(desk.can_control());
     }
     CANCEL_APPROVAL.store(false, Ordering::Release);
-    let (portal, source) = RemoteDesktopPortal::start("", &CANCEL_APPROVAL, None)?;
+    let keep = crate::device_links::config::keeps_screen_approval(device_id);
+    let (portal, source) = RemoteDesktopPortal::start("", &CANCEL_APPROVAL, None, keep)?;
     let token = source.token_to_remember();
     crate::device_links::config::set_remote_desktop_token(device_id, token);
     drop(portal);
@@ -1628,7 +1638,7 @@ mod tests {
             gio::bus_get_sync(gio::BusType::Session, None::<&gio::Cancellable>).unwrap();
         let remote = offers(&connection, REMOTE_INTERFACE);
         let cancel = AtomicBool::new(false);
-        let (portal, source) = RemoteDesktopPortal::start("", &cancel, None).unwrap();
+        let (portal, source) = RemoteDesktopPortal::start("", &cancel, None, false).unwrap();
         eprintln!(
             "remote desktop: {remote}; stream {}x{} node {}; devices {}",
             source.width, source.height, source.node_id, source.granted_device_types

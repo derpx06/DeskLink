@@ -517,8 +517,9 @@ fn run_desktop_portal_worker(
                 return start_extended_display(&device_id, id, &cancel, &peer, request, pixels);
             }
             let stored_grant = crate::device_links::config::remote_desktop_token(&device_id);
+            let keep = crate::device_links::config::keeps_screen_approval(&device_id);
             let (portal, source) =
-                match RemoteDesktopPortal::start("", &cancel, stored_grant.as_deref()) {
+                match RemoteDesktopPortal::start("", &cancel, stored_grant.as_deref(), keep) {
                     // A remembered grant for screens that changed: forget it
                     // and ask once more without it (GNOME shows its dialog).
                     Err(error)
@@ -527,7 +528,7 @@ fn run_desktop_portal_worker(
                     {
                         debug_log!("[DeskLink] Remembered screen grant gave no screen; asking again");
                         crate::device_links::config::set_remote_desktop_token(&device_id, None);
-                        RemoteDesktopPortal::start("", &cancel, None)?
+                        RemoteDesktopPortal::start("", &cancel, None, keep)?
                     }
                     started => started?,
                 };

@@ -166,6 +166,7 @@ pub(super) fn groups(
     let control = group(GROUPS[2]);
     add_glide_rows(&control, daemon, settings, device, glide_status);
     control.add(&remote_control_row(device, approving));
+    control.add(&keep_approval_row(device));
 
     let privacy = group(GROUPS[3]);
     privacy.add(&password_row(daemon, settings));

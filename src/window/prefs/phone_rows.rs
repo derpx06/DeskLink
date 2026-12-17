@@ -299,6 +299,34 @@ pub(in crate::window) fn approve_remote_control(window: &DesklinkWindow, id: &st
     });
 }
 
+/// Keep the approval across restarts: off unless turned on here, and explained.
+pub(super) fn keep_approval_row(device: &DeviceView) -> adw::SwitchRow {
+    let phone = &device.name;
+    let explained = format!(
+        "After you approve once, {phone} can see and control this computer with nobody here, \
+         also after a restart. So can anyone holding {phone} unlocked."
+    );
+    let row = adw::SwitchRow::builder()
+        .title("Don't ask again on this computer")
+        .active(crate::device_links::config::keeps_screen_approval(
+            &device.id,
+        ))
+        .build();
+    row.set_subtitle(&esc(&explained));
+    with_icon(&row, "input-mouse-symbolic");
+    row.update_property(&[gtk::accessible::Property::Description(&explained)]);
+    let id = device.id.clone();
+    toggled(&row, move |row| {
+        crate::device_links::config::set_keeps_screen_approval(&id, row.is_active());
+        // Either way the next approval is a new one, of the kind just chosen.
+        crate::device_links::config::set_remote_desktop_token(&id, None);
+        if let Some(window) = row.root().and_downcast::<DesklinkWindow>() {
+            window.refresh_soon();
+        }
+    });
+    row
+}
+
 /// "Let the device control mouse and keyboard": approve it here once, so the
 /// phone's later sessions need no one at the desk.
 ///
@@ -307,6 +335,7 @@ pub(in crate::window) fn approve_remote_control(window: &DesklinkWindow, id: &st
 /// set by hand would be lost.
 pub(super) fn remote_control_row(device: &DeviceView, approving: bool) -> adw::ActionRow {
     const APPROVED: &str = "Approved until DeskLink restarts";
+    const KEPT: &str = "Approved, also after restarts";
     const NOT_APPROVED: &str = "This computer asks you to approve each time";
     const WAITING: &str =
         "Choose the screen, turn on \u{201c}Allow Remote Interaction\u{201d}, then Share";
@@ -316,6 +345,7 @@ pub(super) fn remote_control_row(device: &DeviceView, approving: bool) -> adw::A
         .title("Let the device control mouse and keyboard")
         .subtitle(match (approving, approved) {
             (true, _) => WAITING,
+            (false, true) if crate::device_links::config::keeps_screen_approval(&device.id) => KEPT,
             (false, true) => APPROVED,
             (false, false) => NOT_APPROVED,
         })

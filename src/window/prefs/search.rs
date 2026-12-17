@@ -114,7 +114,7 @@ const fn row(group: usize, title: &'static str, phone: bool, words: &'static str
 
 /// Every setting, group by group: the same titles as
 /// `testdata/settings_rows.json` (a test keeps the two in step).
-pub(in crate::window) const ROWS: [SettingRow; 44] = [
+pub(in crate::window) const ROWS: [SettingRow; 45] = [
     row(0, "Keep this computer awake while a device is connected", false, "sleep suspend lid closed battery power stay awake caffeine"),
     row(0, "Let this device keep the computer awake", true, "sleep suspend lid battery power stay awake allow"),
     row(0, "Start at login", false, "startup start at login autostart boot launch open automatically restart"),
@@ -147,6 +147,7 @@ pub(in crate::window) const ROWS: [SettingRow; 44] = [
     row(1, "Accept photos and screenshots from {phone}", true, "photos pictures images gallery camera screenshots automatic files"),
     row(2, "Glide onto {phone}", true, "mouse keyboard pointer cursor trackpad touchpad edge move control screen edge"),
     row(2, "Let the device control mouse and keyboard", true, "remote control share screen screen sharing mouse keyboard trackpad touchpad approve allow permissions"),
+    row(2, "Don't ask again on this computer", true, "remember approval permission prompt unattended remote control screen share restart"),
     row(3, "Ask before terminal and screen access", false, "password session password pin lock secure protect screen sharing terminal privacy"),
     row(3, "Terminal access", true, "terminal shell command line console allow permissions"),
     row(3, "Unlock with {phone} nearby", true, "unlock lock screen login password nearby proximity"),

@@ -545,7 +545,12 @@ pub(crate) fn desktop_share_selftest(device_id: &str) -> Result<String, String> 
     let stored = crate::device_links::config::remote_desktop_token(device_id);
     let resumed = stored.is_some();
     let started = std::time::Instant::now();
-    let (portal, source) = RemoteDesktopPortal::start("", &cancel, stored.as_deref())?;
+    let (portal, source) = RemoteDesktopPortal::start(
+        "",
+        &cancel,
+        stored.as_deref(),
+        crate::device_links::config::keeps_screen_approval(device_id),
+    )?;
     let consent = started.elapsed();
     crate::device_links::config::set_remote_desktop_token(device_id, source.token_to_remember());
     let remembered = source.restore_token.is_some();

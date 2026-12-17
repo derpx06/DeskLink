@@ -434,9 +434,9 @@ pub fn terminal_access_allowed(device_id: &str) -> bool {
 /// A token lets a later session resume a grant the user approved at this
 /// desktop without the consent dialog — the difference between controlling
 /// the computer from the phone alone and needing someone at the desk to click
-/// Share. GNOME honours it only while this process runs (see
-/// `PERSIST_FOR_SESSION`), so it lives in memory: on disk it would outlive the
-/// grant and make the UI claim an approval that no longer exists. It belongs
+/// Share. It lives in memory, and by default the desktop honours it only while
+/// this process runs; for a phone opted in to keep its approval
+/// (`screen_approvals`) a permanent one is also saved. It belongs
 /// to the pairing: unpairing or a new certificate removes it. Single-use: the
 /// portal hands back a fresh one on every start.
 fn remote_desktop_tokens() -> &'static Mutex<HashMap<String, String>> {
@@ -446,7 +446,16 @@ fn remote_desktop_tokens() -> &'static Mutex<HashMap<String, String>> {
 
 /// The remembered remote-control grant for `device_id`, if any.
 pub(crate) fn remote_desktop_token(device_id: &str) -> Option<String> {
-    remote_desktop_tokens().lock().ok()?.get(device_id).cloned()
+    let held = remote_desktop_tokens().lock().ok()?.get(device_id).cloned();
+    held.or_else(|| super::screen_approvals::saved_token(device_id))
+}
+
+/// What a restart does to the in-memory grants.
+#[cfg(test)]
+pub(super) fn forget_tokens_in_memory(device_id: &str) {
+    if let Ok(mut tokens) = remote_desktop_tokens().lock() {
+        tokens.remove(device_id);
+    }
 }
 
 /// Remembers (or with `None`, forgets) the grant for `device_id`.
@@ -455,9 +464,10 @@ pub(crate) fn remote_desktop_token(device_id: &str) -> Option<String> {
 /// accessibility stays on: apps opened meanwhile (Chrome) report their text
 /// fields and the phone keyboard can follow them.
 pub(crate) fn set_remote_desktop_token(device_id: &str, token: Option<&str>) {
+    let was_held = remote_desktop_token(device_id).is_some();
+    super::screen_approvals::save_token(device_id, token);
     let mut held_changed = false;
     if let Ok(mut tokens) = remote_desktop_tokens().lock() {
-        let was_held = tokens.contains_key(device_id);
         match token {
             Some(token) => tokens.insert(device_id.to_string(), token.to_string()),
             None => tokens.remove(device_id),
