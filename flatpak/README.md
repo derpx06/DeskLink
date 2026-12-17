@@ -7,9 +7,10 @@ crates come from `cargo-sources.json`, generated from `Cargo.lock`. The
 The runtime is GNOME 51 (GTK 4.24, libadwaita 1.10, GStreamer 1.28: the
 `webrtcbin` the file-transfer frame size was measured against). The build
 floor alone would allow GNOME 49 or 50 (GStreamer 1.26). The runtime has
-every GStreamer element DeskLink uses except `ximagesrc`, so X11 sessions
-without a screen-sharing portal cannot share the screen from the Flatpak
-(the System check says so).
+every GStreamer element DeskLink uses except `ximagesrc` (X11 capture for
+desktops with no screen-sharing portal: Cinnamon, MATE, Xfce), so the manifest
+builds that one plugin from gst-plugins-good (`gst-ximagesrc`). Bump its
+version and `sha256` with the runtime's GStreamer.
 
 The GNOME runtime has no VTE, so the manifest builds it (GTK 4 only, the
 `vte` module) for the Terminals page's interactive terminal. Its release

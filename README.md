@@ -52,7 +52,7 @@ Controlling this computer from the phone depends on the desktop:
 | Desktop | Phone sees the screen | Phone controls it |
 |---|---|---|
 | GNOME, KDE Plasma | yes (portal) | yes (portal) |
-| Cinnamon, MATE, XFCE and other X11 desktops | yes (X11 fallback, native packages only: the Flatpak runtime has no X11 capture) | yes (XTest), after approving the phone at the desk under Remote Control |
+| Cinnamon, MATE, XFCE and other X11 desktops | yes (X11 fallback; the Flatpak builds its own `ximagesrc`) | yes (XTest), after approving the phone at the desk under Remote Control |
 | COSMIC, wlroots compositors (Sway, Hyprland, ...) | yes where the portal offers ScreenCast, view only (sway checked; COSMIC expected) | no: there is no RemoteDesktop portal |
 
 Settings, Advanced, System check (or `desklink --check`) lists what works on

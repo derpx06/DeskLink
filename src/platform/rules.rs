@@ -490,12 +490,12 @@ pub fn evaluate(probe: &Probe) -> Vec<Check> {
                 "share",
                 "Share this screen and let the device control it",
                 Level::Missing,
-                "This desktop has no screen sharing of its own, and the Flatpak version of \
-                 DeskLink cannot share the screen without it. Install DeskLink from your \
-                 distribution's packages instead.",
+                "This desktop has no screen sharing of its own, and this copy of the DeskLink \
+                 Flatpak is too old to share the screen without it. Update it with \
+                 \"flatpak update derx06.desklink.com\".",
                 None,
             )
-            .tech("No ScreenCast portal on X11, and the Flatpak runtime has no ximagesrc.")
+            .tech("No ScreenCast portal on X11, and this Flatpak build lacks ximagesrc.")
         } else {
             check(
                 "share",
