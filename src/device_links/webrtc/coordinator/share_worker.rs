@@ -186,11 +186,10 @@ fn start_extended_display(
     use crate::device_links::webrtc::{wlr_extend, x11_extend};
     let wayland = std::env::var_os("WAYLAND_DISPLAY").is_some();
     let wlr = wayland && wlr_extend::supported();
-    // sway, Hyprland, X11: no portal asks, so the desk's approval is needed.
-    if (wlr || !wayland)
-        && crate::device_links::config::remote_desktop_token(device_id).as_deref()
-            != Some(crate::device_links::webrtc::x11_desktop::DESK_APPROVAL)
-    {
+    // sway, Hyprland, X11: nothing asks when the screen is added, so the
+    // device must already be approved for control here: at the desk
+    // (Approve…) or through the portal's dialog where one exists.
+    if (wlr || !wayland) && crate::device_links::config::remote_desktop_token(device_id).is_none() {
         return Err(
             "This desktop has no screen-sharing dialog to ask permission with. \
              Approve this phone in DeskLink on the computer first \

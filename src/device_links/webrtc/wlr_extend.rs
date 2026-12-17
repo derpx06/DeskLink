@@ -153,8 +153,7 @@ impl WlrExtend {
             .map(|o| o.rect.0 + o.rect.2)
             .max()
             .unwrap_or(0);
-        let scale =
-            super::virtual_display::pick_scale(pixels, &[1.0, 1.25, 1.5, 1.75, 2.0, 2.5, 3.0]);
+        let scale = super::virtual_display::pick_scale(pixels, &even_scales(pixels));
         let mode = format!("{}x{}", pixels.0, pixels.1);
         let name = match kind {
             Compositor::Sway => {
@@ -238,6 +237,18 @@ impl WlrExtend {
     }
 }
 
+/// The scales that divide `pixels` into whole logical pixels: Hyprland
+/// refuses any other (and picks one itself, with a warning on screen).
+fn even_scales(pixels: (i32, i32)) -> Vec<f64> {
+    [1.0, 1.25, 1.5, 1.75, 2.0, 2.5, 3.0]
+        .into_iter()
+        .filter(|scale| {
+            let whole = |side: i32| (f64::from(side) / scale).fract().abs() < 1e-9;
+            whole(pixels.0) && whole(pixels.1)
+        })
+        .collect()
+}
+
 /// Where the made output's name is kept until it is removed.
 fn leftover_file() -> std::path::PathBuf {
     std::env::var_os("XDG_RUNTIME_DIR")
@@ -305,6 +316,12 @@ mod tests {
     use super::*;
 
     #[test]
+    fn only_scales_giving_whole_pixels_are_used() {
+        assert_eq!(even_scales((1080, 2400)), [1.0, 1.25, 1.5, 2.0, 2.5, 3.0]);
+        assert_eq!(even_scales((1081, 2401)), [1.0]);
+    }
+
+    #[test]
     fn sway_and_hyprland_outputs_are_read_in_logical_units() {
         let sway = serde_json::json!([
             {"name": "eDP-1", "rect": {"x": 0, "y": 0, "width": 1280, "height": 800}},
@@ -335,10 +352,8 @@ mod tests {
         let name = extend.output_name().to_string();
         let listed = outputs(Compositor::Sway).unwrap();
         let made = listed.iter().find(|o| o.name == name).unwrap();
-        let scale = super::super::virtual_display::pick_scale(
-            (1080, 2400),
-            &[1.0, 1.25, 1.5, 1.75, 2.0, 2.5, 3.0],
-        );
+        let scale =
+            super::super::virtual_display::pick_scale((1080, 2400), &even_scales((1080, 2400)));
         let logical = super::super::virtual_display::logical_size((1080, 2400), scale);
         assert_eq!((made.rect.2, made.rect.3), logical, "scale {scale}");
         assert_eq!(made.rect.0, 1280, "right of the 1280-wide screen");

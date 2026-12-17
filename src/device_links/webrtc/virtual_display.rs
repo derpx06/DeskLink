@@ -68,8 +68,9 @@ const SUPPORT_TTL: Duration = Duration::from_secs(10);
 
 fn ask_supported() -> bool {
     if std::env::var_os("WAYLAND_DISPLAY").is_none() {
-        // X11: a monitor on a wider screen (`x11_extend`).
-        return super::x11_extend::supported();
+        // X11 desktops without a portal (`x11_extend`); GNOME on X11 keeps
+        // its portal and has no Extend.
+        return super::x11_desktop::wanted() && super::x11_extend::supported();
     }
     let Ok(bus) = gio::bus_get_sync(gio::BusType::Session, None::<&gio::Cancellable>) else {
         return false;

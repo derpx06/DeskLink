@@ -254,6 +254,7 @@ impl Probe {
             probe.wayland_display && crate::device_links::glide::compositor_can_glide();
         probe.x11_extend = !probe.wayland_display
             && probe.x11_display
+            && crate::device_links::webrtc::x11_desktop::wanted()
             && crate::device_links::webrtc::x11_extend::supported();
         probe.wlr_extend =
             probe.wayland_display && crate::device_links::webrtc::wlr_extend::supported();
