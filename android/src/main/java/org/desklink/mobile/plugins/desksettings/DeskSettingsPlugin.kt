@@ -80,7 +80,9 @@ class DeskSettingsPlugin : Plugin() {
         markStale()
         // This phone's state, and the asks that could not go out before (each once).
         sendReport(force = true)
-        book.toRetry().forEach { sendAsk(it) }
+        val again = book.toRetry()
+        again.forEach { sendAsk(it) }
+        if (again.isNotEmpty()) redrawNowAndAfterTheWait()
     }
 
     /** Where this phone's "Ask on computer" asks stand (asks.json states). */
@@ -124,10 +126,14 @@ class DeskSettingsPlugin : Plugin() {
             book.asked(key, delivered = true)
             sendAsk(key)
         }
-        asksChanged++
-        // Nobody answering is a state change nothing else announces: the screens redraw when the wait ends, so "Waiting" becomes "Ask again".
-        android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({ asksChanged++ }, Asks.WAIT_MS + 50)
+        redrawNowAndAfterTheWait()
         return true
+    }
+
+    /** Nobody answering is a state change nothing else announces: the screens redraw when the wait ends, so "Waiting" becomes "Ask again". */
+    private fun redrawNowAndAfterTheWait() {
+        asksChanged++
+        android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({ asksChanged++ }, Asks.WAIT_MS + 50)
     }
 
     private fun sendAsk(key: String) {

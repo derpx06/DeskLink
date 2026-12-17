@@ -90,8 +90,10 @@ fn with_asked<T>(f: impl FnOnce(&mut HashMap<Id, Asked>) -> T) -> T {
 /// What [`ask`] did.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Ask {
-    /// On its way (or queued for the link: [`Outcome::Undelivered`]).
+    /// On its way.
     Sent,
+    /// No link: it goes when the device is connected ([`on_ready`]).
+    Queued,
     /// Its prompt is already up: no second one.
     Pending,
     /// Too soon (re-ask) or over the hourly cap.
@@ -187,7 +189,39 @@ fn ask_at(
             );
         }
     });
-    Ask::Sent
+    if delivered {
+        Ask::Sent
+    } else {
+        Ask::Queued
+    }
+}
+
+/// The link is ready: each unanswered ask that could not be sent, or still
+/// waits (its link may already have been dead), goes once more.
+pub(crate) fn on_ready(device_id: &str) {
+    on_ready_with(device_id, |packet| {
+        super::desk_features::try_send(device_id, packet)
+    });
+}
+
+fn on_ready_with(device_id: &str, send: impl Fn(&NetworkPacket) -> bool) {
+    with_asked(|asked| {
+        for ((device, key, id), ask) in asked.iter_mut() {
+            let out = &mut ask.out;
+            if device != device_id
+                || out.declined
+                || out.retried
+                || ask.unsupported
+                || ask.limited
+                || (out.delivered && out.at.elapsed() >= WAIT)
+            {
+                continue;
+            }
+            out.retried = true;
+            out.delivered = send(&request(*key, id, ask.fix, ask.nonce));
+            out.at = Instant::now();
+        }
+    });
 }
 
 fn rand_nonce() -> u32 {
@@ -953,6 +987,34 @@ mod tests {
         assert_eq!(
             outcome(&d, Key::Notifications, "os.listener", false),
             Some(Outcome::Allowed)
+        );
+        forget(&d);
+    }
+
+    #[test]
+    fn a_fix_ask_with_no_link_goes_when_the_link_is_ready() {
+        let d = dev("asker-queued");
+        let asked = ask_at(
+            &d,
+            Key::Notifications,
+            "os.listener",
+            Fix::OpenListener,
+            true,
+            Instant::now(),
+            |_| false,
+        );
+        assert_eq!(asked, Ask::Queued);
+        let sent = std::cell::Cell::new(0);
+        let send = |_: &NetworkPacket| {
+            sent.set(sent.get() + 1);
+            true
+        };
+        on_ready_with(&d, send);
+        on_ready_with(&d, send);
+        assert_eq!(sent.get(), 1, "once");
+        assert_eq!(
+            outcome(&d, Key::Notifications, "os.listener", true),
+            Some(Outcome::Waiting)
         );
         forget(&d);
     }

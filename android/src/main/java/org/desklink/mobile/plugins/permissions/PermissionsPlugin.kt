@@ -84,15 +84,23 @@ class PermissionsPlugin : Plugin() {
         val request = FixRequest(feature ?: "*", b.id, b.fix!!.wire, nonce.incrementAndGet())
         fixBook.asked(key, delivered = device.hasActiveWebRtcFeatureTransport)
         askNonce[key] = request.nonce
-        if (device.hasActiveWebRtcFeatureTransport) sendFix(key, request) else pendingFix[key] = request
-        fixChanged++
-        FixNotices.asked(context, device, request, b.fix)
-        // Nobody answering is a state change nothing else announces: the screens redraw when the wait ends.
-        android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({ fixChanged++ }, Asks.WAIT_MS + 50)
+        // Kept: a request into a link that was already dead is sent again (retryFixAsks).
+        pendingFix[key] = request to b.fix
+        if (device.hasActiveWebRtcFeatureTransport) {
+            sendFix(key, request)
+            FixNotices.asked(context, device, request, b.fix)
+        }
+        redrawNowAndAfterTheWait()
         return true
     }
 
-    private val pendingFix = java.util.concurrent.ConcurrentHashMap<String, FixRequest>()
+    private val pendingFix = java.util.concurrent.ConcurrentHashMap<String, Pair<FixRequest, Health.Fix>>()
+
+    /** Nobody answering is a state change nothing else announces: the screens redraw when the wait ends. */
+    private fun redrawNowAndAfterTheWait() {
+        fixChanged++
+        android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({ fixChanged++ }, Asks.WAIT_MS + 50)
+    }
 
     /** The nonce of each pending ask: an answer counts only for the request it names. */
     private val askNonce = java.util.concurrent.ConcurrentHashMap<String, Long>()
@@ -130,9 +138,16 @@ class PermissionsPlugin : Plugin() {
         fixChanged++
     }
 
-    /** The link is up again: the asks that could not go out go once. */
+    /** The link is up again: each ask never sent, or still waiting, goes once. */
     private fun retryFixAsks() {
-        fixBook.toRetry().forEach { key -> pendingFix.remove(key)?.let { sendFix(key, it) } }
+        val again = fixBook.toRetry()
+        again.forEach { key ->
+            pendingFix[key]?.let { (request, fix) ->
+                sendFix(key, request)
+                FixNotices.asked(context, device, request, fix)
+            }
+        }
+        if (again.isNotEmpty()) redrawNowAndAfterTheWait()
     }
 
     /** Feature-ready: the whole report, through delta resync (skipped when the peer's `have` holds this very rev). */

@@ -499,6 +499,7 @@ fn initial_snapshots(
 
 fn send_initial_snapshots(device_id: &str) {
     super::asks::on_ready(device_id);
+    super::fix_ask::on_ready(device_id);
     let theirs = super::sync::theirs(device_id);
     let accepts = super::features::peer_accepts(device_id, super::packet::PACKET_TYPE_NOTIFICATION);
     let (packets, media) = initial_snapshots(device_id, theirs.as_ref(), &own_instance(), accepts);

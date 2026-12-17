@@ -135,7 +135,22 @@ class AskConsentActivity : ComponentActivity() {
 
     private fun done() {
         val latch = settingOn
-        deskId?.let { desk -> org.desklink.mobile.helpers.ThreadHelper.execute { latch.await(5, java.util.concurrent.TimeUnit.SECONDS); Asks.report(desk) } }
+        val asked = feature
+        // Allow here, then "no" to Android: the desk hears "not now", or it would go on saying "tap Allow".
+        val refused = asked != null && when {
+            asked.kind == Asks.Kind.PERMISSION -> asked.permissions().let { all -> all.isNotEmpty() && all.none { checkSelfPermission(it) == android.content.pm.PackageManager.PERMISSION_GRANTED } }
+            // Glide and Control finish before the person does.
+            asked == Asks.Feature.GLIDE || asked == Asks.Feature.CONTROL -> false
+            else -> asked.specialAction() != null && !specialGranted(asked)
+        }
+        val context = applicationContext
+        deskId?.let { desk ->
+            org.desklink.mobile.helpers.ThreadHelper.execute {
+                latch.await(5, java.util.concurrent.TimeUnit.SECONDS)
+                Asks.report(desk)
+                if (refused) Asks.notNow(context, desk, asked!!.key)
+            }
+        }
         if (!isFinishing) finish()
     }
 

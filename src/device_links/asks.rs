@@ -288,11 +288,18 @@ pub(crate) fn ask_phone(device_id: &str, key: &str, manual: bool) -> bool {
     true
 }
 
-/// The phone's link is ready: an ask that could not be sent goes now, once.
+/// The phone's link is ready: an ask nobody has answered goes now, once. One
+/// that could not be sent, and one still waiting (the link it went into may
+/// already have been dead); the phone drops a repeat it did get.
 pub(crate) fn on_ready(device_id: &str) {
     let due: Vec<String> = with_asks(|asks| {
         asks.iter_mut()
-            .filter(|((device, _), ask)| device == device_id && !ask.delivered && !ask.retried)
+            .filter(|((device, _), ask)| {
+                device == device_id
+                    && !ask.declined
+                    && !ask.retried
+                    && (!ask.delivered || ask.at.elapsed() < WAIT)
+            })
             .map(|((_, key), ask)| {
                 ask.retried = true;
                 key.clone()
@@ -573,6 +580,14 @@ pub(crate) fn notice_changes(
         .collect();
     told.extend(new.iter().map(|ask| (ask.device.clone(), ask.key)));
     (new, gone)
+}
+
+/// Posts `device_id`'s ask for `key` again: a button press dismisses the
+/// notification even when nothing was done with it.
+pub(crate) fn post_again(device_id: &str, key: &str) {
+    if let Ok(mut told) = NOTIFIED.lock() {
+        told.retain(|(device, known)| !(device == device_id && *known == key));
+    }
 }
 
 /// The notification id of an ask.
@@ -952,6 +967,35 @@ mod tests {
             1,
             "once"
         );
+        forget(&phone);
+    }
+
+    /// An ask sent into a link that was already dead looks sent: it goes again
+    /// on the next ready link while it still waits, and only then.
+    #[test]
+    fn a_waiting_ask_goes_again_on_the_next_ready_link() {
+        let phone = format!(
+            "{}asks-lost",
+            super::super::desk_features::TEST_OUTBOX_PREFIX
+        );
+        let old = Instant::now().checked_sub(WAIT + Duration::from_secs(1));
+        with_asks(|asks| {
+            let mut declined = Outgoing::new(Instant::now(), true);
+            declined.declined = true;
+            asks.insert((phone.clone(), "calls".into()), declined);
+            if let Some(old) = old {
+                asks.insert((phone.clone(), "media".into()), Outgoing::new(old, true));
+            }
+            asks.insert(
+                (phone.clone(), "contacts".into()),
+                Outgoing::new(Instant::now(), true),
+            );
+        });
+        on_ready(&phone);
+        on_ready(&phone);
+        let sent = super::super::desk_features::test_sent(&phone);
+        assert_eq!(sent.len(), 1, "the waiting one, once");
+        assert_eq!(sent[0].body["set"]["contacts"], true);
         forget(&phone);
     }
 

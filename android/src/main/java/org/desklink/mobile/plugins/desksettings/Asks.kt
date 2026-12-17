@@ -46,6 +46,9 @@ object Asks {
     /** asks.json waitSeconds: the prompt goes, and the asker stops waiting, after this long. */
     const val WAIT_MS = 60_000L
 
+    /** How long the desk keeps an ask answerable (asks.rs KEEP). */
+    const val KEEP_MS = 600_000L
+
     /** asks.json reaskSeconds: an ask nobody pressed for, at most this often. */
     const val REASK_MS = 300_000L
 
@@ -188,7 +191,7 @@ object Asks {
     // ---- incoming asks ------------------------------------------------------------------------------------------------------
 
     /** An ask waiting for the person, shown as a notification and as a banner in the app. */
-    data class Incoming(val deskId: String, val deskName: String, val feature: Feature, val at: Long)
+    data class Incoming(val deskId: String, val deskName: String, val feature: Feature, val at: Long, val unnotified: Boolean = false)
 
     /** Every ask still waiting: the app's banner reads it (Compose state). Replaced per (desk, feature), never stacked. */
     val incoming = mutableStateListOf<Incoming>()
@@ -198,7 +201,10 @@ object Asks {
     fun tag(deskId: String, key: String) = "ask-$key-$deskId"
 
     /** What the banner shows now: the asks younger than [WAIT_MS]. */
-    fun waiting(now: Long = System.currentTimeMillis()): List<Incoming> = synchronized(incoming) { incoming.filter { now - it.at < WAIT_MS } }
+    fun waiting(now: Long = System.currentTimeMillis()): List<Incoming> = synchronized(incoming) {
+        // With no notification the banner is the only place it shows: it stays as long as the desk says it waits there.
+        incoming.filter { now - it.at < if (it.unnotified) KEEP_MS else WAIT_MS }
+    }
 
     /**
      * The desk asked for [feature]: a prompt, unless it is already on (then only the report answers) or this is a repeat within
@@ -217,7 +223,7 @@ object Asks {
         }
         synchronized(incoming) {
             incoming.removeAll { it.deskId == deskId && it.feature == feature }
-            incoming += Incoming(deskId, deskName, feature, now)
+            incoming += Incoming(deskId, deskName, feature, now, unnotified = !promptsOn(context))
         }
         Log.i(TAG, "$deskId asks for ${feature.key}")
         @android.annotation.SuppressLint("MissingPermission")
@@ -407,10 +413,10 @@ class AskBook(private val now: () -> Long = System::currentTimeMillis) {
         asks[key]?.let { asks[key] = it.copy(undelivered = true) }
     }
 
-    /** The keys to send again now the link is ready: each undelivered ask once. */
+    /** The keys to send again now the link is ready, each once: never sent, or still waiting (that link may already have been dead). */
     @Synchronized
     fun toRetry(): List<String> {
-        val keys = asks.filter { it.value.undelivered && !it.value.retried }.keys.toList()
+        val keys = asks.filter { (_, ask) -> !ask.declined && !ask.retried && (ask.undelivered || now() - ask.at < Asks.WAIT_MS) }.keys.toList()
         keys.forEach { asks[it] = Asked(now(), retried = true) }
         return keys
     }

@@ -100,13 +100,19 @@ pub(super) fn update(win: &DesklinkWindow, daemon: &DaemonHandle, device: &Devic
         .map(|item| item.id.clone())
         .collect();
     let facts = super::requirements::Facts::now(Some(device));
-    let needs = super::requirements::missing(&facts);
+    let mut needs = super::requirements::missing(&facts);
+    // Requests are shown on their own at the top, not folded into setup.
+    needs.retain(|need| need.id != "phone-asks");
+    let asks = super::requirements::waiting_asks(&win.known_devices(daemon));
     let arrangement = arrangement_tag(win);
     let key = serde_json::to_string(&(
         arrangement,
         // The art and the serif title are drawn in the accent.
         super::sidebar::look_key(),
-        super::requirements::key(&needs),
+        [
+            super::requirements::key(&needs),
+            super::requirements::key(&asks),
+        ],
         crate::terminal_previews::sessions()
             .iter()
             .any(|info| info.exit_status.is_none()),
@@ -151,6 +157,9 @@ pub(super) fn update(win: &DesklinkWindow, daemon: &DaemonHandle, device: &Devic
         .margin_bottom(48)
         .css_classes(["overview-page"])
         .build();
+    if !asks.is_empty() {
+        page.append(&super::requirements::rows(&asks));
+    }
     if device.trusted {
         if let Some(call) = super::calls::card(daemon, device, false) {
             page.append(&call);

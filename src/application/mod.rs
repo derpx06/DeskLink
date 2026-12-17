@@ -597,6 +597,7 @@ impl DesklinkApplication {
         let window = self.main_window();
         window.show_feature_toast(match ask(device, key, &blocker.id, fix, true) {
             Ask::Sent => "Asking the device. Tap Fix on it",
+            Ask::Queued => "Can't reach the device right now. It will ask once it is connected",
             Ask::Pending => "Already asked. Check the device",
             Ask::Limited => "Asked a few times already. Try again later",
             Ask::Unsupported => "That device's DeskLink can't be asked this yet",
@@ -637,6 +638,7 @@ impl DesklinkApplication {
         {
             self.main_window()
                 .show_feature_toast("Unlock this computer to allow that");
+            crate::device_links::asks::post_again(device, key);
             return;
         }
         let Some(key) = crate::device_links::asks::take_incoming(device, key) else {

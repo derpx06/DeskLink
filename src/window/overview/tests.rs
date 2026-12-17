@@ -1700,3 +1700,43 @@ fn home_says_when_the_phone_is_not_sharing_what_plays() {
         assert!(media::media_off_card(&device).is_none());
     });
 }
+
+/// A phone's request is on Home with Allow and Not now, once, whichever
+/// phone Home is showing. (Needs a display.)
+#[test]
+fn home_shows_a_request_from_a_phone_that_is_not_the_one_on_it() {
+    use adw::subclass::prelude::ObjectSubclassIsExt;
+    crate::test_display::run(|| {
+        let window = home_window("paired", 1200);
+        let shown_one = window.imp().fake_devices.borrow()[0].id.clone();
+        let other = super::super::debug_fake_device("paired", "Galaxy");
+        let asking = other.id.clone();
+        window.imp().fake_devices.borrow_mut().push(other);
+        for id in [&asking, &shown_one] {
+            crate::device_links::asks::on_phone_request(
+                id,
+                &crate::device_links::asks::request("terminalAccess"),
+            );
+        }
+        window.refresh_devices();
+        spin();
+        let asks = named_widgets(window.upcast_ref(), "phone-asks");
+        assert_eq!(asks.len(), 2, "one row per request, none repeated");
+        let said: Vec<String> = asks
+            .iter()
+            .inspect(|row| assert!(row.is_mapped(), "not folded away"))
+            .flat_map(|row| words_and(row, "").0)
+            .collect();
+        for words in [
+            "Galaxy asks to open terminals on this computer",
+            "Pixel 9 asks to open terminals on this computer",
+            "Allow",
+            "Not now",
+        ] {
+            assert!(said.iter().any(|word| word == words), "{words}: {said:?}");
+        }
+        for id in [&asking, &shown_one] {
+            crate::device_links::asks::take_incoming(id, "terminalAccess");
+        }
+    });
+}

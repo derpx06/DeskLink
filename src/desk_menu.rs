@@ -351,7 +351,7 @@ pub(crate) fn ask_lines(devices: &[DeviceView]) -> Vec<String> {
 }
 
 /// `(line, device, key)` for each ask from a paired phone (tested).
-fn ask_rows(
+pub(crate) fn ask_rows(
     devices: &[DeviceView],
     asks: &[crate::device_links::asks::Incoming],
 ) -> Vec<(String, String, &'static str)> {

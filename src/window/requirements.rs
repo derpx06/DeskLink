@@ -597,21 +597,37 @@ fn glide_off_there(phone: &PhoneFacts) -> Need {
 /// What `phone` asks this computer to turn on (Ask on computer), each with
 /// Allow (and Not now in the rows).
 pub(crate) fn asked_needs(phone: &PhoneFacts) -> Vec<Need> {
-    let name = &phone.name;
     phone
         .asked
         .iter()
         .filter_map(|key| {
-            Some(Need {
-                id: "phone-asks",
-                on_phone: false,
-                title: crate::device_links::asks::prompt(name, key)?,
-                detail: format!("Allow turns it on for {name}. Nothing changes until you do."),
-                fix: Fix::AllowAsk(phone.id.clone(), key),
-                allow: None,
-            })
+            let title = crate::device_links::asks::prompt(&phone.name, key)?;
+            Some(ask_need(&phone.id, &phone.name, title, key))
         })
         .collect()
+}
+
+/// Every phone's ask waiting here, for the top of Home: the phone shown there
+/// is often not the one asking.
+pub(crate) fn waiting_asks(devices: &[DeviceView]) -> Vec<Need> {
+    crate::desk_menu::ask_rows(devices, &crate::device_links::asks::incoming())
+        .into_iter()
+        .filter_map(|(title, id, key)| {
+            let name = &devices.iter().find(|device| device.id == id)?.name;
+            Some(ask_need(&id, name, title, key))
+        })
+        .collect()
+}
+
+fn ask_need(id: &str, name: &str, title: String, key: &'static str) -> Need {
+    Need {
+        id: "phone-asks",
+        on_phone: false,
+        title,
+        detail: format!("Allow turns it on for {name}. Nothing changes until you do."),
+        fix: Fix::AllowAsk(id.to_string(), key),
+        allow: None,
+    }
 }
 
 /// Every ask either way for Find anything: the phone's asks, then each
@@ -1015,6 +1031,7 @@ pub(crate) fn run(anchor: &impl IsA<gtk::Widget>, need: &Need) {
             use crate::device_links::fix_ask::{ask, Ask};
             window.show_feature_toast(match ask(id, *key, req, *fix, true) {
                 Ask::Sent => "Asking the device. Tap Fix on it",
+                Ask::Queued => "Can't reach the device right now. It will ask once it is connected",
                 Ask::Pending => "Already asked. Check the device",
                 Ask::Limited => "Asked a few times already. Try again later",
                 Ask::Unsupported => "That device's DeskLink can't be asked this yet",

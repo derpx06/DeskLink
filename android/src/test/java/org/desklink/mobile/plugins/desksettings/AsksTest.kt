@@ -332,4 +332,18 @@ class AsksTest {
     companion object {
         private const val DESK = "desk-ask"
     }
+
+    /** An ask sent into a link that was already dead looks sent: it goes again once, only while it still waits. */
+    @Test
+    fun aWaitingAskGoesAgainOnTheNextReadyLink() {
+        var now = 0L
+        val book = org.desklink.mobile.plugins.desksettings.AskBook { now }
+        book.asked("unlockNearby", delivered = true)
+        now = org.desklink.mobile.plugins.desksettings.Asks.WAIT_MS + 1
+        book.asked("terminalAccess", delivered = true)
+        book.asked("control", delivered = true)
+        book.declined("control")
+        org.junit.Assert.assertEquals(listOf("terminalAccess"), book.toRetry())
+        org.junit.Assert.assertEquals(emptyList<String>(), book.toRetry())
+    }
 }
