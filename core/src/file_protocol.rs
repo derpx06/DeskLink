@@ -1643,7 +1643,10 @@ mod tests {
                     common("done")
                 ),
                 Box::new(|c| {
-                    assert_eq!((c.blocks, c.total_size), (Some(12_288), Some(12_884_901_888)))
+                    assert_eq!(
+                        (c.blocks, c.total_size),
+                        (Some(12_288), Some(12_884_901_888))
+                    )
                 }),
             ),
             (
