@@ -268,6 +268,9 @@ fn phone_mock(tablet: bool) -> gtk::Box {
     body
 }
 
+/// Room `.home-mock` (home.css) takes on the tile: its width, padding, margin and tilt.
+const PHONE_MOCK_WIDTH: i32 = 82;
+
 /// The hero tile: "Phone screen", its line and an Open pill; a click shows
 /// the phone's screen in a window.
 pub(super) fn hero_tile(daemon: &DaemonHandle, device: &DeviceView) -> gtk::Button {
@@ -278,11 +281,17 @@ pub(super) fn hero_tile(daemon: &DaemonHandle, device: &DeviceView) -> gtk::Butt
         .valign(gtk::Align::End)
         .vexpand(true)
         .build();
+    // The little phone is laid over the tile's right side: the words keep clear
+    // of it and wrap. (A tablet's picture sits above the words.)
+    let tablet = device.device_type.eq_ignore_ascii_case("tablet");
+    if !tablet {
+        words.set_margin_end(PHONE_MOCK_WIDTH);
+    }
     words.append(
         &gtk::Label::builder()
             .label(format!("{kind} screen"))
             .xalign(0.0)
-            .ellipsize(gtk::pango::EllipsizeMode::End)
+            .wrap(true)
             .css_classes(["home-hero-title"])
             .build(),
     );
@@ -290,7 +299,7 @@ pub(super) fn hero_tile(daemon: &DaemonHandle, device: &DeviceView) -> gtk::Butt
         &gtk::Label::builder()
             .label("See it and control it")
             .xalign(0.0)
-            .ellipsize(gtk::pango::EllipsizeMode::End)
+            .wrap(true)
             .css_classes(["home-hero-sub"])
             .build(),
     );
@@ -305,9 +314,7 @@ pub(super) fn hero_tile(daemon: &DaemonHandle, device: &DeviceView) -> gtk::Butt
     ));
     words.append(&open);
     overlay.set_child(Some(&words));
-    overlay.add_overlay(&phone_mock(
-        device.device_type.eq_ignore_ascii_case("tablet"),
-    ));
+    overlay.add_overlay(&phone_mock(tablet));
     let button = gtk::Button::builder()
         .css_classes(["home-hero"])
         .child(&overlay)

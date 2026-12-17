@@ -290,6 +290,9 @@ pub fn evaluate(probe: &Probe) -> Vec<Check> {
         )
     } else {
         let names = and_list(&probe.discovery_sharers);
+        // "Another program" is a placeholder for one we cannot see: "Turn Another
+        // program off" reads as a product name.
+        let off = names.replace("Another program", "the other program");
         let (listen, it) = if probe.discovery_sharers.len() == 1 {
             ("listens", "it")
         } else {
@@ -302,7 +305,7 @@ pub fn evaluate(probe: &Probe) -> Vec<Check> {
             format!(
                 "{names} also {listen} for devices on this computer and can take the \
                  messages your phone sends DeskLink, so your phone can take minutes to \
-                 reconnect. Turn {names} off (quit {it} and stop {it} starting at login, or \
+                 reconnect. Turn {off} off (quit {it} and stop {it} starting at login, or \
                  uninstall {it}), then restart DeskLink."
             ),
             None,

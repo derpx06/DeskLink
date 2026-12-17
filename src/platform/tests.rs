@@ -463,6 +463,13 @@ fn another_listener_on_the_discovery_port_is_named_and_kept_in_view() {
     assert!(row.detail.contains("Turn GSConnect and KDE Connect off"));
     let (id, words, command) = sticky_from(&rows, None).unwrap();
     assert_eq!((id, command), ("discovery", None), "a banner: {words}");
+    let unseen = evaluate(&Probe {
+        discovery_sharers: vec!["Another program".into()],
+        ..full()
+    });
+    assert!(unseen
+        .iter()
+        .any(|row| row.detail.contains("Turn the other program off")));
     assert_eq!(
         app_name("gjs", "gjs -m /usr/share/gnome-shell/extensions/gsconnect@andyholmes.github.io/service/daemon.js"),
         "GSConnect"
