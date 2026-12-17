@@ -24,8 +24,10 @@ pub(crate) mod ime_focus;
 pub(crate) mod text_focus;
 pub(crate) mod transfer_board;
 pub(crate) mod transfer_manager;
+pub(crate) mod wlr_extend;
 pub(crate) mod wlr_input;
 pub(crate) mod x11_desktop;
+pub(crate) mod x11_extend;
 
 #[allow(unused_imports)]
 pub use handover::{

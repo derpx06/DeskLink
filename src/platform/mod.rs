@@ -268,6 +268,11 @@ pub struct Probe {
     /// The compositor can capture the pointer itself (wlroots layer shell and
     /// pointer lock), for Glide without an InputCapture portal.
     pub wlr_glide: bool,
+    /// sway or Hyprland can add a screen through their own command and
+    /// DeskLink can type into it (`wlr_extend`).
+    pub wlr_extend: bool,
+    /// The X server has a spare output and room to grow (`x11_extend`).
+    pub x11_extend: bool,
 }
 
 /// The report as plain text (the `--check` output and Copy Report), with the

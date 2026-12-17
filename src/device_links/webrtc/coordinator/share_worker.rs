@@ -183,6 +183,53 @@ fn start_extended_display(
     String,
 > {
     use crate::device_links::webrtc::virtual_display::{self, VirtualDisplay};
+    use crate::device_links::webrtc::{wlr_extend, x11_extend};
+    let wayland = std::env::var_os("WAYLAND_DISPLAY").is_some();
+    let wlr = wayland && wlr_extend::supported();
+    // sway, Hyprland, X11: no portal asks, so the desk's approval is needed.
+    if (wlr || !wayland)
+        && crate::device_links::config::remote_desktop_token(device_id).as_deref()
+            != Some(crate::device_links::webrtc::x11_desktop::DESK_APPROVAL)
+    {
+        return Err(
+            "This desktop has no screen-sharing dialog to ask permission with. \
+             Approve this phone in DeskLink on the computer first \
+             (device page → Remote Control → Approve…)"
+                .to_string(),
+        );
+    }
+    if !wayland {
+        let extend = x11_extend::X11Extend::start(pixels)?;
+        let area = extend.region();
+        let (width, height) = (area.width, area.height);
+        peer.start_desktop_screen_capture(
+            id,
+            ScreenSource::approved(area, 0, None, None),
+            pixels.0,
+            pixels.1,
+            request,
+        )?;
+        return Ok((Box::new(extend), width, height, true, None));
+    }
+    if wlr {
+        let extend = wlr_extend::WlrExtend::start(pixels)?;
+        peer.start_desktop_screen_capture(
+            id,
+            ScreenSource::approved(
+                crate::device_links::webrtc::screen::wlr_capture::WlrOutputSource {
+                    name: extend.output_name().to_string(),
+                },
+                0,
+                None,
+                None,
+            ),
+            pixels.0,
+            pixels.1,
+            request,
+        )?;
+        let (width, height) = extend.logical_size();
+        return Ok((Box::new(extend), width, height, true, None));
+    }
     // Its own remembered grant: a mirror's would select a monitor.
     let key = format!("{device_id}:extend");
     let stored = crate::device_links::config::remote_desktop_token(&key);

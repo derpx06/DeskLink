@@ -681,6 +681,28 @@ pub fn evaluate(probe: &Probe) -> Vec<Check> {
                 "This desktop can add a second screen for the device.",
                 None,
             )
+        } else if wayland && probe.wlr_extend {
+            check(
+                "extend",
+                "Device as a second display (Extend)",
+                Level::Ok,
+                "This desktop adds a second screen for the device itself. It asks nobody, \
+                 so approve each device at this computer first (device page → Remote Control \
+                 → Approve…).",
+                None,
+            )
+            .tech("swaymsg create_output / hyprctl output create headless; wlr-screencopy; virtual pointer and keyboard.")
+        } else if !wayland && probe.x11_extend {
+            check(
+                "extend",
+                "Device as a second display (Extend)",
+                Level::Ok,
+                "DeskLink shows the device's screen on an unused video output (an empty HDMI \
+                 or DisplayPort). It asks nobody, so approve each device at this computer first (device page → Remote Control \
+                 → Approve…).",
+                None,
+            )
+            .tech("RandR: a spare output and free CRTC switched on right of the screen; ximagesrc area; XTest.")
         } else {
             check(
                 "extend",
@@ -693,11 +715,11 @@ pub fn evaluate(probe: &Probe) -> Vec<Check> {
                     "This version of GNOME's screen sharing cannot add a second screen. A newer \
                      xdg-desktop-portal-gnome can."
                 } else if wayland {
-                    "This desktop cannot add a second screen for DeskLink. GNOME and KDE Plasma \
-                     can."
+                    "This desktop cannot add a second screen for DeskLink. GNOME, KDE Plasma, \
+                     sway and Hyprland can."
                 } else {
-                    "Needs a Wayland session of GNOME or KDE Plasma (chosen when you log in). X11 \
-                     sessions cannot add a second screen."
+                    "On X11 the second screen needs an unused video output (an empty HDMI or \
+                     DisplayPort) that this graphics card can switch on. None was found."
                 },
                 None,
             )

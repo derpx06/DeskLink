@@ -68,7 +68,8 @@ const SUPPORT_TTL: Duration = Duration::from_secs(10);
 
 fn ask_supported() -> bool {
     if std::env::var_os("WAYLAND_DISPLAY").is_none() {
-        return false;
+        // X11: a monitor on a wider screen (`x11_extend`).
+        return super::x11_extend::supported();
     }
     let Ok(bus) = gio::bus_get_sync(gio::BusType::Session, None::<&gio::Cancellable>) else {
         return false;
@@ -80,6 +81,8 @@ fn ask_supported() -> bool {
         "AvailableSourceTypes",
         4,
     ) == Health::Healthy
+        // sway and Hyprland add the screen themselves (`wlr_extend`).
+        || super::wlr_extend::supported()
 }
 
 /// The scale (from `supported`) that brings a `pixels` monitor's logical

@@ -334,6 +334,31 @@ fn a_wlroots_compositor_with_virtual_input_can_be_controlled() {
 }
 
 #[test]
+fn an_x11_screen_that_can_grow_extends() {
+    let rows = evaluate(&Probe {
+        desktop: "XFCE".into(),
+        session_type: Some("x11".into()),
+        wayland_display: false,
+        x11_display: true,
+        portals: names(&[]),
+        x11_extend: true,
+        ..full()
+    });
+    assert_eq!(level(&rows, "extend"), Level::Ok);
+}
+
+#[test]
+fn sway_and_hyprland_extend_through_their_own_outputs() {
+    let rows = evaluate(&Probe {
+        desktop: "sway".into(),
+        portals: names(&["ScreenCast"]),
+        wlr_extend: true,
+        ..full()
+    });
+    assert_eq!(level(&rows, "extend"), Level::Ok);
+}
+
+#[test]
 fn a_wlroots_compositor_glides_through_its_own_pointer_lock() {
     let rows = evaluate(&Probe {
         desktop: "sway".into(),

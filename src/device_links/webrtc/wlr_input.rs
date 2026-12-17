@@ -437,7 +437,7 @@ impl WlrInput {
         self.flush()
     }
 
-    fn axis(&self, dx: f64, dy: f64, finish: bool) -> Result<(), String> {
+    pub(crate) fn axis(&self, dx: f64, dy: f64, finish: bool) -> Result<(), String> {
         let pointer = self.pointer.borrow().1.clone();
         let time = self.time();
         pointer.axis_source(wl_pointer::AxisSource::Finger);

@@ -182,6 +182,12 @@ impl X11Desktop {
         })
     }
 
+    /// Puts the pointer at (`x`, `y`) on the whole X screen.
+    pub(crate) fn move_to(&self, x: i32, y: i32) -> Result<(), String> {
+        let clamp = |value: i32| value.clamp(0, i16::MAX.into()) as i16;
+        self.fake(xproto::MOTION_NOTIFY_EVENT, 0, clamp(x), clamp(y))
+    }
+
     /// Whether input can be injected (the XTest extension exists).
     pub(crate) fn can_control(&self) -> bool {
         self.xtest

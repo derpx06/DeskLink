@@ -45,6 +45,11 @@ pub(crate) enum DesktopSource {
     },
     /// The X11 root window, for desktops without a portal (`x11_desktop`).
     X11,
+    /// One wlroots output read directly (an extended display on sway or
+    /// Hyprland, `wlr_extend`).
+    WlrOutput(String),
+    /// An area of the X screen (an extended display on X11, `x11_extend`).
+    X11Region(i32, i32, i32, i32),
 }
 
 /// The webrtcbin backend's reading of a neutral [`ScreenSource`]: the opaque
@@ -63,6 +68,17 @@ impl TryFrom<crate::core::media::ScreenSource> for DesktopSource {
                 serial,
                 virtual_size,
             } => {
+                let handle = match handle.downcast::<super::wlr_capture::WlrOutputSource>() {
+                    Ok(output) => return Ok(Self::WlrOutput(output.name)),
+                    Err(other) => other,
+                };
+                let handle =
+                    match handle.downcast::<crate::device_links::webrtc::x11_extend::X11Region>() {
+                        Ok(area) => {
+                            return Ok(Self::X11Region(area.x, area.y, area.width, area.height))
+                        }
+                        Err(other) => other,
+                    };
                 let fd = handle
                     .downcast::<OwnedFd>()
                     .map_err(|_| "The screen stream was not opened by this backend".to_string())?;
@@ -104,6 +120,18 @@ impl DesktopScreenCapture {
                 virtual_size,
             ),
             DesktopSource::X11 => (x11_source()?, None, None),
+            DesktopSource::X11Region(x, y, width, height) => {
+                let source = x11_source()?;
+                // ximagesrc's end coordinates are inclusive.
+                source.set_property("startx", x.max(0) as u32);
+                source.set_property("starty", y.max(0) as u32);
+                source.set_property("endx", (x + width - 1).max(0) as u32);
+                source.set_property("endy", (y + height - 1).max(0) as u32);
+                (source, None, None)
+            }
+            DesktopSource::WlrOutput(name) => {
+                (super::wlr_capture::wlr_output_source(&name)?, None, None)
+            }
         };
         Self::attach_source_sized(
             pipeline,
