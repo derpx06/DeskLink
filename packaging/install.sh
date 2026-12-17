@@ -52,7 +52,10 @@ main() {
     ubuntu|debian) $as_root apt-get update && $as_root apt-get install -y "$dir/$file" ;;
     fedora) $as_root dnf install -y "$dir/$file" ;;
     tumbleweed) $as_root zypper --no-gpg-checks install -y "$dir/$file" ;;
-    arch) $as_root pacman -U --needed "$dir/$file" ;; # asks before installing
+    arch) # pacman asks before installing; under `curl | sh` stdin is the script, so ask the terminal
+      if (: </dev/tty) 2>/dev/null; then $as_root pacman -U --needed "$dir/$file" </dev/tty
+      else $as_root pacman -U --needed --noconfirm "$dir/$file"; fi ||
+        die "pacman could not install it; update the system (sudo pacman -Syu) and run this again" ;;
     flatpak)
       command -v flatpak >/dev/null || die "install Flatpak first (https://flatpak.org/setup), then run this again"
       flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
