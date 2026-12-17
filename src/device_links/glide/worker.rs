@@ -611,7 +611,7 @@ fn run(
         let signals: Vec<Signal> = state
             .portal
             .as_ref()
-            .map(|portal| portal.signals.borrow_mut().drain(..).collect())
+            .map(Portal::take_signals)
             .unwrap_or_default();
         events.extend(signals.into_iter().map(Event::Signal));
         for event in events {

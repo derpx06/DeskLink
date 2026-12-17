@@ -153,6 +153,9 @@ pub(crate) struct RemoteDesktopPortal {
     connection: gio::DBusConnection,
     session_handle: String,
     streams: Vec<PortalStream>,
+    /// Each stream's place in the desktop, where the portal says (wlroots
+    /// control finds the output by it).
+    positions: Vec<Option<(i32, i32)>>,
     /// The screen being shown and controlled; pointer positions are in its
     /// coordinates.
     active_stream: Cell<usize>,
@@ -712,6 +715,12 @@ impl RemoteDesktopPortal {
                     .then(|| dict_value(&streams.child_value(0).child_value(1), "mapping_id"))
                     .flatten()
                     .and_then(|value| value.str().map(str::to_string));
+                let positions = (0..streams.n_children())
+                    .map(|index| {
+                        dict_value(&streams.child_value(index).child_value(1), "position")
+                            .and_then(|value| value.get::<(i32, i32)>())
+                    })
+                    .collect();
                 let streams = (0..streams.n_children())
                     .map(|index| parse_stream(&streams.child_value(index), virtual_size))
                     .collect::<Result<Vec<_>, _>>()?;
@@ -754,6 +763,7 @@ impl RemoteDesktopPortal {
                         connection: connection.clone(),
                         session_handle,
                         streams: streams.clone(),
+                        positions,
                         active_stream: Cell::new(0),
                         active_pixels: Cell::new(None),
                         session_guard,
@@ -821,6 +831,14 @@ impl RemoteDesktopPortal {
             .map_err(|error| format!("Could not receive the input socket: {error}"))?;
         // SAFETY: `get` returned a fresh descriptor this side now owns.
         Ok(unsafe { OwnedFd::from_raw_fd(raw) })
+    }
+
+    /// Where the active screen sits in the desktop, if the portal said.
+    pub(crate) fn active_position(&self) -> Option<(i32, i32)> {
+        self.positions
+            .get(self.active_stream.get())
+            .copied()
+            .flatten()
     }
 
     fn notify(&self, method: &str, parameters: glib::Variant) -> Result<(), String> {
@@ -984,6 +1002,16 @@ pub(crate) fn preauthorize_remote_control(device_id: &str) -> Result<bool, Strin
         );
         return Ok(desk.can_control());
     }
+    if super::wlr_input::wanted() {
+        // wlroots: the portal shows the screen, the compositor's virtual
+        // input controls it, and neither asks; this click is the approval.
+        drop(super::wlr_input::WlrInput::connect()?);
+        crate::device_links::config::set_remote_desktop_token(
+            device_id,
+            Some(super::x11_desktop::DESK_APPROVAL),
+        );
+        return Ok(true);
+    }
     CANCEL_APPROVAL.store(false, Ordering::Release);
     let keep = crate::device_links::config::keeps_screen_approval(device_id);
     let (portal, source) = RemoteDesktopPortal::start("", &CANCEL_APPROVAL, None, keep)?;
@@ -1002,6 +1030,12 @@ pub(crate) fn portal_available() -> bool {
     [REMOTE_INTERFACE, SCREEN_INTERFACE]
         .into_iter()
         .all(|interface| offers(&connection, interface))
+}
+
+/// Whether the portal can control the screen (wlroots portals cannot).
+pub(crate) fn remote_desktop_offered() -> bool {
+    gio::bus_get_sync(gio::BusType::Session, None::<&gio::Cancellable>)
+        .is_ok_and(|connection| offers(&connection, REMOTE_INTERFACE))
 }
 
 /// Whether the portal has `interface` (it answers for its version).
@@ -1536,6 +1570,7 @@ mod tests {
             connection,
             session_handle: handle,
             streams: Vec::new(),
+            positions: Vec::new(),
             active_stream: Default::default(),
             active_pixels: Default::default(),
             context: glib::MainContext::new(),

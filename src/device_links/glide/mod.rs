@@ -48,6 +48,7 @@ mod input_packets;
 mod machine;
 mod portal;
 mod worker;
+mod x11;
 use input_packets::*;
 use machine::*;
 use portal::*;

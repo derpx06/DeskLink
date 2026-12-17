@@ -150,9 +150,10 @@ fn x11_without_a_portal_shares_through_x11_directly() {
     let mut bare = probe.clone();
     bare.elements.remove("ximagesrc");
     assert_eq!(level(&evaluate(&bare), "share"), Level::Missing);
-    // Extend and Glide are Wayland-only.
+    // Glide captures through X11 itself; Extend needs Wayland.
     assert_eq!(level(&rows, "extend"), Level::Missing);
-    assert_eq!(level(&rows, "glide"), Level::Missing);
+    assert_eq!(level(&rows, "glide"), Level::Ok);
+    assert!(row(&rows, "glide").tech.contains("X11 directly"));
 }
 
 #[test]
@@ -270,15 +271,15 @@ fn every_desktop_gets_each_feature_or_a_plain_reason() {
         (
             "Plasma on X11",
             x11("KDE", Some("x11"), &[]),
-            [O, M, M, O, O],
+            [O, M, O, O, O],
         ),
-        ("Xfce", x11("XFCE", Some("x11"), &[]), [O, M, M, L, O]),
+        ("Xfce", x11("XFCE", Some("x11"), &[]), [O, M, O, L, O]),
         (
             "Cinnamon",
             x11("X-Cinnamon", Some("x11"), &[]),
-            [O, M, M, L, O],
+            [O, M, O, L, O],
         ),
-        ("MATE", x11("MATE", Some("x11"), &[]), [O, M, M, L, O]),
+        ("MATE", x11("MATE", Some("x11"), &[]), [O, M, O, L, O]),
         (
             "sway",
             wayland("sway", &["ScreenCast"], Some(3), None),
@@ -302,7 +303,7 @@ fn every_desktop_gets_each_feature_or_a_plain_reason() {
         (
             "i3 via startx",
             x11("i3", Some("tty"), &[]),
-            [O, M, M, L, L],
+            [O, M, O, L, L],
         ),
     ];
     for (name, probe, expected) in cases {
@@ -316,6 +317,20 @@ fn every_desktop_gets_each_feature_or_a_plain_reason() {
             assert!(row.detail.len() > 20, "{name}: {} says too little", row.id);
         }
     }
+}
+
+#[test]
+fn a_wlroots_compositor_with_virtual_input_can_be_controlled() {
+    let rows = evaluate(&Probe {
+        desktop: "sway".into(),
+        portals: names(&["ScreenCast"]),
+        wlr_input: true,
+        ..full()
+    });
+    let share = row(&rows, "share");
+    assert_eq!(share.level, Level::Ok);
+    assert!(share.detail.contains("Approve"));
+    assert!(share.tech.contains("zwlr_virtual_pointer_v1"));
 }
 
 #[test]

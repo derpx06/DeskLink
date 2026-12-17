@@ -23,7 +23,10 @@ pub(super) struct Portal {
     pub(super) generation: u64,
     connection: gio::DBusConnection,
     handle: String,
-    pub(super) signals: std::rc::Rc<std::cell::RefCell<VecDeque<Signal>>>,
+    pub(super) signals: std::sync::Arc<std::sync::Mutex<VecDeque<Signal>>>,
+    /// Set on X11, which has no InputCapture portal: the capture is done
+    /// there instead, and the D-Bus fields are unused.
+    x11: Option<super::x11::X11Capture>,
     subscriptions: Vec<gio::SignalSubscriptionId>,
     pub(super) enabled: bool,
     /// When the barrier was last (re)armed, for [`REARMS_PER_MINUTE`].
@@ -36,6 +39,9 @@ impl Portal {
         context: &glib::MainContext,
         connection: &gio::DBusConnection,
     ) -> Result<Self, String> {
+        if !wayland_session() {
+            return Self::open_x11(connection);
+        }
         // Cleared as a new ask begins; "Ask again" sets it to end the wait for an unseen dialog.
         super::CANCEL_ASK.store(false, std::sync::atomic::Ordering::Release);
         let created = request(
@@ -58,17 +64,16 @@ impl Portal {
         let handle = lookup::<String>(&created, "session_handle")?
             .ok_or_else(|| "This computer did not start input capture".to_string())?;
         let granted = lookup::<u32>(&created, "capabilities")?.unwrap_or(0);
-        let signals = std::rc::Rc::new(std::cell::RefCell::new(VecDeque::new()));
-        static GENERATIONS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
-        let generation = GENERATIONS.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        let generation = next_generation();
         let mut portal = Self {
             generation,
             connection: connection.clone(),
             handle,
-            signals,
+            signals: Default::default(),
             subscriptions: Vec::new(),
             enabled: false,
             armed_at: VecDeque::new(),
+            x11: None,
         };
         if granted & 3 != 3 {
             return Err("This computer allowed only part of the input".to_string());
@@ -85,8 +90,33 @@ impl Portal {
         Ok(portal)
     }
 
+    /// X11: no dialog, no portal; the capture is ours.
+    fn open_x11(connection: &gio::DBusConnection) -> Result<Self, String> {
+        let generation = next_generation();
+        let signals: std::sync::Arc<std::sync::Mutex<VecDeque<Signal>>> = Default::default();
+        let capture = super::x11::X11Capture::open(generation, std::sync::Arc::clone(&signals))?;
+        Ok(Self {
+            generation,
+            connection: connection.clone(),
+            handle: String::new(),
+            signals,
+            subscriptions: Vec::new(),
+            enabled: false,
+            armed_at: VecDeque::new(),
+            x11: Some(capture),
+        })
+    }
+
+    /// The signals that came since the last call.
+    pub(super) fn take_signals(&self) -> Vec<Signal> {
+        self.signals
+            .lock()
+            .map(|mut queue| queue.drain(..).collect())
+            .unwrap_or_default()
+    }
+
     fn subscribe(&mut self) {
-        let queue = std::rc::Rc::clone(&self.signals);
+        let queue = std::sync::Arc::clone(&self.signals);
         let handle = self.handle.clone();
         let id = self.connection.signal_subscribe(
             Some(PORTAL_BUS),
@@ -117,7 +147,9 @@ impl Portal {
                         "ZonesChanged" => Signal::ZonesChanged,
                         _ => return,
                     };
-                    let mut queue = queue.borrow_mut();
+                    let Ok(mut queue) = queue.lock() else {
+                        return;
+                    };
                     if queue.len() < PENDING_MAX {
                         queue.push_back(signal);
                     }
@@ -125,7 +157,7 @@ impl Portal {
             },
         );
         self.subscriptions.push(id);
-        let queue = std::rc::Rc::clone(&self.signals);
+        let queue = std::sync::Arc::clone(&self.signals);
         let id = self.connection.signal_subscribe(
             Some(PORTAL_BUS),
             Some(SESSION_INTERFACE),
@@ -133,7 +165,11 @@ impl Portal {
             Some(&self.handle),
             None,
             gio::DBusSignalFlags::NONE,
-            move |_, _, _, _, _, _| queue.borrow_mut().push_back(Signal::Closed),
+            move |_, _, _, _, _, _| {
+                if let Ok(mut queue) = queue.lock() {
+                    queue.push_back(Signal::Closed);
+                }
+            },
         );
         self.subscriptions.push(id);
     }
@@ -226,6 +262,11 @@ impl Portal {
         self.armed_at
             .retain(|at| now.saturating_duration_since(*at) < MINUTE);
         self.armed_at.push_back(now);
+        if let Some(capture) = &self.x11 {
+            let barrier = capture.arm(edge)?;
+            self.enabled = true;
+            return Ok(barrier);
+        }
         let session = object_path(&self.handle).map_err(ArmError::Gone)?;
         let zones = request(
             context,
@@ -295,6 +336,11 @@ impl Portal {
     }
 
     pub(super) fn disable(&mut self) {
+        if let Some(capture) = &self.x11 {
+            capture.disable();
+            self.enabled = false;
+            return;
+        }
         if let Ok(session) = object_path(&self.handle) {
             let _ = self.call("Disable", tuple([session, options(|_| {})]));
         }
@@ -304,6 +350,9 @@ impl Portal {
     /// Ends the capture; false when the desktop refused (the caller then
     /// disables the session, which ends it too).
     pub(super) fn release(&self, activation: u32, x: f64, y: f64) -> bool {
+        if let Some(capture) = &self.x11 {
+            return capture.release(activation, x, y);
+        }
         let Ok(session) = object_path(&self.handle) else {
             return false;
         };
@@ -328,6 +377,10 @@ impl Drop for Portal {
     fn drop(&mut self) {
         for id in self.subscriptions.drain(..) {
             self.connection.signal_unsubscribe(id);
+        }
+        if self.x11.is_some() {
+            // The capture lets go as it drops; there is no portal session.
+            return;
         }
         let _ = self.connection.call_sync(
             Some(PORTAL_BUS),
@@ -445,19 +498,24 @@ pub(super) fn rearm_delay(disables: usize) -> Duration {
     }
 }
 
-/// Whether this session can glide: Wayland, and a portal with InputCapture
+/// Whether this session can glide: X11 (captured by DeskLink itself), or Wayland with a portal that has InputCapture
 /// for pointer and keyboard. The flag: worth asking again (the portal may
 /// still be starting or have started incompletely); only a healthy portal
 /// that lacks the capabilities, or X11, is final.
 pub(super) fn check_availability(connection: &gio::DBusConnection) -> (Availability, bool) {
-    // The window's own backend: X11 (or forced to it) cannot capture.
-    let wayland = std::env::var_os("WAYLAND_DISPLAY").is_some()
-        && !std::env::var("GDK_BACKEND").is_ok_and(|backend| backend.starts_with("x11"));
-    if !wayland {
-        return (
-            Availability::Unavailable("Glide needs a Wayland session; this one is X11"),
-            false,
-        );
+    // X11 (or a window forced to it) has no InputCapture: DeskLink captures
+    // through X11 itself.
+    if !wayland_session() {
+        return if super::x11::supported() {
+            (Availability::Available, false)
+        } else {
+            (
+                Availability::Unavailable(
+                    "This X server lacks XInput 2.2 or XFixes 4, which Glide needs",
+                ),
+                false,
+            )
+        };
     }
     use crate::device_links::portal_health::{check, Health};
     let lacks = Availability::Unavailable(
@@ -472,6 +530,17 @@ pub(super) fn check_availability(connection: &gio::DBusConnection) -> (Availabil
         Health::Unsupported | Health::Unknown => lacks,
     };
     (availability, health.transient())
+}
+
+/// Whether the window runs on Wayland (else X11, or forced to it).
+fn wayland_session() -> bool {
+    std::env::var_os("WAYLAND_DISPLAY").is_some()
+        && !std::env::var("GDK_BACKEND").is_ok_and(|backend| backend.starts_with("x11"))
+}
+
+fn next_generation() -> u64 {
+    static GENERATIONS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
+    GENERATIONS.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
 }
 
 /// Plain words for a portal failure.

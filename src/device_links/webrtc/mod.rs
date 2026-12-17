@@ -24,6 +24,7 @@ pub(crate) mod ime_focus;
 pub(crate) mod text_focus;
 pub(crate) mod transfer_board;
 pub(crate) mod transfer_manager;
+pub(crate) mod wlr_input;
 pub(crate) mod x11_desktop;
 
 #[allow(unused_imports)]

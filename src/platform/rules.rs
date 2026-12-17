@@ -537,6 +537,19 @@ pub fn evaluate(probe: &Probe) -> Vec<Check> {
             Some(GST_GOOD),
         )
         .tech("Needs GStreamer vp8enc (gst-plugins-good).")
+    } else if !has_portal("RemoteDesktop") && probe.wlr_input {
+        // wlroots: the portal shows the screen, the compositor's virtual
+        // pointer and keyboard control it, after approval at this desk.
+        check(
+            "share",
+            "Share this screen and let the device control it",
+            Level::Ok,
+            "Your desktop's own screen sharing shows this screen, and DeskLink controls it \
+             itself. You approve each phone at this computer (device page → Remote Control → \
+             Approve…).",
+            None,
+        )
+        .tech("ScreenCast portal for the picture; zwlr_virtual_pointer_v1 and zwp_virtual_keyboard_v1 for input.")
     } else if !has_portal("RemoteDesktop") {
         // wlroots portals (xdg-desktop-portal-wlr, -hyprland): the phone
         // watches, view only.
@@ -713,6 +726,23 @@ pub fn evaluate(probe: &Probe) -> Vec<Check> {
             "This desktop can hand the mouse and keyboard to the device.",
             None,
         )
+    } else if !wayland
+        && x11_session(
+            probe.session_type.as_deref(),
+            probe.wayland_display,
+            probe.x11_display,
+        )
+    {
+        // No portal on X11: DeskLink captures through XInput2 itself.
+        check(
+            "glide",
+            "Move the pointer to the device (Glide)",
+            Level::Ok,
+            "DeskLink hands the mouse and keyboard to the device itself. It waits while \
+             another program holds the pointer, such as an open menu or a game.",
+            None,
+        )
+        .tech("X11 directly: XInput 2.2 raw motion, pointer and keyboard grabs, XFixes cursor hiding.")
     } else {
         check(
             "glide",

@@ -261,6 +261,10 @@ pub struct Probe {
     /// compositor's screen capture does not see a deformed window, so a shared screen loses it
     /// for the whole drag (GNOME Shell issue 7116). Empty on any machine that was not asked.
     pub capture_hiding_extensions: Vec<String>,
+    /// The compositor offers a virtual pointer and keyboard (wlroots), so a
+    /// portal without RemoteDesktop can still be controlled. Only asked on a
+    /// Wayland session.
+    pub wlr_input: bool,
 }
 
 /// The report as plain text (the `--check` output and Copy Report), with the

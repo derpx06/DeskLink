@@ -467,8 +467,9 @@ pub(crate) fn missing(facts: &Facts) -> Vec<Need> {
             on_phone: false,
             title: format!("Control from {name} is not approved yet"),
             detail: format!(
-                "Approve it once here, with Allow Remote Interaction on, and {name} can see and \
-                 control this screen with nobody at the computer, until DeskLink restarts."
+                "Approve it once here (on GNOME, with Allow Remote Interaction on), and {name} \
+                 can see and control this screen with nobody at the computer, until DeskLink \
+                 restarts."
             ),
             fix: Fix::ApproveControl(phone.id.clone()),
             allow: None,

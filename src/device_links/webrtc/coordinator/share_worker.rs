@@ -517,6 +517,11 @@ fn run_desktop_portal_worker(
                 return start_extended_display(&device_id, id, &cancel, &peer, request, pixels);
             }
             let stored_grant = crate::device_links::config::remote_desktop_token(&device_id);
+            // Approved at this desk for a wlroots compositor's own input: no
+            // portal grant to resume, and the approval is kept as it is.
+            let desk_approved = stored_grant.as_deref()
+                == Some(crate::device_links::webrtc::x11_desktop::DESK_APPROVAL);
+            let stored_grant = stored_grant.filter(|_| !desk_approved);
             let keep = crate::device_links::config::keeps_screen_approval(&device_id);
             let (portal, source) =
                 match RemoteDesktopPortal::start("", &cancel, stored_grant.as_deref(), keep) {
@@ -532,12 +537,26 @@ fn run_desktop_portal_worker(
                     }
                     started => started?,
                 };
-            // Tokens are single-use: keep the fresh one (if it carries control).
-            crate::device_links::config::set_remote_desktop_token(
-                &device_id,
-                source.token_to_remember(),
-            );
-            let can_control = source.granted_device_types & 3 == 3;
+            let portal_controls = source.granted_device_types & 3 == 3;
+            // wlroots: the portal only shows the screen; a phone approved at
+            // this desk controls it through the compositor's virtual input.
+            let wlr = (!portal_controls
+                && desk_approved
+                && crate::device_links::webrtc::wlr_input::wanted())
+            .then(crate::device_links::webrtc::wlr_input::WlrInput::connect)
+            .and_then(|input| {
+                input
+                    .map_err(|error| eprintln!("[DeskLink] {error}"))
+                    .ok()
+            });
+            if !desk_approved {
+                // Tokens are single-use: keep the fresh one (if it carries control).
+                crate::device_links::config::set_remote_desktop_token(
+                    &device_id,
+                    source.token_to_remember(),
+                );
+            }
+            let can_control = portal_controls || wlr.is_some();
             if cancel.load(Ordering::Acquire) {
                 // Approved in the instant the share was released or replaced.
                 return Err("The desktop share was cancelled".to_string());
@@ -568,8 +587,15 @@ fn run_desktop_portal_worker(
                     request,
                 )
             })?;
+            let session: Box<dyn DesktopSession> = match wlr {
+                Some(input) => Box::new(crate::device_links::webrtc::wlr_input::WlrDesktop {
+                    screen: portal,
+                    input,
+                }),
+                None => Box::new(portal),
+            };
             Ok((
-                Box::new(portal),
+                session,
                 source.width,
                 source.height,
                 can_control,
