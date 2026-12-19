@@ -22,6 +22,7 @@
   <meta name="twitter:image" content="https://desklink.derpx06.com/og.png">
   <link rel="apple-touch-icon" href="../apple-touch-icon.png">
   <meta name="theme-color" content="#f7f5fc">
+  <script>try{var d=document.documentElement,t=localStorage.getItem("theme");d.dataset.theme=t||(matchMedia("(prefers-color-scheme: dark)").matches?"night":"day")}catch(e){document.documentElement.dataset.theme="day"}if(document.documentElement.dataset.theme=="night"){var m=document.querySelector('meta[name="theme-color"]');if(m)m.content="#0a090d"}</script>
   <script type="module" src="../src/doc.ts"></script>
 </head>
 <body class="doc">
@@ -81,9 +82,9 @@
     </ul>
     <p>The encrypted link that follows uses WebRTC on random UDP ports, which firewalls normally let through because the computer takes part in opening it. If you run a firewall, open the ports above. DeskLink shows the right command in its <em>Can't connect?</em> help:</p>
     <h3>firewalld (Fedora, openSUSE)</h3>
-    <div class="line"><code>sudo firewall-cmd --permanent --add-port=1716-1764/tcp --add-port=1716/udp --add-service=mdns &amp;&amp; sudo firewall-cmd --reload</code><button type="button" data-copy="sudo firewall-cmd --permanent --add-port=1716-1764/tcp --add-port=1716/udp --add-service=mdns &amp;&amp; sudo firewall-cmd --reload">Copy</button></div>
+    <div class="line"><code><span class="w">sudo</span> <span class="w">firewall-cmd</span> <span class="w">--permanent</span> <span class="w">--add-port=1716-1764/tcp</span> <span class="w">--add-port=1716/udp</span> <span class="w">--add-service=mdns</span> <span class="w">&amp;&amp;</span> <span class="w">sudo</span> <span class="w">firewall-cmd</span> <span class="w">--reload</span></code><button type="button" data-copy="sudo firewall-cmd --permanent --add-port=1716-1764/tcp --add-port=1716/udp --add-service=mdns &amp;&amp; sudo firewall-cmd --reload">Copy</button></div>
     <h3>ufw (Ubuntu, Linux Mint)</h3>
-    <div class="line"><code>sudo ufw allow 1716:1764/tcp &amp;&amp; sudo ufw allow 1716/udp &amp;&amp; sudo ufw allow 5353/udp</code><button type="button" data-copy="sudo ufw allow 1716:1764/tcp &amp;&amp; sudo ufw allow 1716/udp &amp;&amp; sudo ufw allow 5353/udp">Copy</button></div>
+    <div class="line"><code><span class="w">sudo</span> <span class="w">ufw</span> <span class="w">allow</span> <span class="w">1716:1764/tcp</span> <span class="w">&amp;&amp;</span> <span class="w">sudo</span> <span class="w">ufw</span> <span class="w">allow</span> <span class="w">1716/udp</span> <span class="w">&amp;&amp;</span> <span class="w">sudo</span> <span class="w">ufw</span> <span class="w">allow</span> <span class="w">5353/udp</span></code><button type="button" data-copy="sudo ufw allow 1716:1764/tcp &amp;&amp; sudo ufw allow 1716/udp &amp;&amp; sudo ufw allow 5353/udp">Copy</button></div>
     <p>For your safety, DeskLink only accepts connections from local addresses (home networks, hotspots and Tailscale), whatever the firewall allows.</p>
 
     <h2 id="remote">Screen sharing and remote control</h2>
@@ -92,9 +93,9 @@
         <p>On Wayland (GNOME and KDE Plasma by default) apps cannot see or control the screen on their own: your desktop asks you first. When the phone wants to view or control the computer, a screen-sharing prompt appears at the desk. Choose the screen, and on GNOME turn on <strong>Allow Remote Interaction</strong> if the phone should control the pointer and keyboard. Without it the phone can only watch.</p>
         <p>DeskLink remembers an approval that includes control until it restarts, so you do not have to approve it again during that session. Someone has to be at the computer to approve the first time.</p></details>
       <details><summary>X11 desktops (Cinnamon, MATE, Xfce)</summary>
-        <p>Screen sharing and remote control need a native build of DeskLink there (see <a href="../download/">Download</a>). The Flatpak cannot capture an X11 screen.</p></details>
+        <p>There is no screen-sharing prompt on X11, so DeskLink captures the screen and types itself, and asks you first: approve the phone at the computer (device page, Remote Control, Approve…). Both the Flatpak and the native packages do this.</p></details>
       <details><summary>Which desktops are supported?</summary>
-        <p>Everything works on GNOME 45+ and KDE Plasma 6.1+ on Wayland. Glide and the second screen are not available on X11 desktops yet. On Cinnamon, MATE and Xfce, see above. Sway can share its screen but cannot be controlled.</p></details>
+        <p>Everything works on GNOME 45+ and KDE Plasma 6.1+ on Wayland, and on Sway and Hyprland. On X11 desktops (Cinnamon, MATE, Xfce) everything works too, and the second screen needs a spare video output (an empty HDMI or DisplayPort). Other wlroots compositors (labwc, river, niri) share the screen, and control and Glide work where they offer the needed protocols; System check in DeskLink says what yours can do.</p></details>
     </div>
 
     <h2 id="kde">KDE Connect and GSConnect</h2>

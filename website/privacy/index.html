@@ -22,6 +22,7 @@
   <meta name="twitter:image" content="https://desklink.derpx06.com/og.png">
   <link rel="apple-touch-icon" href="../apple-touch-icon.png">
   <meta name="theme-color" content="#f7f5fc">
+  <script>try{var d=document.documentElement,t=localStorage.getItem("theme");d.dataset.theme=t||(matchMedia("(prefers-color-scheme: dark)").matches?"night":"day")}catch(e){document.documentElement.dataset.theme="day"}if(document.documentElement.dataset.theme=="night"){var m=document.querySelector('meta[name="theme-color"]');if(m)m.content="#0a090d"}</script>
   <script type="module" src="../src/doc.ts"></script>
 </head>
 <body class="doc">
@@ -105,7 +106,7 @@
         <tr><td>Downloads, <code>~/DeskLink Bucket</code></td><td>Files you received, and the Bucket folder.</td></tr>
       </tbody>
     </table></div>
-    <p>To forget one phone, unpair it. To remove everything, uninstall DeskLink and delete those three <code>desklink</code> folders. With the Flatpak: <code>flatpak uninstall --delete-data derx06.desklink.com</code>.</p>
+    <p>To forget one phone, unpair it. To remove everything, uninstall DeskLink and delete those three <code>desklink</code> folders. With the Flatpak: <code class="wrap">flatpak uninstall --delete-data derx06.desklink.com</code>.</p>
 
     <h3>On the phone</h3>
     <p>The app keeps its key and certificate, the list of paired computers, settings, notes (encrypted with a key in the Android Keystore), sync state, a list of files sent and received, a small privacy-filtered event log you can export, and crash reports, all in its private app storage. Files you receive are saved where you choose. App data is excluded from Android backups and device-to-device transfers.</p>

@@ -8,7 +8,10 @@ const DIST: [string, string, string][] = [["ubuntu", "Ubuntu", "ubuntu"], ["mint
   ["nixos", "NixOS", "nixos"], ["other", "Any other", "flatpak"]];
 const FLATPAK = ["flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo", "flatpak install --user ./desklink-*-x86_64.flatpak"];
 const esc = (t: string) => t.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/"/g, "&quot;");
-const line = (c: string) => `<div class="line"><code>${esc(c)}</code><button type="button" data-copy="${esc(c)}" aria-label="Copy command: ${esc(c)}">Copy</button></div>`;
+// shown with each short word kept whole (a flag never splits at its hyphen); long ones (URLs) may still break anywhere.
+// Display only: the copy button carries the exact command in data-copy.
+const words = (c: string) => c.split(/(\s+)/).map((w) => (/\s/.test(w) || w.length > 24 ? esc(w).replace(/\//g, "/<wbr>") : `<span class="w">${esc(w)}</span>`)).join("");
+const line = (c: string) => `<div class="line"><code>${words(c)}</code><button type="button" data-copy="${esc(c)}" aria-label="Copy command: ${esc(c)}">Copy</button></div>`;
 function how(id: string, name: string) {
   if (id === "arch" || id === "manjaro" || id === "endeavour") return `<h3>${name}</h3><p>The AUR package is coming soon. Until then, build the package from the repository (it builds the tagged release from source):</p>${line("git clone https://github.com/derpx06/DeskLink.git && cd DeskLink/packaging/aur/desklink && makepkg -si")}<p>Or use the Flatpak: <a href="${REL}" rel="noopener">download the bundle</a> from the release page, then:</p>${FLATPAK.map(line).join("")}`;
   if (id === "nixos") return `<h3>NixOS, with the flake</h3><p>Run it straight from the repository (stock NixOS needs flakes switched on, hence the flag):</p>${line('nix --extra-experimental-features "nix-command flakes" run github:derpx06/DeskLink')}<p>To keep it, add the flake\'s <code>packages.default</code> to <code>environment.systemPackages</code> or home-manager.</p>`;

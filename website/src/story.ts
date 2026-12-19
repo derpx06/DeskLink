@@ -1,14 +1,16 @@
-/* The page: plain sections, one feature each, with the app's real screens. All motion is CSS (a load-in for the opening
-   picture, a scroll-driven settle for the rest), so nothing here runs per frame. */
+/* The page below the hero: six chapters with short demos (demos-play.ts), then install and questions. All motion is CSS,
+   so nothing here runs per frame. */
 import "@fontsource-variable/mona-sans";
 import "@fontsource-variable/fraunces/opsz.css";
 import "@fontsource-variable/fraunces/opsz-italic.css";
 import "@fontsource-variable/jetbrains-mono";
 import "./page.css";
+import "./sections.css";
 import { initGet } from "./demos";
-import "./travel";
+import "./demos-play";
+import "./theme";
+import "./grass";
 import "./micro";
-import "./beacon";
 
 // native packages exist for these (README "Supported distributions"; Mint and Pop!_OS run the Ubuntu 24.04 .deb,
 // EndeavourOS the AUR); everything else is the Flatpak
@@ -36,29 +38,4 @@ export function initStory() {
   };
   addEventListener("scroll", () => { if (!queued) { queued = true; requestAnimationFrame(pick); } }, { passive: true });
   addEventListener("resize", pick); pick();
-}
-
-// features: which page the held window shows follows how far the reader has scrolled through it
-{
-  const carry = document.querySelector<HTMLElement>(".carry");
-  if (carry) {
-    const says = [...carry.querySelectorAll(".says>div")], pics = [...carry.querySelectorAll(".dots3 button, .cphone img")];
-    let at = 0;
-    const turn = () => {
-      const r = carry.getBoundingClientRect(), p = -r.top / Math.max(1, r.height - innerHeight);
-      const i = Math.min(says.length - 1, Math.max(0, Math.floor(p * says.length)));
-      if (i === at) return;
-      at = i; carry.dataset.step = String(i); says.forEach((d, k) => d.classList.toggle("on", k === i)); pics.forEach((d) => d.classList.toggle("on", [...d.parentElement!.children].indexOf(d) === i));
-    };
-    addEventListener("scroll", turn, { passive: true }); addEventListener("resize", turn); turn();
-  }
-}
-
-// the step dots jump to their stop
-{
-  const carry = document.querySelector<HTMLElement>(".carry");
-  carry?.querySelectorAll<HTMLButtonElement>(".dots3 button").forEach((b, k, all) => b.addEventListener("click", () => {
-    const top = carry.getBoundingClientRect().top + scrollY, len = carry.offsetHeight - innerHeight;
-    scrollTo({ top: top + len * (k + 0.5) / all.length, behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
-  }));
 }
