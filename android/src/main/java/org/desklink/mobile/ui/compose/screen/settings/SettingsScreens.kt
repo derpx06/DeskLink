@@ -451,7 +451,7 @@ internal class PermissionRow(
 
 /** OEMs whose battery managers freeze or kill a foreground service with the screen off. */
 fun needsOemBackgroundSetting(manufacturer: String): Boolean =
-    manufacturer.lowercase() in setOf("oppo", "realme", "oneplus", "xiaomi", "redmi", "poco", "vivo", "iqoo", "huawei", "honor", "meizu", "asus", "tecno", "infinix")
+    manufacturer.lowercase() in setOf("oppo", "realme", "oneplus", "xiaomi", "redmi", "poco", "vivo", "iqoo", "huawei", "honor", "meizu", "asus", "tecno", "infinix", "samsung")
 
 /**
  * What a permission button does: [request] asks (true when the system request was launched) and, once it is answered,
@@ -711,7 +711,11 @@ internal fun permissionRows(
         ))
         if (needsOemBackgroundSetting(Build.MANUFACTURER)) {
             add(PermissionRow(
-                R.drawable.sym_restart_alt, context.getString(R.string.settings_perm_oem), context.getString(if (org.desklink.mobile.helpers.OemBackground.isXiaomi(Build.MANUFACTURER)) R.string.settings_perm_oem_summary_xiaomi else R.string.settings_perm_oem_summary, desk),
+                R.drawable.sym_restart_alt, context.getString(R.string.settings_perm_oem), context.getString(when {
+                    org.desklink.mobile.helpers.OemBackground.isXiaomi(Build.MANUFACTURER) -> R.string.settings_perm_oem_summary_xiaomi
+                    Build.MANUFACTURER.equals("samsung", ignoreCase = true) -> R.string.settings_perm_oem_summary_samsung
+                    else -> R.string.settings_perm_oem_summary
+                }, desk),
                 // Only battery optimisation has a signal; autostart does not, so "done" needs both that and a visit.
                 granted = org.desklink.mobile.helpers.OemBackground.done(power?.isIgnoringBatteryOptimizations(context.packageName), prefs.getBoolean(KEY_OEM_VISITED, false)) == true,
                 unknown = true,

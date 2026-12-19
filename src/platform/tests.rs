@@ -157,12 +157,50 @@ fn x11_without_a_portal_shares_through_x11_directly() {
 }
 
 #[test]
+fn a_flatpak_whose_clipboard_watch_is_refused_points_to_the_native_package() {
+    let probe = |flatpak| Probe {
+        desktop: "sway".into(),
+        wl_watch_refused: true,
+        flatpak,
+        ..full()
+    };
+    let sandboxed = evaluate(&probe(true));
+    assert!(row(&sandboxed, "clipboard")
+        .detail
+        .contains("native package"));
+    let native = evaluate(&probe(false));
+    assert!(row(&native, "clipboard")
+        .detail
+        .contains("newer wl-clipboard"));
+}
+
+#[test]
+fn a_flatpak_on_sway_without_its_controls_points_to_the_native_package() {
+    let probe = |flatpak| Probe {
+        desktop: "sway".into(),
+        portals: names(&["ScreenCast"]),
+        wlr_input: false,
+        flatpak,
+        ..full()
+    };
+    let sandboxed = evaluate(&probe(true));
+    let share = row(&sandboxed, "share");
+    assert_eq!(share.level, Level::Limited);
+    assert!(share.detail.contains("native package"), "{}", share.detail);
+    let native = evaluate(&probe(false));
+    assert!(!row(&native, "share").detail.contains("native package"));
+}
+
+#[test]
 fn wayland_without_a_portal_names_the_backend_for_the_desktop() {
     for (desktop, backend) in [
         ("GNOME", "xdg-desktop-portal-gnome"),
         ("KDE", "xdg-desktop-portal-kde"),
         ("sway", "xdg-desktop-portal-wlr"),
         ("COSMIC", "xdg-desktop-portal-cosmic"),
+        // The GTK portal has no ScreenCast: Xfce and LXQt on Wayland run on labwc or wayfire.
+        ("XFCE", "xdg-desktop-portal-wlr"),
+        ("LXQt", "xdg-desktop-portal-wlr"),
     ] {
         let rows = evaluate(&Probe {
             desktop: desktop.into(),
@@ -345,6 +383,26 @@ fn an_x11_screen_that_can_grow_extends() {
         ..full()
     });
     assert_eq!(level(&rows, "extend"), Level::Ok);
+}
+
+#[test]
+fn gnome_on_x11_says_extend_needs_its_wayland_session_not_a_spare_output() {
+    // GNOME on X11 keeps its portal, so the spare-output path is never probed there:
+    // blaming a missing HDMI port would send people looking for the wrong thing.
+    let rows = evaluate(&Probe {
+        session_type: Some("x11".into()),
+        wayland_display: false,
+        x11_display: true,
+        ..full()
+    });
+    let extend = row(&rows, "extend");
+    assert_eq!(extend.level, Level::Missing);
+    assert!(
+        extend.detail.contains("GNOME on Wayland"),
+        "{}",
+        extend.detail
+    );
+    assert!(!extend.detail.contains("video output"), "{}", extend.detail);
 }
 
 #[test]

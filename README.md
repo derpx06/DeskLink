@@ -53,7 +53,8 @@ Controlling this computer from the phone depends on the desktop:
 |---|---|---|
 | GNOME, KDE Plasma | yes (portal) | yes (portal) |
 | Cinnamon, MATE, XFCE and other X11 desktops | yes (X11 fallback; the Flatpak builds its own `ximagesrc`) | yes (XTest), after approving the phone at the desk under Remote Control |
-| COSMIC, wlroots compositors (Sway, Hyprland, ...) | yes where the portal offers ScreenCast, view only (sway checked; COSMIC expected) | no: there is no RemoteDesktop portal |
+| Sway, Hyprland | yes (portal) | yes: DeskLink's own virtual pointer and keyboard, after approving the phone at the desk under Remote Control |
+| COSMIC, other wlroots compositors (labwc, river, niri, ...) | yes where the portal offers ScreenCast | view only unless the portal offers RemoteDesktop |
 
 Settings, Advanced, System check (or `desklink --check`) lists what works on
 your computer and the packages to install for the rest.

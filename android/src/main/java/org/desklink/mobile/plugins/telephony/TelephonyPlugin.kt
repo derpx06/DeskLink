@@ -209,7 +209,9 @@ class TelephonyPlugin : Plugin(), NotificationReceiver.NotificationListener {
         private val telecom get() = context.getSystemService(TelecomManager::class.java)
         private val audio get() = context.getSystemService(AudioManager::class.java)
 
-        override fun canAnswer() = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && granted(Manifest.permission.ANSWER_PHONE_CALLS)
+        override fun osCanAnswer() = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O
+
+        override fun canAnswer() = osCanAnswer() && granted(Manifest.permission.ANSWER_PHONE_CALLS)
 
         override fun canDial() = granted(Manifest.permission.CALL_PHONE)
 

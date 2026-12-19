@@ -413,6 +413,18 @@ pub fn evaluate(probe: &Probe) -> Vec<Check> {
                 Some(Packages::same("wl-clipboard")),
             )
             .tech("No wl-paste on PATH: only the X11 selection (Xwayland apps) is read here.")
+        } else if wayland && probe.wl_watch_refused && probe.flatpak && !matches!(family, Family::Gnome) {
+            // The Flatpak bundles wl-clipboard; sway and others keep data-control from sandboxed apps.
+            check(
+                "clipboard",
+                "Shared clipboard",
+                Level::Limited,
+                "Copies made in Wayland apps may not reach the device: this desktop keeps the \
+                 clipboard from sandboxed apps like the Flatpak. Install DeskLink's native package \
+                 for it; the device's copies still arrive.",
+                None,
+            )
+            .tech("Flatpak: `wl-paste --watch` exits at once (no data-control offered to the sandbox).")
         } else if wayland && probe.wl_watch_refused && !matches!(family, Family::Gnome) {
             check(
                 "clipboard",
@@ -507,6 +519,12 @@ pub fn evaluate(probe: &Probe) -> Vec<Check> {
             .tech("Needs GStreamer ximagesrc and vp8enc (gst-plugins-good).")
         }
     } else if !has_portal("ScreenCast") {
+        // Only Wayland gets here. Xfce, LXQt, MATE and the like run on wlroots compositors
+        // there (labwc, wayfire), and the GTK portal they use on X11 has no ScreenCast.
+        let family = match family {
+            Family::Classic | Family::BareWm => Family::Wlroots,
+            other => other,
+        };
         check(
             "share",
             "Share this screen and let the device control it",
@@ -550,6 +568,21 @@ pub fn evaluate(probe: &Probe) -> Vec<Check> {
             None,
         )
         .tech("ScreenCast portal for the picture; zwlr_virtual_pointer_v1 and zwp_virtual_keyboard_v1 for input.")
+    } else if !has_portal("RemoteDesktop") && probe.flatpak && family == Family::Wlroots {
+        // sway (and others with security-context-v1) keep the virtual pointer and
+        // keyboard from sandboxed apps: the native package has them.
+        check(
+            "share",
+            "Share this screen and let the device control it",
+            Level::Limited,
+            format!(
+                "{SHARE_THROUGH_DESKTOP} The device can watch this screen but not control it from \
+                 the Flatpak: this desktop keeps the controls DeskLink needs from sandboxed apps. \
+                 Install DeskLink's native package to control it from the device."
+            ),
+            None,
+        )
+        .tech("Flatpak: no zwlr_virtual_pointer_v1 / zwp_virtual_keyboard_v1 offered to the sandbox.")
     } else if !has_portal("RemoteDesktop") {
         // wlroots portals (xdg-desktop-portal-wlr, -hyprland): the phone
         // watches, view only.
@@ -717,6 +750,9 @@ pub fn evaluate(probe: &Probe) -> Vec<Check> {
                 } else if wayland {
                     "This desktop cannot add a second screen for DeskLink. GNOME, KDE Plasma, \
                      sway and Hyprland can."
+                } else if family == Family::Gnome {
+                    "GNOME adds the second screen only in its Wayland session. Log out, choose \
+                     \"GNOME on Wayland\" with the gear on the login screen, and log in again."
                 } else {
                     "On X11 the second screen needs an unused video output (an empty HDMI or \
                      DisplayPort) that this graphics card can switch on. None was found."

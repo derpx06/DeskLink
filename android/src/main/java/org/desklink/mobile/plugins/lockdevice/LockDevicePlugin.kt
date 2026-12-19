@@ -9,7 +9,6 @@ import android.app.KeyguardManager
 import android.os.Build
 import android.provider.Settings
 import android.util.Log
-import androidx.annotation.RequiresApi
 import androidx.fragment.app.DialogFragment
 import org.desklink.mobile.NetworkPacket
 import org.desklink.mobile.R
@@ -21,7 +20,6 @@ import org.desklink.mobile.ui.StartActivityAlertDialogFragment
 import org.desklink.mobile.protocol.desklinkv9.DeskLinkProtocol
 
 @LoadablePlugin
-@RequiresApi(Build.VERSION_CODES.P)
 class LockDevicePlugin : Plugin() {
     override val displayName: String
         get() = context.getString(R.string.pref_plugin_lockdevice)
@@ -29,10 +27,12 @@ class LockDevicePlugin : Plugin() {
     override val description: String
         get() = context.getString(R.string.pref_plugin_lockdevice_desc)
 
-    override val minSdk: Int
-        get() = Build.VERSION_CODES.P
+    // Loaded on every Android version: below 9 there is no lock action for apps, and the desk is told so
+    // (`lockFailed: unsupported`) instead of the request going nowhere (it is advertised on every version).
 
-    override fun checkRequiredPermissions(): Boolean = org.desklink.mobile.plugins.mousereceiver.AccessibilityGate.available(context)
+    // Below Android 9 no permission makes a lock possible, so none is asked for.
+    override fun checkRequiredPermissions(): Boolean =
+        Build.VERSION.SDK_INT < Build.VERSION_CODES.P || org.desklink.mobile.plugins.mousereceiver.AccessibilityGate.available(context)
 
     override fun loadPluginWhenRequiredPermissionsMissing(): Boolean = true
 
@@ -82,10 +82,14 @@ class LockDevicePlugin : Plugin() {
 
         return when (requestedLockState) {
             true -> {
+                if (Build.VERSION.SDK_INT < Build.VERSION_CODES.P) {
+                    sendLockResult(false, LOCK_FAILED_UNSUPPORTED)
+                    return true
+                }
                 org.desklink.mobile.plugins.mousereceiver.AccessibilityGate.acquire(context)
                 val locked = MouseReceiverService.powerButton()
                 org.desklink.mobile.plugins.mousereceiver.AccessibilityGate.sessionEnded(context)
-                sendLockResult(locked)
+                sendLockResult(locked, if (locked) null else LOCK_FAILED_ACCESSIBILITY)
                 true
             }
             false -> {
@@ -104,9 +108,11 @@ class LockDevicePlugin : Plugin() {
         }
     )
 
-    private fun sendLockResult(result: Boolean) {
+    /** [failed]: why a lock did not happen (`lockFailed`), so the desk says the real reason. */
+    private fun sendLockResult(result: Boolean, failed: String? = null) {
         val resultPacket = NetworkPacket(PACKET_TYPE_LOCK)
         resultPacket["lockResult"] = result
+        if (failed != null) resultPacket["lockFailed"] = failed
         device.sendPacket(resultPacket)
         sendLockState()
     }
@@ -130,5 +136,10 @@ class LockDevicePlugin : Plugin() {
         private const val LOG_TAG = "LockDevicePlugin"
         private const val PACKET_TYPE_LOCK = DeskLinkProtocol.PACKET_TYPE_LOCK
         private const val PACKET_TYPE_LOCK_REQUEST = DeskLinkProtocol.PACKET_TYPE_LOCK_REQUEST
+
+        /** `lockFailed` values (read by the desk's `lock_report_notice`): Android 8.1 and older have no lock action for apps. */
+        internal const val LOCK_FAILED_UNSUPPORTED = "unsupported"
+        /** The accessibility service that performs the lock is off or did not do it. */
+        internal const val LOCK_FAILED_ACCESSIBILITY = "accessibility"
     }
 }

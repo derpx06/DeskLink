@@ -109,6 +109,10 @@ object OemBackground {
             if (m in setOf("oppo", "realme", "oneplus")) {
                 add(Intent().setClassName("com.oplus.battery", "com.oplus.startupapp.view.StartupAppListActivity"))
             }
+            if (m == "samsung") {
+                // One UI's Battery page (Device care), where Background usage limits → Never sleeping apps is.
+                add(Intent().setClassName("com.samsung.android.lool", "com.samsung.android.sm.battery.ui.BatteryActivity"))
+            }
             add(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
         }
     }

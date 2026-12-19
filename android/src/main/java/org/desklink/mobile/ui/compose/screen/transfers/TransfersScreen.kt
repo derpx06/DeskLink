@@ -163,6 +163,8 @@ fun androidx.compose.foundation.lazy.LazyListScope.recentTransfers(
     gap: androidx.compose.ui.unit.Dp = 32.dp,
     /** Cards in a grid instead of rows (the wide window with its preview pane closed). */
     grid: Boolean = false,
+    /** What the search box holds: an empty list then says so in its words, not the chip's. */
+    query: String = "",
 ) {
     if (records.isEmpty()) {
         if (live == null) item(key = "recent-empty") { Box(Modifier.padding(top = maxOf(gap, 24.dp))) { Empty(actions.onSendFiles) } }
@@ -171,7 +173,10 @@ fun androidx.compose.foundation.lazy.LazyListScope.recentTransfers(
     if (chips) item(key = "recent-chips") { FileChipsRow(filter, onFilter, Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) }
     if (view.matching == 0) {
         item(key = "recent-none") {
-            Text(stringResource(R.string.files_filter_none), style = DeskLinkType.body, color = tokens.textDim, modifier = Modifier.padding(top = gap))
+            Text(
+                if (query.isBlank()) stringResource(R.string.files_filter_none) else stringResource(R.string.files_search_none, query.trim()),
+                style = DeskLinkType.body, color = tokens.textDim, modifier = Modifier.animateItem().padding(top = gap),
+            )
         }
         return
     }

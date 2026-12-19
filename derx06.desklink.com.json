@@ -11,7 +11,7 @@
         "--share=network",
         "--share=ipc",
         "--socket=wayland",
-        "--socket=fallback-x11",
+        "--socket=x11",
         "--device=dri",
         "--talk-name=org.freedesktop.Flatpak",
         "--system-talk-name=org.freedesktop.login1",
@@ -67,6 +67,25 @@
                     "type" : "archive",
                     "url" : "https://gstreamer.freedesktop.org/src/gst-plugins-good/gst-plugins-good-1.28.6.tar.xz",
                     "sha256" : "b0c620a4b18b6ee931b4c43bbf1760d308666dc37f730a7e7f1ad327e59ce2df"
+                }
+            ]
+        },
+        {
+            "name" : "wl-clipboard",
+            "buildsystem" : "meson",
+            "config-opts" : [
+                "-Dzshcompletiondir=no",
+                "-Dfishcompletiondir=no"
+            ],
+            "cleanup" : [
+                "/share/bash-completion",
+                "/share/man"
+            ],
+            "sources" : [
+                {
+                    "type" : "archive",
+                    "url" : "https://github.com/bugaevc/wl-clipboard/archive/refs/tags/v2.2.1.tar.gz",
+                    "sha256" : "6eb8081207fb5581d1d82c4bcd9587205a31a3d47bea3ebeb7f41aa1143783eb"
                 }
             ]
         },

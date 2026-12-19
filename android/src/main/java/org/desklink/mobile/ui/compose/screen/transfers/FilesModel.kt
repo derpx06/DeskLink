@@ -33,12 +33,20 @@ enum class FileFilter(@StringRes val label: Int) {
 /** What the list shows for one filter and limit: how many files match, and the first [limit] of them by day. Built once per input, not per frame. */
 data class FilesView(val matching: Int, val groups: List<Pair<Long, List<TransferRecord>>>) {
     companion object {
-        fun of(records: List<TransferRecord>, filter: FileFilter, limit: Int): FilesView {
-            val matching = records.filter(filter::matches)
+        /** [query] narrows the chip's files to those whose name holds it (see [nameMatches]); blank keeps them all. */
+        fun of(records: List<TransferRecord>, filter: FileFilter, limit: Int, query: String = ""): FilesView {
+            val matching = records.filter(filter::matches).filter { nameMatches(it.name, query) }
             return FilesView(matching.size, groupByDay(matching.take(limit)))
         }
     }
 }
+
+/**
+ * The search box: every word typed must appear in the file name, in any order and in any case ("report pdf" finds
+ * "Report-final.pdf"). A blank query matches everything.
+ */
+fun nameMatches(name: String, query: String): Boolean =
+    query.trim().split(Regex("\\s+")).filter { it.isNotEmpty() }.all { name.contains(it, ignoreCase = true) }
 
 /** Files by day, newest first (the list arrives newest first and keeps its order inside a day). */
 fun groupByDay(records: List<TransferRecord>): List<Pair<Long, List<TransferRecord>>> =

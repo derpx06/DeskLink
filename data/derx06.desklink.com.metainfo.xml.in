@@ -8,7 +8,7 @@
   <summary>Use your phone and computer together</summary>
   <description>
     <p>
-      DeskLink connects your Android phone to your Linux desktop (GNOME, KDE Plasma, Xfce, Cinnamon, MATE and others, on Wayland or X11; sway and COSMIC can show the screen but are not tested for control). Pair once by
+      DeskLink connects your Android phone to your Linux desktop (GNOME, KDE Plasma, Xfce, Cinnamon, MATE and others, on Wayland or X11; sway and Hyprland included; COSMIC and other wlroots compositors can show the screen, control where their portal allows it). Pair once by
       scanning a code, and the two work as one: see your phone on your screen,
       control your computer from your phone, and move text, files and
       notifications between them.

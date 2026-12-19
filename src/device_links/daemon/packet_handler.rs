@@ -1618,12 +1618,19 @@ pub(crate) fn lock_desktop() {
 }
 
 /// What the person is told about the phone's `desklink.lock` report: only a
-/// failed lock (`lockResult: false`, DeskLink's accessibility service off
-/// there) says anything. The report's other fields (`isLocked`, a stray
-/// `setLocked`) are the phone's state and are never acted on.
+/// failed lock (`lockResult: false`) says anything, with the phone's reason
+/// when it gives one (`lockFailed`: `unsupported` below Android 9, which has no
+/// lock action for apps; otherwise DeskLink's accessibility service is off
+/// there). The report's other fields (`isLocked`, a stray `setLocked`) are the
+/// phone's state and are never acted on.
 pub(crate) fn lock_report_notice(packet: &NetworkPacket, phone: &str) -> Option<String> {
-    (packet.get_bool("lockResult") == Some(false)).then(|| {
-        format!("Could not lock {phone}: turn on DeskLink\u{2019}s accessibility service there")
+    (packet.get_bool("lockResult") == Some(false)).then(|| match packet.get_str("lockFailed") {
+        Some("unsupported") => {
+            format!("Could not lock {phone}: locking it from here needs Android 9 or newer")
+        }
+        _ => {
+            format!("Could not lock {phone}: turn on DeskLink\u{2019}s accessibility service there")
+        }
     })
 }
 
@@ -1732,6 +1739,31 @@ mod tests {
         assert_eq!(report("lockResult", true), None);
         assert_eq!(report("isLocked", false), None);
         assert_eq!(report("setLocked", true), None);
+    }
+
+    /// A phone that says why its lock failed gets that reason told, not the
+    /// accessibility advice: Android 7 and 8 cannot lock from an app at all.
+    #[test]
+    fn a_lock_the_phone_cannot_do_says_it_needs_android_9() {
+        use crate::device_links::packet::{NetworkPacket, PACKET_TYPE_LOCK};
+        let failed = |why: &str| {
+            let mut packet = NetworkPacket::new(PACKET_TYPE_LOCK);
+            packet.set("lockResult", false);
+            packet.set("lockFailed", why);
+            super::lock_report_notice(&packet, "Pixel")
+        };
+        assert_eq!(
+            failed("unsupported").as_deref(),
+            Some("Could not lock Pixel: locking it from here needs Android 9 or newer")
+        );
+        assert_eq!(
+            failed("accessibility").as_deref(),
+            Some("Could not lock Pixel: turn on DeskLink\u{2019}s accessibility service there")
+        );
+        assert_eq!(
+            failed("something-new").as_deref(),
+            Some("Could not lock Pixel: turn on DeskLink\u{2019}s accessibility service there")
+        );
     }
 
     /// A flood of lock queries from one phone shares one answer in flight; a

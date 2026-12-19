@@ -807,7 +807,7 @@ pub(crate) fn attention(devices: &[super::device::DeviceView]) -> Option<String>
     let mut seen: Vec<(&str, &str)> = Vec::new();
     let mut first: Option<String> = None;
     for device in devices.iter().filter(|d| d.trusted) {
-        for (_, blocker) in device.blockers.iter().filter(|(_, b)| actionable(b)) {
+        for (key, blocker) in device.blockers.iter().filter(|(_, b)| actionable(b)) {
             if seen.contains(&(device.id.as_str(), blocker.id.as_str())) {
                 continue;
             }
@@ -817,14 +817,20 @@ pub(crate) fn attention(devices: &[super::device::DeviceView]) -> Option<String>
                     crate::core::permissions::health::Side::Here => "this computer",
                     crate::core::permissions::health::Side::Peer => device.name.as_str(),
                 };
-                first = Some(blocker.reason.words(subject));
+                // The reason's words lean on the feature ("has this turned
+                // off"): the tooltip names it, as the notification does.
+                first = Some(format!(
+                    "{}: {}",
+                    feature_title(*key),
+                    blocker.reason.words(subject)
+                ));
             }
         }
     }
     let first = first?;
     Some(match seen.len() {
-        1 => format!("1 thing needs attention: {first}"),
-        n => format!("{n} things need attention: {first}"),
+        1 => format!("1 thing needs attention · {first}"),
+        n => format!("{n} things need attention · {first}"),
     })
 }
 
@@ -1090,6 +1096,22 @@ mod tests {
             fix: Some(Fix::OpenListener),
             action: FixKind::Ask,
         }
+    }
+
+    #[test]
+    fn the_tooltip_names_the_feature_a_problem_is_about() {
+        let mut phone = crate::desk_menu::test_phone("a1", true);
+        phone.name = "Pad".into();
+        let mut off = blocker("glide-switch", Side::Peer);
+        off.reason = Reason2::SwitchOff;
+        phone.blockers = vec![
+            (Key::Glide, off),
+            (Key::Clipboard, blocker("svc", Side::Here)),
+        ];
+        assert_eq!(
+            attention(&[phone]).as_deref(),
+            Some("2 things need attention · Glide: Pad has this turned off")
+        );
     }
 
     #[test]

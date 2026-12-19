@@ -2,7 +2,7 @@
 //! its battery, the live session line) as one JSON string, for a panel widget or a status bar
 //! (`desklink --status-json`). Read-only, no verbs, and nothing the tooltip does not already show:
 //! no notifications, calls, media titles, file names or per-phone settings (those stay behind
-//! Shell1's Shell-only gate). Exported off GNOME only (GNOME has Shell1).
+//! Shell1's Shell-only gate). Exported on every desktop, GNOME too, so the command works there.
 
 use gtk::gio;
 use gtk::glib;
@@ -40,9 +40,6 @@ pub(crate) fn devices_json(devices: &[DeviceView]) -> String {
 }
 
 pub fn export(app: &DesklinkApplication, connection: &gio::DBusConnection) {
-    if super::is_gnome(&std::env::var("XDG_CURRENT_DESKTOP").unwrap_or_default()) {
-        return;
-    }
     let Some(interface) = gio::DBusNodeInfo::for_xml(XML)
         .ok()
         .and_then(|node| node.lookup_interface(INTERFACE))

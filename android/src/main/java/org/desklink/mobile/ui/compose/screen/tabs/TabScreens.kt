@@ -156,6 +156,14 @@ fun FilesTab(
     val detailActions = remember(actions, paneActions) { TransferActions(actions.onBack, actions.onSendFiles, actions.onCancelLive, actions.onOpen, actions.onShare, actions.onOpenWith, paneActions.onRemove) }
     var showAll by rememberSaveable { mutableStateOf(false) }
     var filter by rememberSaveable { mutableIntStateOf(0) }
+    var searching by rememberSaveable { mutableStateOf(false) }
+    var query by rememberSaveable { mutableStateOf("") }
+    val searchFocus = remember { androidx.compose.ui.focus.FocusRequester() }
+    // Opening the box puts the cursor in it once it has been laid out; closing it forgets the words, so the list is whole again.
+    LaunchedEffect(searching) {
+        if (searching) { androidx.compose.runtime.withFrameNanos { }; runCatching { searchFocus.requestFocus() } } else query = ""
+    }
+    androidx.activity.compose.BackHandler(enabled = searching) { searching = false }
     // Rows enter with a stagger on the first composition of the tab only.
     var entered by remember { mutableStateOf(false) }
     val animateIn = !entered
@@ -175,9 +183,18 @@ fun FilesTab(
         // Everything above the list is part of it, in the design's order: the title, what needs you, the chips, then the Bucket.
         val head: androidx.compose.foundation.lazy.LazyListScope.() -> Unit = {
             item(key = "files-header") {
-                Column {
-                    SerifTitle(stringResource(R.string.files_title), size = 36, mark = true)
-                    if (savedIn.isNotEmpty()) Text(stringResource(R.string.files_saved_in, savedIn), style = DeskLinkType.tabSub, color = t.textDim, modifier = Modifier.padding(top = 6.dp))
+                Row(verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Column(Modifier.weight(1f)) {
+                        SerifTitle(stringResource(R.string.files_title), size = 36, mark = true)
+                        if (savedIn.isNotEmpty()) Text(stringResource(R.string.files_saved_in, savedIn), style = DeskLinkType.tabSub, color = t.textDim, modifier = Modifier.padding(top = 6.dp))
+                    }
+                    // Only with files to look through; the icon turns into a cross while the box is open.
+                    if (shownRecords.isNotEmpty() && !error && !loading) {
+                        val searchLabel = stringResource(if (searching) R.string.files_search_close else R.string.files_search)
+                        org.desklink.mobile.ui.compose.components.CircleIconButton(
+                            if (searching) R.drawable.sym_close else R.drawable.sym_search, searchLabel, { searching = !searching },
+                        )
+                    }
                 }
             }
             if (folds) item(key = "files-fold") {
@@ -214,12 +231,25 @@ fun FilesTab(
                 }
             }
             if (shownRecords.isNotEmpty() && !error && !loading) item(key = "recent-chips") {
-                org.desklink.mobile.ui.compose.screen.transfers.FileChipsRow(FileFilter.entries[filter], { filter = it.ordinal; showAll = false }, Modifier.padding(top = gap - 7.dp))
+                Column(Modifier.animateItem()) {
+                    // Slides open under the title and closes the same way: the chips and the list follow it, nothing jumps.
+                    androidx.compose.animation.AnimatedVisibility(
+                        visible = searching,
+                        enter = androidx.compose.animation.expandVertically() + androidx.compose.animation.fadeIn(),
+                        exit = androidx.compose.animation.shrinkVertically() + androidx.compose.animation.fadeOut(),
+                    ) {
+                        PillSearchField(
+                            query, { query = it; showAll = false }, stringResource(R.string.files_search_hint), stringResource(R.string.palette_clear),
+                            Modifier.padding(top = gap - 7.dp), focusRequester = searchFocus,
+                        )
+                    }
+                    org.desklink.mobile.ui.compose.screen.transfers.FileChipsRow(FileFilter.entries[filter], { filter = it.ordinal; showAll = false }, Modifier.padding(top = gap - 7.dp))
+                }
             }
         }
         // Filtered and grouped when the files, the chip or "Show all" change, not on every tick of the screen.
         val limit = if (showAll) Int.MAX_VALUE else RECENT_LIMIT
-        val view = androidx.compose.runtime.remember(shownRecords, filter, limit) { FilesView.of(shownRecords, FileFilter.entries[filter], limit) }
+        val view = androidx.compose.runtime.remember(shownRecords, filter, limit, query) { FilesView.of(shownRecords, FileFilter.entries[filter], limit, query) }
         bucket.Screen(
             deviceId, onBack = {}, embedded = true, onSendFiles = actions.onSendFiles, above = head, sectionGap = gap,
             sidePadding = if (wide) PaddingValues(start = 4.dp, end = 28.dp) else PaddingValues(horizontal = 12.dp),
@@ -234,7 +264,7 @@ fun FilesTab(
                     else -> recentTransfers(
                         deskName, live, shownRecords, revision, paneActions, selectedId = if (wide && !previewClosed) selectedId else null,
                         filter = FileFilter.entries[filter], onFilter = { filter = it.ordinal; showAll = false },
-                        view = view, limit = limit, onShowAll = { showAll = true }, animateIn = animateIn, gap = gap, grid = grid,
+                        view = view, limit = limit, onShowAll = { showAll = true }, animateIn = animateIn, gap = gap, grid = grid, query = query,
                     )
                 }
             },
@@ -263,7 +293,7 @@ fun FilesTab(
             org.desklink.mobile.ui.compose.screen.transfers.FilePreviewPane(
                 // Only what the filter lists can be previewed: a PDF stays open under "Images" no longer.
                 if (previewClosed) null else {
-                    val listed = org.desklink.mobile.ui.compose.screen.transfers.FilesView.of(shownRecords, FileFilter.entries[filter], Int.MAX_VALUE).groups.flatMap { it.second }
+                    val listed = org.desklink.mobile.ui.compose.screen.transfers.FilesView.of(shownRecords, FileFilter.entries[filter], Int.MAX_VALUE, query).groups.flatMap { it.second }
                     listed.firstOrNull { it.id == selectedId } ?: listed.firstOrNull()
                 },
                 deskName, revision, detailActions, onClose = { previewClosed = true },

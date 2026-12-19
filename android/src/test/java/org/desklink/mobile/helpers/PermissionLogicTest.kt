@@ -34,8 +34,9 @@ class PermissionLogicTest {
         val xiaomi = OemBackground.candidates("Xiaomi", "p")
         assertEquals("com.miui.securitycenter", xiaomi.first().component?.packageName)
         assertEquals("com.oplus.battery", OemBackground.candidates("realme", "p").first().component?.packageName)
-        assertEquals(1, OemBackground.candidates("samsung", "p").size)
-        for (m in listOf("xiaomi", "oppo", "samsung")) assertEquals(android.provider.Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS, OemBackground.candidates(m, "p").last().action)
+        assertEquals("com.samsung.android.lool", OemBackground.candidates("samsung", "p").first().component?.packageName)
+        assertEquals(1, OemBackground.candidates("google", "p").size)
+        for (m in listOf("xiaomi", "oppo", "samsung", "google")) assertEquals(android.provider.Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS, OemBackground.candidates(m, "p").last().action)
     }
 
     @Test fun oemPicksFirstResolvableElseNull() {

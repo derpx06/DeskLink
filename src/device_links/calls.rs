@@ -137,6 +137,8 @@ pub(crate) fn parse_error(packet: &NetworkPacket) -> Option<String> {
         "permission" => "it needs the Phone permission. Tap Allow in the request on the phone",
         "no-call" => "there is no call",
         "emergency" => "emergency numbers must be dialled on the phone itself",
+        // Answering (and hanging up, where the dialer offers no button) needs Android 8.
+        "unsupported" => "this phone\u{2019}s Android version does not let apps do it (it needs Android 8 or newer)",
         _ => "the phone could not do it",
     };
     Some(match packet.get_str("action").unwrap_or_default() {
@@ -667,6 +669,10 @@ mod tests {
         assert_eq!(
             parse_error(&packet(json!({"error": "permission", "action": "answer"}))).as_deref(),
             Some("Could not answer the call: it needs the Phone permission. Tap Allow in the request on the phone")
+        );
+        assert_eq!(
+            parse_error(&packet(json!({"error": "unsupported", "action": "answer"}))).as_deref(),
+            Some("Could not answer the call: this phone\u{2019}s Android version does not let apps do it (it needs Android 8 or newer)")
         );
         assert_eq!(parse_error(&packet(json!({"calls": []}))), None);
     }

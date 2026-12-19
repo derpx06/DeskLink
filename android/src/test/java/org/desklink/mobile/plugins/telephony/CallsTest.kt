@@ -128,6 +128,7 @@ class CallsTest {
     }
 
     private class FakeControls(
+        var os: Boolean = true,
         var answer: Boolean = true,
         var dial: Boolean = true,
         var endCallWorks: Boolean = true,
@@ -136,6 +137,7 @@ class CallsTest {
         var messagesWork: Boolean = true,
     ) : CallControls {
         val done = mutableListOf<String>()
+        override fun osCanAnswer() = os
         override fun canAnswer() = answer
         override fun canDial() = dial
         override fun acceptRingingCall() = true.also { done += "accept" }
@@ -197,6 +199,17 @@ class CallsTest {
         assertNull(CallRequests.handle("end", null, t, controls, flags))
         assertEquals(listOf("silence", "accept", "mic:true", "end"), controls.done)
         assertEquals(CallRequests.ERROR_FAILED, CallRequests.handle("bogus", null, t, controls, flags))
+    }
+
+    @Test
+    fun anAndroidThatCannotAnswerSaysUnsupportedNotPermission() {
+        val t = tracker()
+        t.onLine(LineState.RINGING)
+        val old = FakeControls(os = false, answer = false, endCallWorks = false)
+        assertEquals(CallRequests.ERROR_UNSUPPORTED, CallRequests.handle("answer", null, t, old, CallFlags()))
+        assertEquals(CallRequests.ERROR_UNSUPPORTED, CallRequests.handle("decline", null, t, old, CallFlags()))
+        // The dialer's own button still works there.
+        assertNull(CallRequests.handle("decline", null, t, FakeControls(os = false, answer = false, endCallWorks = false, notificationWorks = true), CallFlags()))
     }
 
     @Test

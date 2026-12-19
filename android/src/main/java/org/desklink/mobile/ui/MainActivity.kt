@@ -739,6 +739,9 @@ class MainActivity : AppCompatActivity(), OnSharedPreferenceChangeListener {
                 onType = { startActivity(Intent(this, org.desklink.mobile.ui.CustomDevicesActivity::class.java)) },
                 onShowCode = { push(SHOW_CODE) },
                 onBack = ::pop,
+                // A computer whose address was just typed shows up here to pair with, not only on the scan screen.
+                nearby = run { @Suppress("UNUSED_VARIABLE") val refresh = tick; nearbyComputers() },
+                onPairNearby = ::pairNearby,
             )
             route.startsWith(CONNECTED_PREFIX) -> org.desklink.mobile.ui.compose.screen.pairing.PairSuccessScreen(
                 Uri.decode(route.removePrefix(CONNECTED_PREFIX)),
@@ -1334,6 +1337,18 @@ class MainActivity : AppCompatActivity(), OnSharedPreferenceChangeListener {
 
     // ---- pairing ---------------------------------------------------------------------------------------------
 
+    /** Devices on this network that answered and are not paired yet: what can be paired with a tap. */
+    private fun nearbyComputers() = DeskLinkApplication.getInstance().devices.values
+        .filter { it.isReachable && !it.isPaired }
+        .sortedBy { it.name.lowercase() }
+        .map { NearbyComputer(it.deviceId, it.name, it.deviceType) }
+
+    private fun pairNearby(id: String) {
+        org.desklink.mobile.backends.lan.UnpairedLimits.shared.reserve(id)
+        DeskLinkApplication.getInstance().getDevice(id)?.requestPairing()
+        push(pairRoute(id))
+    }
+
     @Composable
     private fun ScanRoute() {
         // Re-read the devices on every refresh tick: they are not observable state.
@@ -1357,10 +1372,7 @@ class MainActivity : AppCompatActivity(), OnSharedPreferenceChangeListener {
                 org.desklink.mobile.helpers.PermissionRecovery.requestOrExplain(this@MainActivity, arrayOf(Manifest.permission.CAMERA), auto = true) { request.launch(Manifest.permission.CAMERA) }
             }
         }
-        val nearby = DeskLinkApplication.getInstance().devices.values
-            .filter { it.isReachable && !it.isPaired }
-            .sortedBy { it.name.lowercase() }
-            .map { NearbyComputer(it.deviceId, it.name) }
+        val nearby = nearbyComputers()
         // Leaving the scan screen ends any pairing it started and the next visit scans afresh. A rotation is not leaving: the
         // flow lives in a ViewModel and the new composition picks the pairing up where it was.
         androidx.compose.runtime.DisposableEffect(Unit) {
@@ -1386,11 +1398,7 @@ class MainActivity : AppCompatActivity(), OnSharedPreferenceChangeListener {
                         org.desklink.mobile.helpers.PermissionRecovery.requestOrExplain(this, arrayOf(Manifest.permission.CAMERA)) { request.launch(Manifest.permission.CAMERA) }
                     },
             onCode = ::onQrCode,
-            onPairNearby = { id ->
-                org.desklink.mobile.backends.lan.UnpairedLimits.shared.reserve(id)
-                DeskLinkApplication.getInstance().getDevice(id)?.requestPairing()
-                push(pairRoute(id))
-            },
+            onPairNearby = ::pairNearby,
             onClose = ::pop,
             onCameraError = { showMessage(getString(R.string.scan_camera_error)) },
             onTypeAddress = { startActivity(Intent(this, org.desklink.mobile.ui.CustomDevicesActivity::class.java)) },

@@ -20,7 +20,7 @@
     "_doc": "callStates: desklink.telephony calls[].state. errors: desklink.telephony {error, action} ('failed' is the catch-all). emergency: numbers neither app dials (bare, '+' or '00' prefixed).",
     "callStates": ["ringing", "dialing", "talking", "held"],
     "actions": ["answer", "decline", "end", "silence", "mute", "unmute", "dial", "message"],
-    "errors": ["permission", "no-call", "failed", "emergency"],
+    "errors": ["permission", "no-call", "failed", "emergency", "unsupported"],
     "emergency": ["112", "911", "999", "000", "110", "119", "118", "122", "100", "101", "102", "108", "115", "117", "113", "144", "155", "190", "199", "933"]
   }
 ,

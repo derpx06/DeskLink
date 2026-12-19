@@ -81,7 +81,7 @@ class WireValuesTest {
         )
         assertEquals(
             strings(t.getJSONArray("errors")).toSet(),
-            setOf(CallRequests.ERROR_PERMISSION, CallRequests.ERROR_NO_CALL, CallRequests.ERROR_FAILED, CallRequests.ERROR_EMERGENCY),
+            setOf(CallRequests.ERROR_PERMISSION, CallRequests.ERROR_NO_CALL, CallRequests.ERROR_FAILED, CallRequests.ERROR_EMERGENCY, CallRequests.ERROR_UNSUPPORTED),
         )
         val controls = object : CallControls {
             override fun canAnswer() = true

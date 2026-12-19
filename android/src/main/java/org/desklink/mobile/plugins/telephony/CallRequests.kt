@@ -5,6 +5,8 @@ package org.desklink.mobile.plugins.telephony
 
 /** What the phone can do to a call; the platform behind it is swapped for a fake in tests. */
 interface CallControls {
+    /** Whether this Android version lets an app answer or end a call at all (8.0+); false = say so, not "permission". */
+    fun osCanAnswer(): Boolean = true
     fun canAnswer(): Boolean
     fun canDial(): Boolean
     fun acceptRingingCall(): Boolean
@@ -34,6 +36,8 @@ object CallRequests {
     const val ERROR_FAILED = "failed"
     /** The desk asked to dial an emergency number: refused, the phone's own dialer is the way (mirrors the desk's list). */
     const val ERROR_EMERGENCY = "emergency"
+    /** This Android version has no way for an app to do it (answer below 8.0); no permission would help. */
+    const val ERROR_UNSUPPORTED = "unsupported"
 
     /** The shared list (wire_values.json `telephony.emergency`, the desk's `calls::EMERGENCY`), in its order. */
     internal val EMERGENCY = listOf(
@@ -63,6 +67,7 @@ object CallRequests {
     fun handle(action: String, number: String?, tracker: CallTracker, controls: CallControls, flags: CallFlags): String? = when (action) {
         "answer" -> when {
             tracker.ringing() == null -> ERROR_NO_CALL
+            !controls.osCanAnswer() -> ERROR_UNSUPPORTED
             !controls.canAnswer() -> ERROR_PERMISSION
             controls.acceptRingingCall() -> null
             else -> ERROR_FAILED
@@ -118,6 +123,7 @@ object CallRequests {
     private fun hangUp(controls: CallControls): String? = when {
         controls.endCall() -> null
         controls.notificationAction(hangUp = true) -> null
+        !controls.osCanAnswer() -> ERROR_UNSUPPORTED
         !controls.canAnswer() -> ERROR_PERMISSION
         else -> ERROR_FAILED
     }

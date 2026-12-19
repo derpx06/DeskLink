@@ -76,14 +76,25 @@ fn ask_supported() -> bool {
         return false;
     };
     use crate::device_links::portal_health::{check, Health};
-    check(
-        &bus,
-        "org.freedesktop.portal.ScreenCast",
-        "AvailableSourceTypes",
-        4,
-    ) == Health::Healthy
+    let desktop = std::env::var("XDG_CURRENT_DESKTOP").unwrap_or_default();
+    (portal_virtual_counts(&desktop)
+        && check(
+            &bus,
+            "org.freedesktop.portal.ScreenCast",
+            "AvailableSourceTypes",
+            4,
+        ) == Health::Healthy)
         // sway and Hyprland add the screen themselves (`wlr_extend`).
         || super::wlr_extend::supported()
+}
+
+/// Whether a portal's VIRTUAL source makes a real second monitor here, the same
+/// rule as the System check's Extend row: GNOME (Mutter also scales it) and KDE.
+/// Hyprland's shares a workspace instead, and COSMIC's is untested.
+fn portal_virtual_counts(current_desktop: &str) -> bool {
+    use crate::desktop_env::{detect, Desktop};
+    crate::platform::is_gnome_shell(current_desktop)
+        || matches!(detect(current_desktop), Desktop::Kde)
 }
 
 /// The scale (from `supported`) that brings a `pixels` monitor's logical
@@ -616,6 +627,21 @@ pub(crate) fn selftest(pixels: (i32, i32)) -> Result<String, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The Extend row and the runtime answer alike: a portal VIRTUAL source
+    /// counts on GNOME and KDE, not on Hyprland, COSMIC or Budgie.
+    #[test]
+    fn a_portal_virtual_source_is_a_second_screen_on_gnome_and_kde_only() {
+        for (desktop, counts) in [
+            ("ubuntu:GNOME", true),
+            ("KDE", true),
+            ("Hyprland", false),
+            ("COSMIC", false),
+            ("Budgie:GNOME", false),
+        ] {
+            assert_eq!(portal_virtual_counts(desktop), counts, "{desktop}");
+        }
+    }
 
     #[test]
     fn a_cancelled_share_does_not_wait_for_the_monitor() {

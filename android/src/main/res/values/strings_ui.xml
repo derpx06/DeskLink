@@ -1360,6 +1360,10 @@ SPDX-License-Identifier: GPL-2.0-only OR GPL-3.0-only OR LicenseRef-KDE-Accepted
     <string name="files_filter_documents">Documents</string>
     <string name="files_filter_archives">Archives</string>
     <string name="files_filter_none">Nothing here matches this filter.</string>
+    <string name="files_search">Search files</string>
+    <string name="files_search_close">Close search</string>
+    <string name="files_search_hint">Search by file name</string>
+    <string name="files_search_none">No file name has “%1$s” in it.</string>
     <string name="files_filters">Filter files</string>
     <string name="files_bucket_open">Open</string>
     <string name="files_bucket_count">%1$d files · %2$s</string>
@@ -1554,7 +1558,7 @@ SPDX-License-Identifier: GPL-2.0-only OR GPL-3.0-only OR LicenseRef-KDE-Accepted
     <string name="primer_blocked_body">Android will not ask again. The button opens this app\'s permission page, where you can allow it.</string>
     <string name="primer_camera_name">Camera access</string>
     <string name="primer_camera_title">Allow the camera?</string>
-    <string name="primer_camera_reason">So your computer can use this device\'s camera when you tap Insert from phone.</string>
+    <string name="primer_camera_reason">To scan your computer\'s pairing code, and to take a photo or scan for your computer when you tap Insert from phone there.</string>
     <string name="primer_camera_will_1">Open the camera only for a photo, scan or code you start</string>
     <string name="primer_camera_will_2">Send the result to your computer</string>
     <string name="primer_camera_not_1">Record or take pictures in the background</string>

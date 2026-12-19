@@ -101,7 +101,14 @@ private fun accentGradient(): Brush = tokens.let { Brush.linearGradient(listOf(i
 
 /** "Pair your computer": one gradient card for the camera (a ring pings on it), two tonal cards for the other ways. */
 @Composable
-fun PairChooseScreen(onScan: () -> Unit, onType: () -> Unit, onShowCode: () -> Unit, onBack: () -> Unit) {
+fun PairChooseScreen(
+    onScan: () -> Unit,
+    onType: () -> Unit,
+    onShowCode: () -> Unit,
+    onBack: () -> Unit,
+    nearby: List<NearbyComputer> = emptyList(),
+    onPairNearby: (String) -> Unit = {},
+) {
     val t = tokens
     PairingPage(onBack) {
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(16.dp)) {
@@ -113,6 +120,9 @@ fun PairChooseScreen(onScan: () -> Unit, onType: () -> Unit, onShowCode: () -> U
                 ScanCard(onScan)
                 OptionCard(R.drawable.sym_keyboard, stringResource(R.string.pair_choose_type), stringResource(R.string.pair_choose_type_sub), onType)
                 OptionCard(R.drawable.sym_qr_code_scanner, stringResource(R.string.welcome_show_code), stringResource(R.string.pair_choose_show_sub), onShowCode)
+                nearby.forEach { computer ->
+                    OptionCard(computer.type.toDrawableId(), stringResource(R.string.scan_pair_named, computer.name), stringResource(R.string.scan_on_this_network)) { onPairNearby(computer.id) }
+                }
             }
         }
         Text(stringResource(R.string.pair_choose_foot), style = DeskLinkType.meta, color = t.textDim, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(vertical = 16.dp))

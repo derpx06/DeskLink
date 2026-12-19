@@ -71,7 +71,7 @@ there; the System check and the feature's own row say why and give the step.
 | This screen on the phone, phone controls it | yes (portal) R | yes (portal) R | yes, X11 capture + XTest after approval at the desk | same as Plasma X11 R (Xfce, Cinnamon, MATE); the Flatpak builds its own `ximagesrc` | yes on sway and Hyprland: portal picture, DeskLink's own input after approval at the desk (6); other wlroots view only (3) | diff: view only unless its portal has RemoteDesktop | yes, X11 capture R(check) |
 | Phone screen on this computer | yes | yes | yes | yes | yes | yes | yes |
 | Phone as a second display (Extend) | Wayland only | yes, no per-monitor scale | on a spare video output (6) | on a spare video output (6) | sway, Hyprland (6); labwc, river, niri no | no | on a spare video output (6) |
-| Glide (pointer onto the phone) | GNOME 45+, Wayland | Plasma 6.1+ | yes (6) | yes (6) | yes where layer shell and pointer lock exist: sway, Hyprland, labwc, river, niri (6) | no | yes (6) |
+| Glide (pointer onto the phone) | GNOME 45+ on Wayland; on X11 yes (6) | Plasma 6.1+ | yes (6) | yes (6) | yes where layer shell and pointer lock exist: sway, Hyprland, labwc, river, niri (6) | no | yes (6) |
 | Sound with the phone | PipeWire (PulseAudio-only: no, install line given) | same | same | same | same | same | same |
 | Lock from the phone | yes | yes | yes | yes (their screensavers) | needs swayidle/hypridle | yes | needs xss-lock or a locker |
 | Unlock with the phone | yes | yes | yes | limited: not promised | swaylock/hyprlock yes; others refused, said | limited | i3lock & co. refused, said |

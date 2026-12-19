@@ -131,6 +131,19 @@ class FlowsBehaviourTest {
         assertEquals(listOf("pair d1", "address", "camera", "close"), log)
     }
 
+    /** After "Type its address" the person comes back here: the computer they reached is offered to pair, by its kind. */
+    @Test fun theChooseStepOffersANearbyComputerToPair() {
+        val log = mutableListOf<String>()
+        show {
+            org.desklink.mobile.ui.compose.screen.pairing.PairChooseScreen(
+                onScan = {}, onType = {}, onShowCode = {}, onBack = {},
+                nearby = listOf(NearbyComputer("d1", "arch-desk")), onPairNearby = { log += "pair $it" },
+            )
+        }
+        compose.onNodeWithText("Pair with arch-desk").performScrollTo().performClick()
+        assertEquals(listOf("pair d1"), log)
+    }
+
     @Test fun aScanFailureIsSaidInALiveRegionAndScanAgainRestartsIt() {
         val log = mutableListOf<String>()
         show {

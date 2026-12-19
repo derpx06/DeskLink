@@ -205,7 +205,8 @@ internal fun InstallLinkContent() {
 
 /** A computer on this network that has not been paired. */
 @Immutable
-data class NearbyComputer(val id: String, val name: String)
+/** [type]: a phone or tablet nearby (two phones can pair too) is drawn as one, not as a laptop. */
+data class NearbyComputer(val id: String, val name: String, val type: org.desklink.mobile.DeviceType = org.desklink.mobile.DeviceType.LAPTOP)
 
 // The camera screen is always dark, whatever the theme: its colours are the dark tokens, never the current ones.
 private val ScanText = DarkTokens.text
@@ -388,7 +389,15 @@ private fun NearbyRow(computer: NearbyComputer, onPair: () -> Unit) {
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(16.dp),
     ) {
-        Box(Modifier.size(24.dp), contentAlignment = Alignment.Center) { LaptopGlyph(ScanDim) }
+        Box(Modifier.size(24.dp), contentAlignment = Alignment.Center) {
+            when (computer.type) {
+                org.desklink.mobile.DeviceType.LAPTOP, org.desklink.mobile.DeviceType.DESKTOP -> LaptopGlyph(ScanDim)
+                else -> Icon(
+                    painterResource(computer.type.toDrawableId()), contentDescription = null,
+                    tint = ScanDim, modifier = Modifier.size(24.dp),
+                )
+            }
+        }
         // A name has no space to break at: its size stops growing at 1.3x so it is never split in the middle.
         Column(Modifier.weight(1f).semantics(mergeDescendants = true) {}, verticalArrangement = Arrangement.spacedBy(2.dp)) {
             org.desklink.mobile.ui.compose.components.CappedFontScale(1.3f) {

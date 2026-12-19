@@ -79,7 +79,7 @@ share DeskLink's address space either way.
 |---|---|
 | `--share=network` | The LAN link to the phone, discovery, the optional relay and TURN. |
 | `--share=ipc` | GTK/X11 shared memory. |
-| `--socket=wayland`, `--socket=fallback-x11`, `--device=dri` | The window and hardware-accelerated video decode of the phone's screen. |
+| `--socket=wayland`, `--socket=x11`, `--device=dri` | The window and hardware-accelerated video decode of the phone's screen. X11 is kept next to Wayland (not only as a fallback) because on GNOME the computer's clipboard can only be read through Xwayland: Mutter offers sandboxed apps no Wayland clipboard reader, so without it a copy made at the computer never reaches the phone. On X11 sessions it also carries screen sharing (`ximagesrc`). |
 | `--talk-name=org.freedesktop.Flatpak` | Shared terminals start the shell on the host (see above). The one permission that removes the sandbox. |
 | `--system-talk-name=org.freedesktop.login1` | Unlock with the phone and keep awake while a phone is connected. |
 | `--talk-name=org.freedesktop.ScreenSaver`, `--talk-name=org.gnome.ScreenSaver`, `--talk-name=org.cinnamon.ScreenSaver`, `--talk-name=org.mate.ScreenSaver`, `--talk-name=org.xfce.ScreenSaver` | Lock the screen from the phone and see its lock state (one name per desktop's screensaver). |

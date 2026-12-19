@@ -125,18 +125,20 @@ class MouseReceiverPlugin : Plugin() {
                     // old cursor/gesture from a previous control lease.
                     if (hasAbsolutePosition && Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                         return MouseReceiverService.longClickSwipe(x, y)
-                    } else if (hasAbsolutePosition) {
-                        return MouseReceiverService.longClick(x, y)
                     } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                         return MouseReceiverService.longClickSwipe()
                     } else {
-                        return MouseReceiverService.longClick()
+                        // Android 7.0/7.1: no live drag; it is played back as one swipe at release (LegacyDrag).
+                        if (hasAbsolutePosition) MouseReceiverService.setPos(x, y)
+                        return MouseReceiverService.legacyHold()
                     }
                 }
                 isSingleRelease -> {
                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                         return MouseReceiverService.instance.stopSwipe()
                     }
+                    if (hasAbsolutePosition) MouseReceiverService.setPos(x, y)
+                    return MouseReceiverService.legacyRelease()
                 }
                 isScroll -> {
                     // Log.i("MouseReceiverPlugin", "scroll dx: $dx dy: $dy")

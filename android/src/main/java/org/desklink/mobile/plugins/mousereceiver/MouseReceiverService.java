@@ -43,6 +43,9 @@ public class MouseReceiverService extends AccessibilityService {
     private Handler runHandler;
     private Runnable hideRunnable;
     private GestureDescription.StrokeDescription swipeStoke;
+    /** Android 7.0/7.1: where a held button went down ({x, y}), played back at release ({@link LegacyDrag}); null when none. */
+    private int[] legacyHeldAt;
+    private long legacyHeldSince;
     /** The main thread's, taken when the overlay is made: frames are asked for from any thread (it is thread-safe). */
     private volatile Choreographer choreographer;
     /** The pointer should be on screen (a move since the last hide). A frame never shows a pointer that was hidden. */
@@ -363,6 +366,41 @@ public class MouseReceiverService extends AccessibilityService {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && s.isSwiping()) {
             s.stopSwipe();
         }
+        if (s.legacyHeldAt != null) { // Android 7: the session ended mid-hold; nothing was pressed yet, so nothing is played
+            s.legacyHeldAt = null;
+            s.showPointer(R.drawable.mouse_pointer);
+        }
+    }
+
+    /** Android 7.0/7.1: a button goes down; nothing is touched until it comes up ({@link #legacyRelease}). */
+    public static boolean legacyHold() {
+        final MouseReceiverService s = instance;
+        if (s == null) return false;
+        s.legacyHeldAt = new int[] {s.getX(), s.getY()};
+        s.legacyHeldSince = android.os.SystemClock.uptimeMillis();
+        s.showPointer(R.drawable.mouse_pointer_clicked);
+        return true;
+    }
+
+    /** Android 7.0/7.1: the button comes up: a long press where it went down, or one swipe from there to here. */
+    @RequiresApi(api = Build.VERSION_CODES.N)
+    public static boolean legacyRelease() {
+        final MouseReceiverService s = instance;
+        if (s == null) return false;
+        final int[] from = s.legacyHeldAt;
+        if (from == null) return true;
+        s.legacyHeldAt = null;
+        s.showPointer(R.drawable.mouse_pointer);
+        final Long ms = LegacyDrag.swipeMillis(from[0], from[1], s.getX(), s.getY(),
+                android.os.SystemClock.uptimeMillis() - s.legacyHeldSince, ViewConfiguration.get(s).getScaledTouchSlop());
+        if (ms == null) {
+            return s.dispatchGesture(createClick(from[0], from[1], ViewConfiguration.getLongPressTimeout()), null, null);
+        }
+        final Path path = new Path();
+        path.moveTo(from[0], from[1]);
+        path.lineTo(s.getX(), s.getY());
+        return s.dispatchGesture(new GestureDescription.Builder()
+                .addStroke(new GestureDescription.StrokeDescription(path, 0, ms)).build(), null, null);
     }
 
     private boolean isSwiping() {

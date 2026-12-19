@@ -421,3 +421,29 @@ fn the_wire_values_are_the_desks() {
         }
     }
 }
+
+/// The phone's tests read their own copy of each shared vector
+/// (`android/src/test/resources/shared/`); a copy edited on one side only
+/// let each app pass against a different contract.
+#[test]
+fn the_phones_copies_of_the_shared_vectors_are_the_desks() {
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
+    let phone = root.join("android/src/test/resources/shared");
+    let mut compared = 0;
+    for entry in std::fs::read_dir(&phone).expect("the phone's shared vectors") {
+        let path = entry.unwrap().path();
+        if path.extension().is_none_or(|ext| ext != "json") {
+            continue;
+        }
+        let name = path.file_name().unwrap();
+        let desk = root.join("testdata").join(name);
+        assert!(
+            std::fs::read(&path).unwrap() == std::fs::read(&desk).unwrap_or_default(),
+            "{} differs from testdata/{}",
+            path.display(),
+            name.to_string_lossy()
+        );
+        compared += 1;
+    }
+    assert!(compared > 20, "only {compared} shared vectors found");
+}
