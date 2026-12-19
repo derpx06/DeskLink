@@ -120,10 +120,9 @@
 
   </style>
   <noscript><style>.carry{height:auto!important}.cstage{position:static!important;height:auto!important;padding:96px 0}.loader{display:none}.hud{opacity:1}.top{background:rgba(27,22,20,.9)}</style></noscript>
-<script>try{document.documentElement.dataset.theme="day"}catch(e){}</script>
+<script>try{var d=document.documentElement,t=localStorage.getItem("theme");d.dataset.theme=t||(matchMedia("(prefers-color-scheme: dark)").matches?"night":"day")}catch(e){document.documentElement.dataset.theme="day"}</script>
 </head>
 <body>
-  <div class="dotbg" aria-hidden="true"></div>
   <a class="skip" href="#main">Skip to the page</a>
   <header class="top" id="top"><a class="brand" href="#" aria-label="DeskLink, back to top"><img class="mark" src="app-icon.svg" alt="" width="40" height="40"><span>Desk<em>Link</em></span></a>
     <nav aria-label="Main"><a href="#features">Features</a><a href="#private">Privacy</a><a href="#faq">FAQ</a><button class="theme" type="button" aria-label="Switch to night theme"><svg class="sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg><svg class="moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 14.5A8 8 0 0 1 9.5 4 8 8 0 1 0 20 14.5z"/></svg></button><a class="ghub" href="https://github.com/derpx06/DeskLink" rel="noopener"><svg viewBox="0 0 16 16" aria-hidden="true"><path fill="currentColor" d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0 0 16 8c0-4.42-3.58-8-8-8Z"/></svg>GitHub</a><a class="btn" href="#get">Download</a>
@@ -152,33 +151,199 @@
       <div class="hud">
         <div class="pitch">
           <h1>Your phone and desktop, <em>finally one.</em></h1>
-          <p class="say">DeskLink connects your Android phone to your Linux computer. Share screens, terminals, your clipboard and files over your own Wi‑Fi.</p>
-          <p class="facts3"><span>Free and open source</span><span>No account</span><span>Nothing leaves your Wi‑Fi</span></p>
+          <p class="sub">Android phone + Linux computer, over your own Wi‑Fi.</p>
           <p class="go"><a class="btn big dlb" href="#get" data-t="linux"><svg class="dl" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg><span>Download for Linux</span></a><a class="more" href="#get" data-t="android">Get the Android app</a></p>
+          <p class="assure">Free <i>·</i> Open source <i>·</i> No account <i>·</i> v0.3 beta</p>
         </div>
+        <div class="notes" aria-hidden="true">
+          <div class="note n1"><i class="nic">S</i><p><b>Sam</b><span>Signal · now</span>Running ten minutes late, save me a seat</p></div>
+          <div class="note n2 far"><code><b>$</b> npm run build</code><code class="ok">✓ built in 2.84s</code><small>Terminal · from Pixel 9</small></div>
+          <div class="note n3"><i class="nic clip"><svg viewBox="0 0 24 24"><rect x="8" y="3" width="8" height="4" rx="1"/><path d="M8 5H6a1 1 0 0 0-1 1v14a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V6a1 1 0 0 0-1-1h-2"/></svg></i><p><b>Copied from Pixel 9</b>pick up oat milk and coffee beans</p></div>
+          <div class="note n4 far"><p class="nrow"><b>holiday.mp4</b><span>62%</span></p><i class="nbar"><i></i></i><small>Receiving from Pixel 9</small></div>
+        </div>
+        <ul class="facts-cards" aria-label="In short"><li class="note fact f1"><i class="nic"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m8 8-4 4 4 4M16 8l4 4-4 4M13.5 5l-3 14"/></svg></i><b>Free and open source</b></li><li class="note fact f2"><i class="nic"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/><path d="m3 3 18 18"/></svg></i><b>No account</b></li><li class="note fact f3"><i class="nic"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 9a15 15 0 0 1 20 0M5 12.5a10 10 0 0 1 14 0M8.5 16a5 5 0 0 1 7 0"/><circle cx="12" cy="19.5" r="1"/></svg></i><b>Nothing leaves your Wi‑Fi</b></li></ul>
         <div class="cue"><i aria-hidden="true"><svg viewBox="0 0 12 12" width="10" height="10"><path d="M2 4.5 6 8.5 10 4.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></i>Scroll</div>
       </div>
     </div>
   </div>
 
   <div class="prog" aria-hidden="true"></div>
-  <main id="main">
-            <section class="carry" data-bg="paper" id="features" data-step="0">
-      <div class="cstage">
-        <div class="says" aria-live="polite"><div class="on"><h2>Your phone, on your desk.</h2><p>Its notes, notifications and screen, in one window on your computer.</p></div><div><h2>Copy on your phone. Paste here.</h2><p>Text, links and photos cross over the moment you copy them.</p></div><div><h2>Send files from your desktop.</h2><p>Pick Send files in the DeskLink menu and it lands on your phone.</p></div></div>
-        <div class="fc" aria-hidden="true"><div class="nt l" data-s="0"><i class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3h9l4 4v14H6zM9 11h7M9 15h5"/></svg></i><div><b>Notes in sync</b><span>Write a note on one, read it on the other.</span></div></div><div class="nt r" data-s="0"><i class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 5h18v11H3zM8 20h8M12 16v4"/></svg></i><div><b>Each other's screen</b><span>Open your phone's screen here, or your desktop there.</span></div></div><div class="nt l" data-s="1"><i class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 4h6v3H9zM7 5H5v15h14V5h-2"/></svg></i><div><b>Clipboard</b><span>Copy on either one, paste on the other.</span></div></div><div class="nt r" data-s="1"><i class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8h3l2-2h6l2 2h3v11H4z"/><circle cx="12" cy="13" r="3.2"/></svg></i><div><b>Photos</b><span>Take one on the phone, it shows up here.</span></div></div><div class="nt l" data-s="2"><i class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg></i><div><b>Send files</b><span>Straight from the menu, no window to open.</span></div></div><div class="nt r" data-s="2"><i class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12a8 8 0 1 0 3-6.2M4 4v4h4"/></svg></i><div><b>Picks up where it stopped</b><span>A big file keeps going after a Wi‑Fi drop.</span></div></div></div>
-        <figure class="cphone handset" aria-hidden="true"><img src="shots/phone-home.webp" alt="" width="720" height="1600" loading="lazy" decoding="async" class="on"><img src="shots/phone-clipboard.webp" alt="" width="720" height="1600" loading="lazy" decoding="async"><img src="shots/phone-files.webp" alt="" width="720" height="1600" loading="lazy" decoding="async"></figure>
-        <div class="dots3" role="group" aria-label="Feature steps"><button type="button" class="on" aria-label="Step 1: your phone on your desk"></button><button type="button" aria-label="Step 2: clipboard"></button><button type="button" aria-label="Step 3: send files"></button></div>
-        
-      </div>
+  <main id="main" class="v2">
+    <section class="v-intro" id="features" data-bg="paper" aria-labelledby="v-intro-h">
+      <p class="v-eyebrow">What it does</p>
+      <h2 id="v-intro-h">Everything on your phone, <em>right at your desk.</em></h2>
+      <p class="v-lede">Six things you will use every day, each played out below with the real app on both sides.</p>
     </section>
 
-    <section class="also" data-bg="paper">
-      <h2>More you can do from your phone.</h2>
-      <div class="grid">
-        <article class="card c-wide"><div class="ct"><h3>Use your computer from the sofa</h3><p>See your screen live on your phone or tablet. Switch to Touch to control it.</p></div><div class="cv"><figure class="tablet tapper"><i class="tap" aria-hidden="true"></i><img src="shots/tab-view.webp" alt="The desktop shown live on an Android tablet" width="1600" height="1000" loading="lazy" decoding="async"></figure></div></article>
-        <article class="card"><div class="ct"><h3>Keep your terminal going</h3><p>Start a build at your desk, then watch it and type from your phone.</p></div><div class="cv"><figure class="handset"><img src="shots/phone-terminals.webp" alt="A shared terminal on the phone" width="720" height="1600" loading="lazy" decoding="async"></figure></div></article>
-        <article class="card c-full"><div class="ct"><h3>Use a tablet as a second screen <em class="beta">Beta</em></h3><p>Open Computer screen, choose Extend, and drag windows onto it.</p></div><div class="cv"><svg class="ext2" viewBox="0 0 800 390" role="img" aria-label="A DeskLink window dragged from a laptop onto a tablet beside it, which works as a second screen">
+    <div class="v-chapters">
+      <nav class="v-chips" aria-label="Features">
+        <a href="#f-screen"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/></svg>Screen</a>
+        <a href="#f-term"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="m7 9 3 3-3 3M13 15h4"/></svg>Terminal</a>
+        <a href="#f-files"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 3H6v18h12V7z"/><path d="M14 3v4h4M12 11v6m-3-3 3 3 3-3"/></svg>Files</a>
+        <a href="#f-clip"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="3" width="8" height="4" rx="1"/><path d="M8 5H6a1 1 0 0 0-1 1v14a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V6a1 1 0 0 0-1-1h-2"/></svg>Clipboard</a>
+        <a href="#f-notif"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 8a6 6 0 1 1 12 0c0 7 3 8 3 8H3s3-1 3-8"/><path d="M10 20a2 2 0 0 0 4 0"/></svg>Notifications</a>
+        <a href="#f-ext"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="5" width="13" height="10" rx="1.5"/><rect x="17" y="8" width="5" height="8" rx="1"/><path d="M6 19h5"/></svg>Second screen</a>
+      </nav>
+
+      <section class="v-ch" id="f-screen" data-bg="paper" aria-labelledby="h-screen">
+        <div class="v-copy">
+          <p class="v-num">01 · Screen</p>
+          <h2 id="h-screen">Your computer, <em>from the sofa.</em></h2>
+          <p>See your desktop live on your phone or tablet, then switch to Touch and use it with your fingers. You allow control at the computer first. It works the other way too: open your phone's screen in a window at your desk.</p>
+        </div>
+        <figure class="v-demo s1 s2 s3 s4 s5" data-times="1500,1100,1500,2000,1200,3200" data-caps="Your tablet asks to control the computer|You allow it at the desk|Switch the tablet to Touch|Drag with your finger…|…and tap|You are using your computer from the sofa">
+          <div class="v-stage v-s-screen" aria-hidden="true">
+            <div class="v-slate">
+              <img class="v-t0" src="shots/tab-view.webp" width="1600" height="1000" alt="" loading="lazy" decoding="async">
+              <img class="v-t1" src="shots/v2/tab-touch.webp" width="1600" height="1000" alt="" loading="lazy" decoding="async">
+              <i class="v-cursor"></i><i class="v-finger"></i><i class="v-tap v-tap-touch"></i><i class="v-tap v-tap-win"></i>
+              <i class="v-hl"></i>
+            </div>
+            <div class="v-ask">
+              <i class="v-where">On your computer</i><b>Allow remote control?</b>
+              <p>Pixel 9 wants to use this computer's mouse and keyboard.</p>
+              <p class="v-ask-b"><span>Deny</span><span class="v-allow">Allow</span></p>
+            </div>
+          </div>
+          <figcaption><span class="v-cap">You are using your computer from the sofa</span><button class="v-pp" type="button" aria-label="Pause this demo"></button></figcaption>
+        </figure>
+      </section>
+
+      <section class="v-ch v-flip" id="f-term" data-bg="paper" aria-labelledby="h-term">
+        <div class="v-copy">
+          <p class="v-num">02 · Terminal</p>
+          <h2 id="h-term">One terminal, <em>two screens.</em></h2>
+          <p>Start a build at your desk, then watch it and type into it from your phone, live in both places. Nothing else to install. One tap starts Claude Code or Codex on the computer.</p>
+        </div>
+        <figure class="v-demo s1 s2 s3 s4" data-times="1000,1900,1300,1300,3600" data-caps="The same terminal on both screens|Type on your phone…|…and it runs on the computer|Both screens follow along|Walk away; it keeps going">
+          <div class="v-stage v-s-term" aria-hidden="true">
+            <div class="v-win">
+              <img src="shots/v2/desk-term.webp" srcset="shots/v2/desk-term.webp 700w, shots/v2/desk-term-2x.webp 1400w" sizes="(max-width:900px) 76vw, 44vw" width="700" height="450" alt="" loading="lazy" decoding="async">
+              <div class="v-tty v-tty-desk"><p><b>sam@studio</b>:<i>~/website</i>$ git status --short</p>
+            <p>&nbsp;M src/pages/index.astro</p>
+            <p class="v-l1"><b>sam@studio</b>:<i>~/website</i>$ <span class="v-typed" style="--n:13">npm run build</span><u class="v-caret"></u></p>
+            <p class="v-l2">&gt; vite build</p>
+            <p class="v-l2 v-ok">✓ 412 modules transformed.</p>
+            <p class="v-l3">dist/assets/app.js&nbsp;&nbsp;148.6 kB</p>
+            <p class="v-l3 v-ok">built in 2.84s</p>
+            <p class="v-l3"><b>sam@studio</b>:<i>~/website</i>$ <u class="v-caret"></u></p></div>
+            </div>
+            <div class="v-handset">
+              <img src="shots/v2/phone-term.webp" width="720" height="1600" alt="" loading="lazy" decoding="async">
+              <div class="v-tty v-tty-phone"><p><b>sam@studio</b>:<i>~/website</i>$ git status --short</p>
+            <p>&nbsp;M src/pages/index.astro</p>
+            <p class="v-l1"><b>sam@studio</b>:<i>~/website</i>$ <span class="v-typed" style="--n:13">npm run build</span><u class="v-caret"></u></p>
+            <p class="v-l2">&gt; vite build</p>
+            <p class="v-l2 v-ok">✓ 412 modules transformed.</p>
+            <p class="v-l3">dist/assets/app.js&nbsp;&nbsp;148.6 kB</p>
+            <p class="v-l3 v-ok">built in 2.84s</p>
+            <p class="v-l3"><b>sam@studio</b>:<i>~/website</i>$ <u class="v-caret"></u></p></div>
+            </div>
+          </div>
+          <figcaption><span class="v-cap">Walk away; it keeps going</span><button class="v-pp" type="button" aria-label="Pause this demo"></button></figcaption>
+        </figure>
+      </section>
+
+      <section class="v-ch" id="f-files" data-bg="paper" aria-labelledby="h-files">
+        <div class="v-copy">
+          <p class="v-num">03 · Files</p>
+          <h2 id="h-files">Big files that <em>don't give up.</em></h2>
+          <p>Send a file either way, as big as you like. If the Wi‑Fi drops halfway, the transfer waits and picks up where it stopped. It never starts over.</p>
+        </div>
+        <figure class="v-demo s1 s2 s3 s4" data-times="1100,2200,2200,2400,3600" data-caps="Send a video from your phone|It streams straight to your computer|The Wi‑Fi drops: the transfer waits|Wi‑Fi is back: it picks up at 62 %|Saved, every byte checked">
+          <div class="v-stage v-s-files" aria-hidden="true">
+            <div class="v-win">
+              <img src="shots/v2/desk-files.webp" srcset="shots/v2/desk-files.webp 700w, shots/v2/desk-files-2x.webp 1400w" sizes="(max-width:900px) 76vw, 44vw" width="700" height="450" alt="" loading="lazy" decoding="async">
+              <div class="v-xfer">
+                <svg class="v-xi" viewBox="0 0 24 24"><rect x="3" y="6" width="18" height="13" rx="1.5"/><path d="M3 10h18M7 6l2 4m3-4 2 4m3-4 2 4"/></svg>
+                <b class="v-xn">holiday.mp4</b><span class="v-xp"></span>
+                <i class="v-xb"><i></i></i>
+                <span class="v-xs v-xs1">Receiving from Pixel 9 · 1.8 GiB</span>
+                <span class="v-xs v-xs2">Paused · waiting for Wi‑Fi</span>
+                <span class="v-xs v-xs3">Picked up at 62 % · receiving from Pixel 9</span>
+                <span class="v-xs v-xs4">✓ Saved to Downloads</span>
+                <span class="v-xc">Cancel</span>
+              </div>
+            </div>
+            <div class="v-handset">
+              <img src="shots/v2/phone-files.webp" width="720" height="1600" alt="" loading="lazy" decoding="async">
+              <div class="v-pcard"><b>holiday.mp4</b><span class="v-pc-s"><span class="v-pc1">Sending to Studio · </span><span class="v-pc2">Waiting for Wi‑Fi · </span><span class="v-pc3">Sent</span></span><i class="v-xb"><i></i></i></div>
+              <i class="v-tap v-tap-send"></i>
+              <p class="v-wifi"><svg viewBox="0 0 24 24"><path d="M2 9a15 15 0 0 1 20 0M5 12.5a10 10 0 0 1 14 0M8.5 16a5 5 0 0 1 7 0"/><circle cx="12" cy="19.5" r="1"/><path class="v-slash" d="M3 3l18 18"/></svg><span>Wi‑Fi off</span></p>
+            </div>
+          </div>
+          <figcaption><span class="v-cap">Saved, every byte checked</span><button class="v-pp" type="button" aria-label="Pause this demo"></button></figcaption>
+        </figure>
+      </section>
+
+      <section class="v-ch v-flip" id="f-clip" data-bg="paper" aria-labelledby="h-clip">
+        <div class="v-copy">
+          <p class="v-num">04 · Clipboard</p>
+          <h2 id="h-clip">Copy on one. <em>Paste on the other.</em></h2>
+          <p>Text, links and photos you copy on the computer are on your phone at once. Copies on the phone go over when you open DeskLink or tap Send clipboard. No saving, no emailing yourself.</p>
+        </div>
+        <figure class="v-demo s1 s2 s3 s4 s5 s6" data-times="1000,1300,1000,1100,1800,1500,3400" data-caps="A message on your phone|Copy it, as you always do|It crosses to your computer|Press Ctrl V at your desk|Pasted|Copy a photo on the computer…|…and it is on your phone">
+          <div class="v-stage v-s-clip" aria-hidden="true">
+            <div class="v-win v-editor">
+              <p class="v-ed-bar"><i></i><i></i><i></i><span>groceries.txt — Text Editor</span></p>
+              <div class="v-ed-body">
+                <p>Saturday</p><p>– bread</p><p>– apples</p>
+                <p class="v-paste">– <mark>pick up oat milk and coffee beans</mark><i class="v-caret"></i></p>
+                <figure class="v-photo"><span></span><figcaption>sunset.jpg</figcaption></figure>
+              </div>
+              <p class="v-keys"><kbd>Ctrl</kbd><kbd>V</kbd></p>
+            </div>
+            <div class="v-handset v-dark">
+              <div class="v-chat">
+                <p class="v-chat-h">Sam</p>
+                <p class="v-bub v-in">Are you near the shop?</p>
+                <p class="v-bub v-in v-sel"><span>pick up oat milk and coffee beans</span></p>
+                <p class="v-bub v-out">sure!</p>
+                <p class="v-copybar"><b>Copy</b><span>Share</span><span>Select all</span></p>
+                <p class="v-clip-toast"><i></i>Photo copied from Studio</p>
+              </div>
+            </div>
+            <span class="v-fly v-fly-text">pick up oat milk and coffee beans</span>
+            <span class="v-fly v-fly-photo"></span>
+          </div>
+          <figcaption><span class="v-cap">…and it is on your phone</span><button class="v-pp" type="button" aria-label="Pause this demo"></button></figcaption>
+        </figure>
+      </section>
+
+      <section class="v-ch" id="f-notif" data-bg="paper" aria-labelledby="h-notif">
+        <div class="v-copy">
+          <p class="v-num">05 · Notifications</p>
+          <h2 id="h-notif">Answer your phone <em>without picking it up.</em></h2>
+          <p>Your phone's notifications appear on the computer, with their actions. Type a reply at your desk and your phone sends it.</p>
+        </div>
+        <figure class="v-demo s1 s2 s3 s4" data-times="1100,1500,1700,2300,3600" data-caps="A message arrives on your phone|…and shows up on your computer at once|You type a reply at your desk|Your phone sends it|Done, without touching your phone">
+          <div class="v-stage v-s-notif" aria-hidden="true">
+            <div class="v-win"><img src="shots/v2/desk-notif.webp" srcset="shots/v2/desk-notif.webp 700w, shots/v2/desk-notif-2x.webp 1400w" sizes="(max-width:900px) 76vw, 44vw" width="700" height="450" alt="" loading="lazy" decoding="async"></div>
+            <div class="v-toast">
+              <i class="v-app">S</i>
+              <div class="v-tt"><b>Sam</b><span>Signal · now</span></div>
+              <p>Running ten minutes late, save me a seat</p>
+              <div class="v-reply"><span class="v-typed" style="--n:9">On my way</span><b class="v-send">Send</b></div>
+              <p class="v-sent">✓ Replied from Pixel 9</p>
+            </div>
+            <div class="v-handset">
+              <img src="shots/phone-home.webp" width="720" height="1600" alt="" loading="lazy" decoding="async">
+              <div class="v-banner"><i class="v-app">S</i><div><b>Sam</b><span>Running ten minutes late, save me a seat</span><em>You: On my way</em></div></div>
+            </div>
+          </div>
+          <figcaption><span class="v-cap">Done, without touching your phone</span><button class="v-pp" type="button" aria-label="Pause this demo"></button></figcaption>
+        </figure>
+      </section>
+
+      <section class="v-ch v-flip" id="f-ext" data-bg="paper" aria-labelledby="h-ext">
+        <div class="v-copy">
+          <p class="v-num">06 · Second screen <em class="v-beta">Beta</em></p>
+          <h2 id="h-ext">A tablet becomes <em>more desk.</em></h2>
+          <p>Prop a tablet beside your laptop, open Computer screen and choose Extend. Drag windows onto it like any monitor. Works on GNOME and KDE Plasma on Wayland, Sway and Hyprland; on X11 it uses a spare video output.</p>
+        </div>
+        <figure class="v-demo v-ext">
+          <div class="v-stage v-s-ext">
+            <svg class="ext2" viewBox="0 0 800 390" role="img" aria-label="A DeskLink window dragged from a laptop onto a tablet beside it, which works as a second screen">
           <defs>
             <linearGradient id="bez" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#4a4a50"/><stop offset=".18" stop-color="#1a1a1d"/><stop offset=".6" stop-color="#0d0d0f"/><stop offset="1" stop-color="#2c2c31"/></linearGradient>
             <linearGradient id="alu" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#e4e1ea"/><stop offset=".5" stop-color="#bdb8c8"/><stop offset="1" stop-color="#8e889c"/></linearGradient>
@@ -197,24 +362,83 @@
           <g class="ext2-win"><image href="shots/ext-win.webp" width="150" height="93" preserveAspectRatio="xMidYMid slice"/><rect width="150" height="93" rx="4" fill="none" stroke="#000" stroke-opacity=".5"/>
             <path d="M96 4 l0 16 l4.5 -4.5 l3.5 7 l3 -1.5 l-3.5 -7 l6.5 0 Z" fill="#fff" stroke="#111" stroke-width="1.2" stroke-linejoin="round"/></g>
           <text x="260" y="370" text-anchor="middle" class="ext2-lb">Your laptop</text><text x="655" y="290" text-anchor="middle" class="ext2-lb">Your tablet</text>
-        </svg></div></article>
+        </svg>
+          </div>
+          <figcaption><span class="v-cap">Drag a window across, as if it were a monitor</span></figcaption>
+        </figure>
+      </section>
+    </div>
+
+    <!-- everything else -->
+    <section class="v-more" data-bg="paper" aria-labelledby="h-more">
+      <div class="v-head">
+        <p class="v-eyebrow">And the small things</p>
+        <h2 id="h-more">The little things <em>add up.</em></h2>
       </div>
+      <ul class="v-grid">
+        <li><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="7" y="2" width="10" height="20" rx="2"/><path d="M3 8c-1 2-1 6 0 8M21 8c1 2 1 6 0 8"/></svg><b>Ring your phone</b><span>Lost in the sofa? Make it ring from your desk.</span></li>
+        <li><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="7" width="18" height="10" rx="2"/><path d="M22 11v2M5 10h8v4H5z"/></svg><b>Battery at a glance</b><span>Your phone's charge, without reaching for it.</span></li>
+        <li><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg><b>Lock and unlock</b><span>Lock the computer from your phone. Unlocking is off until you turn it on.</span></li>
+        <li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 3h10l4 4v14H5z"/><path d="M9 11h6M9 15h6"/></svg><b>Notes and snippets</b><span>Write on one, read on the other. Keep the text you paste often.</span></li>
+        <li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h4l2 5-3 2a11 11 0 0 0 5 5l2-3 5 2v4a2 2 0 0 1-2 2A17 17 0 0 1 3 6a2 2 0 0 1 2-2"/></svg><b>Calls and contacts</b><span>See who is calling, and answer or end calls at your computer.</span></li>
+        <li><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M10 9v6M14 9v6"/></svg><b>Media, both ways</b><span>Pause the phone's music from your desk, or the desk's from your phone.</span></li>
+        <li><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg><b>Sound and mic</b><span>Use your phone's microphone or sound here, and the computer's sound there.</span></li>
+        <li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 14a4 4 0 0 0 6 0l3-3a4 4 0 0 0-6-6l-1 1"/><path d="M14 10a4 4 0 0 0-6 0l-3 3a4 4 0 0 0 6 6l1-1"/></svg><b>Text and links</b><span>Share a web page from your phone and it opens on the computer.</span></li>
+        <li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h6l2 2h10v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1z"/><path d="M9 14h6m-2-2 2 2-2 2"/></svg><b>Bucket folder</b><span>A folder that stays the same on both, even offline.</span></li>
+        <li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m4 4 7 17 2-7 7-2z"/></svg><b>Glide</b><span>Push the pointer past the screen's edge and it carries on onto your phone.</span></li>
+      </ul>
     </section>
 
-    <section class="private deep" data-bg="paper" id="private">
-      <h2>Private by design.</h2>
-      <ul class="facts">
-        <li><b>Your Wi‑Fi only</b><span>Your devices talk directly. No DeskLink server in between.</span></li>
-        <li><b>Encrypted</b><span>Only the devices you paired can connect.</span></li>
-        <li><b>No account</b><span>No sign-up, no ads, no tracking.</span></li>
-      </ul>
-      <p class="oss"><a class="btn big light" href="https://github.com/derpx06/DeskLink" rel="noopener">Read the code on GitHub</a></p>
+    <!-- works with your desktop -->
+    <section class="v-desks" data-bg="paper" aria-labelledby="h-desks">
+      <div class="v-head">
+        <p class="v-eyebrow">Where it runs</p>
+        <h2 id="h-desks">Made for <em>your</em> Linux desktop.</h2>
+        <p class="v-lede">Linux computers and Android phones and tablets, Android 7 and newer. Here is what works where.</p>
+      </div>
+      <div class="v-table" role="table" aria-label="What works on each desktop">
+        <div class="v-tr v-th" role="row"><span role="columnheader">Desktop</span><span role="columnheader">Notifications, clipboard, files, terminal</span><span role="columnheader">Share the screen</span><span role="columnheader">Control from the phone</span><span role="columnheader">Second screen, Glide</span></div>
+        <div class="v-tr" role="row"><b role="rowheader">GNOME <small>45 and newer, Wayland</small></b><span role="cell" class="y" data-k="Everyday">Yes</span><span role="cell" class="y" data-k="Screen sharing">Yes</span><span role="cell" class="y" data-k="Control">Yes</span><span role="cell" class="y" data-k="Second screen, Glide">Yes</span></div>
+        <div class="v-tr" role="row"><b role="rowheader">KDE Plasma <small>6.1 and newer, Wayland</small></b><span role="cell" class="y" data-k="Everyday">Yes</span><span role="cell" class="y" data-k="Screen sharing">Yes</span><span role="cell" class="y" data-k="Control">Yes</span><span role="cell" class="y" data-k="Second screen, Glide">Yes</span></div>
+        <div class="v-tr" role="row"><b role="rowheader">Cinnamon, MATE, Xfce</b><span role="cell" class="y" data-k="Everyday">Yes</span><span role="cell" class="y" data-k="Screen sharing">Yes</span><span role="cell" class="y" data-k="Control">Yes</span><span role="cell" class="p" data-k="Second screen, Glide">Glide yes; second screen on a spare video output</span></div>
+        <div class="v-tr" role="row"><b role="rowheader">Sway, Hyprland</b><span role="cell" class="y" data-k="Everyday">Yes</span><span role="cell" class="y" data-k="Screen sharing">Yes</span><span role="cell" class="y" data-k="Control">Yes</span><span role="cell" class="y" data-k="Second screen, Glide">Yes</span></div>
+      </div>
+      <p class="v-note">Whatever the desktop, you approve screen sharing and control at the computer first.</p>
+    </section>
+
+    <!-- privacy -->
+    <section class="v-private" id="private" data-bg="paper" aria-labelledby="h-private">
+      <div class="v-pv">
+        <div class="v-pv-copy">
+          <p class="v-eyebrow">Private by design</p>
+          <h2 id="h-private">Your Wi‑Fi. <em>Nobody else's.</em></h2>
+          <p>Your phone and computer talk to each other directly, end to end encrypted, checked against the devices you paired. Your data never passes through a DeskLink server.</p>
+          <ul class="v-never">
+            <li>No account to make</li>
+            <li>No analytics, ads or crash reporting</li>
+            <li>Never reads your texts, call log or location</li>
+            <li>Nothing to sell: we have no data</li>
+          </ul>
+          <p class="v-pv-links"><a class="btn big light" href="https://github.com/derpx06/DeskLink" rel="noopener">Read the code on GitHub</a><a href="privacy/">The privacy policy</a></p>
+        </div>
+        <div class="v-air" role="img" aria-label="Your phone and your computer inside your own Wi‑Fi, joined by an end to end encrypted link. A server outside is not connected.">
+          <div class="v-srv" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M17.5 19H7a5 5 0 1 1 1.1-9.9A6 6 0 0 1 19.6 11 4 4 0 0 1 17.5 19Z"/></svg><span>No DeskLink server</span><i class="v-nox"><svg viewBox="0 0 12 12"><path d="m3 3 6 6M9 3 3 9"/></svg></i></div>
+          <div class="v-zone" aria-hidden="true">
+            <i class="v-ring"></i><i class="v-ring r2"></i><i class="v-ring r3"></i>
+            <span class="v-net"><svg viewBox="0 0 24 24"><path d="M2 9a15 15 0 0 1 20 0M5 12.5a10 10 0 0 1 14 0M8.5 16a5 5 0 0 1 7 0"/><circle cx="12" cy="19.5" r="1"/></svg>Your Wi‑Fi</span>
+            <div class="v-node pc"><svg viewBox="0 0 24 24"><rect x="4" y="5" width="16" height="11" rx="1.5"/><path d="M2 19h20"/></svg><b>Your computer</b></div>
+            <div class="v-wire"><i class="v-pk"></i><i class="v-pk back"></i><span class="v-lockb"><svg viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="10" rx="2.5"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>Encrypted</span></div>
+            <div class="v-node ph"><svg viewBox="0 0 24 24"><rect x="7" y="2.5" width="10" height="19" rx="2.5"/><path d="M11 18.5h2"/></svg><b>Your phone</b></div>
+          </div>
+        </div>
+      </div>
     </section>
 
     <section id="get" data-bg="paper" aria-labelledby="get-h">
       <div class="gl">
         <h2 id="get-h" class="gh">Get DeskLink.</h2>
         <p class="gsub">Free and open source, no account. Install it on your computer, then on your phone, and pair them with a code.</p>
+        <ol class="v-steps"><li><b>1</b>Install on your computer</li><li><b>2</b>Install on your phone</li><li><b>3</b>Scan the code to pair</li></ol>
         <div class="tabs" role="tablist" aria-label="Device"><button role="tab" id="tab-linux" aria-controls="tp-linux" aria-selected="true" tabindex="0" data-t="linux" type="button">Linux computer</button><button role="tab" id="tab-android" aria-controls="tp-android" aria-selected="false" tabindex="-1" data-t="android" type="button">Android phone or tablet</button></div>
         <div class="pills" role="radiogroup" aria-label="Your distribution"></div>
       </div>
@@ -225,15 +449,14 @@
         </div>
       </div>
     </section>
-
     <section id="faq" data-bg="paper" aria-labelledby="faq-h">
-      <h2 id="faq-h" class="gh">Questions.</h2>
+      <div><h2 id="faq-h" class="gh">Questions.</h2><p class="v-more-q">Something else? <a href="https://github.com/derpx06/DeskLink/issues" rel="noopener">Ask on GitHub</a></p></div>
       <div class="qs">
         <details><summary>Does it need the internet?</summary><p>No. DeskLink works over your own network; both devices just need to be on the same one. The only thing it asks the internet is whether there's a new version, once a day and anonymously, and you can turn that off.</p></details>
         <details><summary>Is there an iPhone version?</summary><p>No. DeskLink is for Linux computers and Android phones and tablets.</p></details>
         <details><summary>Is it on Google Play or F-Droid?</summary><p>Not yet. Download the Android app from the GitHub release page.</p></details>
         <details><summary>Do I need an account?</summary><p>No. You pair devices directly with each other.</p></details>
-        <details><summary>Which desktops does it work on?</summary><p>GNOME, KDE Plasma, Cinnamon, MATE, Xfce and Sway. Everything works on GNOME 45 and newer and KDE Plasma 6.1 and newer on Wayland. Glide (carrying your pointer over to the phone) and the second screen need that today and are not available on X11 yet. On Cinnamon, MATE and Xfce, screen sharing and remote control need the native package (the Flatpak can't capture an X11 screen). Sway can share its screen but not be controlled. Either way you approve it at the desk first.</p></details>
+        <details><summary>Which desktops does it work on?</summary><p>GNOME, KDE Plasma, Cinnamon, MATE, Xfce, Sway and Hyprland. Everything works on GNOME 45 and newer and KDE Plasma 6.1 and newer on Wayland, and on Sway and Hyprland. On X11 desktops (Cinnamon, MATE, Xfce) screen sharing, control and Glide work too, and the second screen needs a spare video output (an empty HDMI or DisplayPort). Either way you approve control at the computer first.</p></details>
       </div>
     </section>
   </main>
@@ -259,7 +482,15 @@
       <p>DeskLink 0.3 beta. Free and open source, made for Linux and Android.</p>
       <a href="#">Back to top ↑</a>
     </div>
-    <p class="fx-word" aria-hidden="true">Desk<em>Link</em></p>
+    <div class="fx-scene" aria-hidden="true">
+      <img class="fs-l fs-wall" src="foot/wall-1280.webp" srcset="foot/wall-1280.webp 1280w, foot/wall-2560.webp 2560w" sizes="106vw" width="2560" height="1150" alt="" loading="lazy" decoding="async">
+      <img class="fs-l fs-shelf" src="foot/shelf-1280.webp" srcset="foot/shelf-1280.webp 1280w, foot/shelf-2560.webp 2560w" sizes="106vw" width="2560" height="1150" alt="" loading="lazy" decoding="async">
+      <p class="fx-word">Desk<em>Link</em></p>
+      <img class="fs-l fs-desk" src="foot/desk-1280.webp" srcset="foot/desk-1280.webp 1280w, foot/desk-2560.webp 2560w" sizes="106vw" width="2560" height="1150" alt="" loading="lazy" decoding="async">
+      <img class="fs-l fs-items" src="foot/items-1280.webp" srcset="foot/items-1280.webp 1280w, foot/items-2560.webp 2560w" sizes="106vw" width="2560" height="1150" alt="" loading="lazy" decoding="async">
+      <img class="fs-l fs-laptop" src="foot/laptop-1280.webp" srcset="foot/laptop-1280.webp 1280w, foot/laptop-2560.webp 2560w" sizes="106vw" width="2560" height="1150" alt="" loading="lazy" decoding="async">
+      <img class="fs-l fs-near" src="foot/near-1280.webp" srcset="foot/near-1280.webp 1280w, foot/near-2560.webp 2560w" sizes="106vw" width="2560" height="1150" alt="" loading="lazy" decoding="async">
+    </div>
   </footer>
   <div class="grain"></div>
   <div class="loader" id="loader" aria-hidden="true">
@@ -269,7 +500,7 @@
       <path class="phone" d="M82 44H90A10 10 0 0 1 100 54V90A10 10 0 0 1 90 100H82A10 10 0 0 1 72 90V54A10 10 0 0 1 82 44Z" fill="url(#l2)"/>
       <path class="both" d="M82 44H88V60A12 12 0 0 1 76 72H72V54A10 10 0 0 1 82 44Z" fill="url(#l3)"/>
     </svg>
-    <div class="pct"><b>Desk<em>Link</em></b><i class="bar"><i></i></i><span class="n"><span id="ldnum">0</span>%</span></div>
+    <div class="pct"><b>Desk<em>Link</em></b><i class="nbar"><i></i></i><span class="n"><span id="ldnum">0</span>%</span></div>
   </div>
   <script type="module" src="/src/hero.ts"></script>
 </body>

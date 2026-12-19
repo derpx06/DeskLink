@@ -22,6 +22,7 @@
   <meta name="twitter:image" content="https://desklink.derpx06.com/og.png">
   <link rel="apple-touch-icon" href="../apple-touch-icon.png">
   <meta name="theme-color" content="#f7f5fc">
+  <script>try{var d=document.documentElement,t=localStorage.getItem("theme");d.dataset.theme=t||(matchMedia("(prefers-color-scheme: dark)").matches?"night":"day")}catch(e){document.documentElement.dataset.theme="day"}if(document.documentElement.dataset.theme=="night"){var m=document.querySelector('meta[name="theme-color"]');if(m)m.content="#0a090d"}</script>
   <script type="module" src="../src/doc.ts"></script>
 </head>
 <body class="doc">
@@ -35,11 +36,11 @@
     <h2 id="linux">Linux computer</h2>
     <div class="panel">
       <h3>Flatpak bundle, any distribution</h3>
-      <p>Download <code>desklink-<i>version</i>-x86_64.flatpak</code> from <a href="https://github.com/derpx06/DeskLink/releases" rel="noopener">GitHub Releases</a>, then, in the folder you saved it to:</p>
-      <div class="line"><code>flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo</code><button type="button" data-copy="flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo">Copy</button></div>
-      <div class="line"><code>flatpak install --user ./desklink-*-x86_64.flatpak</code><button type="button" data-copy="flatpak install --user ./desklink-*-x86_64.flatpak">Copy</button></div>
-      <p>The first command lets Flatpak fetch the GNOME runtime DeskLink needs. On X11 desktops (Cinnamon, MATE, Xfce) the Flatpak cannot share or control the screen: use a native build there.</p>
-      <p>Each release also has a prebuilt tarball, <code>desklink-<i>version</i>-x86_64.tar.gz</code>, for packagers.</p>
+      <p>Download <code>desklink-<wbr><i>version</i>-<wbr>x86_64.flatpak</code> from <a href="https://github.com/derpx06/DeskLink/releases" rel="noopener">GitHub Releases</a>, then, in the folder you saved it to:</p>
+      <div class="line"><code><span class="w">flatpak</span> <span class="w">remote-add</span> <span class="w">--user</span> <span class="w">--if-not-exists</span> <span class="w">flathub</span> https:/<wbr>/<wbr>dl.flathub.org/<wbr>repo/<wbr>flathub.flatpakrepo</code><button type="button" data-copy="flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo">Copy</button></div>
+      <div class="line"><code><span class="w">flatpak</span> <span class="w">install</span> <span class="w">--user</span> ./<wbr>desklink-*-x86_64.flatpak</code><button type="button" data-copy="flatpak install --user ./desklink-*-x86_64.flatpak">Copy</button></div>
+      <p>The first command lets Flatpak fetch the GNOME runtime DeskLink needs.</p>
+      <p>Each release also has a prebuilt tarball, <code>desklink-<wbr><i>version</i>-<wbr>x86_64.tar.gz</code>, for packagers.</p>
     </div>
     <div class="panels">
       <div class="panel"><h3>Flathub <span class="soon">coming soon</span></h3><p>One-click install from GNOME Software and KDE Discover.</p></div>
@@ -61,7 +62,7 @@
 
     <h2 id="verify">Check your download</h2>
     <p>Every release lists the SHA-256 checksum of each file in <code>SHA256SUMS</code>. Download it into the same folder as your file, then run:</p>
-    <div class="line"><code>sha256sum --check --ignore-missing SHA256SUMS</code><button type="button" data-copy="sha256sum --check --ignore-missing SHA256SUMS">Copy</button></div>
+    <div class="line"><code><span class="w">sha256sum</span> <span class="w">--check</span> <span class="w">--ignore-missing</span> <span class="w">SHA256SUMS</span></code><button type="button" data-copy="sha256sum --check --ignore-missing SHA256SUMS">Copy</button></div>
     <p>It should print <code>OK</code> next to your file. Anything else means the file is damaged or not the one we published: do not install it. To check an APK, download it on a computer and run the same command.</p>
 
     <h2 id="next">Next</h2>

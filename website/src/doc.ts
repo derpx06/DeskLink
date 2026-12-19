@@ -7,6 +7,7 @@ import "@fontsource-variable/jetbrains-mono";
 import "./page.css";
 import "./doc.css";
 import "./footer";
+import "./theme";
 
 document.addEventListener("click", (e) => {
   const b = (e.target as Element).closest<HTMLButtonElement>("button[data-copy]");

@@ -7,7 +7,7 @@
 .kicker{margin:0 0 18px;font:500 13px/1.4 var(--mono);color:var(--fg3);letter-spacing:.02em}
 .prose h1{margin:0;font:560 clamp(42px,5vw + 8px,76px)/1.02 "Fraunces Variable",serif;font-variation-settings:"opsz" 96;letter-spacing:-.03em}
 .prose h1 em{font-style:italic;color:var(--acc-text)}
-.lede{margin:22px 0 0;max-width:58ch;font-size:clamp(18px,.4vw + 15px,21px);line-height:1.55;color:var(--fg2)}
+.prose .lede,.lede{margin:22px 0 0;max-width:58ch;font-size:clamp(18px,.4vw + 15px,21px);line-height:1.55;color:var(--fg2)}
 .prose h2{margin:2.4em 0 .5em;font-size:clamp(27px,1.6vw + 14px,38px);line-height:1.1;scroll-margin-top:88px}
 .prose h3{margin:1.8em 0 .4em;font-size:22px;line-height:1.25;letter-spacing:-.015em;scroll-margin-top:88px}
 .prose p,.prose ul,.prose ol{margin:0 0 1em}
@@ -54,7 +54,7 @@
 .line{display:flex;align-items:flex-start;gap:12px;margin:10px 0 14px;padding:10px 10px 10px 16px;border-radius:10px;background:var(--well);border:1px solid var(--line)}
 .line code{flex:1;min-width:0;padding:.4em 0 0!important;background:none!important;white-space:pre-wrap;overflow-wrap:anywhere;font:400 13.5px/1.55 var(--mono)!important;color:var(--fg)}
 .line code::before{content:"$ ";color:var(--fg3)}
-.line button{flex:none;min-width:5.6em;font:600 13px/1 var(--sans);color:#fff;background:var(--fg);border:0;border-radius:99px;padding:.75em 1em;cursor:pointer}
+.line button{flex:none;min-width:5.6em;font:600 13px/1 var(--sans);color:var(--bg);background:var(--fg);border:0;border-radius:99px;padding:.75em 1em;cursor:pointer}
 .line button:hover{background:#353048}.line button.ok{background:var(--ok)}
 .line button:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
 
@@ -95,3 +95,6 @@
   .tbl th,.tbl td{padding:10px 12px}
   .toc{padding:16px 18px}
 }
+html[data-theme=night] .line button:hover{background:#fff}
+.prose :not(.line)>code{white-space:nowrap}.prose code.wrap{white-space:normal}
+.line code .w{white-space:nowrap}

@@ -36,7 +36,15 @@ addEventListener("resize", () => { clearTimeout(reshape); reshape = window.setTi
 // night is used for this screen shape only once its own night set has been rendered (data-night-<shape> on <html>)
 const NIGHT = document.documentElement.dataset.theme === "night" && ds["night" + BASE[0].toUpperCase() + BASE.slice(1)] === "1";
 const SET = (PHONE ? "hero/phone/" : TABLET ? "hero/tablet/" : TABLET_L ? "hero/tabletl/" : ULTRA ? "hero/ultra/" : "hero/") + (NIGHT ? "night/" : "");
-if (NIGHT) { const w0 = document.getElementById("wide") as HTMLImageElement; w0.removeAttribute("srcset"); w0.src = SET + "hero-wide.webp"; }
+if (NIGHT) document.documentElement.classList.add("hero-night");
+if (NIGHT) { const w0 = document.getElementById("wide") as HTMLImageElement; w0.parentElement!.querySelectorAll("source").forEach((e) => e.remove()); w0.removeAttribute("srcset"); w0.src = SET + "hero-wide.webp"; (document.getElementById("close") as HTMLImageElement).src = "hero/screen-full-night.webp"; }
+// the theme switched while the hero is on screen: its render (day or night) is chosen at load, so fade out and come back
+// with the other one, if this screen shape has it. Further down the page nothing changes until the next visit.
+new MutationObserver(() => {
+  const want = document.documentElement.dataset.theme === "night" && ds["night" + BASE[0].toUpperCase() + BASE.slice(1)] === "1";
+  if (want === NIGHT || scrollY > innerHeight * 0.6) return;
+  document.documentElement.classList.add("reswap"); setTimeout(() => { scrollTo(0, 0); location.reload(); }, 280);
+}).observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
 if (PHONE) document.documentElement.classList.add("v-phone");
 if (TABLET) document.documentElement.classList.add("v-tablet");
 if (TABLET_L) document.documentElement.classList.add("v-tabletl");
@@ -226,8 +234,10 @@ async function initGL() {
     const vcx = Math.min(0.75, Math.max(0.25, (innerWidth / 2 - frameEl.offsetLeft) / (frameEl.offsetWidth || 1)));
     const wD = tg2.measureText("Desk").width; tg2.font = fL(fs); const wL = tg2.measureText("Link").width; tg2.font = fD(fs); const x0 = vcx * tc.width - (wD + wL) / 2;
     tg2.shadowColor = "rgba(20,10,4,.45)"; tg2.shadowBlur = fs * 0.08; tg2.shadowOffsetY = fs * 0.03;
-    tg2.fillStyle = "#fdecd6"; tg2.fillText("Desk", x0, top); tg2.font = fL(fs);
-    tg2.shadowColor = "rgba(150,162,255,.55)"; tg2.shadowBlur = fs * 0.16; tg2.shadowOffsetY = 0; tg2.fillStyle = "#b7c0ff"; tg2.fillText("Link", x0 + wD + 0.02 * fs, top);
+    tg2.fillStyle = NIGHT ? "#f6f2ff" : "#fdecd6"; tg2.fillText("Desk", x0, top); tg2.font = fL(fs);
+    // night: the slots behind glow violet, so "Link" gets a dark drop first (it parts from the wall), then a lighter lavender
+    if (NIGHT) { tg2.shadowColor = "rgba(6,4,14,.75)"; tg2.shadowBlur = fs * 0.1; tg2.shadowOffsetY = fs * 0.03; tg2.fillStyle = "#e2dbff"; tg2.fillText("Link", x0 + wD + 0.02 * fs, top); }
+    tg2.shadowColor = NIGHT ? "rgba(167,139,250,.7)" : "rgba(150,162,255,.55)"; tg2.shadowBlur = fs * 0.16; tg2.shadowOffsetY = 0; tg2.fillStyle = NIGHT ? "#e2dbff" : "#b7c0ff"; tg2.fillText("Link", x0 + wD + 0.02 * fs, top);
     g.activeTexture(g.TEXTURE2); const tt = g.createTexture(); g.bindTexture(g.TEXTURE_2D, tt);
     g.texParameteri(g.TEXTURE_2D, g.TEXTURE_MIN_FILTER, g.LINEAR); g.texParameteri(g.TEXTURE_2D, g.TEXTURE_WRAP_S, g.CLAMP_TO_EDGE); g.texParameteri(g.TEXTURE_2D, g.TEXTURE_WRAP_T, g.CLAMP_TO_EDGE);
     g.pixelStorei(g.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false); g.texImage2D(g.TEXTURE_2D, 0, g.RGBA, g.RGBA, g.UNSIGNED_BYTE, tc); };
@@ -295,7 +305,7 @@ const tick = () => {
 // the page under the loader is not reachable by keyboard until it opens
 const under = document.querySelectorAll<HTMLElement>("header.top, main");
 under.forEach((e) => (e.inert = true));
-const open = () => { loader.classList.add("done"); under.forEach((e) => (e.inert = false)); };
+const open = () => { loader.classList.add("done"); document.documentElement.classList.add("opened"); under.forEach((e) => (e.inert = false)); };
 requestAnimationFrame(tick);
 const slow = setTimeout(() => loader.classList.add("slow"), INTRO_MS + 200);
 const ready = async () => {
