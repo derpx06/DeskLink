@@ -84,7 +84,7 @@ Code is not obfuscated (`-dontobfuscate`), but R8 still removes and inlines code
 `versionName` is the product version: **0.3.0**, the first public beta (the "beta" lives in the release notes,
 the GitHub and Play release type and the update channel, not in the version string). `versionCode` is
 **independent of `versionName`** and must increase on every upload and never go down: the first build was numbered
-2.0.0 / 20000, so 0.3.0 is **20300** and the next beta or stable upload continues upward (20301, 20400, ...).
+2.0.0 / 20000, so 0.3.0 is **20300** and the next beta or stable upload continues upward (20301 was uploaded to Play, so the next is 20302, then 20400, ...).
 Add `fastlane/metadata/android/en-US/changelogs/<versionCode>.txt` (500 characters max, named for the
 versionCode, not the version) for each release; Play, F-Droid and the GitHub release all read it.
 `ReleaseHygieneTest` pins versionName, the changelog file's length and the `CHANGELOG.md` top heading together.
