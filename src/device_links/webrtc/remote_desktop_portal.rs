@@ -139,10 +139,18 @@ impl PortalScreenSource {
     /// keyboard **and** pointer. A remembered view-only grant would resume
     /// silently forever and refuse the phone control, with nobody at the desk
     /// ever asked again; not remembering it brings the dialog back next time.
+    ///
+    /// The other one is good for opening the screen again within the same share ([`Self::token_for_this_share`]).
     pub(crate) fn token_to_remember(&self) -> Option<&str> {
         self.restore_token
             .as_deref()
             .filter(|_| self.granted_device_types & 3 == 3)
+    }
+
+    /// Any token, for a share that must open its screen again (its size changed, the computer was locked): what was
+    /// approved is still being shown, so nobody is asked twice.
+    pub(crate) fn token_for_this_share(&self) -> Option<String> {
+        self.restore_token.clone()
     }
 }
 

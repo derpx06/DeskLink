@@ -18,8 +18,60 @@ struct PortalWorkerCleanup {
     device_id: String,
     id: u64,
     peer: Arc<dyn PeerBackend>,
-    /// Dropped last of all: tells a share waiting to replace this one.
-    _done: mpsc::Sender<()>,
+}
+
+/// One request for this computer's screen, on one connection.
+pub(super) struct Share {
+    id: u64,
+    session_id: String,
+    attempt_id: String,
+    wire: WebRtcWireBinding,
+    peer: Arc<dyn PeerBackend>,
+    cancel: Arc<std::sync::atomic::AtomicBool>,
+    stopped: Arc<Mutex<Option<String>>>,
+    receiver: mpsc::Receiver<DesktopPortalCommand>,
+    /// Dropped when this share's screen is closed: tells a share waiting to replace it.
+    done: Option<mpsc::Sender<()>>,
+    /// The share this one replaces.
+    previous_done: Option<mpsc::Receiver<()>>,
+    next: NextShare,
+    pub(super) request: crate::device_links::webrtc::screen::ScreenRequest,
+    want_control: bool,
+    /// The device was told `screen-ready` once: opening the screen again only changes its size.
+    announced: std::cell::Cell<bool>,
+    /// The portal's token for this share alone (view only is not remembered beyond it).
+    token: std::cell::RefCell<Option<String>>,
+}
+
+/// The screen as it was opened for a share. It can outlive the connection the share was sent on.
+struct Opened {
+    portal: Box<dyn DesktopSession>,
+    width: i32,
+    height: i32,
+    can_control: bool,
+    from: CaptureFrom,
+    /// Which of the shared screens is shown.
+    shown: std::cell::Cell<usize>,
+}
+
+impl Opened {
+    /// Captures the active screen onto `share`'s connection.
+    fn capture(&self, share: &Share) -> Result<(), String> {
+        let (stream, extend) = (self.portal.active(), share.request.extend);
+        let source = self.from.source(stream, extend)?;
+        let (width, height) = extend.unwrap_or((stream.width, stream.height));
+        share
+            .peer
+            .start_desktop_screen_capture(share.id, source, width, height, share.request)
+    }
+}
+
+/// How a run of a share came to its end.
+enum ShareEnd {
+    /// Over; with the screen still open when only the connection was lost.
+    Over(Option<Opened>),
+    /// The same share goes on, on a screen opened anew.
+    Again,
 }
 
 /// Declared right after the portal, so it runs *before* the portal closes:
@@ -165,11 +217,67 @@ fn copies_the_x11_screen(extend: Option<(i32, i32)>, x11: impl FnOnce() -> bool)
     extend.is_none() && x11()
 }
 
+/// Where a share's frames come from, kept to read them again: after a stall,
+/// or for the next shared screen.
+enum CaptureFrom {
+    /// The portal's PipeWire connection.
+    PipeWire(std::os::fd::OwnedFd),
+    /// The whole X11 screen (a mirror without a portal).
+    X11Screen,
+    /// A device's own area of the X screen (`x11_extend`).
+    X11Area(i32, i32, i32, i32),
+    /// A device's own output on sway or Hyprland (`wlr_extend`).
+    WlrOutput(String),
+}
+
+impl CaptureFrom {
+    fn source(
+        &self,
+        stream: crate::device_links::webrtc::remote_desktop_portal::PortalStream,
+        extend: Option<(i32, i32)>,
+    ) -> Result<ScreenSource, String> {
+        Ok(match self {
+            Self::PipeWire(fd) => ScreenSource::approved(
+                dup_pipewire_fd(fd)?,
+                stream.node_id,
+                stream.pipewire_serial,
+                extend,
+            ),
+            Self::X11Screen => ScreenSource::WholeScreen,
+            Self::X11Area(x, y, width, height) => ScreenSource::approved(
+                crate::device_links::webrtc::x11_extend::X11Region {
+                    x: *x,
+                    y: *y,
+                    width: *width,
+                    height: *height,
+                },
+                0,
+                None,
+                None,
+            ),
+            Self::WlrOutput(name) => ScreenSource::approved(
+                crate::device_links::webrtc::screen::wlr_capture::WlrOutputSource {
+                    name: name.clone(),
+                },
+                0,
+                None,
+                None,
+            ),
+        })
+    }
+}
+
+/// Said on both sides when a device asks to extend a desktop that has no
+/// dialog to ask with, before it was approved here. Not the desk being
+/// unable to extend: after Approve the same request works.
+const APPROVE_FIRST: &str = "This desktop has no screen-sharing dialog to ask permission with. \
+     Approve this phone in DeskLink on the computer first \
+     (device page → Remote Control → Approve…)";
+
 /// The phone as a second display (F2): a virtual monitor of `pixels`, its
 /// scale set so it is readable, input through EIS. Returns what the share
 /// worker needs, with the monitor's logical size (what the phone maps its
 /// taps into).
-#[allow(clippy::type_complexity)]
 fn start_extended_display(
     device_id: &str,
     id: u64,
@@ -177,16 +285,7 @@ fn start_extended_display(
     peer: &Arc<dyn PeerBackend>,
     request: crate::device_links::webrtc::screen::ScreenRequest,
     pixels: (i32, i32),
-) -> Result<
-    (
-        Box<dyn DesktopSession>,
-        i32,
-        i32,
-        bool,
-        Option<std::os::fd::OwnedFd>,
-    ),
-    String,
-> {
+) -> Result<Opened, String> {
     use crate::device_links::webrtc::virtual_display::{self, VirtualDisplay};
     use crate::device_links::webrtc::{wlr_extend, x11_extend};
     let wayland = std::env::var_os("WAYLAND_DISPLAY").is_some();
@@ -203,47 +302,40 @@ fn start_extended_display(
         approval.as_deref() == Some(crate::device_links::webrtc::x11_desktop::DESK_APPROVAL)
     };
     if (wlr || !wayland) && !approved {
-        return Err(
-            "This desktop has no screen-sharing dialog to ask permission with. \
-             Approve this phone in DeskLink on the computer first \
-             (device page → Remote Control → Approve…)"
-                .to_string(),
-        );
+        return Err(APPROVE_FIRST.to_string());
     }
     if !wayland {
         let extend = x11_extend::X11Extend::start(pixels)?;
         let area = extend.region();
-        let (width, height) = (area.width, area.height);
-        peer.start_desktop_screen_capture(
-            id,
-            ScreenSource::approved(area, 0, None, None),
-            pixels.0,
-            pixels.1,
-            request,
-        )?;
-        return Ok((Box::new(extend), width, height, true, None));
+        let from = CaptureFrom::X11Area(area.x, area.y, area.width, area.height);
+        let source = from.source(extend.active(), request.extend)?;
+        peer.start_desktop_screen_capture(id, source, pixels.0, pixels.1, request)?;
+        return Ok(Opened {
+            portal: Box::new(extend),
+            width: area.width,
+            height: area.height,
+            can_control: true,
+            from,
+            shown: Default::default(),
+        });
     }
     if wlr {
         let extend = wlr_extend::WlrExtend::start(pixels)?;
-        peer.start_desktop_screen_capture(
-            id,
-            ScreenSource::approved(
-                crate::device_links::webrtc::screen::wlr_capture::WlrOutputSource {
-                    name: extend.output_name().to_string(),
-                },
-                0,
-                None,
-                None,
-            ),
-            pixels.0,
-            pixels.1,
-            request,
-        )?;
+        let from = CaptureFrom::WlrOutput(extend.output_name().to_string());
+        let source = from.source(extend.active(), request.extend)?;
+        peer.start_desktop_screen_capture(id, source, pixels.0, pixels.1, request)?;
         let (width, height) = extend.logical_size();
-        return Ok((Box::new(extend), width, height, true, None));
+        return Ok(Opened {
+            portal: Box::new(extend),
+            width,
+            height,
+            can_control: true,
+            from,
+            shown: Default::default(),
+        });
     }
     // Its own remembered grant: a mirror's would select a monitor.
-    let key = format!("{device_id}:extend");
+    let key = crate::device_links::config::extend_token_key(device_id);
     let stored = crate::device_links::config::remote_desktop_token(&key);
     let (display, source) = match VirtualDisplay::start(cancel, stored.as_deref(), pixels) {
         // Only a grant the portal could not use is forgotten: a cancel or a
@@ -306,13 +398,14 @@ fn start_extended_display(
         logical.1
     );
     let can_control = display.can_control();
-    Ok((
-        Box::new(display),
-        logical.0,
-        logical.1,
+    Ok(Opened {
+        portal: Box::new(display),
+        width: logical.0,
+        height: logical.1,
         can_control,
-        Some(switch_fd),
-    ))
+        from: CaptureFrom::PipeWire(switch_fd),
+        shown: Default::default(),
+    })
 }
 
 pub(super) fn start_desktop_portal_session(
@@ -331,6 +424,16 @@ pub(super) fn start_desktop_portal_session(
     let stopped = Arc::new(Mutex::new(None::<String>));
     let (sender, receiver) = mpsc::sync_channel(PORTAL_QUEUE);
     let (done_sender, done) = mpsc::channel();
+    // Still on an earlier connection: its screen carries on with this request. (On this one, the person asked anew.)
+    let moved = desktop_portal_services().lock().is_ok_and(|services| {
+        services
+            .get(&device_id)
+            .is_some_and(|service| service.attempt_id != attempt_id)
+    });
+    if moved {
+        park_desktop_portal_session(&device_id);
+    }
+    let next = NextShare::default();
     let previous_done = {
         let mut services = desktop_portal_services()
             .lock()
@@ -349,7 +452,9 @@ pub(super) fn start_desktop_portal_session(
                 id,
                 sender,
                 can_control: false,
-                extended: request.extend.is_some(),
+                extended: request.extend,
+                attempt_id: attempt_id.clone(),
+                next: Arc::clone(&next),
                 cancel: Arc::clone(&cancel),
                 stopped: Arc::clone(&stopped),
                 done,
@@ -363,24 +468,30 @@ pub(super) fn start_desktop_portal_session(
                 .and_then(|mut retiring| retiring.remove(&device_id))
         })
     };
+    let share = Share {
+        id,
+        session_id,
+        attempt_id,
+        wire,
+        peer,
+        cancel,
+        stopped,
+        receiver,
+        done: Some(done_sender),
+        previous_done,
+        next,
+        request,
+        want_control,
+        announced: Default::default(),
+        token: Default::default(),
+    };
+    let Some(share) = hand_to_parked(&device_id, share) else {
+        return Ok(());
+    };
     let worker_device_id = device_id.clone();
     let spawned = thread::Builder::new()
         .name(format!("desklink-portal-{device_id}"))
-        .spawn(move || {
-            run_desktop_portal_worker(
-                worker_device_id,
-                id,
-                session_id,
-                attempt_id,
-                wire,
-                peer,
-                (cancel, stopped),
-                receiver,
-                (done_sender, previous_done),
-                request,
-                want_control,
-            )
-        });
+        .spawn(move || run_desktop_portal_worker(worker_device_id, share));
     if let Err(error) = spawned {
         remove_service_if_current(&device_id, id);
         return Err(format!(
@@ -466,36 +577,149 @@ fn push_control_answer(
     }
 }
 
-/// One desktop-screen share: consent, capture, input dispatch, teardown.
-#[allow(clippy::too_many_arguments)]
-fn run_desktop_portal_worker(
-    device_id: String,
-    id: u64,
-    session_id: String,
-    attempt_id: String,
-    wire: WebRtcWireBinding,
-    peer: Arc<dyn PeerBackend>,
-    (cancel, stopped): (
-        Arc<std::sync::atomic::AtomicBool>,
-        Arc<Mutex<Option<String>>>,
-    ),
-    receiver: mpsc::Receiver<DesktopPortalCommand>,
-    (done, previous_done): (mpsc::Sender<()>, Option<mpsc::Receiver<()>>),
-    request: crate::device_links::webrtc::screen::ScreenRequest,
-    want_control: bool,
-) {
+/// One device's shares of this screen: normally one. When its connection is lost the screen stays open here, and the
+/// request the device makes on its next connection carries on with it.
+fn run_desktop_portal_worker(device_id: String, mut share: Share) {
+    // Declared first, so it goes last: whoever waits for it opens a portal only once this one is closed.
+    let mut _done = share.done.take();
+    // The share this one replaces closes its portal first.
+    wait_for_retired(share.previous_done.take());
+    let mut kept = None;
+    loop {
+        let left = {
+            let _cleanup = PortalWorkerCleanup {
+                device_id: device_id.clone(),
+                id: share.id,
+                peer: Arc::clone(&share.peer),
+            };
+            loop {
+                if let ShareEnd::Over(left) = share_screen(&device_id, &share, kept.take()) {
+                    break left;
+                }
+            }
+        };
+        let Some(next) = share.next.lock().ok().and_then(|mut next| next.take()) else {
+            return;
+        };
+        let closed = left.as_ref().map(|open| || open.portal.is_session_closed());
+        let Some(following) = next_share(
+            &device_id,
+            share.id,
+            &next,
+            closed.as_ref().map(|closed| closed as &dyn Fn() -> bool),
+            KEEP_SCREEN,
+        ) else {
+            if let Some(open) = left {
+                debug_log!("[DeskLink] The screen kept for {device_id} is closed");
+                open.portal.release_all();
+            }
+            return;
+        };
+        debug_log!("[DeskLink] {device_id} is back; its share carries on");
+        share = following;
+        _done = share.done.take();
+        kept = left;
+    }
+}
+
+/// How long a share waits for this computer to be unlocked.
+const UNLOCK_WAIT: std::time::Duration = std::time::Duration::from_secs(600);
+
+/// The computer is locked, and GNOME opens no screen then (and closes open ones): the device is told, and the share waits.
+/// `None` once unlocked; else how the share ended meanwhile.
+fn wait_for_unlock(device_id: &str, share: &Share) -> Option<ShareEnd> {
+    tell_session(device_id, share, remote_session::ControlKind::PauseLocked);
+    let until = std::time::Instant::now() + UNLOCK_WAIT;
+    loop {
+        // Input is dropped: it belongs to a screen that is not there.
+        while share.receiver.try_recv().is_ok() {}
+        if share.cancel.load(std::sync::atomic::Ordering::Acquire) {
+            let reason = share.stopped.lock().ok().and_then(|mut slot| slot.take());
+            if let Some(reason) = reason {
+                tell_stopped(device_id, share, reason);
+            }
+            return Some(ShareEnd::Over(None));
+        }
+        if crate::desktop_env::locked_sampled() == Some(false) {
+            return None;
+        }
+        if std::time::Instant::now() >= until {
+            tell_stopped(
+                device_id,
+                share,
+                crate::device_links::webrtc::remote_desktop_portal::LOCKED_HERE.to_string(),
+            );
+            return Some(ShareEnd::Over(None));
+        }
+        thread::sleep(std::time::Duration::from_millis(500));
+    }
+}
+
+/// Records `kind` (a pause, a resume) in the share's session and tells the device. False when the session is another's now.
+fn tell_session(device_id: &str, share: &Share, kind: remote_session::ControlKind) -> bool {
+    let message = remote_session::sessions().lock().ok().and_then(|mut open| {
+        let session = open.get_mut(device_id)?;
+        if session.remote_session_id() != Some(share.session_id.as_str()) {
+            return None;
+        }
+        let message = remote_session::ControlMessage::new(
+            kind,
+            &share.attempt_id,
+            &share.wire,
+            &share.session_id,
+            session.next_sequence(),
+            now_millis(),
+        );
+        session.accept(&message, now_millis()).ok()?;
+        Some(message)
+    });
+    message.is_some_and(|message| {
+        send_remote_session_message(&*share.peer, &share.wire, &message).is_ok()
+    })
+}
+
+/// Ends the share's session and tells the device why.
+fn tell_stopped(device_id: &str, share: &Share, reason: String) {
+    let sequence = remote_session::sessions()
+        .lock()
+        .ok()
+        .and_then(|mut sessions| {
+            sessions.get_mut(device_id).map(|session| {
+                // Only this share's session: a newer one may already be
+                // running for the same phone.
+                session.stop_if_current(&share.session_id);
+                session.next_sequence()
+            })
+        })
+        .unwrap_or(1);
+    let stopped = screen_stopped(
+        &share.attempt_id,
+        &share.wire,
+        &share.session_id,
+        sequence,
+        reason,
+    );
+    let _ = send_remote_session_message(&*share.peer, &share.wire, &stopped);
+}
+
+/// Shows this computer's screen to one device until the share ends: consent (unless `kept` is still open), capture, input.
+fn share_screen(device_id: &str, share: &Share, kept: Option<Opened>) -> ShareEnd {
     use std::sync::atomic::Ordering;
 
-    // Declared first, so it runs last: after every lock and portal handle below
-    // has been released, on every way out of this function.
-    let _cleanup = PortalWorkerCleanup {
-        device_id: device_id.clone(),
-        id,
-        peer: Arc::clone(&peer),
-        _done: done,
-    };
-    // The share this one replaces closes its portal first.
-    wait_for_retired(previous_done);
+    let device_id = device_id.to_string();
+    let (id, request, want_control) = (share.id, share.request, share.want_control);
+    let (session_id, attempt_id, wire) = (
+        share.session_id.clone(),
+        share.attempt_id.clone(),
+        share.wire.clone(),
+    );
+    let (peer, cancel, stopped) = (
+        Arc::clone(&share.peer),
+        Arc::clone(&share.cancel),
+        Arc::clone(&share.stopped),
+    );
+    let receiver = &share.receiver;
+    let over = || ShareEnd::Over(None);
 
     // A computer viewer is told `view-granted` at once and every
     // `GRANTED_RESTATE` while the person here answers the prompt: each one
@@ -544,125 +768,147 @@ fn run_desktop_portal_worker(
             });
     }
 
-    #[allow(clippy::type_complexity)]
-    let setup =
-        (|| -> Result<(Box<dyn DesktopSession>, i32, i32, bool, Option<std::os::fd::OwnedFd>), String> {
-            // Extend has its own X11 path below (`x11_extend`): this one shows a copy of the screen.
-            if copies_the_x11_screen(request.extend, crate::device_links::webrtc::x11_desktop::wanted) {
-                // No portal, so no dialog here: only a phone approved at this
-                // desk (Remote Control → Approve…) may share it.
-                if crate::device_links::config::remote_desktop_token(&device_id).as_deref()
-                    != Some(crate::device_links::webrtc::x11_desktop::DESK_APPROVAL)
-                {
-                    return Err("This X11 desktop has no screen-sharing portal to ask permission with. \
+    // Still open from the last connection: only its capture starts again. One that cannot is closed and opened anew.
+    let kept = kept.filter(|open| match open.capture(share) {
+        Ok(()) => true,
+        Err(error) => {
+            debug_log!("[DeskLink] The kept screen cannot be captured ({error}); opening it again");
+            false
+        }
+    });
+    let open = || -> Result<Opened, String> {
+        // Extend has its own X11 path below (`x11_extend`): this one shows a copy of the screen.
+        if copies_the_x11_screen(
+            request.extend,
+            crate::device_links::webrtc::x11_desktop::wanted,
+        ) {
+            // No portal, so no dialog here: only a phone approved at this
+            // desk (Remote Control → Approve…) may share it.
+            if crate::device_links::config::remote_desktop_token(&device_id).as_deref()
+                != Some(crate::device_links::webrtc::x11_desktop::DESK_APPROVAL)
+            {
+                return Err(
+                    "This X11 desktop has no screen-sharing portal to ask permission with. \
                                 Approve this phone in DeskLink on the computer first \
                                 (device page → Remote Control → Approve…)"
-                        .to_string());
-                }
-                let desk = crate::device_links::webrtc::x11_desktop::X11Desktop::connect()?;
-                let screen = desk.active();
-                peer.start_desktop_screen_capture(
-                    id,
-                    ScreenSource::WholeScreen,
-                    screen.width,
-                    screen.height,
-                    request,
-                )?;
-                let can_control = desk.can_control();
-                return Ok((Box::new(desk), screen.width, screen.height, can_control, None));
-            }
-            // From here the portal may put its dialog up at this computer.
-            let _awaiting = AwaitingApproval::begin(&device_id, id);
-            if let Some(pixels) = request.extend {
-                return start_extended_display(&device_id, id, &cancel, &peer, request, pixels);
-            }
-            let stored_grant = crate::device_links::config::remote_desktop_token(&device_id);
-            // Approved at this desk for a wlroots compositor's own input: no
-            // portal grant to resume, and the approval is kept as it is.
-            let desk_approved = stored_grant.as_deref()
-                == Some(crate::device_links::webrtc::x11_desktop::DESK_APPROVAL);
-            let stored_grant = stored_grant.filter(|_| !desk_approved);
-            let keep = crate::device_links::config::keeps_screen_approval(&device_id);
-            let (portal, source) =
-                match RemoteDesktopPortal::start("", &cancel, stored_grant.as_deref(), keep) {
-                    // A remembered grant for screens that changed: forget it
-                    // and ask once more without it (GNOME shows its dialog).
-                    Err(error)
-                        if stored_grant.is_some()
-                            && error == crate::device_links::webrtc::remote_desktop_portal::NO_SCREEN_STREAM =>
-                    {
-                        debug_log!("[DeskLink] Remembered screen grant gave no screen; asking again");
-                        crate::device_links::config::set_remote_desktop_token(&device_id, None);
-                        RemoteDesktopPortal::start("", &cancel, None, keep)?
-                    }
-                    started => started?,
-                };
-            let portal_controls = source.granted_device_types & 3 == 3;
-            // wlroots: the portal only shows the screen; a phone approved at
-            // this desk controls it through the compositor's virtual input.
-            let wlr = (!portal_controls
-                && desk_approved
-                && crate::device_links::webrtc::wlr_input::wanted())
-            .then(crate::device_links::webrtc::wlr_input::WlrInput::connect)
-            .and_then(|input| {
-                input
-                    .map_err(|error| eprintln!("[DeskLink] {error}"))
-                    .ok()
-            });
-            if !desk_approved {
-                // Tokens are single-use: keep the fresh one (if it carries control).
-                crate::device_links::config::set_remote_desktop_token(
-                    &device_id,
-                    source.token_to_remember(),
+                        .to_string(),
                 );
             }
-            let can_control = portal_controls || wlr.is_some();
-            if cancel.load(Ordering::Acquire) {
-                // Approved in the instant the share was released or replaced.
-                return Err("The desktop share was cancelled".to_string());
+            let desk = crate::device_links::webrtc::x11_desktop::X11Desktop::connect()?;
+            let screen = desk.active();
+            peer.start_desktop_screen_capture(
+                id,
+                ScreenSource::WholeScreen,
+                screen.width,
+                screen.height,
+                request,
+            )?;
+            let can_control = desk.can_control();
+            return Ok(Opened {
+                portal: Box::new(desk),
+                width: screen.width,
+                height: screen.height,
+                can_control,
+                from: CaptureFrom::X11Screen,
+                shown: Default::default(),
+            });
+        }
+        // From here the portal may put its dialog up at this computer.
+        let _awaiting = AwaitingApproval::begin(&device_id, id);
+        if let Some(pixels) = request.extend {
+            return start_extended_display(&device_id, id, &cancel, &peer, request, pixels);
+        }
+        let stored_grant = crate::device_links::config::remote_desktop_token(&device_id);
+        // Approved at this desk for a wlroots compositor's own input: no
+        // portal grant to resume, and the approval is kept as it is.
+        let desk_approved = stored_grant.as_deref()
+            == Some(crate::device_links::webrtc::x11_desktop::DESK_APPROVAL);
+        let stored_grant = stored_grant
+            .filter(|_| !desk_approved)
+            .or_else(|| share.token.borrow_mut().take());
+        let keep = crate::device_links::config::keeps_screen_approval(&device_id);
+        let (portal, source) = match RemoteDesktopPortal::start(
+            "",
+            &cancel,
+            stored_grant.as_deref(),
+            keep,
+        ) {
+            // A remembered grant for screens that changed: forget it
+            // and ask once more without it (GNOME shows its dialog).
+            Err(error)
+                if stored_grant.is_some()
+                    && error
+                        == crate::device_links::webrtc::remote_desktop_portal::NO_SCREEN_STREAM =>
+            {
+                debug_log!("[DeskLink] Remembered screen grant gave no screen; asking again");
+                crate::device_links::config::set_remote_desktop_token(&device_id, None);
+                RemoteDesktopPortal::start("", &cancel, None, keep)?
             }
-            // One PipeWire connection serves every shared screen; a copy is kept
-            // for switching between them.
-            let switch_fd = source
-                .fd
-                .try_clone()
-                .map_err(|error| format!("Could not keep the PipeWire connection: {error}"))?;
-            start_capture_retrying(&cancel, std::thread::sleep, |attempt| {
-                let start = if attempt == 1 {
-                    <dyn PeerBackend>::start_desktop_screen_capture
-                } else {
-                    <dyn PeerBackend>::retry_desktop_screen_capture
-                };
-                start(
-                    &*peer,
-                    id,
-                    ScreenSource::approved(
-                        dup_pipewire_fd(&source.fd)?,
-                        source.node_id,
-                        source.pipewire_serial,
-                        None,
-                    ),
-                    source.width,
-                    source.height,
-                    request,
-                )
-            })?;
-            let session: Box<dyn DesktopSession> = match wlr {
-                Some(input) => Box::new(crate::device_links::webrtc::wlr_input::WlrDesktop {
-                    screen: portal,
-                    input,
-                }),
-                None => Box::new(portal),
+            started => started?,
+        };
+        share.token.replace(source.token_for_this_share());
+        let portal_controls = source.granted_device_types & 3 == 3;
+        // wlroots: the portal only shows the screen; a phone approved at
+        // this desk controls it through the compositor's virtual input.
+        let wlr =
+            (!portal_controls && desk_approved && crate::device_links::webrtc::wlr_input::wanted())
+                .then(crate::device_links::webrtc::wlr_input::WlrInput::connect)
+                .and_then(|input| input.map_err(|error| eprintln!("[DeskLink] {error}")).ok());
+        if !desk_approved {
+            // Tokens are single-use: keep the fresh one (if it carries control).
+            crate::device_links::config::set_remote_desktop_token(
+                &device_id,
+                source.token_to_remember(),
+            );
+        }
+        let can_control = portal_controls || wlr.is_some();
+        if cancel.load(Ordering::Acquire) {
+            // Approved in the instant the share was released or replaced.
+            return Err("The desktop share was cancelled".to_string());
+        }
+        // One PipeWire connection serves every shared screen; a copy is kept
+        // for switching between them.
+        let switch_fd = source
+            .fd
+            .try_clone()
+            .map_err(|error| format!("Could not keep the PipeWire connection: {error}"))?;
+        start_capture_retrying(&cancel, std::thread::sleep, |attempt| {
+            let start = if attempt == 1 {
+                <dyn PeerBackend>::start_desktop_screen_capture
+            } else {
+                <dyn PeerBackend>::retry_desktop_screen_capture
             };
-            Ok((
-                session,
+            start(
+                &*peer,
+                id,
+                ScreenSource::approved(
+                    dup_pipewire_fd(&source.fd)?,
+                    source.node_id,
+                    source.pipewire_serial,
+                    None,
+                ),
                 source.width,
                 source.height,
-                can_control,
-                Some(switch_fd),
-            ))
-        })();
-    let (portal, width, height, can_control, switch_fd) = match setup {
+                request,
+            )
+        })?;
+        let session: Box<dyn DesktopSession> = match wlr {
+            Some(input) => Box::new(crate::device_links::webrtc::wlr_input::WlrDesktop {
+                screen: portal,
+                input,
+            }),
+            None => Box::new(portal),
+        };
+        Ok(Opened {
+            portal: session,
+            width: source.width,
+            height: source.height,
+            can_control,
+            from: CaptureFrom::PipeWire(switch_fd),
+            shown: Default::default(),
+        })
+    };
+    let opened = match kept.map_or_else(open, Ok) {
         Ok(ready) => ready,
         Err(error) => {
             // Replaced: nobody is waiting for an answer to *this* request, and
@@ -674,10 +920,18 @@ fn run_desktop_portal_worker(
                 .then(|| stopped.lock().ok().and_then(|mut slot| slot.take()))
                 .flatten();
             if told.is_none()
-                && (cancel.load(Ordering::Acquire) || !remove_service_if_current(&device_id, id))
+                && (cancel.load(Ordering::Acquire)
+                    || !desktop_portal_services()
+                        .lock()
+                        .is_ok_and(|services| services.get(&device_id).is_some_and(|s| s.id == id)))
             {
-                return;
+                return over();
             }
+            if told.is_none() && refused_by_the_lock(&error) {
+                pinging.store(false, Ordering::Release);
+                return wait_for_unlock(&device_id, share).unwrap_or(ShareEnd::Again);
+            }
+            remove_service_if_current(&device_id, id);
             let error = told.clone().unwrap_or(error);
             eprintln!(
                 "[DeskLink] Desktop screen/control portal setup failed for {device_id}: {error}"
@@ -699,10 +953,17 @@ fn run_desktop_portal_worker(
                 }
                 crate::device_links::daemon::state::nudge_tickers();
             }
+            if share.announced.get() {
+                // It was being shown a moment ago: the share stopped, the request was not refused.
+                tell_stopped(&device_id, share, reason);
+                end_screen_sound(&*peer, &wire, &attempt_id);
+                return over();
+            }
             // A failed Extend that was not the person's own refusal: the phone
             // mirrors instead of repeating it on Try again.
             let extend_failed = told.is_none()
                 && request.extend.is_some()
+                && reason != APPROVE_FIRST
                 && super::desktop_share::tell_desk_about_failure(&reason);
             let now = now_millis();
             let denied = remote_session::sessions().lock().ok().and_then(|mut open| {
@@ -727,11 +988,19 @@ fn run_desktop_portal_worker(
             if let Some(denied) = denied {
                 let _ = send_remote_session_message(&*peer, &wire, &denied);
             }
-            return;
+            return over();
         }
     };
+    let (portal, capture_from) = (&opened.portal, &opened.from);
+    let can_control = opened.can_control;
+    // The size the device maps its taps into: the active screen's, which need not be the first once it was switched.
+    let (width, height) = if portal.stream_count() > 1 {
+        (portal.active().width, portal.active().height)
+    } else {
+        (opened.width, opened.height)
+    };
     // Dropped before `portal`: see `StopCaptureFirst`.
-    let _stop_capture_first = StopCaptureFirst {
+    let stop_capture_first = StopCaptureFirst {
         id,
         peer: Arc::clone(&peer),
     };
@@ -761,22 +1030,22 @@ fn run_desktop_portal_worker(
             .filter(|service| service.id == id)
         {
             Some(service) => service.can_control = can_control,
-            None => return, // superseded while consent was pending
+            None => return over(), // superseded while consent was pending
         },
-        Err(_) => return,
+        Err(_) => return over(),
     }
 
     // Move to `viewing` and learn the sequence for the announcement — but only
     // if this share is still the session's current one.
     let sequence = {
         let Ok(mut open) = remote_session::sessions().lock() else {
-            return;
+            return over();
         };
         let Some(session) = open.get_mut(&device_id) else {
-            return;
+            return over();
         };
         if session.remote_session_id() != Some(session_id.as_str()) {
-            return;
+            return over();
         }
         let mut local_ready = remote_session::ControlMessage::new(
             remote_session::ControlKind::ScreenReady,
@@ -787,9 +1056,14 @@ fn run_desktop_portal_worker(
             now_millis(),
         );
         local_ready.direction = Some(remote_session::ScreenDirection::DesktopToPhone);
-        if let Err(error) = session.accept(&local_ready, now_millis()) {
-            eprintln!("[DeskLink] Could not activate desktop screen session: {error}");
-            return;
+        // Opened again while the device controls it: only the size changes, the control stays.
+        let keeps_control = share.announced.get()
+            && session.state() == remote_session::SessionState::PeerControlling;
+        if !keeps_control {
+            if let Err(error) = session.accept(&local_ready, now_millis()) {
+                eprintln!("[DeskLink] Could not activate desktop screen session: {error}");
+                return over();
+            }
         }
         local_ready.sequence
     };
@@ -808,7 +1082,7 @@ fn run_desktop_portal_worker(
     ready.screen_width = Some(width);
     ready.screen_height = Some(height);
     ready.screen_count = Some(portal.stream_count() as i32);
-    ready.screen_index = Some(0);
+    ready.screen_index = Some(opened.shown.get() as i32);
     if request.extend.is_some() {
         ready.display = Some("extend".to_string());
     }
@@ -816,7 +1090,10 @@ fn run_desktop_portal_worker(
     // make this share's sound a path of its own before `screen-ready` can
     // bring the viewer's `audio-request` (it is refused without a share).
     pinging.store(false, Ordering::Release);
-    crate::device_links::webrtc::audio_session::begin_screen(&device_id);
+    let first = !share.announced.replace(true);
+    if first {
+        crate::device_links::webrtc::audio_session::begin_screen(&device_id);
+    }
     if let Err(error) = send_remote_session_message(&*peer, &wire, &ready) {
         // The share is over before it began: what was opened for it is closed, and it is said.
         eprintln!("[DeskLink] Could not tell the device the screen is ready: {error}");
@@ -827,12 +1104,12 @@ fn run_desktop_portal_worker(
         }
         end_screen_sound(&*peer, &wire, &attempt_id);
         portal.release_all();
-        return;
+        return over();
     }
     // The viewer wanted control with the view: the portal dialog just answered it
     // (keyboard and pointer granted or not), so the answer goes out now, with no
     // second request from the viewer.
-    if want_control {
+    if want_control && first {
         push_control_answer(
             &device_id,
             &session_id,
@@ -843,31 +1120,24 @@ fn run_desktop_portal_worker(
         );
     }
     // The screen's sound goes with it (one audio path, ended with the share).
-    if let Err(error) = offer_screen_sound(&*peer, &wire, &attempt_id) {
-        debug_log!("[DeskLink] Screen sound not offered: {error}");
+    if first {
+        if let Err(error) = offer_screen_sound(&*peer, &wire, &attempt_id) {
+            debug_log!("[DeskLink] Screen sound not offered: {error}");
+        }
     }
     // S1: the ready and control answers are out; now wait for the input
     // region, which only the first tap needs.
     portal.settle_input(&cancel);
     // (Re)starts capture of `stream` on the share's PipeWire connection.
     let capture = |stream: crate::device_links::webrtc::remote_desktop_portal::PortalStream| -> Result<(), String> {
-        let source = match &switch_fd {
-            Some(fd) => ScreenSource::approved(
-                fd.try_clone()
-                    .map_err(|error| format!("Could not reuse the PipeWire connection: {error}"))?,
-                stream.node_id,
-                stream.pipewire_serial,
-                request.extend,
-            ),
-            None => ScreenSource::WholeScreen,
-        };
+        let source = capture_from.source(stream, request.extend)?;
         // An extended display is captured at its pixel size, not the
         // logical one the phone maps its taps into.
         let (width, height) = request.extend.unwrap_or((stream.width, stream.height));
         peer.start_desktop_screen_capture(id, source, width, height, request)
     };
     // Moves the share to the next screen and tells the phone its new size.
-    let shown = std::cell::Cell::new(0usize);
+    let shown = &opened.shown;
     // The size announcement of a switch, held until the new capture's first
     // packet leaves: the phone maps taps by it and the old picture is gone.
     let pending_ready = std::cell::Cell::new(
@@ -964,6 +1234,8 @@ fn run_desktop_portal_worker(
     let mut no_video = false;
     // Why the desk ended the share, when it did: the phone is told.
     let mut stopped_here: Option<String> = None;
+    // The screen must be opened again for the same share.
+    let mut again = false;
     let mut last_frames = 0u64;
     let mut last_progress = std::time::Instant::now();
     let mut restarts = 0u32;
@@ -986,9 +1258,11 @@ fn run_desktop_portal_worker(
             }
         } else if let Some(size) = peer.desktop_screen_source_size() {
             // A resolution, scale or rotation change mid-share: the phone's
-            // taps would land by the old size. End it; Try again re-asks.
+            // taps would land by the old size. Only a new portal session says
+            // the new one, so the screen is opened again under the same grant.
             if request.extend.is_none() && display_watch.changed(size) {
-                stopped_here = Some("The computer's display changed".to_string());
+                debug_log!("[DeskLink] This computer's display changed; opening the share to {device_id} again");
+                again = true;
                 break;
             }
         }
@@ -1005,27 +1279,9 @@ fn run_desktop_portal_worker(
             };
             if let Some(kind) = kind {
                 lock_paused = kind == remote_session::ControlKind::PauseLocked;
-                let message = remote_session::sessions().lock().ok().and_then(|mut open| {
-                    let session = open.get_mut(&device_id)?;
-                    if session.remote_session_id() != Some(session_id.as_str()) {
-                        return None;
-                    }
-                    let message = remote_session::ControlMessage::new(
-                        kind,
-                        &attempt_id,
-                        &wire,
-                        &session_id,
-                        session.next_sequence(),
-                        now_millis(),
-                    );
-                    session.accept(&message, now_millis()).ok()?;
-                    Some(message)
-                });
-                if let Some(message) = message {
-                    let _ = send_remote_session_message(&*peer, &wire, &message);
-                }
+                tell_session(&device_id, share, kind);
                 if lock_paused {
-                    release_held_portal_inputs(&*portal, &mut held_inputs);
+                    release_held_portal_inputs(&**portal, &mut held_inputs);
                 }
             }
         }
@@ -1120,7 +1376,7 @@ fn run_desktop_portal_worker(
                     }
                 };
                 if apply_input_batch(
-                    &*portal,
+                    &**portal,
                     coalesce_motion(actions),
                     &mut held_inputs,
                     clicked,
@@ -1137,7 +1393,7 @@ fn run_desktop_portal_worker(
                 // expiry check then sees nothing to release. A drag would leave
                 // the mouse button stuck down.
                 if !held_inputs.is_empty() && !peer_input_active(&device_id) {
-                    release_held_portal_inputs(&*portal, &mut held_inputs);
+                    release_held_portal_inputs(&**portal, &mut held_inputs);
                 }
                 if switch_after {
                     switch_screen();
@@ -1158,7 +1414,7 @@ fn run_desktop_portal_worker(
                     break;
                 }
                 if !held_inputs.is_empty() && !peer_input_active(&device_id) {
-                    release_held_portal_inputs(&*portal, &mut held_inputs);
+                    release_held_portal_inputs(&**portal, &mut held_inputs);
                 }
                 // Let a silent phone-owned lease lapse.
                 if let Ok(mut open) = remote_session::sessions().lock() {
@@ -1169,7 +1425,24 @@ fn run_desktop_portal_worker(
             }
         }
     }
-    release_held_portal_inputs(&*portal, &mut held_inputs);
+    release_held_portal_inputs(&**portal, &mut held_inputs);
+    // The device's connection is gone, not the share: the screen stays open for its next one.
+    let link_lost = stopped_here.is_none() && share.next.lock().is_ok_and(|next| next.is_some());
+    if link_lost && !portal_revoked && !no_video {
+        end_screen_sound(&*peer, &wire, &attempt_id);
+        drop(stop_capture_first);
+        return ShareEnd::Over(Some(opened));
+    }
+    if again && !cancel.load(Ordering::Acquire) {
+        portal.release_all();
+        return ShareEnd::Again;
+    }
+    if portal_revoked && !cancel.load(Ordering::Acquire) && crate::desktop_env::locked() {
+        portal.release_all();
+        drop(stop_capture_first);
+        drop(opened);
+        return wait_for_unlock(&device_id, share).unwrap_or(ShareEnd::Again);
+    }
     let told = if no_video {
         Some(STOPPED_SENDING.to_string())
     } else if portal_revoked {
@@ -1178,20 +1451,7 @@ fn run_desktop_portal_worker(
         stopped_here
     };
     if let Some(reason) = told {
-        let sequence = remote_session::sessions()
-            .lock()
-            .ok()
-            .and_then(|mut sessions| {
-                sessions.get_mut(&device_id).map(|session| {
-                    // Only this share's session: a newer one may already be
-                    // running for the same phone.
-                    session.stop_if_current(&session_id);
-                    session.next_sequence()
-                })
-            })
-            .unwrap_or(1);
-        let stopped = screen_stopped(&attempt_id, &wire, &session_id, sequence, reason);
-        let _ = send_remote_session_message(&*peer, &wire, &stopped);
+        tell_stopped(&device_id, share, reason);
     }
     // The sound that went with this share ends with it, unless a newer share
     // for the same peer already owns the session.
@@ -1206,7 +1466,18 @@ fn run_desktop_portal_worker(
         end_screen_sound(&*peer, &wire, &attempt_id);
     }
     portal.release_all();
-    // `_cleanup` removes this share's registry entry and stops its capture.
+    // The caller removes this share's registry entry and stops its capture.
+    over()
+}
+
+/// Whether the portal refused `error` because this computer is locked: worth waiting for, not a failure.
+fn refused_by_the_lock(error: &str) -> bool {
+    use crate::device_links::webrtc::remote_desktop_portal::{
+        plain_portal_error, plain_portal_error_when, LOCKED_HERE,
+    };
+    plain_portal_error(error) != LOCKED_HERE
+        && plain_portal_error_when(error, true) == LOCKED_HERE
+        && crate::desktop_env::locked()
 }
 
 /// The `screen-error` that tells the phone its view of this screen ended,

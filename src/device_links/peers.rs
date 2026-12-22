@@ -48,6 +48,7 @@ pub(crate) fn forget_identity_state(device_id: &str) {
 fn forget_live_and_connection_state(device_id: &str) {
     use crate::device_links::{daemon, features, session_lock, sync, webrtc};
     webrtc::terminal_bridge::revoke_device(device_id);
+    webrtc::coordinator::drop_parked_share(device_id);
     crate::device_links::calls::hold_media(device_id, false);
     webrtc::coordinator::forget_liveness(device_id);
     daemon::discovery::forget_addresses(device_id);
@@ -106,6 +107,7 @@ mod tests {
             "device_links/webrtc/coordinator/liveness.rs:FAILED",
             "device_links/webrtc/coordinator/liveness.rs:LEAVING",
             "device_links/webrtc/coordinator/recovery.rs:STREAKS",
+            "device_links/webrtc/coordinator/desktop_share.rs:PARKED",
             "device_links/glide/mod.rs:ALLOWED",
             "device_links/asks.rs:ASKS",
             "device_links/fix_ask.rs:SENT",
@@ -204,6 +206,8 @@ mod tests {
             // Rebuilt from the transfer board's rows at every sample, which
             // `finish_device` has emptied.
             "bucket_progress.rs:TRACKER",
+            // Monitors by output name, each removed with the share that made it.
+            "device_links/webrtc/wlr_extend.rs:MADE",
             // The daemon's own device table, not a record of a phone.
             "device_links/desk_features.rs:DAEMON",
             // Keyed by D-Bus sender/serial and by app, not by phone.

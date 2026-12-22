@@ -36,6 +36,8 @@ type Pool = (
 
 /// A still screen is sent again this often.
 const KEEPALIVE: Duration = Duration::from_millis(200);
+/// How long to wait before asking again for a screen that is switched off.
+const REFUSED_WAIT: Duration = Duration::from_millis(200);
 /// At most this many frames a second.
 const MAX_FPS: u64 = 30;
 
@@ -45,6 +47,11 @@ pub(crate) fn wlr_output_source(name: &str) -> Result<gst::Element, String> {
         .property("is-live", true)
         .property("do-timestamp", true)
         .property("format", gst::Format::Time)
+        // Only the newest frame waits: a raw frame is 10 MB and more, and an
+        // encoder slower than the screen would pile them up.
+        .property("max-buffers", 1u64)
+        .property("max-bytes", 0u64)
+        .property_from_str("leaky-type", "downstream")
         .build()
         .map_err(|error| format!("DeskLink screen capture needs GStreamer appsrc: {error}"))?;
     let weak = source.downgrade();
@@ -66,6 +73,8 @@ pub(crate) fn wlr_output_source(name: &str) -> Result<gst::Element, String> {
 #[derive(Default)]
 struct State {
     outputs: Vec<(wl_output::WlOutput, Option<String>)>,
+    /// Registry names of outputs the desktop took away.
+    removed: Vec<u32>,
     /// The frame's wanted shm buffer: format, width, height, stride.
     shm: Option<(wl_shm::Format, u32, u32, u32)>,
     buffer_done: bool,
@@ -85,6 +94,7 @@ fn read(name: &str, weak: &glib::WeakRef<gst::Element>) -> Result<(), String> {
         .bind(&handle, 2..=3, ())
         .map_err(|_| "This desktop cannot copy its screens (wlr-screencopy)".to_string())?;
     let mut state = State::default();
+    let mut names = Vec::new();
     for global in globals.contents().clone_list() {
         if global.interface == "wl_output" && global.version >= 4 {
             let index = state.outputs.len();
@@ -95,14 +105,16 @@ fn read(name: &str, weak: &glib::WeakRef<gst::Element>) -> Result<(), String> {
                 index,
             );
             state.outputs.push((output, None));
+            names.push(global.name);
         }
     }
     queue.roundtrip(&mut state).map_err(|e| e.to_string())?;
-    let output = state
+    let (output, global) = state
         .outputs
         .iter()
-        .find(|(_, n)| n.as_deref() == Some(name))
-        .map(|(o, _)| o.clone())
+        .zip(names)
+        .find(|((_, n), _)| n.as_deref() == Some(name))
+        .map(|((o, _), global)| (o.clone(), global))
         .ok_or_else(|| format!("The output {name} is gone"))?;
     let mut pool: Option<Pool> = None;
     let mut last: Option<(gst::Buffer, gst::Caps)> = None;
@@ -110,18 +122,35 @@ fn read(name: &str, weak: &glib::WeakRef<gst::Element>) -> Result<(), String> {
     let mut first = true;
     while let Some(source) = weak.upgrade() {
         drop(source);
+        // The last copy was refused: the screen is switched off (idle) or
+        // changing size. The last picture stands in until it is back, so the
+        // share is not taken for a dead one.
+        if state.failed {
+            queue.roundtrip(&mut state).map_err(|e| e.to_string())?;
+            if state.removed.contains(&global) {
+                return Err(format!("The output {name} is gone"));
+            }
+            if let (Some((buffer, caps)), Some(source)) = (&last, weak.upgrade()) {
+                push(&source, caps, buffer.clone())?;
+                sent_at = Instant::now();
+            }
+            first = true;
+            std::thread::sleep(REFUSED_WAIT);
+        }
         state.shm = None;
         state.buffer_done = false;
         state.ready = false;
         state.failed = false;
         let copy = copier.capture_output(1, &output, &handle, ());
-        while !(state.buffer_done || (copier.version() < 3 && state.shm.is_some())) {
+        while !(state.failed || state.buffer_done || (copier.version() < 3 && state.shm.is_some()))
+        {
             queue
                 .blocking_dispatch(&mut state)
                 .map_err(|e| e.to_string())?;
-            if state.failed {
-                return Err("The desktop refused to copy the screen".into());
-            }
+        }
+        if state.failed {
+            copy.destroy();
+            continue;
         }
         let wanted = state
             .shm
@@ -179,7 +208,7 @@ fn read(name: &str, weak: &glib::WeakRef<gst::Element>) -> Result<(), String> {
         }
         copy.destroy();
         if state.failed {
-            // The output changed size or went away; try again.
+            // The output changed size or was switched off; try again.
             continue;
         }
         let Some(source) = weak.upgrade() else {
@@ -279,13 +308,16 @@ fn dispatch_for(
 
 impl Dispatch<wl_registry::WlRegistry, GlobalListContents> for State {
     fn event(
-        _: &mut Self,
+        state: &mut Self,
         _: &wl_registry::WlRegistry,
-        _: wl_registry::Event,
+        event: wl_registry::Event,
         _: &GlobalListContents,
         _: &Connection,
         _: &QueueHandle<Self>,
     ) {
+        if let wl_registry::Event::GlobalRemove { name } = event {
+            state.removed.push(name);
+        }
     }
 }
 

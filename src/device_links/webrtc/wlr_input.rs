@@ -139,26 +139,26 @@ delegate_noop!(Outputs: zwlr_virtual_pointer_v1::ZwlrVirtualPointerV1);
 delegate_noop!(Outputs: zwp_virtual_keyboard_manager_v1::ZwpVirtualKeyboardManagerV1);
 delegate_noop!(Outputs: zwp_virtual_keyboard_v1::ZwpVirtualKeyboardV1);
 
-/// The output a shared screen is: the one at the portal's position, else the
-/// only one of its size (logical or pixels), else the only output.
+/// The output a shared screen is: the one of its size (logical or pixels) at
+/// the portal's position, else the only one of its size, else the one at the
+/// position, else the only output. Size first: Hyprland's portal says (0, 0)
+/// for every screen.
 fn output_for(
     outputs: &[Output],
     stream: (i32, i32),
     position: Option<(i32, i32)>,
 ) -> Option<usize> {
-    if let Some(position) = position {
-        if let Some(index) = outputs.iter().position(|o| o.position == Some(position)) {
-            return Some(index);
-        }
-    }
+    let placed = |i: &usize| position.is_some() && outputs[*i].position == position;
     let sized: Vec<usize> = (0..outputs.len())
         .filter(|&i| outputs[i].logical == Some(stream) || outputs[i].pixels == Some(stream))
         .collect();
-    match (sized.as_slice(), outputs.len()) {
-        ([one], _) => Some(*one),
-        (_, 1) => Some(0),
-        (more, _) => more.first().copied(),
-    }
+    sized
+        .iter()
+        .copied()
+        .find(placed)
+        .or_else(|| sized.first().copied())
+        .or_else(|| (0..outputs.len()).find(placed))
+        .or((outputs.len() == 1).then_some(0))
 }
 
 /// XKB modifier bits, as the keymap's `complete` types define them.
@@ -598,7 +598,10 @@ mod tests {
         ];
         assert_eq!(output_for(&outputs, (1920, 1080), None), Some(1));
         assert_eq!(output_for(&outputs, (2560, 1600), None), Some(0));
-        assert_eq!(output_for(&outputs, (1920, 1080), Some((0, 0))), Some(0));
+        // Hyprland's portal puts every screen at (0, 0): the size decides.
+        assert_eq!(output_for(&outputs, (1920, 1080), Some((0, 0))), Some(1));
+        // A size no output has (rounded scaling): the position decides.
+        assert_eq!(output_for(&outputs, (1921, 1080), Some((1280, 0))), Some(1));
         let twins = [
             out((0, 0), (1920, 1080), (1920, 1080)),
             out((1920, 0), (1920, 1080), (1920, 1080)),

@@ -270,7 +270,9 @@ fn register_share(
             id,
             sender,
             can_control: false,
-            extended: false,
+            extended: None,
+            attempt_id: String::new(),
+            next: Default::default(),
             cancel: Arc::clone(&cancel),
             stopped: Default::default(),
             done,
@@ -362,6 +364,57 @@ fn stopping_a_share_cancels_a_worker_waiting_on_the_consent_dialog() {
         .lock()
         .unwrap()
         .contains_key(device));
+}
+
+/// A lost connection keeps the screen open for the device's next request; the person ending the share, an unpair or a
+/// request of another kind closes it.
+#[test]
+fn a_lost_connection_keeps_the_screen_for_the_next_request_only() {
+    use super::desktop_share::{next_share, park_desktop_portal_session, parked_shares};
+    let device = "test-device-parked";
+    let short = std::time::Duration::from_millis(40);
+    let parked = || {
+        let (cancel, _receiver) = register_share(device, 21);
+        let next = Arc::clone(&desktop_portal_services().lock().unwrap()[device].next);
+        park_desktop_portal_session(device);
+        assert!(cancel.load(Ordering::Acquire), "the share stops sending");
+        assert!(parked_shares().lock().unwrap().contains_key(device));
+        let next = next
+            .lock()
+            .unwrap()
+            .take()
+            .expect("the worker is told to wait");
+        next
+    };
+
+    let open = || false;
+    let next = parked();
+    let started = std::time::Instant::now();
+    assert!(next_share(device, 21, &next, Some(&open), short).is_none());
+    assert!(started.elapsed() >= short, "it waited");
+    assert!(!parked_shares().lock().unwrap().contains_key(device));
+
+    let next = parked();
+    let started = std::time::Instant::now();
+    stop_desktop_portal_session(device, None);
+    let long = std::time::Duration::from_secs(30);
+    assert!(next_share(device, 21, &next, Some(&open), long).is_none());
+    assert!(
+        started.elapsed() < long,
+        "ended by the person: closed at once"
+    );
+
+    let next = parked();
+    let gone = || true;
+    assert!(
+        next_share(device, 21, &next, Some(&gone), long).is_none(),
+        "closed here"
+    );
+    let next = parked();
+    assert!(
+        next_share(device, 21, &next, None, long).is_none(),
+        "nothing was open"
+    );
 }
 
 /// The reason survives a full command queue and a worker still on the dialog:

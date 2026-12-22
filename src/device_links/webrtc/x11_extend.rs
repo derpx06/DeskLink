@@ -240,6 +240,14 @@ fn clear_leftovers(conn: &RustConnection, root: xproto::Window, pid: u32) {
     let _ = conn.sync();
 }
 
+/// [`clear_leftovers`] when DeskLink starts: a screen nobody sees must not
+/// wait for the next Extend to go.
+pub(crate) fn clear_dead() {
+    if let Ok((conn, screen)) = x11rb::connect(None) {
+        clear_leftovers(&conn, conn.setup().roots[screen].root, std::process::id());
+    }
+}
+
 /// The device's screen as a monitor right of the others.
 pub(crate) struct X11Extend {
     conn: RustConnection,

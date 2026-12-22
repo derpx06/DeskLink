@@ -54,8 +54,13 @@ pub(super) struct DesktopPortalService {
     pub(super) id: u64,
     pub(super) sender: mpsc::SyncSender<DesktopPortalCommand>,
     pub(super) can_control: bool,
-    /// The phone is a second display (F2), not a mirror.
-    pub(super) extended: bool,
+    /// The phone is a second display of this size (F2), not a mirror.
+    pub(super) extended: Option<(i32, i32)>,
+    /// The connection the share is sent on.
+    pub(super) attempt_id: String,
+    /// Set when the connection was lost, not the share ended: where the worker, its screen still open, waits for the
+    /// request the device makes on its next connection.
+    pub(super) next: NextShare,
     /// Set when the share is released or replaced. A worker still waiting on
     /// the GNOME consent dialog gives up, instead of starting a capture nobody
     /// asked for.
@@ -75,6 +80,99 @@ pub(super) fn retiring() -> &'static Mutex<HashMap<String, mpsc::Receiver<()>>> 
     static RETIRING: std::sync::OnceLock<Mutex<HashMap<String, mpsc::Receiver<()>>>> =
         std::sync::OnceLock::new();
     RETIRING.get_or_init(Default::default)
+}
+
+/// The request that continues a share on a new connection, once there is one to wait for.
+pub(super) type NextShare = Arc<Mutex<Option<mpsc::Receiver<Share>>>>;
+
+/// How long a screen stays open for a device whose connection was lost. A second display that goes takes every window on it
+/// along, and a grant without control needs somebody at this computer again: neither is a price for a Wi-Fi blip.
+pub(super) const KEEP_SCREEN: std::time::Duration = std::time::Duration::from_secs(60);
+
+/// A share whose connection was lost, its screen still open.
+pub(super) struct ParkedShare {
+    pub(super) id: u64,
+    pub(super) extended: Option<(i32, i32)>,
+    /// Dropped: the share is over and its worker closes the screen.
+    pub(super) offer: mpsc::Sender<Share>,
+}
+
+pub(super) fn parked_shares() -> &'static Mutex<HashMap<String, ParkedShare>> {
+    static PARKED: std::sync::OnceLock<Mutex<HashMap<String, ParkedShare>>> =
+        std::sync::OnceLock::new();
+    PARKED.get_or_init(Default::default)
+}
+
+/// Closes the screen kept open for `device_id`, if one is.
+pub(crate) fn drop_parked_share(device_id: &str) {
+    if let Ok(mut parked) = parked_shares().lock() {
+        parked.remove(device_id);
+    }
+}
+
+/// The connection of `device_id`'s share is gone: the share stops sending, and its screen stays open for
+/// [`KEEP_SCREEN`] so the device's next request carries on with it.
+pub(super) fn park_desktop_portal_session(device_id: &str) {
+    if let Ok(services) = desktop_portal_services().lock() {
+        if let Some(service) = services.get(device_id) {
+            let (offer, next) = mpsc::channel();
+            if let (Ok(mut slot), Ok(mut parked)) = (service.next.lock(), parked_shares().lock()) {
+                *slot = Some(next);
+                parked.insert(
+                    device_id.to_string(),
+                    ParkedShare {
+                        id: service.id,
+                        extended: service.extended,
+                        offer,
+                    },
+                );
+            }
+        }
+    }
+    end_portal_service(device_id, None);
+}
+
+/// Hands `share` to the worker that kept this device's screen open, when it is the same kind of share. Given back when
+/// there is none; one of another kind is closed.
+pub(super) fn hand_to_parked(device_id: &str, share: Share) -> Option<Share> {
+    // The lock is held over the send: a worker that stops waiting looks for a last request under it.
+    let Ok(mut parked) = parked_shares().lock() else {
+        return Some(share);
+    };
+    match parked.remove(device_id) {
+        Some(kept) if kept.extended == share.request.extend => {
+            kept.offer.send(share).err().map(|refused| refused.0)
+        }
+        _ => Some(share),
+    }
+}
+
+/// Waits for the request that continues parked share `id`. `None`: the share is over (ended by the person, the device gone
+/// too long, or `closed`: the screen went away here). With nothing open (`closed` is `None`) only a request already made counts.
+pub(super) fn next_share(
+    device_id: &str,
+    id: u64,
+    next: &mpsc::Receiver<Share>,
+    closed: Option<&dyn Fn() -> bool>,
+    keep: std::time::Duration,
+) -> Option<Share> {
+    let until = std::time::Instant::now() + keep;
+    while let Some(closed) = closed {
+        match next.recv_timeout(keep.min(std::time::Duration::from_millis(500))) {
+            Ok(share) => return Some(share),
+            Err(mpsc::RecvTimeoutError::Disconnected) => return None,
+            Err(mpsc::RecvTimeoutError::Timeout) => {}
+        }
+        if closed() || std::time::Instant::now() >= until {
+            break;
+        }
+    }
+    if let Ok(mut parked) = parked_shares().lock() {
+        if parked.get(device_id).is_some_and(|kept| kept.id == id) {
+            parked.remove(device_id);
+        }
+    }
+    next.try_recv().ok()
 }
 
 /// How long a new share waits for the one it replaces to finish.
@@ -302,7 +400,7 @@ pub(crate) fn desktop_extended(device_id: &str) -> bool {
     desktop_portal_services().lock().is_ok_and(|services| {
         services
             .get(device_id)
-            .is_some_and(|service| service.extended)
+            .is_some_and(|service| service.extended.is_some())
     })
 }
 
@@ -332,6 +430,11 @@ pub(super) fn end_screen_session(device_id: &str) {
 }
 
 pub(super) fn stop_desktop_portal_session(device_id: &str, tell: Option<&str>) {
+    drop_parked_share(device_id);
+    end_portal_service(device_id, tell);
+}
+
+fn end_portal_service(device_id: &str, tell: Option<&str>) {
     let service = desktop_portal_services()
         .lock()
         .ok()
@@ -368,6 +471,9 @@ pub(crate) fn stop_all_for_quit() {
         .lock()
         .map(|services| services.keys().cloned().collect())
         .unwrap_or_default();
+    if let Ok(mut parked) = parked_shares().lock() {
+        parked.clear();
+    }
     for device in &devices {
         stop_desktop_portal_session(device, Some(SHARING_STOPPED_AT_DESK));
     }
@@ -386,6 +492,14 @@ pub(crate) fn stop_all_for_quit() {
 /// input burst, a screen switch or a stop: a worker that is this far behind
 /// is blocked on the portal.
 pub(super) const PORTAL_QUEUE: usize = 256;
+
+/// Whether any device controls this computer now.
+pub(crate) fn any_peer_controls() -> bool {
+    remote_session::sessions().lock().is_ok_and(|open| {
+        open.values()
+            .any(|session| session.state() == remote_session::SessionState::PeerControlling)
+    })
+}
 
 /// Whether the phone currently holds a valid input lease for `device_id`.
 pub(super) fn peer_input_active(device_id: &str) -> bool {

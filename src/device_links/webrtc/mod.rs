@@ -55,6 +55,16 @@ use crate::device_links::packet::{
     PACKET_TYPE_WEBRTC_SIGNAL_V1,
 };
 
+/// Takes away the screen a DeskLink that died while a device was a second
+/// display left on this desktop. Run once when DeskLink starts.
+pub(crate) fn clear_dead_screens() {
+    if std::env::var_os("WAYLAND_DISPLAY").is_some_and(|display| !display.is_empty()) {
+        wlr_extend::clear_leftovers();
+    } else {
+        x11_extend::clear_dead();
+    }
+}
+
 pub const ENVELOPE_VERSION: u32 = 1;
 pub const NETWORK_PACKET_MESSAGE_TYPE: &str = "desklink.packet.v1";
 pub const MAX_PAYLOAD_BYTES: usize = 128 * 1024;

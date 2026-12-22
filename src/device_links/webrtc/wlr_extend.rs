@@ -5,12 +5,14 @@
 //! `virtual_display::pick_scale`); its frames are read with wlr-screencopy
 //! (`screen::wlr_capture`) and input goes through the virtual pointer and
 //! keyboard (`wlr_input`). The output is removed when the share ends, and
-//! by name at the next start if DeskLink died first.
+//! by name when DeskLink next starts if it died first.
 //!
 //! Neither compositor asks anybody, so only a device approved at this desk
 //! (Remote Control → Approve…) may extend it.
 
+use std::collections::HashSet;
 use std::process::Command;
+use std::sync::Mutex;
 
 use super::remote_desktop_portal::{DesktopSession, PortalStream};
 use super::wlr_input::WlrInput;
@@ -103,14 +105,20 @@ fn parse_outputs(kind: Compositor, json: &serde_json::Value) -> Vec<Output> {
                         int(rect, "height"),
                     )
                 }
-                // Hyprland gives pixels and the scale.
+                // Hyprland gives pixels, the scale and the turn.
                 Compositor::Hyprland => {
                     let scale = int(entry, "scale").max(1.0);
+                    let (mut width, mut height) = (int(entry, "width"), int(entry, "height"));
+                    // The size is the panel's own: a quarter turn (an odd
+                    // transform) swaps it on the desktop.
+                    if int(entry, "transform") as i64 % 2 == 1 {
+                        std::mem::swap(&mut width, &mut height);
+                    }
                     (
                         int(entry, "x"),
                         int(entry, "y"),
-                        int(entry, "width") / scale,
-                        int(entry, "height") / scale,
+                        width / scale,
+                        height / scale,
                     )
                 }
             };
@@ -129,24 +137,82 @@ fn parse_outputs(kind: Compositor, json: &serde_json::Value) -> Vec<Output> {
 
 /// The device's screen as an output of the compositor.
 pub(crate) struct WlrExtend {
-    kind: Compositor,
-    name: String,
+    made: Made,
     stream: PortalStream,
     position: (i32, i32),
     input: WlrInput,
+}
+
+/// The outputs this process has made and not removed. Held while one is
+/// made, so two devices extending at once do not take each other's.
+static MADE: Mutex<Option<HashSet<String>>> = Mutex::new(None);
+
+fn made() -> std::sync::MutexGuard<'static, Option<HashSet<String>>> {
+    MADE.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
+}
+
+/// An output of this process: removed when dropped, on any way out.
+struct Made {
+    kind: Compositor,
+    name: String,
+}
+
+impl Made {
+    /// Notes the output (a file by its name) for the next run, should this one die.
+    fn new(kind: Compositor, name: String, list: &mut Option<HashSet<String>>) -> Self {
+        let _ = std::fs::create_dir_all(leftover_dir());
+        let _ = std::fs::write(leftover_dir().join(&name), "");
+        list.get_or_insert_default().insert(name.clone());
+        Self { kind, name }
+    }
+}
+
+impl Drop for Made {
+    fn drop(&mut self) {
+        remove(self.kind, &self.name);
+        if let Some(list) = made().as_mut() {
+            list.remove(&self.name);
+        }
+    }
+}
+
+/// Removes the outputs of a DeskLink that died mid-share: windows and the
+/// pointer could go to a screen nobody sees. Run when DeskLink starts.
+pub(crate) fn clear_leftovers() {
+    let Some(kind) = compositor() else {
+        return;
+    };
+    let mine = made();
+    let old = leftovers(&leftover_dir(), mine.as_ref());
+    if old.is_empty() {
+        return;
+    }
+    let there = outputs(kind).unwrap_or_default();
+    for name in old {
+        if there.iter().any(|output| output.name == name) {
+            remove(kind, &name);
+        } else {
+            let _ = std::fs::remove_file(leftover_dir().join(&name));
+        }
+    }
+}
+
+/// The outputs noted in `dir` that are not this process's own.
+fn leftovers(dir: &std::path::Path, mine: Option<&HashSet<String>>) -> Vec<String> {
+    std::fs::read_dir(dir)
+        .into_iter()
+        .flatten()
+        .flatten()
+        .filter_map(|entry| entry.file_name().into_string().ok())
+        .filter(|name| mine.is_none_or(|mine| !mine.contains(name)))
+        .collect()
 }
 
 impl WlrExtend {
     /// Makes an output of `pixels` right of the others.
     pub(crate) fn start(pixels: (i32, i32)) -> Result<Self, String> {
         let kind = compositor().ok_or("This desktop cannot add a screen for the device")?;
-        // A leftover of a DeskLink that died mid-share.
-        if let Ok(old) = std::fs::read_to_string(leftover_file()) {
-            let old = old.trim();
-            if !old.is_empty() && outputs(kind)?.iter().any(|o| o.name == old) {
-                remove(kind, old);
-            }
-        }
+        let mut list = made();
         let before = outputs(kind)?;
         let right = before
             .iter()
@@ -155,81 +221,73 @@ impl WlrExtend {
             .unwrap_or(0);
         let scale = super::virtual_display::pick_scale(pixels, &even_scales(pixels));
         let mode = format!("{}x{}", pixels.0, pixels.1);
-        let name = match kind {
+        let own = match kind {
             Compositor::Sway => {
                 run("swaymsg", &["create_output"])?;
-                let made = outputs(kind)?
+                let name = outputs(kind)?
                     .into_iter()
                     .find(|o| !before.iter().any(|b| b.name == o.name))
                     .ok_or("sway made no new output")?
                     .name;
-                run(
-                    "swaymsg",
-                    &[
-                        "--",
-                        "output",
-                        &made,
-                        "mode",
-                        "--custom",
-                        &format!("{mode}@60Hz"),
-                        "scale",
-                        &scale.to_string(),
-                        "position",
-                        &right.to_string(),
-                        "0",
-                    ],
-                )
-                .inspect_err(|_| remove(kind, &made))?;
-                made
+                Made::new(kind, name, &mut list)
             }
             Compositor::Hyprland => {
-                let name = format!("{PREFIX}{}", std::process::id());
+                static NEXT: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(1);
+                let next = NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                let name = format!("{PREFIX}{}-{next}", std::process::id());
                 run("hyprctl", &["output", "create", "headless", &name])?;
-                run(
-                    "hyprctl",
-                    &[
-                        "keyword",
-                        "monitor",
-                        &format!("{name},{mode}@60,{right}x0,{scale}"),
-                    ],
-                )
-                .inspect_err(|_| remove(kind, &name))?;
-                name
+                Made::new(kind, name, &mut list)
             }
         };
-        let _ = std::fs::create_dir_all(
-            leftover_file()
-                .parent()
-                .unwrap_or(std::path::Path::new(".")),
-        );
-        let _ = std::fs::write(leftover_file(), &name);
-        let made = outputs(kind)?
+        // Let go before anything below can fail: dropping `own` takes the lock.
+        drop(list);
+        let name = own.name.as_str();
+        match kind {
+            Compositor::Sway => run(
+                "swaymsg",
+                &[
+                    "--",
+                    "output",
+                    name,
+                    "mode",
+                    "--custom",
+                    &format!("{mode}@60Hz"),
+                    "scale",
+                    &scale.to_string(),
+                    "position",
+                    &right.to_string(),
+                    "0",
+                ],
+            )?,
+            Compositor::Hyprland => run(
+                "hyprctl",
+                &[
+                    "keyword",
+                    "monitor",
+                    &format!("{name},{mode}@60,{right}x0,{scale}"),
+                ],
+            )?,
+        };
+        let shown = outputs(kind)?
             .into_iter()
             .find(|o| o.name == name)
             .ok_or("The new screen is gone")?;
-        let input = match WlrInput::connect() {
-            Ok(input) => input,
-            Err(error) => {
-                remove(kind, &name);
-                return Err(error);
-            }
-        };
+        let input = WlrInput::connect()?;
         Ok(Self {
-            kind,
             stream: PortalStream {
                 node_id: 1,
-                width: made.rect.2.max(1),
-                height: made.rect.3.max(1),
+                width: shown.rect.2.max(1),
+                height: shown.rect.3.max(1),
                 pipewire_serial: None,
             },
-            position: (made.rect.0, made.rect.1),
-            name,
+            position: (shown.rect.0, shown.rect.1),
+            made: own,
             input,
         })
     }
 
     pub(crate) fn output_name(&self) -> &str {
-        &self.name
+        &self.made.name
     }
 
     pub(crate) fn logical_size(&self) -> (i32, i32) {
@@ -249,30 +307,22 @@ fn even_scales(pixels: (i32, i32)) -> Vec<f64> {
         .collect()
 }
 
-/// Where the made output's name is kept until it is removed.
-fn leftover_file() -> std::path::PathBuf {
+/// Where the made outputs are noted until they are removed, one file each.
+fn leftover_dir() -> std::path::PathBuf {
     std::env::var_os("XDG_RUNTIME_DIR")
         .map(std::path::PathBuf::from)
         .unwrap_or_else(std::env::temp_dir)
-        .join("desklink/extend-output")
+        .join("desklink/extend-outputs")
 }
 
 fn remove(kind: Compositor, name: &str) {
-    if std::fs::read_to_string(leftover_file()).is_ok_and(|kept| kept.trim() == name) {
-        let _ = std::fs::remove_file(leftover_file());
-    }
+    let _ = std::fs::remove_file(leftover_dir().join(name));
     let result = match kind {
         Compositor::Sway => run("swaymsg", &["output", name, "unplug"]),
         Compositor::Hyprland => run("hyprctl", &["output", "remove", name]),
     };
     if let Err(error) = result {
         eprintln!("[DeskLink] Could not remove the extended display {name}: {error}");
-    }
-}
-
-impl Drop for WlrExtend {
-    fn drop(&mut self) {
-        remove(self.kind, &self.name);
     }
 }
 
@@ -341,6 +391,29 @@ mod tests {
             parse_outputs(Compositor::Hyprland, &hypr)[0].rect,
             (1920, 0, 540, 1200)
         );
+        // A monitor turned on its side takes its height of the desktop.
+        let turned = serde_json::json!([
+            {"name": "DP-1", "x": 0, "y": 0, "width": 1920, "height": 1080, "scale": 1.0, "transform": 1}
+        ]);
+        assert_eq!(
+            parse_outputs(Compositor::Hyprland, &turned)[0].rect,
+            (0, 0, 1080, 1920)
+        );
+    }
+
+    /// One device's live screen is not another's leftover.
+    #[test]
+    fn only_outputs_of_another_run_are_leftovers() {
+        let dir = std::env::temp_dir().join(format!("desklink-outputs-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        for name in ["HEADLESS-1", "HEADLESS-2"] {
+            std::fs::write(dir.join(name), "").unwrap();
+        }
+        let mine = HashSet::from(["HEADLESS-2".to_string()]);
+        assert_eq!(leftovers(&dir, Some(&mine)), ["HEADLESS-1"]);
+        assert_eq!(leftovers(&dir, None).len(), 2);
+        std::fs::remove_dir_all(&dir).unwrap();
+        assert!(leftovers(&dir, None).is_empty());
     }
 
     /// A real sway (`SWAYSOCK`, `WAYLAND_DISPLAY` as an absolute path): an

@@ -651,7 +651,7 @@ pub(super) fn spawn_guarded(
 /// rows. Run when a peer goes away for good, and when a new peer replaces a
 /// live one (the replaced worker skips it, see `PeerWorkerGuard`).
 pub(super) fn reset_device_webrtc_state(device_id: &str) {
-    stop_desktop_portal_session(device_id, None);
+    park_desktop_portal_session(device_id);
     // What the phone proved to the session password belonged to this peer.
     crate::device_links::session_lock::forget_unlock(device_id);
     // A lost or replaced peer ends every sound session (the phone asks
