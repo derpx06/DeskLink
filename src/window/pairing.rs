@@ -152,6 +152,19 @@ pub(super) fn welcome_page(win: &DesklinkWindow, daemon: &DaemonHandle) -> Rc<Ce
         adw::LengthUnit::Px,
     ));
     narrow.add_setter(&side, "visible", Some(&false.to_value()));
+    // Phone-narrow: the two buttons side by side are wider than the window.
+    // Only one breakpoint applies, so this one repeats the hidden sidebar.
+    let phone = adw::Breakpoint::new(adw::BreakpointCondition::new_length(
+        adw::BreakpointConditionLengthType::MaxWidth,
+        480.0,
+        adw::LengthUnit::Px,
+    ));
+    phone.add_setter(&side, "visible", Some(&false.to_value()));
+    phone.add_setter(
+        &buttons,
+        "orientation",
+        Some(&gtk::Orientation::Vertical.to_value()),
+    );
     let bin = adw::BreakpointBin::builder()
         .width_request(280)
         .height_request(300)
@@ -159,6 +172,7 @@ pub(super) fn welcome_page(win: &DesklinkWindow, daemon: &DaemonHandle) -> Rc<Ce
         .child(&layout)
         .build();
     bin.add_breakpoint(narrow);
+    bin.add_breakpoint(phone);
     body.append(&bin);
     // The code is made only when the pairing dialog is shown.
     let _ = daemon;

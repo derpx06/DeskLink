@@ -208,6 +208,8 @@ impl Page {
         bar.append(&count);
         bar.append(&filters);
         filters.set_hexpand(false);
+        // The chips go under the count when the window is compact.
+        bar.set_widget_name("responsive");
         let offline = ui_kit::banner::banner(
             ui_kit::banner::BannerKind::Info,
             "desklink-link-off-symbolic",
@@ -1092,14 +1094,22 @@ fn build_card(
         .spacing(2)
         .hexpand(true)
         .build();
-    let line = gtk::Box::builder().spacing(8).build();
+    // Wraps: on a narrow card the app's name goes under who it is from,
+    // where side by side both were cut to a few letters.
+    let line = gtk::FlowBox::builder()
+        .selection_mode(gtk::SelectionMode::None)
+        .max_children_per_line(2)
+        .column_spacing(8)
+        .halign(gtk::Align::Start)
+        .css_classes(["dl-note-heading"])
+        .build();
     let title = super::ellipsized(who, &["heading"]);
-    line.append(&title);
+    title.set_xalign(0.0);
+    super::overview::add_wrapped(&line, &title);
     if !notification.title.is_empty() && !notification.app_name.is_empty() {
-        line.append(&super::ellipsized(
-            &notification.app_name,
-            &["dl-secondary"],
-        ));
+        let app = super::ellipsized(&notification.app_name, &["dl-secondary"]);
+        app.set_xalign(0.0);
+        super::overview::add_wrapped(&line, &app);
     }
     column.append(&line);
     let said = body_label(notification, ROW_LINES);

@@ -138,6 +138,8 @@ impl Page {
             "Share clipboard",
             Some(clipboard::sharing_note()),
         );
+        // The whole sentence, however narrow (a row cuts it at three lines).
+        share_row.set_subtitle_lines(0);
         share_row.add_suffix(&switch);
         share_row.set_activatable_widget(Some(&switch));
         let clip_body = gtk::Box::builder()
