@@ -111,14 +111,41 @@ pub(super) fn card(daemon: &DaemonHandle, device: &DeviceView) -> gtk::Box {
     root.append(&panel);
 
     // Where the actions will be, dim: nothing here can be pressed.
-    let places = gtk::Box::builder()
-        .spacing(12)
+    // They wrap where the window is narrow or the text is large.
+    let places = gtk::FlowBox::builder()
+        .selection_mode(gtk::SelectionMode::None)
+        .min_children_per_line(2)
+        .max_children_per_line(4)
+        .column_spacing(12)
+        .row_spacing(12)
         .homogeneous(true)
+        .can_focus(false)
+        .can_target(false)
         .css_classes(["away-places"])
         .accessible_role(gtk::AccessibleRole::Presentation)
         .build();
-    for _ in 0..4 {
-        places.append(&gtk::Box::builder().css_classes(["away-place"]).build());
+    for (icon, name) in [
+        ("desklink-content-paste-symbolic", "Clipboard"),
+        ("desklink-photo-camera-symbolic", "Photo"),
+        ("desklink-ring-volume-symbolic", "Ring"),
+        ("desklink-lock-symbolic", "Lock"),
+    ] {
+        let place = gtk::Box::builder().css_classes(["away-place"]).build();
+        let inner = gtk::Box::builder()
+            .orientation(gtk::Orientation::Vertical)
+            .spacing(6)
+            .valign(gtk::Align::Center)
+            .hexpand(true)
+            .build();
+        inner.append(&gtk::Image::from_icon_name(icon));
+        inner.append(
+            &gtk::Label::builder()
+                .label(name)
+                .css_classes(["dl-caption"])
+                .build(),
+        );
+        place.append(&inner);
+        places.insert(&place, -1);
     }
     root.append(&places);
     let back = text(
