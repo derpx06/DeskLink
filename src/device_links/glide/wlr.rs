@@ -109,7 +109,14 @@ struct Inner {
     wait_leave: bool,
     /// The strip has the pointer now.
     on_strip: bool,
+    /// A crossing whose lock was asked for and not granted yet.
+    pending: Option<(u32, (f64, f64))>,
+    /// Crossings in a row the pointer left again with no lock granted.
+    unlocked: u32,
 }
+
+/// So many mean the desktop grants a strip no lock at all (labwc locks for windows only); one is a quick hand.
+const UNLOCKED_LIMIT: u32 = 3;
 
 struct Shared {
     conn: Connection,
@@ -204,6 +211,11 @@ impl WlrCapture {
         let shared = &self.0;
         let mut inner = lock(&shared.inner);
         inner.drop_strip();
+        if inner.unlocked >= UNLOCKED_LIMIT {
+            return Err(ArmError::Retry(
+                "this desktop does not let DeskLink hold the mouse".into(),
+            ));
+        }
         let zones: Vec<Zone> = inner
             .outputs
             .iter()
@@ -307,6 +319,7 @@ impl Drop for WlrCapture {
 
 impl Inner {
     fn let_go(&mut self) {
+        self.pending = None;
         let was = self.active.take().is_some();
         if let Some(locked) = self.locked.take() {
             locked.destroy();
@@ -329,6 +342,9 @@ impl Inner {
     }
 
     fn drop_strip(&mut self) {
+        if self.pending.is_some() {
+            self.let_go();
+        }
         if let Some(strip) = self.strip.take() {
             strip.layer.destroy();
             strip.surface.destroy();
@@ -373,7 +389,7 @@ impl Handler {
             return;
         }
         inner.on_strip = true;
-        if inner.wait_leave || inner.active.is_some() {
+        if inner.wait_leave || inner.active.is_some() || inner.pending.is_some() {
             return;
         }
         let Some(pointer) = inner.pointer.clone() else {
@@ -416,10 +432,10 @@ impl Handler {
             .map(|manager| manager.inhibit_shortcuts(&surface, &shared.seat, &shared.handle, ()));
         inner.next_id = inner.next_id.wrapping_add(1).max(1);
         let id = inner.next_id;
-        inner.active = Some(id);
+        // Not captured until the desktop says the pointer is held.
+        inner.pending = Some((id, cursor));
         drop(inner);
         let _ = shared.conn.flush();
-        self.signal(Signal::Activated { id, cursor });
     }
 
     fn active(&self) -> bool {
@@ -578,6 +594,17 @@ impl Dispatch<wl_pointer::WlPointer, ()> for Handler {
                 {
                     inner.on_strip = false;
                     inner.wait_leave = false;
+                    if inner.pending.is_some() {
+                        inner.let_go();
+                        inner.unlocked += 1;
+                        let never = inner.unlocked >= UNLOCKED_LIMIT;
+                        drop(inner);
+                        let _ = state.0.conn.flush();
+                        if never {
+                            // Arming again says why.
+                            state.signal(Signal::ZonesChanged);
+                        }
+                    }
                 }
             }
             wl_pointer::Event::Button {
@@ -662,6 +689,18 @@ impl Dispatch<locked_pointer::ZwpLockedPointerV1, ()> for Handler {
         _: &Connection,
         _: &QueueHandle<Self>,
     ) {
+        if matches!(event, locked_pointer::Event::Locked) {
+            let mut inner = lock(&state.0.inner);
+            if inner.locked.as_ref() == Some(locked) {
+                if let Some((id, cursor)) = inner.pending.take() {
+                    inner.unlocked = 0;
+                    inner.active = Some(id);
+                    drop(inner);
+                    state.signal(Signal::Activated { id, cursor });
+                }
+            }
+            return;
+        }
         // The compositor ended the lock itself (a lock screen, a workspace
         // switch): the capture is over, as the portal's Deactivated says.
         if matches!(event, locked_pointer::Event::Unlocked) {
@@ -824,6 +863,21 @@ mod tests {
         desk.apply(Action::AbsoluteMotion(1279.0, 300.0)).unwrap();
         pause();
         let activated = lock(&signals).pop_front();
+        if activated.is_none() {
+            // labwc: nothing is captured, not even the keyboard, and arming says why.
+            for _ in 0..UNLOCKED_LIMIT {
+                desk.apply(Action::AbsoluteMotion(640.0, 300.0)).unwrap();
+                pause();
+                desk.apply(Action::AbsoluteMotion(1279.0, 300.0)).unwrap();
+                pause();
+            }
+            assert_eq!(lock(&signals).pop_front(), Some(Signal::ZonesChanged));
+            assert!(capture.arm(Edge::Right).is_err());
+            assert!(!commands.try_iter().any(
+                |c| matches!(c, Command::Captured(5, captured) if captured != Captured::Start(0))
+            ));
+            return;
+        }
         let Some(Signal::Activated { id, cursor }) = activated else {
             panic!("no crossing: {activated:?}");
         };
