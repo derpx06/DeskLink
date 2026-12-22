@@ -383,7 +383,9 @@ pub(super) fn now_playing_card(daemon: &DaemonHandle, device: &DeviceView) -> Op
             &super::media_tint::css(super::media_tint::for_theme(colour, dark)),
         );
     }
-    card.append(&art(44, media.album_art.as_ref()));
+    // Cover and names stay together when the card stacks (`studio::relayout`).
+    let head_row = gtk::Box::builder().spacing(14).build();
+    head_row.append(&art(44, media.album_art.as_ref()));
     let words = gtk::Box::builder()
         .orientation(gtk::Orientation::Vertical)
         .valign(gtk::Align::Center)
@@ -421,7 +423,8 @@ pub(super) fn now_playing_card(daemon: &DaemonHandle, device: &DeviceView) -> Op
         &track_source(media, &device.name),
         &["dl-secondary", "caption"],
     ));
-    card.append(&words);
+    head_row.append(&words);
+    card.append(&head_row);
     let line = gtk::Box::builder()
         .spacing(10)
         .hexpand(true)

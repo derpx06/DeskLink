@@ -1026,7 +1026,7 @@ fn quick_has_the_drop_strip_and_one_chip_per_supported_action() {
         assert!(strip.is_ancestor(&panel));
         let chips = shown(&window, "home-q-chips").expect("the chips");
         let labels: Vec<String> = std::iter::successors(chips.first_child(), |c| c.next_sibling())
-            .filter_map(|c| c.downcast::<gtk::Button>().ok())
+            .filter_map(|c| c.first_child()?.downcast::<gtk::Button>().ok())
             .filter_map(|b| b.child())
             .flat_map(|content| {
                 std::iter::successors(content.first_child(), |c| c.next_sibling())

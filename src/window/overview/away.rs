@@ -23,7 +23,11 @@ pub(super) fn card(daemon: &DaemonHandle, device: &DeviceView) -> gtk::Box {
     kicker.append(&crate::window::ui_kit::status_dot(
         crate::window::ui_kit::Status::Idle,
     ));
-    kicker.append(&ellipsized(&format!("CAN'T REACH{seen}"), &["dl-micro"]));
+    let kicker_words = ellipsized(&format!("CAN'T REACH{seen}"), &["dl-micro"]);
+    // The whole row: at its natural width the letter-spaced line is cut.
+    kicker_words.set_hexpand(true);
+    kicker_words.set_xalign(0.0);
+    kicker.append(&kicker_words);
     root.append(&kicker);
     let name = crate::window::ui_kit::serif_title(&device.name, "dl-band-name");
     name.add_css_class("away-name");

@@ -64,7 +64,7 @@ pub(super) fn tiles(daemon: &DaemonHandle, device: &DeviceView) -> gtk::Box {
             &gtk::Label::builder()
                 .label("Drop files here to send")
                 .xalign(0.0)
-                .ellipsize(gtk::pango::EllipsizeMode::End)
+                .wrap(true)
                 .css_classes(["home-q-label"])
                 .build(),
         );
@@ -73,7 +73,7 @@ pub(super) fn tiles(daemon: &DaemonHandle, device: &DeviceView) -> gtk::Box {
             &gtk::Label::builder()
                 .label("or choose them from this computer")
                 .xalign(0.0)
-                .ellipsize(gtk::pango::EllipsizeMode::End)
+                .wrap(true)
                 .css_classes(["home-q-hint", "dl-tile-hint"])
                 .build(),
         );
@@ -120,10 +120,15 @@ pub(super) fn tiles(daemon: &DaemonHandle, device: &DeviceView) -> gtk::Box {
         }
         root.append(&send);
     }
-    let chips = gtk::Box::builder()
-        .spacing(8)
-        .homogeneous(true)
+    // Wraps: chips squeezed into one line lose their names ("Clipb…").
+    let chips = gtk::FlowBox::builder()
+        .selection_mode(gtk::SelectionMode::None)
+        .min_children_per_line(2)
+        .max_children_per_line(5)
+        .column_spacing(8)
+        .row_spacing(8)
         .hexpand(true)
+        .css_classes(["home-q-chips"])
         .build();
     chips.set_widget_name("home-q-chips");
     let clipboard_type = crate::device_links::packet::PACKET_TYPE_CLIPBOARD;
@@ -143,7 +148,7 @@ pub(super) fn tiles(daemon: &DaemonHandle, device: &DeviceView) -> gtk::Box {
                 });
             }
         }
-        chips.append(&clip);
+        super::add_wrapped(&chips, &clip);
     }
     if desktop_sends(PACKET_TYPE_MOUSEPAD_REQUEST) {
         let photo = chip("desklink-photo-camera-symbolic", "Photo");
@@ -155,7 +160,7 @@ pub(super) fn tiles(daemon: &DaemonHandle, device: &DeviceView) -> gtk::Box {
             Some(need) => unavailable(&photo, &need),
             None => crate::window::insert::attach_menu(daemon, device, &photo),
         }
-        chips.append(&photo);
+        super::add_wrapped(&chips, &photo);
     }
     if desktop_sends(PACKET_TYPE_FINDMYPHONE_REQUEST) {
         let ring = chip("desklink-ring-volume-symbolic", "Ring");
@@ -171,7 +176,7 @@ pub(super) fn tiles(daemon: &DaemonHandle, device: &DeviceView) -> gtk::Box {
                 });
             }
         }
-        chips.append(&ring);
+        super::add_wrapped(&chips, &ring);
     }
     if desktop_sends(PACKET_TYPE_LOCK_REQUEST) {
         let lock = chip("desklink-lock-symbolic", "Lock");
@@ -186,7 +191,7 @@ pub(super) fn tiles(daemon: &DaemonHandle, device: &DeviceView) -> gtk::Box {
                 });
             }
         }
-        chips.append(&lock);
+        super::add_wrapped(&chips, &lock);
     }
     // Glide is off until someone turns it on: this is where, one click. Shown
     // when this computer can glide and the phone takes the pointer; why it
@@ -238,7 +243,7 @@ pub(super) fn tiles(daemon: &DaemonHandle, device: &DeviceView) -> gtk::Box {
                     on.then_some(current.unwrap_or(Edge::Right)),
                 ));
             });
-            chips.append(&glide);
+            super::add_wrapped(&chips, &glide);
         }
     }
     chips.set_visible(chips.first_child().is_some());

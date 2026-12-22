@@ -406,7 +406,7 @@ pub(super) fn wrap_row(min: u32, max: u32) -> gtk::FlowBox {
         .build()
 }
 
-pub(super) fn add_wrapped(row: &gtk::FlowBox, widget: &impl IsA<gtk::Widget>) {
+pub(in crate::window) fn add_wrapped(row: &gtk::FlowBox, widget: &impl IsA<gtk::Widget>) {
     row.append(widget);
     if let Some(cell) = widget.as_ref().parent() {
         cell.set_focusable(false);

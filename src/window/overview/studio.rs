@@ -387,6 +387,7 @@ fn place(root: &gtk::Grid, columns: i32) {
         "home-w-device",
         "home-w-quick",
         "home-w-media",
+        "home-w-media-off",
         "home-w-notifications",
         "home-w-notes",
     ];
@@ -430,6 +431,19 @@ pub(in crate::window) fn relayout(root: &gtk::Grid, width: i32, large: bool) {
     }
     root.add_css_class(&class);
     place(root, columns);
+    // In one column the player's three parts go under each other: side by
+    // side they are wider than a narrow window.
+    for card in named_widgets(root.upcast_ref(), "home-w-media") {
+        if let Some(card) = card.downcast_ref::<gtk::Box>() {
+            card.set_orientation(if columns == 1 {
+                card.add_css_class("stacked");
+                gtk::Orientation::Vertical
+            } else {
+                card.remove_css_class("stacked");
+                gtk::Orientation::Horizontal
+            });
+        }
+    }
     // The battery chip makes way for the name and the buttons on a narrow page.
     for chip in named_widgets(root.upcast_ref(), "home-battery") {
         chip.set_visible(columns >= 2);
