@@ -29,19 +29,6 @@ fn level_words(level: Level) -> &'static str {
     }
 }
 
-/// "GNOME · WAYLAND": this desktop and session, as the checks read them.
-fn session_words() -> String {
-    let desktop = std::env::var("XDG_CURRENT_DESKTOP").unwrap_or_default();
-    let desktop = desktop.split(':').next().unwrap_or_default().to_string();
-    let session = std::env::var("XDG_SESSION_TYPE").unwrap_or_default();
-    [desktop, session]
-        .into_iter()
-        .filter(|part| !part.is_empty())
-        .map(|part| part.to_uppercase())
-        .collect::<Vec<_>>()
-        .join(" · ")
-}
-
 /// `compact`: a narrow window or large text. "Copy command" is then an icon
 /// beside the words (named "Copy command" for a screen reader and the
 /// pointer), so the words keep a readable column instead of a sliver.
@@ -193,20 +180,11 @@ pub(crate) fn show_dialog(parent: &impl IsA<gtk::Widget>) {
                 return;
             };
             let to_look_at = rows.iter().filter(|row| row.level != Level::Ok).count();
-            caption.set_label(
-                &[
-                    session_words(),
-                    if to_look_at == 0 {
-                        "ALL GOOD".to_string()
-                    } else {
-                        format!("{to_look_at} TO LOOK AT")
-                    },
-                ]
-                .into_iter()
-                .filter(|part| !part.is_empty())
-                .collect::<Vec<_>>()
-                .join(" · "),
-            );
+            caption.set_label(&if to_look_at == 0 {
+                "ALL GOOD".to_string()
+            } else {
+                format!("{to_look_at} TO LOOK AT")
+            });
             body.append(&list(&rows, compact));
             if let Some(row) = super::rmem_fix::row() {
                 body.append(&row);

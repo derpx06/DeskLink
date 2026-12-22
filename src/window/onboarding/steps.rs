@@ -375,9 +375,8 @@ pub(in crate::window) fn setup_rows(facts: &SetupFacts) -> Vec<SetupRow> {
             ExtensionStatus::Off => (
                 Status::Idle,
                 "Off",
-                "Shows your phone's battery, connection and quick actions in the top bar. \
-                 Turning it on also allows GNOME user extensions, and GNOME shows it after you \
-                 log out and back in. Nothing changes until you click.",
+                "Your phone's battery, connection and quick actions in the top bar, after you log out \
+                 and back in. This allows GNOME user extensions in general.",
                 Fix::TurnOnExtension,
             ),
         };

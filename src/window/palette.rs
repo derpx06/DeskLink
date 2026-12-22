@@ -515,7 +515,10 @@ fn present(window: &DesklinkWindow, items: Vec<Item>, sources: &Sources, query: 
         "Try the name of a device, a file, a note, a setting or something to do.",
     );
     ui_kit::search::follow(&entry, &empty.title, &empty.root);
-    let stack = gtk::Stack::builder().vexpand(true).build();
+    let stack = gtk::Stack::builder()
+        .vexpand(true)
+        .transition_type(gtk::StackTransitionType::Crossfade)
+        .build();
     stack.add_named(&scroll, Some("list"));
     stack.add_named(&empty.root, Some("empty"));
 
@@ -851,7 +854,7 @@ fn run_phone_action(window: &DesklinkWindow, id: &str, action: Action) {
             daemon.send(DaemonCommand::Sound(device.id.clone(), what.into(), on))
         }
         // As the Home tile: with no open terminal it offers to start one.
-        Action::HandOff => super::overview::hand_off(window, &device.name),
+        Action::HandOff => super::overview::hand_off(window, &device.id, &device.name),
         Action::NewNote
         | Action::NewTerminal
         | Action::Dial

@@ -382,7 +382,7 @@ fn the_top_bar_row_offers_the_one_next_step() {
     assert_eq!(row(ExtensionStatus::Off).fix, Fix::TurnOnExtension);
     assert!(row(ExtensionStatus::Off)
         .detail
-        .contains("Nothing changes until you click"));
+        .contains("after you log out and back in"));
     assert_eq!(row(ExtensionStatus::NeedsLogin).fix, Fix::LogOut);
     assert_eq!(row(ExtensionStatus::Active).fix, Fix::None);
 }

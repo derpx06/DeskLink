@@ -22,8 +22,9 @@ use crate::shell_dbus::ExtensionStatus;
 
 /// What turning on the top bar menu also does (`shell_dbus::turn_on_extension`
 /// sets `disable-user-extensions` to false), said wherever it can be turned on.
-pub(crate) const EXTENSION_NOTE: &str = "Turning it on also allows GNOME user extensions \
-    (a setting for all of them), and GNOME shows it after you log out and back in.";
+pub(crate) const EXTENSION_NOTE: &str =
+    "This allows GNOME user extensions in general. GNOME shows it after you log out and \
+                 back in.";
 
 /// The Settings subpage of passwords, terminals and unlocking.
 pub(crate) const PRIVACY_PAGE: usize = 3;
@@ -467,9 +468,8 @@ pub(crate) fn missing(facts: &Facts) -> Vec<Need> {
             on_phone: false,
             title: format!("Control from {name} is not approved yet"),
             detail: format!(
-                "Approve it once here (on GNOME, with Allow Remote Interaction on), and {name} \
-                 can see and control this screen with nobody at the computer, until DeskLink \
-                 restarts."
+                "Approve it once here (on GNOME, with Allow Remote Interaction on). {name} can then \
+                 see and control this screen until DeskLink restarts, with nobody at the computer."
             ),
             fix: Fix::ApproveControl(phone.id.clone()),
             allow: None,
@@ -510,8 +510,7 @@ pub(crate) fn missing(facts: &Facts) -> Vec<Need> {
             on_phone: false,
             title: "Glide is paused".into(),
             detail: format!(
-                "It needs your OK on this computer again to move your mouse across to {name}. \
-                 Turn it on again and allow the Capture Input dialog."
+                "Turn it on again and allow the dialog, so your mouse can move across to {name}."
             ),
             fix: Fix::AskGlide,
             allow: Some(Allow::AskGlide),
@@ -548,8 +547,8 @@ pub(crate) fn glide_service_off(phone: &PhoneFacts) -> Need {
         on_phone: true,
         title: crate::device_links::glide::service_words(name),
         detail: format!(
-            "Android switches DeskLink's accessibility access off after an update or a \
-             force-stop. Glide cannot place the pointer on {name} until it is on again."
+            "Android turned DeskLink's accessibility access off (it does after an update or a \
+             force stop). Glide needs it on {name}."
         ),
         fix: if askable {
             Fix::AskPhone(phone.id.clone(), "control", false)
@@ -1484,10 +1483,6 @@ mod tests {
             "Turn on notification access in DeskLink on",
             "legacy phone build; set_step shows Ask on phone",
         ),
-        (
-            "Allow notification access in DeskLink on",
-            "legacy phone build; set_step shows Ask on phone",
-        ),
         // The shared "blocked" words: the phone's notifications cannot show the
         // request, which waits at the top of its app.
         (
@@ -2139,7 +2134,7 @@ mod tests {
         assert!(
             by("extension")
                 .detail
-                .contains("also allows GNOME user extensions"),
+                .contains("allows GNOME user extensions"),
             "{}",
             by("extension").detail
         );

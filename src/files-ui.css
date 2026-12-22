@@ -262,7 +262,7 @@ button.bucket-tile.selected { box-shadow: inset 0 0 0 2px @dl_accent_text; }
   background-color: alpha(@dl_surface, 0.8);
 }
 .bucket-tile-box .bucket-menu:hover { background-color: @dl_surface; }
-.tile-check { background-color: @dl_surface; opacity: 0; transition: opacity 120ms ease-out; }
+.tile-check { background-color: @dl_surface; opacity: 0; transition: opacity 140ms ease-out; }
 .bucket-tile-box:hover .tile-check,
 .bucket-tile-box:focus-within .tile-check,
 .tile-check.shown,
@@ -285,7 +285,7 @@ button.bucket-tile.selected { box-shadow: inset 0 0 0 2px @dl_accent_text; }
 
 /* A card's menu shows with its select mark: on hover or focus, and on the
  * chosen cards (a quiet grid of previews, not a field of buttons). */
-.bucket-tile-box .bucket-menu { opacity: 0; transition: opacity 120ms ease-out; }
+.bucket-tile-box .bucket-menu { opacity: 0; transition: opacity 140ms ease-out; }
 .bucket-tile-box:hover .bucket-menu,
 .bucket-tile-box:focus-within .bucket-menu,
 .bucket-tile-box.chosen .bucket-menu { opacity: 1; }

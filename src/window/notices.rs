@@ -13,14 +13,16 @@ impl DesklinkWindow {
     pub(super) fn start_desk_terminal(
         &self,
         folder: Option<String>,
+        owner: Option<String>,
         failure: &'static str,
         done: impl FnOnce(&Self) + 'static,
     ) {
         let weak = self.downgrade();
         glib::spawn_future_local(async move {
-            let result = gtk::gio::spawn_blocking(move || match folder {
-                Some(folder) => crate::device_links::pty::desk::new_desk_session_in(&folder),
-                None => crate::device_links::pty::desk::new_desk_session(),
+            let result = gtk::gio::spawn_blocking(move || match (folder, owner) {
+                (Some(folder), _) => crate::device_links::pty::desk::new_desk_session_in(&folder),
+                (None, Some(phone)) => crate::device_links::pty::desk::new_session_for(&phone),
+                (None, None) => crate::device_links::pty::desk::new_desk_session(),
             })
             .await
             .unwrap_or_else(|_| Err("the start was interrupted".to_string()));

@@ -1851,7 +1851,7 @@ fn debug_dialog(win: &DesklinkWindow, name: &str, arg: &str) {
                 overview::show_send_link_dialog(daemon, device, phone, win);
             }
         }
-        "handoff" | "nophone" => overview::hand_off(win, phone),
+        "handoff" | "nophone" => overview::hand_off(win, phone, phone),
         "history" => {
             history::show_dialog(win, &std::collections::HashMap::new(), None);
         }

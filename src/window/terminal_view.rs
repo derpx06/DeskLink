@@ -289,6 +289,7 @@ impl TerminalView {
         ended_box.append(&buttons);
 
         let stack = gtk::Stack::builder()
+            .transition_type(gtk::StackTransitionType::Crossfade)
             .hhomogeneous(false)
             .hexpand(true)
             .vexpand(true)

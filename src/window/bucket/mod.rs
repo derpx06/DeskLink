@@ -358,8 +358,8 @@ fn off_card(device: &DeviceView, asked: bool) -> gtk::Box {
     words.append(&super::wrapped(
         &if asked {
             format!(
-                "{} asked for a Bucket with this computer: put anything in it, here or there, \
-                 and it shows up on both. Remove it from one and it goes from both.",
+                "{} asked for a Bucket with this computer: what either of you puts in it shows up on \
+                 both, and removing it removes it from both.",
                 device.name
             )
         } else {

@@ -1343,7 +1343,7 @@ fn settings_dialog_has_a_page_per_section_and_search() {
         );
         let device = DeviceView::from_info(&info, "192.168.1.9".into(), true);
         let (daemon, _commands) = DaemonHandle::detached();
-        let (dialog, _) = build_dialog(&daemon, &device);
+        let (dialog, _) = build_dialog(&daemon, &device, false);
         assert!(dialog.is_search_enabled());
         let page = dialog.visible_page().expect("a first page");
         assert!(page.icon_name().is_some(), "{:?}", page.title());
@@ -1398,7 +1398,7 @@ fn settings_pages_open_with_one_group_and_search_opens_the_rest() {
         );
         let device = DeviceView::from_info(&info, "192.168.1.9".into(), true);
         let (daemon, _commands) = DaemonHandle::detached();
-        let (dialog, opens) = build_dialog(&daemon, &device);
+        let (dialog, opens) = build_dialog(&daemon, &device, false);
         dialog.present(Some(&adw::Window::new()));
         open_all_on_search(&dialog, opens);
         let widgets = super::super::named_widgets(dialog.upcast_ref(), "");
@@ -1408,16 +1408,19 @@ fn settings_pages_open_with_one_group_and_search_opens_the_rest() {
             .collect();
         // This device (Appearance, Desktop integration; Your devices when there are some) and Sharing (4).
         assert!(folds.len() >= 6, "{} fold buttons", folds.len());
-        // A folded group shows a chevron down, an open one a chevron up.
-        let chevrons = |name: &str| {
-            super::super::named_widgets(dialog.upcast_ref(), "")
+        // An open group's chevron is turned (`.open`), and its rows are out.
+        let open = || {
+            let turned = folds.iter().filter(|w| w.has_css_class("open")).count();
+            let out = super::super::named_widgets(dialog.upcast_ref(), "")
                 .iter()
-                .filter_map(|w| w.downcast_ref::<gtk::Image>())
-                .filter(|image| image.icon_name().is_some_and(|icon| icon == name))
-                .count()
+                .filter_map(|w| w.downcast_ref::<gtk::Revealer>())
+                .filter(|slide| slide.child().is_some_and(|list| list.is::<gtk::ListBox>()))
+                .filter(|slide| slide.reveals_child())
+                .count();
+            assert_eq!(turned, out);
+            out
         };
-        assert_eq!(chevrons("pan-down-symbolic"), folds.len());
-        assert_eq!(chevrons("pan-up-symbolic"), 0);
+        assert_eq!(open(), 0);
         let entry = widgets
             .iter()
             .find_map(|w| w.downcast_ref::<gtk::SearchEntry>())
@@ -1425,8 +1428,7 @@ fn settings_pages_open_with_one_group_and_search_opens_the_rest() {
         entry.set_text("clip");
         // The entry says it after a pause; without a main loop, send it.
         entry.emit_by_name::<()>("search-changed", &[]);
-        assert_eq!(chevrons("pan-up-symbolic"), folds.len(), "search opens all");
-        assert_eq!(chevrons("pan-down-symbolic"), 0);
+        assert_eq!(open(), folds.len(), "search opens all");
     });
 }
 
@@ -1480,7 +1482,7 @@ fn shot_settings_dialog() {
                 .default_height(860)
                 .build();
             parent.present();
-            let (dialog, folds) = build_dialog(&daemon, &device);
+            let (dialog, folds) = build_dialog(&daemon, &device, false);
             dialog.present(Some(&parent));
             say_nothing_matches(&dialog);
             open_all_on_search(&dialog, folds);

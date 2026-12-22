@@ -584,7 +584,7 @@ pub(super) fn rows(facts: &Facts) -> Vec<Row> {
         Group::Computer,
         "desklink-terminal-symbolic",
         "Terminals".into(),
-        format!("Start a shared terminal here or on {name}, and carry on from either one."),
+        format!("Start a terminal here or on {name}. Make one public to use it from both."),
         need("terminal-access")
             .unwrap_or_else(|| open("Open terminals", Target::Page("terminals"))),
     );

@@ -123,7 +123,11 @@ pub(super) fn open(path: &Path) -> Rc<PdfView> {
         .halign(gtk::Align::Center)
         .valign(gtk::Align::Center)
         .build();
-    let stack = gtk::Stack::builder().hexpand(true).vexpand(true).build();
+    let stack = gtk::Stack::builder()
+        .hexpand(true)
+        .vexpand(true)
+        .transition_type(gtk::StackTransitionType::Crossfade)
+        .build();
     stack.add_named(&loading, Some("loading"));
     stack.add_named(&pages, Some("pages"));
 

@@ -453,6 +453,7 @@ impl Page {
         let list_stack = gtk::Stack::builder()
             .hhomogeneous(false)
             .vhomogeneous(false)
+            .transition_type(gtk::StackTransitionType::Crossfade)
             .build();
         list_stack.add_named(&list, Some("list"));
         list_stack.add_named(&skeleton(), Some("skeleton"));
@@ -470,7 +471,10 @@ impl Page {
             .css_classes(["dl-note-list-pane"])
             .build();
         // The search, and Refresh beside it when the header has no room for it.
-        let search_row = gtk::Box::builder().spacing(4).build();
+        let search_row = gtk::Box::builder()
+            .spacing(4)
+            .css_classes(["dl-contacts-search"])
+            .build();
         search_row.append(&search);
         sidebar.append(&search_row);
         sidebar.append(&count);
@@ -520,7 +524,10 @@ impl Page {
                 .accessible_role(gtk::AccessibleRole::Status)
                 .build(),
         );
-        let content = gtk::Stack::builder().hhomogeneous(false).build();
+        let content = gtk::Stack::builder()
+            .hhomogeneous(false)
+            .transition_type(gtk::StackTransitionType::Crossfade)
+            .build();
         content.add_named(&contact_box, Some("contact"));
         content.add_named(&asking_state, Some("asking"));
 
@@ -556,6 +563,7 @@ impl Page {
         let shell = gtk::Stack::builder()
             .hhomogeneous(false)
             .vhomogeneous(false)
+            .transition_type(gtk::StackTransitionType::Crossfade)
             .build();
         shell.add_named(
             &ui_kit::split::attach(&split, &ui_kit::split::CONTACTS),

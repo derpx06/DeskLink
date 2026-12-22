@@ -32,7 +32,10 @@ pub(super) const CHANNEL_STABLE: &str = "Stable";
 pub(super) const STABLE_LATER: &str = "Stable starts at 1.0. Until then DeskLink is in beta.";
 pub(super) const UNDO: &str = "Undo";
 pub(super) const NOT_SET_UP: &str = "Updates aren't set up in this build";
-pub(super) const SHARE_NOTE: &str = "DeskLink asks its update server for the newest version once a day. The request carries no identifier: it does not include your name, your device ID or anything about your phones. A random number kept only on this computer decides when a staged release reaches you, and is never sent. The server can see your network address, as any website can. The answer is signed, and DeskLink ignores anything that is not.";
+pub(super) const SHARE_NOTE: &str =
+    "DeskLink asks its update server for the newest version once a day. Nothing about \
+                 you, this computer or your phones is sent; like any website, the server sees your \
+                 network address. The answer is signed, and anything else is ignored.";
 pub(super) const GROUP_TITLE: &str = "Updates";
 pub(super) const WHAT_A_CHECK_SENDS: &str = "What a check sends";
 pub(super) const CHANNEL_SUB: &str = "Which releases DeskLink tells you about.";

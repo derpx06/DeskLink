@@ -303,10 +303,9 @@ pub fn evaluate(probe: &Probe) -> Vec<Check> {
             "Finding your device",
             Level::Limited,
             format!(
-                "{names} also {listen} for devices on this computer and can take the \
-                 messages your phone sends DeskLink, so your phone can take minutes to \
-                 reconnect. Turn {off} off (quit {it} and stop {it} starting at login, or \
-                 uninstall {it}), then restart DeskLink."
+                "{names} also {listen} for devices here and can take the messages meant for DeskLink, \
+                 so reconnecting can take minutes. Turn {off} off (quit {it} and stop {it} starting \
+                 at login, or uninstall {it}), then restart DeskLink."
             ),
             None,
         )
@@ -322,21 +321,19 @@ pub fn evaluate(probe: &Probe) -> Vec<Check> {
             "tray",
             "System tray",
             Level::Ok,
-            "A tray is showing DeskLink. Closing the window keeps DeskLink running there.",
+            "DeskLink keeps running in the tray when its window is closed.",
             None,
         )
     } else {
         let (detail, install) = match family {
             Family::Gnome => (
-                "GNOME shows no tray without an extension. Closing the window keeps DeskLink \
-                 running, and you reopen it from the Activities search or its launcher. \
-                 Installing and enabling the AppIndicator extension adds a tray icon.",
+                "GNOME shows no tray icon without the AppIndicator extension. DeskLink keeps running \
+                 when its window is closed; open it from Activities.",
                 Some(APPINDICATOR),
             ),
             _ => (
-                "No tray is showing DeskLink. DeskLink still works: closing the window keeps \
-                 it running, and you reopen it from the launcher or by running `desklink` \
-                 again.",
+                "DeskLink keeps running when its window is closed; open it again from the \
+                 launcher or by running `desklink` again.",
                 None,
             ),
         };
@@ -367,9 +364,8 @@ pub fn evaluate(probe: &Probe) -> Vec<Check> {
                 "notifications",
                 "Notifications",
                 Level::Limited,
-                "Nothing on this desktop shows notifications, so DeskLink cannot show the \
-                 phone's notifications or alerts here. Install a notification app (dunst, \
-                 mako or swaync, or your desktop's own).",
+                "Nothing on this desktop shows notifications, so your device's cannot appear here. \
+                 Install a notification app (dunst, mako, swaync, or your desktop's own).",
                 Some(NOTIFIER),
             )
             .tech("No org.freedesktop.Notifications server and no Notification portal.")
@@ -838,9 +834,8 @@ pub fn evaluate(probe: &Probe) -> Vec<Check> {
             "lock",
             "Lock and unlock from the device",
             Level::Limited,
-            "Your system has no session service (logind or elogind). Locking uses the \
-             desktop's own screen saver instead; unlocking with the phone and noticing when the \
-             computer wakes need one.",
+            "Your system has no session service (logind or elogind). Locking works through the \
+             screen saver; unlocking with the phone does not.",
             None,
         )
         .tech("org.freedesktop.login1 is not on the system bus.")
@@ -914,9 +909,8 @@ pub fn evaluate(probe: &Probe) -> Vec<Check> {
             "terminal",
             "Shared terminal windows here",
             Level::Limited,
-            "No terminal program was found. A device can still use shared terminals, but \
-             they will not open a window on this computer. Set $TERMINAL or install one \
-             (xterm, xfce4-terminal, konsole, gnome-terminal, kitty, foot, alacritty).",
+            "No terminal program was found, so shared terminals open only on the device. Install \
+             one, or set $TERMINAL.",
             None,
         )
     });

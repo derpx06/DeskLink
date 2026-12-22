@@ -284,19 +284,17 @@ fn chip(icon: &str, label: &str) -> gtk::Button {
 pub(super) fn no_terminal_words(phone: &str) -> (&'static str, String, &'static str) {
     (
         "No terminal to hand off",
-        format!(
-            "Start one now? DeskLink starts a shared terminal, then locks this computer and \
-             opens it on {phone}."
-        ),
+        format!("Start one now? It opens on {phone} and this computer locks."),
         "Start one",
     )
 }
 
 /// Hand off (the Home tile, the palette): lock here and carry on in the
-/// newest terminal on the phone. With no open terminal, a small prompt
-/// offers to start one, and then hands it off.
-pub(in crate::window) fn hand_off(window: &DesklinkWindow, phone: &str) {
-    if crate::device_links::pty::registry::newest_session().is_some() {
+/// newest terminal the phone may see. With none (a terminal opened here is
+/// private until it is made public), a small prompt offers to start one for
+/// the phone, and then hands it off.
+pub(in crate::window) fn hand_off(window: &DesklinkWindow, phone_id: &str, phone: &str) {
+    if crate::device_links::pty::registry::newest_session_for(phone_id).is_some() {
         gtk::prelude::WidgetExt::activate_action(window, "app.lock-hand-off", None).ok();
         return;
     }
@@ -308,6 +306,7 @@ pub(in crate::window) fn hand_off(window: &DesklinkWindow, phone: &str) {
     dialog.set_default_response(Some("start"));
     dialog.set_close_response("cancel");
     let weak = window.downgrade();
+    let phone_id = phone_id.to_string();
     dialog.connect_response(Some("start"), move |_, _| {
         let Some(window) = weak.upgrade() else {
             return;
@@ -318,7 +317,8 @@ pub(in crate::window) fn hand_off(window: &DesklinkWindow, phone: &str) {
             return;
         }
         // Registered before `done` runs, so the hand-off finds it.
-        window.start_desk_terminal(None, "Could not start a terminal", |window| {
+        let owner = Some(phone_id.clone());
+        window.start_desk_terminal(None, owner, "Could not start a terminal", |window| {
             gtk::prelude::WidgetExt::activate_action(window, "app.lock-hand-off", None).ok();
             window.refresh_soon();
         });

@@ -947,7 +947,10 @@ fn build_view(
     // Made with the search box below: it says what was searched.
     let nothing_slot = gtk::Box::builder().build();
     results.append(&nothing_slot);
-    let stack = gtk::Stack::builder().vhomogeneous(false).build();
+    let stack = gtk::Stack::builder()
+        .vhomogeneous(false)
+        .transition_type(gtk::StackTransitionType::Crossfade)
+        .build();
     stack.add_named(&list, Some("list"));
     stack.add_named(&results, Some("results"));
     let search = ui_kit::search::search_entry("Search settings");
@@ -1290,9 +1293,12 @@ mod tests;
 /// Settings as a searchable `AdwPreferencesDialog` (libadwaita 1.5, the
 /// build floor): one page per section, the same groups and rows the inline
 /// page is built from ([`groups`]), so every setting is in both.
+/// `narrow`: the six tabs share a phone-sized window, so the two long names
+/// are their first word ("Privacy") instead of being cut ("Privacy a\u{2026}").
 pub(in crate::window) fn build_dialog(
     daemon: &DaemonHandle,
     device: &DeviceView,
+    narrow: bool,
 ) -> (adw::PreferencesDialog, Vec<Fold>) {
     let settings = crate::device_links::config::app_settings();
     let glide_status = crate::device_links::glide::status();
@@ -1314,7 +1320,11 @@ pub(in crate::window) fn build_dialog(
             .find(|page| page.0 == index)
             .map_or("desklink-settings-symbolic", |page| page.1);
         let page = adw::PreferencesPage::builder()
-            .title(GROUPS[index])
+            .title(if narrow {
+                short_title(index)
+            } else {
+                GROUPS[index]
+            })
             .name(tag(index))
             .icon_name(icon)
             .build();
@@ -1330,6 +1340,11 @@ pub(in crate::window) fn build_dialog(
         dialog.add(&page);
     }
     (dialog, folds)
+}
+
+/// A section's name on a tab too narrow for all of it: its first word.
+fn short_title(index: usize) -> &'static str {
+    GROUPS[index].split(" and ").next().unwrap_or(GROUPS[index])
 }
 
 /// What a search for a setting that finds nothing suggests.
@@ -1398,7 +1413,11 @@ pub(in crate::window) fn present_dialog(
     daemon: &DaemonHandle,
     device: &DeviceView,
 ) {
-    let (dialog, folds) = build_dialog(daemon, device);
+    let narrow = parent
+        .root()
+        .and_downcast::<DesklinkWindow>()
+        .is_some_and(|window| window.imp().narrow.get());
+    let (dialog, folds) = build_dialog(daemon, device, narrow);
     dialog.present(Some(parent));
     say_nothing_matches(&dialog);
     open_all_on_search(&dialog, folds);

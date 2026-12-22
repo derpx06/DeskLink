@@ -1169,6 +1169,11 @@ fn ctrl_f_searches_the_page_on_screen() {
     let _shelf = notes_with_one();
     crate::test_display::run(|| {
         let window = home_window("paired", 1280);
+        // Notes shows the selected device's notebook: the note goes in that one,
+        // whichever test ran before.
+        assert!(window.show_page("notes"));
+        spin();
+        assert!(crate::device_links::notes::new_note("A note to find").is_some());
         no_palette_open(&window);
         for (page, label) in [
             ("notes", "Search notes"),

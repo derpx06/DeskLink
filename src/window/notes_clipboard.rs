@@ -197,7 +197,7 @@ impl Page {
         // so the switcher beside it stays where it is from tab to tab.
         let action = gtk::Stack::builder()
             .hhomogeneous(true)
-            .transition_type(gtk::StackTransitionType::None)
+            .transition_type(gtk::StackTransitionType::Crossfade)
             .build();
         action.add_named(&notes.bar, Some("notes"));
         let snippet_bar = gtk::Box::builder().spacing(6).build();

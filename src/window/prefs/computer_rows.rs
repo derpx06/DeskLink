@@ -295,7 +295,10 @@ pub(super) fn file_manager_row(
     }
     let row = adw::SwitchRow::builder()
         .title("Show Send to phone in the file manager")
-        .subtitle("Adds Send to phone to the right-click menu of Files, Dolphin, Nemo and Thunar. In Files, restart it once (nautilus -q) after turning this on. Turning it off removes every entry. \"Open With\" entries follow this switch.")
+        .subtitle(
+            "Adds Send to phone to the right-click menu of Files, Dolphin, Nemo and Thunar. Files \
+                 shows it after a restart (nautilus -q).",
+        )
         .subtitle_lines(0)
         .active(settings.file_manager_send)
         .build();
@@ -588,7 +591,8 @@ pub(super) fn add_top_bar_rows(
         }
         ExtensionStatus::Off => {
             menu.set_subtitle(
-                "Off — your device, live sessions and quick actions in the top bar, and Unlock on the lock screen. Turning it on also allows GNOME user extensions (a setting for all of them); turning it off disables only this one.",
+                "Off — your device and quick actions in the top bar, and Unlock on the lock screen. \
+                 Turning it on allows GNOME user extensions in general.",
             );
             let button = gtk::Button::builder()
                 .label("Turn on")

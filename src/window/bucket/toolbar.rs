@@ -728,8 +728,7 @@ pub(super) fn empty_zone(device: &DeviceView) -> gtk::Box {
     let inner = inner.root;
     inner.add_css_class("bucket-empty");
     let ways = text(
-        "You can also press Ctrl+V, use Files \u{203a} Scripts \u{203a} Add to DeskLink \
-         Bucket, or save files straight into the DeskLink Bucket folder.",
+        "Or press Ctrl+V, or save files straight into the DeskLink Bucket folder.",
         &["dl-caption"],
     );
     ways.set_wrap(true);

@@ -78,3 +78,32 @@ button.dl-btn.dl-btn-primary.dl-side-send:not(:disabled) { box-shadow: 0 10px 22
 .dl-note-actions flowboxchild, .home-notif-actions flowboxchild,
 .dl-actions-list flowbox flowboxchild { padding: 0; background: none; border-radius: 0; }
 .away-card flowboxchild, .away-places flowboxchild { padding: 0; background: none; border-radius: 0; }
+
+/* ── One button shape, and what answers a press ────────────────────────── */
+/* The pill everywhere: the split button, a dialog's answers, a toast's action and the ended terminal's. */
+splitbutton.dl-split > button { min-height: 40px; padding: 0 8px 0 18px; border-radius: 20px 0 0 20px; }
+splitbutton.dl-split > menubutton > button { min-height: 40px; padding: 0 12px 0 8px; border-radius: 0 20px 20px 0; }
+splitbutton.dl-split:dir(rtl) > button { padding: 0 18px 0 8px; border-radius: 0 20px 20px 0; }
+splitbutton.dl-split:dir(rtl) > menubutton > button { padding: 0 8px 0 12px; border-radius: 20px 0 0 20px; }
+dialog.alert .response-area > button { min-height: 40px; border-radius: 999px; }
+toast button { border-radius: 999px; }
+.dark-chip { min-height: 36px; padding: 0 18px; border-radius: 999px; transition: background-color 140ms ease-out, transform 140ms ease-out; }
+
+/* A press gives a little; a release springs back. (GTK runs no transition with animations off.) */
+.dl-btn, .dl-icon-btn, .dl-quick, .dl-chip, .home-round {
+  transition: background-color 140ms ease-out, background-image 140ms ease-out, box-shadow 140ms ease-out, transform 140ms ease-out;
+}
+.dl-btn:active, .dl-quick:active, .dl-chip:active, .dark-chip:active { transform: scale(0.97); }
+.dl-icon-btn:active, .home-round:active { transform: scale(0.92); }
+
+/* The hero answers the pointer: the device in it straightens and lifts, "Open" brightens. */
+.home-mock { transition: transform 220ms ease-out; }
+button.home-hero:hover .home-mock { transform: translateY(-4px) rotate(3deg); }
+button.home-hero:hover .home-mock.tablet { transform: translateY(-4px) rotate(-2deg); }
+.home-hero-open { transition: background-color 140ms ease-out; }
+button.home-hero:hover .home-hero-open { background-color: alpha(white, 0.28); }
+
+/* A folded settings group: its chevron turns as the rows slide out. */
+button.dl-fold { transition: background-color 140ms ease-out, color 140ms ease-out; }
+button.dl-fold image { transition: transform 200ms ease-out; }
+button.dl-fold.open image { transform: rotate(180deg); }

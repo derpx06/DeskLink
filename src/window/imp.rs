@@ -532,9 +532,12 @@ impl ObjectImpl for DesklinkWindow {
             gio::ActionEntry::builder("new-terminal")
                 .parameter_type(Some(glib::VariantTy::STRING))
                 .activate(|window: &super::DesklinkWindow, _, _| {
-                    window.start_desk_terminal(None, "Could not start a terminal", |window| {
-                        window.refresh_soon()
-                    });
+                    window.start_desk_terminal(
+                        None,
+                        None,
+                        "Could not start a terminal",
+                        |window| window.refresh_soon(),
+                    );
                 })
                 .build(),
             // A new shell here, started in a folder ("~/api").
@@ -546,6 +549,7 @@ impl ObjectImpl for DesklinkWindow {
                     };
                     window.start_desk_terminal(
                         Some(folder),
+                        None,
                         "Could not start a terminal there",
                         |window| window.refresh_soon(),
                     );

@@ -776,7 +776,8 @@ fn empty_line(phone: &str, connected: bool, access: Option<bool>) -> String {
         format!("Turn on notification access in DeskLink on {phone}.")
     } else if connected {
         format!(
-            "{phone}'s notifications show up here, and you can reply from this computer. Nothing yet? Allow notification access in DeskLink on {phone}."
+            "{phone}'s notifications show up here. Nothing yet? Allow notification access in \
+             DeskLink on {phone}."
         )
     } else {
         format!("{phone}'s notifications land here once it is back.")
@@ -1144,7 +1145,7 @@ fn build_card(
         .orientation(gtk::Orientation::Vertical)
         .spacing(8)
         .margin_start(50)
-        .margin_top(2)
+        .margin_top(8)
         .build();
     let mut gated: Vec<gtk::Widget> = Vec::new();
     // Words: a click on the row (not on its buttons) or Space shows all of
@@ -1282,9 +1283,11 @@ fn build_card(
     if has_below {
         revealer.set_child(Some(&below));
         gated.push(below.clone().upcast());
-        // A card that takes a reply shows its field and buttons at once.
-        revealer.set_reveal_child(replies);
+        // A card that takes a reply shows its field and buttons at once; a
+        // row opened by a click slides them in.
         revealer.set_transition_duration(0);
+        revealer.set_reveal_child(replies);
+        revealer.set_transition_duration(180);
     }
     let toggle = {
         let (said, revealer) = (said.downgrade(), revealer.downgrade());

@@ -28,19 +28,18 @@ pub(crate) fn fix_command() -> [String; 4] {
 /// What the row says, and what its button changes.
 pub(crate) fn words(flatpak: bool) -> String {
     let command = fix_command().join(" ");
-    let permanent = "Distribution packages of DeskLink keep it after a restart (/usr/lib/sysctl.d/60-desklink.conf); otherwise add the line net.core.rmem_max = 8388608 to a file in /etc/sysctl.d/.";
+    let permanent = "To keep it, add net.core.rmem_max = 8388608 to a file in /etc/sysctl.d/.";
     if flatpak {
         format!(
-            "Screen sharing quality is limited by a system setting: this computer's network receive buffer \
-             (net.core.rmem_max) is small, so the shared screen is held to 24 Mbps. A Flatpak cannot change \
-             it. On the host, run: sudo sysctl -w net.core.rmem_max={RMEM_MAX}. {permanent}"
+            "A small network buffer on this computer limits how sharp a shared screen can be, and \
+             a Flatpak cannot change it. On the host, run: sudo sysctl -w \
+             net.core.rmem_max={RMEM_MAX}. {permanent}"
         )
     } else {
         format!(
-            "Screen sharing quality is limited by a system setting: this computer's network receive buffer \
-             (net.core.rmem_max) is small, so the shared screen is held to 24 Mbps. Fix runs \"{command}\" \
-             after you confirm your password. It only raises that one value, lasts until this computer restarts, \
-             and applies to the next connection. {permanent}"
+            "A small network buffer on this computer limits how sharp a shared screen can be. Fix \
+             runs \"{command}\" after you confirm your password; it raises that one value until \
+             this computer restarts. {permanent}"
         )
     }
 }

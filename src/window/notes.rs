@@ -1928,7 +1928,10 @@ impl Page {
         let tasks_bar = gtk::Box::builder().visible(false).build();
         tasks_bar.append(&tasks_bar_inner);
 
-        let list_stack = gtk::Stack::builder().hhomogeneous(false).build();
+        let list_stack = gtk::Stack::builder()
+            .hhomogeneous(false)
+            .transition_type(gtk::StackTransitionType::Crossfade)
+            .build();
         for (name, widget) in [
             ("grid", grid.root.upcast_ref::<gtk::Widget>()),
             ("notes", list.upcast_ref()),
@@ -1992,7 +1995,10 @@ impl Page {
                 }
             });
         }
-        let shell = gtk::Stack::builder().hhomogeneous(false).build();
+        let shell = gtk::Stack::builder()
+            .hhomogeneous(false)
+            .transition_type(gtk::StackTransitionType::Crossfade)
+            .build();
         shell.add_named(
             &ui_kit::split::attach(&split, &ui_kit::split::NOTES),
             Some("notes"),

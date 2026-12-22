@@ -93,8 +93,8 @@ pub(super) fn gallery_row(
 ) -> adw::SwitchRow {
     let phone = &device.name;
     let explained = format!(
-        "New screenshots and photos {phone} sends on its own appear on the Files page. They are \
-         kept here for 30 days, up to 200 MB, and never in Downloads. {phone} has its own switch too."
+        "New screenshots and photos from {phone} appear on the Files page, kept for 30 days \
+         (up to 200 MB). {phone} has its own switch too."
     );
     let row = adw::SwitchRow::builder()
         .title(format!("Accept photos and screenshots from {phone}"))
@@ -121,10 +121,7 @@ pub(super) fn dnd_row(
     let phone = &device.name;
     let supported = crate::device_links::dnd::desk_state().is_some();
     let mut explained = if supported {
-        format!(
-            "{phone}'s Do Not Disturb turns off banners here, and turning them off here asks \
-             {phone} to do the same. Put back when you stop sharing or {phone} is gone for a minute."
-        )
+        format!("Do Not Disturb on {phone} silences banners here, and the other way round.")
     } else {
         "Not available on this desktop (it needs GNOME's notification settings)".to_string()
     };
@@ -162,9 +159,8 @@ pub(super) fn walk_away_row(
 ) -> adw::SwitchRow {
     let phone = &device.name;
     let explained = format!(
-        "Locks this computer if nothing reaches {phone} for a minute (three if its screen \
-         was off), after a ten second warning you can cancel. Not while this computer has no \
-         network, and it never unlocks."
+        "Locks this computer a minute after {phone} is out of reach (three if its screen was \
+         off), with ten seconds to cancel. It never unlocks."
     );
     let row = adw::SwitchRow::builder()
         .title(format!("Lock when I walk away with {phone}"))
@@ -318,6 +314,11 @@ pub(super) fn keep_approval_row(device: &DeviceView) -> adw::SwitchRow {
     let id = device.id.clone();
     toggled(&row, move |row| {
         crate::device_links::config::set_keeps_screen_approval(&id, row.is_active());
+        if crate::device_links::config::keeps_screen_approval(&id) != row.is_active() {
+            if let Some(window) = row.root().and_downcast::<DesklinkWindow>() {
+                window.show_feature_toast("Could not save this. Check that the disk is not full");
+            }
+        }
         // Either way the next approval is a new one, of the kind just chosen.
         crate::device_links::config::set_remote_desktop_token(&id, None);
         if let Some(window) = row.root().and_downcast::<DesklinkWindow>() {
@@ -503,8 +504,8 @@ pub(super) fn glide_explained(
     if allowed == Some(true) {
         format!(
             "Move the pointer past the edge of this screen to use {phone} with this mouse and \
-             keyboard. Esc+Super brings it back. GNOME asks you to allow this once each time \
-             DeskLink starts and again after the screen locks; it cannot remember the answer."
+             keyboard. Esc+Super brings it back. GNOME asks once each time DeskLink starts or the \
+             screen locks."
         )
     } else {
         format!("{phone} needs to allow “Let {computer} control this device” first.")

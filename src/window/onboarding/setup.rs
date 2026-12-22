@@ -282,8 +282,8 @@ impl SetupView {
             self.body.append(
                 &gtk::Label::builder()
                     .label(if gave_up {
-                        "DeskLink could not check this computer in time. You can go on, and \
-                         see the full list later in Settings, Advanced, System check."
+                        "DeskLink could not check this computer in time. Go on; the list is in \
+                     Settings, Advanced, System check."
                     } else {
                         "Checking this computer…"
                     })

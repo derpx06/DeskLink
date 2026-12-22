@@ -52,21 +52,31 @@ pub(super) fn fold(group: &adw::PreferencesGroup) -> Option<Fold> {
         plain_title(group)
     ))]);
     group.set_header_suffix(Some(&button));
+    // The rows slide in and out of a revealer put where the list was (the group still fills the list itself).
+    let slide = gtk::Revealer::builder()
+        .transition_type(gtk::RevealerTransitionType::SlideDown)
+        .transition_duration(200)
+        .build();
+    let holder = list.parent().and_downcast::<gtk::Box>()?;
+    let before = list.prev_sibling();
+    holder.remove(&list);
+    slide.set_child(Some(&list));
+    holder.insert_child_after(&slide, before.as_ref());
     let set = {
-        let (list, chevron, button) = (list.clone(), chevron.clone(), button.clone());
+        let (slide, button) = (slide.clone(), button.clone());
         std::rc::Rc::new(move |open: bool| {
-            list.set_visible(open);
-            chevron.set_icon_name(Some(if open {
-                "pan-up-symbolic"
+            slide.set_reveal_child(open);
+            if open {
+                button.add_css_class("open");
             } else {
-                "pan-down-symbolic"
-            }));
+                button.remove_css_class("open");
+            }
             button.update_state(&[gtk::accessible::State::Expanded(Some(open))]);
         })
     };
     set(false);
     let toggle = set.clone();
-    button.connect_clicked(move |_| toggle(!list.is_visible()));
+    button.connect_clicked(move |_| toggle(!slide.reveals_child()));
     Some(set)
 }
 

@@ -94,7 +94,7 @@ menubutton.device-card > button {
   border-radius: 16px;
   background-color: alpha(@dl_text, 0.06);
   box-shadow: none;
-  transition: box-shadow 180ms ease-out, background-image 100ms linear;
+  transition: box-shadow 140ms ease-out, background-image 140ms ease-out;
 }
 .card-status.ok { color: @dl_success_text; }
 menubutton.device-card > button:hover { background-image: linear-gradient(alpha(currentColor, 0.06), alpha(currentColor, 0.06)); }
@@ -493,7 +493,7 @@ box.files-cardbtn.missing { opacity: 0.75; background-color: @dl_surface_2; }
 .home-file-tile { min-width: 28px; min-height: 28px; border-radius: 8px; }
 .home-file-tile image { -gtk-icon-size: 14px; }
 .home-note label.dl-secondary { font-weight: 400; }
-.home-note { transition: background-color 140ms ease; }
+.home-note { transition: background-color 140ms ease-out; }
 .home-note:hover { background-color: alpha(currentColor, 0.1); }
 .home-note:active { background-color: alpha(currentColor, 0.14); }
 .home-note:focus-visible { outline: 2px solid @dl_accent_text; outline-offset: 2px; }

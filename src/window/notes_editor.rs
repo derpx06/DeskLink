@@ -585,7 +585,9 @@ impl Editor {
         let root = gtk::Box::new(gtk::Orientation::Horizontal, 0);
         root.append(&column);
 
-        let stack = gtk::Stack::new();
+        let stack = gtk::Stack::builder()
+            .transition_type(gtk::StackTransitionType::Crossfade)
+            .build();
         let editor = Rc::new(Self {
             root,
             title,

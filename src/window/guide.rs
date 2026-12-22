@@ -251,7 +251,7 @@ pub(super) fn cards(facts: &Facts) -> Vec<Card> {
         "terminals",
         "desklink-terminal-symbolic",
         "Terminals on both",
-        "Start a shared terminal here or on the device, and carry on from either one.".into(),
+        "Start a terminal here or on the device. Make one public to use it from both.".into(),
         Needs::Nothing,
         vec![(
             "New shared terminal".into(),
