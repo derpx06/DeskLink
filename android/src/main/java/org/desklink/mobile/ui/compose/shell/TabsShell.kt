@@ -415,11 +415,11 @@ private fun Rail(selected: AppTab, badges: TabBadges, onSelect: (AppTab) -> Unit
             Box(if (roomy) Modifier.fillMaxSize() else Modifier.fillMaxWidth()) {
                 PillShape(Modifier.align(Alignment.TopCenter).size(PillWidth, PillHeight).graphicsLayer { translationY = y.value; alpha = if (placed) 1f else 0f })
                 Column(if (roomy) Modifier.fillMaxSize().selectableGroup() else Modifier.fillMaxWidth().selectableGroup(), horizontalAlignment = Alignment.CenterHorizontally) {
-                    AppMark(size = 44.dp, modifier = Modifier.padding(bottom = 16.dp))
+                    if (roomy) AppMark(size = 44.dp, modifier = Modifier.padding(bottom = 16.dp))
                     tabs.filter { it != AppTab.SETTINGS }.forEach { tab ->
                         TabItem(tab, tab == selected, badges, Modifier.onGloballyPositioned { tops[tab] = it.positionInParent().y }, vertical = true, onClick = { onSelect(tab) }, onLongClick = tab.quickAction()?.let { a -> { onQuick(a) } })
                     }
-                    if (roomy) Spacer(Modifier.weight(1f)) else Spacer(Modifier.height(16.dp))
+                    if (roomy) Spacer(Modifier.weight(1f))
                     TabItem(AppTab.SETTINGS, selected == AppTab.SETTINGS, badges, Modifier.onGloballyPositioned { tops[AppTab.SETTINGS] = it.positionInParent().y }, vertical = true, onClick = { onSelect(AppTab.SETTINGS) }, onLongClick = null)
                 }
             }
