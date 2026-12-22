@@ -2,11 +2,6 @@
 package org.desklink.mobile.ui.compose
 
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.ScrollState
@@ -15,7 +10,6 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
-import androidx.compose.runtime.State
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -32,7 +26,6 @@ import androidx.compose.ui.graphics.ShaderBrush
 import androidx.compose.ui.graphics.TileMode
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.toArgb
-import androidx.compose.ui.platform.LocalWindowInfo
 
 /** What the page glow says about the link: blue (calm), amber (connecting), red (can't reach). */
 enum class AtmosphereTone { CALM, CONNECTING, UNREACHABLE }
@@ -95,8 +88,8 @@ private val DITHER: ImageBitmap by lazy {
 }
 
 /**
- * The page glow: the accent as a radial from the top left, its neighbours on the colour wheel softer on the right and at the bottom left, drifting slowly
- * (14 s, only while the window has focus and motion is not reduced). The colour crossfades 300 ms when [tone] changes. Draws
+ * The page glow: the accent as a radial from the top left, its neighbours on the colour wheel softer on the right and at the bottom left. Still on purpose: a
+ * drift redrew this full-screen gradient at the panel's refresh rate for as long as the app was open. The colour crossfades 300 ms when [tone] changes. Draws
  * nothing in the high-contrast palettes. [scroll] moves it up with the content (phone); leave it 0 for a fixed backdrop (wide).
  */
 @Composable
@@ -104,7 +97,6 @@ fun Atmosphere(modifier: Modifier = Modifier, tone: AtmosphereTone = AtmosphereT
     val t = tokens
     if (t.isHighContrast) return
     val reduced = LocalReducedMotion.current
-    val focused = LocalWindowInfo.current.isWindowFocused
     val blue by animateColorAsState(
         when (tone) {
             AtmosphereTone.CALM -> t.glow
@@ -113,11 +105,6 @@ fun Atmosphere(modifier: Modifier = Modifier, tone: AtmosphereTone = AtmosphereT
         },
         tween(if (reduced) 0 else DeskLinkMotion.CROSSFADE), label = "glow",
     )
-    val drift: State<Float>? = if (focused && !reduced) {
-        rememberInfiniteTransition(label = "drift").animateFloat(0f, 1f, infiniteRepeatable(tween(DeskLinkMotion.DRIFT, easing = LinearEasing), RepeatMode.Reverse), label = "d")
-    } else {
-        null
-    }
     // The other two glows are the accent's neighbours on the colour wheel (+35 and -35 degrees): blue gives indigo and cyan, green gives
     // teal and lime. Fixed teal and violet beside a green accent mixed into a muddy olive.
     val warm = hueShift(blue, 35f)
@@ -125,7 +112,6 @@ fun Atmosphere(modifier: Modifier = Modifier, tone: AtmosphereTone = AtmosphereT
     val dither = remember { ShaderBrush(ImageShader(DITHER, TileMode.Repeated, TileMode.Repeated)) }
     Canvas(modifier.fillMaxSize()) {
         val w = size.width
-        val d = drift?.value ?: 0f
         val dy = -scroll()
         // An eased falloff (no straight line to transparent, which shows as a visible rim) and a longer reach.
         fun glow(tint: Color, cx: Float, cy: Float, r: Float, strength: Float = GLOW_STRENGTH) {
@@ -144,10 +130,10 @@ fun Atmosphere(modifier: Modifier = Modifier, tone: AtmosphereTone = AtmosphereT
         val reach = maxOf(w, size.height * 0.62f)
         // Connecting (amber) and can't reach (red) are one clear glow: the neighbours of an amber go brown on a dark page.
         val calm = tone == AtmosphereTone.CALM
-        glow(blue, w * (0.08f + 0.05f * d), w * (0.02f + 0.04f * d), reach * 1.3f, if (calm) GLOW_STRENGTH else GLOW_STRENGTH * 0.8f)
+        glow(blue, w * 0.08f, w * 0.02f, reach * 1.3f, if (calm) GLOW_STRENGTH else GLOW_STRENGTH * 0.8f)
         if (calm) {
-            glow(cool, w * (1.02f - 0.05f * d), w * (0.62f + 0.03f * d), reach * 1.0f, GLOW_HINT)
-            glow(warm, w * (0.0f + 0.04f * d), w * (1.35f - 0.04f * d), reach * 1.05f, GLOW_HINT)
+            glow(cool, w * 1.02f, w * 0.62f, reach * 1.0f, GLOW_HINT)
+            glow(warm, 0f, w * 1.35f, reach * 1.05f, GLOW_HINT)
         }
         drawRect(dither)
     }

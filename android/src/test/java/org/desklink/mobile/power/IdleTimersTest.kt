@@ -43,6 +43,7 @@ class IdleTimersTest {
         "plugins/terminal/TerminalChrome.kt" to "the held arrow key repeating (moved here from TerminalActivity with the key bar); only while the key is held",
         "plugins/terminal/TerminalView.kt" to "a one-shot 150 ms debounce of the grid request after a layout change (the keyboard animating in); never re-posts",
         "ui/MainActivity.kt" to "the 1 Hz UI tick inside repeatOnLifecycle(STARTED), and the 20 s QR proof wait",
+        "ui/compose/components/DesignParts.kt" to "the terminal preview's cursor blink; StartedEffect, only while on screen, focused and motion is not reduced",
         "ui/compose/components/Primitives.kt" to "connection stats poll; StartedEffect, only while on screen",
         "ui/compose/screen/home/HomeMediaUi.kt" to "the seek bar; StartedEffect and only while the media is playing",
         "ui/compose/screen/tabs/TerminalsTab.kt" to "terminal list refresh and previews; StartedEffect, only while the tab is on screen",

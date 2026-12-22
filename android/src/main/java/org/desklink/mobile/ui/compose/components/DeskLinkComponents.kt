@@ -283,9 +283,14 @@ fun EmptyState(
             else -> t.accentContainer to t.accentText
         }
         val reduced = rememberReducedMotion()
-        val drift = if (reduced) 0f else rememberInfiniteTransition(label = "empty-float").animateFloat(0f, 1f, infiniteRepeatable(tween(2000, easing = androidx.compose.animation.core.FastOutSlowInEasing), androidx.compose.animation.core.RepeatMode.Reverse), label = "f").value
+        // Bobs twice and rests: an endless float recomposed the whole empty state on every frame while nothing happened.
+        val drift = remember { androidx.compose.animation.core.Animatable(0f) }
+        androidx.compose.runtime.LaunchedEffect(reduced) {
+            if (!reduced) drift.animateTo(1f, androidx.compose.animation.core.repeatable(4, tween(2000, easing = androidx.compose.animation.core.FastOutSlowInEasing), androidx.compose.animation.core.RepeatMode.Reverse))
+            drift.snapTo(0f)
+        }
         Box(
-            Modifier.size(84.dp).graphicsLayer { translationY = -6.dp.toPx() * drift }.background(tile, RoundedCornerShape(28.dp)),
+            Modifier.size(84.dp).graphicsLayer { translationY = -6.dp.toPx() * drift.value }.background(tile, RoundedCornerShape(28.dp)),
             contentAlignment = Alignment.Center,
         ) { Icon(painterResource(icon), contentDescription = null, tint = ink, modifier = Modifier.size(38.dp)) }
         Spacer(Modifier.height(20.dp))

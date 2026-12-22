@@ -349,7 +349,6 @@ object DeskLinkMotion {
     const val STAGGER_MAX = 6
     const val CROSSFADE = 300
     const val NUMBER = 400
-    const val DRIFT = 14_000
 
     /** What a reduced-motion entrance does instead: a fade this long, no rise. */
     const val REDUCED_FADE = 90

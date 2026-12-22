@@ -2,11 +2,9 @@
 package org.desklink.mobile.ui.compose.components
 
 import androidx.annotation.DrawableRes
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.repeatable
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -23,6 +21,8 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -81,13 +81,18 @@ fun DeskLinkColors.heroStops(): Pair<Color, Color> {
     return deep(0.70f, 0.93f) to deep(0.82f, 0.70f)
 }
 
-/** A 7 dp dot that sends out a ring every 2 s while [live]; still under reduced motion. */
+/** A 7 dp dot that sends out three rings when it goes [live], then rests (an endless ring kept Home drawing every frame); still under reduced motion. */
 @Composable
 fun LiveDot(color: Color, modifier: Modifier = Modifier, live: Boolean = true) {
     val reduced = LocalReducedMotion.current
-    val phase = if (live && !reduced) rememberInfiniteTransition(label = "live").animateFloat(0f, 1f, infiniteRepeatable(tween(2000, easing = LinearEasing), RepeatMode.Restart), label = "p").value else 0f
+    val ripple = remember { Animatable(0f) }
+    LaunchedEffect(live, reduced) {
+        if (live && !reduced) ripple.animateTo(1f, repeatable(3, tween(2000, easing = LinearEasing)))
+        ripple.snapTo(0f)
+    }
     Canvas(modifier.size(14.dp)) {
         val r = 3.5.dp.toPx()
+        val phase = ripple.value
         if (phase > 0f) drawCircle(color.copy(alpha = 0.45f * (1f - phase)), radius = r + 4.dp.toPx() * phase)
         drawCircle(color, radius = r)
     }

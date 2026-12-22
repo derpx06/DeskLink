@@ -1,6 +1,9 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
 package org.desklink.mobile.ui.compose.components
 
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
 import androidx.compose.foundation.BorderStroke
@@ -138,7 +141,7 @@ fun GreetingBar(
         if (showMark) AppMark()
         Column(Modifier.weight(1f)) {
             Text(stringResource(greetingFor(hour)), style = DeskLinkType.greeting, color = t.text, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            Text(stringResource(R.string.greeting_welcome_back), style = DeskLinkType.greetingSub, color = t.textDim, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(stringResource(R.string.greeting_welcome_back), style = DeskLinkType.greetingSub, color = t.textDim, maxLines = 2, overflow = TextOverflow.Ellipsis)
         }
         // 48 dp targets drawn 38 dp wide, 8 dp apart: the targets touch (10 dp of glass between), so pull them 2 dp together.
         Row(horizontalArrangement = Arrangement.spacedBy((-2).dp)) {
@@ -409,12 +412,14 @@ fun TerminalPreviewBlock(
     val reduced = org.desklink.mobile.ui.compose.LocalReducedMotion.current
     val ring by androidx.compose.animation.animateColorAsState(if (selected) t.accentText else Color.Transparent, androidx.compose.animation.core.tween(if (reduced) 0 else DeskLinkMotion.BASE), label = "term-ring")
     val focused = androidx.compose.ui.platform.LocalWindowInfo.current.isWindowFocused
-    val blink: Float = if (reduced || !focused) 1f else {
-        androidx.compose.animation.core.rememberInfiniteTransition(label = "cursor").animateFloat(
-            1f, 0f,
-            androidx.compose.animation.core.infiniteRepeatable(androidx.compose.animation.core.keyframes { durationMillis = 1100; 1f at 0; 1f at 549; 0f at 550; 0f at 1100 }),
-            label = "blink",
-        ).value
+    // A timer, not an infinite transition: that recomposed every card on every frame just to flip a cursor twice a second.
+    var cursorOn by remember { mutableStateOf(true) }
+    StartedEffect(reduced, focused) {
+        cursorOn = true
+        while (!reduced && focused) {
+            kotlinx.coroutines.delay(550)
+            cursorOn = !cursorOn
+        }
     }
     val shape = RoundedCornerShape(18.dp)
     val hair = t.hairline
@@ -445,7 +450,7 @@ fun TerminalPreviewBlock(
                 lines.takeLast(4).forEach { line ->
                     Text(termLine(org.desklink.mobile.ui.compose.ltrRun(line)), style = DeskLinkType.monoPreview, color = DeskLinkFixed.termFg, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
                 }
-                Box(Modifier.padding(top = 2.dp).size(width = 6.dp, height = 12.dp).graphicsLayer { alpha = blink }.background(DeskLinkFixed.termFg))
+                Box(Modifier.padding(top = 2.dp).size(width = 6.dp, height = 12.dp).graphicsLayer { alpha = if (cursorOn) 1f else 0f }.background(DeskLinkFixed.termFg))
             }
             footer?.invoke()
         }
