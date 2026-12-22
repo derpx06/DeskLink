@@ -14,17 +14,17 @@ document.addEventListener("click", (e) => { const t = e.target as Element; if (m
 document.addEventListener("keydown", (e) => { if (e.key === "Escape" && menu.open) { menu.open = false; $("summary", menu).focus(); } });
 
 /* the hero's devices keep their places when the window or the font changes, until the scene takes over */
-declare global { interface Window { place(ask?: boolean): Record<string, [number, number, number]> } }
+declare global { interface Window { place(ask?: boolean): Record<string, [number, number, number]>; Z: Record<string, number> } }
 const keep = () => { if (!$(".show").classList.contains("live")) window.place(); }; addEventListener("resize", keep); void document.fonts.ready.then(keep);
 
 /* depth in the hero: far things follow the mouse a little, near ones lean away from it more. One loop eases every layer, so quick
    movements stay smooth, and it fades out as the page is scrolled. "important" because GSAP writes translate:none on what it moves */
 if (!still && matchMedia("(hover: hover) and (pointer: fine)").matches) {
-  const layers = ([[".halo", 14], [".name", 9], [".lap", -7], [".wid.t", -16], [".pho", -17], [".wid.a", -24], [".wid.n", -30]] as const).map(([s, z]) => [$(".show " + s), z] as const);
+  const layers = ([[".halo", 14], [".name", 9], [".lap", -7], [".wid.t", -16], [".pho", -17], [".wid.a", -24], [".wid.n", -30]] as const).map(([s, z]) => [$(".show " + s), z, s.slice(1)] as const);
   let tx = 0, ty = 0, x = 0, y = 0, f = 0;
   const step = () => {
     const k = Math.max(0, 1 - scrollY / (innerHeight * .6)), dx = tx * k - x, dy = ty * k - y; x += dx * .085; y += dy * .085;
-    for (const [e, z] of layers) e.style.setProperty("translate", `${(x * z).toFixed(2)}px ${(y * z * .7).toFixed(2)}px`, "important");
+    for (const [e, z, n] of layers) { const q = z / (window.Z[n] ?? 1); e.style.setProperty("translate", `${(x * q).toFixed(2)}px ${(y * q * .7).toFixed(2)}px`, "important"); }
     f = Math.abs(dx) + Math.abs(dy) > .002 ? requestAnimationFrame(step) : 0;
   };
   const wake = () => { if (!f && performance.now() > 1900) f = requestAnimationFrame(step); }; // after the opening movement
@@ -32,6 +32,11 @@ if (!still && matchMedia("(hover: hover) and (pointer: fine)").matches) {
   addEventListener("scroll", () => { if (x || y) wake(); }, { passive: true });
   document.documentElement.addEventListener("pointerleave", () => { tx = ty = 0; wake(); });
 }
+
+/* things answer the mouse only when the mouse itself moves: while the page scrolls, cards slide under a resting pointer and would all light up */
+const root = document.documentElement; let calm = !matchMedia("(hover: hover)").matches;
+addEventListener("scroll", () => { if (!calm) { calm = true; root.classList.add("scrolls"); } }, { passive: true });
+addEventListener("pointermove", (e) => { if (calm && (e.movementX || e.movementY)) { calm = false; root.classList.remove("scrolls"); } }, { passive: true });
 
 /* the light on a panel follows the mouse */
 document.addEventListener("pointermove", (e) => { const p = (e.target as Element).closest<HTMLElement>(".tile,.card,.panel,.also ul"); if (!p) return; const r = p.getBoundingClientRect(); p.style.setProperty("--px", e.clientX - r.left + "px"); p.style.setProperty("--py", e.clientY - r.top + "px"); }, { passive: true });

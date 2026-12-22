@@ -203,7 +203,7 @@ html:not([data-theme=night]) .wn,[data-theme=night] .wd{display:none}
   @keyframes draw{from{stroke-dasharray:60;stroke-dashoffset:60}to{stroke-dasharray:60;stroke-dashoffset:0}} @keyframes shut{from{transform:translateY(-4px)}} @keyframes pass{0%{left:0;opacity:0}20%,80%{opacity:1}100%{left:100%;opacity:0}} @keyframes shake{25%{rotate:-9deg}75%{rotate:9deg}}
   .wire::after{content:"";position:absolute;top:50%;left:0;translate:-50% -50%;width:9px;height:9px;border-radius:50%;opacity:0;background:#fff;box-shadow:0 0 18px 5px rgb(var(--hi,255 200 180)/.8)}
   @supports (animation-timeline:view()){.also li,.panel li{view-timeline-name:--cell} :is(.also,.panel) li svg *{animation:draw linear both;animation-timeline:--cell;animation-range:entry 40% cover 38%} .air{view-timeline-name:--air} .wire b path{animation:shut linear both;animation-timeline:--air;animation-range:cover 38% cover 48%}}
-  @media (hover:hover){:is(.also,.panel) li:hover svg *{animation:draw .9s var(--ez);animation-timeline:auto} .panel:hover .wire::after{animation:pass 1.1s .1s var(--ez)} .wid .ok:hover svg{animation:shake .3s 2}}
+  @media (hover:hover){.panel:hover .wire::after{animation:pass 1.1s .1s var(--ez)} .wid .ok:hover svg{animation:shake .3s 2}}
 }
 /* between a phone and a wide window the call and message cards are drawn smaller, so their words and buttons have room */
 @media (min-width:761px) and (max-width:1340px){.notes .pile{zoom:.68}} @media (min-width:761px) and (max-width:1100px){.quick,.notes{grid-column:span 6}.notes .pile{zoom:.58}}
@@ -236,8 +236,6 @@ html:not([data-theme=night]) .wn,[data-theme=night] .wd{display:none}
   @supports (animation-timeline:view()){
     .bat i{animation:charge linear both;animation-timeline:--cell;animation-range:entry 60% cover 45%} .snd i{animation:grow linear both;animation-timeline:--cell;animation-range:entry calc(30% + var(--n)*3%) cover 42%} @keyframes grow{from{scale:1 .12}}
     /* a heading lights up from left to right as it is scrolled into reading height */
-    @keyframes lit{from{background-position:100% 0}to{background-position:0 0}}
-    .places h2,.also>h2,.panel h2,#get>h2,#faq h2,.fx h2{padding-block:.14em;margin-block:-.14em;background:linear-gradient(90deg,currentColor 47%,color-mix(in srgb,currentColor 24%,transparent) 56%) 0 0/215% 100% no-repeat;-webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent;animation:lit linear both;animation-timeline:view();animation-range:entry 40% cover 40%}
   }
 }
 /* the smallest phones, and a phone on its side */
@@ -245,3 +243,9 @@ html:not([data-theme=night]) .wn,[data-theme=night] .wd{display:none}
 @media (min-width:1700px){.live .beat p{width:460px}}
 @media (min-width:2200px){.live .beat{--half:940px}}
 @media (max-width:760px){#faq details p{max-width:none;padding-right:0;font-size:18px} .wire b{width:38px}}
+/* smooth: every moving thing is a layer of its own, drawn once, and stays one. Nothing answers a pointer that rests while the page scrolls under it */
+.live :is(.hill,.lip,.scr .w-ext){will-change:transform} .live :is(.devs>*,.beat>*){will-change:transform,opacity} .live :is(.beat,.say,.lip>*){will-change:opacity} .live :is(.scr>.pic,.scr>.win:not(.w-home,.w-ext)){will-change:transform,opacity} .live :is(.mirror>.win,.orb::before,.orb::after){will-change:opacity}
+.gone :is(.pp,.re i,.no,.ok){pointer-events:none!important}
+.scrolls :is(.tile,.card,.panel,.also li,#faq summary){pointer-events:none} .scrolls :is(.tile,.card,.panel) :is(a,button),.scrolls #faq summary{pointer-events:auto}
+/* past the hero the phone stands in front of the cards that come out of it */
+.off .pho{z-index:1} .off .clip{z-index:2} @media (max-aspect-ratio:9/10){.off .wid{z-index:2}}
