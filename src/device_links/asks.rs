@@ -502,8 +502,14 @@ pub(crate) fn add_incoming(
 /// the person answers here (a notification, the window, the tray).
 pub(crate) fn on_phone_request(device_id: &str, packet: &NetworkPacket) {
     let now = Instant::now();
-    let keep_awake_allowed = super::config::app_settings().lets_keep_awake(device_id);
-    for key in asked_keys(packet, keep_awake_allowed) {
+    let settings = super::config::app_settings();
+    for key in asked_keys(packet, settings.lets_keep_awake(device_id)) {
+        // The phone repeats a fresh ask when its link comes back, before it
+        // has heard the answer given meanwhile: that is not a new question.
+        if is_on(&settings, device_id, key) || declined_lately(device_id, key, now) {
+            debug_log!("[Asks] {device_id} asks for {key}, which was answered already");
+            continue;
+        }
         if with_incoming(|pending| add_incoming(pending, device_id, key, now)) {
             debug_log!("[Asks] {device_id} asks for {key}");
             // A renewed ask is shown again: the window and the tray re-read
@@ -519,8 +525,35 @@ pub(crate) fn on_phone_request(device_id: &str, packet: &NetworkPacket) {
 pub(crate) fn incoming() -> Vec<Incoming> {
     let now = Instant::now();
     with_incoming(|pending| {
-        pending.retain(|ask| now.saturating_duration_since(ask.at) < KEEP);
+        if pending.is_empty() {
+            return Vec::new();
+        }
+        // Switched on in Settings instead: there is nothing left to ask.
+        let settings = super::config::app_settings();
+        pending.retain(|ask| {
+            now.saturating_duration_since(ask.at) < KEEP && !is_on(&settings, &ask.device, ask.key)
+        });
         pending.clone()
+    })
+}
+
+/// "Not now" answers, by device and key, for as long as the phone may repeat
+/// the ask they answered ([`WAIT`]).
+static DECLINED: Mutex<Vec<(String, &'static str, Instant)>> = Mutex::new(Vec::new());
+
+/// The person tapped Not now on `device_id`'s ask for `key`.
+pub(crate) fn note_declined_here(device_id: &str, key: &'static str) {
+    if let Ok(mut declined) = DECLINED.lock() {
+        declined.retain(|(_, _, at)| at.elapsed() < WAIT);
+        declined.push((device_id.to_string(), key, Instant::now()));
+    }
+}
+
+fn declined_lately(device_id: &str, key: &str, now: Instant) -> bool {
+    DECLINED.lock().is_ok_and(|declined| {
+        declined.iter().any(|(device, known, at)| {
+            device == device_id && *known == key && now.saturating_duration_since(*at) < WAIT
+        })
     })
 }
 
@@ -743,24 +776,26 @@ pub(crate) fn desk_report(
 ) -> serde_json::Value {
     let features: serde_json::Map<String, serde_json::Value> = TO_DESK
         .iter()
-        .map(|(key, _)| {
-            let on = match *key {
-                "terminalAccess" => super::config::terminal_access_allowed(device_id),
-                "unlockNearby" => settings.unlocks_from(device_id),
-                "galleryAccepted" => settings.accepts_gallery_from(device_id),
-                "keepAwakeAllowed" => settings.lets_keep_awake(device_id),
-                "dndSync" => settings.shares_dnd_with(device_id),
-                "glide" => settings
-                    .glide
-                    .as_ref()
-                    .is_some_and(|glide| glide.device == device_id),
-                "control" => super::config::remote_desktop_token(device_id).is_some(),
-                _ => false,
-            };
-            (key.to_string(), on.into())
-        })
+        .map(|(key, _)| (key.to_string(), is_on(settings, device_id, key).into()))
         .collect();
     serde_json::Value::Object(features)
+}
+
+/// Whether the [`TO_DESK`] feature `key` is on for `device_id`.
+fn is_on(settings: &super::config::AppSettings, device_id: &str, key: &str) -> bool {
+    match key {
+        "terminalAccess" => super::config::terminal_access_allowed(device_id),
+        "unlockNearby" => settings.unlocks_from(device_id),
+        "galleryAccepted" => settings.accepts_gallery_from(device_id),
+        "keepAwakeAllowed" => settings.lets_keep_awake(device_id),
+        "dndSync" => settings.shares_dnd_with(device_id),
+        "glide" => settings
+            .glide
+            .as_ref()
+            .is_some_and(|glide| glide.device == device_id),
+        "control" => super::config::remote_desktop_token(device_id).is_some(),
+        _ => false,
+    }
 }
 
 /// Forgets what was asked of and by `device_id`, and what it reported.
@@ -770,6 +805,9 @@ pub(crate) fn forget(device_id: &str) {
         reports.remove(device_id);
     });
     with_incoming(|pending| pending.retain(|ask| ask.device != device_id));
+    if let Ok(mut declined) = DECLINED.lock() {
+        declined.retain(|(device, _, _)| device != device_id);
+    }
 }
 
 #[cfg(test)]

@@ -1500,12 +1500,19 @@ mod why_not_armed_table {
             connected: true,
             gave_up: false,
             dozing: false,
+            controlled: false,
             allowed: Some(true),
             locked: false,
             service_off: false,
             ask: None,
             status,
         }
+    }
+
+    #[test]
+    fn a_device_controlling_this_computer_holds_glide_back_and_says_so() {
+        let (words, _) = says(|f| f.controlled = true).unwrap();
+        assert_eq!(words, "Glide waits while a device controls this computer.");
     }
 
     fn says(edit: impl FnOnce(&mut WhyFacts)) -> Option<(String, WhyFix)> {

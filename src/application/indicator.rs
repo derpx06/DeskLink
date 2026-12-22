@@ -200,9 +200,8 @@ impl DesklinkApplication {
                     let notification =
                         gio::Notification::new("Restart Chrome once for the device keyboard");
                     notification.set_body(Some(
-                        "Chrome and apps like VS Code that were already open can't tell DeskLink \
-                         when you click a text field. Restart them once and the phone keyboard \
-                         comes up for their text fields too.",
+                        "Restart Chrome and apps like VS Code once, and the device's keyboard comes up \
+                         for their text fields too.",
                     ));
                     notification.set_icon(&gio::ThemedIcon::new("derx06.desklink.com-symbolic"));
                     app.send_notification(Some("text-focus-restart"), &notification);

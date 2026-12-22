@@ -132,6 +132,13 @@ impl Portal {
         })
     }
 
+    /// How long an X11 capture has gone without input (zero with any other).
+    pub(super) fn x11_quiet_for(&self) -> Duration {
+        self.x11
+            .as_ref()
+            .map_or(Duration::ZERO, super::x11::X11Capture::quiet_for)
+    }
+
     /// The signals that came since the last call.
     pub(super) fn take_signals(&self) -> Vec<Signal> {
         self.signals
@@ -541,7 +548,7 @@ pub(super) fn rearm_delay(disables: usize) -> Duration {
 /// still be starting or have started incompletely); only a healthy portal
 /// that lacks the capabilities, or X11, is final.
 pub(super) fn check_availability(connection: &gio::DBusConnection) -> (Availability, bool) {
-    // X11 (or a window forced to it) has no InputCapture: DeskLink captures
+    // X11 has no InputCapture: DeskLink captures
     // through X11 itself.
     if !wayland_session() {
         return if super::x11::supported() {
@@ -574,10 +581,11 @@ pub(super) fn check_availability(connection: &gio::DBusConnection) -> (Availabil
     (availability, health.transient())
 }
 
-/// Whether the window runs on Wayland (else X11, or forced to it).
+/// Whether the desktop runs on Wayland. Not what the window uses
+/// (`GDK_BACKEND`): XWayland sees the pointer only over X11 windows, so the
+/// edge cannot be watched through it.
 fn wayland_session() -> bool {
-    std::env::var_os("WAYLAND_DISPLAY").is_some()
-        && !std::env::var("GDK_BACKEND").is_ok_and(|backend| backend.starts_with("x11"))
+    std::env::var_os("WAYLAND_DISPLAY").is_some_and(|display| !display.is_empty())
 }
 
 /// Whether to capture through the compositor (wlroots) rather than the portal.

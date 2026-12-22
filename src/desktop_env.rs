@@ -461,6 +461,7 @@ fn may_stack_locker(desktop: Desktop, named: bool) -> bool {
 /// else the session-bus screensavers; and on a bare compositor that ignored
 /// both (no swayidle/hypridle/xss-lock `lock` hook), a locker started here.
 pub(crate) fn lock() {
+    crate::device_links::glide::take_back_now();
     let mut asked = match crate::platform::Platform::current().lock.lock() {
         Ok(()) => true,
         Err(error) => {

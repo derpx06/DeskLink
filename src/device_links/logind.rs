@@ -91,7 +91,8 @@ pub(crate) fn is_resume(parameters: &glib::Variant) -> bool {
 
 /// Calls `on_resume` (on the main loop) whenever the computer wakes. A brief
 /// sleep on the same Wi-Fi emits no network change, so without this a dead
-/// peer was found only by the 15 s silence rule instead of at once.
+/// peer was found only by the 15 s silence rule instead of at once. Glide lets
+/// go on the way to a sleep and at a lock.
 pub(crate) fn watch_resume(on_resume: impl Fn() + 'static) {
     let Ok(bus) = system_bus() else {
         return;
@@ -106,8 +107,20 @@ pub(crate) fn watch_resume(on_resume: impl Fn() + 'static) {
         move |_, _, _, _, _, parameters| {
             if is_resume(parameters) {
                 on_resume();
+            } else {
+                // Going to sleep: the screen locker needs the pointer's grab.
+                crate::device_links::glide::take_back_now();
             }
         },
+    );
+    let _ = bus.signal_subscribe(
+        Some(LOGIND),
+        Some(SESSION),
+        Some("Lock"),
+        None,
+        None,
+        gio::DBusSignalFlags::NONE,
+        |_, _, _, _, _, _| crate::device_links::glide::take_back_now(),
     );
     // Never unsubscribed: it lives as long as the process (dropping the id
     // does not unsubscribe).

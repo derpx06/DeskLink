@@ -596,6 +596,11 @@ fn run(
                         }
                     }
                 }
+                Command::TakeBack => {
+                    if let Some(glide) = state.glide.as_mut() {
+                        outs.extend(glide.take_back());
+                    }
+                }
                 Command::HandedBack { device: from } => {
                     if device.as_deref() == Some(from.as_str()) {
                         if let Some(glide) = state.glide.as_mut() {
@@ -787,6 +792,14 @@ fn check(
         .glide
         .as_ref()
         .is_some_and(|glide| glide.active.is_some());
+    // X11: the grab keeps the screen locker out, so an unused one is let go
+    // before the computer would lock itself.
+    if let (true, Some(portal), Some(glide)) = (gliding, &state.portal, state.glide.as_mut()) {
+        if portal.x11_quiet_for() > X11_QUIET {
+            debug_log!("[Glide] no input for {X11_QUIET:?}; the pointer comes back");
+            outs.extend(glide.take_back());
+        }
+    }
     // Looked at all the time Glide is on (at most every 2 s; not while the
     // pointer is on the phone, the person is plainly here), so a lock or an
     // idle spell is seen even while the session is open.
@@ -845,13 +858,16 @@ fn check(
     // unknown state (an older phone, no report yet) is not a yes.
     let allowed = device.as_deref().is_some_and(allows_glide);
     let awake = gliding || !device.as_deref().is_some_and(is_dozing);
-    let want = wants_barrier(silent, is_ready, allowed, awake);
+    // A phone that controls this computer moves the pointer to its edges too:
+    // its own taps must not carry the pointer off to it.
+    let controlled = crate::device_links::webrtc::coordinator::any_peer_controls();
+    let want = !controlled && wants_barrier(silent, is_ready, allowed, awake);
     // Never silent: why the edge is down is logged when it changes (and shown
     // by `why_not_armed` where the person looks).
     if let Some(device) = device.as_deref() {
         let reason = (!want).then(|| {
             format!(
-                "not armed: ready {is_ready}, allowed {:?}, dozing {}, silent {silent}",
+                "not armed: ready {is_ready}, allowed {:?}, dozing {}, silent {silent}, controlled {controlled}",
                 phone_allows(device),
                 !awake
             )

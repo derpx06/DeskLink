@@ -761,6 +761,12 @@ fn the_neutral_names_are_asks_too() {
         &phone
     ));
     crate::device_links::asks::take_incoming(&phone, "terminalAccess");
+    // "Not now", then the link comes back and the phone repeats its ask.
+    crate::device_links::asks::note_declined_here(&phone, "terminalAccess");
+    crate::device_links::asks::on_phone_request(&phone, &request(json!({"terminals": true})));
+    assert!(!crate::device_links::asks::incoming()
+        .iter()
+        .any(|ask| ask.device == phone));
 }
 
 // ── The feed for a live peer ───────────────────────────────────────────────

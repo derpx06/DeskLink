@@ -332,6 +332,17 @@ fn pairing_a_lookalike_queues_a_candidate_and_deletes_nothing() {
         "the old record is queued again, nothing else"
     );
     assert_eq!(again[0].old_id, old);
+    // The old one is back after the new one was here: two phones of one model.
+    config.queue_twins_of(&old);
+    config.queue_twins_of(&fresh);
+    let mut config = Config::load_from_dir(dir.clone()).unwrap();
+    config.queue_twins_of(&fresh);
+    assert!(
+        take_replacement_candidates()
+            .into_iter()
+            .all(|candidate| candidate.new_id != fresh && candidate.new_id != old),
+        "a second phone is never judged as the first one reinstalled"
+    );
     config.queue_twins_of(&desk);
     assert!(
         take_replacement_candidates()
@@ -533,9 +544,16 @@ fn a_kept_screen_approval_survives_a_restart_only_when_opted_in() {
     restart(&id);
     assert_eq!(remote_desktop_token(&id).as_deref(), Some("t2"));
 
+    let extend = extend_token_key(&id);
+    set_remote_desktop_token(&extend, Some("e1"));
     config.untrust_device(&id).unwrap();
     assert!(!keeps_screen_approval(&id), "unpairing kept the opt-in");
     assert_eq!(remote_desktop_token(&id), None);
+    assert_eq!(
+        remote_desktop_token(&extend),
+        None,
+        "unpairing kept the grant to extend"
+    );
     let _ = fs::remove_dir_all(dir);
 }
 

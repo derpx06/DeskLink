@@ -141,7 +141,7 @@ impl TerminalRegistry {
         self.writers.insert(id.to_string(), device_id.to_string());
     }
 
-    /// [`newest_session`] among those `device_id` may see.
+    /// [`newest_session_for`] on this registry (`None`: any session).
     pub(crate) fn newest_for(&self, device_id: Option<&str>) -> Option<SessionInfo> {
         self.list()
             .into_iter()
@@ -459,10 +459,10 @@ pub(crate) fn folders(sessions: &[SessionInfo], recent: &[String]) -> Vec<String
     folders
 }
 
-/// The session still running that was last used (typed in or wrote output),
-/// for Lock & Hand Off; ties go to the newer one.
-pub(crate) fn newest_session() -> Option<SessionInfo> {
-    registry().lock().ok()?.newest_for(None)
+/// The session still running that was last used (typed in or wrote output)
+/// of those `device_id` may see, for Lock & Hand Off; ties go to the newer one.
+pub(crate) fn newest_session_for(device_id: &str) -> Option<SessionInfo> {
+    registry().lock().ok()?.newest_for(Some(device_id))
 }
 
 /// The idle limit for unattended sessions: `DESKLINK_TERMINAL_IDLE_SECS`, else

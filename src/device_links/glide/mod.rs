@@ -100,6 +100,9 @@ const CHECK_EVERY: Duration = Duration::from_millis(250);
 /// The worker's nap with Glide switched off (nearly always): only the
 /// setting can change, and a second is soon enough to notice it switched on.
 const OFF_NAP: Duration = Duration::from_secs(1);
+/// An X11 capture unused this long gives the pointer back: under the shortest
+/// idle lock a desktop offers (a minute), which the grab would keep out.
+const X11_QUIET: Duration = Duration::from_secs(50);
 /// The worker's nap while a session is armed but the pointer is here.
 const ARMED_NAP: Duration = Duration::from_millis(50);
 /// Arming the barrier at most this often in any minute. A burst (monitors
@@ -294,6 +297,15 @@ enum Command {
     HandedBack {
         device: String,
     },
+    /// The computer is about to lock or sleep ([`take_back_now`]).
+    TakeBack,
+}
+
+/// Gives the pointer and keyboard back to this computer. An X11 screen
+/// locker needs the grab a capture holds: MATE's and Cinnamon's leave the
+/// computer unlocked without it.
+pub(crate) fn take_back_now() {
+    send_command(Command::TakeBack);
 }
 
 /// The key in `desklink.settings.request {set: {glide: true}}`: this desk
@@ -447,6 +459,8 @@ pub(crate) struct WhyFacts<'a> {
     /// The reconnect ladder ran out.
     pub(crate) gave_up: bool,
     pub(crate) dozing: bool,
+    /// A device controls this computer's screen now.
+    pub(crate) controlled: bool,
     pub(crate) allowed: Option<bool>,
     pub(crate) locked: bool,
     pub(crate) service_off: bool,
@@ -480,6 +494,13 @@ pub(crate) fn why_not_armed(f: &WhyFacts) -> Option<NotArmed> {
     }
     if f.status.ready.is_some() {
         return None;
+    }
+    if f.controlled {
+        return why(
+            "Glide waits while a device controls this computer.".into(),
+            "waiting",
+            WhyFix::None,
+        );
     }
     if f.dozing {
         return why(
@@ -549,6 +570,7 @@ pub(crate) fn why_for(
         connected: device.feature_transport_ready,
         gave_up: device.gave_up(),
         dozing: crate::device_links::webrtc::coordinator::is_dozing(&device.id),
+        controlled: crate::device_links::webrtc::coordinator::any_peer_controls(),
         allowed: phone_allows(&device.id),
         locked: phone_locked(&device.id),
         service_off: phone_needs_service(&device.id),

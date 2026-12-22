@@ -292,12 +292,19 @@ fn pump_output(session: &PtySession, mut stream: UnixStream, stop: &AtomicBool) 
     }
 }
 
-/// Starts a session at the desk and opens its window; the phone lists it too.
+/// Starts a session at the desk and opens its window. Private to this
+/// computer until it is made public.
 pub(crate) fn new_desk_session() -> Result<String, String> {
+    new_session_for(DESK_OWNER)
+}
+
+/// [`new_desk_session`] owned by `owner`: a phone's id makes it that phone's
+/// too (Hand off starts one to carry on in).
+pub(crate) fn new_session_for(owner: &str) -> Result<String, String> {
     let info = super::registry::registry()
         .lock()
         .map_err(|_| "terminal registry lock poisoned".to_string())?
-        .create(None, 24, 80, DESK_OWNER)?;
+        .create(None, 24, 80, owner)?;
     open_on_desktop(&info.id);
     Ok(info.id)
 }

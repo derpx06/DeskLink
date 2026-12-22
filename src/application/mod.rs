@@ -167,6 +167,8 @@ mod imp {
                     if let Some(state) = dirs::state_dir().or_else(dirs::data_local_dir) {
                         crate::device_links::private_fs::tighten_tree(&state.join("desklink"));
                     }
+                    // A screen made for a device by a run that died.
+                    crate::device_links::webrtc::clear_dead_screens();
                     crate::device_links::connection_log::prune();
                     crate::device_links::gallery::trim();
                     crate::device_links::transfer_log::prune();
@@ -651,6 +653,7 @@ impl DesklinkApplication {
         };
         self.withdraw_notification(&crate::device_links::asks::notice_id(device, key));
         if !allow {
+            crate::device_links::asks::note_declined_here(device, key);
             crate::device_links::desk_features::push_declined(device, key);
             return;
         }

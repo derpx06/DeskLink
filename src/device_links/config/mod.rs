@@ -44,8 +44,8 @@ pub(crate) use settings::set_gallery_for_tests;
 #[cfg(test)]
 pub(crate) use settings::DEFAULT_RELAY_URL;
 pub(crate) use settings::{
-    app_settings, remote_desktop_token, set_remote_desktop_token, terminal_access_allowed,
-    AppSettings, PeerPref,
+    app_settings, extend_token_key, remote_desktop_token, set_remote_desktop_token,
+    terminal_access_allowed, AppSettings, PeerPref,
 };
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -63,6 +63,17 @@ pub struct TrustedDevice {
     /// Fields a newer build wrote for this phone, kept as they were.
     #[serde(flatten)]
     pub extra: serde_json::Map<String, serde_json::Value>,
+}
+
+/// [`TrustedDevice::extra`]: ids of same-named phones connected after this one.
+const CONNECTED_AFTER: &str = "connectedAfter";
+
+fn connected_after(record: &TrustedDevice, other: &str) -> bool {
+    record
+        .extra
+        .get(CONNECTED_AFTER)
+        .and_then(serde_json::Value::as_array)
+        .is_some_and(|ids| ids.iter().any(|id| id == other))
 }
 
 /// The format of `config.json` this build writes. A build meeting a *newer*
@@ -701,6 +712,13 @@ impl Config {
             .filter(|known| {
                 known.id != id && known.name == name && same_kind(&known.device_type, device_type)
             })
+            .filter(|known| {
+                let back = |record: Option<&TrustedDevice>, other: &str| {
+                    record.is_some_and(|record| connected_after(record, other))
+                };
+                // Both ways round: each was connected after the other.
+                !(back(Some(known), id) && back(self.stored.trusted_devices.get(id), &known.id))
+            })
             .map(|known| ReplacementCandidate {
                 old_id: known.id.clone(),
                 new_id: id.to_string(),
@@ -715,10 +733,36 @@ impl Config {
     /// Queues the lookalike records of an already paired, connected device to be judged again. The queue lives in memory and
     /// is filled once, when a pairing succeeds: a twin kept then (the old record was at another address) was never judged
     /// again, after a restart or ever, and a setting bound to it (Glide) waited for a phone that no longer exists.
+    ///
+    /// A phone that was reinstalled never comes back under its old id. So each twin remembers who was connected after it
+    /// (`connectedAfter`), and one that is back after that is a second phone of the same model: neither is judged again.
     pub fn queue_twins_of(&mut self, device_id: &str) {
-        if let Some(known) = self.stored.trusted_devices.get(device_id).cloned() {
-            self.queue_lookalikes_of(&known.id, &known.name, &known.device_type);
+        let Some(known) = self.stored.trusted_devices.get(device_id).cloned() else {
+            return;
+        };
+        let mut changed = false;
+        for twin in self.stored.trusted_devices.values_mut() {
+            if twin.id != known.id
+                && twin.name == known.name
+                && same_kind(&twin.device_type, &known.device_type)
+                && !connected_after(twin, device_id)
+            {
+                if let serde_json::Value::Array(after) = twin
+                    .extra
+                    .entry(CONNECTED_AFTER)
+                    .or_insert_with(|| serde_json::json!([]))
+                {
+                    after.push(device_id.into());
+                    changed = true;
+                }
+            }
         }
+        if changed {
+            if let Err(error) = self.save() {
+                eprintln!("[DeskLink] Could not note which phones are different ones: {error}");
+            }
+        }
+        self.queue_lookalikes_of(&known.id, &known.name, &known.device_type);
     }
 
     /// Saves, or puts the device's previous record back if the save fails.

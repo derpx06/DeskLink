@@ -458,6 +458,12 @@ pub(super) fn forget_tokens_in_memory(device_id: &str) {
     }
 }
 
+/// Where a device's grant to extend the desktop is kept (a mirror's grant
+/// would select a monitor).
+pub(crate) fn extend_token_key(device_id: &str) -> String {
+    format!("{device_id}:extend")
+}
+
 /// Remembers (or with `None`, forgets) the grant for `device_id`.
 ///
 /// While a phone holds a grant it can take control again at any time, so
@@ -469,9 +475,16 @@ pub(crate) fn set_remote_desktop_token(device_id: &str, token: Option<&str>) {
     let mut held_changed = false;
     if let Ok(mut tokens) = remote_desktop_tokens().lock() {
         match token {
-            Some(token) => tokens.insert(device_id.to_string(), token.to_string()),
-            None => tokens.remove(device_id),
-        };
+            Some(token) => {
+                tokens.insert(device_id.to_string(), token.to_string());
+            }
+            None => {
+                tokens.remove(device_id);
+                // The grant to extend goes with the approval: Forget, an
+                // unpair and a new certificate all come through here.
+                tokens.remove(&extend_token_key(device_id));
+            }
+        }
         held_changed = was_held != token.is_some();
     }
     // The `control` permission this computer reports follows the grant: told

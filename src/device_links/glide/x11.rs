@@ -65,6 +65,8 @@ struct Armed {
     centre: (i16, i16),
     last: (i16, i16),
     warping: bool,
+    /// When the capture began or last saw input.
+    input_at: Option<std::time::Instant>,
 }
 
 /// How far the hidden pointer may wander before it is put back in the middle.
@@ -205,6 +207,15 @@ impl X11Capture {
         armed.zones = zones;
         armed.at_edge = false;
         Ok(barrier)
+    }
+
+    /// How long the capture has seen no input; zero when nothing is captured.
+    pub(super) fn quiet_for(&self) -> std::time::Duration {
+        let armed = lock(&self.0.armed);
+        armed
+            .active
+            .and(armed.input_at)
+            .map_or(std::time::Duration::ZERO, |at| at.elapsed())
     }
 
     pub(super) fn disable(&self) {
@@ -350,6 +361,14 @@ impl Shared {
         }
         let (id, centre) = {
             let mut armed = lock(&self.armed);
+            // Disarmed (or moved) while the grab was being made: nobody would
+            // ever let it go.
+            if armed.barrier != Some(barrier) {
+                drop(armed);
+                self.let_go(None);
+                return;
+            }
+            armed.input_at = Some(std::time::Instant::now());
             armed.next_id = armed.next_id.wrapping_add(1);
             armed.active = Some(armed.next_id);
             armed.at_edge = false;
@@ -535,6 +554,15 @@ fn read(shared: &Shared) {
         let active = lock(&shared.armed).active.is_some();
         if !active {
             held.clear();
+        } else if matches!(
+            event,
+            XEvent::MotionNotify(_)
+                | XEvent::ButtonPress(_)
+                | XEvent::ButtonRelease(_)
+                | XEvent::KeyPress(_)
+                | XEvent::KeyRelease(_)
+        ) {
+            lock(&shared.armed).input_at = Some(std::time::Instant::now());
         }
         match event {
             // Not captured: raw motion shows a push against the edge.

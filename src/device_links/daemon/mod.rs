@@ -572,6 +572,12 @@ impl DaemonWorker {
                         for connection in connections
                             .iter()
                             .filter(|c| c.feature_transport_ready && c.paired)
+                            // Heard from just now: a session its reset phone
+                            // left behind still looks connected for a while.
+                            .filter(|c| {
+                                super::webrtc::coordinator::data_silence(&c.device_id)
+                                    .is_some_and(|quiet| quiet < std::time::Duration::from_secs(10))
+                            })
                         {
                             config.queue_twins_of(&connection.device_id);
                         }

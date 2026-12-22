@@ -121,6 +121,8 @@ struct Shared {
     relatives: relative_manager::ZwpRelativePointerManagerV1,
     inhibits: Option<inhibit_manager::ZwpKeyboardShortcutsInhibitManagerV1>,
     seat: wl_seat::WlSeat,
+    /// Where each screen is on the desktop, also for one plugged in later.
+    xdg: Option<zxdg_output_manager_v1::ZxdgOutputManagerV1>,
     inner: Mutex<Inner>,
     signals: Arc<Mutex<VecDeque<Signal>>>,
     generation: u64,
@@ -169,6 +171,7 @@ impl WlrCapture {
             relatives,
             inhibits,
             seat,
+            xdg,
             inner: Mutex::new(Inner::default()),
             signals,
             generation,
@@ -177,12 +180,7 @@ impl WlrCapture {
         let mut state = Handler(Arc::clone(&shared));
         for global in globals.contents().clone_list() {
             if global.interface == "wl_output" {
-                state.add_output(
-                    &globals.registry().clone(),
-                    global.name,
-                    global.version,
-                    xdg.as_ref(),
-                );
+                state.add_output(&globals.registry().clone(), global.name, global.version);
             }
         }
         queue.roundtrip(&mut state).map_err(|e| failed(&e))?;
@@ -353,15 +351,9 @@ impl Handler {
         self.forward(Captured::Start(0));
     }
 
-    fn add_output(
-        &mut self,
-        registry: &wl_registry::WlRegistry,
-        name: u32,
-        version: u32,
-        xdg: Option<&zxdg_output_manager_v1::ZxdgOutputManagerV1>,
-    ) {
+    fn add_output(&mut self, registry: &wl_registry::WlRegistry, name: u32, version: u32) {
         let output: wl_output::WlOutput = registry.bind(name, version.min(4), &self.0.handle, name);
-        if let Some(xdg) = xdg {
+        if let Some(xdg) = &self.0.xdg {
             xdg.get_xdg_output(&output, &self.0.handle, name);
         }
         lock(&self.0.inner).outputs.push(Output {
@@ -450,7 +442,7 @@ impl Dispatch<wl_registry::WlRegistry, GlobalListContents> for Handler {
                 interface,
                 version,
             } if interface == "wl_output" => {
-                state.add_output(registry, name, version, None);
+                state.add_output(registry, name, version);
                 state.signal(Signal::ZonesChanged);
             }
             wl_registry::Event::GlobalRemove { name } => {
@@ -479,7 +471,7 @@ impl Dispatch<wl_output::WlOutput, u32> for Handler {
         _: &Connection,
         _: &QueueHandle<Self>,
     ) {
-        // Without xdg-output: the mode, divided by the scale, at the
+        // Until xdg-output says better (or without it): the mode, at the
         // geometry's place.
         let mut inner = lock(&state.0.inner);
         let Some(entry) = inner.outputs.iter_mut().find(|o| &o.output == output) else {
@@ -526,7 +518,7 @@ impl Dispatch<zxdg_output_v1::ZxdgOutputV1, u32> for Handler {
             zxdg_output_v1::Event::LogicalSize { width, height } => entry.size = (width, height),
             _ => return,
         }
-        let changed = before != (entry.position, entry.size) && before.1 != (0, 0);
+        let changed = before != (entry.position, entry.size);
         drop(inner);
         if changed && armed {
             state.signal(Signal::ZonesChanged);
