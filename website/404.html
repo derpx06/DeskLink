@@ -15,15 +15,16 @@
   <meta property="og:image" content="https://desklink.derpx06.com/og.png">
   <meta property="og:site_name" content="DeskLink">
   <link rel="apple-touch-icon" href="apple-touch-icon.png">
-  <meta name="theme-color" content="#f7f5fc">
-  <script>try{var d=document.documentElement,t=localStorage.getItem("theme");d.dataset.theme=t||(matchMedia("(prefers-color-scheme: dark)").matches?"night":"day")}catch(e){document.documentElement.dataset.theme="day"}if(document.documentElement.dataset.theme=="night"){var m=document.querySelector('meta[name="theme-color"]');if(m)m.content="#0a090d"}</script>
+  <meta name="theme-color" content="#fbfaff" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#0b0815" media="(prefers-color-scheme: dark)">
+  <script>try{var d=document.documentElement,t=localStorage.getItem("theme");d.dataset.theme=t||(matchMedia("(prefers-color-scheme: dark)").matches?"night":"day")}catch(e){document.documentElement.dataset.theme="day"}if(document.documentElement.dataset.theme=="night"){var m=document.querySelector('meta[name="theme-color"]');if(m)m.content="#0b0815"}</script>
   <script type="module" src="./src/doc.ts"></script>
 </head>
 <body class="doc">
 <!-- @header -->
 <main id="main">
   <article class="prose lost">
-    <p class="kicker">404 · not found</p>
+    <header class="mast">
     <h1>This link goes <em>nowhere.</em></h1>
     <p class="lede">The page you asked for is not here. It may have moved, or the address may have a typo.</p>
     <div class="acts">
@@ -31,6 +32,7 @@
       <a href="download/">Download</a>
       <a href="support/">Help</a>
     </div>
+    </header>
   </article>
 </main>
 <!-- @footer -->

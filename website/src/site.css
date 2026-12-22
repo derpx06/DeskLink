@@ -1,0 +1,98 @@
+/* What every page shares: the font, the colours, the bar, buttons and the footer. home.css adds the home page, doc.css the
+   reading pages. The colours are the app's own: milky white and violet by day, black and graphite by night, lit in the same violet and peach. */
+@font-face{font-family:"Mona Sans";src:url(./fonts/mona-sans.woff2) format("woff2");font-weight:400 750;font-stretch:100% 115%;font-display:swap}
+@font-face{font-family:"Fraunces";src:url(./fonts/fraunces-normal.woff2) format("woff2");font-weight:400 600;font-display:swap}
+@font-face{font-family:"Fraunces";src:url(./fonts/fraunces-italic.woff2) format("woff2");font-style:italic;font-weight:400 600;font-display:swap}
+@font-face{font-family:"Mona Fallback";src:local("Arial"),local("Liberation Sans"),local("Roboto");size-adjust:104%;ascent-override:94%;descent-override:22%;line-gap-override:0%}
+:root,html[data-theme=night]{
+  --sh:30 16 110;--ink:#17122e;--violet:#5b43e0;--violet-2:#7a66f5;--lilac:#dcd6ff;
+  --bg:#fbfaff;--bg-alt:#f3f0ff;--surface:#fff;--well:#eeeaff;--fg:#17122e;--fg2:#554e70;--fg3:#676084;--line:rgba(63,44,160,.15);
+  --acc:var(--violet);--acc-text:#5138d6;--ok:#14784f;--lift:0 1px 2px rgba(35,20,110,.06),0 14px 34px -14px rgba(35,20,110,.26);
+  --serif:"Fraunces",Georgia,"Times New Roman",serif;--sans:"Mona Sans","Mona Fallback",system-ui,sans-serif;--mono:ui-monospace,"JetBrains Mono","Cascadia Code","DejaVu Sans Mono",Menlo,monospace;
+  --ez:cubic-bezier(.2,.8,.2,1);--pad:clamp(20px,5vw,80px);color-scheme:light}
+/* the dark theme is the app's own (DeskLinkTheme.kt, dark): its warm charcoal grounds, its text greys and its blue for links and icons. The site
+   adds only light: --hi on every edge, --g1 the violet and --g2 the peach of the glows, --link for "Link". Nothing else sets a dark colour */
+html[data-theme=night]{
+  --bg:#121110;--bg-alt:#1a1816;--surface:#232120;--well:#2d2a27;--fg:#f5f2ed;--fg2:#b8b2a9;--fg3:#9a948a;--dark:#121110;--acc:#a9b4ff;--acc-text:#a9b4ff;--lilac:#9a948a;
+  --hi:255 228 214;--g1:98 76 214;--g2:255 176 152;--sky0:#0b0a0a;--sky1:#161319;--link:linear-gradient(100deg,#ffe6b8 6%,#ffb796 46%,#ff93b8 92%);--sh:0 0 0;--ok:#5fe0b0;--line:rgb(var(--hi)/.14);
+  --lift:inset 0 1px 0 rgb(var(--hi)/.14),0 0 0 1px rgb(var(--hi)/.08),0 18px 40px -18px #000;color-scheme:dark}
+html[data-theme=night] .list::before{background:#f5f5f6} html[data-theme=night] .list a[aria-current]{color:var(--dark)}
+*,*::before,*::after{box-sizing:border-box}
+html{background:var(--bg);color:var(--fg);font:450 18px/1.55 var(--sans);-webkit-font-smoothing:antialiased;-webkit-text-size-adjust:100%;text-size-adjust:100%;scroll-padding-top:88px;overflow-x:clip}
+body{margin:0;overflow-x:clip}
+@media (prefers-reduced-motion:no-preference){html{scroll-behavior:smooth}}
+h1,h2,h3{margin:0;font-stretch:112%;font-weight:680;letter-spacing:-.036em;line-height:1.03;text-wrap:balance}
+h1,h2{font-family:var(--serif);font-stretch:normal;font-weight:560;letter-spacing:-.026em;line-height:1.05} h3{letter-spacing:-.02em;line-height:1.2}
+p{margin:0;text-wrap:pretty} img,svg{display:block;max-width:100%} a{color:inherit} button,input,textarea{font:inherit;color:inherit} ul,ol{margin:0;padding:0;list-style:none}
+[hidden]{display:none!important}
+::selection{background:var(--violet);color:#fff}
+:focus-visible{outline:3px solid var(--acc);outline-offset:3px;border-radius:8px}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+.skip{position:fixed;left:16px;top:-90px;z-index:40;padding:12px 18px;border-radius:12px;background:var(--ink);color:#fff;font-weight:600}
+.skip:focus{top:14px}
+
+/* the bar: three floating pieces, the name, the links and the tools; on the home page the links give way to the list of features */
+.top{position:fixed;inset:0 0 auto;z-index:20;height:calc(76px + env(safe-area-inset-top));padding:calc(14px + env(safe-area-inset-top)) clamp(14px,2.4vw,36px) 0;display:flex;justify-content:space-between;align-items:flex-start;color:var(--fg);pointer-events:none} .top>*{pointer-events:auto}
+.brand,.links,.list,.tools{display:flex;align-items:center;height:52px;border-radius:99px;background:var(--surface);box-shadow:var(--lift)}
+.brand{gap:9px;padding:0 20px 0 13px;font-size:19px;font-weight:700;font-stretch:112%;letter-spacing:-.03em;text-decoration:none} .brand em{font-style:normal} .brand .mark{width:28px;height:28px}
+.links,.list{position:absolute;left:50%;translate:-50% 0;padding:0 6px;gap:2px;font-size:16px;font-weight:570;transition:opacity .3s,transform .45s var(--ez)}
+:is(.links,.list) a{display:flex;align-items:center;height:40px;padding:0 15px;border-radius:99px;text-decoration:none;white-space:nowrap;transition:background .25s,color .25s} @media (hover:hover){:is(.links,.list) a:not([aria-current]):hover{background:var(--well)}}
+.list{opacity:0;transform:translateY(-10px);pointer-events:none!important} .list::before{content:"";position:absolute;left:0;top:50%;height:40px;width:var(--w,0);translate:var(--x,0) -50%;border-radius:99px;background:var(--violet);opacity:0;transition:translate .5s var(--ez),width .5s var(--ez),opacity .25s} .list:has([aria-current])::before{opacity:1} .list a{position:relative} .list a[aria-current]{color:#fff}
+.told .links{opacity:0;transform:translateY(10px);pointer-events:none} .told .list{opacity:1;transform:none;pointer-events:auto!important}
+.tools{gap:2px;padding:0 5px 0 6px} .tools .btn{min-height:42px;padding:0 19px;font-size:16px;margin-left:4px}
+.ghub{display:grid;place-items:center;width:42px;height:42px;border-radius:50%} .ghub svg{width:20px;height:20px}
+.theme{position:relative;display:grid;place-items:center;width:42px;height:42px;padding:0;border:0;border-radius:50%;background:none;cursor:pointer} :is(.theme,.ghub):hover{background:var(--well)}
+.theme svg{grid-area:1/1;width:20px;height:20px} html:not([data-theme=night]) .theme .moon,html[data-theme=night] .theme .sun{display:none}
+.menu{display:none;position:relative} .menu summary{display:grid;place-items:center;width:44px;height:44px;border-radius:50%;list-style:none;cursor:pointer} .menu summary::-webkit-details-marker{display:none}
+.menu summary span,.menu summary span::before{display:block;width:20px;height:2px;border-radius:2px;background:currentColor;transition:transform .25s var(--ez)} .menu summary span{transform:translateY(-3px)} .menu summary span::before{content:"";transform:translateY(7px)}
+.menu[open] summary span{transform:rotate(45deg)} .menu[open] summary span::before{transform:rotate(-90deg)}
+.menu>div{position:absolute;right:-6px;top:54px;width:min(74vw,280px);padding:10px;border-radius:20px;background:var(--surface);color:var(--fg);box-shadow:0 0 0 1px var(--line),0 24px 60px -20px rgba(6,12,40,.5)}
+.menu>div a{display:block;padding:13px 14px;border-radius:12px;font-size:17px;font-weight:560;text-decoration:none} .menu>div a:hover{background:var(--well)}
+@media (max-width:900px),(max-height:520px){.links,.ghub{display:none}.menu{display:block}}
+/* not wide enough for one row: the list of features takes a row of its own, and slides sideways */
+@media (max-width:1000px){.list{top:calc(72px + env(safe-area-inset-top));height:46px;padding:0 4px;max-width:calc(100vw - 28px);overflow-x:auto;scrollbar-width:none;font-size:15px} .list::-webkit-scrollbar{display:none} .list a{height:38px;padding:0 clamp(9px,2.9vw,16px)} .list::before{height:38px} .told .links{opacity:1;transform:none;pointer-events:auto}}
+@media (max-width:480px){.list a{padding:0 2vw;font-size:14px}}
+@media (max-width:400px){.tools .btn{padding:0 15px;font-size:15px}.brand{padding:0 16px 0 11px;gap:7px;font-size:18px}}
+@media (max-width:374px){.tools .btn{padding:0 12px}.theme{width:36px}.brand{padding:0 12px 0 9px;gap:6px;font-size:16.5px}.brand .mark{width:24px;height:24px}}
+
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:10px;min-height:44px;padding:0 20px;border:0;border-radius:99px;background:var(--ink);color:#fff;font-weight:640;text-decoration:none;white-space:nowrap;cursor:pointer;transition:transform .2s var(--ez)}
+html[data-theme=night] .btn{background:#f5f5f6;color:var(--dark)}
+.btn.big{min-height:58px;padding:0 28px;font-size:18px} .btn svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
+.btn:active{transform:scale(.97)} @media (hover:hover){.btn:hover{transform:translateY(-2px)}.btn:active{transform:none}}
+.link{font-weight:620;text-decoration-thickness:2px;text-underline-offset:6px;padding:12px 0}
+/* a command with its copy button */
+.line{display:flex;align-items:flex-start;gap:12px;margin:10px 0 14px;padding:10px 10px 10px 16px;border-radius:14px;background:var(--well)}
+.line code{flex:1;min-width:0;padding:9px 0;font:450 14px/1.55 var(--mono);white-space:pre-wrap;overflow-wrap:anywhere} .line code .w{white-space:nowrap}
+.line button{flex:none;min-width:5.4em;min-height:44px;border:0;border-radius:99px;background:var(--fg);color:var(--bg);font-size:15px;font-weight:640;cursor:pointer} .line button.ok{background:var(--ok)}
+
+/* the footer: the hero's violet sky again, seen over the edge of the page */
+.fx{--fg:#fff;--fg2:#ddd6ff;--line:rgba(255,255,255,.24);position:relative;display:flow-root;overflow:clip;margin-top:clamp(20px,4vw,60px);padding:calc(9vw + clamp(56px,6vw,96px)) var(--pad) 0;background:linear-gradient(165deg,#7663f3,#4a33cf);color:#fff} html[data-theme=night] .fx{--fg2:#cfccc6;--line:rgb(var(--hi)/.2);background:radial-gradient(56vw 14vw at 50% 104%,rgb(var(--hi)/.5),transparent 74%),radial-gradient(92vw 34vw at 50% 106%,rgb(var(--g1)/.6),transparent 76%),var(--sky0)}
+.fx::before{content:"";position:absolute;left:-15%;right:-15%;bottom:calc(100% - 9vw);height:40vw;border-radius:0 0 50% 50%/0 0 9vw 9vw;background:var(--bg)}
+.fx-top{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:48px clamp(32px,6vw,100px);max-width:1320px;margin:0 auto}
+.fx h2{font-size:clamp(38px,4.4vw,66px)} .fx-lede{margin-top:20px;max-width:36em;color:var(--fg2)} .fx .btn{background:#fff!important;color:#3a27b4!important} .fx :focus-visible{outline-color:#fff}
+.fx-acts{display:flex;flex-wrap:wrap;align-items:center;gap:10px 26px;margin-top:30px} .fx-acts>a:not(.btn){font-weight:620;text-underline-offset:6px;padding:12px 0}
+.fx-cols{display:grid;grid-template-columns:repeat(3,1fr);gap:24px;font-size:16px} .fx-cols b{display:block;margin-bottom:8px;font-weight:680} .fx-cols a{display:block;padding:7px 0;color:var(--fg2);text-decoration:none} .fx-cols a:hover{color:var(--fg);text-decoration:underline;text-underline-offset:5px}
+.fx-base{display:flex;flex-wrap:wrap;justify-content:space-between;gap:8px 32px;max-width:1320px;margin:clamp(48px,6vw,88px) auto 0;font-size:15px;color:var(--fg2)} .fx-base a{padding:8px 0;color:var(--fg);text-underline-offset:5px}
+.fx-word{margin:clamp(24px,4vw,64px) 0 .04em;text-align:center;font:460 min(23vw,420px)/1 var(--serif);letter-spacing:-.035em;white-space:nowrap}
+@media (max-width:900px){.fx-top{grid-template-columns:1fr}} @media (max-width:480px){.fx-cols{gap:14px;font-size:15px}.fx-base{padding-bottom:4px}}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms!important;animation-delay:0s!important;animation-iteration-count:1!important;transition-duration:.01ms!important;transition-delay:0s!important}}
+@media (max-width:560px){.line{flex-direction:column;gap:4px;padding:12px 14px}.line button{align-self:stretch}}
+@media (max-height:520px){.list{display:none}}
+html[data-theme=night] .fx .btn{color:var(--dark)!important}
+html[data-theme=night] :is(.brand,.links,.list,.tools){background:linear-gradient(var(--well),var(--surface));box-shadow:inset 0 1px 0 rgb(var(--hi)/.22),0 0 0 1px rgb(var(--hi)/.09),0 16px 40px -16px #000}
+html[data-theme=night] .fx::before{box-shadow:inset 0 -1.5px 0 rgb(var(--hi)/.5)}
+/* the footer's name wears the hero's colours on every page */
+.fx-word i{margin:0 -.14em 0 -.1em;padding:.1em .2em;color:#ffb99a;background:var(--link,linear-gradient(100deg,#ffe2a8 12%,#ffb48c 46%,#ff93b8 86%));-webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent}
+/* buttons: a sheen crosses once, links draw their line again, the sun and moon turn */
+.btn{position:relative;overflow:hidden} .btn::after{content:"";position:absolute;inset:0;translate:-110% 0;background:linear-gradient(105deg,transparent 30%,rgba(255,255,255,.32) 50%,transparent 70%)} html[data-theme=night] .btn::after,.fx .btn::after,.panel .btn::after{background:linear-gradient(105deg,transparent 30%,rgb(var(--hi,255 150 110)/.5) 50%,transparent 70%)}
+.btn:active{transform:scale(.96)!important} .theme svg{transition:rotate .5s var(--ez)}
+@media (hover:hover){.btn:hover::after{translate:110% 0;transition:translate .75s var(--ez)} .theme:hover svg{rotate:40deg}}
+/* light and dark: the new one opens out of the button (theme.ts) */
+::view-transition-old(root),::view-transition-new(root){animation:none;mix-blend-mode:normal}
+/* the main links share one pill that slides to the one under the mouse; it is placed by home.ts and theme.ts */
+.links::before{content:"";position:absolute;left:0;top:50%;height:40px;width:var(--w,0);translate:var(--x,0) -50%;border-radius:99px;background:var(--well);opacity:0;transition:translate .45s var(--ez),width .45s var(--ez),opacity .25s} .links a{position:relative} .links a:not([aria-current]):hover{background:none}
+.btn{translate:var(--bx,0) var(--by,0);transition:transform .35s var(--ez),translate .45s var(--ez),background .25s}
+.link,.fx-acts>a:not(.btn){text-decoration:none;background:linear-gradient(currentColor,currentColor) 0 calc(100% - 8px)/100% 2px no-repeat} .fx-cols a{width:fit-content;background:linear-gradient(currentColor,currentColor) 0 calc(100% - 5px)/0 1.500px no-repeat;transition:color .3s,background-size .45s var(--ez)} .mark{transition:rotate .5s var(--ez),scale .5s var(--ez)}
+@media (hover:hover){.links:hover::before{opacity:1} .fx-cols a:hover{text-decoration:none;background-size:100% 1.500px} .brand:hover .mark{rotate:-8deg;scale:1.1}}
+@media (prefers-reduced-motion:no-preference){@keyframes underline{from{background-size:0 2px}} @media (hover:hover){.link:hover,.fx-acts>a:not(.btn):hover{animation:underline .55s var(--ez)}} @keyframes drop{from{opacity:0;translate:0 -10px;scale:.97}} .menu[open]>div{animation:drop .35s var(--ez);transform-origin:100% 0}}
+@media (max-width:340px){.brand span{display:none}}

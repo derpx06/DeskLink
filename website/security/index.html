@@ -21,17 +21,19 @@
   <meta name="twitter:description" content="Report a vulnerability privately, and read how DeskLink's pairing and encryption work.">
   <meta name="twitter:image" content="https://desklink.derpx06.com/og.png">
   <link rel="apple-touch-icon" href="../apple-touch-icon.png">
-  <meta name="theme-color" content="#f7f5fc">
-  <script>try{var d=document.documentElement,t=localStorage.getItem("theme");d.dataset.theme=t||(matchMedia("(prefers-color-scheme: dark)").matches?"night":"day")}catch(e){document.documentElement.dataset.theme="day"}if(document.documentElement.dataset.theme=="night"){var m=document.querySelector('meta[name="theme-color"]');if(m)m.content="#0a090d"}</script>
+  <meta name="theme-color" content="#fbfaff" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#0b0815" media="(prefers-color-scheme: dark)">
+  <script>try{var d=document.documentElement,t=localStorage.getItem("theme");d.dataset.theme=t||(matchMedia("(prefers-color-scheme: dark)").matches?"night":"day")}catch(e){document.documentElement.dataset.theme="day"}if(document.documentElement.dataset.theme=="night"){var m=document.querySelector('meta[name="theme-color"]');if(m)m.content="#0b0815"}</script>
   <script type="module" src="../src/doc.ts"></script>
 </head>
 <body class="doc">
 <!-- @header -->
 <main id="main">
   <article class="prose">
-    <p class="kicker">Security</p>
+    <header class="mast">
     <h1>Found a security problem? <em>Tell us privately.</em></h1>
     <p class="lede">DeskLink can see your screen, type for you and run terminals on your computer, so security problems matter. Report them privately, not in a public issue.</p>
+    </header>
 
     <h2 id="report">How to report</h2>
     <ol>

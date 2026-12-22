@@ -21,17 +21,20 @@
   <meta name="twitter:description" content="Free software under the GPL, provided as is, for devices you own or may control.">
   <meta name="twitter:image" content="https://desklink.derpx06.com/og.png">
   <link rel="apple-touch-icon" href="../apple-touch-icon.png">
-  <meta name="theme-color" content="#f7f5fc">
-  <script>try{var d=document.documentElement,t=localStorage.getItem("theme");d.dataset.theme=t||(matchMedia("(prefers-color-scheme: dark)").matches?"night":"day")}catch(e){document.documentElement.dataset.theme="day"}if(document.documentElement.dataset.theme=="night"){var m=document.querySelector('meta[name="theme-color"]');if(m)m.content="#0a090d"}</script>
+  <meta name="theme-color" content="#fbfaff" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#0b0815" media="(prefers-color-scheme: dark)">
+  <script>try{var d=document.documentElement,t=localStorage.getItem("theme");d.dataset.theme=t||(matchMedia("(prefers-color-scheme: dark)").matches?"night":"day")}catch(e){document.documentElement.dataset.theme="day"}if(document.documentElement.dataset.theme=="night"){var m=document.querySelector('meta[name="theme-color"]');if(m)m.content="#0b0815"}</script>
   <script type="module" src="../src/doc.ts"></script>
 </head>
 <body class="doc">
 <!-- @header -->
 <main id="main">
   <article class="prose">
+    <header class="mast">
     <p class="kicker">Last updated 9 December 2026</p>
-    <h1>Terms of use</h1>
+    <h1>Terms <em>of use</em></h1>
     <p class="lede">Short and plain. These terms cover the DeskLink Android app, the DeskLink Linux desktop app and this website.</p>
+    </header>
 
     <h2 id="licence">The licence is the agreement</h2>
     <p>DeskLink is free and open source software, published by the DeskLink project (<a href="https://github.com/derpx06" rel="noopener">derpx06</a> on GitHub). It is licensed under the <a href="https://github.com/derpx06/DeskLink/blob/master/COPYING" rel="noopener">GNU General Public License, version 3 or later</a>. Some parts carry other free licences, noted in the source code. You may use, study, share and change DeskLink under those licences. Nothing on this page takes any of those rights away.</p>

@@ -25,7 +25,7 @@ export default defineConfig({
   base: "./",
   plugins: [partials],
   build: {
-    target: "es2022", cssMinify: true, assetsInlineLimit: 2048, chunkSizeWarningLimit: 600,   // three.js is one lazy chunk, loaded only for the WebGL scenes
+    target: "es2022", cssMinify: true, assetsInlineLimit: 2048,
     rollupOptions: { input: { main: at("index.html"), notfound: at("404.html"), ...Object.fromEntries(PAGES.map((p) => [p, at(`${p}/index.html`)])) } },
   },
   server: { host: true },

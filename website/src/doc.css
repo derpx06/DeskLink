@@ -1,17 +1,23 @@
-/* The reading pages (privacy, terms, support, download, security, press, 404). They sit on the same violet paper as
-   the home page, under the same bar and over the same footer; everything here is for reading: one column of about
-   70 characters, Fraunces headings, Mona Sans text, mono only for facts and commands. No scroll effects. */
-.doc main{padding:clamp(108px,16vh,168px) var(--pad) clamp(80px,12vh,144px)}
+/* The reading pages (privacy, terms, support, download, security, press, 404): one column of about 70 characters. */
+.doc main{padding:0 var(--pad) clamp(80px,12vh,144px);overflow:clip}
+/* the top of every reading page is the hero's sky, over the edge of the page: the same colours, curve and lit rim */
+.mast{position:relative;isolation:isolate;--rim:#ffd2bd;margin-bottom:clamp(30px,4vw,56px);padding:clamp(124px,18vh,190px) 0 calc(clamp(44px,6vh,72px) + 7vw);color:#fff}
+.wide .mast>div{max-width:70ch;margin:0 auto}
+.mast::before,.mast::after{content:"";position:absolute;left:50%;translate:-50%}
+.mast::before{z-index:-2;inset-block:0;width:100vw;background:radial-gradient(70vw 9vw at 50% calc(100% - 5vw),rgba(255,176,168,.6),transparent 74%),linear-gradient(180deg,#3d25c4,#5138d8 60%,#6853ea)}
+.mast::after{z-index:-1;bottom:-3vw;width:130vw;height:9vw;border-radius:50%/100% 100% 0 0;background:var(--bg);box-shadow:0 -1px 0 var(--rim)}
+[data-theme=night] .mast{--rim:rgb(var(--g2)/.7)} [data-theme=night] .mast::before{background:radial-gradient(64vw 12vw at 50% calc(100% - 5vw),rgb(var(--g2)/.26),transparent 74%),radial-gradient(90vw 24vw at 50% 100%,rgb(var(--g1)/.42),transparent 76%),linear-gradient(var(--sky0),var(--sky1))}
+.mast+*{margin-top:0!important}
 .prose{max-width:70ch;margin:0 auto;font-size:17px;line-height:1.65;color:var(--fg)}
 .prose.wide{max-width:1040px}
-.kicker{margin:0 0 18px;font:500 13px/1.4 var(--mono);color:var(--fg3);letter-spacing:.02em}
-.prose h1{margin:0;font:560 clamp(42px,5vw + 8px,76px)/1.02 "Fraunces Variable",serif;font-variation-settings:"opsz" 96;letter-spacing:-.03em}
-.prose h1 em{font-style:italic;color:var(--acc-text)}
-.prose .lede,.lede{margin:22px 0 0;max-width:58ch;font-size:clamp(18px,.4vw + 15px,21px);line-height:1.55;color:var(--fg2)}
+.kicker{margin:0 0 14px;font-weight:600;color:rgb(255 255 255/.86)}
+.prose h1{margin:0;font-size:clamp(42px,5vw + 8px,76px)}
+.prose h1 em{padding:0 .08em .12em 0;margin-bottom:-.12em;font-weight:480;background:var(--link,linear-gradient(100deg,#ffe2a8 12%,#ffb48c 46%,#ff93b8 86%));background-clip:text;-webkit-background-clip:text;color:transparent;-webkit-box-decoration-break:clone;box-decoration-break:clone}
+.prose .lede,.lede{margin:22px 0 0;max-width:58ch;font-size:clamp(18px,.4vw + 15px,21px);line-height:1.55;color:var(--fg2)} .mast .lede{color:rgb(255 255 255/.9);text-wrap:pretty} .mast .lede code{background:rgb(255 255 255/.14);color:inherit}
 .prose h2{margin:2.4em 0 .5em;font-size:clamp(27px,1.6vw + 14px,38px);line-height:1.1;scroll-margin-top:88px}
 .prose h3{margin:1.8em 0 .4em;font-size:22px;line-height:1.25;letter-spacing:-.015em;scroll-margin-top:88px}
 .prose p,.prose ul,.prose ol{margin:0 0 1em}
-.prose ul,.prose ol{padding-left:1.3em}
+.prose ul,.prose ol{padding-left:1.3em;list-style:disc} .prose ol{list-style:decimal}
 .prose li{margin:.35em 0}
 .prose li::marker{color:var(--fg3)}
 .prose a:not(.btn){color:var(--acc-text);text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:3px}
@@ -23,8 +29,8 @@
 
 /* on this page */
 .toc{margin:36px 0 0;padding:20px 24px;border:1px solid var(--line);border-radius:20px;background:var(--surface)}
-.toc b{display:block;margin-bottom:8px;font:500 12px/1 var(--mono);letter-spacing:.08em;text-transform:uppercase;color:var(--fg3)}
-.prose .toc ol{margin:0;padding-left:1.3em;columns:2 16em;column-gap:32px;font-size:16px}
+.toc b{display:block;margin-bottom:8px;font-weight:660}
+.prose .toc ol{margin:0;padding-left:1.3em;list-style:decimal;columns:2 16em;column-gap:32px;font-size:16px}
 .prose .toc li{margin:0;padding:.2em 0;break-inside:avoid}
 
 /* the short version, at the top of a policy */
@@ -36,32 +42,24 @@
 .tbl{margin:1.2em 0 1.6em;overflow-x:auto;border:1px solid var(--line);border-radius:16px;background:var(--surface)}
 .tbl table{width:100%;border-collapse:collapse;font-size:15px;line-height:1.5}
 .tbl th,.tbl td{padding:12px 16px;text-align:left;vertical-align:top;border-top:1px solid var(--line)}
-.tbl thead th{border-top:0;font:500 12px/1.3 var(--mono);letter-spacing:.04em;text-transform:uppercase;color:var(--fg3);background:var(--well)}
+.tbl thead th{border-top:0;font-size:14px;font-weight:640;color:var(--fg2);background:var(--well)}
 .tbl td:first-child{font-weight:600;min-width:11em}
 .tbl code{font-size:.85em}
 
 /* panels (download, security scope) */
-.panels{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:16px;margin:28px 0 0}
+.panels{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,var(--col,260px)),1fr));gap:16px;margin:28px 0 0}
 .prose>.panel{margin:20px 0}
 .panels+p{margin-top:20px}
 .panel{padding:clamp(22px,2.4vw,32px);border:1px solid var(--line);border-radius:20px;background:var(--surface)}
 .panel>h2:first-child,.panel>h3:first-child{margin-top:0}
 .panel ul:last-child{margin-bottom:0}
 .panel h3{display:flex;flex-wrap:wrap;align-items:center;gap:10px}
-.soon{font:500 11px/1 var(--mono);letter-spacing:.02em;padding:5px 8px;border-radius:99px;background:var(--bg-alt);color:var(--fg2);white-space:nowrap}
-
-/* commands, each with a copy button */
-.line{display:flex;align-items:flex-start;gap:12px;margin:10px 0 14px;padding:10px 10px 10px 16px;border-radius:10px;background:var(--well);border:1px solid var(--line)}
-.line code{flex:1;min-width:0;padding:.4em 0 0!important;background:none!important;white-space:pre-wrap;overflow-wrap:anywhere;font:400 13.5px/1.55 var(--mono)!important;color:var(--fg)}
-.line code::before{content:"$ ";color:var(--fg3)}
-.line button{flex:none;min-width:5.6em;font:600 13px/1 var(--sans);color:var(--bg);background:var(--fg);border:0;border-radius:99px;padding:.75em 1em;cursor:pointer}
-.line button:hover{background:#353048}.line button.ok{background:var(--ok)}
-.line button:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+.soon{font-size:14px;font-weight:600;line-height:1;letter-spacing:0;padding:5px 8px;border-radius:99px;background:var(--bg-alt);color:var(--fg2);white-space:nowrap}
 
 /* questions, as on the home page */
 .qa details{border-top:1px solid var(--line);padding:18px 0}
 .qa details:last-child{border-bottom:1px solid var(--line)}
-.qa summary{cursor:pointer;list-style:none;display:flex;justify-content:space-between;gap:20px;font:550 18px/1.4 var(--sans)}
+.qa summary{cursor:pointer;list-style:none;display:flex;justify-content:space-between;gap:20px;font:620 18px/1.4 var(--sans)}
 .qa summary::-webkit-details-marker{display:none}
 .qa summary::after{content:"+";flex:none;color:var(--fg2);transition:transform .2s var(--ez)}
 .qa details[open] summary::after{transform:rotate(45deg)}
@@ -76,17 +74,17 @@
 .kit a.pic-link.wide{aspect-ratio:16/10}
 .kit img{max-width:100%;max-height:100%;width:auto;height:auto;border-radius:10px}
 .kit .logo img{width:55%;border-radius:0}
-.kit span{font:500 13px/1.4 var(--mono);color:var(--fg2)}
+.kit span{font-size:15px;font-weight:560;color:var(--fg2)}
 .kit li.span2{grid-column:span 2}
 @media (max-width:560px){.prose .kit li.span2{grid-column:auto}}
 .prose .facts-list{margin:1em 0 0;padding:0;list-style:none;border-top:1px solid var(--line)}
 .prose .facts-list li{display:grid;grid-template-columns:minmax(8em,13em) 1fr;gap:4px 20px;margin:0;padding:12px 0;border-bottom:1px solid var(--line)}
-.facts-list b{font:500 13px/1.6 var(--mono);color:var(--fg3)}
+.facts-list b{font-size:15px;font-weight:620;color:var(--fg3)}
 .prose .facts-list span{min-width:0;overflow-wrap:anywhere}
 @media (max-width:560px){.prose .facts-list li{grid-template-columns:1fr}}
 
 /* not found */
-.lost{min-height:62vh;display:flex;flex-direction:column;justify-content:center}
+.lost .mast{min-height:76svh;margin:0;display:flex;flex-direction:column;justify-content:center} .lost .mast .btn{background:#fff;color:#17122e} .lost .mast a:not(.btn){color:#fff}
 .lost .acts{display:flex;flex-wrap:wrap;gap:14px 26px;align-items:center;margin-top:32px}
 .lost .acts a:not(.btn){font-weight:600}
 
@@ -95,6 +93,7 @@
   .tbl th,.tbl td{padding:10px 12px}
   .toc{padding:16px 18px}
 }
-html[data-theme=night] .line button:hover{background:#fff}
 .prose :not(.line)>code{white-space:nowrap}.prose code.wrap{white-space:normal}
-.line code .w{white-space:nowrap}
+/* the native packages, one row of three where there is room */
+.pkgs{--col:190px} .pkgs h3{flex-direction:column;align-items:flex-start;gap:8px}
+@media (max-width:560px){.pkgs h3{flex-direction:row;align-items:center} .lost .acts .btn{flex:1 0 100%}}

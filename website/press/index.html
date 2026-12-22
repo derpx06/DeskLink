@@ -21,18 +21,20 @@
   <meta name="twitter:description" content="A short description, key facts, the logo and real screenshots of DeskLink.">
   <meta name="twitter:image" content="https://desklink.derpx06.com/og.png">
   <link rel="apple-touch-icon" href="../apple-touch-icon.png">
-  <meta name="theme-color" content="#f7f5fc">
-  <script>try{var d=document.documentElement,t=localStorage.getItem("theme");d.dataset.theme=t||(matchMedia("(prefers-color-scheme: dark)").matches?"night":"day")}catch(e){document.documentElement.dataset.theme="day"}if(document.documentElement.dataset.theme=="night"){var m=document.querySelector('meta[name="theme-color"]');if(m)m.content="#0a090d"}</script>
+  <meta name="theme-color" content="#fbfaff" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#0b0815" media="(prefers-color-scheme: dark)">
+  <script>try{var d=document.documentElement,t=localStorage.getItem("theme");d.dataset.theme=t||(matchMedia("(prefers-color-scheme: dark)").matches?"night":"day")}catch(e){document.documentElement.dataset.theme="day"}if(document.documentElement.dataset.theme=="night"){var m=document.querySelector('meta[name="theme-color"]');if(m)m.content="#0b0815"}</script>
   <script type="module" src="../src/doc.ts"></script>
 </head>
 <body class="doc">
 <!-- @header -->
 <main id="main">
   <article class="prose wide">
-    <div class="prose">
-      <p class="kicker">Press kit</p>
+    <header class="mast"><div>
       <h1>DeskLink, <em>in short</em></h1>
-      <p class="lede">DeskLink links an Android phone and a Linux computer over your own Wi-Fi. Notifications, clipboard, files, screens, remote control and shared terminals move both ways, directly between the two devices and end to end encrypted. It needs no account and no server, it is free and open source under the GPL, and it works on GNOME, KDE Plasma and other Linux desktops.</p>
+      <p class="lede">DeskLink links an Android phone and a Linux computer over your own <span style="white-space:nowrap">Wi-Fi</span>. Notifications, clipboard, files, screens, remote control and shared terminals move both ways, directly between the two devices and end to end encrypted. It needs no account and no server, it is free and open source under the GPL, and it works on GNOME, KDE Plasma and other Linux desktops.</p>
+    </div></header>
+    <div class="prose">
 
       <h2 id="facts">Key facts</h2>
       <ul class="facts-list">
@@ -58,7 +60,7 @@
     <h2 id="shots">Screenshots</h2>
     <p class="quiet">Real captures of the apps. Click one to open the full-size file.</p>
     <ul class="kit">
-      <li class="span2"><a class="pic-link wide" href="../hero/screen-full.webp"><img src="../hero/screen-full.webp" alt="The DeskLink desktop app on Linux" width="4096" height="2560" loading="lazy"></a><span>Desktop app · 4096 × 2560</span></li>
+      <li class="span2"><a class="pic-link wide" href="../shots/desktop.webp"><img src="../shots/desktop.webp" alt="The DeskLink desktop app on Linux" width="4096" height="2560" loading="lazy"></a><span>Desktop app · 4096 × 2560</span></li>
       <li class="span2"><a class="pic-link wide" href="../shots/tab-view.webp"><img src="../shots/tab-view.webp" alt="The computer's screen shown on an Android tablet" width="1600" height="1000" loading="lazy"></a><span>Computer screen on a tablet · 1600 × 1000</span></li>
       <li><a class="pic-link" href="../shots/phone-home.webp"><img src="../shots/phone-home.webp" alt="DeskLink's home screen on an Android phone" width="720" height="1600" loading="lazy"></a><span>Phone home · 720 × 1600</span></li>
       <li><a class="pic-link" href="../shots/phone-terminals.webp"><img src="../shots/phone-terminals.webp" alt="Shared terminals on the phone" width="720" height="1600" loading="lazy"></a><span>Terminals · 720 × 1600</span></li>

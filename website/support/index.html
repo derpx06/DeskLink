@@ -21,17 +21,19 @@
   <meta name="twitter:description" content="Pairing, background limits, firewall ports, remote control, and reporting a bug.">
   <meta name="twitter:image" content="https://desklink.derpx06.com/og.png">
   <link rel="apple-touch-icon" href="../apple-touch-icon.png">
-  <meta name="theme-color" content="#f7f5fc">
-  <script>try{var d=document.documentElement,t=localStorage.getItem("theme");d.dataset.theme=t||(matchMedia("(prefers-color-scheme: dark)").matches?"night":"day")}catch(e){document.documentElement.dataset.theme="day"}if(document.documentElement.dataset.theme=="night"){var m=document.querySelector('meta[name="theme-color"]');if(m)m.content="#0a090d"}</script>
+  <meta name="theme-color" content="#fbfaff" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#0b0815" media="(prefers-color-scheme: dark)">
+  <script>try{var d=document.documentElement,t=localStorage.getItem("theme");d.dataset.theme=t||(matchMedia("(prefers-color-scheme: dark)").matches?"night":"day")}catch(e){document.documentElement.dataset.theme="day"}if(document.documentElement.dataset.theme=="night"){var m=document.querySelector('meta[name="theme-color"]');if(m)m.content="#0b0815"}</script>
   <script type="module" src="../src/doc.ts"></script>
 </head>
 <body class="doc">
 <!-- @header -->
 <main id="main">
   <article class="prose">
-    <p class="kicker">Support</p>
+    <header class="mast">
     <h1>Help and <em>questions</em></h1>
     <p class="lede">Most problems come from the network or from the phone stopping DeskLink in the background. Start here. On the computer, <code>desklink --check</code> lists anything missing and how to fix it.</p>
+    </header>
 
     <nav class="toc" aria-label="On this page"><b>On this page</b><ol>
       <li><a href="#pairing">Pairing</a></li>
