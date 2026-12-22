@@ -750,6 +750,7 @@ impl DesklinkWindow {
                 }
                 ToastPlan::Add => {}
             }
+            wrap_long_toast(toast, self.imp().narrow.get());
             live.push(toast.downgrade());
             self.imp().toast_overlay.add_toast(toast.clone());
         });
@@ -764,6 +765,32 @@ impl DesklinkWindow {
             .replace(Some((toast.downgrade(), std::time::Instant::now())));
         self.queue_toast(&toast);
     }
+}
+
+/// A toast's title is one line, cut with "…": a failure lost its reason and
+/// its fix. Longer words are shown as a label that wraps (the title stays,
+/// for the queue's "same words twice" check).
+fn wrap_long_toast(toast: &adw::Toast, narrow: bool) {
+    // The toast is as tall as its words at their natural width, so that width
+    // must fit the window: narrower than it, the lines spill out of the pill.
+    let (fits, width) = if narrow { (30, 26) } else { (70, 60) };
+    let Some(title) = toast.title().filter(|title| title.chars().count() > fits) else {
+        return;
+    };
+    let label = gtk::Label::builder()
+        .label(title.as_str())
+        .use_markup(toast.uses_markup())
+        .wrap(true)
+        .wrap_mode(gtk::pango::WrapMode::WordChar)
+        .max_width_chars(width)
+        .xalign(0.0)
+        // Clear of the pill's round ends.
+        .margin_start(10)
+        .margin_top(6)
+        .margin_bottom(6)
+        .css_classes(["heading"])
+        .build();
+    toast.set_custom_title(Some(&label));
 }
 
 /// How long a feature toast stays: 2 s and 60 ms a character, from 3 to 8 s;
