@@ -6,7 +6,7 @@
     <!-- The welcome: the one first-run screen (kicker, title, steps and privacy line are the desk's glance words too) -->
     <string name="ob_glance_kicker">Welcome to DeskLink</string>
     <string name="ob_glance_title">Your devices, together</string>
-    <string name="ob_welcome_body">See and control screens, send files, copy on one and paste on the other, and keep notifications and terminals on both, straight over your own network.</string>
+    <string name="ob_welcome_body">Screens, files, clipboard, notifications and terminals on both, straight over your own network.</string>
     <string name="ob_glance_steps">Start in 3 steps</string>
     <string name="ob_glance_step_install">Install DeskLink on both</string>
     <string name="ob_glance_step_pair">Pair once with a code</string>
@@ -17,7 +17,7 @@
 
     <!-- After the first pairing: keep the link alive in the background -->
     <string name="ob_stay_title">Stay connected</string>
-    <string name="ob_stay_body">Recommended. Let DeskLink run in the background so %1$s can reach this device when the screen is off.</string>
+    <string name="ob_stay_body">Let DeskLink run in the background, so %1$s can reach this device with the screen off.</string>
     <string name="ob_stay_allow">Allow background running</string>
     <string name="ob_stay_later">Anything else is asked the first time you use the feature that needs it.</string>
 

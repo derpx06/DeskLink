@@ -326,8 +326,8 @@ fun ChecklistRow(
 ) {
     val t = tokens
     val done = state == ChecklistState.Done
-    val stacked = androidx.compose.ui.platform.LocalDensity.current.fontScale > TextScale.CROWDED + 0.15f
     val buttonLabel = if (done) doneLabel else actionLabel
+    val large = androidx.compose.ui.platform.LocalDensity.current.fontScale > TextScale.CROWDED + 0.15f
     // 48 dp to touch, 36 dp to look at; the "On" pill is a state, so it is not a button at all unless it still does something.
     val control: @Composable () -> Unit = {
         Box(
@@ -362,8 +362,11 @@ fun ChecklistRow(
             Text(description, style = DeskLinkType.rowSummary, color = t.textDim)
         }
     }
-    // At a large font the control goes under the words, so a title keeps the whole row's width and is not split mid-word.
-    Column(modifier.fillMaxWidth()) {
+    // At a large font, or with a long button ("Open settings") on a narrow phone, the control goes under the words, so a title keeps
+    // the whole row's width and is not split mid-word.
+    androidx.compose.foundation.layout.BoxWithConstraints(modifier.fillMaxWidth()) {
+    val stacked = large || (maxWidth < 380.dp && buttonLabel.length > 9)
+    Column(Modifier.fillMaxWidth()) {
         Column(Modifier.fillMaxWidth().heightIn(min = 64.dp).padding(start = 16.dp, top = 10.dp, bottom = 10.dp, end = 12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                 if (!stacked) Icon(painterResource(icon), contentDescription = null, tint = t.textDim, modifier = Modifier.size(24.dp))
@@ -373,6 +376,7 @@ fun ChecklistRow(
             if (stacked) Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.CenterEnd) { control() }
         }
         if (!last) Box(Modifier.fillMaxWidth().padding(start = if (stacked) 16.dp else 56.dp, end = 16.dp).height(1.dp).background(t.hairline))
+    }
     }
 }
 

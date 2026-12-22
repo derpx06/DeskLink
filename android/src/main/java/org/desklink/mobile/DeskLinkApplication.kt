@@ -410,6 +410,9 @@ class DeskLinkApplication : Application() {
         getDevice(deviceId)?.let { webRtcCoordinatorFor(it).switchRemoteScreen() }
     }
 
+    /** The view of [deviceId]'s screen was cut off by its connection and is asked for again as soon as that is back. */
+    fun viewResumesByItself(deviceId: String?): Boolean = deviceId != null && screenResumes[deviceId]?.get() == true
+
     fun stopRemoteSession(deviceId: String?) {
         getDevice(deviceId)?.let { webRtcCoordinatorFor(it).stopRemoteSession() }
     }
@@ -418,6 +421,7 @@ class DeskLinkApplication : Application() {
     @WorkerThread
     fun beginDeviceUnpair(device: Device) {
         webRtcCoordinators.remove(device.deviceId)?.closeForUnpair()
+        org.desklink.mobile.plugins.screen.PhoneScreenCaptureService.endFor(this, device.deviceId)
         org.desklink.mobile.webrtc.WebRtcFeatureProfile.forgetPeer(device.deviceId)
         org.desklink.mobile.plugins.permissions.PeerPermissions.forget(device.deviceId)
         org.desklink.mobile.ui.SessionGate.forget(this, device.deviceId)
@@ -514,6 +518,7 @@ class DeskLinkApplication : Application() {
                 }
             }
             devices[id]?.unpair()
+            org.desklink.mobile.helpers.ThreadHelper.execute { org.desklink.mobile.plugins.notes.NotesStore.adopt(this, id, fresh.deviceId) }
         }
     }
 

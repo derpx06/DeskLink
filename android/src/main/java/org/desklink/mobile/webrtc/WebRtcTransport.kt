@@ -295,6 +295,8 @@ class WebRtcTransport(
     private val captureLongSide = AtomicInteger(0)
     /** Re-delivers the last captured frame once motion stops (V2). */
     private var refinement: StaticRefinement? = null
+    /** Between the running capture and [videoSource], so the capture can outlive this peer ([detachScreenCapture]). */
+    private var captureSink: CaptureSink? = null
     @Volatile private var encoderGaveUp = false
     private val encoderFailureListener =
         DeskLinkVideoEncoderFactories.FailureListener { width, height -> onEncoderFailure(width, height) }
@@ -719,12 +721,13 @@ class WebRtcTransport(
         // new remote session.
         stopScreenCapture()
         val captureEpoch = ++nextScreenCaptureEpoch
+        val sink = CaptureSink()
+        sink.onProjectionStopped = { onScreenCaptureStopped(captureEpoch) }
+        sink.switchTo(videoSource.capturerObserver, running = false)
         val capturer = ScreenCapturerAndroid(
             permissionData,
             object : MediaProjection.Callback() {
-                override fun onStop() {
-                    onScreenCaptureStopped(captureEpoch)
-                }
+                override fun onStop() = sink.projectionStopped()
             },
         )
         val helper = SurfaceTextureHelper.create(
@@ -733,6 +736,7 @@ class WebRtcTransport(
         )
         screenCapturer = capturer
         screenTextureHelper = helper
+        captureSink = sink
         activeScreenCaptureEpoch = captureEpoch
         captureWidth = width
         captureHeight = height
@@ -747,7 +751,7 @@ class WebRtcTransport(
                 cancel = { task -> handler.removeCallbacks(task) },
                 force = { runCatching { helper.forceFrame() } },
             )
-            val observer = RefiningCapturerObserver(videoSource.capturerObserver, requireNotNull(refinement))
+            val observer = RefiningCapturerObserver(sink, requireNotNull(refinement))
             capturer.initialize(
                 helper,
                 context,
@@ -765,6 +769,49 @@ class WebRtcTransport(
         configureScreenSender(captureFps)
         startScreenLinkMonitor()
         if (org.desklink.mobile.BuildConfig.DEBUG) startScreenStatsLog()
+    }
+
+    /**
+     * This peer is going away but the share is not over: the running capture is handed out, sending nothing, for the next peer to
+     * [adoptScreenCapture]. Null when nothing is captured. Call before [close].
+     */
+    internal fun detachScreenCapture(): ScreenCapture? = synchronized(this) {
+        if (activeScreenCaptureEpoch == null || encoderGaveUp) return null
+        val capture = ScreenCapture(
+            screenCapturer ?: return null, screenTextureHelper ?: return null, refinement ?: return null, captureSink ?: return null,
+            captureWidth, captureHeight, captureFps, captureLongSide.get(),
+        )
+        capture.sink.switchTo(null, running = false)
+        releaseScreenCaptureLocked(stopCapture = false) // forgets it; the teardown it returns is not run
+        capture
+    }
+
+    /** Carries on with a capture an earlier peer left, at the display's size now ([width] x [height]). */
+    internal fun adoptScreenCapture(capture: ScreenCapture, width: Int, height: Int) {
+        stopScreenCapture()
+        synchronized(this) {
+            val captureEpoch = ++nextScreenCaptureEpoch
+            capture.sink.onProjectionStopped = { onScreenCaptureStopped(captureEpoch) }
+            check(!capture.sink.dead) { "Android ended the screen capture" }
+            screenCapturer = capture.capturer
+            screenTextureHelper = capture.helper
+            refinement = capture.refinement
+            captureSink = capture.sink
+            activeScreenCaptureEpoch = captureEpoch
+            captureWidth = capture.width
+            captureHeight = capture.height
+            captureFps = capture.fps
+            captureLongSide.set(capture.longSide)
+            encoderGaveUp = false
+            DeskLinkVideoEncoderFactories.setFailureListener(encoderFailureListener)
+        }
+        capture.sink.switchTo(videoSource.capturerObserver, running = true)
+        configureScreenSender(captureFps)
+        startScreenLinkMonitor()
+        if (org.desklink.mobile.BuildConfig.DEBUG) startScreenStatsLog()
+        resizeScreenCapture(width, height)
+        // A still screen gives no new frame by itself: the last one again, or the computer shows nothing until something moves.
+        runCatching { capture.helper.forceFrame() }
     }
 
     /** Debug builds: when the share's first frame left the capture, after the capture was asked for. */
@@ -1214,6 +1261,7 @@ class WebRtcTransport(
         val helper = screenTextureHelper
         screenCapturer = null
         screenTextureHelper = null
+        captureSink = null
         activeScreenCaptureEpoch = null
         captureLongSide.set(0)
         DeskLinkVideoEncoderFactories.clearFailureListener(encoderFailureListener)

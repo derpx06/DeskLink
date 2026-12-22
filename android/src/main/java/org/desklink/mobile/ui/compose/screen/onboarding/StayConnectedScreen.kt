@@ -113,7 +113,8 @@ internal fun StayConnectedScreen(
                     SerifHeadline(stringResource(R.string.ob_stay_title), "", size = 36.sp, modifier = Modifier.padding(top = 20.dp))
                     Text(stringResource(R.string.ob_stay_body, deskName), style = DeskLinkType.lede, color = t.textDim, modifier = Modifier.padding(top = 12.dp))
                 }
-                Column(Modifier.padding(top = 16.dp, bottom = 8.dp)) {
+                // 16 dp of its own: the rows line up with the words above and the button below, 24 dp in.
+                Column(Modifier.padding(start = 8.dp, end = 12.dp, top = 16.dp, bottom = 8.dp)) {
                     shown.forEachIndexed { i, row ->
                         ChecklistRow(
                             icon = row.icon,

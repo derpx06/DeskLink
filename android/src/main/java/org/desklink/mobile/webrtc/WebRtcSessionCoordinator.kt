@@ -474,30 +474,15 @@ class WebRtcSessionCoordinator(
     }.getOrDefault(false)
 
     /** The holder's person is told why the share ended (it was their screen that locked). */
-    private fun postShareStoppedLockedNotice() {
-        @android.annotation.SuppressLint("MissingPermission")
-        fun post() {
-            SessionLiveNotification.ensureChannel(context)
-            androidx.core.app.NotificationManagerCompat.from(context).notify(
-                "share-stopped-" + device.deviceId, 0x5348,
-                androidx.core.app.NotificationCompat.Builder(context, SessionLiveNotification.CHANNEL)
-                    .setSmallIcon(R.drawable.ic_notification)
-                    .setContentTitle(context.getString(R.string.screen_share_stopped))
-                    .setContentText(context.getString(R.string.screen_share_stopped_locked, device.name))
-                    .setStyle(androidx.core.app.NotificationCompat.BigTextStyle().bigText(context.getString(R.string.screen_share_stopped_locked, device.name)))
-                    .setContentIntent(SessionLiveNotification.openApp(context))
-                    .setAutoCancel(true)
-                    .build(),
-            )
-        }
-        runCatching { post() }.onFailure { Log.w(TAG, "The share-stopped notice could not be shown (${it.javaClass.simpleName})") }
-    }
+    private fun postShareStoppedLockedNotice() =
+        SessionLiveNotification.shareEnded(context, device.deviceId, context.getString(R.string.screen_share_stopped_locked, device.name))
 
     fun stopPhoneScreenCapture() {
         synchronized(lock) {
             unwatchDisplay()
             audioEndsWithShareLocked()
             transport?.stopScreenCapture()
+            ParkedScreen.drop(device.deviceId)
         }
         // The plugin and the foreground service end with it: a stop that reached only the transport (End, the phone's own
         // Desk screen) left both believing the share ran, so the desk's next ask was answered with no prompt.
@@ -1776,6 +1761,7 @@ class WebRtcSessionCoordinator(
         // Every owner sends its full snapshot (battery, phone media, clipboard,
         // notifications…); the desk replaces its copy (contract Phase 1).
         device.onFeatureReady()
+        ParkedScreen.connected(device.deviceId)
         // F1: "Play <desk>'s sound here" asks again on every link (sessions end with the peer).
         if (org.desklink.mobile.plugins.audio.PhoneAudio.playDeskSound(context, device.deviceId)) requestDeskSoundLocked()
         // The person was watching the desktop when the old peer went:
@@ -2278,8 +2264,9 @@ class WebRtcSessionCoordinator(
                     transport?.phoneViewer = neutralPeer
                     val wantControl = message.wantControl == true
                     wantControlSession = message.remoteSessionId.takeIf { wantControl }
-                    // Asked again while the capture runs: no prompt is needed, and the new session is ready now.
-                    if (transport?.isCapturingScreen() == true) {
+                    // Asked again while the capture runs, or by the computer it was running for when the link dropped: no prompt is
+                    // needed, and the new session is ready now.
+                    if (transport?.isCapturingScreen() == true || resumeParkedShareLocked(message.neutral, offeredHere)) {
                         announcePhoneScreenLocked(binding, attemptId, wire)
                     } else {
                         val plan = holderPlanFor(message.neutral, offeredHere)
@@ -2480,6 +2467,26 @@ class WebRtcSessionCoordinator(
             "${message.kind.wireName} → ${remoteSession.snapshot().state.name}" +
                 (message.reason?.let { ": $it" } ?: ""),
         )
+    }
+
+    /** Carries on with the share the last peer left behind ([ParkedScreen]), unless the person has since turned sharing off. */
+    private fun resumeParkedShareLocked(neutral: Boolean, offeredHere: Boolean): Boolean {
+        val active = transport ?: return false
+        if (!ParkedScreen.holds(device.deviceId)) return false
+        if (device.getPlugin(ScreenControlPlugin::class.java) == null || holderPlanFor(neutral, offeredHere) == ScreenExchange.HolderPlan.DENY) return false
+        val capture = ParkedScreen.take(device.deviceId) ?: return false
+        val geometry = screenGeometry()
+        return runCatching { active.adoptScreenCapture(capture, geometry.first, geometry.second) }
+            .onSuccess {
+                sharedGeometry = geometry
+                Log.i(TAG, "The screen share carries on over the new connection")
+                PhoneScreenCaptureService.refreshNotice(context)
+            }
+            .onFailure {
+                Log.w(TAG, "Could not carry the screen share on (${it.javaClass.simpleName})")
+                transportCleanup.execute { if (active.isCapturingScreen()) active.stopScreenCapture() else capture.end() }
+            }
+            .isSuccess
     }
 
     private fun holderPlanFor(neutral: Boolean, offeredHere: Boolean) = ScreenExchange.holderPlan(
@@ -3271,9 +3278,14 @@ class WebRtcSessionCoordinator(
         }
         releaseHeldInput(); remoteSession.stop()
         endAudioWithPeerLocked()
+        // This phone's screen was being shared: the capture waits for the next connection instead of ending with this one.
+        transport?.detachScreenCapture()?.let { ParkedScreen.park(context, device.deviceId, it) }
+        ParkedScreen.linkLost(device.deviceId)
+        val shareKept = ParkedScreen.holds(device.deviceId)
+        if (shareKept) PhoneScreenCaptureService.refreshNotice(context)
         device.getPlugin(ScreenControlPlugin::class.java)?.let { screen ->
             screen.clearRemoteVideoTrack()
-            if (transport != null) screen.onCapturePeerClosed()
+            if (transport != null) screen.onCapturePeerClosed(kept = shareKept)
             if (hadRemoteSession) {
                 screen.onRemoteSessionEnded(context.getString(R.string.remote_screen_interrupted))
             }

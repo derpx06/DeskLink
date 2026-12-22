@@ -208,6 +208,7 @@ class TerminalActivity : AppCompatActivity() {
 
     /** A create was sent for this screen; the id that comes back is its to show. Any other id is nobody's. */
     private var creating by mutableStateOf(false)
+    private var createdAt = 0L
 
     /** The grid the terminal screen last had (rows, columns): a new session is made for it, not for 80x24. */
     private val remembered: Pair<Int, Int> get() = TerminalView.rememberedGrid(this, FALLBACK_ROWS, FALLBACK_COLS)
@@ -286,6 +287,10 @@ class TerminalActivity : AppCompatActivity() {
 
     /** Sends the create, and from now on the id that comes back is this screen's to show. */
     private fun createSession(client: TerminalClient, launcher: String?, cwd: String?) {
+        // A second tap on "+" is the same wish, not a second terminal (an answer that never comes does not block the button for good).
+        val now = android.os.SystemClock.elapsedRealtime()
+        if (creating && now - createdAt < 3_000) return
+        createdAt = now
         creating = true
         client.create(remembered.first, remembered.second, launcher?.let(::listOf), cwd)
     }
@@ -426,8 +431,10 @@ class TerminalActivity : AppCompatActivity() {
                     else -> it
                 }
                 client.clearError()
-                // Nothing to show yet (a session that could not be started): the tab, with the reason.
-                if (openId == null) toTerminalsTab(text) else snackbar.showSnackbar(text)
+                creating = false
+                // Nothing to show yet (a session that could not be started): the tab, with the reason. Shown from the activity's
+                // scope: clearing the error ends this effect, and took the message away with it.
+                if (openId == null) toTerminalsTab(text) else lifecycleScope.launch { snackbar.showSnackbar(text) }
             }
         }
         // Ended from the desk: back to the Terminals tab, which the client is already refreshing. The

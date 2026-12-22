@@ -33,12 +33,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.animation.slideInHorizontally
-import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.WindowInsets
@@ -310,8 +305,10 @@ class MainActivity : AppCompatActivity(), OnSharedPreferenceChangeListener {
         savedInstanceState?.getStringArrayList(STATE_TABS)?.let { nav = TabNav.restore(it) }
         notesEditing.value = savedInstanceState?.getString(STATE_NOTE)
         if (savedInstanceState?.containsKey(STATE_NOTES_SEGMENT) == true) notesSegment = savedInstanceState.getInt(STATE_NOTES_SEGMENT)
-        // A "replace this pairing?" question cannot be resumed (the scan is gone): a restored scan screen goes back to where it began.
-        if (savedInstanceState != null) while (stack.size > 1 && stack.last() == SCAN) stack.removeAt(stack.lastIndex)
+        // Android ended the app: the scan is gone, so a restored scan screen goes back to where it began. A rotation keeps it.
+        val scan = androidx.lifecycle.ViewModelProvider(this)[QrScanHolder::class.java]
+        if (savedInstanceState != null && !scan.kept) while (stack.size > 1 && stack.last() == SCAN) stack.removeAt(stack.lastIndex)
+        scan.kept = true
         if (savedInstanceState == null) handleIntent(intent)
 
         // On a cold start it stays while the paired computer is looked for, [FirstRun.SPLASH_MAX_MS] at most, so Home does not
@@ -622,19 +619,9 @@ class MainActivity : AppCompatActivity(), OnSharedPreferenceChangeListener {
                 },
                 targetState = stack.last(),
                 transitionSpec = {
-                    val ease = org.desklink.mobile.ui.compose.DeskLinkMotion.emphasized
-                    val ms = org.desklink.mobile.ui.compose.DeskLinkMotion.NAV
                     // A route opened over the one before slides in from the side and the old one drifts back; going back reverses it.
-                    val dir = org.desklink.mobile.ui.compose.shell.RouteMotion.direction(stack, initialState, targetState)
-                    when {
-                        reducedMotion -> fadeIn(tween(org.desklink.mobile.ui.compose.DeskLinkMotion.REDUCED_FADE)) togetherWith fadeOut(tween(0))
-                        dir == 0 -> fadeIn(tween(ms - 100, delayMillis = 90)) togetherWith fadeOut(tween(90)) // unrelated: fade through
-                        else -> {
-                            val s = if (rtl) -dir else dir
-                            (slideInHorizontally(tween(ms, easing = ease)) { s * it / 8 } + fadeIn(tween(ms, easing = ease))) togetherWith
-                                (slideOutHorizontally(tween(ms, easing = ease)) { -s * it / 8 } + fadeOut(tween(ms * 2 / 3, easing = ease)))
-                        }
-                    }.apply { targetContentZIndex = if (dir < 0) 0f else 1f }
+                    val moves = org.desklink.mobile.ui.compose.shell.RouteMotion
+                    moves.transform(moves.direction(stack, initialState, targetState), reducedMotion, rtl)
                 },
                 label = "screen",
             ) { route ->
@@ -852,7 +839,7 @@ class MainActivity : AppCompatActivity(), OnSharedPreferenceChangeListener {
         }
         // Settings opens at its list: a sub-page is not kept while another tab is showing.
         androidx.compose.runtime.LaunchedEffect(nav.selected) { if (nav.selected != AppTab.SETTINGS) nav.reset(AppTab.SETTINGS) }
-        TabsShell(nav, badges, onQuickAction = { quickAction(it, device) }, contentBehindBar = setOf(AppTab.HOME), swipeEnabled = notesEditing.value == null) { tab ->
+        TabsShell(nav, badges, onQuickAction = { quickAction(it, device) }, contentBehindBar = setOf(AppTab.HOME), swipeEnabled = notesEditing.value == null || nav.selected != AppTab.NOTES) { tab ->
             when (tab) {
                 AppTab.HOME -> HomeTab(device, paired)
                 AppTab.FILES -> FilesContent(device)
@@ -1076,7 +1063,7 @@ class MainActivity : AppCompatActivity(), OnSharedPreferenceChangeListener {
     private fun NotesContent(device: Device) {
         // Re-read the devices on every refresh tick: they are not observable state (the clipboard switch reads a preference).
         @Suppress("UNUSED_VARIABLE") val refresh = tick
-        androidx.activity.compose.BackHandler(enabled = notesEditing.value != null) { notesEditing.value = null }
+        androidx.activity.compose.BackHandler(enabled = notesEditing.value != null && org.desklink.mobile.ui.compose.shell.LocalPageSettled.current) { notesEditing.value = null }
         NotesTab(
             notes = notesUi,
             host = this,

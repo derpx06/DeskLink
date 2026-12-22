@@ -41,6 +41,7 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.collectAsState
 import androidx.compose.ui.Alignment
@@ -85,9 +86,10 @@ import org.desklink.mobile.ui.compose.tokens
 fun rememberAttPickers(env: AttEnv) {
     val context = LocalContext.current
     val res = LocalResources.current
-    var replacing by remember { mutableStateOf<String?>(null) }
-    var saving by remember { mutableStateOf<String?>(null) }
-    var camera by remember { mutableStateOf<java.io.File?>(null) }
+    // Kept across a rotation, or Android ending the app, while the picker or the camera is in front.
+    var replacing by rememberSaveable { mutableStateOf<String?>(null) }
+    var saving by rememberSaveable { mutableStateOf<String?>(null) }
+    var camera by rememberSaveable { mutableStateOf<String?>(null) }
     val media = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(AttLimitsUi.PICK_AT_ONCE)) { uris ->
         val r = replacing; replacing = null
         if (uris.isNotEmpty()) env.attach(uris, r)
@@ -97,7 +99,7 @@ fun rememberAttPickers(env: AttEnv) {
         if (uris.isNotEmpty()) env.attach(uris, r)
     }
     val shot = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { ok ->
-        val f = camera ?: return@rememberLauncherForActivityResult
+        val f = camera?.let { java.io.File(it) } ?: return@rememberLauncherForActivityResult
         camera = null
         if (ok) env.attachCameraFile(f) else f.delete()
     }
@@ -115,7 +117,7 @@ fun rememberAttPickers(env: AttEnv) {
             "file" -> files.launch(arrayOf("*/*"))
             "camera" -> {
                 val f = AttExternal.cameraFile(context)
-                camera = f
+                camera = f.path
                 runCatching { shot.launch(AttExternal.cameraUri(context, f)) }.onFailure { f.delete(); camera = null; env.toast(res.getString(R.string.att_err_no_camera)) }
             }
             "paste" -> clipboardImage(context)?.let { env.attach(listOf(it)) }
@@ -345,20 +347,31 @@ private fun AudioChip(hash: String, name: String, size: String, duration: Long?,
     var playing by remember { mutableStateOf(false) }
     var player by remember { mutableStateOf<android.media.MediaPlayer?>(null) }
     DisposableEffect(hash) { onDispose { runCatching { player?.release() }; player = null } }
+    // Being opened: a second tap on a player that is not ready put it in its error state for good.
+    var opening by remember { mutableStateOf(false) }
+    fun failed(m: android.media.MediaPlayer) {
+        m.release()
+        if (player === m) player = null
+        playing = false; opening = false
+        org.desklink.mobile.ui.compose.components.DeskToast.show(context, R.string.att_err_unreadable)
+    }
     fun toggle() {
+        if (opening) return
         val p = player
         if (p != null) {
             if (playing) { p.pause(); playing = false } else { p.start(); playing = true }
             return
         }
+        val m = android.media.MediaPlayer()
+        player = m
+        opening = true
+        m.setOnCompletionListener { playing = false; it.seekTo(0) }
+        m.setOnPreparedListener { opening = false; it.start(); playing = true }
+        m.setOnErrorListener { it, _, _ -> failed(it); true }
         runCatching {
-            val m = android.media.MediaPlayer()
             m.setDataSource(BlobDataSource(Attachments.store(context), hash))
-            m.setOnCompletionListener { playing = false; it.seekTo(0) }
-            m.setOnPreparedListener { it.start(); playing = true }
             m.prepareAsync()
-            player = m
-        }
+        }.onFailure { failed(m) }
     }
     Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).background(t.surface2, RoundedCornerShape(14.dp)).padding(horizontal = 4.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
         DeskIconButton(

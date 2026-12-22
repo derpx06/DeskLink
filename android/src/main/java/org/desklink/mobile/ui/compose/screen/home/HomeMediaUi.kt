@@ -625,7 +625,7 @@ internal fun NowPlayingOverlay(media: HomeMedia?, actions: HomeActions, cardArt:
     val visible by remember { derivedStateOf { open || progress.value > 0f } }
     val shown = last
     if (!visible || shown == null) return
-    BackHandler(open, onClose)
+    BackHandler(open && org.desklink.mobile.ui.compose.shell.LocalPageSettled.current, onClose)
     // Calm: the app's own accent, never the cover's colours.
     val palette = remember(t) { MediaPalette(t.text, t.bg) }
     // A message while this screen is open goes to the top, off the controls.

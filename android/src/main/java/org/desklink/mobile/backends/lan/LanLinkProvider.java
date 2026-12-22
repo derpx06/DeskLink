@@ -1043,6 +1043,16 @@ public class LanLinkProvider extends BaseLinkProvider {
         announceBurst(network, true, false);
     }
 
+    /** Whether a link runs over one of [gone], this phone's addresses that just went away (also when that cannot be told). */
+    public boolean usesAnyOf(java.util.Set<InetAddress> gone) {
+        if (visibleDevices.isEmpty()) return true;
+        for (LanLink link : visibleDevices.values()) {
+            InetAddress local = link.getLocalAddress();
+            if (local == null || gone.contains(local)) return true;
+        }
+        return false;
+    }
+
     /**
      * A LAN network came up or back (F20): what backed off during the outage gets a fresh try, and
      * the burst (which dials the paired desks' last addresses, bound to this network) is not

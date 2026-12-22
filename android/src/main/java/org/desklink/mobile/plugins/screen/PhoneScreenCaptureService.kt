@@ -92,6 +92,7 @@ class PhoneScreenCaptureService : Service() {
         if (sharingDeviceId == deviceId) sharingDeviceId = null
         org.desklink.mobile.BackgroundService.instance?.recheckPowerLease()
         DeskLinkApplication.getInstance().stopWebRtcScreenCapture(deviceId)
+        org.desklink.mobile.webrtc.ParkedScreen.drop(deviceId) // also when the computer has no coordinator just now
         super.onDestroy()
     }
 
@@ -136,9 +137,10 @@ class PhoneScreenCaptureService : Service() {
         fun refreshNotice(context: Context) {
             val id = sharingDeviceId ?: return
             val app = DeskLinkApplication.getInstance()
-            val coordinator = app.webRtcCoordinator(id) ?: return
-            val snapshot = coordinator.remoteSessionSnapshot()
-            val controlling = snapshot.hasControlLease && snapshot.direction == org.desklink.mobile.webrtc.WebRtcScreenDirection.PHONE_TO_DESKTOP
+            val waiting = org.desklink.mobile.webrtc.ParkedScreen.holds(id)
+            val snapshot = app.webRtcCoordinator(id)?.remoteSessionSnapshot()
+            if (snapshot == null && !waiting) return
+            val controlling = snapshot != null && snapshot.hasControlLease && snapshot.direction == org.desklink.mobile.webrtc.WebRtcScreenDirection.PHONE_TO_DESKTOP
             val hearing = org.desklink.mobile.plugins.audio.PhoneAudio.sendingTo == id
             val manager = androidx.core.app.NotificationManagerCompat.from(context)
             if (!manager.areNotificationsEnabled()) return
@@ -151,7 +153,7 @@ class PhoneScreenCaptureService : Service() {
                 .setSmallIcon(R.drawable.ic_notification)
                 .setContentTitle(context.getString(R.string.transfer_note_title))
                 .setSubText(desk)
-                .setContentText(context.getString(R.string.screen_share_live_title, desk) + " · " + noticeText(context, desk, controlling, hearing))
+                .setContentText(if (waiting) context.getString(R.string.screen_share_waiting, desk) else context.getString(R.string.screen_share_live_title, desk) + " · " + noticeText(context, desk, controlling, hearing))
                 .setColor(SessionLiveNotification.color(context))
                 .setOngoing(true)
                 .setContentIntent(SessionLiveNotification.openApp(context))
@@ -161,6 +163,12 @@ class PhoneScreenCaptureService : Service() {
             runCatching { @Suppress("MissingPermission") manager.notify(NOTIFICATION_ID, notification) }
             // The share ended while this was being built: nothing is shared, so no notice may stay behind.
             if (sharingDeviceId == null) runCatching { manager.cancel(NOTIFICATION_ID) }
+        }
+
+        /** Ends the share with [deviceId] at once, running or waiting for its connection (it was unpaired). */
+        fun endFor(context: Context, deviceId: String) {
+            org.desklink.mobile.webrtc.ParkedScreen.drop(deviceId)
+            if (sharingDeviceId == deviceId) context.stopService(Intent(context, PhoneScreenCaptureService::class.java))
         }
 
         private const val TAG = "DeskLink/PhoneScreen"

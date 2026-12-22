@@ -20,7 +20,7 @@ fun NotesStore.listed(context: Context): List<Note> = notes(context).filter { !i
  * the keyboard cursor and the derived [snapshot]. One per Notes tab; the search text stays with the caller (memory only).
  */
 @Stable
-class NotesListState(private val context: Context, initial: NotesViewState, railOpen: Boolean) {
+class NotesListState(private val context: Context, initial: NotesViewState, railOpen: Boolean, /** Outlives the list, which a phone takes away while a note is open. */ val scroll: androidx.compose.foundation.lazy.LazyListState = androidx.compose.foundation.lazy.LazyListState()) {
     var view by mutableStateOf(initial.view)
         private set
     var sort by mutableStateOf(initial.sort)
@@ -67,6 +67,7 @@ class NotesListState(private val context: Context, initial: NotesViewState, rail
 
 @Composable
 fun rememberNotesListState(context: Context): NotesListState {
+    val scroll = androidx.compose.foundation.lazy.rememberLazyListState()
     val rail = rememberSaveable { NotesListState.railPref(context) }
-    return remember { NotesListState(context, NotesViewState.load(context), rail) }
+    return remember { NotesListState(context, NotesViewState.load(context), rail, scroll) }
 }

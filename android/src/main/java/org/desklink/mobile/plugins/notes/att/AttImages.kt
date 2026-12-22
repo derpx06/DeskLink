@@ -49,7 +49,7 @@ object AttImages : ImageProcessor {
         return ProcessedImage(out.toByteArray(), if (png) "image/png" else "image/jpeg")
     }
 
-    private fun orientationDegrees(o: Int) = when (o) {
+    fun orientationDegrees(o: Int) = when (o) {
         ExifInterface.ORIENTATION_ROTATE_90 -> 90
         ExifInterface.ORIENTATION_ROTATE_180 -> 180
         ExifInterface.ORIENTATION_ROTATE_270 -> 270

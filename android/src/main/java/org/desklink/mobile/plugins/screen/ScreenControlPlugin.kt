@@ -99,7 +99,8 @@ class ScreenControlPlugin : Plugin() {
 
     override fun onDestroy() {
         if (current[device.deviceId] === this) current.remove(device.deviceId)
-        stopCaptureIfMine()
+        // Plugins are unloaded when the computer goes out of reach; a share waiting for it to come back is not over.
+        if (!org.desklink.mobile.webrtc.ParkedScreen.holds(device.deviceId) || !device.isPluginEnabled(pluginKey)) stopCaptureIfMine()
         phoneCaptureRequested = false
         screenSessionActive = false
         // Not the remote track: it belongs to the WebRTC peer, which delivers
@@ -333,8 +334,9 @@ class ScreenControlPlugin : Plugin() {
      * with it. Left as it was, the service kept running and the plugin still
      * thought capture was live — so the next request from the desktop was
      * skipped: no prompt, no picture, "waiting" forever. */
-    fun onCapturePeerClosed() {
-        stopCaptureIfMine()
+    fun onCapturePeerClosed(kept: Boolean = false) {
+        // [kept]: the capture waits for the next connection (ParkedScreen), and the service with its Stop stays up with it.
+        if (!kept) stopCaptureIfMine()
         phoneCaptureRequested = false
         promptedAt = null
         screenSessionActive = false

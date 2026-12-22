@@ -55,7 +55,7 @@ class PrimerBehaviourTest {
     }
 
     @Test fun everyEntryIsShortAndNoPermissionIsInTwoEntries() {
-        for (s in PrimerTable.all) assertTrue("${s.id} has at most 3 will / will-not lines", s.will.size + s.willNot.size in 1..3)
+        for (s in PrimerTable.all) assertTrue("${s.id} gives one short reason", compose.activity.getString(s.reason).length in 20..110)
         val all = PrimerTable.all.flatMap { it.permissions }
         assertEquals(all.size, all.toSet().size)
         assertEquals("camera", PrimerTable.forPermissions(camera.asList())?.id)

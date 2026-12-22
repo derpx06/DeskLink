@@ -5,6 +5,7 @@
  */
 package org.desklink.mobile.plugins.notes
 
+import org.desklink.mobile.ui.compose.itemMotion
 import org.desklink.mobile.ui.compose.screenTopPadding
 import org.desklink.mobile.ui.compose.components.DeskToast
 import org.desklink.mobile.ui.compose.components.DialogAction
@@ -165,6 +166,7 @@ internal fun NotesUi.NotesListScreen(
             DeskSearchField(ownQuery, { ownQuery = it }, stringResource(R.string.notes_search), stringResource(R.string.palette_clear), Modifier.padding(horizontal = 16.dp))
         }
         var confirmForever by remember { mutableStateOf<List<String>?>(null) }
+        androidx.activity.compose.BackHandler(state.selecting && org.desklink.mobile.ui.compose.shell.LocalPageSettled.current) { state.endSelection() }
         if (!state.selecting) NotebookPicker(Modifier.padding(horizontal = 4.dp))
         if (state.selecting) NotesSelectionBar(state, snap) { confirmForever = it }
         else if (chips) NotesViewChips(state, snap, Modifier.padding(top = 4.dp))
@@ -212,7 +214,7 @@ internal fun NotesUi.NotesListScreen(
             } else if (rows.isEmpty()) {
                 NotesEmpty(state, query, onClearQuery, Modifier.padding(bottom = if (floatingNew) 88.dp else 0.dp).verticalScroll(rememberScrollState()))
             } else {
-                val listState = androidx.compose.foundation.lazy.rememberLazyListState()
+                val listState = state.scroll
                 org.desklink.mobile.ui.compose.TrackAtmosphere(listState)
                 val grouped = state.view != NoteView.Trash && state.view != NoteView.Archive
                 val anyPinned = grouped && rows.any { it.first.pinned }
@@ -236,7 +238,7 @@ internal fun NotesUi.NotesListScreen(
                             // One grouped surface per run of notes: the first row rounds the top, the last the bottom (24 dp).
                             val corner = 24.dp
                             val groupShape = RoundedCornerShape(topStart = if (first) corner else 0.dp, topEnd = if (first) corner else 0.dp, bottomStart = if (last) corner else 0.dp, bottomEnd = if (last) corner else 0.dp)
-                            Box(Modifier.animateItem().then(if (animateIn && index < 6) Modifier.enter(index) else Modifier).clip(groupShape).background(t.surface)) {
+                            Box(itemMotion().then(if (animateIn && index < 6) Modifier.enter(index) else Modifier).clip(groupShape).background(t.surface)) {
                                 val open = editing.value == s.id || state.cursor == s.id
                                 val checked = s.id in state.selected
                                 val onOpen = { if (state.selecting) state.toggle(s.id) else editing.value = s.id }
@@ -455,7 +457,7 @@ internal fun NotesUi.SnippetsScreen(externalQuery: String) {
             LazyColumn(contentPadding = PaddingValues(bottom = 24.dp)) {
                 items(snippets, key = { it.id }) { snippet ->
                     val copyLabel = stringResource(R.string.snippets_copy_named, snippet.label)
-                    Column(Modifier.fillMaxWidth().animateItem()) {
+                    Column(itemMotion().fillMaxWidth()) {
                         Row(Modifier.fillMaxWidth().padding(start = 16.dp), verticalAlignment = Alignment.CenterVertically) {
                             // Copy is the snippet's one tap, anywhere on the row; the label names the snippet for TalkBack.
                             Row(

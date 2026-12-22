@@ -68,6 +68,7 @@ class FileTransferManagerTest {
         val delivered = CopyOnWriteArrayList<Received>()
         var publishFailure: java.io.IOException? = null
         var free = Long.MAX_VALUE
+        var freeAfterAccept: Long? = null
         var publishes = 0
         val destination = object : org.desklink.mobile.plugins.share.ReceiveDestination {
             override fun freeBytes() = free
@@ -89,6 +90,7 @@ class FileTransferManagerTest {
             override fun sendControl(control: WebRtcFileControl) {
                 if (linkDown) throw org.desklink.mobile.transport.TransportError(org.desklink.mobile.transport.TransportErrorCode.CLOSED, "closed")
                 sent += control
+                if (control.action == WebRtcFileAction.ACCEPT) freeAfterAccept?.let { free = it }
                 outControl.add(control)
             }
             override fun sendFrame(message: ByteArray) {
@@ -194,6 +196,7 @@ class FileTransferManagerTest {
         phone = Side(phoneContext, phoneWire, deskWire, phoneLanes)
         val deskDir = tmp.newFolder()
         val deskContext = mockk<Context>()
+        every { deskContext.resources } returns phoneContext.resources // sizes are formatted with them
         every { deskContext.applicationContext } returns deskContext
         every { deskContext.filesDir } returns deskDir
         desk = Side(deskContext, deskWire, phoneWire, deskLanes)
@@ -316,9 +319,20 @@ class FileTransferManagerTest {
     }
 
     @Test
+    fun aFileThatCouldBeReceivedButNotSavedIsRefusedBeforeItIsSent() {
+        val bytes = data(FileV2.BLOCK_BYTES + 5)
+        desk.free = bytes.size + org.desklink.mobile.plugins.share.UnpublishedFiles.RESERVE_BYTES // one copy, not two
+        assertFalse(runUntilDone(startSend(share(bytes, "big.bin"), Recorder())))
+        val error = desk.sent.last { it.action == WebRtcFileAction.ERROR }
+        assertEquals(FileCodes.STORAGE_FULL, error.code)
+        assertTrue(error.message, error.message.orEmpty().contains("Free up"))
+        assertTrue("nothing was received", desk.sent.none { it.action == WebRtcFileAction.ACCEPT })
+    }
+
+    @Test
     fun withoutRoomForASecondWholeCopyNothingIsPublishedAndTheFileIsKept() {
         val bytes = data(FileV2.BLOCK_BYTES + 5)
-        desk.free = bytes.size + 1024L // the copy needs the size plus a reserve
+        desk.freeAfterAccept = bytes.size + 1024L // the copy needs the size plus a reserve; the room went while it arrived
         val recorder = Recorder()
         assertFalse(runUntilDone(startSend(share(bytes, "big.bin"), recorder)))
         assertEquals("checked before a long copy that would fail halfway", 0, desk.publishes)

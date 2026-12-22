@@ -53,6 +53,25 @@ object SessionLiveNotification {
         }
     }
 
+    /** This phone's own share ended without the person ending it: [why], and it stays until read. */
+    fun shareEnded(context: Context, deviceId: String, why: String) {
+        ensureChannel(context)
+        runCatching {
+            @android.annotation.SuppressLint("MissingPermission")
+            NotificationManagerCompat.from(context).notify(
+                "share-stopped-$deviceId", 0x5348,
+                NotificationCompat.Builder(context, CHANNEL)
+                    .setSmallIcon(R.drawable.ic_notification)
+                    .setContentTitle(context.getString(R.string.screen_share_stopped))
+                    .setContentText(why)
+                    .setStyle(NotificationCompat.BigTextStyle().bigText(why))
+                    .setContentIntent(openApp(context))
+                    .setAutoCancel(true)
+                    .build(),
+            )
+        }.onFailure { android.util.Log.w("DeskLink/PhoneScreen", "The share-stopped notice could not be shown (${it.javaClass.simpleName})") }
+    }
+
     /**
      * Derived, never asserted: what is live is read from the session state itself (the desk view
      * from the screen plugin, terminals from the app-owned terminal client), so a lost link, a

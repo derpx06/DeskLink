@@ -197,6 +197,19 @@ class BackgroundService : Service() {
     }
 
     /**
+     * This phone lost [gone]. The network the links run over: everything is rebuilt at once. Another one (a USB adapter
+     * unplugged, a second network left): the links are fine, and dropping them ended whatever was running, a screen share too.
+     * The peers are only asked for a sign of life, in case one of them did use it.
+     */
+    private fun onAddressesGone(gone: Set<java.net.InetAddress>) {
+        if (linkProviders.filterIsInstance<org.desklink.mobile.backends.lan.LanLinkProvider>().any { it.usesAnyOf(gone) }) {
+            onLocalNetworkMoved(null)
+        } else {
+            org.desklink.mobile.helpers.ThreadHelper.execute { runCatching { applicationInstance.onScreenOn() } }
+        }
+    }
+
+    /**
      * The interface the links and WebRTC candidates were bound to is gone or
      * re-addressed: drop the LAN links, re-announce, and rebuild WebRTC now
      * rather than waiting out its 15 s silence budget.
@@ -310,7 +323,7 @@ class BackgroundService : Service() {
                 // Any lost LAN network may have carried the links. Capabilities
                 // can't be read for a lost network, so the address map decides:
                 // VPNs never get an entry (see onLinkPropertiesChanged).
-                if (linkAddresses.remove(network) != null) onLocalNetworkMoved(null)
+                linkAddresses.remove(network)?.let(::onAddressesGone)
             }
 
             override fun onLinkPropertiesChanged(network: Network, properties: LinkProperties) {
@@ -325,10 +338,11 @@ class BackgroundService : Service() {
                 val previous = linkAddresses.put(network, addresses)
                 // The first report just records the baseline. A later change
                 // is a DHCP renewal or roam that re-addressed the interface.
-                if (previous != null && previous != addresses) {
-                    Log.i("BackgroundService", "Local address changed")
-                    onLocalNetworkMoved(network)
-                }
+                if (previous == null || previous == addresses) return
+                Log.i("BackgroundService", "Local address changed")
+                val gone = previous - addresses
+                // An address gained takes nothing away: the links stay, and the new one is announced.
+                if (gone.isEmpty()) networkAvailable(network) else onAddressesGone(gone)
             }
         }
         networkCallback = callback

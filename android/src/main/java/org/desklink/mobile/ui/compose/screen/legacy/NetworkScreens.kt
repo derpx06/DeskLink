@@ -89,7 +89,7 @@ sealed interface HostCheck {
 fun checkHost(text: String, existing: List<String>, editingIndex: Int): HostCheck {
     val host = text.trim()
     if (!org.desklink.mobile.DeviceHost.isValidDeviceHost(host)) return HostCheck.Bad(R.string.device_host_invalid)
-    if (host in existing) return if (editingIndex >= 0 && existing[editingIndex] == host) HostCheck.Unchanged else HostCheck.Bad(R.string.device_host_duplicate)
+    if (host in existing) return if (existing.getOrNull(editingIndex) == host) HostCheck.Unchanged else HostCheck.Bad(R.string.device_host_duplicate)
     return HostCheck.Ok(host)
 }
 
@@ -107,16 +107,17 @@ fun CustomDevicesScreen(
     onDelete: (index: Int) -> Unit,
 ) {
     val t = tokens
-    // -1 = adding, n = editing the n-th saved address.
-    var editing by rememberSaveable { mutableStateOf(-1) }
+    // The saved address being edited (null = adding): by its words, since a delete or an Undo moves the rows.
+    var editing by rememberSaveable { mutableStateOf<String?>(null) }
     var text by rememberSaveable { mutableStateOf("") }
     var error by rememberSaveable { mutableStateOf<Int?>(null) }
     var focused by remember { mutableStateOf(false) }
     val existing = rows.map { it.address }
     val connect = {
-        when (val check = checkHost(text, existing, editing)) {
-            is HostCheck.Ok -> { onSave(editing, check.host); text = ""; editing = -1; error = null }
-            HostCheck.Unchanged -> { text = ""; editing = -1; error = null }
+        val index = existing.indexOf(editing)
+        when (val check = checkHost(text, existing, index)) {
+            is HostCheck.Ok -> { onSave(index, check.host); text = ""; editing = null; error = null }
+            HostCheck.Unchanged -> { text = ""; editing = null; error = null }
             is HostCheck.Bad -> error = check.message
         }
     }
@@ -159,8 +160,8 @@ fun CustomDevicesScreen(
                 // Saved addresses: tap to edit, the bin removes.
                 rows.forEachIndexed { i, row ->
                     Row(
-                        Modifier.fillMaxWidth().heightIn(min = 56.dp).background(if (i == editing) t.accentContainer else t.surface2, RoundedCornerShape(28.dp))
-                            .clickable(role = Role.Button) { editing = i; text = row.address; error = null }.padding(start = 20.dp, end = 4.dp),
+                        Modifier.fillMaxWidth().heightIn(min = 56.dp).background(if (row.address == editing) t.accentContainer else t.surface2, RoundedCornerShape(28.dp))
+                            .clickable(role = Role.Button) { editing = row.address; text = row.address; error = null }.padding(start = 20.dp, end = 4.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Column(Modifier.weight(1f).padding(vertical = 8.dp)) {

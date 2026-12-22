@@ -29,7 +29,7 @@
     <string name="update_checksum_copied">Checksum copied</string>
     <string name="update_not_now">Not now</string>
     <string name="update_skip">Skip this version</string>
-    <string name="update_signature_note">Install the update the same way you installed DeskLink. An app signed with a different key can\'t update this one; you would have to uninstall it first, which removes its pairings.</string>
+    <string name="update_signature_note">Install the update the way you installed DeskLink. An app signed with a different key can\'t update this one.</string>
     <string name="update_required_title">Update needed</string>
     <string name="update_required_body">This version can\'t connect to computers running DeskLink %1$s or newer. Update to keep using it. Your computers stay paired.</string>
     <string name="update_no_browser">Couldn\'t open the link</string>
@@ -54,7 +54,7 @@
     <string name="update_skipped">Skipped %1$s</string>
     <string name="update_undo">Undo</string>
     <string name="update_not_set_up">Updates aren\'t set up in this build</string>
-    <string name="update_share">DeskLink asks its update server for the newest version once a day. The request does not include your name, your device ID or anything about your computers. The server can see your network address, as any website can. The answer is signed, and DeskLink ignores anything that is not.</string>
+    <string name="update_share">DeskLink asks its update server for the newest version once a day. Nothing about you or your devices is sent; like any website, the server sees your network address. The answer is signed, and anything else is ignored.</string>
 
     <!-- The one muted line under the computer\'s name -->
     <string name="update_skew_older">Runs DeskLink %1$s. Update it for the newest features.</string>

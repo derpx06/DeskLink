@@ -62,6 +62,7 @@
     <string name="ne_source_hint">Markdown source</string>
     <string name="ne_archived">Note archived</string>
     <string name="ne_trashed">Moved to trash</string>
+    <string name="ne_write_first">Write something first.</string>
     <string name="ne_duplicated">Copy made</string>
     <string name="ne_trash_banner">This note is in the trash</string>
     <string name="ne_restore">Restore</string>

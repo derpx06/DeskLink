@@ -115,15 +115,28 @@ object Thumbnails {
             null
         }
 
-    /** Decodes at the smallest power-of-two scale still at least [sizePx] on the short side. */
+    /** 64 MB in memory: a very long screenshot decoded at full size was more than a canvas may draw. */
+    private const val MAX_PIXELS = 16_000_000L
+
+    /** Decodes upright (EXIF) at the smallest power-of-two scale still at least [sizePx] on the short side, within [MAX_PIXELS]. */
     fun decodeSampled(context: Context, uri: Uri, sizePx: Int): Bitmap? {
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, bounds) }
         if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
         var sample = 1
-        while (minOf(bounds.outWidth, bounds.outHeight) / (sample * 2) >= sizePx) sample *= 2
+        while (minOf(bounds.outWidth, bounds.outHeight) / (sample * 2) >= sizePx ||
+            bounds.outWidth.toLong() * bounds.outHeight / (sample.toLong() * sample) > MAX_PIXELS
+        ) sample *= 2
         val options = BitmapFactory.Options().apply { inSampleSize = sample }
-        return context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, options) }
+        val bitmap = context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, options) } ?: return null
+        val turned = runCatching {
+            context.contentResolver.openInputStream(uri)?.use {
+                val orientation = android.media.ExifInterface(it).getAttributeInt(android.media.ExifInterface.TAG_ORIENTATION, 1)
+                org.desklink.mobile.plugins.notes.att.AttImages.orientationDegrees(orientation)
+            }
+        }.getOrNull() ?: 0
+        if (turned == 0) return bitmap
+        return Bitmap.createBitmap(bitmap, 0, 0, bitmap.width, bitmap.height, android.graphics.Matrix().apply { postRotate(turned.toFloat()) }, true)
     }
 
     /** A PDF's first page on white, at most [sizePx] wide (and never more than twice as tall). */

@@ -80,6 +80,12 @@ public class LanLink extends BaseLink {
         return current == null ? null : current.getInetAddress();
     }
 
+    /** This phone's own address on the link: the network it runs over. Null once the socket is gone. */
+    public java.net.InetAddress getLocalAddress() {
+        SSLSocket current = socket;
+        return current == null ? null : current.getLocalAddress();
+    }
+
     /** Guards writes to {@link #socket}, which several threads share. */
     private final Object writeLock = new Object();
 

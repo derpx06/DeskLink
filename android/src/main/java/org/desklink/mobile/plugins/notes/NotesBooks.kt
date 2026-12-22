@@ -42,26 +42,27 @@ class NotesBooks {
     }
 
     /**
-     * Brings the notebooks in line with [computers]: names are remembered, a computer paired again under a new id
-     * (same name, nothing in its new notebook) gets its old one back, and a sole computer takes "This phone".
+     * [new] is the computer that was [old], paired again under a new identity ([org.desklink.mobile.PairingReplacement]): it gets
+     * its notebook back, unless its new one already holds something. A shared name alone is not enough: two people's laptops are
+     * both called "ubuntu", and the second would have been sent the first one's notes.
+     */
+    fun adopt(old: String, new: String): Boolean {
+        if (old == new || books[new]?.hasContent() == true) return false
+        val shelf = books.remove(old) ?: return false
+        shelf.forgetPeer(old)
+        books[new] = shelf
+        if (selected == old) selected = new
+        names.remove(old)
+        return true
+    }
+
+    /**
+     * Brings the notebooks in line with [computers]: names are remembered and a sole computer takes "This phone".
      * True when anything changed.
      */
     fun resolve(computers: Map<String, String>): Boolean {
         var changed = false
-        for ((id, name) in computers) {
-            if (books[id]?.hasContent() != true) {
-                val old = names.entries.singleOrNull { it.value == name && it.key != id && it.key !in computers }?.key
-                val gone = old?.let { books.remove(it) }
-                if (gone != null) {
-                    gone.forgetPeer(old)
-                    books[id] = gone
-                    if (selected == old) selected = id
-                    changed = true
-                }
-                if (old != null) names.remove(old)
-            }
-            if (names.put(id, name) != name) changed = true
-        }
+        for ((id, name) in computers) if (names.put(id, name) != name) changed = true
         val only = computers.keys.singleOrNull()
         val local = books[LOCAL]
         if (only != null && local != null && local.hasAnything()) {

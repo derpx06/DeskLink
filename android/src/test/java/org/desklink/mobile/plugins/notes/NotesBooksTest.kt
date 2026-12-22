@@ -54,12 +54,14 @@ class NotesBooksTest {
     }
 
     @Test
-    fun aComputerPairedAgainUnderANewIdGetsItsNotebookBackAndAnotherNameDoesNot() {
+    fun aComputerPairedAgainUnderANewIdGetsItsNotebookBackAndANamesakeDoesNot() {
         val books = NotesBooks().apply { book(a).notes["x"] = note("x") }
         books.resolve(two)
         books.resolve(linkedMapOf("new-id-9999" to "Gamma", b to "Beta"))
         assertNotNull(books.books[a])
         books.resolve(linkedMapOf("new-id-8888" to "Alpha", b to "Beta"))
+        assertNotNull("only the name is the same: it is not sent the other computer's notes", books.books[a])
+        assertEquals(true, books.adopt(a, "new-id-8888"))
         assertEquals(setOf("x"), books.books.getValue("new-id-8888").notes.keys)
         assertNull(books.books[a])
     }

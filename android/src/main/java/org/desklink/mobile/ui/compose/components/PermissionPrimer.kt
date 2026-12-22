@@ -8,9 +8,6 @@ import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -22,9 +19,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.clearAndSetSemantics
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import org.desklink.mobile.R
 import org.desklink.mobile.helpers.PermissionRecovery
@@ -32,8 +26,8 @@ import org.desklink.mobile.ui.compose.DeskLinkType
 import org.desklink.mobile.ui.compose.tokens
 
 /**
- * The one table of what DeskLink tells a person before Android asks for a permission: the title, one plain reason, and a short
- * will / will-not list (three lines at most, pinned by a test). Nothing else in the app words a permission request.
+ * The one table of what DeskLink tells a person before Android asks for a permission: the title and one plain
+ * reason (Android's own prompt follows, so no more than that). Nothing else in the app words a permission request.
  */
 class PrimerSpec(
     val id: String,
@@ -42,26 +36,17 @@ class PrimerSpec(
     @StringRes val name: Int,
     @StringRes val title: Int,
     @StringRes val reason: Int,
-    val will: List<Int>,
-    val willNot: List<Int>,
 )
 
 object PrimerTable {
     val all: List<PrimerSpec> = listOf(
-        PrimerSpec("camera", setOf(Manifest.permission.CAMERA), R.drawable.sym_qr_code_scanner, R.string.primer_camera_name, R.string.primer_camera_title, R.string.primer_camera_reason,
-            listOf(R.string.primer_camera_will_1, R.string.primer_camera_will_2), listOf(R.string.primer_camera_not_1)),
-        PrimerSpec("notifications", setOf(Manifest.permission.POST_NOTIFICATIONS), R.drawable.sym_notifications_active, R.string.primer_notifications_name, R.string.primer_notifications_title, R.string.primer_notifications_reason,
-            listOf(R.string.primer_notifications_will_1), listOf(R.string.primer_notifications_not_1)),
-        PrimerSpec("microphone", setOf(Manifest.permission.RECORD_AUDIO), R.drawable.sym_mic, R.string.primer_microphone_name, R.string.primer_microphone_title, R.string.primer_microphone_reason,
-            listOf(R.string.primer_microphone_will_1, R.string.primer_microphone_will_2), listOf(R.string.primer_microphone_not_1)),
-        PrimerSpec("contacts", setOf(Manifest.permission.READ_CONTACTS), R.drawable.sym_person, R.string.primer_contacts_name, R.string.primer_contacts_title, R.string.primer_contacts_reason,
-            listOf(R.string.primer_contacts_will_1, R.string.primer_contacts_will_2), listOf(R.string.primer_contacts_not_1)),
-        PrimerSpec("calls", setOf(Manifest.permission.READ_PHONE_STATE, Manifest.permission.ANSWER_PHONE_CALLS, Manifest.permission.CALL_PHONE), R.drawable.sym_call, R.string.primer_calls_name, R.string.primer_calls_title, R.string.primer_calls_reason,
-            listOf(R.string.primer_calls_will_1, R.string.primer_calls_will_2), listOf(R.string.primer_calls_not_1)),
-        PrimerSpec("location", setOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION), R.drawable.sym_public, R.string.primer_location_name, R.string.primer_location_title, R.string.primer_location_reason,
-            listOf(R.string.primer_location_will_1), listOf(R.string.primer_location_not_1)),
-        PrimerSpec("files", setOf(Manifest.permission.WRITE_EXTERNAL_STORAGE), R.drawable.sym_photo_library, R.string.primer_files_name, R.string.primer_files_title, R.string.primer_files_reason,
-            listOf(R.string.primer_files_will_1), listOf(R.string.primer_files_not_1)),
+        PrimerSpec("camera", setOf(Manifest.permission.CAMERA), R.drawable.sym_qr_code_scanner, R.string.primer_camera_name, R.string.primer_camera_title, R.string.primer_camera_reason),
+        PrimerSpec("notifications", setOf(Manifest.permission.POST_NOTIFICATIONS), R.drawable.sym_notifications_active, R.string.primer_notifications_name, R.string.primer_notifications_title, R.string.primer_notifications_reason),
+        PrimerSpec("microphone", setOf(Manifest.permission.RECORD_AUDIO), R.drawable.sym_mic, R.string.primer_microphone_name, R.string.primer_microphone_title, R.string.primer_microphone_reason),
+        PrimerSpec("contacts", setOf(Manifest.permission.READ_CONTACTS), R.drawable.sym_person, R.string.primer_contacts_name, R.string.primer_contacts_title, R.string.primer_contacts_reason),
+        PrimerSpec("calls", setOf(Manifest.permission.READ_PHONE_STATE, Manifest.permission.ANSWER_PHONE_CALLS, Manifest.permission.CALL_PHONE), R.drawable.sym_call, R.string.primer_calls_name, R.string.primer_calls_title, R.string.primer_calls_reason),
+        PrimerSpec("location", setOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION), R.drawable.sym_public, R.string.primer_location_name, R.string.primer_location_title, R.string.primer_location_reason),
+        PrimerSpec("files", setOf(Manifest.permission.WRITE_EXTERNAL_STORAGE), R.drawable.sym_photo_library, R.string.primer_files_name, R.string.primer_files_title, R.string.primer_files_reason),
     )
 
     /** The entry for a request: the first one that holds any of [permissions] (calls and location ask several at once). */
@@ -161,7 +146,7 @@ fun PrimerHost() {
 }
 
 /**
- * The primer itself: why, what DeskLink will and will not do, then Continue (which starts Android's prompt) and Not now; when Android
+ * The primer itself: why, then Continue (which starts Android's prompt) and Not now; when Android
  * answered without asking ([blocked]) Open settings takes Continue's place. A consent dialog: its main button ignores taps for the
  * first moments and while another window covers it.
  */
@@ -182,9 +167,6 @@ fun PermissionPrimer(spec: PrimerSpec, blocked: Boolean, onContinue: () -> Unit,
                 }
                 if (blocked) {
                     Text(stringResource(R.string.primer_blocked_body), style = DeskLinkType.rowSummary, color = t.textDim)
-                } else {
-                    spec.will.forEach { PrimerLine(true, stringResource(it)) }
-                    spec.willNot.forEach { PrimerLine(false, stringResource(it)) }
                 }
             }
         },
@@ -193,24 +175,4 @@ fun PermissionPrimer(spec: PrimerSpec, blocked: Boolean, onContinue: () -> Unit,
         else DialogAction(stringResource(R.string.primer_continue)) { if (armed) onContinue() },
         dismiss = DialogAction(stringResource(R.string.setup_not_now)) { onNotNow() },
     )
-}
-
-/** One will / will-not line: a mark the eye reads and the whole sentence the screen reader reads ("DeskLink will: ..."). */
-@Composable
-private fun PrimerLine(will: Boolean, text: String) {
-    val t = tokens
-    val spoken = stringResource(if (will) R.string.primer_will_a11y else R.string.primer_will_not_a11y, text)
-    Row(
-        Modifier.fillMaxWidth().heightIn(min = 24.dp).clearAndSetSemantics { contentDescription = spoken },
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-        verticalAlignment = Alignment.Top,
-    ) {
-        Icon(
-            painterResource(if (will) R.drawable.sym_check_circle else R.drawable.sym_close),
-            contentDescription = null,
-            tint = if (will) t.mintText else t.textDim,
-            modifier = Modifier.padding(top = 2.dp).size(20.dp),
-        )
-        Text(text, style = DeskLinkType.rowSummary, color = t.text, modifier = Modifier.weight(1f))
-    }
 }

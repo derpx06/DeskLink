@@ -4,6 +4,10 @@
 package org.desklink.mobile.ui.compose.shell
 
 import android.os.Build
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.fadeIn
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
@@ -168,6 +172,39 @@ object RouteMotion {
             else -> 0
         }
     }
+
+    /** The move itself for [dir] (as [direction]): in from the side while the old one drifts back, reversed going back, a fade through for 0. */
+    fun transform(dir: Int, reduced: Boolean, rtl: Boolean): androidx.compose.animation.ContentTransform {
+        val ease = DeskLinkMotion.emphasized
+        val ms = DeskLinkMotion.NAV
+        return when {
+            reduced -> fadeIn(tween(DeskLinkMotion.REDUCED_FADE)) togetherWith fadeOut(tween(0))
+            dir == 0 -> fadeIn(tween(ms - 100, delayMillis = 90)) togetherWith fadeOut(tween(90)) // unrelated: fade through
+            else -> {
+                val s = if (rtl) -dir else dir
+                (slideInHorizontally(tween(ms, easing = ease)) { s * it / 8 } + fadeIn(tween(ms, easing = ease))) togetherWith
+                    (slideOutHorizontally(tween(ms, easing = ease)) { -s * it / 8 } + fadeOut(tween(ms * 2 / 3, easing = ease)))
+            }
+        }.apply { targetContentZIndex = if (dir < 0) 0f else 1f }
+    }
+}
+
+/**
+ * A page that replaces another inside a tab (a note over the list, a settings page over the list of pages) moves as a route does:
+ * a greater [depth] comes in from the side, a smaller one goes back, the same one fades through. Pages with one [contentKey] swap
+ * at once, for content that must never be on screen twice.
+ */
+@Composable
+fun <T> PageSwap(target: T, depth: (T) -> Int, contentKey: (T) -> Any? = { it }, content: @Composable (T) -> Unit) {
+    val reduced = rememberReducedMotion()
+    val rtl = androidx.compose.ui.platform.LocalLayoutDirection.current == LayoutDirection.Rtl
+    androidx.compose.animation.AnimatedContent(
+        targetState = target,
+        modifier = Modifier.fillMaxSize(),
+        transitionSpec = { RouteMotion.transform(depth(targetState).compareTo(depth(initialState)), reduced, rtl) },
+        contentKey = contentKey,
+        label = "page",
+    ) { content(it) }
 }
 
 /** The glow's colour for a link state: calm blue, amber while connecting, red when it cannot be reached. */
@@ -236,6 +273,8 @@ fun TabsShell(
                 }
             }
         }
+        // A jump cut short by another tap left the pages part faded: whichever way this one went, they come back.
+        if (fade.value < 1f) fade.animateTo(1f, tween(DeskLinkMotion.FAST))
     }
     // The pager is only on screen on a phone. Coming back to it (a rotation) it first goes to the selected tab, then follows swipes again.
     LaunchedEffect(pager, wide) {

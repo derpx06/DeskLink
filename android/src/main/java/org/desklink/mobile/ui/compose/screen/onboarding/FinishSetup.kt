@@ -11,6 +11,7 @@ import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.clickable
@@ -18,7 +19,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Icon
@@ -63,7 +63,6 @@ import org.desklink.mobile.ui.compose.components.ChecklistState
 import org.desklink.mobile.ui.compose.components.DeskDialog
 import org.desklink.mobile.ui.compose.components.DialogAction
 import org.desklink.mobile.ui.compose.components.GroupRow
-import org.desklink.mobile.ui.compose.components.DeskProgressBar
 import org.desklink.mobile.ui.compose.components.FlatDivider
 import org.desklink.mobile.ui.compose.components.SectionLabel
 import org.desklink.mobile.ui.compose.screen.settings.KEY_OEM_VISITED
@@ -143,8 +142,14 @@ internal fun FinishSetupCard(rows: List<PermissionRow>, expanded: Boolean, onExp
     val missing = finishSetupRows(rows)
     // The number is the rows listed, so it never reads "5 left" over 6 rows.
     val left = missing.size
+    if (missing.isEmpty()) return
+    // The last one opens its own screen; more are walked through in one go.
+    val actLabel = stringResource(if (left > 1) R.string.setup_allow_all else missing.first().actionLabel())
+    val act = if (left > 1) onAllowAll else missing.first().allow
     // The same glass card and 20 dp corner as the other Home banners ("Background keeps stopping"), so stacked they read as one family.
-    val shape = if (expanded) androidx.compose.foundation.shape.RoundedCornerShape(28.dp) else androidx.compose.foundation.shape.RoundedCornerShape(30.dp)
+    val shape = androidx.compose.foundation.shape.RoundedCornerShape(28.dp)
+    val reduced = org.desklink.mobile.ui.compose.components.rememberReducedMotion()
+    val turn by androidx.compose.animation.core.animateFloatAsState(if (expanded) 180f else 0f, androidx.compose.animation.core.tween(org.desklink.mobile.ui.compose.DeskLinkMotion.ms(org.desklink.mobile.ui.compose.DeskLinkMotion.BASE, reduced)), label = "chevron")
     // At a large font the title and its sentence need the whole width: the Open button goes under them.
     val crowded = androidx.compose.ui.platform.LocalDensity.current.fontScale >= 1.3f
     val state = stringResource(if (expanded) R.string.home_setup_expanded else R.string.home_setup_collapsed)
@@ -176,15 +181,21 @@ internal fun FinishSetupCard(rows: List<PermissionRow>, expanded: Boolean, onExp
                     pluralStringResource(R.plurals.home_setup_names, left, left, missing.first().title, left - 1),
                     style = org.desklink.mobile.ui.compose.DeskLinkType.meta, color = t.textDim,
                 )
-                if (!expanded && missing.isNotEmpty() && crowded) org.desklink.mobile.ui.compose.DeskTextButton(stringResource(missing.first().actionLabel()), missing.first().allow)
+                if (!expanded && crowded) org.desklink.mobile.ui.compose.DeskTextButton(actLabel, act)
             }
-            // Collapsed, the first missing one opens its own screen from here; open, the rows have their own buttons.
-            if (!expanded && missing.isNotEmpty() && !crowded) org.desklink.mobile.ui.compose.DeskTextButton(stringResource(missing.first().actionLabel()), missing.first().allow)
-            Icon(painterResource(if (expanded) R.drawable.sym_expand_less else R.drawable.sym_expand_more), contentDescription = null, tint = t.textDim, modifier = Modifier.size(22.dp))
+            // Collapsed, one tap does the whole setup; open, the rows have their own buttons.
+            if (!expanded && !crowded) org.desklink.mobile.ui.compose.DeskTextButton(actLabel, act)
+            Icon(painterResource(R.drawable.sym_expand_more), contentDescription = null, tint = t.textDim, modifier = Modifier.size(22.dp).graphicsLayer { rotationZ = turn })
         }
-        if (expanded) {
-            val counted = checklistCounted(rows)
-            if (counted.isNotEmpty()) ProgressSummary(counted.count { it.granted }, counted.size, Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
+        // How far along is the ring's to say, once.
+        val spec = org.desklink.mobile.ui.compose.DeskLinkMotion
+        androidx.compose.animation.AnimatedVisibility(
+            expanded,
+            enter = androidx.compose.animation.expandVertically(androidx.compose.animation.core.tween(spec.ms(spec.SLOW, reduced), easing = spec.emphasized)) + androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(spec.ms(spec.BASE, reduced))),
+            exit = androidx.compose.animation.shrinkVertically(androidx.compose.animation.core.tween(spec.ms(spec.BASE, reduced), easing = spec.emphasized)) + androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(spec.ms(spec.EXIT, reduced))),
+        ) { Column {
+            // First, before the list: one tap for all of them (under six rows nobody saw it).
+            if (left > 1) org.desklink.mobile.ui.compose.PrimaryButton(stringResource(R.string.setup_allow_all), onAllowAll, Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp))
             Column(modifier = Modifier.padding(top = 2.dp)) {
                 missing.forEachIndexed { i, row ->
                     ChecklistRow(
@@ -199,18 +210,7 @@ internal fun FinishSetupCard(rows: List<PermissionRow>, expanded: Boolean, onExp
                     )
                 }
             }
-            org.desklink.mobile.ui.compose.SecondaryButton(stringResource(R.string.setup_allow_all), onAllowAll, Modifier.fillMaxWidth().padding(16.dp), height = 48.dp, tonal = true)
-        }
-    }
-}
-
-/** "2 of 6 allowed" with its bar: one line of words over a thin rail, the same on the setup screen and on Home's card. */
-@Composable
-internal fun ProgressSummary(granted: Int, total: Int, modifier: Modifier = Modifier) {
-    val t = tokens
-    Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text(stringResource(R.string.setup_progress, granted, total), style = org.desklink.mobile.ui.compose.DeskLinkType.rowSummary.copy(fontWeight = FontWeight.Medium), color = t.text)
-        DeskProgressBar(granted.toFloat() / total, Modifier.clearAndSetSemantics { })
+        } }
     }
 }
 

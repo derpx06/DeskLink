@@ -231,15 +231,20 @@ private fun SettingsRoute(
     desk: DeskSettings?, actions: SettingsActions, route: String?, onOpen: (String) -> Unit, onBack: (() -> Unit)?,
     waitingPermissions: Int, about: @Composable () -> Unit, onSwitchComputer: (() -> Unit)?, onGuide: () -> Unit, updates: @Composable () -> Unit, initialQuery: String = "", updatesConfigured: Boolean = true, linkCount: Int = 0,
 ) {
+    // The list keeps its place and its search while a page is open; each page starts at its own top.
+    val holder = androidx.compose.runtime.saveable.rememberSaveableStateHolder()
+    org.desklink.mobile.ui.compose.shell.PageSwap(route, depth = { r -> if (r == null) 0 else 1 + r.count { it == '/' } }, contentKey = { it?.substringBefore('#') }) { route ->
     val group = route?.let(SettingsPage::groupOf)
-    when {
-        route == null -> SettingsList(desk, actions, onOpen, waitingPermissions, onSwitchComputer, onGuide, initialQuery = initialQuery, updatesConfigured = updatesConfigured)
+    if (route == null) holder.SaveableStateProvider("list") {
+        SettingsList(desk, actions, onOpen, waitingPermissions, onSwitchComputer, onGuide, initialQuery = initialQuery, updatesConfigured = updatesConfigured)
+    } else when {
         route == SettingsPage.NETWORK -> NetworkScreen(onBack ?: {})
         route == SettingsPage.PERMISSIONS -> SettingsColumn(stringResource(R.string.settings_permissions), onBack, flat = true) { PermissionsSection(desk) }
         route == SettingsPage.APPEARANCE -> SettingsColumn(stringResource(R.string.sg_appearance), onBack, subtitle = stringResource(R.string.appearance_subtitle), flat = true, wide = true) { AppearancePage(actions) }
         route == SettingsPage.ABOUT -> androidx.compose.runtime.CompositionLocalProvider(org.desklink.mobile.ui.compose.components.LocalFlatRows provides true) { about() }
         group != null -> SettingsGroupPage(group, SettingsPage.anchorOf(route), linkCount, desk, actions, onOpen, onBack, updates)
         else -> SettingsList(desk, actions, onOpen, waitingPermissions, onSwitchComputer, onGuide, initialQuery = initialQuery, updatesConfigured = updatesConfigured)
+    }
     }
 }
 
@@ -1300,7 +1305,9 @@ private fun AdvancedGroup(desk: DeskSettings?, actions: SettingsActions, prefs: 
     }
     SettingsSection(stringResource(R.string.settings_category_help))
     SettingsGroup {
-        GroupRow(stringResource(R.string.settings_export_logs), icon = R.drawable.sym_upload_file, subtitle = stringResource(R.string.settings_export_logs_text), onClick = { exportLogs.launch(CreateFileParams("text/plain", "desklink-log.txt")) })
+        GroupRow(stringResource(R.string.settings_export_logs), icon = R.drawable.sym_upload_file, subtitle = stringResource(R.string.settings_export_logs_text), onClick = {
+            runCatching { exportLogs.launch(CreateFileParams("text/plain", "desklink-log.txt")) }.onFailure { org.desklink.mobile.ui.compose.components.DeskToast.show(context, failed) }
+        })
         GroupRow(stringResource(R.string.about), icon = R.drawable.sym_info, subtitle = stringResource(R.string.sum_about), onClick = { onOpen(SettingsPage.ABOUT) }) { Chevron() }
     }
 }

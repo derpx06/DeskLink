@@ -143,7 +143,7 @@ class ShareActivity : AppCompatActivity() {
         }
 
         mSharedPrefs.edit().putStringSet(key, newUrlSet).apply()
-        DeskToast.show(this, getString(R.string.unreachable_share_toast), true)
+        DeskToast.system(this, getString(R.string.unreachable_share_toast), true)
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {

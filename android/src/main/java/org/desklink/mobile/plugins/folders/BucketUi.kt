@@ -219,12 +219,12 @@ class BucketUi(
         var photo by rememberSaveable { mutableStateOf<String?>(null) }
         // Where we are in the Bucket ("" = the top), and what is selected (long-press starts selecting).
         var path by rememberSaveable { mutableStateOf("") }
-        var selected by remember { mutableStateOf(setOf<String>()) }
+        var selected by rememberSaveable { mutableStateOf(setOf<String>()) }
         var newFolder by remember { mutableStateOf(false) }
         var moving by remember { mutableStateOf(false) }
         var confirmRemove by remember { mutableStateOf(false) }
         val selecting = selected.isNotEmpty()
-        BackHandler(selecting || path.isNotEmpty()) { if (selecting) selected = emptySet() else path = BucketLevel.parent(path) }
+        BackHandler((selecting || path.isNotEmpty()) && org.desklink.mobile.ui.compose.shell.LocalPageSettled.current) { if (selecting) selected = emptySet() else path = BucketLevel.parent(path) }
 
         fun report(result: BucketEngine.AddResult) = runOnUiThread { toast(addMessage(result)) }
 
@@ -376,7 +376,7 @@ class BucketUi(
             if (on && !selecting && path.isNotEmpty()) Breadcrumb(path) { path = it }
             // Off, the invitation is the title.
             // The content tabs' title block: light title, the status as dim meta ("Up to date · Last synced 3 minutes ago · 1.3 MiB").
-            if (!embedded && on && !selecting) Column(Modifier.padding(horizontal = 12.dp, vertical = 6.dp)) {
+            if (!embedded && on && !selecting) Column(Modifier.padding(horizontal = 16.dp, vertical = 6.dp)) {
                 val name = path.substringAfterLast('/').ifEmpty { stringResource(R.string.bucket_title) }
                 org.desklink.mobile.ui.compose.screen.tabs.SerifTitle(name, italic = name.takeIf { path.isEmpty() }, size = 36)
                 Text(status(view!!, desk), style = DeskLinkType.tabSub, color = t.textDim, modifier = Modifier.padding(top = 6.dp))
@@ -428,7 +428,7 @@ class BucketUi(
                             DropdownMenuItem(
                                 text = { Text(stringResource(R.string.bucket_add_paste)) },
                                 leadingIcon = { Icon(painterResource(R.drawable.sym_content_paste), contentDescription = null) },
-                                onClick = { plusMenu = false; paste(deviceId) },
+                                onClick = { plusMenu = false; paste(deviceId, path) },
                             )
                         }
                     }
@@ -983,10 +983,9 @@ class BucketUi(
             }
             // The caption has the tile's whole width: the menu is on the picture's corner, not beside the name.
             Column(Modifier.fillMaxWidth().padding(start = 4.dp, end = 4.dp, top = 4.dp, bottom = 4.dp)) {
-                // Every tile's caption is the same size, so a row of tiles stays level: the name always has two lines (a short one
-                // leaves the second empty, a long one is cut in the middle) and the line under it says one thing, the most urgent.
+                // The name has up to two lines (a long one is cut in the middle) and the line right under it says one thing, the most urgent.
                 // A zero-width space after "-" and "_" lets a long name wrap there, not in the middle of a word; the semantics keep the real name.
-                Text(item.name.replace(Regex("([-_])(?=.)"), "$1\u200B"), style = DeskLinkType.body.copy(fontWeight = FontWeight.Medium), minLines = 2, maxLines = 2, overflow = TextOverflow.MiddleEllipsis, modifier = Modifier.clearAndSetSemantics { text = AnnotatedString(item.name) })
+                Text(item.name.replace(Regex("([-_])(?=.)"), "$1\u200B"), style = DeskLinkType.body.copy(fontWeight = FontWeight.Medium), maxLines = 2, overflow = TextOverflow.MiddleEllipsis, modifier = Modifier.clearAndSetSemantics { text = AnnotatedString(item.name) })
                 val second = when {
                     progressLine != null -> progressLine to t.accentText
                     item.restored -> stringResource(R.string.bucket_restored_note, desk) to t.textDim
@@ -1109,13 +1108,13 @@ class BucketUi(
     }
 
     /** "Paste": a copied file, or text and links saved as files (F8b). */
-    private fun paste(deviceId: String) {
+    private fun paste(deviceId: String, into: String) {
         val clip = getSystemService(ClipboardManager::class.java)?.primaryClip?.takeIf { it.itemCount > 0 }?.getItemAt(0)
         val uri = clip?.uri
         val text = clip?.coerceToText(host)?.toString()
         when {
-            uri != null -> BucketEngine.add(deviceId, listOf(uri), "") { r -> runOnUiThread { toast(addMessage(r)) } }
-            !text.isNullOrBlank() -> BucketEngine.addText(deviceId, text, "") { ok -> runOnUiThread { toast(getString(if (ok) R.string.bucket_text_added else R.string.bucket_text_failed)) } }
+            uri != null -> BucketEngine.add(deviceId, listOf(uri), into) { r -> runOnUiThread { toast(addMessage(r)) } }
+            !text.isNullOrBlank() -> BucketEngine.addText(deviceId, text, into) { ok -> runOnUiThread { toast(getString(if (ok) R.string.bucket_text_added else R.string.bucket_text_failed)) } }
             else -> toast(getString(R.string.snippets_clipboard_empty))
         }
     }

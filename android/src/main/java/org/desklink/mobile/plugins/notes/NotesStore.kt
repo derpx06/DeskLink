@@ -120,6 +120,17 @@ object NotesStore {
         }
     }
 
+    /** The computer [old] was paired again as [new]: its notebook goes with it ([NotesBooks.adopt]). Off the main thread. */
+    fun adopt(context: Context, old: String, new: String) {
+        val loaded = if (synchronized(this) { books } == null) load(context.applicationContext) else null
+        synchronized(this) {
+            val all = books ?: loaded?.also { books = it } ?: return
+            if (!all.adopt(old, new)) return
+            saveSoon()
+        }
+        _revision.value++
+    }
+
     private fun <T> onBook(context: Context, pick: (NotesBooks, Map<String, String>) -> String, job: (Shelf) -> Pair<T, Boolean>): T {
         // Loaded outside the monitor: a Keystore that is slow to answer never holds up everyone else.
         val loaded = if (synchronized(this) { books } == null) load(context.applicationContext) else null

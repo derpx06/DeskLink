@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
 package org.desklink.mobile.plugins.notes.editor
 
+import org.desklink.mobile.ui.compose.itemMotion
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
@@ -505,7 +506,7 @@ fun BlockEditor(
         header()
         itemsIndexed(state.blocks, key = { _, s -> s.key }) { i, s ->
             val dragging = dragKey == s.key
-            val handle = Modifier.pointerInput(s.key) {
+            val handle = Modifier.pointerInput(c, s.key) {
                 detectDragGesturesAfterLongPress(
                     onDragStart = { dragKey = s.key; dragOffset = 0f },
                     onDrag = { change, amount -> change.consume(); dragOffset += amount.y; swapIfCrossed(s.key) },
@@ -516,12 +517,13 @@ fun BlockEditor(
             val m = when {
                 dragging -> Modifier.zIndex(1f).graphicsLayer { translationY = dragOffset }
                 reduced -> Modifier
-                else -> Modifier.animateItem()
+                else -> itemMotion()
             }
             BlockRow(c, s, i, numbers.getOrNull(i), handle, m)
         }
         item(key = "tail") {
-            Box(Modifier.fillMaxWidth().height(160.dp).pointerInput(Unit) { detectTapGestures { c.tapBelow() } })
+            // Keyed by the controller: the desk's edit of this note brings a new one, and a tap on the old one wrote its old text back.
+            Box(Modifier.fillMaxWidth().height(160.dp).pointerInput(c) { detectTapGestures { c.tapBelow() } })
         }
     }
 }

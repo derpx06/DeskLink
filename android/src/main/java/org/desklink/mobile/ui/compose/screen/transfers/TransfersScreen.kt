@@ -6,6 +6,7 @@
 
 package org.desklink.mobile.ui.compose.screen.transfers
 
+import org.desklink.mobile.ui.compose.itemMotion
 import org.desklink.mobile.ui.compose.screenTopPadding
 import org.desklink.mobile.ui.compose.DeskLinkFixed
 import android.net.Uri
@@ -64,6 +65,7 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -175,7 +177,7 @@ fun androidx.compose.foundation.lazy.LazyListScope.recentTransfers(
         item(key = "recent-none") {
             Text(
                 if (query.isBlank()) stringResource(R.string.files_filter_none) else stringResource(R.string.files_search_none, query.trim()),
-                style = DeskLinkType.body, color = tokens.textDim, modifier = Modifier.animateItem().padding(top = gap),
+                style = DeskLinkType.body, color = tokens.textDim, modifier = itemMotion().padding(top = gap),
             )
         }
         return
@@ -199,7 +201,7 @@ fun androidx.compose.foundation.lazy.LazyListScope.recentTransfers(
         } else itemsIndexed(items, key = { _, r -> r.id }) { i, record ->
             // One grouped surface per day: the first row rounds the top, the last the bottom (16 dp).
             val groupShape = RoundedCornerShape(topStart = if (i == 0) 16.dp else 0.dp, topEnd = if (i == 0) 16.dp else 0.dp, bottomStart = if (i == items.lastIndex) 16.dp else 0.dp, bottomEnd = if (i == items.lastIndex) 16.dp else 0.dp)
-            Box(Modifier.animateItem().padding(top = if (i == 0) 6.dp else 0.dp).clip(groupShape).background(tokens.surface).padding(horizontal = 14.dp)) {
+            Box(itemMotion().padding(top = if (i == 0) 6.dp else 0.dp).clip(groupShape).background(tokens.surface).padding(horizontal = 14.dp)) {
                 // Decided once, when the row first composes: a row scrolled back into view does not enter again.
                 val enters = remember { animateIn }
                 FileListRow(record, deskName, revision, actions, divider = i < items.lastIndex, selected = record.id == selectedId, index = base + i, animateIn = enters)
@@ -312,8 +314,10 @@ fun ImageViewer(images: List<TransferRecord>, startId: String, onBack: () -> Uni
 @Composable
 private fun ZoomableImage(record: TransferRecord, onZoom: (Boolean) -> Unit) {
     val context = LocalContext.current
+    var failed by remember(record.id) { mutableStateOf(false) }
     val bitmap by produceState<android.graphics.Bitmap?>(null, record.id) {
         value = withContext(Dispatchers.IO) { runCatching { Thumbnails.decodeSampled(context, Uri.parse(record.uri), 1600) }.getOrNull() }
+        failed = value == null
     }
     var scale by remember { mutableFloatStateOf(1f) }
     var offset by remember { mutableStateOf(Offset.Zero) }
@@ -335,6 +339,7 @@ private fun ZoomableImage(record: TransferRecord, onZoom: (Boolean) -> Unit) {
             .transformable(state, canPan = { scale > 1f }),
         contentAlignment = Alignment.Center,
     ) {
+        if (failed) Text(stringResource(R.string.att_err_unreadable), style = DeskLinkType.meta, color = DeskLinkFixed.viewerFg)
         bitmap?.let {
             Image(
                 it.asImageBitmap(),
@@ -353,6 +358,10 @@ private fun ZoomableImage(record: TransferRecord, onZoom: (Boolean) -> Unit) {
 @Composable
 fun VideoViewer(record: TransferRecord, onBack: () -> Unit) {
     org.desklink.mobile.ui.compose.components.DarkSystemBars()
+    // Where it was: a rotation carries on from there instead of starting the video again.
+    var position by rememberSaveable(record.id) { mutableStateOf(0) }
+    var view by remember { mutableStateOf<VideoView?>(null) }
+    androidx.lifecycle.compose.LifecycleEventEffect(androidx.lifecycle.Lifecycle.Event.ON_PAUSE) { view?.let { if (it.currentPosition > 0) position = it.currentPosition } }
     Box(Modifier.fillMaxSize().background(ViewerBg)) {
         AndroidView(
             modifier = Modifier.align(Alignment.Center).fillMaxWidth(),
@@ -363,7 +372,8 @@ fun VideoViewer(record: TransferRecord, onBack: () -> Unit) {
                     controller.setAnchorView(this)
                     setMediaController(controller)
                     setVideoURI(Uri.parse(record.uri))
-                    setOnPreparedListener { start(); controller.show() }
+                    setOnPreparedListener { if (position > 0) seekTo(position); start(); controller.show() }
+                    view = this
                 }
             },
             onRelease = { it.stopPlayback() },

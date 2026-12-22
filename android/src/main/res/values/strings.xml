@@ -262,7 +262,7 @@ SPDX-License-Identifier: GPL-2.0-only OR GPL-3.0-only OR LicenseRef-KDE-Accepted
     <string name="trusted_network_remove">Remove</string>
 
     <string name="location_permission_needed_title">Permission required</string>
-    <string name="location_permission_needed_desc">DeskLink needs the background location permission to know the Wi-Fi network you are connected to even when the app is in the background. This is because the name of the Wi-Fi networks around you could be used to find your location, even when this is not what DeskLink does.</string>
+    <string name="location_permission_needed_desc">Android gives apps the name of your Wi-Fi network only with the location permission. DeskLink uses it for nothing else.</string>
 
 
 
@@ -350,7 +350,7 @@ SPDX-License-Identifier: GPL-2.0-only OR GPL-3.0-only OR LicenseRef-KDE-Accepted
   <string name="screen_share_prompt_not_now">Not now</string>
   <string name="remote_display_extend_unavailable">Not available on %1$s</string>
   <string name="screen_control_prompt_title">%1$s wants to see and control your screen</string>
-  <string name="screen_control_prompt_text">Allow shows Android\'s screen-sharing prompt. Nothing is shared until you start it there; %1$s can then tap and type on this device until the share ends.</string>
+  <string name="screen_control_prompt_text">Nothing is shared until you start it in Android\'s prompt. %1$s can then tap and type on this device until the share ends.</string>
   <string name="screen_control_prompt_allow">Allow view and control</string>
   <string name="screen_control_prompt_view_only">View only</string>
   <string name="remote_control_view_only_accessibility">View only: %1$s needs DeskLink turned on in Accessibility</string>
@@ -376,7 +376,7 @@ SPDX-License-Identifier: GPL-2.0-only OR GPL-3.0-only OR LicenseRef-KDE-Accepted
   <string name="remote_screen_interrupted">The connection to the computer was interrupted</string>
   <string name="remote_screen_not_ready">Not connected to the computer yet. Wait for the connection, then retry.</string>
   <string name="remote_mode_trackpad">Touchpad</string>
-  <string name="remote_touchpad_hint">Drag one finger to move the pointer. Tap to click. Tap with two fingers to right-click. Drag with two fingers to scroll. Press and hold, then move, to drag. The buttons below click and type.</string>
+  <string name="remote_touchpad_hint">Drag to move the pointer, tap to click. Two fingers: tap to right-click, drag to scroll. Hold, then move, to drag.</string>
   <string name="remote_control_requesting">Requesting remote-control permission</string>
   <string name="remote_control_enabled">Remote control enabled</string>
   <string name="remote_control_denied">The computer did not allow control</string>

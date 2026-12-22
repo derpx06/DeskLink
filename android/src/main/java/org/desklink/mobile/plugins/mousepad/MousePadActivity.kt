@@ -247,7 +247,8 @@ class MousePadActivity : AppCompatActivity(), SharedPreferences.OnSharedPreferen
 
     private val backgroundHandler = android.os.Handler(android.os.Looper.getMainLooper())
     private val endInBackground = Runnable {
-        if (screenControlPlugin()?.remoteLive == true) {
+        // Also a view that waits for its connection: it would start again by itself later, with nobody here to see it.
+        if (screenControlPlugin()?.remoteLive == true || DeskLinkApplication.getInstance().viewResumesByItself(deviceId)) {
             stoppedForScreenOff = true
             sendStopScreen()
         }
@@ -257,12 +258,13 @@ class MousePadActivity : AppCompatActivity(), SharedPreferences.OnSharedPreferen
         super.onStop()
         val interactive = getSystemService(android.os.PowerManager::class.java)?.isInteractive != false
         val plugin = screenControlPlugin()
-        val live = plugin?.remoteLive == true
+        val live = plugin?.remoteLive == true || DeskLinkApplication.getInstance().viewResumesByItself(deviceId)
         // Asked and not answered yet (a prompt waiting at the computer): left running, a link bounce would ask
         // again and put the computer's dialog up for a viewer nobody is looking at; coming back asks again.
         val stage = ScreenControlPlugin.latestStatus
         val pending = !live && plugin?.viewRequestedAt != null &&
-            (stage == getString(R.string.remote_screen_requesting) || stage == getString(R.string.remote_screen_waiting_frame))
+            // Or the computer is locked and shows itself once unlocked.
+            stage in setOf(R.string.remote_screen_requesting, R.string.remote_screen_waiting_frame, R.string.remote_screen_paused).map(::getString)
         val extendLive = plugin?.remoteDisplay == org.desklink.mobile.plugins.screen.ScreenDisplay.EXTEND
         when (backgroundAction(interactive, isFinishing, isChangingConfigurations, live, pending, extendLive)) {
             BackgroundAction.END_NOW -> {
@@ -703,7 +705,7 @@ class MousePadActivity : AppCompatActivity(), SharedPreferences.OnSharedPreferen
                 )
             }
             // Live but without control, the amber notice says so (see ImmersiveDesktop).
-            if (plugin?.remoteLive == true && peerIsPhone()) FrameStallStrip(plugin, Modifier.align(Alignment.TopCenter))
+            if (plugin?.remoteLive == true && ScreenControlPlugin.latestStatus != getString(R.string.remote_screen_paused)) FrameStallStrip(plugin, Modifier.align(Alignment.TopCenter))
             if (plugin?.remoteLive != true) {
                 StatusOverlay(live = plugin?.remoteLive == true, modifier = Modifier.align(if (plugin?.remoteLive == true) Alignment.TopCenter else Alignment.Center))
             }
@@ -1028,7 +1030,7 @@ class MousePadActivity : AppCompatActivity(), SharedPreferences.OnSharedPreferen
                 mode = controlMode,
                 onMode = { touch(); controlMode = it },
                 // Extend is a second monitor: the arrow puts the viewer away (the session lives on, End stops it) so a stray tap does not remove the monitor.
-                onBack = { if (displayMode == org.desklink.mobile.plugins.screen.ScreenDisplay.EXTEND && live) moveTaskToBack(false) else finish() },
+                onBack = { if (displayMode == org.desklink.mobile.plugins.screen.ScreenDisplay.EXTEND && live) moveTaskToBack(true) else finish() },
                 onEnd = { finish() },
                 onLeft = { touch(); mousePadPlugin()?.sendLeftClick() },
                 onRight = { touch(); mousePadPlugin()?.sendRightClick() },

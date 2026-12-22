@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
 package org.desklink.mobile.ui.compose.screen.tabs
 
+import org.desklink.mobile.ui.compose.itemMotion
 import org.desklink.mobile.ui.compose.DeskLinkType
 import org.desklink.mobile.ui.compose.screenTopPadding
 import android.os.Build
@@ -163,7 +164,7 @@ fun FilesTab(
     LaunchedEffect(searching) {
         if (searching) { androidx.compose.runtime.withFrameNanos { }; runCatching { searchFocus.requestFocus() } } else query = ""
     }
-    androidx.activity.compose.BackHandler(enabled = searching) { searching = false }
+    androidx.activity.compose.BackHandler(enabled = searching && org.desklink.mobile.ui.compose.shell.LocalPageSettled.current) { searching = false }
     // Rows enter with a stagger on the first composition of the tab only.
     var entered by remember { mutableStateOf(false) }
     val animateIn = !entered
@@ -231,7 +232,7 @@ fun FilesTab(
                 }
             }
             if (shownRecords.isNotEmpty() && !error && !loading) item(key = "recent-chips") {
-                Column(Modifier.animateItem()) {
+                Column(itemMotion()) {
                     // Slides open under the title and closes the same way: the chips and the list follow it, nothing jumps.
                     androidx.compose.animation.AnimatedVisibility(
                         visible = searching,
@@ -396,8 +397,6 @@ fun NotesTab(
             ) { notes.editing.value = null }
         }
     }
-    // A phone: the editor replaces the tab. A tablet or a wide window: the list stays, the editor is its detail.
-    if (editing != null && !wide) { editor(editing); return }
     val searchFocus = remember { androidx.compose.ui.focus.FocusRequester() }
     val paneFocus = remember { androidx.compose.ui.focus.FocusRequester() }
     var searchHasFocus by remember { mutableStateOf(false) }
@@ -478,7 +477,12 @@ fun NotesTab(
     }
     }
     }
-    if (!wide) { listPane(); return }
+    // A phone: the editor slides over the list. A tablet or a wide window: the list stays, the editor is its detail.
+    // One editor at a time: a second one alive during the move would save over the first, so note to note swaps at once.
+    if (!wide) {
+        org.desklink.mobile.ui.compose.shell.PageSwap(editing, depth = { if (it == null) 0 else 1 }, contentKey = { it != null }) { id -> if (id == null) listPane() else editor(id) }
+        return
+    }
     val detail: @Composable () -> Unit = {
         Box(Modifier.fillMaxSize().screenTopPadding().padding(end = 22.dp, bottom = 18.dp)) {
             // One editor at a time (a second one alive during a cross-fade would save over the first): a new pick fades in.

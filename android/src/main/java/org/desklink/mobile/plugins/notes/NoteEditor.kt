@@ -229,7 +229,7 @@ internal fun NotesUi.EditorScreen(start: String, embedded: Boolean, inPane: Bool
 
     fun trash() {
         save()
-        val current = id ?: return
+        val current = id ?: return onDone() // never written in: nothing to keep
         if (!NotesStore.moveToTrash(context, current)) return
         NoteDrafts.clear(NoteDrafts.key(current))
         val undo = undoable
@@ -239,7 +239,7 @@ internal fun NotesUi.EditorScreen(start: String, embedded: Boolean, inPane: Bool
 
     fun archive() {
         save()
-        val current = id ?: return
+        val current = id ?: return DeskToast.show(context, R.string.ne_write_first)
         val now = !archived
         if (!NotesStore.setArchived(context, current, now)) return
         archived = now
@@ -252,7 +252,7 @@ internal fun NotesUi.EditorScreen(start: String, embedded: Boolean, inPane: Bool
 
     fun duplicate() {
         save()
-        val current = id ?: return
+        val current = id ?: return DeskToast.show(context, R.string.ne_write_first)
         val copy = NotesStore.duplicate(context, current, res.getString(R.string.notes_copy_suffix))
         if (copy == null) DeskToast.show(context, R.string.notes_full) else { DeskToast.show(context, R.string.ne_duplicated); editing.value = copy }
     }
@@ -314,7 +314,9 @@ internal fun NotesUi.EditorScreen(start: String, embedded: Boolean, inPane: Bool
                 }
             },
         ) {
-            BackHandler(tooLong) { DeskToast.show(context, R.string.notes_too_long) }
+            val settled = org.desklink.mobile.ui.compose.shell.LocalPageSettled.current
+            BackHandler(tooLong && settled) { DeskToast.show(context, R.string.notes_too_long) }
+            BackHandler(c.findOpen && !source && settled) { c.findOpen = false }
             EditorHeader(
                 onBack = ::leave,
                 pinned = pinned,

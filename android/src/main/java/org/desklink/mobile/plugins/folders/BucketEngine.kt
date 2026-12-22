@@ -1225,8 +1225,7 @@ object BucketEngine {
         }
         // One Bucket per computer: its own folder inside the picked one (a state saved before that keeps the root).
         // An old Bucket in the root leaves the other computers' folders inside it alone.
-        val others = if (live.computer != null) emptySet() else buckets.values
-            .filter { it.deviceId != live.deviceId && it.treeUri == live.treeUri }.mapNotNullTo(HashSet()) { it.computer?.let(SafTree::folderName) }
+        val others = if (live.computer != null) emptySet() else folders[live.treeUri].orEmpty().toSet()
         return SafTree(app.contentResolver, uri, live.computer?.let(SafTree::folderName), others)
     }
 
@@ -1322,6 +1321,7 @@ object BucketEngine {
             file.baseFile.renameTo(File(file.baseFile.path + ".unreadable"))
             return
         }
+        readFolders(json)
         val array = json.optJSONArray("buckets") ?: return
         val stored = json.optInt("version", 1)
         for (i in 0 until minOf(array.length(), 16)) {
@@ -1334,6 +1334,7 @@ object BucketEngine {
             o.optJSONObject("gaveUp")?.let { g -> g.keys().asSequence().take(200).forEach { k -> live.gaveUp[k] = g.optString(k) } }
             o.optJSONArray("conflicts")?.let { c -> (0 until minOf(c.length(), 200)).forEach { live.conflicts += c.optString(it) } }
             buckets[deviceId] = live
+            rememberFolder(live.treeUri, live.computer)
             watch(live)
         }
         // P6: the re-keyed book is written back as version 2 (idempotent; nothing but the vectors changes).
@@ -1350,6 +1351,7 @@ object BucketEngine {
         startQueued.set(false)
         worker.execute {
             buckets.clear()
+            folders.clear()
             started = false
             if (loaded) load()
             started = loaded
@@ -1359,6 +1361,17 @@ object BucketEngine {
     /** A screenshot test's way to put views on screen without a running engine. */
     @androidx.annotation.VisibleForTesting
     internal fun setViewsForTest(views: Map<String, BucketView>) { _views.value = views }
+
+    /**
+     * Every folder ever given to a computer's Bucket, by picked folder. A Bucket that lives in the root of the same folder (a
+     * state from before each had its own) leaves them alone also after that computer's Bucket was turned off: it took the
+     * leftover folder for its own files, and sent one computer's files to the other.
+     */
+    private val folders = HashMap<String, MutableSet<String>>()
+
+    private fun rememberFolder(tree: String, computer: String?) {
+        if (!computer.isNullOrEmpty()) folders.getOrPut(tree) { sortedSetOf() } += SafTree.folderName(computer)
+    }
 
     /** Removes [deviceId]'s record from the saved state without loading it (the files in its folder are not touched). */
     @androidx.annotation.VisibleForTesting
@@ -1371,9 +1384,13 @@ object BucketEngine {
         var tree: String? = null
         (0 until all.length()).forEach { i ->
             val record = all.optJSONObject(i) ?: return@forEach
-            if (record.optString("deviceId") == deviceId) tree = record.optString("treeUri").takeIf(String::isNotEmpty) else kept.put(record)
+            if (record.optString("deviceId") == deviceId) {
+                tree = record.optString("treeUri").takeIf(String::isNotEmpty)
+                tree?.let { rememberFolder(it, record.optString("computer")) }
+            } else kept.put(record)
         }
-        json.put("buckets", kept)
+        readFolders(json)
+        json.put("buckets", kept).put("folders", foldersJson())
         runCatching {
             val out = file.startWrite()
             try { out.write(json.toString().toByteArray(Charsets.UTF_8)); file.finishWrite(out) } catch (e: Exception) { file.failWrite(out); throw e }
@@ -1382,8 +1399,16 @@ object BucketEngine {
         return tree?.takeIf { gone -> (0 until kept.length()).none { kept.getJSONObject(it).optString("treeUri") == gone } }
     }
 
+    private fun foldersJson() = JSONObject().apply { folders.forEach { (tree, names) -> put(tree, JSONArray(names.toList())) } }
+
+    private fun readFolders(json: JSONObject) {
+        val saved = json.optJSONObject("folders") ?: return
+        saved.keys().forEach { tree -> saved.optJSONArray(tree)?.let { a -> (0 until a.length()).forEach { rememberFolder(tree, a.optString(it)) } } }
+    }
+
     private fun save() {
-        val json = JSONObject().put("version", STORED_VERSION).put("buckets", JSONArray().apply {
+        buckets.values.forEach { rememberFolder(it.treeUri, it.computer) }
+        val json = JSONObject().put("version", STORED_VERSION).put("folders", foldersJson()).put("buckets", JSONArray().apply {
             buckets.values.forEach { l ->
                 put(JSONObject().put("deviceId", l.deviceId).put("treeUri", l.treeUri).put("computer", l.computer ?: "").put("lastSync", l.lastSync ?: 0)
                     .put("entries", JSONArray().apply { l.manifest.forEach { (p, e) -> put(entryJson(p, e, ids(l.deviceId), true)) } })

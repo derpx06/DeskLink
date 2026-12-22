@@ -147,9 +147,9 @@ SPDX-License-Identifier: GPL-2.0-only OR GPL-3.0-only OR LicenseRef-KDE-Accepted
     <string name="audio_request_mic">%1$s wants to hear this device\'s microphone</string>
     <string name="audio_request_sound">%1$s wants to hear this device\'s sound</string>
     <string name="audio_consent_mic">Let %1$s hear this device\'s microphone?</string>
-    <string name="audio_consent_mic_text">%1$s hears this microphone until you or it stops. A notification shows while it\'s on, and DeskLink remembers your answer for %1$s.</string>
+    <string name="audio_consent_mic_text">%1$s hears this microphone until you or it stops. A notification shows while it\'s on, and your answer is remembered.</string>
     <string name="audio_consent_sound">Let %1$s hear this device\'s sound?</string>
-    <string name="audio_consent_sound_text">%1$s plays what this device plays (music, videos, games) until you or it stops. Some apps don\'t allow their sound to be captured. Android asks next whether to start capturing.</string>
+    <string name="audio_consent_sound_text">%1$s plays what this device plays until you or it stops. Some apps don\'t allow it.</string>
     <string name="audio_live_mic">%1$s is hearing this microphone</string>
     <string name="audio_live_mic_text">Stop here or on the computer</string>
     <string name="audio_live_sound">%1$s is playing this device\'s sound</string>
@@ -303,7 +303,7 @@ SPDX-License-Identifier: GPL-2.0-only OR GPL-3.0-only OR LicenseRef-KDE-Accepted
     <string name="settings_your_computer">your computer</string>
     <string name="settings_perm_notifications">Notifications</string>
     <string name="settings_perm_notifications_summary">Transfers, pairing and live sessions</string>
-    <string name="settings_open_fallback_hint">This device could not open that page. Opened DeskLink\'s settings instead. If a switch is greyed out, tap the three dots and choose Allow restricted settings.</string>
+    <string name="settings_open_fallback_hint">This device could not open that page, so here are DeskLink\'s settings. Switch greyed out? Tap the three dots, then Allow restricted settings.</string>
     <string name="settings_perm_notification_access">Notification access</string>
     <string name="settings_perm_notification_access_summary">Mirror and reply from %1$s</string>
     <string name="settings_perm_files">Photos and files</string>
@@ -335,6 +335,8 @@ SPDX-License-Identifier: GPL-2.0-only OR GPL-3.0-only OR LicenseRef-KDE-Accepted
     <string name="screen_share_stop">Stop</string>
     <string name="screen_share_link_lost">Could not share your screen: the link to %1$s dropped. It will ask again when it is back.</string>
     <string name="screen_share_stopped">Screen sharing stopped</string>
+    <string name="screen_share_waiting">Paused. Reconnecting to %1$s…</string>
+    <string name="screen_share_stopped_link">The connection to %1$s was lost. Share again when it is back.</string>
     <string name="screen_share_desk_stopped_waiting">%1$s stopped waiting for your screen. Ask again from the computer.</string>
     <string name="session_live_title">Using %1$s</string>
     <string name="session_live_screen">Viewing your computer\'s screen</string>
@@ -655,7 +657,7 @@ SPDX-License-Identifier: GPL-2.0-only OR GPL-3.0-only OR LicenseRef-KDE-Accepted
     <string name="settings_contacts_share_off">Off. %1$s can\'t search your contacts or name callers</string>
     <string name="settings_contacts_share_permission">Allow access to contacts so %1$s gets them</string>
     <string name="contacts_share_title">Share contacts with %1$s?</string>
-    <string name="contacts_share_text">%1$s gets a copy of this device\'s contacts (names, numbers, email addresses, organisations, notes and small photos) and keeps it up to date while connected. Turning this off deletes the copy there.\n\nAndroid asks next for access to your contacts.</string>
+    <string name="contacts_share_text">%1$s gets a copy of this device\'s contacts (names, numbers, emails, organisations, notes and photos), kept up to date while connected. Turning this off deletes it there.</string>
     <string name="contacts_share_confirm">Share</string>
     <string name="telephony_message_title">Message %1$s</string>
     <string name="telephony_message_text">%1$s asked to write to this number. Tap to open your messaging app</string>
@@ -1127,7 +1129,7 @@ SPDX-License-Identifier: GPL-2.0-only OR GPL-3.0-only OR LicenseRef-KDE-Accepted
     <string name="settings_activity_on">Show ongoing items on %1$s</string>
     <string name="settings_activity_on_summary">Timers, navigation and calls running here</string>
     <string name="settings_gallery_send">Send new screenshots and photos to %1$s</string>
-    <string name="settings_gallery_send_summary">New pictures only: from the last 24 hours, while the computer is connected, at most 20 an hour. Nothing is queued while it is away.</string>
+    <string name="settings_gallery_send_summary">New pictures from the last 24 hours, while the computer is connected.</string>
     <string name="settings_gallery_screenshots">Screenshots folder</string>
     <string name="settings_gallery_camera">Camera folder</string>
     <string name="settings_gallery_folder_none">Not chosen</string>
@@ -1303,7 +1305,7 @@ SPDX-License-Identifier: GPL-2.0-only OR GPL-3.0-only OR LicenseRef-KDE-Accepted
     <string name="setup_later_location">Location</string>
     <string name="setup_allow_all">Allow all</string>
     <string name="setup_not_now">Not now</string>
-    <string name="setup_step_notification_access">On the next screen, turn on DeskLink. Your computer then shows this device\'s notifications, and you can reply from it.</string>
+    <string name="setup_step_notification_access">Turn on DeskLink on the next screen. Your computer then shows this device\'s notifications, and you can reply there.</string>
     <string name="setup_step_battery">Allow background running so your computer can reach this device with the screen off.</string>
     <string name="perm_location_summary">Read the Wi-Fi name for trusted networks</string>
     <string name="home_setup_title">Finish setting up</string>
@@ -1354,7 +1356,7 @@ SPDX-License-Identifier: GPL-2.0-only OR GPL-3.0-only OR LicenseRef-KDE-Accepted
         <item quantity="one">%1$d permission left. What needs it stays off until you allow it.</item>
         <item quantity="other">%1$d permissions left. What needs them stays off until you allow them.</item>
     </plurals>
-    <string name="setup_step_oem">This device stops apps in the background. On the next screens, allow DeskLink background activity and auto-launch.</string>
+    <string name="setup_step_oem">This device stops apps in the background. Allow background activity and auto-launch next.</string>
     <string name="files_filter_all">All</string>
     <string name="files_filter_images">Images</string>
     <string name="files_filter_documents">Documents</string>
@@ -1552,51 +1554,29 @@ SPDX-License-Identifier: GPL-2.0-only OR GPL-3.0-only OR LicenseRef-KDE-Accepted
 
     <!-- Permission primer: shown before Android's own prompt (PermissionPrimer.kt). -->
     <string name="primer_continue">Continue</string>
-    <string name="primer_will">DeskLink will</string>
-    <string name="primer_will_not">DeskLink will not</string>
     <string name="primer_blocked_title">%1$s is off</string>
     <string name="primer_blocked_body">Android will not ask again. The button opens this app\'s permission page, where you can allow it.</string>
     <string name="primer_camera_name">Camera access</string>
     <string name="primer_camera_title">Allow the camera?</string>
-    <string name="primer_camera_reason">To scan your computer\'s pairing code, and to take a photo or scan for your computer when you tap Insert from phone there.</string>
-    <string name="primer_camera_will_1">Open the camera only for a photo, scan or code you start</string>
-    <string name="primer_camera_will_2">Send the result to your computer</string>
-    <string name="primer_camera_not_1">Record or take pictures in the background</string>
+    <string name="primer_camera_reason">To scan your computer\'s pairing code, and to take a photo or scan your computer asks for.</string>
     <string name="primer_notifications_name">Notifications permission</string>
     <string name="primer_notifications_title">Allow notifications?</string>
     <string name="primer_notifications_reason">So DeskLink can show you alerts, like your computer ringing this device.</string>
-    <string name="primer_notifications_will_1">Show alerts for ringing, transfers and the connection</string>
-    <string name="primer_notifications_not_1">Send you promotions</string>
     <string name="primer_microphone_name">Microphone access</string>
     <string name="primer_microphone_title">Allow the microphone?</string>
     <string name="primer_microphone_reason">So your computer can listen through this device\'s microphone when you allow it.</string>
-    <string name="primer_microphone_will_1">Listen only after you allow each request</string>
-    <string name="primer_microphone_will_2">Send the sound to your computer only</string>
-    <string name="primer_microphone_not_1">Keep a recording on this device</string>
     <string name="primer_contacts_name">Contacts access</string>
     <string name="primer_contacts_title">Allow contacts?</string>
     <string name="primer_contacts_reason">So your computer can show and dial the people in your contacts.</string>
-    <string name="primer_contacts_will_1">Send names and numbers to your computer only</string>
-    <string name="primer_contacts_will_2">Read them only while sharing is on</string>
-    <string name="primer_contacts_not_1">Change or delete a contact</string>
     <string name="primer_calls_name">Phone call access</string>
     <string name="primer_calls_title">Allow phone calls?</string>
     <string name="primer_calls_reason">So your computer can show, answer and place calls from this device.</string>
-    <string name="primer_calls_will_1">Tell your computer when a call comes in</string>
-    <string name="primer_calls_will_2">Answer or dial only when you ask on the computer</string>
-    <string name="primer_calls_not_1">Record calls</string>
     <string name="primer_location_name">Location access</string>
     <string name="primer_location_title">Allow location?</string>
     <string name="primer_location_reason">So DeskLink can tell which Wi-Fi network you are on and connect only on the ones you trust.</string>
-    <string name="primer_location_will_1">Read the name of the Wi-Fi network</string>
-    <string name="primer_location_not_1">Track, store or send where you are</string>
     <string name="primer_files_name">File saving access</string>
     <string name="primer_files_title">Allow saving files?</string>
     <string name="primer_files_reason">So files from your computer can be saved on this device.</string>
-    <string name="primer_files_will_1">Save received files in a folder</string>
-    <string name="primer_files_not_1">Read your other files</string>
-    <string name="primer_will_a11y">DeskLink will: %1$s</string>
-    <string name="primer_will_not_a11y">DeskLink will not: %1$s</string>
 
     <!-- Find my phone: the call-style ring screen and its notification. -->
     <string name="ring_from">Ringing from %1$s</string>

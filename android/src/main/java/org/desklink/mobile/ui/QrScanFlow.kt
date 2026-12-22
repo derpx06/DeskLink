@@ -140,4 +140,7 @@ class QrScanFlow {
  */
 class QrScanHolder : ViewModel() {
     val flow = QrScanFlow()
+
+    /** Set once an activity has it: false on a restored activity means the app was ended meanwhile. */
+    var kept = false
 }

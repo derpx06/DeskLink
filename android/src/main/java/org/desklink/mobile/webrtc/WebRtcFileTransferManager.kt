@@ -530,6 +530,15 @@ class WebRtcFileTransferManager(
             if (ref != null) folderEnded(wire.peerDeviceId, ref)
             return
         }
+        // Saving copies it into Downloads while the received file is still kept: room for one was said only after the whole file had arrived.
+        if (stored == null && ref == null && message.clipboard != true) {
+            val short = 2 * totalSize + org.desklink.mobile.plugins.share.UnpublishedFiles.RESERVE_BYTES - destination.freeBytes()
+            if (short > 0) {
+                val words = "Not enough space on the phone. Free up ${android.text.format.Formatter.formatShortFileSize(appContext, short)} and send it again."
+                link.sendControl(reply(wire, id, message.transferToken, WebRtcFileAction.ERROR).copy(code = FileCodes.STORAGE_FULL, message = words))
+                return
+            }
+        }
         if (receives.size >= FileV2.ACTIVE_PER_DIRECTION) {
             link.sendControl(reply(wire, id, message.transferToken, WebRtcFileAction.ERROR).copy(code = FileCodes.BUSY, message = "The phone is receiving other files."))
             // A Bucket file that was refused is asked for again later, not waited on for ever.

@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
 package org.desklink.mobile.ui.compose.screen.home
 
+import org.desklink.mobile.ui.compose.itemMotion
 import org.desklink.mobile.ui.compose.screenTopPadding
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
@@ -133,7 +134,7 @@ fun PaletteScreen(
     val t = tokens
     val context = LocalContext.current
     val clipboard = LocalClipboardManager.current
-    var query by remember { mutableStateOf(initialQuery) }
+    var query by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(initialQuery) }
     val focus = remember { FocusRequester() }
     val focusManager = LocalFocusManager.current
     val keyboard = LocalSoftwareKeyboardController.current
@@ -221,7 +222,7 @@ fun PaletteScreen(
         ) {
             itemsIndexed(rows, key = { _, r -> r.key }) { i, row ->
                 // "All actions": staggered entrance for the first rows only (a scroll never replays it), placement animated while searching.
-                val m = if (all) Modifier.animateItem().then(if (i < 8) Modifier.enter(i) else Modifier).padding(horizontal = 20.dp) else Modifier
+                val m = if (all) itemMotion().then(if (i < 8) Modifier.enter(i) else Modifier).padding(horizontal = 20.dp) else Modifier
                 when (row) {
                     is PRow.Header -> if (all) {
                         org.desklink.mobile.ui.compose.components.GroupLabel(row.title(groupTitleOf = { groupTitle(it, state) }), m.padding(start = 4.dp, bottom = 6.dp), top = if (i == 0) 8.dp else 22.dp)

@@ -391,8 +391,8 @@ fun TerminalsContent(
     var searching by rememberSaveable { mutableStateOf(false) }
     var query by rememberSaveable { mutableStateOf("") }
     var newSheet by rememberSaveable { mutableStateOf(false) }
-    var renaming by remember { mutableStateOf<TerminalSessionState?>(null) }
-    var ending by remember { mutableStateOf<TerminalSessionState?>(null) }
+    var renaming by rememberSaveable { mutableStateOf<String?>(null) }
+    var ending by rememberSaveable { mutableStateOf<String?>(null) }
     val listed = panel == TerminalsPanel.LIST
     val wide = org.desklink.mobile.ui.compose.components.rememberWidthClass() != org.desklink.mobile.ui.compose.components.WidthClass.Compact
     // Wide window: a tap picks the session for the detail pane; the pane's button opens the terminal screen.
@@ -545,7 +545,7 @@ fun TerminalsContent(
                                     preview = preview?.lines?.filter { it.isNotBlank() }?.takeLast(2).orEmpty(),
                                     pill = sessionPill(session, preview?.waiting == true),
                                     exitCode = (sessionStatus(session) as? SessionStatus.Exited)?.code,
-                                    menu = { SessionMenu(name, connected, onRename = { renaming = session }, onEnd = { ending = session }) },
+                                    menu = { SessionMenu(name, connected, onRename = { renaming = session.id }, onEnd = { ending = session.id }) },
                                     onOpen = { if (twoPane) selectedId = session.id else actions.onOpen(session.id) },
                                     selected = twoPane && session.id == (selectedId?.takeIf { id -> live.any { it.id == id } } ?: live.firstOrNull()?.id),
                                 )
@@ -591,14 +591,14 @@ fun TerminalsContent(
             actions.onNew(launcher, cwd)
         }
     }
-    renaming?.let { session ->
+    state.sessions.firstOrNull { it.id == renaming }?.let { session ->
         TerminalRenameDialog(
             initial = labels[session.id].orEmpty(),
             onDismiss = { renaming = null },
             onConfirm = { actions.onRename(session.id, it); renaming = null },
         )
     }
-    ending?.let { session ->
+    state.sessions.firstOrNull { it.id == ending }?.let { session ->
         EndSessionDialog(onDismiss = { ending = null }) { actions.onEnd(session.id); ending = null }
     }
 }

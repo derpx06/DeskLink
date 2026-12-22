@@ -284,7 +284,10 @@ class ClipboardListener private constructor(ctx: Context) {
         val at = cm.primaryClipDescription?.let { copyTime(it) } ?: System.currentTimeMillis()
         val key = "image:$uri"
         if (!force && key == currentImage) return false
+        // As for text: a computer's picture, read back after a restart, goes to no other computer by itself.
+        fromPeer = runCatching { cm.primaryClipDescription?.label?.toString() == PEER_LABEL }.getOrDefault(false)
         currentImage = key
+        if (!force && fromPeer) return false
         currentContent = null
         updateTimestamp = at
         val targets = observers.filter { only == null || it === only }
@@ -304,7 +307,7 @@ class ClipboardListener private constructor(ctx: Context) {
         fromPeer = true
         currentImage = "image:$uri"
         currentContent = null
-        cm.setPrimaryClip(ClipData.newUri(context.contentResolver, "DeskLink", uri))
+        cm.setPrimaryClip(ClipData.newUri(context.contentResolver, PEER_LABEL, uri))
     }
 
     /** The clipboard holds what a computer sent: it goes to another only when the person asks ("Send clipboard"). */

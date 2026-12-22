@@ -24,6 +24,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.compositeOver
@@ -385,6 +386,10 @@ object DeskLinkMotion {
  * ([REDUCE_MOTION_KEY]) is on. Provided by the theme; a test or a preview can provide its own.
  */
 val LocalReducedMotion = staticCompositionLocalOf { false }
+
+/** animateItem that also keeps still under the app's own "reduce motion" (by itself it only follows Android's animator scale). */
+@Composable
+fun androidx.compose.foundation.lazy.LazyItemScope.itemMotion(): Modifier = if (LocalReducedMotion.current) Modifier else Modifier.animateItem()
 
 /** The app's own "reduce motion" switch (Settings > Appearance), for phones whose system setting is not reachable. */
 const val REDUCE_MOTION_KEY = "reduce_motion"
