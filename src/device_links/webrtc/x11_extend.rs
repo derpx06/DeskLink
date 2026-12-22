@@ -18,6 +18,7 @@ use x11rb::connection::Connection;
 use x11rb::protocol::randr::{self, ConnectionExt as _};
 use x11rb::protocol::xproto;
 use x11rb::rust_connection::RustConnection;
+use x11rb::wrapper::ConnectionExt as _;
 
 use super::remote_desktop_portal::{DesktopSession, PortalStream};
 use super::x11_desktop::X11Desktop;
@@ -146,6 +147,99 @@ fn mode_info(width: u16, height: u16, name_len: u16) -> randr::ModeInfo {
     }
 }
 
+/// A mode's name says which DeskLink made it, so one left by a process that died is known.
+fn mode_name(pid: u32, width: i32, height: i32) -> String {
+    format!("{MODE_PREFIX}{pid}-{width}x{height}")
+}
+
+const MODE_PREFIX: &str = "DESKLINK-";
+
+fn is_leftover(name: &str, pid: u32) -> bool {
+    name.strip_prefix(MODE_PREFIX)
+        .is_some_and(|rest| rest.split('-').next() != Some(pid.to_string().as_str()))
+}
+
+/// Removes the screen of a DeskLink that died while a device was extended: X keeps the output, the
+/// mode and the wide screen. Best effort: what cannot be undone is left as it is.
+fn clear_leftovers(conn: &RustConnection, root: xproto::Window, pid: u32) {
+    let Some(resources) = conn
+        .randr_get_screen_resources_current(root)
+        .ok()
+        .and_then(|cookie| cookie.reply().ok())
+    else {
+        return;
+    };
+    let mut names = resources.names.as_slice();
+    let mut old = Vec::new();
+    for mode in &resources.modes {
+        let (name, rest) = names.split_at(usize::from(mode.name_len).min(names.len()));
+        names = rest;
+        if is_leftover(&String::from_utf8_lossy(name), pid) {
+            old.push(mode.id);
+        }
+    }
+    if old.is_empty() {
+        return;
+    }
+    // Where the screens that stay reach to.
+    let (mut width, mut height) = (0u16, 0u16);
+    let mut switched_off = false;
+    for crtc in &resources.crtcs {
+        let Some(info) = conn
+            .randr_get_crtc_info(*crtc, resources.config_timestamp)
+            .ok()
+            .and_then(|cookie| cookie.reply().ok())
+        else {
+            continue;
+        };
+        if old.contains(&info.mode) {
+            let off =
+                conn.randr_set_crtc_config(*crtc, 0, 0, 0, 0, 0, randr::Rotation::ROTATE0, &[]);
+            switched_off |= off.is_ok_and(|cookie| cookie.reply().is_ok());
+        } else if info.mode != 0 {
+            width = width.max((info.x.max(0) as u16).saturating_add(info.width));
+            height = height.max((info.y.max(0) as u16).saturating_add(info.height));
+        }
+    }
+    if switched_off && width > 0 && height > 0 {
+        let screen = conn.setup().roots.iter().find(|screen| screen.root == root);
+        if let Some(screen) = screen {
+            let mm = |px: u16, old_px: u16, old_mm: u16| {
+                (u32::from(px) * u32::from(old_mm.max(1)) / u32::from(old_px.max(1))).max(1)
+            };
+            let _ = conn.randr_set_screen_size(
+                root,
+                width,
+                height,
+                mm(width, screen.width_in_pixels, screen.width_in_millimeters),
+                mm(
+                    height,
+                    screen.height_in_pixels,
+                    screen.height_in_millimeters,
+                ),
+            );
+        }
+    }
+    for output in &resources.outputs {
+        let info = conn
+            .randr_get_output_info(*output, resources.config_timestamp)
+            .ok()
+            .and_then(|cookie| cookie.reply().ok());
+        for mode in info
+            .iter()
+            .flat_map(|info| &info.modes)
+            .filter(|mode| old.contains(mode))
+        {
+            let _ = conn.randr_delete_output_mode(*output, *mode);
+        }
+    }
+    for mode in old {
+        let _ = conn.randr_destroy_mode(mode);
+    }
+    // A round trip, so all of it has happened before the next connection reads the screen.
+    let _ = conn.sync();
+}
+
 /// The device's screen as a monitor right of the others.
 pub(crate) struct X11Extend {
     conn: RustConnection,
@@ -164,6 +258,10 @@ impl X11Extend {
         let (width, height) = super::virtual_display::logical_size(pixels, scale);
         let (conn, screen) = x11rb::connect(None)
             .map_err(|error| format!("DeskLink could not open the X display: {error}"))?;
+        clear_leftovers(&conn, conn.setup().roots[screen].root, std::process::id());
+        // Read again: the setup's sizes are from before the leftovers went.
+        let (conn, screen) = x11rb::connect(None)
+            .map_err(|error| format!("DeskLink could not open the X display: {error}"))?;
         let root = conn.setup().roots[screen].clone();
         let (output, crtc, _) = spare_output(&conn, root.root)?;
         let (old, new) = room(&conn, &root, (width, height))?;
@@ -171,7 +269,7 @@ impl X11Extend {
             (u64::from(pixels) * u64::from(old_mm.max(1)) / u64::from(old_px.max(1))) as u32
         };
         let x = i32::from(old.0);
-        let name = format!("DESKLINK-{width}x{height}");
+        let name = mode_name(std::process::id(), width, height);
         let mode = conn
             .randr_create_mode(
                 root.root,
@@ -362,6 +460,44 @@ impl DesktopSession for X11Extend {
 mod tests {
     use super::*;
     use x11rb::protocol::xproto::ConnectionExt as _;
+
+    #[test]
+    fn only_another_process_leaves_a_leftover() {
+        assert!(is_leftover(&mode_name(41, 540, 1200), 42));
+        assert!(!is_leftover(&mode_name(42, 540, 1200), 42));
+        // The name before the pid was in it.
+        assert!(is_leftover("DESKLINK-540x1200", 42));
+        assert!(!is_leftover("1920x1080", 42));
+    }
+
+    /// Any X server with RandR will do (Xvfb): the dead process's mode goes, ours and others stay.
+    #[test]
+    #[ignore = "needs an X server"]
+    fn live_leftover_modes_are_removed() {
+        let (conn, screen) = x11rb::connect(None).unwrap();
+        let root = conn.setup().roots[screen].root;
+        for name in [mode_name(41, 540, 1200), mode_name(42, 540, 1200)] {
+            conn.randr_create_mode(
+                root,
+                mode_info(540, 1200, name.len() as u16),
+                name.as_bytes(),
+            )
+            .unwrap()
+            .reply()
+            .unwrap();
+        }
+        let names = || {
+            let reply = conn
+                .randr_get_screen_resources_current(root)
+                .unwrap()
+                .reply()
+                .unwrap();
+            String::from_utf8_lossy(&reply.names).into_owned()
+        };
+        assert!(names().contains("DESKLINK-41-") && names().contains("DESKLINK-42-"));
+        clear_leftovers(&conn, root, 42);
+        assert!(!names().contains("DESKLINK-41-") && names().contains("DESKLINK-42-"));
+    }
 
     /// A real X server with a spare output (Xorg on a laptop with an empty
     /// HDMI port; Xvfb and Xvnc have none): the output comes on right of the

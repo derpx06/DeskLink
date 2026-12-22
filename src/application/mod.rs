@@ -240,6 +240,8 @@ mod imp {
             // The pointer is never left on a phone: bounded, so a compositor
             // that does not answer cannot hold the app open.
             crate::device_links::glide::shutdown();
+            // Nor a screen that was added for one left behind.
+            crate::device_links::webrtc::coordinator::stop_all_for_quit();
             // Accessibility DeskLink turned on goes back as it was.
             crate::device_links::webrtc::text_focus::release_accessibility();
             // What was being typed, and whatever the vault writer still

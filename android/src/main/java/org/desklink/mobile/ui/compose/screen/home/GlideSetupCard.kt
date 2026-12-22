@@ -133,7 +133,8 @@ private fun Step(number: Int, title: String, route: String, button: String, onCl
 @Composable
 private fun openAccessibilitySettings(): () -> Unit {
     val context = LocalContext.current
-    return { org.desklink.mobile.helpers.SystemSettingsOpener.open(context, Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }
+    // Never straight to Android's page: the app's own explanation and its consent come first (Google Play requires it).
+    return { org.desklink.mobile.plugins.mousereceiver.AccessibilitySetupActivity.open(context) }
 }
 
 @Composable

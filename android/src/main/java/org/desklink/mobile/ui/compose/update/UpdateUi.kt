@@ -210,6 +210,6 @@ internal class UpdateUi(
 
     private companion object {
         const val PACKAGE = "org.desklink.mobile"
-        const val RELEASES = "https://github.com/derpx06/desklink-mobile/releases"
+        const val RELEASES = "https://github.com/derpx06/DeskLink/releases"
     }
 }

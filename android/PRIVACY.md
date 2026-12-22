@@ -18,9 +18,10 @@ service) are off until you turn them on and Android asks you.
 
 | Data | Used for | Permission |
 |---|---|---|
-| Notifications (app name, title, text; not the icon) | Showing your phone's notifications on the computer and replying to them. Notifications Android marks secret are never sent; private ones go without their text unless you allow it | Notification access |
+| Notifications (app name and icon, title, text) | Showing your phone's notifications on the computer and replying to them. Notifications Android marks secret are never sent; private ones go without their text unless you allow it | Notification access |
 | Clipboard (text and images) | Copying and pasting between the devices, while clipboard sync is on | none |
 | Files and links you share; the Bucket folder you pick | Sending files and links, and keeping one folder in step with the computer | none (you pick the folder with Android's file picker) |
+| New screenshots and camera photos | Sending each new one to the computer by itself, only if you turn on Gallery | none (you pick the folders with Android's file picker) |
 | Contacts (names, numbers, photos) | Showing your contacts on the computer and naming callers, only if you turn on "Share contacts" | Contacts |
 | Call state, number and name | Showing, answering and ending calls on the computer, and dialling from it: a call the computer asks for is placed only after you tap Allow on the phone | Phone state, Answer calls, Make calls |
 | Screen contents | Showing the phone screen on the computer, only while you are sharing it | Screen capture (asked each time) |
@@ -71,6 +72,8 @@ DeskLink relay.
   ignores anything not signed by the project key. It shows a prompt only when you open the app, and never installs
   anything by itself. Turn it off in Settings > About; by default it only checks on Wi-Fi. A build with the update
   address set to off makes no request.
+- **Album covers.** When the player on the computer gives only a web address for a cover, the phone downloads the picture
+  from that server (public addresses only, on unmetered networks). The server can see your network address, as any website can.
 - **ML Kit text recognition** (Google) is switched off in the default build and present only in a build made with `-Pdesklink.ocr=true`. There it reads text out of photos you take to insert on
   the computer. The recognition runs on the phone, but Google's ML Kit library may send
   usage and performance metrics and an installation identifier to Google. Nothing you
@@ -90,5 +93,5 @@ DeskLink is not directed at children.
 ## Contact and changes
 
 Questions and requests: open an issue at
-https://github.com/derpx06/desklink-mobile/issues. Changes to this policy are
+https://github.com/derpx06/DeskLink/issues. Changes to this policy are
 published in this file, with its history in the repository.

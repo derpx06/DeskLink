@@ -31,8 +31,7 @@ KDE product and does not interoperate with KDE Connect peers.
 ### Supported distributions
 
 Packages are built from this repository, not published for every distribution
-listed: only the Flatpak bundle and the AUR packages are ready to install. For
-the rest, build the package yourself ([`packaging/`](packaging/README.md)).
+listed: only the Flatpak bundle is ready to install. For the rest, build the package yourself ([`packaging/`](packaging/README.md)).
 | Distribution | How | Notes |
 |---|---|---|
 | Any (x86_64) | Flatpak bundle from GitHub Releases | Everything bundled; not a sandbox (see below) |
@@ -40,7 +39,7 @@ the rest, build the package yourself ([`packaging/`](packaging/README.md)).
 | Ubuntu 24.04 LTS and newer | native `.deb` | 24.04 needs the `rustc-1.85` toolchain package; it ships no `gstreamer1.0-gtk4`, which DeskLink bundles |
 | Fedora 43 and newer | native RPM ([`packaging/obs`](packaging/obs)) | H.264 needs `gstreamer1-plugin-openh264` or `gstreamer1-plugin-libav` |
 | openSUSE Tumbleweed (Leap 16 untested) | native RPM (OBS) | H.264 needs `gstreamer-plugins-libav` (Packman) |
-| Arch Linux, Manjaro | AUR | |
+| Arch Linux, Manjaro | build from [`packaging/aur`](packaging/aur); the AUR packages are coming soon | |
 | RHEL 9, AlmaLinux 9, Rocky 9, Debian 12, Ubuntu 22.04 | Flatpak bundle only | Their libadwaita (1.4 or older) is below the 1.5 DeskLink needs, so a native build stops with a message saying so; the Flatpak brings its own |
 | NixOS and Nix | `nix --extra-experimental-features "nix-command flakes" run github:derpx06/DeskLink` ([`flake.nix`](flake.nix)) | Add the flake package to `environment.systemPackages` or home-manager to keep it |
 
@@ -82,17 +81,14 @@ another install of DeskLink need to pair again. See
 [`flatpak/README.md`](flatpak/README.md) for its permissions and known
 limitations.
 
-### Arch Linux (AUR)
+### Arch Linux
+
+The AUR packages (`desklink`, `desklink-bin`) are coming soon. Until then, once
+the release is out, build one from this repository:
 
 ```sh
-yay -S desklink       # builds the tagged release from source
-yay -S desklink-bin   # installs the prebuilt release tarball
-```
-
-Without an AUR helper (plain Arch, Manjaro with pamac):
-
-```sh
-git clone https://aur.archlinux.org/desklink-bin.git && cd desklink-bin && makepkg -si
+git clone --depth 1 https://github.com/derpx06/DeskLink.git
+cd DeskLink/packaging/aur/desklink && makepkg -si
 ```
 
 ### GitHub Releases

@@ -7,3 +7,4 @@
 /.worktrees/
 /target-lean/
 website/assets-src/
+__pycache__/

@@ -160,6 +160,11 @@ fn dup_pipewire_fd(fd: &std::os::fd::OwnedFd) -> Result<std::os::fd::OwnedFd, St
         .map_err(|error| format!("Could not keep the PipeWire connection: {error}"))
 }
 
+/// Whether this share is a copy of the X11 screen: not when the device asked to be a second display.
+fn copies_the_x11_screen(extend: Option<(i32, i32)>, x11: impl FnOnce() -> bool) -> bool {
+    extend.is_none() && x11()
+}
+
 /// The phone as a second display (F2): a virtual monitor of `pixels`, its
 /// scale set so it is readable, input through EIS. Returns what the share
 /// worker needs, with the monitor's logical size (what the phone maps its
@@ -189,7 +194,15 @@ fn start_extended_display(
     // sway, Hyprland, X11: nothing asks when the screen is added, so the
     // device must already be approved for control here: at the desk
     // (Approve…) or through the portal's dialog where one exists.
-    if (wlr || !wayland) && crate::device_links::config::remote_desktop_token(device_id).is_none() {
+    let approval = crate::device_links::config::remote_desktop_token(device_id);
+    // On X11 only the desk's own approval counts, as for a mirror: a token left by a portal
+    // in another session says nothing about this one.
+    let approved = if wayland {
+        approval.is_some()
+    } else {
+        approval.as_deref() == Some(crate::device_links::webrtc::x11_desktop::DESK_APPROVAL)
+    };
+    if (wlr || !wayland) && !approved {
         return Err(
             "This desktop has no screen-sharing dialog to ask permission with. \
              Approve this phone in DeskLink on the computer first \
@@ -534,7 +547,8 @@ fn run_desktop_portal_worker(
     #[allow(clippy::type_complexity)]
     let setup =
         (|| -> Result<(Box<dyn DesktopSession>, i32, i32, bool, Option<std::os::fd::OwnedFd>), String> {
-            if crate::device_links::webrtc::x11_desktop::wanted() {
+            // Extend has its own X11 path below (`x11_extend`): this one shows a copy of the screen.
+            if copies_the_x11_screen(request.extend, crate::device_links::webrtc::x11_desktop::wanted) {
                 // No portal, so no dialog here: only a phone approved at this
                 // desk (Remote Control → Approve…) may share it.
                 if crate::device_links::config::remote_desktop_token(&device_id).as_deref()
@@ -1306,7 +1320,14 @@ pub(super) fn apply_input_batch(
 
 #[cfg(test)]
 mod display_watch_tests {
-    use super::DisplayWatch;
+    use super::{copies_the_x11_screen, DisplayWatch};
+
+    #[test]
+    fn extend_on_x11_is_a_second_display_not_a_copy() {
+        assert!(copies_the_x11_screen(None, || true));
+        assert!(!copies_the_x11_screen(Some((1080, 2400)), || true));
+        assert!(!copies_the_x11_screen(None, || false));
+    }
 
     #[test]
     fn a_size_change_mid_share_is_a_display_change() {

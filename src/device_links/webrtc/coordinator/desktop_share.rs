@@ -358,6 +358,30 @@ pub(super) fn stop_desktop_portal_session(device_id: &str, tell: Option<&str>) {
     }
 }
 
+/// How long quitting waits for the shares to put the desktop back.
+const QUIT_WAIT: std::time::Duration = std::time::Duration::from_millis(1500);
+
+/// The app is quitting: every share ends, and a screen added for a device (sway, Hyprland, X11)
+/// is removed, or windows and the pointer could stay on a monitor nobody can see. Bounded.
+pub(crate) fn stop_all_for_quit() {
+    let devices: Vec<String> = desktop_portal_services()
+        .lock()
+        .map(|services| services.keys().cloned().collect())
+        .unwrap_or_default();
+    for device in &devices {
+        stop_desktop_portal_session(device, Some(SHARING_STOPPED_AT_DESK));
+    }
+    let ending: Vec<_> = retiring()
+        .lock()
+        .map(|mut retiring| retiring.drain().map(|(_, done)| done).collect())
+        .unwrap_or_default();
+    let deadline = std::time::Instant::now() + QUIT_WAIT;
+    for done in ending {
+        // An error is the worker's end (it drops its sender) or the time running out.
+        let _ = done.recv_timeout(deadline.saturating_duration_since(std::time::Instant::now()));
+    }
+}
+
 /// Commands waiting for one device's share worker, at most. A command is an
 /// input burst, a screen switch or a stop: a worker that is this far behind
 /// is blocked on the portal.

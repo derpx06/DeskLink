@@ -319,8 +319,8 @@ private fun AboutScreenPreview() {
         build = "20300 · debug",
         developer = "derpx06",
         developerURL = "https://github.com/derpx06",
-        bugURL = "https://github.com/derpx06/desklink-mobile/issues",
-        sourceCodeURL = "https://github.com/derpx06/desklink-mobile",
+        bugURL = "https://github.com/derpx06/DeskLink/issues",
+        sourceCodeURL = "https://github.com/derpx06/DeskLink",
         upstreamAuthors = listOf(AboutPerson("KDE Connect author", R.string.developer)),
     )
     DeskLinkTheme(context = LocalContext.current) {
