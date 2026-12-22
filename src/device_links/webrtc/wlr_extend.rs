@@ -259,14 +259,7 @@ impl WlrExtend {
                     "0",
                 ],
             )?,
-            Compositor::Hyprland => run(
-                "hyprctl",
-                &[
-                    "keyword",
-                    "monitor",
-                    &format!("{name},{mode}@60,{right}x0,{scale}"),
-                ],
-            )?,
+            Compositor::Hyprland => hyprland_mode(name, &mode, scale)?,
         };
         let shown = outputs(kind)?
             .into_iter()
@@ -305,6 +298,27 @@ fn even_scales(pixels: (i32, i32)) -> Vec<f64> {
             whole(pixels.0) && whole(pixels.1)
         })
         .collect()
+}
+
+/// Sets output `name` to `mode` at `scale`. Placed by Hyprland, right of the others: a place of our own moved the
+/// person's screens, which it lays out around the ones with a fixed place. Hyprland with a Lua config has no `keyword`;
+/// either way `hyprctl` says "ok" or why not, and exits 0.
+fn hyprland_mode(name: &str, mode: &str, scale: f64) -> Result<String, String> {
+    let rule = format!("{name},{mode}@60,auto,{scale}");
+    if let Ok(said) = run("hyprctl", &["keyword", "monitor", &rule]) {
+        if said.trim() == "ok" {
+            return Ok(said);
+        }
+    }
+    let rule = format!(
+        "hl.monitor({{output=\"{name}\", mode=\"{mode}@60\", position=\"auto\", scale={scale}}})"
+    );
+    let said = run("hyprctl", &["eval", &rule])?;
+    if said.trim() == "ok" {
+        Ok(said)
+    } else {
+        Err(format!("Hyprland refused the new screen: {}", said.trim()))
+    }
 }
 
 /// Where the made outputs are noted until they are removed, one file each.
@@ -416,14 +430,14 @@ mod tests {
         assert!(leftovers(&dir, None).is_empty());
     }
 
-    /// A real sway (`SWAYSOCK`, `WAYLAND_DISPLAY` as an absolute path): an
+    /// A real sway or Hyprland, its one screen 1280 wide: an
     /// output appears at the size asked, and goes with the share.
     #[test]
-    #[ignore = "needs a running sway"]
-    fn live_sway_output_comes_and_goes() {
+    #[ignore = "needs a running sway or Hyprland"]
+    fn live_output_comes_and_goes() {
         let extend = WlrExtend::start((1080, 2400)).unwrap();
         let name = extend.output_name().to_string();
-        let listed = outputs(Compositor::Sway).unwrap();
+        let listed = outputs(compositor().unwrap()).unwrap();
         let made = listed.iter().find(|o| o.name == name).unwrap();
         let scale =
             super::super::virtual_display::pick_scale((1080, 2400), &even_scales((1080, 2400)));
@@ -467,7 +481,7 @@ mod tests {
             "{frames:?}"
         );
         drop(extend);
-        assert!(!outputs(Compositor::Sway)
+        assert!(!outputs(compositor().unwrap())
             .unwrap()
             .iter()
             .any(|o| o.name == name));
