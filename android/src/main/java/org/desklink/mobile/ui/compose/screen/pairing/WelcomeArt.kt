@@ -48,7 +48,9 @@ private const val ArtH = 250
 internal fun WelcomeArt(modifier: Modifier = Modifier) {
     val t = tokens
     BoxWithConstraints(modifier.clearAndSetSemantics { }, contentAlignment = Alignment.Center) {
-        val k = minOf(maxWidth.value / ArtW, maxHeight.value / ArtH).coerceIn(0.45f, 1.2f)
+        // A large font or a short screen can leave this slot almost no height: the picture shrinks to fit, or is left out.
+        if (maxHeight < (ArtH * 0.3f).dp) return@BoxWithConstraints
+        val k = minOf(maxWidth.value / ArtW, maxHeight.value / ArtH).coerceIn(0.3f, 1.2f)
         // An illustration, not text: it keeps its size at any system font.
         CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, 1f)) {
             Box(Modifier.requiredSize(ArtW.dp, ArtH.dp).graphicsLayer { scaleX = k; scaleY = k }) {

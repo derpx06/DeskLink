@@ -115,6 +115,7 @@ fun WelcomeScreen(onPair: () -> Unit, onSettings: () -> Unit, onGuide: () -> Uni
     org.desklink.mobile.ui.compose.Atmosphere()
     BoxWithConstraints(Modifier.fillMaxSize()) {
     val wide = maxWidth >= 600.dp
+    val short = maxHeight < 480.dp
     Column(Modifier.widthIn(max = 1040.dp).fillMaxSize().screenTopPadding().navigationBarsPadding()) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(stringResource(R.string.app_name).uppercase(), style = DeskLinkType.meta.copy(fontFamily = MonoFamily, letterSpacing = 1.4.sp), color = t.textDim, modifier = Modifier.padding(start = 12.dp))
@@ -124,7 +125,7 @@ fun WelcomeScreen(onPair: () -> Unit, onSettings: () -> Unit, onGuide: () -> Uni
                 Icon(painterResource(R.drawable.sym_settings), contentDescription = stringResource(R.string.settings), tint = t.textDim)
             }
         }
-        BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
+        Box(Modifier.weight(1f).fillMaxWidth()) {
             val words: @Composable (Modifier) -> Unit = { m ->
                 Column(m.padding(horizontal = 8.dp)) {
                     // Two lines: the second in italic and the accent, as the mockup has it.
@@ -141,16 +142,22 @@ fun WelcomeScreen(onPair: () -> Unit, onSettings: () -> Unit, onGuide: () -> Uni
             if (wide) {
                 Row(Modifier.fillMaxSize().padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(32.dp), verticalAlignment = Alignment.CenterVertically) {
                     WelcomeArt(Modifier.weight(1f).fillMaxWidth().heightIn(max = 460.dp).fillMaxHeight(0.9f))
-                    Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
-                        words(Modifier)
-                        WelcomeActions(onPair, onGuide, { installSheet = true }, onShowCode, Modifier.padding(start = 8.dp, end = 8.dp, top = 24.dp, bottom = 16.dp))
+                    // A phone turned sideways has no room for everything: the words scroll and "Pair with a computer" stays on screen under them.
+                    val actions: @Composable (Boolean) -> Unit = { primary -> WelcomeActions(onPair, onGuide, { installSheet = true }, onShowCode, Modifier.padding(start = 8.dp, end = 8.dp, top = 24.dp, bottom = 16.dp), primary) }
+                    Column(Modifier.weight(1f)) {
+                        Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())) {
+                            words(Modifier)
+                            actions(!short)
+                        }
+                        if (short) PrimaryButton(stringResource(R.string.welcome_pair), onPair, Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 8.dp), icon = R.drawable.sym_qr_code_scanner)
                     }
                 }
             } else {
-                // The weight trick: the scene takes what the words and a large font leave, never less than 140 dp.
-                Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).heightIn(min = maxHeight).padding(horizontal = 16.dp)) {
-                    WelcomeArt(Modifier.weight(1f).fillMaxWidth().heightIn(min = 140.dp, max = 340.dp).padding(vertical = 4.dp))
-                    words(Modifier.padding(top = 20.dp, bottom = 12.dp))
+                // The words are measured first and scroll if a large font needs it; the picture gets what they leave, and none of
+                // their room. (A weight inside the scrolling column gave it no height and it drew over the headline.)
+                Column(Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
+                    WelcomeArt(Modifier.weight(1f).fillMaxWidth().padding(vertical = 4.dp))
+                    words(Modifier.verticalScroll(rememberScrollState()).padding(top = 20.dp, bottom = 12.dp))
                 }
             }
         }
@@ -163,9 +170,9 @@ fun WelcomeScreen(onPair: () -> Unit, onSettings: () -> Unit, onGuide: () -> Uni
 
 /** The one primary button, then two quiet text links; never a second filled button. */
 @Composable
-private fun WelcomeActions(onPair: () -> Unit, onGuide: () -> Unit, onInstall: () -> Unit, onShowCode: (() -> Unit)?, modifier: Modifier = Modifier) {
+private fun WelcomeActions(onPair: () -> Unit, onGuide: () -> Unit, onInstall: () -> Unit, onShowCode: (() -> Unit)?, modifier: Modifier = Modifier, primary: Boolean = true) {
     Column(modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
-        PrimaryButton(stringResource(R.string.welcome_pair), onPair, Modifier.fillMaxWidth(), icon = R.drawable.sym_qr_code_scanner)
+        if (primary) PrimaryButton(stringResource(R.string.welcome_pair), onPair, Modifier.fillMaxWidth(), icon = R.drawable.sym_qr_code_scanner)
         if (onShowCode != null) SecondaryButton(stringResource(R.string.welcome_show_code), onShowCode, Modifier.fillMaxWidth().padding(top = 8.dp), tonal = true)
         @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
         androidx.compose.foundation.layout.FlowRow(Modifier.padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterHorizontally), itemVerticalAlignment = Alignment.CenterVertically) {
