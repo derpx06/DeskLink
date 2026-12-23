@@ -270,11 +270,11 @@ impl Page {
         // The header bar's actions: Open received files (secondary), Send files
         // (the one filled button). Their words go to icons on a narrow window.
         let open_downloads = open_downloads_button();
-        // Tonal: the sidebar's Send files is the one filled button on screen.
+        // The page's one filled button, named as everywhere else.
         let choose = ui_kit::button(
-            ButtonKind::Tonal,
-            "Add files…",
-            Some("desklink-add-symbolic"),
+            ButtonKind::Primary,
+            "Send files",
+            Some("desklink-upload-file-symbolic"),
         );
         mark_narrow(&choose);
         // The shortcut beside the words, in mono (the canvas's "Ctrl O").
@@ -358,6 +358,8 @@ impl Page {
         let (empty, empty_title, empty_body) = (kit_empty.root, kit_empty.title, kit_empty.body);
         empty.set_margin_top(8);
         empty.set_margin_bottom(8);
+        // Not said before the first look at the list is done (`draw`).
+        empty.set_visible(false);
         let sent_body = gtk::Box::builder()
             .orientation(gtk::Orientation::Vertical)
             .spacing(8)
@@ -487,7 +489,7 @@ impl Page {
     }
 
     /// Puts the page's actions at the end of the title: the view switch, Open
-    /// received files, then Add files (the one filled button).
+    /// received files, then Send files (the one filled button).
     pub(super) fn install_actions(&self, win: &DesklinkWindow) {
         win.set_title_actions(&[
             self.view_switch.clone().upcast(),

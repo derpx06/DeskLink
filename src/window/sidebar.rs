@@ -1252,7 +1252,9 @@ impl Sidebar {
             }
             match badge {
                 Some(words::Badge::Count(n)) => {
-                    end.append(&super::text(&words::badge_text(n), &["count-badge"]));
+                    let count = super::text(&words::badge_text(n), &["count-badge"]);
+                    count.set_xalign(0.5);
+                    end.append(&count);
                 }
                 Some(words::Badge::Dot) => {
                     end.append(

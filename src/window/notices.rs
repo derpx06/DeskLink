@@ -163,8 +163,16 @@ impl DesklinkWindow {
                 locked,
                 settings.caller_on_lock_screen,
             );
-            // In front of the user: a toast; otherwise the desktop's own.
+            // In front of the user: a toast (none when it lands in the list being
+            // read); otherwise the desktop's own.
             if self.is_active() && self.is_visible() {
+                if imp.page_stack.visible_child_name().as_deref() == Some("notifications")
+                    && imp.main_stack.visible_child_name().as_deref() == Some("devices")
+                    && (!imp.split_view.is_collapsed() || imp.split_view.shows_content())
+                    && imp.selected_device_id.borrow().as_deref() == Some(device.id.as_str())
+                {
+                    continue;
+                }
                 let toast = adw::Toast::new(&banner_line(&format!("{title} — {body}")));
                 toast.set_use_markup(false);
                 toast.set_timeout(5);
