@@ -755,7 +755,7 @@ The extension talks to the app over the session bus: proxy to `derx06.desklink.c
 
 | Actor | Can | Cannot (and why) |
 |---|---|---|
-| Anyone on the LAN | Send beacons, open TCP to 1716-1764, request pairing | Be trusted: beacons only create candidates; TLS is pinned; unpaired links are cut at 60 s; pre-auth handshakes capped 16/3 per host; QR needs the secret |
+| Anyone on the LAN | Send beacons, open TCP to 1716-1764, request pairing | Be trusted: beacons only create candidates; TLS is pinned; unpaired links are cut after 5 min; pre-auth handshakes capped 16/3 per host; QR needs the secret |
 | A paired phone | Everything inside the profile, after its gates | Self-grant terminal access, unlock, gallery, keep-awake; send a feature over LAN; drive input without a portal lease; use removed types |
 | The relay (or anyone on its path) | Drop, delay, replay, learn IPs/fingerprints/timing | Read content, impersonate a device (E2E link signed against the *stored* certificate), pair a device (flag compiled out) |
 | Another local process of the same user | Call the desk's own D-Bus actions | Weaken the phone's consent (`--insert`/`--sound` are rate-limited, never silent, and the phone still asks) |

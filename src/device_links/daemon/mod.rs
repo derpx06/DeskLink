@@ -19,8 +19,12 @@ fn unix_secs() -> i64 {
 /// Probe a bootstrap link that has been silent this long.
 ///
 /// Only silence is probed, so an active link never sends one of these.
-/// How long a link that is not paired, and not pairing, may stay open.
-pub(super) const UNPAIRED_LINK_MAX: std::time::Duration = std::time::Duration::from_secs(60);
+/// How long a link that is not paired, and not pairing, may stay open. As
+/// long as the phone's own limit (`UNPAIRED_LINK_LIFETIME_MILLIS`): "Pair" on
+/// a nearby device needs the link, and the next beacon opens a new one anyway,
+/// so a shorter limit only made the device drop out again and again. How many
+/// there may be is bounded in `validation.rs`.
+pub(super) const UNPAIRED_LINK_MAX: std::time::Duration = std::time::Duration::from_secs(5 * 60);
 /// How long a stranger's session lingers once its link is gone.
 const STALE_SESSION_MAX: std::time::Duration = std::time::Duration::from_secs(300);
 pub(crate) const HEARTBEAT_IDLE: std::time::Duration = std::time::Duration::from_secs(10);
@@ -292,14 +296,14 @@ fn run_liveness_tick(
         let _ = binding.link.send_packet(&packet);
     }
 
-    // An unpaired link that never started pairing is cut after a minute.
+    // An unpaired link that never started pairing is cut after [`UNPAIRED_LINK_MAX`].
     for binding in
         sessions.idle_unpaired_links(std::time::Instant::now(), UNPAIRED_LINK_MAX, |id| {
             config.lock().is_ok_and(|config| config.is_trusted(id))
         })
     {
         eprintln!(
-            "[Daemon] {} did not pair within a minute; closing",
+            "[Daemon] {} did not pair in 5 minutes; closing",
             binding.device_id
         );
         handshake::handle_disconnect(&binding, devices, sessions, "Not paired".to_string());

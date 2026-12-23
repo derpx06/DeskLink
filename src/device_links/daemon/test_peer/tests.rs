@@ -807,10 +807,34 @@ fn a_dozing_phone_keeps_its_lan_link_for_ninety_seconds() {
     );
 }
 
-/// A link that never pairs is cut after a minute (its heartbeats keep it
+/// Pair pressed just after the idle link closed: it is sent on the next link,
+/// not answered with "not connected".
+#[test]
+fn pair_pressed_without_a_link_is_sent_on_the_next_one() {
+    let net = TestNetwork::new();
+    let (mut desktop, _phone) = peer_pair(&net, "desktop-1", "phone-1");
+    let id = desktop.binding.device_id.clone();
+    desktop.drop_link();
+    assert!(!desktop.sessions.has_live_bootstrap_link(&id));
+    desktop.commands().request_pair(&id);
+    std::thread::sleep(std::time::Duration::from_millis(300));
+    desktop.relink();
+    let until = std::time::Instant::now() + std::time::Duration::from_secs(5);
+    let asked = |peer: &TestPeer| {
+        peer.sessions
+            .with_session(&peer.binding, |session| session.pairing.state)
+            .is_ok_and(|state| state == crate::device_links::pairing::PairState::Requested)
+    };
+    while !asked(&desktop) && std::time::Instant::now() < until {
+        std::thread::sleep(std::time::Duration::from_millis(50));
+    }
+    assert!(asked(&desktop), "the request went out on the new link");
+}
+
+/// A link that never pairs is cut after a while (its heartbeats keep it
 /// "alive" otherwise); a paired one is not.
 #[test]
-fn an_unpaired_link_idle_for_a_minute_is_closed() {
+fn an_unpaired_link_that_idles_is_closed() {
     use crate::device_links::daemon::UNPAIRED_LINK_MAX;
     let net = TestNetwork::new();
     let (desktop, _phone) = peer_pair(&net, "desktop-1", "phone-1");

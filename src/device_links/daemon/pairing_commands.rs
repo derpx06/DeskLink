@@ -89,7 +89,40 @@ pub(crate) struct PairingContext {
     pub(crate) events: Arc<Mutex<Vec<super::handle::DaemonEvent>>>,
 }
 
+/// How long "Pair" waits for a device whose link just closed: a beacon goes
+/// out at once, and the device answers it within a second or two.
+const PAIR_LINK_WAIT: std::time::Duration = std::time::Duration::from_secs(8);
+
 impl PairingContext {
+    /// "Pair" on a nearby device. A link that is not paired is closed now and
+    /// then, and Pair pressed in the gap waits for the next one, off the
+    /// command thread, instead of failing with "not connected".
+    pub(crate) fn request_pair(self, device_id: &str) {
+        static WAITING: Mutex<Vec<String>> = Mutex::new(Vec::new());
+        let waiting = || WAITING.lock().unwrap_or_else(|e| e.into_inner());
+        if self.sessions.has_live_bootstrap_link(device_id) {
+            return self.send_pair_request(device_id);
+        }
+        {
+            let mut ids = waiting();
+            if ids.iter().any(|id| id == device_id) {
+                return;
+            }
+            ids.push(device_id.to_string());
+        }
+        super::discovery::beacon_again();
+        let id = device_id.to_string();
+        std::thread::spawn(move || {
+            let until = std::time::Instant::now() + PAIR_LINK_WAIT;
+            while !self.sessions.has_live_bootstrap_link(&id) && std::time::Instant::now() < until {
+                std::thread::sleep(std::time::Duration::from_millis(100));
+            }
+            waiting().retain(|other| *other != id);
+            // Without a link by now this says "not connected".
+            self.send_pair_request(&id);
+        });
+    }
+
     pub(crate) fn send_pair_request(&self, device_id: &str) {
         let result = self.transition(device_id, |pairing| pairing.request_packet());
         let Some((binding, snapshot, _, state)) = self.finish(device_id, result) else {

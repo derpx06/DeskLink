@@ -557,7 +557,7 @@ impl DaemonWorker {
     }
 
     fn send_pair_request(&self, device_id: &str) {
-        self.pairing().send_pair_request(device_id);
+        self.pairing().request_pair(device_id);
     }
 
     fn accept_pair(&self, device_id: &str, shown_key: Option<&str>) {
