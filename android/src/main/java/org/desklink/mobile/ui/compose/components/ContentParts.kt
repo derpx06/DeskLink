@@ -68,7 +68,7 @@ fun TabHeader(title: String, subtitle: String?, modifier: Modifier = Modifier, t
 fun CircleIconButton(@DrawableRes icon: Int, description: String, onClick: () -> Unit, modifier: Modifier = Modifier, onLongClick: (() -> Unit)? = null, onLongClickLabel: String? = null) {
     val t = tokens
     Box(
-        modifier.size(48.dp).pressScale().combinedClickable(role = Role.Button, onLongClick = onLongClick, onLongClickLabel = onLongClickLabel, onClick = onClick)
+        modifier.size(48.dp).pressScale().clip(CircleShape).combinedClickable(role = Role.Button, onLongClick = onLongClick, onLongClickLabel = onLongClickLabel, onClick = onClick)
             .semantics { contentDescription = description },
         contentAlignment = Alignment.Center,
     ) {

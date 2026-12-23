@@ -248,7 +248,7 @@ private fun Swatch(on: Boolean, enabled: Boolean, name: String, disc: Modifier, 
     val t = tokens
     val ring by animateDpAsState(if (on) 3.dp else 0.dp, tween(250), label = "ring")
     Box(
-        Modifier.size(48.dp).selectable(selected = on, enabled = enabled, role = Role.RadioButton, onClick = onClick).semantics { contentDescription = name },
+        Modifier.size(48.dp).clip(CircleShape).selectable(selected = on, enabled = enabled, role = Role.RadioButton, onClick = onClick).semantics { contentDescription = name },
         contentAlignment = Alignment.Center,
     ) {
         Box(Modifier.size(40.dp).border(ring, if (on) t.text else Color.Transparent, CircleShape).padding(ring + 2.dp).then(disc), contentAlignment = Alignment.Center) {

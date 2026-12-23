@@ -196,7 +196,7 @@ private fun AccentSwatches(hex: String, onPick: (Int) -> Unit) {
                     val name = stringResource(R.string.accent_swatch, families[family], shade + 1)
                     // A 48 dp target around a 34 dp disc; the chosen one has a ring in the text colour.
                     Box(
-                        Modifier.size(48.dp).selectable(selected = on, role = Role.RadioButton, onClick = { onPick(argb) })
+                        Modifier.size(48.dp).clip(CircleShape).selectable(selected = on, role = Role.RadioButton, onClick = { onPick(argb) })
                             .semantics { contentDescription = name },
                         contentAlignment = Alignment.Center,
                     ) {

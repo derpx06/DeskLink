@@ -42,6 +42,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
@@ -237,7 +238,7 @@ internal fun BlockRow(c: EditorController, s: BlockState, index: Int, number: In
                 val on = stringResource(R.string.ne_check_on)
                 val off = stringResource(R.string.ne_check_off)
                 Box(
-                    Modifier.size(48.dp).toggleable(checked, enabled = !c.readOnly, role = Role.Checkbox) { c.apply(state.toggleTodo(s.key)) }
+                    Modifier.size(48.dp).clip(CircleShape).toggleable(checked, enabled = !c.readOnly, role = Role.Checkbox) { c.apply(state.toggleTodo(s.key)) }
                         .semantics { contentDescription = if (checked) on else off },
                     contentAlignment = Alignment.Center,
                 ) {
@@ -258,7 +259,7 @@ internal fun BlockRow(c: EditorController, s: BlockState, index: Int, number: In
                 val folded = s.key in c.folded
                 val name = stringResource(if (folded) R.string.nr_toggle_expand else R.string.nr_toggle_collapse)
                 Box(
-                    Modifier.size(48.dp).clickable(role = Role.Button, onClickLabel = name) { if (folded) c.folded.remove(s.key) else c.folded.add(s.key) }
+                    Modifier.size(48.dp).clip(CircleShape).clickable(role = Role.Button, onClickLabel = name) { if (folded) c.folded.remove(s.key) else c.folded.add(s.key) }
                         .semantics { contentDescription = name; stateDescription = name },
                     contentAlignment = Alignment.Center,
                 ) { Icon(painterResource(if (folded) R.drawable.sym_chevron_right else R.drawable.sym_expand_more), null, tint = t.textDim, modifier = Modifier.size(22.dp)) }

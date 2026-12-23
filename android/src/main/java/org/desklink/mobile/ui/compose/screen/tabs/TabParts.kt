@@ -58,6 +58,7 @@ import org.desklink.mobile.ui.compose.edgeFadeBrush
 import org.desklink.mobile.R
 import org.desklink.mobile.ui.compose.DeskLinkType
 import org.desklink.mobile.ui.compose.MonoFamily
+import org.desklink.mobile.ui.compose.pressScale
 import org.desklink.mobile.ui.compose.tokens
 
 // Small pieces shared by the Files, Notes and Terminals tabs only (kept here so the shared design system is not touched).
@@ -174,7 +175,7 @@ fun Modifier.scrollFade(scroll: androidx.compose.foundation.ScrollState): Modifi
 fun AccentPlus(description: String, onClick: () -> Unit, modifier: Modifier = Modifier, onLongClick: (() -> Unit)? = null, onLongClickLabel: String? = null) {
     val t = tokens
     Box(
-        modifier.size(48.dp).combinedClickable(role = Role.Button, onLongClick = onLongClick, onLongClickLabel = onLongClickLabel, onClick = onClick)
+        modifier.size(48.dp).pressScale().clip(CircleShape).combinedClickable(role = Role.Button, onLongClick = onLongClick, onLongClickLabel = onLongClickLabel, onClick = onClick)
             .semantics { contentDescription = description },
         contentAlignment = Alignment.Center,
     ) {

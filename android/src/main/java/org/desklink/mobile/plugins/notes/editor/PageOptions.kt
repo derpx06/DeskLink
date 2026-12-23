@@ -25,6 +25,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -75,13 +76,13 @@ fun PageOptionsSheet(look: PageLook, onChange: (String, Any) -> Unit, onDismiss:
             FlowRow {
                 val none = stringResource(R.string.nr_icon_none)
                 Box(
-                    Modifier.size(48.dp).clickable(role = Role.Button, onClickLabel = none) { onChange("icon", "") }.semantics { contentDescription = none; selected = look.icon.isEmpty() },
+                    Modifier.size(48.dp).clip(CircleShape).clickable(role = Role.Button, onClickLabel = none) { onChange("icon", "") }.semantics { contentDescription = none; selected = look.icon.isEmpty() },
                     contentAlignment = Alignment.Center,
                 ) { Icon(painterResource(R.drawable.sym_close), null, tint = t.textDim, modifier = Modifier.size(22.dp)) }
                 for (e in PageLook.ICONS) {
                     val on = look.icon == e
                     Box(
-                        Modifier.size(48.dp).clickable(role = Role.Button) { onChange("icon", e) }.semantics { selected = on }
+                        Modifier.size(48.dp).clip(CircleShape).clickable(role = Role.Button) { onChange("icon", e) }.semantics { selected = on }
                             .then(if (on) Modifier.background(t.accentContainer, CircleShape) else Modifier),
                         contentAlignment = Alignment.Center,
                     ) { Text(e, style = DeskLinkType.editorH2) }
@@ -95,7 +96,7 @@ fun PageOptionsSheet(look: PageLook, onChange: (String, Any) -> Unit, onDismiss:
                     val on = look.cover == c
                     val colour = PageLook.coverColour(c, t)
                     Box(
-                        Modifier.size(48.dp).clickable(role = Role.Button, onClickLabel = label) { onChange("cover", c) }.semantics { contentDescription = label; selected = on },
+                        Modifier.size(48.dp).clip(CircleShape).clickable(role = Role.Button, onClickLabel = label) { onChange("cover", c) }.semantics { contentDescription = label; selected = on },
                         contentAlignment = Alignment.Center,
                     ) {
                         Box(

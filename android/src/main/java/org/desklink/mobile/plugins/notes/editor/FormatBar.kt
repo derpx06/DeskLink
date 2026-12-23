@@ -23,6 +23,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -83,14 +84,14 @@ fun FormatPanel(c: EditorController, modifier: Modifier = Modifier) {
         Row(Modifier.horizontalScroll(rememberScrollState()).padding(top = 2.dp), verticalAlignment = Alignment.CenterVertically) {
             val none = stringResource(R.string.nr_colour_none)
             Box(
-                Modifier.size(48.dp).clickable(role = Role.Button, onClickLabel = none) { c.colour(null) }.semantics { contentDescription = none; selected = activeColour == null },
+                Modifier.size(48.dp).clip(CircleShape).clickable(role = Role.Button, onClickLabel = none) { c.colour(null) }.semantics { contentDescription = none; selected = activeColour == null },
                 contentAlignment = Alignment.Center,
             ) { Box(Modifier.size(26.dp).border(2.dp, t.textDim, CircleShape), contentAlignment = Alignment.Center) { Icon(painterResource(R.drawable.sym_close), null, tint = t.textDim, modifier = Modifier.size(14.dp)) } }
             for (n in SWATCHES) {
                 val label = stringResource(colourName(n))
                 val picked = activeColour?.name == n
                 Box(
-                    Modifier.size(48.dp).clickable(role = Role.Button, onClickLabel = label) { c.colour(n) }.semantics { contentDescription = label; selected = picked },
+                    Modifier.size(48.dp).clip(CircleShape).clickable(role = Role.Button, onClickLabel = label) { c.colour(n) }.semantics { contentDescription = label; selected = picked },
                     contentAlignment = Alignment.Center,
                 ) {
                     Box(Modifier.size(26.dp).background(colours.palette[n] ?: t.accent, CircleShape).border(if (picked) 3.dp else 1.dp, if (picked) t.text else t.hairlineStrong, CircleShape))
