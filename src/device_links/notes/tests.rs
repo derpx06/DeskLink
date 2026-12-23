@@ -641,6 +641,16 @@ fn archive_trash_restore_purge_and_duplicate_are_meta_edits() {
     assert_eq!(super::purge_expired(at + super::edits::TRASH_KEEP_MS), 1);
     assert!(super::note(&id).is_none(), "a tombstone");
 
+    // Also in a notebook that is not on show.
+    let shown = super::selected();
+    let id = new_note("Old\nbody").unwrap();
+    super::trash(&id).unwrap();
+    let at = super::note(&id).unwrap().trashed_at();
+    super::select("another-phone");
+    assert_eq!(super::purge_expired(at + super::edits::TRASH_KEEP_MS), 1);
+    super::select(&shown);
+    assert!(super::note(&id).is_none(), "gone from its own notebook");
+
     // Duplicate: same text, "(copy)", fresh status.
     let id = new_note("Plan\nbody").unwrap();
     super::edit_note(&id, |n| n.title = "Plan".into()).unwrap();

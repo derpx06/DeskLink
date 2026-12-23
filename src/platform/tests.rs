@@ -647,19 +647,28 @@ fn a_unicast_datagram_reaches_one_of_two_sockets_sharing_a_port() {
     let first = bind(Domain::IPV4, "0.0.0.0:0".parse().unwrap()).unwrap();
     let port = first.local_addr().unwrap().port();
     let second = bind(Domain::IPV4, SocketAddr::from(([0, 0, 0, 0], port))).unwrap();
+    // Long for what must arrive (a busy computer is slow), short for what
+    // must not.
+    let long = std::time::Duration::from_secs(10);
     let wait = std::time::Duration::from_millis(300);
     let received = |sockets: &[&UdpSocket]| -> usize {
         UdpSocket::bind("127.0.0.1:0")
             .unwrap()
             .send_to(b"beacon", ("127.0.0.1", port))
             .unwrap();
-        sockets
-            .iter()
-            .filter(|socket| {
+        let look = || {
+            let got = |socket: &&&UdpSocket| {
                 socket.set_read_timeout(Some(wait)).unwrap();
                 socket.recv(&mut [0; 16]).is_ok()
-            })
-            .count()
+            };
+            sockets.iter().filter(got).count()
+        };
+        let started = std::time::Instant::now();
+        let mut count = look();
+        while count == 0 && started.elapsed() < long {
+            count = look();
+        }
+        count + look()
     };
     assert_eq!(
         received(&[&first, &second]),
@@ -681,7 +690,7 @@ fn a_unicast_datagram_reaches_one_of_two_sockets_sharing_a_port() {
     drop(second);
     // A dual-stack listener (where IPv6 exists) leaves IPv4 unicast to us.
     if let Ok(dual) = bind(Domain::IPV6, SocketAddr::from(([0u16; 8], port))) {
-        first.set_read_timeout(Some(wait)).unwrap();
+        first.set_read_timeout(Some(long)).unwrap();
         UdpSocket::bind("127.0.0.1:0")
             .unwrap()
             .send_to(b"beacon", ("127.0.0.1", port))

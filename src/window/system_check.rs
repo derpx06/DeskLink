@@ -30,8 +30,8 @@ fn level_words(level: Level) -> &'static str {
 }
 
 /// `compact`: a narrow window or large text. "Copy command" is then an icon
-/// beside the words (named "Copy command" for a screen reader and the
-/// pointer), so the words keep a readable column instead of a sliver.
+/// (named "Copy command" for a screen reader and the pointer) and it and the
+/// chip sit on the title's line, so the words keep the whole width.
 fn list(rows: &[Check], compact: bool) -> gtk::ListBox {
     let distro = crate::platform::distro();
     let list = gtk::ListBox::builder()
@@ -69,14 +69,18 @@ fn list(rows: &[Check], compact: bool) -> gtk::ListBox {
             .orientation(gtk::Orientation::Vertical)
             .hexpand(true)
             .build();
-        words.append(
+        let head = gtk::Box::builder().spacing(12).build();
+        head.append(
             &gtk::Label::builder()
                 .label(row.title)
                 .xalign(0.0)
                 .wrap(true)
+                .hexpand(true)
                 .css_classes(["sc-title"])
                 .build(),
         );
+        words.append(&head);
+        let end = if compact { &head } else { &line };
         // The whole text, to read and to copy.
         words.append(
             &gtk::Label::builder()
@@ -105,14 +109,14 @@ fn list(rows: &[Check], compact: bool) -> gtk::ListBox {
                 button.display().clipboard().set_text(&command);
                 super::toast_from(button, "Command copied");
             });
-            line.append(&copy);
+            end.append(&copy);
         }
         let chip = gtk::Label::builder()
             .label(chip_words)
             .valign(gtk::Align::Center)
             .css_classes(["sc-chip", class])
             .build();
-        line.append(&chip);
+        end.append(&chip);
         let widget = gtk::ListBoxRow::builder()
             .activatable(false)
             .focusable(false)

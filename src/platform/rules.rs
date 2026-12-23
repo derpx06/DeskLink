@@ -899,18 +899,15 @@ pub fn evaluate(probe: &Probe) -> Vec<Check> {
             "autostart",
             "Start at login",
             Level::Limited,
-            "This session does not start apps at login by itself. Add `exec desklink \
-             --gapplication-service` to your window manager's startup (i3 and sway config, \
-             Hyprland `exec-once`, openbox autostart), or use dex.",
+            "Add `exec desklink --gapplication-service` to your window manager's startup file.",
             None,
         ),
         Family::Wlroots => check(
             "autostart",
             "Start at login",
             Level::Limited,
-            "Desktops of this kind do not start apps at login by themselves. Add \
-             `exec desklink --gapplication-service` to the compositor's config (sway `exec`, \
-             Hyprland `exec-once`), or run dex.",
+            "Add `exec desklink --gapplication-service` to your compositor's config \
+             (Hyprland: `exec-once`).",
             None,
         ),
         _ => check(

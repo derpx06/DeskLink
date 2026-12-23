@@ -25,6 +25,9 @@ use gtk::{gio, glib};
 use crate::desktop_env::Desktop;
 use crate::device_links::dnd::Banners;
 
+const NOT_CHANGED: &str =
+    "Could not change Do Not Disturb. Change it in this computer's own settings.";
+
 pub(crate) enum Switch {
     /// A GSettings key; the flag says whether true means "banners shown".
     Settings(gio::Settings, &'static str, bool),
@@ -120,29 +123,34 @@ impl Banners for Switch {
     }
 
     fn set_shown(&mut self, shown: bool) {
-        match self {
+        let written = match self {
             Self::Settings(settings, key, means_shown) => {
-                let _ = settings.set_boolean(key, shown == *means_shown);
+                let set = settings.set_boolean(key, shown == *means_shown);
                 // dconf writes are asynchronous: this one must have reached the
                 // store before the process can end.
                 gio::Settings::sync();
+                set.map_err(|error| error.to_string())
             }
-            Self::Bus(switches) => {
-                if let Some(switch) = switches.iter().find(|switch| switch.shown.get().is_some()) {
-                    switch.write(shown);
-                }
-            }
+            Self::Bus(switches) => switches
+                .iter()
+                .find(|switch| switch.shown.get().is_some())
+                .map_or(Ok(()), |switch| switch.write(shown)),
             Self::File { path, .. } => {
                 let next = path.with_extension("new");
-                let written = path
-                    .parent()
+                path.parent()
                     .map_or(Ok(()), std::fs::create_dir_all)
                     .and_then(|()| std::fs::write(&next, if shown { "false" } else { "true" }))
-                    .and_then(|()| std::fs::rename(&next, &*path));
-                if let Err(error) = written {
-                    eprintln!("[DeskLink] Do Not Disturb could not be changed: {error}");
-                }
+                    .and_then(|()| std::fs::rename(&next, &*path))
+                    .map_err(|error| error.to_string())
             }
+        };
+        if let Err(error) = written {
+            eprintln!("[DeskLink] Do Not Disturb could not be changed: {error}");
+            crate::device_links::webrtc::capture::notify(
+                crate::device_links::daemon::DaemonEvent::DeskNotice {
+                    message: NOT_CHANGED.into(),
+                },
+            );
         }
     }
 }
@@ -306,9 +314,9 @@ impl BusSwitch {
     }
 
     /// Waits for the write (at most half a second): DeskLink may be quitting.
-    fn write(&self, shown: bool) {
+    fn write(&self, shown: bool) -> Result<(), String> {
         let (name, path) = self.kind.place();
-        let done = match self.kind.write(!shown) {
+        match self.kind.write(!shown) {
             Some((interface, method, arguments)) => self
                 .bus
                 .call_sync(
@@ -323,16 +331,10 @@ impl BusSwitch {
                     gio::Cancellable::NONE,
                 )
                 .map(|_| ())
-                .map_err(|error| error.to_string()),
-            None => write_plasma(!shown),
-        };
-        match done {
-            Ok(()) => self.shown.set(Some(shown)),
-            Err(error) => {
-                eprintln!("[DeskLink] Do Not Disturb could not be changed: {error}");
-                return;
-            }
+                .map_err(|error| error.to_string())?,
+            None => write_plasma(!shown)?,
         }
+        self.shown.set(Some(shown));
         if !self.settling.replace(true) {
             let switch = self.clone();
             glib::timeout_add_local_once(SETTLE, move || {
@@ -340,6 +342,7 @@ impl BusSwitch {
                 switch.look();
             });
         }
+        Ok(())
     }
 }
 

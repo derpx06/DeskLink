@@ -323,6 +323,30 @@ pub(crate) fn end_all_dropped(device_id: &str) {
     }
 }
 
+/// Devices whose screen's sound could not be played, already told.
+static NO_SOUND_TOLD: Mutex<Vec<String>> = Mutex::new(Vec::new());
+
+/// Whether the person should be told that what is being heard could not be
+/// played (ask before the session is stopped). Always for sound they asked
+/// for; a screen's own sound is asked for again on every reconnect, so that is
+/// told once while DeskLink runs (System check keeps saying it).
+pub(crate) fn failure_is_news(device_id: &str) -> bool {
+    if !status(device_id)
+        .1
+        .is_some_and(|session| session.with_screen)
+    {
+        return true;
+    }
+    let Ok(mut told) = NO_SOUND_TOLD.lock() else {
+        return true;
+    };
+    let news = !told.iter().any(|id| id == device_id);
+    if news {
+        told.push(device_id.to_string());
+    }
+    news
+}
+
 /// The phones [`end_all_dropped`] noted since the last call.
 pub(crate) fn take_dropped() -> Vec<String> {
     DROPPED
@@ -468,7 +492,7 @@ pub(crate) fn reason_words(phone: &str, reason: &str, mic: bool) -> String {
         "no_share" => format!("{phone} is not sharing its screen, so there is no sound to hear"),
         // This computer could not play it (a missing PipeWire or plugin).
         "unavailable" => {
-            format!("This computer could not play {phone}'s sound: check that PipeWire is running")
+            format!("This computer could not play {phone}'s sound: open System check in Settings")
         }
         "declined" if mic => format!("{phone} did not allow its microphone to be used"),
         _ if mic => format!("{phone} did not share its microphone"),
@@ -755,6 +779,23 @@ mod tests {
         assert!(take_dropped().contains(&device.to_string()));
     }
 
+    /// Every reconnect asks for the screen's sound again: without a sound
+    /// server that must not repeat one message for ever.
+    #[test]
+    fn a_screens_sound_that_cannot_play_is_told_once_and_a_persons_own_every_time() {
+        let id = "sound-news";
+        begin_screen(id);
+        for news in [true, false, false] {
+            ask_phone(id, Source::System, true, &build);
+            assert_eq!(failure_is_news(id), news);
+            end_all(id);
+            begin_screen(id);
+        }
+        ask_phone(id, Source::System, false, &build);
+        assert!(failure_is_news(id) && failure_is_news(id));
+        end_all(id);
+    }
+
     #[test]
     fn a_phone_that_refuses_to_hear_this_computer_is_told_to_the_person() {
         let device = "sound-denied-sending";
@@ -771,7 +812,7 @@ mod tests {
             reason_words("Pixel", "declined", true),
             "Pixel did not allow its microphone to be used"
         );
-        assert!(reason_words("Pixel", "unavailable", false).contains("PipeWire"));
+        assert!(reason_words("Pixel", "unavailable", false).contains("System check"));
     }
 
     #[test]

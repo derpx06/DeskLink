@@ -338,6 +338,11 @@ impl Page {
             } else {
                 "Do Not Disturb: off"
             });
+            // The desktop refused (the person is told why): the button shows
+            // what is so, not what was asked.
+            if desk_state() == Some(!quiet) {
+                button.set_active(!quiet);
+            }
         });
         Self {
             root: scroll.upcast(),

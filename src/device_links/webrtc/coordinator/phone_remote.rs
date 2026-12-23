@@ -675,12 +675,16 @@ pub(super) fn audio_playback_failed(
     let build = |kind, id: &str, sequence| {
         remote_session::ControlMessage::new(kind, attempt_id, wire, id, sequence, now_millis())
     };
+    let news = audio_session::failure_is_news(device_id);
     let Some(stop) = audio_session::stop_because(device_id, false, "unavailable", &build) else {
         return;
     };
     if let Ok(peer) = sessions.active_webrtc_peer(binding, attempt_id) {
         peer.stop_audio_playback();
         let _ = send_remote_session_message(&*peer, wire, &stop);
+    }
+    if !news {
+        return;
     }
     crate::device_links::daemon::push_event(
         events,
@@ -750,16 +754,19 @@ pub(super) fn handle_audio_message(
             if let Err(error) = peer.start_audio_playback(output, phone) {
                 eprintln!("[DeskLink] Could not play {phone}'s sound: {error}");
                 peer.stop_audio_playback();
+                let news = audio_session::failure_is_news(device_id);
                 if let Some(stop) =
                     audio_session::stop_because(device_id, false, "unavailable", &build)
                 {
                     send_remote_session_message(&*peer, wire, &stop)?;
                 }
-                notice(audio_session::reason_words(
-                    phone,
-                    "unavailable",
-                    hearing_mic,
-                ));
+                if news {
+                    notice(audio_session::reason_words(
+                        phone,
+                        "unavailable",
+                        hearing_mic,
+                    ));
+                }
             }
         }
         Step::StopSending(reason) => {

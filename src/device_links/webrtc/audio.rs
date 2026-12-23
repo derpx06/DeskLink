@@ -178,6 +178,9 @@ impl AudioPlayback {
             }
             let _ = pipeline.remove_many(elements.iter());
             super::screen::park_pad(pipeline, pad);
+            if output == Output::Microphone && !cfg!(test) && super::pulse::serves_sound() {
+                super::pulse::remove_microphone();
+            }
             return Err(error);
         }
         Ok(Self {

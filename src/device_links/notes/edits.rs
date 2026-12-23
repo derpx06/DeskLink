@@ -330,11 +330,11 @@ pub(crate) fn delete_forever(id: &str) -> Result<(), String> {
     edit_note(id, |note| note.deleted = true)
 }
 
-/// Deletes each of `ids` for good in one pass over the shelf (one seal, one
+/// Deletes each of `ids` of notebook `book` for good in one pass (one seal, one
 /// push, which the packets split), instead of a save and a push per note: a
 /// phone's rate limit then cannot drop the tail. How many went.
-fn delete_many(ids: &[String]) -> usize {
-    let gone = with_shelf(|shelf| {
+fn delete_many(book: &str, ids: &[String]) -> usize {
+    let gone = with_book(Some(book), |shelf| {
         let gone: Vec<String> = ids
             .iter()
             .filter(|id| {
@@ -351,7 +351,7 @@ fn delete_many(ids: &[String]) -> usize {
     .unwrap_or_default();
     let count = gone.len();
     if count > 0 {
-        push(Kind::Notes, gone);
+        push_to(book, Kind::Notes, gone);
     }
     count
 }
@@ -359,18 +359,20 @@ fn delete_many(ids: &[String]) -> usize {
 /// Empties the trash; how many notes went.
 pub(crate) fn empty_trash() -> usize {
     let ids: Vec<String> = trashed_notes().into_iter().map(|note| note.id).collect();
-    delete_many(&ids)
+    delete_many(&selected_book(), &ids)
 }
 
-/// Deletes the notes that have been in the trash for [`TRASH_KEEP_MS`]; how
-/// many went. Every device does this on its own; the tombstones are equal.
+/// Deletes the notes that have been in the trash for [`TRASH_KEEP_MS`], of
+/// every notebook and not only the one shown; how many went. Every device
+/// does this on its own; the tombstones are equal.
 pub(crate) fn purge_expired(now: i64) -> usize {
-    let ids: Vec<String> = trashed_notes()
-        .into_iter()
-        .filter(|note| now - note.trash_clock() >= TRASH_KEEP_MS)
-        .map(|note| note.id)
-        .collect();
-    delete_many(&ids)
+    let mut due: std::collections::BTreeMap<String, Vec<String>> = Default::default();
+    for (book, note) in every_note() {
+        if note.is_trashed() && now - note.trash_clock() >= TRASH_KEEP_MS {
+            due.entry(book).or_default().push(note.id);
+        }
+    }
+    due.iter().map(|(book, ids)| delete_many(book, ids)).sum()
 }
 
 /// Whole days before a trashed note is deleted for good (at least 1 while it
