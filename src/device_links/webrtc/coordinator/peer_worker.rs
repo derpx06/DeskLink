@@ -192,13 +192,34 @@ pub(super) fn spawn_event_worker(
             // left webrtcbin in `checking` forever while LAN heartbeats kept
             // the session looking healthy. Rebuilding sends `RestartRequest`
             // when this side is the responder, so either role recovers.
-            if !ever_ready && started.elapsed() >= NEGOTIATION_TIMEOUT {
+            let unanswered = !ever_ready
+                && wire.sender_device_id < wire.peer_device_id
+                && sessions
+                    .with_webrtc_handover(&binding, &attempt_id, |handover| {
+                        Ok(handover.answer_sdp.is_none())
+                    })
+                    .unwrap_or(false);
+            let stalled = (!ever_ready)
+                .then(|| {
+                    negotiation_stalled(
+                        started.elapsed(),
+                        unanswered,
+                        is_dozing(&binding.device_id),
+                    )
+                })
+                .flatten();
+            if let Some(limit) = stalled {
                 rebuild_peer(
                     &binding,
                     &attempt_id,
                     format!(
-                        "WebRTC negotiation not feature-ready after {}s",
-                        NEGOTIATION_TIMEOUT.as_secs()
+                        "WebRTC negotiation {} after {}s",
+                        if unanswered {
+                            "unanswered"
+                        } else {
+                            "not feature-ready"
+                        },
+                        limit.as_secs()
                     ),
                     &sessions,
                     &config,

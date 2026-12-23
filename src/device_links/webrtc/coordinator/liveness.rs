@@ -39,6 +39,28 @@ pub(crate) const TRANSIENT_DISCONNECT_GRACE: std::time::Duration =
 /// How long a fresh peer may take to reach feature-ready before it is rebuilt.
 /// The measured LAN path is under 1 s; 10 s leaves room for a slow phone.
 pub(crate) const NEGOTIATION_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(10);
+
+/// How long this side's offer may go without an answer before a new one is
+/// sent (Android's `ANSWER_TIMEOUT_MS`): after a drop the first offer often
+/// goes into a LAN link that is already dead.
+pub(crate) const ANSWER_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(5);
+
+/// The limit a negotiation of this `age` has passed, if any. `unanswered`:
+/// this side offered and nothing came back. A dozing phone wakes slowly, so it
+/// keeps the longer limit.
+pub(super) fn negotiation_stalled(
+    age: std::time::Duration,
+    unanswered: bool,
+    dozing: bool,
+) -> Option<std::time::Duration> {
+    let limit = if unanswered && !dozing {
+        ANSWER_TIMEOUT
+    } else {
+        NEGOTIATION_TIMEOUT
+    };
+    (age >= limit).then_some(limit)
+}
+
 /// Data-channel liveness, mirrored by `startLivenessLocked` on Android. Once the
 /// handover is feature-ready, a side that has heard nothing on any data
 /// channel for `PEER_PROBE_AFTER` sends a `desklink.heartbeat`; the other side

@@ -1718,6 +1718,26 @@ fn the_recovery_ladder_is_the_shared_one() {
     );
 }
 
+/// After a Wi-Fi drop the first offer often goes into a dead LAN link: it is
+/// sent again after 5 s (as the phone does), while an answered negotiation and
+/// a phone that wakes slowly keep the full 10 s.
+#[test]
+fn an_unanswered_offer_is_sent_again_sooner_than_a_slow_negotiation() {
+    let secs = std::time::Duration::from_secs;
+    let stalled = super::negotiation_stalled;
+    assert_eq!(super::liveness::ANSWER_TIMEOUT, secs(5), "Android's");
+    assert_eq!(stalled(secs(4), true, false), None);
+    assert_eq!(stalled(secs(5), true, false), Some(secs(5)));
+    assert_eq!(
+        stalled(secs(9), false, false),
+        None,
+        "answered: still going"
+    );
+    assert_eq!(stalled(secs(9), true, true), None, "dozing");
+    assert_eq!(stalled(secs(10), false, false), Some(secs(10)));
+    assert_eq!(stalled(secs(10), true, true), Some(secs(10)));
+}
+
 /// Feature-ready no longer resets the ladder: only a minute of healthy
 /// ready time does (and a sign of the phone, below).
 #[test]
