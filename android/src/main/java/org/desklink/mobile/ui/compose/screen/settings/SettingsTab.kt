@@ -434,8 +434,12 @@ private fun PageRow(page: SettingsPage, roomy: Boolean, summary: String, needsOk
     // reduced motion just stops, instead of staying lit).
     var flash by remember { androidx.compose.runtime.mutableStateOf(needsOk) }
     val reduced = org.desklink.mobile.ui.compose.components.rememberReducedMotion()
-    androidx.compose.runtime.LaunchedEffect(needsOk) {
-        if (needsOk) { flash = true; androidx.compose.runtime.withFrameNanos { }; bring.bringIntoView(); kotlinx.coroutines.delay(1600); flash = false } else flash = false
+    // Only on the chosen tab, once its slide is over: the pager builds this page off screen beside Terminals, and scrolling a row into
+    // view there turned the pager to Settings (a tap on Terminals opened Settings).
+    val settled = org.desklink.mobile.ui.compose.shell.LocalPageSettled.current
+    androidx.compose.runtime.LaunchedEffect(needsOk, settled) {
+        flash = needsOk
+        if (needsOk && settled) { kotlinx.coroutines.delay(org.desklink.mobile.ui.compose.shell.TabMotion.SLIDE_MS.toLong()); bring.bringIntoView(); kotlinx.coroutines.delay(1600); flash = false }
     }
     val lit by androidx.compose.animation.core.animateFloatAsState(if (flash) 1f else 0f, androidx.compose.animation.core.tween(if (reduced) 0 else 600), label = "needs-ok")
     Row(

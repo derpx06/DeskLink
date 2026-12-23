@@ -17,6 +17,8 @@ import androidx.compose.ui.test.performClick
 import org.desklink.mobile.ui.compose.DeskLinkFixedTheme
 import org.desklink.mobile.ui.compose.components.HeaderCollapse
 import org.desklink.mobile.ui.compose.model.device.DeviceConnection
+import org.desklink.mobile.ui.compose.screen.settings.SettingsActions
+import org.desklink.mobile.ui.compose.screen.settings.SettingsTab
 import org.desklink.mobile.ui.compose.shell.AppTab
 import org.desklink.mobile.ui.compose.shell.TabBadges
 import org.desklink.mobile.ui.compose.shell.TabNav
@@ -57,6 +59,26 @@ class PolishBehaviourTest {
         compose.waitForIdle()
         compose.onNodeWithText("page SETTINGS").assertExists()
         compose.onNodeWithContentDescription("Settings", substring = true).assertIsSelected()
+    }
+
+    /** Settings is built off screen beside Terminals; its "Needs your OK" row scrolled itself into view and took the pager along. */
+    @Test fun aTabBesideSettingsStaysOpenWhileSettingsNeedsSomething() {
+        val nav = TabNav(AppTab.HOME)
+        val noop = SettingsActions(onPhoneClipboard = {}, onPhoneNotifications = {}, onDeskSetting = { _, _ -> }, onPhoneMedia = {}, onUnpair = {}, onEncryptionInfo = {}, onRecreate = {}, onMessage = {})
+        compose.setContent {
+            DeskLinkFixedTheme(compose.activity, false) {
+                TabsShell(nav, TabBadges(DeviceConnection.LOCAL), onQuickAction = {}) { tab ->
+                    if (tab == AppTab.SETTINGS) SettingsTab(desk = null, actions = noop, route = null, onOpen = {}, onBack = {}, waitingPermissions = 1, about = {})
+                    else Box(Modifier.fillMaxSize(), Alignment.Center) { Text("page ${tab.name}") }
+                }
+            }
+        }
+        for (tab in listOf(AppTab.TERMINALS, AppTab.SETTINGS, AppTab.NOTES, AppTab.TERMINALS, AppTab.FILES, AppTab.TERMINALS)) {
+            compose.onNodeWithContentDescription(tab.name.lowercase().replaceFirstChar { it.uppercase() }, substring = true).performClick()
+            compose.mainClock.advanceTimeBy(4_000)
+            compose.waitForIdle()
+            assertEquals(tab, nav.selected)
+        }
     }
 
     @Test fun theTitleFoldsBeforeTheListMovesAndUnfoldsAtTheTop() {
