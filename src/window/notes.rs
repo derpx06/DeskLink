@@ -179,11 +179,13 @@ fn fire_due_reminders() -> bool {
     if due.is_empty() {
         return false;
     }
+    let all = notes::every_note();
     for (id, fire) in due {
-        match (notes::note(&id), local::read(|l| l.reminder(&id))) {
+        let note = all.iter().find(|(_, note)| note.id == id).map(|(_, n)| n);
+        match (note, local::read(|l| l.reminder(&id))) {
             (Some(note), Some(r)) => {
                 let (title, body) =
-                    rem::notification(&r, &note.label(), now, &tz, clock12, &card_preview(&note));
+                    rem::notification(&r, &note.label(), now, &tz, clock12, &card_preview(note));
                 let notification = crate::application::desk_notification(&title);
                 notification.set_body(Some(&body));
                 let target = id.to_variant();
@@ -257,6 +259,8 @@ fn grid_wanted() -> bool {
 
 struct Inner {
     shell: gtk::Stack,
+    /// The notebook picker of the blank page.
+    elsewhere: gtk::MenuButton,
     split: adw::NavigationSplitView,
     list: gtk::ListBox,
     grid: Rc<super::ui_kit::masonry::Masonry>,
@@ -379,25 +383,34 @@ fn notebook_words(book: &notes::Notebook) -> String {
     }
 }
 
-/// The user chose a notebook (or one was chosen for them): no more automatic
-/// choice of the first phone.
-static NOTEBOOK_CHOSEN: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
-
-/// Puts the selected notebook's name on `button`. Until one is chosen, the
-/// first paired phone is shown (a note made here then goes to it), not this
-/// computer's notebook, which syncs with no phone.
-fn label_picker(button: &gtk::MenuButton) {
-    use std::sync::atomic::Ordering;
-    let books = notes::notebooks(&paired_of(button));
-    if !NOTEBOOK_CHOSEN.load(Ordering::Relaxed) && notes::selected() == notes::THIS_COMPUTER {
-        if let Some(first) = books
-            .iter()
-            .find(|book| book.paired && book.id != notes::THIS_COMPUTER)
-        {
-            notes::select(&first.id);
-            NOTEBOOK_CHOSEN.store(true, Ordering::Relaxed);
+/// Shows the notebook of the phone the window is about, when that phone
+/// changes: one picked by hand stays until then. (Chosen here, not when the
+/// picker appears: an empty notebook has no picker, so the first note from a
+/// phone never showed.)
+pub(super) fn follow_phone(window: &DesklinkWindow, phone: &str) {
+    use adw::subclass::prelude::ObjectSubclassIsExt;
+    let imp = window.imp();
+    if !notes::available() || imp.notebook_for.borrow().as_deref() == Some(phone) {
+        return;
+    }
+    imp.notebook_for.replace(Some(phone.to_string()));
+    // What is being typed belongs to the notebook still on show.
+    if let Some(page) = imp.notes.borrow().as_ref() {
+        page.flush();
+    }
+    notes::select(phone);
+    for picker in super::named_widgets(window.upcast_ref(), PICKER) {
+        if let Some(picker) = picker.downcast_ref() {
+            label_picker(picker);
         }
     }
+}
+
+const PICKER: &str = "notebook-picker";
+
+/// Puts the selected notebook's name on `button`.
+fn label_picker(button: &gtk::MenuButton) {
+    let books = notes::notebooks(&paired_of(button));
     let selected = notes::selected();
     let words = books
         .iter()
@@ -417,6 +430,7 @@ pub(super) fn notebook_picker() -> gtk::MenuButton {
     let button = gtk::MenuButton::builder()
         .valign(gtk::Align::Center)
         .css_classes(["flat", "dl-notebook-picker"])
+        .name(PICKER)
         .always_show_arrow(true)
         .build();
     // Ellipsized, so a long phone name never widens the page header.
@@ -460,7 +474,6 @@ fn fill_picker(button: &gtk::MenuButton, popover: &gtk::Popover) {
             let (id, button, popover) = (book.id.clone(), button.clone(), popover.clone());
             item.connect_clicked(move |_| {
                 popover.popdown();
-                NOTEBOOK_CHOSEN.store(true, std::sync::atomic::Ordering::Relaxed);
                 notes::select(&id);
                 label_picker(&button);
             });
@@ -1286,6 +1299,8 @@ impl Inner {
             .set_visible(removable + kept > 0 && view != View::Trash);
         self.empty_trash
             .set_visible(view == View::Trash && shown > 0);
+        self.elsewhere
+            .set_visible(all.is_empty() && !notes::every_note().is_empty());
         self.shell
             .set_visible_child_name(if all.is_empty() { "blank" } else { "notes" });
         for (v, chip) in &self.filters {
@@ -1470,12 +1485,9 @@ impl Inner {
         // Reminders of notes that are gone: not those only in the trash (a
         // restore brings them back), and nothing while the shelf is not loaded.
         if notes::available() {
-            let all: Vec<Note> = notes::notes()
-                .into_iter()
-                .chain(notes::trashed_notes())
-                .collect();
+            let all = notes::every_note();
             let known: std::collections::HashSet<&str> =
-                all.iter().map(|n| n.id.as_str()).collect();
+                all.iter().map(|(_, n)| n.id.as_str()).collect();
             if local::read(|l| l.clone().prune(|id| known.contains(id))) {
                 local::change(|l| {
                     l.prune(|id| known.contains(id));
@@ -1539,6 +1551,7 @@ impl Inner {
     /// Opens the note `id` in the editor, whatever view is shown.
     fn open_note(self: &Rc<Self>, id: &str, line: Option<usize>) {
         self.editor.save();
+        notes::select_book_of(id);
         self.update();
         let Some(note) = notes::note(id) else { return };
         let listed = self.listed.borrow().iter().any(|l| l == id);
@@ -1890,6 +1903,10 @@ impl Page {
         let first = ui_kit::button(ButtonKind::Tonal, "New note", Some("desklink-add-symbolic"));
         first.set_halign(gtk::Align::Center);
         blank.root.append(&first);
+        // Notes in another notebook are not lost: the way to them.
+        let elsewhere = notebook_picker();
+        elsewhere.set_halign(gtk::Align::Center);
+        blank.root.append(&elsewhere);
 
         let tidy = ui_kit::button(ButtonKind::Text, "Remove duplicate copies", None);
         tidy.set_tooltip_text(Some(
@@ -2007,6 +2024,7 @@ impl Page {
 
         let inner = Rc::new(Inner {
             shell: shell.clone(),
+            elsewhere,
             split,
             list,
             grid,

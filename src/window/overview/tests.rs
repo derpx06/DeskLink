@@ -875,8 +875,11 @@ fn the_notes_card_lists_notes_and_opens_a_new_one_in_the_editor() {
         window.close();
 
         // A stored note is a row; its click opens the Notes page.
-        let _ = crate::device_links::notes::new_note("buy oat milk");
         let window = home_window("paired", 1920);
+        // In the notebook of the phone on show.
+        let _ = crate::device_links::notes::new_note("buy oat milk");
+        window.refresh_devices();
+        spin();
         let open = named_widgets(window.upcast_ref(), "")
             .into_iter()
             .filter_map(|w| w.downcast::<gtk::Button>().ok())
@@ -899,6 +902,9 @@ fn the_notes_card_lists_notes_and_opens_a_new_one_in_the_editor() {
         // Away: still readable and New note still works (desk data); the
         // card says it syncs when the phone is back.
         let window = home_window("unreachable", 1920);
+        let _ = crate::device_links::notes::new_note("buy oat milk");
+        window.refresh_devices();
+        spin();
         assert!(
             all_words(&window)
                 .iter()
@@ -1158,6 +1164,44 @@ fn focused_search(window: &super::super::DesklinkWindow) -> Option<gtk::SearchEn
         .into_iter()
         .filter_map(|widget| widget.downcast::<gtk::SearchEntry>().ok())
         .find(|entry| focus.is_ancestor(entry) || focus == *entry.upcast_ref::<gtk::Widget>())
+}
+
+/// Notes shows the notebook of the phone the window is about, also when that
+/// notebook is empty; one picked by hand stays; and a reminder on a note of
+/// another notebook is kept. (Needs a display.)
+#[test]
+fn notes_follow_the_phone_on_show() {
+    use super::super::notes_local as local;
+    use crate::device_links::notes;
+    use adw::subclass::prelude::ObjectSubclassIsExt;
+    let _shelf = fresh_notes();
+    crate::test_display::run(|| {
+        notes::select("another-phone");
+        let theirs = notes::new_note("Theirs").expect("a note");
+        notes::select(notes::THIS_COMPUTER);
+        let window = home_window("paired", 1280);
+        let phone = window.selected_id().expect("a phone on show");
+        assert_eq!(notes::selected(), phone, "its notebook, empty or not");
+        local::change(|l| {
+            l.set_reminder(
+                &theirs,
+                Some(super::super::notes_reminder::Reminder::new(4_000_000_000)),
+            )
+        });
+        assert!(window.show_page("notes"));
+        spin();
+        assert!(
+            local::read(|l| l.reminder(&theirs)).is_some(),
+            "a reminder of another phone's note is kept"
+        );
+        notes::select("another-phone");
+        window.refresh_devices();
+        assert_eq!(notes::selected(), "another-phone", "a pick by hand stays");
+        window.imp().notebook_for.replace(None);
+        notes::select_book_of(&theirs);
+        assert!(notes::note(&theirs).is_some());
+        window.destroy();
+    });
 }
 
 /// Ctrl+F focuses the search box of the page on screen, whichever page it
@@ -1501,10 +1545,11 @@ fn ctrl_f_is_never_dead_on_a_narrow_window_or_a_settings_subpage() {
 /// window stays. An empty box does the same. (Needs a display.)
 #[test]
 fn escape_in_a_page_search_clears_it_and_leaves_without_closing_anything() {
-    let _shelf = notes_with_one();
+    let _shelf = fresh_notes();
     crate::test_display::run(|| {
         let window = home_window("paired", 1280);
         no_palette_open(&window);
+        assert!(crate::device_links::notes::new_note("A note to find").is_some());
         assert!(window.show_page("notes"));
         spin();
         ctrl_f(&window);

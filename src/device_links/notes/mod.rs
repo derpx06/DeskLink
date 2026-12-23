@@ -404,7 +404,9 @@ fn push_to(book: &str, kind: Kind, ids: Vec<String>) {
 
 // ── Notebooks ──────────────────────────────────────────────────────────────
 
-pub(crate) use books::{Notebook, THIS_COMPUTER};
+pub(crate) use books::Notebook;
+#[cfg(test)]
+pub(crate) use books::THIS_COMPUTER;
 
 /// The notebooks to pick from, given the paired phones as `(id, name)`; their
 /// names are remembered for when they are unpaired.
@@ -441,6 +443,32 @@ pub(crate) fn select(id: &str) {
                 store.selected = id.to_string();
                 GENERATION.fetch_add(1, Ordering::Relaxed);
             }
+        }
+    }
+}
+
+/// Every live note of every notebook (the trash included), with its notebook:
+/// reminders belong to notes, whichever notebook is on show.
+pub(crate) fn every_note() -> Vec<(String, Note)> {
+    let Ok(guard) = store().lock() else {
+        return Vec::new();
+    };
+    guard.as_ref().map_or_else(Vec::new, |store| {
+        let live = |(book, shelf): (&String, &Shelf)| {
+            let notes = shelf.notes.values().filter(|note| !note.deleted);
+            notes
+                .map(|note| (book.clone(), note.clone()))
+                .collect::<Vec<_>>()
+        };
+        store.books.books.iter().flat_map(live).collect()
+    })
+}
+
+/// Shows the notebook note `id` is in.
+pub(crate) fn select_book_of(id: &str) {
+    if note(id).is_none() {
+        if let Some((book, _)) = every_note().into_iter().find(|(_, note)| note.id == id) {
+            select(&book);
         }
     }
 }

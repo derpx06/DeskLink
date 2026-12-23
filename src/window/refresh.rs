@@ -430,6 +430,13 @@ impl DesklinkWindow {
             imp.selected_device_id.replace(show);
             imp.snapshots.borrow_mut().clear();
         }
+        let shown = imp.selected_device_id.borrow().clone();
+        if let Some(phone) = devices
+            .iter()
+            .find(|d| d.trusted && Some(&d.id) == shown.as_ref())
+        {
+            super::notes::follow_phone(self, &phone.id);
+        }
 
         // The first-run tour: decided once, when the paired phones are known.
         if !imp.onboarding_decided.get() {

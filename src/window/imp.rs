@@ -107,6 +107,8 @@ pub struct DesklinkWindow {
     pub(super) transfers: RefCell<Option<transfers::Page>>,
     pub(super) contacts: RefCell<Option<contacts::Page>>,
     pub(super) notes: RefCell<Option<notes_clipboard::Page>>,
+    /// The phone whose notebook Notes last followed (`notes::follow_phone`).
+    pub(super) notebook_for: RefCell<Option<String>>,
     /// Notes and Snippets on their own, with no phone to show pages for.
     pub(super) solo: RefCell<Option<notes::Solo>>,
     /// The welcome page's pairing code is on show.
