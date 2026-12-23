@@ -344,7 +344,7 @@ SPDX-License-Identifier: GPL-2.0-only OR GPL-3.0-only OR LicenseRef-KDE-Accepted
   <string name="remote_fullscreen">Full screen</string>
   <string name="remote_show_controls">Show controls</string>
   <string name="screen_share_prompt_title">%1$s wants to see your screen</string>
-  <string name="screen_share_prompt_text">Allow shows Android\'s screen-sharing prompt. Nothing is shared until you start it there.</string>
+  <string name="screen_share_prompt_text">Android asks once more before anything is shared.</string>
   <string name="screen_share_prompt_allow">Allow</string>
   <string name="screen_share_prompt_always">Always allow</string>
   <string name="screen_share_prompt_not_now">Not now</string>
@@ -362,7 +362,7 @@ SPDX-License-Identifier: GPL-2.0-only OR GPL-3.0-only OR LicenseRef-KDE-Accepted
   <string name="remote_rotate">Rotate view</string>
   <string name="remote_control_waiting_accessibility">Asked %1$s. Waiting for it to turn on control: it starts here by itself once DeskLink is on in Accessibility there.</string>
   <string name="remote_control_prompted_there">%1$s needs DeskLink turned on in Accessibility. It was asked to turn it on.</string>
-  <string name="screen_share_prompt_view_only_note">%1$s will only see the screen: control also needs DeskLink in Accessibility on this device, and %1$s can ask you to set it up.</string>
+  <string name="screen_share_prompt_view_only_note">View only. The computer can ask to control it too.</string>
   <string name="remote_screen_connected">Live screen connected</string>
   <string name="remote_screen_error">Could not show live screen</string>
   <string name="notification_channel_screen_sharing">Live sessions</string>

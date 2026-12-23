@@ -170,6 +170,11 @@ class AccessibilitySetupActivity : AppCompatActivity() {
             org.desklink.mobile.plugins.desksettings.Asks.onAsked(context, deviceId, peerName, org.desklink.mobile.plugins.desksettings.Asks.Feature.CONTROL, on = false)
         }
 
+        /** The share carries on over a new connection as [sessionId]: what was told about it stays told. */
+        fun shareCarriesOn(deviceId: String, sessionId: String) {
+            toldControl.computeIfPresent(deviceId) { _, _ -> sessionId }
+        }
+
         private fun notify(context: Context, title: String, text: String) {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
                 ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED

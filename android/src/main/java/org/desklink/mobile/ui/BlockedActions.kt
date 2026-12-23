@@ -32,7 +32,6 @@ object BlockedActions {
         "accessibility_stopped_text" to "the notification opens the accessibility setup",
         "settings_glide_accessibility" to "the Allow row under it opens the accessibility setup",
         "glide_setup_title" to "the card's Open Accessibility settings and Open App info buttons",
-        "glide_setup_route_restricted" to "the step's Open App info button",
         "glide_setup_status_restart" to "none needed: a live status line under the card's buttons",
         "widget_cd_open_app" to "is the action: opens DeskLink",
         "bucket_turn_on" to "is the action",

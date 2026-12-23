@@ -43,7 +43,7 @@ class ScreenAskActivity : AppCompatActivity() {
         // Every viewer asks for control with the view; with the service off this prompt can only share, so it says so here, where the
         // person decides, instead of the viewer silently getting view only (2026-12-09).
         val viewOnlyNote = if (!withControl && !org.desklink.mobile.plugins.mousereceiver.AccessibilityGate.available(this)) {
-            "\n\n" + getString(R.string.screen_share_prompt_view_only_note, device.name)
+            "\n\n" + getString(R.string.screen_share_prompt_view_only_note)
         } else {
             ""
         }

@@ -177,6 +177,9 @@ internal fun NotesUi.EditorScreen(start: String, embedded: Boolean, inPane: Bool
     LinkPromptHost(c)
     FormatSheetHost(c)
 
+    // A new note is ready to type in: with nothing focused, a key press went to the Back button and closed it.
+    LaunchedEffect(Unit) { if (id == null && title.isBlank() && body.isBlank()) c.tapBelow() }
+
     // Autosave half a second after the last keystroke, and on leaving.
     LaunchedEffect(title, body, pinned) {
         if (dirty && !Shelf.syncable(body)) NoteDrafts.put(NoteDrafts.key(id), NoteDrafts.Draft(title, body, pinned, shown))

@@ -2480,6 +2480,9 @@ class WebRtcSessionCoordinator(
             .onSuccess {
                 sharedGeometry = geometry
                 Log.i(TAG, "The screen share carries on over the new connection")
+                remoteSession.snapshot().remoteSessionId?.let {
+                    org.desklink.mobile.plugins.mousereceiver.AccessibilitySetupActivity.shareCarriesOn(device.deviceId, it)
+                }
                 PhoneScreenCaptureService.refreshNotice(context)
             }
             .onFailure {

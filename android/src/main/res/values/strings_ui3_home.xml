@@ -13,8 +13,8 @@
     <string name="home_stops_dismiss">Not now</string>
     <string name="licenses_loading">Loading licences</string>
     <string name="licenses_unreadable">The licence text could not be read.</string>
-    <string name="settings_perm_oem_summary_samsung">One UI puts unused apps to sleep. Add DeskLink to Never sleeping apps (Battery → Background usage limits) so %1$s stays connected.</string>
-    <string name="settings_perm_oem_summary_xiaomi">HyperOS stops apps with the screen off. Allow Autostart and set Battery saver to No restrictions so %1$s stays connected.</string>
+    <string name="settings_perm_oem_summary_samsung">Add DeskLink to Never sleeping apps so %1$s stays connected</string>
+    <string name="settings_perm_oem_summary_xiaomi">Allow Autostart and set Battery saver to No restrictions so %1$s stays connected</string>
     <string name="perm_xiaomi_title">On Xiaomi, Redmi and POCO</string>
     <string name="perm_xiaomi_step_autostart">Security → Permissions → Autostart: turn DeskLink on.</string>
     <string name="perm_xiaomi_step_battery">App info → Battery saver: choose No restrictions.</string>

@@ -53,6 +53,7 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathMeasure
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.res.painterResource
@@ -94,8 +95,9 @@ internal fun PairingPage(onBack: (() -> Unit)?, content: @Composable androidx.co
     }
 }
 
+// Solid colours: through a translucent fill the card's own shadow shows as a rectangle.
 @Composable
-private fun accentGradient(): Brush = tokens.let { Brush.linearGradient(listOf(it.accent, it.accent.copy(alpha = 0.72f))) }
+private fun accentGradient(): Brush = tokens.let { Brush.linearGradient(listOf(it.accent, it.accent.copy(alpha = 0.72f).compositeOver(it.bg))) }
 
 // ---- 28: choose how --------------------------------------------------------------------------------------
 
@@ -224,7 +226,7 @@ fun PairSuccessScreen(name: String, onHome: () -> Unit, onAnother: () -> Unit) {
                 if (!reduced) listOf(r1, r2).forEach { p ->
                     Box(Modifier.size(124.dp).graphicsLayer { val s = 0.7f + 1.7f * p; scaleX = s; scaleY = s; alpha = (1f - p) * 0.8f }.border(2.dp, t.mint, CircleShape))
                 }
-                Box(Modifier.size(124.dp).graphicsLayer { scaleX = pop.value; scaleY = pop.value }.shadow(24.dp, CircleShape, ambientColor = t.mint, spotColor = t.mint).background(Brush.linearGradient(listOf(t.mint, t.mint.copy(alpha = 0.8f))), CircleShape), contentAlignment = Alignment.Center) {
+                Box(Modifier.size(124.dp).graphicsLayer { scaleX = pop.value; scaleY = pop.value }.shadow(24.dp, CircleShape, ambientColor = t.mint, spotColor = t.mint).background(Brush.linearGradient(listOf(t.mint, t.mint.copy(alpha = 0.8f).compositeOver(t.bg))), CircleShape), contentAlignment = Alignment.Center) {
                     Canvas(Modifier.size(56.dp)) {
                         val path = Path().apply { moveTo(size.width * 0.12f, size.height * 0.54f); lineTo(size.width * 0.40f, size.height * 0.80f); lineTo(size.width * 0.88f, size.height * 0.22f) }
                         val part = Path()

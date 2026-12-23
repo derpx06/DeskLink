@@ -59,6 +59,7 @@ internal fun SetupStepsContent(rows: List<PermissionRow>, onAllowAll: () -> Unit
                 Text(stringResource(R.string.setup_sheet_sub), style = DeskLinkType.rowSummary, color = t.textDim)
             }
         }
+        PrimaryButton(stringResource(R.string.setup_allow_all), onAllowAll, Modifier.fillMaxWidth())
         val shape = RoundedCornerShape(24.dp)
         Column(Modifier.fillMaxWidth().background(t.bg, shape).border(1.dp, t.hairline, shape)) {
             missing.forEachIndexed { i, row ->
@@ -75,7 +76,6 @@ internal fun SetupStepsContent(rows: List<PermissionRow>, onAllowAll: () -> Unit
                 if (i < missing.lastIndex) Box(Modifier.padding(start = 70.dp).fillMaxWidth().heightIn(max = 1.dp).background(t.hairline))
             }
         }
-        PrimaryButton(stringResource(R.string.setup_allow_all), onAllowAll, Modifier.fillMaxWidth())
         DeskTextButton(stringResource(R.string.setup_not_now), onNotNow, Modifier.align(Alignment.CenterHorizontally))
     }
 }
