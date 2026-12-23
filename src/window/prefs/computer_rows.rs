@@ -102,6 +102,11 @@ pub(super) fn calls_group(
             device.name
         )))
         .build();
+    // The phone's calls on this computer's speaker: first, it is what the
+    // others are about.
+    if !device.lacks("telephony.host") {
+        group.add(&super::super::call_audio::row(daemon, device));
+    }
     group.add(&pause_music_row(daemon, settings));
     for (title, subtitle, icon, on, send, read) in [
         (

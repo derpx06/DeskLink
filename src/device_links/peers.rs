@@ -50,6 +50,7 @@ fn forget_live_and_connection_state(device_id: &str) {
     webrtc::terminal_bridge::revoke_device(device_id);
     webrtc::coordinator::drop_parked_share(device_id);
     crate::device_links::calls::hold_media(device_id, false);
+    crate::device_links::calls::give_back(device_id);
     webrtc::coordinator::forget_liveness(device_id);
     daemon::discovery::forget_addresses(device_id);
     daemon::file_transfer::forget_waiting(device_id);
@@ -85,6 +86,7 @@ mod tests {
     fn every_per_device_store_is_forgotten_or_kept_on_purpose() {
         const FORGOTTEN: &[&str] = &[
             "core/sync.rs:STATE",
+            "device_links/calls.rs:HERE",
             "device_links/folders/space.rs:HELD",
             "device_links/notes/att_hub.rs:HUB",
             "device_links/daemon/state.rs:ASKED",
@@ -184,6 +186,8 @@ mod tests {
             // Accessibility holders: a phone's entry goes with its control grant,
             // which unpairing forgets (`set_remote_desktop_token(None)`).
             "device_links/webrtc/text_focus.rs:STATE",
+            // Keyed by Bluetooth address; `calls::give_back` disconnects it.
+            "bluetooth_calls.rs:CARRYING",
             // Throttles that expire by themselves.
             "device_links/daemon/discovery.rs:LAST",
             // A lock-state answer in flight: its thread removes the entry

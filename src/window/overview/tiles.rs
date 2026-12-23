@@ -32,8 +32,8 @@ pub(super) fn unavailable(control: &gtk::Button, need: &Need) {
 }
 
 /// The Quick panel's body (canvas): a drop-zone strip ("Drop files here to
-/// send", a Choose pill) and one row of pill chips, Clipboard, Photo, Ring
-/// and Lock, for what this build and the phone can do, sharing the row.
+/// send", a Choose pill) and one row of pill chips, Clipboard, Photo, Sound,
+/// Ring and Lock, for what this build and the phone can do, sharing the row.
 pub(super) fn tiles(daemon: &DaemonHandle, device: &DeviceView) -> gtk::Box {
     let kind = device_type_label(&device.device_type);
     let root = gtk::Box::builder()
@@ -161,6 +161,26 @@ pub(super) fn tiles(daemon: &DaemonHandle, device: &DeviceView) -> gtk::Box {
             None => crate::window::insert::attach_menu(daemon, device, &photo),
         }
         super::add_wrapped(&chips, &photo);
+    }
+    // Sound both ways and calls: one menu, lit while something plays.
+    if desktop_sends(PACKET_TYPE_MOUSEPAD_REQUEST) {
+        let sound = chip("desklink-volume-up-symbolic", "Sound");
+        sound.set_tooltip_text(Some(&format!(
+            "Play {}'s sound here, this computer's there, or take calls here",
+            device.name
+        )));
+        if device
+            .sound
+            .as_ref()
+            .is_some_and(|sound| sound.sending.is_some() || sound.hearing.is_some())
+        {
+            sound.add_css_class("on");
+        }
+        match blocked(Feature::Send(PACKET_TYPE_MOUSEPAD_REQUEST)) {
+            Some(need) => unavailable(&sound, &need),
+            None => crate::window::sound::attach_menu(daemon, device, &sound),
+        }
+        super::add_wrapped(&chips, &sound);
     }
     if desktop_sends(PACKET_TYPE_FINDMYPHONE_REQUEST) {
         let ring = chip("desklink-ring-volume-symbolic", "Ring");

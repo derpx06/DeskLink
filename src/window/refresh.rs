@@ -593,6 +593,17 @@ impl DesklinkWindow {
 
     /// Whether page `name` must be redrawn for `key`, recording it.
     pub(super) fn page_changed(&self, name: &str, key: String) -> bool {
+        // A menu open on the page (Sound, Camera) would close under the
+        // pointer: the page is redrawn once it is closed.
+        let menu_open = self
+            .imp()
+            .bodies
+            .borrow()
+            .get(name)
+            .is_some_and(|(_, body)| menu_open(body.upcast_ref()));
+        if menu_open {
+            return false;
+        }
         let previous = self
             .imp()
             .snapshots
@@ -865,4 +876,20 @@ pub(crate) fn large_text() -> bool {
     let points =
         gtk::pango::FontDescription::from_string(&name).size() as f64 / gtk::pango::SCALE as f64;
     points * f64::from(settings.gtk_xft_dpi()) / 1024.0 / 72.0 > 19.0
+}
+
+/// Whether a menu is open somewhere under `root`.
+fn menu_open(root: &gtk::Widget) -> bool {
+    let mut stack = vec![root.clone()];
+    while let Some(widget) = stack.pop() {
+        if widget.is::<gtk::Popover>() && widget.is_visible() {
+            return true;
+        }
+        let mut child = widget.first_child();
+        while let Some(next) = child {
+            child = next.next_sibling();
+            stack.push(next);
+        }
+    }
+    false
 }

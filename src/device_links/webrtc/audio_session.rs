@@ -369,6 +369,9 @@ pub(crate) enum Step {
     Deny(Box<ControlMessage>),
     /// Play what arrives (to the speakers, or as the microphone for `mic`).
     Hear(Source),
+    /// The person started it on the phone: this computer asks for it, as if
+    /// the switch had been turned on here.
+    Ask(Source),
     /// Stop sending this computer's sound; `Some(reason)` when the phone
     /// refused it (`audio-denied`).
     StopSending(Option<String>),
@@ -392,11 +395,15 @@ pub(crate) fn handle(
             let Some(source) = parse_source(message.source.as_deref()) else {
                 return Step::Deny(Box::new(deny(device_id, id, "unsupported", build)));
             };
+            // "Hear me": a phone whose person tapped "Play this phone's sound
+            // on <computer>". A build from before it refuses, in words.
+            if message.audio_direction.as_deref() == Some(PHONE_TO_DESK) && legacy(device_id) {
+                return Step::Ask(source);
+            }
             if !matches!(
                 message.audio_direction.as_deref(),
                 Some(DESK_TO_PHONE | YOU)
             ) {
-                // The requester hears; this desk is never asked to hear.
                 return Step::Deny(Box::new(deny(device_id, id, "unsupported", build)));
             }
             // Between computers a request is about a share's sound: refused
@@ -477,6 +484,15 @@ pub(crate) fn handle(
     }
 }
 
+/// The phone would not play this computer's sound, in the user's words.
+pub(crate) fn not_played_words(phone: &str, reason: &str) -> String {
+    match reason {
+        "declined" => format!("{phone} has playing sound from this computer turned off"),
+        "busy" => format!("{phone} is already playing sound from another computer"),
+        _ => format!("{phone} did not play this computer's sound"),
+    }
+}
+
 /// A refusal in the user's words.
 ///
 /// `mic`: it was the phone's microphone that was asked for.
@@ -493,6 +509,10 @@ pub(crate) fn reason_words(phone: &str, reason: &str, mic: bool) -> String {
         // This computer could not play it (a missing PipeWire or plugin).
         "unavailable" => {
             format!("This computer could not play {phone}'s sound: open System check in Settings")
+        }
+        // The phone's own "unavailable": Android did not let it start.
+        "not_started" => {
+            format!("Android did not let {phone} share its sound. Try again in a moment")
         }
         "declined" if mic => format!("{phone} did not allow its microphone to be used"),
         _ if mic => format!("{phone} did not share its microphone"),
@@ -514,6 +534,14 @@ mod tests {
             reason_words("Pixel", "timeout", false),
             "Pixel didn't answer. Try again with Pixel at hand"
         );
+        // Refusing to play this computer's sound is not refusing to share its own.
+        for reason in ["declined", "busy", "<i>raw</i>"] {
+            let words = not_played_words("Pixel", reason);
+            assert!(
+                !words.contains("its sound") && !words.contains("raw"),
+                "{words}"
+            );
+        }
         assert_eq!(
             reason_words("Pixel", "busy", false),
             "Pixel's sound is already in use"
@@ -584,7 +612,7 @@ mod tests {
     }
 
     #[test]
-    fn the_desk_microphone_needs_the_setting_and_the_desk_is_never_asked_to_hear() {
+    fn the_desk_microphone_needs_the_setting_and_a_phone_may_ask_to_be_heard() {
         let device = "sound-phone-b";
         let id = uuid::Uuid::new_v4().to_string();
         let mic = from_phone(ControlKind::AudioRequest, &id, DESK_TO_PHONE, "mic");
@@ -599,10 +627,10 @@ mod tests {
                 ..
             }
         ));
-        let backwards = from_phone(ControlKind::AudioRequest, &id, PHONE_TO_DESK, "mic");
-        match handle(device, &backwards, true, &build) {
-            Step::Deny(denied) => assert_eq!(denied.reason.as_deref(), Some("unsupported")),
-            other => panic!("{other:?}"),
+        // "Hear me", from the phone's own switch: this desk asks for it.
+        for (word, source) in [("mic", Source::Mic), ("system", Source::System)] {
+            let hear_me = from_phone(ControlKind::AudioRequest, &id, PHONE_TO_DESK, word);
+            assert_eq!(handle(device, &hear_me, false, &build), Step::Ask(source));
         }
     }
 

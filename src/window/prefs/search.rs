@@ -114,7 +114,7 @@ const fn row(group: usize, title: &'static str, phone: bool, words: &'static str
 
 /// Every setting, group by group: the same titles as
 /// `testdata/settings_rows.json` (a test keeps the two in step).
-pub(in crate::window) const ROWS: [SettingRow; 45] = [
+pub(in crate::window) const ROWS: [SettingRow; 46] = [
     row(0, "Keep this computer awake while a device is connected", false, "sleep suspend lid closed battery power stay awake caffeine"),
     row(0, "Let this device keep the computer awake", true, "sleep suspend lid battery power stay awake allow"),
     row(0, "Start at login", false, "startup start at login autostart boot launch open automatically restart"),
@@ -134,6 +134,7 @@ pub(in crate::window) const ROWS: [SettingRow; 45] = [
     row(1, "Share Do Not Disturb with {phone}", true, "dnd silent quiet mute focus banners notifications"),
     row(1, "Share this computer's clipboard with devices", true, "copy paste sync clipboard text"),
     row(1, "Share the clipboard with {phone}", true, "copy paste sync clipboard text this device only own choice"),
+    row(1, "Talk on this computer during calls", true, "bluetooth phone call hands-free handsfree headset speaker microphone sound audio pair"),
     row(1, "Pause music during calls", true, "media player music pause stop audio sound ring phone call"),
     row(1, "Show calls on this computer", true, "phone call incoming answer decline ring bar notification missed calls"),
     row(1, "Show caller names on the lock screen", true, "privacy lock screen locked caller id name number hide show incoming call"),

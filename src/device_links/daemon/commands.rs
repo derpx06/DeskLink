@@ -67,6 +67,9 @@ pub enum DaemonCommand {
     /// (on = muted) silences the sound that came with a viewed screen without
     /// ending it.
     Sound(String, String, bool),
+    /// Talk on this computer during calls, over Bluetooth: the phone's address
+    /// there, or `None` for off.
+    SetTalkHere(String, Option<String>),
     /// Send this computer's notifications to the phones.
     SetForwardNotifications(bool),
     /// Allow (or stop) one app's notifications going to the phones.
@@ -365,6 +368,20 @@ impl DaemonWorker {
                     settings.contact_caller_names.remove(&id);
                 }
             }),
+            DaemonCommand::SetTalkHere(id, address) => {
+                let on = address.is_some();
+                self.update_settings(|settings| {
+                    match address {
+                        Some(address) => settings.talk_here.insert(id.clone(), address),
+                        None => settings.talk_here.remove(&id),
+                    };
+                });
+                if on {
+                    crate::device_links::calls::bring_here(&id);
+                } else {
+                    crate::device_links::calls::give_back(&id);
+                }
+            }
             DaemonCommand::LockAndHandOff => {
                 let message = match crate::device_links::desk_features::lock_and_hand_off() {
                     Ok(()) => "Handed off. Carry on in the terminal on your device".to_string(),

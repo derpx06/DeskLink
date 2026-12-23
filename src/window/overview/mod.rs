@@ -128,7 +128,11 @@ pub(super) fn update(win: &DesklinkWindow, daemon: &DaemonHandle, device: &Devic
         &terminals,
         &transfers,
         settings.shows_notifications(&device.id),
-        crate::device_links::folders::bucket_on(&device.id),
+        [
+            crate::device_links::folders::bucket_on(&device.id),
+            // The call card says where the sound is.
+            crate::device_links::calls::here(&device.id),
+        ],
         gliding_onto(&device.id),
         // The Notes card shows what is stored here (or sent by the phone).
         crate::device_links::notes::generation(),

@@ -15,6 +15,7 @@
         "--device=dri",
         "--talk-name=org.freedesktop.Flatpak",
         "--system-talk-name=org.freedesktop.login1",
+        "--system-talk-name=org.bluez",
         "--talk-name=org.freedesktop.ScreenSaver",
         "--talk-name=org.gnome.ScreenSaver",
         "--talk-name=org.cinnamon.ScreenSaver",

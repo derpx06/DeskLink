@@ -743,6 +743,7 @@ pub(super) fn handle_audio_message(
             }
         },
         Step::Deny(denied) => send_remote_session_message(&*peer, wire, &denied)?,
+        Step::Ask(source) => ask_for_phone_sound(&*peer, device_id, wire, source, &build)?,
         Step::Hear(source) => {
             let output = if source == crate::device_links::webrtc::audio::Source::Mic {
                 crate::device_links::webrtc::audio::Output::Microphone
@@ -772,13 +773,19 @@ pub(super) fn handle_audio_message(
         Step::StopSending(reason) => {
             peer.stop_audio_send();
             if let Some(reason) = reason {
-                notice(audio_session::reason_words(phone, &reason, false));
+                notice(audio_session::not_played_words(phone, &reason));
             }
         }
         Step::StopHearing(reason) => {
             peer.stop_audio_playback();
             if let Some(reason) = reason {
-                notice(audio_session::reason_words(phone, &reason, hearing_mic));
+                // From the phone, "unavailable" is about the phone.
+                let reason = if reason == "unavailable" {
+                    "not_started"
+                } else {
+                    &reason
+                };
+                notice(audio_session::reason_words(phone, reason, hearing_mic));
             }
         }
         Step::Ignored => {}
@@ -884,18 +891,9 @@ pub(crate) fn audio_switch(
     let sending = what == "desk-sound";
     // Sound both ways at once would loop through each side's capture: the
     // newer switch wins, and the other one stops.
-    let loops = if sending {
-        audio_session::hearing_system(device_id)
-    } else {
-        what == "phone-sound" && audio_session::sending_system(device_id)
-    };
-    if on && loops {
-        if sending {
-            peer.stop_audio_playback();
-        } else {
-            peer.stop_audio_send();
-        }
-        if let Some(stop) = audio_session::stop(device_id, !sending, &build) {
+    if on && sending && audio_session::hearing_system(device_id) {
+        peer.stop_audio_playback();
+        if let Some(stop) = audio_session::stop(device_id, false, &build) {
             send_remote_session_message(&**peer, wire, &stop)?;
         }
     }
@@ -928,18 +926,39 @@ pub(crate) fn audio_switch(
             None => Ok(()),
         };
     }
-    if !peer.audio_negotiated() {
-        return Err("This device's DeskLink cannot send sound yet (update it)".to_string());
-    }
     let source = if what == "phone-mic" {
         Source::Mic
     } else {
         Source::System
     };
+    ask_for_phone_sound(&**peer, device_id, wire, source, &build)
+}
+
+/// Asks the phone for its sound or microphone, from the switch here or from
+/// the phone's own ("hear me").
+fn ask_for_phone_sound(
+    peer: &dyn PeerBackend,
+    device_id: &str,
+    wire: &WebRtcWireBinding,
+    source: crate::device_links::webrtc::audio::Source,
+    build: crate::device_links::webrtc::audio_session::Build,
+) -> Result<(), String> {
+    use crate::device_links::webrtc::audio::Source;
+    use crate::device_links::webrtc::audio_session;
+    if !peer.audio_negotiated() {
+        return Err("This device's DeskLink cannot send sound yet (update it)".to_string());
+    }
+    // Sound both ways at once would loop: the newer one wins.
+    if source == Source::System && audio_session::sending_system(device_id) {
+        peer.stop_audio_send();
+        if let Some(stop) = audio_session::stop(device_id, true, build) {
+            send_remote_session_message(peer, wire, &stop)?;
+        }
+    }
     // A replaced session's sound stops here; the new one plays on `audio-ready`.
     peer.stop_audio_playback();
-    for message in audio_session::ask_phone(device_id, source, false, &build) {
-        send_remote_session_message(&**peer, wire, &message)?;
+    for message in audio_session::ask_phone(device_id, source, false, build) {
+        send_remote_session_message(peer, wire, &message)?;
     }
     Ok(())
 }

@@ -376,6 +376,9 @@ pub(crate) fn test_holds(device_id: &str) -> bool {
 // ponytail: the desk worker drops a job when 16 are waiting; a dropped
 // resume leaves the player paused (Play fixes it). A dedicated queue if seen.
 pub(crate) fn hold_media(device_id: &str, in_call: bool) {
+    if in_call {
+        bring_here(device_id);
+    }
     // The bookkeeping is a lock and a set: done here, in call order, so a
     // phone dropping out is counted at once; only the player actions (D-Bus,
     // slow) are queued on the desk worker.
@@ -406,6 +409,128 @@ pub(crate) fn hold_media(device_id: &str, in_call: bool) {
                 crate::platform::Platform::current().media.play(&players);
             }
             HoldStep::Nothing => {}
+        }
+    });
+}
+
+/// Phones whose calls were on this computer when last looked at: the phone's
+/// id and its Bluetooth address.
+static HERE: Mutex<std::collections::BTreeMap<String, String>> =
+    Mutex::new(std::collections::BTreeMap::new());
+
+/// Whether a call on `device_id` is heard on this computer.
+pub(crate) fn here(device_id: &str) -> bool {
+    HERE.lock().is_ok_and(|here| here.contains_key(device_id))
+}
+
+/// Notes where a phone's calls are heard; the call card is redrawn on a change.
+fn set_here(device_id: &str, address: Option<String>) {
+    let changed = HERE.lock().is_ok_and(|mut here| {
+        let was = here.remove(device_id);
+        let changed = was.is_some() != address.is_some();
+        if let Some(address) = address {
+            here.insert(device_id.to_string(), address);
+        }
+        changed
+    });
+    if changed {
+        super::daemon::state::wake_ui();
+    }
+}
+
+/// During a call that is heard here: is it still? (The phone walked out of
+/// Bluetooth's reach, or gave the call back to itself.) Looked at every few
+/// seconds, off the main thread.
+pub(crate) fn check_here(device_id: &str) {
+    static LOOKED: Mutex<Option<std::time::Instant>> = Mutex::new(None);
+    let Some(address) = HERE
+        .lock()
+        .ok()
+        .and_then(|here| here.get(device_id).cloned())
+    else {
+        return;
+    };
+    {
+        let Ok(mut looked) = LOOKED.lock() else {
+            return;
+        };
+        if looked.is_some_and(|at| at.elapsed() < std::time::Duration::from_secs(3)) {
+            return;
+        }
+        *looked = Some(std::time::Instant::now());
+    }
+    let id = device_id.to_string();
+    std::thread::spawn(move || {
+        let calls = crate::platform::Platform::current().hands_free;
+        // Still the same one: not turned off, or connected anew, meanwhile.
+        if !calls.carrying(&address)
+            && HERE
+                .lock()
+                .is_ok_and(|here| here.get(&id) == Some(&address))
+        {
+            set_here(&id, None);
+        }
+    });
+}
+
+/// "Talk on this computer" was turned off, or the phone unpaired: its calls
+/// go back to it.
+pub(crate) fn give_back(device_id: &str) {
+    let Some(address) = HERE.lock().ok().and_then(|mut here| here.remove(device_id)) else {
+        return;
+    };
+    super::daemon::state::wake_ui();
+    std::thread::spawn(move || {
+        let calls = crate::platform::Platform::current().hands_free;
+        if let crate::platform::CallAudio::Phone(phone) = calls.status("", Some(&address)) {
+            if let Err(error) = calls.connect(&phone, false) {
+                eprintln!("[DeskLink] Calls did not go back to the phone: {error}");
+            }
+        }
+    });
+}
+
+/// Phones being connected right now (one attempt each).
+static BRINGING: Mutex<Vec<String>> = Mutex::new(Vec::new());
+
+/// "Talk on this computer": a phone that is in a call, or just came back, has
+/// its Bluetooth calls connected here again if it left (out of range,
+/// Bluetooth off for a while). A failure is in the log; the call card says
+/// where the sound is.
+pub(crate) fn bring_here(device_id: &str) {
+    let settings = super::config::app_settings();
+    let Some(address) = settings.talk_here.get(device_id).cloned() else {
+        return;
+    };
+    {
+        let Ok(mut busy) = BRINGING.lock() else {
+            return;
+        };
+        if busy.iter().any(|id| id == device_id) {
+            return;
+        }
+        busy.push(device_id.to_string());
+    }
+    let id = device_id.to_string();
+    std::thread::spawn(move || {
+        let calls = crate::platform::Platform::current().hands_free;
+        let mut here = calls.carrying(&address);
+        if !here {
+            // By address alone: the name was settled when it was turned on.
+            let result = match calls.status("", Some(&address)) {
+                crate::platform::CallAudio::Phone(phone) => calls.connect(&phone, true),
+                other => Err(format!("{other:?}")),
+            };
+            here = result.is_ok();
+            if let Err(error) = result {
+                eprintln!("[DeskLink] Calls did not come to this computer: {error}");
+            }
+        }
+        // Turned off while the radio was busy: not kept.
+        let wanted = super::config::app_settings().talk_here.contains_key(&id);
+        set_here(&id, (here && wanted).then_some(address));
+        if let Ok(mut busy) = BRINGING.lock() {
+            busy.retain(|other| *other != id);
         }
     });
 }

@@ -840,6 +840,7 @@ impl Config {
             settings.muted_command_alerts.remove(device_id),
             settings.keep_awake_phones.remove(device_id),
             settings.contact_caller_names.remove(device_id),
+            settings.talk_here.remove(device_id).is_some(),
             // And its own clipboard, notification and microphone choices.
             settings.peer_prefs.remove(device_id).is_some(),
         ];

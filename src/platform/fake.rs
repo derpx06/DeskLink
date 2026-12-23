@@ -198,6 +198,31 @@ pub(crate) struct Fakes {
     pub(crate) input: Arc<FakeInput>,
 }
 
+/// A computer without Bluetooth.
+struct NoHandsFree;
+
+impl HandsFree for NoHandsFree {
+    fn status(&self, _: &str, _: Option<&str>) -> CallAudio {
+        CallAudio::NoBluetooth
+    }
+    fn power_on(&self) -> Result<(), String> {
+        Err("no Bluetooth".into())
+    }
+    fn connect(&self, _: &BluetoothPhone, _: bool) -> Result<(), String> {
+        Err("no Bluetooth".into())
+    }
+    fn carrying(&self, _: &str) -> bool {
+        false
+    }
+    fn pair(
+        &self,
+        _: &str,
+        _: std::rc::Rc<dyn Fn(PairStep)>,
+    ) -> Result<Box<dyn std::any::Any>, String> {
+        Err("no Bluetooth".into())
+    }
+}
+
 impl Fakes {
     pub(crate) fn new() -> (Self, Platform) {
         let fakes = Self {
@@ -223,6 +248,7 @@ impl Fakes {
                 view: false,
             })),
             input: fakes.input.clone(),
+            hands_free: Arc::new(NoHandsFree),
         };
         (fakes, platform)
     }

@@ -148,6 +148,66 @@ pub trait InputInjector: Send + Sync {
     fn preauthorize(&self, device_id: &str) -> Result<bool, String>;
 }
 
+/// A phone paired with this computer over Bluetooth.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BluetoothPhone {
+    /// The OS's own handle for it.
+    pub path: String,
+    pub address: String,
+    pub name: String,
+    pub connected: bool,
+}
+
+/// What stands between a phone's calls and this computer's speaker.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum CallAudio {
+    /// No adapter, or no Bluetooth service.
+    NoBluetooth,
+    /// The adapter is switched off.
+    Off,
+    /// The sound system cannot act as a hands-free kit.
+    NoHandsFree,
+    /// No phone is paired over Bluetooth.
+    NotPaired,
+    /// Phones are paired, none surely this one: the person picks.
+    Which(Vec<BluetoothPhone>),
+    Phone(BluetoothPhone),
+}
+
+/// What happens while a phone is being paired over Bluetooth.
+pub enum PairStep {
+    /// This computer can be found, under this name.
+    Waiting {
+        computer: String,
+    },
+    /// Compare this code with the phone's, then answer.
+    Code {
+        code: String,
+        answer: Box<dyn FnOnce(bool)>,
+    },
+    Paired(BluetoothPhone),
+    /// It ended, and why.
+    Ended(String),
+}
+
+/// A phone's calls on this computer's speaker and microphone, over Bluetooth.
+/// Everything but `pair` blocks: never on the main thread.
+pub trait HandsFree: Send + Sync {
+    /// Where the phone with this name stands (`chosen`: the address picked before).
+    fn status(&self, phone_name: &str, chosen: Option<&str>) -> CallAudio;
+    fn power_on(&self) -> Result<(), String>;
+    /// Moves the phone's calls here, or gives them back.
+    fn connect(&self, phone: &BluetoothPhone, on: bool) -> Result<(), String>;
+    /// Whether the phone at this address has its calls here now.
+    fn carrying(&self, address: &str) -> bool;
+    /// Lets a phone pair (main thread) until the returned handle is dropped.
+    fn pair(
+        &self,
+        phone_name: &str,
+        step: std::rc::Rc<dyn Fn(PairStep)>,
+    ) -> Result<Box<dyn std::any::Any>, String>;
+}
+
 /// One implementation of every service, built once at start-up.
 #[derive(Clone)]
 pub struct Platform {
@@ -160,6 +220,7 @@ pub struct Platform {
     pub tray: Arc<dyn Tray>,
     pub capture: Arc<dyn Capture>,
     pub input: Arc<dyn InputInjector>,
+    pub hands_free: Arc<dyn HandsFree>,
 }
 
 impl Platform {

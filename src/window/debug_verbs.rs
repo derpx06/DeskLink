@@ -1117,17 +1117,36 @@ pub(super) fn debug_ui_verb(win: &DesklinkWindow, verb: &str, id: &str, arg: &st
             }));
             imp.drop_hint.set_visible(on);
         }
-        // "click TEXT": clicks the visible button whose tooltip starts with
-        // TEXT (underscores for spaces), e.g. to open the Camera popover.
+        // "flip NAME": turns the visible switch named "switch:NAME" over.
+        "flip" => {
+            for widget in named_widgets(win.upcast_ref(), &format!("switch:{id}")) {
+                if let Some(switch) = widget.downcast_ref::<gtk::Switch>() {
+                    switch.set_active(!switch.is_active());
+                } else if let Some(row) = widget.downcast_ref::<adw::SwitchRow>() {
+                    row.set_active(!row.is_active());
+                }
+            }
+        }
+        // "click TEXT": clicks the visible button whose tooltip or label
+        // starts with TEXT (underscores for spaces), e.g. to open the Camera
+        // popover.
         "click" => {
             let wanted = id.replace('_', " ");
             let mut stack = vec![win.clone().upcast::<gtk::Widget>()];
             while let Some(widget) = stack.pop() {
                 if let Some(button) = widget.downcast_ref::<gtk::Button>() {
                     if button.is_mapped()
-                        && button
-                            .tooltip_text()
-                            .is_some_and(|tip| tip.starts_with(&wanted))
+                        && [
+                            button.tooltip_text(),
+                            button.label(),
+                            named_widgets(button.upcast_ref(), "")
+                                .iter()
+                                .find_map(|part| part.downcast_ref::<gtk::Label>())
+                                .map(|label| label.label()),
+                        ]
+                        .iter()
+                        .flatten()
+                        .any(|words| words.starts_with(&wanted))
                     {
                         button.emit_clicked();
                         break;

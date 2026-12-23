@@ -124,6 +124,7 @@ const DEVICE_TYPE_ALLOW: &[(&str, &str)] = &[
 /// is reached through `Platform::current()` or the daemon's handle.
 const DIRECT_OS_CALLS: &[(&str, &[&str])] = &[
     ("logind::", &[]),
+    ("bluetooth_calls::", &[]),
     ("mpris::pause_playing", &[]),
     ("mpris::play(", &[]),
     ("set_clipboard_text_from_remote", &[]),

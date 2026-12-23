@@ -76,6 +76,7 @@ mod about;
 mod application;
 mod autostart;
 mod bidi;
+mod bluetooth_calls;
 mod bucket_progress;
 mod config;
 // The core crate (`core/`): protocol, pairing, permissions, notes and folder models.

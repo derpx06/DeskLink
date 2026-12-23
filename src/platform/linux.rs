@@ -25,6 +25,31 @@ pub(super) fn platform() -> Platform {
         tray: Arc::new(StatusNotifier),
         capture: Arc::new(PortalCapture),
         input: Arc::new(PortalInput),
+        hands_free: Arc::new(BluezCalls),
+    }
+}
+
+struct BluezCalls;
+
+impl HandsFree for BluezCalls {
+    fn status(&self, phone_name: &str, chosen: Option<&str>) -> CallAudio {
+        crate::bluetooth_calls::status(phone_name, chosen)
+    }
+    fn power_on(&self) -> Result<(), String> {
+        crate::bluetooth_calls::power_on()
+    }
+    fn connect(&self, phone: &BluetoothPhone, on: bool) -> Result<(), String> {
+        crate::bluetooth_calls::connect(phone, on)
+    }
+    fn carrying(&self, address: &str) -> bool {
+        crate::bluetooth_calls::carrying(address)
+    }
+    fn pair(
+        &self,
+        phone_name: &str,
+        step: std::rc::Rc<dyn Fn(PairStep)>,
+    ) -> Result<Box<dyn std::any::Any>, String> {
+        crate::bluetooth_calls::pair(phone_name, step)
     }
 }
 

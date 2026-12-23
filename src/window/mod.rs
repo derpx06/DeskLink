@@ -38,6 +38,7 @@
 
 pub(crate) mod announce;
 mod bucket;
+mod call_audio;
 pub(crate) mod calls;
 mod dialpad;
 mod everything;

@@ -91,6 +91,10 @@ pub struct AppSettings {
     /// contacts they share (F5 K4; off by default, per phone).
     #[serde(skip_serializing_if = "std::collections::BTreeSet::is_empty")]
     pub contact_caller_names: std::collections::BTreeSet<String>,
+    /// Phones whose calls are talked on from this computer, over Bluetooth:
+    /// the phone's id and its Bluetooth address here (off by default).
+    #[serde(skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    pub talk_here: std::collections::BTreeMap<String, String>,
     /// Glide (F4): the phone this computer's pointer glides onto, and the
     /// edge of this screen it sits at. `None` (the default) is off; one
     /// phone at a time.
@@ -186,6 +190,7 @@ impl Default for AppSettings {
             forward_apps: Default::default(),
             desk_mic_to_phone: false,
             contact_caller_names: Default::default(),
+            talk_here: Default::default(),
             glide: None,
             pause_media_on_call: true,
             calls_on_computer: true,

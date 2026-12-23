@@ -138,6 +138,16 @@ pub fn distro_from_os_release(text: &str) -> Option<Distro> {
         })
 }
 
+/// What lets the sound system take a phone's calls over Bluetooth (PipeWire's
+/// BlueZ part and the session manager that turns it on).
+pub const BLUETOOTH_CALLS: Packages = Packages {
+    debian: "libspa-0.2-bluetooth wireplumber",
+    fedora: "pipewire wireplumber",
+    arch: "pipewire-audio wireplumber",
+    opensuse: "pipewire-spa-plugins-0_2 wireplumber",
+    alpine: "pipewire-spa-bluez wireplumber",
+};
+
 /// This computer's family, from `/etc/os-release` (or `/usr/lib/os-release`).
 /// Read once: Home asks on the GTK thread every tick, and it does not change
 /// while DeskLink runs.

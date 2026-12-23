@@ -57,12 +57,20 @@ fn key_hint(action: &str) -> Option<&'static str> {
     }
 }
 
-/// Where the sound is, said once after Answer from here: the computer does
-/// not carry a call's audio (Android keeps it from apps).
-pub(crate) fn audio_hint(answered_here: bool, state: CallState) -> Option<&'static str> {
-    (answered_here && state == CallState::Talking).then_some(
-        "Talk on your phone. The call's sound stays on the phone. Pick it up, or switch it to speaker.",
-    )
+/// Where the sound is, said once after Answer from here: the phone, unless
+/// its calls are on this computer over Bluetooth (`here`).
+pub(crate) fn audio_hint(
+    answered_here: bool,
+    state: CallState,
+    here: bool,
+) -> Option<&'static str> {
+    if state != CallState::Talking {
+        None
+    } else if here {
+        Some("The sound is on this computer.")
+    } else {
+        answered_here.then_some("Talk on your phone, or choose Talk here.")
+    }
 }
 
 /// "Call ended, 2:31" for a call that was up; `None` when it never was.
@@ -188,6 +196,15 @@ pub(crate) fn buttons(
     ]
 }
 
+const TALK_HERE: &str = "Talk here";
+const TALK_HERE_ICON: &str = "desklink-desktop-windows-symbolic";
+
+/// "Talk here" on a call that is up or being made, while its sound is on the
+/// phone. Not while it rings: answering comes first.
+fn offers_talk_here(state: CallState, here: bool, no_calls: bool) -> bool {
+    matches!(state, CallState::Talking | CallState::Dialing) && !here && !no_calls
+}
+
 fn ringing_here(call: &PhoneCall) -> bool {
     call.incoming && call.state == CallState::Ringing
 }
@@ -252,7 +269,8 @@ pub(super) fn card(daemon: &DaemonHandle, device: &DeviceView, compact: bool) ->
     }
     words.append(&detail);
     let answered = ANSWERED_HERE.with(|set| set.borrow().contains(&call.call_id));
-    if let Some(hint) = audio_hint(answered, call.state) {
+    let here = crate::device_links::calls::here(&device.id);
+    if let Some(hint) = audio_hint(answered, call.state, here) {
         words.append(&wrapped(hint, &["dl-secondary"]));
     }
     card.append(&words);
@@ -314,6 +332,18 @@ pub(super) fn card(daemon: &DaemonHandle, device: &DeviceView, compact: bool) ->
         });
         super::overview::add_wrapped(&actions, &button);
     }
+    if offers_talk_here(call.state, here, device.lacks("telephony.host")) {
+        let button = if compact {
+            icon_button(TALK_HERE_ICON, TALK_HERE)
+        } else {
+            super::ui_kit::button(ButtonKind::Tonal, TALK_HERE, Some(TALK_HERE_ICON))
+        };
+        let (daemon, device) = (daemon.clone(), device.clone());
+        button.connect_clicked(move |button| {
+            super::call_audio::talk_here(&daemon, &device, button);
+        });
+        super::overview::add_wrapped(&actions, &button);
+    }
     card.append(&actions);
     Some(card)
 }
@@ -354,9 +384,15 @@ pub(super) fn update_bar(win: &DesklinkWindow, daemon: &DaemonHandle, devices: &
         imp.page.borrow().as_str() == "home"
             && imp.selected_device_id.borrow().as_deref() == Some(device.id.as_str())
     };
+    if let Some(device) = calling(devices) {
+        crate::device_links::calls::check_here(&device.id);
+    }
     let shown = calling(devices).filter(|device| !on_overview(device));
     let key = shown
-        .map(|device| serde_json::to_string(&(&device.id, &device.call_status)).unwrap_or_default())
+        .map(|device| {
+            let here = crate::device_links::calls::here(&device.id);
+            serde_json::to_string(&(&device.id, &device.call_status, here)).unwrap_or_default()
+        })
         .unwrap_or_default();
     if *imp.call_bar_key.borrow() != key {
         imp.call_bar_key.replace(key);
@@ -1003,11 +1039,22 @@ mod tests {
     }
 
     #[test]
-    fn the_audio_hint_shows_only_for_a_call_answered_here() {
-        assert!(audio_hint(true, CallState::Talking)
+    fn the_audio_hint_says_where_the_sound_of_a_call_is() {
+        assert!(audio_hint(true, CallState::Talking, false)
             .is_some_and(|h| h.starts_with("Talk on your phone")));
-        assert_eq!(audio_hint(false, CallState::Talking), None);
-        assert_eq!(audio_hint(true, CallState::Ringing), None);
+        assert_eq!(audio_hint(false, CallState::Talking, false), None);
+        assert_eq!(audio_hint(true, CallState::Ringing, true), None);
+        assert!(audio_hint(false, CallState::Talking, true)
+            .is_some_and(|h| h.contains("on this computer")));
+    }
+
+    #[test]
+    fn a_call_can_be_brought_here_until_it_is_here() {
+        assert!(offers_talk_here(CallState::Talking, false, false));
+        assert!(offers_talk_here(CallState::Dialing, false, false));
+        assert!(!offers_talk_here(CallState::Ringing, false, false));
+        assert!(!offers_talk_here(CallState::Talking, true, false));
+        assert!(!offers_talk_here(CallState::Talking, false, true));
     }
 
     #[test]

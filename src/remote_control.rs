@@ -423,7 +423,8 @@ pub fn show_remote_control_dialog(
         "Play the device\u{2019}s sound here",
     )]);
     {
-        let (daemon, device) = (daemon.clone(), Rc::clone(&device));
+        // What it shows, whoever turned it: the click below or the tick,
+        // which follows the sound itself.
         speaker.connect_toggled(move |speaker| {
             let on = speaker.is_active();
             speaker_icon.set_icon_name(Some(if on {
@@ -432,6 +433,19 @@ pub fn show_remote_control_dialog(
                 "audio-volume-muted-symbolic"
             }));
             speaker_word.set_label(if on { "Sound on" } else { "Sound off" });
+        });
+    }
+    // When it was last clicked, and whether this window started the sound (so
+    // closing it ends only what it began).
+    let speaker_clicked: Rc<Cell<Option<std::time::Instant>>> = Rc::default();
+    let speaker_ours = Rc::new(Cell::new(false));
+    {
+        let (daemon, device) = (daemon.clone(), Rc::clone(&device));
+        let (clicked, ours) = (Rc::clone(&speaker_clicked), Rc::clone(&speaker_ours));
+        speaker.connect_clicked(move |speaker| {
+            let on = speaker.is_active();
+            clicked.set(Some(std::time::Instant::now()));
+            ours.set(on);
             daemon.send(DaemonCommand::Sound(
                 device.to_string(),
                 "phone-sound".into(),
@@ -703,6 +717,7 @@ pub fn show_remote_control_dialog(
         let daemon = daemon.clone();
         let picture = picture.downgrade();
         let window_weak = window.downgrade();
+        let speaker_weak = speaker.downgrade();
         let fitted_landscape: Cell<Option<bool>> = Cell::new(None);
         let status = status.downgrade();
         let loading = loading.downgrade();
@@ -778,6 +793,18 @@ pub fn show_remote_control_dialog(
                                 .unwrap_or_default(),
                         ));
                     }
+                }
+            }
+            // The sound switch is what plays, also when the phone refused or
+            // the Sound window turned it; a click has 2 s to take effect.
+            if let Some(speaker) = speaker_weak.upgrade() {
+                let settled = speaker_clicked
+                    .get()
+                    .is_none_or(|at| at.elapsed() > std::time::Duration::from_secs(2));
+                if settled {
+                    speaker.set_active(crate::device_links::webrtc::audio_session::hearing_system(
+                        device.as_str(),
+                    ));
                 }
             }
             let (state, desk_shared) = window_session(device.as_str());
@@ -1034,7 +1061,7 @@ pub fn show_remote_control_dialog(
                 im.reset();
             }
             OPEN_WINDOWS.with(|open| open.borrow_mut().remove(device.as_str()));
-            if speaker.upgrade().is_some_and(|speaker| speaker.is_active()) {
+            if speaker_ours.get() && speaker.upgrade().is_some_and(|speaker| speaker.is_active()) {
                 daemon.send(DaemonCommand::Sound(
                     device.to_string(),
                     "phone-sound".into(),
