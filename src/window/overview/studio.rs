@@ -216,10 +216,10 @@ fn notes_section(win: &DesklinkWindow, device: &DeviceView) -> gtk::Box {
     if all.is_empty() {
         body.append(&empty_note("No notes yet. Start one and it shows here."));
     } else if phone_away(device) {
-        body.append(&wrapped(
-            &format!("Notes sync with {} when it is back.", device.name),
-            &["dl-secondary", "caption"],
-        ));
+        body.append(&empty_note(&format!(
+            "Notes sync with {} when it is back.",
+            device.name
+        )));
     }
     let new = button(ButtonKind::Tonal, "New note", Some("desklink-add-symbolic"));
     new.set_widget_name("home-new-note");
