@@ -517,6 +517,17 @@ pub(super) fn same_machine(
     old_card == Some(new_card) || old_remembered == Some(new_card)
 }
 
+/// Whether `old` was itself connected within the last minute: no phone is
+/// reset or reinstalled that fast, so another identity at its address is a
+/// second copy of DeskLink on it (or a twin behind it), not its successor.
+/// A real reinstall is recognised when the new identity next connects.
+fn just_here(old: &DeviceView) -> bool {
+    old.feature_transport_ready
+        || old
+            .last_seen
+            .is_some_and(|at| crate::device_links::connection_log::now().saturating_sub(at) < 60)
+}
+
 /// The paired records that the unpaired identity `new`, which just proved its
 /// own key at `at`, shows were reset or reinstalled: same name and kind,
 /// another id, no live session, and last seen at exactly `at` (its card's
@@ -537,6 +548,7 @@ pub(super) fn reinstalled_records(
                 && old.name == new.name
                 && crate::device_links::config::same_kind(&old.device_type, &new.device_type)
                 && !live(&old.id)
+                && !just_here(old)
                 && same_machine(old.address.parse().ok(), remembered(&old.id), Some(at))
         })
         .map(|old| old.id.clone())
@@ -897,6 +909,16 @@ mod replaced_tests {
         )
         .is_empty());
         assert!(marked(&[twin], "tablet", "192.168.1.11", &[]).is_empty());
+        // Two copies of DeskLink on one tablet: the paired one dropped for a
+        // moment while the other answered. It said "Reset or reinstalled".
+        let mut dropped = old.clone();
+        dropped.last_seen = Some(crate::device_links::connection_log::now());
+        assert!(marked(&[dropped.clone()], "tablet", "192.168.1.11", &[]).is_empty());
+        dropped.last_seen = dropped.last_seen.map(|at| at - 61);
+        assert_eq!(
+            marked(&[dropped], "tablet", "192.168.1.11", &[]),
+            ["old-pad"]
+        );
         let mut unpaired = old.clone();
         unpaired.trusted = false;
         assert!(marked(&[unpaired], "tablet", "192.168.1.11", &[]).is_empty());
