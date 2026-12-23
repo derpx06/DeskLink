@@ -50,7 +50,7 @@ vte4 = { version = "0.8", features = ["v0_76"], optional = true }
 # Pure Rust (no libwayland).
 wayland-client = "0.31"
 # 0.32.13 needs Rust 1.86; Debian 13 ships 1.85 (rust-version above).
-wayland-protocols = { version = ">=0.32, <0.32.13", features = ["client", "unstable"] }
+wayland-protocols = { version = ">=0.32, <0.32.13", features = ["client", "staging", "unstable"] }
 wayland-protocols-misc = { version = "0.3", features = ["client"] }
 wayland-protocols-wlr = { version = "0.3", features = ["client"] }
 # X11 fallback for sharing the desktop where no ScreenCast portal exists.

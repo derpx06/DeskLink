@@ -1,4 +1,4 @@
-//! Glide on wlroots compositors (sway, Hyprland, river, labwc, niri), whose
+//! Glide on compositors (sway, Hyprland, river, labwc, niri, COSMIC) whose
 //! portal has no InputCapture. As lan-mouse does: a one-pixel layer-shell
 //! strip lies along the chosen edge, on top of everything; when the pointer
 //! enters it the pointer is locked there (pointer-constraints), its motion
@@ -6,6 +6,13 @@
 //! (exclusive keyboard focus, compositor shortcuts inhibited). Release undoes
 //! that; the strip crosses again only after the pointer has left it, so a
 //! pointer handed back onto the edge does not bounce straight back.
+//!
+//! Some compositors lock the pointer for windows only (labwc) or not at all.
+//! There every screen is covered by an invisible surface instead: nothing
+//! under it sees the pointer, its relative motion arrives past the screen's
+//! edge too, and a virtual pointer puts it back where Glide ends. COSMIC
+//! tells no relative motion either: there the pointer's place under the cover
+//! is followed, and it is put back to the middle before it meets an edge.
 //!
 //! One connection: a reader thread dispatches its events; the worker sends
 //! requests on it (wayland-client's connection and proxies are `Sync`).
@@ -27,6 +34,7 @@ use wayland_protocols::wp::keyboard_shortcuts_inhibit::zv1::client::{
 use wayland_protocols::wp::pointer_constraints::zv1::client::{
     zwp_locked_pointer_v1 as locked_pointer, zwp_pointer_constraints_v1 as constraints,
 };
+use wayland_protocols::wp::pointer_warp::v1::client::wp_pointer_warp_v1 as pointer_warp;
 use wayland_protocols::wp::relative_pointer::zv1::client::{
     zwp_relative_pointer_manager_v1 as relative_manager, zwp_relative_pointer_v1 as relative,
 };
@@ -34,16 +42,15 @@ use wayland_protocols::xdg::xdg_output::zv1::client::{zxdg_output_manager_v1, zx
 use wayland_protocols_wlr::layer_shell::v1::client::{
     zwlr_layer_shell_v1 as layer_shell, zwlr_layer_surface_v1 as layer_surface,
 };
+use wayland_protocols_wlr::virtual_pointer::v1::client::{
+    zwlr_virtual_pointer_manager_v1 as virtual_manager, zwlr_virtual_pointer_v1 as virtual_pointer,
+};
 
 use super::*;
 
-const NEEDED: [&str; 5] = [
-    "zwlr_layer_shell_v1",
-    "zwp_pointer_constraints_v1",
-    "zwp_relative_pointer_manager_v1",
-    "wl_shm",
-    "wl_compositor",
-];
+const NEEDED: [&str; 3] = ["zwlr_layer_shell_v1", "wl_shm", "wl_compositor"];
+/// Either tells how the mouse moves past an edge.
+const MOTION: [&str; 2] = ["zwp_relative_pointer_manager_v1", "wp_pointer_warp_v1"];
 
 /// Whether the compositor offers what this needs (asked only on Wayland,
 /// where the portal has no InputCapture).
@@ -60,10 +67,13 @@ pub(super) fn supported() -> bool {
         .into_iter()
         .map(|global| global.interface)
         .collect();
-    NEEDED
-        .iter()
-        .all(|needed| names.iter().any(|name| name == needed))
+    let has = |wanted: &&str| names.iter().any(|name| name == wanted);
+    NEEDED.iter().all(has) && MOTION.iter().any(has)
 }
+
+/// After a cover goes, the pointer stands beside the strip, not on it: the rest
+/// of the same movement must not cross again.
+const SETTLE: std::time::Duration = std::time::Duration::from_millis(500);
 
 struct Probe;
 impl Dispatch<wl_registry::WlRegistry, GlobalListContents> for Probe {
@@ -84,14 +94,88 @@ struct Output {
     size: (i32, i32),
 }
 
-/// The strip on the armed edge.
-struct Strip {
+/// An invisible surface over a part of one screen.
+struct Pane {
     surface: wl_surface::WlSurface,
     layer: layer_surface::ZwlrLayerSurfaceV1,
-    barrier: Barrier,
-    origin: (i32, i32),
+    size: (f64, f64),
     /// The transparent picture it shows; kept while it is attached.
     buffer: Option<wl_buffer::WlBuffer>,
+}
+
+impl Pane {
+    fn whole_screen(&self) {
+        use layer_surface::Anchor;
+        self.layer
+            .set_anchor(Anchor::Left | Anchor::Right | Anchor::Top | Anchor::Bottom);
+        self.layer.set_size(0, 0);
+    }
+
+    /// One pixel along `edge`.
+    fn along(&self, edge: Edge) {
+        use layer_surface::Anchor;
+        let (anchor, size) = match edge {
+            Edge::Left => (Anchor::Left | Anchor::Top | Anchor::Bottom, (1, 0)),
+            Edge::Right => (Anchor::Right | Anchor::Top | Anchor::Bottom, (1, 0)),
+            Edge::Top => (Anchor::Top | Anchor::Left | Anchor::Right, (0, 1)),
+            Edge::Bottom => (Anchor::Bottom | Anchor::Left | Anchor::Right, (0, 1)),
+        };
+        self.layer.set_anchor(anchor);
+        self.layer.set_size(size.0, size.1);
+    }
+
+    fn destroy(self) {
+        self.layer.destroy();
+        self.surface.destroy();
+        if let Some(buffer) = self.buffer {
+            buffer.destroy();
+        }
+    }
+}
+
+/// The mouse's motion read from where the pointer is on a surface.
+#[derive(Default)]
+struct Follow {
+    last: Option<(f64, f64)>,
+    /// Where it was asked to be put; not seen there yet.
+    home: Option<(f64, f64)>,
+}
+
+impl Follow {
+    /// The pointer is at `at` of a surface of `size`: how far it moved, and
+    /// where to put it back to when an edge comes near.
+    fn moved(&mut self, at: (f64, f64), size: (f64, f64)) -> ((f64, f64), Option<(f64, f64)>) {
+        let far = |from: (f64, f64)| (at.0 - from.0).hypot(at.1 - from.1);
+        let last = self.last.replace(at).unwrap_or(at);
+        let from = match self.home.filter(|home| far(*home) < far(last)) {
+            Some(home) => {
+                self.home = None;
+                home
+            }
+            None => last,
+        };
+        let mut delta = (at.0 - from.0, at.1 - from.1);
+        // No hand moves half a screen at once: the surface changed under it.
+        if delta.0.abs() > size.0 / 2.0 || delta.1.abs() > size.1 / 2.0 {
+            delta = (0.0, 0.0);
+        }
+        let near = |at: f64, size: f64| at < size / 4.0 || at > size * 3.0 / 4.0;
+        let middle = (size.0 / 2.0, size.1 / 2.0);
+        let back = self.home.is_none() && (near(at.0, size.0) || near(at.1, size.1));
+        if back {
+            self.home = Some(middle);
+        }
+        (delta, back.then_some(middle))
+    }
+}
+
+/// The strip on the armed edge.
+struct Strip {
+    pane: Pane,
+    barrier: Barrier,
+    output: wl_output::WlOutput,
+    origin: (i32, i32),
+    size: (i32, i32),
 }
 
 #[derive(Default)]
@@ -111,12 +195,23 @@ struct Inner {
     on_strip: bool,
     /// A crossing whose lock was asked for and not granted yet.
     pending: Option<(u32, (f64, f64))>,
-    /// Crossings in a row the pointer left again with no lock granted.
-    unlocked: u32,
+    /// No lock: the strip covers its whole screen and these the others.
+    covered: bool,
+    covers: Vec<Pane>,
+    /// The pointer is over one of `covers`.
+    on_cover: bool,
+    /// The pointer has been seen over the cover: gone from it now means
+    /// something came on top of it (a lock screen).
+    cover_reached: bool,
+    /// When the last cover went.
+    uncovered: Option<std::time::Instant>,
+    /// Of the last enter; putting the pointer somewhere needs it.
+    serial: u32,
+    /// The surface it named.
+    over: Option<wl_surface::WlSurface>,
+    /// Where no relative motion is told.
+    follow: Follow,
 }
-
-/// So many mean the desktop grants a strip no lock at all (labwc locks for windows only); one is a quick hand.
-const UNLOCKED_LIMIT: u32 = 3;
 
 struct Shared {
     conn: Connection,
@@ -124,8 +219,11 @@ struct Shared {
     compositor: wl_compositor::WlCompositor,
     shm: wl_shm::WlShm,
     layers: layer_shell::ZwlrLayerShellV1,
-    constraints: constraints::ZwpPointerConstraintsV1,
-    relatives: relative_manager::ZwpRelativePointerManagerV1,
+    constraints: Option<constraints::ZwpPointerConstraintsV1>,
+    /// Puts the pointer back after a cover (version 2 names the screen).
+    pointers: Option<virtual_manager::ZwlrVirtualPointerManagerV1>,
+    relatives: Option<relative_manager::ZwpRelativePointerManagerV1>,
+    warp: Option<pointer_warp::WpPointerWarpV1>,
     inhibits: Option<inhibit_manager::ZwpKeyboardShortcutsInhibitManagerV1>,
     seat: wl_seat::WlSeat,
     /// Where each screen is on the desktop, also for one plugged in later.
@@ -162,8 +260,10 @@ impl WlrCapture {
         let compositor = globals.bind(&handle, 4..=6, ()).map_err(bind_error)?;
         let shm = globals.bind(&handle, 1..=1, ()).map_err(bind_error)?;
         let layers = globals.bind(&handle, 1..=4, ()).map_err(bind_error)?;
-        let constraints = globals.bind(&handle, 1..=1, ()).map_err(bind_error)?;
-        let relatives = globals.bind(&handle, 1..=1, ()).map_err(bind_error)?;
+        let constraints = globals.bind(&handle, 1..=1, ()).ok();
+        let pointers = globals.bind(&handle, 2..=2, ()).ok();
+        let relatives = globals.bind(&handle, 1..=1, ()).ok();
+        let warp = globals.bind(&handle, 1..=1, ()).ok();
         let inhibits = globals.bind(&handle, 1..=1, ()).ok();
         let seat = globals.bind(&handle, 5..=7, ()).map_err(bind_error)?;
         let xdg: Option<zxdg_output_manager_v1::ZxdgOutputManagerV1> =
@@ -175,7 +275,9 @@ impl WlrCapture {
             shm,
             layers,
             constraints,
+            pointers,
             relatives,
+            warp,
             inhibits,
             seat,
             xdg,
@@ -211,11 +313,6 @@ impl WlrCapture {
         let shared = &self.0;
         let mut inner = lock(&shared.inner);
         inner.drop_strip();
-        if inner.unlocked >= UNLOCKED_LIMIT {
-            return Err(ArmError::Retry(
-                "this desktop does not let DeskLink hold the mouse".into(),
-            ));
-        }
         let zones: Vec<Zone> = inner
             .outputs
             .iter()
@@ -245,35 +342,16 @@ impl WlrCapture {
                 ) == Some(barrier)
             })
             .ok_or_else(|| ArmError::Retry("The edge's screen is gone".into()))?;
-        let origin = output.position;
-        let surface = shared.compositor.create_surface(&shared.handle, ());
-        let layer = shared.layers.get_layer_surface(
-            &surface,
-            Some(&output.output),
-            layer_shell::Layer::Overlay,
-            "desklink-glide".into(),
-            &shared.handle,
-            (),
-        );
-        use layer_surface::Anchor;
-        let (anchor, size) = match edge {
-            Edge::Left => (Anchor::Left | Anchor::Top | Anchor::Bottom, (1, 0)),
-            Edge::Right => (Anchor::Right | Anchor::Top | Anchor::Bottom, (1, 0)),
-            Edge::Top => (Anchor::Top | Anchor::Left | Anchor::Right, (0, 1)),
-            Edge::Bottom => (Anchor::Bottom | Anchor::Left | Anchor::Right, (0, 1)),
-        };
-        layer.set_anchor(anchor);
-        layer.set_size(size.0, size.1);
-        // On the real edge, over any bar.
-        layer.set_exclusive_zone(-1);
-        layer.set_keyboard_interactivity(layer_surface::KeyboardInteractivity::None);
-        surface.commit();
+        let (output, origin, size) = (output.output.clone(), output.position, output.size);
+        let pane = shared.pane(&output);
+        pane.along(edge);
+        pane.surface.commit();
         inner.strip = Some(Strip {
-            surface,
-            layer,
+            pane,
             barrier,
+            output,
             origin,
-            buffer: None,
+            size,
         });
         inner.wait_leave = false;
         drop(inner);
@@ -294,6 +372,24 @@ impl WlrCapture {
 
     pub(super) fn release(&self, _activation: u32, x: f64, y: f64) -> bool {
         let mut inner = lock(&self.0.inner);
+        let covered = inner.covered;
+        if covered && self.0.pointers.is_none() {
+            // While the cover still has the pointer.
+            if let (Some(warp), Some(pointer), Some(strip)) =
+                (&self.0.warp, &inner.pointer, &inner.strip)
+            {
+                let within = |at: f64, origin: i32, size: i32| {
+                    (at - f64::from(origin)).clamp(0.0, f64::from((size - 1).max(0)))
+                };
+                warp.warp_pointer(
+                    &strip.pane.surface,
+                    pointer,
+                    within(x, strip.origin.0, strip.size.0),
+                    within(y, strip.origin.1, strip.size.1),
+                    inner.serial,
+                );
+            }
+        }
         if let (Some(locked), Some(strip)) = (&inner.locked, &inner.strip) {
             // Honoured only inside the strip; the edge is where it stays.
             locked.set_cursor_position_hint(
@@ -302,6 +398,11 @@ impl WlrCapture {
             );
         }
         inner.let_go();
+        if covered {
+            if let Some(strip) = &inner.strip {
+                self.0.place(strip, x, y);
+            }
+        }
         drop(inner);
         self.0.conn.flush().is_ok()
     }
@@ -314,6 +415,57 @@ impl Drop for WlrCapture {
         // An answer wakes the reader so it sees `stop`.
         self.0.conn.display().sync(&self.0.handle, ());
         let _ = self.0.conn.flush();
+    }
+}
+
+impl Shared {
+    /// An invisible surface on `output`, over everything; the caller places
+    /// and commits it.
+    fn pane(&self, output: &wl_output::WlOutput) -> Pane {
+        let surface = self.compositor.create_surface(&self.handle, ());
+        let layer = self.layers.get_layer_surface(
+            &surface,
+            Some(output),
+            layer_shell::Layer::Overlay,
+            "desklink-glide".into(),
+            &self.handle,
+            (),
+        );
+        // On the real edge, over any bar.
+        layer.set_exclusive_zone(-1);
+        layer.set_keyboard_interactivity(layer_surface::KeyboardInteractivity::None);
+        Pane {
+            surface,
+            layer,
+            size: (0.0, 0.0),
+            buffer: None,
+        }
+    }
+
+    /// Moves the pointer to `(x, y)` of the desktop, on the strip's screen: it
+    /// wandered freely under the cover.
+    fn place(&self, strip: &Strip, x: f64, y: f64) {
+        let Some(pointers) = &self.pointers else {
+            return;
+        };
+        let within = |at: f64, origin: i32, size: i32| {
+            (at - f64::from(origin)).clamp(0.0, f64::from((size - 1).max(0))) as u32
+        };
+        let pointer = pointers.create_virtual_pointer_with_output(
+            Some(&self.seat),
+            Some(&strip.output),
+            &self.handle,
+            (),
+        );
+        pointer.motion_absolute(
+            0,
+            within(x, strip.origin.0, strip.size.0),
+            within(y, strip.origin.1, strip.size.1),
+            strip.size.0.max(1) as u32,
+            strip.size.1.max(1) as u32,
+        );
+        pointer.frame();
+        pointer.destroy();
     }
 }
 
@@ -330,11 +482,23 @@ impl Inner {
         if let Some(inhibitor) = self.inhibitor.take() {
             inhibitor.destroy();
         }
+        let covered = std::mem::take(&mut self.covered);
+        for cover in self.covers.drain(..) {
+            cover.destroy();
+        }
+        self.on_cover = false;
+        self.cover_reached = false;
+        self.follow = Follow::default();
         if let Some(strip) = &self.strip {
+            if covered {
+                self.uncovered = Some(std::time::Instant::now());
+                strip.pane.along(strip.barrier.edge);
+            }
             strip
+                .pane
                 .layer
                 .set_keyboard_interactivity(layer_surface::KeyboardInteractivity::None);
-            strip.surface.commit();
+            strip.pane.surface.commit();
         }
         if was && self.on_strip {
             self.wait_leave = true;
@@ -346,11 +510,7 @@ impl Inner {
             self.let_go();
         }
         if let Some(strip) = self.strip.take() {
-            strip.layer.destroy();
-            strip.surface.destroy();
-            if let Some(buffer) = strip.buffer {
-                buffer.destroy();
-            }
+            strip.pane.destroy();
         }
         self.on_strip = false;
     }
@@ -382,13 +542,34 @@ impl Handler {
     fn entered(&self, surface: &wl_surface::WlSurface, serial: u32, at: (f64, f64)) {
         let shared = &self.0;
         let mut inner = lock(&shared.inner);
+        inner.serial = serial;
+        inner.over = Some(surface.clone());
+        inner.follow = Follow::default();
+        if inner.covers.iter().any(|cover| &cover.surface == surface) {
+            inner.on_cover = true;
+            inner.cover_reached = true;
+            if let Some(pointer) = &inner.pointer {
+                pointer.set_cursor(serial, None, 0, 0);
+            }
+            return;
+        }
         let Some(strip) = &inner.strip else {
             return;
         };
-        if &strip.surface != surface {
+        if &strip.pane.surface != surface {
             return;
         }
         inner.on_strip = true;
+        if inner.covered {
+            inner.cover_reached = true;
+            if let Some(pointer) = &inner.pointer {
+                pointer.set_cursor(serial, None, 0, 0);
+            }
+            return;
+        }
+        if inner.uncovered.is_some_and(|at| at.elapsed() < SETTLE) {
+            inner.wait_leave = true;
+        }
         if inner.wait_leave || inner.active.is_some() || inner.pending.is_some() {
             return;
         }
@@ -406,26 +587,33 @@ impl Handler {
         } else {
             (x, f64::from(barrier.y1))
         };
-        let surface = strip.surface.clone();
+        let surface = strip.pane.surface.clone();
         strip
+            .pane
             .layer
             .set_keyboard_interactivity(layer_surface::KeyboardInteractivity::Exclusive);
         surface.commit();
         // The cursor is hidden while it is over the strip.
         pointer.set_cursor(serial, None, 0, 0);
-        inner.locked = Some(shared.constraints.lock_pointer(
-            &surface,
-            &pointer,
-            None,
-            constraints::Lifetime::Persistent,
-            &shared.handle,
-            (),
-        ));
-        inner.relative = Some(
-            shared
-                .relatives
-                .get_relative_pointer(&pointer, &shared.handle, ()),
-        );
+        // Held still with no relative motion told, it would say nothing at all.
+        let constraints = shared
+            .constraints
+            .as_ref()
+            .filter(|_| shared.relatives.is_some());
+        inner.locked = constraints.map(|constraints| {
+            constraints.lock_pointer(
+                &surface,
+                &pointer,
+                None,
+                constraints::Lifetime::Persistent,
+                &shared.handle,
+                (),
+            )
+        });
+        inner.relative = shared
+            .relatives
+            .as_ref()
+            .map(|relatives| relatives.get_relative_pointer(&pointer, &shared.handle, ()));
         inner.inhibitor = shared
             .inhibits
             .as_ref()
@@ -435,7 +623,87 @@ impl Handler {
         // Not captured until the desktop says the pointer is held.
         inner.pending = Some((id, cursor));
         drop(inner);
+        // Answered after everything above: no lock by then, no lock to come.
+        // One that comes late after all only holds the pointer better.
+        shared.conn.display().sync(&shared.handle, id);
         let _ = shared.conn.flush();
+    }
+
+    /// Crossing `id` got no lock: the screens are covered instead.
+    fn cover(&self, id: u32) {
+        let shared = &self.0;
+        let mut inner = lock(&shared.inner);
+        let Some((_, cursor)) = inner.pending.take_if(|(pending, _)| *pending == id) else {
+            return;
+        };
+        let Some(strip) = &inner.strip else {
+            return;
+        };
+        strip.pane.whole_screen();
+        strip.pane.surface.commit();
+        let covers = inner
+            .outputs
+            .iter()
+            .filter(|output| output.output != strip.output)
+            .map(|output| {
+                let pane = shared.pane(&output.output);
+                pane.whole_screen();
+                pane.surface.commit();
+                pane
+            })
+            .collect();
+        inner.covers = covers;
+        inner.covered = true;
+        inner.active = Some(id);
+        drop(inner);
+        let _ = shared.conn.flush();
+        self.signal(Signal::Activated { id, cursor });
+    }
+
+    /// Something came over the cover (a lock screen): the capture is over.
+    fn uncovered(&self) {
+        let mut inner = lock(&self.0.inner);
+        if inner.covered && inner.cover_reached && !inner.on_strip && !inner.on_cover {
+            inner.let_go();
+            drop(inner);
+            let _ = self.0.conn.flush();
+            self.signal(Signal::Deactivated);
+        }
+    }
+
+    /// The pointer moved on the surface it is over.
+    fn followed(&self, at: (f64, f64)) {
+        let shared = &self.0;
+        let Some(warp) = shared.warp.as_ref().filter(|_| shared.relatives.is_none()) else {
+            return;
+        };
+        let mut inner = lock(&shared.inner);
+        let Inner {
+            strip,
+            covers,
+            follow,
+            pointer: Some(pointer),
+            serial,
+            covered: true,
+            over,
+            ..
+        } = &mut *inner
+        else {
+            return;
+        };
+        let mut panes = strip.iter().map(|strip| &strip.pane).chain(&*covers);
+        let Some(pane) = panes.find(|pane| over.as_ref() == Some(&pane.surface)) else {
+            return;
+        };
+        let (delta, back) = follow.moved(at, pane.size);
+        if let Some((x, y)) = back {
+            warp.warp_pointer(&pane.surface, pointer, x, y, *serial);
+        }
+        drop(inner);
+        let _ = shared.conn.flush();
+        if delta != (0.0, 0.0) {
+            self.forward(Captured::Motion(delta.0, delta.1));
+        }
     }
 
     fn active(&self) -> bool {
@@ -585,28 +853,32 @@ impl Dispatch<wl_pointer::WlPointer, ()> for Handler {
             } => {
                 state.entered(&surface, serial, (surface_x, surface_y));
             }
+            wl_pointer::Event::Motion {
+                surface_x,
+                surface_y,
+                ..
+            } => state.followed((surface_x, surface_y)),
             wl_pointer::Event::Leave { surface, .. } => {
                 let mut inner = lock(&state.0.inner);
-                if inner
+                inner.over = None;
+                if inner.covers.iter().any(|cover| cover.surface == surface) {
+                    inner.on_cover = false;
+                } else if inner
                     .strip
                     .as_ref()
-                    .is_some_and(|strip| strip.surface == surface)
+                    .is_some_and(|strip| strip.pane.surface == surface)
                 {
                     inner.on_strip = false;
                     inner.wait_leave = false;
                     if inner.pending.is_some() {
                         inner.let_go();
-                        inner.unlocked += 1;
-                        let never = inner.unlocked >= UNLOCKED_LIMIT;
                         drop(inner);
                         let _ = state.0.conn.flush();
-                        if never {
-                            // Arming again says why.
-                            state.signal(Signal::ZonesChanged);
-                        }
                     }
                 }
             }
+            // A leave and the enter after it come in one frame.
+            wl_pointer::Event::Frame => state.uncovered(),
             wl_pointer::Event::Button {
                 button,
                 state: WEnum::Value(pressed),
@@ -680,6 +952,19 @@ impl Dispatch<relative::ZwpRelativePointerV1, ()> for Handler {
     }
 }
 
+impl Dispatch<wl_callback::WlCallback, u32> for Handler {
+    fn event(
+        state: &mut Self,
+        _: &wl_callback::WlCallback,
+        _: wl_callback::Event,
+        crossing: &u32,
+        _: &Connection,
+        _: &QueueHandle<Self>,
+    ) {
+        state.cover(*crossing);
+    }
+}
+
 impl Dispatch<locked_pointer::ZwpLockedPointerV1, ()> for Handler {
     fn event(
         state: &mut Self,
@@ -693,7 +978,6 @@ impl Dispatch<locked_pointer::ZwpLockedPointerV1, ()> for Handler {
             let mut inner = lock(&state.0.inner);
             if inner.locked.as_ref() == Some(locked) {
                 if let Some((id, cursor)) = inner.pending.take() {
-                    inner.unlocked = 0;
                     inner.active = Some(id);
                     drop(inner);
                     state.signal(Signal::Activated { id, cursor });
@@ -732,16 +1016,23 @@ impl Dispatch<layer_surface::ZwlrLayerSurfaceV1, ()> for Handler {
             } => {
                 layer.ack_configure(serial);
                 let mut inner = lock(&state.0.inner);
-                let Some(strip) = inner.strip.as_mut().filter(|s| &s.layer == layer) else {
+                let Inner { strip, covers, .. } = &mut *inner;
+                let Some(pane) = strip
+                    .iter_mut()
+                    .map(|strip| &mut strip.pane)
+                    .chain(covers)
+                    .find(|pane| &pane.layer == layer)
+                else {
                     return;
                 };
+                pane.size = (f64::from(width), f64::from(height));
                 if let Some(buffer) = state.transparent(width.max(1) as i32, height.max(1) as i32) {
-                    strip.surface.attach(Some(&buffer), 0, 0);
-                    if let Some(old) = strip.buffer.replace(buffer) {
+                    pane.surface.attach(Some(&buffer), 0, 0);
+                    if let Some(old) = pane.buffer.replace(buffer) {
                         old.destroy();
                     }
                 }
-                strip.surface.commit();
+                pane.surface.commit();
                 drop(inner);
                 let _ = state.0.conn.flush();
             }
@@ -784,6 +1075,9 @@ delegate_noop!(Handler: wl_shm_pool::WlShmPool);
 delegate_noop!(Handler: ignore wl_buffer::WlBuffer);
 delegate_noop!(Handler: ignore wl_surface::WlSurface);
 delegate_noop!(Handler: ignore wl_callback::WlCallback);
+delegate_noop!(Handler: pointer_warp::WpPointerWarpV1);
+delegate_noop!(Handler: virtual_manager::ZwlrVirtualPointerManagerV1);
+delegate_noop!(Handler: ignore virtual_pointer::ZwlrVirtualPointerV1);
 delegate_noop!(Handler: layer_shell::ZwlrLayerShellV1);
 delegate_noop!(Handler: constraints::ZwpPointerConstraintsV1);
 delegate_noop!(Handler: relative_manager::ZwpRelativePointerManagerV1);
@@ -798,6 +1092,22 @@ mod tests {
         DesktopSession, PortalInputAction as Action, PortalStream,
     };
     use crate::device_links::webrtc::wlr_input::WlrInput;
+
+    #[test]
+    fn a_followed_pointer_is_put_back_before_an_edge_and_the_way_back_is_no_motion() {
+        let size = (1000.0, 800.0);
+        let mut follow = Follow::default();
+        // Where it is first seen is no motion.
+        let (delta, back) = follow.moved((990.0, 400.0), size);
+        assert_eq!((delta, back), ((0.0, 0.0), Some((500.0, 400.0))));
+        // Still on its way: motion from where it was, and not asked again.
+        assert_eq!(follow.moved((995.0, 400.0), size), ((5.0, 0.0), None));
+        // Seen near the middle: only what the hand added counts.
+        assert_eq!(follow.moved((503.0, 401.0), size), ((3.0, 1.0), None));
+        assert_eq!(follow.moved((510.0, 401.0), size), ((7.0, 0.0), None));
+        // A surface that changed size under it is no motion.
+        assert_eq!(follow.moved((1900.0, 401.0), (2000.0, 800.0)).0, (0.0, 0.0));
+    }
 
     /// Drives a real wlroots compositor (`WAYLAND_DISPLAY` an absolute path
     /// to a headless sway of 1280x720): the virtual pointer pushes into the
@@ -844,8 +1154,15 @@ mod tests {
         let pause = || std::thread::sleep(Duration::from_millis(200));
         let (sender, commands) = mpsc::sync_channel(256);
         assert!(queue().set(sender).is_ok());
+        // COSMIC has no virtual pointer: run as a window filling another
+        // compositor, whose pointer (`DESKLINK_LIVE_HOST`) is moved instead.
+        let host = std::env::var_os("DESKLINK_LIVE_HOST");
+        let own = std::env::var_os("WAYLAND_DISPLAY").unwrap();
+        std::env::set_var("WAYLAND_DISPLAY", host.as_ref().unwrap_or(&own));
+        let input = WlrInput::connect().unwrap();
+        std::env::set_var("WAYLAND_DISPLAY", own);
         let desk = Desk(
-            WlrInput::connect().unwrap(),
+            input,
             PortalStream {
                 node_id: 1,
                 width: 1280,
@@ -857,32 +1174,32 @@ mod tests {
         pause();
         let signals: Arc<Mutex<VecDeque<Signal>>> = Default::default();
         let capture = WlrCapture::open(5, Arc::clone(&signals)).unwrap();
-        capture.arm(Edge::Right).unwrap();
+        let edge = f64::from(capture.arm(Edge::Right).unwrap().x1);
         pause();
         assert!(lock(&signals).is_empty());
         desk.apply(Action::AbsoluteMotion(1279.0, 300.0)).unwrap();
         pause();
         let activated = lock(&signals).pop_front();
-        if activated.is_none() {
-            // labwc: nothing is captured, not even the keyboard, and arming says why.
-            for _ in 0..UNLOCKED_LIMIT {
-                desk.apply(Action::AbsoluteMotion(640.0, 300.0)).unwrap();
-                pause();
-                desk.apply(Action::AbsoluteMotion(1279.0, 300.0)).unwrap();
-                pause();
-            }
-            assert_eq!(lock(&signals).pop_front(), Some(Signal::ZonesChanged));
-            assert!(capture.arm(Edge::Right).is_err());
-            assert!(!commands.try_iter().any(
-                |c| matches!(c, Command::Captured(5, captured) if captured != Captured::Start(0))
-            ));
-            return;
-        }
         let Some(Signal::Activated { id, cursor }) = activated else {
             panic!("no crossing: {activated:?}");
         };
-        assert_eq!(cursor, (1280.0, 300.0));
+        assert_eq!(cursor.0, edge);
+        // labwc finds the new cover on the next motion, and tells only the ones after.
+        // The host's pointer stops at its own edge: from the middle there.
+        desk.apply(if host.is_some() {
+            Action::AbsoluteMotion(640.0, 360.0)
+        } else {
+            Action::RelativeMotion(1.0, 0.0)
+        })
+        .unwrap();
+        pause();
         while commands.try_recv().is_ok() {}
+        // Past the edge the pointer is on: still told (a cover holds nothing).
+        desk.apply(Action::RelativeMotion(30.0, 0.0)).unwrap();
+        pause();
+        assert!(commands
+            .try_iter()
+            .any(|c| matches!(c, Command::Captured(5, Captured::Motion(dx, _)) if dx > 0.0)));
         desk.apply(Action::RelativeMotion(-20.0, 10.0)).unwrap();
         desk.apply(Action::Button {
             evdev_code: 0x110,
@@ -927,7 +1244,7 @@ mod tests {
             got.iter().any(|c| matches!(c, Captured::Key(_, false))),
             "{got:?}"
         );
-        assert!(capture.release(id, 1277.0, 300.0));
+        assert!(capture.release(id, edge - 3.0, 300.0));
         pause();
         // Still on the strip: no crossing back until the pointer has left.
         desk.apply(Action::RelativeMotion(5.0, 0.0)).unwrap();
