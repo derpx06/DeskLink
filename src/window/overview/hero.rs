@@ -56,22 +56,8 @@ fn status_words(device: &DeviceView) -> String {
     }
 }
 
-fn round_button(icon: &str, tip: &str, action: &str, target: Option<&str>) -> gtk::Button {
-    let button = gtk::Button::builder()
-        .icon_name(icon)
-        .tooltip_text(tip)
-        .css_classes(["home-round"])
-        .action_name(action)
-        .build();
-    if let Some(target) = target {
-        button.set_action_target_value(Some(&target.to_variant()));
-    }
-    button.update_property(&[gtk::accessible::Property::Label(tip)]);
-    button
-}
-
-/// Row one: the live dot and words on the left; the battery chip, search
-/// and more on the right.
+/// Row one: the live dot and words on the left; the battery chip on the
+/// right.
 fn status_row(device: &DeviceView) -> gtk::Box {
     let row = gtk::Box::builder().spacing(8).build();
     let state = LinkState::of(device);
@@ -155,12 +141,6 @@ fn status_row(device: &DeviceView) -> gtk::Box {
         }
         row.append(&chip);
     }
-    row.append(&round_button(
-        "desklink-more-horiz-symbolic",
-        "Every action DeskLink has for this device",
-        "win.show-page",
-        Some("actions"),
-    ));
     row
 }
 

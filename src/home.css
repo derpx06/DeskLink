@@ -24,15 +24,6 @@ window.dl-collapsed .dl-panel { background-image: none; }
   box-shadow: inset 0 0 0 1px @dl_edge;
 }
 .home-chip image { -gtk-icon-size: 16px; color: @dl_success; }
-button.home-round {
-  min-width: 36px; min-height: 36px; padding: 0;
-  border: none; border-radius: 18px;
-  background-image: none; background-color: @dl_surface;
-  box-shadow: inset 0 0 0 1px @dl_edge;
-  color: @dl_text;
-}
-button.home-round:hover { background-color: mix(@dl_surface, @dl_text, 0.06); }
-button.home-round image { -gtk-icon-size: 18px; }
 .home-title { font-size: 4.857em; line-height: 1; letter-spacing: -0.03em; font-weight: 400; }
 .home-sub { font-size: 1em; color: @dl_text_dim; }
 

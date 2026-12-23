@@ -1047,6 +1047,13 @@ fn quick_has_the_drop_strip_and_one_chip_per_supported_action() {
                 .all(|name| labels.iter().any(|l| l == name)),
             "{labels:?}"
         );
+        // Six chips are two even rows, and every other action is one labelled click away.
+        if labels.len() == 6 {
+            let chips = chips.clone().downcast::<gtk::FlowBox>().unwrap();
+            assert_eq!(chips.max_children_per_line(), 3);
+        }
+        let quick = shown(&window, "home-w-quick").expect("Quick");
+        assert!(words_and(&quick, "").0.iter().any(|w| w == "All actions"));
         // No device card, no Quiet, no Music.
         assert!(!labels.iter().any(|l| l == "Quiet" || l == "Music"));
         window.close();

@@ -266,6 +266,10 @@ pub(super) fn tiles(daemon: &DaemonHandle, device: &DeviceView) -> gtk::Box {
             super::add_wrapped(&chips, &glide);
         }
     }
+    // Six make 3 + 3, not five and a lone one under them.
+    if chips.child_at_index(5).is_some() {
+        chips.set_max_children_per_line(3);
+    }
     chips.set_visible(chips.first_child().is_some());
     root.append(&chips);
     root
@@ -281,6 +285,7 @@ fn chip(icon: &str, label: &str) -> gtk::Button {
     content.append(
         &gtk::Image::builder()
             .icon_name(icon)
+            .css_classes([super::super::ui_kit::hue(icon)])
             .accessible_role(gtk::AccessibleRole::Presentation)
             .build(),
     );

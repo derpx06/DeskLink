@@ -76,7 +76,6 @@ button.dl-btn.dl-btn-primary.dl-side-send:not(:disabled) { box-shadow: 0 10px 22
 .narrow .dl-empty.dl-empty-page { padding-left: 16px; padding-right: 16px; }
 .home-notif-actions .dl-btn { min-width: 0; }
 .dl-note-actions flowboxchild, .home-notif-actions flowboxchild,
-.dl-actions-list flowbox flowboxchild { padding: 0; background: none; border-radius: 0; }
 .away-card flowboxchild, .away-places flowboxchild { padding: 0; background: none; border-radius: 0; }
 
 /* ── One button shape, and what answers a press ────────────────────────── */
@@ -90,11 +89,11 @@ toast button { border-radius: 999px; }
 .dark-chip { min-height: 36px; padding: 0 18px; border-radius: 999px; transition: background-color 140ms ease-out, transform 140ms ease-out; }
 
 /* A press gives a little; a release springs back. (GTK runs no transition with animations off.) */
-.dl-btn, .dl-icon-btn, .dl-quick, .dl-chip, .home-round {
+.dl-btn, .dl-icon-btn, .dl-quick, .dl-chip {
   transition: background-color 140ms ease-out, background-image 140ms ease-out, box-shadow 140ms ease-out, transform 140ms ease-out;
 }
 .dl-btn:active, .dl-quick:active, .dl-chip:active, .dark-chip:active { transform: scale(0.97); }
-.dl-icon-btn:active, .home-round:active { transform: scale(0.92); }
+.dl-icon-btn:active { transform: scale(0.92); }
 
 /* The hero answers the pointer: the device in it straightens and lifts, "Open" brightens. */
 .home-mock { transition: transform 220ms ease-out; }
@@ -107,3 +106,24 @@ button.home-hero:hover .home-hero-open { background-color: alpha(white, 0.28); }
 button.dl-fold { transition: background-color 140ms ease-out, color 140ms ease-out; }
 button.dl-fold image { transition: transform 200ms ease-out; }
 button.dl-fold.open image { transform: rotate(180deg); }
+
+/* A feature's own colour, as on the phone: a soft tile of it, and the glyph
+   moved towards the text colour so it reads in light and in dark. */
+image.hue-blue, .dl-icon-square.hue-blue image { color: mix(@dl_hue_blue, @dl_text, 0.42); }
+.dl-icon-square.hue-blue { background-color: alpha(@dl_hue_blue, 0.18); }
+image.hue-teal, .dl-icon-square.hue-teal image { color: mix(@dl_hue_teal, @dl_text, 0.42); }
+.dl-icon-square.hue-teal { background-color: alpha(@dl_hue_teal, 0.18); }
+image.hue-amber, .dl-icon-square.hue-amber image { color: mix(@dl_hue_amber, @dl_text, 0.42); }
+.dl-icon-square.hue-amber { background-color: alpha(@dl_hue_amber, 0.18); }
+image.hue-violet, .dl-icon-square.hue-violet image { color: mix(@dl_hue_violet, @dl_text, 0.42); }
+.dl-icon-square.hue-violet { background-color: alpha(@dl_hue_violet, 0.18); }
+image.hue-sky, .dl-icon-square.hue-sky image { color: mix(@dl_hue_sky, @dl_text, 0.42); }
+.dl-icon-square.hue-sky { background-color: alpha(@dl_hue_sky, 0.18); }
+image.hue-rose, .dl-icon-square.hue-rose image { color: mix(@dl_hue_rose, @dl_text, 0.42); }
+.dl-icon-square.hue-rose { background-color: alpha(@dl_hue_rose, 0.18); }
+image.hue-green, .dl-icon-square.hue-green image { color: mix(@dl_hue_green, @dl_text, 0.42); }
+.dl-icon-square.hue-green { background-color: alpha(@dl_hue_green, 0.18); }
+image.hue-orange, .dl-icon-square.hue-orange image { color: mix(@dl_hue_orange, @dl_text, 0.42); }
+.dl-icon-square.hue-orange { background-color: alpha(@dl_hue_orange, 0.18); }
+image.hue-grey, .dl-icon-square.hue-grey image { color: mix(@dl_hue_grey, @dl_text, 0.42); }
+.dl-icon-square.hue-grey { background-color: alpha(@dl_hue_grey, 0.18); }

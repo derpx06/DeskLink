@@ -426,14 +426,47 @@ pub(crate) fn tile(
     tile
 }
 
-/// A 40 px rounded square with a 24 px glyph, for list rows and banners.
+/// The class that gives a feature's icon its own colour, the same wherever
+/// it is shown and the same as on the phone (`IconHues`); grey for the rest.
+pub(crate) fn hue(icon_name: &str) -> &'static str {
+    let name = icon_name
+        .trim_start_matches("desklink-")
+        .trim_end_matches("-symbolic");
+    match name {
+        "content-paste"
+        | "device-desktop"
+        | "desktop-windows"
+        | "device-phone"
+        | "person"
+        | "mobile-screen-share"
+        | "devices"
+        | "wifi"
+        | "palette" => "hue-blue",
+        "upload-file" | "link" | "share" | "globe" | "mouse" | "input-mouse"
+        | "qr-code-scanner" | "download" => "hue-teal",
+        "edit-note" | "notifications" | "coffee" | "keep" | "description" => "hue-amber",
+        "folder" | "terminal" | "music-note" | "directory-sync" | "keyboard" => "hue-violet",
+        "lock-open" | "fingerprint" | "photo-camera" | "photo-library" | "image" => "hue-sky",
+        "ring-volume" | "notifications-active" | "vibration" => "hue-rose",
+        "lock" | "call" => "hue-green",
+        "volume-up" | "mic" => "hue-orange",
+        _ => "hue-grey",
+    }
+}
+
+/// A 40 px rounded square with a 24 px glyph, for list rows and banners; in
+/// the feature's own colour ([`hue`]) unless the tone already says something.
 pub(crate) fn icon_square(icon_name: &str, tone: Tone) -> gtk::CenterBox {
-    gtk::CenterBox::builder()
+    let square = gtk::CenterBox::builder()
         .halign(gtk::Align::Center)
         .valign(gtk::Align::Center)
         .css_classes(tone.classes())
         .center_widget(&icon(icon_name, 24))
-        .build()
+        .build();
+    if matches!(tone, Tone::Neutral) {
+        square.add_css_class(hue(icon_name));
+    }
+    square
 }
 
 /// A list row: icon square, title (wraps), up to three lines of secondary

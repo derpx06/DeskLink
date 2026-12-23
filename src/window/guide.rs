@@ -480,10 +480,8 @@ fn card_row(
     dialog: &adw::Dialog,
     window: &DesklinkWindow,
 ) -> (gtk::ListBoxRow, Option<gtk::Button>) {
-    let glyph = ui_kit::icon(card.icon, 20);
-    glyph.add_css_class("dl-action-icon");
+    let glyph = ui_kit::icon_square(card.icon, ui_kit::Tone::Neutral);
     glyph.set_valign(gtk::Align::Start);
-    glyph.set_margin_top(2);
     let text = gtk::Box::builder()
         .orientation(gtk::Orientation::Vertical)
         .spacing(2)

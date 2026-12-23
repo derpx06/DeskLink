@@ -1091,3 +1091,39 @@ fn every_search_box_is_the_kits() {
     );
     assert!(own.is_empty(), "{own:?}");
 }
+
+/// A feature has one colour on both apps: each hue here is styled, and is one
+/// of the phone's `IconHues`.
+#[test]
+fn a_feature_has_the_phones_colour() {
+    let css = include_str!("../../audit-c.css");
+    let tokens = super::tokens::css(true, false, false);
+    let phone = include_str!(
+        "../../../android/src/main/java/org/desklink/mobile/ui/compose/DeskLinkTheme.kt"
+    );
+    for icon in [
+        "content-paste",
+        "link",
+        "edit-note",
+        "folder",
+        "lock-open",
+        "ring-volume",
+        "lock",
+        "volume-up",
+        "info",
+    ] {
+        let class = super::hue(&format!("desklink-{icon}-symbolic"));
+        let token = format!("dl_{}", class.replace('-', "_"));
+        assert!(
+            css.contains(&format!("image.{class},")) && css.contains(&format!("@{token},")),
+            "{class} has no colour"
+        );
+        let define = format!("@define-color {token} #");
+        let at = tokens.find(&define).unwrap_or_else(|| panic!("{token}"));
+        let hex = &tokens[at + define.len()..][..6];
+        assert!(
+            phone.contains(&format!("Color(0xFF{hex})")),
+            "{class} {hex}"
+        );
+    }
+}

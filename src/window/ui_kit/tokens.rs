@@ -726,7 +726,12 @@ pub(crate) fn resolve(name: &str, dark: bool, contrast: bool) -> Option<&'static
         .chain(LEGACY_ALIASES)
         .find(|(alias, _)| *alias == name)
         .map_or(name, |(_, token)| token);
-    value(token, dark, contrast)
+    let hue = HUES.iter().find(|(hue, _)| *hue == token);
+    match hue {
+        Some(_) if contrast => value("dl_text", dark, contrast),
+        Some((_, hex)) => Some(hex),
+        None => value(token, dark, contrast),
+    }
 }
 
 fn is_accent(name: &str) -> bool {
@@ -784,6 +789,20 @@ fn tinted_alias(alias: &str, dark: bool, contrast: bool) -> Option<String> {
     Some(to_hex(mix(base, accent, amount)))
 }
 
+/// A feature's own colour, the same on the phone (`IconHues`) and in every
+/// theme; plain text in high contrast, as there.
+const HUES: &[(&str, &str)] = &[
+    ("dl_hue_blue", "#4F86F7"),
+    ("dl_hue_teal", "#19A98C"),
+    ("dl_hue_amber", "#E0952B"),
+    ("dl_hue_violet", "#8B6CF0"),
+    ("dl_hue_sky", "#2F9BD6"),
+    ("dl_hue_rose", "#E0517A"),
+    ("dl_hue_green", "#3AA05A"),
+    ("dl_hue_orange", "#E0703F"),
+    ("dl_hue_grey", "#8A93A8"),
+];
+
 /// The tokens as CSS for one style: `@define-color` always, `:root`
 /// variables when libadwaita is 1.6+, the aliases the stylesheets and
 /// libadwaita read (libadwaita's only outside high contrast, and not the
@@ -823,6 +842,10 @@ pub(crate) fn css_th(theme: Theme, dark: bool, modern: bool, contrast: bool) -> 
     }
     if modern {
         css.push_str(&format!(":root {{ {root}}}\n"));
+    }
+    for (name, value) in HUES {
+        let value = if contrast { "@dl_text" } else { value };
+        css.push_str(&format!("@define-color {name} {value};\n"));
     }
     css.push_str(&shell_tint_css(theme, dark, contrast));
     let style = (dark, modern, contrast);

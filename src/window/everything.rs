@@ -864,17 +864,15 @@ fn go(button: &gtk::Button, what: &Go, daemon: &DaemonHandle, device: &DeviceVie
 }
 
 /// One row: icon, title, what it does (and, for a step or a "not here", what
-/// to do or why), a pill only for a pending step, then its button: the step's
-/// own, or a chevron for a feature that opens. Returns the row and the button
+/// to do or why), then its button: the step's own ("Turn on"), or a chevron for
+/// a feature that opens. A pill only for a step no button here can do. Returns the row and the button
 /// a click on the whole row presses.
 fn action_row(
     row: &Row,
     daemon: &DaemonHandle,
     device: &DeviceView,
 ) -> (gtk::ListBoxRow, Option<gtk::Button>) {
-    let square = ui_kit::icon(row.icon, 20);
-    square.add_css_class("dl-action-icon");
-    square.set_valign(gtk::Align::Center);
+    let square = ui_kit::icon_square(row.icon, ui_kit::Tone::Neutral);
     let text = gtk::Box::builder()
         .orientation(gtk::Orientation::Vertical)
         .spacing(2)
@@ -906,28 +904,22 @@ fn action_row(
         text.append(&note);
         spoken = format!("{spoken} {why}");
     }
-    // The row's words, then (a step) its pill and button, which go under
+    // The row's words, then (a step) its button, which goes under
     // the words when the page is narrow (`responsive`, `apply_layout`); a
     // feature that opens has its chevron at the end of the words instead.
     let head = gtk::Box::builder().spacing(12).hexpand(true).build();
     head.append(&square);
     head.append(&text);
     let content = gtk::Box::builder().spacing(12).build();
-    // The pill and the button: side by side, or one over the other when narrow.
-    let end = gtk::FlowBox::builder()
-        .selection_mode(gtk::SelectionMode::None)
-        .column_spacing(10)
-        .row_spacing(6)
-        .homogeneous(false)
+    let end = gtk::Box::builder()
         .halign(gtk::Align::End)
         .valign(gtk::Align::Center)
         .build();
     if let Some((status, word)) = pill {
-        let chip = ui_kit::status_pill(status, word);
-        chip.set_valign(gtk::Align::Center);
-        chip.set_width_request(96);
-        chip.set_halign(gtk::Align::Center);
-        end.append(&chip);
+        // The button says the step; the pill beside it said it twice.
+        if row.button.is_none() {
+            end.append(&ui_kit::status_pill(status, word));
+        }
         spoken = format!("{spoken} {word}.");
         content.set_widget_name("responsive");
     }
@@ -1718,8 +1710,7 @@ mod tests {
 
     /// The All actions page: no "Ready" chip when all is fine (it is still
     /// said to a screen reader), the one-line explanation is in the row and
-    /// the row is compact; a step shows the one pill ("One step") and says
-    /// why; a feature that is off says why in the row and has no pill.
+    /// the row is compact; a step says why and has its button, nothing twice; a feature that is off says why in the row and has no pill.
     #[test]
     fn a_ready_row_is_quiet_and_compact_and_a_step_row_says_why() {
         crate::test_display::run(|| {
@@ -1737,7 +1728,8 @@ mod tests {
             off.bucket = false;
             let (widget, words, _) = drawn(&off, "bucket");
             assert!(words.iter().any(|w| w == "It is off"), "{words:?}");
-            assert!(words.iter().any(|w| w == "One step"), "{words:?}");
+            assert!(words.iter().any(|w| w == "Turn on"), "{words:?}");
+            assert!(!words.iter().any(|w| w == "One step"), "{words:?}");
             assert!(widget.is_activatable());
             let (widget, words, _) = drawn(&with_phone(|p| p.incoming.clear()), "ring");
             assert!(!words.iter().any(|w| w == "Not available"), "{words:?}");

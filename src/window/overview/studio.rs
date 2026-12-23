@@ -279,6 +279,11 @@ fn quick_card(daemon: &DaemonHandle, device: &DeviceView) -> gtk::Box {
             .css_classes(["dl-serif", "dl-quick-title"])
             .build(),
     );
+    head.append(&gtk::Box::builder().hexpand(true).build());
+    // Everything else DeskLink does, in words (the phone's "Shortcuts · All").
+    let all = page_button("All actions", "actions");
+    all.add_css_class("dl-end-link");
+    head.append(&all);
     // No "hover for shortcuts" line: each tile's tooltip carries its key, and
     // the shortcuts dialog lists them all.
     panel.append(&head);
