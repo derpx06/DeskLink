@@ -64,9 +64,44 @@ pub(crate) enum Fix {
     TurnOnGlide(String),
     /// Turn on the Bucket with this phone, then show it on the Files page.
     TurnOnBucket(String),
+    /// Turn on one of this computer's own switches (for this phone).
+    TurnOnHere(String, Switch),
     Reconnect(String),
     /// Copies an install command.
     Copy(String),
+}
+
+/// This computer's switches that a feature's row turns on in one click.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Switch {
+    Photos,
+    ForwardNotifications,
+    Clipboard,
+    WalkAway,
+}
+
+impl Switch {
+    /// What turns it on, and what is said then.
+    fn on(self, id: String) -> (DaemonCommand, &'static str) {
+        match self {
+            Self::Photos => (
+                DaemonCommand::SetGalleryAccept(id, true),
+                "On. New photos will show up in Files",
+            ),
+            Self::ForwardNotifications => (
+                DaemonCommand::SetForwardNotifications(true),
+                "On. Notifications here show on the device too",
+            ),
+            Self::Clipboard => (
+                DaemonCommand::SetClipboardSync(true),
+                "On. What you copy goes both ways",
+            ),
+            Self::WalkAway => (
+                DaemonCommand::SetWalkAwayLock(id, true),
+                "On. This computer locks when the device leaves",
+            ),
+        }
+    }
 }
 
 impl Fix {
@@ -92,7 +127,7 @@ impl Fix {
                     .map(|_| crate::device_links::asks::AskState::TimedOut),
             ),
             Self::TurnOnGlide(_) => "Turn on Glide",
-            Self::TurnOnBucket(_) => "Turn on",
+            Self::TurnOnBucket(_) | Self::TurnOnHere(..) => "Turn on",
             Self::Reconnect(_) => "Try again",
             Self::Copy(_) => "Copy command",
         })
@@ -190,6 +225,11 @@ pub(crate) struct PhoneStep {
 }
 
 impl PhoneFacts {
+    /// Its build said what it can do, and `cap` is not in it.
+    pub(super) fn lacks(&self, cap: &str) -> bool {
+        !self.peer_caps.is_empty() && !self.peer_caps.iter().any(|has| has == cap)
+    }
+
     pub(crate) fn from_device(device: &DeviceView) -> Self {
         let settings = crate::device_links::config::app_settings();
         Self {
@@ -427,9 +467,7 @@ pub(crate) fn missing(facts: &Facts) -> Vec<Need> {
     needs.extend(asked_needs(phone));
     // A computer has no terminal client and no unlock approval: nothing to turn on for it, and
     // its row says "Not available" in Settings (an unknown peer, no caps yet, is not "lacking").
-    let lacks = |cap: &str| {
-        !phone.peer_caps.is_empty() && !phone.peer_caps.iter().any(|known| known == cap)
-    };
+    let lacks = |cap: &str| phone.lacks(cap);
     if !phone.terminal_access && !lacks("terminal.client") {
         needs.push(Need {
             id: "terminal-access",
@@ -1080,6 +1118,13 @@ pub(crate) fn run(anchor: &impl IsA<gtk::Widget>, need: &Need) {
                 window.show_feature_toast("Turning on the Bucket");
             } else {
                 window.show_feature_toast("Could not turn on the Bucket");
+            }
+        }
+        Fix::TurnOnHere(id, switch) => {
+            if let Some(daemon) = daemon {
+                let (command, said) = switch.on(id.clone());
+                daemon.send(command);
+                window.show_feature_toast(said);
             }
         }
         Fix::Reconnect(id) => {

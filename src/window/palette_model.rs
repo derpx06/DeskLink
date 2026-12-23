@@ -811,7 +811,7 @@ pub(crate) const PAGE_SYNONYMS: [(&str, &str); 8] = [
 
 /// Words that find each row of the All actions page ("Everything DeskLink does"), by id,
 /// besides its title and line (a test walks every row).
-pub(crate) const FEATURE_WORDS: [(&str, &str); 36] = [
+pub(crate) const FEATURE_WORDS: [(&str, &str); 37] = [
     ("send", "share upload transfer files"),
     ("link", "url web address browser open"),
     ("bucket", "shared folder sync files drop"),
@@ -835,6 +835,10 @@ pub(crate) const FEATURE_WORDS: [(&str, &str); 36] = [
     ("notifications", "alerts messages banners reply"),
     ("forward", "alerts on desktop notifications send"),
     ("calls", "phone call dial answer ring"),
+    (
+        "talk-here",
+        "bluetooth calls hands free headset microphone speaker phone call",
+    ),
     ("contacts", "people address book numbers dial"),
     ("ring", "find my phone lost locate"),
     ("lock-phone", "secure screen"),

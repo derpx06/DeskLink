@@ -19,7 +19,7 @@ use std::sync::OnceLock;
 
 use super::guide::{self, Do};
 use super::palette_model::{feature_of, Action, Target};
-use super::requirements::{self, blocker, Feature, Fix, Need, PhoneFacts, Reach};
+use super::requirements::{self, blocker, Feature, Fix, Need, PhoneFacts, Reach, Switch};
 use super::ui_kit::{self, ButtonKind, Status};
 use super::DesklinkWindow;
 use crate::device_links::daemon::{DaemonCommand, DaemonHandle};
@@ -195,11 +195,12 @@ fn open(words: &str, target: Target) -> Gate {
     ready(words, Go::Do(Do::Run(target)))
 }
 
-/// Off by choice: the step is to turn it on, in its Settings subpage.
-fn turned_off(target: Target) -> Gate {
+/// Off by choice: the button turns it on, there and then.
+fn turned_off(phone: &PhoneFacts, switch: Switch) -> Gate {
+    let fix = Fix::TurnOnHere(phone.id.clone(), switch);
     (
         State::Step("It is off".into()),
-        Some(("Turn on in Settings".into(), Go::Do(Do::Run(target)))),
+        Some(("Turn on".into(), Go::Do(Do::Fix(fix)))),
     )
 }
 
@@ -333,7 +334,7 @@ pub(super) fn rows(facts: &Facts) -> Vec<Row> {
         if facts.photos {
             step("photos").unwrap_or_else(|| open("Open Files", Target::Page("files")))
         } else {
-            turned_off(guide::settings_part("Sharing", "Files"))
+            turned_off(phone, Switch::Photos)
         },
     );
     add(
@@ -460,7 +461,7 @@ pub(super) fn rows(facts: &Facts) -> Vec<Row> {
                         guide::settings_part("Sharing", "Notifications"),
                     )
                 } else {
-                    turned_off(guide::settings_part("Sharing", "Notifications"))
+                    turned_off(phone, Switch::ForwardNotifications)
                 }
             }),
         );
@@ -475,6 +476,16 @@ pub(super) fn rows(facts: &Facts) -> Vec<Row> {
             gate(Feature::Send(PACKET_TYPE_TELEPHONY_REQUEST))
                 .or_else(|| step("calls"))
                 .unwrap_or_else(|| open("Dial a number", Target::Action(Action::Dial))),
+        );
+    }
+    if !phone.lacks("telephony.host") && sends(PACKET_TYPE_TELEPHONY_REQUEST) {
+        add(
+            "talk-here",
+            Group::Phone,
+            "desklink-mic-symbolic",
+            "Talk on this computer".into(),
+            format!("Speak and listen here during {name}'s calls, over Bluetooth."),
+            ready("Set up", Go::Sound),
         );
     }
     if sends(PACKET_TYPE_CONTACTS_REQUEST_ALL_UIDS_TIMESTAMPS) {
@@ -547,7 +558,7 @@ pub(super) fn rows(facts: &Facts) -> Vec<Row> {
                     .or_else(|| step("clipboard"))
                     .unwrap_or_else(|| on_phone(Action::SendClipboard, "Send clipboard now"))
             } else {
-                turned_off(guide::settings_part("Sharing", "Clipboard"))
+                turned_off(phone, Switch::Clipboard)
             },
         );
     }
@@ -621,7 +632,7 @@ pub(super) fn rows(facts: &Facts) -> Vec<Row> {
             if facts.walk_away {
                 open("Privacy and security", guide::settings("Privacy and security"))
             } else {
-                turned_off(guide::settings("Privacy and security"))
+                turned_off(phone, Switch::WalkAway)
             }
         }),
     );
@@ -1538,8 +1549,25 @@ mod tests {
         );
         assert_eq!(
             row(&off, "clipboard").button.unwrap().1,
-            Go::Do(Do::Run(guide::settings_part("Sharing", "Clipboard")))
+            Go::Do(Do::Fix(Fix::TurnOnHere("p".into(), Switch::Clipboard)))
         );
+        // Each of these is one click, not a trip to Settings.
+        off.photos = false;
+        off.forward = false;
+        off.walk_away = false;
+        for (id, switch) in [
+            ("photos", Switch::Photos),
+            ("forward", Switch::ForwardNotifications),
+            ("walk-away", Switch::WalkAway),
+        ] {
+            assert_eq!(
+                row(&off, id).button,
+                Some((
+                    "Turn on".into(),
+                    Go::Do(Do::Fix(Fix::TurnOnHere("p".into(), switch)))
+                ))
+            );
+        }
         // A step the phone takes: the words, no button.
         let access = row(
             &with_phone(|p| p.notification_access = Some(false)),
