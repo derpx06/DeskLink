@@ -68,16 +68,16 @@ there; the System check and the feature's own row say why and give the step.
 | Clipboard both ways | yes (via Xwayland) R | yes R (wl-clipboard: `wl-paste` reads Wayland apps' copies, `wl-copy` places the phone's) (5) | yes | yes R | yes R on sway with wl-clipboard (5); without Xwayland only phone → desk, said (1) | as wlroots | yes |
 | Send to phone from the file manager | Files: Scripts | Dolphin menu | Dolphin menu | Thunar "Send To", Nemo and Caja Scripts (2) | "Open With" entry | "Open With" entry | "Open With" entry |
 | Search from the desktop | Activities search | KRunner | KRunner | in-app palette | in-app palette | in-app palette | in-app palette |
-| This screen on the phone, phone controls it | yes (portal) R | yes (portal) R | yes, X11 capture + XTest after approval at the desk | same as Plasma X11 R (Xfce, Cinnamon, MATE); the Flatpak builds its own `ximagesrc` | yes on sway and Hyprland: portal picture, DeskLink's own input after approval at the desk (6); other wlroots view only (3) | diff: view only unless its portal has RemoteDesktop | yes, X11 capture R(check) |
+| This screen on the phone, phone controls it | yes (portal) R | yes (portal) R | yes, X11 capture + XTest after approval at the desk | same as Plasma X11 R (Xfce, Cinnamon, MATE); the Flatpak builds its own `ximagesrc` | yes: portal picture, DeskLink's own input after approval at the desk (6); the input run on sway, Hyprland, labwc and niri (7) | diff: view only unless its portal has RemoteDesktop | yes, X11 capture R(check) |
 | Phone screen on this computer | yes | yes | yes | yes | yes | yes | yes |
 | Phone as a second display (Extend) | Wayland only | yes, no per-monitor scale | on a spare video output (6) | on a spare video output (6) | sway, Hyprland (6); labwc, river, niri no | no | on a spare video output (6) |
-| Glide (pointer onto the phone) | GNOME 45+ on Wayland; on X11 yes (6) | Plasma 6.1+ | yes (6) | yes (6) | yes where layer shell and pointer lock exist: sway, Hyprland, labwc, river, niri (6) | no | yes (6) |
-| Sound with the phone | PipeWire (PulseAudio-only: no, install line given) | same | same | same | same | same | same |
-| Lock from the phone | yes | yes | yes | yes (their screensavers) | needs swayidle/hypridle | yes | needs xss-lock or a locker |
+| Glide (pointer onto the phone) | GNOME 45+ on Wayland; on X11 yes (6) | Plasma 6.1+ | yes (6) | yes (6) | yes: sway, Hyprland, labwc, niri (7); river, Wayfire by the same protocols, not run | yes (7) | yes (6) |
+| Sound with the phone | PipeWire, or PulseAudio itself (8) | same | same | same | same | same | same |
+| Lock from the phone | yes | yes | yes | yes (their screensavers) | yes with swaylock, hyprlock, gtklock or waylock installed (started by DeskLink when nothing answers logind) | yes | needs xss-lock or a locker |
 | Unlock with the phone | yes | yes | yes | limited: not promised | swaylock/hyprlock yes; others refused, said | limited | i3lock & co. refused, said |
 | Start at login | yes R | yes R | yes | yes R | no: the `exec` line to add is shown, and the setup step does not offer it R | yes | no: the line is shown |
 | Keep awake while linked | yes (logind/elogind) | yes | yes | yes | yes | yes | yes |
-| Do Not Disturb shared | yes | no, said (4) | no, said | no, said | no, said | no, said | no, said |
+| Do Not Disturb shared | yes R | yes R (4) | yes | Xfce, Cinnamon, MATE yes R; Budgie no, said | with swaync or dunst R; mako no, said | yes (its settings file) | with dunst R |
 
 1. New in this pass: a "Shared clipboard" row (Limited) when a Wayland session
    has no `DISPLAY`; DeskLink reads the clipboard through X11 because Wayland
@@ -116,9 +116,25 @@ there; the System check and the feature's own row say why and give the step.
    Wayland app's copy to Xwayland only for a focused X11 window, and wlroots
    hands Xwayland's to Wayland apps the same way, so the X11 selection alone
    missed most copies on Plasma and every phone copy on sway. R (sway, Plasma)
-4. Fixed: DND was mirrored into GNOME's `show-banners` on any desktop that had
-   the schema installed (Plasma, Xfce, Cinnamon usually do), where nothing reads
-   it. It is now GNOME Shell only, and the row says so elsewhere. C
+4. DND uses the running desktop's own switch only (`dnd_desktop.rs`): GNOME,
+   Cinnamon and MATE through GSettings, Plasma through `plasmanotifyrc` and the
+   notification server's `Inhibited`, Xfce through xfconf, COSMIC through its
+   settings file, small compositors through swaync or dunst. Run against each
+   real service (2026-12-23) by `dnd_desktop::tests::live_switch_turns_on_and_off`;
+   COSMIC's panel was not watched reading the file. Budgie and mako have no
+   switch DeskLink knows; the row says so.
+7. New (2026-12-23), run headless or nested by the live tests in `glide/wlr.rs`
+   and `webrtc/wlr_input.rs`, not in a real login with a phone: labwc locks the
+   pointer for windows only, so there every screen is covered by an invisible
+   surface while the phone has the mouse. COSMIC tells no relative motion
+   either: the pointer is followed under the cover and put back to the middle
+   (`wp_pointer_warp_v1`). COSMIC has no virtual pointer, so the phone cannot
+   control it, and no way to add a screen for Extend; labwc, river and niri have
+   none for Extend either.
+8. New (2026-12-23): `webrtc/pulse.rs`, used when a `pulseaudio` process serves
+   the sound. Run against a private PulseAudio 17: the phone's sound, this
+   computer's sound, and the phone as a microphone (needs `pactl`). A Flatpak
+   cannot see that process and still asks for PipeWire.
 
 ## Real desktop sessions (phase 2.6, 2026-11-16)
 
