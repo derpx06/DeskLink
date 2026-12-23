@@ -577,7 +577,7 @@ fn glide_off_there(phone: &PhoneFacts) -> Need {
         detail: if phone.glide_ask == Some(crate::device_links::asks::AskState::Waiting) {
             format!("The request is in {name}'s notifications.")
         } else if askable {
-            format!("Ask on phone shows a request on {name}: tap Allow there and Glide is on.")
+            format!("Tap Allow on {name} when it asks.")
         } else {
             // An older phone cannot be asked: the words say where.
             format!(
@@ -700,7 +700,7 @@ pub(crate) fn phone_step(phone: &PhoneFacts, key: &str) -> Option<Need> {
             Some(AskState::Blocked) => format!(
                 "The request waits at the top of DeskLink on {name}. Ask again sends it again."
             ),
-            _ => format!("Ask on phone shows a request on {name}: tap Allow there and it is on."),
+            _ => format!("Tap Allow on {name} when it asks."),
         },
         fix: if waiting {
             Fix::None
@@ -737,11 +737,9 @@ impl Need {
             (Side::Peer, ReqKind::Locked, _) => {
                 format!("This works again as soon as {name} is unlocked.")
             }
-            (Side::Peer, _, Some(fix)) => format!(
-                "Ask on phone shows a request on {name} to {}. Nothing changes until its \
-                 person agrees.",
-                fix.words()
-            ),
+            (Side::Peer, _, Some(fix)) => {
+                format!("{name} asks to {}: tap Allow there.", fix.words())
+            }
             (Side::Peer, ..) => format!("This works again as soon as {name} is set up."),
             (Side::Here, _, Some(fix)) => format!("To fix it: {}.", fix.words()),
             (Side::Here, ..) => "Fix it in this computer's settings.".to_string(),
@@ -810,10 +808,13 @@ pub(crate) fn health_need(phone: &PhoneFacts, key: Key) -> Option<Need> {
 /// setting, an OS permission), once each, for the "Finish setting up" list.
 /// Its locked screen is not a step.
 pub(crate) fn reported_needs(phone: &PhoneFacts) -> Vec<Need> {
-    let mut seen: Vec<&str> = Vec::new();
+    let mut seen: Vec<String> = Vec::new();
+    let wide = crate::core::permissions::health::device_wide(&phone.peer_req);
     phone
         .blockers
         .iter()
+        .cloned()
+        .chain(wide.map(|blocker| (Key::ALL[0], blocker)))
         .filter(|(_, blocker)| {
             blocker.side == Side::Peer
                 && !matches!(
@@ -827,11 +828,11 @@ pub(crate) fn reported_needs(phone: &PhoneFacts) -> Vec<Need> {
                 )
         })
         .filter(|(_, blocker)| {
-            let new = !seen.contains(&blocker.id.as_str());
-            seen.push(&blocker.id);
+            let new = !seen.contains(&blocker.id);
+            seen.push(blocker.id.clone());
             new
         })
-        .map(|(key, blocker)| Need::from_blocker(blocker, phone, *key))
+        .map(|(key, blocker)| Need::from_blocker(&blocker, phone, key))
         .collect()
 }
 
@@ -1534,10 +1535,6 @@ mod tests {
             "pairing: the code beside it",
         ),
         (
-            "Approve this phone in DeskLink on the computer first",
-            "pairing: the computer's Accept",
-        ),
-        (
             "Open DeskLink to accept or reject the request.",
             "notification click opens the window's Accept",
         ),
@@ -1876,6 +1873,7 @@ mod tests {
             blocked: None,
             req,
         };
+        phone.peer_req = peer.req.clone();
         phone.blockers = Key::ALL
             .into_iter()
             .filter_map(|key| Some((key, evaluate(key, Negotiated::Yes, &here, &peer)?)))
@@ -1907,7 +1905,8 @@ mod tests {
         assert_eq!(need.title, "A DeskLink service is off on Pixel 9");
         assert!(need.on_phone);
         assert!(need.detail.contains("allow notification access"));
-        // The device-wide one blocks every feature but is one step.
+        // The device-wide one blocks no feature and is one step.
+        assert!(health_need(&p, Key::Clipboard).is_none());
         let listed = reported_needs(&p);
         assert_eq!(listed.len(), 2, "{listed:?}");
         assert!(listed.iter().any(|n| n.title.contains("Battery saving")));

@@ -104,22 +104,22 @@ fn problems(local: &Local, for_peer: bool) -> Vec<(Option<Key>, Requirement)> {
     if local.ui.extension_off {
         out.push((None, row("extension.top_bar", Some(Fix::ExtensionEnable))));
     }
-    let screen = if local.stale("share") {
+    // Two different jobs: the peer looks at this screen (needs a capture),
+    // this computer shows the peer's (needs a decoder and a sink). Neither
+    // needs sound, which only leaves the picture silent.
+    let screen = if for_peer && local.stale("share") {
         Some(row("portal.screencast", Some(Fix::PortalRestart)))
-    } else if local.missing("share") {
+    } else if for_peer && local.missing("share") {
         let install = local.installable("share").then_some(Fix::InstallGstreamer);
         Some(if install.is_some() {
             row("media.gstreamer", install)
         } else {
             row("portal.missing", None)
         })
-    } else if local.missing("link") || local.missing("view") {
+    } else if local.missing("link") || (!for_peer && local.missing("view")) {
         let fix = (local.installable("link") || local.installable("view"))
             .then_some(Fix::InstallGstreamer);
         Some(row("media.gstreamer", fix))
-    } else if local.missing("sound") {
-        let fix = local.installable("sound").then_some(Fix::InstallSound);
-        Some(row("sound.capture", fix))
     } else {
         None
     };
@@ -250,7 +250,7 @@ mod tests {
     fn what_is_missing_here_is_reported_by_feature_and_blocks_it() {
         let mut l = local(vec![
             check("notifications", Level::Missing, ""),
-            check("sound", Level::Missing, ""),
+            check("share", Level::Missing, ""),
             check("glide", Level::Missing, ""),
         ]);
         l.ui.extension_off = true;
@@ -259,7 +259,7 @@ mod tests {
         for want in [
             ("*", "os.notifications", None),
             ("*", "extension.top_bar", Some("extension:enable")),
-            ("screen", "sound.capture", None),
+            ("screen", "portal.missing", None),
             ("glide", "portal.missing", None),
             ("terminals", "password.session", Some("password:set")),
         ] {
@@ -280,6 +280,22 @@ mod tests {
             here_for(&l, Key::Clipboard).is_empty(),
             "the extension blocks no feature"
         );
+    }
+
+    #[test]
+    fn the_screen_is_blocked_only_by_what_that_direction_needs() {
+        let blocked = |id| {
+            let l = local(vec![check(id, Level::Missing, "")]);
+            (
+                !here_for(&l, Key::Screen).is_empty(),
+                ids(&l).iter().any(|(feature, ..)| feature == "screen"),
+            )
+        };
+        // (this computer shows the phone's, the phone looks at this one)
+        assert_eq!(blocked("sound"), (false, false));
+        assert_eq!(blocked("share"), (false, true));
+        assert_eq!(blocked("view"), (true, false));
+        assert_eq!(blocked("link"), (true, true));
     }
 
     #[test]

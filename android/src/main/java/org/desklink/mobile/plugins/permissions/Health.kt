@@ -254,7 +254,8 @@ object Health {
             val fix = if (reason == Reason.ACCESSIBILITY_OFF) Fix.OPEN_ACCESSIBILITY else null
             return blocker("blocked.${reason.wire}", Side.PEER, reason.kind(), reason, fix)
         }
-        peer.req.filter { it.feature == null || it.feature == key }
+        // A device-wide one (battery limits, the top bar) stops no feature: it is a step in the setup list, never a refusal.
+        peer.req.filter { it.feature == key }
             .minByOrNull { r -> requirement(r.id)?.kind ?: r.reason.kind() }
             ?.let { r -> return blocker(r.id, Side.PEER, requirement(r.id)?.kind ?: r.reason.kind(), r.reason, r.fix) }
         return when (peer.grant) {

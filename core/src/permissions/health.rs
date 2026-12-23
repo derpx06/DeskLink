@@ -726,6 +726,17 @@ pub struct Blocker {
     pub action: FixKind,
 }
 
+/// What `peer` reports about the whole device: a step for the setup list.
+/// It blocks no feature, so [`evaluate`] never returns it.
+pub fn device_wide(req: &[Reported]) -> impl Iterator<Item = Blocker> + '_ {
+    req.iter()
+        .filter(|req| req.feature.is_none())
+        .filter_map(|req| {
+            let kind = Requirement::get(&req.id).map_or_else(|| req.reason.kind(), |r| r.kind);
+            blocker(&req.id, Side::Peer, kind, req.reason, req.fix)
+        })
+}
+
 fn blocker(
     id: &str,
     side: Side,
@@ -800,7 +811,10 @@ pub fn evaluate(
     let reported = peer
         .req
         .iter()
-        .filter(|req| req.feature.is_none() || req.feature == Some(key))
+        // A device-wide one (battery limits, DeskLink's own notifications, the
+        // top bar) makes a phone less reliable but stops no feature: it is a
+        // step in the setup list, never a refusal.
+        .filter(|req| req.feature == Some(key))
         .map(|req| {
             let known = Requirement::get(&req.id);
             let kind = known.map_or_else(|| req.reason.kind(), |known| known.kind);

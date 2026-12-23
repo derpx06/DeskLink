@@ -168,7 +168,11 @@ fn status_row(device: &DeviceView) -> gtk::Box {
 fn subtitle(daemon: &DaemonHandle, device: &DeviceView) -> String {
     let settings = crate::device_links::config::app_settings();
     let mut parts = Vec::new();
-    if settings.shares_clipboard_with(&device.id) {
+    let phone_side_off = device
+        .blockers
+        .iter()
+        .any(|(key, _)| *key == crate::device_links::permissions::Key::Clipboard);
+    if settings.shares_clipboard_with(&device.id) && !phone_side_off {
         parts.push("Clipboard in sync".to_string());
     }
     let waiting = crate::window::transfers::rows(daemon)

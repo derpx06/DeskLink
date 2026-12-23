@@ -38,7 +38,7 @@ Requirement ids: the table `REQUIREMENTS` (id, kind, reason, fix), pinned row by
 
 ## 3. `evaluate(key, negotiated, here, peer)`
 
-First unmet wins, in this order: a link requirement in `here`; the handover (`link.connecting`, `cap.negotiated`, `cap.matrix`); the rest of `here` by kind (`link capability switch os_permission service power portal extension password locked unsupported unknown`); the peer's `blocked` entry; the peer's `req` for the feature or `*`, by the same kind order; the peer's grant (`off` is `switch.<key>`, never reported is `unknown.peer`).
+First unmet wins, in this order: a link requirement in `here`; the handover (`link.connecting`, `cap.negotiated`, `cap.matrix`); the rest of `here` by kind (`link capability switch os_permission service power portal extension password locked unsupported unknown`); the peer's `blocked` entry; the peer's `req` for the feature, by the same kind order (a `*` entry, such as battery limits, is listed as a setup step and never blocks a feature); the peer's grant (`off` is `switch.<key>`, never reported is `unknown.peer`).
 
 The blocker carries `side` (`here`/`peer`) and `action` for the viewer: `open` (own OS page), `local` (a button here), `ask` (only the peer's person can: the "Ask <device>" button), `none` (words only: no fix, or the peer is locked, since asking a locked device cannot succeed).
 

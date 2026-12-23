@@ -925,7 +925,7 @@
    "expect": null
   },
   {
-   "name": "peer device-wide req applies to every feature",
+   "name": "a device-wide req of the peer blocks no feature",
    "feature": "clipboard",
    "negotiated": "yes",
    "here": [],
@@ -940,14 +940,7 @@
      }
     ]
    },
-   "expect": {
-    "id": "power.battery",
-    "side": "peer",
-    "kind": "power",
-    "reason": "battery_optimised",
-    "fix": "open:battery",
-    "action": "ask"
-   }
+   "expect": null
   },
   {
    "name": "peer reqs: kind order, OS before power",
