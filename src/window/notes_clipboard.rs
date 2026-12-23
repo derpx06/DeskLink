@@ -171,6 +171,7 @@ impl Page {
             .margin_end(12)
             .margin_top(8)
             .margin_bottom(4)
+            .css_classes(["dl-page-edges"])
             .visible(false)
             .build();
         strip.set_widget_name("tabs-strip");

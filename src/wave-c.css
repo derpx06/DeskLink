@@ -28,9 +28,9 @@
 .dl-when { font-size: 0.93em; font-feature-settings: "tnum"; }
 .dl-saved { font-size: 0.93em; font-weight: 500; color: @dl_text_dim; }
 entry.note-title { font-size: 2em; font-weight: 600; padding-left: 0; padding-right: 0; min-height: 40px; }
-/* The list beside the note: one hairline between them. */
-.dl-note-list-pane { box-shadow: inset -1px 0 0 @dl_hairline; }
-.dl-note-list-pane:dir(rtl) { box-shadow: inset 1px 0 0 @dl_hairline; }
+/* Notes and Contacts: with their own 12 px, the edges of the page title. */
+.dl-page-edges { margin-left: 20px; margin-right: 20px; }
+.narrow .dl-page-edges { margin-left: 4px; margin-right: 4px; }
 
 /* ── Clipboard and snippets ────────────────────────────────────────────── */
 .dl-row-group > row.dl-activatable:focus-visible { outline: 2px solid @dl_accent_text; outline-offset: -2px; }

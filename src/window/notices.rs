@@ -752,7 +752,7 @@ impl DesklinkWindow {
                 }
                 ToastPlan::Add => {}
             }
-            wrap_long_toast(toast, self.imp().narrow.get());
+            wrap_long_toast(toast, self.imp().narrow.get(), self.width());
             live.push(toast.downgrade());
             self.imp().toast_overlay.add_toast(toast.clone());
         });
@@ -772,10 +772,15 @@ impl DesklinkWindow {
 /// A toast's title is one line, cut with "…": a failure lost its reason and
 /// its fix. Longer words are shown as a label that wraps (the title stays,
 /// for the queue's "same words twice" check).
-fn wrap_long_toast(toast: &adw::Toast, narrow: bool) {
+fn wrap_long_toast(toast: &adw::Toast, narrow: bool, window: i32) {
     // The toast is as tall as its words at their natural width, so that width
     // must fit the window: narrower than it, the lines spill out of the pill.
-    let (fits, width) = if narrow { (30, 26) } else { (70, 60) };
+    // Its button and Close need their room beside the words.
+    let (fits, width) = match window {
+        _ if narrow => (30, 26),
+        1..=860 => (46, 40),
+        _ => (70, 60),
+    };
     let Some(title) = toast.title().filter(|title| title.chars().count() > fits) else {
         return;
     };

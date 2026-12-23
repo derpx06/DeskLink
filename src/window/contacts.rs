@@ -466,7 +466,6 @@ impl Page {
             .margin_top(8)
             .margin_start(12)
             .margin_end(12)
-            .css_classes(["dl-note-list-pane"])
             .build();
         // The search, and Refresh beside it when the header has no room for it.
         let search_row = gtk::Box::builder()
@@ -563,10 +562,9 @@ impl Page {
             .vhomogeneous(false)
             .transition_type(gtk::StackTransitionType::Crossfade)
             .build();
-        shell.add_named(
-            &ui_kit::split::attach(&split, &ui_kit::split::CONTACTS),
-            Some("split"),
-        );
+        let panes = ui_kit::split::attach(&split, &ui_kit::split::CONTACTS);
+        panes.add_css_class("dl-page-edges");
+        shell.add_named(&panes, Some("split"));
         shell.add_named(&empty.root, Some("empty"));
         let vault = Rc::new(super::vault_banner::VaultBanner::new(
             "contacts",

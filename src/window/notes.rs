@@ -1966,7 +1966,6 @@ impl Page {
         list_stack.add_named(&none.root, Some("none"));
         let sidebar_box = gtk::Box::builder()
             .orientation(gtk::Orientation::Vertical)
-            .css_classes(["dl-note-list-pane"])
             .build();
         for widget in [
             top.upcast_ref::<gtk::Widget>(),
@@ -2016,10 +2015,9 @@ impl Page {
             .hhomogeneous(false)
             .transition_type(gtk::StackTransitionType::Crossfade)
             .build();
-        shell.add_named(
-            &ui_kit::split::attach(&split, &ui_kit::split::NOTES),
-            Some("notes"),
-        );
+        let panes = ui_kit::split::attach(&split, &ui_kit::split::NOTES);
+        panes.add_css_class("dl-page-edges");
+        shell.add_named(&panes, Some("notes"));
         shell.add_named(&blank.root, Some("blank"));
 
         let inner = Rc::new(Inner {
