@@ -133,7 +133,7 @@ impl Desktop {
 
     /// A compositor or window manager with no lock screen of its own: logind's
     /// `Lock` locks it only if swayidle/hypridle/xss-lock was set up to.
-    fn bare(self) -> bool {
+    pub(crate) fn bare(self) -> bool {
         matches!(self, Self::Sway | Self::Hyprland | Self::I3 | Self::Other)
     }
 }
@@ -434,13 +434,25 @@ fn ui_lock_answer(
     }
 }
 
+const WAYLAND_LOCKERS: &[&[&str]] = &[
+    &["swaylock", "-f"],
+    &["hyprlock"],
+    &["gtklock", "-d"],
+    &["waylock"],
+];
+
 /// The lockers DeskLink may start itself on a bare compositor or window
 /// manager where nothing answered logind's `Lock`, in order of preference.
 fn locker_commands(desktop: Desktop, wayland: bool) -> &'static [&'static [&'static str]] {
     match desktop {
-        Desktop::Hyprland => &[&["hyprlock"], &["swaylock", "-f"]],
-        Desktop::Sway => &[&["swaylock", "-f"], &["hyprlock"]],
-        Desktop::Other if wayland => &[&["swaylock", "-f"], &["hyprlock"], &["waylock"]],
+        Desktop::Hyprland => &[
+            &["hyprlock"],
+            &["swaylock", "-f"],
+            &["gtklock", "-d"],
+            &["waylock"],
+        ],
+        Desktop::Sway => WAYLAND_LOCKERS,
+        Desktop::Other if wayland => WAYLAND_LOCKERS,
         Desktop::I3 | Desktop::Other => &[&["i3lock"], &["xdg-screensaver", "lock"], &["slock"]],
         _ => &[],
     }
@@ -455,6 +467,12 @@ const LOCK_CHECK_AFTER: Duration = Duration::from_millis(1_500);
 /// top of it could not be unlocked from the phone.
 fn may_stack_locker(desktop: Desktop, named: bool) -> bool {
     desktop.bare() && !(desktop == Desktop::Other && named)
+}
+
+/// Whether `XDG_CURRENT_DESKTOP` names a desktop that may bring its own lock
+/// screen: labwc, niri, river and Wayfire are named too, and bring none.
+fn names_a_full_desktop(name: &str) -> bool {
+    !name.trim().is_empty() && !crate::platform::is_wlroots(name)
 }
 
 /// Locks this session every way a desktop might listen: logind's `Lock`,
@@ -477,7 +495,7 @@ pub(crate) fn lock() {
         }
     }
     let desktop = current();
-    let named = std::env::var("XDG_CURRENT_DESKTOP").is_ok_and(|name| !name.trim().is_empty());
+    let named = std::env::var("XDG_CURRENT_DESKTOP").is_ok_and(|name| names_a_full_desktop(&name));
     if asked && !may_stack_locker(desktop, named) {
         // The desktop's own lock screen is left to do it, but logind accepts a
         // Lock with nobody listening (no locker running): that is said.
@@ -497,20 +515,27 @@ pub(crate) fn lock() {
                 return;
             }
         }
-        for command in locker_commands(desktop, wayland) {
-            if let Ok(mut child) = std::process::Command::new(command[0])
-                .args(&command[1..])
-                .spawn()
-            {
-                // Reaped here, so it never lingers as a zombie.
-                let _ = child.wait();
-                return;
-            }
+        if start_locker(locker_commands(desktop, wayland)) {
+            return;
         }
         not_locked(
             "This computer could not be locked: no lock screen answered and no locker is installed",
         );
     });
+}
+
+/// Runs the first of `commands` that is installed and works, until the screen
+/// is unlocked again or it goes on in the background. One that fails at once
+/// (it does not know this compositor) leaves the turn to the next.
+fn start_locker(commands: &[&[&str]]) -> bool {
+    commands.iter().any(|command| {
+        let started = std::time::Instant::now();
+        // `status` reaps it, so it never lingers as a zombie.
+        std::process::Command::new(command[0])
+            .args(&command[1..])
+            .status()
+            .is_ok_and(|status| status.success() || started.elapsed() > LOCK_CHECK_AFTER)
+    })
 }
 
 /// A `Lock` from a device that locked nothing is told at this computer.
@@ -544,6 +569,22 @@ mod tests {
     }
 
     #[test]
+    fn a_locker_that_is_missing_or_fails_leaves_the_turn_to_the_next() {
+        assert!(!start_locker(&[&["desklink-no-such-locker"], &["false"]]));
+        assert!(start_locker(&[&["false"], &["true"]]));
+    }
+
+    /// Inside a throwaway compositor only: it locks that one's screen.
+    #[test]
+    #[ignore = "needs a throwaway compositor and one of the lockers"]
+    fn live_a_locker_locks_a_small_compositor() {
+        assert!(running_lockers().is_empty());
+        assert!(start_locker(locker_commands(Desktop::Other, true)));
+        std::thread::sleep(Duration::from_millis(500));
+        assert!(!running_lockers().is_empty());
+    }
+
+    #[test]
     fn a_named_unknown_desktop_keeps_its_own_lock_screen() {
         assert!(
             !may_stack_locker(Desktop::Other, true),
@@ -553,6 +594,10 @@ mod tests {
             may_stack_locker(Desktop::Other, false),
             "a bare window manager"
         );
+        assert!(names_a_full_desktop("UKUI") && !names_a_full_desktop(""));
+        for bare in ["labwc:wlroots", "niri", "river", "Wayfire"] {
+            assert!(!names_a_full_desktop(bare), "{bare} has no lock screen");
+        }
         assert!(may_stack_locker(Desktop::Sway, true));
         assert!(!may_stack_locker(Desktop::Kde, true));
     }
