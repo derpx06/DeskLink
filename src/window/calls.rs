@@ -581,8 +581,7 @@ pub(super) fn notify(win: &DesklinkWindow, devices: &[DeviceView]) {
             }
         }
         app.send_notification(Some(&format!("call-{}", device.id)), &notification);
-        let banners = crate::device_links::dnd::GnomeBanners::open()
-            .and_then(|banners| crate::device_links::dnd::Banners::shown(&banners));
+        let banners = crate::device_links::dnd::desk_state().map(|quiet| !quiet);
         if should_ring(
             crate::device_links::config::app_settings().ring_on_computer,
             shown,

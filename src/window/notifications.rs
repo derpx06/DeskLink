@@ -327,19 +327,17 @@ impl Page {
         // Do not disturb is the desktop's banner switch: flipping it writes
         // that setting (the sharing with the phone follows by itself).
         dnd.connect_toggled(|button| {
-            use crate::device_links::dnd::{desk_state, Banners, GnomeBanners};
+            use crate::device_links::dnd::{desk_state, set_quiet};
             let quiet = button.is_active();
             if desk_state() == Some(quiet) {
                 return;
             }
-            if let Some(mut banners) = GnomeBanners::open() {
-                banners.set_shown(!quiet);
-                button.set_label(if quiet {
-                    "Do Not Disturb: on"
-                } else {
-                    "Do Not Disturb: off"
-                });
-            }
+            set_quiet(quiet);
+            button.set_label(if desk_state() == Some(true) {
+                "Do Not Disturb: on"
+            } else {
+                "Do Not Disturb: off"
+            });
         });
         Self {
             root: scroll.upcast(),

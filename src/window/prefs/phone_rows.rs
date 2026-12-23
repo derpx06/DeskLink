@@ -123,7 +123,7 @@ pub(super) fn dnd_row(
     let mut explained = if supported {
         format!("Do Not Disturb on {phone} silences banners here, and the other way round.")
     } else {
-        "Not available on this desktop (it needs GNOME's notification settings)".to_string()
+        "This desktop has no Do Not Disturb that DeskLink can switch".to_string()
     };
     if supported && settings.shares_dnd_with(&device.id) && device.dnd_can_set == Some(false) {
         explained.push_str(&format!(

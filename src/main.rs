@@ -84,6 +84,7 @@ mod dbus_names;
 mod desk_menu;
 mod desktop_env;
 mod device_links;
+mod dnd_desktop;
 mod image_limits;
 mod kde;
 mod link_glyph;

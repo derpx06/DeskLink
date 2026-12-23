@@ -44,7 +44,7 @@ pub(super) struct Desk {
     pub(super) desk_mic: bool,
     /// Sound can work here (PipeWire and its GStreamer plugin).
     pub(super) sound_available: bool,
-    /// Do Not Disturb can be shared (GNOME's notification settings).
+    /// Do Not Disturb can be shared (the desktop has a switch DeskLink knows).
     pub(super) dnd_supported: bool,
     /// A session password is set.
     pub(super) has_password: bool,

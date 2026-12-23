@@ -1,8 +1,8 @@
 //! Do Not Disturb shared with a phone (W14), off by default, per phone.
 //!
 //! The phone's Do Not Disturb (reported in its `desklink.battery` packet while
-//! the desk's switch for it is on) is mapped to GNOME's
-//! `org.gnome.desktop.notifications show-banners`; a change the person makes to
+//! the desk's switch for it is on) is mapped to the desktop's own switch
+//! ([`crate::dnd_desktop`]: each desktop has its own); a change the person makes to
 //! that setting is reported back (the desk's `desklink.settings` packet) for
 //! the phone to apply when it may. Loop-safe: DeskLink remembers what it wrote,
 //! and a phone's report is acted on only when it changes.
@@ -298,52 +298,6 @@ pub(crate) fn set_desk_state_for_tests(state: Option<bool>) {
     }
 }
 
-const SCHEMA: &str = "org.gnome.desktop.notifications";
-const KEY: &str = "show-banners";
-
-/// GNOME's `show-banners`.
-pub(crate) struct GnomeBanners(gtk::gio::Settings);
-
-impl GnomeBanners {
-    /// `None` on a desktop without the schema (or the key), and on every
-    /// desktop but GNOME Shell: Plasma, Xfce, Cinnamon and the rest often have
-    /// the schema installed but never read it, so writing it would claim a
-    /// Do Not Disturb that nothing shows.
-    pub(crate) fn open() -> Option<Self> {
-        if !crate::platform::is_gnome_shell(
-            &std::env::var("XDG_CURRENT_DESKTOP").unwrap_or_default(),
-        ) {
-            return None;
-        }
-        let source = gtk::gio::SettingsSchemaSource::default()?;
-        let schema = source.lookup(SCHEMA, true)?;
-        schema
-            .has_key(KEY)
-            .then(|| Self(gtk::gio::Settings::new(SCHEMA)))
-    }
-
-    /// Calls `changed` (on the main loop) whenever the setting changes.
-    pub(crate) fn watch(&self, changed: impl Fn() + 'static) {
-        use gtk::gio::prelude::*;
-        self.0.connect_changed(Some(KEY), move |_, _| changed());
-    }
-}
-
-impl Banners for GnomeBanners {
-    fn shown(&self) -> Option<bool> {
-        use gtk::gio::prelude::*;
-        Some(self.0.boolean(KEY))
-    }
-
-    fn set_shown(&mut self, shown: bool) {
-        use gtk::gio::prelude::*;
-        let _ = self.0.set_boolean(KEY, shown);
-        // dconf writes are asynchronous: this one must have reached the store
-        // before the process can end.
-        gtk::gio::Settings::sync();
-    }
-}
-
 fn path() -> Option<std::path::PathBuf> {
     if cfg!(test) {
         return None;
@@ -380,41 +334,54 @@ impl Journal for FileJournal {
 }
 
 thread_local! {
-    /// The desktop's banner switch, opened once on the main thread; the inner
-    /// `None` is a desktop without one.
-    static GNOME: std::cell::RefCell<Option<Option<GnomeBanners>>> =
+    /// The desktop's switch, opened once on the main thread, and whether what a
+    /// crashed run left changed was looked at; the inner `None` is a desktop
+    /// without one.
+    static SWITCH: std::cell::RefCell<Option<Option<(crate::dnd_desktop::Switch, bool)>>> =
         const { std::cell::RefCell::new(None) };
 }
 
-fn with_gnome<R>(use_banners: impl FnOnce(&mut dyn Banners) -> R) -> Option<R> {
-    GNOME.with(|cell| {
+fn with_switch<R>(use_banners: impl FnOnce(&mut dyn Banners) -> R) -> Option<R> {
+    SWITCH.with(|cell| {
         let mut cell = cell.borrow_mut();
+        // The person turning Do Not Disturb on or off at the desk is seen at
+        // once, not at the next tick.
         let opened = cell.get_or_insert_with(|| {
-            let mut banners = GnomeBanners::open()?;
-            // What an earlier run that did not quit cleanly left changed.
-            repair_after_crash(&mut banners);
-            if let Ok(mut desk) = DESK.lock() {
-                *desk = banners.shown().map(|shown| !shown);
-            }
-            // The person turning Do Not Disturb on or off at the desk is
-            // seen at once, not at the next tick.
-            banners.watch(crate::ticker::nudge_all);
-            Some(banners)
+            crate::dnd_desktop::Switch::open(crate::ticker::nudge_all).map(|switch| (switch, false))
         });
-        opened.as_mut().map(|banners| use_banners(banners))
+        let (switch, repaired) = opened.as_mut()?;
+        // A notification daemon answers a moment later than a setting does.
+        if !*repaired && switch.shown().is_some() {
+            *repaired = true;
+            repair_after_crash(switch);
+        }
+        if let Ok(mut desk) = DESK.lock() {
+            *desk = switch.shown().map(|shown| !shown);
+        }
+        Some(use_banners(switch))
     })
+}
+
+/// Turns the desktop's Do Not Disturb on or off, as the person asked here.
+pub(crate) fn set_quiet(quiet: bool) {
+    with_switch(|banners| {
+        banners.set_shown(!quiet);
+        if let Ok(mut desk) = DESK.lock() {
+            *desk = banners.shown().map(|shown| !shown);
+        }
+    });
 }
 
 /// Opens the desktop's setting (main thread, at start).
 pub(crate) fn init() {
-    with_gnome(|_| ());
+    with_switch(|_| ());
 }
 
 /// One look from the main loop's ticker, with the phones that share and the
 /// ones that are ready. Tells the phones when the desk's own state changed;
 /// returns something to tell the person, if any.
 pub(crate) fn step(shared: &HashSet<String>, ready: &HashSet<String>) -> Option<String> {
-    let outcome = with_gnome(|banners| {
+    let outcome = with_switch(|banners| {
         with(|engine| {
             let outcome = engine.look(Instant::now(), shared, ready, banners, &mut FileJournal);
             if let Ok(mut desk) = DESK.lock() {
@@ -433,7 +400,7 @@ pub(crate) fn step(shared: &HashSet<String>, ready: &HashSet<String>) -> Option<
 /// DeskLink is quitting (main thread): first thing, so a slow flush after it
 /// cannot cost the restore.
 pub(crate) fn quit_main() {
-    with_gnome(|banners| {
+    with_switch(|banners| {
         with(|engine| engine.quit(banners, &mut FileJournal));
     });
 }
