@@ -5,6 +5,7 @@ pub(crate) mod audio_session;
 pub(crate) mod capture;
 pub(crate) mod coordinator;
 pub(crate) mod file_lane;
+pub(crate) mod pulse;
 pub(crate) use crate::core::file_protocol;
 mod handover;
 pub(crate) mod ice;

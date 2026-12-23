@@ -725,6 +725,26 @@ fn missing_webrtc_plugins_are_named_with_packages_for_each_family() {
 }
 
 #[test]
+fn sound_works_on_pulseaudio_itself_also_beside_a_pipewire_for_screens() {
+    for pipewire_socket in [false, true] {
+        let mut probe = Probe {
+            pipewire_socket,
+            pulse_socket: true,
+            pulse_server: true,
+            ..full()
+        };
+        for element in ["pipewiresink", "pulsesrc", "pulsesink"] {
+            probe.elements.remove(element);
+        }
+        assert_eq!(level(&evaluate(&probe), "sound"), Level::Missing);
+        probe
+            .elements
+            .extend(["pulsesrc", "pulsesink"].map(String::from));
+        assert_eq!(level(&evaluate(&probe), "sound"), Level::Ok);
+    }
+}
+
+#[test]
 fn sound_needs_pipewire_and_says_so_on_a_pulseaudio_only_machine() {
     let rows = evaluate(&Probe {
         pipewire_socket: false,

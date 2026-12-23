@@ -39,7 +39,7 @@ use probe::*;
 use rules::*;
 
 // The crate-facing surface (everything else stays inside).
-pub(crate) use rules::{evaluate, is_gnome_shell, x11_session};
+pub(crate) use rules::{evaluate, is_gnome_shell, is_wlroots, x11_session};
 pub use services::*;
 
 /// How well a feature works here.
@@ -244,6 +244,8 @@ pub struct Probe {
     pub elements: BTreeSet<String>,
     pub pipewire_socket: bool,
     pub pulse_socket: bool,
+    /// PulseAudio itself serves the sound (not PipeWire in its place).
+    pub pulse_server: bool,
     /// Known terminal programs found on `PATH`.
     pub terminals: BTreeSet<String>,
     pub config_writable: bool,

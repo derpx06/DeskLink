@@ -73,6 +73,11 @@ pub fn is_gnome_shell(current_desktop: &str) -> bool {
     family(current_desktop) == Family::Gnome
 }
 
+/// sway, Hyprland, labwc, niri, river, Wayfire: a compositor, not a desktop.
+pub fn is_wlroots(current_desktop: &str) -> bool {
+    family(current_desktop) == Family::Wlroots
+}
+
 /// Whether this is an X11 session, the one rule for the probe and for the
 /// share itself (`x11_desktop::wanted`). `XDG_SESSION_TYPE` decides when it
 /// says x11 or wayland; where it is unset or `tty` (startx from a console
@@ -169,6 +174,13 @@ const GST_VIDEO: Packages = Packages {
     arch: "gst-plugins-good gst-libav",
     opensuse: "gstreamer-plugins-good gstreamer-plugins-libav",
     alpine: "gst-plugins-good gst-libav",
+};
+const GST_PULSE: Packages = Packages {
+    debian: "gstreamer1.0-pulseaudio",
+    fedora: "gstreamer1-plugins-good",
+    arch: "gst-plugins-good",
+    opensuse: "gstreamer-plugins-good",
+    alpine: "gst-plugins-good",
 };
 const GST_PIPEWIRE: Packages = Packages {
     debian: "gstreamer1.0-pipewire",
@@ -628,58 +640,78 @@ pub fn evaluate(probe: &Probe) -> Vec<Check> {
     );
 
     // Sound.
-    rows.push(if !any(&["pipewiresink", "pipewiresrc"]) {
-        check(
-            "sound",
-            "Sound with the device",
-            Level::Missing,
-            "A sound part DeskLink needs is not installed.",
-            Some(GST_PIPEWIRE),
-        )
-        .tech("Needs GStreamer pipewiresrc and pipewiresink.")
-    } else if !has("opusenc") || !has("opusdec") {
-        check(
-            "sound",
-            "Sound with the device",
-            Level::Missing,
-            "The sound part DeskLink uses is not installed.",
-            Some(GST_BASE),
-        )
-        .tech("Needs GStreamer opusenc and opusdec (gst-plugins-base).")
-    } else if !probe.pipewire_socket && probe.flatpak {
-        check(
-            "sound",
-            "Sound with the device",
-            Level::Missing,
-            "This Flatpak is not allowed to use the sound system. Allow it with \
+    rows.push(
+        if probe.pulse_server && !(has("pulsesink") && has("pulsesrc")) {
+            check(
+                "sound",
+                "Sound with the device",
+                Level::Missing,
+                "A sound part DeskLink needs is not installed.",
+                Some(GST_PULSE),
+            )
+            .tech("PulseAudio serves the sound: needs GStreamer pulsesrc and pulsesink.")
+        } else if !probe.pulse_server && !any(&["pipewiresink", "pipewiresrc"]) {
+            check(
+                "sound",
+                "Sound with the device",
+                Level::Missing,
+                "A sound part DeskLink needs is not installed.",
+                Some(GST_PIPEWIRE),
+            )
+            .tech("Needs GStreamer pipewiresrc and pipewiresink.")
+        } else if !has("opusenc") || !has("opusdec") {
+            check(
+                "sound",
+                "Sound with the device",
+                Level::Missing,
+                "The sound part DeskLink uses is not installed.",
+                Some(GST_BASE),
+            )
+            .tech("Needs GStreamer opusenc and opusdec (gst-plugins-base).")
+        } else if probe.pulse_server {
+            check(
+                "sound",
+                "Sound with the device",
+                Level::Ok,
+                "The sound system is ready.",
+                None,
+            )
+            .tech("PulseAudio.")
+        } else if !probe.pipewire_socket && probe.flatpak {
+            check(
+                "sound",
+                "Sound with the device",
+                Level::Missing,
+                "This Flatpak is not allowed to use the sound system. Allow it with \
              `flatpak override --user --filesystem=xdg-run/pipewire-0 derx06.desklink.com` and \
              restart DeskLink.",
-            None,
-        )
-        .tech("No $XDG_RUNTIME_DIR/pipewire-0 in the sandbox.")
-    } else if !probe.pipewire_socket {
-        let pulse = if probe.pulse_socket {
-            "This computer's sound system is the older PulseAudio. "
+                None,
+            )
+            .tech("No $XDG_RUNTIME_DIR/pipewire-0 in the sandbox.")
+        } else if !probe.pipewire_socket {
+            let pulse = if probe.pulse_socket {
+                "This computer's sound system is the older PulseAudio. "
+            } else {
+                "No sound server is running. "
+            };
+            check(
+                "sound",
+                "Sound with the device",
+                Level::Missing,
+                format!("{pulse}Sound with the device needs PipeWire (other apps keep working)."),
+                Some(PIPEWIRE),
+            )
+            .tech("No $XDG_RUNTIME_DIR/pipewire-0 socket.")
         } else {
-            "No sound server is running. "
-        };
-        check(
-            "sound",
-            "Sound with the device",
-            Level::Missing,
-            format!("{pulse}Sound with the device needs PipeWire (other apps keep working)."),
-            Some(PIPEWIRE),
-        )
-        .tech("No $XDG_RUNTIME_DIR/pipewire-0 socket.")
-    } else {
-        check(
-            "sound",
-            "Sound with the device",
-            Level::Ok,
-            "The sound system is ready.",
-            None,
-        )
-    });
+            check(
+                "sound",
+                "Sound with the device",
+                Level::Ok,
+                "The sound system is ready.",
+                None,
+            )
+        },
+    );
 
     let stale = crate::device_links::portal_health::stale_words_for(crate::desktop_env::detect(
         &probe.desktop,
@@ -786,11 +818,10 @@ pub fn evaluate(probe: &Probe) -> Vec<Check> {
             "glide",
             "Move the pointer to the device (Glide)",
             Level::Ok,
-            "DeskLink hands the mouse and keyboard to the device itself, through this \
-             desktop's own pointer lock.",
+            "This desktop can hand the mouse and keyboard to the device.",
             None,
         )
-        .tech("Layer shell edge strip, pointer constraints, relative pointer, shortcuts inhibit.")
+        .tech("Layer shell edge strip, pointer lock (or an invisible cover without one), relative pointer.")
     } else if !wayland
         && x11_session(
             probe.session_type.as_deref(),
@@ -959,6 +990,7 @@ pub(super) fn alpine_sets() -> Vec<(&'static str, Packages)> {
         ("GST_GOOD", GST_GOOD),
         ("GST_VIDEO", GST_VIDEO),
         ("GST_PIPEWIRE", GST_PIPEWIRE),
+        ("GST_PULSE", GST_PULSE),
         ("PIPEWIRE", PIPEWIRE),
         ("APPINDICATOR", APPINDICATOR),
         ("NOTIFIER", NOTIFIER),

@@ -234,6 +234,7 @@ impl Probe {
         if let Some(runtime) = runtime {
             probe.pipewire_socket = socket(runtime.join("pipewire-0"));
             probe.pulse_socket = socket(runtime.join("pulse/native"));
+            probe.pulse_server = crate::device_links::webrtc::pulse::serves_sound();
         }
         if gst::init().is_ok() {
             probe.elements = WATCHED_ELEMENTS
@@ -421,7 +422,7 @@ pub(super) fn writable_below(path: &std::path::Path) -> bool {
 }
 
 /// The elements the probe asks GStreamer about.
-pub(super) const WATCHED_ELEMENTS: [&str; 17] = [
+pub(super) const WATCHED_ELEMENTS: [&str; 19] = [
     "webrtcbin",
     "dtlsdec",
     "dtlssrtpenc",
@@ -438,6 +439,8 @@ pub(super) const WATCHED_ELEMENTS: [&str; 17] = [
     "vah264enc",
     "pipewiresrc",
     "pipewiresink",
+    "pulsesrc",
+    "pulsesink",
     "ximagesrc",
 ];
 

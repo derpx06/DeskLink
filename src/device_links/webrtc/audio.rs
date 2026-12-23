@@ -7,7 +7,8 @@
 //! `Audio/Source` node, "DeskLink Microphone" (the phone's microphone).
 //! Outgoing audio is this computer's sound (the default sink's monitor) or
 //! its microphone, Opus-encoded into the negotiated audio section. All of it
-//! is PipeWire through GStreamer: nothing to install.
+//! is PipeWire through GStreamer: nothing to install. Where PulseAudio itself
+//! serves the sound, [`super::pulse`] does the same there.
 
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
@@ -54,6 +55,9 @@ fn output_sink(output: Output, phone: &str) -> Result<gst::Element, String> {
             .property("async", false)
             .build()
             .map_err(|error| error.to_string());
+    }
+    if super::pulse::serves_sound() {
+        return super::pulse::sink(output, phone);
     }
     let sink = make("pipewiresink")?;
     configure_sink(&sink, output, phone);
@@ -218,6 +222,9 @@ impl AudioPlayback {
             }
             let _ = self.pipeline.remove_many(self.elements.iter());
         });
+        if self.output == Output::Microphone && !cfg!(test) && super::pulse::serves_sound() {
+            super::pulse::remove_microphone();
+        }
     }
 }
 
@@ -239,6 +246,9 @@ fn source_element(source: Source) -> Result<gst::Element, String> {
             .property("do-timestamp", true)
             .build()
             .map_err(|error| error.to_string());
+    }
+    if super::pulse::serves_sound() {
+        return super::pulse::source(source);
     }
     let element = make("pipewiresrc")?;
     let properties = match source {
