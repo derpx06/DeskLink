@@ -25,7 +25,7 @@ const TALL: Plan = { box: [412, 870],
 const END = 8.3, BEATS = 8;
 
 export function start() {
-  const show = document.querySelector<HTMLElement>(".show")!, stage = show.querySelector<HTMLElement>(".stage")!, root = document.documentElement, q = gsap.utils.selector(show);
+  const show = document.querySelector<HTMLElement>(".show")!, stage = show.querySelector<HTMLElement>(".stage")!, lip = show.querySelector<HTMLElement>(".lip")! /* the height that is always in view */, root = document.documentElement, q = gsap.utils.selector(show);
   // the page changes height when the scene is pinned, so somebody already reading further down is left where they are
   const y0 = scrollY, below = show.getBoundingClientRect().bottom < innerHeight, h0 = root.scrollHeight; show.classList.add("live"); if (below) scrollTo({ top: y0 + root.scrollHeight - h0, behavior: "instant" });
   const beats = q(".beat") as HTMLElement[], list = document.querySelector<HTMLElement>(".list")!, items = [...list.querySelectorAll("a")];
@@ -44,7 +44,7 @@ export function start() {
   }
 
   gsap.matchMedia().add({ tall: "(max-aspect-ratio: 9/10)", wide: "(min-aspect-ratio: 9/10)" }, (ctx) => {
-    const P = ctx.conditions!.tall ? TALL : WIDE, fit = () => Math.min(ctx.conditions!.tall ? 1.24 : 1.7, stage.clientWidth / P.box[0], stage.clientHeight / (stage.clientHeight < 520 ? 900 : P.box[1]));
+    const P = ctx.conditions!.tall ? TALL : WIDE, sure = () => lip.clientHeight, fit = () => Math.min(ctx.conditions!.tall ? 1.24 : 1.7, stage.clientWidth / P.box[0], sure() / (sure() < 520 ? 900 : P.box[1]));
     // a device is laid out at the largest size it will be shown (Z, by zoom, in place()) and only ever made smaller: its picture is drawn once and stays sharp
     const z = (n: string) => window.Z[n] ?? 1, at = (s: Spot, n = "") => ({ x: () => s[0] * fit() / z(n), y: () => s[1] * fit() / z(n), scale: () => s[2] * fit() / z(n) }), hero = (n: string) => ({ x: () => window.place(true)[n][0] / z(n), y: () => window.place(true)[n][1] / z(n), scale: () => window.place(true)[n][2] / z(n) });
     const tl = gsap.timeline({ paused: true, defaults: { ease: "power2.inOut", duration: .56, immediateRender: false, force3D: true } });
