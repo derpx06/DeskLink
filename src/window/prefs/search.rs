@@ -114,7 +114,7 @@ const fn row(group: usize, title: &'static str, phone: bool, words: &'static str
 
 /// Every setting, group by group: the same titles as
 /// `testdata/settings_rows.json` (a test keeps the two in step).
-pub(in crate::window) const ROWS: [SettingRow; 46] = [
+pub(in crate::window) const ROWS: [SettingRow; 47] = [
     row(0, "Keep this computer awake while a device is connected", false, "sleep suspend lid closed battery power stay awake caffeine"),
     row(0, "Let this device keep the computer awake", true, "sleep suspend lid battery power stay awake allow"),
     row(0, "Start at login", false, "startup start at login autostart boot launch open automatically restart"),
@@ -157,6 +157,7 @@ pub(in crate::window) const ROWS: [SettingRow; 46] = [
     row(4, "Check for updates", false, "update updates new version release check latest upgrade"),
     row(4, "Check automatically", false, "update updates automatic daily background check"),
     row(4, "Update channel", false, "update updates stable beta channel release preview"),
+    row(4, "All versions", false, "update updates download changelog release notes github older"),
     row(5, "Connection history", false, "log logs sessions past connections when activity"),
     row(5, "System check", false, "requirements install missing problems troubleshoot diagnose fix permissions"),
     row(5, "Crash reports", false, "logs bug report crash folder problems"),

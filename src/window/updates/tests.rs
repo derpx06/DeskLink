@@ -140,12 +140,15 @@ fn the_words_are_sentence_case_in_computer_and_phone_vocabulary() {
         words::CHECKING,
         words::UP_TO_DATE,
         words::CHECK_FAILED,
+        words::NONE_PUBLISHED,
         words::AUTO_ROW,
         words::AUTO_SUB,
         words::AUTO_OFF_SUB,
         words::CHANNEL_ROW,
         words::STABLE_LATER,
         words::NOT_SET_UP,
+        words::ALL_VERSIONS,
+        words::ALL_VERSIONS_SUB,
         words::SHARE_NOTE,
     ];
     for text in all {
@@ -232,14 +235,17 @@ fn the_popup_is_shown_only_from_an_open_or_a_request() {
 }
 
 /// Without an update address in the build (or before the service started),
-/// Settings shows the one line saying so and no control.
+/// Settings shows the line saying so and the page with every version, no control.
 #[test]
 fn settings_without_an_update_service_show_only_the_not_set_up_line() {
     crate::test_display::run(|| {
         let (daemon, _commands) = crate::device_links::daemon::DaemonHandle::detached();
         let settings = crate::device_links::config::AppSettings::default();
         let rows = super::settings::updates_rows(&daemon, &settings, || None);
-        assert_eq!(rows.len(), 1);
+        assert_eq!(rows.len(), 2);
+        let all = rows[1].downcast_ref::<adw::ActionRow>().unwrap();
+        assert_eq!(all.title(), words::ALL_VERSIONS);
+        assert!(all.is_activatable());
         let row = rows[0].downcast_ref::<adw::ActionRow>().unwrap();
         assert_eq!(row.title(), words::GROUP_TITLE);
         assert_eq!(row.subtitle().unwrap(), words::NOT_SET_UP);
@@ -284,7 +290,7 @@ fn the_skew_line_follows_the_phones_version() {
     assert_eq!(super::skew_line(&device(Some("garbage"))), None);
 }
 
-/// The desk-only controls are exactly these five titles (the contract test
+/// The desk-only controls are exactly these six titles (the contract test
 /// lets them through), and they are the words the rows really use.
 #[test]
 fn the_desk_only_rows_are_pinned() {
@@ -295,6 +301,7 @@ fn the_desk_only_rows_are_pinned() {
             "Check for updates",
             "Check automatically",
             "Update channel",
+            "All versions",
             "What a check sends"
         ]
     );
@@ -879,4 +886,33 @@ mod clicks {
             assert_no_criticals(watching);
         });
     }
+}
+
+/// Nothing at the update address yet is told as that, not as a fault; once a
+/// manifest was seen, a missing one is a failed check like any other.
+#[test]
+fn nothing_published_yet_is_not_a_failed_check() {
+    use crate::update::{Channel, Decision, Snapshot, Status, Version};
+    let mut snapshot = Snapshot {
+        status: Status::Idle,
+        last_check: Status::Failed {
+            reason: "missing",
+            since: 1,
+        },
+        decision: Decision::UpToDate,
+        manual_decision: Decision::UpToDate,
+        installed: Version(0, 3, 0),
+        channel: Channel::Beta,
+        last_checked: 0,
+        cache_age: None,
+        skipped: None,
+        generation: 1,
+    };
+    let text = super::settings::result_text;
+    assert_eq!(
+        text(&snapshot),
+        "DeskLink 0.3.0 · No update has been published yet"
+    );
+    snapshot.last_checked = 1;
+    assert_eq!(text(&snapshot), words::CHECK_FAILED);
 }

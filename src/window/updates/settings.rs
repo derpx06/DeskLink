@@ -47,8 +47,13 @@ fn checked_text(at: u64) -> String {
 }
 
 /// The line under "Check for updates": the last result, or the version.
-fn result_text(snapshot: &Snapshot) -> String {
+pub(super) fn result_text(snapshot: &Snapshot) -> String {
     match &snapshot.last_check {
+        // Nothing at the address, and never was: not a fault, so not told as
+        // one. After a first manifest a 404 is a failure like any other.
+        Status::Failed {
+            reason: "missing", ..
+        } if snapshot.last_checked == 0 => words::none_published(&snapshot.installed.to_string()),
         Status::Failed { .. } => words::CHECK_FAILED.to_string(),
         _ if snapshot.last_checked == 0 => format!("DeskLink {}", snapshot.installed),
         _ => format!(
@@ -240,9 +245,21 @@ fn skipped_row(snapshot: &Snapshot) -> Option<adw::ActionRow> {
     Some(row)
 }
 
+/// The page every version is on: it works in every build, and when the check
+/// itself cannot.
+fn all_versions_row() -> adw::ActionRow {
+    let row = plain_row(words::ALL_VERSIONS, words::ALL_VERSIONS_SUB);
+    prefs::with_icon(&row, "desklink-download-symbolic");
+    row.add_suffix(&gtk::Image::from_icon_name("desklink-open-in-new-symbolic"));
+    row.set_activatable(true);
+    row.connect_activated(|_| super::dialog::open_link(super::model::RELEASES_PAGE));
+    row
+}
+
 /// The rows, in order: Check for updates, Check automatically, the channel,
 /// "Skipped" (only while one is), and the line about what a check sends.
-/// Without an update address in this build: the one line saying so.
+/// Without an update address in this build: the line saying so, and the page
+/// with every version.
 pub(in crate::window) fn updates_rows(
     daemon: &DaemonHandle,
     settings: &AppSettings,
@@ -251,7 +268,7 @@ pub(in crate::window) fn updates_rows(
     let not_set_up = || {
         let row = plain_row(words::GROUP_TITLE, words::NOT_SET_UP);
         prefs::with_icon(&row, "desklink-refresh-symbolic");
-        vec![row.upcast()]
+        vec![row.upcast(), all_versions_row().upcast()]
     };
     let Some(update) = crate::update::handle() else {
         return not_set_up();
@@ -268,6 +285,7 @@ pub(in crate::window) fn updates_rows(
     if let Some(row) = skipped_row(&snapshot) {
         rows.push(row.upcast());
     }
+    rows.push(all_versions_row().upcast());
     let note = plain_row(words::WHAT_A_CHECK_SENDS, words::SHARE_NOTE);
     prefs::with_icon(&note, "desklink-info-symbolic");
     note.add_css_class("dl-update-note");

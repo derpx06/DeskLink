@@ -41,7 +41,7 @@ fn label_as(text: &str, classes: &[&str], role: gtk::AccessibleRole) -> gtk::Lab
         .build()
 }
 
-fn open_link(url: &str) {
+pub(super) fn open_link(url: &str) {
     if gio::AppInfo::launch_default_for_uri(url, gio::AppLaunchContext::NONE).is_err() {
         debug_log!("[Update] could not open the release page");
         let window = gtk::gio::Application::default()

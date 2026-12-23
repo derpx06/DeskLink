@@ -306,6 +306,7 @@ fn reason_code(text: &str) -> Option<&'static str> {
         "offline",
         "timeout",
         "http",
+        "missing",
         "oversized",
         "parse",
         "signature",

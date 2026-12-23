@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! The About dialog: who makes DeskLink, what is new, where to report a
-//! problem (with details to paste), and the credits and notices it owes.
-//! derpx06 makes DeskLink; KDE Connect is credited as what it grew from in
-//! the Legal page (copyright and licence), never as its maker, and nothing
-//! here claims KDE's endorsement.
+//! problem (with details to paste), and the notices it owes.
+//! It names no other project (the owner's decision): the authors of code
+//! DeskLink started from are named in the source files they wrote.
 
 use adw::prelude::*;
 use gettextrs::gettext;
@@ -51,7 +50,9 @@ pub(crate) fn present(parent: &impl IsA<gtk::Widget>, daemon: Option<&DaemonHand
         .developers(vec![format!("{DEVELOPER} https://github.com/{DEVELOPER}")])
         // Translators: Replace "translator-credits" with your name/username, and optionally an email or URL.
         .translator_credits(gettext("translator-credits"))
-        .copyright(format!("© 2026 {DEVELOPER}"))
+        .copyright(format!(
+            "© 2026 {DEVELOPER} and the authors named in the source code"
+        ))
         .debug_info(debug_info(
             paired_phones,
             // Read here, on the initialised GTK thread.
@@ -71,12 +72,6 @@ pub(crate) fn present(parent: &impl IsA<gtk::Widget>, daemon: Option<&DaemonHand
         .debug_info_filename("desklink-details.txt")
         .build();
     about.add_link("Privacy", PRIVACY);
-    about.add_legal_section(
-        "KDE Connect",
-        Some("© KDE Connect contributors"),
-        gtk::License::Custom,
-        Some("DeskLink grew out of KDE Connect, free software under the GNU General Public License, version 2 or 3. DeskLink is an independent project: it is not a KDE product and is not endorsed by KDE."),
-    );
     about.add_legal_section(
         "JetBrains Mono",
         Some("© 2020 The JetBrains Mono Project Authors"),

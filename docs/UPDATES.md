@@ -23,7 +23,8 @@ no account, and no cookies. The only thing about you in it is DeskLink's version
 
 **Turn it off.** Settings > Advanced > Updates > **Check automatically**. With it off, DeskLink makes no
 update request at all; **Check for updates** still works when you press it. A build that was made
-without an update address shows "Updates aren't set up in this build" and does nothing.
+without an update address says "This copy doesn't check for updates by itself" and makes no request. While nothing is at the address yet (a 404 before any first answer) the row says
+"No update has been published yet", not that the check failed. **All versions** opens the release page in every build.
 
 **How to update** (the window shows the right one for your install):
 

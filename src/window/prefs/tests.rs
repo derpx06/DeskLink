@@ -150,7 +150,7 @@ fn the_contract_file_is_the_six_section_v2() {
         ("Sharing", 19, 0),
         ("Screen and control", 3, 0),
         ("Privacy and security", 5, 0),
-        ("Updates", 3, 0),
+        ("Updates", 4, 0),
         ("Advanced", 4, 0),
     ]
     .map(|(title, rows, gnome)| (title.to_string(), rows, gnome))
@@ -255,12 +255,12 @@ fn each_settings_group_holds_the_rows_the_contract_lists() {
             shown_rows.retain(|row| row != "Away from home");
             if title == "Updates" {
                 // Without an update service in the build the section says
-                // so in its one row; with one it has the three controls
+                // so, beside the page with every version; with one it has its controls
                 // (and notes the contract does not list).
                 shown_rows
                     .retain(|row| row != "What a check sends" && !row.starts_with("Skipped "));
-                if shown_rows == ["Updates"] {
-                    assert!(crate::update::handle().is_none(), "set up, yet one row");
+                if shown_rows == ["Updates", "All versions"] {
+                    assert!(crate::update::handle().is_none(), "set up, yet no controls");
                     continue;
                 }
             }

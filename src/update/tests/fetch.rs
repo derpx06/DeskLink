@@ -200,7 +200,7 @@ fn redirects_stay_on_the_host_and_are_limited() {
 fn errors_and_resets_are_codes() {
     for (status, want) in [
         ("500 Server Error", FetchError::Http),
-        ("404 Not Found", FetchError::Http),
+        ("404 Not Found", FetchError::Missing),
         ("204 No Content", FetchError::Http),
     ] {
         let (port, _) = serve(

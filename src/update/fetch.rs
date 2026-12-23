@@ -38,6 +38,8 @@ pub(super) enum FetchError {
     Offline,
     Timeout,
     Http,
+    /// 404: there is no manifest at the address.
+    Missing,
     Oversized,
     /// Not a response we accept: bad status line, a redirect we refuse, a
     /// scheme we refuse, a truncated body.
@@ -50,6 +52,7 @@ impl FetchError {
             FetchError::Offline => "offline",
             FetchError::Timeout => "timeout",
             FetchError::Http => "http",
+            FetchError::Missing => "missing",
             FetchError::Oversized => "oversized",
             FetchError::Parse => "parse",
         }
@@ -332,6 +335,7 @@ fn exchange<S: Read + Write>(
             return location.map(Step::Redirect).ok_or(FetchError::Parse)
         }
         200 => {}
+        404 => return Err(FetchError::Missing),
         _ => return Err(FetchError::Http),
     }
     if length.is_some_and(|len| len > MAX_MANIFEST_BYTES) {

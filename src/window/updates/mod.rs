@@ -68,10 +68,11 @@ pub(in crate::window) fn is_update_row(title: &str) -> bool {
 /// so renaming one is a decision, not a side effect: the contract test lets
 /// exactly these through.
 #[cfg(test)]
-pub(in crate::window) const DESK_ONLY_ROWS: [&str; 5] = [
+pub(in crate::window) const DESK_ONLY_ROWS: [&str; 6] = [
     "Updates",
     "Check for updates",
     "Check automatically",
     "Update channel",
+    "All versions",
     "What a check sends",
 ];
