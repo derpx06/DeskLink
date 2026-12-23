@@ -132,7 +132,8 @@ class BucketActivity : AppCompatActivity() {
             DeskToast.show(this, R.string.bucket_no_desk, true)
             return finish()
         }
-        if (savedInstanceState == null) takeShare(intent)
+        // Turned while it was still asking: asked again, never dropped.
+        if (savedInstanceState?.getBoolean(STATE_ASKING) != false) takeShare(intent)
         setContent {
             DeskLinkTheme(this) {
                 // No tab shell here: the page glow and the ground are this screen's own.
@@ -146,7 +147,14 @@ class BucketActivity : AppCompatActivity() {
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
-        if (intent.isReadable()) takeShare(intent)
+        if (!intent.isReadable()) return
+        setIntent(intent)
+        takeShare(intent)
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putBoolean(STATE_ASKING, pendingUris.value.isNotEmpty() || pendingText.value != null)
     }
 
     /** The share sheet (one or several files, or text and links). */
@@ -172,6 +180,7 @@ class BucketActivity : AppCompatActivity() {
 
     companion object {
         const val EXTRA_DEVICE = "deviceId"
+        private const val STATE_ASKING = "asking"
         /** Files taken from one share. */
         const val MAX_SHARED = 500
 

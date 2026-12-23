@@ -38,7 +38,7 @@ internal fun trashAge(trashedAt: Long?, now: Long): String {
 /** The honest line above the trash and its Empty trash button. */
 @Composable
 internal fun NotesUi.TrashHeader(ids: List<String>) {
-    var confirm by remember { mutableStateOf(false) }
+    var confirm by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
     Column(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(stringResource(R.string.notes_trash_note), style = DeskLinkType.meta, color = tokens.textDim)
         SecondaryButton(stringResource(R.string.notes_empty_trash), { confirm = true }, tonal = true, height = 48.dp, icon = R.drawable.sym_delete)

@@ -124,10 +124,10 @@ internal fun AccentPickerSheet(initial: Int, onApply: (Int) -> Unit, onDismiss: 
 internal fun AccentPickerContent(initial: Int, onApply: (Int) -> Unit, onDismiss: () -> Unit) {
     val start = remember { accentToHsv(initial) }
     // The hue is kept apart from the colour: a grey or black has no hue of its own, and dragging the square must not reset the strip.
-    var hue by remember { mutableFloatStateOf(start[0]) }
-    var sat by remember { mutableFloatStateOf(start[1]) }
-    var value by remember { mutableFloatStateOf(start[2]) }
-    var hex by remember { mutableStateOf(accentHex(initial)) }
+    var hue by androidx.compose.runtime.saveable.rememberSaveable { mutableFloatStateOf(start[0]) }
+    var sat by androidx.compose.runtime.saveable.rememberSaveable { mutableFloatStateOf(start[1]) }
+    var value by androidx.compose.runtime.saveable.rememberSaveable { mutableFloatStateOf(start[2]) }
+    var hex by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(accentHex(initial)) }
     val color = accentFromHsv(hue, sat, value)
     val palette = remember(color) { deriveAccent(color) }
     fun edited() { hex = accentHex(accentFromHsv(hue, sat, value)) }

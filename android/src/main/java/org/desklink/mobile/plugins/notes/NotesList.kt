@@ -165,7 +165,7 @@ internal fun NotesUi.NotesListScreen(
         if (externalQuery == null) {
             DeskSearchField(ownQuery, { ownQuery = it }, stringResource(R.string.notes_search), stringResource(R.string.palette_clear), Modifier.padding(horizontal = 16.dp))
         }
-        var confirmForever by remember { mutableStateOf<List<String>?>(null) }
+        var confirmForever by rememberSaveable { mutableStateOf<List<String>?>(null) }
         androidx.activity.compose.BackHandler(state.selecting && org.desklink.mobile.ui.compose.shell.LocalPageSettled.current) { state.endSelection() }
         if (!state.selecting) NotebookPicker(Modifier.padding(horizontal = 4.dp))
         if (state.selecting) NotesSelectionBar(state, snap) { confirmForever = it }
@@ -174,7 +174,7 @@ internal fun NotesUi.NotesListScreen(
         var preview by remember { mutableStateOf(0 to 0) }
         LaunchedEffect(revision) { preview = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { NotesStore.duplicateCopiesPreview(host) } }
         val (removable, kept) = preview
-        var confirmTidy by remember { mutableStateOf(false) }
+        var confirmTidy by rememberSaveable { mutableStateOf(false) }
         if (atCap) {
             Text(
                 stringResource(R.string.notes_full),
@@ -207,7 +207,7 @@ internal fun NotesUi.NotesListScreen(
             )
         }
         if (state.view == NoteView.Trash && !rows.isNullOrEmpty()) TrashHeader(rows.map { it.first.id })
-        var menuFor by remember { mutableStateOf<String?>(null) }
+        var menuFor by rememberSaveable { mutableStateOf<String?>(null) }
         Box(Modifier.weight(1f)) {
             if (snap == null || rows == null) {
                 org.desklink.mobile.ui.compose.screen.transfers.FilesSkeleton()

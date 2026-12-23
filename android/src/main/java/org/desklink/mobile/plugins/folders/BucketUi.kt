@@ -220,9 +220,9 @@ class BucketUi(
         // Where we are in the Bucket ("" = the top), and what is selected (long-press starts selecting).
         var path by rememberSaveable { mutableStateOf("") }
         var selected by rememberSaveable { mutableStateOf(setOf<String>()) }
-        var newFolder by remember { mutableStateOf(false) }
-        var moving by remember { mutableStateOf(false) }
-        var confirmRemove by remember { mutableStateOf(false) }
+        var newFolder by rememberSaveable { mutableStateOf(false) }
+        var moving by rememberSaveable { mutableStateOf(false) }
+        var confirmRemove by rememberSaveable { mutableStateOf(false) }
         val selecting = selected.isNotEmpty()
         BackHandler((selecting || path.isNotEmpty()) && org.desklink.mobile.ui.compose.shell.LocalPageSettled.current) { if (selecting) selected = emptySet() else path = BucketLevel.parent(path) }
 
@@ -287,7 +287,7 @@ class BucketUi(
         }
 
         if (newFolder) {
-            var name by remember { mutableStateOf("") }
+            var name by rememberSaveable { mutableStateOf("") }
             DeskDialog(
                 onDismissRequest = { newFolder = false },
                 title = stringResource(R.string.bucket_new_folder),
@@ -587,12 +587,12 @@ class BucketUi(
     private fun Content(view: BucketView, desk: String, deviceId: String, path: String, selected: Set<String>, onFix: (Boolean) -> Unit, onOpen: (String) -> Unit, onSelect: (String) -> Unit, onSaveCopy: (String) -> Unit) {
         val t = tokens
         val scope = androidx.compose.runtime.rememberCoroutineScope()
-        var previewFor by remember { mutableStateOf<BucketItem?>(null) }
-        var notYet by remember { mutableStateOf<BucketItem?>(null) }
-        var menuFor by remember { mutableStateOf<BucketItem?>(null) }
-        var renaming by remember { mutableStateOf<BucketItem?>(null) }
-        var removing by remember { mutableStateOf<BucketItem?>(null) }
-        var resolving by remember { mutableStateOf<BucketItem?>(null) }
+        var previewFor by rememberItem(view.items)
+        var notYet by rememberItem(view.items)
+        var menuFor by rememberItem(view.items)
+        var renaming by rememberItem(view.items)
+        var removing by rememberItem(view.items)
+        var resolving by rememberItem(view.items)
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
         LazyVerticalGrid(
             columns = GridCells.Adaptive(if (LocalDensity.current.fontScale > org.desklink.mobile.ui.compose.TextScale.LARGE) 300.dp else 156.dp),
@@ -670,7 +670,7 @@ class BucketUi(
             )
         }
         renaming?.let { item ->
-            var name by remember(item.name) { mutableStateOf(item.name) }
+            var name by rememberSaveable(item.path) { mutableStateOf(item.name) }
             DeskDialog(
                 onDismissRequest = { renaming = null },
                 title = stringResource(R.string.bucket_rename),
@@ -1136,3 +1136,12 @@ internal fun tileBody(dir: Boolean, wantsLoad: Boolean, preview: FilePreview?): 
     wantsLoad && (preview == null || preview.loading) -> TileBody.SHIMMER
     else -> TileBody.KIND
 }
+
+/** The file a pop-up is about, kept by its path: the pop-up stays open over a rotation, and goes when the file does. */
+private class PickedItem(private val path: androidx.compose.runtime.MutableState<String?>, private val items: List<BucketItem>) {
+    operator fun getValue(owner: Any?, property: kotlin.reflect.KProperty<*>): BucketItem? = path.value?.let { p -> items.find { it.path == p } }
+    operator fun setValue(owner: Any?, property: kotlin.reflect.KProperty<*>, item: BucketItem?) { path.value = item?.path }
+}
+
+@Composable
+private fun rememberItem(items: List<BucketItem>) = PickedItem(rememberSaveable { mutableStateOf(null) }, items)

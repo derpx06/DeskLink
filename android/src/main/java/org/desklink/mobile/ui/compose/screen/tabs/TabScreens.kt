@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
 package org.desklink.mobile.ui.compose.screen.tabs
 
+import org.desklink.mobile.ui.compose.findActivity
 import org.desklink.mobile.ui.compose.itemMotion
 import org.desklink.mobile.ui.compose.DeskLinkType
 import org.desklink.mobile.ui.compose.screenTopPadding
@@ -142,16 +143,20 @@ fun FilesTab(
     var selectedId by rememberSaveable { mutableStateOf<String?>(null) }
     // The tablet's preview pane put away with its close button (nothing open until a row is tapped again).
     var previewClosed by rememberSaveable { mutableStateOf(false) }
-    // A removal waits five seconds behind "Undo" before it is made (the row is hidden meanwhile); leaving the tab makes it final.
-    var pending by remember { mutableStateOf<TransferRecord?>(null) }
-    val commit = { pending?.let { actions.onRemove(it) }; pending = null }
-    androidx.compose.runtime.DisposableEffect(Unit) { onDispose { commit() } }
+    // A removal waits five seconds behind "Undo" before it is made (the row is hidden meanwhile); leaving the tab makes it final, a
+    // rotation does not.
+    var pendingId by rememberSaveable { mutableStateOf<String?>(null) }
+    val pending = records.find { it.id == pendingId }
+    val latest by androidx.compose.runtime.rememberUpdatedState(records)
+    val commit = { latest.find { it.id == pendingId }?.let { actions.onRemove(it) }; pendingId = null }
+    val host = androidx.compose.ui.platform.LocalContext.current.findActivity()
+    androidx.compose.runtime.DisposableEffect(Unit) { onDispose { if (host?.isChangingConfigurations != true) commit() } }
     val shownRecords = remember(records, pending) { if (pending == null) records else records.filter { it.id != pending?.id } }
     val paneActions = remember(actions, wide) {
         TransferActions(
             actions.onBack, actions.onSendFiles, actions.onCancelLive,
             onOpen = if (wide) ({ selectedId = it.id; previewClosed = false }) else actions.onOpen, onShare = actions.onShare, onOpenWith = actions.onOpenWith,
-            onRemove = { if (it.id == selectedId) selectedId = null; commit(); pending = it },
+            onRemove = { if (it.id == selectedId) selectedId = null; commit(); pendingId = it.id },
         )
     }
     val detailActions = remember(actions, paneActions) { TransferActions(actions.onBack, actions.onSendFiles, actions.onCancelLive, actions.onOpen, actions.onShare, actions.onOpenWith, paneActions.onRemove) }
@@ -279,7 +284,7 @@ fun FilesTab(
         pending?.let { r ->
             org.desklink.mobile.ui.compose.screen.transfers.UndoBar(
                 stringResource(R.string.files_removed, r.name), stringResource(R.string.undo),
-                onUndo = { pending = null }, onExpire = { commit() },
+                onUndo = { pendingId = null }, onExpire = { commit() },
                 modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = org.desklink.mobile.ui.compose.shell.LocalFloatingBarInset.current),
                 key = r.id,
             )

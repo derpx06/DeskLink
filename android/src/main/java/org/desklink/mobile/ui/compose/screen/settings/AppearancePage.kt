@@ -94,7 +94,7 @@ internal fun AppearancePage(actions: SettingsActions) {
     var reduce by remember { mutableStateOf(prefs.getBoolean(REDUCE_MOTION_KEY, false)) }
     val accent = rememberAccentChoice(context)
     val dynamicOn = dynamic && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
-    var picking by remember { mutableStateOf(false) }
+    var picking by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
 
     val preview: @Composable () -> Unit = {
         Card {

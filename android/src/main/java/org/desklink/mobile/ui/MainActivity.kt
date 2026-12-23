@@ -1405,7 +1405,12 @@ class MainActivity : AppCompatActivity(), OnSharedPreferenceChangeListener {
     private val qrFlow by lazy { androidx.lifecycle.ViewModelProvider(this)[QrScanHolder::class.java].flow }
 
     /** A scanned code that would replace an existing pairing, waiting for the person's answer. */
-    private var qrConflict by mutableStateOf<Pair<QrPairing.Code, String>?>(null)
+    private var qrConflict: Pair<QrPairing.Code, String>?
+        get() = prompts.qrConflict
+        set(value) { prompts.qrConflict = value }
+
+    /** The questions on screen, held by a ViewModel: a rotation must not close one. */
+    private val prompts by lazy { androidx.lifecycle.ViewModelProvider(this)[MainPrompts::class.java] }
 
     private fun startQrPairing(code: QrPairing.Code, replaceExisting: Boolean) {
         if (!qrFlow.start(code.desktopId)) return
@@ -1577,7 +1582,9 @@ class MainActivity : AppCompatActivity(), OnSharedPreferenceChangeListener {
     }
 
     /** The device whose "Remove" is being asked about (the device list, the computers sheet). */
-    private var removingId by mutableStateOf<String?>(null)
+    private var removingId: String?
+        get() = prompts.removingId
+        set(value) { prompts.removingId = value }
 
     /** "Remove <name>?" for [removingId], over every screen. */
     @Composable
@@ -1913,10 +1920,13 @@ class MainActivity : AppCompatActivity(), OnSharedPreferenceChangeListener {
     private fun setContactsShared(device: Device, on: Boolean) {
         val key = Plugin.getPluginKey(org.desklink.mobile.plugins.contacts.ContactsPlugin::class.java)
         if (!on) return setPluginEnabled(device, key, false)
-        legacyDialog = LegacyDialog.Contacts(device.name) {
-            setPluginEnabled(device, key, true)
-            requestMissing(listOf(Manifest.permission.READ_CONTACTS))
-        }
+        legacyDialog = LegacyDialog.Contacts(device.name, device.deviceId)
+    }
+
+    private fun shareContacts(deviceId: String) {
+        val device = DeskLinkApplication.getInstance().getDevice(deviceId) ?: return
+        setPluginEnabled(device, Plugin.getPluginKey(org.desklink.mobile.plugins.contacts.ContactsPlugin::class.java), true)
+        requestMissing(listOf(Manifest.permission.READ_CONTACTS))
     }
 
     /** F1: "Play <desk>'s sound here" — remembered, and asked for (or stopped) on the live link now. */
@@ -1930,19 +1940,14 @@ class MainActivity : AppCompatActivity(), OnSharedPreferenceChangeListener {
         legacyDialog = LegacyDialog.Encryption(SslHelper.getCertificateHash(SslHelper.certificate), SslHelper.getCertificateHash(device.certificate), "${device.protocolVersion}")
     }
 
-    /** The dialog on top of the screens now (consent, fingerprints, tile picker): one at a time, kept over a rotation by the activity's state. */
-    private sealed interface LegacyDialog {
-        class Contacts(val desk: String, val onShare: () -> Unit) : LegacyDialog
-        class Encryption(val mine: String, val theirs: String, val version: String) : LegacyDialog
-        object Tiles : LegacyDialog
-    }
-
-    private var legacyDialog by mutableStateOf<LegacyDialog?>(null)
+    private var legacyDialog: LegacyDialog?
+        get() = prompts.dialog
+        set(value) { prompts.dialog = value }
 
     @Composable
     private fun LegacyDialogHost(dialog: LegacyDialog, close: () -> Unit) {
         when (dialog) {
-            is LegacyDialog.Contacts -> org.desklink.mobile.ui.compose.components.ShareContactsDialog(dialog.desk, onShare = { close(); dialog.onShare() }, onCancel = close)
+            is LegacyDialog.Contacts -> org.desklink.mobile.ui.compose.components.ShareContactsDialog(dialog.desk, onShare = { close(); shareContacts(dialog.deviceId) }, onCancel = close)
             is LegacyDialog.Encryption -> org.desklink.mobile.ui.compose.screen.settings.EncryptionInfoDialog(dialog.mine, dialog.theirs, dialog.version, close)
             LegacyDialog.Tiles -> if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                 val tiles = tileChoices()
@@ -2120,4 +2125,18 @@ class MainActivity : AppCompatActivity(), OnSharedPreferenceChangeListener {
         /** True until this process's first MainActivity is created: only then is the splash held. */
         @Volatile private var coldStart = true
     }
+}
+
+/** The dialog on top of the screens now (consent, fingerprints, tile picker): one at a time. */
+internal sealed interface LegacyDialog {
+    class Contacts(val desk: String, val deviceId: String) : LegacyDialog
+    class Encryption(val mine: String, val theirs: String, val version: String) : LegacyDialog
+    object Tiles : LegacyDialog
+}
+
+/** What [MainActivity] is asking the person, kept over a rotation. */
+internal class MainPrompts : androidx.lifecycle.ViewModel() {
+    var qrConflict by mutableStateOf<Pair<QrPairing.Code, String>?>(null)
+    var removingId by mutableStateOf<String?>(null)
+    var dialog by mutableStateOf<LegacyDialog?>(null)
 }

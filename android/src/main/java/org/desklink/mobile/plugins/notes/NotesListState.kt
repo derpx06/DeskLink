@@ -69,5 +69,13 @@ class NotesListState(private val context: Context, initial: NotesViewState, rail
 fun rememberNotesListState(context: Context): NotesListState {
     val scroll = androidx.compose.foundation.lazy.rememberLazyListState()
     val rail = rememberSaveable { NotesListState.railPref(context) }
-    return remember { NotesListState(context, NotesViewState.load(context), rail, scroll) }
+    val new = { NotesListState(context, NotesViewState.load(context), rail, scroll) }
+    // What is selected stays selected over a rotation.
+    return rememberSaveable(
+        saver = androidx.compose.runtime.saveable.listSaver(
+            save = { if (it.selecting) it.selected.toList() else emptyList() },
+            restore = { ids: List<String> -> new().apply { ids.forEach(::select) } },
+        ),
+        init = new,
+    )
 }

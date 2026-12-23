@@ -106,6 +106,8 @@ class NotesActivity : AppCompatActivity() {
         if (!intent.isReadable()) return finish()
         savedInstanceState?.let {
             editing.value = it.getString(STATE_EDITING)
+            // Turned while it was still asking about something shared: asked again, never dropped.
+            if (it.getBoolean(STATE_ASKING)) handle(intent)
         } ?: handle(intent)
         setContent { DeskLinkTheme(this) { Root() } }
     }
@@ -117,12 +119,15 @@ class NotesActivity : AppCompatActivity() {
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
-        if (intent.isReadable()) handle(intent)
+        if (!intent.isReadable()) return
+        setIntent(intent)
+        handle(intent)
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
         outState.putString(STATE_EDITING, editing.value)
+        outState.putBoolean(STATE_ASKING, pendingShare.value != null || pendingStreams.value != null)
     }
 
     private val pendingShare = mutableStateOf<Pair<String, String>?>(null)
@@ -249,6 +254,7 @@ class NotesActivity : AppCompatActivity() {
         /** True for a share sheet's intent: such a launch must finish without opening the app. */
         fun sharedIn(intent: Intent?) = intent?.action == Intent.ACTION_SEND || intent?.action == Intent.ACTION_SEND_MULTIPLE
         private const val STATE_EDITING = "editing"
+        private const val STATE_ASKING = "asking"
         const val EXTRA_SNIPPETS = "snippets"
 
         const val EXTRA_NOTE = "note"

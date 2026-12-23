@@ -125,7 +125,7 @@ internal fun NotesUi.EditorScreen(start: String, embedded: Boolean, inPane: Bool
     // The page look (icon, cover, font, width, small text) is the note's meta; a note not saved yet keeps it here until it has an id.
     fun lookOf(n: Note?) = PageLook.of(n?.icon, n?.cover, n?.font, n?.width, n?.small == true)
     var look by remember { mutableStateOf(lookOf(first)) }
-    var showPage by remember { mutableStateOf(false) }
+    var showPage by rememberSaveable { mutableStateOf(false) }
     var state by remember { mutableStateOf(EditorState.fromBody(body, Shelf::syncable)) }
 
     fun save() {
@@ -168,7 +168,7 @@ internal fun NotesUi.EditorScreen(start: String, embedded: Boolean, inPane: Bool
     c.onFind = { c.findOpen = true }
     val listState = androidx.compose.foundation.lazy.rememberLazyListState()
     val scope = androidx.compose.runtime.rememberCoroutineScope()
-    var showOutline by remember { mutableStateOf(false) }
+    var showOutline by rememberSaveable { mutableStateOf(false) }
     // Items in front of the blocks in the list: the cover (when there is one), the title and the meta line.
     val headerItems = 2 + (if (look.cover != PageLook.NONE && PageLook.coverColour(look.cover, t) != null) 1 else 0)
     fun scrollToBlock(index: Int) { scope.launch { listState.animateScrollToItem(headerItems + index.coerceAtLeast(0)) } }
