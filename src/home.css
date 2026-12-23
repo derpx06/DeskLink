@@ -116,7 +116,7 @@ button.home-q.on { background-color: @dl_accent_container; color: @dl_accent_tex
 /* The two cards. */
 .home-widget, .home-notif-card { padding: 6px 0; border-radius: 24px; }
 .home-widget > :not(.home-widget-head), .home-notif-card > :not(.home-widget-head) { margin: 0; }
-.home-widget-head { padding: 12px 18px 4px; min-height: 0; }
+.home-widget-head { padding: 12px 18px 4px; margin: 0; min-height: 0; }
 .home-widget-title, .home-shelf-title { font-size: 2em; letter-spacing: -0.02em; }
 .home-widget .dl-end-link { font-size: 0.93em; font-weight: 600; color: @dl_accent_text; padding: 0; min-height: 0; }
 .home-notif-row { padding: 9px 18px; }

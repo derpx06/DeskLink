@@ -404,10 +404,8 @@ fn empty_words(phone: &str, step: bool, reachable: bool) -> String {
     } else if !reachable {
         format!("{phone} is away. Its contacts show here once it is back and shares them.")
     } else {
-        format!(
-            "Allow contacts on {phone} and they sync over your Wi-Fi. They are kept here \
-             encrypted, and removed when you unpair."
-        )
+        // Allowed, or a build that cannot be asked: both read right.
+        format!("{phone} has no contacts, or does not share them.")
     }
 }
 
@@ -1375,7 +1373,7 @@ mod tests {
             no_match_words(" zed "),
             "Nothing matches \u{201c}zed\u{201d}"
         );
-        assert!(empty_words("Pixel 9", false, true).starts_with("Allow contacts on Pixel 9"));
+        assert!(empty_words("Pixel 9", false, true).starts_with("Pixel 9 has no contacts"));
         assert_eq!(
             empty_words("Pixel 9", false, false),
             "Pixel 9 is away. Its contacts show here once it is back and shares them."

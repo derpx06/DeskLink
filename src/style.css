@@ -315,6 +315,7 @@ button.destructive-action:disabled, button.destructive:disabled { opacity: 0.5; 
 /* Home: one container per region, rows divided by hairlines. */
 .home-region-head { min-height: 40px; }
 .dl-end-link { margin-right: -12px; }
+.home-widget-head .dl-end-link { margin-right: 0; margin-left: 0; }
 .dl-end-link:dir(rtl) { margin-right: 0; margin-left: -12px; }
 
 .home-region.stale { opacity: 0.6; }

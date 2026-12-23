@@ -116,8 +116,10 @@ fn drawn(kind: &str, px: i32, away: bool) -> gtk::Image {
     let draw = {
         let kind = kind.clone();
         move |image: &gtk::Image| {
-            if let Some(texture) = render(&kind, px, away) {
-                image.set_paintable(Some(&texture));
+            match render(&kind, px, away) {
+                Some(texture) => image.set_paintable(Some(&texture)),
+                // No SVG loader on this system: the plain icon, not a blank.
+                None => image.set_icon_name(Some(crate::window::words::device_type_icon(&kind))),
             }
         }
     };

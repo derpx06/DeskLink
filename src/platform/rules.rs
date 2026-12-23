@@ -667,7 +667,7 @@ pub fn evaluate(probe: &Probe) -> Vec<Check> {
             "sound",
             "Sound with the device",
             Level::Missing,
-            format!("{pulse}Sound with the device needs PipeWire, its successor (other apps keep working)."),
+            format!("{pulse}Sound with the device needs PipeWire (other apps keep working)."),
             Some(PIPEWIRE),
         )
         .tech("No $XDG_RUNTIME_DIR/pipewire-0 socket.")

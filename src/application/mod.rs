@@ -212,6 +212,7 @@ mod imp {
             self.obj().report_previous_crash();
             register_bundled_fonts();
             install_brand_styles();
+            round_when_composited();
             crate::startup("styles and fonts ready");
             // A logout, a reboot or `kill` quits like File > Quit does, so
             // glide gives the pointer back on the way out.
@@ -424,6 +425,28 @@ fn new_bucket_questions(
         .filter(|offer| told.insert(offer.device.clone()))
         .cloned()
         .collect()
+}
+
+/// GTK picks a window's frame once, when it is first shown: opened before the
+/// X11 compositor (a login that is still starting) it keeps square corners for
+/// good. Swap the frame's class when the compositor comes or goes.
+fn round_when_composited() {
+    let Some(display) = gtk::gdk::Display::default() else {
+        return;
+    };
+    display.connect_composited_notify(|display| {
+        let (old, new) = if display.is_composited() {
+            ("solid-csd", "csd")
+        } else {
+            ("csd", "solid-csd")
+        };
+        for window in gtk::Window::list_toplevels() {
+            if window.has_css_class(old) {
+                window.remove_css_class(old);
+                window.add_css_class(new);
+            }
+        }
+    });
 }
 
 glib::wrapper! {
