@@ -2,18 +2,19 @@
 .doc main{padding:0 var(--pad) clamp(80px,12vh,144px);overflow:clip}
 /* the top of every reading page is the hero's sky, over the edge of the page: the same colours, curve and lit rim */
 .mast{position:relative;isolation:isolate;--rim:#ffd2bd;margin-bottom:clamp(30px,4vw,56px);padding:clamp(124px,18vh,190px) 0 calc(clamp(44px,6vh,72px) + 7vw);color:#fff}
-.wide .mast>div{max-width:70ch;margin:0 auto}
+.wide .mast>div{max-width:43em;margin:0 auto}
 .mast::before,.mast::after{content:"";position:absolute;left:50%;translate:-50%}
 .mast::before{z-index:-2;inset-block:0;width:100vw;background:radial-gradient(70vw 9vw at 50% calc(100% - 5vw),rgba(255,176,168,.6),transparent 74%),linear-gradient(180deg,#3d25c4,#5138d8 60%,#6853ea)}
 .mast::after{z-index:-1;bottom:-3vw;width:130vw;height:9vw;border-radius:50%/100% 100% 0 0;background:var(--bg);box-shadow:0 -1px 0 var(--rim)}
 [data-theme=night] .mast{--rim:rgb(var(--g2)/.7)} [data-theme=night] .mast::before{background:radial-gradient(64vw 12vw at 50% calc(100% - 5vw),rgb(var(--g2)/.26),transparent 74%),radial-gradient(90vw 24vw at 50% 100%,rgb(var(--g1)/.42),transparent 76%),linear-gradient(var(--sky0),var(--sky1))}
 .mast+*{margin-top:0!important}
-.prose{max-width:70ch;margin:0 auto;font-size:17px;line-height:1.65;color:var(--fg)}
+/* in em, not ch: a width in letters changes when the real font arrives, and the page jumped */
+.prose{max-width:43em;margin:0 auto;font-size:17px;line-height:1.65;color:var(--fg)}
 .prose.wide{max-width:1040px}
 .kicker{margin:0 0 14px;font-weight:600;color:rgb(255 255 255/.86)}
 .prose h1{margin:0;font-size:clamp(42px,5vw + 8px,76px)}
 .prose h1 em{padding:0 .08em .12em 0;margin-bottom:-.12em;font-weight:480;background:var(--link,linear-gradient(100deg,#ffe2a8 12%,#ffb48c 46%,#ff93b8 86%));background-clip:text;-webkit-background-clip:text;color:transparent;-webkit-box-decoration-break:clone;box-decoration-break:clone}
-.prose .lede,.lede{margin:22px 0 0;max-width:58ch;font-size:clamp(18px,.4vw + 15px,21px);line-height:1.55;color:var(--fg2)} .mast .lede{color:rgb(255 255 255/.9);text-wrap:pretty} .mast .lede code{background:rgb(255 255 255/.14);color:inherit}
+.prose .lede,.lede{margin:22px 0 0;max-width:35.65em;font-size:clamp(18px,.4vw + 15px,21px);line-height:1.55;color:var(--fg2)} .mast .lede{color:rgb(255 255 255/.9);text-wrap:pretty} .mast .lede code{background:rgb(255 255 255/.14);color:inherit}
 .prose h2{margin:2.4em 0 .5em;font-size:clamp(27px,1.6vw + 14px,38px);line-height:1.1;scroll-margin-top:88px}
 .prose h3{margin:1.8em 0 .4em;font-size:22px;line-height:1.25;letter-spacing:-.015em;scroll-margin-top:88px}
 .prose p,.prose ul,.prose ol{margin:0 0 1em}

@@ -154,7 +154,8 @@ html:not([data-theme=night]) .wn,[data-theme=night] .wd{display:none}
     /* depth on the way down: pictures travel a little slower than the page, near things a little faster than what is behind them */
     @keyframes drift{from{translate:0 -6%}to{translate:0 6%}} .places img{scale:1.13;animation:drift linear both;animation-timeline:view()}
     @keyframes near{from{translate:0 var(--by,60px)}} .quick>img,.notes .pile,.bucket .ph,.air .p,.card .peek,.card .scan{animation:near linear both;animation-timeline:view();animation-range:entry 0% cover 48%} .quick>img,.notes .pile{--by:36px;animation-range:entry 0% cover 32%} .bucket .ph{--by:120px} .air .p{--by:70px} .card .peek{--by:90px} .card .scan{--by:90px} .fx-word{--by:.2em;animation:near linear both;animation-timeline:view();animation-range:entry 0% entry 100%}
-    @keyframes rise{from{translate:0 56px;scale:.965}} .tile,.panel,.card{animation:rise linear both;animation-timeline:view();animation-range:entry 0% entry 55%}}
+    /* moved only, never resized: a card that changes size is drawn again at every step. On a phone they stand still: each would be a layer of its own, the whole way down */
+    @keyframes rise{from{translate:0 56px}} @media (min-width:761px){.tile,.panel,.card{animation:rise linear both;animation-timeline:view();animation-range:entry 0% entry 55%}}}
 }
 @media (max-aspect-ratio:9/10){.back::after,.milk::after{background:radial-gradient(90vw 30svh at 34% 48%,var(--lamp),transparent 74%),radial-gradient(84vw 28svh at 72% 60%,var(--lamp2),transparent 74%)}}
 
@@ -214,7 +215,7 @@ html:not([data-theme=night]) .wn,[data-theme=night] .wd{display:none}
 @media (max-width:389px){.notes .pile{zoom:.5}} @media (max-width:340px){.notes .pile{zoom:.43}}
 
 /* ---------- each scene has its own light: a disc that rises after the hero and travels with the devices. Violet, then peach, then blue ---------- */
-.orb{width:1200px;height:600px;margin:-600px 0 0 -600px;transform-origin:50% 100%;border-radius:600px 600px 0 0;will-change:transform} .orb,.orb::before,.orb::after{background:linear-gradient(rgb(var(--o)/var(--oa)),rgb(var(--o)/0));box-shadow:inset 0 4px 2px -2px var(--oe),0 -34px 90px -40px rgb(var(--o)/.8)}
+.orb{width:1200px;height:600px;margin:-600px 0 0 -600px;transform-origin:50% 100%;border-radius:600px 600px 0 0;clip-path:inset(-160px -160px 0);will-change:transform} /* cut off at the foot: its glow drew a line there */ .orb,.orb::before,.orb::after{background:linear-gradient(rgb(var(--o)/var(--oa)),rgb(var(--o)/0));box-shadow:inset 0 4px 2px -2px var(--oe),0 -34px 90px -40px rgb(var(--o)/.8)}
 .orb{--oa:.62;--oe:#fff;--o:176 160 255} .orb::before,.orb::after{content:"";position:absolute;inset:0;border-radius:inherit;opacity:0;transition:opacity .7s} .orb::before{--o:255 190 172;--oa:.8} .orb::after{--o:158 180 255;--oa:.8}
 [data-theme=night] .orb{--oa:.5;--oe:rgb(var(--hi)/.85);--o:var(--g1)} [data-theme=night] .orb::before{--o:214 104 116;--oa:.42} [data-theme=night] .orb::after{--o:62 88 226;--oa:.5}
 :is([data-beat=copy],[data-beat=remote]) .orb::before,:is([data-beat=files],[data-beat=terminal]) .orb::after{opacity:1}

@@ -54,9 +54,10 @@ export function start() {
     const seen: [HTMLElement, number, number, number, number][] = [];
     const see = (n: string | HTMLElement, a: number, da: number, b = 99, db = .1) => (typeof n === "string" ? q(n) as HTMLElement[] : [n]).forEach((e) => seen.push([e, a, da, b, db]));
     const words = new Set<Element>([...beats, ...q(".say, .lip > *")]);
-    const look = () => { const t = tl.time(); const all = new Map<HTMLElement, number>(); for (const [e, a, da, b, db] of seen) all.set(e, Math.max(all.get(e) ?? 0, Math.min(1, (t - a) / da, 1 - (t - b) / db))); for (const [e, o] of all) {
-      // a picture that cannot be seen is kept, all but transparent: taking it away and bringing it back made the browser draw it again, a flash and a late frame each time
-      const s = String(+Math.max(words.has(e) ? 0 : .004, o).toFixed(3)); if (e.style.opacity === s) continue;
+    const look = () => { const t = tl.time(); const all = new Map<HTMLElement, number>(), near = new Set<HTMLElement>(); for (const [e, a, da, b, db] of seen) { all.set(e, Math.max(all.get(e) ?? 0, Math.min(1, (t - a) / da, 1 - (t - b) / db))); if (t > a - .8 && t < b + .8) near.add(e); } for (const [e, o] of all) {
+      // a picture about to be seen (or just gone) is kept, all but transparent: bringing it back at the last moment made the browser draw it again, a flash and a late frame each time.
+      // One that is further off is put away: kept all the way, they filled a phone's graphics memory, and what was on the screen went missing instead
+      const s = String(+Math.max(words.has(e) || !near.has(e) ? 0 : .004, o).toFixed(3)); if (e.style.opacity === s) continue;
       e.style.opacity = s; e.style.visibility = +s ? "visible" : "hidden"; e.classList.toggle("gone", o < .5);
     } };
 
