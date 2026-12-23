@@ -18,6 +18,8 @@ use gtk::gio::prelude::*;
 use gtk::glib::variant::{ObjectPath, ToVariant};
 use gtk::{gio, glib};
 
+use super::screen::MAX_SCREEN_SIDE;
+
 pub(crate) const PORTAL_BUS: &str = "org.freedesktop.portal.Desktop";
 pub(crate) const PORTAL_PATH: &str = "/org/freedesktop/portal/desktop";
 const REQUEST_INTERFACE: &str = "org.freedesktop.portal.Request";
@@ -36,7 +38,7 @@ const PERSIST_FOR_SESSION: u32 = 1;
 /// For a phone opted in to keep its approval: remembered until revoked.
 const PERSIST_UNTIL_REVOKED: u32 = 2;
 /// Largest screen dimension accepted anywhere in the remote-desktop path.
-const MAX_SCREEN_DIMENSION: f64 = 8192.0;
+const MAX_SCREEN_DIMENSION: f64 = MAX_SCREEN_SIDE as f64;
 /// Longest run of typed text one input packet may carry.
 const MAX_TYPED_TEXT_BYTES: usize = 1024;
 
@@ -107,7 +109,10 @@ fn parse_stream(
         .and_then(|value| value.get::<(i32, i32)>())
         .or(virtual_size)
         .ok_or_else(|| "Desktop portal omitted screen stream dimensions".to_string())?;
-    if node_id == 0 || !(1..=8192).contains(&width) || !(1..=8192).contains(&height) {
+    if node_id == 0
+        || !(1..=MAX_SCREEN_SIDE).contains(&width)
+        || !(1..=MAX_SCREEN_SIDE).contains(&height)
+    {
         return Err("Desktop portal returned invalid screen stream metadata".to_string());
     }
     Ok(PortalStream {
@@ -2051,7 +2056,7 @@ mod tests {
         packet.set("y", -50);
         assert_eq!(
             input_actions(&packet).unwrap(),
-            vec![PortalInputAction::AbsoluteMotion(8192.0, 0.0)]
+            vec![PortalInputAction::AbsoluteMotion(MAX_SCREEN_DIMENSION, 0.0)]
         );
     }
 

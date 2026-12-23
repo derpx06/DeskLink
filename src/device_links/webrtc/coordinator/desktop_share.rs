@@ -259,6 +259,8 @@ pub(crate) fn take_share_failures() -> Vec<(String, String)> {
 pub(super) fn tell_desk_about_failure(reason: &str) -> bool {
     reason != crate::device_links::webrtc::remote_desktop_portal::DECLINED_HERE
         && reason != crate::device_links::webrtc::remote_desktop_portal::LOCKED_HERE
+        // The prompt itself is still up here.
+        && reason != super::share_worker::APPROVE_FIRST
 }
 
 /// Held while a share waits for the portal's answer; gone when it answers

@@ -521,6 +521,24 @@ pub(crate) fn on_phone_request(device_id: &str, packet: &NetworkPacket) {
     }
 }
 
+/// A phone's request that needs `key` allowed at this computer: the same
+/// prompt as the phone's own ask for it. A "Not now" just answered holds.
+pub(crate) fn ask_here(device_id: &str, key: &'static str) {
+    if declined_here(device_id, key) {
+        return;
+    }
+    if with_incoming(|pending| add_incoming(pending, device_id, key, Instant::now())) {
+        if let Ok(mut told) = NOTIFIED.lock() {
+            told.retain(|(device, known)| !(device == device_id && *known == key));
+        }
+    }
+}
+
+/// Whether "Not now" was the answer here lately.
+pub(crate) fn declined_here(device_id: &str, key: &str) -> bool {
+    declined_lately(device_id, key, Instant::now())
+}
+
 /// The phone's asks waiting here, oldest first.
 pub(crate) fn incoming() -> Vec<Incoming> {
     let now = Instant::now();

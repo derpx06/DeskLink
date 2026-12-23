@@ -167,6 +167,11 @@ pub(crate) fn answer_video_caps(twcc_id: Option<u32>, h264: bool) -> gst::Caps {
     caps
 }
 
+/// Largest side of a computer's screen on the whole path (the phone's
+/// `MAX_SCREEN_SIDE` is the same). X11 captures every monitor at once: three
+/// 4K ones side by side are 11520 wide.
+pub(crate) const MAX_SCREEN_SIDE: i32 = 16384;
+
 /// Bounds the encoded phone-facing stream while preserving its display aspect
 /// ratio. Dimensions are taken from the portal's logical monitor geometry and
 /// are untrusted until range-checked.
@@ -175,7 +180,7 @@ pub(crate) fn stream_dimensions(
     height: i32,
     max_dimension: i32,
 ) -> Result<(i32, i32), String> {
-    if !(1..=8192).contains(&width) || !(1..=8192).contains(&height) {
+    if !(1..=MAX_SCREEN_SIDE).contains(&width) || !(1..=MAX_SCREEN_SIDE).contains(&height) {
         return Err("Desktop screen dimensions are invalid".to_string());
     }
     let max_dimension = max_dimension.clamp(MIN_DIMENSION as i32, MAX_DIMENSION as i32);

@@ -185,7 +185,8 @@ impl DesktopScreenCapture {
         continuity: Option<RtpContinuity>,
         pinned: Option<(i32, i32)>,
     ) -> Result<Self, String> {
-        if !(1..=8192).contains(&width) || !(1..=8192).contains(&height) {
+        let sides = 1..=super::MAX_SCREEN_SIDE;
+        if !sides.contains(&width) || !sides.contains(&height) {
             return Err("The desktop portal returned invalid screen stream metadata".to_string());
         }
         let request = request.served(width, height);

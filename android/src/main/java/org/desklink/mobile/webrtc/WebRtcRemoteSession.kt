@@ -185,7 +185,7 @@ data class WebRtcRemoteSessionControlMessage(
         }
         require((fps ?: 1) in 1..240) { "DeskLink frame rate is invalid" }
         if (screenWidth != null && screenHeight != null) {
-            require(screenWidth in 1..8192 && screenHeight in 1..8192) {
+            require(screenWidth in 1..MAX_SCREEN_SIDE && screenHeight in 1..MAX_SCREEN_SIDE) {
                 "DeskLink remote screen geometry is invalid"
             }
             require(screenRotation == null || screenRotation in setOf(0, 90, 180, 270)) {
@@ -241,6 +241,8 @@ data class WebRtcRemoteSessionControlMessage(
         const val VERSION = 1
         const val MESSAGE_TYPE = "desklink.remote-session.v1"
         private const val MAX_AGE_MILLIS = 60_000L
+        /** Largest side of a computer's screen: the desk's `MAX_SCREEN_SIDE` (three 4K monitors are 11520 wide). */
+        private const val MAX_SCREEN_SIDE = 16384
         val AUDIO_ACTIONS = setOf("mute", "unmute", "volume")
         const val DESK_TO_PHONE = "desk-to-phone"
         const val PHONE_TO_DESK = "phone-to-desk"

@@ -267,12 +267,53 @@ impl CaptureFrom {
     }
 }
 
-/// Said on both sides when a device asks to extend a desktop that has no
-/// dialog to ask with, before it was approved here. Not the desk being
-/// unable to extend: after Approve the same request works.
-const APPROVE_FIRST: &str = "This desktop has no screen-sharing dialog to ask permission with. \
-     Approve this phone in DeskLink on the computer first \
-     (device page → Remote Control → Approve…)";
+/// Nobody answered DeskLink's own prompt at this computer.
+pub(super) const APPROVE_FIRST: &str =
+    "Nobody allowed it on the computer. Tap Allow in DeskLink there, then try again.";
+
+/// How long the prompt is waited for: under the phone's own 135 s, like the
+/// desktop portal's dialog.
+const APPROVAL_WAIT: std::time::Duration = std::time::Duration::from_secs(110);
+
+/// This desktop has no dialog of its own to ask with (X11, wlroots): DeskLink
+/// asks at this computer ("<phone> asks to control this computer", Allow, Not
+/// now) and the share waits for the answer, as it does for a portal's dialog.
+/// Only the click here grants anything. `any`: a grant of any kind counts.
+fn approved_here(
+    device_id: &str,
+    any: bool,
+    cancel: &std::sync::atomic::AtomicBool,
+) -> Result<(), String> {
+    use crate::device_links::{asks, config};
+    let approved = || {
+        config::remote_desktop_token(device_id).is_some_and(|token| {
+            any || token == crate::device_links::webrtc::x11_desktop::DESK_APPROVAL
+        })
+    };
+    if approved() {
+        return Ok(());
+    }
+    // A token of another session's portal says nothing here, and it would
+    // make the ask look answered.
+    config::set_remote_desktop_token(device_id, None);
+    asks::ask_here(device_id, "control");
+    let until = std::time::Instant::now() + APPROVAL_WAIT;
+    while std::time::Instant::now() < until {
+        if approved() {
+            return Ok(());
+        }
+        if asks::declined_here(device_id, "control") {
+            return Err(
+                crate::device_links::webrtc::remote_desktop_portal::DECLINED_HERE.to_string(),
+            );
+        }
+        if cancel.load(std::sync::atomic::Ordering::Acquire) {
+            return Err("The request was cancelled".to_string());
+        }
+        std::thread::sleep(std::time::Duration::from_millis(200));
+    }
+    Err(APPROVE_FIRST.to_string())
+}
 
 /// The phone as a second display (F2): a virtual monitor of `pixels`, its
 /// scale set so it is readable, input through EIS. Returns what the share
@@ -293,16 +334,10 @@ fn start_extended_display(
     // sway, Hyprland, X11: nothing asks when the screen is added, so the
     // device must already be approved for control here: at the desk
     // (Approve…) or through the portal's dialog where one exists.
-    let approval = crate::device_links::config::remote_desktop_token(device_id);
     // On X11 only the desk's own approval counts, as for a mirror: a token left by a portal
     // in another session says nothing about this one.
-    let approved = if wayland {
-        approval.is_some()
-    } else {
-        approval.as_deref() == Some(crate::device_links::webrtc::x11_desktop::DESK_APPROVAL)
-    };
-    if (wlr || !wayland) && !approved {
-        return Err(APPROVE_FIRST.to_string());
+    if wlr || !wayland {
+        approved_here(device_id, wayland, cancel)?;
     }
     if !wayland {
         let extend = x11_extend::X11Extend::start(pixels)?;
@@ -782,18 +817,8 @@ fn share_screen(device_id: &str, share: &Share, kept: Option<Opened>) -> ShareEn
             request.extend,
             crate::device_links::webrtc::x11_desktop::wanted,
         ) {
-            // No portal, so no dialog here: only a phone approved at this
-            // desk (Remote Control → Approve…) may share it.
-            if crate::device_links::config::remote_desktop_token(&device_id).as_deref()
-                != Some(crate::device_links::webrtc::x11_desktop::DESK_APPROVAL)
-            {
-                return Err(
-                    "This X11 desktop has no screen-sharing portal to ask permission with. \
-                                Approve this phone in DeskLink on the computer first \
-                                (device page → Remote Control → Approve…)"
-                        .to_string(),
-                );
-            }
+            // No portal, so no dialog here: DeskLink asks itself.
+            approved_here(&device_id, false, &cancel)?;
             let desk = crate::device_links::webrtc::x11_desktop::X11Desktop::connect()?;
             let screen = desk.active();
             peer.start_desktop_screen_capture(
@@ -963,7 +988,6 @@ fn share_screen(device_id: &str, share: &Share, kept: Option<Opened>) -> ShareEn
             // mirrors instead of repeating it on Try again.
             let extend_failed = told.is_none()
                 && request.extend.is_some()
-                && reason != APPROVE_FIRST
                 && super::desktop_share::tell_desk_about_failure(&reason);
             let now = now_millis();
             let denied = remote_session::sessions().lock().ok().and_then(|mut open| {
