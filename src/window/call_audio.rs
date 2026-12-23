@@ -33,11 +33,9 @@ fn words(state: &CallAudio, phone: &str, on: bool) -> (String, Option<&'static s
             "This computer's sound system cannot take calls yet".into(),
             install().map(|_| "Copy command"),
         ),
-        CallAudio::NotPaired => ("Not paired over Bluetooth yet".into(), Some("Pair")),
-        CallAudio::Which(_) => (
-            format!("Which Bluetooth device is {phone}?"),
-            Some("Choose"),
-        ),
+        CallAudio::NotPaired | CallAudio::Which(_) => {
+            ("Not paired over Bluetooth yet".into(), Some("Pair"))
+        }
         CallAudio::Phone(found) if on && found.connected => {
             ("On: the sound of every call comes here".into(), None)
         }
@@ -307,18 +305,22 @@ impl Row {
         });
     }
 
-    /// Phones are paired and none has this one's name: the person says which.
+    /// Phones are paired and none has this one's name: most likely it is not
+    /// paired yet, so that comes first. One of them only when the person says
+    /// so: a wrong one would bring somebody else's calls here.
     fn choose(self: &Rc<Self>, phones: &[BluetoothPhone]) {
-        let dialog = super::ui_kit::alert(Some(&format!("Which one is {}?", self.phone)), None);
+        let dialog = super::ui_kit::alert(
+            Some(&format!("Pair {}", self.phone)),
+            Some("Already paired under another name? Choose it here."),
+        );
         // Stacked answers go up from the first: Cancel at the bottom.
         dialog.add_response("close", "Cancel");
-        dialog.add_response("pair", "Pair another device");
         for (index, found) in phones.iter().enumerate().rev() {
             dialog.add_response(&index.to_string(), &found.name);
         }
-        if phones.len() == 1 {
-            dialog.set_response_appearance("0", adw::ResponseAppearance::Suggested);
-        }
+        dialog.add_response("pair", "Pair now");
+        dialog.set_response_appearance("pair", adw::ResponseAppearance::Suggested);
+        dialog.set_default_response(Some("pair"));
         dialog.set_close_response("close");
         let (weak, phones) = (Rc::downgrade(self), phones.to_vec());
         dialog.connect_response(None, move |_, response| {

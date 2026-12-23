@@ -187,7 +187,7 @@ button.dl-side-status.rail { padding: 0; min-width: 0; }
 .sidebar-footer { padding-top: 0; padding-bottom: 12px; }
 /* A count that goes to zero: a quiet fill (colour is for status), 18 high, in the row's name too. */
 .count-badge {
-  min-width: 18px;
+  min-width: 10px;
   min-height: 18px;
   padding: 0 6px;
   border-radius: 8px;
@@ -332,7 +332,6 @@ button.destructive-action:disabled, button.destructive:disabled { opacity: 0.5; 
 .dl-actions-list > row + row { border-top: 1px solid @dl_hairline; }
 .dl-actions-list > row:hover { background-color: alpha(@dl_text, 0.05); }
 .dl-actions-list > row:focus-visible { outline: 2px solid @dl_accent_text; outline-offset: -2px; }
-image.dl-action-icon { color: @dl_text_dim; }
 /* The glyph of a chevron ends where a step's button does. */
 .dl-actions-list button.dl-icon-btn { margin-right: -20px; }
 .dl-actions-list button.dl-icon-btn:dir(rtl) { margin-right: 0; margin-left: -20px; }
@@ -748,10 +747,6 @@ progressbar.thin > trough { background-color: @surface_2; }
   70% { box-shadow: 0 0 0 10px alpha(@mint, 0); }
   100% { box-shadow: 0 0 0 0 alpha(@mint, 0); }
 }
-.dl-btn.call-answer, .dl-icon-btn.call-answer { background-color: @dl_success_text; color: white; }
-.dl-btn.call-answer:hover { background-color: shade(@dl_success_text, 1.1); }
-.dl-icon-btn.call-danger { background-color: @dl_error_container; color: @dl_on_error_container; }
-
 /* A PDF page in the viewer: paper on the stage. */
 .pdf-page {
   background-color: white;

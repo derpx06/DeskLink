@@ -165,7 +165,7 @@ pub(super) fn update(win: &DesklinkWindow, daemon: &DaemonHandle, device: &Devic
         page.append(&super::requirements::rows(&asks));
     }
     if device.trusted {
-        if let Some(call) = super::calls::card(daemon, device, false) {
+        if let Some(call) = super::calls::card(daemon, device, false, false) {
             page.append(&call);
         }
         for sound in super::sound::bars(daemon, device) {

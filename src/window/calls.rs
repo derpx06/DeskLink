@@ -120,6 +120,8 @@ pub(super) fn detail_words(phone: &str, status: &CallStatus, now_ms: i64) -> Str
     };
     // The name is the headline; the number goes here when both came.
     if let (Some(_), Some(number)) = (&call.contact_name, &call.number) {
+        // Never broken in the middle: it goes whole to the next line.
+        let number = number.replace(' ', "\u{a0}").replace('-', "\u{2011}");
         words.push_str(&format!(" · {number}"));
     }
     if status.muted && call.state != CallState::Ringing {
@@ -157,7 +159,7 @@ pub(crate) fn buttons(
             (
                 "decline",
                 "Decline",
-                "desklink-close-symbolic",
+                "desklink-call-symbolic",
                 CallButton::Kind(ButtonKind::Danger),
             ),
         ];
@@ -190,7 +192,7 @@ pub(crate) fn buttons(
         (
             "end",
             "End",
-            "desklink-close-symbolic",
+            "desklink-call-symbolic",
             CallButton::Kind(ButtonKind::Danger),
         ),
     ]
@@ -209,8 +211,14 @@ fn ringing_here(call: &PhoneCall) -> bool {
     call.incoming && call.state == CallState::Ringing
 }
 
-/// The call as a card (`compact`: the bar over other pages).
-pub(super) fn card(daemon: &DaemonHandle, device: &DeviceView, compact: bool) -> Option<gtk::Box> {
+/// The call as a card (`compact`: the bar over other pages; `icons`: its
+/// buttons without words, for a page with no room for them).
+pub(super) fn card(
+    daemon: &DaemonHandle,
+    device: &DeviceView,
+    compact: bool,
+    icons: bool,
+) -> Option<gtk::Box> {
     if !device.feature_transport_ready || !shown_here() {
         return None;
     }
@@ -287,14 +295,12 @@ pub(super) fn card(daemon: &DaemonHandle, device: &DeviceView, compact: bool) ->
         actions.set_widget_name("hero-wrap");
     }
     for (action, label, icon, look) in buttons(status) {
-        // The bar over other pages stays one line at any width: icons only,
-        // their words in the tooltip and for screen readers.
-        let button = if compact {
+        // The bar over other pages stays one line at any width: icons only
+        // where it is narrow, their words in the tooltip and for screen readers.
+        let button = if icons {
             let button = icon_button(icon, label);
-            match look {
-                CallButton::Answer => button.add_css_class("call-answer"),
-                CallButton::Kind(ButtonKind::Danger) => button.add_css_class("call-danger"),
-                CallButton::Kind(_) => {}
+            if matches!(look, CallButton::Answer) {
+                button.add_css_class("call-answer");
             }
             button
         } else {
@@ -308,6 +314,9 @@ pub(super) fn card(daemon: &DaemonHandle, device: &DeviceView, compact: bool) ->
                 }
             }
         };
+        if matches!(look, CallButton::Kind(ButtonKind::Danger)) {
+            button.add_css_class("call-danger");
+        }
         button.set_sensitive(can);
         if !can {
             button.set_tooltip_text(Some("Update DeskLink on the phone to answer here"));
@@ -333,7 +342,7 @@ pub(super) fn card(daemon: &DaemonHandle, device: &DeviceView, compact: bool) ->
         super::overview::add_wrapped(&actions, &button);
     }
     if offers_talk_here(call.state, here, device.lacks("telephony.host")) {
-        let button = if compact {
+        let button = if icons {
             icon_button(TALK_HERE_ICON, TALK_HERE)
         } else {
             super::ui_kit::button(ButtonKind::Tonal, TALK_HERE, Some(TALK_HERE_ICON))
@@ -388,15 +397,17 @@ pub(super) fn update_bar(win: &DesklinkWindow, daemon: &DaemonHandle, devices: &
         crate::device_links::calls::check_here(&device.id);
     }
     let shown = calling(devices).filter(|device| !on_overview(device));
+    let icons = imp.narrow.get() || imp.compact.get();
     let key = shown
         .map(|device| {
             let here = crate::device_links::calls::here(&device.id);
-            serde_json::to_string(&(&device.id, &device.call_status, here)).unwrap_or_default()
+            serde_json::to_string(&(&device.id, &device.call_status, here, icons))
+                .unwrap_or_default()
         })
         .unwrap_or_default();
     if *imp.call_bar_key.borrow() != key {
         imp.call_bar_key.replace(key);
-        match shown.and_then(|device| card(daemon, device, true)) {
+        match shown.and_then(|device| card(daemon, device, true, icons)) {
             Some(bar) => {
                 bar.set_margin_start(12);
                 bar.set_margin_end(12);
@@ -950,15 +961,15 @@ mod tests {
     fn the_detail_line_says_what_the_call_is_doing() {
         assert_eq!(
             detail_words("Pixel", &status(CallState::Ringing, true, false), 0),
-            "Incoming call on Pixel · +1 555 0100"
+            "Incoming call on Pixel · +1\u{a0}555\u{a0}0100"
         );
         assert_eq!(
             detail_words("Pixel", &status(CallState::Talking, true, true), 66_000),
-            "On a call · 1:05 · +1 555 0100 · muted"
+            "On a call · 1:05 · +1\u{a0}555\u{a0}0100 · muted"
         );
         assert_eq!(
             detail_words("Pixel", &status(CallState::Dialing, false, false), 0),
-            "Calling from Pixel… · +1 555 0100"
+            "Calling from Pixel… · +1\u{a0}555\u{a0}0100"
         );
     }
 
@@ -1099,7 +1110,7 @@ mod tests {
             device.feature_transport_ready = true;
             device.incoming_capabilities = vec![PACKET_TYPE_TELEPHONY_REQUEST.to_string()];
             device.call_status = Some(status(CallState::Ringing, true, false));
-            let bar = card(&daemon, &device, true).expect("a card for a ringing call");
+            let bar = card(&daemon, &device, true, true).expect("a card for a ringing call");
             let mut tips = Vec::new();
             fn walk(widget: &gtk::Widget, tips: &mut Vec<String>) {
                 if let Some(tip) = widget.tooltip_text() {

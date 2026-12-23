@@ -392,7 +392,6 @@ textview.dl-att-drop { box-shadow: inset 0 0 0 2px @dl_accent_text; }
   box-shadow: inset 0 0 0 1px @dl_edge;
 }
 .dl-reply-bar:focus-within { box-shadow: inset 0 0 0 2px @dl_accent_text; }
-.dl-btn.dl-dnd { background-color: @dl_accent_container; color: @dl_on_accent_container; }
 .dl-btn.dl-dnd:checked { background-color: @dl_accent; color: @dl_on_accent; }
 .dl-btn.dl-reply-send { min-height: 38px; min-width: 0; padding: 0 16px; font-weight: 600; font-size: 0.93em; }
 .dl-title-row + * .dl-note-list-flat > .dl-group-head:first-child { margin-top: 0; }
@@ -548,3 +547,11 @@ checkbutton.dl-theme-card:checked .dl-theme-thumb { box-shadow: 0 0 0 3px @dl_ac
 .away-art { border-radius: 30px; opacity: 1; }
 /* Empty states: the board's 28 px tile. */
 .dl-empty-tile { border-radius: 28px; }
+
+/* The buttons of a phone call. Here, after ui-kit.css: a later sheet wins over
+ * an earlier one whatever the selectors say, and in style.css the icon buttons
+ * stayed grey. Ending a call is the handset laid down, never a "close" cross. */
+.dl-btn.call-answer, .dl-icon-btn.call-answer { background-color: @dl_success_text; color: white; }
+.dl-btn.call-answer:hover { background-color: shade(@dl_success_text, 1.1); }
+.dl-icon-btn.call-danger { background-color: @dl_error_container; color: @dl_on_error_container; }
+.call-danger image { transform: rotate(135deg); }
