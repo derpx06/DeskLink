@@ -276,7 +276,7 @@ impl DaemonWorker {
                 let sent = self.feature_command(&id, on, |transport| transport.sound(&what, on));
                 // Off is local too: nothing plays on once the link is gone.
                 if !sent && !on {
-                    crate::device_links::webrtc::audio_session::end_all(&id);
+                    crate::device_links::webrtc::audio_session::end_one(&id, what == "desk-sound");
                 }
             }
             DaemonCommand::SetForwardNotifications(on) => {
@@ -597,13 +597,12 @@ impl DaemonWorker {
         let refused: Vec<String> = (self.devices.lock())
             .map(|devices| {
                 devices
-                    .iter()
-                    .filter(|(_, view)| {
-                        (view.sound.as_ref())
-                            .is_some_and(|sound| sound.sending.as_deref() == Some("mic"))
+                    .keys()
+                    .filter(|id| {
+                        crate::device_links::webrtc::audio_session::sends_microphone(id)
+                            && !settings.lets_hear_microphone(id)
                     })
-                    .map(|(id, _)| id.clone())
-                    .filter(|id| !settings.lets_hear_microphone(id))
+                    .cloned()
                     .collect()
             })
             .unwrap_or_default();
@@ -669,32 +668,12 @@ impl DaemonWorker {
             // What the phone asked of this computer's screen is ended above;
             // what is running with its sound or camera is stopped too, so one
             // "End" in the tray or the notification means everything.
-            let view = self
-                .devices
-                .lock()
-                .ok()
-                .and_then(|devices| devices.get(&id).cloned());
-            let Some(view) = view else {
-                continue;
-            };
-            if let Some(sound) = &view.sound {
-                if sound.sending.is_some() {
-                    self.handle_command(DaemonCommand::Sound(
-                        id.clone(),
-                        "desk-sound".into(),
-                        false,
-                    ));
-                }
-                if let Some(source) = &sound.hearing {
-                    let what = if source == "mic" {
-                        "phone-mic"
-                    } else {
-                        "phone-sound"
-                    };
-                    self.handle_command(DaemonCommand::Sound(id.clone(), what.into(), false));
-                }
+            // Read from the sessions themselves: a device's own `sound` and
+            // `capture` are filled in only on the copies the window gets.
+            for what in crate::device_links::webrtc::audio_session::switches_on(&id) {
+                self.handle_command(DaemonCommand::Sound(id.clone(), what.into(), false));
             }
-            if view.capture.is_some() {
+            if crate::device_links::webrtc::capture::status(&id).is_some() {
                 self.handle_command(DaemonCommand::Capture(
                     id.clone(),
                     "cancel".into(),

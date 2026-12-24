@@ -530,6 +530,30 @@ pub(super) fn ask_screen_sound(
     Ok(())
 }
 
+/// Said after every start and stop: what is recorded is what the session
+/// says. Two threads start and stop it (a switch here, a message from the
+/// phone), and whichever is last puts it right; without it a microphone could
+/// go on with every switch off, or in place of the computer's sound.
+pub(super) fn settle_sending(peer: &dyn PeerBackend, device_id: &str) {
+    use crate::device_links::webrtc::audio_session;
+    loop {
+        // One not live yet is left to its own start, which ends here too.
+        let wanted = match audio_session::status(device_id).0 {
+            Some(session) if !session.live => return,
+            session => session.map(|session| session.source),
+        };
+        match wanted {
+            now if now == peer.audio_sending() => return,
+            None => peer.stop_audio_send(),
+            Some(source) => {
+                if peer.start_audio_send(source).is_err() {
+                    return peer.stop_audio_send();
+                }
+            }
+        }
+    }
+}
+
 /// Sound with a screen share, holder side. A peer that reads an unasked
 /// `audio-ready` (a phone) is offered this computer's system sound as the
 /// share goes live; a computer viewer asks for it itself (`ask_screen_sound`)
@@ -561,11 +585,14 @@ pub(super) fn offer_screen_sound(
     }
     if let Err(error) = peer.start_audio_send(Source::System) {
         audio_session::stop(device_id, true, &build);
+        settle_sending(peer, device_id);
         // No sound is not a failed share.
         debug_log!("[DeskLink] No sound with the screen share: {error}");
         return Ok(());
     }
-    match audio_session::sending_started(device_id, &id, &build) {
+    let ready = audio_session::sending_started(device_id, &id, &build);
+    settle_sending(peer, device_id);
+    match ready {
         Some(ready) => send_remote_session_message(peer, wire, &ready),
         None => Ok(()),
     }
@@ -580,7 +607,7 @@ pub(super) fn end_screen_sound(peer: &dyn PeerBackend, wire: &WebRtcWireBinding,
     };
     let ended = audio_session::end_screen(&wire.peer_device_id, &build);
     if ended.sending {
-        peer.stop_audio_send();
+        settle_sending(peer, &wire.peer_device_id);
     }
     if ended.hearing {
         peer.stop_audio_playback();
@@ -703,10 +730,17 @@ pub(super) fn audio_send_failed(
     wire: &WebRtcWireBinding,
     sessions: &Arc<DeviceManager>,
     events: &Arc<Mutex<Vec<DaemonEvent>>>,
+    source: &str,
     detail: &str,
 ) {
     use crate::device_links::webrtc::audio_session;
     let device_id = &wire.peer_device_id;
+    // The last word of a recording already replaced: the one running is fine.
+    if (sessions.active_webrtc_peer(binding, attempt_id))
+        .is_ok_and(|peer| peer.audio_send_source().is_some_and(|now| now != source))
+    {
+        return;
+    }
     eprintln!("[DeskLink] Sound to {device_id} stopped: {detail}");
     let build = |kind, id: &str, sequence| {
         remote_session::ControlMessage::new(kind, attempt_id, wire, id, sequence, now_millis())
@@ -723,7 +757,7 @@ pub(super) fn audio_send_failed(
         DaemonEvent::SoundNotice {
             device_id: device_id.clone(),
             message: format!(
-                "The sound to {} stopped: this computer's sound system restarted. Turn it on again.",
+                "The sound to {} stopped: this computer could not record its sound. Turn it on again.",
                 binding.link.info.name
             ),
         },
@@ -766,7 +800,9 @@ pub(super) fn handle_audio_message(
     match audio_session::handle(device_id, message, mic_allowed, &build) {
         Step::Send { id, source, .. } => match peer.start_audio_send(source) {
             Ok(()) => {
-                if let Some(ready) = audio_session::sending_started(device_id, &id, &build) {
+                let ready = audio_session::sending_started(device_id, &id, &build);
+                settle_sending(&*peer, device_id);
+                if let Some(ready) = ready {
                     send_remote_session_message(&*peer, wire, &ready)?;
                 }
             }
@@ -774,6 +810,7 @@ pub(super) fn handle_audio_message(
                 eprintln!("[DeskLink] Could not send sound to {phone}: {error}");
                 peer.stop_audio_send();
                 let denied = audio_session::sending_failed(device_id, &id, &build);
+                settle_sending(&*peer, device_id);
                 send_remote_session_message(&*peer, wire, &denied)?;
             }
         },
@@ -806,7 +843,7 @@ pub(super) fn handle_audio_message(
             }
         }
         Step::StopSending(reason) => {
-            peer.stop_audio_send();
+            settle_sending(&*peer, device_id);
             if let Some(reason) = reason {
                 notice(audio_session::not_played_words(phone, &reason));
             }
@@ -933,12 +970,13 @@ pub(crate) fn audio_switch(
         }
     }
     if !on {
+        let stopped = audio_session::stop(device_id, sending, &build);
         if sending {
-            peer.stop_audio_send();
+            settle_sending(&**peer, device_id);
         } else {
             peer.stop_audio_playback();
         }
-        return match audio_session::stop(device_id, sending, &build) {
+        return match stopped {
             Some(stop) => send_remote_session_message(&**peer, wire, &stop),
             None => Ok(()),
         };
@@ -954,9 +992,12 @@ pub(crate) fn audio_switch(
         }
         if let Err(error) = peer.start_audio_send(Source::System) {
             audio_session::stop(device_id, true, &build);
+            settle_sending(&**peer, device_id);
             return Err(error);
         }
-        return match audio_session::sending_started(device_id, &id, &build) {
+        let ready = audio_session::sending_started(device_id, &id, &build);
+        settle_sending(&**peer, device_id);
+        return match ready {
             Some(ready) => send_remote_session_message(&**peer, wire, &ready),
             None => Ok(()),
         };
@@ -985,8 +1026,9 @@ fn ask_for_phone_sound(
     }
     // Sound both ways at once would loop: the newer one wins.
     if source == Source::System && audio_session::sending_system(device_id) {
-        peer.stop_audio_send();
-        if let Some(stop) = audio_session::stop(device_id, true, build) {
+        let stopped = audio_session::stop(device_id, true, build);
+        settle_sending(peer, device_id);
+        if let Some(stop) = stopped {
             send_remote_session_message(peer, wire, &stop)?;
         }
     }

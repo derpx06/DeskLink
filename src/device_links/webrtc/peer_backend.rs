@@ -100,6 +100,8 @@ pub trait PeerBackend: Send + Sync {
     fn stop_audio_playback(&self);
     fn start_audio_send(&self, source: AudioSource) -> Result<(), String>;
     fn audio_sending(&self) -> Option<AudioSource>;
+    /// The name of what records it, as `PeerEvent::AudioSendFailed` says it.
+    fn audio_send_source(&self) -> Option<String>;
     fn audio_sent(&self) -> u64;
     fn stop_audio_send(&self);
 }
@@ -248,6 +250,9 @@ impl PeerBackend for DesktopWebRtcPeer {
     }
     fn audio_sending(&self) -> Option<AudioSource> {
         DesktopWebRtcPeer::audio_sending(self)
+    }
+    fn audio_send_source(&self) -> Option<String> {
+        DesktopWebRtcPeer::audio_send_source(self)
     }
     fn audio_sent(&self) -> u64 {
         DesktopWebRtcPeer::audio_sent(self)

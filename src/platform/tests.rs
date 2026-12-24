@@ -202,6 +202,23 @@ fn a_flatpak_on_sway_without_its_controls_points_to_the_native_package() {
     assert!(!row(&native, "share").detail.contains("native package"));
 }
 
+/// LXQt 2 on Wayland names its compositor too; it is still a whole session.
+#[test]
+fn lxqt_on_labwc_starts_desklink_at_login_and_is_named() {
+    let desktop = "LXQt:labwc:wlroots";
+    let rows = evaluate(&Probe {
+        desktop: desktop.into(),
+        ..full()
+    });
+    assert_eq!(row(&rows, "autostart").level, Level::Ok);
+    assert_eq!(super::rules::desktop_name(desktop), "labwc");
+    let rows = evaluate(&Probe {
+        desktop: "labwc:wlroots".into(),
+        ..full()
+    });
+    assert_eq!(row(&rows, "autostart").level, Level::Limited);
+}
+
 #[test]
 fn wayland_without_a_portal_names_the_backend_for_the_desktop() {
     for (desktop, backend) in [

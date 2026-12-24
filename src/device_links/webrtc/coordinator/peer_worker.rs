@@ -509,8 +509,16 @@ pub(super) fn spawn_event_worker(
                             &error,
                         );
                     }
-                    PeerEvent::AudioSendFailed(error) => {
-                        audio_send_failed(&binding, &attempt_id, &wire, &sessions, &events, &error);
+                    PeerEvent::AudioSendFailed { source, error } => {
+                        audio_send_failed(
+                            &binding,
+                            &attempt_id,
+                            &wire,
+                            &sessions,
+                            &events,
+                            &source,
+                            &error,
+                        );
                     }
                     PeerEvent::ScreenFailed(error) => {
                         eprintln!("[DeskLink] WebRTC peer error: {error}");

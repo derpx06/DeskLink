@@ -828,7 +828,7 @@ fn open_picker(button: &gtk::CheckButton) {
     if PICKER_BUSY.with(|busy| busy.replace(true)) {
         return;
     }
-    let before = accent::choice();
+    let before = shown_choice();
     let initial = accent::custom_hex()
         .and_then(|hex| gtk::gdk::RGBA::parse(hex).ok())
         .unwrap_or(gtk::gdk::RGBA::new(0.13, 0.56, 0.64, 1.0));
@@ -872,14 +872,19 @@ fn open_picker(button: &gtk::CheckButton) {
     );
 }
 
+/// The swatch in force. "System" is the Match-system-look switch's job; the
+/// default pick is Ultramarine.
+fn shown_choice() -> String {
+    match accent::choice().as_str() {
+        "system" => "ultramarine".to_string(),
+        other => other.to_string(),
+    }
+}
+
 /// "Accent colour": the swatches, a note for high contrast and a Preview.
 pub(in crate::window) fn accent_row() -> adw::PreferencesRow {
     follow_style();
-    // "System" is the Match-system-look switch's job; the default pick is Ultramarine.
-    let current = match accent::choice().as_str() {
-        "system" => "ultramarine".to_string(),
-        other => other.to_string(),
-    };
+    let current = shown_choice();
     let current = current.as_str();
     let body = gtk::Box::builder()
         .orientation(gtk::Orientation::Vertical)

@@ -2606,3 +2606,52 @@ fn leaving_is_cleared_when_the_phone_is_back() {
     ));
     crate::device_links::webrtc::coordinator::forget_liveness(device);
 }
+
+/// Two threads start and stop the sound to the phone: whichever is last
+/// leaves the recording as the switches say, never a microphone nobody sees.
+#[test]
+fn what_is_recorded_for_the_phone_ends_as_the_switches_say() {
+    use crate::device_links::webrtc::audio::Source;
+    use crate::device_links::webrtc::peer_connection::tests as net;
+    use crate::device_links::webrtc::{audio_session, PeerBackend, WebRtcWireBinding};
+    let device = "settle-phone";
+    let pair = net::loopback();
+    net::wait_for_channels(
+        &pair.offerer_events,
+        &[crate::device_links::webrtc::WebRtcChannel::Control],
+    );
+    let peer: &dyn PeerBackend = &*pair.offerer;
+    let settle = || super::phone_remote::settle_sending(peer, device);
+    // A microphone started just after its switch went off.
+    peer.start_audio_send(Source::Mic).unwrap();
+    settle();
+    assert_eq!(peer.audio_sending(), None);
+    // One that took the place of the computer's sound just turned on.
+    let wire = WebRtcWireBinding {
+        sender_device_id: "offerer".into(),
+        peer_device_id: device.into(),
+        session_id: 11,
+        generation: 1,
+    };
+    let build = |kind, id: &str, sequence| {
+        crate::device_links::webrtc::remote_session::ControlMessage::new(
+            kind, "attempt", &wire, id, sequence, 1,
+        )
+    };
+    let (id, _) = audio_session::offer_desk_sound(device, false, &build);
+    peer.start_audio_send(Source::Mic).unwrap();
+    audio_session::sending_started(device, &id, &build).expect("it is live");
+    settle();
+    assert_eq!(peer.audio_sending(), Some(Source::System));
+    // A late stop does not silence what the switch says is on.
+    peer.stop_audio_send();
+    settle();
+    assert_eq!(peer.audio_sending(), Some(Source::System));
+    audio_session::end_one(device, false);
+    assert_eq!(audio_session::switches_on(device), ["desk-sound"]);
+    audio_session::end_one(device, true);
+    settle();
+    assert_eq!(peer.audio_sending(), None);
+    pair.offerer.close();
+    pair.answerer.close();
+}

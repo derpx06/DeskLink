@@ -104,7 +104,8 @@ impl DesktopWebRtcPeer {
         &self,
         source: crate::device_links::webrtc::audio::Source,
     ) -> Result<(), String> {
-        self.stop_audio_send();
+        let _turn = self.audio_send_turn();
+        self.end_audio_send();
         let send = crate::device_links::webrtc::audio::AudioSend::start(
             &self.pipeline,
             &self.webrtcbin,
@@ -123,7 +124,8 @@ impl DesktopWebRtcPeer {
         source: crate::device_links::webrtc::audio::Source,
         input: gst::Element,
     ) -> Result<(), String> {
-        self.stop_audio_send();
+        let _turn = self.audio_send_turn();
+        self.end_audio_send();
         let send = crate::device_links::webrtc::audio::AudioSend::start_from(
             &self.pipeline,
             &self.webrtcbin,
@@ -145,6 +147,14 @@ impl DesktopWebRtcPeer {
             .and_then(|send| send.as_ref().map(|send| send.source))
     }
 
+    /// The name of the element recording it, as an error names it.
+    pub(crate) fn audio_send_source(&self) -> Option<String> {
+        self.audio_send.lock().ok().and_then(|send| {
+            send.as_ref()
+                .map(super::super::audio::AudioSend::source_name)
+        })
+    }
+
     pub(crate) fn audio_sent(&self) -> u64 {
         self.audio_send
             .lock()
@@ -154,6 +164,17 @@ impl DesktopWebRtcPeer {
     }
 
     pub(crate) fn stop_audio_send(&self) {
+        let _turn = self.audio_send_turn();
+        self.end_audio_send();
+    }
+
+    fn audio_send_turn(&self) -> std::sync::MutexGuard<'_, ()> {
+        self.audio_send_turn
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+    }
+
+    fn end_audio_send(&self) {
         let send = self.audio_send.lock().ok().and_then(|mut s| s.take());
         if let Some(send) = send {
             let next = send.stop();

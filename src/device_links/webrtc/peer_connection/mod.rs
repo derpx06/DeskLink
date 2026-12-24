@@ -77,8 +77,12 @@ pub enum PeerEvent {
     ScreenFailed(String),
     /// The phone's incoming sound could not be played.
     AudioFailed(String),
-    /// This computer's sound stopped reaching the phone (the sound server restarted).
-    AudioSendFailed(String),
+    /// This computer's sound stopped reaching the phone (the sound server
+    /// restarted); `source` names the recording element that said so.
+    AudioSendFailed {
+        source: String,
+        error: String,
+    },
     Error(String),
     Closed,
 }
@@ -169,6 +173,9 @@ pub struct DesktopWebRtcPeer {
     audio_muted: Arc<AtomicBool>,
     /// This computer's sound or microphone going to the phone (F1).
     audio_send: Mutex<Option<super::audio::AudioSend>>,
+    /// Held across a whole start or stop: a share starts its sound here while
+    /// the phone asks for it on another thread, and both took the one pad.
+    audio_send_turn: Mutex<()>,
     /// The sound's SSRC and where its sequence continues.
     audio_continuity: Mutex<super::audio::Continuity>,
     /// Sends on `events` waiting for it to drain below the high-water mark,
@@ -330,6 +337,7 @@ impl DesktopWebRtcPeer {
             audio_wanted,
             audio_muted,
             audio_send: Mutex::new(None),
+            audio_send_turn: Mutex::new(()),
             held,
             audio_continuity: Mutex::new(super::audio::Continuity {
                 ssrc: loop {
@@ -852,18 +860,23 @@ fn log_pipeline_problems(pipeline: &gst::Pipeline, events: Sender<PeerEvent>) {
                     .and_then(|source| source.downcast_ref::<gst::Element>())
                     .and_then(|element| element.factory())
                     .map(|factory| factory.name().to_string());
+                let text = error.error().to_string();
+                let sending = |text| PeerEvent::AudioSendFailed {
+                    source: (error.src()).map_or_else(String::new, |src| src.name().to_string()),
+                    error: text,
+                };
                 let failed = match factory.as_deref() {
-                    Some("pipewiresink" | "pulsesink") => PeerEvent::AudioFailed,
-                    Some("pulsesrc") => PeerEvent::AudioSendFailed,
+                    Some("pipewiresink" | "pulsesink") => PeerEvent::AudioFailed(text),
+                    Some("pulsesrc") => sending(text),
                     // PipeWire also carries the screen: the sound's source is told by name.
                     Some("pipewiresrc")
                         if error.src().is_some_and(super::audio::is_sound_source) =>
                     {
-                        PeerEvent::AudioSendFailed
+                        sending(text)
                     }
                     _ => return gst::BusSyncReply::Drop,
                 };
-                let _ = events.send(failed(error.error().to_string()));
+                let _ = events.send(failed);
             }
             gst::MessageView::Warning(warning) => eprintln!(
                 "[DeskLink] GStreamer warning from {}: {} ({})",

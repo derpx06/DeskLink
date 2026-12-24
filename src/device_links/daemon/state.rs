@@ -394,6 +394,8 @@ pub(crate) fn push_error(errors: &Arc<Mutex<Vec<String>>>, error: String) {
         if errors.last().is_some_and(|last| last == &error) {
             return;
         }
+        // What the window says is a sentence; the log keeps what it was made from.
+        eprintln!("[DeskLink] told: {error}");
         errors.push(error);
         if errors.len() > MAX_PENDING_ERRORS {
             let excess = errors.len() - MAX_PENDING_ERRORS;

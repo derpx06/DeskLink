@@ -536,6 +536,7 @@ impl DesklinkWindow {
             sidebar.update(self, &devices, &device);
         }
         self.render_page(&daemon, &device);
+        prefs::refresh_dialog(self, &daemon, &device);
         calls::update_bar(self, &daemon, &devices);
     }
 

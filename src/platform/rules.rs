@@ -125,7 +125,8 @@ pub fn x11_session(session_type: Option<&str>, wayland_display: bool, x11_displa
 pub(super) fn desktop_name(current_desktop: &str) -> String {
     let name = current_desktop
         .split(':')
-        .rfind(|part| !part.trim().is_empty())
+        // `LXQt:labwc:wlroots`: the last one is a kind, not a name.
+        .rfind(|part| !matches!(part.trim(), "" | "wlroots"))
         .unwrap_or("");
     if name.is_empty() {
         "an unnamed desktop or window manager".to_string()
@@ -929,17 +930,22 @@ pub fn evaluate(probe: &Probe) -> Vec<Check> {
 
     // Start at login.
     rows.push(match family {
-        Family::BareWm | Family::Wlroots => check(
-            "autostart",
-            "Start at login",
-            Level::Limited,
-            format!(
-                "Add `{}` to your {}.",
-                startup_line(&probe.desktop).0,
-                startup_line(&probe.desktop).1
-            ),
-            None,
-        ),
+        // LXQt on labwc is a full session: it starts what is in autostart.
+        Family::BareWm | Family::Wlroots
+            if !probe.desktop.to_ascii_lowercase().contains("lxqt") =>
+        {
+            check(
+                "autostart",
+                "Start at login",
+                Level::Limited,
+                format!(
+                    "Add `{}` to your {}.",
+                    startup_line(&probe.desktop).0,
+                    startup_line(&probe.desktop).1
+                ),
+                None,
+            )
+        }
         _ => check(
             "autostart",
             "Start at login",

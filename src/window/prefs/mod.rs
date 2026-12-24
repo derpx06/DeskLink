@@ -95,68 +95,12 @@ pub(in crate::window) use your_devices::offers_failed;
 
 pub(super) fn update(win: &DesklinkWindow, daemon: &DaemonHandle, device: &DeviceView) {
     sync_live(&device.id);
-    let imp = win.imp();
-    let approving = imp.approving.borrow().contains(&device.id);
-    let approved = crate::device_links::config::remote_desktop_token(&device.id).is_some();
-    // Only what the switches cannot show by themselves: a switch the user
-    // just flipped already says so, and redrawing would move focus.
-    let settings = crate::device_links::config::app_settings();
-    // Glide's availability and problem; its switch and edge update in place.
-    let glide_status = crate::device_links::glide::status();
-    let needs = super::requirements::missing(&super::requirements::Facts::now(Some(device)));
-    let key = serde_json::to_string(&(
-        super::requirements::key(&needs),
-        format!(
-            "{:?}{:?}{}{}{:?}{}{}",
-            glide_status.availability,
-            glide_status.problem,
-            glide_status.asking,
-            glide_status.can_ask_again,
-            glide_status.ready,
-            crate::device_links::glide::phone_needs_service(&device.id),
-            device.feature_transport_ready
-        ),
-        // The phone's "allowed" report changes the glide row's words.
-        crate::device_links::glide::phone_allows(&device.id),
-        crate::device_links::glide::phone_locked(&device.id),
-        // Every feature only the phone can turn on, and its ask.
-        format!(
-            "{:?}{:?}",
-            crate::device_links::glide::phone_ask(&device.id),
-            super::requirements::PhoneFacts::from_device(device).steps
-        ),
-        &device.id,
-        &device.name,
-        approving,
-        approved,
-        device.terminal_access,
-        // The overview's lines ride with the top bar's.
-        (
-            top_bar_key(),
-            (0..5)
-                .map(|index| section_status(index, &settings, device, &glide_status))
-                .collect::<Vec<_>>(),
-            connection_line(device),
-        ),
-        settings.forward_notifications,
-        &settings.forward_apps,
-        crate::device_links::desk_notifications::seen_apps(),
-        (
-            settings.desk_mic_to_phone,
-            settings.session_password.is_some(),
-        ),
-        // The per-device choices and the "Your devices" lines (no round
-        // trip: it changes with every reading).
-        (
-            &settings.peer_prefs,
-            your_devices::signature(daemon),
-            crate::device_links::folders::bucket_on(&device.id),
-        ),
-    ))
-    .unwrap_or_default();
-    if !win.page_changed("settings", key) {
+    let approving = win.imp().approving.borrow().contains(&device.id);
+    if !win.page_changed("settings", page_key(daemon, device, approving)) {
         return;
     }
+    let settings = crate::device_links::config::app_settings();
+    let glide_status = crate::device_links::glide::status();
     LIVE.with(|live| live.borrow_mut().clear());
     // The page scrolls in a scroller of its own, beside the side list: the
     // list stays where it is while the page moves (the window's own scroller
@@ -226,6 +170,68 @@ pub(super) fn update(win: &DesklinkWindow, daemon: &DaemonHandle, device: &Devic
     split.append(&handle);
     split.append(&inner);
     win.replace_body("settings", &clamp);
+}
+
+/// What the rows show that their switches cannot show by themselves: when it
+/// changes, the page (or the dialog) is drawn again.
+fn page_key(daemon: &DaemonHandle, device: &DeviceView, approving: bool) -> String {
+    let approved = crate::device_links::config::remote_desktop_token(&device.id).is_some();
+    // Only what the switches cannot show by themselves: a switch the user
+    // just flipped already says so, and redrawing would move focus.
+    let settings = crate::device_links::config::app_settings();
+    // Glide's availability and problem; its switch and edge update in place.
+    let glide_status = crate::device_links::glide::status();
+    let needs = super::requirements::missing(&super::requirements::Facts::now(Some(device)));
+    serde_json::to_string(&(
+        super::requirements::key(&needs),
+        format!(
+            "{:?}{:?}{}{}{:?}{}{}",
+            glide_status.availability,
+            glide_status.problem,
+            glide_status.asking,
+            glide_status.can_ask_again,
+            glide_status.ready,
+            crate::device_links::glide::phone_needs_service(&device.id),
+            device.feature_transport_ready
+        ),
+        // The phone's "allowed" report changes the glide row's words.
+        crate::device_links::glide::phone_allows(&device.id),
+        crate::device_links::glide::phone_locked(&device.id),
+        // Every feature only the phone can turn on, and its ask.
+        format!(
+            "{:?}{:?}",
+            crate::device_links::glide::phone_ask(&device.id),
+            super::requirements::PhoneFacts::from_device(device).steps
+        ),
+        &device.id,
+        &device.name,
+        approving,
+        approved,
+        device.terminal_access,
+        // The overview's lines ride with the top bar's.
+        (
+            top_bar_key(),
+            (0..5)
+                .map(|index| section_status(index, &settings, device, &glide_status))
+                .collect::<Vec<_>>(),
+            connection_line(device),
+        ),
+        settings.forward_notifications,
+        &settings.forward_apps,
+        crate::device_links::desk_notifications::seen_apps(),
+        (
+            settings.desk_mic_to_phone,
+            settings.session_password.is_some(),
+        ),
+        // The per-device choices and the "Your devices" lines (no round
+        // trip: it changes with every reading).
+        (
+            &settings.peer_prefs,
+            your_devices::signature(daemon),
+            crate::device_links::folders::bucket_on(&device.id),
+        ),
+    ))
+    .unwrap_or_default()
 }
 
 /// Hides an `AdwPreferencesGroup`'s heading box (title and description),
@@ -1290,19 +1296,35 @@ type Fold = std::rc::Rc<dyn Fn(bool)>;
 #[cfg(test)]
 mod tests;
 
+/// Every folded group of the dialog: its page, its title, and what opens it.
+/// Shared with the search, which outlives a redraw of the pages.
+type Folds = std::rc::Rc<std::cell::RefCell<Vec<(usize, String, Fold)>>>;
+
+/// The Settings dialog on show, kept in step by [`refresh_dialog`].
+struct OpenDialog {
+    dialog: glib::WeakRef<adw::PreferencesDialog>,
+    device: String,
+    key: String,
+    narrow: bool,
+    pages: Vec<adw::PreferencesPage>,
+    folds: Folds,
+}
+
+thread_local! {
+    static DIALOG: std::cell::RefCell<Option<OpenDialog>> = const { std::cell::RefCell::new(None) };
+}
+
 /// Settings as a searchable `AdwPreferencesDialog` (libadwaita 1.5, the
 /// build floor): one page per section, the same groups and rows the inline
 /// page is built from ([`groups`]), so every setting is in both.
 /// `narrow`: the six tabs share a phone-sized window, so the two long names
 /// are their first word ("Privacy") instead of being cut ("Privacy a\u{2026}").
-pub(in crate::window) fn build_dialog(
+fn build_dialog(
     daemon: &DaemonHandle,
     device: &DeviceView,
     narrow: bool,
-) -> (adw::PreferencesDialog, Vec<Fold>) {
-    let settings = crate::device_links::config::app_settings();
-    let glide_status = crate::device_links::glide::status();
-    let sections = groups(daemon, &settings, device, &glide_status, false);
+    approving: bool,
+) -> (adw::PreferencesDialog, Vec<adw::PreferencesPage>, Folds) {
     let dialog = adw::PreferencesDialog::builder()
         .title("Settings")
         .search_enabled(true)
@@ -1310,7 +1332,26 @@ pub(in crate::window) fn build_dialog(
         .content_height(640)
         .css_classes(["dl-prefs-dialog"])
         .build();
-    let mut folds: Vec<Fold> = Vec::new();
+    let folds = Folds::default();
+    let pages = dialog_pages(daemon, device, narrow, approving, &folds);
+    for page in &pages {
+        dialog.add(page);
+    }
+    (dialog, pages, folds)
+}
+
+/// The dialog's pages, with what opens their folded groups put in `folds`.
+fn dialog_pages(
+    daemon: &DaemonHandle,
+    device: &DeviceView,
+    narrow: bool,
+    approving: bool,
+    folds: &Folds,
+) -> Vec<adw::PreferencesPage> {
+    let settings = crate::device_links::config::app_settings();
+    let glide_status = crate::device_links::glide::status();
+    let sections = groups(daemon, &settings, device, &glide_status, approving);
+    let mut pages = Vec::new();
     for (index, parts) in sections.iter().enumerate() {
         if parts.is_empty() {
             continue;
@@ -1334,12 +1375,154 @@ pub(in crate::window) fn build_dialog(
             // The first group of a page is open, the rest fold: the page
             // is a few things to look at, and the rest is a press away.
             if at > 0 {
-                folds.extend(fold(group));
+                if let Some(open) = fold(group) {
+                    folds
+                        .borrow_mut()
+                        .push((index, plain(&group.title()), open));
+                }
             }
         }
-        dialog.add(&page);
+        pages.push(page);
     }
-    (dialog, folds)
+    pages
+}
+
+/// The groups of `page` whose rows are out now, by title.
+fn unfolded(page: &adw::PreferencesPage) -> Vec<String> {
+    super::named_widgets(page.upcast_ref(), "")
+        .into_iter()
+        .filter(|widget| widget.has_css_class("dl-fold") && widget.has_css_class("open"))
+        .filter_map(|button| {
+            button
+                .ancestor(adw::PreferencesGroup::static_type())
+                .and_downcast::<adw::PreferencesGroup>()
+        })
+        .map(|group| plain(&group.title()))
+        .collect()
+}
+
+fn scroller(page: &adw::PreferencesPage) -> Option<gtk::ScrolledWindow> {
+    super::named_widgets(page.upcast_ref(), "")
+        .into_iter()
+        .find_map(|widget| widget.downcast::<gtk::ScrolledWindow>().ok())
+}
+
+/// Keeps an open Settings dialog true: the switches follow a change made
+/// elsewhere, and its pages are drawn again when what they say changed, on
+/// the same page, at the same place, with the same groups open.
+pub(super) fn refresh_dialog(win: &DesklinkWindow, daemon: &DaemonHandle, device: &DeviceView) {
+    DIALOG.with(|slot| {
+        let mut slot = slot.borrow_mut();
+        let Some(open) = slot.as_mut() else {
+            return;
+        };
+        let Some(dialog) = open
+            .dialog
+            .upgrade()
+            .filter(|dialog| dialog.root().is_some())
+        else {
+            *slot = None;
+            return;
+        };
+        if open.device != device.id {
+            return;
+        }
+        sync_live(&device.id);
+        let approving = win.imp().approving.borrow().contains(&device.id);
+        let key = page_key(daemon, device, approving);
+        // Never under someone who is typing, has a menu open or is answering a
+        // question asked from a row: the next tick after that draws it.
+        let focus = gtk::prelude::RootExt::focus(win);
+        let busy = focus.as_ref().is_some_and(|focus| {
+            focus.is::<gtk::Text>() || focus.ancestor(gtk::Popover::static_type()).is_some()
+        }) || (win.visible_dialog())
+            .is_some_and(|top| top != *dialog.upcast_ref::<adw::Dialog>());
+        if key == open.key || busy {
+            return;
+        }
+        open.key = key;
+        let shown = dialog.visible_page_name();
+        let old = open.pages.iter().find(|page| page.name() == shown);
+        let place = old
+            .and_then(scroller)
+            .map(|scroller| scroller.vadjustment().value());
+        let focused = old
+            .zip(focus)
+            .and_then(|(page, focus)| super::widget_path(page.upcast_ref(), &focus));
+        let out: Vec<(Option<glib::GString>, Vec<String>)> = (open.pages.iter())
+            .map(|page| (page.name(), unfolded(page)))
+            .collect();
+        for page in open.pages.drain(..) {
+            dialog.remove(&page);
+        }
+        open.folds.borrow_mut().clear();
+        open.pages = dialog_pages(daemon, device, open.narrow, approving, &open.folds);
+        for page in &open.pages {
+            dialog.add(page);
+        }
+        for (index, title, unfold) in open.folds.borrow().iter() {
+            let name = tag(*index);
+            if out
+                .iter()
+                .any(|(page, titles)| page.as_deref() == Some(&name) && titles.contains(title))
+            {
+                unfold(true);
+            }
+        }
+        if let Some(shown) = shown {
+            dialog.set_visible_page_name(&shown);
+            let page = open
+                .pages
+                .iter()
+                .find(|page| page.name().as_ref() == Some(&shown));
+            if let (Some(page), Some(path)) = (page.cloned(), focused) {
+                glib::idle_add_local_once(move || {
+                    if let Some(widget) = super::widget_at(page.upcast_ref(), &path) {
+                        widget.grab_focus();
+                    }
+                });
+            }
+            if let (Some(place), Some(scroller)) = (place, page.and_then(scroller)) {
+                // After it is laid out, or the place would be clamped.
+                glib::timeout_add_local_once(std::time::Duration::from_millis(250), move || {
+                    scroller.vadjustment().set_value(place);
+                });
+            }
+        }
+    });
+}
+
+/// Opens the dialog where a link pointed: its page, with the part unfolded
+/// and in view.
+fn go_to(dialog: &adw::PreferencesDialog, pages: &[adw::PreferencesPage], folds: &Folds) {
+    let part = PART.with(|slot| slot.take());
+    let Some(index) = OPEN.with(|slot| slot.take()) else {
+        return;
+    };
+    dialog.set_visible_page_name(&tag(index));
+    let Some(part) = part.and_then(|(section, part)| SECTION_PARTS[section].get(part)) else {
+        return;
+    };
+    for (section, title, unfold) in folds.borrow().iter() {
+        if *section == index && title == part {
+            unfold(true);
+        }
+    }
+    let name = tag(index);
+    let group = (pages.iter())
+        .find(|page| page.name().as_deref() == Some(&name))
+        .and_then(|page| {
+            super::named_widgets(page.upcast_ref(), "")
+                .into_iter()
+                .filter_map(|widget| widget.downcast::<adw::PreferencesGroup>().ok())
+                .find(|group| plain(&group.title()) == *part)
+        });
+    if let Some(group) = group {
+        // Once laid out, taking the focus also scrolls it into view.
+        glib::timeout_add_local_once(std::time::Duration::from_millis(300), move || {
+            group.child_focus(gtk::DirectionType::TabForward);
+        });
+    }
 }
 
 /// A section's name on a tab too narrow for all of it: its first word.
@@ -1354,7 +1537,7 @@ const SEARCH_HINT: &str = "Try another word, or a part of a setting's name.";
 /// kit's pill, "Search settings", and searching opens every folded group, so
 /// a result is never behind a closed one. Enter is libadwaita's: the first
 /// result. The entry exists once the dialog is presented.
-fn open_all_on_search(dialog: &adw::PreferencesDialog, folds: Vec<Fold>) {
+fn open_all_on_search(dialog: &adw::PreferencesDialog, folds: &Folds) {
     for widget in super::named_widgets(dialog.upcast_ref(), "") {
         if let Some(entry) = widget.downcast_ref::<gtk::SearchEntry>() {
             ui_kit::search::dress(entry);
@@ -1363,7 +1546,7 @@ fn open_all_on_search(dialog: &adw::PreferencesDialog, folds: Vec<Fold>) {
             let folds = folds.clone();
             entry.connect_search_changed(move |entry| {
                 if !entry.text().is_empty() {
-                    folds.iter().for_each(|open| open(true));
+                    folds.borrow().iter().for_each(|(_, _, open)| open(true));
                 }
             });
         }
@@ -1395,11 +1578,30 @@ fn say_nothing_matches(dialog: &adw::PreferencesDialog) {
                     entry.grab_focus();
                 }
             });
-            empty.set_child(Some(&clear));
+            // libadwaita searches only what a row says; an everyday word for
+            // it ("dark mode") offers the setting by its own name.
+            let meant = ui_kit::button(ui_kit::ButtonKind::Primary, "", None);
+            meant.set_halign(gtk::Align::Center);
+            let weak = entry.downgrade();
+            meant.connect_clicked(move |button| {
+                if let (Some(entry), Some(name)) = (weak.upgrade(), button.tooltip_text()) {
+                    entry.set_text(&name);
+                }
+            });
+            let choices = gtk::Box::new(gtk::Orientation::Vertical, 12);
+            choices.append(&meant);
+            choices.append(&clear);
+            empty.set_child(Some(&choices));
             let page = empty.downgrade();
             let title = move |entry: &gtk::SearchEntry| {
                 if let Some(page) = page.upgrade() {
                     page.set_title(&ui_kit::search::nothing_matches(&entry.text()));
+                }
+                let name = search::meant(&entry.text());
+                meant.set_visible(name.is_some());
+                if let Some(name) = name {
+                    meant.set_label(&format!("Show {name}"));
+                    meant.set_tooltip_text(Some(name));
                 }
             };
             title(&entry);
@@ -1413,12 +1615,39 @@ pub(in crate::window) fn present_dialog(
     daemon: &DaemonHandle,
     device: &DeviceView,
 ) {
+    // Asked for while it is open: the same one, at the place asked for.
+    let before = DIALOG.with(|slot| slot.take());
+    if let Some((open, dialog)) = before
+        .and_then(|open| open.dialog.upgrade().map(|dialog| (open, dialog)))
+        .filter(|(_, dialog)| dialog.root().is_some())
+    {
+        if open.device == device.id {
+            go_to(&dialog, &open.pages, &open.folds);
+            DIALOG.with(|slot| slot.replace(Some(open)));
+            return;
+        }
+        dialog.force_close();
+    }
     let narrow = parent
         .root()
         .and_downcast::<DesklinkWindow>()
         .is_some_and(|window| window.imp().narrow.get());
-    let (dialog, folds) = build_dialog(daemon, device, narrow);
+    let approving = parent
+        .root()
+        .and_downcast::<DesklinkWindow>()
+        .is_some_and(|window| window.imp().approving.borrow().contains(&device.id));
+    let (dialog, pages, folds) = build_dialog(daemon, device, narrow, approving);
     dialog.present(Some(parent));
     say_nothing_matches(&dialog);
-    open_all_on_search(&dialog, folds);
+    open_all_on_search(&dialog, &folds);
+    go_to(&dialog, &pages, &folds);
+    let open = OpenDialog {
+        dialog: dialog.downgrade(),
+        device: device.id.clone(),
+        key: page_key(daemon, device, approving),
+        narrow,
+        pages,
+        folds,
+    };
+    DIALOG.with(|slot| slot.replace(Some(open)));
 }

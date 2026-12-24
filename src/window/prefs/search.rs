@@ -91,6 +91,25 @@ pub(super) fn filter_groups(groups: &[Searchable], query: &str) -> bool {
     any
 }
 
+/// The setting an everyday word means ("startup": Start at login). A row that
+/// names the device is given by the part before its name, which finds it.
+pub(super) fn meant(query: &str) -> Option<&'static str> {
+    let query = query.trim().to_lowercase();
+    if query.len() < 3 {
+        return None;
+    }
+    ROWS.iter()
+        .find(|row| row.words.contains(&query))
+        .map(|row| {
+            row.title
+                .split("{phone}")
+                .next()
+                .unwrap_or(row.title)
+                .trim()
+        })
+        .filter(|title| !title.is_empty())
+}
+
 /// One setting as Settings search and Find anything know it.
 pub(in crate::window) struct SettingRow {
     /// An index into [`GROUPS`].

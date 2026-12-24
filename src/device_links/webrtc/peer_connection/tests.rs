@@ -1608,6 +1608,30 @@ fn sound_asked_for_before_it_arrives_plays_when_it_does() {
     assert!(wait_for_audio(&pair.answerer) > 20, "nothing played");
 }
 
+/// A share starts its sound at the moment the phone asks for it: every start
+/// works, and the sound plays after them.
+#[test]
+fn two_sound_starts_at_once_do_not_break_each_other() {
+    use super::super::audio::Source;
+    let pair = loopback();
+    wait_for_channel(&pair.offerer_events, WebRtcChannel::Control);
+    pair.answerer
+        .start_audio_playback(super::super::audio::Output::Speakers, "test")
+        .unwrap();
+    std::thread::scope(|scope| {
+        for _ in 0..4 {
+            scope.spawn(|| {
+                pair.offerer
+                    .start_audio_send_from(Source::System, audio_source())
+                    .unwrap();
+            });
+        }
+    });
+    assert!(wait_for_audio(&pair.answerer) > 20, "nothing played");
+    pair.offerer.close();
+    pair.answerer.close();
+}
+
 /// A computer's screen and its sound over one connection to a computer
 /// (the desktop-to-desktop pair): the picture decodes, the sound plays once
 /// and the viewer's mute silences it without ending it. The stream is

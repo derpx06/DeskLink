@@ -532,6 +532,11 @@ impl AudioSend {
         })
     }
 
+    /// The name of the element this records from.
+    pub(crate) fn source_name(&self) -> String {
+        (self.elements.first()).map_or_else(String::new, |input| input.name().to_string())
+    }
+
     /// RTP packets sent so far.
     pub(crate) fn sent(&self) -> u64 {
         self.sent.load(Ordering::Relaxed)

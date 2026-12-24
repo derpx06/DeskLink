@@ -970,9 +970,15 @@ impl DaemonWorker {
             // beacon is easily lost or lands before the phone's listener is
             // up, and the next one 15 s later was most of a cold start.
             let mut sent: usize = 0;
+            // Told once per outage, not every 15 s of it.
+            let mut told = None;
             while !shutdown.load(Ordering::Acquire) {
-                if let Err(error) = broadcast_identity(&config, tcp_port) {
-                    push_error(&errors, error);
+                let failed = broadcast_identity(&config, tcp_port).err();
+                if failed != told {
+                    if let Some(error) = &failed {
+                        push_error(&errors, error.clone());
+                    }
+                    told = failed;
                 }
                 beacon_unreachable_paired(&config, &devices, tcp_port);
                 let wait_ms = BEACON_BURST_GAPS_MS.get(sent).copied().unwrap_or(15_000);
@@ -1137,12 +1143,22 @@ pub(super) fn broadcast_identity(config: &Arc<Mutex<Config>>, tcp_port: u16) -> 
     for target in targets {
         match socket.send_to(&packet, (target, UDP_PORT)) {
             Ok(_) => sent = true,
-            Err(error) => last_error = Some(error.to_string()),
+            Err(error) => last_error = Some(announce_error(&error)),
         }
     }
     match (sent, last_error) {
         (false, Some(error)) => Err(error),
         _ => Ok(()),
+    }
+}
+
+/// Why the announcement could not be sent. The kernel answers "not permitted" for a packet a firewall
+/// rule refuses: no permission of DeskLink's is missing.
+fn announce_error(error: &std::io::Error) -> String {
+    if error.kind() == std::io::ErrorKind::PermissionDenied {
+        "This computer's firewall is blocking DeskLink. Allow ports 1716 to 1764 in it.".into()
+    } else {
+        error.to_string()
     }
 }
 
@@ -2141,5 +2157,14 @@ mod tests {
             (card.name.as_str(), card.address.as_str()),
             ("Pixel", "192.168.1.3")
         );
+    }
+
+    /// The words reach the person as they are, and never blame a permission.
+    #[test]
+    fn a_firewall_refusing_the_announcement_is_named() {
+        let refused = announce_error(&std::io::Error::from_raw_os_error(1));
+        assert!(refused.contains("firewall"), "{refused}");
+        let offline = announce_error(&std::io::Error::from_raw_os_error(101));
+        assert!(offline.contains("(os error 101)"), "{offline}");
     }
 }

@@ -1343,7 +1343,7 @@ fn settings_dialog_has_a_page_per_section_and_search() {
         );
         let device = DeviceView::from_info(&info, "192.168.1.9".into(), true);
         let (daemon, _commands) = DaemonHandle::detached();
-        let (dialog, _) = build_dialog(&daemon, &device, false);
+        let (dialog, _, _) = build_dialog(&daemon, &device, false, false);
         assert!(dialog.is_search_enabled());
         let page = dialog.visible_page().expect("a first page");
         assert!(page.icon_name().is_some(), "{:?}", page.title());
@@ -1398,9 +1398,9 @@ fn settings_pages_open_with_one_group_and_search_opens_the_rest() {
         );
         let device = DeviceView::from_info(&info, "192.168.1.9".into(), true);
         let (daemon, _commands) = DaemonHandle::detached();
-        let (dialog, opens) = build_dialog(&daemon, &device, false);
+        let (dialog, _, opens) = build_dialog(&daemon, &device, false, false);
         dialog.present(Some(&adw::Window::new()));
-        open_all_on_search(&dialog, opens);
+        open_all_on_search(&dialog, &opens);
         let widgets = super::super::named_widgets(dialog.upcast_ref(), "");
         let folds: Vec<_> = widgets
             .iter()
@@ -1430,6 +1430,38 @@ fn settings_pages_open_with_one_group_and_search_opens_the_rest() {
         entry.emit_by_name::<()>("search-changed", &[]);
         assert_eq!(open(), folds.len(), "search opens all");
     });
+}
+
+/// A link to one setting's part opens the dialog there, once.
+#[test]
+fn a_link_opens_the_settings_dialog_at_its_part() {
+    crate::test_display::run(|| {
+        let info = crate::device_links::device_info::DeviceInfo::local(
+            "link-phone".into(),
+            "Pixel 9".into(),
+        );
+        let device = DeviceView::from_info(&info, "192.168.1.9".into(), true);
+        let (daemon, _commands) = DaemonHandle::detached();
+        show_group(deep(1, "Sound"));
+        let (dialog, pages, folds) = build_dialog(&daemon, &device, false, false);
+        dialog.present(Some(&adw::Window::new()));
+        go_to(&dialog, &pages, &folds);
+        assert_eq!(dialog.visible_page_name().as_deref(), Some("page-1"));
+        assert_eq!(unfolded(&pages[1]), ["Sound"]);
+        // Opened by hand the next time: its first page.
+        let (dialog, pages, folds) = build_dialog(&daemon, &device, false, false);
+        dialog.present(Some(&adw::Window::new()));
+        go_to(&dialog, &pages, &folds);
+        assert_eq!(dialog.visible_page_name().as_deref(), Some("page-0"));
+    });
+}
+
+#[test]
+fn an_everyday_word_finds_the_setting_by_its_own_name() {
+    assert_eq!(search::meant("dark mode"), Some("Style"));
+    assert_eq!(search::meant("Startup"), Some("Start at login"));
+    assert_eq!(search::meant("zqx"), None);
+    assert_eq!(search::meant("a"), None);
 }
 
 /// Not a check: `DESKLINK_SHOT_DIR=… cargo test shot_settings -- --ignored`
@@ -1482,10 +1514,10 @@ fn shot_settings_dialog() {
                 .default_height(860)
                 .build();
             parent.present();
-            let (dialog, folds) = build_dialog(&daemon, &device, false);
+            let (dialog, _, folds) = build_dialog(&daemon, &device, false, false);
             dialog.present(Some(&parent));
             say_nothing_matches(&dialog);
-            open_all_on_search(&dialog, folds);
+            open_all_on_search(&dialog, &folds);
             for page in [0, 1, 2] {
                 dialog.set_visible_page_name(&format!("page-{page}"));
                 pump(400);
@@ -1512,5 +1544,77 @@ fn shot_settings_dialog() {
             dialog.close();
             parent.close();
         }
+    });
+}
+
+/// Asked for again while it is open, Settings is the same dialog, at the place
+/// asked for; and when what it says changes its pages are drawn again with the
+/// same page, open group and focus.
+#[test]
+fn the_open_settings_dialog_is_reused_and_kept_true() {
+    crate::test_display::run(|| {
+        let resources = crate::load_resources().expect("the bundled resources");
+        gio::resources_register(&resources);
+        let app = adw::Application::builder()
+            .application_id("derx06.desklink.com.test")
+            .build();
+        let window = DesklinkWindow::new(&app);
+        let (daemon, _commands) = DaemonHandle::detached();
+        window.set_daemon(daemon.clone());
+        let device = super::super::debug_verbs::debug_fake_device("paired", "Pixel 9");
+        window.present();
+        let pump = |ms: u64| {
+            let context = glib::MainContext::default();
+            for _ in 0..ms / 10 {
+                while context.iteration(false) {}
+                std::thread::sleep(std::time::Duration::from_millis(10));
+            }
+        };
+        present_dialog(&window, &daemon, &device);
+        pump(300);
+        let first = window.visible_dialog().expect("the dialog");
+        show_group(deep(1, "Sound"));
+        present_dialog(&window, &daemon, &device);
+        assert_eq!(window.visible_dialog().as_ref(), Some(&first), "one dialog");
+        let dialog = first.downcast_ref::<adw::PreferencesDialog>().unwrap();
+        assert_eq!(dialog.visible_page_name().as_deref(), Some("page-1"));
+        pump(400);
+        let page = dialog.visible_page().expect("its page");
+        let switch = super::super::named_widgets(page.upcast_ref(), "")
+            .into_iter()
+            .find(|widget| widget.is::<gtk::Switch>() && widget.is_mapped())
+            .expect("a switch on show");
+        switch.grab_focus();
+        let focused = || {
+            let page = dialog.visible_page()?;
+            super::super::widget_path(page.upcast_ref(), &gtk::prelude::RootExt::focus(&window)?)
+        };
+        let before = focused().expect("the switch has the focus");
+        // Nothing changed: nothing is drawn.
+        refresh_dialog(&window, &daemon, &device);
+        assert_eq!(dialog.visible_page().as_ref(), Some(&page));
+        // A question is open over it: not under the person's answer.
+        window
+            .imp()
+            .approving
+            .borrow_mut()
+            .insert(device.id.clone());
+        let question = adw::AlertDialog::new(Some("Sure?"), None);
+        question.add_response("no", "No");
+        question.present(Some(&page));
+        pump(300);
+        refresh_dialog(&window, &daemon, &device);
+        assert_eq!(dialog.visible_page().as_ref(), Some(&page));
+        question.force_close();
+        pump(300);
+        switch.grab_focus();
+        refresh_dialog(&window, &daemon, &device);
+        let drawn = dialog.visible_page().expect("its page");
+        assert_ne!(drawn, page, "drawn again");
+        assert_eq!(drawn.name().as_deref(), Some("page-1"));
+        assert_eq!(unfolded(&drawn), ["Sound"]);
+        pump(400);
+        assert_eq!(focused(), Some(before));
+        window.destroy();
     });
 }

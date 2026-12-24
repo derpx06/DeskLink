@@ -88,6 +88,24 @@ pub(crate) fn status(device_id: &str) -> (Option<Session>, Option<Session>) {
     .unwrap_or_default()
 }
 
+/// Whether this computer's microphone is going to `device_id`, or about to.
+pub(crate) fn sends_microphone(device_id: &str) -> bool {
+    (status(device_id).0).is_some_and(|session| session.source == Source::Mic)
+}
+
+/// The sound switches that are on for `device_id`, as `DaemonCommand::Sound`
+/// names them: what "End" turns off.
+pub(crate) fn switches_on(device_id: &str) -> Vec<&'static str> {
+    let (sending, hearing) = status(device_id);
+    let hearing = hearing.map(|session| match session.source {
+        Source::Mic => "phone-mic",
+        Source::System => "phone-sound",
+    });
+    (sending.map(|_| "desk-sound").into_iter())
+        .chain(hearing)
+        .collect()
+}
+
 /// Builds a message: kind, session id, sequence.
 pub(crate) type Build<'a> = &'a dyn Fn(ControlKind, &str, i64) -> ControlMessage;
 
@@ -301,6 +319,18 @@ pub(crate) fn end_all(device_id: &str) {
     }
 }
 
+/// Forgets one direction only: the other may still be flowing, and what is
+/// forgotten can no longer be turned off.
+pub(crate) fn end_one(device_id: &str, sending: bool) {
+    with(device_id, |phone| {
+        if sending {
+            phone.sending = None;
+        } else {
+            phone.hearing = None;
+        }
+    });
+}
+
 /// Phones whose live sound ended because their connection was rebuilt, not
 /// yet told to the person.
 static DROPPED: Mutex<Vec<String>> = Mutex::new(Vec::new());
@@ -312,7 +342,8 @@ pub(crate) fn end_all_dropped(device_id: &str) {
         .0
         .into_iter()
         .chain(status(device_id).1)
-        .any(|session| session.live);
+        // A screen's own sound comes back with the screen.
+        .any(|session| session.live && !session.with_screen);
     end_all(device_id);
     if live {
         if let Ok(mut dropped) = DROPPED.lock() {
@@ -779,6 +810,25 @@ mod tests {
             .is_some_and(|s| s.id == mic_id && !s.with_screen));
         assert_eq!(end_screen(device, &build), ScreenSoundEnded::default());
         assert!(status(device).1.is_some(), "the person's toggle goes on");
+    }
+
+    /// "End" reads what runs from here: it once asked a copy that never said.
+    #[test]
+    fn end_finds_every_sound_that_runs() {
+        let device = "sound-end-finds";
+        assert!(switches_on(device).is_empty());
+        let mut asked = from_phone(ControlKind::AudioRequest, "m1", DESK_TO_PHONE, "mic");
+        asked.audio_direction = Some(DESK_TO_PHONE.to_string());
+        assert!(matches!(
+            handle(device, &asked, true, &build),
+            Step::Send { .. }
+        ));
+        assert!(sends_microphone(device));
+        ask_phone(device, Source::Mic, false, &build);
+        assert_eq!(switches_on(device), ["desk-sound", "phone-mic"]);
+        stop(device, true, &build);
+        stop(device, false, &build);
+        assert!(switches_on(device).is_empty() && !sends_microphone(device));
     }
 
     #[test]

@@ -1170,11 +1170,13 @@ fn ensure_search(win: &DesklinkWindow) -> Option<gtk::SearchEntry> {
 /// Draws the All actions page when what it shows changed, and puts the
 /// search toggle in the header.
 pub(super) fn update(win: &DesklinkWindow, daemon: &DaemonHandle, device: &DeviceView) {
-    let rows = rows(&Facts::now(requirements::Facts::now(Some(device)), device));
+    let facts = Facts::now(requirements::Facts::now(Some(device)), device);
+    let rows = rows(&facts);
     let Some(entry) = ensure_search(win) else {
         return;
     };
-    let key = format!("{}|{}", key(&rows), device.id);
+    // The Music row plays the player it was drawn with.
+    let key = format!("{}|{}|{:?}", key(&rows), device.id, facts.player);
     if !win.page_changed("actions", key) {
         return;
     }
