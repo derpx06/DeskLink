@@ -546,6 +546,11 @@ impl AudioSend {
     /// pad is kept for the next session. Returns where the next session's
     /// sequence continues.
     pub(crate) fn stop(self) -> Option<u16> {
+        // The source first: a packet leaving after the number was read had its number used again by the
+        // next session, and SRTP refused that as a replay, which ended the sound for good.
+        if let Some(source) = self.elements.first() {
+            let _ = source.set_state(gst::State::Null);
+        }
         let next = self
             .elements
             .last()
