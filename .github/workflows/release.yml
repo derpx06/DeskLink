@@ -167,8 +167,13 @@ jobs:
           prerelease: true
           name: ${{ github.ref_name }} (beta)
           body: |
-            **Beta.** DeskLink ${{ github.ref_name }} works and is still being shaped. Install: the .deb, .rpm or Arch package for your distribution, the Flatpak bundle (`flatpak install --user ./desklink-*.flatpak`) or the tarball;
-            see the README. Please report problems on the issue tracker.
+            **Beta.** DeskLink ${{ github.ref_name }} works and is still being shaped. Install or update it with one command, on any distribution:
+
+            ```sh
+            curl -fsSL https://desklink.derpx06.com/install.sh | sh
+            ```
+
+            Or take the package for your distribution below; the [download page](https://desklink.derpx06.com/download/) says which. Please report problems on the issue tracker.
           generate_release_notes: true
           files: |
             desklink-*

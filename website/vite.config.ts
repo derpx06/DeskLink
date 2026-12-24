@@ -5,6 +5,8 @@ import { relative, dirname } from "node:path";
 
 const at = (p: string) => fileURLToPath(new URL(p, import.meta.url));
 const ROOT = at("./");
+// {{version}} in a page is the released version (package.json): the download links point at that release's files.
+const VERSION: string = JSON.parse(readFileSync(at("package.json"), "utf8")).version;
 const PAGES = ["privacy", "terms", "support", "download", "security", "press"];
 
 // The reading pages share one header and footer: `<!-- @header -->` / `<!-- @footer -->` in a page's HTML is replaced by
@@ -16,7 +18,7 @@ const partials = {
     handler(html: string, ctx: { filename: string }) {
       const rel = relative(ROOT, dirname(ctx.filename));
       const up = rel ? "../".repeat(rel.split(/[\\/]/).length) : "";
-      return html.replace(/<!-- @(\w+) -->/g, (_, name: string) => readFileSync(at(`partials/${name}.html`), "utf8").replaceAll("{{up}}", up));
+      return html.replace(/<!-- @(\w+) -->/g, (_, name: string) => readFileSync(at(`partials/${name}.html`), "utf8").replaceAll("{{up}}", up)).replaceAll("{{version}}", VERSION);
     },
   },
 };
