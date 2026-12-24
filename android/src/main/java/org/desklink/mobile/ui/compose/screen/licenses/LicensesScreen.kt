@@ -71,7 +71,7 @@ fun LicensesScreen(
 
     LaunchedEffect(resources) {
         paragraphs = withContext(Dispatchers.IO) {
-            runCatching { resources.openRawResource(R.raw.license).bufferedReader().use { licenseParagraphs(it.readText()) } }.getOrDefault(emptyList())
+            runCatching { resources.openRawResource(R.raw.license).bufferedReader().use { listOf(resources.getString(R.string.licenses_own), "") + licenseParagraphs(it.readText()) } }.getOrDefault(emptyList())
         }
     }
     LaunchedEffect(Unit) {

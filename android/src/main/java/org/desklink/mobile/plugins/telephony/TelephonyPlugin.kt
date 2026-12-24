@@ -115,9 +115,8 @@ class TelephonyPlugin : Plugin(), NotificationReceiver.NotificationListener {
                 Unit
             })
         }
-        if (NotificationReceiver.hasReadNotificationsPermission(context)) {
-            NotificationReceiver.WithService(context) { it.addListener(this) }
-        }
+        // Without notification access too: it says nothing until that is given, and then works at once.
+        NotificationReceiver.WithService(context) { it.addListener(this) }
         return true
     }
 
@@ -396,6 +395,10 @@ class TelephonyPlugin : Plugin(), NotificationReceiver.NotificationListener {
         private const val TAG = "DeskLink/Telephony"
         private const val KEY_SHOW_CALLER = "telephony_show_caller"
         private const val KEY_LIVE_CALL = "telephony_live_call"
+
+        /** Whether this device makes phone calls at all: a tablet without a phone in it is never asked for call permissions. */
+        fun canCall(context: Context): Boolean =
+            (context.getSystemService(TelephonyManager::class.java)?.phoneType ?: TelephonyManager.PHONE_TYPE_NONE) != TelephonyManager.PHONE_TYPE_NONE
 
         /** "Show caller on <desk>": off unless the person turned it on (T3). */
         fun showCaller(context: Context, deviceId: String): Boolean =

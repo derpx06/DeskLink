@@ -1,5 +1,6 @@
 package org.desklink.mobile.plugins.notes.editor
 
+import org.desklink.mobile.plugins.notes.att.AttRef
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.snapshots.SnapshotStateList
 import androidx.compose.ui.text.TextRange
@@ -262,6 +263,8 @@ class EditorState(
                 when {
                     pb is Divider -> { l.removeAt(idx - 1); EditResult.Focus(key) }
                     pb.isMultiLine -> if (text.isEmpty()) { l.removeAt(idx); EditResult.Focus(prev.key, TextRange(prev.value.text.length)) } else null
+                    // An attachment is its whole line: joined to words it is a card no more, and its file would be let go.
+                    text.isNotEmpty() && prev.value.text.isNotEmpty() && (AttRef.parse(prev.value.text) != null || AttRef.parse(text) != null) -> null
                     else -> {
                         val at = prev.value.text.length
                         l[idx - 1] = prev.withText(prev.value.text + text, TextRange(at))

@@ -79,7 +79,14 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.update
 import org.desklink.mobile.R
+import org.desklink.mobile.plugins.notes.att.AttImport
+import org.desklink.mobile.plugins.notes.att.AttLimitsUi
+import org.desklink.mobile.plugins.notes.att.AttMessages
+import org.desklink.mobile.plugins.notes.att.AttRef
+import org.desklink.mobile.plugins.notes.att.Attachments
 import org.desklink.mobile.ui.compose.DeskLinkTheme
 import org.desklink.mobile.ui.compose.MonoFamily
 import org.desklink.mobile.ui.compose.components.DeskCard
@@ -106,6 +113,7 @@ class NotesActivity : AppCompatActivity() {
         if (!intent.isReadable()) return finish()
         savedInstanceState?.let {
             editing.value = it.getString(STATE_EDITING)
+            storing.value = it.getString(STATE_STORING)
             // Turned while it was still asking about something shared: asked again, never dropped.
             if (it.getBoolean(STATE_ASKING)) handle(intent)
         } ?: handle(intent)
@@ -127,6 +135,7 @@ class NotesActivity : AppCompatActivity() {
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
         outState.putString(STATE_EDITING, editing.value)
+        outState.putString(STATE_STORING, storing.value)
         outState.putBoolean(STATE_ASKING, pendingShare.value != null || pendingStreams.value != null)
     }
 
@@ -165,22 +174,19 @@ class NotesActivity : AppCompatActivity() {
         finish()
     }
 
+    /** The note that shared files are being stored in, or null. This screen stays until then: the right to read them ends with it. */
+    private val storing = mutableStateOf<String?>(null)
+
     private fun saveStreams(uris: List<android.net.Uri>) {
         val id = NotesStore.newNote(this, "", sharedText?.let { NotesStore.fit(it).first }.orEmpty()) ?: return DeskToast.show(this, NotesStore.noNoteReason())
+        running.update { it + id }
+        storing.value = id
+        val context = applicationContext
         org.desklink.mobile.helpers.ThreadHelper.execute {
-            val lines = mutableListOf<String>()
-            var refused: String? = null
-            for (u in uris.take(org.desklink.mobile.plugins.notes.att.AttLimitsUi.PICK_AT_ONCE)) {
-                val picked = org.desklink.mobile.plugins.notes.att.Attachments.describe(this, u)
-                when (val r = org.desklink.mobile.plugins.notes.att.Attachments.add(this, id, picked)) {
-                    is org.desklink.mobile.plugins.notes.att.AttImport.Result.Added -> lines += org.desklink.mobile.plugins.notes.att.AttRef.forEntry(r.hash, r.entry).line()
-                    is org.desklink.mobile.plugins.notes.att.AttImport.Result.Refused -> refused = org.desklink.mobile.plugins.notes.att.AttMessages.refusal(this, r)
-                }
-            }
-            if (lines.isNotEmpty()) NotesStore.editNote(this, id) { it.copy(body = (listOf(it.body).filter { b -> b.isNotEmpty() } + lines).joinToString("\n")) }
-            runOnUiThread {
-                refused?.let { DeskToast.show(this, it, true) }
-                editing.value = id
+            try {
+                store(context, id, uris)
+            } finally {
+                running.update { it - id }
             }
         }
     }
@@ -189,14 +195,14 @@ class NotesActivity : AppCompatActivity() {
         when {
             sharedStreams(intent).isNotEmpty() -> {
                 // Text that came with the pictures is the note's own words, not dropped.
-                sharedText = intent.getStringExtra(Intent.EXTRA_TEXT)?.takeIf { it.isNotBlank() }
+                sharedText = intent.getCharSequenceExtra(Intent.EXTRA_TEXT)?.toString()?.takeIf { it.isNotBlank() }
                 pendingStreams.value = sharedStreams(intent)
             }
             intent.action == Intent.ACTION_SEND -> {
                 // Any app can send this intent: asked first (see Root), saved only on a yes.
                 pendingShare.value = org.desklink.mobile.plugins.share.ShareIntake.forNotes(intent) ?: return
             }
-            intent.getBooleanExtra(EXTRA_NEW, false) -> editing.value = NEW
+            intent.getBooleanExtra(EXTRA_NEW, false) -> editing.value = fresh()
             intent.hasExtra(EXTRA_NOTE) -> editing.value = intent.getStringExtra(EXTRA_NOTE)
             // No note to edit: the Notes tab, on its Snippets segment if that was asked.
             else -> {
@@ -227,16 +233,22 @@ class NotesActivity : AppCompatActivity() {
             )
         }
         val id = editing.value
+        val kept = storing.value
+        val busy = kept != null && kept in running.collectAsState().value
+        LaunchedEffect(kept, busy) { if (kept != null && !busy) { editing.value = kept; storing.value = null } }
         // Nothing to edit, or the editor closed (and no share question open): the Notes tab, which is where the notes are listed.
-        LaunchedEffect(id, pendingShare.value, pendingStreams.value) {
-            if (id == null && pendingShare.value == null && pendingStreams.value == null && !cancelled && !isFinishing) {
+        LaunchedEffect(id, pendingShare.value, pendingStreams.value, kept) {
+            if (id == null && kept == null && pendingShare.value == null && pendingStreams.value == null && !cancelled && !isFinishing) {
                 // A share from another app ends here, in that app's task: DeskLink's own screen would trap its Back.
                 if (!sharedIn(intent)) startActivity(org.desklink.mobile.ui.MainActivity.notesIntent(this@NotesActivity, snippets))
                 finish()
             }
         }
         if (id == null) {
-            Box(Modifier.fillMaxSize().background(tokens.bg))
+            if (busy) BackHandler { DeskToast.show(this, R.string.notes_saving) }
+            Box(Modifier.fillMaxSize().background(tokens.bg), contentAlignment = Alignment.Center) {
+                if (busy) androidx.compose.material3.Text(stringResource(R.string.notes_saving), color = tokens.textDim, style = org.desklink.mobile.ui.compose.DeskLinkType.meta)
+            }
         } else {
             BackHandler { editing.value = null }
             androidx.compose.runtime.key(id) { Editor(id) { editing.value = null } }
@@ -249,12 +261,33 @@ class NotesActivity : AppCompatActivity() {
     private fun Editor(id: String, onClose: () -> Unit) = ui.Editor(id, onDone = onClose)
 
     companion object {
+        /** What every "a new note" starts with; [fresh] makes one. */
         const val NEW = "\u0000new"
+
+        /** Another new note: each its own, so asking for one while a new note is open starts the next, not the same again. */
+        fun fresh() = NEW + System.nanoTime()
 
         /** True for a share sheet's intent: such a launch must finish without opening the app. */
         fun sharedIn(intent: Intent?) = intent?.action == Intent.ACTION_SEND || intent?.action == Intent.ACTION_SEND_MULTIPLE
         private const val STATE_EDITING = "editing"
         private const val STATE_ASKING = "asking"
+        private const val STATE_STORING = "storing"
+
+        /** The notes shared files are being stored in now: outlives a rotation of the screen that shows it. */
+        private val running = MutableStateFlow(emptySet<String>())
+
+        private fun store(context: Context, id: String, uris: List<android.net.Uri>) {
+            val lines = mutableListOf<String>()
+            var refused: String? = null
+            for (u in uris.take(AttLimitsUi.PICK_AT_ONCE)) {
+                when (val r = Attachments.add(context, id, Attachments.describe(context, u))) {
+                    is AttImport.Result.Added -> lines += AttRef.forEntry(r.hash, r.entry).line()
+                    is AttImport.Result.Refused -> refused = AttMessages.refusal(context, r)
+                }
+            }
+            if (lines.isNotEmpty() && !Attachments.nameIn(context, id, lines)) refused = context.getString(R.string.att_err_no_note)
+            refused?.let { DeskToast.show(context, it, true) }
+        }
         const val EXTRA_SNIPPETS = "snippets"
 
         const val EXTRA_NOTE = "note"

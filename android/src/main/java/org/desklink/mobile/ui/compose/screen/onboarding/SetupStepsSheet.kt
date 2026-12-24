@@ -49,11 +49,12 @@ internal fun SetupStepsSheet(rows: List<PermissionRow>, onAllowAll: () -> Unit, 
 @Composable
 internal fun SetupStepsContent(rows: List<PermissionRow>, onAllowAll: () -> Unit, onNotNow: () -> Unit) {
     val t = tokens
-    val counted = checklistCounted(rows)
+    // Every step listed counts, so the ring never says "1/7" beside "7 steps left".
+    val listed = checklistRows(rows)
     val missing = finishSetupRows(rows)
     Column(Modifier.fillMaxWidth().verticalScroll(androidx.compose.foundation.rememberScrollState()).navigationBarsPadding().padding(start = 20.dp, end = 20.dp, bottom = 20.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-            if (counted.isNotEmpty()) ProgressRing(counted.count { it.granted }, counted.size, Modifier.size(52.dp))
+            if (listed.isNotEmpty()) ProgressRing(listed.size - missing.size, listed.size, Modifier.size(52.dp))
             Column {
                 SerifHeadline(pluralStringResource(R.plurals.setup_steps_left, missing.size, missing.size), "", size = 30.sp)
                 Text(stringResource(R.string.setup_sheet_sub), style = DeskLinkType.rowSummary, color = t.textDim)

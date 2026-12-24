@@ -181,21 +181,21 @@ val LightTokens = DeskLinkColors(
 val DarkTokens = DeskLinkColors(
     isDark = true,
     bg = Color(0xFF121110),
-    // Glass (white 5.5 %) over the ink, settled to one opaque tone.
-    surface = Color(0xFF1A1816),
-    surface2 = Color(0xFF232120),
-    raised = Color(0xFF1F1D1B),
-    sheet = Color(0xFF2D2A27),
+    // A step above the page as it is painted (glow and grain lift it to #26272D at the top): darker, a card reads as a hole in the page.
+    surface = Color(0xFF302F36),
+    surface2 = Color(0xFF393840),
+    raised = Color(0xFF35343C),
+    sheet = Color(0xFF3B3A42),
     hue = FeatureHues(
         sky = Color(0xFF8FBFF0), teal = Color(0xFF6FD1C6), violet = Color(0xFFB9A6F2),
         rose = Color(0xFFF0A0BD), sand = Color(0xFFE8B866), leaf = Color(0xFFA6D689),
     ),
-    navBar = Color(0xFF1A1816),
+    navBar = Color(0xFF28272D),
     hairline = Color(0x17FFFFFF),
-    hairlineStrong = Color(0xFF77716A),
+    hairlineStrong = Color(0xFF8A847C),
     text = Color(0xFFEDEAE5),
     textDim = Color(0xFFB8B2A9),
-    textFaint = Color(0xFF8F897F),
+    textFaint = Color(0xFFA8A298),
     accent = Color(0xFFA9B4FF),
     accentText = Color(0xFFA9B4FF),
     onAccent = Color(0xFF0F1659),
@@ -209,8 +209,8 @@ val DarkTokens = DeskLinkColors(
     coralText = Color(0xFFFFB87A),
     coralContainer = Color(0xFF3A2A1C),
     fill = Color(0x0FFFFFFF),
-    switchOff = Color(0xFF6F768A),
-    switchOutline = Color(0xFF6F768A),
+    switchOff = Color(0xFF7F879C),
+    switchOutline = Color(0xFF7F879C),
     inverse = Color(0xFFE2E2E9),
     onInverse = Color(0xFF2F3036),
     red = Color(0xFFFF8585),
@@ -270,13 +270,31 @@ object IconHues {
     val ring = Color(0xFFE0517A)
     val lock = Color(0xFF3AA05A)
     val more = Color(0xFF8A93A8)
+    val sound = Color(0xFFE0703F)
     val computer = clipboard
     val send = link
     val terminals = bucket
 }
 
-/** One calm set for every tile: a neutral tile (the faint fill) and the glyph in the accent text colour. [hue] no longer picks a colour; high contrast: a full-strength text glyph. */
-fun DeskLinkColors.hueTint(@Suppress("UNUSED_PARAMETER") hue: Color): HueTint = if (glow == Color.Transparent) HueTint(text, fill) else HueTint(accentText, fill)
+/** The colour of a settings row's icon tile: the hue of the feature the icon stands for; grey for an icon that stands for none. */
+fun iconHue(@androidx.annotation.DrawableRes icon: Int): Color = when (icon) {
+    R.drawable.sym_content_paste, R.drawable.sym_person, R.drawable.sym_badge, R.drawable.sym_desktop_windows, R.drawable.sym_devices -> IconHues.clipboard
+    R.drawable.sym_add, R.drawable.sym_qr_code_scanner, R.drawable.sym_upload, R.drawable.sym_upload_file, R.drawable.sym_photo_library, R.drawable.sym_public -> IconHues.link
+    R.drawable.sym_notifications, R.drawable.sym_notifications_active, R.drawable.sym_info, R.drawable.sym_coffee -> IconHues.notes
+    R.drawable.sym_folder_zip, R.drawable.sym_inventory, R.drawable.sym_mouse, R.drawable.sym_touch_app, R.drawable.sym_accessibility_new, R.drawable.sym_music_note, R.drawable.sym_palette -> IconHues.bucket
+    R.drawable.sym_restart_alt, R.drawable.sym_refresh, R.drawable.sym_lock_open, R.drawable.sym_dark_mode, R.drawable.sym_swap_vert -> IconHues.unlock
+    R.drawable.sym_call, R.drawable.sym_lock, R.drawable.sym_shield, R.drawable.sym_encrypted, R.drawable.sym_fingerprint, R.drawable.sym_check_circle -> IconHues.lock
+    R.drawable.sym_volume_up -> IconHues.sound
+    R.drawable.sym_vibration, R.drawable.sym_mic -> IconHues.ring
+    else -> IconHues.more
+}
+
+/** A feature's own colour, the same wherever the feature is shown: a soft tile of it and a glyph moved towards the text colour until it reads. High contrast: a full-strength text glyph. */
+fun DeskLinkColors.hueTint(hue: Color): HueTint = when {
+    glow == Color.Transparent -> HueTint(text, fill)
+    isDark -> HueTint(lerp(hue, Color.White, 0.42f), hue.copy(alpha = 0.24f))
+    else -> HueTint(lerp(hue, Color.Black, 0.36f), hue.copy(alpha = 0.16f))
+}
 
 /** Colours that stay the same in every theme because they depict a thing (a lit laptop screen, the logo, the image viewer), not a surface. */
 object DeskLinkFixed {
@@ -575,9 +593,7 @@ object DeskLinkType {
     val mono = TextStyle(fontFamily = MonoFamily, fontSize = 12.sp, lineHeight = 16.sp, fontFeatureSettings = "tnum")
 
     // The content screens' exact sizes (docs/design/PARITY-content.md): 1 CSS px = 1 dp / 1 sp, em letter-spacing x size.
-    /** A tab's big title ("Files"): 36/1.05 light, -0.04em. */
-    val tabTitle = inter(36, 38, FontWeight.Light, -1.44)
-    /** Under it: 13/500. */
+    /** Under a tab's title: 13/500. */
     val tabSub = inter(13, 20, FontWeight.Medium)
     /** A list row's title (14.5/650, -0.01em) and its meta (12/500). */
     val itemTitle = TextStyle(fontFamily = InterFamily, fontSize = 14.5.sp, lineHeight = 21.sp, fontWeight = FontWeight.SemiBold, letterSpacing = (-0.145).sp)
@@ -635,7 +651,6 @@ object DeskLinkSpacing {
 
     /** Gap between cards and between the rows of a group (the window shows through 2 dp). */
     val cardGap = 12.dp
-    val rowGap = 2.dp
 
     /** Smallest touch target. */
     val touch = 48.dp
@@ -659,7 +674,7 @@ object DeskLinkShape {
     val banner: Shape = RoundedCornerShape(16.dp)
 
     /** Row groups and big cards. */
-    val group: Shape = RoundedCornerShape(16.dp)
+    val group: Shape = RoundedCornerShape(24.dp)
 
     /** The hero card. */
     val hero: Shape = RoundedCornerShape(28.dp)
@@ -677,7 +692,7 @@ private val DeskLinkShapes = Shapes(
 )
 
 /** The Material 3 scale on the design's sizes, so a plain `Text` with a style looks like the design. */
-private val DeskLinkTypography = Typography().run {
+internal val DeskLinkTypography = Typography().run {
     copy(
         displayLarge = DeskLinkType.hero,
         displayMedium = DeskLinkType.screenTitle,
@@ -697,8 +712,12 @@ private val DeskLinkTypography = Typography().run {
     ).withInter()
 }
 
-private fun Typography.withInter(): Typography {
-    fun TextStyle.i() = if (fontFamily == null) copy(fontFamily = InterFamily) else this
+/**
+ * The app's own typeface on every slot Material still fills itself. Its defaults name "sans-serif" (they are never null) and are
+ * tracked out for Roboto: a plain `Text` with no style (a search hint, a tab, a menu) read as another app's.
+ */
+internal fun Typography.withInter(): Typography {
+    fun TextStyle.i() = if (fontFamily == null || fontFamily == androidx.compose.ui.text.font.FontFamily.SansSerif) copy(fontFamily = InterFamily, letterSpacing = 0.sp) else this
     return copy(
         displayLarge = displayLarge.i(), displayMedium = displayMedium.i(), displaySmall = displaySmall.i(),
         headlineLarge = headlineLarge.i(), headlineMedium = headlineMedium.i(), headlineSmall = headlineSmall.i(),

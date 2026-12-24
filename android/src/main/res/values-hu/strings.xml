@@ -166,16 +166,5 @@
   <string name="easter_egg">Easter Egg</string>
   <string name="version">Verzió: %s</string>
   <string name="click_here_to_type">Koppintson a gépeléshez</string>
-  <string name="maintainer_and_developer">Karbantartó és fejlesztő</string>
-  <string name="developer">Fejlesztő</string>
-  <string name="apple_support">macOS támogatás, munka az iOS támogatáson</string>
-  <string name="bug_fixes_and_general_improvements">Hibajavítások és általános fejlesztések</string>
-  <string name="samoilenko_yuri_task">SFTP implementáció, hibajavítások és általános fejlesztések</string>
-  <string name="aniket_kumar_task">SMS bővítmény továbbfejlesztése</string>
-  <string name="alex_fiestas_task">Névjegyek bővítmény továbbfejlesztése</string>
-  <string name="maxim_leshchenko_task">Fejlesztések a felhasználói felületen, és a névjegy oldal</string>
-  <string name="holger_kaelberer_task">Távoli billentyűzet bővítmény és hibajavítások</string>
-  <string name="saikrishna_arcot_task">Támogatás a billentyűzet használatához a távoli bement bővítményben, hibajavítások és általános fejlesztések</string>
-  <string name="everyone_else">Mindenki más, aki hozzájárult a DeskLink fejlesztéséhez az évek alatt</string>
   <string name="send_clipboard">Vágólap küldése</string>
 </resources>

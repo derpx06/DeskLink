@@ -48,6 +48,9 @@ import org.desklink.mobile.extensions.safeDrawingBottomPadding
 import org.desklink.mobile.ui.compose.DeskLinkTheme
 import org.desklink.mobile.ui.compose.DeskLinkShape
 import org.desklink.mobile.ui.compose.DeskLinkType
+import org.desklink.mobile.ui.compose.IconHues
+import org.desklink.mobile.ui.compose.components.IconTile
+import org.desklink.mobile.ui.compose.hueTint
 import org.desklink.mobile.ui.compose.components.FlatDivider
 import androidx.compose.foundation.clickable
 import org.desklink.mobile.ui.compose.components.GlyphSquircle
@@ -110,8 +113,8 @@ private fun ShareScreenContent(
                 .fillMaxSize()
                 .padding(
                     top = 4.dp,
-                    start = 16.dp,
-                    end = 16.dp
+                    start = 12.dp,
+                    end = 12.dp
                 ),
             contentPadding = safeDrawingBottomPadding(),
             state = state
@@ -129,7 +132,7 @@ private fun ShareScreenContent(
                 items = devices,
                 key = { _, device -> device.id }
             ) { i, device ->
-                // One grouped 16 dp surface: the first row rounds the top, the last the bottom.
+                // One grouped surface: the first row rounds the top, the last the bottom.
                 Box(Modifier.clip(org.desklink.mobile.ui.compose.screen.tabs.groupShape(i == 0, i == devices.lastIndex)).background(tokens.surface)) {
                     ShareScreenRow(device, divider = i < devices.lastIndex, onClick = { if (!isSending) onDeviceClick(device.id) })
                 }
@@ -148,7 +151,7 @@ private fun ShareScreenContent(
     }
 }
 
-/** A computer to send to, flat: its glyph, its name, and in coral why it cannot be reached; 64 dp tall, the whole row is the button. */
+/** A computer to send to: its glyph on a tile, its name, and in coral why it cannot be reached; 64 dp tall, the whole row is the button. */
 @Composable
 internal fun ShareScreenRow(device: DeviceUiModel, divider: Boolean = true, onClick: () -> Unit) {
     val t = tokens
@@ -160,9 +163,10 @@ internal fun ShareScreenRow(device: DeviceUiModel, divider: Boolean = true, onCl
                 .clickable(role = androidx.compose.ui.semantics.Role.Button, onClick = onClick)
                 .padding(horizontal = 16.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(16.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            if (device.icon > 0) Icon(painterResource(device.icon), contentDescription = null, tint = if (device.isReachable) t.textDim else t.textFaint, modifier = Modifier.size(24.dp))
+            val tint = t.hueTint(if (device.isReachable) IconHues.computer else IconHues.more)
+            if (device.icon > 0) IconTile(device.icon, size = 38.dp, radius = 11.dp, container = tint.tile, content = tint.glyph)
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(device.name, style = DeskLinkType.rowTitle, color = t.text)
                 if (!device.isReachable) {
@@ -171,7 +175,7 @@ internal fun ShareScreenRow(device: DeviceUiModel, divider: Boolean = true, onCl
             }
             Icon(painterResource(R.drawable.sym_chevron_right), contentDescription = null, tint = t.textDim, modifier = Modifier.size(24.dp))
         }
-        if (divider) org.desklink.mobile.ui.compose.components.Hairline(Modifier.padding(start = 56.dp))
+        if (divider) org.desklink.mobile.ui.compose.components.Hairline(Modifier.padding(start = 66.dp))
     }
 }
 

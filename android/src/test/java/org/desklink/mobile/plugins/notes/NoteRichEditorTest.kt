@@ -104,4 +104,29 @@ class NoteRichEditorTest {
         compose.onNodeWithText("Apply").performClick()
         waitBody(id, "see [docs](https://a.io)")
     }
+
+    @Test fun aNewNotePinnedBeforeItsFirstWordStaysPinned() {
+        open(null)
+        compose.onNodeWithContentDescription("Pin note").performClick()
+        focused(0).performTextReplacement("milk")
+        compose.waitUntil(5_000) { NotesStore.notes(ctx).any { it.body == "milk" } }
+        assertTrue(NotesStore.notes(ctx).single { it.body == "milk" }.pinned)
+    }
+
+    @Test fun leavingTheAppWritesTheNewNoteOnceBeforeTheScreenIsRemade() {
+        open(null)
+        focused(0).performTextReplacement("one")
+        compose.activityRule.scenario.moveToState(androidx.lifecycle.Lifecycle.State.STARTED)
+        assertEquals(listOf("one"), NotesStore.notes(ctx).map { it.body })
+    }
+
+    @Test fun whatWasTypedWhileTheComputerTrashedTheNoteIsSavedOnRestore() {
+        val id = note("old")
+        open(id)
+        focused(0).performTextReplacement("new words")
+        NotesStore.moveToTrash(ctx, id)
+        compose.waitUntil(5_000) { NoteDrafts.get(id)?.body == "new words" }
+        compose.onNodeWithText("Restore").performClick()
+        waitBody(id, "new words")
+    }
 }

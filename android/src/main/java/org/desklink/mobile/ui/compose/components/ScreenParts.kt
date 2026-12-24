@@ -36,6 +36,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.layout.layout
+import androidx.compose.ui.layout.layoutId
 import kotlin.math.roundToInt
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -61,6 +62,7 @@ import org.desklink.mobile.ui.compose.DeskLinkSpacing
 import org.desklink.mobile.ui.compose.DeskLinkType
 import org.desklink.mobile.ui.compose.MonoFamily
 import org.desklink.mobile.ui.compose.StadiumButton
+import org.desklink.mobile.ui.compose.hueTint
 import org.desklink.mobile.ui.compose.tokens
 
 /** Light status-bar icons while a dark screen (scanner, terminal) is up, in either theme. */
@@ -77,20 +79,13 @@ fun DarkSystemBars() {
 }
 
 /**
- * A pushed screen's top row: Back (48 dp), then the [title] (22/600, wraps at a large font, a heading for TalkBack)
- * or space, and optional actions on the right. With no title the screen draws its own [LargeTitle] below.
+ * A pushed screen's top row: the round Back (48 dp target) and optional actions on the right. The screen's title is under it.
  */
 @Composable
-fun ScreenHeader(onBack: () -> Unit, modifier: Modifier = Modifier, tint: Color = tokens.text, title: String? = null, actions: @Composable RowScope.() -> Unit = {}) {
-    Row(modifier.fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-        IconButton(onClick = onBack, modifier = Modifier.size(48.dp)) {
-            Icon(painterResource(R.drawable.sym_arrow_back), contentDescription = stringResource(R.string.navigate_up), tint = tint)
-        }
-        if (title != null) {
-            Text(title, fontSize = 22.sp, lineHeight = 28.sp, fontWeight = FontWeight.SemiBold, color = tint, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f).padding(horizontal = 8.dp, vertical = 6.dp).semantics { heading() })
-        } else {
-            Spacer(Modifier.weight(1f))
-        }
+fun ScreenHeader(onBack: () -> Unit, modifier: Modifier = Modifier, actions: @Composable RowScope.() -> Unit = {}) {
+    Row(modifier.fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = 7.dp), verticalAlignment = Alignment.CenterVertically) {
+        CircleIconButton(R.drawable.sym_arrow_back, stringResource(R.string.navigate_up), onBack)
+        Spacer(Modifier.weight(1f))
         actions()
     }
 }
@@ -177,18 +172,12 @@ fun SectionLabel(text: String, modifier: Modifier = Modifier, trailing: @Composa
     )
 }
 
-/** Rows on one rounded group, 2dp apart so the window shows between them. */
-@Composable
-fun RowGroup(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
-    Column(modifier.fillMaxWidth().clip(DeskLinkShape.group), verticalArrangement = Arrangement.spacedBy(DeskLinkSpacing.rowGap), content = content)
-}
-
-/** Settings pages set this: their rows sit flat on the page, with no icon (the list of sections has the icons). */
+/** Settings pages set this: their section names are dim, not in the accent. */
 val LocalFlatRows = androidx.compose.runtime.compositionLocalOf { false }
 
 /**
- * A settings row: icon, title, a dim line (mono for names and keys), and whatever sits on the
- * right. A switch row is one toggle for TalkBack; the switch itself only shows the state.
+ * A settings row on its group's surface: a tile in its feature's colour ([hue]), title, a dim line (mono for names and keys), and
+ * whatever sits on the right. A switch row is one toggle for TalkBack; the switch itself only shows the state.
  */
 @Composable
 fun GroupRow(
@@ -198,22 +187,18 @@ fun GroupRow(
     subtitle: String? = null,
     monoSubtitle: Boolean = false,
     titleColor: Color = tokens.text,
-    iconTint: Color = tokens.textDim,
+    hue: Color? = icon?.let { org.desklink.mobile.ui.compose.iconHue(it) },
     checked: Boolean? = null,
     enabled: Boolean = true,
     onClick: (() -> Unit)? = null,
     /** A trailing chevron: the row opens something. */
     chevron: Boolean = false,
-    /** No card colour behind the row: it sits straight on the page (Pixel-style lists). */
-    plain: Boolean = false,
-    /** A 24 dp icon and a 16 dp gap, as the rows of a section list have (Settings' list keeps its words on one line). */
-    wide: Boolean = false,
     /** A dimmed row still answers a tap: with why it is off and how to turn it on. */
     onDisabledClick: (() -> Unit)? = null,
     trailing: @Composable RowScope.() -> Unit = {},
 ) {
     val t = tokens
-    val flat = LocalFlatRows.current
+    val tile = icon != null && rowTilesFit()
     val haptics = rememberDeskHaptics()
     val action = when {
         !enabled && onDisabledClick != null -> Modifier.clickable(onClick = onDisabledClick)
@@ -225,16 +210,16 @@ fun GroupRow(
     }
     Row(
         modifier
+            .then(if (tile) Modifier.layoutId(TILE_ROW) else Modifier)
             .fillMaxWidth()
-            .then(if (plain) Modifier else Modifier.background(t.glass))
             .then(action)
             .alpha(if (enabled) 1f else 0.55f)
             .heightIn(min = 56.dp)
             .padding(horizontal = 16.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(if (wide) 16.dp else 14.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        if (icon != null && !flat) Icon(painterResource(icon), contentDescription = null, tint = iconTint, modifier = Modifier.size(if (wide) 24.dp else 22.dp))
+        if (tile) t.hueTint(hue!!).let { IconTile(icon!!, size = 38.dp, radius = 11.dp, container = it.tile, content = it.glyph) }
         TextAndTrailing(
             Modifier.weight(1f),
             text = {
@@ -260,6 +245,16 @@ fun GroupRow(
         if (chevron) Icon(painterResource(R.drawable.sym_chevron_right), contentDescription = null, tint = t.textDim, modifier = Modifier.size(22.dp))
     }
 }
+
+/** A [GroupRow] with a tile says so to its group, whose dividers then start under the words ([rowTextStart]). */
+internal const val TILE_ROW = "tile-row"
+
+/** At a large text size the words need the tile's room. */
+@Composable
+internal fun rowTilesFit(): Boolean = androidx.compose.ui.platform.LocalDensity.current.fontScale <= org.desklink.mobile.ui.compose.TextScale.LARGE
+
+/** Where a row's words begin: 16 dp in, past the 38 dp tile and its 12 dp gap when there is one. */
+internal fun rowTextStart(tile: Boolean) = if (tile) 66.dp else 16.dp
 
 /** The width a row's words keep beside what trails them (a button); with less, the button goes under the words. */
 private val TEXT_MIN = 120.dp

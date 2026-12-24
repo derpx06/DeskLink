@@ -154,15 +154,17 @@ class NotesUi(
         floatingNew: Boolean = true,
         state: NotesListState = rememberNotesListState(host),
         chips: Boolean = true,
+        /** Set when the caller shows [NotesListHead] itself, over the list: how much of the list's top it covers. */
+        top: androidx.compose.ui.unit.Dp? = null,
         onClearQuery: (() -> Unit)? = null,
-    ) = NotesListScreen(externalQuery, floatingNew, state, chips, onClearQuery)
+    ) = NotesListScreen(externalQuery, floatingNew, state, chips, top, onClearQuery)
 
     /** Whether the computer is reachable for notes, read from the live link every 2 s (a link that drops must stop saying "both"). */
     @Composable
     fun rememberSynced(): androidx.compose.runtime.State<Boolean> = androidx.compose.runtime.produceState(syncReady()) { while (true) { value = syncReady(); delay(2_000) } }
 
     @Composable
-    fun SnippetsList(externalQuery: String = "") = SnippetsScreen(externalQuery)
+    fun SnippetsList(externalQuery: String = "", top: androidx.compose.ui.unit.Dp) = SnippetsScreen(externalQuery, top)
 
     /** The note editor ([onTagClick]: a #tag chip was tapped; the tag comes without the `#`). See NoteEditor.kt. */
     @Composable

@@ -212,6 +212,7 @@ class ClipboardListener private constructor(ctx: Context) {
         if (content.isNullOrEmpty()) return null
         fromPeer = runCatching { cm.primaryClipDescription?.label?.toString() == PEER_LABEL }.getOrDefault(false)
         currentContent = content
+        currentSensitive = runCatching { cm.primaryClipDescription?.let(::isSensitive) }.getOrNull() == true
         currentImage = null
         // When the copy was made, not when it was read: every app start reads the clipboard, and a connect packet
         // stamped "now" made the phone's old copy look newer than the laptop's, which it then replaced.
@@ -312,6 +313,10 @@ class ClipboardListener private constructor(ctx: Context) {
 
     /** The clipboard holds what a computer sent: it goes to another only when the person asks ("Send clipboard"). */
     @Volatile var fromPeer = false
+        private set
+
+    /** [currentContent] is a password (its manager marked it): it is never passed on by itself, to any computer. */
+    @Volatile var currentSensitive = false
         private set
 
     /** The text the desk last put on this clipboard: the same text arriving again is not put again. */

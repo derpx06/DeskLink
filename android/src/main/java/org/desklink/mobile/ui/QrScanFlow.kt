@@ -21,8 +21,11 @@ class QrScanFlow {
     sealed interface State {
         data object Scanning : State
 
-        /** [token] is unique per attempt, so a late timeout or callback of an earlier one is ignored. */
-        data class Pairing(val id: String, val stage: QrPairing.Stage, val token: Int) : State
+        /**
+         * [token] is unique per attempt, so a late timeout or callback of an earlier one is ignored. [repairs]: the pairing with [id]
+         * is still here and only the computer lost it, so done means connected again, and nothing here is ever taken back.
+         */
+        data class Pairing(val id: String, val stage: QrPairing.Stage, val token: Int, val repairs: Boolean = false) : State
 
         /** Camera off. [message] says why in plain words (null: the person cancelled). */
         data class Stopped(val message: String?) : State
@@ -47,9 +50,9 @@ class QrScanFlow {
     private var attempt: QrPairing.Attempt? = null
 
     /** Begin pairing with [id]; the new attempt's token is in [state]. Refused only while an attempt is already running. */
-    fun start(id: String): Boolean {
+    fun start(id: String, repairs: Boolean = false): Boolean {
         if (state is State.Pairing) return false
-        state = State.Pairing(id, QrPairing.Stage.CONNECTING, ++tokens)
+        state = State.Pairing(id, QrPairing.Stage.CONNECTING, ++tokens, repairs)
         return true
     }
 

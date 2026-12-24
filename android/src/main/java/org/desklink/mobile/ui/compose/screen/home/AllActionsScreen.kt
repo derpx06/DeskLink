@@ -21,10 +21,11 @@ import androidx.compose.ui.platform.LocalResources
 @Composable
 fun AllActionsScreen(state: HomeState, actions: HomeActions, onBack: () -> Unit, searchFirst: Boolean = false) {
     var linkDialog by rememberSaveable { mutableStateOf(false) }
+    var soundSheet by rememberSaveable { mutableStateOf(false) }
     var playerOpen by rememberSaveable { mutableStateOf(false) }
     val cardArt = remember { mutableStateOf<androidx.compose.ui.geometry.Rect?>(null) }
     val resources = LocalResources.current
-    val host = FeatureHost(openPlayer = { playerOpen = true }, openLink = { linkDialog = true }, leave = onBack)
+    val host = FeatureHost(openPlayer = { playerOpen = true }, openSound = { soundSheet = true }, openLink = { linkDialog = true }, leave = onBack)
     Box(Modifier.fillMaxSize()) {
         PaletteScreen(
             state, actions, onClose = onBack, onSendLink = { linkDialog = true },
@@ -33,5 +34,6 @@ fun AllActionsScreen(state: HomeState, actions: HomeActions, onBack: () -> Unit,
         )
         NowPlayingOverlay(state.media, actions, cardArt, playerOpen && state.media != null) { playerOpen = false }
     }
+    if (soundSheet) SoundSheet(state) { soundSheet = false }
     if (linkDialog) SendLinkDialog(onDismiss = { linkDialog = false }) { url -> linkDialog = false; actions.onSendLink(url); onBack() }
 }

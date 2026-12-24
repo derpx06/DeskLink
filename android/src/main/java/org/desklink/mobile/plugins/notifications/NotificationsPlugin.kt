@@ -555,7 +555,9 @@ class NotificationsPlugin : Plugin(), NotificationReceiver.NotificationListener 
         if (repliableNotification == null) {
             Log.e(TAG, "No such notification")
             // The card on the desk is for a notification that is gone: it is taken down, never left to fail silently.
-            sendNotificationCancellation(id)
+            // (Its card is known by the notification's key, not by this reply id.)
+            synchronized(notificationDeliveryLock) { currentNotifications.firstOrNull { RepliableNotification.idFor(it) == id } }
+                ?.let(::sendNotificationCancellation)
             return
         }
         val remoteInputs = arrayOfNulls<RemoteInput>(repliableNotification.remoteInputs.size)
@@ -574,7 +576,7 @@ class NotificationsPlugin : Plugin(), NotificationReceiver.NotificationListener 
         } catch (e: PendingIntent.CanceledException) {
             Log.e(TAG, "replyToNotification error (" + e.javaClass.getSimpleName() + ")")
             // The app cancelled the reply handle (the conversation was dismissed): the desk's card goes, as for any other action.
-            sendNotificationCancellation(id)
+            sendNotificationCancellation(repliableNotification.key)
         }
         // Not taken: the card stays open and a second reply goes through the same handle (removal drops it).
     }
@@ -588,6 +590,7 @@ class NotificationsPlugin : Plugin(), NotificationReceiver.NotificationListener 
                 // Is a reply
                 return RepliableNotification(
                     id = RepliableNotification.idFor(key),
+                    key = key,
                     pendingIntent = action.actionIntent,
                     remoteInputs = action.remoteInputs.toList(),
                     packageName = statusBarNotification.packageName,
@@ -681,9 +684,9 @@ class NotificationsPlugin : Plugin(), NotificationReceiver.NotificationListener 
         }
         // "Only while the screen is locked": a reconnect does not send the bodies that option withholds (the ids above still go).
         val withheld = sharedPreferences.getBoolean(PREF_NOTIFICATION_SCREEN_OFF, false) && !keyguardManager.isKeyguardLocked
-        if (withheld) return
+        // Withheld, what the desk still shows must work: dismiss, reply and the buttons need this instance's maps.
         for (notification in mirrored) {
-            sendNotification(notification, true)
+            sendNotification(notification, true, refillOnly = withheld)
         }
     }
 

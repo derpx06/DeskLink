@@ -8,6 +8,7 @@ import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.compositionLocalOf
@@ -42,12 +43,14 @@ val LocalAtmosphereScroll = compositionLocalOf { AtmosphereScroll() }
 @Composable
 fun TrackAtmosphere(state: ScrollState) {
     val a = LocalAtmosphereScroll.current
+    DisposableEffect(state, a) { onDispose { a.px = 0f } }
     LaunchedEffect(state, a) { snapshotFlow { state.value.toFloat() }.collect { a.px = it } }
 }
 
 @Composable
 fun TrackAtmosphere(state: LazyListState) {
     val a = LocalAtmosphereScroll.current
+    DisposableEffect(state, a) { onDispose { a.px = 0f } }
     LaunchedEffect(state, a) {
         snapshotFlow { if (state.firstVisibleItemIndex == 0) state.firstVisibleItemScrollOffset.toFloat() else 100_000f }.collect { a.px = it }
     }
@@ -56,6 +59,7 @@ fun TrackAtmosphere(state: LazyListState) {
 @Composable
 fun TrackAtmosphere(state: androidx.compose.foundation.lazy.grid.LazyGridState) {
     val a = LocalAtmosphereScroll.current
+    DisposableEffect(state, a) { onDispose { a.px = 0f } }
     LaunchedEffect(state, a) {
         snapshotFlow { if (state.firstVisibleItemIndex == 0) state.firstVisibleItemScrollOffset.toFloat() else 100_000f }.collect { a.px = it }
     }

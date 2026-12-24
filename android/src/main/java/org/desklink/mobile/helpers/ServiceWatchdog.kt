@@ -107,7 +107,8 @@ object ServiceWatchdog {
             if (alive) schedule(c)
             return
         }
-        p.edit().putBoolean("told", true).apply()
+        // Counted here: the start that follows must not count the same stop again.
+        p.edit().putBoolean("told", true).putBoolean("running", false).apply()
         recordStop(c)
         if (!notifyStopped(c)) p.edit().putBoolean("untold", true).apply()
         schedule(c) // keep looking: a later start clears "told", a still-dead service stays told (no repeat)

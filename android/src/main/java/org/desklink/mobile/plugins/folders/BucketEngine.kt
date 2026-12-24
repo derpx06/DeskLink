@@ -89,7 +89,8 @@ object BucketEngine {
         val toRequest = ArrayDeque<String>()
         val outstanding = LinkedHashSet<String>()
         /** Paths waiting out a retry backoff: not "up to date" meanwhile, and put back to be asked for when it ends. */
-        val backingOff = HashSet<String>()
+        /** Each path waiting to be tried again, with the wait that is running: an older one finds another's here and does nothing. */
+        val backingOff = HashMap<String, Any>()
         /** Desk files not taken because another name here differs only in capitals. */
         val remoteClashes = LinkedHashSet<String>()
         /** Of the desk's own manifest, the later of two names differing only in capitals (dropped before planning). */
@@ -749,7 +750,8 @@ object BucketEngine {
         clashing += among
         downloads.removeAll { it.first in among }
         synchronized(wanted) {
-            downloads.forEach { (path, entry) -> if (wanted.size < FolderSync.MAX_OUTSTANDING * 4) wanted[live.deviceId to path] = entry }
+            // All of it (at most [FolderSync.MAX_MANIFEST_ENTRIES]): a file asked for and not in here is refused when it comes.
+            downloads.forEach { (path, entry) -> wanted[live.deviceId to path] = entry }
         }
         val before = live.remoteClashes.toSet()
         live.remoteClashes.clear()
@@ -768,6 +770,8 @@ object BucketEngine {
         live.toRequest.clear()
         live.toRequest.addAll(downloads.map { it.first })
         live.outstanding.clear()
+        // This plan asks for all that is missing: a wait begun before it would bring an older version of its file back.
+        live.backingOff.clear()
         if (rescan) live.dirtyAt = SystemClock.elapsedRealtime()
         requestMore(live)
         settle(live)
@@ -861,12 +865,14 @@ object BucketEngine {
                 save()
             }
             is FetchTracker.Decision.Retry -> {
-                live.backingOff += path
+                val wait = Any()
+                live.backingOff[path] = wait
                 // After the backoff the path is asked for again itself: a rescan finds the phone's manifest unchanged and the desk
                 // sends nothing, so the dirty flag alone never re-requested it (and Bucket then read "up to date").
                 val scheduled = runCatching {
                     worker.schedule({
-                        if (buckets[live.deviceId] !== live || !live.backingOff.remove(path)) return@schedule
+                        if (buckets[live.deviceId] !== live || live.backingOff[path] !== wait) return@schedule
+                        live.backingOff.remove(path)
                         if (entry != null) {
                             synchronized(wanted) { wanted[live.deviceId to path] = entry }
                             live.toRequest.add(path)
@@ -1053,9 +1059,14 @@ object BucketEngine {
     }
 
     private fun place(deviceId: String, ref: FolderRef, stash: File, sha256: String, size: Long) {
-        val entry = synchronized(wanted) { wanted.remove(deviceId to ref.relpath) } ?: return
+        // Taken only by the version asked for: an older one that arrives late leaves the newer request standing.
+        val key = deviceId to ref.relpath
+        val entry = synchronized(wanted) { wanted[key]?.takeIf { it.sha256.equals(sha256, true) && it.size == size }?.also { wanted.remove(key) } }
         val live = buckets[deviceId] ?: return
-        if (!entry.sha256.equals(sha256, true) || entry.size != size) return
+        if (entry == null) {
+            live.receiving.remove(ref.relpath)
+            return
+        }
         live.outstanding -= ref.relpath
         live.requestedAt.remove(ref.relpath)
         live.receiving.remove(ref.relpath)

@@ -42,8 +42,9 @@
     <string name="update_up_to_date">You\'re up to date</string>
     <string name="update_up_to_date_line">%1$s · Checked %2$s</string>
     <string name="update_failed">Couldn\'t check for updates. Try again later.</string>
+    <string name="update_none_published">No update has been published yet</string>
     <string name="update_auto">Check automatically</string>
-    <string name="update_auto_line">Once a day. The request carries no identifier; nothing about you is sent.</string>
+    <string name="update_auto_line">Once a day</string>
     <string name="update_auto_off">Automatic checks are off</string>
     <string name="update_auto_off_line">You can still check by hand.</string>
     <string name="update_wifi">Only on Wi-Fi</string>
@@ -53,8 +54,11 @@
     <string name="update_channel_note">Stable starts at 1.0. Until then DeskLink is in beta.</string>
     <string name="update_skipped">Skipped %1$s</string>
     <string name="update_undo">Undo</string>
-    <string name="update_not_set_up">Updates aren\'t set up in this build</string>
-    <string name="update_share">DeskLink asks its update server for the newest version once a day. Nothing about you or your devices is sent; like any website, the server sees your network address. The answer is signed, and anything else is ignored.</string>
+    <string name="update_installed">DeskLink %1$s</string>
+    <string name="update_not_set_up">This copy doesn\'t check for updates by itself</string>
+    <string name="update_all">All versions</string>
+    <string name="update_all_line">See what is new and download it from GitHub</string>
+    <string name="update_share">Nothing about you or your devices is sent. Like any website, the update server sees your network address.</string>
 
     <!-- The one muted line under the computer\'s name -->
     <string name="update_skew_older">Runs DeskLink %1$s. Update it for the newest features.</string>

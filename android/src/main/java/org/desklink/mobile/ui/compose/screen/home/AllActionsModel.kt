@@ -5,6 +5,7 @@ import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
 import androidx.compose.ui.graphics.Color
 import org.desklink.mobile.R
+import org.desklink.mobile.ui.compose.screen.settings.SettingsPage
 import org.desklink.mobile.ui.compose.IconHues
 import org.desklink.mobile.ui.compose.screen.home.PaletteModel.Action
 
@@ -47,14 +48,19 @@ object AllActions {
     private val hues = mapOf(
         "send-files" to IconHues.send, "send-link" to IconHues.link, "clipboard" to IconHues.clipboard, "bucket" to IconHues.bucket,
         "desk-screen" to IconHues.computer, "extend" to IconHues.computer, "share-screen" to IconHues.unlock, Everything.GLIDE to IconHues.link,
-        "sound" to IconHues.ring, "terminals" to IconHues.terminals, "notes" to IconHues.notes, "lock" to IconHues.lock, "unlock" to IconHues.unlock,
+        "sound" to IconHues.sound, "terminals" to IconHues.terminals, "notes" to IconHues.notes, "lock" to IconHues.lock, "unlock" to IconHues.unlock,
         "ring" to IconHues.ring, "ping" to IconHues.computer, Everything.MEDIA to IconHues.bucket, "pair" to IconHues.link,
         Everything.NOTIFICATIONS to IconHues.notes, Everything.DESK_NOTIFICATIONS to IconHues.notes, Everything.CALLS to IconHues.lock,
         Everything.CONTACTS to IconHues.clipboard, "tiles" to IconHues.more, "guide" to IconHues.more,
-        Action.NEW_TERMINAL to IconHues.terminals, Action.NEW_NOTE to IconHues.notes,
+        "new-terminal" to IconHues.terminals, "new-note" to IconHues.notes,
+        // The search's names for the same things.
+        "send-clipboard" to IconHues.clipboard, "extend-screen" to IconHues.computer, "pair-another" to IconHues.link,
+        "note" to IconHues.notes, "snippet" to IconHues.notes, "file" to IconHues.send, "computer" to IconHues.computer,
     )
 
-    fun hue(id: String): Color = hues[id] ?: IconHues.more
+    /** [id] is a feature's ("sound"), an action's ("action:ring") or a found thing's ("note:12"). */
+    fun hue(id: String): Color = hues[id] ?: hues[id.substringBefore(':')] ?: hues[id.substringAfter(':')]
+        ?: SettingsPage.entries.firstOrNull { id.startsWith("settings:" + it.route) }?.hue ?: IconHues.more
 
     /** Beside the feature whose group they share, right after it. */
     private val extras = mapOf(

@@ -46,7 +46,8 @@ fun StepRow(number: Int, text: String, modifier: Modifier = Modifier) {
     Row(modifier.fillMaxWidth().semantics(mergeDescendants = true) {}, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
         Box(Modifier.size(28.dp).background(t.accentContainer, CircleShape).clearAndSetSemantics { contentDescription = spoken }, contentAlignment = Alignment.Center) {
             // The number does not grow with the system font (the circle would turn into an egg); TalkBack hears it from the row.
-            Text("$number", fontSize = with(androidx.compose.ui.platform.LocalDensity.current) { 13.dp.toSp() }, fontWeight = FontWeight.SemiBold, color = t.onAccentContainer)
+            // Its line height is held too, or it would push the number out of the circle.
+            CappedFontScale(1f) { Text("$number", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = t.onAccentContainer) }
         }
         Text(text, style = DeskLinkType.lead, color = t.text, modifier = Modifier.weight(1f))
     }

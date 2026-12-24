@@ -95,11 +95,6 @@
   <string name="easter_egg">Ovo de Pascha</string>
   <string name="version">Version %s</string>
   <string name="click_here_to_type">Tocca hic pro typar</string>
-  <string name="maintainer_and_developer">Mantenitor e developpator</string>
-  <string name="developer">Disveloppator</string>
-  <string name="bug_fixes_and_general_improvements">Fixationes de bug e melioramentos general</string>
-  <string name="holger_kaelberer_task">Plugin de claviero remote e correctiones de falta</string>
-  <string name="everyone_else">Alcun altere qui ha contribuite a DeskLink durante le annos</string>
   <string name="send_clipboard">Invia Area de transferentia</string>
   <string name="receive_notifications_permission_explanation">Notificationes necessita esser permettite a reciper los ex altere dispositivos</string>
   <string name="findmyphone_notifications_explanation">Le permission de notificationes es necessari assi que le telephono pote sonar quando le app es in le fundo</string>

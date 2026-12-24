@@ -22,30 +22,6 @@ fun getApplicationAboutData(context: Context): AboutData = AboutData(
     bugURL = context.getString(R.string.about_issues_url),
     sourceCodeURL = context.getString(R.string.source_code_url),
     privacyURL = context.getString(R.string.privacy_policy_url),
-    // KDE Connect for Android, which DeskLink grew from. Names kept for attribution; their copyright notices,
-    // with contact details, stay in the source files they wrote.
-    upstreamAuthors = listOf(
-        AboutPerson("Albert Vaca Cintora", R.string.maintainer_and_developer),
-        AboutPerson("Aleix Pol", R.string.developer),
-        AboutPerson("Inoki Shaw", R.string.apple_support),
-        AboutPerson("Matthijs Tijink", R.string.developer),
-        AboutPerson("Nicolas Fella", R.string.developer),
-        AboutPerson("Philip Cohn-Cort", R.string.developer),
-        AboutPerson("Piyush Aggarwal", R.string.developer),
-        AboutPerson("Simon Redman", R.string.developer),
-        AboutPerson("Erik Duisters", R.string.developer),
-        AboutPerson("Isira Seneviratne", R.string.developer),
-        AboutPerson("Vineet Garg", R.string.developer),
-        AboutPerson("Anjani Kumar", R.string.bug_fixes_and_general_improvements),
-        AboutPerson("Samoilenko Yuri", R.string.samoilenko_yuri_task),
-        AboutPerson("Aniket Kumar", R.string.aniket_kumar_task),
-        AboutPerson("Àlex Fiestas", R.string.alex_fiestas_task),
-        AboutPerson("Daniel Tang", R.string.bug_fixes_and_general_improvements),
-        AboutPerson("Maxim Leshchenko", R.string.maxim_leshchenko_task),
-        AboutPerson("Holger Kaelberer", R.string.holger_kaelberer_task),
-        AboutPerson("Saikrishna Arcot", R.string.saikrishna_arcot_task),
-        AboutPerson("ShellWen Chen", R.string.shellwen_chen_task),
-    ),
 )
 
 /**

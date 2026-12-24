@@ -31,7 +31,11 @@ object TableGrid {
                 val r = if (at.row < 2) rows.lastIndex else at.row.coerceAtMost(rows.lastIndex)
                 if (rows.size <= 3 || r < 2) null else rows.filterIndexed { i, _ -> i != r }
             }
-            TableOp.ADD_COLUMN -> rows.mapIndexed { i, r -> r.toMutableList().also { it.add(col + 1, if (i == 1) "---" else "") } }
+            TableOp.ADD_COLUMN -> rows.mapIndexed { i, r ->
+                val blank = if (i == 1) "---" else ""
+                // A row may be shorter than the header: filled up to the new column first.
+                r.toMutableList().also { while (it.size <= col) it.add(blank); it.add(col + 1, blank) }
+            }
             TableOp.REMOVE_COLUMN -> if (cols <= 1) null else rows.map { r -> r.filterIndexed { i, _ -> i != col } }
         }
     }

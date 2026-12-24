@@ -137,6 +137,28 @@ SPDX-License-Identifier: GPL-2.0-only OR GPL-3.0-only OR LicenseRef-KDE-Accepted
     <string name="link_copy">Copy</string>
     <string name="audio_mic_denied">Microphone access is off for DeskLink, so sound can\'t be shared.</string>
     <string name="audio_desk_refused">%1$s did not share its sound with this phone.</string>
+    <string name="audio_desk_unsupported">%1$s can\'t share its sound yet. Update DeskLink there.</string>
+    <string name="audio_desk_busy">%1$s is already playing its sound on another device.</string>
+    <string name="audio_desk_no_share">%1$s can only send its sound while it shares its screen.</string>
+    <string name="audio_no_answer">%1$s did not answer. Try again.</string>
+    <string name="audio_offer_unsupported">Update DeskLink on %1$s to do this.</string>
+    <string name="audio_offer_refused">%1$s did not take this sound. Try again.</string>
+    <string name="sound_with">Sound with %1$s</string>
+    <string name="sound_live_here">Playing here now</string>
+    <string name="sound_live_there">%1$s hears it now</string>
+    <string name="sound_phone_there">Play this device\'s sound on %1$s</string>
+    <string name="sound_phone_there_summary">Android asks you each time</string>
+    <string name="sound_phone_mic">Use as %1$s\'s microphone</string>
+    <string name="sound_phone_mic_summary">For calls and recordings there</string>
+    <string name="sound_calls_there">Talk there during calls</string>
+    <string name="sound_calls_there_summary">Opens Bluetooth here. Then turn it on there, under Sound</string>
+    <string name="sound_its_here">Play its sound here</string>
+    <string name="sound_its_here_summary">Through this device\'s speaker or earbuds</string>
+    <string name="sound_this_there">Play this device\'s sound there</string>
+    <string name="sound_its_mic">Use as its microphone</string>
+    <string name="sound_no_bluetooth_page">Open Android\'s settings and tap Bluetooth.</string>
+    <string name="sound_when_connected">Plays here as soon as %1$s connects</string>
+    <string name="sound_not_connected">Not connected to %1$s</string>
     <string name="audio_unavailable">Android did not let DeskLink start sharing sound. Try again in a moment.</string>
     <string name="audio_unsupported">This device cannot share its sound (it needs Android 10).</string>
     <string name="audio_busy">This device\'s sound is already going to another computer.</string>
@@ -671,6 +693,10 @@ SPDX-License-Identifier: GPL-2.0-only OR GPL-3.0-only OR LicenseRef-KDE-Accepted
         <item quantity="one">%1$d note&#160;· on this device</item>
         <item quantity="other">%1$d notes&#160;· on this device</item>
     </plurals>
+    <plurals name="snippets_count">
+        <item quantity="one">%1$d snippet</item>
+        <item quantity="other">%1$d snippets</item>
+    </plurals>
     <string name="notes_subtitle">Synced with your computer, encrypted on this device</string>
     <string name="pref_plugin_notes_desc">Snippets and notes, synced with the computer and encrypted on this device</string>
     <string name="notes_tab_notes">Notes</string>
@@ -681,9 +707,8 @@ SPDX-License-Identifier: GPL-2.0-only OR GPL-3.0-only OR LicenseRef-KDE-Accepted
     <string name="notes_no_match">No matching notes</string>
     <string name="notes_no_match_body">Try fewer or different words. The search reads titles and text.</string>
     <string name="notes_select_title">Pick a note</string>
-    <string name="snippets_select_title">Pick a snippet</string>
-    <string name="clips_select_title">Pick a copied item</string>
-    <string name="notes_select_list_body">Choose one from the list.</string>
+    <string name="snippets_select_title">Text you use often</string>
+    <string name="snippets_select_body">Pin it once, then tap it to copy.</string>
     <string name="notes_select_body">Open a note, or start a new one.</string>
     <string name="files_live_retry">Share again</string>
     <string name="files_live_dismiss">Dismiss</string>
@@ -974,7 +999,7 @@ SPDX-License-Identifier: GPL-2.0-only OR GPL-3.0-only OR LicenseRef-KDE-Accepted
     <string name="sg_clipboard">Clipboard</string>
     <string name="sg_calls">Calls</string>
     <string name="sg_sound">Sound</string>
-    <string name="sg_sound_summary">%1$s\'s sound here, this device\'s media there</string>
+    <string name="sg_sound_summary">Play one\'s sound on the other</string>
     <string name="sg_control">Screen and control</string>
     <string name="sg_control_summary">Glide, accessibility, pointer</string>
     <string name="sg_files">Files</string>
@@ -987,7 +1012,7 @@ SPDX-License-Identifier: GPL-2.0-only OR GPL-3.0-only OR LicenseRef-KDE-Accepted
     <string name="sg_updates">Updates</string>
     <string name="sg_updates_summary">Checks, channel, Wi-Fi only</string>
     <string name="sg_updates_summary_on">Version %1$s · checks daily</string>
-    <string name="sg_updates_summary_unset">Version %1$s · update checks are off in this build</string>
+    <string name="sg_updates_summary_unset">Version %1$s</string>
     <string name="sg_updates_summary_off">Version %1$s · manual checks</string>
     <string name="sg_needs_computer">Pair a computer to see these settings.</string>
     <string name="sg_notifications_phone">This device\'s notifications on %1$s</string>
@@ -1252,7 +1277,7 @@ SPDX-License-Identifier: GPL-2.0-only OR GPL-3.0-only OR LicenseRef-KDE-Accepted
     <string name="ob_chip_clipboard">Clipboard</string>
     <string name="about_welcome_tour">Welcome screen</string>
     <string name="welcome_no_desklink">No DeskLink on your computer yet?</string>
-    <string name="welcome_send_install_link">Send it the install link</string>
+    <string name="welcome_send_install_link">Send the link to your computer</string>
     <string name="welcome_install_sheet_title">Install DeskLink on your computer</string>
     <string name="sum_show_code">Let another device pair by scanning a code</string>
     <string name="your_devices_title">Your devices</string>
@@ -1489,6 +1514,7 @@ SPDX-License-Identifier: GPL-2.0-only OR GPL-3.0-only OR LicenseRef-KDE-Accepted
     <string name="kw_update_auto" translatable="false">update automatic daily upgrade check</string>
     <string name="kw_update_wifi" translatable="false">update wifi cellular mobile data metered</string>
     <string name="kw_update_channel" translatable="false">update beta stable release track</string>
+    <string name="kw_update_all" translatable="false">update download changelog release notes older github</string>
     <string name="settings_quick_switches">Quick switches</string>
     <string name="settings_quick_clipboard">Share clipboard</string>
     <string name="settings_quick_clipboard_on">Synced with %1$s</string>
@@ -1692,4 +1718,5 @@ SPDX-License-Identifier: GPL-2.0-only OR GPL-3.0-only OR LicenseRef-KDE-Accepted
     <string name="remove_device_done">%1$s removed</string>
     <string name="desk_reinstalled">%1$s was reset or reinstalled. Pair again, or remove the old one in Your devices.</string>
     <string name="device_reinstalled_chip">Reset or reinstalled</string>
+    <string name="trusted_networks_closed">While DeskLink is closed, Android hides the Wi-Fi name. Your computer then finds the phone, not the other way round.</string>
 </resources>

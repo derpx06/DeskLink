@@ -13,7 +13,7 @@ import org.desklink.mobile.plugins.desksettings.AskConsentContent
 import org.desklink.mobile.plugins.desksettings.Asks
 import org.desklink.mobile.ui.compose.components.AskOnComputerRow
 import org.desklink.mobile.ui.compose.components.IncomingAsksBanner
-import org.desklink.mobile.ui.compose.components.RowGroup
+import org.desklink.mobile.ui.compose.screen.settings.SettingsGroup
 import org.desklink.mobile.ui.compose.tokens
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -55,7 +55,7 @@ class AskShotsTest : ShotTest() {
     @Test
     fun theAskOnComputerRows() = shoot("ask-on-computer") {
         Column(Modifier.fillMaxSize().padding(12.dp)) {
-            RowGroup {
+            SettingsGroup {
                 AskOnComputerRow(null, "Workbench") {}
                 AskOnComputerRow(AskBook.State.WAITING, "Workbench") {}
                 AskOnComputerRow(AskBook.State.DECLINED, "Workbench") {}

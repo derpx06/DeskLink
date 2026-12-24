@@ -102,7 +102,7 @@ internal fun NotesUi.EditorScreen(start: String, embedded: Boolean, inPane: Bool
     val context = LocalContext.current
     val res = LocalResources.current
     val focusManager = androidx.compose.ui.platform.LocalFocusManager.current
-    var id by rememberSaveable { mutableStateOf(start.takeIf { it != NEW }) }
+    var id by rememberSaveable { mutableStateOf(start.takeIf { !it.startsWith(NEW) }) }
     val first = remember { id?.let { NotesStore.note(context, it) } }
     // A draft the store does not have (a body over the cap, kept across a rotation) wins over the stored note.
     val hadDraft = remember { NoteDrafts.get(NoteDrafts.key(id)) != null }
@@ -118,7 +118,8 @@ internal fun NotesUi.EditorScreen(start: String, embedded: Boolean, inPane: Bool
     var source by rememberSaveable { mutableStateOf(false) }
     /** The version shown: a newer one from the desk replaces it while nothing here is unsaved. */
     var shown by rememberSaveable { mutableStateOf(first?.modified ?: 0L) }
-    var dirty by remember { mutableStateOf(false) }
+    // A draft is what the store does not have yet (a trashed note takes no edit until it is restored).
+    var dirty by remember { mutableStateOf(draft != null && first?.isTrashed != true) }
     var trashed by remember { mutableStateOf(first?.isTrashed == true) }
     var archived by remember { mutableStateOf(first?.isArchived == true) }
     var refused by remember { mutableStateOf(false) }
@@ -127,6 +128,16 @@ internal fun NotesUi.EditorScreen(start: String, embedded: Boolean, inPane: Bool
     var look by remember { mutableStateOf(lookOf(first)) }
     var showPage by rememberSaveable { mutableStateOf(false) }
     var state by remember { mutableStateOf(EditorState.fromBody(body, Shelf::syncable)) }
+
+    /** The note this editor starts, with all that was set before it had an id; null when it could not be made. */
+    fun create(): String? = NotesStore.newNote(context, title, body)?.also { made ->
+        id = made
+        look.changes().forEach { (field, v) -> NotesStore.editMeta(context, made, field, v) }
+        if (pinned) NotesStore.editNote(context, made) { it.copy(pinned = true) }
+        NoteDrafts.clear(NoteDrafts.key(null))
+        dirty = !Shelf.syncable(body)
+        shown = NotesStore.note(context, made)?.modified ?: shown
+    }
 
     fun save() {
         // Over the cap: kept in the editor and in memory, not saved (the banner says why).
@@ -137,8 +148,7 @@ internal fun NotesUi.EditorScreen(start: String, embedded: Boolean, inPane: Bool
         val current = id
         if (current == null) {
             if (title.isBlank() && body.isBlank()) return
-            id = NotesStore.newNote(context, title, body) ?: return run { dirty = true; DeskToast.show(context, NotesStore.noNoteReason()) }
-            id?.let { made -> look.changes().forEach { (field, v) -> NotesStore.editMeta(context, made, field, v) } }
+            create() ?: run { dirty = true; DeskToast.show(context, NotesStore.noNoteReason()) }
         } else {
             // The version this save left, read in the same step as the save: a read afterwards could be the desk's edit that
             // landed in between, which the next save would then type over without a word.
@@ -155,9 +165,16 @@ internal fun NotesUi.EditorScreen(start: String, embedded: Boolean, inPane: Bool
                 NoteDrafts.put(NoteDrafts.key(id), NoteDrafts.Draft(title, body, pinned, shown))
                 DeskToast.show(context, R.string.notes_trashed_edit_kept, true)
             }
-            return
         }
-        shown = id?.let { NotesStore.note(context, it)?.modified } ?: shown
+    }
+
+    fun restore() {
+        val current = id ?: return
+        if (!NotesStore.restore(context, current)) return
+        trashed = false
+        // What was typed while the computer trashed it is still only here.
+        if (NoteDrafts.get(NoteDrafts.key(current)) != null) dirty = true
+        DeskToast.show(context, R.string.ne_restored)
     }
 
     val st = state
@@ -193,6 +210,8 @@ internal fun NotesUi.EditorScreen(start: String, embedded: Boolean, inPane: Bool
     // (only while an edit is pending and the editor is on screen and started; no timer when idle, closed or in the background).
     StartedEffect(dirty) { while (dirty) { delay(2_000); save() } }
     DisposableEffect(Unit) { onDispose { latestSave() } }
+    // Before the state is kept: turned right after the first word, the new editor did not know the note had been made and made another.
+    androidx.lifecycle.compose.LifecycleEventEffect(androidx.lifecycle.Lifecycle.Event.ON_PAUSE) { latestSave() }
 
     val revision by NotesStore.revision.collectAsState()
     LaunchedEffect(revision, dirty) {
@@ -214,9 +233,10 @@ internal fun NotesUi.EditorScreen(start: String, embedded: Boolean, inPane: Bool
     val attScope = androidx.compose.runtime.rememberCoroutineScope()
     val att = remember(c) {
         org.desklink.mobile.plugins.notes.att.AttEnv(context, attScope, { id }, {
-            id ?: NotesStore.newNote(context, title, body)?.also { made -> id = made; dirty = false; shown = NotesStore.note(context, made)?.modified ?: shown }
+            id ?: create()
         }, c)
     }
+    DisposableEffect(att) { onDispose { att.gone = true } }
     att.meta = remember(revision, id) { id?.let { NotesStore.note(context, it)?.meta } ?: NoteMeta.EMPTY }
     c.att = att
     org.desklink.mobile.plugins.notes.att.rememberAttPickers(att)
@@ -226,7 +246,8 @@ internal fun NotesUi.EditorScreen(start: String, embedded: Boolean, inPane: Bool
         id?.let { NotesStore.editMeta(context, it, field, value) }
     }
 
-    val tooLong = !Shelf.syncable(body)
+    // (A trashed note cannot be shortened: it must not hold the person in it.)
+    val tooLong = !trashed && !Shelf.syncable(body)
     fun leave() { if (tooLong) DeskToast.show(context, R.string.notes_too_long) else { save(); onDone() } }
     val readOnly = trashed
 
@@ -234,7 +255,8 @@ internal fun NotesUi.EditorScreen(start: String, embedded: Boolean, inPane: Bool
         save()
         val current = id ?: return onDone() // never written in: nothing to keep
         if (!NotesStore.moveToTrash(context, current)) return
-        NoteDrafts.clear(NoteDrafts.key(current))
+        // Words the store refused (over the cap) stay, for the Undo.
+        if (!tooLong) NoteDrafts.clear(NoteDrafts.key(current))
         val undo = undoable
         if (undo != null) undo(host.getString(R.string.ne_trashed)) { NotesStore.restore(host, current) } else DeskToast.show(context, R.string.ne_trashed)
         onDone()
@@ -331,7 +353,7 @@ internal fun NotesUi.EditorScreen(start: String, embedded: Boolean, inPane: Bool
                 readOnly = readOnly,
             ) { close ->
                 if (readOnly) {
-                    DropdownMenuItem(text = { Text(stringResource(R.string.ne_restore)) }, onClick = { close(); id?.let { if (NotesStore.restore(context, it)) { trashed = false; DeskToast.show(context, R.string.ne_restored) } } })
+                    DropdownMenuItem(text = { Text(stringResource(R.string.ne_restore)) }, onClick = { close(); restore() })
                     DropdownMenuItem(text = { Text(stringResource(R.string.ne_delete_forever)) }, onClick = { close(); deleteNote() })
                     if (att.meta.att.isNotEmpty()) DropdownMenuItem(text = { Text(stringResource(R.string.att_gallery_title, org.desklink.mobile.plugins.notes.att.AttManifest.live(att.meta).size)) }, onClick = { close(); att.gallery = true })
                 } else {
@@ -365,7 +387,7 @@ internal fun NotesUi.EditorScreen(start: String, embedded: Boolean, inPane: Bool
                 else -> R.string.notes_saved_phone
             }
             if (status != null) {
-                Row(Modifier.padding(horizontal = 16.dp).heightIn(min = 24.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Row(Modifier.padding(horizontal = 12.dp).heightIn(min = 24.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     if (status != R.string.notes_saving) Icon(painterResource(R.drawable.sym_check_circle), contentDescription = null, tint = t.mintText, modifier = Modifier.size(16.dp))
                     Text(stringResource(status), style = DeskLinkType.metaSmall, color = t.textFaint)
                 }
@@ -374,7 +396,7 @@ internal fun NotesUi.EditorScreen(start: String, embedded: Boolean, inPane: Bool
                 Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp).background(t.accentContainer, RoundedCornerShape(12.dp)), verticalAlignment = Alignment.CenterVertically) {
                     Text(stringResource(R.string.ne_trash_banner), style = DeskLinkType.meta, color = t.onAccentContainer, modifier = Modifier.weight(1f).padding(start = 12.dp, top = 8.dp, bottom = 8.dp))
                     Box(
-                        Modifier.heightIn(min = 48.dp).clickable(role = Role.Button) { id?.let { if (NotesStore.restore(context, it)) { trashed = false; DeskToast.show(context, R.string.ne_restored) } } }.padding(horizontal = 16.dp),
+                        Modifier.heightIn(min = 48.dp).clickable(role = Role.Button) { restore() }.padding(horizontal = 16.dp),
                         contentAlignment = Alignment.Center,
                     ) { Text(stringResource(R.string.ne_restore), style = DeskLinkType.chip, color = t.accentText) }
                 }
@@ -400,7 +422,7 @@ internal fun NotesUi.EditorScreen(start: String, embedded: Boolean, inPane: Bool
                         contentAlignment = Alignment.Center,
                     ) { Text(look.icon, style = DeskLinkType.editorH2) }
                 }
-                Box(Modifier.weight(1f).padding(horizontal = 4.dp).heightIn(min = 48.dp), contentAlignment = Alignment.CenterStart) {
+                Box(Modifier.weight(1f).heightIn(min = 48.dp), contentAlignment = Alignment.CenterStart) {
                     if (title.isEmpty()) Text(titleHint, style = DeskLinkType.editorTitle.copy(fontFamily = org.desklink.mobile.ui.compose.screen.tabs.TabFonts.serif), color = t.textDim)
                     BasicTextField(
                         value = title,
@@ -423,7 +445,7 @@ internal fun NotesUi.EditorScreen(start: String, embedded: Boolean, inPane: Bool
                 val srcHint = stringResource(R.string.ne_source_hint)
                 Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(side)) {
                     titleField()
-                    MetaLine(shown.takeIf { id != null }, counts.first, counts.second, Modifier.padding(horizontal = 4.dp, vertical = 4.dp))
+                    MetaLine(shown.takeIf { id != null }, counts.first, counts.second, Modifier.padding(vertical = 4.dp))
                     BasicTextField(
                         value = body,
                         onValueChange = { body = it; dirty = true; refused = false },
@@ -439,9 +461,9 @@ internal fun NotesUi.EditorScreen(start: String, embedded: Boolean, inPane: Bool
                     item(key = "title") { titleField() }
                     item(key = "meta") {
                         Column {
-                            MetaLine(shown.takeIf { id != null }, counts.first, counts.second, Modifier.padding(horizontal = 4.dp))
-                            TagsRow(tags, onTagClick, Modifier.padding(horizontal = 4.dp))
-                            org.desklink.mobile.plugins.notes.att.AttSyncLine(att, Modifier.padding(horizontal = 4.dp))
+                            MetaLine(shown.takeIf { id != null }, counts.first, counts.second)
+                            TagsRow(tags, onTagClick)
+                            org.desklink.mobile.plugins.notes.att.AttSyncLine(att)
                         }
                     }
                 }

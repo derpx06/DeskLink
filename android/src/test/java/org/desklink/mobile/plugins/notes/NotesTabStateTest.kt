@@ -76,4 +76,15 @@ class NotesTabStateTest {
         header.assertIsOn()
         assertEquals(listOf(false, true), sent)
     }
+
+    @Test fun askingForANewNoteWhileOneIsOpenStartsAnother() {
+        val editing = mutableStateOf<String?>(NotesActivity.fresh())
+        show(editing)
+        compose.onAllNodes(androidx.compose.ui.test.hasSetTextAction())[0].performTextInput("Shopping")
+        compose.onNodeWithText("Shopping").assertExists()
+        editing.value = NotesActivity.fresh()
+        compose.waitForIdle()
+        compose.onNodeWithText("Shopping").assertDoesNotExist()
+        org.junit.Assert.assertTrue(NotesStore.notes(compose.activity).any { it.title == "Shopping" })
+    }
 }

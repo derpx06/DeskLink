@@ -907,6 +907,8 @@ class Device : PacketReceiver {
             }
 
         synchronized(outbound) {
+            // Before the sender is looked at: a removal still under way sees this link and leaves the sender alone.
+            links.add(link)
             if (sendCoroutine == null) {
                 outbound.reopen()
                 sendCoroutine = CoroutineScope(Dispatchers.IO + org.desklink.mobile.helpers.Guarded.handler("background")).launch {
@@ -927,9 +929,6 @@ class Device : PacketReceiver {
                 }
             }
         }
-
-        // FilesHelper.LogOpenFileCount();
-        links.add(link)
 
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) {
             // sorting CopyOnWriteArrayList is not supported in SDK < 26 (throws UnsupportedOperationException)
@@ -972,8 +971,12 @@ class Device : PacketReceiver {
         if (links.isEmpty() && !hasActiveWebRtcFeatureTransport) {
             reloadPluginsFromSettings()
             synchronized(outbound) {
-                sendCoroutine?.cancel(CancellationException("Device disconnected"))
-                sendCoroutine = null
+                // Looked at again: a new link may have come during the reload. Stopping its sender left the phone
+                // "Connected" with nothing it sent leaving.
+                if (links.isEmpty() && !hasActiveWebRtcFeatureTransport) {
+                    sendCoroutine?.cancel(CancellationException("Device disconnected"))
+                    sendCoroutine = null
+                }
             }
         } else if (links.isEmpty()) {
             Log.i(

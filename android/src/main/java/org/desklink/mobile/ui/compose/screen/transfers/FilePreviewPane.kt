@@ -114,7 +114,10 @@ private fun PaneBody(record: TransferRecord, deskName: String, revision: Int, ac
                     }
                 preview.loading && kind.hasPicture -> Box(Modifier.fillMaxSize().shimmer())
                 bitmap != null -> Image(bitmap.asImageBitmap(), contentDescription = record.name, contentScale = ContentScale.Fit, modifier = Modifier.fillMaxSize().padding(8.dp))
-                else -> Icon(painterResource(if (preview.missing) R.drawable.sym_broken_image else iconFor(kind)), contentDescription = null, tint = kindGlyphTint(kind), modifier = Modifier.size(64.dp))
+                // No picture to show: the kind's glyph on a plain card, not on the dark well a page or photo sits in.
+                else -> Box(Modifier.fillMaxSize().background(t.surface2), contentAlignment = Alignment.Center) {
+                    Icon(painterResource(if (preview.missing) R.drawable.sym_broken_image else iconFor(kind)), contentDescription = null, tint = kindGlyphTint(kind), modifier = Modifier.size(64.dp))
+                }
             }
         }
         // Open / Share / Open with / Remove: four tiles in a row.

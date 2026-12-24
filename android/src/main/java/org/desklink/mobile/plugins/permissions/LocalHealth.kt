@@ -67,8 +67,19 @@ object LocalHealth {
                 if (h.autostartUnseen) add("power.autostart")
             }))
         }
-        merge(devices.map { req(LocalPermissions.facts(context, it)) })
+        merge(devices.map {
+            val dnd = it.getPlugin(org.desklink.mobile.plugins.desksettings.DeskSettingsPlugin::class.java)?.settings?.dndSync == true
+            forPerson(req(LocalPermissions.facts(context, it)), dnd)
+        })
     }.getOrDefault(emptyList())
+
+    /**
+     * What of the report is this person's to do: what waits for a use nobody made of it (Do Not Disturb not shared, the phone never
+     * controlled) is told to the computer, but "needs attention" stood there for good over things that were never wanted. Pure.
+     */
+    fun forPerson(report: List<Reported>, dndShared: Boolean): List<Reported> = report.filterNot {
+        (it.id == "os.dnd" && !dndShared) || (it.id == "service.accessibility" && it.feature == Neutral.CONTROL)
+    }
 
     fun read(context: Context): HealthFacts {
         val prefs = PreferenceManager.getDefaultSharedPreferences(context)

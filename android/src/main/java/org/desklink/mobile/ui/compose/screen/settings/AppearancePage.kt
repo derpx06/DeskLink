@@ -58,8 +58,6 @@ import org.desklink.mobile.ui.compose.DeskLinkType
 import org.desklink.mobile.ui.compose.LocalReducedMotion
 import org.desklink.mobile.ui.compose.REDUCE_MOTION_KEY
 import org.desklink.mobile.ui.compose.components.GroupRow
-import org.desklink.mobile.ui.compose.components.RowGroup
-import org.desklink.mobile.ui.compose.components.glass
 import org.desklink.mobile.ui.compose.isHighContrast
 import org.desklink.mobile.ui.compose.tokens
 
@@ -143,7 +141,7 @@ internal fun AppearancePage(actions: SettingsActions) {
                     background.ordinal, Modifier.padding(top = 12.dp),
                 ) { i -> BackgroundChoice.set(context, BackgroundChoice.entries[i]) }
             }
-            RowGroup {
+            SettingsGroup {
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                     GroupRow(
                         stringResource(R.string.appearance_wallpaper), subtitle = stringResource(R.string.appearance_wallpaper_summary), checked = dynamic,
@@ -190,9 +188,7 @@ internal fun AppearancePage(actions: SettingsActions) {
 }
 
 @Composable
-private fun Card(content: @Composable () -> Unit) {
-    Column(Modifier.fillMaxWidth().glass(DeskLinkShape.card).padding(horizontal = 16.dp, vertical = 14.dp)) { content() }
-}
+private fun Card(content: @Composable () -> Unit) = GroupCard { Column(Modifier.padding(horizontal = 16.dp, vertical = 14.dp)) { content() } }
 
 /** A pill of choices on a quiet track: the chosen one fills with the accent (the colour cross-fades). Each choice is 48 dp to touch. */
 @Composable

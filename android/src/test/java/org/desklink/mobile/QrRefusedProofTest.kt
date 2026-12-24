@@ -45,4 +45,20 @@ class QrRefusedProofTest {
         handler.packetReceived(refusal())
         assertEquals(listOf(app.getString(R.string.error_canceled_by_other_peer)), callback.failures)
     }
+
+    @Test
+    fun aSendThatFailsAfterTheComputerAcceptedLeavesThePairingAlone() {
+        val device = mockk<Device>(relaxed = true)
+        every { device.context } returns app
+        val sent = io.mockk.slot<Device.SendPacketStatusCallback>()
+        every { device.sendPacket(any(), capture(sent)) } returns Unit
+        val callback = Recorder()
+        val handler = PairingHandler(device, callback, PairingHandler.PairState.NotPaired)
+        handler.requestPairingWithProof("mac", mockk(relaxed = true))
+        assertEquals(PairingHandler.PairState.Requested, handler.state)
+        handler.state = PairingHandler.PairState.Paired // the computer's "yes" came first
+        sent.captured.onFailure(IllegalStateException("the socket closed"))
+        assertEquals(PairingHandler.PairState.Paired, handler.state)
+        assertEquals(emptyList<String>(), callback.failures)
+    }
 }

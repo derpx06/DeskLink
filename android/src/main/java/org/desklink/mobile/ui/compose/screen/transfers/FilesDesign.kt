@@ -28,7 +28,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -72,15 +71,15 @@ fun FileChipsRow(selected: FileFilter, onSelect: (FileFilter) -> Unit, modifier:
 fun FileThumb(kindOf: org.desklink.mobile.plugins.share.PreviewKind, preview: FilePreview, seed: String = "") {
     val t = tokens
     val bitmap = preview.bitmap
-    // Neutral sheet in every kind: the glyph or lines say what it is.
-    val sheet = listOf(t.surface2, t.surface2)
-    val ink = t.textDim
+    // One colour a kind, so a list of files is told apart at a glance (the glyph and the name still say it without colour).
+    val ink = kindGlyphTint(kindOf)
+    val sheet = kindTile(ink, t.surface, t.isDark)
     Box(Modifier.fillMaxSize().clip(androidx.compose.foundation.shape.RoundedCornerShape(12.dp)).border(1.dp, t.hairline, androidx.compose.foundation.shape.RoundedCornerShape(12.dp)), contentAlignment = Alignment.Center) {
         when {
             preview.loading && kindOf.hasPicture -> Box(Modifier.fillMaxSize().shimmer())
             bitmap != null -> Image(bitmap.asImageBitmap(), contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
             else -> {
-                Box(Modifier.fillMaxSize().background(Brush.verticalGradient(sheet)))
+                Box(Modifier.fillMaxSize().background(sheet))
                 if (preview.missing) {
                     Icon(painterResource(R.drawable.sym_broken_image), contentDescription = null, tint = t.red, modifier = Modifier.size(24.dp))
                 } else {

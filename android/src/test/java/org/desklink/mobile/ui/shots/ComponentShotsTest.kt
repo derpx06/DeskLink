@@ -32,7 +32,7 @@ import org.desklink.mobile.ui.compose.components.DeskSnackbar
 import org.desklink.mobile.ui.compose.components.GroupRow
 import org.desklink.mobile.ui.compose.components.IconTile
 import org.desklink.mobile.ui.compose.components.QuickActionTile
-import org.desklink.mobile.ui.compose.components.RowGroup
+import org.desklink.mobile.ui.compose.screen.settings.SettingsGroup
 import org.desklink.mobile.ui.compose.components.SectionHeader
 import org.desklink.mobile.ui.compose.components.SegmentedControl
 import org.desklink.mobile.ui.compose.components.StatusDot
@@ -114,12 +114,12 @@ abstract class ComponentShots : ShotTest() {
     @Test fun rowsAndStatus() = shoot("components-rows") {
         Sheet {
             SectionHeader("Quick actions") { DeskTextButton("All actions", {}) }
-            RowGroup {
+            SettingsGroup {
                 GroupRow("Files", icon = R.drawable.sym_upload_file, subtitle = "Photos, documents, anything", chevron = true, onClick = {})
                 GroupRow("Clipboard", icon = R.drawable.sym_content_paste, subtitle = "Share copies with arch-desk", checked = true, onClick = {})
             }
             SectionHeader("Turn on what you will use")
-            RowGroup {
+            SettingsGroup {
                 ChecklistRow(R.drawable.sym_notifications, "Notifications", "Show this device's notifications on arch-desk", ChecklistState.Todo, "Allow", "On", {})
                 ChecklistRow(R.drawable.sym_mic, "Microphone", "Talk through arch-desk", ChecklistState.Done, "Allow", "On", {})
             }

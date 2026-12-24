@@ -102,6 +102,8 @@ class WebRtcFileTransferManager(
     private var backlogPauses = 0
     private val folderOffers = HashMap<String, FolderRef>()
     private val clipboardOffers = HashSet<String>()
+    /** Offers of a file that is being saved, made again on a newer connection (see [receiveOffer]). */
+    private val offersWhileSaving = HashMap<String, Pair<WebRtcWireBinding, WebRtcFileControl>>()
 
     /** Whether the Clipboard plugin is on for [deviceId]; true where no application exists (JVM tests). */
     private fun clipboardAllowed(deviceId: String): Boolean {
@@ -222,7 +224,7 @@ class WebRtcFileTransferManager(
         }
         while (true) {
             if (packet.isCanceled) {
-                runner.post { sends.values.firstOrNull { it.packet === packet }?.sender?.cancel(FileCodes.USER, "Cancelled.") }
+                runner.post { sends.values.firstOrNull { it.packet === packet }?.let { cancelSend(it, FileCodes.USER, "Cancelled.") } }
             }
             try {
                 return completion.get(250, TimeUnit.MILLISECONDS)
@@ -231,7 +233,7 @@ class WebRtcFileTransferManager(
             } catch (interrupted: InterruptedException) {
                 // The job was cancelled (Cancel on the notification interrupts its thread before the packet is marked): the file
                 // must not go on to the computer with nobody waiting for it.
-                runner.post { sends.values.firstOrNull { it.packet === packet }?.sender?.cancel(FileCodes.USER, "Cancelled.") }
+                runner.post { sends.values.firstOrNull { it.packet === packet }?.let { cancelSend(it, FileCodes.USER, "Cancelled.") } }
                 throw interrupted
             }
         }
@@ -341,7 +343,7 @@ class WebRtcFileTransferManager(
                 }
                 FileSender.Outcome.SUSPENDED -> {
                     // The link went away: the checkpoint stays, the owner shows "resuming", resumeSends continues it.
-                    entry.callback.onFailure(TransferResumingException(message ?: "The connection closed"))
+                    entry.callback.onFailure(TransferResumingException(message ?: "The connection closed", id))
                     entry.completion.complete(false)
                 }
                 FileSender.Outcome.BUSY -> {
@@ -349,7 +351,8 @@ class WebRtcFileTransferManager(
                     sends[id] = entry
                     armTick()
                     runner.postDelayed(FileV2.BUSY_RETRY_MS) {
-                        if (sends[id] === entry) {
+                        if (sends[id] !== entry) return@postDelayed
+                        if (entry.packet?.isCanceled == true) cancelSend(entry, FileCodes.USER, "Cancelled.") else {
                             entry.sender = cloneSender(entry.sender)
                             startSender(entry)
                         }
@@ -388,6 +391,21 @@ class WebRtcFileTransferManager(
                 }
             }
         }
+    }
+
+    /**
+     * Ends [entry] for good, also while it waits to be offered again to a busy computer: its sender has ended by then and ignores a
+     * cancel, and the "cancelled" file went out all the same.
+     */
+    private fun cancelSend(entry: SendEntry, code: String, message: String) {
+        val sender = entry.sender
+        sender.cancel(code, message)
+        if (sends[sender.transferId] !== entry) return
+        sends.remove(sender.transferId)
+        cleanupSend(sender.transferId, sender)
+        entry.callback.onFailure(IllegalStateException(message))
+        entry.completion.complete(false)
+        runner.post { currentWire?.let(::startStoredSends) } // its slot is free
     }
 
     /** The same transfer offered again (a busy receiver): the hashes already read go with it, so nothing stored is lost. */
@@ -505,6 +523,11 @@ class WebRtcFileTransferManager(
         }
         val existing = receives[id]
         if (existing != null) {
+            if (existing.isPublishing && existing.wire != wire) {
+                // Arrived whole on the connection before this one and still being saved: answered once it is, on this one.
+                offersWhileSaving[id] = wire to message
+                return
+            }
             if (existing.offer.transferToken != message.transferToken || existing.totalSize != totalSize || existing.filename != message.filename) {
                 link.sendControl(reply(wire, id, message.transferToken, WebRtcFileAction.ERROR).copy(code = FileCodes.REFUSED, message = "That transfer does not match"))
                 return
@@ -670,6 +693,7 @@ class WebRtcFileTransferManager(
                 }
             }
             clipboardOffers.remove(receiver.id)
+            offersWhileSaving.remove(receiver.id)?.let { (wire, offer) -> runner.post { handleControl(wire, offer) } }
         }
     }
 
@@ -866,7 +890,7 @@ class WebRtcFileTransferManager(
     fun cancelFolderSend(relpath: String) {
         runner.post {
             sends.values.firstOrNull { it.sender.metaForRestart()["folder"] != null && it.sender.metaForRestart()["relpath"] == relpath }
-                ?.sender?.cancel(FileCodes.REMOVED, "The file was removed.")
+                ?.let { cancelSend(it, FileCodes.REMOVED, "The file was removed.") }
             // One paused by a lost link lives only in the store: forgotten, so it is not offered again when the link returns.
             store.list().filter { it.direction == "send" && it.deviceId == device.deviceId && it.meta["folder"] != null && it.meta["relpath"] == relpath && !sends.containsKey(it.transferId) }.forEach { stored ->
                 store.remove(stored.transferId)
@@ -883,16 +907,21 @@ class WebRtcFileTransferManager(
         runner.post {
             receives.entries.filter { receiveJob(it.key) in ids && !folderOffers.containsKey(it.key) && !clipboardOffers.contains(it.key) }
                 .forEach { it.value.cancel(FileCodes.USER, "Cancelled.") }
-            sends.entries.filter { resumedJob(it.key) in ids || it.value.packet?.isCanceled == true }.forEach { it.value.sender.cancel(FileCodes.USER, "Cancelled.") }
-            store.list().filter { it.direction == "send" && it.deviceId == device.deviceId && resumedJob(it.transferId) in ids && !sends.containsKey(it.transferId) }
-                .forEach { forgetStored(it.transferId) }
+            sends.entries.filter { shownAs(it.key, ids) || it.value.packet?.isCanceled == true }.forEach {
+                dropRows(it.key)
+                cancelSend(it.value, FileCodes.USER, "Cancelled.")
+            }
+            store.list().filter { it.direction == "send" && it.deviceId == device.deviceId && shownAs(it.transferId, ids) && !sends.containsKey(it.transferId) }.forEach {
+                dropRows(it.transferId)
+                forgetStored(it.transferId)
+            }
         }
     }
 
     /** The gallery switch went off: gallery pictures in flight are cancelled and the ones waiting to resume are forgotten. */
     fun cancelGallery() {
         runner.post {
-            sends.values.filter { it.sender.metaForRestart()["gallery"] != null }.forEach { it.sender.cancel(FileCodes.USER, "Turned off.") }
+            sends.values.filter { it.sender.metaForRestart()["gallery"] != null }.forEach { cancelSend(it, FileCodes.USER, "Turned off.") }
             store.list().filter { it.direction == "send" && it.deviceId == device.deviceId && it.meta["gallery"] != null && !sends.containsKey(it.transferId) }
                 .forEach { forgetStored(it.transferId) }
         }
@@ -954,6 +983,7 @@ class WebRtcFileTransferManager(
             val entry = SendEntry(sender, callback, CompletableFuture(), null)
             sends[id] = entry
             armTick()
+            pausedShares.remove(id)?.let(TransferProgress::cancel) // from here its row is its own
             startSender(entry)
         }
     }
@@ -998,8 +1028,6 @@ class WebRtcFileTransferManager(
 
     private fun receiveJob(transferId: String) = RECEIVE_JOB_BASE + (transferId.hashCode().toLong() and 0xffffffffL)
 
-    private fun resumedJob(transferId: String) = RESUMED_JOB_BASE + (transferId.hashCode().toLong() and 0xffffffffL)
-
     private fun randomToken(): String = UUID.randomUUID().toString().replace("-", "")
 
     companion object {
@@ -1011,6 +1039,41 @@ class WebRtcFileTransferManager(
 
         /** Job ids for transfers being received, apart from the share plugin's and the resumed sends'. */
         private const val RECEIVE_JOB_BASE = 1L shl 41
+
+        /** A send cut by a lost link, by its transfer id: the share job its row is shown under, until it resumes under its own. */
+        private val pausedShares = java.util.concurrent.ConcurrentHashMap<String, Long>()
+
+        /** The share job [jobId] ended with [transferId] kept to resume. */
+        @JvmStatic
+        fun sharePaused(transferId: String?, jobId: Long) {
+            if (transferId != null) pausedShares[transferId] = jobId
+        }
+
+        private fun resumedJob(transferId: String) = RESUMED_JOB_BASE + (transferId.hashCode().toLong() and 0xffffffffL)
+
+        /** Whether the send [id] is what one of the rows [ids] shows. */
+        private fun shownAs(id: String, ids: Set<Long>) = resumedJob(id) in ids || pausedShares[id]?.let { it in ids } == true
+
+        /** The rows [id] was shown under go: it was cancelled, and whatever else waits for that computer keeps its own. */
+        private fun dropRows(id: String) {
+            TransferProgress.cancel(resumedJob(id))
+            pausedShares.remove(id)?.let(TransferProgress::cancel)
+        }
+
+        /** [cancelJobs] with the computer away (no session, so no manager): what waits to resume is forgotten. */
+        fun cancelStored(context: Context, deviceId: String, ids: Set<Long>) {
+            val store = FileTransferStore(File(context.applicationContext.filesDir, "webrtc-transfers"))
+            fun waiting() = store.list().filter { it.direction == "send" && it.deviceId == deviceId }
+            waiting().filter { shownAs(it.transferId, ids) }.forEach {
+                dropRows(it.transferId)
+                store.remove(it.transferId)
+                TransferHistory.forgetResumable(context, it.transferId)
+            }
+            if (waiting().isEmpty()) {
+                TransferProgress.dropResuming(deviceId)
+                org.desklink.mobile.plugins.share.TransferNotification.dropWaiting(deviceId)
+            }
+        }
     }
 }
 

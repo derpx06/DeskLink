@@ -110,7 +110,6 @@ import org.desklink.mobile.ui.compose.components.safeContentHorizontal
 import org.desklink.mobile.ui.compose.enter
 import org.desklink.mobile.ui.compose.model.device.DeviceConnection
 import org.desklink.mobile.ui.compose.screen.transfers.rememberFilePreview
-import org.desklink.mobile.ui.compose.screenTopPadding
 import org.desklink.mobile.ui.compose.shell.LocalFloatingBarInset
 import org.desklink.mobile.ui.compose.shell.isWide
 import org.desklink.mobile.ui.compose.tokens
@@ -121,6 +120,9 @@ private val TWO_COLUMNS = 720.dp
 
 /** Home never stretches past this. */
 private val HOME_MAX = 1280.dp
+
+/** Under the greeting, inside the blurred top. */
+private val HOME_TOP_GAP = 8.dp
 
 private val Radius20 = RoundedCornerShape(20.dp)
 
@@ -133,6 +135,7 @@ fun HomeScreen(state: HomeState, actions: HomeActions, finishSetup: (@Composable
     val t = tokens
     var sheet by rememberSaveable { mutableStateOf(false) }
     var linkDialog by rememberSaveable { mutableStateOf(false) }
+    var soundSheet by rememberSaveable { mutableStateOf(false) }
     val notReady = notReadyMessage(state)
     val deskHaptics = org.desklink.mobile.ui.compose.components.rememberDeskHaptics()
     val gate = { action: () -> Unit ->
@@ -169,7 +172,22 @@ fun HomeScreen(state: HomeState, actions: HomeActions, finishSetup: (@Composable
                     refreshing = false
                 }
             }
+            // The greeting, Search and the profile stay on top, as every other tab's title does: the page goes under them, blurred.
+            org.desklink.mobile.ui.compose.components.FrostedTop(header = {
+                Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
+                    Box(Modifier.widthIn(max = HOME_MAX).padding(start = pageStart(two), end = pageEnd(two), top = if (two) 24.dp else 16.dp, bottom = HOME_TOP_GAP)) {
+                        GreetingBar(onSearch = actions.onSearch, onProfile = { actions.onOpenSettings("device") }, showMark = !rail, modifier = Modifier.enter(0))
+                    }
+                }
+            }) { top ->
+            val pull = androidx.compose.material3.pulltorefresh.rememberPullToRefreshState()
             androidx.compose.material3.pulltorefresh.PullToRefreshBox(
+                state = pull,
+                indicator = {
+                    androidx.compose.material3.pulltorefresh.PullToRefreshDefaults.Indicator(
+                        state = pull, isRefreshing = refreshing, modifier = Modifier.align(Alignment.TopCenter).padding(top = top),
+                    )
+                },
                 isRefreshing = refreshing,
                 onRefresh = {
                     refreshing = true
@@ -182,17 +200,13 @@ fun HomeScreen(state: HomeState, actions: HomeActions, finishSetup: (@Composable
                 TrackAtmosphere(scroll)
                 Box(Modifier.fillMaxSize().verticalScroll(scroll), contentAlignment = Alignment.TopCenter) {
                     Column(
-                        Modifier.widthIn(max = HOME_MAX).fillMaxWidth().screenTopPadding().padding(start = pageStart(two), end = pageEnd(two), top = if (two) 18.dp else 10.dp)
+                        Modifier.widthIn(max = HOME_MAX).fillMaxWidth().padding(start = pageStart(two), end = pageEnd(two), top = top + (if (two) 26.dp else 32.dp) - HOME_TOP_GAP)
                             .padding(bottom = LocalFloatingBarInset.current + 24.dp),
-                        verticalArrangement = Arrangement.spacedBy(if (two) 26.dp else 32.dp),
+                        verticalArrangement = Arrangement.spacedBy(if (two) 26.dp else org.desklink.mobile.ui.compose.components.pageGap(false)),
                     ) {
-                        val greeting: @Composable () -> Unit = {
-                            GreetingBar(onSearch = actions.onSearch, onProfile = { actions.onOpenSettings("device") }, showMark = !rail, modifier = Modifier.padding(top = 6.dp).enter(0))
-                        }
-                        // The setup card is laid out for the 16 dp page of the other screens.
                         val setup: @Composable () -> Unit = {
                             if (state.serviceKeepsStopping) ServiceStoppingBanner(actions.onFixBackground, actions.onDismissBackground)
-                            if (finishSetup != null) Box(Modifier.padding(horizontal = 4.dp)) { finishSetup() } else if (state.notificationsOff) NotificationsNudge(actions.onTurnOnNotifications)
+                            if (finishSetup != null) finishSetup() else if (state.notificationsOff) NotificationsNudge(actions.onTurnOnNotifications)
                             // One card for one permission: when the setup card is up its Accessibility row is the way in (the guided steps stay in Settings).
                             if (state.phone.glide.setupNeeded && finishSetup == null) GlideSetupCard(state.name, enabledInSettings = state.phone.glide.serviceListed)
                         }
@@ -200,7 +214,7 @@ fun HomeScreen(state: HomeState, actions: HomeActions, finishSetup: (@Composable
                             ComputerBlock(state, quiet, two, gate, actions, onSwitch = { sheet = true }, cardArt) { playerOpen = true }
                             HappeningNow(state, actions)
                         }
-                        val shortcuts: @Composable () -> Unit = { Shortcuts(state, gate, actions, onSendLink = { linkDialog = true }, Modifier.enter(3)) }
+                        val shortcuts: @Composable () -> Unit = { Shortcuts(state, gate, actions, onSendLink = { linkDialog = true }, onSound = { soundSheet = true }, Modifier.enter(3)) }
                         val notesCard: @Composable () -> Unit = {
                             org.desklink.mobile.plugins.notes.NotesHomeCard(onOpenList = actions.onNotes, onOpenNote = actions.onNote, onNew = actions.onNewNote, limit = HomeDerive.RECENT_NOTES, modifier = Modifier.enter(4))
                         }
@@ -212,9 +226,8 @@ fun HomeScreen(state: HomeState, actions: HomeActions, finishSetup: (@Composable
                         }
                         val going: @Composable () -> Unit = { notesCard(); arrived(); terminals(); bucket() }
                         if (two) {
-                            // A bento: the greeting across the top, then two balanced columns. The computer and what arrived on the left; the setup
+                            // A bento: under the greeting, two balanced columns. The computer and what arrived on the left; the setup
                             // card, shortcuts, notes and terminals on the right, so the first screen is never one tall column with the rest half empty.
-                            greeting()
                             Row(horizontalArrangement = Arrangement.spacedBy(34.dp)) {
                                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(26.dp)) {
                                     computer()
@@ -228,19 +241,29 @@ fun HomeScreen(state: HomeState, actions: HomeActions, finishSetup: (@Composable
                                 }
                             }
                         } else {
-                            greeting(); setup(); computer(); shortcuts(); going()
+                            setup(); computer(); shortcuts(); going()
                             if (quiet) ThingsToCheck(state)
                         }
                     }
                 }
+            }
             }
         }
         NowPlayingOverlay(state.media, actions, cardArt, playerOpen && state.media != null) { playerOpen = false }
     }
 
     if (sheet) ComputersSheet(state, onDismiss = { sheet = false }, actions)
+    if (soundSheet) SoundSheet(state) { soundSheet = false }
     if (linkDialog) SendLinkDialog(onDismiss = { linkDialog = false }) { url -> linkDialog = false; actions.onSendLink(url) }
 }
+
+/** [org.desklink.mobile.ui.compose.screen.sound.SoundSheet] for the computer Home shows. */
+@Composable
+internal fun SoundSheet(state: HomeState, onDismiss: () -> Unit) = org.desklink.mobile.ui.compose.screen.sound.SoundSheet(
+    state.deviceId, state.name, state.ready,
+    desk = state.computers.firstOrNull { it.id == state.deviceId }?.let { org.desklink.mobile.plugins.permissions.PeerKind.of(it.kind) } != org.desklink.mobile.plugins.permissions.PeerKind.PHONE,
+    onDismiss,
+)
 
 @Composable
 private fun notReadyMessage(state: HomeState) = stringResource(
@@ -324,7 +347,7 @@ private fun ComputerBlock(
         ready -> listOfNotNull(
             state.live.terminals.takeIf { it > 0 }?.let { pluralStringResource(R.plurals.home_live_terminals, it, it) },
             stringResource(R.string.home_summary_clipboard).takeIf { state.clipboardOn },
-        ).joinToString(" · ").ifEmpty { null }
+        ).joinToString(" · ").replaceFirstChar(Char::uppercase).ifEmpty { null }
         else -> null
     }
     val spoken = stringResource(R.string.home_switch_computer, state.name, connectionShort(state.connection, state.path))
@@ -409,12 +432,12 @@ private fun ActionButtons(state: HomeState, gate: (() -> Unit) -> Unit, actions:
                 )
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     BentoSmallCard(
-                        R.drawable.sym_upload_file, labels[1], { gate(actions.onSendFiles) }, Modifier.weight(1f).fillMaxWidth(),
+                        R.drawable.sym_upload_file, labels[1], { gate(actions.onSendFiles) }, Modifier.weight(1f).fillMaxWidth(), hue = IconHues.send,
                         enabled = blockedOf(PaletteModel.Action.SEND_FILES) == null,
                         onDisabledClick = { blockedOf(PaletteModel.Action.SEND_FILES)?.let { b -> actions.onBlocked(PaletteModel.Action.SEND_FILES, labels[1], b) } },
                     )
                     BentoSmallCard(
-                        R.drawable.sym_terminal, labels[2], { gate(actions.onTerminals) }, Modifier.weight(1f).fillMaxWidth(),
+                        R.drawable.sym_terminal, labels[2], { gate(actions.onTerminals) }, Modifier.weight(1f).fillMaxWidth(), hue = IconHues.terminals,
                         enabled = blockedOf(PaletteModel.Action.OPEN_TERMINALS) == null,
                         onDisabledClick = { blockedOf(PaletteModel.Action.OPEN_TERMINALS)?.let { b -> actions.onBlocked(PaletteModel.Action.OPEN_TERMINALS, labels[2], b) } },
                     )
@@ -538,15 +561,16 @@ internal fun HomeSection(title: String, modifier: Modifier = Modifier, action: S
 
 /** Eight one-tap shortcuts, four to a row (two at a large font); "More" opens every action (Phone screen is there). */
 @Composable
-private fun Shortcuts(state: HomeState, gate: (() -> Unit) -> Unit, actions: HomeActions, onSendLink: () -> Unit, modifier: Modifier = Modifier) {
+private fun Shortcuts(state: HomeState, gate: (() -> Unit) -> Unit, actions: HomeActions, onSendLink: () -> Unit, onSound: () -> Unit, modifier: Modifier = Modifier) {
     val t = tokens
     val usable = HomeDerive.usable(state)
     class Q(val id: String, val icon: Int, val label: String, val hue: Color, val run: () -> Unit) { val blocked = HomeDerive.blocker(state, id) }
     val items = listOf(
         Q(PaletteModel.Action.SEND_CLIPBOARD, R.drawable.sym_content_paste, stringResource(R.string.home_tile_clipboard), IconHues.clipboard) { gate(actions.onSendClipboard) },
         Q(PaletteModel.Action.SEND_LINK, R.drawable.sym_link, stringResource(R.string.home_short_link), IconHues.link) { gate(onSendLink) },
-        // Notes and the Bucket live on this phone: never blocked by the link.
-        Q(PaletteModel.Action.OPEN_NOTES, R.drawable.sym_edit_note, stringResource(R.string.tab_notes), IconHues.notes) { actions.onNotes() },
+        // Every sound the two can share, and calls (Notes has its own tab and card). The sheet itself says when there is no link.
+        Q("action:sound", R.drawable.sym_volume_up, stringResource(R.string.sg_sound), IconHues.sound) { onSound() },
+        // The Bucket lives on this phone: never blocked by the link.
         Q(PaletteModel.Action.OPEN_BUCKET, R.drawable.sym_inventory, stringResource(R.string.bucket_title), IconHues.bucket) { actions.onBucket() },
         // Dimmed while the desk has not allowed it (or the link is not Wi-Fi): a tap says why.
         Q(PaletteModel.Action.UNLOCK, R.drawable.ic_key, stringResource(R.string.home_short_unlock), IconHues.unlock) { gate(actions.onUnlockDesk) },

@@ -104,16 +104,31 @@ internal object ParkedScreen {
         previous?.let { teardown(Runnable { it.capture.end() }) }
         // Android may have ended it before it was ours to hear.
         if (capture.sink.dead) { drop(deviceId); return false }
-        linkLost(deviceId)
+        shortened = false
+        waitFor(deviceId, KEEP_MS)
         Log.i(TAG, "screen share kept while the connection comes back")
         return true
     }
 
     /** Connected again: a computer that still shows this screen asks for it within seconds; one that does not is not waited for. */
-    fun connected(deviceId: String) = waitFor(deviceId, ASK_MS)
+    fun connected(deviceId: String) {
+        if (!holds(deviceId)) return
+        shortened = true
+        waitFor(deviceId, ASK_MS)
+    }
 
-    /** The connection dropped again before the computer could ask. */
-    fun linkLost(deviceId: String) = waitFor(deviceId, KEEP_MS)
+    /**
+     * The connection dropped again before the computer could ask: the long wait starts over. Only after it had been back: every failed
+     * try to reconnect ends here too, and starting over at each kept the screen captured for ever for a computer that was switched off.
+     */
+    fun linkLost(deviceId: String) {
+        if (!holds(deviceId) || !shortened) return
+        shortened = false
+        waitFor(deviceId, KEEP_MS)
+    }
+
+    /** [connected] cut the wait to [ASK_MS] since it was last started. */
+    @Volatile private var shortened = false
 
     private fun waitFor(deviceId: String, ms: Long) {
         if (!holds(deviceId)) return

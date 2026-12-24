@@ -51,7 +51,7 @@ public class PermissionsAlertDialogFragment extends AlertDialogFragment {
                 final androidx.fragment.app.FragmentActivity activity = requireActivity();
                 final String[] asked = permissions;
                 final int code = requestCode;
-                org.desklink.mobile.helpers.PermissionRecovery.askOrOpenSettings(activity, asked, () -> ActivityCompat.requestPermissions(activity, asked, code));
+                org.desklink.mobile.helpers.PermissionRecovery.ask(activity, asked, () -> ActivityCompat.requestPermissions(activity, asked, code));
                 return true;
             }
         });

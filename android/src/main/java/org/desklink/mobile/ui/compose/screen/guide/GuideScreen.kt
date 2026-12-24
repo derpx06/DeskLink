@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
 package org.desklink.mobile.ui.compose.screen.guide
 
+import org.desklink.mobile.ui.compose.hueTint
 import org.desklink.mobile.ui.compose.screenTopPadding
 import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
@@ -154,12 +155,16 @@ internal fun GuideScreen(
     Box(Modifier.fillMaxSize().then(if (inPane) Modifier else Modifier.background(t.bg))) {
         if (!inPane) Atmosphere(scroll = { scroll.value.toFloat() })
         Column(Modifier.align(Alignment.TopCenter).widthIn(max = 640.dp).fillMaxSize().then(if (inPane) Modifier.padding(top = 12.dp) else Modifier.screenTopPadding())) {
-            if (onBack != null) ScreenHeader(onBack, title = stringResource(R.string.guide_title))
+            if (onBack != null) ScreenHeader(onBack)
             Box(Modifier.weight(1f).fillMaxWidth()) {
-                Column(Modifier.fillMaxSize().frostSource(source).verticalScroll(scroll).padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Column(Modifier.fillMaxWidth().reveal(0), horizontalAlignment = Alignment.CenterHorizontally) {
+                Column(Modifier.fillMaxSize().frostSource(source).verticalScroll(scroll).padding(horizontal = 12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    // A page is titled like every other one; in the pane the mark heads it.
+                    if (!inPane) Column(Modifier.padding(bottom = 6.dp).reveal(0)) {
+                        org.desklink.mobile.ui.compose.screen.settings.PageTitle(stringResource(R.string.guide_title))
+                        Text(stringResource(R.string.guide_subtitle), style = DeskLinkType.meta, color = t.textDim, modifier = Modifier.padding(top = 6.dp))
+                    } else Column(Modifier.fillMaxWidth().reveal(0), horizontalAlignment = Alignment.CenterHorizontally) {
                         LogoSettle(56.dp)
-                        if (inPane) Text(stringResource(R.string.guide_title), style = DeskLinkType.screenTitle, color = t.text, modifier = Modifier.padding(top = 4.dp).semantics { heading() })
+                        Text(stringResource(R.string.guide_title), style = DeskLinkType.screenTitle, color = t.text, modifier = Modifier.padding(top = 4.dp).semantics { heading() })
                         Text(stringResource(R.string.guide_subtitle), style = DeskLinkType.rowSummary, color = t.textDim, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 8.dp, start = 8.dp, end = 8.dp))
                     }
                     Guide.cards.forEachIndexed { i, card ->
@@ -205,9 +210,9 @@ private fun CardView(
     val shape = DeskLinkShape.group
     // At the largest fonts the number goes, so the words keep the width.
     val badge = androidx.compose.ui.platform.LocalDensity.current.fontScale <= TextScale.LARGE
-    Column(modifier.fillMaxWidth().glass(shape).clip(shape).semantics(mergeDescendants = false) { if (done) stateDescription = doneLabel }) {
+    Column(modifier.fillMaxWidth().background(t.surface, shape).border(1.dp, t.hairline, shape).clip(shape).semantics(mergeDescendants = false) { if (done) stateDescription = doneLabel }) {
         Row(Modifier.padding(16.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-            if (badge) StepBadge(card.icon, done, status is GuideStatus.Blocked || status is GuideStatus.NeedsPair)
+            if (badge) StepBadge(card.icon, card.hue(), done, status is GuideStatus.Blocked || status is GuideStatus.NeedsPair)
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(title, style = DeskLinkType.rowTitle, color = t.text, modifier = Modifier.semantics { heading() })
                 val how = if (card.action == GuideAction.PAIR && state != null) stringResource(R.string.guide_pair_how_paired, name) else stringResource(card.how, *peer)
@@ -248,15 +253,20 @@ private fun CardView(
     }
 }
 
+/** The feature's colour, as in "All actions"; a step only the guide has is grey there. */
+private fun GuideCard.hue() = org.desklink.mobile.ui.compose.screen.home.AllActions.hue(
+    when (id) { "send" -> "send-files"; "desk_screen" -> "desk-screen"; "share_screen" -> "share-screen"; "notifications" -> "note"; "find" -> "ring"; "glide" -> "send-link"; else -> id },
+)
+
 /** The step's glyph on a 44 dp rounded tile (the radius of the other tiles); once [done] it is the check, drawn on. [warn]: the step cannot run yet (amber ring). */
 @Composable
-private fun StepBadge(@DrawableRes icon: Int, done: Boolean, warn: Boolean) {
+private fun StepBadge(@DrawableRes icon: Int, hue: androidx.compose.ui.graphics.Color, done: Boolean, warn: Boolean) {
     val t = tokens
     Box(
-        Modifier.size(44.dp).background(if (done) t.mint.copy(alpha = 0.18f) else t.accentContainer, DeskLinkShape.card).then(if (warn) Modifier.border(1.dp, t.amber, DeskLinkShape.card) else Modifier).clearAndSetSemantics { },
+        Modifier.size(44.dp).background(if (done) t.mint.copy(alpha = 0.18f) else t.hueTint(hue).tile, DeskLinkShape.card).then(if (warn) Modifier.border(1.dp, t.amber, DeskLinkShape.card) else Modifier).clearAndSetSemantics { },
         contentAlignment = Alignment.Center,
     ) {
-        if (!done) Icon(painterResource(icon), contentDescription = null, tint = t.onAccentContainer, modifier = Modifier.size(24.dp))
+        if (!done) Icon(painterResource(icon), contentDescription = null, tint = t.hueTint(hue).glyph, modifier = Modifier.size(24.dp))
         AnimatedCheck(done, size = 28.dp)
     }
 }

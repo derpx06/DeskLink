@@ -173,17 +173,6 @@
   <string name="easter_egg">Pasxa yumurtası</string>
   <string name="version">Versiya %s</string>
   <string name="click_here_to_type">Yazmaq üçün toxunun</string>
-  <string name="maintainer_and_developer">Müşayətçi və tərtibatçı</string>
-  <string name="developer">Tərtibatçı</string>
-  <string name="apple_support">macOS dəstəyi. İOS dəstəklənməsi üzərində işləyirik</string>
-  <string name="bug_fixes_and_general_improvements">Xəta sazlamaları və əsas yaxşılaşdırmalar</string>
-  <string name="samoilenko_yuri_task">SFTP tətbiqi, xəta sazlamaları və əsas yaxşılaşdırmalar</string>
-  <string name="aniket_kumar_task">SMS əlavəsi yaxşılaşdırılması</string>
-  <string name="alex_fiestas_task">Əlaqələr əlavəsi yaxşılaşdırılması</string>
-  <string name="maxim_leshchenko_task">İİ yaxşılaşdırmaları və bu haqda səhifə</string>
-  <string name="holger_kaelberer_task">Uzaq klaviatura əlavəsi və xəta sazlamaları</string>
-  <string name="saikrishna_arcot_task">Uzaq daxiletmə əlavəsində klaviaturanın istifadəsini dəstəklənməsi, xəta sazlamaları və əsas yaxşılaşdırmalar</string>
-  <string name="everyone_else">İllər boyu DeskLink\'ə töhfə verən hər kəs</string>
   <string name="send_clipboard">Mübadilə yaddaşını göndərin</string>
   <string name="receive_notifications_permission_explanation">Başqa cihazdan bildirişlər almaq üçün onlara icazə vermək lazımdır</string>
   <string name="findmyphone_notifications_explanation">Tətbiq arxa planda işləyən zaman telefonun zəng çala bilməsi üçün bildirişlərə icazə vermək lazımdır</string>

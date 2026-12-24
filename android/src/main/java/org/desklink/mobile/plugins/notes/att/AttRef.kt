@@ -21,6 +21,14 @@ data class AttRef(val image: Boolean, val name: String, val hash: String) {
             return AttRef(m.groupValues[1] == "!", unescape(m.groupValues[2]), m.groupValues[3])
         }
 
+        /** [body] with [lines] at its end; with [replacing], the first of them stands where that attachment was. */
+        fun placed(body: String, lines: List<String>, replacing: String? = null): String {
+            val old = body.split('\n')
+            val at = if (replacing == null || lines.isEmpty()) -1 else old.indexOfFirst { parse(it)?.hash == replacing }
+            if (at < 0) return (listOf(body).filter { it.isNotEmpty() } + lines).joinToString("\n")
+            return (old.take(at) + lines + old.drop(at + 1)).joinToString("\n")
+        }
+
         /** Every reference line of [body], in order. */
         fun all(body: String): List<AttRef> = body.split('\n').mapNotNull(::parse)
 

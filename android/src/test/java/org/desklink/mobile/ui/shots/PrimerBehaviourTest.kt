@@ -128,19 +128,33 @@ class PrimerBehaviourTest {
 
     @Test fun aSlowNoIsAnAnswerNotABlockWhileAndroidWouldStillExplain() {
         // A rationale on offer: Android will ask again, so a slow Deny is an answer and shows nothing; with none left it is "don't ask again".
-        assertEquals(false, PermissionRecovery.deniedForGood(anyGranted = false, showsRationale = true))
-        assertEquals(true, PermissionRecovery.deniedForGood(anyGranted = false, showsRationale = false))
-        assertEquals(false, PermissionRecovery.deniedForGood(anyGranted = true, showsRationale = false))
+        assertEquals(false, PermissionRecovery.deniedForGood(anyGranted = false, showedRationale = true, showsRationale = true))
+        assertEquals(true, PermissionRecovery.deniedForGood(anyGranted = false, showedRationale = true, showsRationale = false))
+        assertEquals(false, PermissionRecovery.deniedForGood(anyGranted = true, showedRationale = true, showsRationale = false))
         assertNull(PrimerGate.pending.value)
     }
 
-    @Test fun aNoWithNoRationaleLeftIsDontAskAgainEvenWhenSlow() {
+    @Test fun closingAndroidsDialogIsNoAnswerAndTheSecondRealNoIsFinal() {
         host()
+        val system = org.robolectric.Shadows.shadowOf(compose.activity.packageManager)
+        ask()
+        // Back on Android's dialog the first time: nothing granted, no rationale before or after. It asks again next time.
+        assertEquals(false, answer())
+        assertEquals(emptyList<String>(), PermissionRecovery.blocked(compose.activity, camera.asList()))
+        system.setShouldShowRequestPermissionRationale(camera[0], true)
+        ask()
+        system.setShouldShowRequestPermissionRationale(camera[0], false)
+        assertEquals(true, answer())
+        assertEquals(camera.asList(), PermissionRecovery.blocked(compose.activity, camera.asList()))
+    }
+
+    private fun answer() = PermissionRecovery.onResult(compose.activity, false, now = android.os.SystemClock.elapsedRealtime() + 5_000)
+
+    private fun ask() {
         PermissionRecovery.requestOrExplain(compose.activity, camera) { }
         compose.waitForIdle()
         compose.mainClock.advanceTimeBy(SEND_TAP_DELAY_MS + 600)
         compose.onNodeWithText("Continue").performClick()
-        assertEquals(true, PermissionRecovery.onResult(compose.activity, false, now = android.os.SystemClock.elapsedRealtime() + 5_000))
     }
 
     @Test fun aRequestFromAnActivityWithNoHostIsNeverParkedWhateverOtherActivitiesHost() {

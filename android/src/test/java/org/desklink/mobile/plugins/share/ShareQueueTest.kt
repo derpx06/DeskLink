@@ -4,6 +4,8 @@ package org.desklink.mobile.plugins.share
 import android.app.Application
 import androidx.test.core.app.ApplicationProvider
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -30,5 +32,17 @@ class ShareQueueTest {
         assertEquals(ShareQueue.MAX_PER_DEVICE, ShareQueue.pending(app, "e").size)
         ShareQueue.forgetDevice(app, "e")
         assertEquals(emptyList<String>(), ShareQueue.pending(app, "e"))
+    }
+
+    @Test
+    fun aRowThatWasTakenUpByTheNextJobCancelsNothing() {
+        ShareQueue.add(app, "desk-w", listOf("content://a", "content://b"))
+        ShareQueue.waits("desk-w", 1L, listOf("content://a", "content://b"))
+        ShareQueue.takenUp("desk-w")
+        assertFalse(ShareQueue.cancelWaiting(app, "desk-w", 1L))
+        assertEquals(listOf("content://a", "content://b"), ShareQueue.pending(app, "desk-w"))
+        ShareQueue.waits("desk-w", 2L, listOf("content://b"))
+        assertTrue(ShareQueue.cancelWaiting(app, "desk-w", 2L))
+        assertEquals(listOf("content://a"), ShareQueue.pending(app, "desk-w"))
     }
 }

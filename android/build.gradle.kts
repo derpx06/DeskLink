@@ -57,9 +57,10 @@ android {
         // RELAY_ENABLED in relay_link/mod.rs). Relay prefs stored by earlier builds are kept and never read.
         buildConfigField("boolean", "RELAY_ENABLED", "false")
         // The update check (docs/UPDATES.md 3.6): the signed manifest's address from DESKLINK_UPDATE_URL (Gradle property or
-        // environment), like the relay's. Empty = the update system is inert: no check, no popup, no network. Release builds have
-        // no runtime override; a debug build can be pointed at a local test server (UpdateStore.debugUrl).
-        val updateUrl = releaseSigningValue("DESKLINK_UPDATE_URL") ?: ""
+        // environment), like the relay's. Every build checks the project's address unless another is named; "off" = the
+        // update system is inert: no check, no popup, no network. Release builds have no runtime
+        // override; a debug build can be pointed at a local test server (UpdateStore.debugUrl).
+        val updateUrl = (releaseSigningValue("DESKLINK_UPDATE_URL")?.ifBlank { null } ?: "https://desklink-updates.web.app/latest.json").let { if (it == "off") "" else it }
         buildConfigField("String", "DEFAULT_UPDATE_URL", "\"${updateUrl.replace("\\", "\\\\").replace("\"", "\\\"")}\"")
         proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
     }
@@ -151,11 +152,6 @@ android {
             isMinifyEnabled = true
             isShrinkResources = true
             signingConfig = signingConfigs.findByName("release")
-            // Release builds check the project's update address unless DESKLINK_UPDATE_URL names another; "off" leaves the
-            // check inert. Debug builds (defaultConfig) stay inert unless given one.
-            val releaseUpdateUrl = releaseSigningValue("DESKLINK_UPDATE_URL")?.ifBlank { null } ?: "https://desklink-updates.web.app/latest.json"
-            val bakedUpdateUrl = if (releaseUpdateUrl == "off") "" else releaseUpdateUrl
-            buildConfigField("String", "DEFAULT_UPDATE_URL", "\"${bakedUpdateUrl.replace("\\", "\\\\").replace("\"", "\\\"")}\"")
             // Phones are ARM: the x86 builds of libwebrtc and ML Kit (about 36 MB) are for emulators, which use debug builds.
             // (-PallAbis builds every ABI, to measure.)
             if (!providers.gradleProperty("allAbis").isPresent) ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") }

@@ -97,6 +97,7 @@ class FileReceiver(
 
     /** The verified file is being put in place (on another thread): frames, a restart or a peer's end change nothing now. */
     private var publishing = false
+    val isPublishing get() = publishing
 
     /** Set when the file arrived whole but could not be saved: what went wrong, for the notification and the Files tab. */
     @Volatile var saveFailure: Throwable? = null

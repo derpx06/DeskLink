@@ -56,4 +56,19 @@ class AttReconcileTest {
         val from = NoteMeta.EMPTY.withAttachment(h, entry)!!
         assertTrue(AttManifest.isLive(AttManifest.carry(from, NoteMeta.EMPTY), h))
     }
+
+    @Test fun aReplacementThatTheTrashedNoteCannotTakeLeavesTheOldAttachment() {
+        val id = noteWithAttachment()
+        val new = "ef".repeat(32)
+        assertTrue(NotesStore.editMetaWith(ctx, id) { it.withAttachment(new, entry) })
+        NotesStore.moveToTrash(ctx, id)
+        assertFalse(Attachments.nameIn(ctx, id, listOf(AttRef(true, "pic.jpg", new).line()), replacing = h))
+        assertTrue("the old one stays", live(id))
+        assertFalse("the new one is not left behind unnamed", AttManifest.isLive(NotesStore.note(ctx, id)!!.meta, new))
+        NotesStore.restore(ctx, id)
+        assertTrue(NotesStore.editMetaWith(ctx, id) { m -> AttManifest.add(m, new, entry, System.currentTimeMillis() + 5) })
+        assertTrue(Attachments.nameIn(ctx, id, listOf(AttRef(true, "pic.jpg", new).line()), replacing = h))
+        assertFalse(live(id))
+        assertEquals("intro\n" + AttRef(true, "pic.jpg", new).line(), NotesStore.note(ctx, id)!!.body)
+    }
 }

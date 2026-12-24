@@ -29,6 +29,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
@@ -86,9 +87,7 @@ internal fun PairingPage(onBack: (() -> Unit)?, content: @Composable androidx.co
         Atmosphere()
         Column(Modifier.widthIn(max = 640.dp).fillMaxSize().screenTopPadding().navigationBarsPadding().padding(horizontal = 24.dp)) {
             if (onBack != null) {
-                IconButton(onClick = onBack, modifier = Modifier.size(48.dp).background(t.surface, CircleShape).border(1.dp, t.hairline, CircleShape)) {
-                    Icon(painterResource(R.drawable.sym_arrow_back), contentDescription = stringResource(R.string.ob_back), tint = t.text)
-                }
+                org.desklink.mobile.ui.compose.components.CircleIconButton(R.drawable.sym_arrow_back, stringResource(R.string.ob_back), onBack, Modifier.offset(x = (-5).dp))
             }
             content()
         }

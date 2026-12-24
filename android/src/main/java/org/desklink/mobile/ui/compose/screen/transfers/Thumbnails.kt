@@ -6,6 +6,8 @@
 
 package org.desklink.mobile.ui.compose.screen.transfers
 
+import androidx.compose.ui.graphics.compositeOver
+import org.desklink.mobile.ui.compose.isHighContrast
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
@@ -183,7 +185,7 @@ fun extensionBadge(name: String): String {
     return if (ext.isEmpty() || ext.length > 4 || ext.any { !it.isLetterOrDigit() }) "" else ext.uppercase()
 }
 
-/** One neutral tile for every kind of file; the kind shows in the glyph (see [kindGlyphTint]) and the caption, not in a tint per type. */
+/** One neutral tile for every kind of file; the kind shows in the glyph (see [kindGlyphTint]) and the caption. */
 @Composable
 fun kindColors(kind: PreviewKind): Pair<androidx.compose.ui.graphics.Color, androidx.compose.ui.graphics.Color> {
     val t = org.desklink.mobile.ui.compose.tokens
@@ -194,5 +196,18 @@ fun kindColors(kind: PreviewKind): Pair<androidx.compose.ui.graphics.Color, andr
 @Composable
 fun kindGlyphTint(kind: PreviewKind): androidx.compose.ui.graphics.Color {
     val t = org.desklink.mobile.ui.compose.tokens
-    return t.textDim // one neutral ink for every kind: the glyph names the type
+    if (t.isHighContrast) return t.text
+    return when (kind) {
+        PreviewKind.IMAGE -> t.hue.leaf
+        PreviewKind.VIDEO -> t.hue.violet
+        PreviewKind.AUDIO -> t.hue.teal
+        PreviewKind.PDF -> t.hue.rose
+        PreviewKind.TEXT -> t.hue.sky
+        PreviewKind.ARCHIVE -> t.hue.sand
+        PreviewKind.OTHER -> t.textDim
+    }
 }
+
+/** The tile behind a list row's glyph: a breath of the glyph's own colour over the card. */
+internal fun kindTile(ink: androidx.compose.ui.graphics.Color, card: androidx.compose.ui.graphics.Color, dark: Boolean): androidx.compose.ui.graphics.Color =
+    ink.copy(alpha = if (dark) 0.16f else 0.10f).compositeOver(card)

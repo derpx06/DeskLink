@@ -43,8 +43,9 @@ class SettingsSearchTest {
     private fun rowsOf(function: String): List<String> {
         val start = source.indexOf("fun $function(")
         val body = source.substring(start, source.indexOf("\nprivate fun ", start + 1).takeIf { it > 0 } ?: source.length)
-        return Regex("""\b(GroupRow|DeskSwitch|UnpairRow|GalleryRows)\(""").findAll(body).flatMap { call ->
+        return Regex("""\b(GroupRow|DeskSwitch|UnpairRow|GalleryRows|SoundRows)\(""").findAll(body).flatMap { call ->
             when (call.groupValues[1]) {
+                "SoundRows" -> return@flatMap listOf("settings_desk_sound", "sound_phone_there", "sound_phone_mic")
                 "UnpairRow" -> return@flatMap listOf("settings_unpair_row")
                 "GalleryRows" -> return@flatMap listOf("settings_gallery_send", "settings_gallery_screenshots", "settings_gallery_camera")
             }
@@ -62,7 +63,7 @@ class SettingsSearchTest {
     }
 
     @Test fun theUpdateControlsAreInTheIndexAndInTheControls() {
-        assertEquals(listOf("update_check", "update_auto", "update_wifi", "update_channel"), indexed("UPDATES"))
+        assertEquals(listOf("update_check", "update_auto", "update_wifi", "update_channel", "update_all"), indexed("UPDATES"))
         val controls = root.resolve("java/org/desklink/mobile/ui/compose/update/UpdatesSettings.kt").readText()
         indexed("UPDATES").forEach { assertTrue("$it is a row of UpdatesSettings", "R.string.$it" in controls) }
     }
@@ -73,7 +74,7 @@ class SettingsSearchTest {
             "notifications" to listOf("settings_phone_notifications", "sg_choose_apps", "settings_desk_shows_notifications", "settings_private_notifications", "settings_desk_notifications_here", "settings_command_alerts", "settings_activity_on", "settings_dnd_share", "select_ringtone"),
             "clipboard" to listOf("settings_phone_clipboard", "settings_clipboard_offer", "settings_desk_clipboard", "home_send_clipboard"),
             "calls" to listOf("settings_calls_on", "settings_show_caller"),
-            "sound" to listOf("settings_desk_sound", "settings_desk_may_play", "settings_mic_consent", "settings_phone_media"),
+            "sound" to listOf("settings_desk_sound", "sound_phone_there", "sound_phone_mic", "settings_desk_may_play", "settings_mic_consent", "settings_phone_media"),
             "files" to listOf("settings_bucket_with", "settings_downloads_folder", "sg_files_default_folder", "settings_gallery_send", "settings_gallery_screenshots", "settings_gallery_camera", "settings_contacts_share"),
         )
         val rows = Regex("""Row\(SettingsPage\.SHARING, R\.string\.(\w+).*?anchor = "(\w+)"\)""").findAll(index).map { it.groupValues[1] to it.groupValues[2] }.toList()

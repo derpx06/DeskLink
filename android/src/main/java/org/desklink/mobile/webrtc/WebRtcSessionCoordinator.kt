@@ -1872,14 +1872,53 @@ class WebRtcSessionCoordinator(
     }
 
     /** "Play <desk>'s sound here": ask the desk to send its sound (this phone hears, so it asks). */
-    fun requestDeskSound() = synchronized(lock) { requestDeskSoundLocked() }
+    fun requestDeskSound(): Boolean {
+        val id = synchronized(lock) { requestDeskSoundLocked() } ?: return false
+        // Asked by the person: no answer is told, not left as a switch that reads on over silence.
+        afterAnswerWait {
+            val silent = synchronized(lock) { audioSessions.hearing?.takeIf { it.remoteSessionId == id && !it.live }?.also { audioSessions.end(id) } } != null
+            if (silent) {
+                org.desklink.mobile.plugins.audio.PhoneAudio.setPlayDeskSound(context, device.deviceId, false)
+                tellSound(R.string.audio_no_answer)
+            }
+        }
+        return true
+    }
 
-    private fun requestDeskSoundLocked() {
+    /**
+     * "Play this phone's sound on <desk>" (or its microphone), started here. The one that hears asks (A2), so the desk is told
+     * to ask; its request then finds [PhoneAudio.offer] and goes straight to Android's own question. False: no link.
+     */
+    fun offerSound(source: String): Boolean {
+        val id = java.util.UUID.randomUUID().toString()
+        val audio = org.desklink.mobile.plugins.audio.PhoneAudio
+        // Refused here before anything is asked: the computer would answer and be told "busy", and the person "did not answer".
+        if (audio.busyWith(audio.sendingTo, device.deviceId)) { tellSound(R.string.audio_busy); return true }
+        val sent = synchronized(lock) {
+            val asked = org.desklink.mobile.plugins.audio.AudioSessions.Session(id, WebRtcRemoteSessionControlMessage.PHONE_TO_DESK, source)
+            audio.offer = org.desklink.mobile.plugins.audio.PhoneAudio.Offer(device.deviceId, id, source)
+            sendAudioLocked(WebRtcRemoteSessionControlKind.AUDIO_REQUEST, asked)
+        }
+        if (!sent) { audio.offer = null; return false }
+        afterAnswerWait { if (audio.offer?.remoteSessionId == id) { audio.offer = null; tellSound(R.string.audio_no_answer) } }
+        return true
+    }
+
+    private fun afterAnswerWait(then: () -> Unit) {
+        android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(then, org.desklink.mobile.plugins.audio.PhoneAudio.ANSWER_WAIT_MS)
+    }
+
+    private fun tellSound(message: Int) = org.desklink.mobile.ui.compose.components.DeskToast.show(context, context.getString(message, device.name), true)
+
+    /** The id asked with, or null without a link. */
+    private fun requestDeskSoundLocked(): String? {
         val session = org.desklink.mobile.plugins.audio.AudioSessions.Session(
             java.util.UUID.randomUUID().toString(), WebRtcRemoteSessionControlMessage.DESK_TO_PHONE, "system",
         )
         audioSessions.open(session)?.let { sendAudioLocked(WebRtcRemoteSessionControlKind.AUDIO_STOP, it, reason = "replaced") }
-        if (!sendAudioLocked(WebRtcRemoteSessionControlKind.AUDIO_REQUEST, session)) audioSessions.end(session.remoteSessionId)
+        if (sendAudioLocked(WebRtcRemoteSessionControlKind.AUDIO_REQUEST, session)) return session.remoteSessionId
+        audioSessions.end(session.remoteSessionId)
+        return null
     }
 
     fun stopDeskSound() = synchronized(lock) {
@@ -1945,6 +1984,7 @@ class WebRtcSessionCoordinator(
                     sendAudioLocked(WebRtcRemoteSessionControlKind.AUDIO_DENIED, session, reason = "busy")
                     return
                 }
+                val offered = audio.takeOffer(device.deviceId, source)
                 audioSessions.open(session)?.let { replaced ->
                     if (replaced.live) stopSendingLocked(replaced, "replaced", notifyPeer = true)
                 }
@@ -1958,7 +1998,7 @@ class WebRtcSessionCoordinator(
                 if (source == "system" && projection != null && audio.hasMicPermission(context)) {
                     startAudioSendingLocked(projection)
                 } else {
-                    audio.ask(context, device.name, org.desklink.mobile.plugins.audio.PhoneAudio.Pending(device.deviceId, session.remoteSessionId, source))
+                    audio.ask(context, device.name, org.desklink.mobile.plugins.audio.PhoneAudio.Pending(device.deviceId, session.remoteSessionId, source, offered = offered))
                 }
             }
             WebRtcRemoteSessionControlKind.AUDIO_READY -> {
@@ -1995,17 +2035,21 @@ class WebRtcSessionCoordinator(
             WebRtcRemoteSessionControlKind.AUDIO_STOP,
             WebRtcRemoteSessionControlKind.AUDIO_DENIED -> {
                 audio.withdrawn(context, device.deviceId, message.remoteSessionId)
+                // The computer will not take the sound offered from here.
+                if (audio.offer?.remoteSessionId == message.remoteSessionId) {
+                    audio.offer = null
+                    tellSound(if (message.reason == "unsupported") R.string.audio_offer_unsupported else R.string.audio_offer_refused)
+                    return
+                }
                 val ended = audioSessions.end(message.remoteSessionId) ?: return
                 if (ended.direction == WebRtcRemoteSessionControlMessage.DESK_TO_PHONE) {
                     transport?.setAudioPlayout(false)
                     if (audio.hearingFrom == device.deviceId) audio.hearingFrom = null
                     publish("AudioStopped", message.reason)
+                    // Refused, or switched off at the computer: the choice goes too, or every switch would say on and each reconnect ask again.
+                    if (message.kind == WebRtcRemoteSessionControlKind.AUDIO_DENIED || message.reason == "stopped") audio.setPlayDeskSound(context, device.deviceId, false)
                     // The desk refused the sound the person asked for: say why (busy, unsupported, no share), not a switch that reads on and a silence.
-                    if (message.kind == WebRtcRemoteSessionControlKind.AUDIO_DENIED) {
-                        val why = message.reason?.let { org.desklink.mobile.plugins.audio.PhoneAudio.reasonText(context, it) }
-                            ?: context.getString(R.string.audio_desk_refused, device.name)
-                        org.desklink.mobile.ui.compose.components.DeskToast.show(context, why, true)
-                    }
+                    if (message.kind == WebRtcRemoteSessionControlKind.AUDIO_DENIED) tellSound(org.desklink.mobile.plugins.audio.PhoneAudio.deskRefusalRes(message.reason))
                 } else {
                     stopSendingLocked(ended, message.reason ?: "stopped", notifyPeer = false)
                 }
@@ -2041,6 +2085,13 @@ class WebRtcSessionCoordinator(
         if (session.source == "system" && projection == null) return false
         val active = transport ?: return false
         PhoneAudioEngine.muted = false
+        // Off the recording thread: stopping it from itself would wait for itself.
+        PhoneAudioEngine.onCaptureFailed = {
+            android.os.Handler(android.os.Looper.getMainLooper()).post {
+                stopAudioSending("unavailable", notifyPeer = true, onlySessionId = session.remoteSessionId)
+                tellSound(R.string.audio_unavailable)
+            }
+        }
         active.restartRecording {
             if (session.source == "system") PhoneAudioEngine.usePhoneSound(projection!!) else PhoneAudioEngine.useMicrophone()
         }
@@ -2096,10 +2147,14 @@ class WebRtcSessionCoordinator(
 
     /** `screen-ready` is out: the held request is answered with the share's own projection (no new consent), or denied with the reason. */
     private fun answerHeldSystemAudioLocked() {
-        heldSystemAudioLocked() ?: return
+        val held = heldSystemAudioLocked() ?: return
         val projection = transport?.screenProjection()
         val refusal = ScreenExchange.heldAudioAnswer(projection != null, org.desklink.mobile.plugins.audio.PhoneAudio.hasMicPermission(context))
-        if (refusal != null || projection == null) denyHeldSystemAudioLocked(refusal ?: "no_share") else startAudioSendingLocked(projection)
+        // The sound comes with the picture, and Android's permission is missing: asked for once. A later share does not nag; the
+        // computer's sound button (a request of its own) asks again.
+        if (refusal == "permission" && org.desklink.mobile.plugins.audio.PhoneAudio.firstShareSoundAsk(context)) {
+            org.desklink.mobile.plugins.audio.PhoneAudio.ask(context, device.name, org.desklink.mobile.plugins.audio.PhoneAudio.Pending(device.deviceId, held.remoteSessionId, held.source))
+        } else if (refusal != null || projection == null) denyHeldSystemAudioLocked(refusal ?: "no_share") else startAudioSendingLocked(projection)
     }
 
     private fun denyHeldSystemAudioLocked(reason: String) {

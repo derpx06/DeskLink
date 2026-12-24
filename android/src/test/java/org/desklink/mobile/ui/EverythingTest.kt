@@ -102,6 +102,14 @@ class EverythingTest {
     }
 
     @Test
+    fun aTabletWithoutAPhoneInItSaysSoInsteadOfAskingForCallPermissions() {
+        val calls = f(Everything.CALLS)
+        val status = Everything.status(calls, state(DeviceConnection.LOCAL, phone = PhoneFacts(missing = setOf("calls"), canCall = false)))
+        assertEquals(R.string.everything_calls_cant, Everything.line(calls, status))
+        assertEquals(RowAction.EXPLAIN, Everything.action(status))
+    }
+
+    @Test
     fun glideHasARowForEveryState() {
         val g = f(Everything.GLIDE)
         fun glide(facts: GlideFacts, connection: DeviceConnection = DeviceConnection.LOCAL) = Everything.status(g, state(connection, phone = PhoneFacts(glide = facts)))

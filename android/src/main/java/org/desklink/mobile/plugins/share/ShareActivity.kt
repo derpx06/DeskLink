@@ -90,7 +90,7 @@ class ShareActivity : AppCompatActivity() {
             // Store the URL to be delivered once device becomes online
             storeUrlForFutureDelivery(
                 device = device,
-                url = intent.getStringExtra(Intent.EXTRA_TEXT)
+                url = intent.getCharSequenceExtra(Intent.EXTRA_TEXT)?.toString()
             )
         } else if (plugin != null) {
             // Off the main thread: each shared item is opened, queried and held (a cloud item is downloaded by its
@@ -123,7 +123,7 @@ class ShareActivity : AppCompatActivity() {
 
     private fun doesIntentContainUrl(intent: Intent?): Boolean {
         intent?.extras?.let { extras ->
-            val url = extras.getString(Intent.EXTRA_TEXT)
+            val url = extras.getCharSequence(Intent.EXTRA_TEXT)?.toString()
             return URLUtil.isHttpUrl(url) || URLUtil.isHttpsUrl(url)
         }
         return false
@@ -166,7 +166,6 @@ class ShareActivity : AppCompatActivity() {
         setContent {
             DeskLinkTheme(this) {
                 DeskScreenFrame(
-                    title = title.toString(),
                     onBack = ::finish,
                     actions = {
                         IconButton(onClick = { refreshDevicesAction() }) {
@@ -238,7 +237,7 @@ class ShareActivity : AppCompatActivity() {
             return finish()
         }
         val what = ShareEntry.summary(
-            this, intent.getStringExtra(Intent.EXTRA_TEXT),
+            this, intent.getCharSequenceExtra(Intent.EXTRA_TEXT)?.toString(),
             ShareUris.fromOutside(this, streamUris(intent)),
             if (Intent.ACTION_SEND_MULTIPLE == intent.action) streamUris(intent).size else if (intent.hasExtra(Intent.EXTRA_STREAM)) 1 else 0,
         )

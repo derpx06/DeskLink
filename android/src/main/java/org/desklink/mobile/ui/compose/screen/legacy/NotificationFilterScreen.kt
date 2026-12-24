@@ -75,7 +75,7 @@ fun NotificationFilterScreen(
             org.desklink.mobile.ui.compose.screen.settings.SettingsGroup { GroupRow(stringResource(R.string.show_notification_if_screen_off), checked = screenOffOnly, onClick = { onScreenOffOnly(!screenOffOnly) }) }
         }
         Text(stringResource(R.string.filter_apps_info), color = tokens.textDim, fontSize = 14.sp, lineHeight = 20.sp, modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
-        DeskSearchField(query, { query = it }, stringResource(android.R.string.search_go), stringResource(R.string.palette_clear), Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
+        DeskSearchField(query, { query = it }, stringResource(android.R.string.search_go), stringResource(R.string.palette_clear), Modifier.padding(horizontal = 12.dp, vertical = 8.dp))
         if (apps == null) {
             Box(Modifier.fillMaxSize().padding(top = 48.dp), contentAlignment = Alignment.TopCenter) { CircularProgressIndicator(color = tokens.accent) }
         } else {
@@ -97,7 +97,7 @@ fun NotificationFilterScreen(
             LazyColumn(Modifier.fillMaxSize().dismissKeyboardOnScroll(), contentPadding = androidx.compose.foundation.layout.PaddingValues(start = 12.dp, end = 12.dp, bottom = 16.dp)) {
                 item {
                     Column(Modifier.fillMaxWidth().clip(rowShape(0)).background(tokens.surface)) {
-                        GroupRow(stringResource(R.string.all), plain = true, checked = allEnabled, onClick = { onAll(!allEnabled) })
+                        GroupRow(stringResource(R.string.all), checked = allEnabled, onClick = { onAll(!allEnabled) })
                         Rule(0)
                     }
                 }
@@ -144,8 +144,8 @@ fun NotificationFilterScreen(
                 Column {
                     name?.let { Text(it, color = tokens.textDim, modifier = Modifier.padding(bottom = 4.dp)) }
                     Text(stringResource(R.string.set_privacy_options))
-                    GroupRow(stringResource(R.string.block_contents), plain = true, checked = p.blockContents, onClick = { p = AppPrivacy(!p.blockContents, p.blockImages); onPrivacy(pkg, p.blockContents, p.blockImages) })
-                    GroupRow(stringResource(R.string.block_images), plain = true, checked = p.blockImages, onClick = { p = AppPrivacy(p.blockContents, !p.blockImages); onPrivacy(pkg, p.blockContents, p.blockImages) })
+                    GroupRow(stringResource(R.string.block_contents), checked = p.blockContents, onClick = { p = AppPrivacy(!p.blockContents, p.blockImages); onPrivacy(pkg, p.blockContents, p.blockImages) })
+                    GroupRow(stringResource(R.string.block_images), checked = p.blockImages, onClick = { p = AppPrivacy(p.blockContents, !p.blockImages); onPrivacy(pkg, p.blockContents, p.blockImages) })
                 }
             },
             confirm = DialogAction(stringResource(R.string.ok)) { privacyFor = null },

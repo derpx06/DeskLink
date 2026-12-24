@@ -249,9 +249,9 @@ class EditorController(
 
     // ---- toolbar ----------------------------------------------------------------------------------------------
 
-    /** A text block's field value when the formatting tools may act on it (not code, table, divider, nor while the IME composes). */
+    /** A text block's field value when the formatting tools may act on it (not code, table or divider). A word still being composed is taken as it stands. */
     private fun formattable(): BlockState? =
-        target()?.takeIf { !it.current.isMultiLine && it.current !is Divider && it.value.composition == null }
+        target()?.takeIf { !it.current.isMultiLine && it.current !is Divider }
 
     /** Colour [name] on the selection (recolours an existing one); null removes the colour. */
     fun colour(name: String?) {
@@ -306,7 +306,7 @@ class EditorController(
     fun mark(m: Mark) {
         val s = target() ?: return
         val b = s.current
-        if (b.isMultiLine || b is Divider || s.value.composition != null) return
+        if (b.isMultiLine || b is Divider) return
         val r = InlineMarks.toggleMark(s.value.text, s.value.selection, m)
         if (r.text == s.value.text && r.selection == s.value.selection) return
         apply(state.update(s.key, TextFieldValue(r.text, r.selection)))

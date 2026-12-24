@@ -34,6 +34,16 @@ class HealthReportTest {
     }
 
     @Test
+    fun whatNobodyUsesIsReportedButIsNotAThingToDo() {
+        val report = LocalHealth.req(none.copy(accessibility = false, dndAccess = false))
+        assertEquals(listOf("control:service.accessibility", "dnd:os.dnd"), report.map { (it.feature ?: "*") + ":" + it.id })
+        assertEquals(emptyList<Health.Reported>(), LocalHealth.forPerson(report, dndShared = false))
+        assertEquals(listOf("os.dnd"), LocalHealth.forPerson(report, dndShared = true).map { it.id })
+        val glide = LocalHealth.req(none.copy(accessibility = false, glide = true))
+        assertEquals("asked for once, for Glide", listOf("glide"), LocalHealth.forPerson(glide, false).map { it.feature })
+    }
+
+    @Test
     fun everyUnmetRequirementIsListedWithItsFeatureReasonAndFix() {
         val sick = none.copy(
             accessibility = false, glide = true, notifications = true, media = true, contacts = true, calls = true, dndAccess = false,
@@ -135,5 +145,13 @@ class HealthReportTest {
         val glide = Health.Reported(Neutral.GLIDE, "service.accessibility", Health.Reason.ACCESSIBILITY_OFF, Health.Fix.OPEN_ACCESSIBILITY)
         val control = glide.copy(feature = Neutral.CONTROL)
         assertEquals(listOf(battery, glide, control), LocalHealth.merge(listOf(listOf(battery, glide), listOf(battery, control))))
+    }
+
+    /** Settings > Permissions: a need whose own row is on the page is not asked for a second time above it. */
+    @Test fun aNeedThePageAlreadyListsIsNotListedTwice() {
+        fun need(id: String) = Health.Reported.of(Health.requirement(id)!!, null)
+        val needs = listOf(need("os.notifications"), need("power.battery"))
+        assertEquals(emptyList<Health.Reported>(), org.desklink.mobile.ui.compose.screen.settings.notListed(needs, listOf("notifications", "battery")))
+        assertEquals(listOf(needs[1]), org.desklink.mobile.ui.compose.screen.settings.notListed(needs, listOf("notifications")))
     }
 }

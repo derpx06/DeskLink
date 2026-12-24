@@ -6,9 +6,11 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
@@ -18,7 +20,7 @@ import androidx.compose.ui.unit.sp
 import org.desklink.mobile.R
 import org.desklink.mobile.ui.compose.DeskTextButton
 import org.desklink.mobile.ui.compose.components.GroupRow
-import org.desklink.mobile.ui.compose.components.RowGroup
+import org.desklink.mobile.ui.compose.screen.settings.SettingsGroup
 import org.desklink.mobile.ui.compose.tokens
 import org.desklink.mobile.update.Channel
 
@@ -30,11 +32,14 @@ import org.desklink.mobile.update.Channel
 internal fun UpdatesSettings(model: UpdatesSettingsModel, actions: UpdatesSettingsActions) {
     val t = tokens
     if (!model.configured) {
-        RowGroup { GroupRow(stringResource(R.string.update_not_set_up), icon = R.drawable.sym_refresh) }
+        SettingsGroup {
+            GroupRow(stringResource(R.string.update_installed, model.installed), icon = R.drawable.sym_check_circle, subtitle = stringResource(R.string.update_not_set_up))
+            AllVersionsRow(actions)
+        }
         return
     }
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        RowGroup {
+        SettingsGroup {
             CheckRow(model, actions)
             GroupRow(
                 stringResource(R.string.update_auto), icon = R.drawable.sym_restart_alt, subtitle = stringResource(R.string.update_auto_line),
@@ -48,10 +53,18 @@ internal fun UpdatesSettings(model: UpdatesSettingsModel, actions: UpdatesSettin
             model.skippedVersion?.let { v ->
                 GroupRow(stringResource(R.string.update_skipped, v), icon = R.drawable.sym_skip_next) { DeskTextButton(stringResource(R.string.update_undo), actions.onUndoSkip) }
             }
+            AllVersionsRow(actions)
         }
         Text(stringResource(R.string.update_share), style = org.desklink.mobile.ui.compose.DeskLinkType.meta, color = t.textDim, modifier = Modifier.padding(horizontal = 6.dp))
     }
 }
+
+/** The page every version is on: it works in every build, and when the check itself cannot. */
+@Composable
+private fun AllVersionsRow(actions: UpdatesSettingsActions) =
+    GroupRow(stringResource(R.string.update_all), icon = R.drawable.sym_public, subtitle = stringResource(R.string.update_all_line), onClick = actions.onAllVersions) {
+        Icon(painterResource(R.drawable.sym_open_in_new), contentDescription = null, tint = tokens.textFaint, modifier = Modifier.size(16.dp))
+    }
 
 @Composable
 private fun CheckRow(model: UpdatesSettingsModel, actions: UpdatesSettingsActions) {
@@ -65,6 +78,10 @@ private fun CheckRow(model: UpdatesSettingsModel, actions: UpdatesSettingsAction
         is CheckStatus.UpToDate -> GroupRow(
             stringResource(R.string.update_up_to_date), live, icon = R.drawable.sym_check_circle,
             subtitle = stringResource(R.string.update_up_to_date_line, s.version, s.checkedAt),
+        ) { DeskTextButton(stringResource(R.string.update_check_button), actions.onCheck) }
+        is CheckStatus.NonePublished -> GroupRow(
+            stringResource(R.string.update_none_published), live, icon = R.drawable.sym_check_circle,
+            subtitle = stringResource(R.string.update_installed, s.version),
         ) { DeskTextButton(stringResource(R.string.update_check_button), actions.onCheck) }
         CheckStatus.Failed -> GroupRow(stringResource(R.string.update_failed), live, icon = R.drawable.sym_refresh) {
             DeskTextButton(stringResource(R.string.update_check_button), actions.onCheck)

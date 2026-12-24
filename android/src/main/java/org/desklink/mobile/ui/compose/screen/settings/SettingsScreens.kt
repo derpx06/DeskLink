@@ -7,6 +7,7 @@
 
 package org.desklink.mobile.ui.compose.screen.settings
 
+import org.desklink.mobile.ui.compose.IconHues
 import org.desklink.mobile.ui.compose.screenTopPadding
 import org.desklink.mobile.ui.compose.components.DeskTextField
 import org.desklink.mobile.ui.compose.components.DialogAction
@@ -38,6 +39,8 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
@@ -123,7 +126,6 @@ import org.desklink.mobile.ui.compose.MonoFamily
 import org.desklink.mobile.ui.compose.components.GroupRow
 import org.desklink.mobile.ui.compose.components.LaptopGlyph
 import org.desklink.mobile.ui.compose.components.LargeTitle
-import org.desklink.mobile.ui.compose.components.RowGroup
 import org.desklink.mobile.ui.compose.components.ScreenHeader
 import org.desklink.mobile.ui.compose.components.SectionLabel
 import org.desklink.mobile.ui.compose.tokens
@@ -166,9 +168,8 @@ data class DeskSettings(
     /** F4: "Let <desk> control this phone" (glide), off by default. */
     val glideOn: Boolean = false,
     val accessibilityOn: Boolean = false,
-    /** F1: "Play <desk>'s sound here" and its volume (phone settings). */
+    /** F1: "Play <desk>'s sound here" (a phone setting). */
     val deskSoundOn: Boolean = false,
-    val deskSoundVolume: Int = 100,
     /** F1: the desk may start its sound here unasked (on by default). */
     val deskMayPlay: Boolean = true,
     /** The microphone (or sound) consent given to this computer is remembered: it may start them without asking. */
@@ -195,7 +196,6 @@ class SettingsActions(
     val onDeskNotifications: (Boolean) -> Unit = {},
     val onGlide: (Boolean) -> Unit = {},
     val onDeskSound: (Boolean) -> Unit = {},
-    val onDeskSoundVolume: (Int) -> Unit = {},
     val onDeskMayPlay: (Boolean) -> Unit = {},
     val onMicConsent: (Boolean) -> Unit = {},
     val onContacts: (Boolean) -> Unit = {},
@@ -240,15 +240,18 @@ internal fun SettingsColumn(title: String, onBack: (() -> Unit)?, subtitle: Stri
         inList -> PaddingValues(start = 4.dp, end = 12.dp)
         else -> PaddingValues(horizontal = 12.dp)
     }
-    val gap = if (inList) org.desklink.mobile.ui.compose.components.pageGap(true) else 32.dp
-    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
-    Column(Modifier.widthIn(max = if (wide) 900.dp else if (inList) 720.dp else 600.dp).fillMaxSize().then(if (inPane) Modifier.padding(top = 12.dp) else Modifier.screenTopPadding()).windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal)).imePadding()) {
-        // A pushed page: back arrow and title on one row (the design's sub-page bar).
-        if (onBack != null) ScreenHeader(onBack)
+    val gap = org.desklink.mobile.ui.compose.components.pageGap(inList)
+    val inset = org.desklink.mobile.ui.compose.shell.LocalFloatingBarInset.current
+    // Behind the floating bar the page runs to the screen's edge, so it takes the keyboard's whole height; elsewhere what is left of it.
+    val keyboard = if (inset > 0.dp) Modifier.padding(bottom = WindowInsets.ime.asPaddingValues().calculateBottomPadding()) else Modifier.imePadding()
+    // A pushed page: back arrow and title on one row (the design's sub-page bar).
+    val header: @Composable () -> Unit = { if (onBack != null) ScreenHeader(onBack) }
+    val body: @Composable (androidx.compose.ui.unit.Dp) -> Unit = { top ->
         val scroll = rememberScrollState()
         val page = remember(scroll) { PageScroll(scroll) }
+        val topPx = with(androidx.compose.ui.platform.LocalDensity.current) { top.toPx() }
         org.desklink.mobile.ui.compose.TrackAtmosphere(scroll)
-        Column(Modifier.fillMaxSize().dismissKeyboardOnScroll().onGloballyPositioned { page.viewportTop = it.positionInRoot().y }.verticalScroll(scroll).padding(side)) {
+        Column(Modifier.fillMaxSize().dismissKeyboardOnScroll().onGloballyPositioned { page.viewportTop = it.positionInRoot().y + topPx }.verticalScroll(scroll).padding(side).padding(top = top)) {
             when {
                 // A tab's first page: the shared 36 light title, as Files, Notes and Terminals have.
                 onBack == null && !inPane -> Column(Modifier.padding(top = 10.dp)) {
@@ -272,10 +275,13 @@ internal fun SettingsColumn(title: String, onBack: (() -> Unit)?, subtitle: Stri
             Spacer(Modifier.height(if (onBack == null && !inPane && !inList) gap - 14.dp else 14.dp))
             Column(verticalArrangement = Arrangement.spacedBy(gap)) {
                 androidx.compose.runtime.CompositionLocalProvider(LocalPageScroll provides page, org.desklink.mobile.ui.compose.components.LocalFlatRows provides flat) { content() }
-                Spacer(Modifier.windowInsetsBottomHeight(WindowInsets.navigationBars).padding(bottom = 10.dp))
+                Spacer(if (inset > 0.dp) Modifier.height(inset + 10.dp) else Modifier.windowInsetsBottomHeight(WindowInsets.navigationBars).padding(bottom = 10.dp))
             }
         }
     }
+    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+        val column = Modifier.widthIn(max = if (wide) 900.dp else if (inList) 720.dp else 600.dp).fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal)).then(keyboard)
+        if (inPane) Column(column.padding(top = 12.dp)) { header(); body(0.dp) } else org.desklink.mobile.ui.compose.components.FrostedTop(column, header) { body(it) }
     }
 }
 
@@ -295,7 +301,8 @@ internal fun DeskSoundVolume(volume: Int, onChange: (Int) -> Unit) {
     var value by remember(volume) { mutableFloatStateOf(volume.toFloat()) }
     val label = stringResource(R.string.settings_desk_sound_volume)
     androidx.compose.foundation.layout.Row(
-        Modifier.fillMaxWidth().padding(start = 56.dp, end = 16.dp),
+        // Its words under the others'.
+        Modifier.fillMaxWidth().padding(start = org.desklink.mobile.ui.compose.components.rowTextStart(org.desklink.mobile.ui.compose.components.rowTilesFit()), end = 16.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(label, style = org.desklink.mobile.ui.compose.DeskLinkType.meta, color = tokens.textDim)
@@ -314,7 +321,7 @@ private fun needsOemSwitch(): Boolean =
 
 @androidx.annotation.RequiresApi(Build.VERSION_CODES.Q)
 @Composable
-internal fun ClipboardAutoSyncRows(deskName: String, prefs: android.content.SharedPreferences, onMessage: (String) -> Unit, changed: () -> Unit, plain: Boolean = false) {
+internal fun ClipboardAutoSyncRows(deskName: String, prefs: android.content.SharedPreferences, onMessage: (String) -> Unit, changed: () -> Unit) {
     val context = LocalContext.current
     val listener = org.desklink.mobile.plugins.clipboard.ClipboardListener
     val resumed = rememberResumeTick()
@@ -326,7 +333,6 @@ internal fun ClipboardAutoSyncRows(deskName: String, prefs: android.content.Shar
         GroupRow(
             stringResource(R.string.settings_clipboard_auto),
             icon = R.drawable.sym_refresh,
-            plain = plain,
             // ColorOS/OxygenOS and MIUI refuse `pm grant` from adb until a developer switch is on.
             subtitle = listOfNotNull(
                 stringResource(R.string.settings_clipboard_auto_grant),
@@ -344,7 +350,6 @@ internal fun ClipboardAutoSyncRows(deskName: String, prefs: android.content.Shar
     GroupRow(
         stringResource(R.string.settings_clipboard_auto),
         icon = R.drawable.sym_refresh,
-        plain = plain,
         subtitle = stringResource(if (on) R.string.settings_clipboard_auto_on else R.string.settings_clipboard_auto_off, deskName),
         checked = on,
         onClick = {
@@ -513,7 +518,7 @@ internal fun PermissionsSection(desk: DeskSettings?) {
     val missing = rows.filter { !it.granted }
     val allowed = rows.filter { it.granted }
     var showAllowed by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf(false) }
-    NeedsAttentionSection(tick, asked)
+    NeedsAttentionSection(tick, asked, missing.map { it.id })
     // The ring, what waits (or that nothing does) and the one line of advice.
     androidx.compose.foundation.layout.Row(Modifier.padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(16.dp)) {
         SetupRing(doneCount, counted.size)
@@ -571,7 +576,7 @@ private fun PermissionRowView(row: PermissionRow, onAllowedClick: (() -> Unit)?)
     androidx.compose.foundation.layout.BoxWithConstraints {
         if (big || maxWidth < 360.dp) androidx.compose.foundation.layout.Column(base, verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp)) { words(Modifier); action() }
         else androidx.compose.foundation.layout.Row(base, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(14.dp)) {
-            SettingsTile(row.icon, done = row.granted, size = 40.dp)
+            SettingsTile(row.icon, done = row.granted, size = 40.dp, hue = row.hue().takeIf { !row.granted })
             words(Modifier.weight(1f))
             action()
         }
@@ -583,15 +588,15 @@ private fun PermissionRowView(row: PermissionRow, onAllowedClick: (() -> Unit)?)
  * the one page or prompt of [org.desklink.mobile.plugins.permissions.FixTargets]. Nothing is changed from here, only opened.
  */
 @Composable
-private fun NeedsAttentionSection(tick: Int, asked: Int) {
+private fun NeedsAttentionSection(tick: Int, asked: Int, listed: List<String>) {
     val context = LocalContext.current
-    val items = remember(tick, asked) { org.desklink.mobile.plugins.permissions.LocalHealth.attention(context) }
+    val items = notListed(remember(tick, asked) { org.desklink.mobile.plugins.permissions.LocalHealth.attention(context) }, listed)
     if (items.isEmpty()) return
     var after by remember { mutableIntStateOf(0) }
     @Suppress("UNUSED_EXPRESSION") after
     val launcher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { after++ }
     val activity = org.desklink.mobile.helpers.PermissionRecovery.activityOf(context)
-    SettingsSection(stringResource(R.string.health_attention_title))
+    SettingsSection(stringResource(R.string.health_attention_title), Modifier.overCard())
     GroupCard {
         items.forEachIndexed { i, r ->
             if (i > 0) InsetDivider(70.dp)
@@ -608,6 +613,22 @@ private fun NeedsAttentionSection(tick: Int, asked: Int) {
     }
 }
 
+/** The needs the page's own rows do not ask for already ([listed]: their ids): one thing to allow is one row, never two in other words. */
+internal fun notListed(needs: List<org.desklink.mobile.plugins.permissions.Health.Reported>, listed: List<String>) = needs.filter { n ->
+    when (n.fix) {
+        org.desklink.mobile.plugins.permissions.Health.Fix.OPEN_NOTIFICATIONS -> "notifications"
+        org.desklink.mobile.plugins.permissions.Health.Fix.OPEN_BATTERY -> "battery"
+        org.desklink.mobile.plugins.permissions.Health.Fix.OPEN_AUTOSTART -> "oem"
+        org.desklink.mobile.plugins.permissions.Health.Fix.OPEN_ACCESSIBILITY -> "accessibility"
+        org.desklink.mobile.plugins.permissions.Health.Fix.OPEN_LISTENER -> "notification_access"
+        org.desklink.mobile.plugins.permissions.Health.Fix.GRANT_CONTACTS -> "contacts"
+        org.desklink.mobile.plugins.permissions.Health.Fix.GRANT_CALLS -> "calls"
+        org.desklink.mobile.plugins.permissions.Health.Fix.GRANT_CAMERA -> "camera"
+        org.desklink.mobile.plugins.permissions.Health.Fix.GRANT_AUDIO -> "microphone"
+        else -> null
+    } !in listed
+}
+
 /** The titles of the missing permissions, in list order: Settings names the first instead of "1 needs your OK". */
 fun missingPermissionTitles(context: Context, deskName: String): List<String> =
     permissionRows(context, deskName, request = { }).filter { !it.granted && !it.unknown }.map { it.title }
@@ -618,6 +639,18 @@ fun waitingPermissions(context: Context, deskName: String, extra: Int = 0): Int 
 
 @Composable
 private fun pluralsString(id: Int, count: Int) = androidx.compose.ui.res.pluralStringResource(id, count, count)
+
+/** The colour of the feature a permission is for, as everywhere else. */
+private fun PermissionRow.hue() = when (id) {
+    "calls" -> IconHues.lock
+    "contacts", "camera" -> IconHues.clipboard
+    "microphone" -> IconHues.sound
+    "files" -> IconHues.send
+    "location" -> IconHues.unlock
+    "battery", "oem" -> IconHues.lock
+    "accessibility" -> IconHues.bucket
+    else -> IconHues.notes
+}
 
 /** What a row's button says: Open for a page Android cannot report on, Open settings once Android stops asking, else Allow. */
 @androidx.annotation.StringRes
@@ -680,7 +713,7 @@ internal fun permissionRows(
                 allow = { Thread { org.desklink.mobile.helpers.ListenerRebind.requestIfNeeded(context) }.start() },
             ))
         }
-        if (needs.calls) {
+        if (needs.calls && org.desklink.mobile.plugins.telephony.TelephonyPlugin.canCall(context)) {
             val calls = buildList {
                 add(Manifest.permission.READ_PHONE_STATE)
                 if (sdk >= Build.VERSION_CODES.O) add(Manifest.permission.ANSWER_PHONE_CALLS)

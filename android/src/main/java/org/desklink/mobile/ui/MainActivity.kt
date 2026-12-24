@@ -408,7 +408,7 @@ class MainActivity : AppCompatActivity(), OnSharedPreferenceChangeListener {
                 resetTo(HOME)
                 nav.select(AppTab.NOTES)
                 landingTab = AppTab.NOTES
-                notesEditing.value = org.desklink.mobile.plugins.notes.NotesActivity.NEW
+                notesEditing.value = org.desklink.mobile.plugins.notes.NotesActivity.fresh()
             }
             // The Notes widget: "" is the list, an id is that note. Navigation only.
             intent.hasExtra(EXTRA_NOTE_ID) -> {
@@ -839,7 +839,7 @@ class MainActivity : AppCompatActivity(), OnSharedPreferenceChangeListener {
         }
         // Settings opens at its list: a sub-page is not kept while another tab is showing.
         androidx.compose.runtime.LaunchedEffect(nav.selected) { if (nav.selected != AppTab.SETTINGS) nav.reset(AppTab.SETTINGS) }
-        TabsShell(nav, badges, onQuickAction = { quickAction(it, device) }, contentBehindBar = setOf(AppTab.HOME), swipeEnabled = notesEditing.value == null || nav.selected != AppTab.NOTES) { tab ->
+        TabsShell(nav, badges, onQuickAction = { quickAction(it, device) }, contentBehindBar = if (notesEditing.value == null) AppTab.entries.toSet() else AppTab.entries.toSet() - AppTab.NOTES, swipeEnabled = notesEditing.value == null || nav.selected != AppTab.NOTES) { tab ->
             when (tab) {
                 AppTab.HOME -> HomeTab(device, paired)
                 AppTab.FILES -> FilesContent(device)
@@ -888,7 +888,7 @@ class MainActivity : AppCompatActivity(), OnSharedPreferenceChangeListener {
         when (action) {
             QuickAction.SWITCH_COMPUTER -> { nav.select(AppTab.HOME); computersRequest++ }
             QuickAction.SEND_FILES -> sendFiles(device)
-            QuickAction.NEW_NOTE -> { nav.select(AppTab.NOTES); notesEditing.value = org.desklink.mobile.plugins.notes.NotesActivity.NEW }
+            QuickAction.NEW_NOTE -> { nav.select(AppTab.NOTES); notesEditing.value = org.desklink.mobile.plugins.notes.NotesActivity.fresh() }
             QuickAction.NEW_TERMINAL -> if (!org.desklink.mobile.plugins.permissions.Compat.supported(org.desklink.mobile.plugins.permissions.PeerKind.PHONE, org.desklink.mobile.plugins.permissions.PeerKind.of(device.deviceType), org.desklink.mobile.plugins.permissions.Neutral.TERMINALS)) showMessage(getString(R.string.settings_not_available_on, device.name)) else startActivity(TerminalActivity.intent(this, device.deviceId, newTerminal = true))
         }
     }
@@ -917,7 +917,7 @@ class MainActivity : AppCompatActivity(), OnSharedPreferenceChangeListener {
         val missing = androidx.compose.runtime.remember(setupRows) { setupRows.filter { !it.granted && !it.unknown }.map { it.id }.toSet() }
         val state = HomeModel.build(this, device, paired, records).let { s ->
             (if (s.ready && stats != null) s.copy(path = stats.path.shown(), rttMs = stats.roundTripTimeMs?.toInt()) else s).copy(deskNotifications = mirrored)
-        }.let { s -> s.copy(phone = s.phone.copy(missing = missing), serviceKeepsStopping = androidx.compose.runtime.remember(tick, resumed, org.desklink.mobile.helpers.ServiceWatchdog.changes.intValue) { org.desklink.mobile.helpers.ServiceWatchdog.bannerDue(this) }) }
+        }.let { s -> s.copy(phone = s.phone.copy(missing = missing, canCall = org.desklink.mobile.plugins.telephony.TelephonyPlugin.canCall(this)), serviceKeepsStopping = androidx.compose.runtime.remember(tick, resumed, org.desklink.mobile.helpers.ServiceWatchdog.changes.intValue) { org.desklink.mobile.helpers.ServiceWatchdog.bannerDue(this) }) }
         return HomeInputs(state, setupRows, asker)
     }
 
@@ -1184,7 +1184,7 @@ class MainActivity : AppCompatActivity(), OnSharedPreferenceChangeListener {
             },
             onNotes = { nav.select(AppTab.NOTES) },
             onNote = { noteId -> nav.select(AppTab.NOTES); notesEditing.value = noteId },
-            onNewNote = { nav.select(AppTab.NOTES); notesEditing.value = org.desklink.mobile.plugins.notes.NotesActivity.NEW },
+            onNewNote = { nav.select(AppTab.NOTES); notesEditing.value = org.desklink.mobile.plugins.notes.NotesActivity.fresh() },
             onBucket = { nav.select(AppTab.FILES) },
             onUnavailable = ::showMessage,
             onBlocked = { action, title, blocker -> explainBlocked(device, action, title, blocker) },
@@ -1413,7 +1413,9 @@ class MainActivity : AppCompatActivity(), OnSharedPreferenceChangeListener {
     private val prompts by lazy { androidx.lifecycle.ViewModelProvider(this)[MainPrompts::class.java] }
 
     private fun startQrPairing(code: QrPairing.Code, replaceExisting: Boolean) {
-        if (!qrFlow.start(code.desktopId)) return
+        // Decided here, before the worker that replaces a pairing drops it.
+        val repairs = !replaceExisting && DeskLinkApplication.getInstance().getDevice(code.desktopId)?.isPaired == true
+        if (!qrFlow.start(code.desktopId, repairs)) return
         val token = (qrFlow.state as QrScanFlow.State.Pairing).token
         // Every callback names its attempt: one that was cancelled or replaced can no longer move the screen.
         qrFlow.attach(
@@ -1433,10 +1435,11 @@ class MainActivity : AppCompatActivity(), OnSharedPreferenceChangeListener {
     /** Connecting → verifying → paired, over the scan screen; paired goes to the desk's Home. Any failure ends it with a sentence. */
     @Composable
     private fun QrProgress() {
-        val (id, stage, token) = qrFlow.state as? QrScanFlow.State.Pairing ?: return
+        val (id, stage, token, repairing) = qrFlow.state as? QrScanFlow.State.Pairing ?: return
         @Suppress("UNUSED_VARIABLE") val refresh = tick
         val device = DeskLinkApplication.getInstance().getDevice(id)
-        val paired = device?.isPaired == true
+        // Scanned to repair a pairing this phone still has: done is being connected again, not "paired", which it already said.
+        val paired = if (repairing) device?.hasActiveWebRtcFeatureTransport == true else device?.isPaired == true
         LaunchedEffect(paired) {
             if (paired) {
                 qrFlow.succeeded(id) // from here nothing can undo it, whatever leaves the screen
@@ -1456,7 +1459,8 @@ class MainActivity : AppCompatActivity(), OnSharedPreferenceChangeListener {
                 override fun pairingSuccessful() = runOnUiThread { qrFlow.succeeded(id) }
                 override fun pairingFailed(error: String) = runOnUiThread {
                     // A failure report about a computer that is paired is not this attempt failing: never take a pairing back for it.
-                    if (DeskLinkApplication.getInstance().getDevice(id)?.isPaired != true) qrFlow.fail(token, error)
+                    if (repairing) qrFlow.fail(token, error, undo = false)
+                    else if (DeskLinkApplication.getInstance().getDevice(id)?.isPaired != true) qrFlow.fail(token, error)
                 }
                 override fun unpaired(device: Device) = Unit
             }
@@ -1466,11 +1470,11 @@ class MainActivity : AppCompatActivity(), OnSharedPreferenceChangeListener {
         // Nothing may spin for ever: whatever stage it hangs at, it ends here with a message.
         LaunchedEffect(token) {
             kotlinx.coroutines.delay(QrScanFlow.TIMEOUT_MS)
-            if (DeskLinkApplication.getInstance().getDevice(id)?.isPaired == true) return@LaunchedEffect
+            if (!repairing && DeskLinkApplication.getInstance().getDevice(id)?.isPaired == true) return@LaunchedEffect
             val message = getString(
                 if ((qrFlow.state as? QrScanFlow.State.Pairing)?.stage == QrPairing.Stage.VERIFYING) R.string.qr_progress_timeout else R.string.qr_error_not_reached,
             )
-            qrFlow.timedOut(token, message)
+            qrFlow.fail(token, message, undo = !repairing)
         }
         val label = when {
             paired -> getString(R.string.qr_progress_paired, device?.name.orEmpty())
@@ -1787,7 +1791,6 @@ class MainActivity : AppCompatActivity(), OnSharedPreferenceChangeListener {
                 showCaller = org.desklink.mobile.plugins.telephony.TelephonyPlugin.showCaller(this, it.deviceId),
                 glideOn = org.desklink.mobile.plugins.inputdevicesreceiver.Glide.allowed(this, it.deviceId),
                 deskSoundOn = org.desklink.mobile.plugins.audio.PhoneAudio.playDeskSound(this, it.deviceId),
-                deskSoundVolume = org.desklink.mobile.plugins.audio.PhoneAudio.volume(this, it.deviceId),
                 deskMayPlay = org.desklink.mobile.plugins.audio.PhoneAudio.deskMayPlay(this, it.deviceId),
                 micConsent = org.desklink.mobile.plugins.audio.PhoneAudio.consented(this, it.deviceId),
                 contactsOn = it.isPluginEnabled(Plugin.getPluginKey(org.desklink.mobile.plugins.contacts.ContactsPlugin::class.java)),
@@ -1848,8 +1851,10 @@ class MainActivity : AppCompatActivity(), OnSharedPreferenceChangeListener {
                 onShowCaller = { on ->
                     device?.let { d ->
                         org.desklink.mobile.plugins.telephony.TelephonyPlugin.setShowCaller(this, d.deviceId, on)
-                        // Names from contacts are optional: without it the dialer's own title is used.
-                        if (on) requestMissing(listOf(Manifest.permission.READ_CONTACTS))
+                        // Who calls is read from the dialer's notification; names from contacts are optional.
+                        if (on && !org.desklink.mobile.plugins.notifications.NotificationReceiver.hasReadNotificationsPermission(this)) {
+                            org.desklink.mobile.helpers.NotificationAccessRoute.open(this)
+                        } else if (on) requestMissing(listOf(Manifest.permission.READ_CONTACTS))
                         d.launchBackgroundReloadPluginsFromSettings()
                     }
                     tick++
@@ -1863,12 +1868,6 @@ class MainActivity : AppCompatActivity(), OnSharedPreferenceChangeListener {
                     device?.let { d ->
                         if (!on) org.desklink.mobile.plugins.audio.PhoneAudio.forgetConsent(this, d.deviceId)
                         tick++
-                    }
-                },
-                onDeskSoundVolume = { percent ->
-                    device?.let {
-                        org.desklink.mobile.plugins.audio.PhoneAudio.setVolume(this, it.deviceId, percent)
-                        DeskLinkApplication.getInstance().webRtcCoordinator(it.deviceId)?.setDeskSoundVolume(percent)
                     }
                 },
                 onDeskMayPlay = { on ->
@@ -1931,8 +1930,7 @@ class MainActivity : AppCompatActivity(), OnSharedPreferenceChangeListener {
 
     /** F1: "Play <desk>'s sound here" — remembered, and asked for (or stopped) on the live link now. */
     private fun setDeskSound(deviceId: String, on: Boolean) {
-        org.desklink.mobile.plugins.audio.PhoneAudio.setPlayDeskSound(this, deviceId, on)
-        DeskLinkApplication.getInstance().webRtcCoordinator(deviceId)?.let { if (on) it.requestDeskSound() else it.stopDeskSound() }
+        org.desklink.mobile.ui.compose.screen.sound.playDesk(this, deviceId, org.desklink.mobile.helpers.DeskNames.of(deviceId), on)
         tick++
     }
 
@@ -1987,7 +1985,7 @@ class MainActivity : AppCompatActivity(), OnSharedPreferenceChangeListener {
         // No ground of its own: the shell's page and glow show through, as on every other page (and no second status-bar gap inside the glass pane).
         val inPane = org.desklink.mobile.ui.compose.screen.settings.LocalSettingsPane.current
         Column(Modifier.fillMaxSize().then(if (inPane) Modifier else Modifier.screenTopPadding())) {
-            ScreenHeader(onBack, title = getString(R.string.about))
+            ScreenHeader(onBack)
             Box(Modifier.weight(1f)) {
                 AboutScreen(
                     aboutData = about,

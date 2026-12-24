@@ -100,7 +100,7 @@ private fun BarButton(icon: Int, description: String, onClick: () -> Unit) {
 /** Ctrl+N, Ctrl+F, Delete, the arrows and Enter on the list; true when the key was used. Typing in the search field keeps its own keys. */
 internal fun NotesUi.handleListKey(state: NotesListState, e: androidx.compose.ui.input.key.KeyEvent, searchFocused: Boolean, focusSearch: () -> Unit): Boolean {
     val key = e.key
-    if (e.isCtrlPressed && key == androidx.compose.ui.input.key.Key.N) { editing.value = NotesActivity.NEW; return true }
+    if (e.isCtrlPressed && key == androidx.compose.ui.input.key.Key.N) { editing.value = NotesActivity.fresh(); return true }
     if (e.isCtrlPressed && key == androidx.compose.ui.input.key.Key.F) { focusSearch(); return true }
     if (searchFocused) return false
     val ids = state.visibleIds

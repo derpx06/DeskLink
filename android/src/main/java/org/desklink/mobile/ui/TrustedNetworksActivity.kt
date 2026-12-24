@@ -27,7 +27,9 @@ class TrustedNetworksActivity : AppCompatActivity() {
 
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<String>, grantResults: IntArray) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
-        if (PackageManager.PERMISSION_GRANTED in grantResults) chooseAllowAll(false)
+        val granted = PackageManager.PERMISSION_GRANTED in grantResults
+        org.desklink.mobile.helpers.PermissionRecovery.onResult(this, granted)
+        if (granted) chooseAllowAll(false)
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {

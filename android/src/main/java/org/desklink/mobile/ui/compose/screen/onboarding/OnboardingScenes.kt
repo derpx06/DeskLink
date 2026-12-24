@@ -206,9 +206,46 @@ private fun BoxScope.SceneWelcome(phase: () -> Float) {
     Chip(R.drawable.sym_content_paste, stringResource(R.string.ob_chip_clipboard), phase, 0.6f, Modifier.align(Alignment.BottomEnd).offset((-22).dp, (-52).dp))
 }
 
+/** A code that only looks like one (it scans to nothing): three corner marks and a fixed scatter of dots on an 11 x 11 grid. */
+@Composable
+private fun CodePicture(modifier: Modifier) = Canvas(modifier) {
+    val ink = org.desklink.mobile.ui.compose.DeskLinkFixed.logoBg
+    val u = size.width / 11
+    for ((x, y) in listOf(0 to 0, 8 to 0, 0 to 8)) {
+        drawRoundRect(ink, Offset((x + 0.35f) * u, (y + 0.35f) * u), Size(2.3f * u, 2.3f * u), CornerRadius(u * 0.6f), style = androidx.compose.ui.graphics.drawscope.Stroke(u * 0.7f))
+        drawRect(ink, Offset((x + 1.1f) * u, (y + 1.1f) * u), Size(0.8f * u, 0.8f * u))
+    }
+    for (y in 0 until 11) for (x in 0 until 11) {
+        val corner = (x < 4 && y < 4) || (x > 6 && y < 4) || (x < 4 && y > 6)
+        if (!corner && (x * 7 + y * 5 + x * y * 3) % 5 < 2) drawRoundRect(ink, Offset(x * u + u * 0.08f, y * u + u * 0.08f), Size(u * 0.84f, u * 0.84f), CornerRadius(u * 0.2f))
+    }
+}
+
+/** Pairing: the code on the computer's screen, this device looking at it, and the tick that follows. */
+@Composable
+private fun BoxScope.ScenePairing(phase: () -> Float) {
+    val t = tokens
+    Wash(t.accent)
+    Box(Modifier.align(Alignment.Center).offset(x = (-34).dp).graphicsLayer { alpha = part(phase(), 0f, 0.3f) }, contentAlignment = Alignment.TopCenter) {
+        SceneLaptop(196.dp)
+        Box(Modifier.padding(top = 20.dp).size(86.dp).background(Color.White, RoundedCornerShape(12.dp)), contentAlignment = Alignment.Center) {
+            CodePicture(Modifier.size(66.dp))
+        }
+    }
+    ScenePhone(
+        88.dp,
+        Modifier.align(Alignment.Center).offset(x = 88.dp, y = 34.dp).graphicsLayer { val k = part(phase(), 0.2f); alpha = k; translationX = 24.dp.toPx() * (1 - k) },
+    ) { Icon(painterResource(R.drawable.sym_qr_code_scanner), contentDescription = null, tint = t.accent, modifier = Modifier.align(Alignment.Center).size(46.dp)) }
+    Box(
+        Modifier.align(Alignment.Center).offset(x = 124.dp, y = (-40).dp).graphicsLayer { val k = part(phase(), 0.65f, 0.35f); alpha = k; scaleX = 0.6f + 0.4f * k; scaleY = scaleX }
+            .size(44.dp).background(t.mint, CircleShape).border(3.dp, t.surface, CircleShape),
+        contentAlignment = Alignment.Center,
+    ) { Icon(painterResource(R.drawable.ic_stroke_check), contentDescription = null, tint = t.bg, modifier = Modifier.size(26.dp)) }
+}
+
 /** The computer and this device with the link between them, on its canvas. Decorative: the words beside it say everything it shows. */
 @Composable
-fun OnboardingScene(still: Boolean, modifier: Modifier = Modifier) {
+fun OnboardingScene(still: Boolean, modifier: Modifier = Modifier, pairing: Boolean = false) {
     val phase = rememberScenePhase(still)
-    Box(modifier.requiredSize(SceneWidth.dp, SceneHeight.dp)) { SceneWelcome(phase) }
+    Box(modifier.requiredSize(SceneWidth.dp, SceneHeight.dp)) { if (pairing) ScenePairing(phase) else SceneWelcome(phase) }
 }

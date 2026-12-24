@@ -48,4 +48,11 @@ class PermissionNeedsTest {
         assertFalse("a person took a second to answer", PermissionRecovery.systemDidNotAsk(elapsedMs = 1_500, anyGranted = false))
         assertFalse("granted is granted", PermissionRecovery.systemDidNotAsk(elapsedMs = 80, anyGranted = true))
     }
+
+    @Test
+    fun aDeviceThatCannotCallIsNeverAskedForCallPermissions() {
+        val app = org.robolectric.RuntimeEnvironment.getApplication()
+        org.robolectric.Shadows.shadowOf(app.getSystemService(android.telephony.TelephonyManager::class.java)).setPhoneType(android.telephony.TelephonyManager.PHONE_TYPE_NONE)
+        assertFalse(permissionRows(app, "Desk", {}, PermissionNeeds()).any { it.id == "calls" })
+    }
 }

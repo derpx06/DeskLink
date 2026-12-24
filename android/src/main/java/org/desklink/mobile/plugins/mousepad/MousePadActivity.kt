@@ -955,22 +955,16 @@ class MousePadActivity : AppCompatActivity(), SharedPreferences.OnSharedPreferen
         val deviceName = remember { deviceName() }
         // A phone or tablet's shared screen brings its sound by itself (the button mutes it); a desk's sound is the old switch.
         val peerIsPhone = remember { peerIsPhone() }
-        fun soundPref() = if (peerIsPhone) !org.desklink.mobile.plugins.audio.PhoneAudio.shareSoundMuted(this@MousePadActivity, deviceId.orEmpty())
-        else org.desklink.mobile.plugins.audio.PhoneAudio.playDeskSound(this@MousePadActivity, deviceId.orEmpty())
-        var soundOn by remember { mutableStateOf(soundPref()) }
-        // Settings is another screen: read the switch again on return, so the chip is not stale.
-        androidx.lifecycle.compose.LifecycleResumeEffect(Unit) {
-            soundOn = soundPref()
-            onPauseOrDispose {}
-        }
+        var shareMuted by remember { mutableStateOf(org.desklink.mobile.plugins.audio.PhoneAudio.shareSoundMuted(this@MousePadActivity, deviceId.orEmpty())) }
+        val (deskSound, toggleDeskSound) = org.desklink.mobile.ui.compose.screen.sound.deskSoundSwitch(deviceId.orEmpty(), deviceName)
+        val soundOn = if (peerIsPhone) !shareMuted else deskSound
         val onSoundToggle: () -> Unit = {
             touch()
-            // F1: the desk's sound here, the same switch as Settings → "Play <desk>'s sound here".
-            val want = !soundOn
-            soundOn = want
-            if (peerIsPhone) org.desklink.mobile.plugins.audio.PhoneAudio.setShareSoundMuted(this@MousePadActivity, deviceId.orEmpty(), !want)
-            else org.desklink.mobile.plugins.audio.PhoneAudio.setPlayDeskSound(this@MousePadActivity, deviceId.orEmpty(), want)
-            DeskLinkApplication.getInstance().webRtcCoordinator(deviceId)?.let { if (want) it.requestDeskSound() else it.stopDeskSound() }
+            if (peerIsPhone) {
+                shareMuted = !shareMuted
+                org.desklink.mobile.plugins.audio.PhoneAudio.setShareSoundMuted(this@MousePadActivity, deviceId.orEmpty(), shareMuted)
+                DeskLinkApplication.getInstance().webRtcCoordinator(deviceId)?.let { if (shareMuted) it.stopDeskSound() else it.requestDeskSound() }
+            } else toggleDeskSound()
         }
         val input = controlInputEnabled(controlEnabled, controlMode)
         val keyboardUp = WindowInsets.isImeVisible

@@ -430,9 +430,25 @@ object TransferNotification {
         val d = desk(deviceId)
         val ids = synchronized(d) { if (set != d.setId) return; d.jobs.keys.toList() }
         val app = DeskLinkApplication.getInstance()
-        val share = app.getDevicePlugin(deviceId, SharePlugin::class.java)
-        ids.forEach { runCatching { share?.cancelJob(it) } }
-        runCatching { app.webRtcCoordinator(deviceId)?.cancelFileTransfers(ids.toSet()) }
+        cancelJobs(app, deviceId, ids.toSet())
         ids.forEach(::cancelled)
+    }
+
+    /**
+     * Ends the transfers shown under [ids], whatever they are: a share being sent, one waiting for the computer, one that resumed or a
+     * file being received. Every Cancel in the app comes here.
+     */
+    @JvmStatic
+    fun cancelJobs(app: DeskLinkApplication, deviceId: String, ids: Set<Long>) {
+        val share = app.getDevicePlugin(deviceId, SharePlugin::class.java)
+        ids.forEach {
+            runCatching { share?.cancelJob(it) }
+            if (ShareQueue.cancelWaiting(app, deviceId, it)) TransferProgress.cancel(it)
+        }
+        val coordinator = app.webRtcCoordinator(deviceId)
+        runCatching {
+            if (coordinator != null) coordinator.cancelFileTransfers(ids)
+            else org.desklink.mobile.webrtc.WebRtcFileTransferManager.cancelStored(app, deviceId, ids)
+        }
     }
 }

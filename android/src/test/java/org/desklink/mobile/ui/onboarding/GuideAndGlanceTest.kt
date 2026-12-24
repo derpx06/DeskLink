@@ -97,11 +97,18 @@ class GuideAndGlanceTest {
     // ---- first run: one welcome -> pairing ------------------------------------------------------------------
 
     @Test
-    fun theFirstRunIsOneScreenThatEndsInPairing() {
+    fun theFirstRunIsThreePagesThatEndInPairing() {
         var paired = 0
         var skipped = 0
         compose.setContent { DeskLinkFixedTheme(compose.activity, false) { OnboardingRoute(paired = false, onPair = { paired++ }, onSkip = { skipped++ }) } }
         compose.onNodeWithText("Your devices, together").assertExists()
+        assertEquals("not before the last page", 0, compose.onAllNodes(hasText("Pair with a computer")).fetchSemanticsNodes().size)
+        compose.onNodeWithText("Next").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("Everything within reach").assertExists()
+        compose.onNodeWithText("Next").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("Start in 3 steps").assertExists()
         // One primary button.
         assertEquals(1, compose.onAllNodes(hasText("Pair with a computer") and hasClickAction()).fetchSemanticsNodes().size)
         compose.onNodeWithText("Pair with a computer").performClick()

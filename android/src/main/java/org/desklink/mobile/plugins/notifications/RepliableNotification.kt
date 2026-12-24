@@ -11,6 +11,8 @@ import java.util.UUID
 
 internal data class RepliableNotification(
     val id: String,
+    /** The notification's own key: what the desk's card is known by. */
+    val key: String,
     var pendingIntent: PendingIntent,
     val remoteInputs: List<RemoteInput>,
     var packageName: String,

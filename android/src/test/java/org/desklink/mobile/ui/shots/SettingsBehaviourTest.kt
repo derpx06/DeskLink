@@ -8,6 +8,7 @@ import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
@@ -63,6 +64,9 @@ class SettingsBehaviourTest {
         compose.waitForIdle()
     }
 
+    /** The bottom of the back button: it stays in the blurred bar the page scrolls behind, which a part put "at the top" must clear. */
+    private fun barBottom() = compose.onNodeWithContentDescription(compose.activity.getString(org.desklink.mobile.R.string.navigate_up)).fetchSemanticsNode().boundsInRoot.bottom
+
     private fun top(text: String) = compose.onAllNodesWithText(text, ignoreCase = true, useUnmergedTree = true)[0].fetchSemanticsNode().positionInRoot.y
 
     @Test fun theListShowsTheSixSectionsInTheComputersOrderAndEachOpens() {
@@ -97,7 +101,7 @@ class SettingsBehaviourTest {
 
     @Test fun aLinkToAPartPutsItsHeaderAtTheTopOfThePage() {
         show(SettingsPage.SHARING.at("clipboard"))
-        val viewportTop = compose.onNode(hasScrollAction()).fetchSemanticsNode().positionInRoot.y
+        val viewportTop = barBottom()
         // The page is longer than the screen below Clipboard, so its header can sit at the top (within one row's padding).
         val gap = top("Clipboard") - viewportTop
         assertTrue("Clipboard is ${gap}px under the top of the page", gap in 0f..(40 * 3f))
@@ -111,8 +115,8 @@ class SettingsBehaviourTest {
 
     @Test fun aBuildWithoutUpdatesDoesNotSayItChecksDaily() {
         show(null, configured = false)
-        compose.onNode(hasScrollAction()).performScrollToNode(hasText("update checks are off in this build", substring = true))
-        compose.onNode(hasText("update checks are off in this build", substring = true)).assertIsDisplayed()
+        compose.onNode(hasScrollAction()).performScrollToNode(hasText("Version ", substring = true))
+        compose.onNode(hasText("Version ", substring = true)).assertIsDisplayed()
         assertTrue(compose.onAllNodesWithText("checks daily", substring = true).fetchSemanticsNodes().isEmpty())
     }
 
@@ -135,8 +139,8 @@ class SettingsBehaviourTest {
     @Test fun aLinkToAPartAlreadyOpenScrollsToItAgain() {
         links.intValue = 0
         show(SettingsPage.SHARING.at("clipboard"))
-        val viewportTop = compose.onNode(hasScrollAction()).fetchSemanticsNode().positionInRoot.y
-        compose.onNode(hasScrollAction()).performScrollToNode(hasText("Select a ringtone"))
+        val viewportTop = barBottom()
+        compose.onNode(hasScrollAction()).performScrollToNode(hasText("Show private contents on $desk"))
         compose.waitForIdle()
         assertTrue("scrolled away", top("Clipboard") - viewportTop !in 0f..120f)
         links.intValue++

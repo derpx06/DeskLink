@@ -159,8 +159,18 @@ fun DeskBottomSheet(onDismiss: () -> Unit, content: @Composable ColumnScope.() -
         // the sheet's starting place, at the top of the screen (a ghost frame over the page).
         scrimColor = Color.Black.copy(alpha = SHEET_SCRIM),
         dragHandle = { BottomSheetDefaults.DragHandle(width = 32.dp, height = 4.dp, color = t.hairlineStrong) },
-        content = content,
+        content = { SheetOverNavigationBar(); content() },
     )
+}
+
+/** Inside a sheet: its window draws to the very bottom like the app's own; else Android lays a pale strip over it behind the navigation bar. */
+@Composable
+fun SheetOverNavigationBar() {
+    val view = androidx.compose.ui.platform.LocalView.current
+    androidx.compose.runtime.SideEffect {
+        val window = (view.parent as? androidx.compose.ui.window.DialogWindowProvider)?.window ?: return@SideEffect
+        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.Q) window.isNavigationBarContrastEnforced = false
+    }
 }
 
 /** The search field every screen uses: see [GlassSearchField]. */

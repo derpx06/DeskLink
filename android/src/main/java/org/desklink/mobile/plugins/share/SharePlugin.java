@@ -111,6 +111,7 @@ public class SharePlugin extends Plugin {
                 if (pending.isEmpty()) return;
                 ArrayList<Uri> uris = new ArrayList<>();
                 for (String text : pending) uris.add(Uri.parse(text));
+                ShareQueue.takenUp(device.getDeviceId());
                 sendUriList(uris);
             }
         }, "desklink-share-queue").start();
@@ -369,7 +370,8 @@ public class SharePlugin extends Plugin {
             return true;
         }
         if (extras != null) {
-            String text = extras.getString(Intent.EXTRA_TEXT);
+            CharSequence shared = extras.getCharSequence(Intent.EXTRA_TEXT); // styled text is not a String
+            String text = shared == null ? null : shared.toString();
             if (StringUtils.isNotEmpty(text)) {
                 Log.i("SharePlugin", "Intent contains text to share");
 
@@ -389,7 +391,7 @@ public class SharePlugin extends Plugin {
                 boolean isUrl = isLinkText(text);
                 NetworkPacket np = new NetworkPacket(SharePlugin.PACKET_TYPE_SHARE_REQUEST);
                 np.set(isUrl ? "url" : "text", text);
-                device.sendPacket(np);
+                device.sendUserAction(np); // the person is told when it could not go
                 return true;
             }
         }

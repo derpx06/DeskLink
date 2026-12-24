@@ -67,6 +67,8 @@ import org.desklink.mobile.ui.compose.components.glass
 import org.desklink.mobile.ui.compose.enter
 import org.desklink.mobile.plugins.folders.BucketUi
 import org.desklink.mobile.plugins.notes.NotesActivity
+import org.desklink.mobile.plugins.notes.NotesListHead
+import org.desklink.mobile.plugins.notes.SnippetsHead
 import org.desklink.mobile.plugins.notes.isTrashed
 import org.desklink.mobile.plugins.notes.handleListKey
 import androidx.compose.foundation.focusable
@@ -86,7 +88,6 @@ import org.desklink.mobile.ui.compose.components.GroupRow
 import org.desklink.mobile.ui.compose.components.LargeTitle
 import org.desklink.mobile.ui.compose.components.SectionHeader
 import org.desklink.mobile.ui.compose.components.StatusDot
-import org.desklink.mobile.ui.compose.components.RowGroup
 import org.desklink.mobile.ui.compose.components.SessionPreview
 import org.desklink.mobile.ui.compose.components.SessionPreviews
 import org.desklink.mobile.ui.compose.screen.settings.ClipboardAutoSyncRows
@@ -178,7 +179,8 @@ fun FilesTab(
     // Preview closed on a wide window: the files as a grid of cards across the whole width; a tap opens the preview pane again.
     val grid = wide && previewClosed
     val listPane: @Composable () -> Unit = {
-    Box(Modifier.fillMaxSize().screenTopPadding(), contentAlignment = Alignment.TopCenter) {
+    org.desklink.mobile.ui.compose.components.FrostedTop { top ->
+    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
     // One column on a phone and in the list pane; a single column of 720 dp when the window is wide but not split.
     Box(Modifier.fillMaxSize().widthIn(max = if (grid) 1200.dp else 720.dp)) {
         // At the largest text the live card and the notices would fill the screen before the first file: they fold into one line
@@ -257,7 +259,7 @@ fun FilesTab(
         val limit = if (showAll) Int.MAX_VALUE else RECENT_LIMIT
         val view = androidx.compose.runtime.remember(shownRecords, filter, limit, query) { FilesView.of(shownRecords, FileFilter.entries[filter], limit, query) }
         bucket.Screen(
-            deviceId, onBack = {}, embedded = true, onSendFiles = actions.onSendFiles, above = head, sectionGap = gap,
+            deviceId, onBack = {}, embedded = true, onSendFiles = actions.onSendFiles, above = head, sectionGap = gap, topPadding = top,
             sidePadding = if (wide) PaddingValues(start = 4.dp, end = 28.dp) else PaddingValues(horizontal = 12.dp),
             below = {
                 when {
@@ -289,6 +291,7 @@ fun FilesTab(
                 key = r.id,
             )
         }
+    }
     }
     }
     }
@@ -344,10 +347,10 @@ private fun NoticeCard(title: String, body: String, primary: String, onPrimary: 
     Column(
         Modifier
             .fillMaxWidth()
-            .background(t.coralContainer, RoundedCornerShape(12.dp))
+            .background(t.coralContainer, RoundedCornerShape(16.dp))
             .padding(start = 16.dp, end = 8.dp, top = 12.dp, bottom = 4.dp),
     ) {
-        Column(Modifier.semantics(mergeDescendants = true) {}, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Column(Modifier.padding(end = 8.dp).semantics(mergeDescendants = true) {}, verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(title, style = DeskLinkType.section.copy(fontWeight = FontWeight.Medium), color = t.coralText)
             Text(body, style = DeskLinkType.body, color = t.text)
         }
@@ -411,14 +414,16 @@ fun NotesTab(
     val railShown = false
     val listPane: @Composable () -> Unit = {
     Box(
-        Modifier.fillMaxSize().screenTopPadding()
+        Modifier.fillMaxSize()
             .focusRequester(paneFocus).focusable()
             .onPreviewKeyEvent { e -> e.type == KeyEventType.KeyDown && segment < 2 && notes.handleListKey(list, e, searchHasFocus) { runCatching { searchFocus.requestFocus() } } },
         contentAlignment = Alignment.TopCenter,
     ) {
     // One column on a wide screen (a tablet): lines stay short. The page's own side padding: 12 on a phone, 4 / 28 in a list pane.
     val side = if (wide) PaddingValues(start = 4.dp, end = 28.dp) else PaddingValues(horizontal = 12.dp)
-    Column(Modifier.fillMaxSize().widthIn(max = 720.dp).padding(side).dismissKeyboardOnScroll()) {
+    org.desklink.mobile.ui.compose.components.FrostedTop(Modifier.dismissKeyboardOnScroll(), header = {
+    Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
+    Column(Modifier.widthIn(max = 720.dp).padding(side)) {
         val big = androidx.compose.ui.platform.LocalDensity.current.fontScale > org.desklink.mobile.ui.compose.TextScale.LARGE
         val revision by org.desklink.mobile.plugins.notes.NotesStore.revision.collectAsState()
         val count = remember(revision) { org.desklink.mobile.plugins.notes.NotesStore.notes(host).count { !it.isTrashed } }
@@ -427,8 +432,12 @@ fun NotesTab(
         val bookName = remember(revision) {
             org.desklink.mobile.plugins.notes.NotesStore.notebooks(host).let { (books, shown) -> books.firstOrNull { it.first == shown }?.second }
         }.orEmpty().ifEmpty { deskName }
-        val sub = if (synced) androidx.compose.ui.res.pluralStringResource(R.plurals.notes_count_synced, count, count, bookName) else androidx.compose.ui.res.pluralStringResource(R.plurals.notes_count_local, count, count)
-        Row(Modifier.fillMaxWidth().padding(top = 10.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.Bottom) {
+        val sub = if (segment == 1) {
+            val snippets = remember(revision) { org.desklink.mobile.plugins.notes.NotesStore.snippets(host).size }
+            androidx.compose.ui.res.pluralStringResource(R.plurals.snippets_count, snippets, snippets)
+        } else if (segment == 2) stringResource(if (shared) R.string.settings_quick_clipboard_on else R.string.home_clipboard_off, deskName)
+        else if (synced) androidx.compose.ui.res.pluralStringResource(R.plurals.notes_count_synced, count, count, bookName) else androidx.compose.ui.res.pluralStringResource(R.plurals.notes_count_local, count, count)
+        Row(Modifier.fillMaxWidth().padding(top = 10.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.Top) {
             Column(Modifier.weight(1f)) {
                 SerifTitle(stringResource(R.string.notes_title), mark = true)
                 Text(sub, style = DeskLinkType.tabSub, color = t.textDim, maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.padding(top = 6.dp))
@@ -464,19 +473,27 @@ fun NotesTab(
                 }
             }
         }
-        Box(Modifier.weight(1f).padding(top = 4.dp)) {
+        when (segment) {
+            0 -> notes.NotesListHead(list, chips = !railShown)
+            1 -> notes.SnippetsHead()
+        }
+    }
+    }
+    }) { headHeight ->
+        val top = headHeight + 4.dp
+        Box(Modifier.fillMaxSize().widthIn(max = 720.dp).padding(side)) {
             when (segment) {
                 0 -> {
-                    notes.NotesList(query, floatingNew = true, state = list, chips = !railShown, onClearQuery = { query = "" })
+                    notes.NotesList(query, floatingNew = true, state = list, top = top, onClearQuery = { query = "" })
                     if (!list.selecting && list.view != org.desklink.mobile.plugins.notes.NoteView.Trash) {
                         org.desklink.mobile.plugins.notes.NotesFab(
-                            { notes.editing.value = NotesActivity.NEW },
+                            { notes.editing.value = NotesActivity.fresh() },
                             Modifier.align(Alignment.BottomEnd).padding(end = 4.dp, bottom = 16.dp + org.desklink.mobile.ui.compose.shell.LocalFloatingBarInset.current),
                         )
                     }
                 }
-                1 -> notes.SnippetsList(query)
-                else -> ClipboardPanel(host, deskName, shared, setShared, onSendClipboard, onMessage)
+                1 -> notes.SnippetsList(query, top)
+                else -> ClipboardPanel(host, deskName, shared, setShared, onSendClipboard, onMessage, top, history = !wide)
             }
         }
     }
@@ -497,8 +514,9 @@ fun NotesTab(
                     else Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                         // Only the Notes tab starts a note here: Snippets and Clipboard have their own lists.
                         if (segment == 0) EmptyState(R.drawable.sym_edit_note, stringResource(R.string.notes_select_title), stringResource(R.string.notes_select_body)) {
-                            PrimaryButton(stringResource(R.string.notes_new), { notes.editing.value = NotesActivity.NEW }, icon = R.drawable.sym_add, height = 48.dp)
-                        } else EmptyState(R.drawable.sym_edit_note, stringResource(if (segment == 1) R.string.snippets_select_title else R.string.clips_select_title), stringResource(R.string.notes_select_list_body)) {}
+                            PrimaryButton(stringResource(R.string.notes_new), { notes.editing.value = NotesActivity.fresh() }, icon = R.drawable.sym_add, height = 48.dp)
+                        } else if (segment == 1) EmptyState(R.drawable.sym_keep, stringResource(R.string.snippets_select_title), stringResource(R.string.snippets_select_body)) {}
+                        else ClipboardHistory(host)
                     }
                 }
             }
@@ -525,6 +543,13 @@ fun NotesTab(
     }
 }
 
+/** Why there is no list of earlier copies, and how to keep one. */
+@Composable
+private fun ClipboardHistory(host: android.app.Activity) =
+    EmptyState(R.drawable.sym_content_paste, stringResource(R.string.notes_clipboard_history_title), stringResource(R.string.notes_clipboard_history_body)) {
+        SecondaryButton(stringResource(R.string.notes_clipboard_pin), { NotesActivity.pinClipboard(host) }, tonal = true, height = 48.dp, icon = R.drawable.sym_keep)
+    }
+
 /** Sync, automatic sync, send now, and the truth about history: Android lets an app read only what is on the clipboard now. */
 @Composable
 private fun ClipboardPanel(
@@ -534,29 +559,30 @@ private fun ClipboardPanel(
     onChange: (Boolean) -> Unit,
     onSendClipboard: () -> Unit,
     onMessage: (String) -> Unit,
+    top: androidx.compose.ui.unit.Dp,
+    /** Off beside the wide window's pane, which says the same thing in the room it has. */
+    history: Boolean = true,
 ) {
     val context = LocalContext.current
     val prefs = remember { androidx.preference.PreferenceManager.getDefaultSharedPreferences(context) }
     var revision by remember { mutableIntStateOf(0) }
     @Suppress("UNUSED_EXPRESSION") revision
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
-        // The share switch first, with what it does in one line; the rows under it only when it is on. Flat rows, hairlines between.
-        GroupRow(
-            stringResource(R.string.settings_phone_clipboard),
-            plain = true,
-            icon = R.drawable.sym_content_paste,
-            subtitle = if (on) clipboardSummary(deskName) else stringResource(R.string.home_clipboard_off),
-            checked = on,
-            onClick = { onChange(!on) },
-        )
-        Hairline(Modifier.padding(horizontal = 16.dp))
-        if (on && Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) ClipboardAutoSyncRows(deskName, prefs, onMessage, changed = { revision++ }, plain = true)
-        if (on) {
-            GroupRow(stringResource(R.string.home_send_clipboard, deskName), plain = true, icon = R.drawable.sym_upload, onClick = onSendClipboard)
-            Hairline(Modifier.padding(horizontal = 16.dp))
+    val scroll = rememberScrollState()
+    org.desklink.mobile.ui.compose.TrackAtmosphere(scroll)
+    Column(Modifier.fillMaxSize().verticalScroll(scroll).padding(top = top)) {
+        // The share switch first, with what it does in one line; the rows under it only when it is on. One card, as in Settings.
+        org.desklink.mobile.ui.compose.screen.settings.SettingsGroup(Modifier.padding(top = 12.dp)) {
+            GroupRow(
+                stringResource(R.string.settings_phone_clipboard),
+                icon = R.drawable.sym_content_paste,
+                subtitle = if (on) clipboardSummary(deskName) else stringResource(R.string.home_clipboard_off),
+                checked = on,
+                onClick = { onChange(!on) },
+            )
+            if (on && Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) ClipboardAutoSyncRows(deskName, prefs, onMessage, changed = { revision++ })
+            if (on) GroupRow(stringResource(R.string.home_send_clipboard, deskName), icon = R.drawable.sym_upload, onClick = onSendClipboard)
         }
-        EmptyState(R.drawable.sym_content_paste, stringResource(R.string.notes_clipboard_history_title), stringResource(R.string.notes_clipboard_history_body)) {
-            SecondaryButton(stringResource(R.string.notes_clipboard_pin), { NotesActivity.pinClipboard(host) }, tonal = true, height = 48.dp, icon = R.drawable.sym_keep)
-        }
+        if (history) ClipboardHistory(host)
+        Spacer(Modifier.height(org.desklink.mobile.ui.compose.shell.LocalFloatingBarInset.current))
     }
 }

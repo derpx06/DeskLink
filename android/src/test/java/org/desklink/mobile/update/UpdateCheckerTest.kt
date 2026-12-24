@@ -46,7 +46,8 @@ class UpdateCheckerTest {
     }
 
     @Test fun serverErrorsAreHttpFailures() {
-        for (code in listOf(404, 500, 503)) LocalServer { LocalServer.Reply(code) }.use { assertEquals(FailReason.HTTP, failed(checker().fetch(it.url, null))) }
+        LocalServer { LocalServer.Reply(404) }.use { assertEquals("nothing published", FailReason.MISSING, failed(checker().fetch(it.url, null))) }
+        for (code in listOf(500, 503)) LocalServer { LocalServer.Reply(code) }.use { assertEquals(FailReason.HTTP, failed(checker().fetch(it.url, null))) }
     }
 
     @Test fun aRedirectLoopStopsAtThreeHops() = LocalServer { LocalServer.Reply(302, mapOf("Location" to "/again")) }.use {

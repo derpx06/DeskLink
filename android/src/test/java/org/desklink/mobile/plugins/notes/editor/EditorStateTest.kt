@@ -333,4 +333,13 @@ class EditorStateTest {
         val s = st("**jhello**"); s.splitAt(s.key(0), 5)
         assertEquals("**jhe**\n**llo**", s.toBody())
     }
+
+    @Test fun backspaceNeverJoinsWordsOntoAnAttachment() {
+        val line = org.desklink.mobile.plugins.notes.att.AttRef(true, "a.jpg", "ab".repeat(32)).line()
+        val s = st("$line\nwords")
+        assertEquals(EditResult.NoOp, s.mergeWithPrevious(s.key(1)))
+        assertEquals("$line\nwords", s.toBody())
+        val e = st("$line\n")
+        e.mergeWithPrevious(e.key(1)); assertEquals("an empty line below still goes", line, e.toBody())
+    }
 }

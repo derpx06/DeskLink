@@ -32,7 +32,7 @@
     <!-- The Everything row for Desk screen, seen from the phone: %1$s is the computer's name. The tiles say "Computer screen". -->
     <string name="everything_desk_screen">%1$s\'s screen</string>
     <string name="everything_extend">This device as a second screen</string>
-    <string name="everything_extend_line">In %3$s screen, choose Extend to add this device as a screen</string>
+    <string name="everything_extend_line">More room for %1$s\'s windows</string>
     <string name="everything_share_screen_line">Show this device on %1$s and use it from there</string>
     <string name="everything_glide_line">Move %1$s\'s mouse past its screen edge onto this device</string>
     <string name="everything_terminals_line">Command lines you can use on both</string>
@@ -55,17 +55,18 @@
     <string name="everything_tiles_line">Start things from Quick Settings or your home screen</string>
     <string name="everything_pair_line">Add another computer the same way</string>
 
-    <string name="everything_step_turn_on">Turned off on this device. Turn it on for %1$s.</string>
+    <string name="everything_step_turn_on">Off on this device</string>
     <string name="everything_step_permission">Needs a permission on this device</string>
     <string name="everything_step_notification_access">Needs notification access on this device</string>
     <string name="everything_step_notifications">Needs permission to show notifications</string>
     <string name="everything_step_calls">Needs permission for calls</string>
     <string name="everything_step_contacts">Needs permission for contacts</string>
     <string name="everything_glide_asking">%1$s is asking to use Glide</string>
-    <string name="everything_glide_off">Off. Turn it on, then move %1$s\'s mouse past its screen edge.</string>
+    <string name="everything_glide_off">Off. It moves %1$s\'s mouse onto this device.</string>
     <string name="everything_glide_locked">Stopped while this device was locked. It is unlocked now, so try again.</string>
     <string name="everything_turned_on">%1$s is on for %2$s</string>
     <string name="everything_glide_again">%1$s can Glide onto this device again</string>
+    <string name="everything_calls_cant">This device cannot make phone calls</string>
     <string name="everything_glide_cant">%1$s can\'t Glide yet. Update DeskLink there.</string>
     <!-- Words Home's search finds each feature by, beyond its name: searched, never shown. -->
     <string name="kw_feature_send_files" translatable="false">upload share send file files photos pictures gallery videos documents transfer</string>
@@ -80,12 +81,12 @@
     <string name="kw_feature_unlock" translatable="false">unlock computer login log in password sign in</string>
     <string name="kw_feature_notifications" translatable="false">notifications alerts messages mirror reply computer</string>
     <string name="kw_feature_desk_notifications" translatable="false">notifications alerts messages computer here</string>
-    <string name="kw_feature_calls" translatable="false">calls phone ringing answer dial caller</string>
+    <string name="kw_feature_calls" translatable="false">calls phone ringing answer dial caller bluetooth talk</string>
     <string name="kw_feature_contacts" translatable="false">contacts people address book phone book names</string>
     <string name="kw_feature_clipboard" translatable="false">clipboard copy paste text</string>
     <string name="kw_feature_notes" translatable="false">notes memo write text</string>
     <string name="kw_feature_media" translatable="false">music player play pause song video videos now playing</string>
-    <string name="kw_feature_sound" translatable="false">sound audio speaker microphone mic</string>
+    <string name="kw_feature_sound" translatable="false">sound audio speaker microphone mic bluetooth calls talk hands free headset music</string>
     <string name="kw_feature_ring" translatable="false">find my computer lost locate ring</string>
     <string name="kw_feature_ping" translatable="false">nudge ping hello wave</string>
     <string name="kw_feature_tiles" translatable="false">widgets quick settings tiles shortcut shortcuts</string>
@@ -101,8 +102,6 @@
     <string name="all_group_computer">The computer</string>
     <string name="all_group_phone">Phone and calls</string>
     <string name="all_group_help">Help</string>
-    <string name="all_pill_one_step">One step</string>
-    <string name="all_pill_off">Off</string>
     <string name="all_new_terminal_line">A command line on %1$s, started from this device</string>
     <string name="all_new_note_line">Write something down; it shows on both</string>
     <string name="home_recently">Recently</string>

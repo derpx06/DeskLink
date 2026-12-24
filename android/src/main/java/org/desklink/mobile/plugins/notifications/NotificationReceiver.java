@@ -6,6 +6,7 @@
 
 package org.desklink.mobile.plugins.notifications;
 
+import android.util.Log;
 import android.app.Service;
 import android.content.ComponentName;
 import android.content.Context;
@@ -149,7 +150,12 @@ public class NotificationReceiver extends NotificationListenerService {
         mutex.lock();
         try {
             for (InstanceCallback c : callbacks) {
-                c.onServiceStart(this);
+                try {
+                    c.onServiceStart(this);
+                } catch (RuntimeException e) {
+                    // Access taken away while DeskLink ran: Android refuses the call, which must not end the app.
+                    Log.w("NotificationReceiver", "Refused (" + e.getClass().getSimpleName() + ")");
+                }
             }
             callbacks.clear();
         } finally {

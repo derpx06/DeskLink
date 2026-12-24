@@ -142,6 +142,9 @@ public class CompositeUploadFileJob extends BackgroundJob<Device, Void> {
             close();
             if (lastFailure instanceof org.desklink.mobile.webrtc.TransferResumingException) {
                 // Not failed: the file is kept and resumes by itself when the desk is back.
+                ShareQueue.waits(getDevice().getDeviceId(), getId(), sourcesLeft());
+                org.desklink.mobile.webrtc.WebRtcFileTransferManager.sharePaused(
+                        ((org.desklink.mobile.webrtc.TransferResumingException) lastFailure).getTransferId(), getId());
                 TransferProgress.resuming(getId());
                 uploadNotification.setResuming(getDevice().getContext().getString(R.string.transfer_resuming, currentFileName, getDevice().getName()));
                 uploadNotification.show();
@@ -170,6 +173,11 @@ public class CompositeUploadFileJob extends BackgroundJob<Device, Void> {
             synchronized (lock) {
                 failedFiles = (totalNumFiles - currentFileNum + 1);
                 if (waitingForLink) {
+                    java.util.List<String> left = sourcesLeft();
+                    android.net.Uri current = TransferHistory.INSTANCE.peekSource(currentNetworkPacket);
+                    if (current != null) left.add(current.toString());
+                    ShareQueue.waits(getDevice().getDeviceId(), getId(), left);
+                    TransferProgress.resuming(getId());
                     // Not failed yet: it goes on by itself when the computer is back, and a red card here would stay after the retry says Sent.
                     uploadNotification.setResuming(getDevice().getContext().getString(R.string.transfer_resuming, currentFileName, getDevice().getName()));
                     uploadNotification.show();
@@ -197,6 +205,16 @@ public class CompositeUploadFileJob extends BackgroundJob<Device, Void> {
             }
             networkPacketList.clear();
         }
+    }
+
+    /** Where the files that had not started came from. */
+    private java.util.List<String> sourcesLeft() {
+        java.util.List<String> left = new ArrayList<>();
+        for (NetworkPacket packet : networkPacketList) {
+            android.net.Uri source = TransferHistory.INSTANCE.peekSource(packet);
+            if (source != null) left.add(source.toString());
+        }
+        return left;
     }
 
     private void addTotalsToNetworkPacket(NetworkPacket networkPacket) {

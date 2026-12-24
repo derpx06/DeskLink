@@ -33,6 +33,9 @@ internal sealed interface CheckStatus {
     data object Checking : CheckStatus
     data class UpToDate(val version: String, val checkedAt: String) : CheckStatus
     data object Failed : CheckStatus
+
+    /** Nothing is at the update address and never was: not a fault, so not told as one. */
+    data class NonePublished(val version: String) : CheckStatus
 }
 
 /** The Settings > Updates controls, as plain data. */
@@ -45,6 +48,7 @@ internal data class UpdatesSettingsModel(
     val stableSelectable: Boolean,
     val status: CheckStatus,
     val skippedVersion: String?,
+    val installed: String = org.desklink.mobile.BuildConfig.VERSION_NAME.removeSuffix("-debug"),
 )
 
 internal class UpdatesSettingsActions(
@@ -53,6 +57,7 @@ internal class UpdatesSettingsActions(
     val onWifiOnly: (Boolean) -> Unit,
     val onChannel: (Channel) -> Unit,
     val onUndoSkip: () -> Unit,
+    val onAllVersions: () -> Unit = {},
 )
 
 /**
@@ -177,6 +182,10 @@ internal class UpdateUi(
         onWifiOnly = { store.wifiOnly = it; version++ },
         onChannel = { store.setChannel(it); version++ },
         onUndoSkip = { engine.undoSkip(); version++ },
+        onAllVersions = {
+            val page = Intent(Intent.ACTION_VIEW, Uri.parse(RELEASES)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            if (runCatching { context.startActivity(page) }.isFailure) DeskToast.show(context, R.string.update_no_browser)
+        },
     )
 
     /** "Check for updates": ignores rollout, skip and Later; an update found opens the sheet at once. */
@@ -193,6 +202,8 @@ internal class UpdateUi(
             }
             val (outcome, state) = result ?: (UpdateEngine.Outcome.Failed(FailReason.URL) to UpdateState.UpToDate)
             status = when {
+                outcome is UpdateEngine.Outcome.Failed && outcome.reason == FailReason.MISSING && store.lastChecked == 0L ->
+                    CheckStatus.NonePublished(BuildConfig.VERSION_NAME.substringBefore('-'))
                 outcome is UpdateEngine.Outcome.Failed -> CheckStatus.Failed
                 state is UpdateState.Available || state is UpdateState.Required -> { show(state); CheckStatus.Idle }
                 // Nothing was asked (too soon after the last check): never claim "up to date" from a stale cache; the old status stays.

@@ -163,5 +163,11 @@ fun deskSwitchColors(): SwitchColors {
         uncheckedThumbColor = Color.White,
         uncheckedTrackColor = t.switchOff,
         uncheckedBorderColor = t.switchOutline,
+        // Off limits, but still seen to be on or off (Material's own left a dark knob with no track on this ground).
+        disabledCheckedThumbColor = Color.White.copy(alpha = 0.8f),
+        disabledCheckedTrackColor = t.accent.copy(alpha = 0.6f),
+        disabledUncheckedThumbColor = Color.White.copy(alpha = 0.6f),
+        disabledUncheckedTrackColor = t.switchOff.copy(alpha = 0.5f),
+        disabledUncheckedBorderColor = Color.Transparent,
     )
 }

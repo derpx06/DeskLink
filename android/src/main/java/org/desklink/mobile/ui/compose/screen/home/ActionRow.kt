@@ -40,19 +40,6 @@ import org.desklink.mobile.ui.compose.pressScale
 import androidx.compose.foundation.shape.RoundedCornerShape
 import org.desklink.mobile.ui.compose.tokens
 
-/** The small word at the end of a row: a step is pending, or the feature is off on this phone. Nothing means "just open it". */
-internal enum class RowPill { NONE, ONE_STEP, OFF }
-
-/** What a feature row's pill says: "Off" for a switch that is simply off here, "One step" for any other step, nothing otherwise. */
-internal fun pillFor(status: FeatureStatus): RowPill = when (status) {
-    is FeatureStatus.Step -> when (val step = status.step) {
-        FeatureStep.TurnOn -> RowPill.OFF
-        is FeatureStep.Glide -> if (step.asking) RowPill.ONE_STEP else RowPill.OFF
-        else -> RowPill.ONE_STEP
-    }
-    else -> RowPill.NONE
-}
-
 /**
  * A flat list row (Pixel style): a monochrome 24 dp glyph, the title, one dim line, and a chevron or a [pill] at the end; the
  * whole row is the target. TalkBack hears [spoken] (name, state, line) and the click label [label].
@@ -66,7 +53,8 @@ internal fun ActionRow(
     label: String,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
-    pill: RowPill = RowPill.NONE,
+    /** What the row does first, as a small button at its end ("Turn on", "Allow"); unset: it just opens. */
+    pill: String? = null,
     dimmed: Boolean = false,
     divider: Boolean = true,
     /** The width the glyph is centred in: 40 where the list also has pictures (Recently), else 24. */
@@ -104,7 +92,7 @@ internal fun ActionRow(
                     }
                 },
                 trailing = {
-                    if (pill != RowPill.NONE) Pill(pill) else Icon(painterResource(R.drawable.sym_chevron_right), contentDescription = null, tint = t.textDim, modifier = Modifier.size(24.dp))
+                    if (pill != null) Pill(pill) else Icon(painterResource(R.drawable.sym_chevron_right), contentDescription = null, tint = t.textDim, modifier = Modifier.size(24.dp))
                 },
             )
         }
@@ -120,7 +108,7 @@ internal fun ActionRow(
 @Composable
 private fun HuedRow(
     @DrawableRes icon: Int, title: String, line: String, spoken: String, label: String, onClick: () -> Unit, modifier: Modifier,
-    pill: RowPill, dimmed: Boolean, hue: androidx.compose.ui.graphics.Color, divider: Boolean,
+    pill: String?, dimmed: Boolean, hue: androidx.compose.ui.graphics.Color, divider: Boolean,
 ) {
     val t = tokens
     val tint = t.hueTint(hue)
@@ -148,9 +136,9 @@ private fun HuedRow(
             Text(title, fontSize = 14.5.sp, lineHeight = 20.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold, color = if (dimmed) t.textDim else t.text)
             Text(line, fontSize = 12.sp, lineHeight = 16.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Medium, color = t.textDim, maxLines = if (large) Int.MAX_VALUE else 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
             // Large text: the pill goes under the words instead of taking width from them.
-            if (large && pill != RowPill.NONE) Box(Modifier.padding(top = 4.dp)) { Pill(pill) }
+            if (large && pill != null) Box(Modifier.padding(top = 4.dp)) { Pill(pill) }
         }
-        if (large) Unit else if (pill != RowPill.NONE) Pill(pill) else if (!large) Icon(painterResource(R.drawable.sym_chevron_right), contentDescription = null, tint = t.textFaint, modifier = Modifier.size(16.dp))
+        if (large) Unit else if (pill != null) Pill(pill) else Icon(painterResource(R.drawable.sym_chevron_right), contentDescription = null, tint = t.textFaint, modifier = Modifier.size(16.dp))
     }
     if (divider) GroupDivider(if (large) 54.dp else 69.dp)
     }
@@ -172,15 +160,14 @@ internal fun Modifier.inGroup(first: Boolean, last: Boolean): Modifier {
 }
 
 @Composable
-private fun Pill(pill: RowPill) {
+private fun Pill(word: String) {
     val t = tokens
-    val (background, ink) = if (pill == RowPill.ONE_STEP) t.accentContainer to t.onAccentContainer else t.surface2 to t.textDim
-    Box(Modifier.heightIn(min = 28.dp).clip(DeskLinkShape.stadium).background(background).padding(horizontal = 12.dp, vertical = 4.dp), contentAlignment = Alignment.Center) {
-        Text(stringResource(if (pill == RowPill.ONE_STEP) R.string.all_pill_one_step else R.string.all_pill_off), fontSize = 12.sp, lineHeight = 16.sp, color = ink)
+    Box(Modifier.heightIn(min = 28.dp).clip(DeskLinkShape.stadium).background(t.accentContainer).padding(horizontal = 12.dp, vertical = 4.dp), contentAlignment = Alignment.Center) {
+        Text(word, fontSize = 12.sp, lineHeight = 16.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold, color = t.onAccentContainer)
     }
 }
 
-/** A feature as a flat row: its name, state in one line, and a pill only where a step is pending. */
+/** A feature as a flat row: its name, state in one line, and where a step is pending, that step as its button. */
 @Composable
 internal fun FeatureActionRow(f: Feature, state: HomeState, divider: Boolean, hue: androidx.compose.ui.graphics.Color? = null, onRow: (Feature, FeatureStatus) -> Unit) {
     val status = Everything.status(f, state)
@@ -191,13 +178,14 @@ internal fun FeatureActionRow(f: Feature, state: HomeState, divider: Boolean, hu
     val word = stringResource(Everything.statusWord(status))
     ActionRow(
         f.icon, name, line, spoken = "$name. $word. $line", label = label, onClick = { onRow(f, status) },
-        pill = pillFor(status), dimmed = status is FeatureStatus.Off, divider = divider, hue = hue,
+        pill = label.takeIf { status is FeatureStatus.Step }, dimmed = status is FeatureStatus.Off, divider = divider, hue = hue,
     )
 }
 
 /** Where a feature's row goes from a screen that is not Home: [leave] first when what opens is another screen. */
 internal class FeatureHost(
     val openPlayer: () -> Unit,
+    val openSound: () -> Unit,
     val openLink: () -> Unit,
     /** Called before something opens a tab or a Settings page, so the screen the row is on goes away first. */
     val leave: () -> Unit = {},
@@ -213,6 +201,7 @@ internal fun runFeature(f: Feature, status: FeatureStatus, state: HomeState, act
             f.open == Everything.OPEN_PLAYER ->
                 if (state.media != null) host.openPlayer() else actions.onMessage(resources.getString(R.string.everything_media_nothing, state.name))
             f.open == PaletteModel.Action.SEND_LINK -> host.openLink()
+            f.open == Everything.OPEN_SOUND -> host.openSound()
             else -> {
                 if (Everything.navigates(f.open)) host.leave()
                 openAction(f.open, actions) { host.openLink() }

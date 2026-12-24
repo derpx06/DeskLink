@@ -70,6 +70,15 @@ class ParkedScreenTest {
     }
 
     @Test
+    fun failedReconnectsDoNotKeepTheScreenCapturedForEver() {
+        ParkedScreen.park(context, desk, capture)
+        // A computer that was switched off: every failed try ends in linkLost, and none may start the wait over.
+        repeat(6) { pass(ParkedScreen.KEEP_MS / 5); ParkedScreen.linkLost(desk) }
+        assertFalse(ParkedScreen.holds(desk))
+        verify(exactly = 1) { capturer.stopCapture() }
+    }
+
+    @Test
     fun aCaptureAndroidEndedIsNeverHandedOn() {
         sink.projectionStopped()
         assertFalse(ParkedScreen.park(context, desk, capture))

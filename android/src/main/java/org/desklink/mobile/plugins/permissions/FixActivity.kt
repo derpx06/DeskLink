@@ -41,6 +41,7 @@ class FixActivity : ComponentActivity() {
     private var awayPaused = false
 
     private val request = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
+        away = false // the answer is here: onResume must not end this screen under the Open settings offer
         if (!org.desklink.mobile.helpers.PermissionRecovery.onResult(this, it.values.any { granted -> granted }, declined = ::done)) done()
     }
 

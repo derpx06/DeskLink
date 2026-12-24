@@ -106,7 +106,7 @@ abstract class ChromeShots : ShotTest() {
     private val desk = DeskSettings(
         id = "d1", name = "arch-desk", clipboardOn = true, notificationsOn = true, key = "3C:91:0B:7E",
         remote = DeskSettingsState(keepAwake = true, clipboard = true, notifications = true, relayConfigured = true, relay = false, commandAlerts = true, unlockNearby = false, sessionPasswordSet = true),
-        callsOn = true, deskSoundOn = true, deskSoundVolume = 70, glideOn = true, accessibilityOn = false, contactsOn = true,
+        callsOn = true, deskSoundOn = true, glideOn = true, accessibilityOn = false, contactsOn = true,
         contactsReadable = true, ready = true, peerVersion = "0.3.0",
     )
     private val noop = SettingsActions(onPhoneClipboard = {}, onPhoneNotifications = {}, onDeskSetting = { _, _ -> }, onPhoneMedia = {}, onUnpair = {}, onEncryptionInfo = {}, onRecreate = {}, onMessage = {})

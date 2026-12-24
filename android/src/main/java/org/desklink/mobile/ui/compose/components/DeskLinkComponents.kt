@@ -6,6 +6,7 @@
 
 package org.desklink.mobile.ui.compose.components
 
+import org.desklink.mobile.ui.compose.IconHues
 import org.desklink.mobile.ui.compose.DeskLinkMotion
 import org.desklink.mobile.ui.compose.DarkTokens
 import android.provider.Settings
@@ -276,11 +277,12 @@ fun EmptyState(
     ) {
         // A rounded-square tile in the accent's tone that drifts up and down by 6 dp every 4 s (still under reduced motion), then a serif title.
         val t = tokens
-        // The three states of the empty-states board: files in the accent, notes in the sand, terminals in the mint.
-        val (tile, ink) = when (icon) {
-            R.drawable.sym_terminal -> t.mint.copy(alpha = if (t.isDark) 0.18f else 0.14f) to t.mintText
-            R.drawable.sym_edit_note, R.drawable.sym_content_paste -> t.amber.copy(alpha = if (t.isDark) 0.18f else 0.14f) to t.amber
-            else -> t.accentContainer to t.accentText
+        // An empty page wears its feature's colour, as its shortcut on Home does.
+        val (ink, tile) = when (icon) {
+            R.drawable.sym_terminal -> t.hueTint(IconHues.terminals)
+            R.drawable.sym_edit_note -> t.hueTint(IconHues.notes)
+            R.drawable.sym_content_paste -> t.hueTint(IconHues.clipboard)
+            else -> org.desklink.mobile.ui.compose.HueTint(t.accentText, t.accentContainer)
         }
         val reduced = rememberReducedMotion()
         // Bobs twice and rests: an endless float recomposed the whole empty state on every frame while nothing happened.

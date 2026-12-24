@@ -35,4 +35,21 @@ class PhoneAudioConsentTest {
         assertTrue(PhoneAudio.remembersAnswer("mic"))
         assertFalse("phone sound is asked each time; its question promises nothing", PhoneAudio.remembersAnswer("system"))
     }
+
+    @Test
+    fun onlyTheComputersAnswerToThisPhonesOwnOfferSkipsTheQuestionAndOnlyOnce() {
+        PhoneAudio.offer = PhoneAudio.Offer("desk-A", "id", "system")
+        assertFalse("another computer", PhoneAudio.takeOffer("desk-B", "system"))
+        assertFalse("the microphone was not offered", PhoneAudio.takeOffer("desk-A", "mic"))
+        assertTrue(PhoneAudio.takeOffer("desk-A", "system"))
+        assertFalse("a later request asks", PhoneAudio.takeOffer("desk-A", "system"))
+    }
+
+    @Test
+    fun aComputersRefusalIsNotToldAsThisPhonesOwn() {
+        for (reason in listOf("unsupported", "busy", "no_share", "declined", null)) {
+            val words = app.getString(PhoneAudio.deskRefusalRes(reason), "arch-desk")
+            assertTrue(words, "arch-desk" in words && "This device" !in words)
+        }
+    }
 }

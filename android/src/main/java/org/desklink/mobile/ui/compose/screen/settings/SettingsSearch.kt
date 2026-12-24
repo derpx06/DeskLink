@@ -23,6 +23,8 @@ object SettingsIndex {
     /** [needsDesk]: the row exists only while a computer is paired (it is not on the page without one). */
     class Row(
         val page: SettingsPage, @StringRes val title: Int, @StringRes val summary: Int? = null, val needsDesk: Boolean = false,
+        /** The row is there only with a computer (another phone or tablet takes no sound from this one). */
+        val needsComputer: Boolean = false,
         /** Words people may look for that the title does not say ("glide", "mouse", "edge"): searched, never shown. */
         @StringRes val keywords: Int? = null,
         /** The part of a long page the row is in ("files" on Sharing): where a result or a link lands. */
@@ -59,6 +61,8 @@ object SettingsIndex {
         Row(SettingsPage.SHARING, R.string.settings_calls_on, R.string.settings_calls_on_summary, keywords = R.string.kw_settings_calls_on, anchor = "calls"),
         Row(SettingsPage.SHARING, R.string.settings_show_caller, R.string.settings_show_caller_summary, keywords = R.string.kw_settings_show_caller, anchor = "calls"),
         Row(SettingsPage.SHARING, R.string.settings_desk_sound, R.string.settings_desk_sound_summary, keywords = R.string.kw_settings_desk_sound, anchor = "sound"),
+        Row(SettingsPage.SHARING, R.string.sound_phone_there, R.string.sound_phone_there_summary, needsComputer = true, keywords = R.string.kw_settings_desk_sound, anchor = "sound"),
+        Row(SettingsPage.SHARING, R.string.sound_phone_mic, R.string.sound_phone_mic_summary, needsComputer = true, keywords = R.string.kw_settings_mic_consent, anchor = "sound"),
         Row(SettingsPage.SHARING, R.string.settings_desk_may_play, R.string.settings_desk_may_play_summary, keywords = R.string.kw_settings_desk_may_play, anchor = "sound"),
         Row(SettingsPage.SHARING, R.string.settings_mic_consent, R.string.settings_mic_consent_summary, keywords = R.string.kw_settings_mic_consent, anchor = "sound"),
         Row(SettingsPage.SHARING, R.string.settings_phone_media, R.string.settings_phone_media_summary, keywords = R.string.kw_settings_phone_media, anchor = "sound"),
@@ -84,6 +88,7 @@ object SettingsIndex {
         Row(SettingsPage.UPDATES, R.string.update_auto, R.string.update_auto_line, keywords = R.string.kw_update_auto),
         Row(SettingsPage.UPDATES, R.string.update_wifi, R.string.sum_update_wifi, keywords = R.string.kw_update_wifi),
         Row(SettingsPage.UPDATES, R.string.update_channel, R.string.sum_update_channel, keywords = R.string.kw_update_channel),
+        Row(SettingsPage.UPDATES, R.string.update_all, R.string.update_all_line, keywords = R.string.kw_update_all),
         Row(SettingsPage.ADVANCED, R.string.setting_advanced_network, R.string.setting_advanced_network_summary, keywords = R.string.kw_setting_advanced_network),
         Row(SettingsPage.ADVANCED, R.string.trusted_networks, R.string.trusted_networks_desc, keywords = R.string.kw_trusted_networks),
         Row(SettingsPage.ADVANCED, R.string.custom_device_list, R.string.custom_devices_settings_summary, keywords = R.string.kw_custom_device_list),
@@ -97,14 +102,15 @@ object SettingsIndex {
     @StringRes fun pageWords(page: SettingsPage): Int? = if (page == SettingsPage.DEVICE) R.string.kw_sg_device else null
 
     /** Rows and pages with their words in [deskName]'s terms (a string with no "%s" simply ignores the name). */
-    fun rowsFor(page: SettingsPage, hasDesk: Boolean): List<Row> = rows.filter { it.page == page && (hasDesk || !it.needsDesk) }
+    fun rowsFor(page: SettingsPage, hasDesk: Boolean, computer: Boolean = true): List<Row> =
+        rows.filter { it.page == page && (hasDesk || !it.needsDesk) && (computer || !it.needsComputer) }
 
-    fun entries(context: Context, deskName: String, pages: List<SettingsPage>, hasDesk: Boolean = true): List<SettingsEntry> {
+    fun entries(context: Context, deskName: String, pages: List<SettingsPage>, hasDesk: Boolean = true, computer: Boolean = true): List<SettingsEntry> {
         // A line that wants a number ("%d devices added manually") has no words to search yet: it is left out.
         fun text(id: Int) = runCatching { context.getString(id, deskName) }.getOrDefault("")
         return pages.flatMap { page ->
             listOf(SettingsEntry(page, text(page.title), text(page.summary), pageWords(page)?.let(::text).orEmpty(), isPage = true)) +
-                rowsFor(page, hasDesk).map { SettingsEntry(page, text(it.title), it.summary?.let(::text)?.takeIf(String::isNotEmpty), it.keywords?.let(::text).orEmpty(), it.anchor) }
+                rowsFor(page, hasDesk, computer).map { SettingsEntry(page, text(it.title), it.summary?.let(::text)?.takeIf(String::isNotEmpty), it.keywords?.let(::text).orEmpty(), it.anchor) }
         }
     }
 }

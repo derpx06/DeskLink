@@ -13,6 +13,7 @@ import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.unit.dp
 import org.desklink.mobile.ui.compose.DeskLinkFixedTheme
 import org.desklink.mobile.ui.compose.model.device.DeviceConnection
@@ -94,7 +95,8 @@ class EverythingBehaviourTest {
     private fun tapRow(name: String) {
         val matcher = SemanticsMatcher("row $name") { it.config.getOrElse(SemanticsProperties.ContentDescription) { emptyList() }.any { d -> d.startsWith("$name.") } }
         compose.scrollIntoLazyList(matcher)
-        compose.onNode(matcher).performScrollTo().performClick()
+        // The action itself, not a tap: the test's scroll does not know about the floating title bar over the list.
+        compose.onNode(matcher).performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick)
         compose.waitForIdle()
     }
 

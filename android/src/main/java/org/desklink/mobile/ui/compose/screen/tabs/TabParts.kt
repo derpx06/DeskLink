@@ -88,7 +88,8 @@ fun SerifTitle(text: String, modifier: Modifier = Modifier, size: Int = 40, ital
     // A tab's own header carries the app's mark, 32 dp at the start, as Home's greeting does; in a narrow pane or at a huge font the title keeps the room.
     if (mark && LocalTitleMark.current) {
         androidx.compose.foundation.layout.BoxWithConstraints(modifier) {
-            val room = maxWidth >= 300.dp && androidx.compose.ui.platform.LocalDensity.current.fontScale <= 1.3f
+            // The mark, its gap and the longest title ("Terminals") need about this much.
+            val room = androidx.compose.ui.platform.LocalDensity.current.fontScale.let { it <= 1.3f && maxWidth >= 200.dp * it }
             if (room) androidx.compose.foundation.layout.Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically, horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(12.dp)) {
                 org.desklink.mobile.ui.compose.components.AppMark(size = 32.dp)
                 Text(shown, style = style, color = tokens.text, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false).semantics { heading() })
@@ -99,10 +100,10 @@ fun SerifTitle(text: String, modifier: Modifier = Modifier, size: Int = 40, ital
     Text(shown, style = style, color = tokens.text, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = modifier.semantics { heading() })
 }
 
-/** "THIS WEEK": a mono 11 sp label, 1.2 sp apart, faint. */
+/** "Pinned", "Earlier": a section name, as on every other page. */
 @Composable
 fun MicroLabel(text: String, modifier: Modifier = Modifier) {
-    Text(text.uppercase(), style = DeskLinkType.monoSmall.copy(letterSpacing = 1.2.sp), color = tokens.textDim, modifier = modifier.semantics { heading() })
+    Text(text, style = DeskLinkType.group, color = tokens.textDim, modifier = modifier.semantics { heading() })
 }
 
 /** Rows on one surface: radius [radius], a 1 dp hairline round it; the rows bring their own dividers. */
@@ -244,7 +245,7 @@ fun ActionTile(@androidx.annotation.DrawableRes icon: Int, label: String, onClic
 }
 
 /** The corners of a row in a grouped surface: the first rounds the top, the last the bottom. */
-fun groupShape(first: Boolean, last: Boolean, radius: Int = 16): RoundedCornerShape =
+fun groupShape(first: Boolean, last: Boolean, radius: Int = 24): RoundedCornerShape =
     RoundedCornerShape(topStart = if (first) radius.dp else 0.dp, topEnd = if (first) radius.dp else 0.dp, bottomStart = if (last) radius.dp else 0.dp, bottomEnd = if (last) radius.dp else 0.dp)
 
 /** A 6 dp progress bar with a sheen sliding across the filled part (still with "Remove animations"). */

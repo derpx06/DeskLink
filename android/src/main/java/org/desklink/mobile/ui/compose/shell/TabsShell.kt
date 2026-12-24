@@ -146,6 +146,15 @@ val ScrollFadeHeight = 0.dp
  */
 val LocalFloatingBarInset = compositionLocalOf { 0.dp }
 
+/** Keeps [content] above the floating bar: a page of a tab that runs behind it but does not pad its own scroll content. */
+@Composable
+fun AboveFloatingBar(content: @Composable () -> Unit) {
+    val inset = LocalFloatingBarInset.current
+    Box(if (inset > 0.dp) Modifier.padding(bottom = inset).consumeWindowInsets(PaddingValues(bottom = TabBarPillHeight)) else Modifier) {
+        CompositionLocalProvider(LocalFloatingBarInset provides 0.dp) { content() }
+    }
+}
+
 /** The tab changes, as motion: a neighbour slides, a far jump crossfades. Pure, so a test can pin the rule. */
 object TabMotion {
     const val CROSSFADE_MS = DeskLinkMotion.BASE
@@ -289,14 +298,16 @@ fun TabsShell(
     val navInset = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     val barInset = if (wide) 0.dp else TabBarPillHeight + navInset
     val source = org.desklink.mobile.ui.compose.components.rememberFrostSource(blurBar)
+    val backdrop = org.desklink.mobile.ui.compose.components.rememberFrostSource()
 
     // One call site for a page, whatever the layout: a pager page on a phone, the one selected tab on a wide window.
     val page: @Composable (AppTab, Modifier) -> Unit = { tab, layer ->
         holder.SaveableStateProvider(tab.key) {
             val scroll = remember { AtmosphereScroll() }
+            val glow = org.desklink.mobile.ui.compose.components.rememberFrostSource()
             Box(layer.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
                 // On a phone the glow is part of the page (it scrolls away with it); on a wide window it is fixed behind everything.
-                if (!wide) Atmosphere(tone = tone, scroll = { scroll.px })
+                if (!wide) Atmosphere(Modifier.frostSource(glow), tone = tone, scroll = { scroll.px })
                 val behind = !wide && tab in contentBehindBar
                 Box(
                     Modifier.widthIn(max = if (tab in TwoPaneTabs) MaxTwoPaneWidth else MaxContentWidth).fillMaxSize()
@@ -307,17 +318,10 @@ fun TabsShell(
                     CompositionLocalProvider(
                         LocalPageSettled provides (nav.selected == tab),
                         LocalAtmosphereScroll provides scroll,
+                        org.desklink.mobile.ui.compose.components.LocalPageGlow provides if (wide) backdrop else glow,
                         LocalFloatingBarInset provides (if (behind) barInset else 0.dp),
                     ) { content(tab) }
                 }
-                // What scrolls up under the clock and icons fades into the page colour instead of colliding with them. At the top of a page there is
-                // nothing under the clock, so the wash is clear (it showed as a flat dark bar over the glow) and comes in over the first 40 px of scroll.
-                val top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
-                if (top > 0.dp) Box(
-                    Modifier.align(Alignment.TopCenter).fillMaxWidth().height(top + 6.dp)
-                        .graphicsLayer { alpha = (scroll.px / 40f).coerceIn(0f, 1f) }
-                        .background(Brush.verticalGradient(listOf(tokens.bg.copy(alpha = 0.94f), tokens.bg.copy(alpha = 0.94f), Color.Transparent), startY = 0f)),
-                )
             }
         }
     }
@@ -357,7 +361,7 @@ fun TabsShell(
     }
     // One tree for both layouts, so the page host keeps its place when a rotation flips the bar to a rail.
     Box(modifier.fillMaxSize().background(t.bg)) {
-        if (wide) Atmosphere(tone = tone)
+        if (wide) Atmosphere(Modifier.frostSource(backdrop), tone = tone)
         Row(Modifier.fillMaxSize()) {
             if (wide) CappedFontScale(1.2f) { Rail(nav.selected, badges, onSelect, onQuick) }
             androidx.compose.runtime.CompositionLocalProvider(org.desklink.mobile.ui.compose.screen.tabs.LocalTitleMark provides !wide) {

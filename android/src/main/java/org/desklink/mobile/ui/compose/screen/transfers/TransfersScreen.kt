@@ -161,8 +161,8 @@ fun androidx.compose.foundation.lazy.LazyListScope.recentTransfers(
     chips: Boolean = false,
     /** Rows of the first six items enter with a stagger (once per visit: the caller says it is the first composition). */
     animateIn: Boolean = false,
-    /** The page's gap between blocks (32 on a phone). */
-    gap: androidx.compose.ui.unit.Dp = 32.dp,
+    /** The page's gap between blocks (24 on a phone). */
+    gap: androidx.compose.ui.unit.Dp = org.desklink.mobile.ui.compose.components.pageGap(false),
     /** Cards in a grid instead of rows (the wide window with its preview pane closed). */
     grid: Boolean = false,
     /** What the search box holds: an empty list then says so in its words, not the chip's. */
@@ -188,7 +188,7 @@ fun androidx.compose.foundation.lazy.LazyListScope.recentTransfers(
         seen += items.size
         item(key = "day$day") {
             val context = LocalContext.current
-            org.desklink.mobile.ui.compose.components.GroupLabel(dayLabel(context, day), top = if (base == 0) gap + 14.dp else 14.dp)
+            org.desklink.mobile.ui.compose.components.GroupLabel(dayLabel(context, day), top = if (base == 0) gap else 14.dp)
         }
         if (grid) item(key = "grid$day") {
             @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
@@ -229,7 +229,7 @@ fun LiveCard(live: LiveTransfer, onCancel: () -> Unit, modifier: Modifier = Modi
     val large = LocalDensity.current.fontScale > org.desklink.mobile.ui.compose.TextScale.LARGE
     val failed = live.state == LiveState.FAILED
     Column(
-        modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp).clip(RoundedCornerShape(16.dp)).then(if (failed) Modifier.background(t.coralContainer) else Modifier.background(t.surface))
+        modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).then(if (failed) Modifier.background(t.coralContainer) else Modifier.background(t.surface))
             .semantics(mergeDescendants = true) {},
     ) {
         Row(Modifier.heightIn(min = 64.dp).padding(start = 16.dp, end = 4.dp, top = 8.dp), verticalAlignment = Alignment.CenterVertically) {

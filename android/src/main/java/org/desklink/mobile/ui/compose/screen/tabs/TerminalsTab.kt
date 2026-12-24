@@ -399,11 +399,14 @@ fun TerminalsContent(
     var selectedId by rememberSaveable { mutableStateOf<String?>(null) }
     val twoPane = wide && listed
     val listPane: @Composable () -> Unit = {
-    Box(Modifier.fillMaxSize().screenTopPadding(), contentAlignment = Alignment.TopCenter) {
+    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
     // One column on a wide screen (a tablet): lines stay short. The page's side padding: 12 on a phone, 4 / 28 in a list pane.
     val side = if (wide) PaddingValues(start = 4.dp, end = 28.dp) else PaddingValues(horizontal = 12.dp)
     val gap = org.desklink.mobile.ui.compose.components.pageGap(wide)
-    Column(Modifier.fillMaxSize().widthIn(max = 720.dp).padding(side)) {
+    org.desklink.mobile.ui.compose.components.FrostedTop(header = {
+    // On a tablet the title is where every other tab has it.
+    Box(Modifier.fillMaxWidth(), contentAlignment = if (wide) Alignment.TopStart else Alignment.TopCenter) {
+    Column(Modifier.widthIn(max = 720.dp).padding(side)) {
         // When the title and its control do not fit one line (the title broke mid-word): the control gets its own row.
         val big = terminalsControlsOwnRow(androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp, androidx.compose.ui.platform.LocalDensity.current.fontScale)
         val controls: @Composable androidx.compose.foundation.layout.RowScope.() -> Unit = {
@@ -452,20 +455,25 @@ fun TerminalsContent(
                 Modifier.padding(top = 14.dp),
             )
         }
-        Spacer(Modifier.height(gap - 14.dp))
+    }
+    }
+    }) { headHeight ->
+        val top = headHeight + gap - 14.dp
+        Box(Modifier.fillMaxSize().widthIn(max = 720.dp).padding(side)) {
+        val noticeTop = Modifier.padding(top = top)
         when (panel) {
-            TerminalsPanel.NOT_SUPPORTED -> Notice(R.drawable.sym_terminal, stringResource(R.string.terminal_section), stringResource(R.string.settings_not_available_on, deskName))
-            TerminalsPanel.UNAVAILABLE -> Notice(R.drawable.sym_terminal, stringResource(R.string.terminal_section), stringResource(R.string.terminals_unavailable, deskName))
+            TerminalsPanel.NOT_SUPPORTED -> Notice(noticeTop, R.drawable.sym_terminal, stringResource(R.string.terminal_section), stringResource(R.string.settings_not_available_on, deskName))
+            TerminalsPanel.UNAVAILABLE -> Notice(noticeTop, R.drawable.sym_terminal, stringResource(R.string.terminal_section), stringResource(R.string.terminals_unavailable, deskName))
             TerminalsPanel.DISCONNECTED -> Notice(
-                R.drawable.sym_terminal, stringResource(R.string.terminals_disconnected_title, deskName), stringResource(R.string.terminals_disconnected_message),
+                noticeTop, R.drawable.sym_terminal, stringResource(R.string.terminals_disconnected_title, deskName), stringResource(R.string.terminals_disconnected_message),
                 action = stringResource(R.string.terminal_retry), onAction = actions.onRetry,
             )
             TerminalsPanel.LOAD_FAILED -> Notice(
-                R.drawable.sym_terminal, stringResource(R.string.terminals_load_failed_title), stringResource(R.string.terminals_load_failed_message, deskName),
+                noticeTop, R.drawable.sym_terminal, stringResource(R.string.terminals_load_failed_title), stringResource(R.string.terminals_load_failed_message, deskName),
                 action = stringResource(R.string.terminal_retry), onAction = actions.onRetry,
             )
             TerminalsPanel.GATE -> Notice(
-                R.drawable.sym_lock, stringResource(R.string.terminal_locked_title), stringResource(R.string.terminals_gate_message),
+                noticeTop, R.drawable.sym_lock, stringResource(R.string.terminal_locked_title), stringResource(R.string.terminals_gate_message),
                 action = stringResource(R.string.terminals_unlock), onAction = actions.onUnlock,
             )
             TerminalsPanel.NOT_ALLOWED -> {
@@ -473,8 +481,12 @@ fun TerminalsContent(
                 val ask = actions.askState
                 val waiting = ask == org.desklink.mobile.plugins.desksettings.AskBook.State.WAITING || ask == org.desklink.mobile.plugins.desksettings.AskBook.State.BLOCKED
                 Notice(
-                    R.drawable.sym_lock, stringResource(R.string.terminal_not_allowed_title),
-                    if (actions.askable && ask != null) org.desklink.mobile.ui.compose.components.askWords(ask, deskName) else stringResource(R.string.terminal_not_allowed_message),
+                    noticeTop, R.drawable.sym_lock, stringResource(R.string.terminal_not_allowed_title),
+                    when {
+                        !actions.askable -> stringResource(R.string.terminal_not_allowed_message)
+                        ask != null -> org.desklink.mobile.ui.compose.components.askWords(ask, deskName)
+                        else -> stringResource(R.string.terminal_ask_message, deskName)
+                    },
                     action = when {
                         !actions.askable -> stringResource(R.string.terminal_retry)
                         waiting -> null
@@ -488,13 +500,13 @@ fun TerminalsContent(
                 val denial = state.passwordNeeded
                 val lockedOut = denial is SessionPasswordDenial.Locked
                 Notice(
-                    R.drawable.sym_lock, stringResource(R.string.terminal_locked_title),
+                    noticeTop, R.drawable.sym_lock, stringResource(R.string.terminal_locked_title),
                     if (denial is SessionPasswordDenial.Locked) sessionPasswordLockedMessage(context, denial.seconds) else stringResource(R.string.session_password_message),
                     action = stringResource(if (lockedOut) R.string.terminal_retry else R.string.terminal_enter_password),
                     onAction = if (lockedOut) actions.onRetry else actions.onEnterPassword,
                 )
             }
-            TerminalsPanel.LOADING -> Loading()
+            TerminalsPanel.LOADING -> Loading(noticeTop)
             TerminalsPanel.LIST -> {
                 // Derived once per change, not on every recomposition (the preview tick, a search keystroke).
                 val names = remember(state.sessions, labels, previews) {
@@ -511,7 +523,7 @@ fun TerminalsContent(
                     columns = GridCells.Fixed(1),
                     modifier = Modifier.fillMaxSize(),
                     state = gridState,
-                    contentPadding = PaddingValues(bottom = 100.dp + org.desklink.mobile.ui.compose.shell.LocalFloatingBarInset.current),
+                    contentPadding = PaddingValues(top = top, bottom = 100.dp + org.desklink.mobile.ui.compose.shell.LocalFloatingBarInset.current),
                     verticalArrangement = Arrangement.spacedBy(16.dp),
                 ) {
                     if (state.sessions.isEmpty()) {
@@ -562,6 +574,7 @@ fun TerminalsContent(
                     }
                 }
             }
+        }
         }
     }
     }
@@ -671,19 +684,19 @@ private fun PillLabel(pill: SessionPill, exitCode: Long?) {
 
 /** An explanation with at most one way forward. */
 @Composable
-private fun Notice(icon: Int, title: String, message: String, action: String? = null, onAction: () -> Unit = {}) {
+private fun Notice(modifier: Modifier, icon: Int, title: String, message: String, action: String? = null, onAction: () -> Unit = {}) {
     // Scrolls: at the largest text the explanation and its button are taller than the screen, and a button squeezed under 48 dp is no target.
     // A state that appears (disconnected, could not load) is read out when it does.
-    Box(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).semantics { liveRegion = androidx.compose.ui.semantics.LiveRegionMode.Polite }, contentAlignment = Alignment.Center) {
+    Box(modifier.padding(bottom = org.desklink.mobile.ui.compose.shell.LocalFloatingBarInset.current).fillMaxSize().verticalScroll(rememberScrollState()).semantics { liveRegion = androidx.compose.ui.semantics.LiveRegionMode.Polite }, contentAlignment = Alignment.Center) {
         EmptyState(icon, title, message) { if (action != null) org.desklink.mobile.ui.compose.PrimaryButton(action, onAction, height = 48.dp) }
     }
 }
 
 /** Loading the list: cards shaped like the real ones (a name line over a dark block), with a sheen. */
 @Composable
-private fun Loading() {
+private fun Loading(modifier: Modifier) {
     val label = stringResource(R.string.terminal_loading)
-    Column(Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 8.dp).semantics { contentDescription = label }, verticalArrangement = Arrangement.spacedBy(16.dp)) {
+    Column(modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 8.dp).semantics { contentDescription = label }, verticalArrangement = Arrangement.spacedBy(16.dp)) {
         repeat(2) {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Box(Modifier.fillMaxWidth(0.35f).height(16.dp).clip(RoundedCornerShape(4.dp)).shimmer())

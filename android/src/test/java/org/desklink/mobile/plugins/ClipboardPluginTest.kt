@@ -62,6 +62,17 @@ class ClipboardPluginTest {
     }
 
     @Test
+    fun aPasswordSentByHandDoesNotFollowToTheNextComputerThatConnects() {
+        every { clipboardListener.currentContent } returns "secret"
+        every { clipboardListener.currentSensitive } returns true
+        clipboardPlugin.onFeatureReady()
+        Assert.assertNull(packet)
+        every { clipboardListener.currentSensitive } returns false
+        clipboardPlugin.onFeatureReady()
+        assertEquals("secret", packet?.getString("content"))
+    }
+
+    @Test
     fun anImageCopyIsNeverSentAsTextOnConnectNorPreviewedAsText() {
         // The image's dedupe key ("image:<uri>") once rode the connect packet as clipboard text and replaced the desk's copy.
         clipboardListener.setImage(android.net.Uri.parse("content://org.desklink.test/clip/1"))

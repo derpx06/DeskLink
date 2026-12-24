@@ -579,6 +579,8 @@ class DeskLinkApplication : Application() {
             val device = devices[link.deviceId]
             Log.i("DeskLink/onConnectionLost", "removeLink, deviceId: ${link.deviceId}")
             val binding = legacyLanBindings.remove(link)
+            var ended: WebRtcSessionCoordinator? = null
+            synchronized(sessionLock(link.deviceId)) {
             val retainWebRtcSession = (
                 device
                     ?.let { webRtcCoordinators[it.deviceId]?.shouldRetainSessionAfterBootstrapLoss() }
@@ -597,8 +599,10 @@ class DeskLinkApplication : Application() {
             }
             if (disconnectedCurrentSession) {
                 device?.setSessionTransport(null)
-                device?.let { webRtcCoordinators.remove(it.deviceId)?.close() }
+                ended = device?.let { webRtcCoordinators.remove(it.deviceId) }
             }
+            }
+            ended?.close()
             if (device != null) {
                 device.removeLink(link)
                 // The LAN went away but the relay is up: carry the session over
@@ -659,7 +663,18 @@ class DeskLinkApplication : Application() {
      * one rebuild (docs/RELAY.md §4).
      */
     @WorkerThread
-    private fun registerBootstrapSession(device: Device, link: BaseLink, previousInstance: String?) {
+    private fun registerBootstrapSession(device: Device, link: BaseLink, previousInstance: String?) =
+        synchronized(sessionLock(link.deviceId)) { registerBootstrapSessionLocked(device, link, previousInstance) }
+
+    /**
+     * One link of a device registered or ended at a time: a link lost while its successor registered took the coordinator the new
+     * session had just been given, and the phone said "Connecting" until the next link. Taken before a coordinator's own lock, never after.
+     */
+    private val sessionLocks = java.util.concurrent.ConcurrentHashMap<String, Any>()
+    private fun sessionLock(deviceId: String): Any = sessionLocks.computeIfAbsent(deviceId) { Any() }
+
+    @WorkerThread
+    private fun registerBootstrapSessionLocked(device: Device, link: BaseLink, previousInstance: String?) {
         val pairingState = if (device.isPaired || TrustedDevices.isTrustedDevice(this, link.deviceId)) {
             PairingState.PAIRED
         } else {

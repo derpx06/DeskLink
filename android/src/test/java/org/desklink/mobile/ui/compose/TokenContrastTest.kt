@@ -104,7 +104,8 @@ class TokenContrastTest {
             Triple("coral dot on surface", t.coral, t.surface),
             // Feature hues are glyphs only: 3:1 on the card, the page and a raised layer.
             *listOf("sky" to t.hue.sky, "teal" to t.hue.teal, "violet" to t.hue.violet, "rose" to t.hue.rose, "sand" to t.hue.sand, "leaf" to t.hue.leaf).flatMap { (n, c) ->
-                listOf(Triple("$n hue on surface", c, t.surface), Triple("$n hue on bg", c, t.bg), Triple("$n hue on raised", c, t.raised))
+                listOf(Triple("$n hue on surface", c, t.surface), Triple("$n hue on bg", c, t.bg), Triple("$n hue on raised", c, t.raised),
+                    Triple("$n hue on its own file tile", c, org.desklink.mobile.ui.compose.screen.transfers.kindTile(c, t.surface, t.isDark)))
             }.toTypedArray(),
             // An offline glyph and a disabled icon: faint, but never under 3.
             Triple("textFaint on surface", t.textFaint, t.surface),
@@ -133,6 +134,17 @@ class TokenContrastTest {
     fun layersAreDistinctInTheSoftPalettes() {
         for (t in listOf(LightTokens, DarkTokens)) {
             assertTrue(t.bg != t.surface && t.surface != t.raised && t.raised != t.sheet || (!t.isDark && t.raised == t.sheet && t.surface != t.raised))
+        }
+    }
+
+    /** Cards sit above the page as it is painted: the wash, the glow where it is brightest and the grain (5/255 on half the pixels) included. */
+    @Test
+    fun aDarkCardIsLighterThanThePaintedPage() {
+        for (choice in listOf(BackgroundChoice.PAPER, BackgroundChoice.MIDNIGHT, BackgroundChoice.TINTED)) {
+            val t = DarkTokens.withBackground(choice)
+            val glow = t.glow.copy(alpha = t.glow.alpha * GLOW_STRENGTH * 0.78f)
+            val page = Color.White.copy(alpha = 2.5f / 255f).compositeOver(glow.compositeOver(t.glow.copy(alpha = 0.012f).compositeOver(t.bg)))
+            assertTrue("$choice card ${t.surface} on page $page", t.surface.luminance() > page.luminance() && ratio(t.surface, page) >= 1.1)
         }
     }
 

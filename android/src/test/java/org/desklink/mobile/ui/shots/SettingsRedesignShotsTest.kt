@@ -9,7 +9,6 @@ import androidx.compose.ui.Modifier
 import org.desklink.mobile.R
 import org.desklink.mobile.ui.compose.components.ScreenHeader
 import org.desklink.mobile.ui.about.AboutData
-import org.desklink.mobile.ui.about.AboutPerson
 import org.desklink.mobile.ui.compose.screen.about.AboutScreen
 import org.desklink.mobile.ui.compose.tokens
 import org.desklink.mobile.plugins.desksettings.DeskSettingsState
@@ -41,7 +40,7 @@ abstract class SettingsRedesignShots : ShotTest() {
     private fun deskSettings(ready: Boolean = true, accessibility: Boolean = false, glide: Boolean = true, contactsReadable: Boolean = true) = DeskSettings(
         id = "d1", name = desk, clipboardOn = true, notificationsOn = true, key = "3C:91:0B:7E",
         remote = if (ready) DeskSettingsState(keepAwake = true, clipboard = true, notifications = true, relayConfigured = true, relay = false, commandAlerts = true, unlockNearby = false, sessionPasswordSet = true) else null,
-        callsOn = true, deskSoundOn = true, deskSoundVolume = 70, glideOn = glide, accessibilityOn = accessibility, contactsOn = true,
+        callsOn = true, deskSoundOn = true, glideOn = glide, accessibilityOn = accessibility, contactsOn = true,
         contactsReadable = contactsReadable, ready = ready, peerVersion = "0.3.0",
     )
 
@@ -56,7 +55,6 @@ abstract class SettingsRedesignShots : ShotTest() {
         "DeskLink", R.drawable.desklink_mark, "0.3.0", build = "20300 · debug", developer = "derpx06",
         developerURL = "https://github.com/derpx06", bugURL = "https://example.org/bug", sourceCodeURL = "https://example.org/src",
         privacyURL = "https://example.org/privacy",
-        upstreamAuthors = listOf(AboutPerson("Albert Vaca Cintora", R.string.maintainer_and_developer), AboutPerson("Aleix Pol", R.string.developer)),
     )
 
     private fun tab(route: String?, desk: DeskSettings? = deskSettings(), waiting: Int = 2, query: String? = null, configured: Boolean = true) = @Composable {

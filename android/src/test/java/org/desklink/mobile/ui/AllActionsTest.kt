@@ -7,6 +7,7 @@ import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.hasContentDescription
@@ -105,7 +106,8 @@ class AllActionsTest {
     @Test
     fun aRowThatOpensAnotherScreenGoesBackFirst() {
         show(state())
-        row("Terminals").performScrollTo().performClick()
+        // The action itself, not a tap: the test's scroll does not know about the floating title bar over the list.
+        row("Terminals").performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick)
         assertEquals(listOf("back", "terminals"), calls)
     }
 

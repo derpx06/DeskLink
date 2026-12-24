@@ -92,7 +92,7 @@ class NotesTerminalsBehaviourTest {
         val editing = mutableStateOf<String?>(null)
         notes(editing)
         compose.onNodeWithContentDescription("New note").performClick()
-        assertEquals(NotesActivity.NEW, editing.value)
+        assertEquals(true, editing.value?.startsWith(NotesActivity.NEW))
     }
 
     @Test fun tappingASnippetRowCopiesIt() {

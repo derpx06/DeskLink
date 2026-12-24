@@ -124,9 +124,7 @@ fun CustomDevicesScreen(
     Box(Modifier.fillMaxSize().background(t.bg).safeContentHorizontal(), contentAlignment = Alignment.TopCenter) {
         Atmosphere()
         Column(Modifier.widthIn(max = 640.dp).fillMaxSize().screenTopPadding().navigationBarsPadding().imePadding().padding(horizontal = 24.dp)) {
-            IconButton(onClick = onBack, modifier = Modifier.size(48.dp).background(t.surface, CircleShape).border(1.dp, t.hairline, CircleShape)) {
-                Icon(painterResource(R.drawable.sym_arrow_back), contentDescription = stringResource(R.string.ob_back), tint = t.text)
-            }
+            org.desklink.mobile.ui.compose.components.CircleIconButton(R.drawable.sym_arrow_back, stringResource(R.string.ob_back), onBack, Modifier.offset(x = (-5).dp))
             Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(16.dp)) {
                 Spacer(Modifier.height(4.dp))
                 SerifHeadline(stringResource(R.string.type_address_title_a), stringResource(R.string.type_address_title_b), size = 48.sp)
@@ -251,6 +249,11 @@ fun TrustedNetworksScreen(
                 if (current != null && current !in networks) {
                     StadiumButton(stringResource(R.string.add_trusted_network, current), { onAdd(current) }, Modifier.fillMaxWidth(), style = DeskButtonStyle.Tonal, height = 48.dp)
                 }
+                // Android 10+ gives the Wi-Fi name only to an app on screen.
+                if (android.os.Build.VERSION.SDK_INT >= 29) Text(
+                    stringResource(R.string.trusted_networks_closed), color = tokens.textDim, style = DeskLinkType.rowSummary,
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp),
+                )
             }
         }
     }

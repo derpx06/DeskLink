@@ -36,8 +36,8 @@ class TerminalAttentionNotifier(
     private var pending: ScheduledFuture<*>? = null
 
     override fun onOutput(screen: TerminalScreen) {
-        // New output: the prompt (if any) may be gone; it is judged again once settled.
-        NotificationManagerCompat.from(context).cancel(tag(deviceId, terminalId), NOTIFICATION_ID)
+        // The person is looking at it. Otherwise it is judged again once settled: a redraw leaves the same prompt waiting.
+        if (TerminalForeground.terminalId == terminalId) NotificationManagerCompat.from(context).cancel(tag(deviceId, terminalId), NOTIFICATION_ID)
         synchronized(this) {
             pending?.cancel(false)
             pending = scheduler.schedule({ settled(screen) }, SETTLE_MILLIS, TimeUnit.MILLISECONDS)
@@ -54,7 +54,7 @@ class TerminalAttentionNotifier(
     private fun settled(screen: TerminalScreen) {
         val tail = screen.tailText(TAIL_ROWS)
         val attention = tracker.onSettled(tail)
-        if (attention == TerminalAttention.NONE) NotificationManagerCompat.from(context).cancel(tag(deviceId, terminalId), NOTIFICATION_ID)
+        if (classifyAttention(tail) == TerminalAttention.NONE) NotificationManagerCompat.from(context).cancel(tag(deviceId, terminalId), NOTIFICATION_ID)
         if (attention == TerminalAttention.NONE || TerminalForeground.terminalId == terminalId) return
         post(attention, lastLine(tail), yesNo = attention == TerminalAttention.WAITING && offersYesNo(tail))
     }

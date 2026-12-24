@@ -203,8 +203,10 @@ class BucketUi(
         /** Items before the Bucket row (the Files tab's filter chips). Used with [embedded] only. */
         above: (androidx.compose.foundation.lazy.LazyListScope.() -> Unit)? = null,
         /** The page's gap between blocks and its side padding (the design's 32 / 12 on a phone). Used with [embedded] only. */
-        sectionGap: androidx.compose.ui.unit.Dp = 32.dp,
+        sectionGap: androidx.compose.ui.unit.Dp = org.desklink.mobile.ui.compose.components.pageGap(false),
         sidePadding: PaddingValues = PaddingValues(horizontal = 12.dp),
+        /** What the clock covers of the list. Used with [embedded] only. */
+        topPadding: androidx.compose.ui.unit.Dp = 0.dp,
         /** The Files tab's "Send files" (to the computer). */
         onSendFiles: () -> Unit = {},
     ) {
@@ -353,7 +355,7 @@ class BucketUi(
         Column(Modifier.fillMaxSize().then(if (embedded) Modifier else Modifier.screenTopPadding())) {
             if (embedded) {
                 EmbeddedBody(
-                    view, desk, deviceId, on, below, above, sectionGap, sidePadding,
+                    view, desk, deviceId, on, below, above, sectionGap, sidePadding, topPadding,
                     onTurnOn = { pickFolder.launch(documentsUri()) },
                     onFix = { fresh -> fixFresh = fresh; pickFix.launch(BucketActivity.fixUri()) },
                 )
@@ -376,9 +378,9 @@ class BucketUi(
             if (on && !selecting && path.isNotEmpty()) Breadcrumb(path) { path = it }
             // Off, the invitation is the title.
             // The content tabs' title block: light title, the status as dim meta ("Up to date · Last synced 3 minutes ago · 1.3 MiB").
-            if (!embedded && on && !selecting) Column(Modifier.padding(horizontal = 16.dp, vertical = 6.dp)) {
+            if (!embedded && on && !selecting) Column(Modifier.padding(horizontal = 12.dp, vertical = 6.dp)) {
                 val name = path.substringAfterLast('/').ifEmpty { stringResource(R.string.bucket_title) }
-                org.desklink.mobile.ui.compose.screen.tabs.SerifTitle(name, italic = name.takeIf { path.isEmpty() }, size = 36)
+                org.desklink.mobile.ui.compose.screen.tabs.SerifTitle(name)
                 Text(status(view!!, desk), style = DeskLinkType.tabSub, color = t.textDim, modifier = Modifier.padding(top = 6.dp))
             }
             if (!embedded && !on && path.isEmpty()) LargeTitle(stringResource(R.string.bucket_title), subtitle = null)
@@ -596,7 +598,7 @@ class BucketUi(
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
         LazyVerticalGrid(
             columns = GridCells.Adaptive(if (LocalDensity.current.fontScale > org.desklink.mobile.ui.compose.TextScale.LARGE) 300.dp else 156.dp),
-            contentPadding = PaddingValues(16.dp, 4.dp, 16.dp, 96.dp),
+            contentPadding = PaddingValues(12.dp, 4.dp, 12.dp, 96.dp),
             horizontalArrangement = Arrangement.spacedBy(10.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
             modifier = Modifier.fillMaxSize().widthIn(max = 720.dp),
@@ -606,7 +608,7 @@ class BucketUi(
             if (tiles.isEmpty()) {
                 item(span = { GridItemSpan(maxLineSpan) }) {
                     Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 48.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Icon(painterResource(R.drawable.sym_inventory), contentDescription = null, tint = t.textDim, modifier = Modifier.size(32.dp))
+                        Icon(painterResource(R.drawable.sym_inventory), contentDescription = null, tint = t.hueTint(IconHues.bucket).glyph, modifier = Modifier.size(32.dp))
                         Text(stringResource(R.string.bucket_empty_title), style = DeskLinkType.stateTitle.copy(fontWeight = FontWeight.Medium), textAlign = TextAlign.Center)
                         Text(stringResource(R.string.bucket_empty_body, desk), style = DeskLinkType.body, color = t.textDim, textAlign = TextAlign.Center)
                         Text(stringResource(R.string.bucket_ways_in), style = DeskLinkType.meta, color = t.textDim, textAlign = TextAlign.Center)
@@ -770,6 +772,7 @@ class BucketUi(
         above: (androidx.compose.foundation.lazy.LazyListScope.() -> Unit)?,
         gap: androidx.compose.ui.unit.Dp,
         side: PaddingValues,
+        top: androidx.compose.ui.unit.Dp,
         onTurnOn: () -> Unit,
         onFix: (Boolean) -> Unit,
     ) {
@@ -778,7 +781,7 @@ class BucketUi(
             org.desklink.mobile.ui.compose.TrackAtmosphere(listState)
             androidx.compose.foundation.lazy.LazyColumn(
                 Modifier.fillMaxSize().widthIn(max = 720.dp), state = listState,
-                contentPadding = PaddingValues(start = side.calculateStartPadding(androidx.compose.ui.platform.LocalLayoutDirection.current), end = side.calculateEndPadding(androidx.compose.ui.platform.LocalLayoutDirection.current), top = 10.dp, bottom = 100.dp + org.desklink.mobile.ui.compose.shell.LocalFloatingBarInset.current),
+                contentPadding = PaddingValues(start = side.calculateStartPadding(androidx.compose.ui.platform.LocalLayoutDirection.current), end = side.calculateEndPadding(androidx.compose.ui.platform.LocalLayoutDirection.current), top = 10.dp + top, bottom = 100.dp + org.desklink.mobile.ui.compose.shell.LocalFloatingBarInset.current),
             ) {
                 above?.invoke(this)
                 item(key = "bucket") {
@@ -801,7 +804,7 @@ class BucketUi(
         // The same card as the Bucket row once it is on: surface, radius 16, 16 inside.
         Column(Modifier.fillMaxWidth().background(t.surface, RoundedCornerShape(16.dp)).border(1.dp, t.hairline, RoundedCornerShape(16.dp)).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                IconTile(R.drawable.sym_inventory, size = 44.dp, radius = 14.dp, container = t.surface2, content = t.textDim)
+                IconTile(R.drawable.sym_inventory, size = 44.dp, radius = 14.dp, container = t.hueTint(IconHues.bucket).tile, content = t.hueTint(IconHues.bucket).glyph)
                 Text(
                     stringResource(if (offered) R.string.bucket_offered_title else R.string.bucket_turn_on_title, desk),
                     style = DeskLinkType.stateTitle.copy(fontWeight = FontWeight.Medium), modifier = Modifier.weight(1f).semantics { heading() },
@@ -857,7 +860,7 @@ class BucketUi(
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    IconTile(R.drawable.sym_inventory, size = 40.dp, radius = 12.dp, container = t.surface2, content = t.textDim)
+                    IconTile(R.drawable.sym_inventory, size = 40.dp, radius = 12.dp, container = t.hueTint(IconHues.bucket).tile, content = t.hueTint(IconHues.bucket).glyph)
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         Text(title, style = DeskLinkType.rowTitle.copy(fontSize = 16.sp, fontWeight = FontWeight.Medium), modifier = Modifier.semantics { heading() })
                         if (summary != null) {

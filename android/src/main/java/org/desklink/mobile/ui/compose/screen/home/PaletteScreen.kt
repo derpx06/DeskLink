@@ -63,6 +63,10 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import org.desklink.mobile.R
+import org.desklink.mobile.ui.compose.components.FrostedTop
+import org.desklink.mobile.ui.compose.components.LocalPageGlow
+import org.desklink.mobile.ui.compose.components.frostSource
+import org.desklink.mobile.ui.compose.components.rememberFrostSource
 import org.desklink.mobile.plugins.notes.NotesStore
 import org.desklink.mobile.plugins.notes.listed
 import org.desklink.mobile.ui.compose.DeskIconButton
@@ -178,7 +182,9 @@ fun PaletteScreen(
     val bar = if (all || isWide()) 0.dp else TabBarHeight
     // A pushed route is one centred column (720 dp at most), never stretched across a tablet; the page colour fills the window.
     Box(Modifier.fillMaxSize().background(t.bg).safeContentHorizontal(), contentAlignment = Alignment.TopCenter) {
-        org.desklink.mobile.ui.compose.Atmosphere()
+        // Recorded, so the blurred top of "All actions" has the page's own ground.
+        val glow = rememberFrostSource()
+        Box(Modifier.fillMaxSize().frostSource(glow)) { org.desklink.mobile.ui.compose.Atmosphere() }
     Column(
         Modifier
             .widthIn(max = if (all) 640.dp else 720.dp)
@@ -186,8 +192,7 @@ fun PaletteScreen(
             // Covers Home: taps and sideways drags (which would swipe the tabs) stop here.
             .pointerInput(Unit) { detectTapGestures { } }
             .draggable(rememberDraggableState { }, Orientation.Horizontal)
-            .screenTopPadding()
-            .then(if (all) Modifier.navigationBarsPadding() else Modifier)
+            .then(if (all) Modifier.navigationBarsPadding() else Modifier.screenTopPadding())
             .windowInsetsPadding(WindowInsets.ime.exclude(WindowInsets(bottom = bar))),
     ) {
         val search: @Composable (Modifier) -> Unit = { m ->
@@ -200,24 +205,12 @@ fun PaletteScreen(
                 },
             )
         }
-        if (all) {
-            // While something is typed the line under the title steps aside: the results get the room.
-            Column(Modifier.padding(horizontal = 20.dp).animateContentSize(androidx.compose.animation.core.tween(org.desklink.mobile.ui.compose.DeskLinkMotion.BASE))) {
-                org.desklink.mobile.ui.compose.components.CircleIconButton(R.drawable.sym_arrow_back, stringResource(R.string.navigate_up), close, Modifier.offset(x = (-5).dp))
-                org.desklink.mobile.ui.compose.components.TabHeader(stringResource(R.string.home_all_actions), stringResource(R.string.all_subtitle, state.name).takeIf { query.isBlank() })
-                search(Modifier.padding(top = 16.dp, bottom = 8.dp))
-            }
-        } else {
-            Row(Modifier.padding(start = 8.dp, end = 16.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                DeskIconButton(R.drawable.sym_arrow_back, stringResource(R.string.palette_close), close)
-                search(Modifier.weight(1f))
-            }
-        }
         // Only what is on screen is composed: groups and rows are flattened into one lazy list, each with a stable key.
         val rows = remember(sections, query, all, built) { paletteRows(all && query.isBlank(), sections) }
-        androidx.compose.foundation.lazy.LazyColumn(
-            Modifier.weight(1f),
-            contentPadding = androidx.compose.foundation.layout.PaddingValues(top = 4.dp, bottom = if (all) 40.dp else 24.dp),
+        val scroll = androidx.compose.foundation.lazy.rememberLazyListState()
+        val list: @Composable (Modifier, androidx.compose.ui.unit.Dp) -> Unit = { fill, top -> androidx.compose.foundation.lazy.LazyColumn(
+            fill, scroll,
+            contentPadding = androidx.compose.foundation.layout.PaddingValues(top = top + 4.dp, bottom = if (all) 40.dp else 24.dp),
             verticalArrangement = Arrangement.spacedBy(if (all) 0.dp else 4.dp),
         ) {
             itemsIndexed(rows, key = { _, r -> r.key }) { i, row ->
@@ -237,6 +230,26 @@ fun PaletteScreen(
             if (sections.isEmpty() && !(all && query.isBlank()) && built.items.isNotEmpty()) {
                 item(key = "empty") { NothingFound(query.trim(), onClear = { query = "" }) }
             }
+        } }
+        if (all) androidx.compose.runtime.CompositionLocalProvider(LocalPageGlow provides glow) {
+            FrostedTop(header = {
+                // While something is typed the line under the title steps aside: the results get the room.
+                Column(Modifier.padding(horizontal = 20.dp).animateContentSize(androidx.compose.animation.core.tween(org.desklink.mobile.ui.compose.DeskLinkMotion.BASE))) {
+                    org.desklink.mobile.ui.compose.components.CircleIconButton(R.drawable.sym_arrow_back, stringResource(R.string.navigate_up), close, Modifier.offset(x = (-5).dp))
+                    org.desklink.mobile.ui.compose.screen.settings.PageTitle(stringResource(R.string.home_all_actions))
+                    if (query.isBlank()) Text(stringResource(R.string.all_subtitle, state.name), style = org.desklink.mobile.ui.compose.DeskLinkType.meta, color = tokens.textDim, modifier = Modifier.padding(top = 6.dp))
+                    search(Modifier.padding(top = 16.dp, bottom = 8.dp))
+                }
+            }) { top ->
+                org.desklink.mobile.ui.compose.TrackAtmosphere(scroll)
+                list(Modifier.fillMaxSize(), top)
+            }
+        } else {
+            Row(Modifier.padding(start = 8.dp, end = 16.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                DeskIconButton(R.drawable.sym_arrow_back, stringResource(R.string.palette_close), close)
+                search(Modifier.weight(1f))
+            }
+            list(Modifier.weight(1f), 0.dp)
         }
     }
     }
@@ -298,7 +311,7 @@ private fun groupTitle(group: PaletteGroup, state: HomeState): String = stringRe
 private fun PaletteRow(item: PaletteItem, query: String, divider: Boolean, onClick: () -> Unit) {
     val t = tokens
     val dimmed = item.blocked != null
-    val tint = t.hueTint(org.desklink.mobile.ui.compose.IconHues.more)
+    val tint = t.hueTint(AllActions.hue(item.id))
     val large = androidx.compose.ui.platform.LocalDensity.current.fontScale > org.desklink.mobile.ui.compose.TextScale.LARGE
     val title = remember(item.title, query, t.accentText) {
         org.desklink.mobile.plugins.notes.highlighted(item.title, PaletteModel.matches(item.title, query), t.accentText)

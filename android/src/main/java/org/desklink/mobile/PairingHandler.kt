@@ -396,23 +396,28 @@ class PairingHandler(private val device: Device, private val callback: PairingCa
 
     fun requestPairingWithProof(mac: String, verifiedCertificate: Certificate) {
         proofSent = true
-        synchronized(stateLock) {
+        val repairs = synchronized(stateLock) {
             // Already paired with this very desktop: still send the proof, so a
             // desktop that lost its record is repaired, but leave our state.
             if (state != PairState.Paired) {
                 negotiatedCertificate = verifiedCertificate
                 state = PairState.Requested
                 armTimer()
-            }
+                false
+            } else true
         }
         val np = NetworkPacket(DeskLinkProtocol.PACKET_TYPE_PAIR_QR)
         np["mac"] = mac
         device.sendPacket(np, object : Device.SendPacketStatusCallback() {
             override fun onSuccess() = Unit
             override fun onFailure(e: Throwable) {
-                synchronized(stateLock) { state = PairState.NotPaired }
-                cancelTimer()
-                callback.pairingFailed(device.context.getString(R.string.error_not_reachable))
+                // A computer already paired stays paired: the proof was only to repair its side.
+                val asked = synchronized(stateLock) {
+                    (state == PairState.Requested).also { if (it) state = PairState.NotPaired }
+                }
+                if (asked) cancelTimer()
+                // Accepted before the send was reported as failed: it arrived, and there is nothing to say.
+                if (asked || repairs) callback.pairingFailed(device.context.getString(R.string.error_not_reachable))
             }
         })
     }

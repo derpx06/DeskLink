@@ -35,7 +35,7 @@ class NotesListState(private val context: Context, initial: NotesViewState, rail
     /** The row the arrow keys are on. */
     var cursor by mutableStateOf<String?>(null)
     /** Ids of the rows on screen, top to bottom (the arrow keys walk them). */
-    var visibleIds: List<String> = emptyList()
+    var visibleIds by mutableStateOf<List<String>>(emptyList())
     var snapshot by mutableStateOf<NotesIndex.Snapshot?>(null)
     internal val index = NotesIndex()
 

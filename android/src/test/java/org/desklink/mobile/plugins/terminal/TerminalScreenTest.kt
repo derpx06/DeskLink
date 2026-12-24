@@ -337,4 +337,12 @@ class TerminalScreenTest {
         assertTrue("took $ms ms", ms < 10_000)
         assertFalse(s.text().contains("kept?"))
     }
+
+    @Test
+    fun aPromptNearTheTopOfATallScreenIsItsTail() {
+        val s = screen(rows = 48, cols = 40)
+        s.feed("Installing\r\nContinue? [Y/n] ")
+        assertEquals(TerminalAttention.WAITING, classifyAttention(s.tailText(16)))
+        assertEquals("", screen(rows = 48).tailText(16))
+    }
 }

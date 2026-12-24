@@ -22,12 +22,11 @@ import org.desklink.mobile.plugins.mousepad.DeskControls
 import org.desklink.mobile.plugins.mousepad.KeyCap
 import org.desklink.mobile.plugins.terminal.TerminalHeader
 import org.desklink.mobile.ui.about.AboutData
-import org.desklink.mobile.ui.about.AboutPerson
 import org.desklink.mobile.ui.compose.DeskTextButton
 import org.desklink.mobile.ui.compose.components.DeskTextField
 import org.desklink.mobile.ui.compose.components.DialogAction
 import org.desklink.mobile.ui.compose.components.GroupRow
-import org.desklink.mobile.ui.compose.components.RowGroup
+import org.desklink.mobile.ui.compose.screen.settings.SettingsGroup
 import org.desklink.mobile.ui.compose.components.ScreenHeader
 import org.desklink.mobile.ui.compose.components.DeskDialogCard
 import org.desklink.mobile.ui.compose.model.device.DeviceUiModel
@@ -96,7 +95,7 @@ abstract class Wave5Shots : ShotTest() {
 
     @Test fun subPage() = shoot("w5-subpage") {
         SettingsColumn("Control", onBack = {}, subtitle = "What $desk can do on this device") {
-            RowGroup {
+            SettingsGroup {
                 GroupRow("Mouse and keyboard", icon = R.drawable.sym_touchpad_mouse, subtitle = "Off", chevron = true, onClick = {})
                 GroupRow("Glide", icon = R.drawable.sym_mouse, subtitle = "$desk's pointer can cross onto this device", checked = true, onClick = {})
             }
@@ -104,14 +103,13 @@ abstract class Wave5Shots : ShotTest() {
     }
 
     @Test fun folderHeader() = shoot("w5-folder-header") {
-        Column(Modifier.fillMaxSize().background(tokens.bg)) { ScreenHeader({}, title = "Holidays 2026") {} }
+        Column(Modifier.fillMaxSize().background(tokens.bg)) { ScreenHeader({}) {} }
     }
 
     private val about = AboutData(
         "DeskLink", R.drawable.desklink_mark, "0.3.0", build = "20300 · debug", developer = "derpx06",
         developerURL = "https://github.com/derpx06", bugURL = "https://example.org/bug", sourceCodeURL = "https://example.org/src",
         privacyURL = "https://example.org/privacy",
-        upstreamAuthors = listOf(AboutPerson("Albert Vaca Cintora", R.string.maintainer_and_developer), AboutPerson("Aleix Pol", R.string.developer)),
     )
 
     @Test fun about() = shoot("w5-about") {

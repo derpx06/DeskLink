@@ -323,10 +323,11 @@ class TerminalScreen(
     /** All text, scrollback included, for tests and copy-all. */
     fun transcript(): String = synchronized(lock) { emulator.screen.transcriptText }
 
-    /** The visible screen's last [lastRows] rows as plain text; what a person would see. */
+    /** The last [lastRows] rows down to the last written one, as plain text (on a tall screen that is mostly empty the prompt is near the top). */
     fun tailText(lastRows: Int): String = synchronized(lock) {
-        val screenRows = emulator.mRows
-        emulator.screen.getSelectedText(0, (screenRows - lastRows).coerceAtLeast(0), emulator.mColumns, screenRows - 1)
+        val screen = emulator.screen
+        val last = (emulator.mRows - 1 downTo 0).firstOrNull { screen.getSelectedText(0, it, emulator.mColumns, it).isNotBlank() } ?: return ""
+        screen.getSelectedText(0, (last - lastRows + 1).coerceAtLeast(0), emulator.mColumns, last)
     }
 
     /**

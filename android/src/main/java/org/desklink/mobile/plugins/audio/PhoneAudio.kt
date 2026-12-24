@@ -8,6 +8,7 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.core.app.NotificationCompat
@@ -68,7 +69,26 @@ object PhoneAudio {
     private const val NOTIFICATION_ASK = 1735
 
     /** The desk whose request is waiting for the person, and what it wants. */
-    data class Pending(val deviceId: String, val remoteSessionId: String, val source: String, val at: Long = android.os.SystemClock.elapsedRealtime())
+    data class Pending(
+        val deviceId: String,
+        val remoteSessionId: String,
+        val source: String,
+        val at: Long = android.os.SystemClock.elapsedRealtime(),
+        /** Started on this phone ([Offer]): the person already said yes here, so DeskLink does not ask them again. */
+        val offered: Boolean = false,
+    )
+
+    /** "Play this phone's sound on <desk>" was tapped here: the desk is asked to ask ([remoteSessionId] is the message's own id). */
+    data class Offer(val deviceId: String, val remoteSessionId: String, val source: String)
+
+    var offer by mutableStateOf<Offer?>(null)
+
+    /** The desk's request for [source] answers this phone's own offer (used up by it). */
+    internal fun takeOffer(deviceId: String, source: String): Boolean =
+        offer?.takeIf { it.deviceId == deviceId && it.source == source }?.let { offer = null; true } ?: false
+
+    /** How long the computer has to answer an offer or a request for its sound. */
+    const val ANSWER_WAIT_MS = 6_000L
 
     @Volatile var pending: Pending? = null
 
@@ -91,9 +111,17 @@ object PhoneAudio {
     private fun prefs(context: Context) = PreferenceManager.getDefaultSharedPreferences(context)
 
     /** "Play <desk>'s sound here": asked again on every link while on. Off by default. */
-    fun playDeskSound(context: Context, deviceId: String) = prefs(context).getBoolean("desk_sound_$deviceId", false)
+    fun playDeskSound(context: Context, deviceId: String): Boolean {
+        choices // Read, so every switch for it follows a change made anywhere (a refusal, a stop at the computer).
+        return prefs(context).getBoolean("desk_sound_$deviceId", false)
+    }
 
-    fun setPlayDeskSound(context: Context, deviceId: String, on: Boolean) = prefs(context).edit { putBoolean("desk_sound_$deviceId", on) }
+    private var choices by mutableIntStateOf(0)
+
+    fun setPlayDeskSound(context: Context, deviceId: String, on: Boolean) {
+        prefs(context).edit { putBoolean("desk_sound_$deviceId", on) }
+        choices++
+    }
 
     /** "Let <desk> play sound here": the desk may start its sound unasked (A2). On by default. */
     fun deskMayPlay(context: Context, deviceId: String) = prefs(context).getBoolean("desk_sound_push_$deviceId", true)
@@ -104,6 +132,10 @@ object PhoneAudio {
     fun shareSoundMuted(context: Context, deviceId: String) = prefs(context).getBoolean("share_sound_muted_$deviceId", false)
 
     fun setShareSoundMuted(context: Context, deviceId: String, muted: Boolean) = prefs(context).edit { putBoolean("share_sound_muted_$deviceId", muted) }
+
+    /** Whether a shared screen's sound may ask for Android's permission: the first time only. */
+    fun firstShareSoundAsk(context: Context): Boolean =
+        !prefs(context).getBoolean("share_sound_asked", false).also { if (!it) prefs(context).edit { putBoolean("share_sound_asked", true) } }
 
     fun volume(context: Context, deviceId: String) = prefs(context).getInt("desk_sound_volume_$deviceId", 100)
 
@@ -143,7 +175,8 @@ object PhoneAudio {
         val open = Intent(context, PhoneAudioActivity::class.java)
             .putExtra(PhoneAudioActivity.EXTRA_DEVICE, request.deviceId)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        val tap = PendingIntent.getActivity(context, NOTIFICATION_ASK, open, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+        // The heads-up names the computer and what it wants: a tap on it is told apart from a screen that opened by itself.
+        val tap = PendingIntent.getActivity(context, NOTIFICATION_ASK, Intent(open).putExtra(PhoneAudioActivity.EXTRA_TAPPED, true), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
         val title = context.getString(if (request.source == "mic") R.string.audio_request_mic else R.string.audio_request_sound, deskName)
         val notification = NotificationCompat.Builder(context, NotificationHelper.Channels.REQUESTS)
             .setSmallIcon(R.drawable.ic_notification)
@@ -164,10 +197,10 @@ object PhoneAudio {
         // screen opens at once too, and takes the heads-up down.
         opened = false
         answered = false
-        if (LifecycleHelper.isInForeground) runCatching { context.startActivity(open) }
+        val shown = LifecycleHelper.isInForeground && runCatching { context.startActivity(open) }.isSuccess
         val app = context.applicationContext
         // Nobody saw the question (notifications off or the channel blocked) or answered it: the computer is told, in words.
-        when (RequestReach.check(context, NotificationHelper.Channels.REQUESTS)) {
+        if (!shown) when (RequestReach.check(context, NotificationHelper.Channels.REQUESTS)) {
             RequestReach.Verdict.NOTIFICATIONS_OFF -> {
                 AppLog.event("audio", "request not shown: notifications are off")
                 end(app, request, "notifications")
@@ -193,6 +226,14 @@ object PhoneAudio {
         pending = null
         clearAsk(context, deviceId)
         screen?.invoke()
+    }
+
+    /** The computer's refusal to send its sound, or to take this phone's: its own words, not this phone's. */
+    fun deskRefusalRes(reason: String?): Int = when (reason) {
+        "unsupported" -> R.string.audio_desk_unsupported
+        "busy" -> R.string.audio_desk_busy
+        "no_share" -> R.string.audio_desk_no_share
+        else -> R.string.audio_desk_refused
     }
 
     /** What to tell the person on the phone when a request ends for a reason that is not their own "no" (null for that). */

@@ -129,6 +129,9 @@ object PhoneAudioEngine {
 
     /** The capture could not be opened (a stopped projection): said once, not tried again for every 10 ms buffer. */
     @Volatile private var captureFailed = false
+
+    /** Tells whoever started phone sound that it cannot be captured (on the recording thread): silence is never passed off as sound. */
+    @Volatile var onCaptureFailed: (() -> Unit)? = null
     private var nextSlotNs = 0L
 
     /** Sleeps until this buffer's slot has passed, so filled buffers go out in real time. */
@@ -174,7 +177,8 @@ object PhoneAudioEngine {
                 .also { it.startRecording() }
         }.onFailure {
             captureFailed = true
-            Log.w(TAG, "Phone sound capture did not start (${it.javaClass.simpleName}); sending silence")
+            Log.w(TAG, "Phone sound capture did not start (${it.javaClass.simpleName})")
+            onCaptureFailed?.invoke()
         }.getOrNull()?.also { capture = it }
     }
 

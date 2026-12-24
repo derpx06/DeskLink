@@ -48,7 +48,6 @@ import androidx.compose.ui.unit.sp
 import org.desklink.mobile.R
 import org.desklink.mobile.extensions.safeDrawingBottomPadding
 import org.desklink.mobile.ui.about.AboutData
-import org.desklink.mobile.ui.about.AboutPerson
 import org.desklink.mobile.ui.compose.DeskLinkShape
 import org.desklink.mobile.ui.compose.DeskLinkTheme
 import org.desklink.mobile.ui.compose.DeskLinkType
@@ -68,7 +67,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
 import org.desklink.mobile.ui.compose.components.DeskLinkThemePreviews
 import org.desklink.mobile.ui.compose.components.GroupRow
-import org.desklink.mobile.ui.compose.components.RowGroup
 import org.desklink.mobile.ui.compose.components.SectionLabel
 import org.desklink.mobile.ui.compose.tokens
 
@@ -134,36 +132,15 @@ fun AboutScreen(
                 }
             }
         }
-        item {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                SectionLabel(stringResource(R.string.about_credits))
-                val url = aboutData.developerURL
-                AboutGroup {
-                    AboutRow(aboutData.developer, R.drawable.sym_person, stringResource(R.string.about_developer_role), IconHues.more, url?.let { { onOpenUrl(it) } }) {
-                        if (url != null) OpenIcon()
-                    }
-                }
-            }
-        }
-        if (aboutData.upstreamAuthors.isNotEmpty()) {
-            item {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    SectionLabel(stringResource(R.string.about_based_on))
-                    UpstreamCard(aboutData.upstreamAuthors)
-                }
-            }
-        }
     }
     }
 }
 
-/** Rows on one glass group (20 dp radius, a hairline), a hairline between them from the text on. */
+/** Rows on one card, the same card as the settings: a line between them, from the words on. */
 @Composable
-private fun AboutGroup(content: @Composable () -> Unit) {
-    Column(Modifier.fillMaxWidth().glass(RoundedCornerShape(20.dp)).clip(RoundedCornerShape(20.dp))) { content() }
-}
+private fun AboutGroup(content: @Composable () -> Unit) = org.desklink.mobile.ui.compose.screen.settings.SettingsGroup(content = content)
 
-/** One row of a group: a 40 dp hue-tinted tile, the title, one dim line, and what trails it (a faint 16 dp glyph). */
+/** One row: the feature-coloured tile, the title, one dim line, and what trails it. */
 @Composable
 private fun AboutRow(
     title: String,
@@ -174,23 +151,7 @@ private fun AboutRow(
     modifier: Modifier = Modifier,
     chevron: Boolean = false,
     trailing: @Composable RowScope.() -> Unit = {},
-) {
-    val t = tokens
-    val tint = t.hueTint(hue)
-    Row(
-        modifier.fillMaxWidth().then(if (onClick != null) Modifier.clickable(role = Role.Button, onClick = onClick) else Modifier)
-            .heightIn(min = 64.dp).padding(horizontal = 14.dp, vertical = 12.dp),
-        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp),
-    ) {
-        IconTile(icon, size = 40.dp, container = tint.tile, content = tint.glyph)
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(title, style = DeskLinkType.rowTitle, color = t.text)
-            if (summary != null) Text(summary, style = DeskLinkType.rowSummary, color = t.textDim)
-        }
-        trailing()
-        if (chevron) Icon(painterResource(R.drawable.sym_chevron_right), contentDescription = null, tint = t.textFaint, modifier = Modifier.size(16.dp))
-    }
-}
+) = GroupRow(title, modifier, icon = icon, subtitle = summary, hue = hue, onClick = onClick, chevron = chevron, trailing = trailing)
 
 /** The app: its glass mark, name, one line and the version, centred on the page. */
 @Composable
@@ -260,7 +221,7 @@ private fun WhatsNew(version: String, startOpen: Boolean) {
     var open by rememberSaveable { mutableStateOf(startOpen) }
     val toggle = { open = !open }
     val reduced = org.desklink.mobile.ui.compose.components.rememberReducedMotion()
-    AboutGroup {
+    AboutGroup { Column {
         AboutRow(
             stringResource(R.string.about_whats_new, version), R.drawable.sym_description,
             if (open) null else stringResource(R.string.about_whats_new_show), IconHues.notes, toggle,
@@ -274,7 +235,7 @@ private fun WhatsNew(version: String, startOpen: Boolean) {
             enter = if (reduced) androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(90)) else androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(220)) + androidx.compose.animation.expandVertically(androidx.compose.animation.core.tween(280)),
             exit = if (reduced) androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(90)) else androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(160)) + androidx.compose.animation.shrinkVertically(androidx.compose.animation.core.tween(160)),
         ) {
-            Column(Modifier.fillMaxWidth().padding(start = 68.dp, end = 16.dp, bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Column(Modifier.fillMaxWidth().padding(start = 66.dp, end = 16.dp, bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 stringArrayResource(R.array.about_whats_new_items).forEach { line ->
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         Text("\u2022", style = DeskLinkType.body, color = t.textDim)
@@ -283,24 +244,7 @@ private fun WhatsNew(version: String, startOpen: Boolean) {
                 }
             }
         }
-    }
-}
-
-/** Whose work DeskLink is built on, as plain text: the people, what each did, and that DeskLink is not made or endorsed by KDE. */
-@Composable
-private fun UpstreamCard(authors: List<AboutPerson>) {
-    val t = tokens
-    Column(Modifier.fillMaxWidth().glass(RoundedCornerShape(20.dp)).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Text(stringResource(R.string.about_based_on_body), fontSize = 15.sp, lineHeight = 21.sp, color = t.text)
-        authors.forEach { author ->
-            Column(Modifier.fillMaxWidth()) {
-                Text(author.name, fontSize = 15.sp, lineHeight = 20.sp, color = t.text)
-                author.task?.let { Text(stringResource(it), fontSize = 13.sp, lineHeight = 18.sp, color = t.textDim) }
-            }
-        }
-        Text(stringResource(R.string.everyone_else), fontSize = 13.sp, lineHeight = 18.sp, color = t.textDim)
-        Text(stringResource(R.string.about_not_kde), fontSize = 13.sp, lineHeight = 18.sp, color = t.textDim)
-    }
+    } }
 }
 
 /** The row opens a web page outside the app. */
@@ -321,7 +265,6 @@ private fun AboutScreenPreview() {
         developerURL = "https://github.com/derpx06",
         bugURL = "https://github.com/derpx06/DeskLink/issues",
         sourceCodeURL = "https://github.com/derpx06/DeskLink",
-        upstreamAuthors = listOf(AboutPerson("KDE Connect author", R.string.developer)),
     )
     DeskLinkTheme(context = LocalContext.current) {
         Surface { AboutScreen(sample, onOpenUrl = {}, onCopyDetails = {}, onLicensesClicked = {}) }

@@ -25,7 +25,7 @@ import org.robolectric.annotation.GraphicsMode
 /** The shared frame, TwoPane, AllowRow, rows and hero card at sw320 / sw600 / sw840 and in landscape. Touch targets are checked by the shot harness. */
 abstract class FoundationAdaptiveShots : ShotTest() {
     @Test fun frame() = shoot("fnd-frame") {
-        DeskScreenFrame(title = "Computers", onBack = {}) {
+        DeskScreenFrame(onBack = {}) {
             TwoPane(
                 list = {
                     Column(Modifier.padding(16.dp)) {

@@ -221,8 +221,7 @@ public class KeyListenerView extends View {
      */
     @Override
     public boolean onKeyDown(int keyCode, KeyEvent event) {
-        if (keyCode == KeyEvent.KEYCODE_BACK) {
-            //We don't want to swallow the back button press
+        if (isPhoneKey(keyCode, event)) {
             return false;
         }
         sendHardwareKey(keyCode, event);
@@ -231,7 +230,12 @@ public class KeyListenerView extends View {
 
     @Override
     public boolean onKeyUp(int keyCode, KeyEvent event) {
-        return keyCode != KeyEvent.KEYCODE_BACK;
+        return !isPhoneKey(keyCode, event);
+    }
+
+    /** Back, the volume keys and the like are for this phone, not for the computer: never swallowed. */
+    private static boolean isPhoneKey(int keyCode, KeyEvent event) {
+        return event.isSystem() && SpecialKeysMap.get(keyCode, -1) == -1;
     }
 
     private void sendHardwareKey(int keyCode, KeyEvent event) {
@@ -283,6 +287,7 @@ public class KeyListenerView extends View {
             np.set("key", String.valueOf(keyCharacter).toLowerCase(java.util.Locale.ROOT));
         } else {
             //A normal key, but still not handled by the KeyInputConnection (happens with numbers)
+            if (event.getUnicodeChar() == 0) return; // a key with no character (a function key the map does not know)
             np.set("key", String.valueOf((char) event.getUnicodeChar()));
         }
 

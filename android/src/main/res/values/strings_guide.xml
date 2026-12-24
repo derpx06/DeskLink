@@ -7,6 +7,17 @@
     <string name="ob_glance_kicker">Welcome to DeskLink</string>
     <string name="ob_glance_title">Your devices, together</string>
     <string name="ob_welcome_body">Screens, files, clipboard, notifications and terminals on both, straight over your own network.</string>
+    <string name="ob_welcome_can">What you can do</string>
+    <string name="ob_welcome_can_title">Everything within reach</string>
+    <string name="ob_welcome_can_screen">See it here and use it with your fingers</string>
+    <string name="ob_welcome_can_files">Files and clipboard</string>
+    <string name="ob_welcome_can_files_line">Send files and copied text both ways</string>
+    <string name="ob_welcome_can_alerts">Notifications and calls</string>
+    <string name="ob_welcome_can_alerts_line">See them and reply on the computer</string>
+    <string name="ob_welcome_can_terminals_line">The same session open on both</string>
+    <string name="ob_welcome_start">Set it up</string>
+    <string name="ob_welcome_next">Next</string>
+    <string name="ob_welcome_page">Page %1$d of %2$d</string>
     <string name="ob_glance_steps">Start in 3 steps</string>
     <string name="ob_glance_step_install">Install DeskLink on both</string>
     <string name="ob_glance_step_pair">Pair once with a code</string>

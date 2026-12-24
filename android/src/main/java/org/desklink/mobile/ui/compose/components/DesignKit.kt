@@ -49,6 +49,7 @@ import org.desklink.mobile.ui.compose.LocalReducedMotion
 import org.desklink.mobile.ui.compose.DeskLinkColors
 import org.desklink.mobile.ui.compose.pressScale
 import org.desklink.mobile.ui.compose.tokens
+import org.desklink.mobile.ui.compose.hueTint
 import org.desklink.mobile.ui.compose.isHighContrast
 import androidx.compose.ui.graphics.drawOutline
 
@@ -150,9 +151,10 @@ fun BentoHeroCard(
 @Composable
 fun BentoSmallCard(
     @DrawableRes icon: Int, label: String, onClick: () -> Unit,
-    modifier: Modifier = Modifier, enabled: Boolean = true, onDisabledClick: (() -> Unit)? = null,
+    modifier: Modifier = Modifier, hue: Color, enabled: Boolean = true, onDisabledClick: (() -> Unit)? = null,
 ) {
     val t = tokens
+    val tint = t.hueTint(hue)
     val shape = RoundedCornerShape(24.dp)
     Column(
         modifier.heightIn(min = 84.dp).pressScale().clip(shape).background(t.surface).hairlineInset(shape)
@@ -161,7 +163,7 @@ fun BentoSmallCard(
             .padding(horizontal = 16.dp, vertical = 14.dp),
         verticalArrangement = Arrangement.SpaceBetween,
     ) {
-        Icon(painterResource(icon), contentDescription = null, tint = t.accentText, modifier = Modifier.size(22.dp))
+        IconTile(icon, size = 32.dp, radius = 11.dp, container = tint.tile, content = tint.glyph)
         Text(label, style = DeskLinkType.rowTitle, color = t.text, maxLines = 2)
     }
 }

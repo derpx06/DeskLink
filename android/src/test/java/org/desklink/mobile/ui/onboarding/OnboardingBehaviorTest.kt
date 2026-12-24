@@ -33,8 +33,20 @@ class OnboardingBehaviorTest {
         compose.onNodeWithText("Your devices, together").assertExists()
         assertEquals(0, compose.onAllNodes(hasText("Explore first")).fetchSemanticsNodes().size)
         assertEquals(0, compose.onAllNodes(hasText("Pair with a computer")).fetchSemanticsNodes().size)
+        repeat(2) { compose.onNodeWithText("Next").performClick(); compose.waitForIdle() }
         compose.onNodeWithText("Done").performClick()
         assertEquals(1, done)
+    }
+
+    @Test
+    fun backGoesToThePageBefore() {
+        compose.setContent { DeskLinkFixedTheme(compose.activity, false) { OnboardingRoute(paired = false, onPair = {}, onSkip = {}) } }
+        compose.onNodeWithText("Next").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("Everything within reach").assertExists()
+        compose.runOnUiThread { compose.activity.onBackPressedDispatcher.onBackPressed() }
+        compose.waitForIdle()
+        compose.onNodeWithText("Your devices, together").assertExists()
     }
 
     @Test

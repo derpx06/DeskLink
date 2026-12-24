@@ -34,8 +34,8 @@ fun DeskLinkColors.withBackground(choice: BackgroundChoice): DeskLinkColors = wh
     isHighContrast || choice == BackgroundChoice.PAPER -> this
     choice == BackgroundChoice.MIDNIGHT ->
         if (!isDark) this else copy(
-            bg = Color(0xFF090A0F), surface = Color(0xFF12141B), surface2 = Color(0xFF1A1D26), raised = Color(0xFF161922),
-            sheet = Color(0xFF20232E), navBar = Color(0xFF0F1117),
+            bg = Color(0xFF090A0F), surface = Color(0xFF262A36), surface2 = Color(0xFF313542), raised = Color(0xFF2B2F3C),
+            sheet = Color(0xFF333745), navBar = Color(0xFF20232E),
         )
     else -> {
         val k = if (isDark) 0.07f else 0.05f

@@ -11,6 +11,7 @@ import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.TextFieldValue
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.desklink.mobile.R
@@ -19,6 +20,9 @@ import org.desklink.mobile.plugins.notes.editor.Block
 import org.desklink.mobile.plugins.notes.editor.EditResult
 import org.desklink.mobile.plugins.notes.editor.EditorController
 import org.desklink.mobile.ui.compose.components.DeskToast
+
+/** Storing what was picked goes on when the editor closes or the phone is turned: the copy was cut off and never named in the note. */
+private val imports = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
 /**
  * What the editor gives the attachment UI: the note it edits and its live manifest, and where lines go. One per open note;
@@ -33,6 +37,8 @@ class AttEnv(
     val c: EditorController,
 ) {
     var meta: NoteMeta by mutableStateOf(NoteMeta.EMPTY)
+    /** The editor was left (or shows a newer version): what is still being stored goes into the note itself, not the screen. */
+    var gone = false
     var menu by mutableStateOf(false)
     var viewing by mutableStateOf<String?>(null)
     var gallery by mutableStateOf(false)
@@ -54,7 +60,7 @@ class AttEnv(
     /** Stores [uris] in this note and puts their lines into the body; refusals are said, never silent. */
     fun attach(uris: List<Uri>, replacing: String? = null) {
         val id = noteId() ?: ensureNote() ?: return toast(context.getString(R.string.att_err_no_note))
-        scope.launch {
+        imports.launch {
             val lines = mutableListOf<String>()
             var warn = false
             for (uri in uris.take(AttLimitsUi.PICK_AT_ONCE)) {
@@ -65,7 +71,9 @@ class AttEnv(
                 }
             }
             if (lines.isEmpty()) return@launch
-            if (replacing != null) {
+            if (gone) {
+                if (!withContext(Dispatchers.IO) { Attachments.nameIn(context, id, lines, replacing) }) toast(context.getString(R.string.att_err_no_note))
+            } else if (replacing != null) {
                 lines.firstOrNull()?.let { l -> setLine(replacing, l) }
                 withContext(Dispatchers.IO) { Attachments.remove(context, id, replacing) }
                 lines.drop(1).takeIf { it.isNotEmpty() }?.let(::insert)
@@ -77,14 +85,18 @@ class AttEnv(
     /** A photo the camera wrote to [file]: stored, then the file is deleted whatever happened. */
     fun attachCameraFile(file: java.io.File) {
         val id = noteId() ?: ensureNote() ?: run { file.delete(); return toast(context.getString(R.string.att_err_no_note)) }
-        scope.launch {
+        imports.launch {
             try {
                 val r = withContext(Dispatchers.IO) {
                     if (file.length() <= 0) AttImport.Result.Refused("unreadable")
                     else Attachments.add(context, id, Picked(file.name, "image/jpeg", file.length()) { file.inputStream() })
                 }
                 when (r) {
-                    is AttImport.Result.Added -> insert(listOf(AttRef.forEntry(r.hash, r.entry).line()))
+                    is AttImport.Result.Added -> {
+                        val line = listOf(AttRef.forEntry(r.hash, r.entry).line())
+                        if (!gone) insert(line)
+                        else if (!withContext(Dispatchers.IO) { Attachments.nameIn(context, id, line) }) toast(context.getString(R.string.att_err_no_note))
+                    }
                     is AttImport.Result.Refused -> toast(AttMessages.refusal(context, r))
                 }
             } finally {

@@ -86,6 +86,7 @@ abstract class UpdateShots : ShotTest() {
             UpdatesSettings(base.copy(status = CheckStatus.UpToDate("0.3.0", "Nov 17, 20:04"), skippedVersion = "0.4.0"), none)
             UpdatesSettings(base.copy(status = CheckStatus.Checking, enabled = false), none)
             UpdatesSettings(base.copy(status = CheckStatus.Failed, stableSelectable = true), none)
+            UpdatesSettings(base.copy(status = CheckStatus.NonePublished("0.3.0")), none)
             UpdatesSettings(base.copy(configured = false), none)
         }
     }

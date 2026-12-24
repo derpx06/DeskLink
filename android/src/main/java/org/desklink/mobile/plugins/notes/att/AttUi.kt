@@ -72,6 +72,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.desklink.mobile.R
+import org.desklink.mobile.helpers.PermissionRecovery
 import org.desklink.mobile.plugins.notes.AttLimits
 import org.desklink.mobile.ui.compose.DeskIconButton
 import org.desklink.mobile.ui.compose.DeskLinkType
@@ -111,15 +112,23 @@ fun rememberAttPickers(env: AttEnv) {
             env.toast(res.getString(if (ok) R.string.att_saved else R.string.att_err_unreadable))
         }
     }
+    fun takePhoto() {
+        val f = AttExternal.cameraFile(context)
+        camera = f.path
+        runCatching { shot.launch(AttExternal.cameraUri(context, f)) }.onFailure { f.delete(); camera = null; env.toast(res.getString(R.string.att_err_no_camera)) }
+    }
+    // Android refuses the camera app to an app that names the camera permission (the QR scan does) and does not have it.
+    val allowCamera = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok ->
+        PermissionRecovery.onResult(context, ok)
+        if (ok) takePhoto()
+    }
     env.launch = { what ->
         when (what) {
             "image" -> media.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo))
             "file" -> files.launch(arrayOf("*/*"))
-            "camera" -> {
-                val f = AttExternal.cameraFile(context)
-                camera = f.path
-                runCatching { shot.launch(AttExternal.cameraUri(context, f)) }.onFailure { f.delete(); camera = null; env.toast(res.getString(R.string.att_err_no_camera)) }
-            }
+            "camera" ->
+                if (context.checkSelfPermission(android.Manifest.permission.CAMERA) == android.content.pm.PackageManager.PERMISSION_GRANTED) takePhoto()
+                else PermissionRecovery.requestOrExplain(context, arrayOf(android.Manifest.permission.CAMERA)) { allowCamera.launch(it.first()) }
             "paste" -> clipboardImage(context)?.let { env.attach(listOf(it)) }
         }
     }

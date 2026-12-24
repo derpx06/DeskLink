@@ -172,4 +172,12 @@ class RichEditorTest {
         s.update(s.key(0), TextFieldValue("# ", TextRange(2), composition = TextRange(0, 2)))
         assertTrue(s.blocks[0].current is Paragraph)
     }
+
+    @Test fun aColumnIsAddedToATableWithAShortRow() {
+        val rows = listOf(listOf("a", "b"), listOf("---", "---"), listOf("x"))
+        assertEquals(
+            listOf(listOf("a", "b", ""), listOf("---", "---", "---"), listOf("x", "", "")),
+            TableGrid.apply(rows, TableOp.ADD_COLUMN, TableGrid.Cell(0, 1)),
+        )
+    }
 }

@@ -20,9 +20,7 @@ import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -64,16 +62,7 @@ fun NewTerminalSheet(
     /** Always a shell (null launcher), in the folder (null for the desk's default). */
     onStart: (launcher: String?, cwd: String?) -> Unit,
 ) {
-    val t = tokens
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-        sheetMaxWidth = 560.dp,
-        containerColor = t.surface2.copy(alpha = 1f),
-        scrimColor = androidx.compose.ui.graphics.Color.Black.copy(alpha = org.desklink.mobile.ui.compose.components.SHEET_SCRIM),
-        // The stock handle: TalkBack names it and it expands or collapses the sheet.
-        dragHandle = { androidx.compose.material3.BottomSheetDefaults.DragHandle(width = 32.dp, height = 4.dp, color = t.hairlineStrong) },
-    ) { NewTerminalSheetBody(deskName, folders, onStart) }
+    org.desklink.mobile.ui.compose.components.DeskBottomSheet(onDismiss) { NewTerminalSheetBody(deskName, folders, onStart) }
 }
 
 /** What the New terminal sheet holds (the screenshot harness draws it without the sheet window). */
@@ -85,7 +74,7 @@ internal fun NewTerminalSheetBody(deskName: String, folders: List<String>, onSta
     var folder by rememberSaveable { mutableIntStateOf(0) }
     Column(Modifier.padding(start = 20.dp, end = 20.dp, bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text(stringResource(R.string.terminal_new_terminal), style = DeskLinkType.cardTitle.copy(fontWeight = FontWeight.Medium), modifier = Modifier.semantics { heading() })
+            Text(stringResource(R.string.terminal_new_terminal), style = DeskLinkType.screenTitle, color = t.text, modifier = Modifier.semantics { heading() })
             Text(stringResource(R.string.terminal_new_runs_on, deskName), style = DeskLinkType.body, color = t.textDim)
         }
         if (folders.isNotEmpty()) {
@@ -106,10 +95,10 @@ internal fun NewTerminalSheetBody(deskName: String, folders: List<String>, onSta
                             style = DeskLinkType.meta,
                             maxLines = 1,
                             overflow = TextOverflow.MiddleEllipsis,
-                            color = if (selected) t.onAccentContainer else t.text,
+                            color = if (selected) t.onAccent else t.text,
                             modifier = Modifier
                                 .widthIn(max = 220.dp)
-                                .background(if (selected) t.accentContainer else Color.Transparent, RoundedCornerShape(18.dp))
+                                .background(if (selected) t.accent else Color.Transparent, RoundedCornerShape(18.dp))
                                 .border(1.dp, if (selected) Color.Transparent else t.hairlineStrong, RoundedCornerShape(18.dp))
                                 .padding(horizontal = 14.dp, vertical = 10.dp),
                         )
@@ -128,7 +117,7 @@ internal fun NewTerminalSheetBody(deskName: String, folders: List<String>, onSta
 
 @Composable
 fun TerminalRenameDialog(initial: String, onDismiss: () -> Unit, onConfirm: (String) -> Unit) {
-    var text by remember { mutableStateOf(initial) }
+    var text by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(initial) }
     DeskDialog(
         onDismissRequest = onDismiss,
         title = stringResource(R.string.terminal_rename),

@@ -125,11 +125,14 @@ public class FindMyPhonePlugin extends Plugin {
         intent.addFlags(Intent.FLAG_RECEIVER_FOREGROUND);
         intent.setAction(FindMyPhoneReceiver.ACTION_FOUND_IT);
         intent.putExtra(FindMyPhoneReceiver.EXTRA_DEVICE_ID, getDevice().getDeviceId());
+        // Two computers may ring at once: Android takes intents that differ only in extras for one, and Stop then stopped the other.
+        Uri computer = Uri.fromParts("desklink-ring", getDevice().getDeviceId(), null);
+        intent.setData(computer);
 
         int flags = PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE;
         PendingIntent stop = PendingIntent.getBroadcast(context, 0, intent, flags);
         PendingIntent found = PendingIntent.getBroadcast(context, 2, intent, flags);
-        PendingIntent open = PendingIntent.getActivity(context, 1, FindMyPhoneActivity.Companion.intent(context, getDevice().getDeviceId()), flags);
+        PendingIntent open = PendingIntent.getActivity(context, 1, FindMyPhoneActivity.Companion.intent(context, getDevice().getDeviceId()).setData(computer), flags);
 
         createNotification(open, stop, found);
     }

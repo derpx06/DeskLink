@@ -40,7 +40,9 @@ import org.robolectric.annotation.GraphicsMode
  */
 abstract class FirstRunShots : ShotTest() {
     @Test fun firstRun() = shoot("fr-first-run") { OnboardingScreen(paired = false, onPair = {}, onSkip = {}) }
-    @Test fun firstRunReplayPaired() = shoot("fr-first-run-replay") { OnboardingScreen(paired = true, onPair = {}, onSkip = {}) }
+    @Test fun firstRunCan() = shoot("fr-first-run-2") { OnboardingScreen(paired = false, onPair = {}, onSkip = {}, startPage = 1) }
+    @Test fun firstRunStart() = shoot("fr-first-run-3") { OnboardingScreen(paired = false, onPair = {}, onSkip = {}, startPage = 2) }
+    @Test fun firstRunReplayPaired() = shoot("fr-first-run-replay") { OnboardingScreen(paired = true, onPair = {}, onSkip = {}, startPage = 2) }
 
     private val guideState = HomeState("d1", "arch-desk", DeviceConnection.LOCAL, listOf(ComputerRow("d1", "arch-desk", DeviceConnection.LOCAL)))
     @Test fun guideUnpaired() = shoot("fr-guide-unpaired") { GuideScreen(null, onBack = {}, onAction = {}, trouble = setupRows.filter { it.id == "battery" || it.id == "oem" }) }

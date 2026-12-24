@@ -14,6 +14,7 @@ package org.desklink.mobile.ui
 object BlockedActions {
     /** String resource -> the action shown with it. */
     val STRINGS: Map<String, String> = mapOf(
+        "sound_calls_there_summary" to "the row itself: it opens Android's Bluetooth settings",
         "pair_choose_body" to "the connect choices directly under it",
         "access_guide_step3" to "the guide's Open Accessibility settings button above it",
         "access_guide_restart3" to "the guide's Open Accessibility settings button above it",
@@ -36,8 +37,6 @@ object BlockedActions {
         "widget_cd_open_app" to "is the action: opens DeskLink",
         "bucket_turn_on" to "is the action",
         "bucket_turn_on_title" to "a question heading: the Turn on the Bucket button is directly under it",
-        "everything_step_turn_on" to "the Everything row's Turn on button (turns the switch on, then asks for its permission)",
-        "everything_glide_off" to "the Everything Glide row's Turn on button",
         "bucket_home_off" to "the card opens the Bucket, whose Turn on button turns it on",
         "setup_step_notification_access" to "the step's button opens Android's notification access page",
         "home_turn_on" to "is the action",

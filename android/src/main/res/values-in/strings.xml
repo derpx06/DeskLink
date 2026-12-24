@@ -161,16 +161,5 @@
   <string name="easter_egg">Easter Egg</string>
   <string name="version">Versi %s</string>
   <string name="click_here_to_type">Ketuk di sini untuk mengetik</string>
-  <string name="maintainer_and_developer">Perawat dan pengembang</string>
-  <string name="developer">Pengembang</string>
-  <string name="apple_support">Dukungan macOS. Bekerja pada dukungan iOS</string>
-  <string name="bug_fixes_and_general_improvements">Perbaikan kutu dan peningkatan umum</string>
-  <string name="samoilenko_yuri_task">Implementasi SFTP, perbaikan kutu dan peningkatan pada umumnya</string>
-  <string name="aniket_kumar_task">Peningkatan plugin SMS</string>
-  <string name="alex_fiestas_task">Peningkatan plugin kontak</string>
-  <string name="maxim_leshchenko_task">Peningkatan UI dan halaman tentang ini</string>
-  <string name="holger_kaelberer_task">Plugin keyboard jarak jauh dan perbaikan kutu</string>
-  <string name="saikrishna_arcot_task">Dukungan untuk penggunaan keyboard di dalam plugin masukan jarak jauh, perbaikan kutu dan peningkatan pada umumnya</string>
-  <string name="everyone_else">Semua orang yang telah berkontribusi pada DeskLink selama bertahun-tahun</string>
   <string name="send_clipboard">Kirim papan klip</string>
 </resources>

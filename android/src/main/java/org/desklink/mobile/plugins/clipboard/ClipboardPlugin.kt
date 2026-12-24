@@ -110,6 +110,7 @@ class ClipboardPlugin : Plugin() {
 
     private fun sendConnectPacket() {
         if (ClipboardListener.instance(context).fromPeer) return // another computer's copy is not this phone's to pass on
+        if (ClipboardListener.instance(context).currentSensitive) return // a password goes only where it was sent by hand
         val content = ClipboardListener.instance(context).currentContent?.takeIf(::fitsWire) ?: return // Send clipboard only if it had been initialized
         val np = NetworkPacket(PACKET_TYPE_CLIPBOARD_CONNECT)
         val timestamp = ClipboardListener.instance(context).updateTimestamp

@@ -11,7 +11,11 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
+import org.desklink.mobile.ui.compose.HueTint
+import org.desklink.mobile.ui.compose.hueTint
 import org.desklink.mobile.ui.compose.screenTopPadding
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.layout.layoutId
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.semantics.heading
 import androidx.compose.foundation.border
@@ -128,16 +132,17 @@ internal fun InsetDivider(start: androidx.compose.ui.unit.Dp = 68.dp) {
     Box(Modifier.fillMaxWidth().padding(start = start, end = 0.dp).height(1.dp).background(tokens.hairline))
 }
 
-/** A neutral rounded tile with one monochrome glyph; [done] tints it with the accent. 38 dp, 11 dp corners (40 / 13 when [size] is 40). */
+/** A rounded tile with one glyph: neutral, in its page's own [hue], or in the accent when [done]. 38 dp, 11 dp corners (40 / 13 when [size] is 40). */
 @Composable
-internal fun SettingsTile(@androidx.annotation.DrawableRes icon: Int, done: Boolean = false, size: androidx.compose.ui.unit.Dp = 38.dp) {
+internal fun SettingsTile(@androidx.annotation.DrawableRes icon: Int, done: Boolean = false, size: androidx.compose.ui.unit.Dp = 38.dp, hue: androidx.compose.ui.graphics.Color? = null) {
     val t = tokens
+    val tint = hue?.let { t.hueTint(it) } ?: if (done) HueTint(t.accentText, t.accentContainer) else HueTint(t.text, t.surface2)
     Box(
         Modifier.size(size).clip(androidx.compose.foundation.shape.RoundedCornerShape(if (size >= 40.dp) 13.dp else 11.dp))
-            .background(if (done) t.accentContainer else t.surface2),
+            .background(tint.tile),
         contentAlignment = Alignment.Center,
     ) {
-        androidx.compose.material3.Icon(androidx.compose.ui.res.painterResource(icon), contentDescription = null, tint = if (done) t.accentText else t.text, modifier = Modifier.size(20.dp))
+        androidx.compose.material3.Icon(androidx.compose.ui.res.painterResource(icon), contentDescription = null, tint = tint.glyph, modifier = Modifier.size(20.dp))
     }
 }
 
@@ -182,20 +187,26 @@ internal fun SettingsGroup(modifier: Modifier = Modifier, content: @Composable (
     val t = tokens
     val shape = androidx.compose.foundation.shape.RoundedCornerShape(24.dp)
     val line = t.hairline
-    val lines = androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf<List<Int>>(emptyList()) }
+    // Each line's top and where it starts: under the words of the row below it, to the card's end.
+    val lines = androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf<List<Pair<Int, androidx.compose.ui.unit.Dp>>>(emptyList()) }
     androidx.compose.ui.layout.Layout(
         content = content,
         modifier = modifier.fillMaxWidth().clip(shape).background(t.surface, shape).border(1.dp, t.hairline, shape)
-            .drawBehind { lines.value.forEach { y -> drawRect(line, androidx.compose.ui.geometry.Offset(16.dp.toPx(), y.toFloat()), androidx.compose.ui.geometry.Size(size.width - 16.dp.toPx(), 1.dp.toPx())) } },
+            .drawBehind {
+                lines.value.forEach { (y, start) ->
+                    val left = if (layoutDirection == androidx.compose.ui.unit.LayoutDirection.Ltr) start.toPx() else 0f
+                    drawRect(line, androidx.compose.ui.geometry.Offset(left, y.toFloat()), androidx.compose.ui.geometry.Size(size.width - start.toPx(), 1.dp.toPx()))
+                }
+            },
     ) { measurables, constraints ->
         val rule = 1.dp.roundToPx()
         val loose = constraints.copy(minHeight = 0)
         val placeables = measurables.map { it.measure(loose) }
         val height = placeables.sumOf { it.height } + rule * (placeables.size - 1).coerceAtLeast(0)
-        val ys = mutableListOf<Int>()
+        val ys = mutableListOf<Pair<Int, androidx.compose.ui.unit.Dp>>()
         var y = 0
         placeables.forEachIndexed { i, p ->
-            if (i > 0) { ys += y; y += rule }
+            if (i > 0) { ys += y to org.desklink.mobile.ui.compose.components.rowTextStart(measurables[i].layoutId == org.desklink.mobile.ui.compose.components.TILE_ROW); y += rule }
             y += p.height
         }
         if (lines.value != ys) lines.value = ys
@@ -210,13 +221,19 @@ internal fun SettingsGroup(modifier: Modifier = Modifier, content: @Composable (
     }
 }
 
-/** A section name in small spaced Geist Mono capitals. */
+/** For a [SettingsSection] that is a child of the page itself: 14 dp above its card, not the 32 dp between cards, so it belongs to it. */
+internal fun Modifier.overCard() = layout { measurable, constraints ->
+    val p = measurable.measure(constraints)
+    layout(p.width, (p.height - 18.dp.roundToPx()).coerceAtLeast(0)) { p.place(0, 0) }
+}
+
+/** A section name over its card, as on All actions and Files. */
 @Composable
 internal fun SettingsSection(text: String, modifier: Modifier = Modifier, trailing: @Composable androidx.compose.foundation.layout.RowScope.() -> Unit = {}) {
     androidx.compose.foundation.layout.Row(modifier.fillMaxWidth().padding(start = 4.dp, end = 4.dp, top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
         androidx.compose.material3.Text(
-            text.uppercase(),
-            style = TextStyle(fontFamily = GeistMonoFamily, fontSize = 11.sp, lineHeight = 16.sp, letterSpacing = 1.2.sp),
+            text,
+            style = DeskLinkType.group,
             color = tokens.textDim,
             modifier = Modifier.weight(1f).semantics { heading() },
         )
@@ -292,7 +309,7 @@ internal fun SettingsFrame(
                 .windowInsetsPadding(androidx.compose.foundation.layout.WindowInsets.safeDrawing.only(androidx.compose.foundation.layout.WindowInsetsSides.Horizontal)).imePadding(),
         ) {
             org.desklink.mobile.ui.compose.components.ScreenHeader(onBack, actions = actions)
-            PageTitle(title, Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
+            PageTitle(title, Modifier.padding(horizontal = 12.dp, vertical = 4.dp))
             Box(Modifier.padding(top = 12.dp))
             content()
         }

@@ -107,4 +107,13 @@ class AttRefTest {
         assertEquals(fixture().getJSONObject("blob").getLong("gcGraceMs"), AttGc.GRACE_MS)
         assertEquals(AttLimits.CONCURRENT_TRANSFERS, fixture().getJSONObject("limits").getInt("concurrent"))
     }
+
+    @Test fun linesGoAtTheEndOrWhereTheReplacedAttachmentWas() {
+        val old = AttRef(true, "a", "a".repeat(64)).line()
+        val new = AttRef(false, "b", "b".repeat(64)).line()
+        assertEquals(new, AttRef.placed("", listOf(new)))
+        assertEquals("x\n$new", AttRef.placed("x", listOf(new)))
+        assertEquals("x\n$new\ny", AttRef.placed("x\n$old\ny", listOf(new), "a".repeat(64)))
+        assertEquals("x\n$new", AttRef.placed("x", listOf(new), "a".repeat(64)))
+    }
 }

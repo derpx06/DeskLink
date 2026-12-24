@@ -47,10 +47,12 @@ class SettingsParityTest {
     private fun rows(function: String): List<String> {
         val start = source.indexOf("fun $function(")
         val body = source.substring(start, source.indexOf("\nprivate fun ", start + 1).takeIf { it > 0 } ?: source.length)
-        return Regex("""\b(GroupRow|DeskSwitch|UnpairRow|GalleryRows)\(""").findAll(body).flatMap { call ->
+        return Regex("""\b(GroupRow|DeskSwitch|UnpairRow|GalleryRows|SoundRows)\(""").findAll(body).flatMap { call ->
             if (call.groupValues[1] == "UnpairRow") return@flatMap listOf(english("settings_unpair_row"))
             // GalleryRows is its own function: the switch, then the two folders it watches.
             if (call.groupValues[1] == "GalleryRows") return@flatMap listOf("settings_gallery_send", "settings_gallery_screenshots", "settings_gallery_camera").map(::english)
+            // SoundRows is Home's Sound sheet too: the computer's sound here, this device's there, its microphone.
+            if (call.groupValues[1] == "SoundRows") return@flatMap listOf("settings_desk_sound", "sound_phone_there", "sound_phone_mic").map(::english)
             val args = arguments(body, call.range.last)
             val title = args.getOrNull(if (call.groupValues[1] == "DeskSwitch") 3 else 0) ?: return@flatMap emptyList()
             listOfNotNull(Regex("""R\.string\.(\w+)""").find(title)?.let { english(it.groupValues[1]) })
@@ -88,7 +90,7 @@ class SettingsParityTest {
         )
         assertEquals(listOf("Calls on <computer>", "Show caller on <computer>"), rows("CallsGroup"))
         assertEquals(
-            listOf("Play <computer>'s sound here", "Let <computer> play sound here", "<computer> may use the microphone without asking", "Show this device's media on <computer>"),
+            listOf("Play <computer>'s sound here", "Play this device's sound on <computer>", "Use as <computer>'s microphone", "Let <computer> play sound here", "<computer> may use the microphone without asking", "Show this device's media on <computer>"),
             rows("SoundGroup"),
         )
         assertEquals(
@@ -102,7 +104,7 @@ class SettingsParityTest {
                 "Show <computer>'s notifications here", "Command alerts", "Show ongoing items on <computer>", "Share Do Not Disturb with <computer>", "Select a ringtone",
                 "Share this device's clipboard", "Offer to send copied text to <computer>", "Receive <computer>'s clipboard", "Send clipboard to <computer>",
                 "Calls on <computer>", "Show caller on <computer>",
-                "Play <computer>'s sound here", "Let <computer> play sound here", "<computer> may use the microphone without asking", "Show this device's media on <computer>",
+                "Play <computer>'s sound here", "Play this device's sound on <computer>", "Use as <computer>'s microphone", "Let <computer> play sound here", "<computer> may use the microphone without asking", "Show this device's media on <computer>",
                 "Bucket with <computer>", "Downloads folder", "Use the Downloads folder again", "Send new screenshots and photos to <computer>", "Screenshots folder", "Camera folder", "Share contacts with <computer>",
             ),
             section("NotificationsGroup", "ClipboardGroup", "CallsGroup", "SoundGroup", "FilesGroup").filter { !it.startsWith("Last sent") && !it.startsWith("Nothing sent") && !it.startsWith("Not ") },
@@ -125,10 +127,10 @@ class SettingsParityTest {
     fun theUpdatesSectionHoldsTheUpdateControls() {
         val controls = root.resolve("java/org/desklink/mobile/ui/compose/update/UpdatesSettings.kt").readText()
         // Each title is a row of UpdatesSettings.kt (the check row's title changes with its state; the idle one is "Check for updates").
-        listOf("update_check", "update_auto", "update_wifi", "update_channel").forEach { assertEquals("$it is a row of the controls", true, "R.string.$it" in controls) }
+        listOf("update_check", "update_auto", "update_wifi", "update_channel", "update_all").forEach { assertEquals("$it is a row of the controls", true, "R.string.$it" in controls) }
         assertEquals(
-            listOf("Check for updates", "Check automatically", "Only on Wi-Fi", "Update channel"),
-            listOf("update_check", "update_auto", "update_wifi", "update_channel").map { strings.getValue(it) },
+            listOf("Check for updates", "Check automatically", "Only on Wi-Fi", "Update channel", "All versions"),
+            listOf("update_check", "update_auto", "update_wifi", "update_channel", "update_all").map { strings.getValue(it) },
         )
         // The page shows them, and About does not any more.
         assertEquals(true, "SettingsPage.UPDATES -> updates()" in source)
@@ -150,7 +152,7 @@ class SettingsParityTest {
     )
 
     private fun phoneRowsOf(i: Int): List<String> =
-        if (phoneGroups[i].isEmpty()) listOf("update_check", "update_auto", "update_wifi", "update_channel").map { strings.getValue(it) } else section(*phoneGroups[i].toTypedArray())
+        if (phoneGroups[i].isEmpty()) listOf("update_check", "update_auto", "update_wifi", "update_channel", "update_all").map { strings.getValue(it) } else section(*phoneGroups[i].toTypedArray())
 
     @Test
     fun theComputersSectionsAreThePhonesSectionsInTheSameOrder() {
@@ -174,7 +176,7 @@ class SettingsParityTest {
         val same = mapOf(
             "Sharing" to listOf("Command alerts", "Bucket with {phone}", "Downloads folder"),
             "Privacy and security" to listOf("Ask before terminal and screen access", "Unpair {phone}…"), "This device" to listOf("Style"),
-            "Updates" to listOf("Check for updates", "Check automatically", "Update channel"),
+            "Updates" to listOf("Check for updates", "Check automatically", "Update channel", "All versions"),
         )
         for (i in 0 until desk.length()) {
             val group = desk.getJSONObject(i)

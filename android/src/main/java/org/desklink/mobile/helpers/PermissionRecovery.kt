@@ -29,8 +29,11 @@ object PermissionRecovery {
     /** Pure: an answer that comes back this fast with nothing granted was not asked of the person: the system had already said no for good. */
     fun systemDidNotAsk(elapsedMs: Long, anyGranted: Boolean): Boolean = !anyGranted && elapsedMs in 0..FAST_ANSWER_MS
 
-    /** Pure: nothing granted and no rationale on offer after a request (markAsked has run) means "don't ask again": a slow tap on Deny too. */
-    fun deniedForGood(anyGranted: Boolean, showsRationale: Boolean): Boolean = !anyGranted && !showsRationale
+    /**
+     * Pure: a rationale was on offer before the request and is gone after a "no": that was the last one. With none before either, the
+     * person only closed Android's dialog (Back, a tap beside it), which is no answer: Android asks again.
+     */
+    fun deniedForGood(anyGranted: Boolean, showedRationale: Boolean, showsRationale: Boolean): Boolean = !anyGranted && showedRationale && !showsRationale
 
     const val FAST_ANSWER_MS = 350L
 
@@ -44,14 +47,17 @@ object PermissionRecovery {
         launchedAt = 0L
         if (started == 0L) return false
         val activity = activityOf(context)
-        val noRationale = activity != null && permissions.isNotEmpty() && permissions.none { activity.shouldShowRequestPermissionRationale(it) }
-        if (!systemDidNotAsk(now - started, anyGranted) && !deniedForGood(anyGranted, noRationale.not())) return false
+        val shows = activity == null || permissions.isEmpty() || permissions.any { activity.shouldShowRequestPermissionRationale(it) }
+        val blocked = systemDidNotAsk(now - started, anyGranted) || deniedForGood(anyGranted, showedRationale, shows)
+        markAsked(context, permissions, blocked)
+        if (!blocked) return false
         // The Open settings primer when this screen can draw one (its Not now and Open settings call [declined]); else the page at once.
         if (!org.desklink.mobile.ui.compose.components.PrimerGate.showBlocked(context, permissions, declined)) openSettings(context)
         return true
     }
 
     @Volatile private var launchedFor: List<String> = emptyList()
+    @Volatile private var showedRationale = false
 
     fun openSettings(context: Context) {
         DeskToast.show(context, R.string.permission_blocked_hint, true)
@@ -60,8 +66,9 @@ object PermissionRecovery {
         }
     }
 
-    fun markAsked(context: Context, permissions: Collection<String>) =
-        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit { permissions.forEach { putBoolean(it, true) } }
+    /** Remembers that Android said no to [permissions] for good; or, after any other answer, that it did not. */
+    fun markAsked(context: Context, permissions: Collection<String>, blocked: Boolean = true) =
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit { permissions.forEach { if (blocked) putBoolean(it, true) else remove(it) } }
 
     private fun asked(context: Context, permission: String) = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(permission, false)
 
@@ -83,11 +90,10 @@ object PermissionRecovery {
         }
     }
 
-    /** For callers that ask with a bare `requestPermissions` (Java too): a permission Android will no longer ask for opens the app's page, else [launch] asks. */
+    /** [requestOrExplain] for callers that ask with a bare `requestPermissions` (Java too); their onRequestPermissionsResult calls [onResult]. */
     @JvmStatic
-    fun askOrOpenSettings(activity: Activity, permissions: Array<String>, launch: Runnable) {
-        if (blocked(activity, permissions.toList()).isNotEmpty()) openSettings(activity)
-        else requestOrExplain(activity, permissions) { launch.run() }
+    fun ask(activity: Activity, permissions: Array<String>, launch: Runnable) {
+        requestOrExplain(activity, permissions) { launch.run() }
     }
 
     /**
@@ -98,7 +104,8 @@ object PermissionRecovery {
     fun requestOrExplain(context: Context, permissions: Array<String>, auto: Boolean = false, onDeclined: () -> Unit = {}, launch: (Array<String>) -> Unit): Boolean =
         // The primer (PermissionPrimer.kt) comes first where the app asks by itself; Continue then runs this launch.
         org.desklink.mobile.ui.compose.components.PrimerGate.request(context, permissions, auto, onDeclined) {
-            markAsked(context, permissions.toList())
+            val activity = activityOf(context)
+            showedRationale = activity != null && permissions.any { activity.shouldShowRequestPermissionRationale(it) }
             launchedAt = android.os.SystemClock.elapsedRealtime()
             launchedFor = permissions.toList()
             launch(permissions)

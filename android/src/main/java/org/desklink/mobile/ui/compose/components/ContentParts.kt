@@ -44,23 +44,11 @@ import org.desklink.mobile.ui.compose.tokens
 
 // The content screens' shared parts, to the design's numbers (docs/design/PARITY-content.md).
 
-/** The gap between the page's blocks: 32 on a phone, 14 in a tablet's list pane. */
-fun pageGap(wide: Boolean): Dp = if (wide) 14.dp else 32.dp
+/** The gap between the page's blocks: 24 on a phone, 14 in a tablet's list pane. */
+fun pageGap(wide: Boolean): Dp = if (wide) 14.dp else 24.dp
 
 /** `--bg2`: the well a PDF's pages sit in. */
 val DeskLinkColors.bg2: Color get() = if (isDark) lerp(bg, text, 0.03f) else lerp(bg, Color.White, 0.6f)
-
-/** The tab's title block: "Files" 36 light, one line of 13/500 dim under it (6 above), and a control at the end, bottom-aligned. */
-@Composable
-fun TabHeader(title: String, subtitle: String?, modifier: Modifier = Modifier, trailing: @Composable RowScope.() -> Unit = {}) {
-    Row(modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.Bottom) {
-        Column(Modifier.weight(1f)) {
-            Text(title, style = DeskLinkType.tabTitle, color = tokens.text, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.semantics { heading() })
-            if (subtitle != null) Text(subtitle, style = DeskLinkType.tabSub, color = tokens.textDim, maxLines = 3, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 6.dp))
-        }
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically, content = trailing)
-    }
-}
 
 /** `.ib`: a 38 dp glass circle with an 18 dp glyph, inside a 48 dp target. */
 @OptIn(ExperimentalFoundationApi::class)

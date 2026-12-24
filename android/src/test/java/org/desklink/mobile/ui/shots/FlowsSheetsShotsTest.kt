@@ -24,7 +24,6 @@ import org.desklink.mobile.plugins.deskunlock.UnlockSheet
 import org.desklink.mobile.plugins.desksettings.AskConsentContent
 import org.desklink.mobile.plugins.desksettings.Asks
 import org.desklink.mobile.ui.about.AboutData
-import org.desklink.mobile.ui.about.AboutPerson
 import org.desklink.mobile.ui.compose.DeskLinkShape
 import org.desklink.mobile.ui.compose.SessionPasswordDialog
 import org.desklink.mobile.ui.compose.components.AccessibilityDisclosureDialog
@@ -147,7 +146,6 @@ abstract class FlowsSheetsShots : ShotTest() {
         name = "DeskLink", icon = R.drawable.desklink_mark, versionName = "0.3.0", build = "20300 · debug", developer = "derpx06",
         developerURL = "https://github.com/derpx06", bugURL = "https://github.com/derpx06/desklink-mobile/issues",
         sourceCodeURL = "https://github.com/derpx06/desklink-mobile", privacyURL = "https://example.org/privacy",
-        upstreamAuthors = listOf(AboutPerson("KDE Connect author", R.string.developer)),
     )
     @Test fun aboutPage() = shoot("sh-about") { Box(Modifier.fillMaxSize().background(tokens.bg)) { AboutScreen(about, {}, {}, {}, onReplayTour = {}) } }
     @Test fun aboutWhatsNew() = shoot("sh-about-new") { Box(Modifier.fillMaxSize().background(tokens.bg)) { AboutScreen(about, {}, {}, {}, onReplayTour = {}, whatsNewOpen = true) } }

@@ -218,7 +218,11 @@ object FilesHelper {
      *
      * @return Time last modified in milliseconds or null
      */
-    fun getLastModifiedTime(context: Context, uri: Uri): Long? {
+    fun getLastModifiedTime(context: Context, uri: Uri): Long? =
+        // A date is never worth a file: a provider that throws here must not stop the send.
+        runCatching { readLastModifiedTime(context, uri) }.getOrNull()
+
+    private fun readLastModifiedTime(context: Context, uri: Uri): Long? {
         context.contentResolver.query(uri, null, null, null, null).use { cursor ->
             if (cursor != null && cursor.moveToFirst()) {
                 val allColumns = cursor.columnNames
@@ -255,7 +259,7 @@ object FilesHelper {
 
                 val lastModifiedTime: Long? = if (!cursor.isNull(properColumnIndex)) cursor.getLong(properColumnIndex) else null
 
-                return if (!milliseconds) lastModifiedTime!! * 1000 else lastModifiedTime
+                return if (!milliseconds) lastModifiedTime?.times(1000) else lastModifiedTime
             }
         }
         return null

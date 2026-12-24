@@ -61,7 +61,9 @@ object DeskToast {
     @JvmOverloads
     fun show(context: Context, text: CharSequence, long: Boolean = false) {
         val activity = hostOf(context)
-        if (activity == null || Looper.myLooper() != Looper.getMainLooper()) return system(context, text, long)
+        // From a link's own thread: shown from the main one, where the window can be found too.
+        if (Looper.myLooper() != Looper.getMainLooper()) { main.post { show(context, text, long) }; return }
+        if (activity == null) return system(context, text, long)
         clear()
         val top = atTop
         val bar = ComposeView(activity).apply {
@@ -116,6 +118,8 @@ object DeskToast {
     @JvmStatic
     @JvmOverloads
     fun system(context: Context, text: CharSequence, long: Boolean = false) {
+        // A Toast made on a thread without a looper throws.
+        if (Looper.myLooper() == null) { main.post { system(context, text, long) }; return }
         Toast.makeText(context.applicationContext, text, if (long) Toast.LENGTH_LONG else Toast.LENGTH_SHORT).show()
     }
 

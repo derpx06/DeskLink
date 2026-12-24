@@ -41,6 +41,8 @@ data class GlideFacts(
 data class PhoneFacts(
     /** Ids of the "Finish setting up" permission rows still missing ("calls", "notification_access"…). */
     val missing: Set<String> = emptySet(),
+    /** False on a tablet without a phone in it: calls are then said to be impossible, not asked for. */
+    val canCall: Boolean = true,
     val glide: GlideFacts = GlideFacts(),
 )
 
@@ -116,6 +118,9 @@ object Everything {
     /** Opens what is playing on the computer (Home's player). */
     const val OPEN_PLAYER = "action:player"
 
+    /** Home's Sound sheet: sound both ways, the microphone and calls. */
+    const val OPEN_SOUND = "action:sound"
+
     /** Quick Settings tiles and widgets. */
     const val ADD_TILES = "action:tiles"
 
@@ -160,7 +165,7 @@ object Everything {
         Feature(MEDIA, FeatureGroup.NOTES, R.drawable.sym_music_note, R.string.everything_media, R.string.everything_media_line,
             OPEN_PLAYER, R.string.settings_open, words = R.string.kw_feature_media),
         Feature("sound", FeatureGroup.NOTES, R.drawable.sym_mic, R.string.sg_sound, R.string.sg_sound_summary,
-            settings(SettingsPage.SHARING.at("sound")), R.string.settings_open, words = R.string.kw_feature_sound),
+            OPEN_SOUND, R.string.settings_open, words = R.string.kw_feature_sound),
 
         Feature("ring", FeatureGroup.MORE, R.drawable.sym_vibration, R.string.home_ring_of, R.string.everything_ring_line,
             Action.RING, R.string.everything_ring, action = Action.RING, palette = listOf(Action.RING), guide = listOf("find"), words = R.string.kw_feature_ring),
@@ -184,6 +189,7 @@ object Everything {
      */
     fun status(f: Feature, s: HomeState): FeatureStatus {
         if (f.id == GLIDE) return glide(s)
+        if (f.id == CALLS && !s.phone.canCall) return FeatureStatus.Off(Blocker.DESK_OFF, R.string.everything_calls_cant)
         if (f.id == "terminals" && !s.offers.terminals) return FeatureStatus.Off(Blocker.DESK_OFF)
         // A page of this phone's settings opens whatever the link: "off at the computer" counts only while it can be asked.
         val blocker = f.action?.let { HomeDerive.blocker(s, it) }

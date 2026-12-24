@@ -72,8 +72,9 @@ class PermissionLogicTest {
     }
 
     @Test fun deniedForGoodNeedsNothingGrantedAndNoRationale() {
-        assertTrue(PermissionRecovery.deniedForGood(anyGranted = false, showsRationale = false))
-        assertFalse(PermissionRecovery.deniedForGood(anyGranted = false, showsRationale = true))
-        assertFalse(PermissionRecovery.deniedForGood(anyGranted = true, showsRationale = false))
+        assertTrue(PermissionRecovery.deniedForGood(anyGranted = false, showedRationale = true, showsRationale = false))
+        assertFalse("the dialog was only closed", PermissionRecovery.deniedForGood(anyGranted = false, showedRationale = false, showsRationale = false))
+        assertFalse(PermissionRecovery.deniedForGood(anyGranted = false, showedRationale = false, showsRationale = true))
+        assertFalse(PermissionRecovery.deniedForGood(anyGranted = true, showedRationale = true, showsRationale = false))
     }
 }

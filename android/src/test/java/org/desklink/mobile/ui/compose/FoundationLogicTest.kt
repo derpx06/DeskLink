@@ -1,6 +1,8 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
 package org.desklink.mobile.ui.compose
 
+import androidx.compose.ui.graphics.compositeOver
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.unit.LayoutDirection
 import org.desklink.mobile.R
 import org.desklink.mobile.ui.compose.components.greetingFor
@@ -66,10 +68,34 @@ class FoundationLogicTest {
         assertTrue(!LightTokens.isHighContrast && !DarkTokens.isHighContrast)
     }
 
-    @Test fun everyTileIsNeutralWithTheAccentGlyphWhateverItsHue() {
-        val tint = DarkTokens.hueTint(IconHues.link)
-        assertEquals(DarkTokens.fill, tint.tile)
-        assertEquals(DarkTokens.accentText, tint.glyph)
-        assertEquals(tint, DarkTokens.hueTint(IconHues.ring))
+    /** Each feature keeps its own colour, and its glyph reads (4.5:1) on its tile over a card, in light and in dark. */
+    @Test fun everyFeatureTileHasItsOwnColourAndReads() {
+        fun lum(c: androidx.compose.ui.graphics.Color) = c.luminance().toDouble() + 0.05
+        val hues = listOf(IconHues.clipboard, IconHues.link, IconHues.notes, IconHues.bucket, IconHues.unlock, IconHues.ring, IconHues.lock, IconHues.more, IconHues.sound)
+        for (t in listOf(LightTokens, DarkTokens)) {
+            assertEquals(hues.size, hues.map { t.hueTint(it).glyph }.toSet().size)
+            for (h in hues) {
+                val tint = t.hueTint(h); val (a, b) = lum(tint.glyph) to lum(tint.tile.compositeOver(t.surface))
+                assertTrue("$h dark=${t.isDark}: ${maxOf(a, b) / minOf(a, b)}", maxOf(a, b) / minOf(a, b) >= 4.5)
+            }
+        }
+        assertEquals(HighContrastDarkTokens.text, HighContrastDarkTokens.hueTint(IconHues.ring).glyph)
+    }
+
+    /** A `Text` with no style of its own takes Material's body style: it must be the app's typeface, not Android's "sans-serif". */
+    @Test fun everyMaterialTextSlotIsInTheAppsOwnTypeface() {
+        val t = DeskLinkTypography
+        listOf(
+            t.headlineSmall, t.titleLarge, t.titleMedium, t.titleSmall, t.bodyLarge, t.bodyMedium, t.bodySmall, t.labelLarge, t.labelMedium, t.labelSmall,
+        ).forEach { assertEquals("$it", InterFamily, it.fontFamily) }
+    }
+
+    @Test
+    fun aFocusedRowComesOutFromUnderTheFloatingBars() {
+        val page = org.desklink.mobile.ui.compose.components.ClearOfBars(top = 100f, bottom = 80f, page = 1000f)
+        assertEquals("under the title: scrolls back to just below it", -60f, page.calculateScrollDistance(40f, 50f, 1000f), 0.1f)
+        assertEquals("under the tabs: scrolls on to just above them", 30f, page.calculateScrollDistance(900f, 50f, 1000f), 0.1f)
+        assertEquals("already clear: stays", 0f, page.calculateScrollDistance(500f, 50f, 1000f), 0.1f)
+        assertEquals("a sideways row inside the page has no bars", 0f, page.calculateScrollDistance(40f, 50f, 400f), 0.1f)
     }
 }

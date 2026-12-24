@@ -288,6 +288,7 @@ SPDX-License-Identifier: GPL-2.0-only OR GPL-3.0-only OR LicenseRef-KDE-Accepted
     <string name="source_code">Source code</string>
     <string name="source_code_url" translatable="false">https://github.com/derpx06/DeskLink</string>
     <string name="licenses">Licenses</string>
+    <string name="licenses_own" translatable="false">© 2026 derpx06 and the authors named in the source code. DeskLink is free software under the GNU General Public License, version 2 or 3. It comes with no warranty.</string>
 
     <string name="about">About</string>
     <string name="authors">Authors</string>
@@ -321,11 +322,6 @@ SPDX-License-Identifier: GPL-2.0-only OR GPL-3.0-only OR LicenseRef-KDE-Accepted
     <string name="about_source_code_summary">DeskLink is free software on GitHub</string>
     <string name="about_licenses_summary">The open-source code DeskLink uses</string>
     <string name="about_welcome_tour_summary">See the first-run welcome again</string>
-    <string name="about_credits">Credits</string>
-    <string name="about_developer_role">Builds and looks after DeskLink</string>
-    <string name="about_based_on">Based on KDE Connect</string>
-    <string name="about_based_on_body">DeskLink grew from KDE Connect, free software by the KDE community. These people wrote the code it started from.</string>
-    <string name="about_not_kde">DeskLink is an independent project. It is not made or endorsed by KDE.</string>
 
   <string name="click_here_to_type">Tap here to type</string>
   <string name="remote_screen_requesting">Requesting live screen</string>
@@ -393,18 +389,6 @@ SPDX-License-Identifier: GPL-2.0-only OR GPL-3.0-only OR LicenseRef-KDE-Accepted
   <string name="session_password_locked_minutes">Too many attempts. Try again in %1$d min</string>
 
     <!-- Authors tasks -->
-    <string name="maintainer_and_developer">Maintainer and developer</string>
-    <string name="developer">Developer</string>
-    <string name="apple_support">macOS support. Working on iOS support</string>
-    <string name="bug_fixes_and_general_improvements">Bug fixes and general improvements</string>
-    <string name="samoilenko_yuri_task">SFTP implementation, bug fixes and general improvements</string>
-    <string name="aniket_kumar_task">SMS plugin improvements</string>
-    <string name="alex_fiestas_task">Contacts plugin improvements</string>
-    <string name="maxim_leshchenko_task">UI improvements and this about page</string>
-    <string name="holger_kaelberer_task">Remote keyboard plugin and bug fixes</string>
-    <string name="saikrishna_arcot_task">Support for using the keyboard in the remote input plugin, bug fixes and general improvements</string>
-    <string name="shellwen_chen_task">Improve the security of SFTP, improve the maintainability of this project, bug fixes and general improvements</string>
-    <string name="everyone_else">Everyone else who has contributed to KDE Connect, which DeskLink grew from</string>
 
     <string name="send_clipboard">Send clipboard</string>
 
@@ -440,6 +424,7 @@ SPDX-License-Identifier: GPL-2.0-only OR GPL-3.0-only OR LicenseRef-KDE-Accepted
     <string name="terminal_launcher_claude">Claude Code</string>
     <string name="terminal_launcher_codex">Codex</string>
     <string name="terminal_not_allowed_title">Terminal access is turned off</string>
+    <string name="terminal_ask_message">Ask, then choose Allow on %1$s.</string>
     <string name="terminal_not_allowed_message">Terminal access is off for this device. Turn it on in DeskLink Settings on your computer.</string>
     <string name="terminal_locked_title">Locked</string>
     <string name="terminal_enter_password">Enter password</string>

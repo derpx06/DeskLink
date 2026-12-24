@@ -57,6 +57,8 @@ class FileTransferManagerTest {
             return true
         }
         fun pendingCount() = synchronized(queue) { queue.size }
+        /** Runs the newest task first: one that is due now while an older one still waits for its time. */
+        fun runLast() = synchronized(queue) { queue.pollLast() }?.run()
     }
 
     private val phoneWire = WebRtcWireBinding("phone", "desk", 42, 7)
@@ -763,6 +765,46 @@ class FileTransferManagerTest {
         assertFalse(runUntilDone(future))
         assertEquals(FileCodes.USER, phone.sent.last { it.action == WebRtcFileAction.CANCEL }.code)
         assertEquals(1, recorder.failures.size)
+    }
+
+    @Test
+    fun cancelWhileTheComputerIsBusyEndsTheSendAndItIsNeverOfferedAgain() {
+        val recorder = Recorder()
+        val future = startSend(share(data(FileV2.BLOCK_BYTES)), recorder)
+        val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10)
+        while (phone.sent.none { it.action == WebRtcFileAction.OFFER } && System.nanoTime() < deadline) { if (!phone.runner.runPending()) Thread.sleep(5) }
+        val offer = phone.sent.first { it.action == WebRtcFileAction.OFFER }
+        phone.outControl.clear()
+        phone.manager.handleControl(phoneWire, phone.control(WebRtcFileAction.ERROR, offer.transferId, offer.transferToken) { copy(code = FileCodes.BUSY, message = "busy") })
+        assertTrue(phone.runner.runPending()) // told busy: it waits to be offered again (that task is queued)
+        phone.manager.cancelJobs(setOf(resumedJob(offer.transferId)))
+        // The cancel overtakes the wait, as it does with the real clock.
+        phone.runner.runLast()
+        assertFalse(future.get(5, TimeUnit.SECONDS))
+        while (phone.runner.runPending()) Unit
+        assertEquals("not offered again", 1, phone.sent.count { it.action == WebRtcFileAction.OFFER })
+        assertTrue(phone.root.listFiles().orEmpty().isEmpty())
+        assertEquals(1, recorder.failures.size)
+    }
+
+    @Test
+    fun cancelOnAShareThatWaitsForTheComputerForgetsItAndTheFilesThatHadNotStarted() {
+        val store = FileTransferStore(phone.root)
+        val id = UUID.randomUUID().toString()
+        val other = UUID.randomUUID().toString()
+        listOf(id, other).forEach { assertTrue(store.save(FileCheckpoint(it, "send", "p".repeat(32), "desk", "$it.bin", 100, 77, 0, sourceUri = "file:///$it"))) }
+        val queue = org.desklink.mobile.plugins.share.ShareQueue
+        queue.add(phoneContext, "desk", listOf("content://left/1", "content://later/2"))
+        queue.waits("desk", 7L, listOf("content://left/1"))
+        WebRtcFileTransferManager.sharePaused(id, 7L)
+        org.desklink.mobile.plugins.share.TransferProgress.update("desk", 7L, true, "a.bin", 10, 100)
+        org.desklink.mobile.plugins.share.TransferProgress.resuming(7L)
+        // The computer is away, so there is no session and no manager: this is what the row's Cancel reaches.
+        assertTrue(queue.cancelWaiting(phoneContext, "desk", 7L))
+        WebRtcFileTransferManager.cancelStored(phoneContext, "desk", setOf(7L))
+        assertNull("its row is gone though another file still waits", org.desklink.mobile.plugins.share.TransferProgress.visibleFor("desk"))
+        assertEquals(listOf(other), store.list().map { it.transferId })
+        assertEquals("another share is left alone", listOf("content://later/2"), queue.pending(phoneContext, "desk"))
     }
 
     @Test

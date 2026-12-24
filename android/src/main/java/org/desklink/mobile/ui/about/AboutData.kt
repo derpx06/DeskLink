@@ -20,6 +20,4 @@ data class AboutData(
     val bugURL: String? = null,
     val sourceCodeURL: String? = null,
     val privacyURL: String? = null,
-    /** The KDE Connect authors DeskLink's code started from: credited by name, never as DeskLink's makers. */
-    val upstreamAuthors: List<AboutPerson> = emptyList(),
 )

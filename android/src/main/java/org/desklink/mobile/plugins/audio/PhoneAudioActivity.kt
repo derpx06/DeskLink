@@ -8,7 +8,6 @@ import android.media.projection.MediaProjectionManager
 import android.os.Bundle
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.activity.compose.setContent
 import androidx.compose.material3.Text
 import org.desklink.mobile.ui.compose.DeskLinkTheme
 import org.desklink.mobile.ui.compose.components.DeskDialog
@@ -66,7 +65,10 @@ class PhoneAudioActivity : AppCompatActivity() {
         // Rotated or recreated after the person answered: that answer is already being acted on.
         if (savedInstanceState?.getBoolean(STATE_ANSWERED) == true) return
         val remembers = PhoneAudio.remembersAnswer(request.source)
-        if (remembers && PhoneAudio.consented(this, deviceId)) { PhoneAudio.answered = true; return allowed() }
+        // Started here ("Play this phone's sound on <desk>"), or phone sound opened from the heads-up that named the computer:
+        // that tap was the yes, and Android still asks before any sound is taken. The microphone keeps its own question.
+        val saidYes = request.offered || (request.source == "system" && intent.getBooleanExtra(EXTRA_TAPPED, false))
+        if (saidYes || (remembers && PhoneAudio.consented(this, deviceId))) { answered = true; PhoneAudio.answered = true; return allowed() }
         val desk = DeskNames.of(deviceId)
         val mic = request.source == "mic"
         val title = getString(if (mic) R.string.audio_consent_mic else R.string.audio_consent_sound, desk)
@@ -142,6 +144,7 @@ class PhoneAudioActivity : AppCompatActivity() {
 
     companion object {
         const val EXTRA_DEVICE = "deviceId"
+        const val EXTRA_TAPPED = "tapped"
         private const val STATE_ANSWERED = "answered"
     }
 }

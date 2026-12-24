@@ -21,7 +21,6 @@ import androidx.compose.ui.test.performScrollTo
 import org.desklink.mobile.R
 import org.desklink.mobile.ui.QrScanFlow
 import org.desklink.mobile.ui.about.AboutData
-import org.desklink.mobile.ui.about.AboutPerson
 import org.desklink.mobile.ui.compose.DeskLinkFixedTheme
 import org.desklink.mobile.ui.compose.screen.about.AboutScreen
 import org.desklink.mobile.ui.compose.screen.onboarding.OnboardingScreen
@@ -94,12 +93,12 @@ class FlowsBehaviourTest {
         assertEquals(listOf("done"), log)
     }
 
-    @Test fun theFirstRunIsOneScreenWithOnePrimaryPairButtonAndAWayOut() {
+    @Test fun theFirstRunsLastPageHasOnePrimaryPairButtonTheInstallLinkAndAWayOut() {
         val log = mutableListOf<String>()
-        show { OnboardingScreen(paired = false, onPair = { log += "pair" }, onSkip = { log += "skip" }, onInstall = { log += "install" }) }
+        show { OnboardingScreen(paired = false, onPair = { log += "pair" }, onSkip = { log += "skip" }, onInstall = { log += "install" }, startPage = 2) }
         assertEquals(1, compose.onAllNodes(hasText("Pair with a computer") and hasClickAction()).fetchSemanticsNodes().size)
-        assertEquals("no pager, no Next", 0, compose.onAllNodes(hasText("Next")).fetchSemanticsNodes().size)
-        compose.onNodeWithText("Send it the install link").performClick()
+        assertEquals("nothing after it", 0, compose.onAllNodes(hasText("Next")).fetchSemanticsNodes().size)
+        compose.onNodeWithText("Send the link to your computer").performScrollTo().performClick()
         compose.onNodeWithText("Explore first").performClick()
         compose.onNodeWithText("Pair with a computer").performClick()
         assertEquals(listOf("install", "skip", "pair"), log)
@@ -178,7 +177,7 @@ class FlowsBehaviourTest {
     private val about = AboutData(
         name = "DeskLink", icon = R.drawable.desklink_mark, versionName = "0.3.0", build = "20300", developer = "derpx06",
         developerURL = "https://github.com/derpx06", bugURL = "https://example.org/bugs", sourceCodeURL = "https://example.org/src",
-        privacyURL = "https://example.org/privacy", upstreamAuthors = listOf(AboutPerson("KDE Connect author", R.string.developer)),
+        privacyURL = "https://example.org/privacy",
     )
 
     @Test fun aboutKeepsEveryRowItHadAndEachDoesItsThing() {
@@ -189,8 +188,7 @@ class FlowsBehaviourTest {
         compose.onNodeWithText("Welcome screen").performScrollTo().performClick()
         compose.onNodeWithText("Privacy policy").performScrollTo().performClick()
         assertEquals(listOf("https://example.org/bugs", "licenses", "tour", "https://example.org/privacy"), log)
-        // The credits stay, and the sentence that DeskLink is not made or endorsed by KDE.
-        compose.onNodeWithText("Based on KDE Connect", substring = true).performScrollTo().assertExists()
-        compose.onNodeWithText("not made or endorsed", substring = true).performScrollTo().assertExists()
+        // Owner's decision: DeskLink's own page names no other project.
+        assertEquals(0, compose.onAllNodes(hasText("KDE", substring = true)).fetchSemanticsNodes().size)
     }
 }

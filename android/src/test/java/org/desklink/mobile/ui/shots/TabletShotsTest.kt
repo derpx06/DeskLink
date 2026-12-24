@@ -165,7 +165,7 @@ abstract class TabletShots : ShotTest() {
     private fun deskSettings() = DeskSettings(
         id = "d1", name = desk, clipboardOn = true, notificationsOn = true, key = "3C:91:0B:7E",
         remote = DeskSettingsState(keepAwake = true, clipboard = true, notifications = true, relayConfigured = true, relay = false, commandAlerts = true, unlockNearby = false, sessionPasswordSet = true),
-        callsOn = true, deskSoundOn = true, deskSoundVolume = 70, glideOn = true, accessibilityOn = false, contactsOn = true,
+        callsOn = true, deskSoundOn = true, glideOn = true, accessibilityOn = false, contactsOn = true,
         contactsReadable = true, ready = true, peerVersion = "0.3.0",
     )
     private val noopSettings = SettingsActions(onPhoneClipboard = {}, onPhoneNotifications = {}, onDeskSetting = { _, _ -> }, onPhoneMedia = {}, onUnpair = {}, onEncryptionInfo = {}, onRecreate = {}, onMessage = {})
@@ -183,6 +183,8 @@ abstract class TabletShots : ShotTest() {
     @Test fun settingsPage() = shoot("tb-settings-sharing", settings("sharing"))
 
     @Test fun firstRun() = shoot("tb-first-run") { OnboardingScreen(paired = false, onPair = {}, onSkip = {}) }
+    @Test fun firstRunCan() = shoot("tb-first-run-2") { OnboardingScreen(paired = false, onPair = {}, onSkip = {}, startPage = 1) }
+    @Test fun firstRunStart() = shoot("tb-first-run-3") { OnboardingScreen(paired = false, onPair = {}, onSkip = {}, startPage = 2) }
     @Test fun welcome() = shoot("tb-welcome") { WelcomeScreen(onPair = {}, onSettings = {}) }
     @Test fun codes() = shoot("tb-codes") { PairCodeScreen(PairCodeState("arch-desk", "482913", PairStage.ASKED), {}, {}, {}) }
 

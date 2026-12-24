@@ -8,7 +8,7 @@ package org.desklink.mobile.webrtc
 // Used by the transfer manager, FileSender and FileReceiver.
 
 /** The link went away mid-send; the checkpoint is kept and the next connection resumes it. */
-class TransferResumingException(reason: String) : IllegalStateException(reason)
+class TransferResumingException(reason: String, val transferId: String? = null) : IllegalStateException(reason)
 
 /** The disk is full: somewhere in what caused [error] Android said so. */
 internal fun isStorageFull(error: Throwable): Boolean = org.desklink.mobile.plugins.share.UnpublishedFiles.isStorageFull(error)

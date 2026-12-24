@@ -163,6 +163,9 @@ public class MprisReceiverPlugin extends Plugin {
             MprisReceiverCallback cb = playerCbs.get(p.getName());
             if (cb != null) p.getController().unregisterCallback(cb);
         }
+        // An update still waiting for its turn would bring a closed player back to the desk.
+        deferred.values().forEach(handler::removeCallbacks);
+        deferred.clear();
         playerCbs.clear();
         players.clear();
     }
@@ -306,11 +309,9 @@ public class MprisReceiverPlugin extends Plugin {
         if (controller.getPackageName().equals(context.getPackageName())) return;
 
         MprisReceiverPlayer player = new MprisReceiverPlayer(controller, AppsHelper.appNameLookup(context, controller.getPackageName()));
+        // Two sessions of one app share a name: Android lists the one in use first, so the first stays.
+        if (players.containsKey(player.getName())) return;
         MprisReceiverCallback cb = new MprisReceiverCallback(this, player);
-        // Two sessions of one app share a name: the one replaced must not stay registered.
-        MprisReceiverPlayer replaced = players.get(player.getName());
-        MprisReceiverCallback replacedCb = playerCbs.get(player.getName());
-        if (replaced != null && replacedCb != null) replaced.getController().unregisterCallback(replacedCb);
         controller.registerCallback(cb, new Handler(Looper.getMainLooper()));
         playerCbs.put(player.getName(), cb);
         players.put(player.getName(), player);

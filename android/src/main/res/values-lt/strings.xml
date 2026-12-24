@@ -183,16 +183,5 @@
   <string name="easter_egg">Velykų kiaušinis</string>
   <string name="version">Versija %s</string>
   <string name="click_here_to_type">Bakstelėkite čia, norėdami rašyti</string>
-  <string name="maintainer_and_developer">Prižiūrėtojas ir programuotojas</string>
-  <string name="developer">Programuotojas</string>
-  <string name="apple_support">macOS palaikymas. Darbas ties iOS palaikymu</string>
-  <string name="bug_fixes_and_general_improvements">Klaidų pataisymai ir bendri patobulinimai</string>
-  <string name="samoilenko_yuri_task">SFTP įgyvendinimas, klaidų pataisymai ir bendri patobulinimai</string>
-  <string name="aniket_kumar_task">SMS papildinio patobulinimai</string>
-  <string name="alex_fiestas_task">Adresatų papildinio patobulinimai</string>
-  <string name="maxim_leshchenko_task">Naudotojo sąsajos patobulinimai ir šis puslapis apie programą</string>
-  <string name="holger_kaelberer_task">Nuotolinės klaviatūros papildinys ir klaidų pataisymai</string>
-  <string name="saikrishna_arcot_task">Palaikymas, skirtas naudoti klaviatūrą nuotolinio įvedimo papildinyje, klaidų pataisymai ir bendri patobulinimai</string>
-  <string name="everyone_else">Visiems, kas per ilgus metus talkino DeskLink</string>
   <string name="send_clipboard">Siųsti iškarpinę</string>
 </resources>

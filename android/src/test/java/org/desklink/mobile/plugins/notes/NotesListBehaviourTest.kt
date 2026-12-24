@@ -172,7 +172,7 @@ class NotesListBehaviourTest {
         val editing = mutableStateOf<String?>(null)
         show(editing)
         compose.onNodeWithContentDescription("New note").performClick()
-        assertEquals(NotesActivity.NEW, editing.value)
+        assertEquals(true, editing.value?.startsWith(NotesActivity.NEW))
         assertNull(NotesStore.notes(ctx).firstOrNull())
     }
 }

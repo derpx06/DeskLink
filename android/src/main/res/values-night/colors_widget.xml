@@ -2,7 +2,7 @@
 <!-- The home-screen widgets, in the app's own palette (DarkTokens): ui/compose/DeskLinkTheme.kt is the one source and
      WidgetPaletteTest fails when a value here drifts from it. The Home hero card is raised + an accent glow in its top right corner. -->
 <resources>
-    <color name="widget_bg">#FF1F1D1B</color>
+    <color name="widget_bg">#FF35343C</color>
     <color name="widget_button_bg">#0FFFFFFF</color>
     <color name="widget_text">#FFEDEAE5</color>
     <color name="widget_text_dim">#FFB8B2A9</color>

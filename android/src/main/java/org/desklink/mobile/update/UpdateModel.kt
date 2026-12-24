@@ -65,7 +65,7 @@ internal data class Payload(val issuedAt: Long, val expires: Long, val channels:
 
 /** Why a manifest or a fetch was discarded. Codes only, no server text or URL (section 4.2). */
 internal enum class FailReason(val code: String) {
-    OFFLINE("offline"), TIMEOUT("timeout"), HTTP("http"), OVERSIZED("oversized"), PARSE("parse"),
+    OFFLINE("offline"), TIMEOUT("timeout"), HTTP("http"), MISSING("missing"), OVERSIZED("oversized"), PARSE("parse"),
     SIGNATURE("signature"), EXPIRED("expired"), REPLAY("replay"), SCHEMA("schema"),
 
     /** A URL that is not https (or not the debug loopback), a redirect to another host, too many redirects. */

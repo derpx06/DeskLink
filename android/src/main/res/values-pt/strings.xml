@@ -170,16 +170,5 @@
   <string name="easter_egg">Truque Escondido</string>
   <string name="version">Versão %s</string>
   <string name="click_here_to_type">Toque aqui para abrir</string>
-  <string name="maintainer_and_developer">Manutenção e desenvolvimento</string>
-  <string name="developer">Desenvolvimento</string>
-  <string name="apple_support">Suporte para o macOS. A tratar do suporte para iOS</string>
-  <string name="bug_fixes_and_general_improvements">Correcções de erros e melhorias gerais</string>
-  <string name="samoilenko_yuri_task">Implementação do SFTP, correcções de erros e melhorias gerais</string>
-  <string name="aniket_kumar_task">Melhorias no \'plugin\' de SMS</string>
-  <string name="alex_fiestas_task">Melhorias no \'plugin\' de contactos</string>
-  <string name="maxim_leshchenko_task">Melhorias na interface e nesta página Acerca</string>
-  <string name="holger_kaelberer_task">\'Plugin\' do teclado remoto e correcções de erros</string>
-  <string name="saikrishna_arcot_task">Suporte para usar o teclado no \'plugin\' de introdução de dados remoto, correcções de erros e melhorias gerais</string>
-  <string name="everyone_else">Todos os que contribuíram para o DeskLink ao longo dos tempos</string>
   <string name="send_clipboard">Enviar para a área de transferência</string>
 </resources>

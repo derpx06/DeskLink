@@ -52,6 +52,8 @@ internal class UpdateChecker(private val appVersion: String, private val debugLo
                             }
                             current = next
                         }
+                        // There is no manifest at the address (nothing published yet).
+                        resp.code == 404 -> return Result.Failed(FailReason.MISSING)
                         resp.code != 200 -> return Result.Failed(FailReason.HTTP)
                         else -> return readCapped(resp.body.source(), resp.header("ETag"))
                     }

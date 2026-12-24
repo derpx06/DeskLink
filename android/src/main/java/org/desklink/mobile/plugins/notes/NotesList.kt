@@ -62,7 +62,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.windowInsetsBottomHeight
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
@@ -128,7 +128,6 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.selected
 import androidx.compose.runtime.produceState
-import org.desklink.mobile.plugins.notes.NotesActivity.Companion.NEW
 import org.desklink.mobile.plugins.notes.NotesActivity.Companion.copy
 import org.desklink.mobile.plugins.notes.NotesActivity.Companion.pinClipboard
 
@@ -140,6 +139,7 @@ internal fun NotesUi.NotesListScreen(
     floatingNew: Boolean,
     state: NotesListState,
     chips: Boolean = true,
+    top: androidx.compose.ui.unit.Dp? = null,
     onClearQuery: (() -> Unit)? = null,
 ) {
     val t = tokens
@@ -159,60 +159,20 @@ internal fun NotesUi.NotesListScreen(
     }
     val rows = listed?.rows
     androidx.compose.runtime.SideEffect { state.visibleIds = rows.orEmpty().map { it.first.id } }
-    // A tag that is gone (its last note was edited) leaves the view empty with its chip kept, so the person can still leave it.
-    val atCap = (snap?.summaries?.size ?: 0) >= Shelf.MAX_NOTES
+    androidx.activity.compose.BackHandler(state.selecting && org.desklink.mobile.ui.compose.shell.LocalPageSettled.current) { state.endSelection() }
     Column(Modifier.fillMaxSize()) {
         if (externalQuery == null) {
             DeskSearchField(ownQuery, { ownQuery = it }, stringResource(R.string.notes_search), stringResource(R.string.palette_clear), Modifier.padding(horizontal = 16.dp))
         }
+        if (top == null) NotesListHead(state, chips)
+        val covered = top ?: 0.dp
         var confirmForever by rememberSaveable { mutableStateOf<List<String>?>(null) }
-        androidx.activity.compose.BackHandler(state.selecting && org.desklink.mobile.ui.compose.shell.LocalPageSettled.current) { state.endSelection() }
-        if (!state.selecting) NotebookPicker(Modifier.padding(horizontal = 4.dp))
-        if (state.selecting) NotesSelectionBar(state, snap) { confirmForever = it }
-        else if (chips) NotesViewChips(state, snap, Modifier.padding(top = 4.dp))
-        // Counted off the main thread: a big shelf of copies is real work.
-        var preview by remember { mutableStateOf(0 to 0) }
-        LaunchedEffect(revision) { preview = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { NotesStore.duplicateCopiesPreview(host) } }
-        val (removable, kept) = preview
-        var confirmTidy by rememberSaveable { mutableStateOf(false) }
-        if (atCap) {
-            Text(
-                stringResource(R.string.notes_full),
-                style = DeskLinkType.meta, color = t.coralText,
-                modifier = Modifier.padding(vertical = 6.dp).fillMaxWidth().background(t.coralContainer, RoundedCornerShape(12.dp)).padding(12.dp),
-            )
-        }
-        if (removable + kept > 0 && state.view == NoteView.All && !state.selecting) {
-            SecondaryButton(
-                stringResource(R.string.notes_tidy),
-                {
-                    if (removable == 0) DeskToast.show(host, host.getString(R.string.notes_tidy_none, kept), true) else confirmTidy = true
-                },
-                tonal = true,
-                height = 48.dp,
-                modifier = Modifier.padding(vertical = 8.dp),
-            )
-        }
-        if (confirmTidy) {
-            DeskDialog(
-                onDismissRequest = { confirmTidy = false },
-                title = stringResource(R.string.notes_tidy_title),
-                text = { Text(stringResource(R.string.notes_tidy_body, removable, kept)) },
-                confirm = DialogAction(stringResource(R.string.notes_tidy_confirm), destructive = true) {
-                    confirmTidy = false
-                    val removed = NotesStore.removeDuplicateCopies(host)
-                    DeskToast.show(host, host.getString(R.string.notes_tidy_done, removed))
-                },
-                dismiss = DialogAction(stringResource(android.R.string.cancel)) { confirmTidy = false },
-            )
-        }
-        if (state.view == NoteView.Trash && !rows.isNullOrEmpty()) TrashHeader(rows.map { it.first.id })
         var menuFor by rememberSaveable { mutableStateOf<String?>(null) }
         Box(Modifier.weight(1f)) {
             if (snap == null || rows == null) {
-                org.desklink.mobile.ui.compose.screen.transfers.FilesSkeleton()
+                Box(Modifier.padding(top = covered)) { org.desklink.mobile.ui.compose.screen.transfers.FilesSkeleton() }
             } else if (rows.isEmpty()) {
-                NotesEmpty(state, query, onClearQuery, Modifier.padding(bottom = if (floatingNew) 88.dp else 0.dp).verticalScroll(rememberScrollState()))
+                NotesEmpty(state, query, onClearQuery, Modifier.padding(top = covered, bottom = (if (floatingNew) 88.dp else 0.dp) + org.desklink.mobile.ui.compose.shell.LocalFloatingBarInset.current).verticalScroll(rememberScrollState()))
             } else {
                 val listState = state.scroll
                 org.desklink.mobile.ui.compose.TrackAtmosphere(listState)
@@ -223,7 +183,7 @@ internal fun NotesUi.NotesListScreen(
                 LaunchedEffect(Unit) { delay(700); firstVisit.value = false }
                 val animateIn = remember { firstVisit.value }
                 val now = remember(rows) { System.currentTimeMillis() }
-                LazyColumn(state = listState, contentPadding = PaddingValues(top = 4.dp, bottom = (if (floatingNew) 112.dp else 100.dp) + org.desklink.mobile.ui.compose.shell.LocalFloatingBarInset.current)) {
+                LazyColumn(state = listState, contentPadding = PaddingValues(top = covered + 4.dp, bottom = (if (floatingNew) 112.dp else 100.dp) + org.desklink.mobile.ui.compose.shell.LocalFloatingBarInset.current)) {
                     rows.forEachIndexed { index, (s, hit) ->
                         if (anyPinned && (index == 0 || rows[index - 1].first.pinned != s.pinned)) {
                             item(key = "head-" + s.pinned) {
@@ -245,7 +205,7 @@ internal fun NotesUi.NotesListScreen(
                                 val onMenu = { menuFor = s.id }
                                 val taskCard = hit == null && state.view != NoteView.Trash && state.view != NoteView.Archive && (NotesModel.isChecklist(note) || state.view == NoteView.Tasks)
                                 if (taskCard) {
-                                    ChecklistRow(note, openOnly = state.view == NoteView.Tasks, selecting = state.selecting, checked = checked, onOpen = onOpen, onMenu = onMenu)
+                                    ChecklistRow(note, openOnly = state.view == NoteView.Tasks, selecting = state.selecting, checked = checked, divider = !last, onOpen = onOpen, onMenu = onMenu)
                                 } else {
                                     NoteRow(
                                         note, s, hit, open, state.selecting, checked, divider = !last, onOpen = onOpen, onMenu = onMenu,
@@ -269,6 +229,58 @@ internal fun NotesUi.NotesListScreen(
     }
 }
 
+/** What stays put above the list: the notebook, the views or the selection bar, and what the notebook needs (full, copies to tidy, the trash's own row). */
+@Composable
+internal fun NotesUi.NotesListHead(state: NotesListState, chips: Boolean = true) = Column {
+    val t = tokens
+    val revision by NotesStore.revision.collectAsState()
+    val snap = state.snapshot
+    // A tag that is gone (its last note was edited) leaves the view empty with its chip kept, so the person can still leave it.
+    val atCap = (snap?.summaries?.size ?: 0) >= Shelf.MAX_NOTES
+    var confirmForever by rememberSaveable { mutableStateOf<List<String>?>(null) }
+    if (!state.selecting) NotebookPicker(Modifier.padding(horizontal = 4.dp))
+    if (state.selecting) NotesSelectionBar(state, snap) { confirmForever = it }
+    else if (chips) NotesViewChips(state, snap, Modifier.padding(top = 4.dp))
+    // Counted off the main thread: a big shelf of copies is real work.
+    var preview by remember { mutableStateOf(0 to 0) }
+    LaunchedEffect(revision) { preview = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { NotesStore.duplicateCopiesPreview(host) } }
+    val (removable, kept) = preview
+    var confirmTidy by rememberSaveable { mutableStateOf(false) }
+    if (atCap) {
+        Text(
+            stringResource(R.string.notes_full),
+            style = DeskLinkType.meta, color = t.coralText,
+            modifier = Modifier.padding(vertical = 6.dp).fillMaxWidth().background(t.coralContainer, RoundedCornerShape(12.dp)).padding(12.dp),
+        )
+    }
+    if (removable + kept > 0 && state.view == NoteView.All && !state.selecting) {
+        SecondaryButton(
+            stringResource(R.string.notes_tidy),
+            {
+                if (removable == 0) DeskToast.show(host, host.getString(R.string.notes_tidy_none, kept), true) else confirmTidy = true
+            },
+            tonal = true,
+            height = 48.dp,
+            modifier = Modifier.padding(vertical = 8.dp),
+        )
+    }
+    if (confirmTidy) {
+        DeskDialog(
+            onDismissRequest = { confirmTidy = false },
+            title = stringResource(R.string.notes_tidy_title),
+            text = { Text(stringResource(R.string.notes_tidy_body, removable, kept)) },
+            confirm = DialogAction(stringResource(R.string.notes_tidy_confirm), destructive = true) {
+                confirmTidy = false
+                val removed = NotesStore.removeDuplicateCopies(host)
+                DeskToast.show(host, host.getString(R.string.notes_tidy_done, removed))
+            },
+            dismiss = DialogAction(stringResource(android.R.string.cancel)) { confirmTidy = false },
+        )
+    }
+    if (state.view == NoteView.Trash && state.visibleIds.isNotEmpty()) TrashHeader(state.visibleIds)
+    confirmForever?.let { ids -> ConfirmForever(ids, onDone = { confirmForever = null; state.endSelection() }, onCancel = { confirmForever = null }) }
+}
+
 @Composable
 private fun NotesUi.NotesEmpty(state: NotesListState, query: String, onClearQuery: (() -> Unit)?, modifier: Modifier) {
     val view = state.view
@@ -290,7 +302,7 @@ private fun NotesUi.NotesEmpty(state: NotesListState, query: String, onClearQuer
     EmptyState(icon, title, body, modifier) {
         when {
             searching && onClearQuery != null -> SecondaryButton(stringResource(R.string.notes_clear_search), onClearQuery, tonal = true, height = 48.dp)
-            !searching && view == NoteView.All -> org.desklink.mobile.ui.compose.PrimaryButton(stringResource(R.string.notes_new), { editing.value = NEW }, icon = R.drawable.sym_add, height = 48.dp)
+            !searching && view == NoteView.All -> org.desklink.mobile.ui.compose.PrimaryButton(stringResource(R.string.notes_new), { editing.value = NotesActivity.fresh() }, icon = R.drawable.sym_add, height = 48.dp)
             view != NoteView.All -> SecondaryButton(stringResource(R.string.notes_show_all), { state.pick(NoteView.All) }, tonal = true, height = 48.dp)
         }
     }
@@ -386,7 +398,8 @@ private fun NotesUi.NoteRow(
                         if (metaOverride == null) org.desklink.mobile.ui.compose.screen.tabs.MonoWhen(whenText)
                     }
                 }
-                Text(second, style = DeskLinkType.body.copy(fontSize = 14.sp, lineHeight = 20.sp), color = t.textDim, maxLines = if (big) 3 else 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 3.dp))
+                // A note that is only a title has no second line, not an empty one.
+                if (second.isNotBlank()) Text(second, style = DeskLinkType.body.copy(fontSize = 14.sp, lineHeight = 20.sp), color = t.textDim, maxLines = if (big) 3 else 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 3.dp))
                 if (s.tags.isNotEmpty()) TagChips(s.tags, Modifier.padding(top = 6.dp))
             }
         }
@@ -397,7 +410,7 @@ private fun NotesUi.NoteRow(
 
 /** A note of tick boxes: its title row, the first four lines to tick ("2 of 4"); a tick is saved as an edit of the note (the desk sees it). */
 @Composable
-private fun NotesUi.ChecklistRow(note: Note, openOnly: Boolean, selecting: Boolean, checked: Boolean, onOpen: () -> Unit, onMenu: () -> Unit) {
+private fun NotesUi.ChecklistRow(note: Note, openOnly: Boolean, selecting: Boolean, checked: Boolean, divider: Boolean, onOpen: () -> Unit, onMenu: () -> Unit) {
     val t = tokens
     val all = remember(note.body) { NotesModel.checklist(note.body) }
     val items = if (openOnly) all.filter { !it.done } else all
@@ -429,35 +442,30 @@ private fun NotesUi.ChecklistRow(note: Note, openOnly: Boolean, selecting: Boole
             }
             if (items.size > 4) Text(stringResource(R.string.notes_checklist_more, items.size - 4), style = DeskLinkType.metaSmall, color = t.textFaint, modifier = Modifier.padding(start = 8.dp, top = 2.dp))
         }
-        Hairline(Modifier.padding(top = 8.dp))
+        if (divider) Hairline(Modifier.padding(top = 8.dp))
     }
 }
 
 @Composable
-internal fun NotesUi.SnippetsScreen(externalQuery: String) {
+internal fun NotesUi.SnippetsScreen(externalQuery: String, top: androidx.compose.ui.unit.Dp) {
     val t = tokens
     val revision by NotesStore.revision.collectAsState()
     val all = remember(revision) { NotesStore.snippets(host) }
     val snippets = remember(all, externalQuery) { all.filter { NotesModel.matches(it, externalQuery) } }
     val haptics = org.desklink.mobile.ui.compose.components.rememberDeskHaptics()
     Column(Modifier.fillMaxSize()) {
-        NotebookPicker(Modifier.padding(horizontal = 4.dp))
-        // Pinning the clipboard is the list's first row, like New terminal on the Terminals tab.
-        Row(
-            Modifier.fillMaxWidth().heightIn(min = 56.dp).clickable(role = Role.Button) { pinClipboard(host) }.padding(horizontal = 16.dp),
-            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp),
-        ) {
-            Icon(painterResource(R.drawable.sym_keep), contentDescription = null, tint = t.accentText, modifier = Modifier.size(24.dp))
-            Text(stringResource(R.string.snippets_pin_clipboard), style = DeskLinkType.rowTitle, color = t.accentText)
-        }
-        Hairline(Modifier.padding(horizontal = 16.dp))
         if (snippets.isEmpty()) {
-            EmptyState(R.drawable.sym_content_paste, stringResource(if (externalQuery.isBlank()) R.string.snippets_empty_title else R.string.notes_no_match), stringResource(R.string.snippets_empty_body), Modifier.verticalScroll(rememberScrollState()))
+            EmptyState(R.drawable.sym_content_paste, stringResource(if (externalQuery.isBlank()) R.string.snippets_empty_title else R.string.notes_no_match), stringResource(R.string.snippets_empty_body), Modifier.padding(top = top, bottom = org.desklink.mobile.ui.compose.shell.LocalFloatingBarInset.current).verticalScroll(rememberScrollState()))
         } else {
-            LazyColumn(contentPadding = PaddingValues(bottom = 24.dp)) {
-                items(snippets, key = { it.id }) { snippet ->
+            val scroll = androidx.compose.foundation.lazy.rememberLazyListState()
+            org.desklink.mobile.ui.compose.TrackAtmosphere(scroll)
+            LazyColumn(state = scroll, contentPadding = PaddingValues(top = top, bottom = 24.dp + org.desklink.mobile.ui.compose.shell.LocalFloatingBarInset.current)) {
+                itemsIndexed(snippets, key = { _, it -> it.id }) { i, snippet ->
                     val copyLabel = stringResource(R.string.snippets_copy_named, snippet.label)
-                    Column(itemMotion().fillMaxWidth()) {
+                    val last = i == snippets.lastIndex
+                    val top = if (i == 0) 24.dp else 0.dp
+                    val bottom = if (last) 24.dp else 0.dp
+                    Column(itemMotion().fillMaxWidth().clip(RoundedCornerShape(top, top, bottom, bottom)).background(t.surface)) {
                         Row(Modifier.fillMaxWidth().padding(start = 16.dp), verticalAlignment = Alignment.CenterVertically) {
                             // Copy is the snippet's one tap, anywhere on the row; the label names the snippet for TalkBack.
                             Row(
@@ -488,11 +496,26 @@ internal fun NotesUi.SnippetsScreen(externalQuery: String) {
                             }
                             Spacer(Modifier.width(4.dp))
                         }
-                        Hairline(Modifier.padding(horizontal = 16.dp))
+                        if (!last) Hairline(Modifier.padding(horizontal = 16.dp))
                     }
                 }
                 item { Text(stringResource(R.string.snippets_copy_hint), style = DeskLinkType.metaSmall, color = t.textFaint, modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) }
             }
         }
+    }
+}
+
+/** What stays put above the snippets: the notebook, and pinning the clipboard. */
+@Composable
+internal fun NotesUi.SnippetsHead() = Column {
+    val t = tokens
+    NotebookPicker(Modifier.padding(horizontal = 4.dp))
+    // Pinning the clipboard is the list's first row, like New terminal on the Terminals tab.
+    Row(
+        Modifier.padding(vertical = 12.dp).fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(t.surface).heightIn(min = 56.dp).clickable(role = Role.Button) { pinClipboard(host) }.padding(horizontal = 16.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp),
+    ) {
+        Icon(painterResource(R.drawable.sym_keep), contentDescription = null, tint = t.accentText, modifier = Modifier.size(24.dp))
+        Text(stringResource(R.string.snippets_pin_clipboard), style = DeskLinkType.rowTitle, color = t.accentText)
     }
 }

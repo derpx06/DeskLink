@@ -210,4 +210,12 @@ class KeyInputConnectionTest {
         assertFalse(manifest.substringAfter("MousePadActivity").substringBefore("</activity>").contains("stateVisible"))
         assertFalse(manifest.substringAfter("MousePadActivity").substringBefore("</activity>").contains("stateAlwaysVisible"))
     }
+
+    @Test fun theVolumeKeysStayThePhonesAndNothingIsSentForThem() {
+        for (key in listOf(KeyEvent.KEYCODE_VOLUME_UP, KeyEvent.KEYCODE_VOLUME_DOWN, KeyEvent.KEYCODE_BACK)) {
+            assertFalse(view.onKeyDown(key, KeyEvent(KeyEvent.ACTION_DOWN, key)))
+            assertFalse(view.onKeyUp(key, KeyEvent(KeyEvent.ACTION_UP, key)))
+        }
+        assertEquals(0, packets.size)
+    }
 }

@@ -47,7 +47,6 @@ import org.desklink.mobile.plugins.permissions.PeerKind
 import org.desklink.mobile.plugins.permissions.PermissionReport
 import org.desklink.mobile.ui.compose.DeskLinkType
 import org.desklink.mobile.ui.compose.components.GroupRow
-import org.desklink.mobile.ui.compose.components.RowGroup
 import org.desklink.mobile.ui.compose.components.SectionLabel
 import org.desklink.mobile.ui.compose.model.device.DeviceConnection
 import org.desklink.mobile.ui.compose.screen.home.connectionShort
@@ -151,7 +150,7 @@ fun YourDevicesScreen(devices: List<YourDevice>, onBack: () -> Unit, onOffer: (O
         val pairs = YourDevices.offers(devices)
         if (pairs.isNotEmpty()) {
             SectionLabel(stringResource(R.string.your_devices_introduce))
-            RowGroup {
+            org.desklink.mobile.ui.compose.screen.settings.SettingsGroup {
                 pairs.forEach { p ->
                     GroupRow(
                         stringResource(R.string.your_devices_offer, p.a.name, p.b.name),

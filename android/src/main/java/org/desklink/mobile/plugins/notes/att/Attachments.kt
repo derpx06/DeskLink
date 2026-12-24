@@ -93,6 +93,21 @@ object Attachments {
         return r
     }
 
+    /**
+     * Writes [lines] (of attachments just stored) into note [id] itself, where [replacing] stood or at the end. False when the
+     * note takes no edit (in the trash, full, gone): then the new ones are taken out again and the old one stays.
+     */
+    fun nameIn(context: Context, id: String, lines: List<String>, replacing: String? = null): Boolean {
+        val written = NotesStore.editNote(context, id) { it.copy(body = AttRef.placed(it.body, lines, replacing)) } != null
+        if (written) {
+            replacing?.let { remove(context, id, it) }
+        } else {
+            val named = NotesStore.note(context, id)?.let { AttRef.all(it.body) }.orEmpty().map { it.hash }
+            lines.mapNotNull(AttRef::parse).filter { it.hash !in named }.forEach { remove(context, id, it.hash) }
+        }
+        return written
+    }
+
     /** Drops [hash] from the note's live manifest (the blob stays for the 7-day grace). */
     fun remove(context: Context, noteId: String, hash: String, now: Long = System.currentTimeMillis()): Boolean =
         NotesStore.editMetaWith(context, noteId) { AttManifest.remove(it, hash, now) }

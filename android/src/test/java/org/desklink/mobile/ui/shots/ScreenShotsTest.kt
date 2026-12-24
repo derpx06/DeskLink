@@ -154,7 +154,7 @@ abstract class ScreenShots : ShotTest() {
     private fun deskSettings(ready: Boolean = true) = DeskSettings(
         id = "d1", name = desk, clipboardOn = true, notificationsOn = true, key = "3C:91:0B:7E",
         remote = DeskSettingsState(keepAwake = true, clipboard = true, notifications = true, relayConfigured = true, relay = false, commandAlerts = true, unlockNearby = false, sessionPasswordSet = true),
-        callsOn = true, deskSoundOn = true, deskSoundVolume = 70, glideOn = true, contactsOn = true, ready = ready,
+        callsOn = true, deskSoundOn = true, glideOn = true, contactsOn = true, ready = ready,
     )
 
     private val noopSettings = SettingsActions(onPhoneClipboard = {}, onPhoneNotifications = {}, onDeskSetting = { _, _ -> }, onPhoneMedia = {}, onUnpair = {}, onEncryptionInfo = {}, onRecreate = {}, onMessage = {})
