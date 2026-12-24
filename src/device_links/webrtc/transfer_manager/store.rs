@@ -139,7 +139,7 @@ impl Store {
         // `~/Downloads` on another disk) is resolved once, here, and the real
         // directory is what files go into; the check against a link swapped
         // in later then applies to that real directory.
-        let destination_root = fs::canonicalize(&destination_root)
+        let destination_root = crate::sys::real_path(&destination_root)
             .map_err(|error| format!("Could not resolve DeskLink download directory: {error}"))?;
         ensure_directory_not_symlink(&destination_root)?;
         note_state_root(&state_root);
@@ -1419,8 +1419,11 @@ mod tests {
         fs::write(&path, serde_json::to_vec(&unsafe_name).unwrap()).unwrap();
         assert!(store.load_receive(ID).unwrap().is_none());
         // A symlink where the checkpoint belongs is not a checkpoint.
-        std::os::unix::fs::symlink("/etc/hostname", &path).unwrap();
-        assert!(store.load_receive(ID).unwrap().is_none());
+        #[cfg(unix)]
+        {
+            std::os::unix::fs::symlink("/etc/hostname", &path).unwrap();
+            assert!(store.load_receive(ID).unwrap().is_none());
+        }
         let _ = fs::remove_dir_all(base);
     }
 
@@ -1447,7 +1450,7 @@ mod tests {
             filename: "a.txt".to_string(),
             total_size: 3,
             mtime: 5,
-            source: PathBuf::from("/home/me/a.txt"),
+            source: std::env::temp_dir().join("a.txt"),
             history: true,
             clipboard_mime: None,
             folder: None,
@@ -1546,7 +1549,7 @@ mod tests {
             filename: "a.txt".to_string(),
             total_size: 3,
             mtime: 5,
-            source: PathBuf::from("/home/me/a.txt"),
+            source: std::env::temp_dir().join("a.txt"),
             history: true,
             clipboard_mime: None,
             folder: None,
@@ -1599,7 +1602,7 @@ mod tests {
             filename: "a.txt".to_string(),
             total_size: 3,
             mtime: 5,
-            source: PathBuf::from("/home/me/a.txt"),
+            source: std::env::temp_dir().join("a.txt"),
             history: true,
             clipboard_mime: None,
             folder: None,
@@ -1645,11 +1648,14 @@ mod tests {
             "README (2)"
         );
         // A dangling symlink occupies a name too.
-        std::os::unix::fs::symlink("/nonexistent", downloads.join("dangling.txt")).unwrap();
-        assert_eq!(
-            store.available_destination_name("dangling.txt").unwrap(),
-            "dangling (2).txt"
-        );
+        #[cfg(unix)]
+        {
+            std::os::unix::fs::symlink("/nonexistent", downloads.join("dangling.txt")).unwrap();
+            assert_eq!(
+                store.available_destination_name("dangling.txt").unwrap(),
+                "dangling (2).txt"
+            );
+        }
         let _ = fs::remove_dir_all(base);
     }
 
@@ -1689,6 +1695,7 @@ mod tests {
         let _ = fs::remove_dir_all(base);
     }
 
+    #[cfg(unix)]
     #[test]
     fn a_symlink_at_the_destination_is_never_followed_or_replaced() {
         let (store, base) = store("symlink-destination");
@@ -1708,6 +1715,7 @@ mod tests {
         let _ = fs::remove_dir_all(base);
     }
 
+    #[cfg(unix)]
     #[test]
     fn a_symlink_planted_at_a_temporary_path_is_never_written_through() {
         let (store, base) = store("symlink-tmp");
@@ -1748,6 +1756,7 @@ mod tests {
         let _ = fs::remove_dir_all(base);
     }
 
+    #[cfg(unix)]
     #[test]
     fn a_symlinked_state_directory_is_refused_and_a_symlinked_downloads_one_is_resolved() {
         let base = root("symlink-dirs");
@@ -1760,7 +1769,7 @@ mod tests {
         let store = Store::new(base.join("state"), base.join("link")).unwrap();
         assert_eq!(
             store.destination_path("a.bin").unwrap(),
-            fs::canonicalize(&real).unwrap().join("a.bin")
+            crate::sys::real_path(&real).unwrap().join("a.bin")
         );
         let _ = fs::remove_dir_all(base);
     }
@@ -1813,8 +1822,8 @@ mod tests {
 
     #[test]
     fn a_full_disk_is_recognised() {
-        assert!(is_storage_full(&std::io::Error::from_raw_os_error(
-            libc::ENOSPC
+        assert!(is_storage_full(&std::io::Error::from(
+            ErrorKind::QuotaExceeded
         )));
         assert!(is_storage_full(&std::io::Error::from(
             ErrorKind::StorageFull

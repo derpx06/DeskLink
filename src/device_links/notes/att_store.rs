@@ -489,12 +489,15 @@ pub(super) mod tests {
         assert_eq!(raw.len(), 33 + bytes.len() + 32);
         // The blob is not the plaintext.
         assert!(!raw.windows(64).any(|w| w == &bytes[..64]));
-        use std::os::unix::fs::PermissionsExt;
-        let mode = std::fs::metadata(store.path(&hash))
-            .unwrap()
-            .permissions()
-            .mode();
-        assert_eq!(mode & 0o077, 0, "private");
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let mode = std::fs::metadata(store.path(&hash))
+                .unwrap()
+                .permissions()
+                .mode();
+            assert_eq!(mode & 0o077, 0, "private");
+        }
     }
 
     #[test]

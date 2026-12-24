@@ -155,7 +155,7 @@ impl LaneWriter {
     /// Ends the connection now (the writer thread finds the socket dead).
     fn close(&self) {
         if let Some(socket) = &self.socket {
-            let _ = socket.shutdown(std::net::Shutdown::Both);
+            crate::sys::shut_down(socket);
         }
     }
 }

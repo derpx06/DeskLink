@@ -183,6 +183,17 @@ pub(crate) fn kill_session(session: i32) {
     }
 }
 
+/// Runs `-c <script>`.
+#[cfg(test)]
+pub(crate) const TEST_SHELL: &str = "powershell.exe";
+
+#[cfg(test)]
+pub(crate) fn alive(pid: i32) -> bool {
+    // SAFETY: a process handle owned here; zero only asks.
+    open(pid as u32, PROCESS_SYNCHRONIZE)
+        .is_some_and(|process| unsafe { WaitForSingleObject(process.as_raw_handle(), 0) } != 0)
+}
+
 /// Programs draw again by themselves when the console asks; there is no signal for it.
 pub(crate) fn ask_redraw(_group: i32) {}
 
@@ -499,5 +510,46 @@ mod tests {
         assert_eq!(keys.take(&emoji[..2]), "a");
         assert_eq!(keys.take(&emoji[2..]), "😀");
         assert_eq!(keys.take(&[0x1a]), "\u{1a}");
+    }
+
+    /// A whole session, as a phone starts one: the console's opening question is answered, what the program prints
+    /// arrives, typing reaches it, DeskLink's own variables do not, and closing ends what it started.
+    #[test]
+    fn a_phones_shell_works_and_sees_nothing_of_desklink() {
+        use crate::device_links::pty::session::LocalSession;
+        use std::time::Instant;
+        std::env::set_var("DESKLINK_TEST_SECRET", "leak");
+        let mut command = CommandBuilder::new(TEST_SHELL);
+        command.args([
+            "-NoProfile",
+            "-Command",
+            "$p = Start-Process ping '-n 60 127.0.0.1' -NoNewWindow -PassThru -RedirectStandardOutput $env:TEMP\\p.txt; \
+             'pid=' + $p.Id + ' secret=[' + $env:DESKLINK_TEST_SECRET + '] root=[' + $env:SystemRoot + '] end'; \
+             $line = Read-Host; 'got:' + $line; Start-Sleep 60",
+        ]);
+        let session = LocalSession::spawn(Some(command), 24, 100).unwrap();
+        let shown = |what: &str| {
+            let until = Instant::now() + Duration::from_secs(30);
+            loop {
+                let text = session.screen_text();
+                if text.contains(what) {
+                    return text;
+                }
+                assert!(Instant::now() < until, "no {what:?} in {text}");
+                std::thread::sleep(Duration::from_millis(50));
+            }
+        };
+        let text = shown(" end");
+        assert!(text.contains("secret=[]") && !text.contains("root=[]"), "{text}");
+        let child: i32 = text.split("pid=").nth(1).unwrap().split(' ').next().unwrap().parse().unwrap();
+        assert!(alive(child));
+        session.write_input("héllo\r".as_bytes()).unwrap();
+        shown("got:héllo");
+        session.close();
+        let until = Instant::now() + Duration::from_secs(10);
+        while alive(child) {
+            assert!(Instant::now() < until, "the shell's own program was left running");
+            std::thread::sleep(Duration::from_millis(50));
+        }
     }
 }

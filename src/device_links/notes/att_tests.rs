@@ -875,7 +875,6 @@ fn a_note_that_arrives_whole_over_the_wire_round_trips_its_reference() {
 
 #[test]
 fn a_send_reads_a_private_plaintext_copy_with_modified_time_zero() {
-    use std::os::unix::fs::PermissionsExt;
     let f = fake();
     let bytes = vec![5u8; 1234];
     let hash = hold(&f, &bytes);
@@ -883,7 +882,11 @@ fn a_send_reads_a_private_plaintext_copy_with_modified_time_zero() {
     assert!(super::att_hub::make_send_copy(&f.store, &hash, &copy));
     assert_eq!(std::fs::read(&copy).unwrap(), bytes);
     let meta = std::fs::metadata(&copy).unwrap();
-    assert_eq!(meta.permissions().mode() & 0o077, 0, "private");
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        assert_eq!(meta.permissions().mode() & 0o077, 0, "private");
+    }
     assert_eq!(
         meta.modified().unwrap(),
         std::time::UNIX_EPOCH,

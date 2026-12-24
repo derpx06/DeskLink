@@ -1,7 +1,7 @@
 use openssl::ssl::{SslAcceptor, SslConnector, SslMethod, SslStream, SslVerifyMode};
 use socket2::{Domain, Protocol, SockRef, Socket, TcpKeepalive, Type};
 use std::io::{Read, Write};
-use std::net::{IpAddr, Shutdown, SocketAddr, TcpListener, TcpStream, UdpSocket};
+use std::net::{IpAddr, SocketAddr, TcpListener, TcpStream, UdpSocket};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
@@ -54,9 +54,8 @@ pub(super) const KEEPALIVE_COUNT: u32 = 3;
 pub(super) fn enable_keepalive(stream: &TcpStream) {
     let keepalive = TcpKeepalive::new()
         .with_time(KEEPALIVE_IDLE)
-        .with_interval(KEEPALIVE_INTERVAL);
-    #[cfg(not(any(target_os = "windows", target_os = "openbsd")))]
-    let keepalive = keepalive.with_retries(KEEPALIVE_COUNT);
+        .with_interval(KEEPALIVE_INTERVAL)
+        .with_retries(KEEPALIVE_COUNT);
 
     if let Err(error) = SockRef::from(stream).set_tcp_keepalive(&keepalive) {
         eprintln!("[Daemon] Could not enable TCP keepalive on a device link: {error}");
@@ -173,7 +172,7 @@ impl LinkTransport for TlsLinkTransport {
     /// while the replacement is already live.
     fn shutdown(&self) {
         if let Ok(stream) = self.stream.lock() {
-            let _ = stream.get_ref().shutdown(Shutdown::Both);
+            crate::sys::shut_down(stream.get_ref());
         }
     }
 
@@ -434,7 +433,7 @@ impl HandshakeDeadline {
                     if let Err(std::sync::mpsc::RecvTimeoutError::Timeout) =
                         wait.recv_timeout(limit)
                     {
-                        let _ = socket.shutdown(std::net::Shutdown::Both);
+                        crate::sys::shut_down(&socket);
                     }
                 });
         }
@@ -716,8 +715,12 @@ mod tests {
         enable_keepalive(&stream);
         let socket = SockRef::from(&stream);
         assert!(socket.keepalive().unwrap());
-        assert_eq!(socket.tcp_keepalive_time().unwrap(), KEEPALIVE_IDLE);
-        assert_eq!(socket.tcp_keepalive_interval().unwrap(), KEEPALIVE_INTERVAL);
+        // Windows takes the times but does not tell them back.
+        #[cfg(unix)]
+        {
+            assert_eq!(socket.tcp_keepalive_time().unwrap(), KEEPALIVE_IDLE);
+            assert_eq!(socket.tcp_keepalive_interval().unwrap(), KEEPALIVE_INTERVAL);
+        }
         assert_eq!(socket.tcp_keepalive_retries().unwrap(), KEEPALIVE_COUNT);
         assert!(stream.nodelay().unwrap());
     }

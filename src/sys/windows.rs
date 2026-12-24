@@ -6,8 +6,8 @@ use std::net::{IpAddr, TcpStream};
 use std::os::windows::ffi::OsStrExt;
 use std::os::windows::fs::{FileExt, OpenOptionsExt};
 use std::os::windows::io::{AsRawHandle, AsRawSocket};
-use std::path::Path;
-use std::time::Duration;
+use std::path::{Path, PathBuf};
+use std::time::{Duration, Instant};
 
 use windows_sys::Win32::Foundation::{ERROR_BUFFER_OVERFLOW, ERROR_SUCCESS};
 use windows_sys::Win32::NetworkManagement::IpHelper::{
@@ -17,13 +17,14 @@ use windows_sys::Win32::NetworkManagement::IpHelper::{
 };
 use windows_sys::Win32::NetworkManagement::Ndis::IfOperStatusUp;
 use windows_sys::Win32::Networking::WinSock::{
-    WSAPoll, AF_INET, AF_INET6, AF_UNSPEC, POLLRDNORM, SOCKADDR, SOCKADDR_IN, SOCKADDR_IN6,
-    WSAPOLLFD,
+    send, WSAGetLastError, WSAPoll, AF_INET, AF_INET6, AF_UNSPEC, POLLRDNORM, SOCKADDR,
+    SOCKADDR_IN, SOCKADDR_IN6, WSAESHUTDOWN, WSAPOLLFD,
 };
 use windows_sys::Win32::Storage::FileSystem::{
     GetDiskFreeSpaceExW, GetFileInformationByHandle, BY_HANDLE_FILE_INFORMATION,
     FILE_FLAG_BACKUP_SEMANTICS, FILE_FLAG_OPEN_REPARSE_POINT,
 };
+use windows_sys::Win32::System::IO::CancelIoEx;
 
 use super::Interface;
 
@@ -150,6 +151,38 @@ pub(crate) fn cannot_link(error: &Error) -> bool {
     matches!(error.raw_os_error(), Some(1 | 5 | 17 | 50 | 1142))
 }
 
+/// Ends both directions; whoever waits on the socket wakes at once. Here a shutdown alone wakes nobody: a read that is
+/// waiting is cancelled, and [`wait_readable`] looks for it.
+pub(crate) fn shut_down(stream: &TcpStream) {
+    let _ = stream.shutdown(std::net::Shutdown::Both);
+    // SAFETY: a socket `stream` keeps open; null means every operation on it.
+    unsafe { CancelIoEx(stream.as_raw_socket() as _, std::ptr::null()) };
+}
+
+/// Whether this side has shut `socket` down. Sending nothing puts nothing on the wire.
+fn is_shut_down(socket: RawSocket) -> bool {
+    // SAFETY: no bytes are read from the pointer, as the length is 0.
+    unsafe { send(socket as _, [0u8].as_ptr(), 0, 0) != 0 && WSAGetLastError() == WSAESHUTDOWN }
+}
+
+/// `path` without links, as a person would write it: not in the long form Windows answers with (a `?` in front),
+/// except when it is too long for the short one.
+pub(crate) fn real_path(path: &Path) -> std::io::Result<PathBuf> {
+    let real = path.canonicalize()?;
+    Ok(plain_path(&real).unwrap_or(real))
+}
+
+fn plain_path(path: &Path) -> Option<PathBuf> {
+    let text = path.to_str()?.strip_prefix(r"\\?\")?;
+    if text.len() > 200 {
+        return None;
+    }
+    match text.strip_prefix(r"UNC\") {
+        Some(share) => Some(format!(r"\\{share}").into()),
+        None => (text.as_bytes().get(1) == Some(&b':')).then(|| text.into()),
+    }
+}
+
 pub(crate) type RawSocket = std::os::windows::io::RawSocket;
 pub(crate) const NO_SOCKET: RawSocket = RawSocket::MAX;
 
@@ -161,15 +194,27 @@ pub(crate) fn wait_readable(socket: RawSocket, wait: Duration) -> bool {
     if socket == NO_SOCKET {
         return true;
     }
-    let mut poll = WSAPOLLFD {
-        fd: socket as _,
-        events: POLLRDNORM,
-        revents: 0,
-    };
-    let millis = wait.as_millis().min(i32::MAX as u128) as i32;
-    // SAFETY: one valid WSAPOLLFD, count 1.
-    unsafe { WSAPoll(&mut poll, 1, millis) != 0 }
+    let until = Instant::now() + wait;
+    loop {
+        let left = until.saturating_duration_since(Instant::now());
+        let mut poll = WSAPOLLFD {
+            fd: socket as _,
+            events: POLLRDNORM,
+            revents: 0,
+        };
+        let millis = left.min(SHUTDOWN_LOOK).as_millis() as i32;
+        // SAFETY: one valid WSAPOLLFD, count 1.
+        if unsafe { WSAPoll(&mut poll, 1, millis) } != 0 || is_shut_down(socket) {
+            return true;
+        }
+        if left <= SHUTDOWN_LOOK {
+            return false;
+        }
+    }
 }
+
+/// How often a wait looks whether its socket was shut down on this side: the poll does not say.
+const SHUTDOWN_LOOK: Duration = Duration::from_millis(250);
 
 /// The adapters, as [`GetAdaptersAddresses`] lists them. The buffer is `u64`s for its alignment.
 fn adapters() -> Vec<u64> {
@@ -318,6 +363,19 @@ pub(crate) fn default_route_interfaces() -> Vec<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_path_is_shown_as_a_person_writes_it() {
+        let plain = |path: &str| plain_path(Path::new(path));
+        assert_eq!(
+            plain(r"\\?\C:\Users\a\x.txt"),
+            Some(r"C:\Users\a\x.txt".into())
+        );
+        assert_eq!(plain(r"\\?\UNC\nas\share\x"), Some(r"\\nas\share\x".into()));
+        assert_eq!(plain(r"C:\x"), None);
+        assert_eq!(plain(&format!(r"\\?\C:\{}", "x".repeat(250))), None);
+        assert_eq!(plain(r"\\?\Volume{1}\x"), None);
+    }
 
     #[test]
     fn an_adapter_that_never_reaches_a_phone_gets_a_name_the_shared_rule_skips() {

@@ -553,8 +553,6 @@ pub(crate) fn control(
 
 #[cfg(test)]
 mod tests {
-    use std::os::unix::fs::PermissionsExt;
-
     use super::*;
     use std::io::BufRead;
 
@@ -591,7 +589,7 @@ mod tests {
         // own temp folder is long.
         let dir = socket_dir(name);
         std::fs::create_dir_all(&dir).unwrap();
-        std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(0o700)).unwrap();
+        crate::sys::lock_dir(&dir).unwrap();
         let path = dir.join("terminal.sock");
         let registry: &'static Mutex<TerminalRegistry> =
             Box::leak(Box::new(Mutex::new(TerminalRegistry::new())));
@@ -607,22 +605,20 @@ mod tests {
             owner: "phone-1".into(),
             cwd: None,
             title: None,
-            argv: Some(vec!["/bin/sh".into(), "-c".into(), script.into()]),
+            argv: Some(vec![system::TEST_SHELL.into(), "-c".into(), script.into()]),
             agent: false,
         }
     }
 
     fn eventually(done: impl Fn() -> bool) -> bool {
-        let until = Instant::now() + Duration::from_secs(5);
+        let until = Instant::now() + Duration::from_secs(30);
         while !done() && Instant::now() < until {
             std::thread::sleep(Duration::from_millis(20));
         }
         done()
     }
 
-    fn alive(pid: i32) -> bool {
-        unsafe { libc::kill(pid, 0) == 0 }
-    }
+    use super::super::system::alive;
 
     /// The point of the host: the app goes away (its connection drops), a new
     /// app connects, and the session is there with its output, its size, its
@@ -770,7 +766,7 @@ mod tests {
         let dir = socket_dir("gone");
         std::fs::create_dir_all(&dir).unwrap();
         let path = dir.join("terminal.sock");
-        let listener = std::os::unix::net::UnixListener::bind(&path).unwrap();
+        let listener = UnixListener::bind(&path).unwrap();
         let hello = format!(
             "READY {} {} 1 0\n",
             super::super::remote::PROTOCOL,

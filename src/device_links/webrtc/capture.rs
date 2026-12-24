@@ -565,6 +565,11 @@ mod tests {
 
     #[test]
     fn a_capture_nobody_answered_ends_with_a_word() {
+        // Windows counts from boot: nothing is this old on a computer just started.
+        let Some(started) = Instant::now().checked_sub(FORGET_AFTER + Duration::from_secs(1))
+        else {
+            return;
+        };
         let _turn = notices_lock();
         take_notices();
         with(|sessions| {
@@ -576,7 +581,7 @@ mod tests {
                     target: "clipboard".into(),
                     receiving: false,
                     phone: String::new(),
-                    started: Instant::now() - FORGET_AFTER - Duration::from_secs(1),
+                    started,
                     sequence: 1,
                 },
             );

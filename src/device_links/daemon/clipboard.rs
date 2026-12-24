@@ -1460,6 +1460,7 @@ mod tests {
     /// session). The test re-runs itself with `DISPLAY` set, because `arboard`
     /// reads it from the environment of the whole process. Prints the
     /// latencies (run with `--nocapture`).
+    #[cfg(target_os = "linux")]
     #[test]
     fn a_phones_copy_reaches_a_real_x11_clipboard_within_a_second() {
         const CHILD: &str = "DESKLINK_CLIPBOARD_LATENCY_CHILD";

@@ -413,6 +413,7 @@ mod tests {
     /// `session_id` (fresh per peer). The per-attempt `generation` is the
     /// constant 1, so a gate that reverted to it would let one connection's
     /// proof carry to the next. Pinned at the five call sites.
+    #[cfg(target_os = "linux")]
     #[test]
     fn every_gate_passes_the_session_id_never_the_generation() {
         // Every non-test file of each module, read as one source: a gate added

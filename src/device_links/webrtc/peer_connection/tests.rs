@@ -177,6 +177,7 @@ fn a_connected_loopback_pair_reads_as_the_lan() {
 /// Once connected, the ICE socket's receive buffer is wider than the
 /// kernel's default: at the default a phone's keyframe burst overflowed
 /// it, and every dropped packet became a PLI and another keyframe.
+#[cfg(target_os = "linux")]
 #[test]
 fn a_connected_peer_widens_its_ice_socket_receive_buffer() {
     let default = socket2::SockRef::from(&std::net::UdpSocket::bind("127.0.0.1:0").unwrap())

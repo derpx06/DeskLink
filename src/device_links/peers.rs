@@ -82,6 +82,7 @@ mod tests {
     /// cleared by [`forget_peer`] (listed in `FORGOTTEN`) or deliberately not
     /// (`KEPT`, with the reason). A new store fails this test until it is
     /// listed, which is how a forgotten one is noticed.
+    #[cfg(target_os = "linux")]
     #[test]
     fn every_per_device_store_is_forgotten_or_kept_on_purpose() {
         const FORGOTTEN: &[&str] = &[

@@ -214,6 +214,8 @@ fn unsendable_sources_are_refused_before_anything_is_offered() {
     );
     // A name the peer would refuse.
     let odd = rig.base.join("src").join("a\u{1}b");
+    #[cfg(windows)] // refuses such a name itself
+    let odd = odd.with_file_name("a b");
     fs::write(&odd, b"x").unwrap();
     assert!(
         rig.a().start_send(&odd).is_ok(),
@@ -306,6 +308,7 @@ fn blocks_for_matches_what_the_frames_carry() {
     assert_eq!(blocks_for(3 * BLOCK_BYTES + 1), 4);
 }
 
+#[cfg(unix)]
 /// The checkpoint is JSON, so a source under a folder whose name is not UTF-8 is refused at the offer.
 #[test]
 fn a_source_under_a_non_utf8_folder_is_refused() {

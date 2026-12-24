@@ -6,6 +6,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 
 use super::services::*;
+#[cfg(target_os = "linux")]
 use crate::tray::{TrayActions, TrayEntry};
 
 /// Counts grants and releases; can be told to refuse.
@@ -140,6 +141,7 @@ pub(crate) struct FakeTray {
     pub(crate) shown: AtomicUsize,
 }
 
+#[cfg(target_os = "linux")]
 impl Tray for FakeTray {
     fn show(&self, _actions: TrayActions) -> Result<Box<dyn TrayHandle>, String> {
         self.shown.fetch_add(1, Ordering::SeqCst);
@@ -150,6 +152,7 @@ impl Tray for FakeTray {
 #[allow(dead_code)]
 pub(crate) struct FakeTrayHandle;
 
+#[cfg(target_os = "linux")]
 impl TrayHandle for FakeTrayHandle {
     fn hosted(&self) -> bool {
         false
@@ -242,6 +245,7 @@ impl Fakes {
             media: fakes.media.clone(),
             clipboard: fakes.clipboard.clone(),
             pty: fakes.pty.clone(),
+            #[cfg(target_os = "linux")]
             tray: fakes.tray.clone(),
             capture: Arc::new(FakeCapture(ScreenHalves {
                 share: true,

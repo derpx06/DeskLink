@@ -542,8 +542,8 @@ impl DaemonWorker {
             let mut tick: u32 = 0;
             let mut last_reachable: Vec<(String, bool)> = Vec::new();
             let mut last_quiet: Vec<String> = Vec::new();
-            let mut last_twin_check =
-                std::time::Instant::now() - std::time::Duration::from_secs(30);
+            // Never "30 s ago": Windows counts from boot, and started with the computer that is before the clock began.
+            let mut last_twin_check: Option<std::time::Instant> = None;
             while !shutdown.load(Ordering::Acquire) {
                 tick = tick.wrapping_add(1);
                 // Every second while a window shows them, else every five.
@@ -588,8 +588,10 @@ impl DaemonWorker {
                 let connections = sessions.connection_snapshot();
                 // A twin record of a phone that is connected right now is judged again every 30 s (same machine, offline:
                 // replaced, and a Glide setting moves with it; a second phone of one model stays).
-                if last_twin_check.elapsed() >= std::time::Duration::from_secs(30) {
-                    last_twin_check = std::time::Instant::now();
+                if last_twin_check
+                    .is_none_or(|at| at.elapsed() >= std::time::Duration::from_secs(30))
+                {
+                    last_twin_check = Some(std::time::Instant::now());
                     if let Ok(mut config) = config.lock() {
                         for connection in connections
                             .iter()

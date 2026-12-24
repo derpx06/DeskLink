@@ -125,6 +125,16 @@ pub(crate) fn write_all_at(file: &File, bytes: &[u8], offset: u64) -> std::io::R
 }
 
 /// Why a hard link may be refused for a reason a copy gets round.
+/// Ends both directions; whoever waits on the socket wakes at once.
+pub(crate) fn shut_down(stream: &std::net::TcpStream) {
+    let _ = stream.shutdown(std::net::Shutdown::Both);
+}
+
+/// `path` without links, as a person would write it.
+pub(crate) fn real_path(path: &Path) -> std::io::Result<std::path::PathBuf> {
+    path.canonicalize()
+}
+
 pub(crate) fn cannot_link(error: &std::io::Error) -> bool {
     matches!(
         error.raw_os_error(),

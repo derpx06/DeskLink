@@ -682,6 +682,7 @@ mod tests {
         );
     }
 
+    #[cfg(unix)]
     /// A FIFO (or anything not a regular file) is refused before it can block
     /// the art thread for ever.
     #[test]

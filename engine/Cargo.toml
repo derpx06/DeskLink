@@ -36,6 +36,11 @@ gst-webrtc = { package = "gstreamer-webrtc", version = "0.23.5", features = ["v1
 gst-video = { package = "gstreamer-video", version = "0.23.6" }
 gst-sdp = { package = "gstreamer-sdp", version = "0.23.5" }
 
+[dev-dependencies]
+desklink-core = { path = "../core", features = ["test-support"] }
+# The full relay, to test the client against a real server.
+desklink-relay = { path = "../relay" }
+
 [target.'cfg(windows)'.dependencies]
 windows = { version = "0.62", features = [
     "ApplicationModel",

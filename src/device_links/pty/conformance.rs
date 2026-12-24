@@ -176,6 +176,7 @@ mod tests {
         std::env::var_os("DESKLINK_BLESS").is_some()
     }
 
+    #[cfg(target_os = "linux")]
     #[test]
     fn corpus_matches_the_reference_screens() {
         let cases = cases();

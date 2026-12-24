@@ -1098,6 +1098,7 @@ mod tests {
         }
     }
 
+    #[cfg(target_os = "linux")]
     #[test]
     fn the_tooltip_names_the_feature_a_problem_is_about() {
         let mut phone = crate::desk_menu::test_phone("a1", true);

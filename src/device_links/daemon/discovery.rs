@@ -1649,6 +1649,7 @@ mod tests {
         assert_eq!(book.due("other", start).len(), 1);
     }
 
+    #[cfg(unix)]
     /// A network change starts the beacon burst at once and gives every dead
     /// address a fresh chance.
     /// Where phones were seen is written 0600 in a 0700 folder.
@@ -2162,7 +2163,7 @@ mod tests {
     /// The words reach the person as they are, and never blame a permission.
     #[test]
     fn a_firewall_refusing_the_announcement_is_named() {
-        let refused = announce_error(&std::io::Error::from_raw_os_error(1));
+        let refused = announce_error(&std::io::ErrorKind::PermissionDenied.into());
         assert!(refused.contains("firewall"), "{refused}");
         let offline = announce_error(&std::io::Error::from_raw_os_error(101));
         assert!(offline.contains("(os error 101)"), "{offline}");

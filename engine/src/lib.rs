@@ -12,6 +12,11 @@ macro_rules! debug_log {
 }
 
 pub(crate) use desklink_core as core;
+#[cfg(test)]
+pub(crate) use desklink_core::source_scan;
+#[cfg(all(test, unix))]
+#[path = "../../src/test_privileges.rs"]
+mod test_privileges;
 
 #[path = "../../src/config.rs"]
 mod config;

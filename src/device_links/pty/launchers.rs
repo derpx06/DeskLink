@@ -204,10 +204,12 @@ pub(super) fn parse_probe(output: &[u8]) -> Option<OsString> {
 
 #[cfg(test)]
 mod tests {
+    #[cfg(unix)]
     use std::os::unix::fs::PermissionsExt;
 
     use super::*;
 
+    #[cfg(target_os = "linux")]
     #[test]
     fn a_probe_whose_background_job_keeps_stdout_returns_by_its_deadline() {
         let argv: Vec<OsString> = [
@@ -238,6 +240,7 @@ mod tests {
         assert_eq!(parse_probe(b"__DESKLINK_PATH____DESKLINK_PATH__"), None);
     }
 
+    #[cfg(unix)]
     #[test]
     fn a_bare_name_is_found_on_the_given_path_and_relative_entries_are_ignored() {
         let dir = std::env::temp_dir().join(format!("desklink-launch-{}", std::process::id()));

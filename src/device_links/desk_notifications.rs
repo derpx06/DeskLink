@@ -343,6 +343,7 @@ mod tests {
     /// context, and the daemon's threads never do (GTK owns it): a phone
     /// dismissing a desk notification killed the peer's event worker, and an
     /// async `close` on the monitor thread poisoned its lock.
+    #[cfg(target_os = "linux")]
     #[test]
     fn the_daemon_never_makes_an_async_bus_call() {
         fn scan(dir: &std::path::Path, found: &mut Vec<String>) {
@@ -395,10 +396,7 @@ mod tests {
             title: "t".into(),
             text: String::new(),
             time: 0,
-            origin: Origin::Gtk {
-                app_id: "x".into(),
-                id: "1".into(),
-            },
+            origin: Origin::for_test(),
         };
         assert!(!allowed(&settings, &note), "off by default");
         settings.forward_notifications = true;

@@ -492,7 +492,6 @@ mod tests {
 
     #[test]
     fn a_stored_image_is_listed_newest_first_and_private() {
-        use std::os::unix::fs::PermissionsExt;
         let (root, src) = (scratch(), scratch());
         let a = store_in(&root, "ph/one", "../a b.png", &file(&src, "p1", 10), 1000).unwrap();
         let b = store_in(&root, "ph/one", "b.png", &file(&src, "p2", 20), 2000).unwrap();
@@ -523,18 +522,13 @@ mod tests {
         .unwrap();
         assert!(kept.file_name().unwrap().len() <= 255);
         assert!(a.starts_with(&root) && !a.to_string_lossy().contains(".."));
-        assert_eq!(
-            std::fs::metadata(&a).unwrap().permissions().mode() & 0o077,
-            0
-        );
-        assert_eq!(
-            std::fs::metadata(a.parent().unwrap())
-                .unwrap()
-                .permissions()
-                .mode()
-                & 0o077,
-            0
-        );
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let mode = |path: &Path| std::fs::metadata(path).unwrap().permissions().mode();
+            assert_eq!(mode(&a) & 0o077, 0);
+            assert_eq!(mode(a.parent().unwrap()) & 0o077, 0);
+        }
         assert!(list_in(&root, "other").is_empty());
     }
 

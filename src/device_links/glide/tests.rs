@@ -2,6 +2,7 @@
 //! reports, the portal's backoffs and the worker's decisions, without a portal.
 
 use super::capture::suspended_so_far;
+#[cfg(target_os = "linux")]
 use super::portal::zones_error;
 use super::*;
 
@@ -524,6 +525,7 @@ fn a_burst_of_armings_waits_for_the_minute_and_is_never_refused() {
     );
 }
 
+#[cfg(target_os = "linux")]
 /// A session GNOME dropped (at a lock) answers GetZones with "denied":
 /// before, that was retried three times and then glide stayed off for the
 /// run, the dead session kept so even "Ask again" could not help. Now it

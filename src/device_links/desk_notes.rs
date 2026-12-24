@@ -43,6 +43,16 @@ pub(crate) enum Origin {
     Gtk { app_id: String, id: String },
 }
 
+#[cfg(test)]
+impl Origin {
+    pub(super) fn for_test() -> Self {
+        Self::Gtk {
+            app_id: "x".into(),
+            id: "1".into(),
+        }
+    }
+}
+
 /// The note for `Notify(app_name, replaces_id, icon, summary, body, actions,
 /// hints, timeout)`; `None` for DeskLink's own, transient ones and empty ones.
 fn from_notify(args: &glib::Variant, sender: &str) -> Option<(DeskNote, u32)> {

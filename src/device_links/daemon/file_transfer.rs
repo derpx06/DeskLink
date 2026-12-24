@@ -796,6 +796,7 @@ mod waiting_tests {
             entry("gone", &file, queued),
         ];
         save_queue(&state, &files);
+        #[cfg(unix)]
         {
             use std::os::unix::fs::PermissionsExt;
             let mode = std::fs::metadata(&state).unwrap().permissions().mode();

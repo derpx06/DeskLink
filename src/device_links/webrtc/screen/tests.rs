@@ -134,6 +134,7 @@ fn a_phone_h264_frame_is_shown_without_waiting_for_the_next() {
 }
 
 /// The stats line's `udp drops` reads the kernel's counter on Linux.
+#[cfg(target_os = "linux")]
 #[test]
 fn the_kernels_udp_receive_buffer_drops_are_read() {
     assert!(udp_receive_buffer_drops().is_some());
@@ -857,6 +858,7 @@ fn the_sender_report_is_read_from_the_phones_video_source() {
     assert_eq!(sender_report([source(5_000, false)].into_iter()), None);
 }
 
+#[cfg(unix)]
 /// The harness folder gets frames of the phone's screen: only a real folder
 /// of this user's that nobody else can write is taken, and files are made
 /// 0600 and never written through a link.

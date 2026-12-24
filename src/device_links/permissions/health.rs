@@ -296,6 +296,7 @@ mod tests {
         assert_eq!(blocked("link"), (true, true));
     }
 
+    #[cfg(target_os = "linux")]
     #[test]
     fn a_stale_portal_is_the_restart_fix_not_an_install() {
         let stale = crate::device_links::portal_health::stale_words();

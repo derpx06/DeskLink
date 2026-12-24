@@ -230,6 +230,16 @@ pub(crate) fn kill_session(session: i32) {
     signal_session(session, libc::SIGKILL);
 }
 
+/// Runs `-c <script>`.
+#[cfg(test)]
+pub(crate) const TEST_SHELL: &str = "/bin/sh";
+
+#[cfg(test)]
+pub(crate) fn alive(pid: i32) -> bool {
+    // SAFETY: signal 0 only asks.
+    unsafe { libc::kill(pid, 0) == 0 }
+}
+
 /// `SIGWINCH` to process group `group`.
 pub(crate) fn ask_redraw(group: i32) {
     // SAFETY: killpg only sends a signal.

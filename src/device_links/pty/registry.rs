@@ -497,17 +497,18 @@ pub(crate) fn registry() -> &'static Mutex<TerminalRegistry> {
 
 #[cfg(test)]
 mod tests {
+    use super::super::system;
     use super::*;
     use std::time::{Duration, Instant};
 
     fn exiting_command() -> CommandBuilder {
-        let mut command = CommandBuilder::new("/bin/sh");
+        let mut command = CommandBuilder::new(system::TEST_SHELL);
         command.args(["-c", "exit 0"]);
         command
     }
 
     fn sleeping_command() -> CommandBuilder {
-        let mut command = CommandBuilder::new("/bin/sh");
+        let mut command = CommandBuilder::new(system::TEST_SHELL);
         command.args(["-c", "sleep 30"]);
         command
     }

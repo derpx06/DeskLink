@@ -59,6 +59,7 @@ mod tests {
     /// the literal-truth leftovers; anything else with a generic "the phone",
     /// "your phone", "a phone", "phones" fails here: say the peer's name,
     /// `peer_noun`, or "device".
+    #[cfg(target_os = "linux")]
     #[test]
     fn production_text_does_not_assume_a_peer_is_a_phone() {
         const FILES: &[&str] = &[

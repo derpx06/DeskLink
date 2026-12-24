@@ -6,6 +6,7 @@ use super::*;
 use crate::device_links::config::Config;
 use crate::device_links::core::SessionLink;
 use crate::device_links::device_info::DeviceInfo;
+use crate::device_links::pty::system::TEST_SHELL;
 use crate::device_links::webrtc::HandoverRuntime;
 use std::time::{Duration, Instant};
 use uuid::Uuid;
@@ -43,14 +44,14 @@ fn request(action: TerminalAction, wire: &WebRtcWireBinding) -> TerminalControl 
 ///   the attach, which is the ordering these tests are about.
 fn printing_command(text: &str) -> Vec<String> {
     vec![
-        "/bin/sh".to_string(),
+        TEST_SHELL.to_string(),
         "-c".to_string(),
         format!("read line; printf '{text}'; sleep 30"),
     ]
 }
 
 fn sleeping_command() -> Vec<String> {
-    vec!["/bin/sh".into(), "-c".into(), "sleep 30".into()]
+    vec![TEST_SHELL.into(), "-c".into(), "sleep 30".into()]
 }
 
 fn input(id: &str, bytes: &[u8]) -> TerminalChunk {
@@ -81,7 +82,7 @@ fn desk_session(registry: &mut TerminalRegistry, argv: Vec<String>) -> String {
 
 /// Sends the newline a [`printing_command`] session is waiting for.
 fn poke(bridge: &mut TerminalBridge, registry: &mut TerminalRegistry, id: &str) {
-    bridge.handle_chunk(&input(id, b"\n"), registry).unwrap();
+    bridge.handle_chunk(&input(id, b"\r"), registry).unwrap();
 }
 
 fn create(
@@ -144,7 +145,7 @@ fn pump_until_text(
     registry: &mut TerminalRegistry,
     needle: &str,
 ) -> Vec<u8> {
-    let deadline = Instant::now() + Duration::from_secs(10);
+    let deadline = Instant::now() + Duration::from_secs(30);
     let mut seen = Vec::new();
     while Instant::now() < deadline {
         seen.extend(output_of(&bridge.pump(DEFAULT_PUMP_BUDGET, registry)));
@@ -162,7 +163,7 @@ fn pump_until(
     registry: &mut TerminalRegistry,
     wanted: impl Fn(&TerminalEvent) -> bool,
 ) -> Vec<TerminalEvent> {
-    let deadline = Instant::now() + Duration::from_secs(10);
+    let deadline = Instant::now() + Duration::from_secs(30);
     let mut seen = Vec::new();
     while Instant::now() < deadline {
         seen.extend(bridge.pump(DEFAULT_PUMP_BUDGET, registry));
@@ -197,9 +198,14 @@ fn a_flooding_terminal_does_not_starve_another() {
     let mut bridge = new_bridge("phone-1");
     let flood = || {
         vec![
-            "/bin/sh".to_string(),
+            TEST_SHELL.to_string(),
             "-c".to_string(),
-            "read line; head -c 300000 /dev/zero | tr '\\0' x; sleep 30".to_string(),
+            if cfg!(windows) {
+                "read line; 'x' * 300000; sleep 30"
+            } else {
+                "read line; head -c 300000 /dev/zero | tr '\\0' x; sleep 30"
+            }
+            .to_string(),
         ]
     };
     let a = create(&mut bridge, &mut registry, Some(flood()));
@@ -209,7 +215,12 @@ fn a_flooding_terminal_does_not_starve_another() {
     poke(&mut bridge, &mut registry, &a);
     poke(&mut bridge, &mut registry, &b);
     // Both floods are well past one pump's budget before pumping.
-    std::thread::sleep(Duration::from_millis(800));
+    let flooded = |id: &str| registry.get(id).is_some_and(|s| s.head() > 20_000);
+    let deadline = Instant::now() + Duration::from_secs(20);
+    while !(flooded(&a) && flooded(&b)) {
+        assert!(Instant::now() < deadline, "the programs never printed");
+        std::thread::sleep(Duration::from_millis(20));
+    }
     let mut served = HashSet::new();
     for _ in 0..6 {
         for event in bridge.pump(1, &mut registry) {
@@ -263,10 +274,13 @@ fn attaching_returns_a_screen_and_then_streams_output() {
         TerminalEvent::SendControl(c) if c.action == TerminalAction::Sessions
     ));
     assert!(matches!(&events[1], TerminalEvent::SendChunk(c) if c.kind == ChunkKind::Snapshot));
-    assert!(matches!(
-        events.last(),
-        Some(TerminalEvent::SendControl(c)) if c.action == TerminalAction::Attached
-    ));
+    let reply = events.iter().position(is_control(TerminalAction::Attached));
+    let reply = reply.expect("the attach reply");
+    // Only what the program printed since (a Windows console draws by itself) comes after it.
+    assert!(events.iter().enumerate().skip(1).all(|(at, event)| {
+        at == reply
+            || matches!(event, TerminalEvent::SendChunk(c) if (c.kind == ChunkKind::Snapshot) == (at < reply))
+    }));
 
     poke(&mut bridge, &mut registry, &id);
     let seen = pump_until_text(&mut bridge, &mut registry, "bridge-hello");
@@ -501,7 +515,7 @@ fn the_pump_respects_its_budget() {
     attach(&mut bridge, &mut registry, &id);
 
     poke(&mut bridge, &mut registry, &id);
-    let deadline = Instant::now() + Duration::from_secs(10);
+    let deadline = Instant::now() + Duration::from_secs(30);
     let mut first = Vec::new();
     while Instant::now() < deadline && first.is_empty() {
         first = output_of(&bridge.pump(4, &mut registry));
@@ -536,9 +550,14 @@ fn a_snapshot_is_released_against_the_budget_not_all_at_once() {
     let mut bridge = new_bridge("phone-1");
     let mut control = request(TerminalAction::Create, &bridge.wire);
     control.command = Some(vec![
-        "/bin/sh".into(),
+        TEST_SHELL.into(),
         "-c".into(),
-        "i=0; while [ $i -lt 200 ]; do printf '%0200d\\n' $i; i=$((i+1)); done; sleep 30".into(),
+        if cfg!(windows) {
+            "1..200 | % { ([string]$_).PadLeft(200, '0') }; sleep 30"
+        } else {
+            "i=0; while [ $i -lt 200 ]; do printf '%0200d\\n' $i; i=$((i+1)); done; sleep 30"
+        }
+        .into(),
     ]);
     control.rows = Some(200);
     control.cols = Some(200);
@@ -548,7 +567,7 @@ fn a_snapshot_is_released_against_the_budget_not_all_at_once() {
         other => panic!("expected Created, got {other:?}"),
     };
     let session = registry.get(&id).unwrap();
-    let deadline = Instant::now() + Duration::from_secs(10);
+    let deadline = Instant::now() + Duration::from_secs(30);
     while session.head() < 40_000 && Instant::now() < deadline {
         std::thread::sleep(Duration::from_millis(20));
     }
@@ -595,7 +614,7 @@ fn a_second_phone_on_a_public_terminal_can_type() {
     let id = desk_session(
         &mut registry,
         vec![
-            "/bin/sh".into(),
+            TEST_SHELL.into(),
             "-c".into(),
             "read line; printf 'got:%s' \"$line\"".into(),
         ],
@@ -606,7 +625,7 @@ fn a_second_phone_on_a_public_terminal_can_type() {
     assert!(registry.is_writer(&id, "phone-1"), "the first to attach");
 
     second
-        .handle_chunk(&input(&id, b"yes\n"), &mut registry)
+        .handle_chunk(&input(&id, b"yes\r"), &mut registry)
         .unwrap();
     assert!(registry.is_writer(&id, "phone-2"), "the last to type");
 
@@ -629,7 +648,7 @@ fn detaching_hands_the_keyboard_to_the_next_device() {
     let id = desk_session(
         &mut registry,
         vec![
-            "/bin/sh".into(),
+            TEST_SHELL.into(),
             "-c".into(),
             "read line; printf 'got:%s' \"$line\"".into(),
         ],
@@ -647,7 +666,7 @@ fn detaching_hands_the_keyboard_to_the_next_device() {
 
     // The second phone, still attached, can now type.
     second
-        .handle_chunk(&input(&id, b"mine\n"), &mut registry)
+        .handle_chunk(&input(&id, b"mine\r"), &mut registry)
         .unwrap();
     assert!(registry.is_writer(&id, "phone-2"));
     let seen = pump_until_text(&mut second, &mut registry, "got:");
@@ -671,8 +690,8 @@ fn after_a_detach_the_pump_streams_nothing_more() {
     control_request(&mut bridge, &mut registry, TerminalAction::Detach, &id);
 
     let session = registry.get(&id).unwrap();
-    session.write_input(b"\n").unwrap();
-    let deadline = Instant::now() + Duration::from_secs(10);
+    session.write_input(b"\r").unwrap();
+    let deadline = Instant::now() + Duration::from_secs(30);
     while session.head() == 0 && Instant::now() < deadline {
         std::thread::sleep(Duration::from_millis(20));
     }
@@ -691,7 +710,7 @@ fn refused_input_is_reported_once_and_never_blocks() {
         &mut bridge,
         &mut registry,
         Some(vec![
-            "/bin/sh".into(),
+            TEST_SHELL.into(),
             "-c".into(),
             "stty raw -echo; echo ready; sleep 30".into(),
         ]),
@@ -700,7 +719,7 @@ fn refused_input_is_reported_once_and_never_blocks() {
     // `ready` is echoed after `stty raw -echo` has run, so once it is there
     // the terminal really is in the mode that pushes back on writers.
     let session = registry.get(&id).unwrap();
-    let deadline = Instant::now() + Duration::from_secs(10);
+    let deadline = Instant::now() + Duration::from_secs(30);
     while session.head() == 0 && Instant::now() < deadline {
         std::thread::sleep(Duration::from_millis(20));
     }
@@ -740,7 +759,7 @@ fn an_exiting_shell_reports_its_status_after_its_last_output() {
         &mut bridge,
         &mut registry,
         Some(vec![
-            "/bin/sh".into(),
+            TEST_SHELL.into(),
             "-c".into(),
             "read line; printf 'goodbye'; exit 3".into(),
         ]),
@@ -783,7 +802,7 @@ fn the_exit_is_reported_even_if_the_registry_reaped_the_session() {
         &mut bridge,
         &mut registry,
         Some(vec![
-            "/bin/sh".into(),
+            TEST_SHELL.into(),
             "-c".into(),
             "read line; exit 4".into(),
         ]),
@@ -791,7 +810,7 @@ fn the_exit_is_reported_even_if_the_registry_reaped_the_session() {
     attach(&mut bridge, &mut registry, &id);
     poke(&mut bridge, &mut registry, &id);
 
-    let deadline = Instant::now() + Duration::from_secs(10);
+    let deadline = Instant::now() + Duration::from_secs(30);
     while registry.reap().is_empty() && Instant::now() < deadline {
         std::thread::sleep(Duration::from_millis(20));
     }
@@ -819,15 +838,15 @@ fn a_finished_session_is_listed_once_with_its_status() {
         &mut bridge,
         &mut registry,
         Some(vec![
-            "/bin/sh".into(),
+            TEST_SHELL.into(),
             "-c".into(),
             "read line; exit 5".into(),
         ]),
     );
     // Let it exit only now, so nothing has reaped it before this test looks.
     let session = registry.get(&id).unwrap();
-    session.write_input(b"\n").unwrap();
-    let deadline = Instant::now() + Duration::from_secs(10);
+    session.write_input(b"\r").unwrap();
+    let deadline = Instant::now() + Duration::from_secs(30);
     while session.exit_status().is_none() && Instant::now() < deadline {
         std::thread::sleep(Duration::from_millis(20));
     }
@@ -893,7 +912,7 @@ fn revoking_detaches_frees_the_lease_and_leaves_the_session_running() {
     // Nothing more is ever streamed to it, and typing goes nowhere.
     assert!(bridge.pump(DEFAULT_PUMP_BUDGET, &mut registry).is_empty());
     bridge
-        .handle_chunk(&input(&id, b"still here?\n"), &mut registry)
+        .handle_chunk(&input(&id, b"still here?\r"), &mut registry)
         .unwrap();
 
     // The session is still running, still listed, and another device can
@@ -1366,7 +1385,7 @@ fn a_phone_with_consent_can_create_and_type() {
         .deliver(connection.control_envelope(TerminalAction::Attach, Some(&id)))
         .unwrap();
     connection
-        .deliver(connection.chunk_envelope(&id, b"hello\n"))
+        .deliver(connection.chunk_envelope(&id, b"hello\r"))
         .unwrap();
     assert_eq!(attached_count(&phone), 1);
     assert!(registry().lock().unwrap().is_writer(&id, &phone));
@@ -1408,7 +1427,7 @@ fn input_from_a_phone_whose_consent_is_gone_never_reaches_the_pty() {
     let idle = session.idle_for();
     std::thread::sleep(Duration::from_millis(50));
     connection
-        .deliver(connection.chunk_envelope(&id, b"rm -rf ~\n"))
+        .deliver(connection.chunk_envelope(&id, b"rm -rf ~\r"))
         .unwrap();
     assert!(
         session.idle_for() >= idle,
@@ -1569,15 +1588,19 @@ fn an_attached_phone_touches_its_sessions_hourly_so_the_host_keeps_them() {
     let mut bridge = new_bridge("phone-1");
     let id = create(&mut bridge, &mut registry, Some(sleeping_command()));
     attach(&mut bridge, &mut registry, &id);
-    std::thread::sleep(Duration::from_millis(60));
     let session = registry.get(&id).unwrap();
-    assert!(session.idle_for() >= Duration::from_millis(50));
+    // A program starting up is not idle at once.
+    let deadline = Instant::now() + Duration::from_secs(30);
+    while session.idle_for() < Duration::from_millis(500) && Instant::now() < deadline {
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    assert!(session.idle_for() >= Duration::from_millis(500));
     // Within the hour: nothing.
     bridge.touch_attached(Instant::now());
-    assert!(session.idle_for() >= Duration::from_millis(50));
+    assert!(session.idle_for() >= Duration::from_millis(500));
     // Past it: the session reads as in use.
     bridge.touch_attached(Instant::now() + super::bridge::TOUCH_EVERY);
-    assert!(session.idle_for() < Duration::from_millis(50));
+    assert!(session.idle_for() < Duration::from_millis(500));
 }
 
 /// A phone sees, attaches and closes only its own terminals and the desk's:

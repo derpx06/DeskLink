@@ -357,6 +357,12 @@ impl LocalSession {
         Ok(session)
     }
 
+    /// What its screen shows.
+    #[cfg(test)]
+    pub(crate) fn screen_text(&self) -> String {
+        self.output.lock().unwrap().parser.screen().contents()
+    }
+
     pub(crate) fn id(&self) -> &str {
         &self.id
     }
@@ -1241,7 +1247,7 @@ mod tests {
     /// clock to step here the way `test_link` does — poll with a ceiling rather
     /// than sleeping a fixed amount and hoping.
     fn wait_for_output(session: &LocalSession, wanted: u64) -> bool {
-        let deadline = Instant::now() + Duration::from_secs(10);
+        let deadline = Instant::now() + Duration::from_secs(30);
         while Instant::now() < deadline {
             if session.head() >= wanted {
                 return true;
@@ -1252,12 +1258,10 @@ mod tests {
     }
 
     fn wait_for_contents(session: &LocalSession, needle: &str) -> bool {
-        let deadline = Instant::now() + Duration::from_secs(10);
+        let deadline = Instant::now() + Duration::from_secs(30);
         while Instant::now() < deadline {
-            if let Ok(output) = session.output.lock() {
-                if output.parser.screen().contents().contains(needle) {
-                    return true;
-                }
+            if session.screen_text().contains(needle) {
+                return true;
             }
             thread::sleep(Duration::from_millis(20));
         }
@@ -1265,7 +1269,7 @@ mod tests {
     }
 
     fn echo_session(text: &str) -> LocalSession {
-        let mut command = CommandBuilder::new("/bin/sh");
+        let mut command = CommandBuilder::new(system::TEST_SHELL);
         command.args(["-c", &format!("printf '{text}'")]);
         LocalSession::spawn(Some(command), 24, 80).expect("spawn echo session")
     }
@@ -1503,7 +1507,7 @@ mod tests {
     }
 
     fn wait_for_bytes(session: &LocalSession, needle: &[u8]) -> bool {
-        let deadline = Instant::now() + Duration::from_secs(10);
+        let deadline = Instant::now() + Duration::from_secs(30);
         while Instant::now() < deadline {
             if ring_bytes(session)
                 .windows(needle.len())
@@ -1522,9 +1526,10 @@ mod tests {
 
     /// Claude Code asks `CSI ? 2026 $ p` at start-up and only wraps its frames in synchronized output
     /// if something answers. Nothing did, so a phone showed every half-erased repaint.
+    #[cfg(target_os = "linux")]
     #[test]
     fn a_program_asking_for_synchronized_output_is_told_it_is_supported() {
-        let mut command = CommandBuilder::new("/bin/sh");
+        let mut command = CommandBuilder::new(system::TEST_SHELL);
         command.args(["-c", "printf 'ask:\\033[?2026$p:'; sleep 5"]);
         let session = LocalSession::spawn(Some(command), 24, 80).expect("spawn sync probe");
         assert!(
@@ -1562,9 +1567,10 @@ mod tests {
 
     /// The head of a query held back at a read boundary is still output: after a moment when the
     /// program goes quiet, and when the PTY closes.
+    #[cfg(target_os = "linux")]
     #[test]
     fn a_held_query_head_is_shown_when_the_program_goes_quiet_or_ends() {
-        let mut command = CommandBuilder::new("/bin/sh");
+        let mut command = CommandBuilder::new(system::TEST_SHELL);
         command.args(["-c", "printf 'quiet\\033['; sleep 5"]);
         let quiet = LocalSession::spawn(Some(command), 24, 80).expect("spawn quiet program");
         assert!(
@@ -1573,10 +1579,10 @@ mod tests {
         );
         quiet.close();
 
-        let mut command = CommandBuilder::new("/bin/sh");
+        let mut command = CommandBuilder::new(system::TEST_SHELL);
         command.args(["-c", "printf 'ends\\033[?'"]);
         let ends = LocalSession::spawn(Some(command), 24, 80).expect("spawn ending program");
-        let deadline = Instant::now() + Duration::from_secs(10);
+        let deadline = Instant::now() + Duration::from_secs(30);
         while Instant::now() < deadline && !ends.eof.load(Ordering::Acquire) {
             thread::sleep(Duration::from_millis(20));
         }
@@ -1591,10 +1597,10 @@ mod tests {
 
     #[test]
     fn input_reaches_the_program() {
-        let mut command = CommandBuilder::new("/bin/sh");
+        let mut command = CommandBuilder::new(system::TEST_SHELL);
         command.args(["-c", "read line; printf 'got:%s' \"$line\""]);
         let session = LocalSession::spawn(Some(command), 24, 80).expect("spawn reader");
-        session.write_input(b"ping\n").expect("write input");
+        session.write_input(b"ping\r").expect("write input");
         assert!(
             wait_for_contents(&session, "got:ping"),
             "the program never saw the input"
@@ -1603,10 +1609,10 @@ mod tests {
 
     #[test]
     fn a_finished_program_reports_its_exit_status() {
-        let mut command = CommandBuilder::new("/bin/sh");
+        let mut command = CommandBuilder::new(system::TEST_SHELL);
         command.args(["-c", "exit 3"]);
         let session = LocalSession::spawn(Some(command), 24, 80).expect("spawn exiting program");
-        let deadline = Instant::now() + Duration::from_secs(10);
+        let deadline = Instant::now() + Duration::from_secs(30);
         while Instant::now() < deadline && session.exit_status().is_none() {
             thread::sleep(Duration::from_millis(20));
         }
@@ -1621,7 +1627,7 @@ mod tests {
     fn writing_to_a_program_that_is_not_reading_never_blocks_the_caller() {
         // Raw mode: in canonical mode the line discipline quietly discards
         // overflow instead of pushing back on the writer.
-        let mut command = CommandBuilder::new("/bin/sh");
+        let mut command = CommandBuilder::new(system::TEST_SHELL);
         command.args(["-c", "stty raw -echo; echo ready; sleep 30"]);
         let session = LocalSession::spawn(Some(command), 24, 80).expect("spawn sleeper");
         assert!(wait_for_contents(&session, "ready"), "stty never ran");
@@ -1647,11 +1653,12 @@ mod tests {
 
     /// Everything DeskLink itself was started with — TURN credentials, the
     /// DESKLINK_* knobs — must not be readable by a phone-driven shell.
+    #[cfg(target_os = "linux")]
     #[test]
     fn the_child_does_not_inherit_desklink_environment() {
         std::env::set_var("DESKLINK_TURN_SERVERS_TEST_LEAK", "turn:secret@example");
         std::env::set_var("SOME_OTHER_PARENT_SECRET", "hunter2");
-        let mut command = CommandBuilder::new("/bin/sh");
+        let mut command = CommandBuilder::new(system::TEST_SHELL);
         command.args([
             "-c",
             "printf 'leak=[%s][%s] term=[%s] color=[%s] pwd=[%s] home=[%s]' \
@@ -1669,6 +1676,7 @@ mod tests {
         session.close();
     }
 
+    #[cfg(target_os = "linux")]
     #[test]
     fn a_session_always_gets_a_utf8_locale() {
         let some = |v: &str| Some(v.to_string());
@@ -1713,7 +1721,7 @@ mod tests {
         if !has_locale {
             return;
         }
-        let mut command = CommandBuilder::new("/bin/sh");
+        let mut command = CommandBuilder::new(system::TEST_SHELL);
         command.args(["-c", "printf 'cs=[%s]' \"$(locale charmap)\"; sleep 5"]);
         std::env::set_var("LC_ALL", "C");
         let session = LocalSession::spawn(Some(command), 24, 80).expect("spawn locale probe");
@@ -1726,9 +1734,10 @@ mod tests {
 
     /// The redraw nudge must not change the size: a program that drew one
     /// column too wide for the phone's screen wrapped every line of the frame.
+    #[cfg(target_os = "linux")]
     #[test]
     fn nudging_a_redraw_keeps_the_size_and_wakes_the_program() {
-        let mut command = CommandBuilder::new("/bin/sh");
+        let mut command = CommandBuilder::new(system::TEST_SHELL);
         command.args([
             "-c",
             "trap 'echo winch=$(stty size)' WINCH; echo ready; while :; do sleep 0.1; done",
@@ -1741,6 +1750,7 @@ mod tests {
         session.close();
     }
 
+    #[cfg(target_os = "linux")]
     #[test]
     fn only_allow_listed_variables_survive() {
         let vars = [
@@ -1787,9 +1797,10 @@ mod tests {
     /// `close` used to kill only the direct child. A background job in its own
     /// process group — what an interactive shell makes of `cmd &` — survived
     /// the session that started it.
+    #[cfg(target_os = "linux")]
     #[test]
     fn closing_a_session_kills_its_background_jobs() {
-        let mut command = CommandBuilder::new("/bin/sh");
+        let mut command = CommandBuilder::new(system::TEST_SHELL);
         command.args(["-c", "set -m; sleep 300 & echo job=$! end; wait"]);
         let session = LocalSession::spawn(Some(command), 24, 80).expect("spawn job runner");
         assert!(wait_for_contents(&session, " end"), "job never started");
@@ -1815,9 +1826,10 @@ mod tests {
 
     /// A program that ignores `SIGHUP` must still die: the hang-up is a courtesy,
     /// the kill after it is the guarantee.
+    #[cfg(target_os = "linux")]
     #[test]
     fn a_program_that_ignores_hangup_is_killed_anyway() {
-        let mut command = CommandBuilder::new("/bin/sh");
+        let mut command = CommandBuilder::new(system::TEST_SHELL);
         command.args([
             "-c",
             "trap '' HUP; set -m; sleep 300 & echo job=$! end; while :; do sleep 1; done",
@@ -1844,6 +1856,7 @@ mod tests {
         assert!(session.exit_status().is_some(), "the shell survived");
     }
 
+    #[cfg(target_os = "linux")]
     #[test]
     fn stat_lines_are_parsed_from_the_last_parenthesis() {
         assert_eq!(

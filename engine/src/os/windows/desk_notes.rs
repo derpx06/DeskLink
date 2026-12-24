@@ -23,6 +23,11 @@ impl Origin {
     pub(crate) fn same_as(&self, other: &Self) -> bool {
         self == other
     }
+
+    #[cfg(test)]
+    pub(crate) fn for_test() -> Self {
+        Self(1)
+    }
 }
 
 /// What Windows said: 0 not asked yet, 1 yes, 2 the person said no, 3 it cannot be asked (not installed).

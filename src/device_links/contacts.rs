@@ -1257,7 +1257,6 @@ X-UNKNOWN:ignored\r\nREV:2026-10-01T10:00:00Z\r\nEND:VCARD\r\n";
 
     #[test]
     fn the_cache_is_encrypted_private_and_bound_to_its_phone() {
-        use std::os::unix::fs::PermissionsExt;
         let dir = std::env::temp_dir().join(format!("desklink-contacts-{}", uuid::Uuid::new_v4()));
         let mut book = Book::default();
         book.contacts.insert(
@@ -1272,10 +1271,14 @@ X-UNKNOWN:ignored\r\nREV:2026-10-01T10:00:00Z\r\nEND:VCARD\r\n";
             !String::from_utf8_lossy(&raw).contains("Secret"),
             "not plain text"
         );
-        let mode = |path: &Path| std::fs::metadata(path).unwrap().permissions().mode() & 0o777;
-        assert_eq!(mode(&path), 0o600);
-        assert_eq!(mode(&dir.join("key")), 0o600);
-        assert_eq!(mode(&dir), 0o700);
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let mode = |path: &Path| std::fs::metadata(path).unwrap().permissions().mode() & 0o777;
+            assert_eq!(mode(&path), 0o600);
+            assert_eq!(mode(&dir.join("key")), 0o600);
+            assert_eq!(mode(&dir), 0o700);
+        }
         assert_eq!(
             load(&dir, "phone-1").unwrap().contacts["a"].name,
             "Secret Name"

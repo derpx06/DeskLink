@@ -574,6 +574,7 @@ pub(crate) fn run_client(id: &str, embedded: bool) -> i32 {
 
 #[cfg(test)]
 mod tests {
+    #[cfg(target_os = "linux")]
     #[test]
     fn every_terminal_gets_the_attach_command_last_and_a_titled_window() {
         let client: Vec<String> = ["/usr/bin/desklink", "--attach-terminal", "7"]
@@ -609,6 +610,7 @@ mod tests {
         assert_eq!(xfce.1[..3], ["--title", "DeskLink terminal", "-x"]);
     }
 
+    #[cfg(target_os = "linux")]
     #[test]
     fn the_original_terminals_keep_their_order_and_gnome_still_starts_with_kgx() {
         let client = vec!["desklink".to_string()];
@@ -636,6 +638,7 @@ mod tests {
         }
     }
 
+    #[cfg(target_os = "linux")]
     #[test]
     fn cosmic_and_ghostty_run_the_attach_command_after_dash_e() {
         let client = vec!["desklink".to_string(), "--attach-terminal".to_string()];
@@ -646,6 +649,7 @@ mod tests {
         }
     }
 
+    #[cfg(target_os = "linux")]
     #[test]
     fn a_terminal_that_exits_with_an_error_at_once_counts_as_failed() {
         let start = |script: &str| {
@@ -666,6 +670,7 @@ mod tests {
         let _ = running.wait();
     }
 
+    #[cfg(target_os = "linux")]
     #[test]
     fn the_users_terminal_is_tried_first_and_never_through_a_shell() {
         let client = vec!["desklink".to_string(), "--attach-terminal".to_string()];
@@ -719,6 +724,7 @@ mod tests {
         );
     }
 
+    #[cfg(unix)]
     #[test]
     fn only_a_real_entry_of_ours_is_trusted() {
         let dir =
@@ -750,7 +756,7 @@ mod tests {
     /// the window count must fall when the desk window closes.
     #[test]
     fn closing_the_window_of_a_quiet_session_ends_the_attachment() {
-        let mut command = portable_pty::CommandBuilder::new("/bin/sh");
+        let mut command = portable_pty::CommandBuilder::new(system::TEST_SHELL);
         command.args(["-c", "sleep 30"]);
         let info = super::super::registry::registry()
             .lock()
@@ -785,7 +791,7 @@ mod tests {
     /// for it; the first thing typed at the desk takes the size back.
     #[test]
     fn a_window_opening_over_a_phones_claim_leaves_its_size_until_typed_in() {
-        let mut command = portable_pty::CommandBuilder::new("/bin/sh");
+        let mut command = portable_pty::CommandBuilder::new(system::TEST_SHELL);
         command.args(["-c", "sleep 30"]);
         let info = super::super::registry::registry()
             .lock()
@@ -833,7 +839,7 @@ mod tests {
     }
 
     fn quiet_session() -> (String, Arc<PtySession>) {
-        let mut command = portable_pty::CommandBuilder::new("/bin/sh");
+        let mut command = portable_pty::CommandBuilder::new(system::TEST_SHELL);
         command.args(["-c", "sleep 30"]);
         let info = super::super::registry::registry()
             .lock()
@@ -934,7 +940,7 @@ mod tests {
     /// the release and then read the size could catch the old one.)
     #[test]
     fn the_claim_is_never_seen_released_before_the_size_is_back() {
-        let mut command = portable_pty::CommandBuilder::new("/bin/sh");
+        let mut command = portable_pty::CommandBuilder::new(system::TEST_SHELL);
         command.args(["-c", "sleep 30"]);
         let info = super::super::registry::registry()
             .lock()

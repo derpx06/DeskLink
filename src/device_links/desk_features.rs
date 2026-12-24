@@ -1399,6 +1399,7 @@ mod tests {
         assert!(settings.stay_awake, "the allowed phone turned it on");
     }
 
+    #[cfg(target_os = "linux")]
     #[test]
     fn unlock_and_alerts_are_per_phone() {
         let mut settings = AppSettings::default();
@@ -1601,6 +1602,7 @@ mod tests {
         assert!(crate::device_links::webrtc::terminal_bridge::password_proved("c3-phone"));
     }
 
+    #[cfg(target_os = "linux")]
     /// A lock screen that ignored logind's Unlock is named as such to the
     /// phone; a signalled swaylock/hyprlock that stayed up is a failure.
     #[test]
