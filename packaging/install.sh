@@ -17,6 +17,8 @@ main() {
     arch\ *|*\ arch\ *) kind=arch ;;
     *) kind=flatpak ;;
   esac
+  # A read-only system (Silverblue and other ostree images, SteamOS) takes no package of its own.
+  if [ -e "${OSTREE_BOOTED:-/run/ostree-booted}" ] || [ "$ID" = steamos ]; then kind=flatpak; fi
   case $kind in
     ubuntu) file=desklink-ubuntu-amd64.deb ;;
     debian) file=desklink-debian-amd64.deb ;;
