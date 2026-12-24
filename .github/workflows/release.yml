@@ -129,18 +129,16 @@ jobs:
 
       - name: Generate cargo sources and a manifest for this checkout
         run: |
-          dnf install -y git python3-aiohttp python3-tomlkit
-          # Pinned: this script runs with the release's credentials.
-          git clone https://github.com/flatpak/flatpak-builder-tools /tmp/fbt
-          git -C /tmp/fbt checkout 9d86d336a39b9af38b86f114b6ce5820fe260f91
-          python3 /tmp/fbt/cargo/flatpak-cargo-generator.py Cargo.lock -o flatpak/cargo-sources.json
+          # The image is Flatpak's own Builder app, which ships the generator (and has no dnf).
+          flatpak-cargo-generator Cargo.lock -o flatpak/cargo-sources.json
           python3 flatpak/ci-manifest.py
 
       - name: Build the bundle
         run: |
           version=${GITHUB_REF_NAME#v}
           flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
-          flatpak-builder --user --install-deps-from=flathub --repo=repo --force-clean build-flatpak ci-manifest.json
+          # rofiles-fuse cannot mount inside a container.
+          flatpak-builder --user --disable-rofiles-fuse --install-deps-from=flathub --repo=repo --force-clean build-flatpak ci-manifest.json
           flatpak build-bundle --runtime-repo=https://dl.flathub.org/repo/flathub.flatpakrepo repo "desklink-$version-x86_64.flatpak" derx06.desklink.com
 
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
