@@ -115,7 +115,8 @@ pub(super) fn calls_group(
             "call-start-symbolic",
             settings.calls_on_computer,
             DaemonCommand::SetCallsOnComputer as fn(bool) -> DaemonCommand,
-            (|settings: &AppSettings, _: &str| settings.calls_on_computer) as fn(&AppSettings, &str) -> bool,
+            (|settings: &AppSettings, _: &str| settings.calls_on_computer)
+                as fn(&AppSettings, &str) -> bool,
         ),
         (
             "Show caller names on the lock screen",

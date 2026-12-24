@@ -211,7 +211,10 @@ pub(super) fn group(daemon: &DaemonHandle) -> Option<adw::PreferencesGroup> {
         &offered,
     ) {
         let row = adw::ActionRow::builder()
-            .title(esc(format!("Offer to connect {} and {}", offer.a.1, offer.b.1)))
+            .title(esc(format!(
+                "Offer to connect {} and {}",
+                offer.a.1, offer.b.1
+            )))
             .subtitle("Each asks its owner first. Nothing is shared until both agree.")
             .build();
         let button = gtk::Button::with_label("Connect");
