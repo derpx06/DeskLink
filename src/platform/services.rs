@@ -3,8 +3,8 @@
 //!
 //! Feature code asks a service for what it wants ("keep the computer awake",
 //! "lock the session") and never names a portal, a bus or a library. An OS
-//! port is then a new set of adapters: `linux` is the only one today, `fake`
-//! (tests) records calls. A service an OS cannot offer is simply not
+//! port is then a new set of adapters: `linux` here, the others in
+//! `engine/src/os/<system>/platform.rs`; `fake` (tests) records calls. A service an OS cannot offer is simply not
 //! advertised to peers, which grey the feature with the reason
 //! (`docs/ADDING-A-PLATFORM.md`).
 //!
@@ -14,11 +14,13 @@
 //! doc says otherwise. Methods never panic on a missing OS facility: they
 //! return `None`, `false` or an `Err` with words for the person.
 //!
-//! May depend on: std, `crate::tray` data types (menu entries, actions).
+//! May depend on: std, `crate::tray` data types (menu entries, actions; Linux only: elsewhere
+//! the app's own language draws its tray).
 
 use std::any::Any;
 use std::sync::Arc;
 
+#[cfg(target_os = "linux")]
 use crate::tray::{TrayActions, TrayEntry};
 
 /// A held "do not sleep" request: dropping it releases the request, so a
@@ -98,6 +100,7 @@ pub trait Pty: Send + Sync {
 }
 
 /// The notification-area indicator.
+#[cfg(target_os = "linux")]
 pub trait Tray: Send + Sync {
     /// Shows the indicator; `Err` when this desktop has no way to.
     /// The returned handle is main-thread only.
@@ -105,6 +108,7 @@ pub trait Tray: Send + Sync {
 }
 
 /// One shown indicator (main thread).
+#[cfg(target_os = "linux")]
 pub trait TrayHandle {
     /// Whether a host is actually showing it on screen.
     fn hosted(&self) -> bool;
@@ -217,6 +221,7 @@ pub struct Platform {
     pub media: Arc<dyn Media>,
     pub clipboard: Arc<dyn Clipboard>,
     pub pty: Arc<dyn Pty>,
+    #[cfg(target_os = "linux")]
     pub tray: Arc<dyn Tray>,
     pub capture: Arc<dyn Capture>,
     pub input: Arc<dyn InputInjector>,
@@ -224,17 +229,12 @@ pub struct Platform {
 }
 
 impl Platform {
-    /// The Linux adapters (portals, logind, freedesktop bus services).
-    pub fn linux() -> Self {
-        super::linux::platform()
-    }
-
     /// The process's one platform: the adapters of the OS this build runs
     /// on, built on first use. The application, the daemon and every caller
     /// without a context of its own (a window row, a worker thread, a free
     /// function) get the same instance, so no service is built twice.
     pub fn current() -> Self {
         static CURRENT: std::sync::OnceLock<Platform> = std::sync::OnceLock::new();
-        CURRENT.get_or_init(Platform::linux).clone()
+        CURRENT.get_or_init(super::adapters).clone()
     }
 }

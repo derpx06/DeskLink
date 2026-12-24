@@ -398,6 +398,7 @@ impl DesktopScreenCapture {
     /// once the chain's output pad is idle; otherwise the caller keeps the
     /// capture (see the peer's `retired_captures`) and the peer's `close`, which
     /// sets the whole pipeline to NULL with `webrtcbin` first, releases it.
+    #[allow(clippy::result_large_err)] // the caller keeps the capture it gets back
     pub(crate) fn stop(self) -> Result<(), Self> {
         self.rate_control_stop.store(true, Ordering::Relaxed);
         // Unlink from `webrtcbin` first so nothing new can enter it.

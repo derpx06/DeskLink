@@ -13,20 +13,21 @@
 
 use std::ffi::{OsStr, OsString};
 use std::io::Read;
-use std::os::unix::fs::PermissionsExt;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::process::{Command, Stdio};
 use std::sync::{Mutex, OnceLock, PoisonError};
 use std::thread;
 use std::time::{Duration, Instant};
 
+use super::system;
+
 /// Agent CLIs the phone may offer as one-tap sessions, by program name.
 pub(crate) const KNOWN_LAUNCHERS: &[&str] = &["claude", "codex"];
 
 /// A profile that hangs (a prompt, a network mount) must not hang DeskLink.
-const PROBE_TIMEOUT: Duration = Duration::from_secs(5);
+pub(super) const PROBE_TIMEOUT: Duration = Duration::from_secs(5);
 
-const MARKER: &str = "__DESKLINK_PATH__";
+pub(super) const MARKER: &str = "__DESKLINK_PATH__";
 
 static PATH: OnceLock<Option<OsString>> = OnceLock::new();
 
@@ -39,7 +40,7 @@ pub(crate) const LOGIN_PATH_VARIABLE: &str = "DESKLINK_LOGIN_PATH";
 pub(crate) fn login_path() -> Option<&'static OsString> {
     PATH.get_or_init(|| match std::env::var_os(LOGIN_PATH_VARIABLE) {
         Some(path) => Some(path).filter(|path| !path.is_empty()),
-        None => probe_login_path(),
+        None => system::probe_login_path(),
     })
     .as_ref()
 }
@@ -57,7 +58,7 @@ pub(crate) fn resolve(program: &OsStr) -> Option<PathBuf> {
     if program.as_encoded_bytes().contains(&b'/') {
         return None;
     }
-    search(program, login_path()?)
+    system::find_program(program, login_path()?)
 }
 
 /// Which of [`KNOWN_LAUNCHERS`] this machine can run, as last seen. It is
@@ -135,36 +136,12 @@ fn installed_on_host() -> Vec<String> {
         .collect()
 }
 
-fn search(program: &OsStr, path: &OsStr) -> Option<PathBuf> {
-    std::env::split_paths(path)
-        .filter(|dir| dir.is_absolute())
-        .map(|dir| dir.join(program))
-        .find(|candidate| is_executable(candidate))
-}
-
-fn is_executable(path: &Path) -> bool {
-    path.metadata()
-        .is_ok_and(|meta| meta.is_file() && meta.permissions().mode() & 0o111 != 0)
-}
-
-/// Runs `$SHELL -lic` with a constant script that prints `PATH` between
-/// markers. Interactive *and* login, because people put `PATH` edits in
-/// either `.profile` or `.bashrc`/`.zshrc`; the markers skip anything a
-/// profile prints.
-fn probe_login_path() -> Option<OsString> {
-    let shell = std::env::var_os("SHELL").filter(|shell| !shell.is_empty())?;
-    let script = format!("printf '\\n{MARKER}%s{MARKER}\\n' \"$PATH\"");
-    let argv: Vec<OsString> =
-        [shell, "-l".into(), "-i".into(), "-c".into(), script.into()].to_vec();
-    parse_probe(&run_with_timeout(&argv, PROBE_TIMEOUT)?)
-}
-
 /// Runs `argv` with no input and returns its standard output, or `None` if
 /// it could not start or outlived `timeout` (it is then killed). The output
 /// is read as it comes: a profile that leaves a background job holding
 /// stdout (`nohup x &` in `.profile`) must not keep the probe waiting for
 /// an end of file that never comes (that wedged the session registry).
-fn run_with_timeout(argv: &[OsString], timeout: Duration) -> Option<Vec<u8>> {
+pub(super) fn run_with_timeout(argv: &[OsString], timeout: Duration) -> Option<Vec<u8>> {
     let (program, args) = argv.split_first()?;
     let mut child = Command::new(program)
         .args(args)
@@ -217,7 +194,7 @@ fn run_with_timeout(argv: &[OsString], timeout: Duration) -> Option<Vec<u8>> {
     Some(output)
 }
 
-fn parse_probe(output: &[u8]) -> Option<OsString> {
+pub(super) fn parse_probe(output: &[u8]) -> Option<OsString> {
     let text = String::from_utf8_lossy(output);
     let start = text.find(MARKER)? + MARKER.len();
     let length = text[start..].find(MARKER)?;
@@ -227,6 +204,8 @@ fn parse_probe(output: &[u8]) -> Option<OsString> {
 
 #[cfg(test)]
 mod tests {
+    use std::os::unix::fs::PermissionsExt;
+
     use super::*;
 
     #[test]
@@ -269,13 +248,13 @@ mod tests {
         let path = std::env::join_paths([PathBuf::from("relative"), dir.clone()]).unwrap();
 
         assert_eq!(
-            search(OsStr::new("fake-agent"), &path),
+            system::find_program(OsStr::new("fake-agent"), &path),
             Some(program.clone())
         );
-        assert_eq!(search(OsStr::new("missing"), &path), None);
+        assert_eq!(system::find_program(OsStr::new("missing"), &path), None);
 
         std::fs::set_permissions(&program, std::fs::Permissions::from_mode(0o644)).unwrap();
-        assert_eq!(search(OsStr::new("fake-agent"), &path), None);
+        assert_eq!(system::find_program(OsStr::new("fake-agent"), &path), None);
         std::fs::remove_dir_all(dir).unwrap();
     }
 

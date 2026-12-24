@@ -9,11 +9,16 @@ pub(crate) mod contacts;
 pub mod core;
 pub mod daemon;
 pub(crate) mod desk_features;
+#[cfg(target_os = "linux")]
+pub(crate) mod desk_notes;
 pub(crate) mod desk_notifications;
+#[cfg(target_os = "linux")]
+pub(crate) mod desk_players;
 pub mod device;
 pub mod device_info;
 pub(crate) mod dial_recents;
 pub(crate) mod dnd;
+#[cfg(target_os = "linux")]
 pub(crate) mod eis;
 pub mod features;
 pub(crate) mod fix_ask;
@@ -24,6 +29,7 @@ pub(crate) mod glide_consent;
 pub use crate::core::introductions;
 pub(crate) mod lan_scope;
 pub(crate) use crate::core::limits;
+#[cfg(target_os = "linux")]
 pub(crate) mod logind;
 pub(crate) mod media_art;
 pub mod media_seek;
@@ -31,6 +37,7 @@ pub(crate) mod mpris;
 pub(crate) mod notes;
 pub use crate::core::packet;
 pub mod pairing;
+#[cfg(target_os = "linux")]
 pub(crate) mod portal_health;
 pub use crate::core::pairing_qr;
 pub mod pairing_transport;
@@ -41,6 +48,8 @@ pub mod pty;
 pub mod relay_link;
 pub mod session_lock;
 pub(crate) use crate::core::sync;
+pub(crate) mod own_files;
+pub(crate) mod special_keys;
 pub mod transfer_log;
 pub mod transport;
 pub(crate) mod unlock;

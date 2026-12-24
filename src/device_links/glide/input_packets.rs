@@ -23,7 +23,7 @@ pub(super) fn scroll(dx: f64, dy: f64) -> NetworkPacket {
 /// A key press for the phone: a special key's number or the text it types,
 /// with the modifiers held.
 pub(super) fn key_packet(key: gdk::Key, mods: Mods) -> Option<NetworkPacket> {
-    let special = crate::remote_control::map_gdk_key_to_special(key);
+    let special = crate::device_links::special_keys::map_gdk_key_to_special(key);
     let text = key
         .to_unicode()
         .filter(|character| !character.is_control())
@@ -101,21 +101,5 @@ impl Mods {
         };
         *held = pressed;
         true
-    }
-
-    /// The GDK modifier state that picks a key's level.
-    pub(super) fn level_state(self) -> gdk::ModifierType {
-        let mut state = gdk::ModifierType::empty();
-        if self.shift {
-            state |= gdk::ModifierType::SHIFT_MASK;
-        }
-        if self.caps {
-            state |= gdk::ModifierType::LOCK_MASK;
-        }
-        if self.altgr {
-            // XKB's Mod5 is AltGr (ISO_Level3_Shift) on common layouts.
-            state |= gdk::ModifierType::from_bits_retain(1 << 7);
-        }
-        state
     }
 }

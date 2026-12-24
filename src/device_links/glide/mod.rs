@@ -28,43 +28,48 @@ use std::sync::mpsc::{self, Receiver, SyncSender, TrySendError};
 use std::sync::{Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
-use gtk::gdk::prelude::*;
-use gtk::{gdk, gio, glib};
+use gtk::{gdk, glib};
 use serde::{Deserialize, Serialize};
 
-use crate::device_links::eis::{self, Captured};
 use crate::device_links::glide_consent::{Consent, Outcome, Step, Why};
 use crate::device_links::limits::{log_limited, Buckets};
 use crate::device_links::packet::{
     NetworkPacket, PACKET_TYPE_CLIPBOARD, PACKET_TYPE_MOUSEPAD_REQUEST,
     PACKET_TYPE_SETTINGS_REQUEST, PACKET_TYPE_SHARE_INPUT_DEVICES_REQUEST,
 };
-use crate::device_links::webrtc::remote_desktop_portal::{
-    lookup, object_path, options, pipewire_fd_index, request, token, tuple, PORTAL_BUS,
-    PORTAL_PATH, SESSION_INTERFACE,
-};
 
+mod arming;
 mod input_packets;
 mod machine;
+#[cfg(target_os = "linux")]
 mod portal;
+#[cfg(target_os = "linux")]
 mod wlr;
 mod worker;
+#[cfg(target_os = "linux")]
 mod x11;
+use arming::*;
 use input_packets::*;
 use machine::*;
-use portal::*;
 use worker::*;
+
+/// The capture session of this system: `EdgeSession`, and the way to it.
+#[cfg(windows)]
+#[path = "../../../engine/src/os/windows/glide_capture.rs"]
+mod capture;
+use capture::EdgeSession;
+#[cfg(target_os = "linux")]
+use portal as capture;
 
 // The crate-facing surface (everything else stays inside).
 pub(crate) use worker::shutdown;
 
 /// Whether the compositor can hand the pointer over without a portal
 /// (wlroots: layer shell, pointer lock, relative motion).
+#[cfg(target_os = "linux")]
 pub(crate) fn compositor_can_glide() -> bool {
     wlr::supported()
 }
-
-const INTERFACE: &str = "org.freedesktop.portal.InputCapture";
 
 // Limits. Each one bounds what a peer, the compositor or a stuck portal can
 // make this module hold or do.
@@ -277,6 +282,25 @@ fn set_status(change: impl FnOnce(&mut Status)) {
 }
 
 /// What reaches the worker.
+/// One event of the captured mouse and keyboard, from any system: Linux evdev
+/// codes and logical-pixel deltas.
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) enum Captured {
+    /// The capture began: the activation id this burst belongs to.
+    Start(u32),
+    Motion(f64, f64),
+    Button(u32, bool),
+    /// Smooth scroll, logical pixels.
+    Scroll(f64, f64),
+    /// Wheel clicks, in 120ths of a click.
+    Discrete(i32, i32),
+    Key(u32, bool),
+    /// The locked modifier mask (XKB: Caps Lock is 2).
+    Locked(u32),
+    /// The capture ended by itself.
+    Closed,
+}
+
 #[derive(Debug)]
 enum Command {
     /// From the EIS reader of session `generation`.

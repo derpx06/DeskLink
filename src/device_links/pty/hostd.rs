@@ -21,8 +21,6 @@
 
 use std::collections::HashMap;
 use std::io::{BufRead, BufReader, Read, Write};
-use std::os::unix::fs::PermissionsExt;
-use std::os::unix::net::{UnixListener, UnixStream};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Mutex, OnceLock};
@@ -33,6 +31,7 @@ use portable_pty::CommandBuilder;
 use super::registry::{registry, SessionInfo, TerminalRegistry};
 use super::remote::{b64, unb64, Req, Resp, WireInfo, WireState, MAX_LINE, MIN_CLIENT, PROTOCOL};
 use super::session::{change_generation, wait_for_change, PtySession, Resync};
+use super::system::{self, owned_by_us, same_user, UnixListener, UnixStream};
 
 /// The host leaves this long after its last running session ended.
 pub(crate) const IDLE_EXIT: Duration = Duration::from_secs(60);
@@ -83,40 +82,12 @@ fn log_path() -> Option<PathBuf> {
     )
 }
 
-/// Whether `path` is a real (not linked) entry owned by this user.
-pub(crate) fn owned_by_us(path: &std::path::Path) -> bool {
-    use std::os::unix::fs::MetadataExt;
-    std::fs::symlink_metadata(path)
-        .is_ok_and(|meta| !meta.file_type().is_symlink() && meta.uid() == unsafe { libc::getuid() })
-}
-
-/// The kernel's word on who connected: only this user may reach a shell.
-pub(crate) fn same_user(stream: &UnixStream) -> bool {
-    use std::os::fd::AsRawFd;
-    let mut credentials = libc::ucred {
-        pid: 0,
-        uid: u32::MAX,
-        gid: 0,
-    };
-    let mut len = std::mem::size_of::<libc::ucred>() as libc::socklen_t;
-    let ok = unsafe {
-        libc::getsockopt(
-            stream.as_raw_fd(),
-            libc::SOL_SOCKET,
-            libc::SO_PEERCRED,
-            (&mut credentials as *mut libc::ucred).cast(),
-            &mut len,
-        )
-    } == 0;
-    ok && credentials.uid == unsafe { libc::getuid() }
-}
-
 /// The private folder for the socket and lock, created 0700 and ours.
 fn private_dir() -> Option<PathBuf> {
     let dir = socket_path()?.parent()?.to_path_buf();
     (std::fs::create_dir_all(&dir).is_ok()
         && owned_by_us(&dir)
-        && std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(0o700)).is_ok())
+        && crate::sys::lock_dir(&dir).is_ok())
     .then_some(dir)
 }
 
@@ -128,7 +99,7 @@ fn bind(path: &std::path::Path) -> Result<UnixListener, String> {
     }
     let _ = std::fs::remove_file(path);
     let listener = UnixListener::bind(path).map_err(|e| e.to_string())?;
-    let _ = std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o600));
+    crate::sys::make_private(path);
     Ok(listener)
 }
 
@@ -164,71 +135,24 @@ pub(crate) fn spawn_detached() -> Result<(), String> {
     if cfg!(test) {
         return Err("no terminal host is started from tests".into());
     }
-    let exe = super::host::own_executable(false);
+    let exe = system::helper();
     let mut command = std::process::Command::new(exe);
     if let Some(path) = super::launchers::probed_login_path() {
         let path = path.cloned().unwrap_or_default();
         command.env(super::launchers::LOGIN_PATH_VARIABLE, path);
     }
-    let mut child = command
+    command
         .arg("--terminal-host")
         .stdin(std::process::Stdio::null())
         .stdout(std::process::Stdio::null())
-        .stderr(std::process::Stdio::null())
-        .spawn()
-        .map_err(|e| format!("Could not start the terminal host: {e}"))?;
-    // The starter forks the real host and exits at once: reaped here, so no
-    // zombie, and the host is nobody's child.
-    let _ = child.wait();
-    Ok(())
-}
-
-/// Forks into the background: the parent is `None` (and should exit), the
-/// child becomes its own session with stdio on the log.
-fn daemonize() -> bool {
-    // SAFETY: called from `main` before any thread exists.
-    match unsafe { libc::fork() } {
-        -1 => true, // could not fork: serve from here
-        0 => {
-            unsafe { libc::setsid() };
-            if let Some(log) = log_path() {
-                if let Some(dir) = log.parent() {
-                    let _ = std::fs::create_dir_all(dir);
-                }
-                if std::fs::metadata(&log).is_ok_and(|meta| meta.len() > 1024 * 1024) {
-                    let _ = std::fs::remove_file(&log);
-                }
-                if let Ok(file) = std::fs::OpenOptions::new()
-                    .create(true)
-                    .append(true)
-                    .open(&log)
-                {
-                    use std::os::fd::AsRawFd;
-                    unsafe {
-                        libc::dup2(file.as_raw_fd(), 1);
-                        libc::dup2(file.as_raw_fd(), 2);
-                    }
-                }
-            }
-            if let Ok(null) = std::fs::File::open("/dev/null") {
-                use std::os::fd::AsRawFd;
-                unsafe { libc::dup2(null.as_raw_fd(), 0) };
-            }
-            true
-        }
-        _ => false,
-    }
-}
-
-static STOP: AtomicBool = AtomicBool::new(false);
-
-extern "C" fn on_stop(_: libc::c_int) {
-    STOP.store(true, Ordering::SeqCst);
+        .stderr(std::process::Stdio::null());
+    system::start_detached(&mut command)
+        .map_err(|e| format!("Could not start the terminal host: {e}"))
 }
 
 /// `desklink --terminal-host [--foreground]`: runs the host until it ends.
 pub(crate) fn run(foreground: bool) -> i32 {
-    if !foreground && !daemonize() {
+    if !foreground && !system::daemonize(log_path()) {
         return 0;
     }
     let Some(dir) = private_dir() else {
@@ -247,11 +171,8 @@ pub(crate) fn run(foreground: bool) -> i32 {
     let Some(lock) = lock else {
         return 1;
     };
-    {
-        use std::os::fd::AsRawFd;
-        if unsafe { libc::flock(lock.as_raw_fd(), libc::LOCK_EX | libc::LOCK_NB) } != 0 {
-            return 0; // another host runs
-        }
+    if !system::lock_alone(&lock) {
+        return 0; // another host runs
     }
     let path = dir.join("terminal.sock");
     let listener = match bind(&path) {
@@ -261,9 +182,7 @@ pub(crate) fn run(foreground: bool) -> i32 {
             return 1;
         }
     };
-    for signal in [libc::SIGTERM, libc::SIGINT, libc::SIGHUP] {
-        unsafe { libc::signal(signal, on_stop as *const () as usize) };
-    }
+    system::stop_on_signals();
     eprintln!("[DeskLink] Terminal host {} started", std::process::id());
     let host = process_host();
     // The login-shell probe can take a moment; pay it now, not in the first
@@ -278,7 +197,7 @@ pub(crate) fn run(foreground: bool) -> i32 {
     let mut watch = Watch::default();
     let status = loop {
         std::thread::sleep(Duration::from_millis(250));
-        if STOP.load(Ordering::SeqCst) || host.end.load(Ordering::SeqCst) {
+        if system::stop_asked() || host.end.load(Ordering::SeqCst) {
             break 0;
         }
         match watch.sweep(host, Instant::now(), &path, super::registry::idle_timeout()) {
@@ -381,7 +300,8 @@ impl Watch {
         if idle_exit(running, self.empty_since, now) {
             return Sweep::Exit("no terminal has been running for a minute");
         }
-        if !socket.exists() {
+        // Not `exists`: Windows cannot look through a socket's name.
+        if std::fs::symlink_metadata(socket).is_err() {
             return Sweep::Rebind;
         }
         Sweep::Continue
@@ -633,6 +553,8 @@ pub(crate) fn control(
 
 #[cfg(test)]
 mod tests {
+    use std::os::unix::fs::PermissionsExt;
+
     use super::*;
     use std::io::BufRead;
 

@@ -22,7 +22,7 @@ use windows_sys::Win32::Networking::WinSock::{
 };
 use windows_sys::Win32::Storage::FileSystem::{
     GetDiskFreeSpaceExW, GetFileInformationByHandle, BY_HANDLE_FILE_INFORMATION,
-    FILE_FLAG_BACKUP_SEMANTICS,
+    FILE_FLAG_BACKUP_SEMANTICS, FILE_FLAG_OPEN_REPARSE_POINT,
 };
 
 use super::Interface;
@@ -38,6 +38,34 @@ pub(crate) fn private_options() -> OpenOptions {
 }
 
 pub(crate) fn make_private(_path: &Path) {}
+
+pub(crate) fn make_file_private(_file: &File) {}
+
+pub(crate) fn lock_dir(path: &Path) -> std::io::Result<()> {
+    std::fs::metadata(path).map(drop)
+}
+
+pub(crate) fn is_wide(_metadata: &std::fs::Metadata) -> bool {
+    false
+}
+
+pub(crate) fn is_own_dir(dir: &Path) -> bool {
+    std::fs::symlink_metadata(dir).is_ok_and(|meta| meta.is_dir())
+}
+
+/// Opens a link itself, which then cannot be written like a file.
+pub(crate) fn no_follow(options: &mut OpenOptions) -> &mut OpenOptions {
+    options.custom_flags(FILE_FLAG_OPEN_REPARSE_POINT)
+}
+
+/// A socket of ours.
+pub(crate) type OwnedSocket = std::os::windows::io::OwnedSocket;
+
+/// Windows has no safe list of a process's own sockets, so theirs keep the size the system gave them.
+// ponytail: libnice's sockets stay at 64 KB here; ask its agent for them if the measured share loses packets.
+pub(crate) fn udp_sockets_on(_port: u16) -> Vec<OwnedSocket> {
+    Vec::new()
+}
 
 /// A delivered file already has the permissions of the folder it is in.
 pub(crate) fn make_shared(_path: &Path) {}

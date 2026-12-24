@@ -357,6 +357,8 @@ pub(crate) use state::{push_error as push_user_error, push_event};
 pub mod clipboard;
 pub mod commands;
 pub mod connector;
+#[cfg(target_os = "linux")]
+mod desk_clipboard;
 pub mod discovery;
 pub mod dispatcher;
 pub mod file_transfer;

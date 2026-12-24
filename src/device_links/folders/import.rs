@@ -81,12 +81,7 @@ impl Collector<'_> {
             self.report.bad_names += 1;
             return;
         }
-        if crate::send_to::file_manager::is_protected(
-            src,
-            &metadata,
-            &self.protected.0,
-            &self.protected.1,
-        ) {
+        if crate::device_links::own_files::is_protected(src, &self.protected.0, &self.protected.1) {
             self.report.hidden += 1;
             return;
         }
@@ -171,7 +166,7 @@ pub(super) fn collect_with_free(
         used_items: used.1,
         bytes: 0,
         free,
-        protected: crate::send_to::file_manager::protected_set(),
+        protected: crate::device_links::own_files::protected_set(),
     };
     let dest = if into.is_empty() {
         dest_root.to_path_buf()

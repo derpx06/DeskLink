@@ -70,6 +70,11 @@ fn screens() -> Vec<Screen> {
     list
 }
 
+/// Every monitor's place on the desktop, in real pixels.
+pub(crate) fn areas() -> Vec<RECT> {
+    screens().iter().map(|screen| screen.area).collect()
+}
+
 /// A share's picture source, ready to link.
 pub(crate) struct Frames {
     pub(crate) element: gst::Element,

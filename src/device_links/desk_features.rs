@@ -965,6 +965,7 @@ fn confirm_unlocked(device_id: &str, route: crate::desktop_env::Route) {
 /// The refusal for a lock screen that stayed up after `route`.
 fn unlock_stayed(route: &crate::desktop_env::Route) -> Refusal {
     match route {
+        #[cfg(target_os = "linux")]
         crate::desktop_env::Route::Signal { .. } => Refusal::Failed,
         _ => Refusal::Unsupported,
     }

@@ -140,7 +140,7 @@ fn the_window_says_nothing_in_jargon() {
     for file in files {
         let text = std::fs::read_to_string(&file).unwrap();
         for (line, literal) in shown_strings(&text) {
-            if super::has_jargon(&literal)
+            if crate::reasons::has_jargon(&literal)
                 && !COMMANDS.iter().any(|command| literal.starts_with(command))
             {
                 found.push(format!("{}:{line}: {literal}", file.display()));
@@ -156,13 +156,15 @@ fn the_window_says_nothing_in_jargon() {
 
 #[test]
 fn jargon_is_found_as_whole_words_and_capitals() {
-    assert!(super::has_jargon("The WebRTC link failed"));
-    assert!(super::has_jargon("Needs the D-Bus session bus"));
-    assert!(super::has_jargon("Reached over the LAN"));
-    assert!(!super::has_jargon("Turn on Bluetooth and Wi-Fi"));
-    assert!(!super::has_jargon("Lock the screen when the ice melts"));
+    assert!(crate::reasons::has_jargon("The WebRTC link failed"));
+    assert!(crate::reasons::has_jargon("Needs the D-Bus session bus"));
+    assert!(crate::reasons::has_jargon("Reached over the LAN"));
+    assert!(!crate::reasons::has_jargon("Turn on Bluetooth and Wi-Fi"));
+    assert!(!crate::reasons::has_jargon(
+        "Lock the screen when the ice melts"
+    ));
     assert!(
-        !super::has_jargon("Unpaired peerless devices"),
+        !crate::reasons::has_jargon("Unpaired peerless devices"),
         "whole words only"
     );
     let found = shown_strings(

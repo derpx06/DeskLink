@@ -32,6 +32,7 @@ use std::io::IsTerminal;
 use std::path::{Path, PathBuf};
 
 use super::*;
+use crate::device_links::own_files::{is_protected, protected_set};
 
 /// Entries one request may carry.
 pub(crate) const MAX_ENTRIES: usize = 500;
@@ -124,75 +125,11 @@ impl Skipped {
     }
 }
 
-/// The folders holding DeskLink's own keys and state: never sent.
-fn protected_dirs() -> Vec<PathBuf> {
-    let mut dirs = vec![glib::user_config_dir().join("desklink")];
-    dirs.push(
-        std::env::var_os("XDG_STATE_HOME")
-            .map(PathBuf::from)
-            .or_else(|| std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".local/state")))
-            .unwrap_or_default()
-            .join("desklink"),
-    );
-    dirs.push(glib::user_cache_dir().join("desklink"));
-    // The symlink-resolved forms count too.
-    let real: Vec<PathBuf> = dirs.iter().filter_map(|d| d.canonicalize().ok()).collect();
-    dirs.extend(real);
-    dirs
-}
-
-/// (device, inode) of the files inside the protected folders (a few levels,
-/// a few hundred entries): a hard link elsewhere is the same file.
-fn protected_ids(dirs: &[PathBuf]) -> std::collections::HashSet<(u64, u64)> {
-    use std::os::unix::fs::MetadataExt;
-    let mut ids = std::collections::HashSet::new();
-    let mut folders: Vec<(PathBuf, u8)> = dirs.iter().map(|d| (d.clone(), 0)).collect();
-    while let Some((dir, depth)) = folders.pop() {
-        for entry in std::fs::read_dir(&dir).into_iter().flatten().flatten() {
-            if ids.len() >= 500 {
-                return ids;
-            }
-            let Ok(meta) = entry.metadata() else { continue };
-            if meta.is_dir() {
-                if depth < 3 {
-                    folders.push((entry.path(), depth + 1));
-                }
-            } else if meta.is_file() {
-                ids.insert((meta.dev(), meta.ino()));
-            }
-        }
-    }
-    ids
-}
-
-/// Whether `path` is one of DeskLink's own files (or a hard link to one).
-pub(crate) fn is_protected(
-    path: &Path,
-    meta: &std::fs::Metadata,
-    dirs: &[PathBuf],
-    ids: &std::collections::HashSet<(u64, u64)>,
-) -> bool {
-    use std::os::unix::fs::MetadataExt;
-    path.canonicalize()
-        .is_ok_and(|real| dirs.iter().any(|dir| real.starts_with(dir)))
-        || dirs.iter().any(|dir| path.starts_with(dir))
-        // A hard link to one of our files, from anywhere.
-        || (meta.nlink() > 1 && ids.contains(&(meta.dev(), meta.ino())))
-}
-
-/// The folders and files of DeskLink's own state, for [`is_protected`].
-pub(crate) fn protected_set() -> (Vec<PathBuf>, std::collections::HashSet<(u64, u64)>) {
-    let dirs = protected_dirs();
-    let ids = protected_ids(&dirs);
-    (dirs, ids)
-}
-
 /// Re-checks every path at action time: an existing, readable, ordinary file
 /// (symlinks followed), not under DeskLink's own folders. Returns the
 /// sendable paths and why the others are not.
 pub(crate) fn classify(paths: &[PathBuf]) -> (Vec<String>, Skipped) {
-    let protected = protected_dirs();
-    let protected_ids = protected_ids(&protected);
+    let (protected, protected_ids) = protected_set();
     let mut sendable = Vec::new();
     let mut skipped = Skipped::default();
     for path in paths {
@@ -224,7 +161,7 @@ pub(crate) fn classify(paths: &[PathBuf]) -> (Vec<String>, Skipped) {
         } else if !meta.is_file() {
             // A device, FIFO or socket: opening one can block forever.
             skipped.special += 1;
-        } else if is_protected(path, &meta, &protected, &protected_ids) {
+        } else if is_protected(path, &protected, &protected_ids) {
             skipped.protected += 1;
         } else if std::fs::File::open(path).is_err() {
             skipped.unreadable += 1;

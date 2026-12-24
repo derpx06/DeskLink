@@ -749,7 +749,7 @@ pub(crate) fn frame_dir() -> Option<&'static std::path::Path> {
             return None;
         }
         let dir = std::path::PathBuf::from(std::env::var_os("DESKLINK_FRAME_DIR")?);
-        if private_dir(&dir) {
+        if crate::sys::is_own_dir(&dir) {
             Some(dir)
         } else {
             eprintln!(
@@ -762,15 +762,6 @@ pub(crate) fn frame_dir() -> Option<&'static std::path::Path> {
     .as_deref()
 }
 
-/// A directory itself (not a link to one), owned by this user, with no group
-/// or other write permission.
-pub(super) fn private_dir(dir: &std::path::Path) -> bool {
-    use std::os::unix::fs::MetadataExt;
-    std::fs::symlink_metadata(dir).is_ok_and(|meta| {
-        meta.is_dir() && meta.uid() == unsafe { libc::getuid() } && meta.mode() & 0o022 == 0
-    })
-}
-
 /// Opens `name` in `dir` for this user only (0600), never through a link at
 /// that name: appended to, or emptied first.
 pub(crate) fn open_private(
@@ -778,15 +769,14 @@ pub(crate) fn open_private(
     name: &str,
     append: bool,
 ) -> std::io::Result<std::fs::File> {
-    use std::os::unix::fs::OpenOptionsExt;
-    std::fs::OpenOptions::new()
-        .write(true)
-        .create(true)
-        .append(append)
-        .truncate(!append)
-        .mode(0o600)
-        .custom_flags(libc::O_NOFOLLOW)
-        .open(dir.join(name))
+    crate::sys::no_follow(
+        crate::sys::private_options()
+            .write(true)
+            .create(true)
+            .append(append)
+            .truncate(!append),
+    )
+    .open(dir.join(name))
 }
 
 /// The per-frame record stops growing here (about 300 000 frames).

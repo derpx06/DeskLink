@@ -22,8 +22,6 @@
 //! at the desk: the window calls [`desk_acted`] on a real key press instead.
 
 use std::io::{BufRead, BufReader, Read, Write};
-use std::os::unix::fs::PermissionsExt;
-use std::os::unix::net::UnixStream;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use std::thread;
@@ -38,7 +36,8 @@ const EXIT: u8 = 3;
 /// Largest frame either side accepts.
 const MAX_FRAME: usize = 256 * 1024;
 
-use super::hostd::{owned_by_us, socket_path, Host};
+use super::hostd::{socket_path, Host};
+use super::system::{self, owned_by_us, UnixStream, TERMINALS};
 
 /// Desk clients served at once; a window per session is a handful, never this many.
 const MAX_CLIENTS: usize = 32;
@@ -340,9 +339,7 @@ pub(crate) fn open_on_desktop(id: &str) {
 }
 
 fn open_blocking(id: &str) {
-    let exe = super::host::own_executable(false)
-        .to_string_lossy()
-        .into_owned();
+    let exe = system::helper().to_string_lossy().into_owned();
     let title = "DeskLink terminal";
     let client = super::host::attach_client(&exe, id);
     let in_flatpak = super::host::in_flatpak();
@@ -396,49 +393,11 @@ pub(crate) fn terminal_app_available() -> bool {
         return true;
     }
     let path = std::env::var_os("PATH").unwrap_or_default();
-    let found = |program: &str| std::env::split_paths(&path).any(|dir| dir.join(program).is_file());
+    let found =
+        |program: &str| system::find_program(std::ffi::OsStr::new(program), &path).is_some();
     TERMINALS.iter().any(|(program, _)| found(program))
         || std::env::var("TERMINAL").is_ok_and(|program| !program.is_empty() && found(&program))
 }
-
-/// Terminal programs and how each is told to run a command: the arguments
-/// that come before it (`{title}` is the window title). `x-terminal-emulator`
-/// is Debian's alternatives link, the user's choice on Debian and Ubuntu.
-const TERMINALS: [(&str, &[&str]); 22] = [
-    // The first seven are the original order, unchanged: a GNOME or KDE
-    // machine picks exactly what it always did.
-    ("kgx", &["--title", "{title}", "--"]),
-    ("ptyxis", &["--new-window", "--"]),
-    ("gnome-terminal", &["--title", "{title}", "--"]),
-    ("konsole", &["-e"]),
-    ("xdg-terminal-exec", &[]),
-    // Other desktops' own terminals, before the general-purpose ones.
-    ("xfce4-terminal", &["--title", "{title}", "-x"]),
-    ("mate-terminal", &["--title", "{title}", "-x"]),
-    ("lxterminal", &["--title={title}", "-e"]),
-    ("qterminal", &["-e"]),
-    // COSMIC's own: everything after `-e` is the program and its arguments (src/main.rs of
-    // pop-os/cosmic-term); it has no title option. Ghostty: "`ghostty -e fish --with --custom
-    // --args`" (ghostty.org/docs/config/reference, `command`). Neither run on a live desktop here.
-    ("cosmic-term", &["-e"]),
-    ("ghostty", &["-e"]),
-    ("x-terminal-emulator", &["-e"]),
-    ("kitty", &["--title", "{title}"]),
-    ("alacritty", &["--title", "{title}", "-e"]),
-    ("foot", &["--title", "{title}"]),
-    ("wezterm", &["start", "--"]),
-    ("terminator", &["--title", "{title}", "-x"]),
-    ("urxvt", &["-title", "{title}", "-e"]),
-    ("st", &["-t", "{title}", "-e"]),
-    ("sakura", &["--title", "{title}", "-x"]),
-    ("cool-retro-term", &["-e"]),
-    ("xterm", &["-T", "{title}", "-e"]),
-];
-// Not listed: tilix, termite and deepin-terminal. Their `-e` takes one string
-// to hand to a shell, not an argument list, so the attach command would need
-// shell quoting that has not been checked against their documentation. Only
-// the first five and xterm have been used on a live desktop; the rest follow
-// each program's documented "run this command" flag and are unverified.
 
 /// The commands to try, in order, to show the session in a window: the
 /// user's `$TERMINAL` first (as `terminal -e command`, the common convention),
@@ -463,7 +422,7 @@ fn terminal_attempts(
             ));
         }
     }
-    for (program, before) in TERMINALS {
+    for &(program, before) in TERMINALS {
         let mut args: Vec<String> = before
             .iter()
             .map(|arg| arg.replace("{title}", title))
@@ -504,62 +463,12 @@ pub(crate) fn installed_terminals() -> std::collections::BTreeSet<String> {
     TERMINALS
         .iter()
         .map(|(program, _)| *program)
-        .filter(|program| {
-            std::env::split_paths(&path).any(|dir| {
-                dir.join(program)
-                    .metadata()
-                    .is_ok_and(|meta| meta.is_file() && meta.permissions().mode() & 0o111 != 0)
-            })
-        })
+        .filter(|program| system::find_program(std::ffi::OsStr::new(program), &path).is_some())
         .map(str::to_string)
         .collect()
 }
 
 // ---- client (`desklink --attach-terminal <id>`, inside the desk window) -----
-
-/// Puts the controlling terminal back as it was, however the client ends.
-struct RawMode(libc::termios);
-
-impl RawMode {
-    fn enable() -> Option<Self> {
-        let mut original: libc::termios = unsafe { std::mem::zeroed() };
-        if unsafe { libc::tcgetattr(libc::STDIN_FILENO, &mut original) } != 0 {
-            return None;
-        }
-        let mut raw = original;
-        unsafe { libc::cfmakeraw(&mut raw) };
-        unsafe { libc::tcsetattr(libc::STDIN_FILENO, libc::TCSANOW, &raw) };
-        Some(Self(original))
-    }
-}
-
-impl Drop for RawMode {
-    fn drop(&mut self) {
-        unsafe { libc::tcsetattr(libc::STDIN_FILENO, libc::TCSANOW, &self.0) };
-    }
-}
-
-/// The set holding only `SIGWINCH`.
-fn winch_set() -> libc::sigset_t {
-    // SAFETY: `sigemptyset` initialises the set before `sigaddset` reads it.
-    unsafe {
-        let mut set: libc::sigset_t = std::mem::zeroed();
-        libc::sigemptyset(&mut set);
-        libc::sigaddset(&mut set, libc::SIGWINCH);
-        set
-    }
-}
-
-fn window_size() -> (u16, u16) {
-    let mut size: libc::winsize = unsafe { std::mem::zeroed() };
-    if unsafe { libc::ioctl(libc::STDOUT_FILENO, libc::TIOCGWINSZ, &mut size) } == 0
-        && size.ws_row > 0
-    {
-        (size.ws_row, size.ws_col)
-    } else {
-        (24, 80)
-    }
-}
 
 /// Runs the desk client until the session ends or the window closes.
 pub(crate) fn run_client(id: &str, embedded: bool) -> i32 {
@@ -589,7 +498,7 @@ pub(crate) fn run_client(id: &str, embedded: bool) -> i32 {
             return 1;
         }
     };
-    let (rows, cols) = window_size();
+    let (rows, cols) = system::window_size();
     if stream
         .write_all(
             format!(
@@ -602,12 +511,9 @@ pub(crate) fn run_client(id: &str, embedded: bool) -> i32 {
     {
         return 1;
     }
-    let raw = RawMode::enable();
-    // Blocked here, before the threads below exist, so they inherit the mask
-    // and the resize thread receives SIGWINCH with `sigtimedwait`.
-    let winch = winch_set();
-    // SAFETY: a valid, initialised signal set; only this thread's mask changes.
-    unsafe { libc::pthread_sigmask(libc::SIG_BLOCK, &winch, std::ptr::null_mut()) };
+    let raw = system::RawMode::enable();
+    // Before the threads below exist: on Linux they inherit the signal mask.
+    let sizes = system::SizeChanges::watch();
 
     // Keyboard → session, and window size changes (on SIGWINCH, without a
     // handler: the resize thread waits for the signal itself, and looks
@@ -619,16 +525,10 @@ pub(crate) fn run_client(id: &str, embedded: bool) -> i32 {
     let _ = std::thread::Builder::new()
         .name("desk-in".into())
         .spawn(move || {
-            let mut stdin = std::io::stdin();
-            let mut buffer = [0u8; 4096];
-            loop {
-                match stdin.read(&mut buffer) {
-                    Ok(0) | Err(_) => break,
-                    Ok(n) => {
-                        if writer.write_all(&encode(INPUT, &buffer[..n])).is_err() {
-                            break;
-                        }
-                    }
+            let mut keys = system::Keys::new();
+            while let Ok(bytes) = keys.read() {
+                if bytes.is_empty() || writer.write_all(&encode(INPUT, &bytes)).is_err() {
+                    break;
                 }
             }
         });
@@ -636,15 +536,10 @@ pub(crate) fn run_client(id: &str, embedded: bool) -> i32 {
         let _ = std::thread::Builder::new()
             .name("desk-size".into())
             .spawn(move || {
-                let mut last = window_size();
-                let timeout = libc::timespec {
-                    tv_sec: 5,
-                    tv_nsec: 0,
-                };
+                let mut last = system::window_size();
                 loop {
-                    // SAFETY: valid set and timeout; no siginfo is wanted.
-                    unsafe { libc::sigtimedwait(&winch, std::ptr::null_mut(), &timeout) };
-                    let now = window_size();
+                    sizes.wait();
+                    let now = system::window_size();
                     if now != last {
                         last = now;
                         let mut payload = now.0.to_be_bytes().to_vec();

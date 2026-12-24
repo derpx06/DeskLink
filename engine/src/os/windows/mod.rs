@@ -2,6 +2,9 @@
 
 pub(crate) mod autostart;
 pub(crate) mod checks;
+pub(crate) mod desk_clipboard;
+pub(crate) mod desk_notes;
+pub(crate) mod desk_players;
 pub(crate) mod desk_screen;
 pub(crate) mod desk_sound;
 pub(crate) mod desktop_env;
@@ -9,6 +12,8 @@ pub(crate) mod dnd_desktop;
 mod input;
 pub(crate) mod platform;
 mod power;
+mod registry;
+pub(crate) mod terminal;
 pub(crate) mod text_focus;
 
 /// The registry and other Win32 calls take NUL-terminated UTF-16.

@@ -32,6 +32,44 @@ pub(crate) fn make_private(path: &Path) {
     }
 }
 
+/// [`make_private`] for an open file.
+pub(crate) fn make_file_private(file: &File) {
+    let _ = file.set_permissions(std::fs::Permissions::from_mode(0o600));
+}
+
+/// Makes directory `path` its user's only, unless it is everybody's.
+pub(crate) fn lock_dir(path: &Path) -> std::io::Result<()> {
+    // A shared sticky directory (/tmp, /var/tmp) is nobody's to lock: as root
+    // that would cut every other user off from it.
+    // One that is private already is left alone: on a read-only disk even that
+    // change is refused, and the app would not start over a healthy folder.
+    let mode = std::fs::metadata(path)?.permissions().mode();
+    if mode & 0o1000 != 0 || mode & 0o777 == 0o700 {
+        return Ok(());
+    }
+    std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o700))
+}
+
+/// Whether anyone but its user may use what `metadata` describes.
+pub(crate) fn is_wide(metadata: &std::fs::Metadata) -> bool {
+    let want = if metadata.is_dir() { 0o700 } else { 0o600 };
+    metadata.permissions().mode() & 0o777 & !want != 0
+}
+
+/// A directory itself (not a link to one), owned by this user, with no group
+/// or other write permission.
+pub(crate) fn is_own_dir(dir: &Path) -> bool {
+    std::fs::symlink_metadata(dir).is_ok_and(|meta| {
+        // SAFETY: no arguments.
+        meta.is_dir() && meta.uid() == unsafe { libc::getuid() } && meta.mode() & 0o022 == 0
+    })
+}
+
+/// Makes `options` refuse a link instead of following it.
+pub(crate) fn no_follow(options: &mut OpenOptions) -> &mut OpenOptions {
+    options.custom_flags(libc::O_NOFOLLOW)
+}
+
 /// This process's umask, from `/proc` (reading it with `umask(2)` would
 /// change it for a moment, for every thread).
 fn current_umask() -> u32 {

@@ -114,9 +114,7 @@ pub(crate) fn look() -> Vec<Check> {
 }
 
 fn config_writable() -> bool {
-    let Some(dir) = crate::device_links::config::config_dir() else {
-        return false;
-    };
+    let dir = crate::device_links::config::desklink_config_root();
     let probe = dir.join(".write-test");
     let written = std::fs::create_dir_all(&dir).and_then(|()| std::fs::write(&probe, b"x")).is_ok();
     let _ = std::fs::remove_file(probe);

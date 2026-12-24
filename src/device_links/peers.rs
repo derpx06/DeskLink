@@ -215,8 +215,9 @@ mod tests {
             "device_links/webrtc/wlr_extend.rs:MADE",
             // The daemon's own device table, not a record of a phone.
             "device_links/desk_features.rs:DAEMON",
-            // Keyed by D-Bus sender/serial and by app, not by phone.
+            // Keyed by app, and by D-Bus sender/serial: not by phone.
             "device_links/desk_notifications.rs:STATE",
+            "device_links/desk_notes.rs:PENDING",
             // Keyed by media player.
             "device_links/mpris.rs:SHOWN",
             // A settle thread's own entry: it removes it when it ends.

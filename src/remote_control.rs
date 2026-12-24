@@ -210,7 +210,9 @@ pub(crate) fn is_typing(keyval: Key, state: gdk::ModifierType, focus_on_button: 
     match keyval {
         Key::BackSpace | Key::Delete | Key::Return | Key::KP_Enter => true,
         _ => {
-            !shortcut && map_gdk_key_to_special(keyval) == 0 && key_payload(keyval, state).is_some()
+            !shortcut
+                && crate::device_links::special_keys::map_gdk_key_to_special(keyval) == 0
+                && key_payload(keyval, state).is_some()
         }
     }
 }
@@ -1759,7 +1761,7 @@ pub(crate) fn key_payload(keyval: Key, state: gdk::ModifierType) -> Option<Map<S
     ] {
         payload.insert(name.to_string(), Value::Bool(state.contains(mask)));
     }
-    let special = map_gdk_key_to_special(keyval);
+    let special = crate::device_links::special_keys::map_gdk_key_to_special(keyval);
     if special > 0 {
         payload.insert("specialKey".to_string(), Value::from(special));
     } else {
@@ -1767,39 +1769,6 @@ pub(crate) fn key_payload(keyval: Key, state: gdk::ModifierType) -> Option<Map<S
         payload.insert("key".to_string(), Value::String(text.to_string()));
     }
     Some(payload)
-}
-
-pub(crate) fn map_gdk_key_to_special(keyval: Key) -> i32 {
-    match keyval {
-        Key::BackSpace => 1,
-        Key::Tab => 2,
-        Key::Left => 4,
-        Key::Up => 5,
-        Key::Right => 6,
-        Key::Down => 7,
-        Key::Page_Up => 8,
-        Key::Page_Down => 9,
-        Key::Home => 10,
-        Key::End => 11,
-        Key::Return | Key::KP_Enter => 12,
-        Key::Delete => 13,
-        Key::Escape => 14,
-        Key::Sys_Req => 15,
-        Key::Scroll_Lock => 16,
-        Key::F1 => 21,
-        Key::F2 => 22,
-        Key::F3 => 23,
-        Key::F4 => 24,
-        Key::F5 => 25,
-        Key::F6 => 26,
-        Key::F7 => 27,
-        Key::F8 => 28,
-        Key::F9 => 29,
-        Key::F10 => 30,
-        Key::F11 => 31,
-        Key::F12 => 32,
-        _ => 0,
-    }
 }
 
 /// Lets go of a drag held on the phone (a `singlerelease`), once, if one is.

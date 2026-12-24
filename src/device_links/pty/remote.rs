@@ -21,7 +21,6 @@
 //! client asks.
 
 use std::io::{BufRead, BufReader, Read, Write};
-use std::os::unix::net::UnixStream;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
@@ -31,6 +30,7 @@ use base64::Engine;
 use serde::{Deserialize, Serialize};
 
 use super::session::{change_generation, changed, Resync};
+use super::system::UnixStream;
 
 /// What this build speaks, and the oldest host and client it will still talk to.
 pub(crate) const PROTOCOL: u32 = 1;

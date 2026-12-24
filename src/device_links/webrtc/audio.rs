@@ -191,7 +191,7 @@ fn unpark(pipeline: &gst::Pipeline, pad: &gst::Pad) {
     }
 }
 
-pub(super) const SOUND_SOURCE: &str = "desklink-sound-";
+pub(crate) const SOUND_SOURCE: &str = "desklink-sound-";
 
 /// Whether `object` is the source of this computer's sound (not of its screen).
 pub(super) fn is_sound_source(object: &gst::Object) -> bool {

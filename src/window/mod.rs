@@ -120,7 +120,8 @@ pub(crate) fn snooze_note_reminder(id: &str, minutes: u32) {
     let now = gtk::glib::real_time() / 1_000_000;
     notes_local::change(|l| l.with_reminder(id, |r| notes_reminder::snooze(r, now, minutes)));
 }
-pub(crate) use words::{because, device_type_icon, device_type_label};
+pub(crate) use crate::reasons::because;
+pub(crate) use words::{device_type_icon, device_type_label};
 
 /// Whether a Ctrl+digit page shortcut does anything now. Not over a dialog
 /// (as Ctrl+N is not), and the pages of a phone only for a paired one: a

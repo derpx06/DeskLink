@@ -1,7 +1,7 @@
 //! The desk engine without the Linux window. The modules below are the Linux app's own files
 //! (`../../src`), so a fix there is a fix here. What differs per system is in `os/<system>/`:
 //! a new system adds one folder with the same names, and nothing else changes.
-#![allow(dead_code)] // the Linux window uses more of the engine than the C interface does
+#![allow(dead_code, unused_imports)] // the Linux window uses more of the engine than the C interface does
 
 macro_rules! debug_log {
     ($($arg:tt)*) => {
@@ -28,11 +28,15 @@ mod platform;
 #[path = "../../src/protocol/mod.rs"]
 mod protocol;
 
+#[path = "../../src/reasons.rs"]
+mod reasons;
 #[path = "../../src/sys/mod.rs"]
 mod sys;
+#[path = "../../src/ticker.rs"]
+mod ticker;
 
 mod os;
-pub(crate) use os::{autostart, desktop_env, dnd_desktop, phone_mpris, remote_control, send_to, ticker};
+pub(crate) use os::{autostart, desktop_env, dnd_desktop};
 
 pub(crate) fn debug_logging() -> bool {
     static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();

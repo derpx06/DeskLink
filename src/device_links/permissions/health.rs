@@ -74,9 +74,7 @@ impl Local {
 
     fn stale(&self, id: &str) -> bool {
         self.checks.iter().any(|check| {
-            check.id == id
-                && check.level != Level::Ok
-                && crate::device_links::portal_health::is_stale_words(&check.detail)
+            check.id == id && check.level != Level::Ok && crate::platform::is_stale(check)
         })
     }
 

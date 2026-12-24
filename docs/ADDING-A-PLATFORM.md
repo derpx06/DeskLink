@@ -17,7 +17,7 @@ The UI boundary is enforced: only `window/`, `application/`, `main.rs` and the l
 
 ## Adapters to implement
 
-All traits live in `src/platform/services.rs` (read the doc comment of each: it is the contract). The Linux adapters are in `src/platform/linux.rs`; `src/platform/fake.rs` has test fakes to copy from. The set is built once by `Platform::current()` (today `Platform::linux()`; add `Platform::windows()` or `macos()` and choose in `current()` by `cfg`): the daemon is handed it and every other caller asks `Platform::current()`, so no OS call is reached any other way (`readiness_guards::os_services_are_reached_through_the_platform_except_the_allowlist`, whose allowlist is empty).
+All traits live in `src/platform/services.rs` (read the doc comment of each: it is the contract). The Linux adapters are in `src/platform/linux.rs`; `src/platform/fake.rs` has test fakes to copy from. The set is built once by `Platform::current()` (each system gives its own `adapters()`: `platform/linux.rs`, `engine/src/os/<system>/platform.rs`): the daemon is handed it and every other caller asks `Platform::current()`, so no OS call is reached any other way (`readiness_guards::os_services_are_reached_through_the_platform_except_the_allowlist`, whose allowlist is empty).
 
 | # | Trait | What the OS must do | Linux adapter uses | Windows hint | macOS hint |
 |---|---|---|---|---|---|

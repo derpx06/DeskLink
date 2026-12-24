@@ -19,6 +19,8 @@ use std::time::{Duration, Instant};
 use reis::ei;
 use reis::event::{DeviceCapability, EiEvent, EiEventConverter};
 
+use super::glide::Captured;
+
 /// One input event to send.
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) enum Command {
@@ -461,26 +463,6 @@ fn send(devices: &[Emulated], command: &Command, serial: u32) {
             }
         }
     }
-}
-
-/// One event from a receiver context (input capture, F4 glide): what the
-/// compositor captured, evdev codes and logical-pixel deltas.
-#[derive(Debug, Clone, PartialEq)]
-pub(crate) enum Captured {
-    /// The compositor started sending: `sequence` is the portal activation
-    /// id this burst belongs to.
-    Start(u32),
-    Motion(f64, f64),
-    Button(u32, bool),
-    /// Smooth scroll, logical pixels.
-    Scroll(f64, f64),
-    /// Wheel clicks, in 120ths of a click.
-    Discrete(i32, i32),
-    Key(u32, bool),
-    /// The locked modifier mask (XKB: Caps Lock is 2).
-    Locked(u32),
-    /// The connection closed.
-    Closed,
 }
 
 /// How long the receiver's handshake may take before it is given up.

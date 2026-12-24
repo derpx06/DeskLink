@@ -115,10 +115,10 @@ struct BusNotifications;
 
 impl Notifier for BusNotifications {
     fn start(&self) {
-        crate::device_links::desk_notifications::start();
+        crate::device_links::desk_notes::start();
     }
     fn unavailable(&self) -> Option<&'static str> {
-        crate::device_links::desk_notifications::unavailable()
+        crate::device_links::desk_notes::unavailable()
     }
     fn close(&self, id: &str) {
         crate::device_links::desk_notifications::close_from_phone(id);

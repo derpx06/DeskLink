@@ -426,7 +426,7 @@ pub(crate) fn open_screen(opening: &Opening) -> Result<Opened, String> {
         .or_else(|| token.borrow_mut().take());
     let keep = crate::device_links::config::keeps_screen_approval(device_id);
     let (portal, source) =
-        match RemoteDesktopPortal::start("", &cancel, stored_grant.as_deref(), keep) {
+        match RemoteDesktopPortal::start("", cancel, stored_grant.as_deref(), keep) {
             // A remembered grant for screens that changed: forget it
             // and ask once more without it (GNOME shows its dialog).
             Err(error)
@@ -451,7 +451,7 @@ pub(crate) fn open_screen(opening: &Opening) -> Result<Opened, String> {
     if !desk_approved {
         // Tokens are single-use: keep the fresh one (if it carries control).
         crate::device_links::config::set_remote_desktop_token(
-            &device_id,
+            device_id,
             source.token_to_remember(),
         );
     }

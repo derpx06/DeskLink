@@ -867,14 +867,14 @@ fn the_frame_folder_must_be_private_and_its_files_are() {
     let _ = std::fs::remove_dir_all(&base);
     std::fs::create_dir(&base).unwrap();
     std::fs::set_permissions(&base, std::fs::Permissions::from_mode(0o700)).unwrap();
-    assert!(private_dir(&base));
+    assert!(crate::sys::is_own_dir(&base));
     std::fs::set_permissions(&base, std::fs::Permissions::from_mode(0o777)).unwrap();
-    assert!(!private_dir(&base), "world-writable");
+    assert!(!crate::sys::is_own_dir(&base), "world-writable");
     std::fs::set_permissions(&base, std::fs::Permissions::from_mode(0o700)).unwrap();
     let link = base.with_extension("link");
     let _ = std::fs::remove_file(&link);
     std::os::unix::fs::symlink(&base, &link).unwrap();
-    assert!(!private_dir(&link), "a link to a folder");
+    assert!(!crate::sys::is_own_dir(&link), "a link to a folder");
 
     let file = open_private(&base, "frames.csv", true).unwrap();
     assert_eq!(file.metadata().unwrap().permissions().mode() & 0o777, 0o600);

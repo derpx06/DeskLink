@@ -1,6 +1,8 @@
 //! Tests of glide: the state machine's edges, keys and hand-back, the phone's
 //! reports, the portal's backoffs and the worker's decisions, without a portal.
 
+use super::capture::suspended_so_far;
+use super::portal::zones_error;
 use super::*;
 
 #[test]
@@ -1596,4 +1598,10 @@ fn another_phones_clipboard_does_not_glide() {
     assert!(glide_packet("glide-b", "glide: a's secret".into()).is_none());
     assert!(glide_packet("glide-a", "glide: a's secret".into()).is_some());
     assert!(glide_packet("glide-b", "glide: typed at the desk".into()).is_some());
+}
+
+#[test]
+fn retries_back_off_to_a_minute() {
+    let secs: Vec<u64> = (0..6).map(|n| retry_delay(n).as_secs()).collect();
+    assert_eq!(secs, [2, 5, 15, 60, 60, 60]);
 }
