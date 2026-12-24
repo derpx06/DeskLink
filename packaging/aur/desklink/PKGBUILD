@@ -43,6 +43,8 @@ optdepends=(
   'dunst: a notification daemon, where the desktop has none'
   'gst-plugin-va: hardware video decoding'
 )
+# makepkg's default `debug` compiles with full debug info, and rustc then needs over 5 GB of memory.
+options=('!debug')
 source=("$pkgname-$pkgver.tar.gz::$url/archive/refs/tags/v$pkgver.tar.gz")
 # Replace with the real checksum (updpkgsums) once the v$pkgver tag is published.
 sha256sums=('SKIP')

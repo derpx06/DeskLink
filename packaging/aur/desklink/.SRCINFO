@@ -36,6 +36,7 @@ pkgbase = desklink
 	optdepends = pipewire-pulse: PulseAudio clients alongside PipeWire (sound with the phone needs PipeWire)
 	optdepends = dunst: a notification daemon, where the desktop has none
 	optdepends = gst-plugin-va: hardware video decoding
+	options = !debug
 	source = desklink-0.3.0.tar.gz::https://github.com/derpx06/DeskLink/archive/refs/tags/v0.3.0.tar.gz
 	sha256sums = SKIP
 
