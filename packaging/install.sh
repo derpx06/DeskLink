@@ -69,7 +69,8 @@ main() {
     flatpak)
       has flatpak || { get_flatpak; new_flatpak=1; }
       flatpak remote-add $scope --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo || failed
-      flatpak install $scope --or-update -y "$dir/$file" || failed ;;
+      # --reinstall: first install, same version again (an error otherwise) and update alike; settings stay.
+      flatpak install $scope --reinstall -y "$dir/$file" || failed ;;
   esac
 
   if [ -n "${new_flatpak:-}" ]; then echo "DeskLink is installed. Log out and in once and it is in your apps, or start it now: flatpak run derx06.desklink.com"
