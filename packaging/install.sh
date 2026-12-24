@@ -37,10 +37,10 @@ main() {
   else as_root=no_root scope=--user; fi
   base=${DESKLINK_BASE:-}
   if [ -z "$base" ]; then
-    # Not releases/latest: that skips prereleases, and every 0.x release is one.
-    list=$(fetch https://api.github.com/repos/derpx06/DeskLink/releases) ||
-      die "could not reach GitHub (no internet, or too many tries this hour). Try again later"
-    tag=$(printf '%s' "$list" | grep -o '"tag_name": *"v[0-9][^"]*"' | head -n 1 | cut -d'"' -f4)
+    # The feed, not the API: that allows 60 lookups an hour per address, which a school or a mobile network shares.
+    # Not releases/latest either: it skips prereleases, and every 0.x release is one.
+    list=$(fetch https://github.com/derpx06/DeskLink/releases.atom) || die "could not reach GitHub. Check the internet connection and try again"
+    tag=$(printf '%s' "$list" | grep -o '/releases/tag/v[0-9][^"<]*' | head -n 1 | cut -d/ -f4)
     [ -n "$tag" ] || die "no release is published yet"
     base=https://github.com/derpx06/DeskLink/releases/download/$tag
   fi
@@ -65,7 +65,8 @@ main() {
     arch) # pacman asks before installing; under `curl | sh` stdin is the script, so ask the terminal
       if (: </dev/tty) 2>/dev/null; then $as_root pacman -U --needed "$dir/$file" </dev/tty
       else $as_root pacman -U --needed --noconfirm "$dir/$file"; fi ||
-        die "pacman could not install it; update the system (sudo pacman -Syu) and run this again" ;;
+        die "pacman could not install it; update the system (sudo pacman -Syu) and run this again"
+      arch_extras ;;
     flatpak)
       has flatpak || { get_flatpak; new_flatpak=1; }
       flatpak remote-add $scope --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo || failed
@@ -83,6 +84,21 @@ main() {
       fi ;;
     *KDE*) [ "$kind" = flatpak ] || echo "For the panel widget: right-click the panel, Add Widgets, DeskLink." ;;
   esac
+}
+
+# pacman only lists optional packages; apt, dnf and zypper install theirs. The ones this desktop needs for
+# screen sharing and the clipboard. DeskLink works without them, so a failure here is only said.
+arch_extras() {
+  case ${XDG_CURRENT_DESKTOP:-} in
+    *GNOME*) extras=xdg-desktop-portal-gnome ;;
+    *KDE*) extras="xdg-desktop-portal-kde wl-clipboard" ;;
+    *COSMIC*) extras="xdg-desktop-portal-cosmic wl-clipboard" ;;
+    *Hyprland*) extras="xdg-desktop-portal-hyprland wl-clipboard" ;;
+    *sway*|*wlroots*|*labwc*|*river*|*Wayfire*) extras="xdg-desktop-portal-wlr wl-clipboard" ;;
+    *) extras=xdg-desktop-portal-gtk ;;
+  esac
+  $as_root pacman -S --needed --noconfirm --asdeps $extras ||
+    echo "Optional packages could not be installed. For screen sharing and the clipboard, run: sudo pacman -Syu $extras"
 }
 
 get_flatpak() {

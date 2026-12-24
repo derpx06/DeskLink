@@ -33,7 +33,8 @@ p{margin:0;text-wrap:pretty} img,svg{display:block;max-width:100%} a{color:inher
 
 /* the bar: three floating pieces, the name, the links and the tools; on the home page the links give way to the list of features */
 .top{position:fixed;inset:0 0 auto;z-index:20;height:calc(76px + env(safe-area-inset-top));padding:calc(14px + env(safe-area-inset-top)) clamp(14px,2.4vw,36px) 0;display:flex;justify-content:space-between;align-items:flex-start;color:var(--fg);pointer-events:none} .top>*{pointer-events:auto}
-.brand,.links,.list,.tools{display:flex;align-items:center;height:52px;border-radius:99px;background:var(--surface);box-shadow:var(--lift)}
+.brand,.links,.list,.tools{display:flex;align-items:center;height:52px;border-radius:99px;background:color-mix(in srgb,var(--surface) 58%,transparent);-webkit-backdrop-filter:blur(18px) saturate(1.7);backdrop-filter:blur(18px) saturate(1.7);box-shadow:var(--lift),inset 0 0 0 1px color-mix(in srgb,var(--surface) 55%,transparent)}
+@media (prefers-reduced-transparency:reduce){:is(html,html[data-theme]) :is(.brand,.links,.list,.tools){background:var(--surface);-webkit-backdrop-filter:none;backdrop-filter:none}}
 .brand{gap:9px;padding:0 20px 0 13px;font-size:19px;font-weight:700;font-stretch:112%;letter-spacing:-.03em;text-decoration:none} .brand em{font-style:normal} .brand .mark{width:28px;height:28px}
 .links,.list{position:absolute;left:50%;translate:-50% 0;padding:0 6px;gap:2px;font-size:16px;font-weight:570;transition:opacity .3s,transform .45s var(--ez)}
 :is(.links,.list) a{display:flex;align-items:center;height:40px;padding:0 15px;border-radius:99px;text-decoration:none;white-space:nowrap;transition:background .25s,color .25s} @media (hover:hover){:is(.links,.list) a:not([aria-current]):hover{background:var(--well)}}
@@ -79,7 +80,7 @@ html[data-theme=night] .btn{background:#f5f5f6;color:var(--dark)}
 @media (max-width:560px){.line{flex-direction:column;align-items:stretch;gap:4px;padding:12px 14px}.line button{align-self:stretch}}
 @media (max-height:520px){.list{display:none}}
 html[data-theme=night] .fx .btn{color:var(--dark)!important}
-html[data-theme=night] :is(.brand,.links,.list,.tools){background:linear-gradient(var(--well),var(--surface));box-shadow:inset 0 1px 0 rgb(var(--hi)/.22),0 0 0 1px rgb(var(--hi)/.09),0 16px 40px -16px #000}
+html[data-theme=night] :is(.brand,.links,.list,.tools){background:linear-gradient(color-mix(in srgb,var(--well) 62%,transparent),color-mix(in srgb,var(--surface) 58%,transparent));box-shadow:inset 0 1px 0 rgb(var(--hi)/.22),0 0 0 1px rgb(var(--hi)/.09),0 16px 40px -16px #000}
 html[data-theme=night] .fx::before{box-shadow:inset 0 -1.5px 0 rgb(var(--hi)/.5)}
 /* the footer's name wears the hero's colours on every page */
 .fx-word i{margin:0 -.14em 0 -.1em;padding:.1em .2em;color:#ffb99a;background:var(--link,linear-gradient(100deg,#ffe2a8 12%,#ffb48c 46%,#ff93b8 86%));-webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent}

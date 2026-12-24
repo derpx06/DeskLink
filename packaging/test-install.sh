@@ -24,7 +24,7 @@ try() {
     esac >"$b/$name"
   done
   chmod +x "$b"/* 2>/dev/null; printf '%b\n' "$2" >"$t/os"
-  out=$(env -i PATH="$b" OS_RELEASE="$t/os" OSTREE_BOOTED="${OSTREE:-/none}" DESKLINK_BASE="${BASE-file://$t/assets}" sh <"$script" 2>&1); code=$?
+  out=$(env -i PATH="$b" OS_RELEASE="$t/os" OSTREE_BOOTED="${OSTREE:-/none}" XDG_CURRENT_DESKTOP="${DESK:-}" DESKLINK_BASE="${BASE-file://$t/assets}" sh <"$script" 2>&1); code=$?
   if [ "$code" = "$5" ] && [[ $out == *"$6"* ]] && { [ -z "${7:-}" ] || [[ $out != *"$7"* ]]; }; then echo "ok   $1"
   else echo "FAIL $1 (exit $code)"; echo "$out" | sed 's/^/       /'; bad=1; fi
 }
@@ -40,6 +40,8 @@ try "Debian without sudo" 'ID=debian\nVERSION_ID=13' "curl apt-get" 1000 1 "run 
 try "Fedora, DeskLink is open" 'ID=fedora\nVERSION_ID=43' "curl sudo dnf pgrep" 1000 0 "DeskLink is updated"
 try "Tumbleweed" 'ID=opensuse-tumbleweed\nVERSION_ID=2' "curl sudo zypper" 1000 0 "$said"
 try "Arch as root" 'ID=arch' "curl pacman" 0 0 "$said"
+DESK=KDE try "Arch on KDE gets its extras" 'ID=arch' "curl sudo pacman" 1000 0 "--asdeps xdg-desktop-portal-kde wl-clipboard"
+DESK=GNOME try "Arch, extras failed, DeskLink is still installed" 'ID=arch' "curl sudo pacman:asdeps" 1000 0 "run: sudo pacman -Syu xdg-desktop-portal-gnome"
 try "Mint 21 gets the Flatpak" 'ID=linuxmint\nID_LIKE="ubuntu debian"\nVERSION_ID=21\nUBUNTU_CODENAME=jammy' "curl sudo apt-get" 1000 0 "flatpak install --user"
 try "SteamOS gets the Flatpak" 'ID=steamos\nID_LIKE=arch' "curl flatpak" 1000 0 "flatpak install --user --reinstall"
 OSTREE=/dev/null try "Silverblue gets the Flatpak" 'ID=fedora\nVERSION_ID=43' "curl flatpak dnf" 1000 0 "flatpak install --user" "dnf install"
