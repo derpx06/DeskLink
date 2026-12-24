@@ -21,8 +21,8 @@ import org.desklink.mobile.R
 import java.util.concurrent.ConcurrentHashMap
 
 /**
- * The coral "in use" notification while this phone views the desk's screen or has its terminals
- * open, with End. It is the way back to stopping a session after leaving the app; the phone's own
+ * The coral "in use" notification while this phone views the desk's screen, plays its sound or has
+ * its terminals open, with End. It is the way back to stopping a session after leaving the app; the phone's own
  * screen share has its own notification (the MediaProjection one, with Stop).
  */
 object SessionLiveNotification {
@@ -44,7 +44,7 @@ object SessionLiveNotification {
     private const val EXTRA_DEVICE_ID = "deviceId"
     private const val BASE_ID = 1710
 
-    private data class Live(val screen: Boolean = false, val terminals: Int = 0, val glide: Boolean = false)
+    private data class Live(val screen: Boolean = false, val terminals: Int = 0, val glide: Boolean = false, val sound: Boolean = false)
 
     private val live = ConcurrentHashMap<String, Live>()
 
@@ -86,15 +86,15 @@ object SessionLiveNotification {
         val screen = app.getDevice(deviceId)?.getPlugin(ScreenControlPlugin::class.java)?.remoteLive == true
         val terminals = app.terminalClient(deviceId)?.state?.value?.sessions?.count { it.attached && !it.gone } ?: 0
         val glide = org.desklink.mobile.plugins.inputdevicesreceiver.Glide.isGliding(deviceId)
-        update(context, deviceId, screen, terminals, glide)
+        update(context, deviceId, screen, terminals, glide, org.desklink.mobile.plugins.audio.PhoneAudio.hearingFrom == deviceId)
         // The phone's own share says what the computer can do with it (control, sound) as that changes.
         runCatching { PhoneScreenCaptureService.refreshNotice(context) }
     }
 
-    private fun update(context: Context, deviceId: String?, screen: Boolean, terminals: Int, glide: Boolean = false) {
+    private fun update(context: Context, deviceId: String?, screen: Boolean, terminals: Int, glide: Boolean = false, sound: Boolean = false) {
         deviceId ?: return
         val now = live.compute(deviceId) { _, old ->
-            Live(screen, terminals, glide).takeIf { it.screen || it.terminals > 0 || it.glide }
+            Live(screen, terminals, glide, sound).takeIf { it.screen || it.terminals > 0 || it.glide || it.sound }
         }
         val manager = NotificationManagerCompat.from(context)
         val id = BASE_ID + (deviceId.hashCode() and 0xFFF)
@@ -108,6 +108,7 @@ object SessionLiveNotification {
         val desk = android.text.BidiFormatter.getInstance().unicodeWrap(DeskNames.of(deviceId))
         val parts = buildList {
             if (now.screen) add(context.getString(R.string.session_live_screen))
+            if (now.sound) add(context.getString(R.string.session_live_hearing))
             if (now.glide) add(context.getString(R.string.session_live_glide, desk))
             if (now.terminals > 0) add(context.resources.getQuantityString(R.plurals.session_live_terminals, now.terminals, now.terminals))
         }

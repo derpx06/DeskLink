@@ -85,7 +85,7 @@ class SettingsParityTest {
             rows("NotificationsGroup"),
         )
         assertEquals(
-            listOf("Share this device's clipboard", "Offer to send copied text to <computer>", "Receive <computer>'s clipboard", "Send clipboard to <computer>"),
+            listOf("Share this device's clipboard", "Receive <computer>'s clipboard", "Send clipboard to <computer>"),
             rows("ClipboardGroup").filter { !it.startsWith("Last sent") && !it.startsWith("Nothing sent") && !it.startsWith("Not ") },
         )
         assertEquals(listOf("Calls on <computer>", "Show caller on <computer>"), rows("CallsGroup"))
@@ -102,7 +102,7 @@ class SettingsParityTest {
             listOf(
                 "Send this device's notifications to <computer>", "Choose apps", "<computer> shows them", "Show private contents on <computer>",
                 "Show <computer>'s notifications here", "Command alerts", "Show ongoing items on <computer>", "Share Do Not Disturb with <computer>", "Select a ringtone",
-                "Share this device's clipboard", "Offer to send copied text to <computer>", "Receive <computer>'s clipboard", "Send clipboard to <computer>",
+                "Share this device's clipboard", "Receive <computer>'s clipboard", "Send clipboard to <computer>",
                 "Calls on <computer>", "Show caller on <computer>",
                 "Play <computer>'s sound here", "Play this device's sound on <computer>", "Use as <computer>'s microphone", "Let <computer> play sound here", "<computer> may use the microphone without asking", "Show this device's media on <computer>",
                 "Bucket with <computer>", "Downloads folder", "Use the Downloads folder again", "Send new screenshots and photos to <computer>", "Screenshots folder", "Camera folder", "Share contacts with <computer>",

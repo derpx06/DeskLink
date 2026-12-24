@@ -55,7 +55,6 @@ object SettingsIndex {
         Row(SettingsPage.SHARING, R.string.settings_dnd_share, R.string.sum_settings_dnd_share, keywords = R.string.kw_settings_dnd_share, anchor = "notifications"),
         Row(SettingsPage.SHARING, R.string.select_ringtone, R.string.sum_select_ringtone, keywords = R.string.kw_select_ringtone, anchor = "notifications"),
         Row(SettingsPage.SHARING, R.string.settings_phone_clipboard, R.string.sum_settings_phone_clipboard, keywords = R.string.kw_settings_phone_clipboard, anchor = "clipboard"),
-        Row(SettingsPage.SHARING, R.string.settings_clipboard_offer, R.string.settings_clipboard_offer_summary, keywords = R.string.kw_settings_clipboard_offer, anchor = "clipboard"),
         Row(SettingsPage.SHARING, R.string.settings_desk_clipboard, R.string.settings_desk_clipboard_summary, keywords = R.string.kw_settings_desk_clipboard, anchor = "clipboard"),
         Row(SettingsPage.SHARING, R.string.home_send_clipboard, R.string.sum_home_send_clipboard, keywords = R.string.kw_home_send_clipboard, anchor = "clipboard"),
         Row(SettingsPage.SHARING, R.string.settings_calls_on, R.string.settings_calls_on_summary, keywords = R.string.kw_settings_calls_on, anchor = "calls"),

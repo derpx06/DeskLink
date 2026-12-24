@@ -798,15 +798,6 @@ private fun ClipboardGroup(desk: DeskSettings?, actions: SettingsActions, prefs:
         )
         if (desk.clipboardOn && Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             // Why the phone's copies need a tap on Android 10+, what to do about it, and what happened last.
-            val context = LocalContext.current
-            var offer by remember { mutableStateOf(org.desklink.mobile.plugins.clipboard.ClipboardOffer.enabled(context, desk.id)) }
-            GroupRow(
-                stringResource(R.string.settings_clipboard_offer, desk.name),
-                icon = R.drawable.sym_notifications,
-                subtitle = stringResource(R.string.settings_clipboard_offer_summary),
-                checked = offer,
-                onClick = { offer = !offer; org.desklink.mobile.plugins.clipboard.ClipboardOffer.setEnabled(context, desk.id, offer) },
-            )
             GroupRow(clipboardStatus(desk), icon = R.drawable.sym_info)
             ClipboardAutoSyncRows(desk.name, prefs, actions.onMessage, changed)
         }
@@ -1005,7 +996,12 @@ private fun AccessibilityFootprint(accessibilityOn: Boolean, prefs: android.cont
                 icon = R.drawable.sym_accessibility_new,
                 subtitle = stringResource(R.string.settings_a11y_keep_off_summary),
                 checked = gate.keepOff(context),
-                onClick = { prefs.edit { putBoolean(gate.KEY_KEEP_OFF, !gate.keepOff(context)) }; changed() },
+                onClick = {
+                    val keepOff = !gate.keepOff(context)
+                    prefs.edit { putBoolean(gate.KEY_KEEP_OFF, keepOff) }
+                    if (keepOff) gate.keepOffNow(context)
+                    changed()
+                },
             )
         }
     } else if (accessibilityOn) {

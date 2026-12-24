@@ -91,6 +91,13 @@ public class CompositeUploadFileJob extends BackgroundJob<Device, Void> {
             done = networkPacketList.isEmpty();
             closed = done;
         }
+        // None of the files could be read (the person was told which): not "Sent 0 files".
+        if (done) {
+            isRunning = false;
+            uploadNotification.cancel();
+            reportResult(null);
+            return;
+        }
 
         try {
             while (!done && !isCancelled()) {

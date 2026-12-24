@@ -2023,6 +2023,9 @@ class WebRtcSessionCoordinator(
                     // A2 lets the desk start its sound here unasked ("Play on <phone>"): taken when
                     // "Let <desk> play sound here" is on (default), refused otherwise.
                     ?: message.takeIf { it.audioDirection == WebRtcRemoteSessionControlMessage.DESK_TO_PHONE }?.let { pushed ->
+                        // It crossed our own ask for the same sound: the answer to that comes next, under its own id. Taking this one
+                        // too made each side stop the other's, and a computer's screen opened without its sound.
+                        if (audioSessions.hearing?.let { !it.live && it.source == (pushed.source ?: "system") } == true) return
                         val offered = org.desklink.mobile.plugins.audio.AudioSessions.Session(
                             pushed.remoteSessionId, WebRtcRemoteSessionControlMessage.DESK_TO_PHONE, pushed.source ?: "system", live = true,
                         )

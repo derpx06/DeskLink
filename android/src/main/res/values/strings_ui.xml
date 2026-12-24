@@ -364,6 +364,7 @@ SPDX-License-Identifier: GPL-2.0-only OR GPL-3.0-only OR LicenseRef-KDE-Accepted
     <string name="screen_share_desk_stopped_waiting">%1$s stopped waiting for your screen. Ask again from the computer.</string>
     <string name="session_live_title">Using %1$s</string>
     <string name="session_live_screen">Viewing your computer\'s screen</string>
+    <string name="session_live_hearing">Playing its sound here</string>
     <plurals name="session_live_terminals">
         <item quantity="one">%1$d terminal open</item>
         <item quantity="other">%1$d terminals open</item>
@@ -1070,11 +1071,11 @@ SPDX-License-Identifier: GPL-2.0-only OR GPL-3.0-only OR LicenseRef-KDE-Accepted
     <string name="files_saving_label">Saving…</string>
     <string name="files_unsaved_body_full">There wasn\'t enough space on this device. Free some up, then try again.</string>
     <string name="send_failed_unknown">The computer did not take the file. Try again.</string>
-    <string name="send_again_title">%1$s couldn\'t be sent again</string>
+    <string name="send_again_title">%1$s couldn\'t be sent</string>
     <string name="send_again_body_unreadable">Android no longer lets DeskLink read it. Share it again.</string>
     <string name="send_again_body_changed">It changed or was removed. Share it again.</string>
-    <string name="send_again_notification_unreadable">%1$s couldn\'t be sent again because Android no longer lets DeskLink read it. Share it again.</string>
-    <string name="send_again_notification_changed">%1$s couldn\'t be sent again because it changed or was removed. Share it again.</string>
+    <string name="send_again_notification_unreadable">%1$s couldn\'t be sent because Android no longer lets DeskLink read it. Share it again.</string>
+    <string name="send_again_notification_changed">%1$s couldn\'t be sent because it changed or was removed. Share it again.</string>
     <string name="send_again_button">Send again</string>
     <string name="send_again_dismiss">Dismiss</string>
     <string name="share_confirm_title">Send to %1$s?</string>
@@ -1182,15 +1183,10 @@ SPDX-License-Identifier: GPL-2.0-only OR GPL-3.0-only OR LicenseRef-KDE-Accepted
     <string name="send_selected_connecting">Connecting to your computer…</string>
     <string name="send_selected_no_computer">No connected computer is sharing its clipboard</string>
     <string name="send_selected_too_large">That text is too large to send</string>
-    <string name="clipboard_offer_title">Copied something</string>
-    <string name="clipboard_offer_action">Send to %1$s</string>
-    <string name="settings_clipboard_offer">Offer to send copied text to %1$s</string>
-    <string name="settings_clipboard_offer_summary">Shows a Send button when you copy. Nothing is sent until you tap it</string>
     <string name="settings_clipboard_status_never">Nothing sent yet</string>
     <string name="settings_clipboard_status_last">Last sent %1$s</string>
     <string name="settings_clipboard_status_off">Not sending: clipboard sharing is off for %1$s</string>
     <string name="settings_clipboard_status_offline">Not sending: %1$s is not connected</string>
-    <string name="clipboard_many_computers">your computers</string>
     <string name="shortcut_send_clipboard">Send clipboard</string>
     <string name="shortcut_send_clipboard_long">Send the clipboard to the computer</string>
     <string name="settings_bucket_with">Bucket with %1$s</string>
@@ -1455,7 +1451,6 @@ SPDX-License-Identifier: GPL-2.0-only OR GPL-3.0-only OR LicenseRef-KDE-Accepted
     <string name="kw_select_ringtone" translatable="false">sound tone ring find my phone ringtone</string>
     <string name="kw_setting_persistent_notification_oreo" translatable="false">foreground service status bar icon always on</string>
     <string name="kw_settings_phone_clipboard" translatable="false">copy paste sync</string>
-    <string name="kw_settings_clipboard_offer" translatable="false">copy paste send ask prompt</string>
     <string name="kw_settings_desk_clipboard" translatable="false">copy paste receive</string>
     <string name="kw_home_send_clipboard" translatable="false">copy paste push now</string>
     <string name="kw_settings_calls_on" translatable="false">phone call ring answer dial telephony</string>

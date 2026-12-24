@@ -81,4 +81,19 @@ class AudioStartRaceTest {
         c.hears(WebRtcRemoteSessionControlKind.AUDIO_READY, "s4")
         org.junit.Assert.assertNull(sessions.hearing)
     }
+
+    /** A computer's screen offers its sound at the moment this phone asks for it: one of them plays, not neither. */
+    @Test
+    fun anOfferThatCrossesOurAskLeavesTheAskToBeAnswered() {
+        val (c, sessions) = coordinator("desk-cross")
+        sessions.open(AudioSessions.Session("asked", "desk-to-phone", "system"))
+        c.hears(WebRtcRemoteSessionControlKind.AUDIO_READY, "offered")
+        org.junit.Assert.assertEquals("asked", sessions.hearing?.remoteSessionId)
+        c.hears(WebRtcRemoteSessionControlKind.AUDIO_READY, "asked")
+        org.junit.Assert.assertTrue(sessions.hearing!!.live)
+        // With nothing asked for, the offer is taken.
+        sessions.end("asked")
+        c.hears(WebRtcRemoteSessionControlKind.AUDIO_READY, "offered-2")
+        org.junit.Assert.assertEquals("offered-2", sessions.hearing?.remoteSessionId)
+    }
 }

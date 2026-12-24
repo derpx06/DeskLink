@@ -72,7 +72,7 @@ class SettingsSearchTest {
     @Test fun everySharingRowNamesItsPartOfThePage() {
         val parts = mapOf(
             "notifications" to listOf("settings_phone_notifications", "sg_choose_apps", "settings_desk_shows_notifications", "settings_private_notifications", "settings_desk_notifications_here", "settings_command_alerts", "settings_activity_on", "settings_dnd_share", "select_ringtone"),
-            "clipboard" to listOf("settings_phone_clipboard", "settings_clipboard_offer", "settings_desk_clipboard", "home_send_clipboard"),
+            "clipboard" to listOf("settings_phone_clipboard", "settings_desk_clipboard", "home_send_clipboard"),
             "calls" to listOf("settings_calls_on", "settings_show_caller"),
             "sound" to listOf("settings_desk_sound", "sound_phone_there", "sound_phone_mic", "settings_desk_may_play", "settings_mic_consent", "settings_phone_media"),
             "files" to listOf("settings_bucket_with", "settings_downloads_folder", "sg_files_default_folder", "settings_gallery_send", "settings_gallery_screenshots", "settings_gallery_camera", "settings_contacts_share"),
@@ -87,7 +87,7 @@ class SettingsSearchTest {
         val old = mapOf(
             "DEVICE" to "settings_phone_name settings_connect_on_startup settings_keep_awake home_pair_another settings_theme setting_dynamic_colors setting_persistent_notification_oreo",
             "SHARING" to "settings_phone_notifications sg_choose_apps settings_desk_shows_notifications settings_private_notifications settings_desk_notifications_here " +
-                "settings_command_alerts settings_activity_on settings_dnd_share select_ringtone settings_phone_clipboard settings_clipboard_offer settings_desk_clipboard " +
+                "settings_command_alerts settings_activity_on settings_dnd_share select_ringtone settings_phone_clipboard settings_desk_clipboard " +
                 "home_send_clipboard settings_calls_on settings_show_caller settings_desk_sound settings_desk_may_play settings_mic_consent settings_phone_media " +
                 "settings_bucket_with settings_downloads_folder sg_files_default_folder settings_gallery_send settings_gallery_screenshots settings_gallery_camera settings_contacts_share",
             "CONTROL" to "settings_glide mousepad_sensitivity_settings_title mousepad_scroll_direction_title",
@@ -95,7 +95,7 @@ class SettingsSearchTest {
             "ADVANCED" to "setting_advanced_network trusted_networks custom_device_list settings_permissions surfaces_add_tiles settings_export_logs about",
         )
         old.forEach { (page, ids) -> assertEquals(page, ids.split(" "), indexed(page).filter { it in ids.split(" ") }) }
-        assertEquals(49, old.values.sumOf { it.split(" ").size })
+        assertEquals(48, old.values.sumOf { it.split(" ").size })
     }
 
     @Test fun searchNeedsEveryWordAndIgnoresCase() {

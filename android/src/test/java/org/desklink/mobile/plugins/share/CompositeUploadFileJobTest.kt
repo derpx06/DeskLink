@@ -119,6 +119,24 @@ class CompositeUploadFileJobTest {
         assertEquals(false, accepted)
     }
 
+    /** No file of the share could be read: it does not end as "Sent 0 files". */
+    @Test
+    fun aShareWithNothingReadableAnnouncesNothing() {
+        val manager = app.getSystemService(android.app.NotificationManager::class.java)
+        manager.cancelAll()
+        val device = mockk<Device>(relaxed = true) { every { context } returns app; every { deviceId } returns "desk"; every { name } returns "Desk" }
+        val job = CompositeUploadFileJob(device, object : BackgroundJob.Callback<Void?> {
+            override fun onResult(job: BackgroundJob<*, *>, result: Void?) = Unit
+            override fun onError(job: BackgroundJob<*, *>, error: Throwable) = Unit
+        })
+        val handler = mockk<BackgroundJobHandler>(relaxed = true)
+        job.setBackgroundJobHandler(handler)
+        job.run()
+        org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
+        assertTrue(org.robolectric.Shadows.shadowOf(manager).allNotifications.isEmpty())
+        assertFalse(job.addNetworkPacket(NetworkPacket("desklink.share.request")))
+    }
+
     /** Cancel ends it quietly: no red "failed" card, and nothing is sent again by itself. */
     @Test
     fun aCancelledShareIsNotAFailure() {

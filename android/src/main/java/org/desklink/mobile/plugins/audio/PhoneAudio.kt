@@ -97,7 +97,18 @@ object PhoneAudio {
     var sendingSource by mutableStateOf<String?>(null)
 
     /** The desk whose sound is playing here right now (Home's live row, with End). */
-    var hearingFrom by mutableStateOf<String?>(null)
+    var hearingFrom: String?
+        get() = hearing.value
+        set(value) {
+            val before = hearing.value
+            hearing.value = value
+            // The "in use" notification says so, with End: the way to silence it with DeskLink closed.
+            if (before != value) android.os.Handler(android.os.Looper.getMainLooper()).post {
+                val app = org.desklink.mobile.DeskLinkApplication.getInstance()
+                listOfNotNull(before, value).forEach { org.desklink.mobile.plugins.screen.SessionLiveNotification.refresh(app, it) }
+            }
+        }
+    private val hearing = mutableStateOf<String?>(null)
 
     /**
      * One microphone (or one projection): while this phone sends to one computer, another's request is refused as

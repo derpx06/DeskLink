@@ -30,7 +30,6 @@ import android.view.WindowManager
 import androidx.annotation.MainThread
 import androidx.annotation.VisibleForTesting
 import androidx.core.content.ContextCompat
-import androidx.preference.PreferenceManager
 import org.desklink.mobile.BuildConfig
 import org.desklink.mobile.helpers.ThreadHelper.execute
 import java.text.SimpleDateFormat
@@ -139,46 +138,14 @@ class ClipboardListener private constructor(ctx: Context) {
     var lastCopiedAtSent: Long = 0L
         private set
 
-    /** Something was copied (the system says THAT, not what). In front: read and sync now. Behind: only an offer, never a read. */
+    /** Something was copied. Android 10+ says so only while DeskLink has the focus, and lets it be read then; before that, always. */
     @MainThread
     private fun onPrimaryClipChanged() {
         sensitiveCheckedAt = 0L
-        // Something was copied here (we may not be allowed to read it): the computer's older copy must not overwrite it on reconnect.
+        // The computer's older copy must not overwrite it on reconnect.
         if (remoteSetAt == 0L || SystemClock.elapsedRealtime() - remoteSetAt >= 2_000) copiedAt = System.currentTimeMillis()
-        val inFront = runCatching {
-            androidx.lifecycle.ProcessLifecycleOwner.get().lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.STARTED)
-        }.getOrDefault(false)
-        val own = remoteSetAt != 0L && SystemClock.elapsedRealtime() - remoteSetAt < 2_000
-        // Before Android 10 a copy may be read from behind too.
-        if (inFront || Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
-            execute { org.desklink.mobile.helpers.AppLog.event("clipboard", if (inFront) "copy seen, app in front" else "copy seen, app behind") }
-            ClipboardOffer.cancel(context)
-            sync(force = false)
-            return
-        }
-        // Behind: the clip's description (a binder call), the preferences and the log are the disk's and Android's business, not the main thread's.
-        execute {
-            org.desklink.mobile.helpers.AppLog.event("clipboard", "copy seen, app behind")
-            val description = try { cm.primaryClipDescription } catch (_: Exception) { null }
-            val names = offerTargets()
-            val reason = ClipboardOffer.skipReason(false, own, description != null && isSensitive(description), names.size, watching)
-            if (reason == null) {
-                ClipboardOffer.show(context, ClipboardOffer.target(names, context.getString(org.desklink.mobile.R.string.clipboard_many_computers)))
-            } else {
-                org.desklink.mobile.helpers.AppLog.event("clipboard", "no offer: $reason")
-            }
-        }
+        sync(force = false)
     }
-
-    /** Names of the computers that have clipboard sharing on and want the offer. */
-    private fun offerTargets(): List<String> = runCatching {
-        val key = org.desklink.mobile.plugins.Plugin.getPluginKey(ClipboardPlugin::class.java)
-        org.desklink.mobile.DeskLinkApplication.getInstance().devices.values
-            .filter { ClipboardOffer.eligible(it.isPaired, it.isPluginEnabled(key), it.hasActiveWebRtcFeatureTransport, ClipboardOffer.enabled(context, it.deviceId)) }
-            // A computer that has clipboard sharing off would ignore the copy: it is not offered.
-            .filter { it.getPlugin(ClipboardPlugin::class.java)?.deskIgnoresClipboard() != true }
-            .map { it.name }
-    }.getOrDefault(emptyList())
 
     fun registerObserver(observer: ClipboardObserver) {
         observers.add(observer)
@@ -271,7 +238,6 @@ class ClipboardListener private constructor(ctx: Context) {
         }
         lastRefusedTooLarge = false
         Log.i(TAG, "clipboard: ${content.length} chars to ${observers.size} desk(s) (${if (force) "asked" else "new copy"})")
-        ClipboardOffer.cancel(context)
         val targets = observers.filter { only == null || it === only }
         // Off the main thread: sizing and queueing a megabyte of text is not the UI's work.
         val at = copyTime(description)
@@ -293,7 +259,6 @@ class ClipboardListener private constructor(ctx: Context) {
         currentContent = null
         updateTimestamp = at
         val targets = observers.filter { only == null || it === only }
-        ClipboardOffer.cancel(context)
         Log.i(TAG, "clipboard: image to ${targets.size} desk(s) (${if (force) "asked" else "new copy"})")
         execute {
             val png = ClipboardImages.encodePng(context, uri)

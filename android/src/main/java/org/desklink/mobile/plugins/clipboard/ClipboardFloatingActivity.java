@@ -76,26 +76,22 @@ public class ClipboardFloatingActivity extends AppCompatActivity {
             }
             String ignoring = !asked ? null : target != null ? (target.deskIgnoresClipboard() ? target.getComputerName() : null) : ClipboardPlugin.ignoringComputers();
             if (ignoring != null) {
-                ClipboardOffer.INSTANCE.cancel(this);
                 DeskToast.system(this, getString(R.string.clipboard_desk_off, ignoring), true);
                 finish();
                 return;
             }
             if (asked && target != null && !target.linkUp()) {
-                ClipboardOffer.INSTANCE.cancel(this);
                 DeskToast.system(this, getString(R.string.home_cant_reach, target.getComputerName()), true);
                 finish();
                 return;
             }
             String noTaker = asked && target == null ? ClipboardPlugin.noTaker(this) : null;
             if (noTaker != null) {
-                ClipboardOffer.INSTANCE.cancel(this);
                 DeskToast.system(this, noTaker, true);
                 finish();
                 return;
             }
             boolean sent = target != null ? target.sendNow() : ClipboardListener.instance(this).sync(asked);
-            ClipboardOffer.INSTANCE.cancel(this);
             if (asked) {
                 boolean tooLarge = !sent && ClipboardListener.instance(this).getLastRefusedTooLarge();
                 DeskToast.system(this, sent ? R.string.pref_plugin_clipboard_sent : tooLarge ? R.string.clipboard_too_large : R.string.clipboard_nothing_sent);
