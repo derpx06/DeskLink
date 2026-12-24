@@ -47,6 +47,8 @@ fn only_web_addresses_and_site_names_become_links() {
         ("example.org:8080/x", "https://example.org:8080/x"),
         ("HTTPS://Example.org", "https://Example.org"),
         ("http://localhost:3000", "http://localhost:3000"),
+        ("localhost:3000", "http://localhost:3000"),
+        ("192.168.1.5:8080/x", "http://192.168.1.5:8080/x"),
     ] {
         assert_eq!(link_to_send(typed).as_deref(), Some(sent), "{typed}");
     }
@@ -67,6 +69,9 @@ fn only_web_addresses_and_site_names_become_links() {
         "hello",
         "1.2.3",
         "192.168.1.1",
+        "192.168.1.5:",
+        "1.2.3:4",
+        "300.1.1.1:80",
         "a..b.org",
         "-a.org",
         "example.org:abc",

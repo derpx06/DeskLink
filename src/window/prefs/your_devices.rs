@@ -212,7 +212,7 @@ pub(super) fn group(daemon: &DaemonHandle) -> Option<adw::PreferencesGroup> {
     ) {
         let row = adw::ActionRow::builder()
             .title(esc(format!("Offer to connect {} and {}", offer.a.1, offer.b.1)))
-            .subtitle("This computer cannot tell whether they already know each other; one that does ignores it. Each asks its owner first; nothing is shared until they agree.")
+            .subtitle("Each asks its owner first. Nothing is shared until both agree.")
             .build();
         let button = gtk::Button::with_label("Connect");
         button.set_valign(gtk::Align::Center);

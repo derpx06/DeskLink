@@ -13,7 +13,7 @@ pub(in crate::window) fn show_send_link_dialog(
     parent: &impl IsA<gtk::Widget>,
 ) {
     let entry = adw::EntryRow::builder()
-        .title("Link")
+        .title("Web address, like example.org")
         .input_purpose(gtk::InputPurpose::Url)
         .activates_default(true)
         .build();
@@ -94,7 +94,8 @@ fn is_host(host: &str, bare: bool) -> bool {
 }
 
 /// What the user typed as a link to open: an `http://` or `https://` address,
-/// or a bare `host.tld` (with an optional port and path) that gets `https://`.
+/// a bare `host.tld` (with an optional port and path) that gets `https://`, or
+/// an IPv4 address or `localhost` with a port, that gets `http://`.
 /// A file name (`README.md`), another scheme (`file:///…`, `javascript:`,
 /// `mailto:`), a name with spaces, or a host with `user@` is not a link.
 pub(crate) fn link_to_send(typed: &str) -> Option<String> {
@@ -122,8 +123,18 @@ pub(crate) fn link_to_send(typed: &str) -> Option<String> {
     };
     if port.is_some_and(|port| {
         port.is_empty() || port.len() > 5 || !port.bytes().all(|b| b.is_ascii_digit())
-    }) || !is_host(host, bare)
+    }) {
+        return None;
+    }
+    // A server on this network (`192.168.1.5:8080`, `localhost:3000`): the port
+    // says it is an address, and such a server speaks plain http.
+    if bare
+        && port.is_some()
+        && (host.eq_ignore_ascii_case("localhost") || host.parse::<std::net::Ipv4Addr>().is_ok())
     {
+        return Some(format!("http://{typed}"));
+    }
+    if !is_host(host, bare) {
         return None;
     }
     Some(if bare {

@@ -111,7 +111,7 @@ pub(super) fn calls_group(
     for (title, subtitle, icon, on, send, read) in [
         (
             "Show calls on this computer",
-            "Applies to every paired phone. A call bar, a notification with Answer and Decline, and missed calls. Off: calls only ring on the device.",
+            "Applies to every paired phone. Answer or decline here, and see missed calls.",
             "call-start-symbolic",
             settings.calls_on_computer,
             DaemonCommand::SetCallsOnComputer as fn(bool) -> DaemonCommand,

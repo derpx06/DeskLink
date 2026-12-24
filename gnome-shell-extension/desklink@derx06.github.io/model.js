@@ -518,8 +518,14 @@ function isHost(host, bare) {
     return labels.length >= 2 && /^[a-z]{2,}$/.test(ending) && !FILE_ENDINGS.has(ending);
 }
 
+// As Rust's `Ipv4Addr`: four numbers to 255, no leading zeros.
+function isIpv4(host) {
+    const parts = host.split('.');
+    return parts.length === 4 && parts.every(part => /^(0|[1-9][0-9]{0,2})$/.test(part) && Number(part) <= 255);
+}
+
 /// Whether `text` is something to open on the phone: an http(s) address or a
-/// bare `host.tld` (optional port and path). A file name (`README.md`), another
+/// bare `host.tld` (optional port and path), or a local address with a port. A file name (`README.md`), another
 /// scheme (`file:///`, `javascript:`), a name with spaces or `user@host` is
 /// not. The app checks it again.
 export function looksLikeLink(text) {
@@ -535,6 +541,9 @@ export function looksLikeLink(text) {
     const host = colon >= 0 ? authority.slice(0, colon) : authority;
     if (colon >= 0 && !/^[0-9]{1,5}$/.test(authority.slice(colon + 1)))
         return false;
+    // A server on this network, told by its port: `localhost:3000`, `192.168.1.5:8080`.
+    if (!scheme && colon >= 0 && (/^localhost$/i.test(host) || isIpv4(host)))
+        return true;
     return isHost(host, !scheme);
 }
 

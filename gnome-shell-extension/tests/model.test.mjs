@@ -159,9 +159,11 @@ test('only web addresses and site names are links', () => {
         'www.example.com/path?x=1', 'sub.example.co.uk', 'example.org:8080/x', 'HTTPS://Example.org',
         'http://localhost:3000'])
         assert.ok(looksLikeLink(typed), typed);
+    for (const typed of ['localhost:3000', '192.168.1.5:8080/x'])
+        assert.ok(looksLikeLink(typed), typed);
     for (const typed of ['README.md', 'notes.txt', 'photo.jpg', 'foo.md/bar', 'archive.tar.gz',
         'file:///etc/passwd', 'ftp://example.org', 'javascript:alert.x', 'mailto:a@b.org', 'data:text/plain,hi',
-        'https://', 'http:///x', 'https://exa mple.org', 'hello', '1.2.3', '192.168.1.1', 'a..b.org', '-a.org',
+        'https://', 'http:///x', 'https://exa mple.org', 'hello', '1.2.3', '192.168.1.1', '192.168.1.5:', '1.2.3:4', '300.1.1.1:80', 'a..b.org', '-a.org',
         'example.org:abc', 'example.org:', 'https://good.com@evil.org', '[::1]:80', 'two words.org', '', null])
         assert.ok(!looksLikeLink(typed), String(typed));
 });

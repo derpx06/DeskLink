@@ -89,7 +89,7 @@ mod tests {
             "Scan this with\\n|your phone",
             "Can't reach |this phone",
             "open on the phone. We keep trying",
-            "Applies to every paired phone. A call bar",
+            "Applies to every paired phone. Answer or decline",
             "Applies to every paired phone. This computer's players",
             "No phone is connected to make the call.",
             "Could not attach the phone's sound",
