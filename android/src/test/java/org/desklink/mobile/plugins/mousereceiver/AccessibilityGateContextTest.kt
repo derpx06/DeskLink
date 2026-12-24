@@ -108,17 +108,26 @@ class AccessibilityGateContextTest {
         assertTrue(AccessibilityGate.available(app))
     }
 
-    /** The desk gives a pointer at the edge 1 s: a short wait never bounces the service (300 ms more) nor calls it broken. */
-    @Test fun aShortWaitStaysShort() {
+    /** The desk gives a pointer at the edge 1 s: a short wait never takes the service out and puts it back (300 ms more) nor calls it broken. */
+    @Test fun aShortWaitNeverRestartsTheService() {
         shadowOf(app).grantPermissions(android.Manifest.permission.WRITE_SECURE_SETTINGS)
         AccessibilitySetupActivity.acceptDisclosure(app)
-        val began = android.os.SystemClock.elapsedRealtime()
-        var took = -1L
-        val worker = Thread { AccessibilityGate.acquire(app, 800); took = android.os.SystemClock.elapsedRealtime() - began }.apply { start() }
-        val end = System.nanoTime() + 20_000_000_000L
-        while (worker.isAlive && System.nanoTime() < end) { android.os.SystemClock.sleep(20); Thread.sleep(5) }
-        assertTrue("took $took ms", took in 0..999)
+        val ours = android.content.ComponentName(app, MouseReceiverService::class.java).flattenToString()
+        fun wentMissing(waitMs: Long): Boolean {
+            android.provider.Settings.Secure.putString(app.contentResolver, android.provider.Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES, ours)
+            var missing = false
+            val worker = Thread { AccessibilityGate.acquire(app, waitMs) }.apply { start() }
+            val end = System.nanoTime() + 20_000_000_000L
+            while (worker.isAlive && System.nanoTime() < end) {
+                if (!AccessibilitySetupActivity.enabled(app)) missing = true
+                android.os.SystemClock.sleep(20); Thread.sleep(5)
+            }
+            assertFalse(worker.isAlive)
+            return missing
+        }
+        assertFalse(wentMissing(800))
         assertTrue(AccessibilityGate.available(app))
+        assertTrue("the full wait does restart it", wentMissing(2_000))
     }
 
     @Test fun aBusySessionIsNeverSwitchedOff() {
