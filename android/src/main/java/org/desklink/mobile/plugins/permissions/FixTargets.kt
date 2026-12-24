@@ -63,13 +63,13 @@ object FixTargets {
      * Opens the page or prompt of [plan] from [activity]. [launch] asks Android for runtime permissions (the activity's own
      * launcher). Returns whether something was opened or asked; [Target.SWITCH] is not run here (its consent screen is).
      */
-    fun run(activity: Activity, plan: Plan, launch: (Array<String>) -> Unit): Boolean = runCatching {
+    fun run(activity: Activity, plan: Plan, onDeclined: () -> Unit = {}, launch: (Array<String>) -> Unit): Boolean = runCatching {
         when (plan.target) {
             Target.ACCESSIBILITY -> { AccessibilitySetupActivity.open(activity); true }
             Target.LISTENER -> { NotificationAccessRoute.open(activity); true }
             Target.NOTIFICATIONS ->
                 if (Build.VERSION.SDK_INT >= 33 && ContextCompat.checkSelfPermission(activity, Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
-                    PermissionRecovery.requestOrExplain(activity, arrayOf(Manifest.permission.POST_NOTIFICATIONS), launch = launch)
+                    PermissionRecovery.requestOrExplain(activity, arrayOf(Manifest.permission.POST_NOTIFICATIONS), onDeclined = onDeclined, launch = launch)
                 } else {
                     SystemSettingsOpener.open(activity, Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, activity.packageName))
                 }
@@ -80,7 +80,7 @@ object FixTargets {
                 OemBackground.open(activity, Build.MANUFACTURER)
             }
             Target.DND -> SystemSettingsOpener.open(activity, Intent(Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS))
-            Target.RUNTIME -> PermissionRecovery.requestOrExplain(activity, plan.permissions.toTypedArray(), launch = launch)
+            Target.RUNTIME -> PermissionRecovery.requestOrExplain(activity, plan.permissions.toTypedArray(), onDeclined = onDeclined, launch = launch)
             Target.SWITCH -> false
         }
     }.getOrDefault(false)

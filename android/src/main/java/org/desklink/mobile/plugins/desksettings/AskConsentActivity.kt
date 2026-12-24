@@ -81,7 +81,7 @@ class AskConsentActivity : ComponentActivity() {
                 done()
             }
             feature.kind == Asks.Kind.PERMISSION && feature.permissions().any { checkSelfPermission(it) != android.content.pm.PackageManager.PERMISSION_GRANTED } ->
-                org.desklink.mobile.helpers.PermissionRecovery.requestOrExplain(this, feature.permissions().toTypedArray(), launch = request::launch)
+                org.desklink.mobile.helpers.PermissionRecovery.requestOrExplain(this, feature.permissions().toTypedArray(), onDeclined = ::done, launch = request::launch)
             feature.specialAction() != null && !specialGranted(feature) -> {
                 // The system page, or this app's own page with a hint when the phone has none.
                 if (feature.specialAction() == android.provider.Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS) org.desklink.mobile.helpers.NotificationAccessRoute.open(this)

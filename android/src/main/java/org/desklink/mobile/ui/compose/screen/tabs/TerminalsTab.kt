@@ -236,6 +236,8 @@ fun TerminalsTab(
     val activity = remember(context) { context.findFragmentActivity() }
     val client = remember(deviceId) { DeskLinkApplication.getInstance().terminalClient(deviceId) }
     val state by (client?.state ?: remember { kotlinx.coroutines.flow.MutableStateFlow(TerminalClientState()) }).collectAsState()
+    // Leaving the tab stops the output of what its pane showed (not a rotation; one on the full screen is held there and stays).
+    androidx.compose.runtime.DisposableEffect(client) { onDispose { if (activity?.isChangingConfigurations != true) client?.detachAll() } }
 
     // The phone-only check, once per connection (it answers at once when already passed or not asked for).
     var gate by remember(deviceId) { mutableStateOf(if (activity == null) TerminalsGate.OPEN else TerminalsGate.PENDING) }

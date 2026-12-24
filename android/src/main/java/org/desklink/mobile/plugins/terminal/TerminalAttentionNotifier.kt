@@ -180,9 +180,20 @@ class TerminalAttentionReceiver : BroadcastReceiver() {
             else -> return
         }
         val client = DeskLinkApplication.getInstance().terminalClient(deviceId)
+        if (client?.takesInput(terminalId) != true) {
+            // Nothing would be typed: said, and the notification stays (tapping it opens the terminal).
+            val connected = client?.state?.value?.link == org.desklink.mobile.webrtc.terminal.TerminalLinkState.CONNECTED
+            org.desklink.mobile.ui.compose.components.DeskToast.show(
+                context, context.getString(if (connected) R.string.terminal_open_to_answer else R.string.terminal_input_not_sent, org.desklink.mobile.helpers.DeskNames.of(deviceId)), true,
+            )
+            return
+        }
         NotificationManagerCompat.from(context).cancel(TerminalAttentionNotifier.tag(deviceId, terminalId), 1)
         val tail = (client?.screenIfOpen(terminalId) as? TerminalScreen)?.tailText(16)
-        if (!TerminalAttentionNotifier.stillAsksYesNo(tail)) return
+        if (!TerminalAttentionNotifier.stillAsksYesNo(tail)) {
+            org.desklink.mobile.ui.compose.components.DeskToast.show(context, R.string.terminal_no_longer_asks, true)
+            return
+        }
         client?.sendInput(terminalId, reply.toByteArray())
     }
 

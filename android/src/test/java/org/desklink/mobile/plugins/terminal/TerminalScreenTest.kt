@@ -214,26 +214,23 @@ class TerminalScreenTest {
     fun aTouchScrollBecomesWheelEventsWhenTheProgramTracksTheMouse() {
         val s = screen()
         s.feed("\u001b[?1000h")
-        s.withEmulator { it.sendMouseEvent(TerminalEmulator.MOUSE_WHEELUP_BUTTON, 1, 1, true) }
-        assertEquals(1, replies.size)
-        assertEquals("\u001b[M" + (32 + 64).toChar() + (32 + 1).toChar() + (32 + 1).toChar(), replies[0])
+        val up = s.input { it.sendMouseEvent(TerminalEmulator.MOUSE_WHEELUP_BUTTON, 1, 1, true) }
+        assertEquals("\u001b[M" + (32 + 64).toChar() + (32 + 1).toChar() + (32 + 1).toChar(), up.decodeToString())
 
-        replies.clear()
         s.feed("\u001b[?1006h")
-        s.withEmulator { it.sendMouseEvent(TerminalEmulator.MOUSE_WHEELDOWN_BUTTON, 5, 3, true) }
-        assertEquals(listOf("\u001b[<65;5;3M"), replies)
+        val down = s.input { it.sendMouseEvent(TerminalEmulator.MOUSE_WHEELDOWN_BUTTON, 5, 3, true) }
+        assertEquals("\u001b[<65;5;3M", down.decodeToString())
+        assertTrue("never a reply, which a window at the computer silences", replies.isEmpty())
     }
 
     @Test
     fun pastingHonoursBracketedPasteMode() {
         val s = screen()
-        s.withEmulator { it.paste("a\nb") }
-        assertEquals("a\rb", replies.joinToString(""))
-
-        replies.clear()
+        assertEquals("a\rb", s.pasteBytes("a\nb").decodeToString())
         s.feed("\u001b[?2004h")
-        s.withEmulator { it.paste("x\u001b[31my") } // an embedded ESC must not reach the shell
-        assertEquals("\u001b[200~x[31my\u001b[201~", replies.joinToString(""))
+        // An embedded ESC must not reach the shell.
+        assertEquals("\u001b[200~x[31my\u001b[201~", s.pasteBytes("x\u001b[31my").decodeToString())
+        assertTrue("typed by a person: never a reply, which a window at the computer silences", replies.isEmpty())
     }
 
     // ---- desktop snapshots ---------------------------------------------------------------------------

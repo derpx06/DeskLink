@@ -209,4 +209,13 @@ class QrScanFlowTest {
         assertEquals(1, undone[0])
         assertEquals(State.Scanning, afterRotation.state)
     }
+
+    /** A repair is about a computer that is paired all along: Cancel still cancels, and the pairing is not taken back. */
+    @Test
+    fun cancellingARepairStopsItAndKeepsThePairing() {
+        val flow = QrScanFlow()
+        flow.start("desk", repairs = true)
+        assertTrue(flow.cancel { true })
+        assertEquals(State.Stopped(null), flow.state)
+    }
 }

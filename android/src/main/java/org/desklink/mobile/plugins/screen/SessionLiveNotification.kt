@@ -31,9 +31,12 @@ object SessionLiveNotification {
     /** The accent of every "in use" notification: a colour resource (lighter at night), not a literal. */
     fun color(context: Context): Int = androidx.core.content.ContextCompat.getColor(context, R.color.session_live)
 
-    /** Tapping a live notice opens DeskLink (it had no tap action). */
-    fun openApp(context: Context): PendingIntent = PendingIntent.getActivity(
-        context, 0, Intent(context, org.desklink.mobile.ui.MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),
+    /** Tapping a live notice opens DeskLink on its own computer. The data makes it one of its own: extras alone do not tell two apart. */
+    fun openApp(context: Context, deviceId: String?): PendingIntent = PendingIntent.getActivity(
+        context, 0,
+        Intent(context, org.desklink.mobile.ui.MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP)
+            .setData(android.net.Uri.parse("desklink://session/${deviceId.orEmpty()}"))
+            .putExtra(org.desklink.mobile.ui.MainActivity.EXTRA_DEVICE_ID, deviceId),
         PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
     )
     private const val ACTION_END = "org.desklink.mobile.plugins.screen.END_SESSION"
@@ -65,7 +68,7 @@ object SessionLiveNotification {
                     .setContentTitle(context.getString(R.string.screen_share_stopped))
                     .setContentText(why)
                     .setStyle(NotificationCompat.BigTextStyle().bigText(why))
-                    .setContentIntent(openApp(context))
+                    .setContentIntent(openApp(context, deviceId))
                     .setAutoCancel(true)
                     .build(),
             )
@@ -120,7 +123,7 @@ object SessionLiveNotification {
             .setSubText(desk)
             .setContentText((listOf(context.getString(R.string.session_live_title, desk)) + parts).joinToString(" · "))
             .setColor(color(context))
-            .setContentIntent(openApp(context))
+            .setContentIntent(openApp(context, deviceId))
             .setOngoing(true)
             .setOnlyAlertOnce(true)
             .setCategory(NotificationCompat.CATEGORY_STATUS)

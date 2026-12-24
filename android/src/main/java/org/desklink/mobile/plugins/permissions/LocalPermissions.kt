@@ -88,7 +88,8 @@ object LocalPermissions {
             files = pluginOn(device, org.desklink.mobile.plugins.share.SharePlugin::class.java),
             photos = gallery.isOn(context, id) && gallery.folders(context, id).isNotEmpty(),
             contacts = pluginOn(device, org.desklink.mobile.plugins.contacts.ContactsPlugin::class.java),
-            calls = pluginOn(device, org.desklink.mobile.plugins.telephony.TelephonyPlugin::class.java),
+            // A tablet that cannot call lacks nothing for it, whatever its switch was left at.
+            calls = pluginOn(device, org.desklink.mobile.plugins.telephony.TelephonyPlugin::class.java) && org.desklink.mobile.plugins.telephony.TelephonyPlugin.canCall(context),
             media = pluginOn(device, org.desklink.mobile.plugins.mprisreceiver.MprisReceiverPlugin::class.java),
             dndAccess = org.desklink.mobile.plugins.battery.DndSync.canSet(context),
             notificationListener = org.desklink.mobile.plugins.notifications.NotificationReceiver.hasReadNotificationsPermission(context),

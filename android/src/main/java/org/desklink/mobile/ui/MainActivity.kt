@@ -1150,7 +1150,7 @@ class MainActivity : AppCompatActivity(), OnSharedPreferenceChangeListener {
             onLock = { run(menu(R.string.lock_remote_device), null) }, // "Locked" is said when the desk reports it (LockDevicePlugin)
             onShareScreen = {
                 when {
-                    PhoneScreenCaptureService.sharingDeviceId == id -> SessionLiveNotification.endAll(this, id)
+                    PhoneScreenCaptureService.sharingDeviceId == id -> PhoneScreenCaptureService.stopShare(this, id)
                     // Offered from here; the desk opens its Phone Screen window and asks back.
                     DeskLinkApplication.getInstance().offerPhoneScreen(id) -> showMessage(getString(R.string.home_share_offered, device.name))
                     else -> onShareInfo()
@@ -1169,8 +1169,7 @@ class MainActivity : AppCompatActivity(), OnSharedPreferenceChangeListener {
             },
             onSendClipboard = { sendClipboard(device) },
             onCancelTransfer = {
-                TransferProgress.visibleFor(id)?.takeIf { !it.finished }?.let { sendBroadcast(TransferProgress.cancelIntent(this, it)) }
-                showMessage(getString(R.string.transfers_cancelled))
+                if (TransferProgress.cancelShown(this, id)) showMessage(getString(R.string.transfers_cancelled))
             },
             onOpenRecent = { record -> transferActions(device).onOpen(record) },
             onTerminals = { nav.select(AppTab.TERMINALS) },
@@ -1697,8 +1696,7 @@ class MainActivity : AppCompatActivity(), OnSharedPreferenceChangeListener {
         onBack = {},
         onSendFiles = { sendFiles(device) },
         onCancelLive = {
-            TransferProgress.visibleFor(device.deviceId)?.takeIf { !it.finished }?.let { sendBroadcast(TransferProgress.cancelIntent(this, it)) }
-            showMessage(getString(R.string.transfers_cancelled))
+            if (TransferProgress.cancelShown(this, device.deviceId)) showMessage(getString(R.string.transfers_cancelled))
         },
         onOpen = { record ->
             when (previewKind(record.mime, record.name)) {
@@ -2082,7 +2080,8 @@ class MainActivity : AppCompatActivity(), OnSharedPreferenceChangeListener {
 
         /** Opens the app on [deviceId]'s Terminals tab, with [message] in its snackbar. The one way anything "opens the terminals". */
         fun terminalsIntent(context: Context, deviceId: String?, message: String? = null): Intent {
-            terminalsMessage = message
+            // Widgets make this intent on every redraw, with nothing to say: that must not take a message not read yet.
+            if (message != null) terminalsMessage = message
             return Intent(context, MainActivity::class.java)
                 .putExtra(EXTRA_OPEN_TERMINALS, true)
                 .apply {

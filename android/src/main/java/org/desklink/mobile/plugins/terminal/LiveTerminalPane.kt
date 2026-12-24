@@ -70,6 +70,17 @@ fun LiveTerminalPane(client: TerminalClient, id: String, modifier: Modifier = Mo
         client.hold(id, owner)
         onDispose { client.leave(id, owner) }
     }
+    // On screen here: no notification about it, as on the full screen.
+    val lifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
+    DisposableEffect(id, lifecycle) {
+        fun hide() { if (TerminalForeground.terminalId == id) TerminalForeground.terminalId = null }
+        val watch = androidx.lifecycle.LifecycleEventObserver { _, event ->
+            if (event == androidx.lifecycle.Lifecycle.Event.ON_RESUME) TerminalForeground.terminalId = id
+            else if (event == androidx.lifecycle.Lifecycle.Event.ON_PAUSE) hide()
+        }
+        lifecycle.addObserver(watch) // told of ON_RESUME at once when it is resumed already
+        onDispose { lifecycle.removeObserver(watch); hide() }
+    }
     androidx.compose.foundation.layout.Column(modifier.fillMaxSize()) {
         AndroidView(
             modifier = Modifier.weight(1f).fillMaxWidth().clip(RoundedCornerShape(16.dp)).clipToBounds().background(org.desklink.mobile.ui.compose.DeskLinkFixed.termBg)
@@ -80,7 +91,6 @@ fun LiveTerminalPane(client: TerminalClient, id: String, modifier: Modifier = Mo
                     view.attach(screen)
                     viewRef = view
                     view.setOnFocusChangeListener { _, has -> focused = has }
-                    if (hasHardKeyboard(ctx.resources.configuration)) view.post { view.requestFocus() }
                 }
             },
         )

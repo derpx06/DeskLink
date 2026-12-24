@@ -99,13 +99,15 @@ object Attachments {
      */
     fun nameIn(context: Context, id: String, lines: List<String>, replacing: String? = null): Boolean {
         val written = NotesStore.editNote(context, id) { it.copy(body = AttRef.placed(it.body, lines, replacing)) } != null
+        val new = lines.mapNotNull(AttRef::parse).map { it.hash }
         if (written) {
-            replacing?.let { remove(context, id, it) }
-        } else {
-            val named = NotesStore.note(context, id)?.let { AttRef.all(it.body) }.orEmpty().map { it.hash }
-            lines.mapNotNull(AttRef::parse).filter { it.hash !in named }.forEach { remove(context, id, it.hash) }
+            replacing?.takeIf { it !in new }?.let { remove(context, id, it) }
+            return true
         }
-        return written
+        val named = NotesStore.note(context, id)?.let { AttRef.all(it.body) }.orEmpty().map { it.hash }
+        val missing = new.filter { it !in named }
+        missing.forEach { remove(context, id, it) }
+        return missing.isEmpty() // the same file picked again: the note names it already
     }
 
     /** Drops [hash] from the note's live manifest (the blob stays for the 7-day grace). */

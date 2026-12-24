@@ -12,7 +12,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 
 /**
- * The newest file transfer, as its notification shows it, for Home's transfer row. Written by
+ * The file transfers going on now, one row each, as their notification shows them, for Home's transfer row. Written by
  * [UploadNotification] and [ReceiveNotification], so the row and the notification never disagree.
  */
 object TransferProgress {
@@ -39,13 +39,22 @@ object TransferProgress {
     /** A finished transfer stays on Home this long. */
     const val SHOW_FINISHED_MS = 5_000L
 
-    var current by mutableStateOf<Transfer?>(null)
-        private set
+    /** By job, in the order they started: a second transfer never takes the row (and its Cancel) of the one on show. */
+    private var rows by mutableStateOf(emptyMap<Long, Transfer>())
+
+    /** The one that moved last, whichever computer it is with. */
+    val current: Transfer? get() = rows.values.maxByOrNull { it.updatedAt }
+
+    @Synchronized
+    private fun change(edit: (Map<Long, Transfer>) -> Map<Long, Transfer>) {
+        val now = SystemClock.elapsedRealtime()
+        rows = edit(rows).filterValues { !it.finished || it.resuming || now - it.updatedAt < SHOW_FINISHED_MS }
+    }
 
     @JvmStatic
     @JvmOverloads
     fun update(deviceId: String, jobId: Long, upload: Boolean, title: String?, percent: Int?, totalBytes: Long = 0) {
-        val previous = current?.takeIf { it.jobId == jobId }
+        val previous = rows[jobId]?.takeIf { it.deviceId == deviceId }
         val now = SystemClock.elapsedRealtime()
         val total = totalBytes.takeIf { it > 0 } ?: previous?.totalBytes ?: 0
         val speed = if (previous != null && total > 0 && percent != null && previous.percent != null && now > previous.updatedAt) {
@@ -55,8 +64,12 @@ object TransferProgress {
             previous?.bytesPerSecond ?: 0
         }
         // Percent moves in whole steps: keep the last measurement until it moves again.
-        if (previous != null && percent == previous.percent && title == previous.title) return
-        current = Transfer(deviceId, jobId, upload, title ?: previous?.title.orEmpty(), percent ?: previous?.percent, updatedAt = now, totalBytes = total, bytesPerSecond = speed)
+        if (previous != null && !previous.resuming && percent == previous.percent && title == previous.title) return
+        val row = Transfer(deviceId, jobId, upload, title ?: previous?.title.orEmpty(), percent ?: previous?.percent, updatedAt = now, totalBytes = total, bytesPerSecond = speed)
+        change { all ->
+            // A send that waited for the computer goes on as a new job: its old waiting row goes, those of other sends stay.
+            (if (previous == null && upload) all.filterValues { !(it.resuming && it.upload && it.deviceId == deviceId && it.title == row.title) } else all) + (jobId to row)
+        }
         // The Transfers widget: at the start and every 10 %, not on every step.
         if (previous == null || (percent ?: 0) / 10 != (previous.percent ?: 0) / 10) widgets()
         notify { TransferNotification.progress(deviceId, jobId, upload, title ?: previous?.title.orEmpty(), percent ?: previous?.percent, total) }
@@ -70,14 +83,14 @@ object TransferProgress {
     /** The file arrived whole and is being put in place: no percentage, but not finished either. */
     @JvmStatic
     fun saving(deviceId: String, jobId: Long, title: String, totalBytes: Long) {
-        current = Transfer(deviceId, jobId, upload = false, title = title, percent = null, totalBytes = totalBytes, saving = true)
+        change { it + (jobId to Transfer(deviceId, jobId, upload = false, title = title, percent = null, totalBytes = totalBytes, saving = true)) }
         widgets()
         notify { TransferNotification.saving(deviceId, jobId, title, totalBytes) }
     }
 
     @JvmStatic
     fun finish(jobId: Long, title: String, failed: Boolean) {
-        current?.takeIf { it.jobId == jobId }?.let { current = it.copy(title = it.title.ifEmpty { title }, finished = true, failed = failed, updatedAt = SystemClock.elapsedRealtime()) }
+        change { all -> all[jobId]?.let { all + (jobId to it.copy(title = it.title.ifEmpty { title }, finished = true, failed = failed, resuming = false, updatedAt = SystemClock.elapsedRealtime())) } ?: all }
         widgets()
         notify { TransferNotification.ended(jobId, failed) }
     }
@@ -85,7 +98,7 @@ object TransferProgress {
     /** Paused by a lost link, not failed: the next connection resumes it. */
     @JvmStatic
     fun resuming(jobId: Long) {
-        current?.takeIf { it.jobId == jobId }?.let { current = it.copy(resuming = true, bytesPerSecond = 0, updatedAt = SystemClock.elapsedRealtime()) }
+        change { all -> all[jobId]?.let { all + (jobId to it.copy(resuming = true, bytesPerSecond = 0, updatedAt = SystemClock.elapsedRealtime())) } ?: all }
         widgets()
         notify { TransferNotification.resuming(jobId) }
     }
@@ -93,21 +106,22 @@ object TransferProgress {
     /** The paused send for [deviceId] will never resume (discarded): its "resumes when back" row goes. */
     @JvmStatic
     fun dropResuming(deviceId: String) {
-        if (current?.let { it.deviceId == deviceId && it.resuming } == true) { current = null; widgets() }
+        change { all -> all.filterValues { !(it.deviceId == deviceId && it.resuming) } }
+        widgets()
         notify { TransferNotification.dropWaiting(deviceId) }
     }
 
     /** A receive cut by a lost link: gone from the row, but the same id comes back when it resumes (not a cancel). */
     @JvmStatic
     fun suspended(jobId: Long) {
-        if (current?.jobId == jobId) current = null
+        change { it - jobId }
         widgets()
         notify { TransferNotification.suspended(jobId) }
     }
 
     @JvmStatic
     fun cancel(jobId: Long) {
-        if (current?.jobId == jobId) current = null
+        change { it - jobId }
         widgets()
         notify { TransferNotification.cancelled(jobId) }
     }
@@ -119,7 +133,20 @@ object TransferProgress {
             .putExtra(SharePlugin.CANCEL_SHARE_DEVICE_ID_EXTRA, transfer.deviceId)
             .putExtra(SharePlugin.CANCEL_SHARE_BACKGROUND_JOB_ID_EXTRA, transfer.jobId)
 
-    /** What Home shows for [deviceId] now: running, or finished in the last few seconds. */
-    fun visibleFor(deviceId: String, now: Long = SystemClock.elapsedRealtime()): Transfer? =
-        current?.takeIf { it.deviceId == deviceId && (!it.finished || it.resuming || now - it.updatedAt < SHOW_FINISHED_MS) }
+    /**
+     * What Home shows for [deviceId] now: the first one still running (it keeps the row until it ends), else one that waits for the
+     * computer, else the one that finished in the last few seconds.
+     */
+    fun visibleFor(deviceId: String, now: Long = SystemClock.elapsedRealtime()): Transfer? {
+        val mine = rows.values.filter { it.deviceId == deviceId }
+        return mine.firstOrNull { !it.finished && !it.resuming } ?: mine.firstOrNull { it.resuming }
+            ?: mine.lastOrNull { now - it.updatedAt < SHOW_FINISHED_MS }
+    }
+
+    /** Cancels what [visibleFor] shows for [deviceId]; false when nothing was running. */
+    fun cancelShown(context: android.content.Context, deviceId: String): Boolean {
+        val running = visibleFor(deviceId)?.takeIf { !it.finished } ?: return false
+        context.sendBroadcast(cancelIntent(context, running))
+        return true
+    }
 }

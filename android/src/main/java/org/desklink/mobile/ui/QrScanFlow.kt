@@ -87,6 +87,12 @@ class QrScanFlow {
      */
     fun cancel(isPaired: (String) -> Boolean): Boolean {
         val s = state as? State.Pairing ?: return false
+        if (s.repairs) {
+            // Always "paired": the repair is let go of, the pairing itself stays as it was.
+            state = State.Stopped(null)
+            release(undo = false)
+            return true
+        }
         if (isPaired(s.id)) { attempt?.markSucceeded(); return false }
         state = State.Stopped(null)
         release(undo = true)

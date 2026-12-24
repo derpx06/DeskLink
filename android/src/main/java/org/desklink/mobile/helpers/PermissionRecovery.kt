@@ -31,11 +31,15 @@ object PermissionRecovery {
 
     /**
      * Pure: a rationale was on offer before the request and is gone after a "no": that was the last one. With none before either, the
-     * person only closed Android's dialog (Back, a tap beside it), which is no answer: Android asks again.
+     * person only closed Android's dialog (Back, a tap beside it), which is no answer: Android asks again. One known to be refused for good
+     * before counts as [showedRationale] when the answer came within [SLOW_ANSWER_MS]: a slow phone gives its automatic "no" later than
+     * [FAST_ANSWER_MS]. Later than both, a person closed the dialog: the permission was allowed and taken away again in Settings since.
      */
     fun deniedForGood(anyGranted: Boolean, showedRationale: Boolean, showsRationale: Boolean): Boolean = !anyGranted && showedRationale && !showsRationale
 
     const val FAST_ANSWER_MS = 350L
+    /** Generous on purpose: too short leaves a slow phone with an Allow that does nothing, too long only offers Settings once too often. */
+    const val SLOW_ANSWER_MS = 3_000L
 
     /**
      * Call with the result of a request made through [requestOrExplain]. If the system gave its "no" without asking (it remembered
@@ -48,7 +52,7 @@ object PermissionRecovery {
         if (started == 0L) return false
         val activity = activityOf(context)
         val shows = activity == null || permissions.isEmpty() || permissions.any { activity.shouldShowRequestPermissionRationale(it) }
-        val blocked = systemDidNotAsk(now - started, anyGranted) || deniedForGood(anyGranted, showedRationale, shows)
+        val blocked = systemDidNotAsk(now - started, anyGranted) || deniedForGood(anyGranted, showedRationale || (now - started <= SLOW_ANSWER_MS && permissions.any { asked(context, it) }), shows)
         markAsked(context, permissions, blocked)
         if (!blocked) return false
         // The Open settings primer when this screen can draw one (its Not now and Open settings call [declined]); else the page at once.

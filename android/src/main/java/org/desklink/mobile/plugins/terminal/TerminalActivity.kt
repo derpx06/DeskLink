@@ -9,7 +9,6 @@ import org.desklink.mobile.ui.compose.components.DialogAction
 import org.desklink.mobile.ui.compose.components.DeskDialog
 import android.content.ActivityNotFoundException
 import org.desklink.mobile.helpers.DeskNames
-import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.os.Bundle
@@ -263,6 +262,9 @@ class TerminalActivity : AppCompatActivity() {
         setIntent(intent)
         if (intent.getStringExtra(EXTRA_DEVICE_ID).orEmpty() != deviceId) {
             client?.abandonCreate()
+            // This screen is the other computer's from now on: nothing here would ever detach these.
+            openId?.let { client?.leave(it, this) }
+            client?.detachAll()
             recreate() // a notification for another computer: rebuilt for it (what was kept says which computer it was for)
         } else {
             when (val destination = fromIntent(intent)) {
@@ -287,6 +289,10 @@ class TerminalActivity : AppCompatActivity() {
 
     /** Sends the create, and from now on the id that comes back is this screen's to show. */
     private fun createSession(client: TerminalClient, launcher: String?, cwd: String?) {
+        if (client.state.value.link != TerminalLinkState.CONNECTED) {
+            DeskToast.show(this, getString(R.string.terminal_needs_link, deskName()), true)
+            return
+        }
         // A second tap on "+" is the same wish, not a second terminal (an answer that never comes does not block the button for good).
         val now = android.os.SystemClock.elapsedRealtime()
         if (creating && now - createdAt < 3_000) return
@@ -407,7 +413,10 @@ class TerminalActivity : AppCompatActivity() {
                 }
             }
         }
-        LaunchedEffect(current, resumed) { TerminalForeground.terminalId = if (resumed) current else null }
+        // A link that went away took the create with it: "+" works again when it is back.
+        LaunchedEffect(connected) { if (!connected && openId != null) creating = false }
+        // Only while resumed: onPause clears it, and by a later frame the pane behind this screen may have set its own.
+        LaunchedEffect(current, resumed) { if (resumed) TerminalForeground.terminalId = current }
         // The coral notification with End while this phone has terminals open.
         val attached = state.sessions.count { it.attached && !it.gone }
         LaunchedEffect(attached) { SessionLiveNotification.refresh(this@TerminalActivity, deviceId) }
@@ -631,7 +640,7 @@ class TerminalActivity : AppCompatActivity() {
         }
         /** A quick command or the compose bar: the text, then Enter. Several lines go as one paste. */
         val run = { text: String ->
-            if ('\n' in text) screen.withEmulator { it.paste(text) } else host.send(TerminalKeys.text(text))
+            host.send(if ('\n' in text) screen.pasteBytes(text) else TerminalKeys.text(text))
             host.send(byteArrayOf('\r'.code.toByte()))
         }
         LaunchedEffect(dictated) {
@@ -687,7 +696,7 @@ class TerminalActivity : AppCompatActivity() {
                                 text = { Text(stringResource(if (fitWidth) R.string.terminal_actual_size else R.string.terminal_fit_width)) },
                                 onClick = { menu = false; fitWidth = !fitWidth; viewRef?.fitWidth = fitWidth },
                             )
-                            DropdownMenuItem(text = { Text(stringResource(R.string.terminal_paste)) }, onClick = { menu = false; paste(context, screen, snackbar) })
+                            DropdownMenuItem(text = { Text(stringResource(R.string.terminal_paste)) }, onClick = { menu = false; paste(context, screen, host, snackbar) })
                             DropdownMenuItem(text = { Text(stringResource(R.string.terminal_rename)) }, onClick = { menu = false; renamingOpen = id })
                             DropdownMenuItem(text = { Text(stringResource(R.string.terminal_close_session)) }, enabled = connected, onClick = { menu = false; endingOpen = true })
                         }
@@ -766,7 +775,7 @@ class TerminalActivity : AppCompatActivity() {
                         onText = type,
                         onRaw = host::send,
                         onMic = if (canDictate) ::dictate else null,
-                        onPaste = { paste(context, screen, snackbar) },
+                        onPaste = { paste(context, screen, host, snackbar) },
                         onKeyboard = {
                             viewRef?.let { view ->
                                 // Asked of the window at click time: the composed value lags on older Android.
@@ -804,15 +813,8 @@ class TerminalActivity : AppCompatActivity() {
         return resumes
     }
 
-    private fun paste(context: Context, screen: TerminalScreen, snackbar: SnackbarHostState) {
-        val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-        val text = clipboard.primaryClip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.coerceToText(context)?.toString()
-        when {
-            text.isNullOrEmpty() -> lifecycleScope.launch { snackbar.showSnackbar(getString(R.string.terminal_paste_empty)) }
-            text.length > MAX_PASTE_CHARS -> lifecycleScope.launch { snackbar.showSnackbar(getString(R.string.terminal_paste_too_large)) }
-            // The emulator applies bracketed-paste mode and normalises newlines, exactly as a desktop terminal does.
-            else -> screen.withEmulator { it.paste(text) }
-        }
+    private fun paste(context: Context, screen: TerminalScreen, host: TerminalView.Host, snackbar: SnackbarHostState) {
+        TerminalView.pasteClipboard(context, screen, host::send)?.let { lifecycleScope.launch { snackbar.showSnackbar(getString(it)) } }
     }
 
     companion object {

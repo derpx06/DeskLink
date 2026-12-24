@@ -448,7 +448,7 @@ object TransferNotification {
         val coordinator = app.webRtcCoordinator(deviceId)
         runCatching {
             if (coordinator != null) coordinator.cancelFileTransfers(ids)
-            else org.desklink.mobile.webrtc.WebRtcFileTransferManager.cancelStored(app, deviceId, ids)
+            else org.desklink.mobile.helpers.ThreadHelper.execute { org.desklink.mobile.webrtc.WebRtcFileTransferManager.cancelStored(app, deviceId, ids) }
         }
     }
 }

@@ -71,8 +71,8 @@ import org.desklink.mobile.ui.compose.components.SectionLabel
 import org.desklink.mobile.ui.compose.tokens
 
 /**
- * About: the app, what's new, help, links, then credits. derpx06 made DeskLink; the KDE Connect authors are
- * credited under "Based on KDE Connect", never as its makers, and DeskLink says it is not made or endorsed by KDE.
+ * About: the app, what's new, help, links, then credits: derpx06 made DeskLink. The authors of code taken over from KDE
+ * Connect are named in the source files' own notices.
  */
 @Composable
 fun AboutScreen(

@@ -200,6 +200,23 @@ class TerminalClientTest {
         assertEquals(listOf(TerminalJobFinished("t1", "bash", "cargo", 124)), h.finished)
     }
 
+    /** What the notification's Yes and No ask before they say they typed anything. */
+    @Test
+    fun aTerminalTakesInputOnlyWhileConnectedAndAttached() {
+        val h = Harness()
+        h.ready()
+        h.listed(bash)
+        assertFalse(h.client.takesInput("t1"))
+        h.open()
+        assertTrue(h.client.takesInput("t1"))
+        h.client.detachAll()
+        assertFalse(h.client.takesInput("t1"))
+        h.client.reattach("t1")
+        h.attached("t1")
+        h.client.onLinkLost(wire)
+        assertFalse(h.client.takesInput("t1"))
+    }
+
     @Test
     fun aLostLinkMakesTheListStaleButKeepsWhatIsWanted() {
         val h = Harness()

@@ -126,6 +126,27 @@ class PrimerBehaviourTest {
         assertEquals(1, declined)
     }
 
+    /** A slow phone's automatic "no" for a permission known to be refused for good still ends in Open settings, not in nothing. */
+    @Test fun aSlowAutomaticNoOnABlockedPermissionStillOffersSettings() {
+        host()
+        PermissionRecovery.markAsked(compose.activity, camera.asList())
+        PermissionRecovery.requestOrExplain(compose.activity, camera) { }
+        compose.waitForIdle()
+        compose.mainClock.advanceTimeBy(SEND_TAP_DELAY_MS + 600)
+        compose.onNodeWithText("Continue").performClick()
+        assertTrue(PermissionRecovery.onResult(compose.activity, false, now = android.os.SystemClock.elapsedRealtime() + 2_000))
+        assertEquals(camera.asList(), PermissionRecovery.blocked(compose.activity, camera.asList()))
+    }
+
+    /** Refused for good once, allowed and taken away again in Settings: Android does ask, and a dialog closed after a while is no answer. */
+    @Test fun aDialogClosedAfterAWhileIsNotTakenForTheOldBlock() {
+        host()
+        PermissionRecovery.markAsked(compose.activity, camera.asList())
+        ask()
+        assertEquals(false, answer())
+        assertEquals(emptyList<String>(), PermissionRecovery.blocked(compose.activity, camera.asList()))
+    }
+
     @Test fun aSlowNoIsAnAnswerNotABlockWhileAndroidWouldStillExplain() {
         // A rationale on offer: Android will ask again, so a slow Deny is an answer and shows nothing; with none left it is "don't ask again".
         assertEquals(false, PermissionRecovery.deniedForGood(anyGranted = false, showedRationale = true, showsRationale = true))

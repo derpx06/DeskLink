@@ -177,10 +177,10 @@ class TerminalView(context: Context, private val host: Host) : View(context), Te
                 if (s.withEmulator { it.isMouseTrackingActive }) {
                     // A tap is a click for programs that track the mouse (tmux, vim with mouse=a).
                     val (col, row) = screenCell(e)
-                    s.withEmulator {
+                    host.send(s.input {
                         it.sendMouseEvent(TerminalEmulator.MOUSE_LEFT_BUTTON, col + 1, row + 1, true)
                         it.sendMouseEvent(TerminalEmulator.MOUSE_LEFT_BUTTON, col + 1, row + 1, false)
-                    }
+                    })
                 }
                 // ...and still the way to the keyboard: those programs take
                 // typing too, and skipping this left no way to type into them.
@@ -292,6 +292,18 @@ class TerminalView(context: Context, private val host: Host) : View(context), Te
         super.onAttachedToWindow()
         screen?.listener = this
         updateBlink()
+    }
+
+    /** Shown again after another screen: that one drew the same terminal at its own size and had its updates. */
+    override fun onWindowVisibilityChanged(visibility: Int) {
+        super.onWindowVisibilityChanged(visibility)
+        val s = screen ?: return
+        if (visibility != VISIBLE || s.listener === this) return
+        s.listener = this
+        lastRows = 0
+        lastCols = 0
+        updateGrid(immediately = true)
+        invalidate()
     }
 
     override fun onDetachedFromWindow() {
@@ -571,14 +583,14 @@ class TerminalView(context: Context, private val host: Host) : View(context), Te
             }
             when {
                 // The program handles the mouse: give it wheel events.
-                mouse -> s.withEmulator {
+                mouse -> host.send(s.input {
                     it.sendMouseEvent(
                         if (up) TerminalEmulator.MOUSE_WHEELUP_BUTTON else TerminalEmulator.MOUSE_WHEELDOWN_BUTTON,
                         col + 1,
                         row + 1,
                         true,
                     )
-                }
+                })
                 // less, man, vim without a mouse: there is no scrollback to move, so page with the arrows.
                 alt -> TerminalKeys.key(
                     if (up) KeyEvent.KEYCODE_DPAD_UP else KeyEvent.KEYCODE_DPAD_DOWN,
@@ -898,16 +910,23 @@ class TerminalView(context: Context, private val host: Host) : View(context), Te
         return super.onGenericMotionEvent(event)
     }
 
-    /** Ctrl+Shift+C / V copy and paste, Ctrl +, - and 0 the font size: what a desktop terminal does, for a tablet with a keyboard. */
+    /** Ctrl+Shift+C / V copy and paste, Ctrl+Shift+Up leaves the terminal, Ctrl +, - and 0 the font size: what a desktop terminal does, for a tablet with a keyboard. */
     private fun shortcut(keyCode: Int, event: KeyEvent): Boolean {
         if (!event.isCtrlPressed) return false
         if (event.isShiftPressed) {
             when (keyCode) {
                 KeyEvent.KEYCODE_C -> { if (selecting) copySelection(); return true }
                 KeyEvent.KEYCODE_V -> {
-                    val clip = (context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager).primaryClip
-                    val text = clip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.coerceToText(context)?.toString().orEmpty()
-                    if (text.isNotEmpty()) sendText(text)
+                    val s = screen ?: return true
+                    stopSelection()
+                    toLive()
+                    pasteClipboard(context, s, host::send)?.let { org.desklink.mobile.ui.compose.components.DeskToast.show(context, it) }
+                    return true
+                }
+                // The way out for a keyboard: Tab, the arrows and Esc all belong to the shell.
+                KeyEvent.KEYCODE_DPAD_UP -> {
+                    val next = focusSearch(FOCUS_UP) ?: parent?.focusSearch(this, FOCUS_BACKWARD)
+                    if (next == null || next === this || !next.requestFocus()) clearFocus()
                     return true
                 }
             }
@@ -934,6 +953,18 @@ class TerminalView(context: Context, private val host: Host) : View(context), Te
     }
 
     companion object {
+        /** Pastes the clipboard into [screen] through [send]; the words to say when there is nothing to paste or too much. */
+        internal fun pasteClipboard(context: Context, screen: TerminalScreen, send: (ByteArray) -> Unit): Int? {
+            val clip = (context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager).primaryClip
+            val text = clip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.coerceToText(context)?.toString()
+            return when {
+                text.isNullOrEmpty() -> R.string.terminal_paste_empty
+                text.length > TerminalActivity.MAX_PASTE_CHARS -> R.string.terminal_paste_too_large
+                // The emulator applies bracketed-paste mode and normalises newlines, exactly as a desktop terminal does.
+                else -> { send(screen.pasteBytes(text)); null }
+            }
+        }
+
         /**
          * The top row after output of [shift] new lines ([history] rows of scrollback): the live screen (0) when the reader is at
          * the bottom, else the same text ([keepPlace]): the row moves up with the new lines, never past the oldest history.

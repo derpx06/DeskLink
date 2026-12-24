@@ -39,6 +39,7 @@ object PeerState {
         }
         PerPeerState.forget(app, deviceId)
         org.desklink.mobile.plugins.permissions.PeerPermissions.forget(deviceId)
+        runCatching { org.desklink.mobile.plugins.share.TransferProgress.dropResuming(deviceId) }
         runCatching { org.desklink.mobile.plugins.share.TransferNotification.forget(app, deviceId) }
         runCatching { org.desklink.mobile.plugins.share.SendAgain.forgetDevice(app, deviceId) }
         runCatching { org.desklink.mobile.plugins.share.ShareQueue.forgetDevice(app, deviceId) }

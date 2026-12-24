@@ -82,7 +82,7 @@ class FixActivity : ComponentActivity() {
             startActivity(Asks.allowIntent(this, desk, plan.feature!!.key))
             return finish()
         }
-        if (FixTargets.run(this, plan, request::launch)) away = true else done()
+        if (FixTargets.run(this, plan, ::done, request::launch)) away = true else done()
     }
 
     override fun onResume() {

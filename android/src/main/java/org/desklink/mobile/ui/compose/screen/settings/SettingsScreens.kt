@@ -594,7 +594,10 @@ private fun NeedsAttentionSection(tick: Int, asked: Int, listed: List<String>) {
     if (items.isEmpty()) return
     var after by remember { mutableIntStateOf(0) }
     @Suppress("UNUSED_EXPRESSION") after
-    val launcher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { after++ }
+    val launcher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
+        org.desklink.mobile.helpers.PermissionRecovery.onResult(context, it.values.any { granted -> granted })
+        after++
+    }
     val activity = org.desklink.mobile.helpers.PermissionRecovery.activityOf(context)
     SettingsSection(stringResource(R.string.health_attention_title), Modifier.overCard())
     GroupCard {

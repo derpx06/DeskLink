@@ -410,6 +410,10 @@ class TerminalClient(
         if (linkUp) sendControl(control(TerminalAction.CLOSE).copy(terminalId = id))
     }
 
+    /** Whether keys for [id] would reach it now: connected, and attached here. */
+    fun takesInput(id: String): Boolean =
+        state.value.link == TerminalLinkState.CONNECTED && state.value.sessions.any { it.id == id && it.attached && !it.gone }
+
     fun sendInput(id: String, bytes: ByteArray) {
         if (bytes.isEmpty()) return
         post {

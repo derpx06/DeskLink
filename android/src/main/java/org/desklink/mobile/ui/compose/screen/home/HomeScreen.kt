@@ -405,7 +405,7 @@ private fun ActionButtons(state: HomeState, gate: (() -> Unit) -> Unit, actions:
     fun button(action: String?, icon: Int, label: String, hue: Color, run: () -> Unit, m: Modifier) {
         val blocked = action?.let { HomeDerive.blocker(state, it) }
         ActionButton(
-            icon, label, { gate(run) }, m, hue = hue, enabled = blocked == null,
+            icon, label, { if (action == PaletteModel.Action.OPEN_TERMINALS) run() else gate(run) }, m, hue = hue, enabled = blocked == null,
             onDisabledClick = { blocked?.let { b -> actions.onBlocked(action, label, b) } },
         )
     }
@@ -437,7 +437,7 @@ private fun ActionButtons(state: HomeState, gate: (() -> Unit) -> Unit, actions:
                         onDisabledClick = { blockedOf(PaletteModel.Action.SEND_FILES)?.let { b -> actions.onBlocked(PaletteModel.Action.SEND_FILES, labels[1], b) } },
                     )
                     BentoSmallCard(
-                        R.drawable.sym_terminal, labels[2], { gate(actions.onTerminals) }, Modifier.weight(1f).fillMaxWidth(), hue = IconHues.terminals,
+                        R.drawable.sym_terminal, labels[2], actions.onTerminals, Modifier.weight(1f).fillMaxWidth(), hue = IconHues.terminals,
                         enabled = blockedOf(PaletteModel.Action.OPEN_TERMINALS) == null,
                         onDisabledClick = { blockedOf(PaletteModel.Action.OPEN_TERMINALS)?.let { b -> actions.onBlocked(PaletteModel.Action.OPEN_TERMINALS, labels[2], b) } },
                     )

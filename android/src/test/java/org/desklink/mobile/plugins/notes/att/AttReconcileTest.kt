@@ -71,4 +71,12 @@ class AttReconcileTest {
         assertFalse(live(id))
         assertEquals("intro\n" + AttRef(true, "pic.jpg", new).line(), NotesStore.note(ctx, id)!!.body)
     }
+
+    @Test fun replacingAnAttachmentByTheSameFileKeepsIt() {
+        val id = noteWithAttachment()
+        assertTrue(Attachments.nameIn(ctx, id, listOf(line), replacing = h))
+        assertTrue("same name", live(id))
+        assertTrue(Attachments.nameIn(ctx, id, listOf(AttRef(true, "renamed.jpg", h).line()), replacing = h))
+        assertTrue("another name", live(id))
+    }
 }

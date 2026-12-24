@@ -802,7 +802,7 @@ class FileTransferManagerTest {
         // The computer is away, so there is no session and no manager: this is what the row's Cancel reaches.
         assertTrue(queue.cancelWaiting(phoneContext, "desk", 7L))
         WebRtcFileTransferManager.cancelStored(phoneContext, "desk", setOf(7L))
-        assertNull("its row is gone though another file still waits", org.desklink.mobile.plugins.share.TransferProgress.visibleFor("desk"))
+        assertNull("its row is gone though another file still waits", org.desklink.mobile.plugins.share.TransferProgress.visibleFor("desk")?.takeIf { !it.finished })
         assertEquals(listOf(other), store.list().map { it.transferId })
         assertEquals("another share is left alone", listOf("content://later/2"), queue.pending(phoneContext, "desk"))
     }

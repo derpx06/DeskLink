@@ -61,7 +61,7 @@ class PhoneScreenCaptureService : Service() {
             .setContentText(getString(R.string.screen_share_live_title, desk) + " · " + noticeText(this, desk, controlling = false, hearing = false))
             .setColor(SessionLiveNotification.color(this))
             .setOngoing(true)
-            .setContentIntent(SessionLiveNotification.openApp(this))
+            .setContentIntent(SessionLiveNotification.openApp(this, deviceId))
             .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
             .addAction(R.drawable.sym_stop_circle, getString(R.string.screen_share_stop), stop)
             .build()
@@ -156,13 +156,21 @@ class PhoneScreenCaptureService : Service() {
                 .setContentText(if (waiting) context.getString(R.string.screen_share_waiting, desk) else context.getString(R.string.screen_share_live_title, desk) + " · " + noticeText(context, desk, controlling, hearing))
                 .setColor(SessionLiveNotification.color(context))
                 .setOngoing(true)
-                .setContentIntent(SessionLiveNotification.openApp(context))
+                .setContentIntent(SessionLiveNotification.openApp(context, id))
                 .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
                 .addAction(R.drawable.sym_stop_circle, context.getString(R.string.screen_share_stop), stop)
                 .build()
             runCatching { @Suppress("MissingPermission") manager.notify(NOTIFICATION_ID, notification) }
             // The share ended while this was being built: nothing is shared, so no notice may stay behind.
             if (sharingDeviceId == null) runCatching { manager.cancel(NOTIFICATION_ID) }
+        }
+
+        /** "Stop sharing" in the app: this phone's screen only. The terminals, the sound and a view of the computer's screen stay. */
+        fun stopShare(context: Context, deviceId: String) {
+            val app = DeskLinkApplication.getInstance()
+            if (app.webRtcCoordinator(deviceId)?.remoteSessionSnapshot()?.direction == org.desklink.mobile.webrtc.WebRtcScreenDirection.PHONE_TO_DESKTOP) app.stopRemoteSession(deviceId)
+            app.getDevicePlugin(deviceId, ScreenControlPlugin::class.java)?.onPhoneCaptureStopped(context.getString(R.string.screen_share_stopped))
+            endFor(context, deviceId)
         }
 
         /** Ends the share with [deviceId] at once, running or waiting for its connection (it was unpaired). */

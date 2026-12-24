@@ -57,6 +57,7 @@ class TerminalScreen(
 
     private val output = object : TerminalOutput() {
         override fun write(data: ByteArray, offset: Int, count: Int) {
+            typing?.let { it.write(data, offset, count); return }
             if (!quiet && count > 0) reply(data.copyOfRange(offset, offset + count))
         }
 
@@ -85,6 +86,23 @@ class TerminalScreen(
 
     val rows: Int get() = synchronized(lock) { emulator.mRows }
     val columns: Int get() = synchronized(lock) { emulator.mColumns }
+
+    // Guarded by `lock`: where the emulator writes during [input].
+    private var typing: java.io.ByteArrayOutputStream? = null
+
+    /**
+     * What the emulator writes for something the person did (a paste, a mouse event), for the caller to send as input. Never through
+     * [reply]: that is for answers to a program's queries, which are dropped while the computer's own window answers them.
+     */
+    fun input(action: (TerminalEmulator) -> Unit): ByteArray = synchronized(lock) {
+        val out = java.io.ByteArrayOutputStream()
+        typing = out
+        try { action(emulator) } finally { typing = null }
+        out.toByteArray()
+    }
+
+    /** A paste of [text]: bracketed when the program asked for that, newlines as Enter, as a desktop terminal does. */
+    fun pasteBytes(text: String): ByteArray = input { it.paste(text) }
 
     /** Runs [block] with the emulator, under the lock the writer thread also takes. */
     fun <T> withEmulator(block: (TerminalEmulator) -> T): T = synchronized(lock) { block(emulator) }

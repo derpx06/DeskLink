@@ -1875,7 +1875,9 @@ class WebRtcSessionCoordinator(
     fun requestDeskSound(): Boolean {
         val id = synchronized(lock) { requestDeskSoundLocked() } ?: return false
         // Asked by the person: no answer is told, not left as a switch that reads on over silence.
-        afterAnswerWait {
+        // A phone or tablet asks its owner first, and gives them a minute.
+        val audio = org.desklink.mobile.plugins.audio.PhoneAudio
+        afterAnswerWait(if (neutralPeer) audio.ASK_TIMEOUT_MS else audio.ANSWER_WAIT_MS) {
             val silent = synchronized(lock) { audioSessions.hearing?.takeIf { it.remoteSessionId == id && !it.live }?.also { audioSessions.end(id) } } != null
             if (silent) {
                 org.desklink.mobile.plugins.audio.PhoneAudio.setPlayDeskSound(context, device.deviceId, false)
@@ -1904,8 +1906,8 @@ class WebRtcSessionCoordinator(
         return true
     }
 
-    private fun afterAnswerWait(then: () -> Unit) {
-        android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(then, org.desklink.mobile.plugins.audio.PhoneAudio.ANSWER_WAIT_MS)
+    private fun afterAnswerWait(ms: Long = org.desklink.mobile.plugins.audio.PhoneAudio.ANSWER_WAIT_MS, then: () -> Unit) {
+        android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(then, ms)
     }
 
     private fun tellSound(message: Int) = org.desklink.mobile.ui.compose.components.DeskToast.show(context, context.getString(message, device.name), true)

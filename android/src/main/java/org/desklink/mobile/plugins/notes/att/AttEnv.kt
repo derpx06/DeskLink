@@ -75,7 +75,8 @@ class AttEnv(
                 if (!withContext(Dispatchers.IO) { Attachments.nameIn(context, id, lines, replacing) }) toast(context.getString(R.string.att_err_no_note))
             } else if (replacing != null) {
                 lines.firstOrNull()?.let { l -> setLine(replacing, l) }
-                withContext(Dispatchers.IO) { Attachments.remove(context, id, replacing) }
+                // The same file picked again is the same attachment: it stays.
+                if (lines.none { AttRef.parse(it)?.hash == replacing }) withContext(Dispatchers.IO) { Attachments.remove(context, id, replacing) }
                 lines.drop(1).takeIf { it.isNotEmpty() }?.let(::insert)
             } else insert(lines)
             if (warn) toast(context.getString(R.string.att_warn_store))
