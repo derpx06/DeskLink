@@ -166,7 +166,7 @@ fun FormatSheetHost(c: EditorController) {
 @Composable
 fun LinkPromptHost(c: EditorController, kept: androidx.compose.runtime.MutableState<ArrayList<Any?>?> = remember { mutableStateOf(null) }) {
     // Turned with the prompt open: the blocks have new keys, so the block's place and text, the selection and what was typed bring it back.
-    remember(c) { kept.value?.let { c.reopenLink(it[0] as Int, it[1] as Int, it[2] as Int, it[3] as String?, it[5] as String) } }
+    remember(c) { kept.value?.let { c.reopenLink(it[0] as Int, it[1] as Int, it[2] as Int, it[3] as String?, it[5] as String) }; true }
     val p = c.linkPrompt ?: run { androidx.compose.runtime.SideEffect { kept.value = null }; return }
     var url by remember(p) { mutableStateOf(kept.value?.get(4) as String? ?: p.url.orEmpty()) }
     val at = c.state.blocks.indexOfFirst { it.key == p.key }

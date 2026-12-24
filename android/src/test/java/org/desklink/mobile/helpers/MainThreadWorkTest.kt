@@ -79,8 +79,7 @@ class MainThreadWorkTest {
     fun theClipboardListenerAndTheNotificationPluginDoTheirBinderAndDiskWorkOffTheMainThread() {
         val clipboard = source("plugins/clipboard/ClipboardListener.kt")
         assertFalse("registered on the main thread", clipboard.contains("main.post { cm.addPrimaryClipChangedListener"))
-        val behind = clipboard.substringAfter("private fun onPrimaryClipChanged()").substringBefore("/** Names of the computers")
-        assertTrue("the clip's description and the offer are worked out in the background", behind.substringAfter("// Behind:").startsWith(" the clip") && behind.substringAfter("// Behind:").contains("execute {"))
+        assertTrue("registered in the background", clipboard.contains("execute { cm.addPrimaryClipChangedListener"))
         val notifications = source("plugins/notifications/NotificationsPlugin.kt")
         val current = notifications.substringAfter("private fun sendCurrentNotifications(service: NotificationReceiver").substringBefore("private fun sendCurrentNotifications(notifications")
         assertTrue("the active notifications are asked for in the background", current.indexOf("ThreadHelper.execute") in 0 until current.indexOf("getActiveNotifications"))

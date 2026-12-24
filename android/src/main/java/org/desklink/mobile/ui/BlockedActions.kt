@@ -14,6 +14,7 @@ package org.desklink.mobile.ui
 object BlockedActions {
     /** String resource -> the action shown with it. */
     val STRINGS: Map<String, String> = mapOf(
+        "audio_desk_broke" to "the Sound tile on Home opens its switch",
         "sound_calls_there_summary" to "the row itself: it opens Android's Bluetooth settings",
         "pair_choose_body" to "the connect choices directly under it",
         "access_guide_step3" to "the guide's Open Accessibility settings button above it",
