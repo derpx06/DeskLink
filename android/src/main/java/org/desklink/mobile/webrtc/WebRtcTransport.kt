@@ -381,32 +381,34 @@ class WebRtcTransport(
         // native callback thread, where an exception takes the process down
         // rather than being reported -- so an unrecognised label from the
         // desktop must not be a `require`.
-        if (WebRtcChannel.fromLabel(channel.label()) == null) {
-            Log.w("DeskLink/WebRTC", "Ignoring unknown data channel: ${channel.label()}")
+        // Read once: close() disposes the channel on another thread, and from then on label() throws.
+        val label = channel.label()
+        if (WebRtcChannel.fromLabel(label) == null) {
+            Log.w("DeskLink/WebRTC", "Ignoring unknown data channel: $label")
             runCatching { channel.close() }
             return
         }
-        channels[channel.label()] = channel
-        channel.registerObserver(object : DataChannel.Observer {
+        channels[label] = channel
+        channel.registerObserver(NeverThrows(object : DataChannel.Observer {
             override fun onBufferedAmountChange(previousAmount: Long) {
-                when (channel.label()) {
+                when (label) {
                     WebRtcChannel.EVENTS.label -> eventsSender.onBufferedAmountChange()
                     WebRtcChannel.FILE_DATA.label ->
                         if (channel.bufferedAmount() <= FileV2.IN_FLIGHT_LOW) observer.onFileBufferedLow()
                 }
             }
             override fun onStateChange() {
-                if (channel.state() == DataChannel.State.CLOSED && channel.label() == WebRtcChannel.EVENTS.label) {
+                if (channel.state() == DataChannel.State.CLOSED && label == WebRtcChannel.EVENTS.label) {
                     eventsSender.failAll("The events channel closed")
                 }
                 if (channel.state() == DataChannel.State.OPEN) {
                     stateRef.compareAndSet(TransportState.CONNECTING, TransportState.CONNECTED)
-                    if (channel.label() == WebRtcChannel.CONTROL.label) observer.onControlChannelOpen()
-                    if (channel.label() in REQUIRED_LABELS) observer.onRequiredChannelOpen()
+                    if (label == WebRtcChannel.CONTROL.label) observer.onControlChannelOpen()
+                    if (label in REQUIRED_LABELS) observer.onRequiredChannelOpen()
                 }
             }
             override fun onMessage(buffer: DataChannel.Buffer) {
-                if (channel.label() == WebRtcChannel.FILE_DATA.label) {
+                if (label == WebRtcChannel.FILE_DATA.label) {
                     // Raw binary frames: no envelope, no JSON. Copied once and queued; nothing else happens here.
                     val frame = ByteArray(buffer.data.remaining()).also { buffer.data.get(it) }
                     runCatching { observer.onFileFrame(frame) }.onFailure(observer::onFailure)
@@ -420,13 +422,13 @@ class WebRtcTransport(
                 // peer replacement was enough to trigger it, which is exactly
                 // when it is most likely to happen.
                 runCatching {
-                    if (channel.label() == WebRtcChannel.LIVENESS.label && buffer.data.remaining() > WebRtcChannel.MAX_LIVENESS_ENVELOPE_BYTES) {
+                    if (label == WebRtcChannel.LIVENESS.label && buffer.data.remaining() > WebRtcChannel.MAX_LIVENESS_ENVELOPE_BYTES) {
                         Log.w("DeskLink/WebRTC", "Dropped an oversized liveness message")
                         return
                     }
                     val bytes = ByteArray(buffer.data.remaining()).also { buffer.data.get(it) }
                     val envelope = WebRtcEnvelope.fromJson(String(bytes, Charsets.UTF_8))
-                    require(envelope.channel == channel.label()) {
+                    require(envelope.channel == label) {
                         "WebRTC envelope channel does not match its data channel"
                     }
                     envelope.validate(
@@ -434,11 +436,11 @@ class WebRtcTransport(
                         wireBinding.sessionId,
                         wireBinding.generation,
                     )
-                    if (channel.label() == WebRtcChannel.LIVENESS.label) observer.onLivenessEnvelope(envelope)
+                    if (label == WebRtcChannel.LIVENESS.label) observer.onLivenessEnvelope(envelope)
                     else observer.onEnvelope(envelope)
                 }.onFailure(observer::onFailure)
             }
-        })
+        }))
     }
 
     override fun send(channel: LogicalChannel, payload: ByteArray, callback: TransportCallback) {
