@@ -38,35 +38,38 @@ main() {
   base=${DESKLINK_BASE:-}
   if [ -z "$base" ]; then
     # Not releases/latest: that skips prereleases, and every 0.x release is one.
-    tag=$(curl -fsSL https://api.github.com/repos/derpx06/DeskLink/releases |
-      grep -o '"tag_name": *"v[0-9][^"]*"' | head -n 1 | cut -d'"' -f4)
+    list=$(fetch https://api.github.com/repos/derpx06/DeskLink/releases) ||
+      die "could not reach GitHub (no internet, or too many tries this hour). Try again later"
+    tag=$(printf '%s' "$list" | grep -o '"tag_name": *"v[0-9][^"]*"' | head -n 1 | cut -d'"' -f4)
     [ -n "$tag" ] || die "no release is published yet"
     base=https://github.com/derpx06/DeskLink/releases/download/$tag
   fi
   dir=$(mktemp -d)
   trap 'rm -rf "$dir"' EXIT
   chmod 755 "$dir" # apt reads the file as its own user
-  curl -fsSL -o "$dir/SHA256SUMS" "$base/SHA256SUMS" || die "could not download the checksums"
+  fetch "$base/SHA256SUMS" >"$dir/SHA256SUMS" || die "could not download the checksums"
   if [ "$kind" = flatpak ]; then
     file=$(grep -oE 'desklink-[0-9.]+-x86_64\.flatpak$' "$dir/SHA256SUMS" | head -n 1)
     [ -n "$file" ] || die "this release has no Flatpak"
   fi
   echo "Downloading $file"
-  curl -fSL --progress-bar -o "$dir/$file" "$base/$file" || die "could not download $base/$file"
+  fetch "$base/$file" --progress >"$dir/$file" || die "could not download $base/$file"
   (cd "$dir" && grep " [ *]$file\$" SHA256SUMS | sha256sum -c - >/dev/null) || die "checksum mismatch, nothing installed"
 
   case $kind in
-    ubuntu|debian) $as_root apt-get update && $as_root apt-get install -y "$dir/$file" ;;
-    fedora) $as_root dnf install -y "$dir/$file" ;;
-    tumbleweed) $as_root zypper --no-gpg-checks install -y "$dir/$file" ;;
+    ubuntu|debian)
+      apt_update
+      $as_root apt-get install -y "$dir/$file" || failed ;;
+    fedora) $as_root dnf install -y "$dir/$file" || failed ;;
+    tumbleweed) $as_root zypper --no-gpg-checks install -y "$dir/$file" || failed ;;
     arch) # pacman asks before installing; under `curl | sh` stdin is the script, so ask the terminal
       if (: </dev/tty) 2>/dev/null; then $as_root pacman -U --needed "$dir/$file" </dev/tty
       else $as_root pacman -U --needed --noconfirm "$dir/$file"; fi ||
         die "pacman could not install it; update the system (sudo pacman -Syu) and run this again" ;;
     flatpak)
       has flatpak || { get_flatpak; new_flatpak=1; }
-      flatpak remote-add $scope --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
-      flatpak install $scope --or-update -y "$dir/$file" ;;
+      flatpak remote-add $scope --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo || failed
+      flatpak install $scope --or-update -y "$dir/$file" || failed ;;
   esac
 
   if [ -n "${new_flatpak:-}" ]; then echo "DeskLink is installed. Log out and in once and it is in your apps, or start it now: flatpak run derx06.desklink.com"
@@ -83,19 +86,30 @@ main() {
 
 get_flatpak() {
   echo "Installing Flatpak first"
-  if has apt-get; then $as_root apt-get update && $as_root apt-get install -y flatpak
+  if has apt-get; then apt_update; $as_root apt-get install -y flatpak
   elif has dnf; then $as_root dnf install -y flatpak
   elif has zypper; then $as_root zypper --non-interactive install flatpak
   elif has pacman; then $as_root pacman -S --needed --noconfirm flatpak
   elif has apk; then $as_root apk add flatpak
   elif has xbps-install; then $as_root xbps-install -Sy flatpak
   elif has eopkg; then $as_root eopkg install -y flatpak
-  fi
+  fi || true
   has flatpak || die "Flatpak could not be installed. Set it up (https://flatpak.org/setup), then run this again"
 }
 
+# One broken extra source fails the whole update; the lists that did load are usually enough.
+apt_update() { $as_root apt-get update || echo "Some package sources could not be updated; going on"; }
+# Ubuntu and Debian ship wget, not curl.
+fetch() {
+  if has curl; then
+    if [ "${2:-}" = --progress ]; then curl -fL --progress-bar "$1"; else curl -fsSL "$1"; fi
+  elif has wget; then
+    if [ "${2:-}" = --progress ]; then wget -O - "$1"; else wget -qO - "$1"; fi
+  else die "curl or wget is needed"; fi
+}
 has() { command -v "$1" >/dev/null 2>&1; }
 no_root() { die "installing needs root and there is no sudo here: run this again as root"; }
+failed() { die "the package manager could not install it, see its message above. DeskLink is not installed"; }
 die() { echo "DeskLink: $*" >&2; exit 1; }
 
 # Last line, so a half-downloaded script runs nothing.

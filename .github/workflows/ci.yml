@@ -92,6 +92,9 @@ jobs:
             exit 1
           fi
 
+      - name: Installer
+        run: bash packaging/test-install.sh
+
       - name: Flatpak manifest agrees with the version and SECURITY.md
         run: python3 flatpak/check-manifest.py
 
