@@ -589,6 +589,76 @@ pub(crate) fn take_incoming(device_id: &str, key: &str) -> Option<&'static str> 
     })
 }
 
+/// What came of the person's answer to an ask.
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) enum Answered {
+    /// The computer is locked: the ask stays.
+    Locked,
+    /// It was not waiting any more: nothing was turned on.
+    Expired,
+    /// Declined, or turned on (with a word to show).
+    Done(Option<String>),
+    /// Allowed to see and control the screen: the grant itself is the window's to make, as each system has its own.
+    Control,
+}
+
+/// The person answered `device`'s ask for `key` here. Only an ask that is waiting turns anything on, and only from this
+/// click: a phone's packet never does.
+pub(crate) fn answer(
+    daemon: &super::daemon::DaemonHandle,
+    device: &str,
+    key: &str,
+    allow: bool,
+) -> Answered {
+    use super::daemon::DaemonCommand;
+    // What lets a phone into the terminals, the unlock or the screen is not
+    // granted from a lock screen's notification button: the ask stays.
+    if allow
+        && matches!(key, "terminalAccess" | "unlockNearby" | "control")
+        && crate::desktop_env::locked_sampled() == Some(true)
+    {
+        post_again(device, key);
+        return Answered::Locked;
+    }
+    let Some(key) = take_incoming(device, key) else {
+        return Answered::Expired;
+    };
+    if !allow {
+        note_declined_here(device, key);
+        super::desk_features::push_declined(device, key);
+        return Answered::Done(None);
+    }
+    let id = device.to_string();
+    let mut words = None;
+    match key {
+        "terminalAccess" => daemon.send(DaemonCommand::SetTerminalAccess(id, true)),
+        "unlockNearby" => daemon.send(DaemonCommand::SetUnlockNearby(id, true)),
+        "galleryAccepted" => daemon.send(DaemonCommand::SetGalleryAccept(id, true)),
+        "keepAwakeAllowed" => daemon.send(DaemonCommand::SetKeepAwakeFrom(id, true)),
+        "dndSync" => daemon.send(DaemonCommand::SetDndShare(id, true)),
+        "glide" => {
+            let devices = daemon.devices();
+            words = super::glide::moved_words(
+                super::config::app_settings()
+                    .glide
+                    .as_ref()
+                    .map(|glide| glide.device.as_str()),
+                &id,
+                |device| {
+                    devices
+                        .iter()
+                        .find(|view| view.id == device)
+                        .map(|view| view.name.clone())
+                },
+            );
+            daemon.send(DaemonCommand::SetGlide(id, Some(super::glide::Edge::Right)))
+        }
+        "control" => return Answered::Control,
+        _ => {}
+    }
+    Answered::Done(words)
+}
+
 /// Asks already posted as a notification (so each is posted once per ask).
 static NOTIFIED: Mutex<Vec<(String, &'static str)>> = Mutex::new(Vec::new());
 

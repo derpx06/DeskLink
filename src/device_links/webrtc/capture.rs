@@ -251,7 +251,7 @@ pub(crate) fn take_notices() -> Vec<DaemonEvent> {
 }
 
 /// A Wi-Fi network from a QR code (`WIFI:S:<ssid>;T:<WPA|WEP|nopass>;P:<password>;H:<true>;;`).
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
 pub struct Wifi {
     pub ssid: String,
     /// "WPA", "WEP", or empty for an open network.

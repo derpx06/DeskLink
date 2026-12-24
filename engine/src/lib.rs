@@ -40,6 +40,7 @@ mod sys;
 #[path = "../../src/ticker.rs"]
 mod ticker;
 
+mod api;
 mod os;
 pub(crate) use os::{autostart, desktop_env, dnd_desktop};
 

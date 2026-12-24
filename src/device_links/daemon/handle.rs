@@ -11,7 +11,7 @@ use crate::device_links::device::DeviceView;
 use crate::device_links::webrtc::transfer_board::{self, Finished, TransferRow};
 use crate::device_links::webrtc::{coordinator, terminal_bridge};
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
 pub enum DaemonEvent {
     PingReceived {
         device_id: String,

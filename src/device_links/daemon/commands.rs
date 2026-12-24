@@ -12,7 +12,7 @@ use crate::device_links::transport::{should_surface_send_error, FeatureTransport
 use crate::device_links::webrtc::terminal_bridge;
 use std::sync::Arc;
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, serde::Deserialize)]
 pub enum DaemonCommand {
     Discover,
     RequestPair(String),

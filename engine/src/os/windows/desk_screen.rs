@@ -3,6 +3,7 @@
 
 use std::cell::{Cell, RefCell};
 
+use gst::prelude::*;
 use windows_sys::core::BOOL;
 use windows_sys::Win32::Foundation::{LPARAM, RECT};
 use windows_sys::Win32::Graphics::Gdi::{EnumDisplayMonitors, GetMonitorInfoW, HDC, HMONITOR, MONITORINFO};
@@ -17,6 +18,17 @@ use crate::device_links::webrtc::PeerBackend;
 
 /// The element that shows the phone's picture: it draws into a swap chain the window displays.
 pub(crate) const PICTURE_SINK: &str = "d3d12swapchainsink";
+
+/// The swap chain `sink` draws into, which the window puts in its own picture. It lives as long as the stream.
+pub(crate) fn picture_of(sink: &gst::Element) -> Option<usize> {
+    let chain = sink.property::<gst::glib::Pointer>("swapchain") as usize;
+    (chain != 0).then_some(chain)
+}
+
+/// The window's picture is now this many real pixels.
+pub(crate) fn resize_picture(sink: &gst::Element, width: u32, height: u32) {
+    sink.emit_by_name::<()>("resize", &[&width.max(1), &height.max(1)]);
+}
 
 /// It comes with GStreamer here.
 pub(crate) fn register_picture_sink() {}

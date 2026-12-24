@@ -322,6 +322,12 @@ impl ScreenStream {
             .flatten()
     }
 
+    /// What draws the picture, for `desk_screen` to hand to the window.
+    #[cfg(not(target_os = "linux"))]
+    pub(crate) fn sink(&self) -> Option<&gst::Element> {
+        (!self.inner.stopped.load(Ordering::Acquire)).then_some(&self.inner.sink)
+    }
+
     /// Asks the sender for a keyframe the way a decoder does (an upstream
     /// `GstForceKeyUnit`, which the RTP session turns into a PLI).
     pub(crate) fn request_keyframe(&self) -> bool {

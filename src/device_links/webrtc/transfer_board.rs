@@ -22,7 +22,7 @@ const MAX_FINISHED: usize = 64;
 #[cfg(test)]
 const MAX_FINISHED: usize = 8192;
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
 pub struct TransferRow {
     pub id: String,
     pub device_id: String,
@@ -40,7 +40,7 @@ pub struct TransferRow {
     pub paused: bool,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
 pub enum Outcome {
     /// An incoming file now at this path.
     Received(PathBuf),
@@ -49,7 +49,7 @@ pub enum Outcome {
     Cancelled,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
 pub struct Finished {
     pub id: String,
     pub device_id: String,

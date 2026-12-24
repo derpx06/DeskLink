@@ -660,69 +660,30 @@ impl DesklinkApplication {
     /// the window, the tray). Only an ask that is waiting turns anything on,
     /// and only from this click: a phone's packet never does.
     pub(crate) fn answer_ask(&self, device: &str, key: &str, allow: bool) {
-        use crate::device_links::daemon::DaemonCommand;
-        // What lets a phone into the terminals, the unlock or the screen is not
-        // granted from a lock screen's notification button: the ask stays.
-        if allow
-            && matches!(key, "terminalAccess" | "unlockNearby" | "control")
-            && crate::desktop_env::locked_sampled() == Some(true)
-        {
-            self.main_window()
-                .show_feature_toast("Unlock this computer to allow that");
-            crate::device_links::asks::post_again(device, key);
-            return;
-        }
-        let Some(key) = crate::device_links::asks::take_incoming(device, key) else {
-            // Nothing is turned on for a request that is gone (the gate holds); the click says so.
-            self.main_window()
-                .show_feature_toast("That request has expired");
-            return;
-        };
-        self.withdraw_notification(&crate::device_links::asks::notice_id(device, key));
-        if !allow {
-            crate::device_links::asks::note_declined_here(device, key);
-            crate::device_links::desk_features::push_declined(device, key);
-            return;
-        }
+        use crate::device_links::asks::{self, Answered};
         let Some(daemon) = self.daemon_handle() else {
             return;
         };
-        let id = device.to_string();
-        match key {
-            "terminalAccess" => daemon.send(DaemonCommand::SetTerminalAccess(id, true)),
-            "unlockNearby" => daemon.send(DaemonCommand::SetUnlockNearby(id, true)),
-            "galleryAccepted" => daemon.send(DaemonCommand::SetGalleryAccept(id, true)),
-            "keepAwakeAllowed" => daemon.send(DaemonCommand::SetKeepAwakeFrom(id, true)),
-            "dndSync" => daemon.send(DaemonCommand::SetDndShare(id, true)),
-            "glide" => {
-                let devices = daemon.devices();
-                if let Some(words) = crate::device_links::glide::moved_words(
-                    crate::device_links::config::app_settings()
-                        .glide
-                        .as_ref()
-                        .map(|glide| glide.device.as_str()),
-                    &id,
-                    |device| {
-                        devices
-                            .iter()
-                            .find(|view| view.id == device)
-                            .map(|view| view.name.clone())
-                    },
-                ) {
-                    self.main_window().show_feature_toast(&words);
-                }
-                daemon.send(DaemonCommand::SetGlide(
-                    id,
-                    Some(crate::device_links::glide::Edge::Right),
-                ))
-            }
+        let answered = asks::answer(&daemon, device, key, allow);
+        if !matches!(answered, Answered::Locked | Answered::Expired) {
+            self.withdraw_notification(&asks::notice_id(device, key));
+        }
+        match answered {
+            Answered::Locked => self
+                .main_window()
+                .show_feature_toast("Unlock this computer to allow that"),
+            // Nothing is turned on for a request that is gone (the gate holds); the click says so.
+            Answered::Expired => self
+                .main_window()
+                .show_feature_toast("That request has expired"),
+            Answered::Done(None) => {}
+            Answered::Done(Some(words)) => self.main_window().show_feature_toast(&words),
             // A portal grant: Allow opens the desktop's own dialog.
-            "control" => {
+            Answered::Control => {
                 let window = self.main_window();
                 present_window(&window);
                 crate::window::approve_control(&window, device);
             }
-            _ => {}
         }
     }
 
