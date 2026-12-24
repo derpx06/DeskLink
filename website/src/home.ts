@@ -2,6 +2,7 @@
 import "./site.css";
 import "./home.css";
 import "./theme";
+import "./copy";
 
 const $ = <T extends HTMLElement>(s: string, r: ParentNode = document) => r.querySelector<T>(s)!;
 const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
