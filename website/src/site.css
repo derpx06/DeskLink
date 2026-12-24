@@ -61,7 +61,7 @@ html[data-theme=night] .btn{background:#f5f5f6;color:var(--dark)}
 .btn:active{transform:scale(.97)} @media (hover:hover){.btn:hover{transform:translateY(-2px)}.btn:active{transform:none}}
 .link{font-weight:620;text-decoration-thickness:2px;text-underline-offset:6px;padding:12px 0}
 /* a command with its copy button */
-.line{display:flex;align-items:flex-start;gap:12px;margin:10px 0 14px;padding:10px 10px 10px 16px;border-radius:14px;background:var(--well)}
+.line{display:flex;align-items:center;gap:12px;margin:10px 0 14px;padding:10px 10px 10px 16px;border-radius:14px;background:var(--well)}
 .line code{flex:1;min-width:0;padding:9px 0;font:450 14px/1.55 var(--mono);white-space:pre-wrap;overflow-wrap:anywhere} .line code .w{white-space:nowrap}
 .line button{flex:none;min-width:5.4em;min-height:44px;border:0;border-radius:99px;background:var(--fg);color:var(--bg);font-size:15px;font-weight:640;cursor:pointer} .line button.ok{background:var(--ok)}
 
@@ -76,7 +76,7 @@ html[data-theme=night] .btn{background:#f5f5f6;color:var(--dark)}
 .fx-word{margin:clamp(24px,4vw,64px) 0 .04em;text-align:center;font:460 min(23vw,420px)/1 var(--serif);letter-spacing:-.035em;white-space:nowrap}
 @media (max-width:900px){.fx-top{grid-template-columns:1fr}} @media (max-width:480px){.fx-cols{gap:14px;font-size:15px}.fx-base{padding-bottom:4px}}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms!important;animation-delay:0s!important;animation-iteration-count:1!important;transition-duration:.01ms!important;transition-delay:0s!important}}
-@media (max-width:560px){.line{flex-direction:column;gap:4px;padding:12px 14px}.line button{align-self:stretch}}
+@media (max-width:560px){.line{flex-direction:column;align-items:stretch;gap:4px;padding:12px 14px}.line button{align-self:stretch}}
 @media (max-height:520px){.list{display:none}}
 html[data-theme=night] .fx .btn{color:var(--dark)!important}
 html[data-theme=night] :is(.brand,.links,.list,.tools){background:linear-gradient(var(--well),var(--surface));box-shadow:inset 0 1px 0 rgb(var(--hi)/.22),0 0 0 1px rgb(var(--hi)/.09),0 16px 40px -16px #000}

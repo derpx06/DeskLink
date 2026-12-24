@@ -28,10 +28,17 @@ KDE product and does not interoperate with KDE Connect peers.
 
 ## Install
 
+```sh
+curl -fsSL https://desklink.derpx06.com/install.sh | sh
+```
+
+One command for any x86_64 distribution ([`packaging/install.sh`](packaging/install.sh)): it downloads the right package from the
+newest release, checks it against the release's checksums and installs it. Run it again to update.
+
 ### Supported distributions
 
-Packages are built from this repository, not published for every distribution
-listed: only the Flatpak bundle is ready to install. For the rest, build the package yourself ([`packaging/`](packaging/README.md)).
+Each [release](https://github.com/derpx06/DeskLink/releases) has these packages; the recipes are in [`packaging/`](packaging/README.md).
+
 | Distribution | How | Notes |
 |---|---|---|
 | Any (x86_64) | Flatpak bundle from GitHub Releases | Everything bundled; not a sandbox (see below) |
@@ -39,7 +46,7 @@ listed: only the Flatpak bundle is ready to install. For the rest, build the pac
 | Ubuntu 24.04 LTS and newer | native `.deb` | 24.04 needs the `rustc-1.85` toolchain package; it ships no `gstreamer1.0-gtk4`, which DeskLink bundles |
 | Fedora 43 and newer | native RPM ([`packaging/obs`](packaging/obs)) | H.264 needs `gstreamer1-plugin-openh264` or `gstreamer1-plugin-libav` |
 | openSUSE Tumbleweed (Leap 16 untested) | native RPM (OBS) | H.264 needs `gstreamer-plugins-libav` (Packman) |
-| Arch Linux, Manjaro | build from [`packaging/aur`](packaging/aur); the AUR packages are coming soon | |
+| Arch Linux, Manjaro | native package | Also buildable from [`packaging/aur`](packaging/aur); the AUR packages are coming soon |
 | RHEL 9, AlmaLinux 9, Rocky 9, Debian 12, Ubuntu 22.04 | Flatpak bundle only | Their libadwaita (1.4 or older) is below the 1.5 DeskLink needs, so a native build stops with a message saying so; the Flatpak brings its own |
 | NixOS and Nix | `nix --extra-experimental-features "nix-command flakes" run github:derpx06/DeskLink` ([`flake.nix`](flake.nix)) | Add the flake package to `environment.systemPackages` or home-manager to keep it |
 
@@ -94,8 +101,8 @@ cd DeskLink/packaging/aur/desklink && makepkg -si
 ### GitHub Releases
 
 Each [release](https://github.com/derpx06/DeskLink/releases) has
-`desklink-<version>-x86_64.tar.gz` (the app, built for `/usr`), a Flatpak
-bundle, and the relay server binary. The tarball is built on Arch Linux against
+the `.deb`, `.rpm` and Arch packages, a Flatpak bundle,
+`desklink-<version>-x86_64.tar.gz` (the app, built for `/usr`) and the relay server binary. The tarball is built on Arch Linux against
 its newest GTK, libadwaita, VTE and GStreamer, so it only runs on Arch and its
 derivatives; everywhere else use the Flatpak or build from source. Install it with:
 
@@ -110,7 +117,7 @@ this way are not tracked by the package manager.
 
 ### Debian, Ubuntu, Fedora, openSUSE
 
-Build a package from this repository with the recipes in
+Use the install command above, or build a package from this repository with the recipes in
 [`packaging/`](packaging/README.md) (`dpkg-buildpackage`, `rpmbuild`, or the
 openSUSE Build Service, which publishes repositories for all of them).
 

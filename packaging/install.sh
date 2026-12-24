@@ -1,8 +1,9 @@
 #!/bin/sh
-# One-line install: curl -fsSL <address of this file> | sh
+# Install or update DeskLink with one line, on any distribution:
+#   curl -fsSL https://desklink.derpx06.com/install.sh | sh
 # Downloads the package for this distribution from the newest GitHub release, checks it against the
 # release's SHA256SUMS, and installs it with the system's package manager (which pulls the dependencies).
-# Distributions without a package get the Flatpak. DESKLINK_BASE points at another directory of assets.
+# Distributions without a package get the Flatpak (and Flatpak itself, if it is missing). DESKLINK_BASE points at another directory of assets.
 set -eu
 
 main() {
@@ -29,7 +30,11 @@ main() {
   esac
   [ "${1:-}" = --print ] && { echo "$file"; return; }
 
-  if [ "$(id -u)" = 0 ]; then as_root=; else as_root=sudo; fi
+  # Root installs the Flatpak for everyone: its own --user copy would be in nobody's menu.
+  if [ "$(id -u)" = 0 ]; then as_root= scope=--system
+  elif has sudo; then as_root=sudo scope=--user
+  elif has doas; then as_root=doas scope=--user
+  else as_root=no_root scope=--user; fi
   base=${DESKLINK_BASE:-}
   if [ -z "$base" ]; then
     # Not releases/latest: that skips prereleases, and every 0.x release is one.
@@ -59,12 +64,14 @@ main() {
       else $as_root pacman -U --needed --noconfirm "$dir/$file"; fi ||
         die "pacman could not install it; update the system (sudo pacman -Syu) and run this again" ;;
     flatpak)
-      command -v flatpak >/dev/null || die "install Flatpak first (https://flatpak.org/setup), then run this again"
-      flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
-      flatpak install --user -y "$dir/$file" ;;
+      has flatpak || { get_flatpak; new_flatpak=1; }
+      flatpak remote-add $scope --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
+      flatpak install $scope --or-update -y "$dir/$file" ;;
   esac
 
-  echo "DeskLink is installed."
+  if [ -n "${new_flatpak:-}" ]; then echo "DeskLink is installed. Log out and in once and it is in your apps, or start it now: flatpak run derx06.desklink.com"
+  elif pgrep -x desklink >/dev/null 2>&1; then echo "DeskLink is updated. Quit it and open it again to use the new version."
+  else echo "DeskLink is installed. Open it from your apps."; fi
   case ${XDG_CURRENT_DESKTOP:-} in
     *GNOME*)
       if [ "$kind" != flatpak ] && ! gnome-extensions enable desklink@derx06.github.io 2>/dev/null; then
@@ -74,6 +81,21 @@ main() {
   esac
 }
 
+get_flatpak() {
+  echo "Installing Flatpak first"
+  if has apt-get; then $as_root apt-get update && $as_root apt-get install -y flatpak
+  elif has dnf; then $as_root dnf install -y flatpak
+  elif has zypper; then $as_root zypper --non-interactive install flatpak
+  elif has pacman; then $as_root pacman -S --needed --noconfirm flatpak
+  elif has apk; then $as_root apk add flatpak
+  elif has xbps-install; then $as_root xbps-install -Sy flatpak
+  elif has eopkg; then $as_root eopkg install -y flatpak
+  fi
+  has flatpak || die "Flatpak could not be installed. Set it up (https://flatpak.org/setup), then run this again"
+}
+
+has() { command -v "$1" >/dev/null 2>&1; }
+no_root() { die "installing needs root and there is no sudo here: run this again as root"; }
 die() { echo "DeskLink: $*" >&2; exit 1; }
 
 # Last line, so a half-downloaded script runs nothing.

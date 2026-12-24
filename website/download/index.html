@@ -40,6 +40,13 @@
 
     <h2 id="linux">Linux computer</h2>
     <div class="panel">
+      <h3>One command, any distribution</h3>
+      <p>Open a terminal and run:</p>
+      <div class="line"><code><span class="w">curl</span> <span class="w">-fsSL</span> https:/<wbr>/<wbr>desklink.derpx06.com/<wbr>install.sh <span class="w">| sh</span></code><button type="button" data-copy="curl -fsSL https://desklink.derpx06.com/install.sh | sh">Copy</button></div>
+      <p>It picks the right package for your computer, checks the download and installs it. Run it again to update. For Intel and AMD computers (64-bit). <a href="https://github.com/derpx06/DeskLink/blob/master/packaging/install.sh" rel="noopener">Read the script</a>.</p>
+    </div>
+    <p>Rather do it yourself? Everything it installs is on <a href="https://github.com/derpx06/DeskLink/releases" rel="noopener">GitHub Releases</a>.</p>
+    <div class="panel">
       <h3>Flatpak bundle, any distribution</h3>
       <p>Download <code>desklink-<wbr><i>version</i>-<wbr>x86_64.flatpak</code> from <a href="https://github.com/derpx06/DeskLink/releases" rel="noopener">GitHub Releases</a>, then, in the folder you saved it to:</p>
       <div class="line"><code><span class="w">flatpak</span> <span class="w">remote-add</span> <span class="w">--user</span> <span class="w">--if-not-exists</span> <span class="w">flathub</span> https:/<wbr>/<wbr>dl.flathub.org/<wbr>repo/<wbr>flathub.flatpakrepo</code><button type="button" data-copy="flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo">Copy</button></div>
@@ -48,11 +55,11 @@
       <p>Each release also has a prebuilt tarball, <code>desklink-<wbr><i>version</i>-<wbr>x86_64.tar.gz</code>, for packagers.</p>
     </div>
     <div class="panels pkgs">
-      <div class="panel"><h3>Arch Linux (AUR) <span class="soon">coming soon</span></h3><p><code>desklink</code> and <code>desklink-bin</code>, for Arch, Manjaro and EndeavourOS.</p></div>
-      <div class="panel"><h3>.deb <span class="soon">coming soon</span></h3><p>Debian 13, Ubuntu 24.04 and newer, Linux Mint 22, Pop!_OS 24.04.</p></div>
-      <div class="panel"><h3>.rpm <span class="soon">coming soon</span></h3><p>Fedora 43 and newer, openSUSE Tumbleweed.</p></div>
+      <div class="panel"><h3>Arch package</h3><p>Arch, Manjaro and EndeavourOS.</p></div>
+      <div class="panel"><h3>.deb</h3><p>Debian 13, Ubuntu 24.04 and newer, Linux Mint 22, Pop!_OS 24.04.</p></div>
+      <div class="panel"><h3>.rpm</h3><p>Fedora 43 and newer, openSUSE Tumbleweed.</p></div>
     </div>
-    <p>Until these are published, you can build a native package yourself with the recipes in <a href="https://github.com/derpx06/DeskLink/tree/master/packaging" rel="noopener">packaging/</a>. Debian 12 and Ubuntu 22.04 are too old for a native build; use the Flatpak.</p>
+    <p>Debian 12 and Ubuntu 22.04 are too old for these; use the Flatpak. To build a package yourself, see <a href="https://github.com/derpx06/DeskLink/tree/master/packaging" rel="noopener">packaging/</a>.</p>
     <p>On NixOS, run it straight from the repository with the flake: <code>nix run github:derpx06/DeskLink</code>.</p>
 
     <h2 id="android">Android phone or tablet</h2>
