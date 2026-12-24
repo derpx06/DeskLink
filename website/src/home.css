@@ -7,18 +7,20 @@ html:not([data-theme=night]) .wn,[data-theme=night] .wd{display:none}
 /* ---------- the hero: a violet sky with the name in it, the devices, and the page itself as a white hill in front of them ---------- */
 .stage{position:relative;--rim:61svh;--h1:clamp(26px,min(3.2vw,4.8svh),54px);--say:clamp(82px,10.4svh,116px);--ns:min(22vw,33svh)}
 .hero,.lip{position:absolute;inset:0 0 auto;height:100vh;height:100svh;overflow:hidden} .stage{padding-top:100vh;padding-top:100svh}
-.sky{position:absolute;inset:0;background:radial-gradient(74vw 46svh at 50% 66%,rgba(214,203,255,.95),rgba(170,152,255,.55) 38%,transparent 74%),linear-gradient(180deg,#3d25c4,#5b43e2 34%,#8a76f8 66%);color:#fff} [data-theme=night] .sky{background:radial-gradient(46vw 40svh at 50% 74%,rgb(var(--g2)/.34),transparent 72%),radial-gradient(96vw 46svh at 50% 80%,rgb(var(--g1)/.5),transparent 74%),linear-gradient(var(--sky0),var(--sky1) 76%)}
+.sky{position:absolute;inset:0 0 auto;height:100vh;height:100svh;background:radial-gradient(74vw 46svh at 50% 66%,rgba(214,203,255,.95),rgba(170,152,255,.55) 38%,transparent 74%),linear-gradient(180deg,#3d25c4,#5b43e2 34%,#8a76f8 66%);color:#fff} [data-theme=night] .sky{background:radial-gradient(46vw 40svh at 50% 74%,rgb(var(--g2)/.34),transparent 72%),radial-gradient(96vw 46svh at 50% 80%,rgb(var(--g1)/.5),transparent 74%),linear-gradient(var(--sky0),var(--sky1) 76%)}
 .name{position:absolute;left:0;right:0;top:calc(var(--say) + var(--h1)*1.05 + 2.4svh);margin:-.15em 0 0;padding:.15em 0;text-align:center;font:460 var(--ns)/.8 var(--serif);letter-spacing:-.04em;white-space:nowrap;will-change:transform} .name i,.fx-word i{margin:0 -.14em 0 -.12em;padding:.1em .2em;color:#ffb99a;background:var(--link,linear-gradient(100deg,#ffe2a8 12%,#ffb48c 46%,#ff93b8 86%));-webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent}
 .say{position:absolute;left:var(--pad);right:var(--pad);top:var(--say);text-align:center;color:#fff;will-change:transform} .say h1{font-size:var(--h1);font-weight:460;letter-spacing:-.018em} .say em{margin:-.2em -.12em;padding:.2em .12em;font-weight:430;color:#ffc79a;background:var(--link,linear-gradient(95deg,#ffe0a6,#ffb08f 55%,#ff9fc4));-webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent}
 .hill{position:absolute;left:-15%;width:130%;top:var(--rim);height:calc(100% + 40vw);border-radius:50% 50% 0 0/15vw 15vw 0 0;background:var(--bg);will-change:transform}
 .lip{display:flex;flex-direction:column;justify-content:flex-end;padding:0 20px clamp(14px,2.8svh,34px);pointer-events:none;z-index:3} .lip>*{position:relative;pointer-events:auto} .lip .go{display:flex;justify-content:center;align-items:center;gap:4px 28px} .lip .assure{width:max-content;max-width:100%;margin:8px auto 0;font-size:15px;color:var(--fg2)}
-.tide{position:absolute;inset:0;overflow:hidden;pointer-events:none;display:none} .tide .hill{top:100%} .tide .violet{--face:#5a43e0} .tide .violet::after{content:"";position:absolute;inset:0 11.54%;height:120svh;background:radial-gradient(60vw 50svh at 50% 40svh,rgba(190,176,255,.55),transparent 74%)} [data-theme=night] .tide .violet::after{background:radial-gradient(52vw 60svh at 50% 46svh,rgb(var(--g1)/.42),transparent 76%)}
+.tide{position:absolute;inset:0;overflow:hidden;pointer-events:none;display:none} .tide .hill{top:100%} .tide .violet{--face:#5a43e0} .tide .violet::after{content:"";position:absolute;inset:0 calc(11.54% - 4px);height:120svh;background:radial-gradient(60vw 50svh at 50% 40svh,rgba(190,176,255,.55),transparent 74%)} [data-theme=night] .tide .violet::after{background:radial-gradient(52vw 60svh at 50% 46svh,rgb(var(--g1)/.42),transparent 76%)}
 
 /* ---------- the features. Without the scene (reduced motion, no script) each is its words over a picture; .live pins it ---------- */
 .beat{max-width:1100px;margin:0 auto clamp(64px,8vw,120px);padding:0 var(--pad);scroll-margin-top:100px} .beat h2{font-size:clamp(38px,4.8vw,78px)} .beat p{max-width:33em;margin-top:16px;font-size:clamp(18px,1.4vw,21px);color:var(--fg2)} .beat>img{width:100%;height:auto;margin-top:32px;border-radius:18px;box-shadow:var(--lift)} .wwall{display:grid;grid-template-columns:1fr 1fr;gap:3%;align-items:start;margin-top:32px}
-.show.live{height:calc(100vh*7);height:calc(100svh*7)}
-.live .stage{position:sticky;top:0;height:100vh;height:100svh;padding:0;overflow:hidden;contain:paint} .live .tide{display:block}
-.live .beat{position:absolute;inset:0;max-width:none;margin:0;padding:0;pointer-events:none;visibility:hidden} .live .beat>*{position:absolute} .live .beat>:not(h2,p){display:none}
+.show.live{height:calc(100vh*7);height:calc(100svh*6 + 100lvh)}
+/* As tall as the screen gets once the browser's bars slide away (lvh), or its glow stops short in a straight line above an empty strip;
+   everything placed in it keeps to the part that is always in view (svh). */
+.live .stage,.live .hero{height:100vh;height:100lvh} .live .devs{overflow:visible} .live .stage{position:sticky;top:0;padding:0;overflow:hidden;contain:paint} .live .tide{display:block}
+.live .beat{position:absolute;inset:0 0 auto;height:100vh;height:100svh;max-width:none;margin:0;padding:0;pointer-events:none;visibility:hidden} .live .beat>*{position:absolute} .live .beat>:not(h2,p){display:none}
 .live .beat{--edge:max(var(--pad),calc(50% - var(--half,800px)))} .live .beat.r{--edge:calc(100% - max(var(--pad),calc(50% - var(--half,800px))) - min(33vw,540px))}
 .live .beat h2{left:var(--edge);bottom:calc(50% + 6px);width:min(33vw,540px);font-size:clamp(38px,4.6vw,76px)} .live .beat p{left:var(--edge);top:calc(50% + 16px);width:min(29vw,400px);margin:0}
 .live .beat.mid h2{left:50%;bottom:auto;top:clamp(92px,13vh,140px);width:min(90vw,1100px);margin-left:max(-45vw,-550px);text-align:center} .live .beat.mid p{left:50%;top:auto;bottom:clamp(28px,6vh,64px);width:min(90vw,600px);margin-left:max(-45vw,-300px);text-align:center}
@@ -97,12 +99,14 @@ html:not([data-theme=night]) .wn,[data-theme=night] .wd{display:none}
 /* ---------- light: a lamp behind the devices all the way down, and by night the page lit like a product photo: a black room, one soft
    light behind the laptop, a bright rim along the hill, brushed edges on the devices ---------- */
 .stage{--lamp:rgba(122,102,245,.24);--lamp2:rgba(255,170,140,.2)} [data-theme=night] .stage{--lamp:rgb(var(--g1)/.2);--lamp2:rgb(var(--g2)/.1)}
-.back::after,.milk::after{content:"";position:absolute;left:11.54%;right:11.54%;top:9vw;height:100vh;height:100svh;background:radial-gradient(40vw 46svh at 38% 48%,var(--lamp),transparent 74%),radial-gradient(36vw 42svh at 66% 58%,var(--lamp2),transparent 74%)}
+.back::after,.milk::after{content:"";position:absolute;left:calc(11.54% - 4px);right:calc(11.54% - 4px);top:9vw;height:100vh;height:100svh;background:radial-gradient(40vw 46svh at 38% 48%,var(--lamp),transparent 74%),radial-gradient(36vw 42svh at 66% 58%,var(--lamp2),transparent 74%)}
 /* the hill's edge catches the light: bright in the middle, gone at the sides, with a warm haze rising off it */
 .back,.milk,.tide .violet{--rim2:#fff;--rim1:#ffc9ae;border:2.5px solid transparent;border-bottom:0;background:linear-gradient(var(--face,var(--bg)),var(--face,var(--bg))) padding-box,radial-gradient(64vw 24vw at 50% 0,var(--rim2) 20%,var(--rim1) 58%,transparent 94%) border-box}
 [data-theme=night] .back{box-shadow:0 -10px 60px -6px rgb(var(--hi)/.2)}
-.halo{position:absolute;left:0;right:0;top:calc(var(--rim) - 32svh);height:64svh;pointer-events:none;will-change:transform;background:radial-gradient(56vw 17svh at 50% 54%,rgba(255,238,224,.95),transparent 74%),radial-gradient(84vw 31svh at 50% 56%,rgba(255,170,168,.62),transparent 74%)}
-[data-theme=night] :is(.back,.milk,.tide .violet){--rim1:rgb(var(--g2))} [data-theme=night] .halo{background:radial-gradient(56vw 14svh at 50% 54%,rgb(var(--hi)/.5),transparent 74%),radial-gradient(84vw 30svh at 50% 56%,rgb(var(--g1)/.4),transparent 74%)}
+/* only what shows above the hill, and under a quarter of the window: a phone's Chrome cuts a taller layer into strips and can leave the top one out,
+   which ended the glow in a straight line across the name */
+.halo{position:absolute;left:0;right:0;top:calc(var(--rim) - 20svh);height:calc(20svh + max(4svh,6.5vw));pointer-events:none;will-change:transform;background:radial-gradient(56vw 17svh at 50% 22.56svh,rgba(255,238,224,.95),transparent 74%),radial-gradient(84vw 31svh at 50% 23.84svh,rgba(255,170,168,.62),transparent 74%)}
+[data-theme=night] :is(.back,.milk,.tide .violet){--rim1:rgb(var(--g2))} [data-theme=night] .halo{background:radial-gradient(56vw 14svh at 50% 22.56svh,rgb(var(--hi)/.5),transparent 74%),radial-gradient(84vw 30svh at 50% 23.84svh,rgb(var(--g1)/.4),transparent 74%)}
 [data-theme=night] .tide .violet{--face:var(--sky1)}
 [data-theme=night] :is(.name,.fx-word){-webkit-mask-image:linear-gradient(#000 38%,rgba(0,0,0,.74) 92%);mask-image:linear-gradient(#000 38%,rgba(0,0,0,.74) 92%)}
 [data-theme=night] .lap{box-shadow:0 0 0 22px #060607,0 0 0 25px #a3a19c,0 90px 150px -20px #000}
@@ -150,7 +154,8 @@ html:not([data-theme=night]) .wn,[data-theme=night] .wd{display:none}
     /* depth on the way down: pictures travel a little slower than the page, near things a little faster than what is behind them */
     @keyframes drift{from{translate:0 -6%}to{translate:0 6%}} .places img{scale:1.13;animation:drift linear both;animation-timeline:view()}
     @keyframes near{from{translate:0 var(--by,60px)}} .quick>img,.notes .pile,.bucket .ph,.air .p,.card .peek,.card .scan{animation:near linear both;animation-timeline:view();animation-range:entry 0% cover 48%} .quick>img,.notes .pile{--by:36px;animation-range:entry 0% cover 32%} .bucket .ph{--by:120px} .air .p{--by:70px} .card .peek{--by:90px} .card .scan{--by:90px} .fx-word{--by:.2em;animation:near linear both;animation-timeline:view();animation-range:entry 0% entry 100%}
-    @keyframes rise{from{translate:0 56px;scale:.965}} .tile,.panel,.card{animation:rise linear both;animation-timeline:view();animation-range:entry 0% entry 55%}}
+    /* moved only, never resized: a card that changes size is drawn again at every step. On a phone they stand still: each would be a layer of its own, the whole way down */
+    @keyframes rise{from{translate:0 56px}} @media (min-width:761px){.tile,.panel,.card{animation:rise linear both;animation-timeline:view();animation-range:entry 0% entry 55%}}}
 }
 @media (max-aspect-ratio:9/10){.back::after,.milk::after{background:radial-gradient(90vw 30svh at 34% 48%,var(--lamp),transparent 74%),radial-gradient(84vw 28svh at 72% 60%,var(--lamp2),transparent 74%)}}
 
@@ -203,14 +208,14 @@ html:not([data-theme=night]) .wn,[data-theme=night] .wd{display:none}
   @keyframes draw{from{stroke-dasharray:60;stroke-dashoffset:60}to{stroke-dasharray:60;stroke-dashoffset:0}} @keyframes shut{from{transform:translateY(-4px)}} @keyframes pass{0%{left:0;opacity:0}20%,80%{opacity:1}100%{left:100%;opacity:0}} @keyframes shake{25%{rotate:-9deg}75%{rotate:9deg}}
   .wire::after{content:"";position:absolute;top:50%;left:0;translate:-50% -50%;width:9px;height:9px;border-radius:50%;opacity:0;background:#fff;box-shadow:0 0 18px 5px rgb(var(--hi,255 200 180)/.8)}
   @supports (animation-timeline:view()){.also li,.panel li{view-timeline-name:--cell} :is(.also,.panel) li svg *{animation:draw linear both;animation-timeline:--cell;animation-range:entry 40% cover 38%} .air{view-timeline-name:--air} .wire b path{animation:shut linear both;animation-timeline:--air;animation-range:cover 38% cover 48%}}
-  @media (hover:hover){:is(.also,.panel) li:hover svg *{animation:draw .9s var(--ez);animation-timeline:auto} .panel:hover .wire::after{animation:pass 1.1s .1s var(--ez)} .wid .ok:hover svg{animation:shake .3s 2}}
+  @media (hover:hover){.panel:hover .wire::after{animation:pass 1.1s .1s var(--ez)} .wid .ok:hover svg{animation:shake .3s 2}}
 }
 /* between a phone and a wide window the call and message cards are drawn smaller, so their words and buttons have room */
 @media (min-width:761px) and (max-width:1340px){.notes .pile{zoom:.68}} @media (min-width:761px) and (max-width:1100px){.quick,.notes{grid-column:span 6}.notes .pile{zoom:.58}}
 @media (max-width:389px){.notes .pile{zoom:.5}} @media (max-width:340px){.notes .pile{zoom:.43}}
 
 /* ---------- each scene has its own light: a disc that rises after the hero and travels with the devices. Violet, then peach, then blue ---------- */
-.orb{width:1200px;height:600px;margin:-600px 0 0 -600px;transform-origin:50% 100%;border-radius:600px 600px 0 0;will-change:transform} .orb,.orb::before,.orb::after{background:linear-gradient(rgb(var(--o)/var(--oa)),rgb(var(--o)/0));box-shadow:inset 0 4px 2px -2px var(--oe),0 -34px 90px -40px rgb(var(--o)/.8)}
+.orb{width:1200px;height:600px;margin:-600px 0 0 -600px;transform-origin:50% 100%;border-radius:600px 600px 0 0;clip-path:inset(-160px -160px 0);will-change:transform} /* cut off at the foot: its glow drew a line there */ .orb,.orb::before,.orb::after{background:linear-gradient(rgb(var(--o)/var(--oa)),rgb(var(--o)/0));box-shadow:inset 0 4px 2px -2px var(--oe),0 -34px 90px -40px rgb(var(--o)/.8)}
 .orb{--oa:.62;--oe:#fff;--o:176 160 255} .orb::before,.orb::after{content:"";position:absolute;inset:0;border-radius:inherit;opacity:0;transition:opacity .7s} .orb::before{--o:255 190 172;--oa:.8} .orb::after{--o:158 180 255;--oa:.8}
 [data-theme=night] .orb{--oa:.5;--oe:rgb(var(--hi)/.85);--o:var(--g1)} [data-theme=night] .orb::before{--o:214 104 116;--oa:.42} [data-theme=night] .orb::after{--o:62 88 226;--oa:.5}
 :is([data-beat=copy],[data-beat=remote]) .orb::before,:is([data-beat=files],[data-beat=terminal]) .orb::after{opacity:1}
@@ -236,8 +241,6 @@ html:not([data-theme=night]) .wn,[data-theme=night] .wd{display:none}
   @supports (animation-timeline:view()){
     .bat i{animation:charge linear both;animation-timeline:--cell;animation-range:entry 60% cover 45%} .snd i{animation:grow linear both;animation-timeline:--cell;animation-range:entry calc(30% + var(--n)*3%) cover 42%} @keyframes grow{from{scale:1 .12}}
     /* a heading lights up from left to right as it is scrolled into reading height */
-    @keyframes lit{from{background-position:100% 0}to{background-position:0 0}}
-    .places h2,.also>h2,.panel h2,#get>h2,#faq h2,.fx h2{padding-block:.14em;margin-block:-.14em;background:linear-gradient(90deg,currentColor 47%,color-mix(in srgb,currentColor 24%,transparent) 56%) 0 0/215% 100% no-repeat;-webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent;animation:lit linear both;animation-timeline:view();animation-range:entry 40% cover 40%}
   }
 }
 /* the smallest phones, and a phone on its side */
@@ -245,3 +248,9 @@ html:not([data-theme=night]) .wn,[data-theme=night] .wd{display:none}
 @media (min-width:1700px){.live .beat p{width:460px}}
 @media (min-width:2200px){.live .beat{--half:940px}}
 @media (max-width:760px){#faq details p{max-width:none;padding-right:0;font-size:18px} .wire b{width:38px}}
+/* smooth: every moving thing is a layer of its own, drawn once, and stays one. Nothing answers a pointer that rests while the page scrolls under it */
+.live :is(.hill,.lip,.scr .w-ext){will-change:transform} .live :is(.devs>*,.beat>*){will-change:transform,opacity} .live :is(.beat,.say,.lip>*){will-change:opacity} .live :is(.scr>.pic,.scr>.win:not(.w-home,.w-ext)){will-change:transform,opacity} .live :is(.mirror>.win,.orb::before,.orb::after){will-change:opacity}
+.gone :is(.pp,.re i,.no,.ok){pointer-events:none!important}
+.scrolls :is(.tile,.card,.panel,.also li,#faq summary){pointer-events:none} .scrolls :is(.tile,.card,.panel) :is(a,button),.scrolls #faq summary{pointer-events:auto}
+/* past the hero the phone stands in front of the cards that come out of it */
+.off .pho{z-index:1} .off .clip{z-index:2} @media (max-aspect-ratio:9/10){.off .wid{z-index:2}}
