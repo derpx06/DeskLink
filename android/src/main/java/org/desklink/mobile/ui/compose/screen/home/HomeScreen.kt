@@ -62,6 +62,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.selected
@@ -161,7 +162,9 @@ fun HomeScreen(state: HomeState, actions: HomeActions, finishSetup: (@Composable
     val rail = isWide()
     Box(Modifier.fillMaxSize()) {
         // No background here: the shell paints the page and its glow (which scrolls away with this column, see TrackAtmosphere).
-        BoxWithConstraints(Modifier.fillMaxSize().safeContentHorizontal()) {
+        // Under the full player, a screen reader does not reach this page.
+        val hidden = playerOpen && state.media != null
+        BoxWithConstraints(Modifier.fillMaxSize().then(if (hidden) Modifier.clearAndSetSemantics {} else Modifier).safeContentHorizontal()) {
             val two = maxWidth >= TWO_COLUMNS
                         // Pull down looks for the computer again: the same action as "Try again" (a discovery refresh, nothing destructive).
             var refreshing by remember { mutableStateOf(false) }

@@ -164,9 +164,14 @@ fun FormatSheetHost(c: EditorController) {
 
 /** The link prompt: an address to set, edit or (for an existing link) remove. */
 @Composable
-fun LinkPromptHost(c: EditorController) {
-    val p = c.linkPrompt ?: return
-    var url by remember(p) { mutableStateOf(p.url.orEmpty()) }
+fun LinkPromptHost(c: EditorController, kept: androidx.compose.runtime.MutableState<ArrayList<Any?>?> = remember { mutableStateOf(null) }) {
+    // Turned with the prompt open: the blocks have new keys, so the block's place and text, the selection and what was typed bring it back.
+    remember(c) { kept.value?.let { c.reopenLink(it[0] as Int, it[1] as Int, it[2] as Int, it[3] as String?, it[5] as String) } }
+    val p = c.linkPrompt ?: run { androidx.compose.runtime.SideEffect { kept.value = null }; return }
+    var url by remember(p) { mutableStateOf(kept.value?.get(4) as String? ?: p.url.orEmpty()) }
+    val at = c.state.blocks.indexOfFirst { it.key == p.key }
+    val value = c.state.blocks.getOrNull(at)?.value
+    androidx.compose.runtime.SideEffect { if (value != null) kept.value = arrayListOf(at, value.selection.start, value.selection.end, p.url, url, value.text) }
     DeskDialog(
         onDismissRequest = { c.finishLink(p, null) },
         title = stringResource(if (p.url == null) R.string.nr_link_add_title else R.string.nr_link_edit_title),

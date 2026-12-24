@@ -101,6 +101,17 @@ class TerminalScreen(
         out.toByteArray()
     }
 
+    /** The columns of the run of characters without a space at [col] of [row] (rows above 0 are history, as in a selection). */
+    fun wordAt(col: Int, row: Int): IntRange = synchronized(lock) {
+        fun blank(x: Int) = emulator.getSelectedText(x, row, x, row).isBlank()
+        if (blank(col)) return col..col
+        var first = col
+        while (first > 0 && !blank(first - 1)) first--
+        var last = col
+        while (last < emulator.mColumns - 1 && !blank(last + 1)) last++
+        first..last
+    }
+
     /** A paste of [text]: bracketed when the program asked for that, newlines as Enter, as a desktop terminal does. */
     fun pasteBytes(text: String): ByteArray = input { it.paste(text) }
 

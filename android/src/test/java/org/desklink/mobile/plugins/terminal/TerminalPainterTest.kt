@@ -130,4 +130,13 @@ class TerminalPainterTest {
         assertEquals("rows outside the clip untouched", 0, outside)
         assertTrue("the clipped row was drawn", lit(bitmap, 0, bitmap.width) > 0)
     }
+
+    /** Reverse video fills the page with the text colour: an inverse cell there is painted in the page's own colour, not left out. */
+    @Test
+    fun inverseTextOnAReversedPageKeepsItsBackground() {
+        val screen = TerminalScreen(1, 4, reply = {})
+        screen.write("\u001b[?5h\u001b[7m \u001b[0m ".toByteArray())
+        val bitmap = draw(screen)
+        assertNotEquals(bitmap.getPixel(1, 1), bitmap.getPixel(painter.cellWidth + 1, 1))
+    }
 }

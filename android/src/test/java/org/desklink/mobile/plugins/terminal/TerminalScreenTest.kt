@@ -224,6 +224,17 @@ class TerminalScreenTest {
     }
 
     @Test
+    fun aLongPressTakesTheWholeWord() {
+        val s = screen(4, 20)
+        s.feed("cat ~/a-b.txt \u6f22\u5b57 end")
+        assertEquals(4..12, s.wordAt(7, 0))
+        assertEquals("an empty cell is itself", 3..3, s.wordAt(3, 0))
+        assertEquals("wide characters, from either half", 14..17, s.wordAt(15, 0))
+        assertEquals("to the last column", 19..19, s.wordAt(19, 0))
+        assertEquals("history keeps its rows", 0..0, s.wordAt(0, 3))
+    }
+
+    @Test
     fun pastingHonoursBracketedPasteMode() {
         val s = screen()
         assertEquals("a\rb", s.pasteBytes("a\nb").decodeToString())

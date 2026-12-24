@@ -105,6 +105,32 @@ class NoteRichEditorTest {
         waitBody(id, "see [docs](https://a.io)")
     }
 
+    @Test fun turningThePhoneKeepsTheLinkPromptAndWhatWasTyped() {
+        val id = note("see docs")
+        val restore = androidx.compose.ui.test.junit4.StateRestorationTester(compose)
+        restore.setContent {
+            DeskLinkFixedTheme(ctx, false) { remember { NotesUi(ctx, mutableStateOf<String?>(id)) }.Editor(id, onDone = {}) }
+        }
+        focused(0).performTextInputSelection(TextRange(5, 9))
+        field(0).performKeyInput { keyDown(Key.CtrlLeft); pressKey(Key.K); keyUp(Key.CtrlLeft) }
+        compose.waitUntil(3_000) { compose.onAllNodesWithText("Add link").fetchSemanticsNodes().isNotEmpty() }
+        compose.onNode(hasSetTextAction() and hasText("")).performTextReplacement("https://a.io")
+        restore.emulateSavedInstanceStateRestore()
+        compose.onNodeWithText("https://a.io").assertExists()
+        compose.onNodeWithText("Apply").performClick()
+        waitBody(id, "see [docs](https://a.io)")
+    }
+
+    /** The computer put a line above while the prompt was open: it comes back on its own line, or not at all. */
+    @Test fun theLinkPromptFollowsItsLineNotItsPlace() {
+        val c = org.desklink.mobile.plugins.notes.editor.EditorController(org.desklink.mobile.plugins.notes.editor.EditorState.fromBody("new line\n\nsee docs"))
+        c.reopenLink(0, 4, 8, null, "see docs")
+        assertEquals("see docs", c.state.blocks.single { it.key == c.linkPrompt?.key }.value.text)
+        c.linkPrompt = null
+        c.reopenLink(0, 4, 8, null, "gone")
+        assertEquals(null, c.linkPrompt)
+    }
+
     @Test fun aNewNotePinnedBeforeItsFirstWordStaysPinned() {
         open(null)
         compose.onNodeWithContentDescription("Pin note").performClick()

@@ -419,7 +419,7 @@ class WebRtcFileTransferManager(
         store.remove(id).also { if (keepSource && sender.isSpooled()) Unit }
         TransferHistory.forgetResumable(appContext, id)
         if (store.list().none { it.direction == "send" && it.deviceId == device.deviceId }) {
-            TransferProgress.dropResuming(device.deviceId)
+            TransferProgress.dropResumingSends(device.deviceId)
             org.desklink.mobile.plugins.share.TransferNotification.dropWaiting(device.deviceId)
         }
     }
@@ -481,7 +481,10 @@ class WebRtcFileTransferManager(
                     else -> {
                         // Not live, but a checkpoint from an earlier connection may be waiting: the peer's word ends it.
                         val stored = store.load(id) ?: return
-                        if (stored.deviceId == wire.peerDeviceId && stored.token == message.transferToken) store.remove(id)
+                        if (stored.deviceId == wire.peerDeviceId && stored.token == message.transferToken) {
+                            store.remove(id)
+                            if (stored.direction == "send") dropRows(id)
+                        }
                     }
                 }
             }
@@ -520,6 +523,12 @@ class WebRtcFileTransferManager(
                 link.sendControl(reply(wire, id, message.transferToken, WebRtcFileAction.ERROR).copy(code = FileCodes.REFUSED, message = "folder-refused"))
                 return // answered once: nothing was requested, nothing is stored
             }
+        }
+        // Cancelled here while the connection was away: the computer hears it now, instead of the file starting again.
+        if (cancelledReceives.remove(receiveJob(id))) {
+            store.remove(id)
+            link.sendControl(reply(wire, id, message.transferToken, WebRtcFileAction.CANCEL).copy(code = FileCodes.USER, message = "Cancelled."))
+            return
         }
         val existing = receives[id]
         if (existing != null) {
@@ -905,6 +914,7 @@ class WebRtcFileTransferManager(
      */
     fun cancelJobs(ids: Set<Long>) {
         runner.post {
+            cancelWaitingReceives(ids - receives.keys.map(::receiveJob).toSet())
             receives.entries.filter { receiveJob(it.key) in ids && !folderOffers.containsKey(it.key) && !clipboardOffers.contains(it.key) }
                 .forEach { it.value.cancel(FileCodes.USER, "Cancelled.") }
             sends.entries.filter { shownAs(it.key, ids) || it.value.packet?.isCanceled == true }.forEach {
@@ -932,9 +942,10 @@ class WebRtcFileTransferManager(
         liveSources.remove(id)?.let { runCatching { it.close() } }
         store.remove(id)
         TransferHistory.forgetResumable(appContext, id)
+        dropRows(id)
         // Nothing left to resume for this computer: no "Waiting for <computer>" either.
         if (store.list().none { it.direction == "send" && it.deviceId == device.deviceId }) {
-            TransferProgress.dropResuming(device.deviceId)
+            TransferProgress.dropResumingSends(device.deviceId)
             org.desklink.mobile.plugins.share.TransferNotification.dropWaiting(device.deviceId)
         }
     }
@@ -945,6 +956,8 @@ class WebRtcFileTransferManager(
             currentWire = wire
             startStoredSends(wire)
         }
+        // The computer offers a cut receive again at once: one it has not by then was ended there.
+        runner.postDelayed(WAITING_RECEIVE_MS) { if (currentWire == wire) TransferProgress.dropWaitingReceives(device.deviceId) }
     }
 
     /**
@@ -969,7 +982,7 @@ class WebRtcFileTransferManager(
                 runCatching { source?.close() }
                 store.remove(id)
                 TransferHistory.forgetResumable(appContext, id)
-                TransferProgress.cancel(RESUMED_JOB_BASE + (id.hashCode().toLong() and 0xffffffffL))
+                dropRows(id)
                 // A synced (Bucket) file is not the person's to share again: the engine sends it again by itself.
                 if (stored.meta["folder"] == null) runCatching {
                     org.desklink.mobile.plugins.share.SendAgain.add(appContext, device, id, wire.peerDeviceId, stored.filename, unreadable = stat == null)
@@ -1026,8 +1039,6 @@ class WebRtcFileTransferManager(
         connectionGeneration = wire.generation, transferToken = token,
     )
 
-    private fun receiveJob(transferId: String) = RECEIVE_JOB_BASE + (transferId.hashCode().toLong() and 0xffffffffL)
-
     private fun randomToken(): String = UUID.randomUUID().toString().replace("-", "")
 
     companion object {
@@ -1039,6 +1050,19 @@ class WebRtcFileTransferManager(
 
         /** Job ids for transfers being received, apart from the share plugin's and the resumed sends'. */
         private const val RECEIVE_JOB_BASE = 1L shl 41
+
+        /** How long after a new connection a cut receive may still be offered again. */
+        private const val WAITING_RECEIVE_MS = 30_000L
+
+        private fun receiveJob(transferId: String) = RECEIVE_JOB_BASE + (transferId.hashCode().toLong() and 0xffffffffL)
+
+        /** Receives cancelled here while they waited for the connection (their job ids), refused when offered again. */
+        private val cancelledReceives: MutableSet<Long> = java.util.concurrent.ConcurrentHashMap.newKeySet()
+
+        private fun cancelWaitingReceives(ids: Set<Long>) = ids.filter { it >= RECEIVE_JOB_BASE }.forEach {
+            cancelledReceives += it
+            TransferProgress.cancel(it)
+        }
 
         /** A send cut by a lost link, by its transfer id: the share job its row is shown under, until it resumes under its own. */
         private val pausedShares = java.util.concurrent.ConcurrentHashMap<String, Long>()
@@ -1062,6 +1086,7 @@ class WebRtcFileTransferManager(
 
         /** [cancelJobs] with the computer away (no session, so no manager): what waits to resume is forgotten. */
         fun cancelStored(context: Context, deviceId: String, ids: Set<Long>) {
+            cancelWaitingReceives(ids)
             val store = FileTransferStore(File(context.applicationContext.filesDir, "webrtc-transfers"))
             fun waiting() = store.list().filter { it.direction == "send" && it.deviceId == deviceId }
             waiting().filter { shownAs(it.transferId, ids) }.forEach {
@@ -1070,7 +1095,7 @@ class WebRtcFileTransferManager(
                 TransferHistory.forgetResumable(context, it.transferId)
             }
             if (waiting().isEmpty()) {
-                TransferProgress.dropResuming(deviceId)
+                TransferProgress.dropResumingSends(deviceId)
                 org.desklink.mobile.plugins.share.TransferNotification.dropWaiting(deviceId)
             }
         }

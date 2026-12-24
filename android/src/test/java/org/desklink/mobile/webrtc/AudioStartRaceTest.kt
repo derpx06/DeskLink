@@ -33,4 +33,52 @@ class AudioStartRaceTest {
         sessions.open(AudioSessions.Session("r2", "phone-to-desk", "system"))
         assertFalse(coordinator.startAudioSending(null))
     }
+
+    private fun coordinator(id: String): Pair<WebRtcSessionCoordinator, AudioSessions> {
+        val device = mockk<Device>(relaxed = true)
+        every { device.deviceId } returns id
+        every { device.deviceType } returns org.desklink.mobile.DeviceType.LAPTOP
+        val c = WebRtcSessionCoordinator(app, device, DeviceManager(), terminal = mockk<TerminalClient>(relaxed = true), onStateChanged = { _, _ -> })
+        return c to (WebRtcSessionCoordinator::class.java.getDeclaredField("audioSessions").apply { isAccessible = true }.get(c) as AudioSessions)
+    }
+
+    private fun WebRtcSessionCoordinator.hears(kind: WebRtcRemoteSessionControlKind, id: String, why: String? = null) {
+        val attempt = "a".repeat(32)
+        val message = WebRtcRemoteSessionController(neutralPeer = { false }) { "desk" }
+            .makeMessage(kind, attempt, WebRtcWireBinding("desk", "phone", 1, 1), remoteSessionId = id).copy(reason = why, audioDirection = "desk-to-phone")
+        javaClass.getDeclaredMethod("handleAudioMessageLocked", WebRtcRemoteSessionControlMessage::class.java).apply { isAccessible = true }.invoke(this, message)
+    }
+
+    /** The computer's sound broke there: the switch here does not go on saying "on" over silence. */
+    @Test
+    fun soundThatBrokeAtTheComputerTurnsTheSwitchOff() {
+        val (c, sessions) = coordinator("desk-broke")
+        PhoneAudio.setPlayDeskSound(app, "desk-broke", true)
+        sessions.open(AudioSessions.Session("s1", "desk-to-phone", "system", live = true))
+        c.hears(WebRtcRemoteSessionControlKind.AUDIO_STOP, "s1", "screen-share-ended")
+        org.junit.Assert.assertTrue("only the picture ended", PhoneAudio.playDeskSound(app, "desk-broke"))
+        sessions.open(AudioSessions.Session("s2", "desk-to-phone", "system", live = true))
+        c.hears(WebRtcRemoteSessionControlKind.AUDIO_STOP, "s2", "unavailable")
+        assertFalse(PhoneAudio.playDeskSound(app, "desk-broke"))
+    }
+
+    /** Off right after on: the computer's "it plays now" for the sound just ended is not new sound. */
+    @Test
+    fun aLateReadyForAnEndedSoundIsIgnored() {
+        val (c, sessions) = coordinator("desk-late")
+        sessions.open(AudioSessions.Session("s3", "desk-to-phone", "system"))
+        c.stopDeskSound()
+        c.hears(WebRtcRemoteSessionControlKind.AUDIO_READY, "s3")
+        org.junit.Assert.assertNull(sessions.hearing)
+    }
+
+    /** "No answer" was said and the switch went back: the answer that comes after it plays nothing. */
+    @Test
+    fun anAnswerAfterNoAnswerWasToldPlaysNothing() {
+        val (c, sessions) = coordinator("desk-slow")
+        sessions.open(AudioSessions.Session("s4", "desk-to-phone", "system"))
+        c.javaClass.getDeclaredMethod("noAnswer", String::class.java).apply { isAccessible = true }.invoke(c, "s4")
+        c.hears(WebRtcRemoteSessionControlKind.AUDIO_READY, "s4")
+        org.junit.Assert.assertNull(sessions.hearing)
+    }
 }

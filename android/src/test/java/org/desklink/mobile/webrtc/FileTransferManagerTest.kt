@@ -1455,4 +1455,19 @@ class FileTransferManagerTest {
         assertArrayEquals(a, deliveredBytes(byName.getValue("a.bin")))
         assertArrayEquals(b, deliveredBytes(byName.getValue("b.bin")))
     }
+
+    /** Cancelled here while the connection was away: the computer is told when it offers the rest, and nothing starts again. */
+    @Test
+    fun aReceiveCancelledWhileItWaitedIsRefusedWhenItIsOfferedAgain() {
+        val again = offer()
+        desk.manager.cancelJobs(setOf(receiveJob(again.transferId)))
+        desk.manager.handleControl(deskWire, again)
+        while (desk.runner.runPending()) Unit
+        assertEquals(WebRtcFileAction.CANCEL, desk.sent.single().action)
+        assertEquals(FileCodes.USER, desk.sent.single().code)
+        // Sent once more by the person at the computer: a new offer is taken as ever.
+        desk.manager.handleControl(deskWire, offer())
+        while (desk.runner.runPending()) Unit
+        assertEquals(WebRtcFileAction.ACCEPT, desk.sent.last().action)
+    }
 }

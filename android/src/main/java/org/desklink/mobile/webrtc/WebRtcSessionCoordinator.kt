@@ -160,7 +160,8 @@ class WebRtcSessionCoordinator(
     private fun pushViewerState() {
         val s = remoteSession.snapshot()
         device.getPlugin(ScreenControlPlugin::class.java)?.onViewerState(s.viewer, s.viewerReason)
-        if (ScreenExchange.isEnded(s.viewer)) endHearingLocked(notifyPeer = true)
+        // Sound the person turned on by itself (the Sound sheet) goes on without the picture.
+        if (ScreenExchange.isEnded(s.viewer) && !org.desklink.mobile.plugins.audio.PhoneAudio.playDeskSound(context, device.deviceId)) endHearingLocked(notifyPeer = true)
     }
 
     init {
@@ -1856,6 +1857,9 @@ class WebRtcSessionCoordinator(
 
     private val audioSessions = org.desklink.mobile.plugins.audio.AudioSessions()
 
+    /** The desk sound last ended here: its `audio-ready` may still be on the way, and is not sound the desk started by itself. */
+    private var endedHearing: String? = null
+
     private fun sendAudioLocked(
         kind: WebRtcRemoteSessionControlKind,
         session: org.desklink.mobile.plugins.audio.AudioSessions.Session,
@@ -1878,8 +1882,7 @@ class WebRtcSessionCoordinator(
         // A phone or tablet asks its owner first, and gives them a minute.
         val audio = org.desklink.mobile.plugins.audio.PhoneAudio
         afterAnswerWait(if (neutralPeer) audio.ASK_TIMEOUT_MS else audio.ANSWER_WAIT_MS) {
-            val silent = synchronized(lock) { audioSessions.hearing?.takeIf { it.remoteSessionId == id && !it.live }?.also { audioSessions.end(id) } } != null
-            if (silent) {
+            if (noAnswer(id)) {
                 org.desklink.mobile.plugins.audio.PhoneAudio.setPlayDeskSound(context, device.deviceId, false)
                 tellSound(R.string.audio_no_answer)
             }
@@ -1910,6 +1913,15 @@ class WebRtcSessionCoordinator(
         android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(then, ms)
     }
 
+    /** The sound asked for as [id] never came: it is given up, and an answer after this starts nothing. */
+    private fun noAnswer(id: String): Boolean = synchronized(lock) {
+        val silent = audioSessions.hearing?.takeIf { it.remoteSessionId == id && !it.live } ?: return false
+        audioSessions.end(id)
+        endedHearing = id
+        sendAudioLocked(WebRtcRemoteSessionControlKind.AUDIO_STOP, silent)
+        true
+    }
+
     private fun tellSound(message: Int) = org.desklink.mobile.ui.compose.components.DeskToast.show(context, context.getString(message, device.name), true)
 
     /** The id asked with, or null without a link. */
@@ -1926,6 +1938,7 @@ class WebRtcSessionCoordinator(
     fun stopDeskSound() = synchronized(lock) {
         val session = audioSessions.hearing ?: return@synchronized
         audioSessions.end(session.remoteSessionId)
+        endedHearing = session.remoteSessionId
         transport?.setAudioPlayout(false)
         if (org.desklink.mobile.plugins.audio.PhoneAudio.hearingFrom == device.deviceId) org.desklink.mobile.plugins.audio.PhoneAudio.hearingFrom = null
         sendAudioLocked(WebRtcRemoteSessionControlKind.AUDIO_STOP, session)
@@ -1947,6 +1960,7 @@ class WebRtcSessionCoordinator(
     private fun endHearingLocked(notifyPeer: Boolean) {
         val session = audioSessions.hearing ?: return
         audioSessions.end(session.remoteSessionId)
+        endedHearing = session.remoteSessionId
         transport?.setAudioPlayout(false)
         if (org.desklink.mobile.plugins.audio.PhoneAudio.hearingFrom == device.deviceId) org.desklink.mobile.plugins.audio.PhoneAudio.hearingFrom = null
         if (notifyPeer) sendAudioLocked(WebRtcRemoteSessionControlKind.AUDIO_STOP, session, reason = "screen-share-ended")
@@ -2004,6 +2018,7 @@ class WebRtcSessionCoordinator(
                 }
             }
             WebRtcRemoteSessionControlKind.AUDIO_READY -> {
+                if (message.remoteSessionId == endedHearing) return
                 val session = audioSessions.ready(message.remoteSessionId)
                     // A2 lets the desk start its sound here unasked ("Play on <phone>"): taken when
                     // "Let <desk> play sound here" is on (default), refused otherwise.
@@ -2049,7 +2064,11 @@ class WebRtcSessionCoordinator(
                     if (audio.hearingFrom == device.deviceId) audio.hearingFrom = null
                     publish("AudioStopped", message.reason)
                     // Refused, or switched off at the computer: the choice goes too, or every switch would say on and each reconnect ask again.
-                    if (message.kind == WebRtcRemoteSessionControlKind.AUDIO_DENIED || message.reason == "stopped") audio.setPlayDeskSound(context, device.deviceId, false)
+                    val broke = message.kind == WebRtcRemoteSessionControlKind.AUDIO_STOP && message.reason == "unavailable"
+                    if (message.kind == WebRtcRemoteSessionControlKind.AUDIO_DENIED || message.reason == "stopped" || broke) audio.setPlayDeskSound(context, device.deviceId, false)
+                    if (broke) tellSound(R.string.audio_desk_broke)
+                    // It ended with the picture it had joined, but the person wants it by itself: asked for again.
+                    if (message.reason == "screen-share-ended" && audio.playDeskSound(context, device.deviceId)) requestDeskSoundLocked()
                     // The desk refused the sound the person asked for: say why (busy, unsupported, no share), not a switch that reads on and a silence.
                     if (message.kind == WebRtcRemoteSessionControlKind.AUDIO_DENIED) tellSound(org.desklink.mobile.plugins.audio.PhoneAudio.deskRefusalRes(message.reason))
                 } else {

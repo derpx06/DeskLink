@@ -87,6 +87,13 @@ public class ClipboardFloatingActivity extends AppCompatActivity {
                 finish();
                 return;
             }
+            String noTaker = asked && target == null ? ClipboardPlugin.noTaker(this) : null;
+            if (noTaker != null) {
+                ClipboardOffer.INSTANCE.cancel(this);
+                DeskToast.system(this, noTaker, true);
+                finish();
+                return;
+            }
             boolean sent = target != null ? target.sendNow() : ClipboardListener.instance(this).sync(asked);
             ClipboardOffer.INSTANCE.cancel(this);
             if (asked) {

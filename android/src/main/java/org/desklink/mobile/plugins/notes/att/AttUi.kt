@@ -512,7 +512,7 @@ fun AttGallery(env: AttEnv, readOnly: Boolean) {
 fun AttRenameDialog(env: AttEnv) {
     val target = env.renameTarget ?: return
     val t = tokens
-    var text by remember(target.first) { mutableStateOf(target.second) }
+    val text = target.second
     DeskDialog(
         onDismissRequest = { env.renameTarget = null },
         title = stringResource(R.string.att_rename_title),
@@ -521,7 +521,7 @@ fun AttRenameDialog(env: AttEnv) {
     ) {
         val hint = stringResource(R.string.att_rename_hint)
         BasicTextField(
-            value = text, onValueChange = { text = it.replace("\n", "").take(80) }, singleLine = true,
+            value = text, onValueChange = { env.renameTarget = target.first to it.replace("\n", "").take(80) }, singleLine = true,
             textStyle = DeskLinkType.body.copy(color = t.text), cursorBrush = SolidColor(t.accent),
             modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).background(t.surface2, RoundedCornerShape(12.dp)).padding(12.dp).semantics { contentDescription = hint },
         )

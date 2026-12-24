@@ -307,7 +307,7 @@ class TerminalPainter(private val regular: Typeface, private val bold: Typeface)
     ) {
         val effect = resolve(style, palette, reverseAll, selected, cursor, cursorShape)
         val x = col * cellWidth
-        paintBackground(canvas, x, y, cols * cellWidth, palette)
+        paintBackground(canvas, x, y, cols * cellWidth, palette, reverseAll)
         if (count > 0 && effect and TextStyle.CHARACTER_ATTRIBUTE_INVISIBLE == 0) {
             runPaint.typeface = if (effect and (TextStyle.CHARACTER_ATTRIBUTE_BOLD) != 0) bold else regular
             runPaint.textSkewX = if (effect and TextStyle.CHARACTER_ATTRIBUTE_ITALIC != 0) -0.2f else 0f
@@ -318,8 +318,9 @@ class TerminalPainter(private val regular: Typeface, private val bold: Typeface)
         drawCursorShape(canvas, cursor, cursorShape, x, y, cols * cellWidth, palette)
     }
 
-    private fun paintBackground(canvas: Canvas, x: Int, y: Int, w: Int, palette: IntArray) {
-        if (backColor == palette[TextStyle.COLOR_INDEX_BACKGROUND]) return
+    private fun paintBackground(canvas: Canvas, x: Int, y: Int, w: Int, palette: IntArray, reverseAll: Boolean) {
+        // The page is already filled with this colour.
+        if (backColor == palette[if (reverseAll) TextStyle.COLOR_INDEX_FOREGROUND else TextStyle.COLOR_INDEX_BACKGROUND]) return
         fill.color = backColor
         canvas.drawRect(x.toFloat(), y.toFloat(), (x + w).toFloat(), (y + cellHeight).toFloat(), fill)
     }
@@ -391,7 +392,7 @@ class TerminalPainter(private val regular: Typeface, private val bold: Typeface)
         val effect = resolve(style, palette, reverseAll, selected, cursor, cursorShape)
         val x = col * cellWidth
         val w = width * cellWidth
-        paintBackground(canvas, x, y, w, palette)
+        paintBackground(canvas, x, y, w, palette, reverseAll)
         if (effect and TextStyle.CHARACTER_ATTRIBUTE_INVISIBLE == 0) {
             fill.color = foreColor
             when {

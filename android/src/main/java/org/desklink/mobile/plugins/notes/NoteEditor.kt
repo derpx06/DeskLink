@@ -191,7 +191,7 @@ internal fun NotesUi.EditorScreen(start: String, embedded: Boolean, inPane: Bool
     fun scrollToBlock(index: Int) { scope.launch { listState.animateScrollToItem(headerItems + index.coerceAtLeast(0)) } }
     c.noteTitles = { NotesStore.notes(context).filter { it.id != id && !it.isTrashed }.map { it.title.ifBlank { it.label } } }
     PickerHost(c)
-    LinkPromptHost(c)
+    LinkPromptHost(c, rememberSaveable { mutableStateOf<ArrayList<Any?>?>(null) })
     FormatSheetHost(c)
 
     // A new note is ready to type in: with nothing focused, a key press went to the Back button and closed it.
@@ -231,10 +231,11 @@ internal fun NotesUi.EditorScreen(start: String, embedded: Boolean, inPane: Bool
 
     // Attachments (notes-att-v1): the note's manifest follows the store; a new note is saved first so the blob has a note to belong to.
     val attScope = androidx.compose.runtime.rememberCoroutineScope()
+    val attOpen = rememberSaveable(saver = org.desklink.mobile.plugins.notes.att.AttOpen.Saver) { org.desklink.mobile.plugins.notes.att.AttOpen() }
     val att = remember(c) {
         org.desklink.mobile.plugins.notes.att.AttEnv(context, attScope, { id }, {
             id ?: create()
-        }, c)
+        }, c, attOpen)
     }
     DisposableEffect(att) { onDispose { att.gone = true } }
     att.meta = remember(revision, id) { id?.let { NotesStore.note(context, it)?.meta } ?: NoteMeta.EMPTY }
@@ -471,8 +472,9 @@ internal fun NotesUi.EditorScreen(start: String, embedded: Boolean, inPane: Bool
             if (!inPane) toolbar()
             Spacer(Modifier.windowInsetsBottomHeight(WindowInsets.navigationBars))
         }
-        att.viewing?.let { org.desklink.mobile.plugins.notes.att.AttViewer(att, it, readOnly) }
+        // The gallery first: after the phone is turned both windows open again in this order, and the picture is the one on top.
         if (att.gallery) org.desklink.mobile.plugins.notes.att.AttGallery(att, readOnly)
+        att.viewing?.let { org.desklink.mobile.plugins.notes.att.AttViewer(att, it, readOnly) }
         org.desklink.mobile.plugins.notes.att.AttRenameDialog(att)
     }
     }

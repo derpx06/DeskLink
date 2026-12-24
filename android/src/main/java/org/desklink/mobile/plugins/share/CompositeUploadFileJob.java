@@ -140,6 +140,11 @@ public class CompositeUploadFileJob extends BackgroundJob<Device, Void> {
             // First: from here on [networkPacketList] is only read (an add after this goes to a new job, it is not
             // accepted and then released below), so the loops need no lock.
             close();
+            // Cancelled by the person: nothing failed, and nothing is offered again.
+            if (isCancelled()) {
+                uploadNotification.cancel();
+                return;
+            }
             if (lastFailure instanceof org.desklink.mobile.webrtc.TransferResumingException) {
                 // Not failed: the file is kept and resumes by itself when the desk is back.
                 ShareQueue.waits(getDevice().getDeviceId(), getId(), sourcesLeft());
@@ -294,6 +299,7 @@ public class CompositeUploadFileJob extends BackgroundJob<Device, Void> {
                 packet = currentNetworkPacket;
             }
             if (packet == null || totalPayloadSize <= 0) return;
+            TransferProgress.heard(getId());
             float send = totalSend + (packet.getPayloadSize() * ((float)percent / 100));
             int progress = (int)((send * 100) / totalPayloadSize);
 

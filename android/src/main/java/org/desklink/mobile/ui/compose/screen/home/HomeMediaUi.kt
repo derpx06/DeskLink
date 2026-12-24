@@ -733,7 +733,7 @@ internal fun NowPlayingOverlay(media: HomeMedia?, actions: HomeActions, cardArt:
                                 Text(shown.subtitleFallback, style = DeskLinkType.meta, color = t.textDim)
                                 SeekBar(shown, palette, actions.onSeek, compact = false)
                                 Controls(shown, actions, palette, playSize = 72.dp, reduced)
-                                shown.volume?.let { level -> VolumeRow(level, palette, actions.onVolume) }
+                                shown.volume?.let { level -> VolumeRow(level, palette, !shown.stale, actions.onVolume) }
                             }
                         }
                     } else {
@@ -747,7 +747,7 @@ internal fun NowPlayingOverlay(media: HomeMedia?, actions: HomeActions, cardArt:
                                 Titles(shown, reduced, DeskLinkType.npTitle, DeskLinkType.npArtist, alignCenter = true)
                                 SeekBar(shown, palette, actions.onSeek, compact = true)
                                 Controls(shown, actions, palette, playSize = 72.dp, reduced)
-                                shown.volume?.let { level -> VolumeRow(level, palette, actions.onVolume) }
+                                shown.volume?.let { level -> VolumeRow(level, palette, !shown.stale, actions.onVolume) }
                             }
                         }
                     }
@@ -769,7 +769,7 @@ private fun Backdrop(media: HomeMedia) {
 }
 
 @Composable
-private fun VolumeRow(level: Int, palette: MediaPalette, onVolume: (Int) -> Unit) {
+private fun VolumeRow(level: Int, palette: MediaPalette, enabled: Boolean, onVolume: (Int) -> Unit) {
     val t = tokens
     var dragging by remember { mutableStateOf(false) }
     var dragValue by remember { mutableFloatStateOf(level / 100f) }
@@ -786,7 +786,7 @@ private fun VolumeRow(level: Int, palette: MediaPalette, onVolume: (Int) -> Unit
                 onVolume((dragValue * 100).toInt())
                 dragging = false
             },
-            enabled = true,
+            enabled = enabled,
             accent = palette.accent,
             dragging = dragging,
             modifier = Modifier.weight(1f).semantics {

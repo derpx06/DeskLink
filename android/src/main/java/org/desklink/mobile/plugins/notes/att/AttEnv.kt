@@ -35,16 +35,18 @@ class AttEnv(
     val noteId: () -> String?,
     val ensureNote: () -> String?,
     val c: EditorController,
+    /** What is open over the note, kept when the phone is turned. */
+    kept: AttOpen = AttOpen(),
 ) {
     var meta: NoteMeta by mutableStateOf(NoteMeta.EMPTY)
     /** The editor was left (or shows a newer version): what is still being stored goes into the note itself, not the screen. */
     var gone = false
     var menu by mutableStateOf(false)
-    var viewing by mutableStateOf<String?>(null)
-    var gallery by mutableStateOf(false)
+    var viewing by kept.viewing
+    var gallery by kept.gallery
 
-    /** The attachment being renamed: (hash, current name), or null. */
-    var renameTarget by mutableStateOf<Pair<String, String>?>(null)
+    /** The attachment being renamed: (hash, the name as typed so far), or null. */
+    var renameTarget by kept.rename
 
     /** Opens the picker named [what]: `image` (photo or video), `file`, `camera`, `paste`. Set by [rememberAttPickers]. */
     var launch: (String) -> Unit = {}
@@ -133,6 +135,20 @@ class AttEnv(
             withContext(Dispatchers.IO) { Attachments.remove(context, id, hash) }
             toast(context.getString(R.string.att_removed))
         }
+    }
+}
+
+/** The picture, the list and the rename dialog open over a note; [Saver] brings them back after the phone is turned. */
+class AttOpen(viewing: String? = null, gallery: Boolean = false, rename: Pair<String, String>? = null) {
+    val viewing = mutableStateOf(viewing)
+    val gallery = mutableStateOf(gallery)
+    val rename = mutableStateOf(rename)
+
+    companion object {
+        val Saver = androidx.compose.runtime.saveable.listSaver<AttOpen, Any?>(
+            save = { listOf(it.viewing.value, it.gallery.value, it.rename.value?.first, it.rename.value?.second) },
+            restore = { AttOpen(it[0] as String?, it[1] as Boolean, (it[2] as String?)?.let { hash -> hash to (it[3] as String) }) },
+        )
     }
 }
 

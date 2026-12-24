@@ -119,6 +119,33 @@ class CompositeUploadFileJobTest {
         assertEquals(false, accepted)
     }
 
+    /** Cancel ends it quietly: no red "failed" card, and nothing is sent again by itself. */
+    @Test
+    fun aCancelledShareIsNotAFailure() {
+        ShareQueue.forgetDevice(app, "desk")
+        ShareQueue.add(app, "desk", uris)
+        lateinit var job: CompositeUploadFileJob
+        val device = mockk<Device>(relaxed = true) {
+            every { context } returns app
+            every { deviceId } returns "desk"
+            every { name } returns "Desk"
+            every { sendPacketBlocking(any(), any(), any()) } answers { job.cancel(); false }
+        }
+        var failed = false
+        job = CompositeUploadFileJob(device, object : BackgroundJob.Callback<Void?> {
+            override fun onResult(job: BackgroundJob<*, *>, result: Void?) = Unit
+            override fun onError(job: BackgroundJob<*, *>, error: Throwable) { failed = true }
+        })
+        job.setBackgroundJobHandler(mockk<BackgroundJobHandler>(relaxed = true))
+        uris.forEach { text ->
+            job.addNetworkPacket(NetworkPacket("desklink.share.request").also { it["filename"] = text; TransferHistory.rememberSource(it, Uri.parse(text)) })
+        }
+        job.run()
+        assertFalse(failed)
+        org.junit.Assert.assertNull(TransferProgress.failedFor("desk")?.takeIf { it.jobId == job.id })
+        assertEquals(emptyList<String>(), ShareQueue.pending(app, "desk"))
+    }
+
     @Test
     fun theThirdNotReadyInARowGivesUpWithOneCard() {
         ShareQueue.forgetDevice(app, "desk")

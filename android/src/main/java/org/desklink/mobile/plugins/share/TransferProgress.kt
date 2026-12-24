@@ -42,6 +42,19 @@ object TransferProgress {
     /** By job, in the order they started: a second transfer never takes the row (and its Cancel) of the one on show. */
     private var rows by mutableStateOf(emptyMap<Long, Transfer>())
 
+    /** When each job last reported anything, its percent moved or not: a cut link reports nothing. */
+    private val heard = java.util.concurrent.ConcurrentHashMap<Long, Long>()
+
+    /** Something of [jobId] crossed just now (its percent may stay the same for a while on a large file). */
+    @JvmStatic
+    fun heard(jobId: Long) { heard[jobId] = SystemClock.elapsedRealtime() }
+
+    /** The speed worth showing: none once nothing has been heard for [QUIET_MS]. */
+    fun speed(row: Transfer, now: Long = SystemClock.elapsedRealtime()): Long =
+        row.bytesPerSecond.takeIf { now - maxOf(row.updatedAt, heard[row.jobId] ?: 0L) < QUIET_MS } ?: 0L
+
+    private const val QUIET_MS = 3_000L
+
     /** The one that moved last, whichever computer it is with. */
     val current: Transfer? get() = rows.values.maxByOrNull { it.updatedAt }
 
@@ -49,11 +62,13 @@ object TransferProgress {
     private fun change(edit: (Map<Long, Transfer>) -> Map<Long, Transfer>) {
         val now = SystemClock.elapsedRealtime()
         rows = edit(rows).filterValues { !it.finished || it.resuming || now - it.updatedAt < SHOW_FINISHED_MS }
+        heard.keys.retainAll(rows.keys)
     }
 
     @JvmStatic
     @JvmOverloads
     fun update(deviceId: String, jobId: Long, upload: Boolean, title: String?, percent: Int?, totalBytes: Long = 0) {
+        heard(jobId)
         val previous = rows[jobId]?.takeIf { it.deviceId == deviceId }
         val now = SystemClock.elapsedRealtime()
         val total = totalBytes.takeIf { it > 0 } ?: previous?.totalBytes ?: 0
@@ -106,18 +121,27 @@ object TransferProgress {
     /** The paused send for [deviceId] will never resume (discarded): its "resumes when back" row goes. */
     @JvmStatic
     fun dropResuming(deviceId: String) {
-        change { all -> all.filterValues { !(it.deviceId == deviceId && it.resuming) } }
+        dropWaitingReceives(deviceId)
+        dropResumingSends(deviceId)
+    }
+
+    @JvmStatic
+    fun dropResumingSends(deviceId: String) {
+        change { all -> all.filterValues { !(it.deviceId == deviceId && it.resuming && it.upload) } }
         widgets()
         notify { TransferNotification.dropWaiting(deviceId) }
     }
 
-    /** A receive cut by a lost link: gone from the row, but the same id comes back when it resumes (not a cancel). */
+    /** A receive cut by a lost link: its row says it waits, and the same id moves on when the computer sends the rest. */
     @JvmStatic
     fun suspended(jobId: Long) {
-        change { it - jobId }
+        change { all -> all[jobId]?.let { all + (jobId to it.copy(resuming = true, bytesPerSecond = 0, updatedAt = SystemClock.elapsedRealtime())) } ?: all }
         widgets()
         notify { TransferNotification.suspended(jobId) }
     }
+
+    /** The computer has been back a while and did not go on with these receives (cancelled there): their waiting rows go. */
+    fun dropWaitingReceives(deviceId: String) = change { all -> all.filterValues { !(it.deviceId == deviceId && it.resuming && !it.upload) } }
 
     @JvmStatic
     fun cancel(jobId: Long) {
@@ -142,6 +166,19 @@ object TransferProgress {
         return mine.firstOrNull { !it.finished && !it.resuming } ?: mine.firstOrNull { it.resuming }
             ?: mine.lastOrNull { now - it.updatedAt < SHOW_FINISHED_MS }
     }
+
+    /** The other transfers with [deviceId] that have not ended, beside the one [visibleFor] shows. */
+    fun othersFor(deviceId: String): List<Transfer> {
+        val shown = visibleFor(deviceId)?.jobId
+        return rows.values.filter { it.deviceId == deviceId && !it.finished && it.jobId != shown }
+    }
+
+    /** One that failed with [deviceId] in the last few seconds, whatever else is running. */
+    fun failedFor(deviceId: String, now: Long = SystemClock.elapsedRealtime()): Transfer? =
+        rows.values.lastOrNull { it.deviceId == deviceId && it.finished && it.failed && now - it.updatedAt < SHOW_FINISHED_MS }
+
+    /** The transfers with [deviceId] that have not ended. */
+    fun liveIds(deviceId: String): LongArray = rows.values.filter { it.deviceId == deviceId && !it.finished }.map { it.jobId }.toLongArray()
 
     /** Cancels what [visibleFor] shows for [deviceId]; false when nothing was running. */
     fun cancelShown(context: android.content.Context, deviceId: String): Boolean {

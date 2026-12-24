@@ -149,8 +149,9 @@ class ClipboardListener private constructor(ctx: Context) {
             androidx.lifecycle.ProcessLifecycleOwner.get().lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.STARTED)
         }.getOrDefault(false)
         val own = remoteSetAt != 0L && SystemClock.elapsedRealtime() - remoteSetAt < 2_000
-        if (inFront) {
-            execute { org.desklink.mobile.helpers.AppLog.event("clipboard", "copy seen, app in front") }
+        // Before Android 10 a copy may be read from behind too.
+        if (inFront || Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
+            execute { org.desklink.mobile.helpers.AppLog.event("clipboard", if (inFront) "copy seen, app in front" else "copy seen, app behind") }
             ClipboardOffer.cancel(context)
             sync(force = false)
             return
@@ -295,7 +296,11 @@ class ClipboardListener private constructor(ctx: Context) {
         ClipboardOffer.cancel(context)
         Log.i(TAG, "clipboard: image to ${targets.size} desk(s) (${if (force) "asked" else "new copy"})")
         execute {
-            val png = ClipboardImages.encodePng(context, uri) ?: return@execute
+            val png = ClipboardImages.encodePng(context, uri)
+            if (png == null) {
+                main.post { DeskToast.show(context, org.desklink.mobile.R.string.clipboard_picture_failed) }
+                return@execute
+            }
             targets.forEach { it.clipboardImage(png, at) }
         }
         return true

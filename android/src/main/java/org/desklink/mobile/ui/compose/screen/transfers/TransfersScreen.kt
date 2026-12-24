@@ -118,7 +118,15 @@ import java.util.Date
 
 /** The transfer running now, as the top card shows it. */
 @Immutable
-data class LiveTransfer(val name: String, val upload: Boolean, val progress: Float?, val label: String, val state: LiveState = LiveState.RUNNING)
+data class LiveTransfer(val name: String, val upload: Boolean, val progress: Float?, val label: String, val state: LiveState = LiveState.RUNNING) {
+    companion object {
+        /** Only a failed one is kept over a rotation: a running one is read again. */
+        val FailedSaver = androidx.compose.runtime.saveable.listSaver<LiveTransfer?, Any>(
+            save = { if (it == null) emptyList() else listOf(it.name, it.upload, it.label) },
+            restore = { if (it.isEmpty()) null else LiveTransfer(it[0] as String, it[1] as Boolean, null, it[2] as String, LiveState.FAILED) },
+        )
+    }
+}
 
 /** Moving; held by a lost link (it continues by itself); or stopped for good (a failed send can be shared again). */
 enum class LiveState { RUNNING, PAUSED, FAILED }

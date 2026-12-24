@@ -975,18 +975,29 @@ class MainActivity : AppCompatActivity(), OnSharedPreferenceChangeListener {
         val records by androidx.compose.runtime.produceState(emptyList<org.desklink.mobile.plugins.share.TransferRecord>(), revision, device.deviceId) {
             value = kotlinx.coroutines.withContext(Dispatchers.IO) { TransferHistory.store(this@MainActivity).forDevice(device.deviceId) }
         }
+        @Suppress("UNUSED_VARIABLE") val refresh = tick // a speed that has gone quiet is taken away
         val shown = TransferProgress.visibleFor(device.deviceId)
         val running = shown?.takeIf { !it.finished }
         // A send that failed stays on the tab (with "Share again") until dismissed or the next transfer starts: the card's own 5 s are too short to act on.
-        var failedCard by androidx.compose.runtime.remember(device.deviceId) { mutableStateOf<LiveTransfer?>(null) }
-        val failedNow = shown?.takeIf { it.finished && it.failed }
-        androidx.compose.runtime.LaunchedEffect(failedNow?.jobId, running?.jobId) {
-            if (running != null) failedCard = null
-            else if (failedNow != null) failedCard = LiveTransfer(
-                failedNow.title, failedNow.upload, null,
-                if (failedNow.upload) getString(R.string.files_live_failed) else getString(R.string.files_live_failed_download, device.name),
-                org.desklink.mobile.ui.compose.screen.transfers.LiveState.FAILED,
-            )
+        var failedCard by androidx.compose.runtime.saveable.rememberSaveable(device.deviceId, stateSaver = LiveTransfer.FailedSaver) { mutableStateOf<LiveTransfer?>(null) }
+        // What ran when it failed, and which failure the card was for: a dismissed one stays away when the screen turns.
+        var ranThen by androidx.compose.runtime.saveable.rememberSaveable(device.deviceId) { mutableStateOf(LongArray(0)) }
+        var failedSeen by androidx.compose.runtime.saveable.rememberSaveable(device.deviceId) { mutableStateOf<Long?>(null) }
+        val failedNow = TransferProgress.failedFor(device.deviceId)
+        androidx.compose.runtime.LaunchedEffect(running?.jobId) {
+            // The next transfer takes a failure away; one that was already running does not.
+            if (running != null && running.jobId !in ranThen) failedCard = null
+        }
+        androidx.compose.runtime.LaunchedEffect(failedNow?.jobId) {
+            if (failedNow != null && failedNow.jobId != failedSeen) {
+                failedSeen = failedNow.jobId
+                ranThen = TransferProgress.liveIds(device.deviceId)
+                failedCard = LiveTransfer(
+                    failedNow.title, failedNow.upload, null,
+                    if (failedNow.upload) getString(R.string.files_live_failed) else getString(R.string.files_live_failed_download, device.name),
+                    org.desklink.mobile.ui.compose.screen.transfers.LiveState.FAILED,
+                )
+            }
         }
         // Read off the main thread: a folder listing is disk I/O.
         // Only this computer's files; the folder name is read here too (checking a chosen folder is disk I/O).
@@ -1010,6 +1021,9 @@ class MainActivity : AppCompatActivity(), OnSharedPreferenceChangeListener {
             live = liveTransfer(running, device.name) ?: failedCard,
             onRetryLive = failedCard?.takeIf { it.upload }?.let { { failedCard = null; sendFiles(device) } },
             onDismissLive = { failedCard = null },
+            alsoLive = TransferProgress.othersFor(device.deviceId).mapNotNull { row ->
+                liveTransfer(row, device.name)?.let { it to { sendBroadcast(TransferProgress.cancelIntent(this, row)); showMessage(getString(R.string.transfers_cancelled)) } }
+            } + listOfNotNull(failedCard?.takeIf { running != null }?.let { it to { failedCard = null } }),
             records = records,
             revision = revision,
             actions = androidx.compose.runtime.remember(device) { transferActions(device) },
@@ -1684,7 +1698,7 @@ class MainActivity : AppCompatActivity(), OnSharedPreferenceChangeListener {
     private fun liveTransfer(running: TransferProgress.Transfer?, deskName: String = ""): LiveTransfer? {
         running ?: return null
         if (running.resuming) return LiveTransfer(running.title, running.upload, running.percent?.let { it / 100f }, getString(R.string.files_live_paused, deskName), org.desklink.mobile.ui.compose.screen.transfers.LiveState.PAUSED)
-        val speed = running.bytesPerSecond.takeIf { it > 0 }?.let { getString(R.string.transfers_speed, org.desklink.mobile.helpers.Sizes.iec(it)) }
+        val speed = TransferProgress.speed(running).takeIf { it > 0 }?.let { getString(R.string.transfers_speed, org.desklink.mobile.helpers.Sizes.iec(it)) }
         if (running.saving) return LiveTransfer(running.title, running.upload, null, getString(R.string.files_saving_label))
         // The lane in its words ("fast, over Wi-Fi", "over the secure link", "through the internet (slower)"), as Home and the notification say it.
         val lane = org.desklink.mobile.plugins.share.TransferNotification.laneWord(this, running.deviceId, running.upload, running.title)

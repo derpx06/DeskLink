@@ -7,6 +7,10 @@ import android.content.ClipboardManager
 import android.content.Context
 import android.os.Looper
 import androidx.test.core.app.ApplicationProvider
+import io.mockk.every
+import io.mockk.mockk
+import org.desklink.mobile.DeskLinkApplication
+import org.desklink.mobile.Device
 import org.desklink.mobile.helpers.NotificationHelper
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -100,6 +104,13 @@ class ClipboardOfferTest {
         }
         val listener = ClipboardListener.instance(app)
         listener.registerObserver(observer)
+        // A computer that takes it; with none, the screen says so and reads nothing.
+        val devices = DeskLinkApplication.getInstance().devices
+        val desk = mockk<Device>(relaxed = true)
+        every { desk.isPaired } returns true
+        every { desk.hasActiveWebRtcFeatureTransport } returns true
+        every { desk.getPlugin(ClipboardPlugin::class.java) } returns ClipboardPlugin()
+        devices["taker"] = desk
         try {
             val controller = Robolectric.buildActivity(ClipboardFloatingActivity::class.java, ClipboardFloatingActivity.getIntent(app, true)).setup()
             controller.get().onWindowFocusChanged(true) // the activity has focus: Android lets it read
@@ -108,8 +119,21 @@ class ClipboardOfferTest {
             assertEquals("hello from the phone", text)
             assertNotNull(listener.currentContent)
         } finally {
+            devices.remove("taker")
             listener.removeObserver(observer)
         }
+    }
+
+    /** Asked for with no computer to take it: the clipboard is left alone and the reason is told. */
+    @Test
+    fun tappingSendWithNoComputerSaysSoAndSendsNothing() {
+        DeskLinkApplication.getInstance().devices.clear()
+        val controller = Robolectric.buildActivity(ClipboardFloatingActivity::class.java, ClipboardFloatingActivity.getIntent(app, true)).setup()
+        controller.get().onWindowFocusChanged(true)
+        shadowOf(Looper.getMainLooper()).idle()
+        val said = org.robolectric.shadows.ShadowToast.getTextOfLatestToast()
+        assertEquals(ClipboardPlugin.noTaker(app), said)
+        assertTrue(controller.get().isFinishing)
     }
 
     @Test

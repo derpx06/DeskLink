@@ -82,6 +82,7 @@ class TerminalView(context: Context, private val host: Host) : View(context), Te
     private var fontWidth = 1
     private var lineSpacing = 1
     private var panX = 0
+    private var pannedByHand = false // until the next key: then the view follows the cursor again
     private var panY = 0
 
     /**
@@ -126,6 +127,7 @@ class TerminalView(context: Context, private val host: Host) : View(context), Te
     private fun toLive() {
         topRow = 0
         scrollRem = 0
+        pannedByHand = false
     }
 
     // Selection, in emulator coordinates (rows are relative to the live screen, negative = scrollback).
@@ -195,6 +197,7 @@ class TerminalView(context: Context, private val host: Host) : View(context), Te
                 // fits in height scrolls (history, wheel, arrows).
                 if (maxPanX() > 0) {
                     panX = (panX + distanceX.toInt()).coerceIn(0, maxPanX())
+                    pannedByHand = true
                     invalidate()
                 }
                 if (maxPanY() > 0) {
@@ -244,10 +247,10 @@ class TerminalView(context: Context, private val host: Host) : View(context), Te
                 if (screen == null || scaling.isInProgress) return
                 performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
                 val (col, row) = screenCell(e)
-                anchorX = col
-                cursorX = col
-                anchorY = row + topRow
-                cursorY = row + topRow
+                // The word under the finger, as everywhere on Android; dragging on takes more.
+                word = screen?.wordAt(col, row + topRow) ?: col..col
+                wordRow = row + topRow
+                selectFromWord(col, wordRow)
                 selecting = true
                 dragSelecting = true
                 invalidate()
@@ -391,6 +394,7 @@ class TerminalView(context: Context, private val host: Host) : View(context), Te
         if (selecting) {
             anchorY -= shift
             cursorY -= shift
+            wordRow -= shift
         }
         if (!selecting && !scrolledBack) followCursor()
         applyMetricsIfFit()
@@ -473,7 +477,9 @@ class TerminalView(context: Context, private val host: Host) : View(context), Te
         val (cx, cy) = screen?.withEmulator { it.cursorCol to it.cursorRow } ?: return
         val left = cx * fontWidth
         val top = cy * lineSpacing
-        if (left < panX) panX = left else if (left + fontWidth > panX + areaW()) panX = left + fontWidth - areaW()
+        // The start of the lines stays in sight whenever the cursor fits beside it.
+        if (!pannedByHand && left + fontWidth <= areaW()) panX = 0
+        else if (left < panX) panX = left else if (left + fontWidth > panX + areaW()) panX = left + fontWidth - areaW()
         if (top < panY) panY = top else if (top + lineSpacing > panY + areaH()) panY = top + lineSpacing - areaH()
         clampPan()
     }
@@ -611,8 +617,7 @@ class TerminalView(context: Context, private val host: Host) : View(context), Te
             when (event.actionMasked) {
                 MotionEvent.ACTION_MOVE -> {
                     val (col, row) = screenCell(event)
-                    cursorX = col
-                    cursorY = row + topRow
+                    selectFromWord(col, row + topRow)
                     invalidate()
                 }
                 MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
@@ -651,6 +656,19 @@ class TerminalView(context: Context, private val host: Host) : View(context), Te
     }
 
     // ---- selection ----------------------------------------------------------------------------------
+
+    /** The word a long press took, on [wordRow]: a drag extends it and never cuts into it. */
+    private var word = 0..0
+    private var wordRow = 0
+
+    private fun selectFromWord(col: Int, row: Int) {
+        val before = row < wordRow || row == wordRow && col < word.first
+        val after = row > wordRow || row == wordRow && col > word.last
+        anchorX = if (before) word.last else word.first
+        anchorY = wordRow
+        cursorX = if (before || after) col else word.last
+        cursorY = if (before || after) row else wordRow
+    }
 
     private fun showSelectionMenu() {
         selectionMode?.finish()
@@ -705,7 +723,8 @@ class TerminalView(context: Context, private val host: Host) : View(context), Te
     private fun copySelection() {
         val s = screen ?: return
         val (y1, y2, x1, x2) = selectionBounds()
-        val text = s.withEmulator { it.getSelectedText(x1, y1, x2, y2) }
+        // "Select all" takes the empty rows under the last line too: nobody means to paste those.
+        val text = s.withEmulator { it.getSelectedText(x1, y1, x2, y2) }.trimEnd('\n')
         if (text.isNotEmpty()) {
             val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
             clipboard.setPrimaryClip(ClipData.newPlainText(context.getString(R.string.terminal_clip_label), text))
@@ -947,7 +966,8 @@ class TerminalView(context: Context, private val host: Host) : View(context), Te
 
     override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
         // Back, volume, home and friends belong to the system and the activity.
-        if (event.isSystem || keyCode == KeyEvent.KEYCODE_BACK) return super.onKeyDown(keyCode, event)
+        // A modifier on its own is no key yet: Ctrl on the way to Ctrl+Shift+C must not drop the selection or leave the history.
+        if (event.isSystem || keyCode == KeyEvent.KEYCODE_BACK || KeyEvent.isModifierKey(keyCode)) return super.onKeyDown(keyCode, event)
         if (shortcut(keyCode, event)) return true
         return sendKey(keyCode, event) || super.onKeyDown(keyCode, event)
     }

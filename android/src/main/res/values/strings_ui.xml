@@ -140,6 +140,7 @@ SPDX-License-Identifier: GPL-2.0-only OR GPL-3.0-only OR LicenseRef-KDE-Accepted
     <string name="audio_desk_unsupported">%1$s can\'t share its sound yet. Update DeskLink there.</string>
     <string name="audio_desk_busy">%1$s is already playing its sound on another device.</string>
     <string name="audio_desk_no_share">%1$s can only send its sound while it shares its screen.</string>
+    <string name="audio_desk_broke">The sound from %1$s stopped. Turn it on again.</string>
     <string name="audio_no_answer">%1$s did not answer. Try again.</string>
     <string name="audio_offer_unsupported">Update DeskLink on %1$s to do this.</string>
     <string name="audio_offer_refused">%1$s did not take this sound. Try again.</string>
@@ -223,6 +224,7 @@ SPDX-License-Identifier: GPL-2.0-only OR GPL-3.0-only OR LicenseRef-KDE-Accepted
     <string name="settings_desk_may_play_summary">Lets %1$s send sound here without asking</string>
     <string name="clipboard_nothing_sent">The clipboard has no text to send</string>
     <string name="clipboard_desk_off">%1$s has clipboard sharing turned off, so it would ignore this.</string>
+    <string name="clipboard_picture_failed">That picture could not be sent</string>
     <string name="clipboard_too_large">That copy is too large to send to your computer</string>
     <string name="settings_clipboard_auto">Automatic sync</string>
     <string name="settings_clipboard_auto_grant">Sends each copy without a tap. Tap to copy the one-time adb setup command.</string>

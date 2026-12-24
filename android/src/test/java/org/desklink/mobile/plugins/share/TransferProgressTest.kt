@@ -80,4 +80,50 @@ class TransferProgressTest {
         TransferProgress.finish(71, "a.bin", false)
         assertNull(TransferProgress.visibleFor("r", now = SystemClock.elapsedRealtime() + 60_000))
     }
+
+    /** A download cut by a lost link stays in sight, waiting, until the computer goes on with it or is back and does not. */
+    @Test
+    fun aReceiveCutByALostLinkWaitsInsteadOfVanishing() {
+        TransferProgress.update("c", 90, false, "film.mkv", 34, 1000)
+        TransferProgress.suspended(90)
+        assertTrue(TransferProgress.visibleFor("c")!!.resuming)
+        TransferProgress.update("c", 90, false, "film.mkv", 34, 1000)
+        assertFalse("it moves on under the same row", TransferProgress.visibleFor("c")!!.resuming)
+        TransferProgress.suspended(90)
+        TransferProgress.dropResumingSends("c")
+        assertEquals("a send that ended does not take it away", 90L, TransferProgress.visibleFor("c")!!.jobId)
+        TransferProgress.dropWaitingReceives("c")
+        assertNull(TransferProgress.visibleFor("c"))
+    }
+
+    @Test
+    fun theOtherTransfersAndAFailureBesideARunningOneAreKnown() {
+        TransferProgress.update("o", 95, true, "a.bin", 10, 1000)
+        TransferProgress.update("o", 96, false, "b.bin", 10, 1000)
+        assertEquals(listOf(96L), TransferProgress.othersFor("o").map { it.jobId })
+        TransferProgress.finish(96, "b.bin", true)
+        assertEquals(95L, TransferProgress.visibleFor("o")!!.jobId)
+        assertEquals(96L, TransferProgress.failedFor("o")!!.jobId)
+        assertTrue(TransferProgress.othersFor("o").isEmpty())
+        assertEquals(listOf(95L), TransferProgress.liveIds("o").toList())
+        assertNull("an old failure is not news", TransferProgress.failedFor("o", android.os.SystemClock.elapsedRealtime() + 60_000))
+        TransferProgress.cancel(95)
+        TransferProgress.cancel(96)
+    }
+
+    @Test
+    fun aSpeedIsNotShownOnceNothingIsHeard() {
+        TransferProgress.update("q", 97, true, "a.bin", 10, 1_000_000)
+        SystemClock.sleep(1_000)
+        TransferProgress.update("q", 97, true, "a.bin", 20, 1_000_000)
+        val row = TransferProgress.visibleFor("q")!!
+        assertTrue(TransferProgress.speed(row) > 0)
+        SystemClock.sleep(2_500)
+        TransferProgress.heard(97) // a big file: something crossed, the percent did not move
+        SystemClock.sleep(1_000)
+        assertTrue(TransferProgress.speed(row) > 0)
+        SystemClock.sleep(3_000)
+        assertEquals(0L, TransferProgress.speed(row))
+        TransferProgress.cancel(97)
+    }
 }

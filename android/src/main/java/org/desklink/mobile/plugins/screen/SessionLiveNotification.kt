@@ -163,6 +163,8 @@ object SessionLiveNotification {
         }
         // F1: this phone's microphone or sound to that desk ends too, and the desk's sound here.
         app.webRtcCoordinator(deviceId)?.stopAudioSending("stopped", notifyPeer = true)
+        // The remembered choice goes too, or the next reconnect started the sound the person ended.
+        org.desklink.mobile.plugins.audio.PhoneAudio.setPlayDeskSound(context, deviceId, false)
         app.webRtcCoordinator(deviceId)?.stopDeskSound()
         // F4: a glide ends and the desk gets its pointer back.
         app.getDevice(deviceId)?.getPlugin(org.desklink.mobile.plugins.inputdevicesreceiver.InputDevicesReceiverPlugin::class.java)

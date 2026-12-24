@@ -283,6 +283,14 @@ class EditorController(
         linkPrompt = LinkPrompt(s.key, InlineMarks.linkAt(s.value.text, s.value.selection)?.url)
     }
 
+    /** The prompt again on the block that was at [at] and reads [text], with the selection it had (the phone was turned, or the computer edited the note). */
+    fun reopenLink(at: Int, from: Int, to: Int, had: String?, text: String) {
+        val s = state.blocks.getOrNull(at)?.takeIf { it.value.text == text } ?: state.blocks.singleOrNull { it.value.text == text } ?: return
+        val end = s.value.text.length
+        state.update(s.key, s.value.copy(selection = androidx.compose.ui.text.TextRange(from.coerceAtMost(end), to.coerceAtMost(end))))
+        linkPrompt = LinkPrompt(s.key, had)
+    }
+
     /** Applies the prompt: [url] blank removes an existing link. */
     fun finishLink(p: LinkPrompt, url: String?) {
         linkPrompt = null

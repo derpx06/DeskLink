@@ -30,6 +30,7 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.rememberScrollState
@@ -132,6 +133,8 @@ fun FilesTab(
     /** A failed send's "Share again" (null for a failed receive, which only the computer can send again) and its dismissal. */
     onRetryLive: (() -> Unit)? = null,
     onDismissLive: () -> Unit = {},
+    /** The other transfers under way beside [live], each with its own Cancel. */
+    alsoLive: List<Pair<LiveTransfer, () -> Unit>> = emptyList(),
     /** The list is not known yet: designed placeholders instead of an empty state. */
     loading: Boolean = false,
     /** The list could not be read: one sentence and "Try again" ([onRetryLoad]). */
@@ -228,6 +231,9 @@ fun FilesTab(
             }
             if (!folds || open) {
                 live?.let { l -> item(key = "files-live") { Box(Modifier.padding(top = gap)) { org.desklink.mobile.ui.compose.screen.transfers.LiveCard(l, actions.onCancelLive, onRetry = onRetryLive, onDismiss = onDismissLive) } } }
+                itemsIndexed(alsoLive, key = { i, _ -> "files-live-$i" }) { _, (l, cancel) ->
+                    Box(Modifier.padding(top = 8.dp)) { org.desklink.mobile.ui.compose.screen.transfers.LiveCard(l, cancel, onDismiss = cancel) }
+                }
                 if (sendAgain.isNotEmpty() || unsaved.isNotEmpty()) item(key = "files-notices") {
                     // Notices scroll inside a share of the screen: several of them, or a large font, must not push the files off it.
                     val screenHeight = androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp

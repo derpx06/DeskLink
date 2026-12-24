@@ -132,7 +132,8 @@ internal fun DeskDialogCardWith(title: String?, confirm: DialogAction?, dismiss:
     Column(
         Modifier.widthIn(max = 560.dp)
             .graphicsLayer { alpha = enter.value; if (!reduced) { val k = 0.96f + 0.04f * enter.value; scaleX = k; scaleY = k } }
-            .shadow(if (t.isHighContrast) 0.dp else 24.dp, shape, clip = false)
+            // 8 dp is all the shadow a Compose dialog window has room for: more is cut off in a straight line.
+            .shadow(if (t.isHighContrast) 0.dp else 8.dp, shape, clip = false)
             .clip(shape).background(t.surface2).background(t.glassStrong)
             .border(1.dp, if (t.isHighContrast) t.hairlineStrong else t.hairline, shape)
             .padding(start = 24.dp, end = 24.dp, top = 24.dp, bottom = 16.dp),

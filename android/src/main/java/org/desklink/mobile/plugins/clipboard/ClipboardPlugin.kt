@@ -160,6 +160,16 @@ class ClipboardPlugin : Plugin() {
             plugins.takeIf { it.isNotEmpty() && it.all(ClipboardPlugin::deskIgnoresClipboard) }?.joinToString(", ") { it.computerName }
         }.getOrNull()
 
+        /** Why a send to every computer reaches none of them now (nothing connected, or sharing off here), in words; null when one takes it. */
+        @JvmStatic
+        fun noTaker(context: Context): String? {
+            val paired = org.desklink.mobile.DeskLinkApplication.getInstance().devices.values.filter { it.isPaired }
+            val ready = paired.filter { it.hasActiveWebRtcFeatureTransport }
+            if (ready.any { it.getPlugin(ClipboardPlugin::class.java) != null }) return null
+            val name = ready.ifEmpty { paired }.singleOrNull()?.name ?: context.getString(R.string.guide_your_computer)
+            return context.getString(if (ready.isEmpty()) R.string.home_cant_reach else R.string.home_feature_off_for, name)
+        }
+
         /** A desk that did not report its settings is given the benefit of the doubt. */
         fun ignores(settings: org.desklink.mobile.plugins.desksettings.DeskSettingsState?): Boolean = settings?.clipboard == false
 
