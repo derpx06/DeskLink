@@ -19,6 +19,10 @@ pub(crate) const XML: &str = r#"<node>
   </interface>
 </node>"#;
 
+fn live_battery(device: &DeviceView) -> Option<&crate::device_links::device::BatteryStatus> {
+    (device.battery_status.as_ref()).filter(|_| device.feature_transport_ready)
+}
+
 /// The tooltip's facts as JSON: `{"devices":[{name,words,ready,battery,charging,live}],"summary":…}`.
 pub(crate) fn devices_json(devices: &[DeviceView]) -> String {
     let paired: Vec<serde_json::Value> = devices
@@ -29,8 +33,9 @@ pub(crate) fn devices_json(devices: &[DeviceView]) -> String {
                 "name": device.name,
                 "words": crate::desk_menu::status_words(device),
                 "ready": device.feature_transport_ready && !device.quiet,
-                "battery": device.battery_status.as_ref().map(|b| b.current_charge),
-                "charging": device.battery_status.as_ref().is_some_and(|b| b.is_charging),
+                // Only a live reading: a stale one would read as current.
+                "battery": live_battery(device).map(|b| b.current_charge),
+                "charging": live_battery(device).is_some_and(|b| b.is_charging),
                 "live": crate::application::session_line(device),
             })
         })

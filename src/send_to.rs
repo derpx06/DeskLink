@@ -737,7 +737,7 @@ fn send(app: &DesklinkApplication, device: &str, paths: &[String]) {
         })
         .await;
         if let Ok((keyed, skipped)) = checked {
-            queue_checked(&app, &device, keyed, skipped);
+            queue_checked(&app, device, keyed, skipped, LOOKS);
         }
     });
 }
@@ -745,16 +745,31 @@ fn send(app: &DesklinkApplication, device: &str, paths: &[String]) {
 /// The second half of [`send`], back on the UI thread.
 fn queue_checked(
     app: &DesklinkApplication,
-    device: &str,
+    device: String,
     keyed: Vec<(String, (u64, i64))>,
     skipped: file_manager::Skipped,
+    looks_left: u32,
 ) {
+    use crate::device_links::daemon::handle::PairedPhones;
     let Some(daemon) = app.daemon_handle() else {
         return;
     };
+    let devices = daemon.devices();
+    // DeskLink may have started for this very request: which phones there are, and
+    // which of several is here, is known a moment later.
+    let early = daemon.paired_phones() == PairedPhones::Pending || is_open(&devices, &device);
+    if early && looks_left > 0 {
+        let weak = app.downgrade();
+        glib::timeout_add_local_once(std::time::Duration::from_millis(250), move || {
+            if let Some(app) = weak.upgrade() {
+                queue_checked(&app, device, keyed, skipped, looks_left - 1);
+            }
+        });
+        return;
+    }
+    let device = device.as_str();
     let now = std::time::Instant::now();
     let before = keyed.len();
-    let devices = daemon.devices();
     let target = choose_phone(&devices, device);
     let paths: Vec<String> = keyed
         .into_iter()
@@ -823,6 +838,17 @@ fn queue_checked(
     };
     notification.set_icon(&gio::ThemedIcon::new("derx06.desklink.com-symbolic"));
     app.send_notification(Some("send-files"), &notification);
+}
+
+/// Whether it is still open which phone is meant: none named, several paired and
+/// none of them connected.
+fn is_open(devices: &[crate::device_links::device::DeviceView], named: &str) -> bool {
+    let mut paired = devices.iter().filter(|device| device.trusted);
+    named.is_empty()
+        && !devices
+            .iter()
+            .any(|d| d.trusted && d.feature_transport_ready)
+        && paired.nth(1).is_some()
 }
 
 /// The phone to send to: the one named (and only it: a phone that is not
@@ -1684,6 +1710,12 @@ mod tests {
             Some("p1".into()),
             "unnamed: the connected one"
         );
+        // Several paired and none here yet: worth a moment's wait. Not otherwise.
+        let away = [phone("p1", true, false), phone("p2", true, false)];
+        assert!(is_open(&away, ""));
+        assert!(!is_open(&away, "p2"));
+        assert!(!is_open(&away[..1], ""));
+        assert!(!is_open(&devices, ""));
     }
 
     #[test]

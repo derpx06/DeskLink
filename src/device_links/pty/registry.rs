@@ -89,6 +89,10 @@ impl TerminalRegistry {
         self.host = true;
     }
 
+    pub(crate) fn uses_host(&self) -> bool {
+        self.host
+    }
+
     /// Takes over the sessions a running host holds (after an app restart).
     pub(crate) fn adopt(&mut self, client: &Arc<super::remote::HostClient>) -> usize {
         let Ok(list) = client.list() else { return 0 };

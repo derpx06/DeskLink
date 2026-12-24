@@ -547,7 +547,7 @@ impl Page {
         for notification in notifications {
             let key = serde_json::to_string(notification).unwrap_or_default();
             let position = cards.iter().position(|card| card.id == notification.id);
-            let typing = |card: &Card| !card.entry.text().is_empty() || card.entry.has_focus();
+            let typing = |card: &Card| !card.entry.text().is_empty();
             match position {
                 Some(index) if cards[index].key == key || typing(&cards[index]) => {
                     // Kept as it is, but a reply goes out under the id the phone has now.
@@ -563,10 +563,19 @@ impl Page {
                         focus == *cards[index].widget.upcast_ref::<gtk::Widget>()
                             || focus.is_ancestor(&cards[index].widget)
                     });
+                    // A reply opened and not begun stays open, under the new words. (The focus
+                    // is on the text inside the entry, never on the entry itself in GTK 4.)
+                    let replying = gtk::prelude::RootExt::focus(win)
+                        .is_some_and(|focus| focus.is_ancestor(&cards[index].entry));
                     self.list
                         .insert_child_after(&fresh.widget, Some(&cards[index].widget));
                     self.list.remove(&cards[index].widget);
-                    if had_focus {
+                    if replying && notification.request_reply_id.is_some() {
+                        fresh.revealer.set_transition_duration(0);
+                        fresh.revealer.set_reveal_child(true);
+                        fresh.revealer.set_transition_duration(180);
+                        fresh.entry.grab_focus();
+                    } else if had_focus {
                         fresh.widget.grab_focus();
                     }
                     cards[index] = fresh;
@@ -2070,6 +2079,45 @@ mod tests {
                 }
                 other => panic!("expected the dismissal, got {other:?}"),
             }
+        });
+    }
+
+    /// Reply opened and nothing typed yet, and the chat gets another message:
+    /// its words show and the reply is still there to type in. The focus once
+    /// moved to the row, where the first "e" of the answer dismissed the
+    /// notification. (Needs a display.)
+    #[test]
+    fn a_new_message_does_not_take_an_opened_reply_away() {
+        crate::test_display::run(|| {
+            let resources = crate::load_resources().expect("the bundled resources");
+            gtk::gio::resources_register(&resources);
+            let app = adw::Application::builder()
+                .application_id("derx06.desklink.com.test")
+                .build();
+            let window = super::super::DesklinkWindow::new(&app);
+            let (daemon, _commands) = DaemonHandle::detached();
+            window.set_daemon(daemon.clone());
+            let mut device = super::super::debug_fake_device("paired", "Pixel 9");
+            device.notifications = vec![whatsapp()];
+            let page = Page::new(&window);
+            page.update(&window, &daemon, &device);
+            window.set_content(Some(&page.root));
+            window.present();
+            {
+                let cards = page.cards.borrow();
+                cards[0].revealer.set_reveal_child(true);
+                assert!(cards[0].entry.grab_focus());
+            }
+            device.notifications[0].text = "And one more thing".into();
+            page.update(&window, &daemon, &device);
+            {
+                let cards = page.cards.borrow();
+                assert!(cards[0].key.contains("And one more thing"), "shown");
+                assert!(cards[0].revealer.reveals_child());
+                let focus = gtk::prelude::RootExt::focus(&window).expect("a focus");
+                assert!(focus.is_ancestor(&cards[0].entry), "{focus:?}");
+            }
+            window.destroy();
         });
     }
 

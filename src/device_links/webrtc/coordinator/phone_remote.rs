@@ -695,6 +695,41 @@ pub(super) fn audio_playback_failed(
     );
 }
 
+/// This computer's sound (or microphone) stopped under way: the phone and the
+/// person are told, so no switch says "on" over silence.
+pub(super) fn audio_send_failed(
+    binding: &SessionBinding,
+    attempt_id: &str,
+    wire: &WebRtcWireBinding,
+    sessions: &Arc<DeviceManager>,
+    events: &Arc<Mutex<Vec<DaemonEvent>>>,
+    detail: &str,
+) {
+    use crate::device_links::webrtc::audio_session;
+    let device_id = &wire.peer_device_id;
+    eprintln!("[DeskLink] Sound to {device_id} stopped: {detail}");
+    let build = |kind, id: &str, sequence| {
+        remote_session::ControlMessage::new(kind, attempt_id, wire, id, sequence, now_millis())
+    };
+    let Some(stop) = audio_session::stop_because(device_id, true, "unavailable", &build) else {
+        return;
+    };
+    if let Ok(peer) = sessions.active_webrtc_peer(binding, attempt_id) {
+        peer.stop_audio_send();
+        let _ = send_remote_session_message(&*peer, wire, &stop);
+    }
+    crate::device_links::daemon::push_event(
+        events,
+        DaemonEvent::SoundNotice {
+            device_id: device_id.clone(),
+            message: format!(
+                "The sound to {} stopped: this computer's sound system restarted. Turn it on again.",
+                binding.link.info.name
+            ),
+        },
+    );
+}
+
 /// A phone's `audio-*` message (F1 A2): start or stop sending this
 /// computer's sound, or play the phone's.
 pub(super) fn handle_audio_message(

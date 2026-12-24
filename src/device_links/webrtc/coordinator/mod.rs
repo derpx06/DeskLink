@@ -168,6 +168,7 @@ fn start_claimed(
     if local_device_id >= remote_device_id {
         let request_id = Uuid::new_v4().to_string();
         let wire = WebRtcWireBinding::from_attempt(local_device_id, remote_device_id, &request_id)?;
+        let _ = sessions.with_session(&binding, |session| session.offer_asked_for = true);
         return send_signed_signal(
             &binding,
             &wire,
@@ -239,6 +240,19 @@ fn start_claimed(
         return Err(error);
     }
     peer.create_offer()
+}
+
+/// The recovery rung once an offer for a new attempt is in. The phone is
+/// dialling: a sign of it, so a ladder that ran out while it was away starts
+/// over. Not when this desk `asked` for the offer: where ICE can never succeed,
+/// each failure asked again and began at the first rung for ever. Its rung stays:
+/// the offer asked for at the last one still gets its try.
+fn rung_after_offer(asked: bool, rung: u32) -> u32 {
+    if asked {
+        rung
+    } else {
+        0
+    }
 }
 
 /// Processes one signed LAN bootstrap SDP/ICE record. All ordinary feature
@@ -333,10 +347,10 @@ pub(crate) fn handle_signaling_packet(
                     .active_webrtc_peer(binding, &message.session_attempt_id)
                     .map_err(|error| error.to_string())?,
                 OfferAttemptDisposition::InstallNew => {
-                    // The phone is dialling: a sign of it, so a ladder that ran
-                    // out while it was away starts over.
                     let _ = sessions.with_session(binding, |session| {
-                        session.webrtc_recovery_attempt = 0;
+                        let asked = std::mem::take(&mut session.offer_asked_for);
+                        session.webrtc_recovery_attempt =
+                            rung_after_offer(asked, session.webrtc_recovery_attempt);
                     });
                     clear_error(&devices, &binding.device_id);
                     install_responder(

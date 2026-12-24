@@ -234,7 +234,8 @@ pub(crate) fn edit_note_from(
     loaded: Option<i64>,
     change: impl FnOnce(&mut Note),
 ) -> Result<Option<i64>, String> {
-    let changed = with_shelf(|shelf| {
+    let book = book_of(id);
+    let changed = with_book(Some(&book), |shelf| {
         let result = edit_from_in_shelf(shelf, id, loaded, change);
         let saved = matches!(result, Ok((true, _)));
         let modified = shelf.notes.get(id).map(|note| note.modified);
@@ -244,7 +245,7 @@ pub(crate) fn edit_note_from(
         Some((Ok((true, copy)), modified)) => {
             let mut ids = vec![id.to_string()];
             ids.extend(copy);
-            push(Kind::Notes, ids);
+            push_to(&book, Kind::Notes, ids);
             Ok(modified)
         }
         // Nothing changed: the editor keeps the version it loaded (a newer one that

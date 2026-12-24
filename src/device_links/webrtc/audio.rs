@@ -242,6 +242,13 @@ fn unpark(pipeline: &gst::Pipeline, pad: &gst::Pad) {
     }
 }
 
+const SOUND_SOURCE: &str = "desklink-sound-";
+
+/// Whether `object` is the source of this computer's sound (not of its screen).
+pub(super) fn is_sound_source(object: &gst::Object) -> bool {
+    object.name().starts_with(SOUND_SOURCE)
+}
+
 fn source_element(source: Source) -> Result<gst::Element, String> {
     if cfg!(test) {
         return gst::ElementFactory::make("audiotestsrc")
@@ -253,7 +260,10 @@ fn source_element(source: Source) -> Result<gst::Element, String> {
     if super::pulse::serves_sound() {
         return super::pulse::source(source);
     }
-    let element = make("pipewiresrc")?;
+    let element = gst::ElementFactory::make("pipewiresrc")
+        .name(format!("{SOUND_SOURCE}{}", uuid::Uuid::new_v4().simple()))
+        .build()
+        .map_err(|error| format!("DeskLink sound needs GStreamer's pipewiresrc: {error}"))?;
     let properties = match source {
         // The default output's monitor: what this computer plays.
         Source::System => gst::Structure::builder("properties")

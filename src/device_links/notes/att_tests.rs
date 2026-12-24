@@ -527,6 +527,23 @@ fn install_fresh() -> std::path::PathBuf {
     dir
 }
 
+/// A big file is still being read when another notebook is chosen.
+#[test]
+fn a_file_goes_to_its_note_whichever_notebook_is_shown() {
+    let _shelf = ONE_SHELF.lock().unwrap_or_else(|p| p.into_inner());
+    let dir = install_fresh();
+    let id = new_note("Trip").unwrap();
+    select("another-phone");
+    let bytes = vec![7u8; 3000];
+    let added = att::add(&id, "a.pdf", "application/pdf", Some(3000), &mut &bytes[..]).unwrap();
+    select(THIS_COMPUTER);
+    assert!(att::is_live(
+        note(&id).unwrap().meta.as_ref().unwrap(),
+        &added.hash
+    ));
+    let _ = std::fs::remove_dir_all(dir);
+}
+
 #[test]
 fn attaching_lists_the_entry_stores_the_blob_and_removing_keeps_it_for_the_grace() {
     let _shelf = ONE_SHELF.lock().unwrap_or_else(|p| p.into_inner());

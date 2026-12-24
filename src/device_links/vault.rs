@@ -53,10 +53,7 @@ pub(crate) fn key_of(dir: &Path) -> Result<[u8; 32], String> {
 }
 
 fn create_private_dir(dir: &Path) -> Result<(), String> {
-    use std::os::unix::fs::PermissionsExt;
-    std::fs::create_dir_all(dir).map_err(|error| error.to_string())?;
-    std::fs::set_permissions(dir, std::fs::Permissions::from_mode(0o700))
-        .map_err(|error| error.to_string())
+    super::private_fs::create_dir_all(dir).map_err(|error| error.to_string())
 }
 
 /// Files whose last read failed for a reason that says nothing about the
@@ -324,6 +321,10 @@ static PENDING: std::sync::Mutex<Option<Pending>> = std::sync::Mutex::new(None);
 /// Drops a queued write for `path` (its file is being deleted: it must not
 /// come back).
 pub(crate) fn cancel_pending(path: &Path) {
+    // Behind a write that is going on, which would put the file back.
+    let _writing = WRITING
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
     if let Ok(mut pending) = PENDING.lock() {
         if let Some(pending) = pending.as_mut() {
             pending.remove(path);
@@ -336,23 +337,8 @@ pub(crate) fn cancel_pending(path: &Path) {
 /// moments before a logout was lost).
 pub(crate) fn flush() {
     // Behind a batch the writer thread is writing right now: when this
-    // returns, everything queued before the call is on disk.
-    let _writing = WRITING
-        .lock()
-        .unwrap_or_else(|poisoned| poisoned.into_inner());
-    let batch = PENDING
-        .lock()
-        .ok()
-        .and_then(|mut pending| pending.take())
-        .unwrap_or_default();
-    for (path, (dir, aad, plain)) in batch {
-        if seal(&dir, &path, &aad, &plain).is_err() {
-            eprintln!(
-                "[DeskLink] Could not save {} on the way out",
-                path.display()
-            );
-        }
-    }
+    // returns, everything queued before the call is on disk (or said not to be).
+    write_pending();
 }
 
 /// The log line for a save that failed: which file (its name, not its place or
@@ -363,6 +349,50 @@ fn save_failure(path: &Path, error: &str) -> String {
         path.file_name()
             .map_or_else(String::new, |name| name.to_string_lossy().into_owned())
     )
+}
+
+/// How long after a failed save (a full disk) it is tried again by itself.
+const RETRY_AFTER: std::time::Duration = std::time::Duration::from_secs(30);
+
+/// Writes what is queued. A file that could not be written stays queued (unless
+/// newer contents came meanwhile): it is tried again later and at quit, and the
+/// person is told once. `true` when nothing is left.
+fn write_pending() -> bool {
+    static FAILING: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+    let _writing = WRITING
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
+    let batch = PENDING
+        .lock()
+        .ok()
+        .and_then(|mut pending| pending.take())
+        .unwrap_or_default();
+    let mut all = true;
+    for (path, (dir, aad, plain)) in batch {
+        let Err(error) = seal(&dir, &path, &aad, &plain) else {
+            continue;
+        };
+        crate::device_links::limits::log_limited("vault-save", &save_failure(&path, &error));
+        // Told at start already, and refused until the next one.
+        if is_unreadable(&path) {
+            continue;
+        }
+        all = false;
+        if let Ok(mut pending) = PENDING.lock() {
+            (pending.get_or_insert_with(Default::default))
+                .entry(path)
+                .or_insert((dir, aad, plain));
+        }
+    }
+    if !FAILING.swap(!all, std::sync::atomic::Ordering::AcqRel) && !all {
+        if let Ok(mut notices) = NOTICES.lock() {
+            notices.push(
+                "Your latest changes could not be saved: the disk may be full. Free some space; DeskLink keeps trying until it quits."
+                    .to_string(),
+            );
+        }
+    }
+    all
 }
 
 /// Seals `plain` into `path` on the writer thread, so the caller (often the
@@ -376,23 +406,18 @@ pub(crate) fn seal_later(dir: &Path, path: &Path, aad: &[u8], plain: Vec<u8>) {
         let _ = std::thread::Builder::new()
             .name("desklink-vault".into())
             .spawn(move || {
-                while woken.recv().is_ok() {
-                    let _writing = WRITING
-                        .lock()
-                        .unwrap_or_else(|poisoned| poisoned.into_inner());
-                    let batch = PENDING
-                        .lock()
-                        .ok()
-                        .and_then(|mut pending| pending.take())
-                        .unwrap_or_default();
-                    for (path, (dir, aad, plain)) in batch {
-                        if let Err(error) = seal(&dir, &path, &aad, &plain) {
-                            crate::device_links::limits::log_limited(
-                                "vault-save",
-                                &save_failure(&path, &error),
-                            );
-                        }
+                use std::sync::mpsc::RecvTimeoutError;
+                let mut wrote = true;
+                loop {
+                    let next = if wrote {
+                        woken.recv().map_err(|_| RecvTimeoutError::Disconnected)
+                    } else {
+                        woken.recv_timeout(RETRY_AFTER)
+                    };
+                    if next == Err(RecvTimeoutError::Disconnected) {
+                        break;
                     }
+                    wrote = write_pending();
                 }
             });
         wake
@@ -436,6 +461,22 @@ mod tests {
         assert!(aside, "the damaged file is kept beside it");
         seal_later(&dir, &path, b"purpose", b"[4]".to_vec());
         flush();
+        assert_eq!(open(&dir, &path, b"purpose").unwrap(), b"[4]");
+        // What cannot be written now (a full disk; here a file where the folder
+        // should be) waits, is told, and is written once it can be.
+        let blocked = dir.join("blocked");
+        let later = blocked.join("note.sealed");
+        std::fs::write(&blocked, b"").unwrap();
+        seal_later(&blocked, &later, b"purpose", b"[5]".to_vec());
+        assert!(!write_pending());
+        assert!(PENDING
+            .lock()
+            .unwrap()
+            .as_ref()
+            .is_some_and(|queue| queue.contains_key(&later)));
+        std::fs::remove_file(&blocked).unwrap();
+        flush();
+        assert_eq!(open(&blocked, &later, b"purpose").unwrap(), b"[5]");
         // A key that cannot be read (here: a directory in its place) is an
         // error, never a reason to make a new one.
         let unreadable = dir.join("other");

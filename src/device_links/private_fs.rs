@@ -21,7 +21,10 @@ pub(crate) fn create_dir_all(path: &Path) -> std::io::Result<()> {
         .create(path)?;
     // A shared sticky directory (/tmp, /var/tmp) is nobody's to lock: as root
     // that would cut every other user off from it.
-    if fs::metadata(path)?.permissions().mode() & 0o1000 != 0 {
+    // One that is private already is left alone: on a read-only disk even that
+    // change is refused, and the app would not start over a healthy folder.
+    let mode = fs::metadata(path)?.permissions().mode();
+    if mode & 0o1000 != 0 || mode & 0o777 == DIR_MODE {
         return Ok(());
     }
     fs::set_permissions(path, fs::Permissions::from_mode(DIR_MODE))

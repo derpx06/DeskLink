@@ -234,6 +234,14 @@ pub(super) fn delete_edit(text: &str, caret: usize, forward: bool) -> Option<Edi
     })
 }
 
+/// `lines` at the end of `body`, each on its own line.
+fn add_lines(body: &mut String, lines: &[String]) {
+    if !body.is_empty() && !body.ends_with('\n') {
+        body.push('\n');
+    }
+    body.push_str(&lines.join("\n"));
+}
+
 /// Puts `lines` (reference lines) after the line the caret is on: on an empty
 /// line they take its place. A blank line follows when they end the text, so
 /// the person can keep typing.
@@ -875,11 +883,12 @@ impl Editor {
         self.att.retry.set_visible(false);
         self.att.row.set_visible(true);
         glib::spawn_future_local(async move {
+            let note = id.clone();
             let results = gio::spawn_blocking(move || add_all(&id, &paths)).await;
             let Some(editor) = weak.upgrade() else {
                 return;
             };
-            editor.attached(results.unwrap_or_default());
+            editor.attached(&note, results.unwrap_or_default());
         });
     }
 
@@ -890,6 +899,7 @@ impl Editor {
         };
         self.save();
         let weak = Rc::downgrade(self);
+        let note = id.clone();
         glib::spawn_future_local(async move {
             let result = gio::spawn_blocking(move || {
                 // Re-encoded through the same path as a picked photo, from a
@@ -925,13 +935,15 @@ impl Editor {
             })
             .await;
             if let Some(editor) = weak.upgrade() {
-                editor.attached(result.unwrap_or_default());
+                editor.attached(&note, result.unwrap_or_default());
             }
         });
     }
 
-    /// The results of an attach: lines in the text, refusals said out loud.
-    fn attached(self: &Rc<Self>, results: Vec<Result<notes::Added, notes::Refusal>>) {
+    /// The results of an attach to note `id`: lines in its text, refusals said
+    /// out loud. Another note may be open by now (a big file takes a while):
+    /// then the lines go to the end of the one the files were added to.
+    fn attached(self: &Rc<Self>, id: &str, results: Vec<Result<notes::Added, notes::Refusal>>) {
         let mut lines = Vec::new();
         let mut warn = false;
         for result in results {
@@ -949,6 +961,21 @@ impl Editor {
         }
         if warn {
             super::toast_from(&self.body, "Note attachments are using most of their 2 GB.");
+        }
+        let still_open = (self.open.borrow().as_ref()).is_some_and(|(open, _)| open == id);
+        if !still_open {
+            if !lines.is_empty() {
+                let there = notes::every_note().iter().any(|(_, note)| note.id == id);
+                let added = if there {
+                    notes::edit_note(id, |note| add_lines(&mut note.body, &lines))
+                } else {
+                    Err("The note was deleted, so the file was not added.".to_string())
+                };
+                if let Err(error) = added {
+                    super::toast_from(&self.body, &error);
+                }
+            }
+            return;
         }
         if !lines.is_empty() {
             let edit = insert_edit(&self.text(), self.selection().1, &lines);
@@ -1418,6 +1445,18 @@ mod tests {
 
     /// C4: no picture is read or decoded on the main thread: the only decode
     /// runs inside `gio::spawn_blocking`, at the size it is shown.
+    /// A file that finished after another note was opened: its line goes to
+    /// the end of the note it was added to.
+    #[test]
+    fn late_attachment_lines_go_to_the_end_of_their_own_note() {
+        let mut body = String::from("text");
+        add_lines(&mut body, &["![a](x)".into(), "![b](y)".into()]);
+        assert_eq!(body, "text\n![a](x)\n![b](y)");
+        let mut empty = String::new();
+        add_lines(&mut empty, &["![a](x)".into()]);
+        assert_eq!(empty, "![a](x)");
+    }
+
     #[test]
     fn pictures_are_decoded_off_the_main_thread() {
         let production = crate::source_scan::production(include_str!("att.rs"));
@@ -1658,6 +1697,8 @@ mod tests {
         crate::test_display::run({
             let (dir, id) = (dir.clone(), id.clone());
             move || {
+                // A window another test opened meanwhile selects its phone's notebook.
+                notes::select(notes::THIS_COMPUTER);
                 let editor = editor();
                 editor.load(notes::note(&id).as_ref());
                 let picture = dir.join("holiday.png");
@@ -1757,6 +1798,8 @@ mod tests {
         crate::test_display::run({
             let (id, hash) = (id.clone(), added.hash.clone());
             move || {
+                // A window another test opened meanwhile selects its phone's notebook.
+                notes::select(notes::THIS_COMPUTER);
                 let editor = editor();
                 // The blob is gone (never synced): the card waits, the status line says so.
                 notes::att_blobs().unwrap().delete(&hash);

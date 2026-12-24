@@ -286,13 +286,23 @@ pub(super) fn history_rows(
     rows
 }
 
-/// Snippets (F6): texts kept to paste again, synced with the phone. Copy on
-/// click; remove with the bin.
-pub(super) fn snippets_section() -> gtk::Box {
-    let section = gtk::Box::builder()
-        .orientation(gtk::Orientation::Vertical)
-        .spacing(12)
-        .build();
+/// Fills (or fills again) `holder` with the snippets. The field at the top is
+/// made once and stays: a sync that lands while someone types in it redraws the
+/// list only.
+pub(super) fn fill_snippets(holder: &gtk::Box) {
+    let adding = holder.first_child().unwrap_or_else(|| {
+        holder.set_spacing(12);
+        let adding = add_snippet_row();
+        holder.append(&adding);
+        adding.upcast()
+    });
+    while let Some(old) = adding.next_sibling() {
+        holder.remove(&old);
+    }
+    holder.append(&snippets_list());
+}
+
+fn add_snippet_row() -> gtk::Box {
     // Typed in, with or without a phone: a field and Add, on the page.
     let add = gtk::Entry::builder()
         .placeholder_text("Add a snippet")
@@ -329,8 +339,12 @@ pub(super) fn snippets_section() -> gtk::Box {
     let adding = gtk::Box::builder().spacing(8).margin_bottom(4).build();
     adding.append(&add);
     adding.append(&submit);
-    section.append(&adding);
+    adding
+}
 
+/// Snippets (F6): texts kept to paste again, synced with the phone. Copy on
+/// click; remove with the bin.
+fn snippets_list() -> gtk::Widget {
     let snippets = crate::device_links::notes::snippets();
     if snippets.is_empty() {
         let empty = empty_state(
@@ -339,8 +353,7 @@ pub(super) fn snippets_section() -> gtk::Box {
             "An address, a sign-off, a meeting link. Add it above, or pin it from the \
              clipboard history, and it is here and on your phone.",
         );
-        section.append(&empty.root);
-        return section;
+        return empty.root.upcast();
     }
     let mut list_rows = Vec::new();
     for snippet in snippets {
@@ -377,13 +390,36 @@ pub(super) fn snippets_section() -> gtk::Box {
         row.add_suffix(&remove);
         list_rows.push(row);
     }
-    section.append(&group("Snippets", &list_rows));
-    section
+    group("Snippets", &list_rows).upcast()
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A sync that lands while a snippet is typed redraws the list, not the
+    /// field. (Needs a display.)
+    #[test]
+    fn a_half_typed_snippet_survives_a_redraw() {
+        crate::test_display::run(|| {
+            let resources = crate::load_resources().expect("the bundled resources");
+            gtk::gio::resources_register(&resources);
+            let holder = gtk::Box::new(gtk::Orientation::Vertical, 0);
+            fill_snippets(&holder);
+            let entry = || {
+                super::super::named_widgets(holder.upcast_ref(), "snippet-entry")
+                    .into_iter()
+                    .find_map(|w| w.downcast::<gtk::Entry>().ok())
+                    .expect("the field")
+            };
+            entry().set_text("half a sen");
+            let list = holder.last_child();
+            fill_snippets(&holder);
+            assert_eq!(entry().text(), "half a sen");
+            assert_ne!(holder.last_child(), list, "the list is drawn again");
+            assert_eq!(holder.observe_children().n_items(), 2);
+        });
+    }
 
     /// "2 h ago" moves on without the list being rebuilt. (Needs a display.)
     #[test]

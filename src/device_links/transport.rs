@@ -213,6 +213,19 @@ impl FeatureTransport {
             queued,
             || self.is_quiet(),
             |packet| {
+                // What this phone can never take is not a gap to wait behind.
+                if self.is_ready()
+                    && !crate::device_links::features::peer_accepts(
+                        &self.snapshot.binding.device_id,
+                        &packet.packet_type,
+                    )
+                {
+                    eprintln!(
+                        "[DeskLink] Queued {} dropped: this device does not take it",
+                        packet.packet_type
+                    );
+                    return Ok(());
+                }
                 crate::device_links::webrtc::coordinator::send_feature_packet(
                     &self.sessions,
                     &self.snapshot,
@@ -243,6 +256,12 @@ impl FeatureTransport {
     /// packets were dropped in silence. The queue is flushed in order by
     /// `flush_pending_features` once WebRTC is ready.
     pub(crate) fn send(&self, packet: &NetworkPacket) -> Result<(), String> {
+        // Said at the click: queued, it could never leave and held up all behind it.
+        // (A file has its own channel and its own refusal below.)
+        let has_payload = packet.payload_size.is_some() || packet.payload_transfer_info.is_some();
+        if !has_payload && !crate::device_links::webrtc::fits_on_wire(packet) {
+            return Err("That is too long to send at once. Send it as a file.".to_string());
+        }
         if self.is_ready() {
             // A dead channel accepts bytes and loses them in silence: while the
             // link is quiet, or while earlier features still wait behind a
@@ -258,8 +277,6 @@ impl FeatureTransport {
                 .has_pending_features(&self.snapshot.binding)
                 .map_err(|error| error.to_string())?;
             let quiet = self.is_quiet();
-            let has_payload =
-                packet.payload_size.is_some() || packet.payload_transfer_info.is_some();
             match ready_send_plan(quiet, waiting, has_payload) {
                 ReadySend::Now => {}
                 ReadySend::Refuse => return Err(NOT_REACHABLE.to_string()),
@@ -582,6 +599,20 @@ mod tests {
         crate::device_links::webrtc::coordinator::note_data_inbound_ago(id, silent_for);
         let transport = FeatureTransport::for_device(&sessions, id).unwrap();
         (sessions, transport)
+    }
+
+    /// What the wire can never carry is said at the click: queued, it stayed at
+    /// the front and held up everything behind it.
+    #[test]
+    fn what_can_never_be_sent_is_refused_and_not_queued() {
+        let (_s, transport) = ready_session("too-long-phone", std::time::Duration::from_secs(9));
+        let mut packet = NetworkPacket::new(PACKET_TYPE_PING);
+        packet.set("message", "x".repeat(2_000_000));
+        let said = transport.send(&packet).unwrap_err();
+        assert!(said.contains("too long"), "{said}");
+        let waiting = (transport.sessions).has_pending_features(&transport.snapshot.binding);
+        assert!(!waiting.unwrap());
+        crate::device_links::webrtc::coordinator::forget_liveness("too-long-phone");
     }
 
     /// The click preflight, by silence: 1 s (inside a probe's budget) and a

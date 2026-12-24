@@ -519,7 +519,11 @@ pub(super) fn apply_lan_packet(
                 &packet,
                 crate::device_links::local_goes_first(&local_info.id, &device_id),
             );
-            let verification_key = if session.pairing.state == PairState::RequestedByPeer {
+            // Asked from both sides at once, this side's request stands, and so does its code.
+            let verification_key = if matches!(
+                session.pairing.state,
+                PairState::Requested | PairState::RequestedByPeer
+            ) {
                 Some(binding.link.verification_key(session.pairing.timestamp()))
             } else {
                 None
@@ -602,8 +606,16 @@ pub(super) fn apply_lan_packet(
                         eprintln!("[Daemon] Could not clear WebRTC after remote unpair: {error}")
                     }
                 }
-                if let Ok(mut config) = config.lock() {
-                    let _ = config.untrust_device(&device_id);
+                let removed = config
+                    .lock()
+                    .map_err(|_| "Config lock poisoned".to_string())
+                    .and_then(|mut config| config.untrust_device(&device_id));
+                if let Err(error) = removed {
+                    super::state::mark_error(
+                        &devices,
+                        &device_id,
+                        format!("It unpaired, but that could not be saved here: {error}"),
+                    );
                 }
                 // The same cleanup as an unpair made here: addresses, revs,
                 // liveness, what it proved and was sent. (Outside the config

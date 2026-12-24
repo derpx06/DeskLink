@@ -301,6 +301,7 @@ pub(crate) fn new_desk_session() -> Result<String, String> {
 /// [`new_desk_session`] owned by `owner`: a phone's id makes it that phone's
 /// too (Hand off starts one to carry on in).
 pub(crate) fn new_session_for(owner: &str) -> Result<String, String> {
+    super::remote::prepare(false);
     let info = super::registry::registry()
         .lock()
         .map_err(|_| "terminal registry lock poisoned".to_string())?
@@ -316,6 +317,7 @@ pub(crate) fn new_desk_session_in(folder: &str) -> Result<String, String> {
         .map(std::path::PathBuf::from)
         .ok_or("No home folder")?;
     let cwd = super::registry::resolve_cwd(folder, &home).ok_or("That folder is not available")?;
+    super::remote::prepare(false);
     let info = super::registry::registry()
         .lock()
         .map_err(|_| "terminal registry lock poisoned".to_string())?

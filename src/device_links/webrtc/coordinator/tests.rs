@@ -1544,6 +1544,16 @@ fn a_worker_that_cannot_start_leaves_no_peer_installed() {
     assert_eq!(attempt(), None, "the stuck attempt is cleared");
 }
 
+/// An offer is a sign of the phone only when the phone made it by itself.
+#[test]
+fn an_offer_this_desk_asked_for_does_not_start_the_ladder_over() {
+    assert_eq!(super::rung_after_offer(false, 6), 0);
+    assert_eq!(super::rung_after_offer(true, 3), 3);
+    let past = RECOVERY_BACKOFF_MILLIS.len() as u32;
+    assert_eq!(super::rung_after_offer(true, past), past);
+    assert_eq!(super::recovery_delay(past), None, "and then it says so");
+}
+
 /// E5: a peer reporting `degraded` after feature-ready is cleared, not left
 /// installed and not ready with nothing to rebuild it.
 #[test]

@@ -90,7 +90,14 @@ impl DesklinkApplication {
                         }
                     }
                 }
-                notified.retain(|id| active.iter().any(|(device, _)| &device.id == id));
+                notified.retain(|id| {
+                    let on = active.iter().any(|(device, _)| &device.id == id);
+                    if !on {
+                        // Its button would end a later session.
+                        app.withdraw_notification(&format!("session-{id}"));
+                    }
+                    on
+                });
                 // A phone that asks for a Bucket is answered with one click
                 // on a notification, once per ask (turning it on stays the
                 // person's choice).

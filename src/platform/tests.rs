@@ -80,14 +80,25 @@ fn desktop_names_from_every_desktop_are_recognised() {
 
 #[test]
 fn a_window_manager_without_autostart_is_told_what_line_to_add() {
-    for desktop in ["", "i3", "sway", "Hyprland", "openbox"] {
+    for (desktop, line) in [
+        ("", "`desklink --gapplication-service &`"),
+        ("openbox", "`desklink --gapplication-service &`"),
+        ("labwc:wlroots", "`desklink --gapplication-service &`"),
+        ("i3", "`exec desklink --gapplication-service`"),
+        ("sway", "`exec desklink --gapplication-service`"),
+        ("Hyprland", "`exec-once = desklink --gapplication-service`"),
+        (
+            "niri",
+            "`spawn-at-startup \"desklink\" \"--gapplication-service\"`",
+        ),
+    ] {
         let rows = evaluate(&Probe {
             desktop: desktop.into(),
             ..full()
         });
         let row = row(&rows, "autostart");
         assert_eq!(row.level, Level::Limited, "{desktop:?}");
-        assert!(row.detail.contains("exec desklink --gapplication-service"));
+        assert!(row.detail.contains(line), "{desktop:?}: {}", row.detail);
     }
     for desktop in ["GNOME", "KDE", "XFCE", "X-Cinnamon", "MATE", "COSMIC"] {
         let rows = evaluate(&Probe {

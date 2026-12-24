@@ -464,6 +464,22 @@ pub(crate) fn every_note() -> Vec<(String, Note)> {
     })
 }
 
+/// The notebook an edit of note `id` goes to: the one shown when the note is in
+/// it, else the one that has it (a save or a file that ends after the person
+/// went to another notebook was lost without a word).
+fn book_of(id: &str) -> String {
+    let selected = selected_book();
+    let holding: Vec<String> = every_note()
+        .into_iter()
+        .filter(|(_, note)| note.id == id)
+        .map(|(book, _)| book)
+        .collect();
+    if holding.contains(&selected) {
+        return selected;
+    }
+    holding.into_iter().next().unwrap_or(selected)
+}
+
 /// Shows the notebook note `id` is in.
 pub(crate) fn select_book_of(id: &str) {
     if note(id).is_none() {

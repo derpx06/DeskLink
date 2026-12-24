@@ -82,6 +82,7 @@ share DeskLink's address space either way.
 | `--socket=wayland`, `--socket=x11`, `--device=dri` | The window and hardware-accelerated video decode of the phone's screen. X11 is kept next to Wayland (not only as a fallback) because on GNOME the computer's clipboard can only be read through Xwayland: Mutter offers sandboxed apps no Wayland clipboard reader, so without it a copy made at the computer never reaches the phone. On X11 sessions it also carries screen sharing (`ximagesrc`). |
 | `--talk-name=org.freedesktop.Flatpak` | Shared terminals start the shell on the host (see above). The one permission that removes the sandbox. |
 | `--system-talk-name=org.freedesktop.login1` | Unlock with the phone and keep awake while a phone is connected. |
+| `--system-talk-name=org.bluez` | Bluetooth calls: pair and connect the phone from its own page, and see whether the call sound is on. |
 | `--talk-name=org.freedesktop.ScreenSaver`, `--talk-name=org.gnome.ScreenSaver`, `--talk-name=org.cinnamon.ScreenSaver`, `--talk-name=org.mate.ScreenSaver`, `--talk-name=org.xfce.ScreenSaver` | Lock the screen from the phone and see its lock state (one name per desktop's screensaver). |
 | `--talk-name=org.gnome.Mutter.DisplayConfig` | The "Extend" second display: set the scale of the virtual monitor on GNOME. |
 | `--talk-name=org.mpris.MediaPlayer2.*`, `--own-name=org.mpris.MediaPlayer2.DeskLink.*` | Media players on this computer show on the phone (talk), and the phone's media appears in the desktop's media controls (own). Without them a sandbox sees no players and the desktop sees no phone. |
@@ -89,6 +90,7 @@ share DeskLink's address space either way.
 | `--talk-name=org.gnome.Shell.Extensions` | The optional top-bar extension (turn on, turn off, state). |
 | `--talk-name=org.a11y.Bus` | Accessibility (screen readers). |
 | `--filesystem=xdg-run/pipewire-0` | Sound with the phone: its sound plays here and this computer's sound or microphone goes to it, as PipeWire streams (screen capture gets its PipeWire stream from the portal and does not need this). |
+| `--socket=pulseaudio` | The same sound where the computer runs PulseAudio instead of PipeWire, and the phone as a microphone for other apps. |
 | `--filesystem=xdg-config/ibus:ro` | The phone's keyboard comes up by itself when a text field has focus: DeskLink reads where the IBus daemon listens from `~/.config/ibus/bus` (read only). Without it that follows nothing under Flatpak. |
 | `--filesystem=xdg-download` | Where received files land. |
 | `--filesystem=~/DeskLink Bucket:create` | The Bucket folder, created on first use. |

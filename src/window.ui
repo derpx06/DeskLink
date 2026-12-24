@@ -41,8 +41,9 @@
         <property name="child">
           <object class="GtkStack" id="main_stack">
             <property name="transition-type">crossfade</property>
-            <!-- Only the page shown sets the window's minimum width. -->
+            <!-- Only the page shown sets the window's minimum size. -->
             <property name="hhomogeneous">False</property>
+            <property name="vhomogeneous">False</property>
             <child>
               <object class="GtkStackPage">
                 <property name="name">welcome</property>
@@ -90,8 +91,14 @@
                       </object>
                     </child>
                     <property name="content">
-                      <object class="GtkBox" id="welcome_body">
-                        <property name="orientation">vertical</property>
+                      <!-- A short window (a quarter of a small screen) scrolls to the buttons. -->
+                      <object class="GtkScrolledWindow">
+                        <property name="hscrollbar-policy">never</property>
+                        <property name="child">
+                          <object class="GtkBox" id="welcome_body">
+                            <property name="orientation">vertical</property>
+                          </object>
+                        </property>
                       </object>
                     </property>
                   </object>
@@ -407,8 +414,9 @@
                                     <property name="child">
                                       <object class="GtkStack" id="page_stack">
                                         <property name="transition-type">crossfade</property>
-                                        <!-- Each page asks only for its own width. -->
+                                        <!-- Each page asks only for its own size. -->
                                         <property name="hhomogeneous">False</property>
+                                        <property name="vhomogeneous">False</property>
                                         <property name="vexpand">True</property>
                                       </object>
                                     </property>

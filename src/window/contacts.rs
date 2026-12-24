@@ -62,6 +62,8 @@ pub(super) struct Page {
     opened: Rc<RefCell<Option<(String, String)>>>,
     /// Refresh was pressed and nothing has come back yet.
     asking: Rc<Cell<bool>>,
+    /// [`contacts::answers`] when Refresh was pressed.
+    answered: Rc<Cell<u64>>,
 }
 
 type Shown = (
@@ -665,6 +667,7 @@ impl Page {
             device,
             vault,
             asking: Rc::default(),
+            answered: Rc::default(),
         };
         let ask_phone = {
             let device = Rc::clone(&page.device);
@@ -674,17 +677,19 @@ impl Page {
                 Rc::clone(&page.source),
             );
             let (asking, shown) = (Rc::clone(&page.asking), Rc::clone(&page.shown));
+            let answered = Rc::clone(&page.answered);
             move |button: &gtk::Button| {
                 let id = device.borrow().0.clone();
                 let Some(win) = button.root().and_downcast::<DesklinkWindow>() else {
                     return;
                 };
                 if let Some(daemon) = win.daemon() {
-                    daemon.send(DaemonCommand::RequestContacts(id));
+                    daemon.send(DaemonCommand::RequestContacts(id.clone()));
                 }
                 count.set_label(ASKING);
                 toast_from(button, "Asked the phone for its contacts");
                 asking.set(true);
+                answered.set(contacts::answers(&id));
                 // Drawn again now (the skeleton when there is nothing yet).
                 shown.replace(Shown::default());
                 win.refresh_soon();
@@ -694,8 +699,9 @@ impl Page {
                 let (asking, shown) = (Rc::clone(&asking), Rc::clone(&shown));
                 let weak = win.downgrade();
                 let phone = device.borrow().2.clone();
+                let answered = Rc::clone(&answered);
                 glib::timeout_add_seconds_local_once(10, move || {
-                    if asking.replace(false) {
+                    if asking.replace(false) && contacts::answers(&id) == answered.get() {
                         shown.replace(Shown::default());
                         draw(&list, &count, &source.borrow());
                         if let Some(win) = weak.upgrade() {
@@ -749,8 +755,8 @@ impl Page {
         self.device
             .replace((device.id.clone(), can_call, device.name.clone()));
         let generation = contacts::generation();
-        // What came back ends the asking.
-        if generation != self.shown.borrow().2 {
+        // What came back ends the asking, the same contacts as before included.
+        if contacts::answers(&device.id) != self.answered.get() {
             self.asking.set(false);
         }
         let step = contacts_step(device);

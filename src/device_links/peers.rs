@@ -127,6 +127,7 @@ mod tests {
             "device_links/webrtc/terminal_bridge/registry.rs:BRIDGES",
             "device_links/calls.rs:HOLD",
             "device_links/contacts.rs:STORE",
+            "device_links/contacts.rs:ANSWERS",
             "device_links/daemon/discovery.rs:BOOK",
             "device_links/daemon/state.rs:ERROR_AT",
             "device_links/dnd.rs:ENGINE",

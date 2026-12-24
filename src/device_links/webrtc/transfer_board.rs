@@ -148,6 +148,11 @@ impl TransferBoard {
         self.rows.len() < MAX_ROWS || self.rows.iter().any(|row| row.preparing)
     }
 
+    /// How many more real transfers can be listed now.
+    pub fn room(&self) -> usize {
+        MAX_ROWS.saturating_sub(self.rows.iter().filter(|row| !row.preparing).count())
+    }
+
     /// Adds (or replaces) a Bucket transfer.
     pub fn begin_synced(&mut self, row: TransferRow) {
         // The same file restarted under a new id (it changed, or was offered
@@ -390,6 +395,10 @@ pub fn begin(row: TransferRow) -> bool {
 /// refused in words when not, instead of running unseen and uncancellable).
 pub fn has_room() -> bool {
     board().has_room()
+}
+
+pub fn room() -> usize {
+    board().room()
 }
 
 pub fn progress(id: &str, done: u64) {

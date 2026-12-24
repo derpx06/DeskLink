@@ -1482,6 +1482,10 @@ mod tests {
     /// (tested: `every_instruction_to_do_it_by_hand_has_its_action`).
     const BY_HAND: &[(&str, &str)] = &[
         (
+            "{name} did not answer. Open DeskLink on it",
+            "a device that is not paired cannot be asked to open anything; the Pair button is beside it",
+        ),
+        (
             "Open DeskLink on your phone",
             "the pairing dialog's first step and the first page's sentence; the page has Show pairing code and Get the phone app",
         ),

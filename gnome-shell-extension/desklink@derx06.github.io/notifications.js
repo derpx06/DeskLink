@@ -362,7 +362,10 @@ export class PhoneCalls {
                 this._closed.delete(id);
         }
         for (const [id, {device, call}] of ringing) {
-            if (!this._shown.has(id) && !this._closed.has(id))
+            const record = this._shown.get(id);
+            if (record)
+                this._rename(record, device, call);
+            else if (!this._closed.has(id))
                 this._show(id, device, call);
         }
     }
@@ -388,12 +391,28 @@ export class PhoneCalls {
         return this._source;
     }
 
-    _show(id, device, call) {
-        const source = this._ensureSource();
-        const title = call.caller;
+    _words(device, call) {
         let body = `Incoming call on ${device.name}`;
         if (call.number && call.number !== call.caller)
             body += ` · ${call.number}`;
+        return {title: call.caller, body};
+    }
+
+    // The caller's name often arrives a moment after the ring.
+    _rename(record, device, call) {
+        const {title, body} = this._words(device, call);
+        if (record.title === title)
+            return;
+        record.title = title;
+        if (SHELL_MAJOR >= 46)
+            record.notification.set({title, body});
+        else
+            record.notification.update(title, body, {});
+    }
+
+    _show(id, device, call) {
+        const source = this._ensureSource();
+        const {title, body} = this._words(device, call);
         let notification;
         if (SHELL_MAJOR >= 46) {
             notification = new MessageTray.Notification({
@@ -407,7 +426,7 @@ export class PhoneCalls {
             if (has(device, action))
                 notification.addAction(label, () => this._call('Invoke', [device.id, action]));
         }
-        const record = {notification, withdrawn: false};
+        const record = {notification, title, withdrawn: false};
         notification.connect('destroy', () => {
             if (this._shown.get(id) === record)
                 this._shown.delete(id);

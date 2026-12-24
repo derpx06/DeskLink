@@ -509,6 +509,9 @@ pub(super) fn spawn_event_worker(
                             &error,
                         );
                     }
+                    PeerEvent::AudioSendFailed(error) => {
+                        audio_send_failed(&binding, &attempt_id, &wire, &sessions, &events, &error);
+                    }
                     PeerEvent::ScreenFailed(error) => {
                         eprintln!("[DeskLink] WebRTC peer error: {error}");
                         fail_phone_view(&binding, &attempt_id, &wire, &sessions, &error);
@@ -769,6 +772,9 @@ pub(super) fn rebuild_peer(
     match sessions.clear_webrtc_if_current(binding, attempt_id, reason.clone()) {
         Ok(Some(peer)) => {
             note_channels_of(&binding.device_id, &*peer);
+            // Now, not left to the worker: a new peer installed while this one closes
+            // makes the worker skip it, and the old share and session lived on.
+            reset_device_webrtc_state(&binding.device_id);
             peer.close();
         }
         Ok(None) => {}

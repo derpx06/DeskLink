@@ -521,6 +521,16 @@ pub(crate) fn generation() -> u64 {
     GENERATION.load(Ordering::Relaxed)
 }
 
+/// The number of the last whole list each phone sent, an unchanged one too:
+/// what ends the page's asking (an unchanged list leaves [`generation`] alone).
+/// Numbers are never used twice, so a phone forgotten and back still counts.
+static ANSWERS: Mutex<BTreeMap<String, u64>> = Mutex::new(BTreeMap::new());
+
+/// 0: `device_id` has sent none.
+pub(crate) fn answers(device_id: &str) -> u64 {
+    (ANSWERS.lock().ok()).map_or(0, |last| last.get(device_id).copied().unwrap_or(0))
+}
+
 /// Where the caches live: `<config dir>/contacts`. Called once at startup.
 pub(crate) fn install(dir: PathBuf) {
     if let Ok(mut store) = store().lock() {
@@ -601,6 +611,12 @@ pub(crate) fn on_snapshot(
     };
     if !sharing {
         forget(device_id);
+    }
+    static NEXT: AtomicU64 = AtomicU64::new(1);
+    if let Ok(mut last) = ANSWERS.lock() {
+        last.insert(device_id.to_string(), NEXT.fetch_add(1, Ordering::Relaxed));
+    }
+    if !sharing {
         return Vec::new();
     }
     let (ask, changed) = with_book(device_id, |book, dir| {
@@ -768,6 +784,9 @@ pub(crate) fn forget_in(dir: &Path, device_id: &str) {
     // send the snapshot again (with it kept, turning sharing off and on again
     // left the desk empty).
     super::sync::forget_feature(device_id, "contacts");
+    if let Ok(mut last) = ANSWERS.lock() {
+        last.remove(device_id);
+    }
     if let Ok(mut forgotten) = forgotten().lock() {
         forgotten.insert(device_id.to_string());
     }
@@ -1202,6 +1221,28 @@ X-UNKNOWN:ignored\r\nREV:2026-10-01T10:00:00Z\r\nEND:VCARD\r\n";
         crate::device_links::vault::flush();
         assert!(!book_path(&dir, &id).exists(), "no file came back");
         let _ = std::fs::remove_dir_all(dir);
+    }
+
+    /// One phone's list does not end the wait for another's, the same list as
+    /// before does end its own, and "not shared" is an answer too.
+    #[test]
+    fn an_answer_counts_for_the_phone_that_sent_it() {
+        let (a, b) = (
+            uuid::Uuid::new_v4().to_string(),
+            uuid::Uuid::new_v4().to_string(),
+        );
+        assert_eq!(answers(&a), 0);
+        on_snapshot(&b, None, &snapshot(&[], true));
+        assert_eq!(answers(&a), 0);
+        let mut last = answers(&b);
+        assert_ne!(last, 0);
+        on_snapshot(&b, None, &snapshot(&[], true));
+        assert_ne!(answers(&b), last);
+        last = answers(&b);
+        on_snapshot(&b, None, &snapshot(&[], false));
+        assert!(answers(&b) != last && answers(&b) != 0);
+        forget_in(&std::env::temp_dir().join("desklink-no-contacts"), &b);
+        assert_eq!(answers(&b), 0);
     }
 
     #[test]

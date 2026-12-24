@@ -572,8 +572,12 @@ impl Page {
             "Terminals still work here. Turn on access to open them from the device too."
         });
         self.note.set_label(&format!(
-            "Terminals keep running after you close this window. {} can open any of them.",
-            device.name
+            "Terminals keep running after you close this window.{}",
+            if access_off || cannot {
+                String::new()
+            } else {
+                format!(" To use one on {} too, turn on Public in it.", device.name)
+            }
         ));
         self.note.set_visible(!all.is_empty());
         // No box to search over nothing the page cannot show anyway.
@@ -592,10 +596,13 @@ impl Page {
                     // live terminal says so (and offers Restart); the
                     // preview just closes.
                     #[cfg(feature = "vte")]
-                    let kept = self.live_terminal().is_some_and(|terminal| {
-                        terminal.session_gone();
-                        terminal.has_ended()
-                    });
+                    let live = (self.parts.borrow().as_ref()).is_some_and(|parts| parts.id == id);
+                    #[cfg(feature = "vte")]
+                    let kept = live
+                        && self.live_terminal().is_some_and(|terminal| {
+                            terminal.session_gone();
+                            terminal.has_ended()
+                        });
                     #[cfg(not(feature = "vte"))]
                     let kept = false;
                     if !kept {
@@ -789,6 +796,14 @@ impl Page {
             &info.cwd,
             &device.id,
             &device.name,
+            // The tabs: every session, and whether a phone has it open.
+            sessions()
+                .iter()
+                .map(|tab| {
+                    let open = !attached_devices(&tab.id).is_empty();
+                    (tab.id.clone(), tab.title.clone(), open)
+                })
+                .collect::<Vec<_>>(),
         ))
         .unwrap_or_default();
         if *self.detail_key.borrow() == key {
@@ -806,7 +821,7 @@ impl Page {
             })
             .unwrap_or_default();
         if let Some(parts) = self.parts.borrow().as_ref() {
-            fill_foot(parts, device, info, attached);
+            fill_foot(parts, &known, device, info, attached);
             fill_tabs(parts, info);
             fill_bar(parts, &known, info);
             fill_side(win, &parts.side, device, info, attached);
@@ -1190,13 +1205,9 @@ fn detail_skeleton(info: &SessionInfo) -> (gtk::Box, Detail) {
         .visible(false)
         .build();
     {
-        let (id, size_label) = (info.id.clone(), size.downgrade());
-        let _ = size_label;
-        use_desk.connect_clicked(move |_| {
-            if let Some(info) = sessions().into_iter().find(|info| info.id == id) {
-                crate::device_links::pty::desk::desk_acted(&id, info.rows, info.cols);
-            }
-        });
+        // The size this window has, not the session's: that is the phone's.
+        #[cfg(feature = "vte")]
+        use_desk.connect_clicked(terminal.size_taker());
     }
     foot.append(&dot);
     foot.append(&note);
@@ -1319,12 +1330,26 @@ fn size_words(info: &SessionInfo, known: &[(String, String)]) -> String {
 }
 
 /// The panel's foot: who shares the terminal and who holds its size.
-fn fill_foot(parts: &Detail, device: &DeviceView, info: &SessionInfo, attached: &[String]) {
-    let shared = attached.contains(&device.id);
+fn fill_foot(
+    parts: &Detail,
+    known: &[(String, String)],
+    device: &DeviceView,
+    info: &SessionInfo,
+    attached: &[String],
+) {
+    let shared = !attached.is_empty();
+    // The device shown, when it is one of them; else whichever has it open.
+    let who = if attached.contains(&device.id) {
+        &device.name
+    } else {
+        (known.iter())
+            .find(|(id, _)| attached.contains(id))
+            .map_or("another device", |(_, name)| name)
+    };
     parts.note.set_label(&if shared {
         format!(
             "Shared with {} \u{b7} {}",
-            device.name,
+            who,
             if info.phone_size {
                 "phone holds the size"
             } else {
@@ -1339,7 +1364,10 @@ fn fill_foot(parts: &Detail, device: &DeviceView, info: &SessionInfo, attached: 
     } else {
         &["dl-dot", "idle"]
     });
-    parts.use_desk.set_visible(info.phone_size);
+    // Without a terminal here there is no size to give it.
+    parts
+        .use_desk
+        .set_visible(cfg!(feature = "vte") && info.phone_size);
 }
 
 /// The tabs over the panel: every session, the open one chosen.

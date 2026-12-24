@@ -165,7 +165,12 @@ pub(crate) fn spawn_detached() -> Result<(), String> {
         return Err("no terminal host is started from tests".into());
     }
     let exe = super::host::own_executable(false);
-    let mut child = std::process::Command::new(exe)
+    let mut command = std::process::Command::new(exe);
+    if let Some(path) = super::launchers::probed_login_path() {
+        let path = path.cloned().unwrap_or_default();
+        command.env(super::launchers::LOGIN_PATH_VARIABLE, path);
+    }
+    let mut child = command
         .arg("--terminal-host")
         .stdin(std::process::Stdio::null())
         .stdout(std::process::Stdio::null())
@@ -460,6 +465,11 @@ pub(crate) fn execute(host: &Host, request: Req) -> Resp {
                 .map(|argv| CommandBuilder::from_argv(argv.into_iter().map(Into::into).collect()));
             let cwd = cwd.map(PathBuf::from).filter(|cwd| cwd.is_dir());
             let owner: String = owner.chars().take(128).collect();
+            // Waited for here, not under the registry's lock: the other sessions go
+            // on. The login shell itself needs no PATH from us.
+            if command.is_some() {
+                super::launchers::login_path();
+            }
             let Ok(mut registry) = host.registry.lock() else {
                 return err("terminal registry lock poisoned".into());
             };

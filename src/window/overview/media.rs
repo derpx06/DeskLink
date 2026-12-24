@@ -65,20 +65,49 @@ pub(super) fn volume_scale(
         can_send_feature(device, PACKET_TYPE_MPRIS_REQUEST) && device.feature_transport_ready,
     );
     let (daemon, id, player) = (daemon.clone(), device.id.clone(), player.to_string());
-    let last = std::cell::Cell::new(std::time::Instant::now() - std::time::Duration::from_secs(1));
+    let send = move |value: i64| {
+        daemon.send(DaemonCommand::SendMprisSetVolume(
+            id.clone(),
+            player.clone(),
+            value,
+        ))
+    };
+    // At most every 200 ms, and always the value it was left at.
+    let send = std::rc::Rc::new(send);
+    let pending = std::rc::Rc::new(std::cell::Cell::new(None::<i64>));
+    let waiting = std::rc::Rc::new(std::cell::Cell::new(false));
     scale.connect_change_value(move |_, _, value| {
-        let now = std::time::Instant::now();
-        if now.duration_since(last.get()) >= std::time::Duration::from_millis(200) {
-            last.set(now);
-            daemon.send(DaemonCommand::SendMprisSetVolume(
-                id.clone(),
-                player.clone(),
-                value.round() as i64,
-            ));
+        let value = value.round().clamp(0.0, 100.0) as i64;
+        if waiting.replace(true) {
+            pending.set(Some(value));
+        } else {
+            send(value);
+            hold_volume(
+                std::rc::Rc::clone(&send),
+                std::rc::Rc::clone(&pending),
+                std::rc::Rc::clone(&waiting),
+            );
         }
         gtk::glib::Propagation::Proceed
     });
     scale
+}
+
+/// 200 ms after a value went out: the latest one set meanwhile goes, and holds
+/// the next back again; with none, the next change goes at once.
+fn hold_volume<F: Fn(i64) + 'static>(
+    send: std::rc::Rc<F>,
+    pending: std::rc::Rc<std::cell::Cell<Option<i64>>>,
+    waiting: std::rc::Rc<std::cell::Cell<bool>>,
+) {
+    let after = std::time::Duration::from_millis(200);
+    gtk::glib::timeout_add_local_once(after, move || match pending.take() {
+        Some(value) => {
+            send(value);
+            hold_volume(send, pending, waiting);
+        }
+        None => waiting.set(false),
+    });
 }
 
 /// "1:12", "12:05", "1:02:03" for an hour or more.

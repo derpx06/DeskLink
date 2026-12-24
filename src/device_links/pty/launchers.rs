@@ -28,10 +28,26 @@ const PROBE_TIMEOUT: Duration = Duration::from_secs(5);
 
 const MARKER: &str = "__DESKLINK_PATH__";
 
+static PATH: OnceLock<Option<OsString>> = OnceLock::new();
+
+/// How the app hands what it found to the terminal host it starts (empty: the
+/// probe failed), which then has nothing to wait for. A session never gets it:
+/// what a shell inherits is an allow-list.
+pub(crate) const LOGIN_PATH_VARIABLE: &str = "DESKLINK_LOGIN_PATH";
+
 /// The login shell's `PATH`, or `None` when the probe failed.
 pub(crate) fn login_path() -> Option<&'static OsString> {
-    static PATH: OnceLock<Option<OsString>> = OnceLock::new();
-    PATH.get_or_init(probe_login_path).as_ref()
+    PATH.get_or_init(|| match std::env::var_os(LOGIN_PATH_VARIABLE) {
+        Some(path) => Some(path).filter(|path| !path.is_empty()),
+        None => probe_login_path(),
+    })
+    .as_ref()
+}
+
+/// [`login_path`] if it was looked for already (never waits): `Some(None)` when
+/// the probe failed.
+pub(crate) fn probed_login_path() -> Option<Option<&'static OsString>> {
+    PATH.get().map(Option::as_ref)
 }
 
 /// `program` as an absolute path, if it is a bare name found on the login

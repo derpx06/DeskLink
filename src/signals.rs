@@ -221,6 +221,12 @@ pub(crate) fn watch(
     for signal in signals {
         // SAFETY: a plain handler that only calls write(2).
         unsafe {
+            // Ignored by whoever started it (`nohup desklink &`): left so.
+            let mut before: libc::sigaction = std::mem::zeroed();
+            libc::sigaction(*signal, std::ptr::null(), &mut before);
+            if before.sa_sigaction == libc::SIG_IGN {
+                continue;
+            }
             let mut action: libc::sigaction = std::mem::zeroed();
             action.sa_sigaction = on_signal as extern "C" fn(c_int) as usize;
             action.sa_flags = libc::SA_RESTART;

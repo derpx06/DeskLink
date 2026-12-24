@@ -510,12 +510,12 @@ impl Worker {
             }
             if let Ok(mut wanted) = WANTED.lock() {
                 for (path, entry) in &downloads {
-                    if wanted.len() < MAX_OUTSTANDING * MAX_PAIRS_PER_DEVICE * 4 {
-                        wanted.insert(
-                            (device.clone(), pair_id.clone(), path.clone()),
-                            entry.clone(),
-                        );
-                    }
+                    // All of it: a file asked for and not in here is refused when it comes.
+                    // Bounded by the manifest it is made from.
+                    wanted.insert(
+                        (device.clone(), pair_id.clone(), path.clone()),
+                        entry.clone(),
+                    );
                 }
             }
             live.to_request = downloads.iter().map(|(path, _)| path.clone()).collect();

@@ -393,11 +393,11 @@ pub(super) fn follow_phone(window: &DesklinkWindow, phone: &str) {
     if !notes::available() || imp.notebook_for.borrow().as_deref() == Some(phone) {
         return;
     }
-    imp.notebook_for.replace(Some(phone.to_string()));
-    // What is being typed belongs to the notebook still on show.
-    if let Some(page) = imp.notes.borrow().as_ref() {
-        page.flush();
+    // What is being typed belongs to the notebook still on show: it stays while it cannot be saved.
+    if !window.flush_unsaved() {
+        return;
     }
+    imp.notebook_for.replace(Some(phone.to_string()));
     notes::select(phone);
     for picker in super::named_widgets(window.upcast_ref(), PICKER) {
         if let Some(picker) = picker.downcast_ref() {
@@ -474,6 +474,15 @@ fn fill_picker(button: &gtk::MenuButton, popover: &gtk::Popover) {
             let (id, button, popover) = (book.id.clone(), button.clone(), popover.clone());
             item.connect_clicked(move |_| {
                 popover.popdown();
+                // Text that could not be saved belongs to the notebook on show.
+                let window = button.root().and_downcast::<DesklinkWindow>();
+                if window.is_some_and(|window| !window.flush_unsaved()) {
+                    toast_from(
+                        &button,
+                        "The open note is not saved yet. It may be too long: shorten it, then switch.",
+                    );
+                    return;
+                }
                 notes::select(&id);
                 label_picker(&button);
             });
@@ -539,7 +548,10 @@ fn fill_move_items(
             let Some(inner) = weak.upgrade() else {
                 return;
             };
-            inner.editor.save();
+            let open = (inner.editor.open.borrow().as_ref()).is_some_and(|(open, _)| *open == id);
+            if open && inner.holds_unsaved() {
+                return;
+            }
             match notes::move_note(&id, &book.id) {
                 Ok(()) => {
                     toast_from(&anchor, &format!("Moved to {}", book.name));
@@ -1369,6 +1381,11 @@ impl Inner {
             .is_some_and(|(open, _)| open == id);
         // What is typed in this note goes first: the change is made on what is stored.
         self.editor.save();
+        // Text that cannot be saved would go with the note's place in the editor.
+        let gone = matches!(action, CardAction::Trash | CardAction::Restore);
+        if was_open && gone && self.holds_unsaved() {
+            return;
+        }
         let note = notes::note(id);
         let done = match action {
             CardAction::Preview => return self.peek(id, anchor),
@@ -1403,7 +1420,10 @@ impl Inner {
                     "_Delete",
                     move || {
                         if let Some(inner) = weak.upgrade() {
-                            let _ = notes::delete_forever(&id);
+                            if let Err(error) = notes::delete_forever(&id) {
+                                toast_from(&inner.list, &error);
+                                return;
+                            }
                             inner.after_removal(&id);
                         }
                     },
@@ -1416,7 +1436,6 @@ impl Inner {
             Err(error) => toast_from(anchor, &error),
         }
         // A note that leaves the list leaves the editor too.
-        let gone = matches!(action, CardAction::Trash | CardAction::Restore);
         if was_open && gone {
             self.after_removal(id);
         } else {
@@ -1526,8 +1545,26 @@ impl Inner {
         }
     }
 
-    fn new_note_with(self: &Rc<Self>, title: &str, body: &str) {
+    /// Whether the open note still holds text that could not be saved (over
+    /// the size limit, say; the editor said why): it is brought to the front,
+    /// since opening another note over it would throw that text away.
+    fn holds_unsaved(&self) -> bool {
         self.editor.save();
+        if !self.editor.dirty.get() {
+            return false;
+        }
+        self.split.set_show_content(true);
+        self.editor.body.grab_focus();
+        if let Some(why) = self.editor.saved.tooltip_text() {
+            toast_from(&self.editor.body, &why);
+        }
+        true
+    }
+
+    fn new_note_with(self: &Rc<Self>, title: &str, body: &str) {
+        if self.holds_unsaved() {
+            return;
+        }
         self.search.set_text("");
         let Some(id) = notes::new_note(body) else {
             toast_from(&self.list, "Too many notes (2000 at most)");
@@ -1550,7 +1587,9 @@ impl Inner {
 
     /// Opens the note `id` in the editor, whatever view is shown.
     fn open_note(self: &Rc<Self>, id: &str, line: Option<usize>) {
-        self.editor.save();
+        if self.holds_unsaved() {
+            return;
+        }
         notes::select_book_of(id);
         self.update();
         let Some(note) = notes::note(id) else { return };
@@ -2200,7 +2239,9 @@ impl Page {
                 move || {
                     if let Some(inner) = w.upgrade() {
                         notes::empty_trash();
-                        inner.editor.load(None);
+                        if !inner.holds_unsaved() {
+                            inner.editor.load(None);
+                        }
                         inner.refresh_now();
                     }
                 },
@@ -2402,12 +2443,18 @@ impl Page {
         });
     }
 
-    /// Saves what is typed but not yet saved (the window is closing).
-    pub(super) fn flush(&self) {
+    /// Saves what is typed but not yet saved (the window is closing, another
+    /// notebook is chosen). False: it could not be saved, and is still there.
+    pub(super) fn flush(&self) -> bool {
         // `dirty` too: an autosave that failed cleared `pending` but left the text unsaved.
         if self.inner.editor.dirty.get() || self.inner.editor.pending.borrow().is_some() {
             self.inner.editor.save();
         }
+        !self.inner.editor.dirty.get()
+    }
+
+    pub(super) fn on_show(&self) -> bool {
+        self.inner.list_stack.is_mapped()
     }
 
     /// Redraws the list when the notes changed (here, or from the phone),
@@ -2605,6 +2652,58 @@ mod tests {
         assert!(!serde_json::to_string(&l).unwrap().contains("list_view"));
     }
 
+    /// Text the store refused (over the limit) is not thrown away by opening
+    /// another note, making one, or changing the notebook. (Needs a display.)
+    #[test]
+    fn text_that_could_not_be_saved_stays_in_its_editor() {
+        let _shelf = notes::tests::ONE_SHELF
+            .lock()
+            .unwrap_or_else(|p| p.into_inner());
+        notes::install(
+            std::env::temp_dir().join(format!("desklink-long-{}", uuid::Uuid::new_v4())),
+        );
+        crate::test_display::run(|| {
+            let resources = crate::load_resources().expect("the bundled resources");
+            gio::resources_register(&resources);
+            let app = adw::Application::builder()
+                .application_id("derx06.desklink.com.test")
+                .build();
+            let window = DesklinkWindow::new(&app);
+            let (a, b) = (
+                notes::new_note("first note").expect("a"),
+                notes::new_note("second note").expect("b"),
+            );
+            let page = Page::new(&window);
+            page.open_id(&a);
+            let long = "word ".repeat(crate::core::notes::MAX_NOTE_BYTES / 5 + 10);
+            let editor = Rc::clone(&page.inner.editor);
+            editor.body.buffer().set_text(&long);
+            editor.dirty.set(true);
+            page.open_id(&b);
+            let open = || editor.open.borrow().as_ref().map(|(id, _)| id.clone());
+            assert_eq!(open().as_deref(), Some(a.as_str()));
+            let count = notes::notes().len();
+            page.inner.new_note_with("", "");
+            assert_eq!(notes::notes().len(), count);
+            assert!(!page.flush(), "the picker asks this before it switches");
+            let anchor = page.inner.list.clone();
+            page.inner
+                .card_action(&a, CardAction::Trash, anchor.upcast_ref());
+            assert!(
+                !notes::note(&a).unwrap().is_trashed(),
+                "not over unsaved text"
+            );
+            assert!(editor.saved.tooltip_text().is_some(), "the reason is kept");
+            assert_eq!(editor.text(), long);
+            // Shortened, it saves, and the other note opens.
+            editor.body.buffer().set_text("short again");
+            editor.dirty.set(true);
+            page.open_id(&b);
+            assert_eq!(open().as_deref(), Some(b.as_str()));
+            assert_eq!(notes::note(&a).unwrap().body, "short again");
+        });
+    }
+
     /// Pinning goes through the synced `pinned` flag: the pinned note is
     /// listed first, and both the pin and the unpin are stored.
     #[test]
@@ -2727,10 +2826,7 @@ impl Solo {
         self.notes.update();
         let generation = notes::generation();
         if self.shown.replace(generation) != generation {
-            while let Some(child) = self.snippets.first_child() {
-                self.snippets.remove(&child);
-            }
-            self.snippets.append(&super::clipboard::snippets_section());
+            super::clipboard::fill_snippets(&self.snippets);
         }
     }
 }

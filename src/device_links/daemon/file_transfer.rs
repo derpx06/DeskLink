@@ -81,6 +81,8 @@ fn preparer() -> &'static Sender<SendJob> {
 /// when it is (I9). The row shows "Waiting for <phone>" meanwhile. The queue
 /// is kept in the state folder, so it survives a restart of DeskLink.
 const MAX_WAITING_FILES: usize = 200;
+/// How many of them are handed over in one go (looked at every second).
+const FLUSH_AT_ONCE: usize = 8;
 const MAX_WAITING_AGE: std::time::Duration = std::time::Duration::from_secs(24 * 3600);
 
 /// What is kept of a waiting file: where it is and how it was when it was
@@ -411,23 +413,41 @@ fn expire_waiting(now: u64) {
     }
 }
 
-/// The waiting files of phones that are connected now, oldest first. They
-/// leave the queue only once taken here; a file the send then refuses is put
+/// The waiting files of phones that are connected now, oldest first, and a
+/// sentence for each that is no longer what was chosen (it may be days old,
+/// from before a restart): those are dropped, out loud, not sent. At most
+/// `most` are taken: the rest stay in the saved queue, so a restart while the
+/// first ones are on their way loses none. One the send then refuses is put
 /// back by [`flush_waiting`].
-fn take_waiting(ready: &[String], now: u64) -> Vec<Waiting> {
+fn take_waiting(ready: &[String], now: u64, most: usize) -> (Vec<Waiting>, Vec<String>) {
     expire_waiting(now);
-    let Ok(mut waiting) = WAITING.lock() else {
-        return Vec::new();
-    };
-    let (go, stay): (Vec<_>, Vec<_>) = std::mem::take(&mut *waiting)
-        .into_iter()
-        .partition(|file| ready.contains(&file.device_id));
-    *waiting = stay;
-    // Called every second for connected phones: write only on a change.
-    if !go.is_empty() {
-        refresh_locked(&waiting);
+    let mut leaving: Vec<Waiting> = WAITING.lock().map_or_else(
+        |_| Vec::new(),
+        |waiting| {
+            (waiting.iter())
+                .filter(|file| ready.contains(&file.device_id))
+                .cloned()
+                .collect()
+        },
+    );
+    if leaving.is_empty() || most == 0 {
+        return (Vec::new(), Vec::new());
     }
-    go
+    // Looked at outside the lock: a file may be on a slow mount.
+    let (mut go, changed) = split_changed(leaving.clone());
+    let later = go.split_off(most.min(go.len()));
+    leaving.retain(|file| !later.contains(file));
+    if leaving.is_empty() {
+        return (go, changed);
+    }
+    let Ok(mut waiting) = WAITING.lock() else {
+        return (Vec::new(), Vec::new());
+    };
+    // Taken off by the person meanwhile: not sent.
+    go.retain(|file| waiting.contains(file));
+    waiting.retain(|file| !leaving.contains(file));
+    refresh_locked(&waiting);
+    (go, changed)
 }
 
 fn put_back(files: Vec<Waiting>) {
@@ -453,10 +473,11 @@ pub(super) fn flush_waiting(
     if ready.is_empty() {
         return;
     }
+    let most = crate::device_links::webrtc::transfer_board::room()
+        .min(FLUSH_AT_ONCE)
+        .saturating_sub(QUEUED.load(Ordering::Acquire));
     let mut refused = Vec::new();
-    // A file that is no longer what was chosen (it may be days old, from
-    // before a restart) is dropped, out loud, not sent.
-    let (go, changed) = split_changed(take_waiting(ready, unix_now()));
+    let (go, changed) = take_waiting(ready, unix_now(), most);
     // Three at most are named; more are one sentence.
     if changed.len() > 3 {
         push_error(
@@ -670,8 +691,12 @@ mod waiting_tests {
         assert_eq!(rows[0].name, "2 files waiting for Pixel");
 
         let now = unix_now();
-        assert!(take_waiting(&["other".to_string()], now).is_empty());
-        let go = take_waiting(&["wait-phone".to_string()], now);
+        assert!(take_waiting(&["other".to_string()], now, 99).0.is_empty());
+        // Only as many as there is room for: the rest stay in the saved queue.
+        let one = take_waiting(&["wait-phone".to_string()], now, 1).0;
+        assert_eq!((one.len(), waiting_files("wait-phone").len()), (1, 1));
+        put_back(one);
+        let go = take_waiting(&["wait-phone".to_string()], now, 99).0;
         assert_eq!(go.len(), 2);
         assert_eq!(go[0].path, a, "oldest first");
         assert!(board::rows()
@@ -702,13 +727,15 @@ mod waiting_tests {
             .all(|row| row.device_id != "wait-phone"));
         wait_for_phone("wait-phone", "Pixel", "", a.clone()).unwrap();
         wait_for_phone("wait-phone", "Pixel", "", dir.join("b.txt")).unwrap();
-        let go = take_waiting(&["wait-phone".to_string()], now);
+        let go = take_waiting(&["wait-phone".to_string()], now, 99).0;
         put_back(go);
 
         // A phone paired again under a new id inherits them.
         move_waiting("wait-phone", "wait-phone-new");
-        assert!(take_waiting(&["wait-phone".to_string()], now).is_empty());
-        let moved = take_waiting(&["wait-phone-new".to_string()], now);
+        assert!(take_waiting(&["wait-phone".to_string()], now, 99)
+            .0
+            .is_empty());
+        let moved = take_waiting(&["wait-phone-new".to_string()], now, 99).0;
         assert_eq!(moved.len(), 2);
         put_back(moved);
 
@@ -721,7 +748,9 @@ mod waiting_tests {
             }
         }
         expire_waiting(unix_now());
-        assert!(take_waiting(&["wait-phone-new".to_string()], now).is_empty());
+        assert!(take_waiting(&["wait-phone-new".to_string()], now, 99)
+            .0
+            .is_empty());
         assert!(board::rows()
             .iter()
             .all(|row| row.device_id != "wait-phone-new"));

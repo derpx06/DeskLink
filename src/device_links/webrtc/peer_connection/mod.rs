@@ -77,6 +77,8 @@ pub enum PeerEvent {
     ScreenFailed(String),
     /// The phone's incoming sound could not be played.
     AudioFailed(String),
+    /// This computer's sound stopped reaching the phone (the sound server restarted).
+    AudioSendFailed(String),
     Error(String),
     Closed,
 }
@@ -237,7 +239,7 @@ impl DesktopWebRtcPeer {
         // they come and go with each sound or share: the pipeline that had taken it froze
         // when it was removed, and the whole connection (data channels too) died with it.
         pipeline.use_clock(Some(&gst::SystemClock::obtain()));
-        log_pipeline_problems(&pipeline);
+        log_pipeline_problems(&pipeline, events.clone());
         let webrtcbin = gst::ElementFactory::make("webrtcbin")
             .build()
             .map_err(|error| format!("DeskLink WebRTC is unavailable: {error}"))?;
@@ -826,11 +828,14 @@ fn channel_options(channel: WebRtcChannel) -> gst::Structure {
 /// silent: the share "started", no picture arrived, and there was no line in any
 /// log to say why. Messages are dropped after logging so the bus queue cannot
 /// grow without bound.
-fn log_pipeline_problems(pipeline: &gst::Pipeline) {
+///
+/// A sound element's error also ends that sound: the sound server restarted,
+/// and the switch said "on" over silence.
+fn log_pipeline_problems(pipeline: &gst::Pipeline, events: Sender<PeerEvent>) {
     let Some(bus) = pipeline.bus() else {
         return;
     };
-    bus.set_sync_handler(|_, message| {
+    bus.set_sync_handler(move |_, message| {
         match message.view() {
             gst::MessageView::Error(error) => {
                 let source = error
@@ -842,6 +847,23 @@ fn log_pipeline_problems(pipeline: &gst::Pipeline) {
                     error.error(),
                     error.debug().unwrap_or_default()
                 );
+                let factory = error
+                    .src()
+                    .and_then(|source| source.downcast_ref::<gst::Element>())
+                    .and_then(|element| element.factory())
+                    .map(|factory| factory.name().to_string());
+                let failed = match factory.as_deref() {
+                    Some("pipewiresink" | "pulsesink") => PeerEvent::AudioFailed,
+                    Some("pulsesrc") => PeerEvent::AudioSendFailed,
+                    // PipeWire also carries the screen: the sound's source is told by name.
+                    Some("pipewiresrc")
+                        if error.src().is_some_and(super::audio::is_sound_source) =>
+                    {
+                        PeerEvent::AudioSendFailed
+                    }
+                    _ => return gst::BusSyncReply::Drop,
+                };
+                let _ = events.send(failed(error.error().to_string()));
             }
             gst::MessageView::Warning(warning) => eprintln!(
                 "[DeskLink] GStreamer warning from {}: {} ({})",

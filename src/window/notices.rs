@@ -715,11 +715,15 @@ impl DesklinkWindow {
         dialog.present(Some(self));
     }
 
-    /// Saves the note being typed, if any: before the app quits.
-    pub(crate) fn flush_unsaved(&self) {
-        if let Some(page) = self.imp().notes.borrow().as_ref() {
-            page.flush();
-        }
+    /// Saves the note being typed, if any, on the phone's page and on the one
+    /// shown without a phone: before the app quits, before another notebook is
+    /// shown. False: some text could not be saved, and is still in its editor.
+    pub(crate) fn flush_unsaved(&self) -> bool {
+        let page = (self.imp().notes.borrow().as_ref()).is_none_or(|page| page.flush());
+        // The page shown without a phone keeps its own text: once a phone's page is on show it holds nothing up.
+        let solo = (self.imp().solo.borrow().as_ref())
+            .is_none_or(|solo| solo.notes.flush() || !solo.notes.on_show());
+        page && solo
     }
 
     /// Adds a toast, but never a backlog: at most [`TOASTS_AT_ONCE`] wait

@@ -43,6 +43,10 @@ pub(crate) const MAX_LINE: u64 = 2 * 1024 * 1024;
 /// How long the host may take to answer before it counts as gone.
 const CALL_TIMEOUT: Duration = Duration::from_secs(3);
 
+/// ...and to start a program: it first asks the login shell for its PATH, which
+/// a slow profile holds up (`launchers::PROBE_TIMEOUT`, 5 s).
+const CREATE_TIMEOUT: Duration = Duration::from_secs(10);
+
 /// A session whose host stopped reads as ended with this status.
 pub(crate) const HOST_GONE_STATUS: u32 = 255;
 
@@ -378,6 +382,19 @@ impl HostClient {
         }
         let mut text = serde_json::to_string(request).map_err(|e| e.to_string())?;
         text.push('\n');
+        // A creation goes over a connection of its own: it may take a while, and
+        // the other sessions are asked about meanwhile. It is never sent twice.
+        // Where nothing listens (a host that idle-exited) it cannot have run: lost,
+        // and the caller starts a fresh host.
+        if matches!(request, Req::Create { .. }) {
+            let Ok(mut conn) = open(&self.path) else {
+                self.mark_lost();
+                return Err("The terminal host stopped".into());
+            };
+            let _ = conn.stream.set_read_timeout(Some(CREATE_TIMEOUT));
+            return Self::exchange(&mut conn, &text)
+                .map_err(|_| "The terminal host did not answer".into());
+        }
         let mut guard = self
             .conn
             .lock()
@@ -388,22 +405,6 @@ impl HostClient {
             }
         }
         *guard = None;
-        // A creation that may already have run is never sent twice.
-        // Unless nothing answers any more: a host that idle-exited cannot have
-        // run it, so it is marked lost and the caller starts a fresh one.
-        if matches!(request, Req::Create { .. }) {
-            return match open(&self.path) {
-                Ok(conn) => {
-                    *guard = Some(conn);
-                    Err("The terminal host did not answer".into())
-                }
-                Err(_) => {
-                    drop(guard);
-                    self.mark_lost();
-                    Err("The terminal host stopped".into())
-                }
-            };
-        }
         match open(&self.path) {
             Ok(mut conn) => {
                 let resp = Self::exchange(&mut conn, &text);
@@ -523,7 +524,13 @@ impl RemoteSession {
         let fetched = match self.client.call(&Req::State {
             id: self.id.clone(),
         }) {
-            Ok(Resp::State { state }) => state,
+            Ok(Resp::State { state }) => {
+                // It ended by itself: the host leaving later loses nothing.
+                if state.exit_status.is_some() {
+                    self.client.forget(&self.id);
+                }
+                state
+            }
             // Forgotten by the host, or the host is gone: it ended.
             _ => self.ended(&cached.state),
         };
@@ -760,7 +767,8 @@ pub(crate) fn link() -> Link {
 
 /// Said once, in plain words, when the host stopped under live terminals.
 pub(crate) fn lost_notice() -> Option<String> {
-    let mut global = global().lock().ok()?;
+    // Asked from the window's own thread: never waits for a host that is starting.
+    let mut global = global().try_lock().ok()?;
     // A host that left with nothing running (idle exit) lost nothing.
     let Link::Lost { ended: ended @ 1.. } = global.link else {
         return None;
@@ -816,6 +824,27 @@ pub(crate) fn host(start: bool) -> Result<Arc<HostClient>, String> {
                 global.link = next_link(&global.link, LinkEvent::NoHost);
             }
             Err("The terminal host could not be started".into())
+        }
+    }
+}
+
+/// Before a terminal is made, and before the registry is locked for it (the
+/// window reads the list under that lock): the host is started and, for a named
+/// program, the login shell's `PATH` is known.
+pub(crate) fn prepare(program: bool) {
+    if program {
+        super::launchers::login_path();
+    }
+    let hosted = super::registry::registry()
+        .lock()
+        .is_ok_and(|registry| registry.uses_host());
+    if hosted {
+        // One that left on its own (idle) is noticed only when it is spoken to.
+        // What cannot start says so when the terminal is made.
+        if let Ok(client) = host(true) {
+            if client.call(&Req::List).is_err() && client.is_lost() {
+                let _ = host(true);
+            }
         }
     }
 }

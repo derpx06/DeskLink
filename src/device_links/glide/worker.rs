@@ -135,9 +135,8 @@ fn send_clipboard(device: &str) {
             let text = if crate::platform::Platform::current().clipboard.is_password() {
                 String::new()
             } else {
-                arboard::Clipboard::new()
-                    .and_then(|mut clipboard| clipboard.get_text())
-                    .unwrap_or_default()
+                // Read as the clipboard sync reads it: X11's copy is an old one on Wayland.
+                crate::device_links::daemon::clipboard::read_text_now().unwrap_or_default()
             };
             if let Some(packet) = glide_packet(&device, text) {
                 deliver(&device, &packet);

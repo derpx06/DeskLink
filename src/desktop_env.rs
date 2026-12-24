@@ -202,7 +202,7 @@ pub(crate) fn running_lockers() -> Vec<(i32, String)> {
     let Ok(entries) = std::fs::read_dir("/proc") else {
         return Vec::new();
     };
-    entries
+    let mut lockers: Vec<(i32, String)> = entries
         .flatten()
         .filter_map(|entry| {
             let pid: i32 = entry.file_name().to_str()?.parse().ok()?;
@@ -216,7 +216,24 @@ pub(crate) fn running_lockers() -> Vec<(i32, String)> {
                 .any(|(name, _)| *name == comm)
                 .then(|| (pid, comm.to_string()))
         })
-        .collect()
+        .collect();
+    // `swaylock -f` is two processes of one name: the one that checks the
+    // password (the lower pid) and the lock screen. Only the lock screen
+    // handles the signal, so it comes first.
+    lockers.sort_by_key(|(pid, _)| {
+        !std::fs::read_to_string(format!("/proc/{pid}/status"))
+            .is_ok_and(|status| catches(&status, libc::SIGUSR1))
+    });
+    lockers
+}
+
+/// Whether the process with this `/proc/<pid>/status` has a handler for `signal`.
+fn catches(status: &str, signal: i32) -> bool {
+    status
+        .lines()
+        .find_map(|line| line.strip_prefix("SigCgt:"))
+        .and_then(|mask| u64::from_str_radix(mask.trim(), 16).ok())
+        .is_some_and(|mask| mask & (1 << (signal - 1)) != 0)
 }
 
 /// Why an unlock did not happen.
@@ -694,6 +711,22 @@ mod tests {
         }
         // A near name is not a locker.
         assert_eq!(route(&running(&["swaylock-helper"])), Route::Logind);
+    }
+
+    /// `swaylock -f`: the password half ignores the signal, the lock screen
+    /// handles it (their real masks' shape).
+    #[test]
+    fn the_locker_that_listens_for_the_unlock_signal_is_told_apart() {
+        let usr1 = libc::SIGUSR1;
+        assert!(catches(
+            "Name:\tswaylock\nSigIgn:\t0\nSigCgt:\t0000000000000200\n",
+            usr1
+        ));
+        assert!(!catches(
+            "SigIgn:\t0000000000000200\nSigCgt:\t0000000000000000\n",
+            usr1
+        ));
+        assert!(!catches("", usr1));
     }
 
     /// The unlock signal reaches the locker it was meant for, and never a

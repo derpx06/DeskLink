@@ -1072,8 +1072,12 @@ impl Editor {
             }
             Err(error) => {
                 // The text stays in the editor; nothing is thrown away.
-                self.saved.set_label("Not saved");
-                toast_from(&self.body, &error);
+                self.saved.set_tooltip_text(Some(&error));
+                // Said once an edit: the window asks again by itself while it follows a phone.
+                if self.saved.label() != "Not saved" {
+                    self.saved.set_label("Not saved");
+                    toast_from(&self.body, &error);
+                }
             }
         }
     }
@@ -1086,6 +1090,7 @@ impl Editor {
         self.dirty.set(true);
         self.sync_share();
         self.saved.set_label("SAVING…");
+        self.saved.set_tooltip_text(None);
         let editor = Rc::downgrade(self);
         let source = glib::timeout_add_local_once(SAVE_AFTER, move || {
             if let Some(editor) = editor.upgrade() {

@@ -70,7 +70,13 @@ impl Switch {
     /// Only the running desktop's own: Plasma, Xfce and the rest often have
     /// GNOME's schema installed but never read it, so writing it would claim a
     /// Do Not Disturb that nothing shows.
+    ///
+    /// Nor from inside a Flatpak: the setting it can write is the sandbox's own
+    /// copy, which the desktop never reads.
     pub(crate) fn open(changed: fn()) -> Option<Self> {
+        if crate::device_links::pty::host::in_flatpak() {
+            return None;
+        }
         let desktop = crate::desktop_env::current();
         if let Some((schema, key, means_shown)) = settings_key(desktop) {
             let known = gio::SettingsSchemaSource::default()?.lookup(schema, true)?;

@@ -490,8 +490,21 @@ fn announce_ends(win: &DesklinkWindow, devices: &[DeviceView]) {
     }
 }
 
+/// Whether `key` belongs to what has the keyboard rather than to a call: the
+/// person is typing (a field, a note, a terminal), or a button in focus would
+/// be pressed by it (Enter on Decline must not answer).
+fn key_is_the_focus_ones(focus: &gtk::Widget, key: &str) -> bool {
+    let terminal = glib::Type::from_name("VteTerminal").is_some_and(|vte| focus.type_().is_a(vte));
+    terminal
+        || focus.is::<gtk::Editable>()
+        || focus.is::<gtk::TextView>()
+        || focus.ancestor(gtk::Text::static_type()).is_some()
+        || focus.ancestor(gtk::Popover::static_type()).is_some()
+        || (matches!(key, "Return" | "KP_Enter") && focus.is::<gtk::Actionable>())
+}
+
 /// Keys on the whole window act on a ringing or live call, unless the
-/// person is typing.
+/// person is typing or a dialog is open (Esc closes that).
 pub(super) fn install_shortcuts(win: &DesklinkWindow) {
     let keys = gtk::EventControllerKey::new();
     keys.set_propagation_phase(gtk::PropagationPhase::Capture);
@@ -504,14 +517,18 @@ pub(super) fn install_shortcuts(win: &DesklinkWindow) {
             gtk::gdk::ModifierType::CONTROL_MASK
                 | gtk::gdk::ModifierType::ALT_MASK
                 | gtk::gdk::ModifierType::SUPER_MASK,
-        ) || gtk::prelude::GtkWindowExt::focus(&win).is_some_and(|focus| {
-            focus.is::<gtk::Editable>() || focus.ancestor(gtk::Text::static_type()).is_some()
-        }) {
+        ) || win.visible_dialog().is_some()
+        {
             return glib::Propagation::Proceed;
         }
         let Some(name) = key.name() else {
             return glib::Propagation::Proceed;
         };
+        if gtk::prelude::GtkWindowExt::focus(&win)
+            .is_some_and(|focus| key_is_the_focus_ones(&focus, &name))
+        {
+            return glib::Propagation::Proceed;
+        }
         let (Some(daemon), devices) = (win.daemon(), win.paired_devices()) else {
             return glib::Propagation::Proceed;
         };
@@ -580,14 +597,25 @@ pub(super) fn notify(win: &DesklinkWindow, devices: &[DeviceView]) {
         .filter(|key| !keys.contains(*key))
         .cloned()
         .collect();
+    // The same call, now with the caller's name: its notification is replaced
+    // in place, and it does not ring a second time.
+    let known: Vec<String> = imp.notified_calls.borrow().iter().cloned().collect();
+    let rang = |device: &DeviceView, call: &PhoneCall| {
+        let call = format!("{}:{}:", device.id, call.call_id);
+        known.iter().any(|key| key.starts_with(&call))
+    };
     for key in ended {
         imp.notified_calls.borrow_mut().remove(&key);
         if let Some((device, _)) = key.split_once(':') {
-            app.withdraw_notification(&format!("call-{device}"));
+            if !ringing.iter().any(|(ringing, _)| ringing.id == device) {
+                app.withdraw_notification(&format!("call-{device}"));
+            }
         }
     }
     let banner_elsewhere = crate::shell_dbus::client_handles("calls");
-    for (device, call) in ringing {
+    for (device, call) in &ringing {
+        let (device, call) = (*device, *call);
+        let again = rang(device, call);
         if !imp.notified_calls.borrow_mut().insert(key(device, call)) || banner_elsewhere {
             continue;
         }
@@ -629,11 +657,13 @@ pub(super) fn notify(win: &DesklinkWindow, devices: &[DeviceView]) {
         }
         app.send_notification(Some(&format!("call-{}", device.id)), &notification);
         let banners = crate::device_links::dnd::desk_state().map(|quiet| !quiet);
-        if should_ring(
-            crate::device_links::config::app_settings().ring_on_computer,
-            shown,
-            banners,
-        ) {
+        if !again
+            && should_ring(
+                crate::device_links::config::app_settings().ring_on_computer,
+                shown,
+                banners,
+            )
+        {
             ring_sound();
         }
     }
@@ -1126,6 +1156,19 @@ mod tests {
             for want in ["Answer (A or Enter)", "Decline (D or Esc)", "Silence (S)"] {
                 assert!(tips.iter().any(|t| t == want), "{want} in {tips:?}");
             }
+        });
+    }
+
+    #[test]
+    fn keys_go_to_what_the_person_is_typing_in_not_to_the_call() {
+        crate::test_display::run(|| {
+            let note: gtk::Widget = gtk::TextView::new().upcast();
+            assert!(key_is_the_focus_ones(&note, "a"));
+            let decline: gtk::Widget = gtk::Button::new().upcast();
+            assert!(key_is_the_focus_ones(&decline, "Return"));
+            assert!(!key_is_the_focus_ones(&decline, "a"));
+            let plain: gtk::Widget = gtk::Label::new(None).upcast();
+            assert!(!key_is_the_focus_ones(&plain, "Return"));
         });
     }
 }

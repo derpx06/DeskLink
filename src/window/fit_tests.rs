@@ -91,9 +91,10 @@ fn window_at(width: i32) -> DesklinkWindow {
     window
 }
 
-/// The chain of widgets that sets `root`'s least width: at each level the
-/// visible child asking for the most (what to shrink, for a page that is too wide).
-fn widest_chain(root: &gtk::Widget) -> Vec<String> {
+/// The chain of widgets that sets `root`'s least width (or height, at the
+/// width it has): at each level the visible child asking for the most (what to
+/// shrink, for a page that is too big).
+fn widest_chain(root: &gtk::Widget, along: gtk::Orientation) -> Vec<String> {
     let mut chain = Vec::new();
     let mut at = root.clone();
     for _ in 0..24 {
@@ -102,7 +103,10 @@ fn widest_chain(root: &gtk::Widget) -> Vec<String> {
         while let Some(next) = child {
             child = next.next_sibling();
             if next.is_child_visible() && next.is_visible() {
-                let least = next.measure(gtk::Orientation::Horizontal, -1).0;
+                let least = match along {
+                    gtk::Orientation::Vertical => next.measure(along, next.width().max(1)).0,
+                    _ => next.measure(along, -1).0,
+                };
                 if best.as_ref().is_none_or(|(most, _)| least > *most) {
                     best = Some((least, next));
                 }
@@ -222,7 +226,7 @@ fn every_page_fits_the_window_at_every_width() {
                 if least > room || !cut.is_empty() {
                     eprintln!(
                         "CHAIN {label} {width} x{scale}: {:#?}",
-                        widest_chain(&column)
+                        widest_chain(&column, gtk::Orientation::Horizontal)
                     );
                     bad.push((label, width));
                     if !KNOWN_TOO_WIDE.contains(&(label, width)) {
@@ -252,5 +256,55 @@ fn every_page_fits_the_window_at_every_width() {
             fixed.is_empty(),
             "fits now, delete from KNOWN_TOO_WIDE: {fixed:?}"
         );
+    });
+}
+
+/// Half of a small laptop's screen, as a tiling desktop gives a window.
+const SHORT: i32 = 360;
+
+/// A page that asks for more height than the window has is cut off at the
+/// bottom, and its scrolled end cannot be reached: every page scrolls instead.
+#[test]
+fn every_page_fits_a_short_window() {
+    crate::test_display::run(|| {
+        let styles = load_styles();
+        let mut wrong = Vec::new();
+        for width in [420, 1000] {
+            let window = window_at(width);
+            for (page, _, _) in PAGES.iter() {
+                window.show_page(page);
+                spin();
+                let Some(content) = window.content() else {
+                    continue;
+                };
+                let least = content
+                    .measure(gtk::Orientation::Vertical, content.width())
+                    .0;
+                if least > SHORT {
+                    wrong.push(format!("{page} at {width}: needs {least}"));
+                    // Every page of a stack counts, shown or not: which one is it?
+                    for stack in [&window.imp().main_stack, &window.imp().page_stack] {
+                        for child in
+                            std::iter::successors(stack.first_child(), |child| child.next_sibling())
+                        {
+                            let least = child.measure(gtk::Orientation::Vertical, stack.width()).0;
+                            if least > SHORT {
+                                eprintln!(
+                                    "TALL {} {width}: {:#?}",
+                                    stack.page(&child).name().unwrap_or_default(),
+                                    widest_chain(&child, gtk::Orientation::Vertical)
+                                );
+                            }
+                        }
+                    }
+                }
+            }
+            window.close();
+        }
+        let display = gtk::gdk::Display::default().expect("a display");
+        for sheet in &styles {
+            gtk::style_context_remove_provider_for_display(&display, sheet);
+        }
+        assert!(wrong.is_empty(), "taller than {SHORT} px: {wrong:?}");
     });
 }

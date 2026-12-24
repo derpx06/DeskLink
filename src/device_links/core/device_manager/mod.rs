@@ -414,6 +414,7 @@ impl DeviceManager {
                     webrtc_attempt_id: None,
                     webrtc_handover: None,
                     webrtc_recovery_attempt: 0,
+                    offer_asked_for: false,
                     seen_webrtc_request_ids: ReplayCache::with_capacity(REPLAY_CACHE_CAPACITY),
                     seen_signal_request_ids: ReplayCache::with_capacity(REPLAY_CACHE_CAPACITY),
                     seen_webrtc_message_ids: ReplayCache::with_capacity(REPLAY_CACHE_CAPACITY),

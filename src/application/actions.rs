@@ -335,10 +335,16 @@ impl DesklinkApplication {
         let window = self.active_window();
         // A file that was moved or deleted since the notification came: say so, do not do nothing.
         if !path.exists() {
-            if let Some(window) =
-                window.and_then(|w| w.downcast::<crate::window::DesklinkWindow>().ok())
+            // A closed window is only hidden: a toast in it would be seen by nobody.
+            if let Some(window) = window
+                .filter(|window| window.is_active())
+                .and_then(|w| w.downcast::<crate::window::DesklinkWindow>().ok())
             {
                 window.show_feature_toast("That file is no longer there");
+            } else {
+                let notice = gio::Notification::new("That file is no longer there");
+                notice.set_body(Some("It was moved or deleted after it arrived."));
+                self.send_notification(Some("received-gone"), &notice);
             }
             return;
         }

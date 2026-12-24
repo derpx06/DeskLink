@@ -193,6 +193,10 @@ pub(crate) fn process_envelope(
                 }
             }
             let start = Start::of(&control);
+            // Before any lock: the window reads the terminal list on its own thread.
+            if control.action == TerminalAction::Create {
+                crate::device_links::pty::remote::prepare(control.command.is_some());
+            }
             let handled = with_bridge(wire, |bridge, registry| {
                 bridge.handle_control_in(&control, registry, &start)
             });

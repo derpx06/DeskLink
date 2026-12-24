@@ -816,7 +816,16 @@ fn pair_pressed_without_a_link_is_sent_on_the_next_one() {
     let id = desktop.binding.device_id.clone();
     desktop.drop_link();
     assert!(!desktop.sessions.has_live_bootstrap_link(&id));
-    desktop.commands().request_pair(&id);
+    let commands = desktop.commands();
+    let events = std::sync::Arc::clone(&commands.events);
+    commands.request_pair(&id);
+    assert!(
+        matches!(
+            events.lock().unwrap().last(),
+            Some(crate::device_links::daemon::DaemonEvent::DeskNotice { message }) if message.starts_with("Looking for")
+        ),
+        "the wait is said at once"
+    );
     std::thread::sleep(std::time::Duration::from_millis(300));
     desktop.relink();
     let until = std::time::Instant::now() + std::time::Duration::from_secs(5);
@@ -1294,6 +1303,12 @@ fn crossing_pair_requests_still_produce_exactly_one_prompt_and_one_key() {
         follower.verification_key(),
         "both screens show the same key, derived from the leader's timestamp"
     );
+    assert_eq!(
+        leader.displayed_verification_key(),
+        follower.displayed_verification_key(),
+        "and each still has it on screen"
+    );
+    assert!(leader.displayed_verification_key().is_some());
 
     // And the ordinary acceptance still completes the pairing.
     follower.accept();

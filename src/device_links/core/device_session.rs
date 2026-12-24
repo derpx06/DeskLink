@@ -87,6 +87,9 @@ pub struct DeviceSession {
     /// it dropped the WebRTC ladder back to its first rung whenever the socket
     /// flapped, which is exactly when the backoff matters most.
     pub webrtc_recovery_attempt: u32,
+    /// This desk asked the phone for an offer: the next one is its answer, not
+    /// a sign of a phone that came back.
+    pub offer_asked_for: bool,
     /// Authentication and mutual feature-readiness state for the current
     /// WebRTC peer. This is reset whenever its transport generation changes.
     pub webrtc_handover: Option<HandoverRuntime>,

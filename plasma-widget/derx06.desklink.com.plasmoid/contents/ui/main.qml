@@ -13,7 +13,7 @@ PlasmoidItem {
 
     property var phones: []
     property string problem: ""
-    readonly property var first: phones.length > 0 ? phones[0] : null
+    readonly property var first: phones.find(p => p.ready) || phones[0] || null
 
     function show(stdout) {
         try {

@@ -111,6 +111,19 @@ impl PairingContext {
             ids.push(device_id.to_string());
         }
         super::discovery::beacon_again();
+        // Said at once: the button itself shows nothing until the request is out.
+        let name = self
+            .devices
+            .lock()
+            .ok()
+            .and_then(|devices| devices.get(device_id).map(|device| device.name.clone()))
+            .unwrap_or_else(|| "the device".to_string());
+        if let Ok(mut events) = self.events.lock() {
+            events.push(super::handle::DaemonEvent::DeskNotice {
+                message: format!("Looking for {name}…"),
+            });
+        }
+        super::state::wake_ui();
         let id = device_id.to_string();
         std::thread::spawn(move || {
             let until = std::time::Instant::now() + PAIR_LINK_WAIT;
@@ -118,8 +131,19 @@ impl PairingContext {
                 std::thread::sleep(std::time::Duration::from_millis(100));
             }
             waiting().retain(|other| *other != id);
-            // Without a link by now this says "not connected".
-            self.send_pair_request(&id);
+            if self.sessions.has_live_bootstrap_link(&id) {
+                // The phone reads its new link a moment before anything there listens:
+                // a request in that moment is lost without a word.
+                std::thread::sleep(std::time::Duration::from_millis(250));
+                return self.send_pair_request(&id);
+            }
+            report(
+                &self.devices,
+                &self.errors,
+                &id,
+                format!("{name} did not answer. Open DeskLink on it, on the same network, then press Pair again."),
+            );
+            super::state::wake_ui();
         });
     }
 
@@ -128,6 +152,8 @@ impl PairingContext {
         let Some((binding, snapshot, _, state)) = self.finish(device_id, result) else {
             return;
         };
+        // An earlier try's failure is not the outcome of this one.
+        super::state::clear_error(&self.devices, device_id);
         // The user started a pairing (and it was sent): an unpair this desk
         // still owed the device must not decline it on a link flap right
         // after "Pair".

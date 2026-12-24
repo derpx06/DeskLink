@@ -18,8 +18,8 @@ use super::media::{track_source, track_title, volume_scale};
 use super::*;
 
 thread_local! {
-    /// The one player window (a second click raises it).
-    static WINDOW: RefCell<Option<gtk::glib::WeakRef<adw::Window>>> = const { RefCell::new(None) };
+    /// The one player window and whose sound it shows (a second click raises it).
+    static WINDOW: RefCell<Option<(gtk::glib::WeakRef<adw::Window>, String)>> = const { RefCell::new(None) };
 }
 
 /// The player's identity for "did the track change": a rebuilt body only then, so a seek in
@@ -46,15 +46,19 @@ fn track_key(device: &DeviceView) -> Option<TrackKey> {
     })
 }
 
-/// Opens the player window for `device` (or raises it).
+/// Opens the player window for `device` (or raises it; another device's is closed).
 pub(super) fn open_window(
     anchor: &impl IsA<gtk::Widget>,
     daemon: &DaemonHandle,
     device: &DeviceView,
 ) {
-    if let Some(existing) = WINDOW.with(|slot| slot.borrow().as_ref().and_then(|w| w.upgrade())) {
-        existing.present();
-        return;
+    let open = WINDOW.with(|slot| slot.borrow().clone());
+    if let Some((existing, of)) = open.and_then(|(w, of)| Some((w.upgrade()?, of))) {
+        if of == device.id {
+            existing.present();
+            return;
+        }
+        existing.close();
     }
     let Some(body) = build(daemon, device) else {
         return;
@@ -199,7 +203,7 @@ pub(super) fn open_window(
             gtk::glib::ControlFlow::Continue
         });
     }
-    WINDOW.with(|slot| *slot.borrow_mut() = Some(window.downgrade()));
+    WINDOW.with(|slot| *slot.borrow_mut() = Some((window.downgrade(), device.id.clone())));
     window.present();
 }
 
@@ -463,6 +467,30 @@ mod tests {
                 .any(|t| t.contains("huffle") || t.contains("epeat")));
             assert_eq!(named_widgets(&root, "media-seek:").len(), 1);
             assert!(build(&daemon, &playing("", false, true)).is_none());
+        });
+    }
+
+    /// Opened for another device, it is that device's: the first one's window
+    /// closes instead of coming forward. (Needs a display.)
+    #[test]
+    fn the_player_window_is_the_devices_it_was_opened_for() {
+        crate::test_display::run(|| {
+            let (daemon, _commands) = crate::device_links::daemon::DaemonHandle::detached();
+            let first = playing("Kesariya", true, true);
+            let mut second = playing("Raataan", true, true);
+            second.id = "another".into();
+            let anchor = gtk::Label::new(None);
+            let shown = || WINDOW.with(|slot| slot.borrow().clone()).expect("a window");
+            open_window(&anchor, &daemon, &first);
+            let one = shown();
+            open_window(&anchor, &daemon, &first);
+            assert_eq!(shown().0.upgrade(), one.0.upgrade(), "raised, not remade");
+            open_window(&anchor, &daemon, &second);
+            assert_eq!(shown().1, "another");
+            assert_ne!(shown().0.upgrade(), one.0.upgrade());
+            if let Some(window) = shown().0.upgrade() {
+                window.close();
+            }
         });
     }
 

@@ -23,6 +23,36 @@ pub(super) enum Family {
     BareWm,
 }
 
+/// What starts DeskLink at login on a desktop with no switch for it: the line,
+/// and the file it goes in. A startup script gets `&`: `exec` would end it there.
+fn startup_line(current_desktop: &str) -> (&'static str, &'static str) {
+    let desktop = current_desktop.to_ascii_lowercase();
+    let is = |name: &str| desktop.split(':').any(|part| part.trim() == name);
+    if is("hyprland") {
+        (
+            "exec-once = desklink --gapplication-service",
+            "Hyprland config",
+        )
+    } else if is("niri") {
+        (
+            "spawn-at-startup \"desklink\" \"--gapplication-service\"",
+            "niri config",
+        )
+    } else if is("sway") || is("miracle") || is("i3") {
+        (
+            "exec desklink --gapplication-service",
+            "window manager's config",
+        )
+    } else if is("wayfire") {
+        (
+            "desklink = desklink --gapplication-service",
+            "Wayfire config, under [autostart]",
+        )
+    } else {
+        ("desklink --gapplication-service &", "startup script")
+    }
+}
+
 /// The desktop family from `XDG_CURRENT_DESKTOP` (colon-separated, any case:
 /// `ubuntu:GNOME`, `X-Cinnamon`, `KDE`, `sway`, `COSMIC`, empty under i3).
 pub(super) fn family(current_desktop: &str) -> Family {
@@ -886,28 +916,28 @@ pub fn evaluate(probe: &Probe) -> Vec<Check> {
             "unlock",
             "Unlock with the device",
             Level::Limited,
-            "Only GNOME and KDE Plasma are known to accept an unlock request; this lock \
-             screen may ignore it, in which case the phone will say the computer stayed \
-             locked.",
+            if matches!(family, Family::Wlroots | Family::BareWm) {
+                "Works with swaylock and hyprlock. Other lock screens cannot be unlocked from \
+                 the device."
+            } else {
+                "This lock screen may ignore an unlock request, in which case the device will \
+                 say the computer stayed locked."
+            },
             None,
         ),
     });
 
     // Start at login.
     rows.push(match family {
-        Family::BareWm => check(
+        Family::BareWm | Family::Wlroots => check(
             "autostart",
             "Start at login",
             Level::Limited,
-            "Add `exec desklink --gapplication-service` to your window manager's startup file.",
-            None,
-        ),
-        Family::Wlroots => check(
-            "autostart",
-            "Start at login",
-            Level::Limited,
-            "Add `exec desklink --gapplication-service` to your compositor's config \
-             (Hyprland: `exec-once`).",
+            format!(
+                "Add `{}` to your {}.",
+                startup_line(&probe.desktop).0,
+                startup_line(&probe.desktop).1
+            ),
             None,
         ),
         _ => check(

@@ -401,6 +401,16 @@ impl TerminalView {
     }
 
     /// Lets go of the session for good (the detail closed).
+    /// What "Use desk size" does: the size is this terminal's again.
+    pub(crate) fn size_taker(&self) -> impl Fn(&gtk::Button) + 'static {
+        let inner = Rc::downgrade(&self.inner);
+        move |_| {
+            if let Some(inner) = inner.upgrade() {
+                person_acted(&inner);
+            }
+        }
+    }
+
     pub(crate) fn shut(&self) {
         detach(&self.inner);
     }
@@ -607,17 +617,30 @@ fn restart_view(inner: &Rc<Inner>, button: &gtk::Button) {
     let cwd = folder
         .zip(home)
         .and_then(|(folder, home)| crate::device_links::pty::registry::resolve_cwd(&folder, &home));
-    let created = crate::device_links::pty::registry::registry()
-        .lock()
-        .map_err(|_| "terminal registry lock poisoned".to_string())
-        .and_then(|mut registry| registry.create_in(None, 24, 80, "desk", cwd.as_deref(), None));
-    match created {
-        Ok(info) => super::terminals::open_detail_from(button, &info.id),
-        Err(error) => {
-            eprintln!("[UI] Could not restart the terminal: {error}");
-            super::toast_from(button, "Could not start a new terminal");
+    // Off the window's thread: starting the terminal host can take a moment.
+    button.set_sensitive(false);
+    let button = button.clone();
+    gtk::glib::spawn_future_local(async move {
+        let created = gtk::gio::spawn_blocking(move || {
+            crate::device_links::pty::remote::prepare(false);
+            crate::device_links::pty::registry::registry()
+                .lock()
+                .map_err(|_| "terminal registry lock poisoned".to_string())
+                .and_then(|mut registry| {
+                    registry.create_in(None, 24, 80, "desk", cwd.as_deref(), None)
+                })
+        })
+        .await
+        .unwrap_or_else(|_| Err("the worker stopped".into()));
+        button.set_sensitive(true);
+        match created {
+            Ok(info) => super::terminals::open_detail_from(&button, &info.id),
+            Err(error) => {
+                eprintln!("[UI] Could not restart the terminal: {error}");
+                super::toast_from(&button, "Could not start a new terminal");
+            }
         }
-    }
+    });
 }
 
 /// While a terminal has focus, the window's Ctrl shortcuts are its keys.

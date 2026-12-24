@@ -319,7 +319,8 @@ export default class DeskLinkExtension extends Extension {
     // must approve). Quick Settings, notifications and every other action
     // are withdrawn while locked.
     enable() {
-        this._selected = null;
+        this._selected = null; // the phone the person picked
+        this._shownId = null;
         this._wobble = new WobbleGuard();
         this._notifications = new PhoneNotifications((method, args) => this._call(method, args));
         this._calls = new PhoneCalls((method, args) => this._call(method, args));
@@ -450,7 +451,8 @@ export default class DeskLinkExtension extends Extension {
         const selected = devices.find(device => device.id === this._selected) ??
             devices.find(device => device.ready) ??
             devices.find(device => device.reachable) ?? devices[0];
-        this._selected = selected?.id ?? null;
+        // Not a choice: a phone that connects later takes over from one that is away.
+        this._shownId = selected?.id ?? null;
 
         // Notifications: never while locked; the first read after (re)connecting
         // goes to the list without banners.
@@ -477,7 +479,7 @@ export default class DeskLinkExtension extends Extension {
     }
 
     _toggleClicked() {
-        const selected = this._read('Devices', []).find(device => device.id === this._selected);
+        const selected = this._read('Devices', []).find(device => device.id === this._shownId);
         if (!selected)
             this._invoke('', 'open'); // nothing paired: DeskLink's own window pairs one
         else if (selected.ready)
@@ -703,7 +705,7 @@ export default class DeskLinkExtension extends Extension {
     _chipText() {
         const item = this._chipItems?.[0];
         if (!item) {
-            const phone = this._read('Devices', []).find(device => device.id === this._selected);
+            const phone = this._read('Devices', []).find(device => device.id === this._shownId);
             return phone?.ready && phone.battery >= 0 ? `${phone.battery}%` : null;
         }
         return chipLabel(liveText(item, Date.now()) || item.title || item.app, 16);

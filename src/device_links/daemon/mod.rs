@@ -19,12 +19,13 @@ fn unix_secs() -> i64 {
 /// Probe a bootstrap link that has been silent this long.
 ///
 /// Only silence is probed, so an active link never sends one of these.
-/// How long a link that is not paired, and not pairing, may stay open. As
-/// long as the phone's own limit (`UNPAIRED_LINK_LIFETIME_MILLIS`): "Pair" on
-/// a nearby device needs the link, and the next beacon opens a new one anyway,
-/// so a shorter limit only made the device drop out again and again. How many
-/// there may be is bounded in `validation.rs`.
-pub(super) const UNPAIRED_LINK_MAX: std::time::Duration = std::time::Duration::from_secs(5 * 60);
+/// How long a link that is not paired, and not pairing, may stay open. "Pair"
+/// on a nearby device needs the link, so one minute made the device drop out
+/// again and again. Shorter than the phone's own 5 minutes
+/// (`UNPAIRED_LINK_LIFETIME_MILLIS`) by more than a pairing takes: the phone
+/// ends its side even while someone is reading the code. How many there may be
+/// is bounded in `validation.rs`.
+pub(super) const UNPAIRED_LINK_MAX: std::time::Duration = std::time::Duration::from_secs(4 * 60);
 /// How long a stranger's session lingers once its link is gone.
 const STALE_SESSION_MAX: std::time::Duration = std::time::Duration::from_secs(300);
 pub(crate) const HEARTBEAT_IDLE: std::time::Duration = std::time::Duration::from_secs(10);
@@ -222,6 +223,17 @@ fn refresh_connection_paths(
     }
 }
 
+/// The ids of the paired devices, with the settings lock already let go.
+fn trusted_ids(config: &Arc<Mutex<Config>>) -> Option<std::collections::HashSet<String>> {
+    let config = config.lock().ok()?;
+    Some(
+        config
+            .trusted_devices()
+            .map(|device| device.id.clone())
+            .collect(),
+    )
+}
+
 /// One pass of the liveness contract: probe the quiet, bury the silent.
 fn run_liveness_tick(
     sessions: &Arc<DeviceManager>,
@@ -296,14 +308,18 @@ fn run_liveness_tick(
         let _ = binding.link.send_packet(&packet);
     }
 
+    // Read before the two calls below, which hold the sessions lock while they ask: the
+    // settings lock inside it stalled every link behind a slow save (or for good, see
+    // the handshake).
+    let trusted = trusted_ids(config).unwrap_or_default();
     // An unpaired link that never started pairing is cut after [`UNPAIRED_LINK_MAX`].
     for binding in
         sessions.idle_unpaired_links(std::time::Instant::now(), UNPAIRED_LINK_MAX, |id| {
-            config.lock().is_ok_and(|config| config.is_trusted(id))
+            trusted.contains(id)
         })
     {
         eprintln!(
-            "[Daemon] {} did not pair in 5 minutes; closing",
+            "[Daemon] {} did not pair in 4 minutes; closing",
             binding.device_id
         );
         handshake::handle_disconnect(&binding, devices, sessions, "Not paired".to_string());
@@ -311,7 +327,7 @@ fn run_liveness_tick(
 
     // A stranger's id leaves no session behind for ever.
     sessions.reap_stale_sessions(std::time::Instant::now(), STALE_SESSION_MAX, |id| {
-        config.lock().is_ok_and(|config| config.is_trusted(id))
+        trusted.contains(id)
     });
 
     for binding in tick.dead {

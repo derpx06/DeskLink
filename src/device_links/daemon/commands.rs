@@ -261,17 +261,19 @@ impl DaemonWorker {
                 );
             }
             DaemonCommand::Capture(id, kind, target) => {
+                let stop = kind == "cancel";
                 let sent =
-                    self.with_feature_transport(&id, |transport| transport.capture(&kind, &target));
-                if !sent && kind == "cancel" {
+                    self.feature_command(&id, !stop, |transport| transport.capture(&kind, &target));
+                if !sent && stop {
                     crate::device_links::webrtc::capture::end(&id);
                 }
             }
             DaemonCommand::SetDeskMicToPhone(on) => {
-                self.update_settings(|settings| settings.desk_mic_to_phone = on)
+                self.update_settings(|settings| settings.desk_mic_to_phone = on);
+                self.stop_refused_microphones();
             }
             DaemonCommand::Sound(id, what, on) => {
-                let sent = self.with_feature_transport(&id, |transport| transport.sound(&what, on));
+                let sent = self.feature_command(&id, on, |transport| transport.sound(&what, on));
                 // Off is local too: nothing plays on once the link is gone.
                 if !sent && !on {
                     crate::device_links::webrtc::audio_session::end_all(&id);
@@ -446,23 +448,8 @@ impl DaemonWorker {
                 if pref == crate::device_links::config::PeerPref::ForwardNotifications {
                     crate::device_links::desk_notifications::send_snapshot(Some(&id));
                 }
-                // The switch is read per request: a microphone already going
-                // to that phone must stop when it is turned off.
-                if pref == crate::device_links::config::PeerPref::DeskMic && !on {
-                    let mic_live = self
-                        .devices
-                        .lock()
-                        .ok()
-                        .and_then(|devices| devices.get(&id).cloned())
-                        .and_then(|view| view.sound)
-                        .is_some_and(|sound| sound.sending.as_deref() == Some("mic"));
-                    if mic_live {
-                        self.handle_command(DaemonCommand::Sound(
-                            id.clone(),
-                            "desk-sound".into(),
-                            false,
-                        ));
-                    }
+                if pref == crate::device_links::config::PeerPref::DeskMic {
+                    self.stop_refused_microphones();
                 }
             }
             DaemonCommand::SetShowNotifications(id, shown) => self.update_settings(|settings| {
@@ -598,7 +585,31 @@ impl DaemonWorker {
     }
 
     fn stop_phone_remote_control(&self, device_id: &str) {
-        self.with_feature_transport(device_id, |transport| transport.stop_phone_remote_control());
+        self.feature_command(device_id, false, |transport| {
+            transport.stop_phone_remote_control()
+        });
+    }
+
+    /// A microphone switch is read when a phone asks: one already going to a
+    /// phone that may not hear it any more stops now.
+    fn stop_refused_microphones(&self) {
+        let settings = crate::device_links::config::app_settings();
+        let refused: Vec<String> = (self.devices.lock())
+            .map(|devices| {
+                devices
+                    .iter()
+                    .filter(|(_, view)| {
+                        (view.sound.as_ref())
+                            .is_some_and(|sound| sound.sending.as_deref() == Some("mic"))
+                    })
+                    .map(|(id, _)| id.clone())
+                    .filter(|id| !settings.lets_hear_microphone(id))
+                    .collect()
+            })
+            .unwrap_or_default();
+        for id in refused {
+            self.handle_command(DaemonCommand::Sound(id, "desk-sound".into(), false));
+        }
     }
 
     fn send_share_text(&self, device_id: &str, text: &str) {
@@ -1032,12 +1043,25 @@ impl DaemonWorker {
         device_id: &str,
         f: impl FnOnce(&FeatureTransport) -> Result<(), String>,
     ) -> bool {
+        self.feature_command(device_id, true, f)
+    }
+
+    /// [`Self::with_feature_transport`]; `asks` is false for what ends
+    /// something (sound off, the phone's screen closed). That is never held up
+    /// by a phone that does not answer: the microphone went on being sent
+    /// because the link was quiet when it was switched off.
+    fn feature_command(
+        &self,
+        device_id: &str,
+        asks: bool,
+        f: impl FnOnce(&FeatureTransport) -> Result<(), String>,
+    ) -> bool {
         let result = run_on_fresh_transport(
             &self.sessions,
             device_id,
             // Runs on the command thread, which may wait a moment for proof
             // of life; the window's thread never does.
-            |transport| transport.preflight(),
+            |transport| if asks { transport.preflight() } else { Ok(()) },
             f,
         );
         let Err(error) = result else {

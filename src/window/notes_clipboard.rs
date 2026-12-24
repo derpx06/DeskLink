@@ -63,6 +63,8 @@ pub(super) struct Page {
     history_shown: RefCell<String>,
     /// Set while the switch is being moved by code, not by a click.
     syncing: Rc<Cell<bool>>,
+    /// The phone the sharing switch is about.
+    device: Rc<RefCell<String>>,
 }
 
 /// A tab's body: scrolled, centred, with page margins.
@@ -110,8 +112,8 @@ fn switcher(labels: [&str; 3], stack: &adw::ViewStack) -> gtk::Box {
 
 impl Page {
     /// Saves a note being typed (the window is closing).
-    pub(super) fn flush(&self) {
-        self.notes.flush();
+    pub(super) fn flush(&self) -> bool {
+        self.notes.flush()
     }
 
     /// Puts the tab switcher and the tab's action in the header bar.
@@ -253,15 +255,22 @@ impl Page {
             snippets_shown: Cell::new(u64::MAX),
             history_shown: RefCell::default(),
             syncing: Rc::new(Cell::new(false)),
+            device: Rc::default(),
         };
         let (window, syncing) = (win.downgrade(), Rc::clone(&page.syncing));
+        let device = Rc::clone(&page.device);
         page.switch.connect_active_notify(move |switch| {
             if syncing.get() {
                 return;
             }
             if let Some(window) = window.upgrade() {
                 if let Some(daemon) = window.daemon() {
-                    daemon.send(DaemonCommand::SetClipboardSync(switch.is_active()));
+                    // The row names one phone: only its own choice changes.
+                    daemon.send(DaemonCommand::SetPeerPref(
+                        device.borrow().clone(),
+                        crate::device_links::config::PeerPref::Clipboard,
+                        switch.is_active(),
+                    ));
                 }
                 window.refresh_soon();
             }
@@ -277,6 +286,7 @@ impl Page {
     }
 
     pub(super) fn update(&self, device: &DeviceView) {
+        self.device.replace(device.id.clone());
         let on = crate::device_links::config::app_settings().shares_clipboard_with(&device.id);
         self.share_row
             .set_title(&gtk::glib::markup_escape_text(&format!(
@@ -294,10 +304,7 @@ impl Page {
         self.vault.update();
         let generation = crate::device_links::notes::generation();
         if self.snippets_shown.replace(generation) != generation {
-            while let Some(child) = self.snippets.first_child() {
-                self.snippets.remove(&child);
-            }
-            self.snippets.append(&clipboard::snippets_section());
+            clipboard::fill_snippets(&self.snippets);
         }
         // Sharing on, nothing copied yet, and the phone has yet to allow it:
         // the empty state carries "Ask on phone".

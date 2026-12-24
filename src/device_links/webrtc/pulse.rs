@@ -19,6 +19,13 @@ const PERIOD: i64 = 10_000;
 /// Whether PulseAudio itself serves the sound. `pipewire-pulse` listens on the
 /// same socket, and socket activation hides who does, so the process decides.
 pub(crate) fn serves_sound() -> bool {
+    // A sandbox sees only its own processes: the computer is asked.
+    if crate::device_links::pty::host::in_flatpak() {
+        return Command::new("flatpak-spawn")
+            .args(["--host", "pgrep", "-x", "pulseaudio"])
+            .output()
+            .is_ok_and(|found| found.status.success());
+    }
     use std::os::unix::fs::MetadataExt;
     let uid = unsafe { libc::getuid() };
     std::fs::read_dir("/proc")
@@ -72,7 +79,15 @@ pub(super) fn source(source: Source) -> Result<gst::Element, String> {
 }
 
 fn pactl(arguments: &[&str]) -> Result<String, String> {
-    let output = Command::new("pactl")
+    // The runtime of a Flatpak has no pactl; the computer's own is used.
+    let mut command = if crate::device_links::pty::host::in_flatpak() {
+        let mut command = Command::new("flatpak-spawn");
+        command.args(["--host", "pactl"]);
+        command
+    } else {
+        Command::new("pactl")
+    };
+    let output = command
         .args(arguments)
         .output()
         .map_err(|error| format!("The device as a microphone needs pactl: {error}"))?;
@@ -108,7 +123,7 @@ fn add_microphone() -> Result<(), String> {
 }
 
 /// Takes the microphone away again (nothing to do when there is none).
-pub(super) fn remove_microphone() {
+pub(crate) fn remove_microphone() {
     let Ok(modules) = pactl(&["list", "short", "modules"]) else {
         return;
     };

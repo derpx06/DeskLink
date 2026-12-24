@@ -176,11 +176,11 @@ pub(super) fn finish_secure_link(
         if let Ok(mut config) = config.lock() {
             config.refresh_identity(&secure_info, &link.certificate_pem);
         }
-        if let (Ok(ip), Ok(config)) = (address.parse(), config.lock()) {
-            let trusted = config
-                .trusted_devices()
-                .map(|device| device.id.clone())
-                .collect();
+        // The settings lock is let go before the address locks are taken: held
+        // together they closed a circle with the redialer and the reconciler,
+        // and the app stopped for good.
+        let trusted = super::trusted_ids(&config);
+        if let (Ok(ip), Some(trusted)) = (address.parse(), trusted) {
             super::discovery::persist_paired_endpoint(&secure_info.id, ip, trusted);
         }
     }
@@ -475,6 +475,14 @@ pub(crate) fn attach_bootstrap_link(
         // dropped: tell it now rather than at its next feature packet. Only
         // a message; trust is not touched.
         super::packet_handler::notify_peer_not_paired(&binding, &sessions);
+        // The card too: it kept "Waiting for…" or the Accept dialog, with the
+        // old code, for a request that is gone.
+        let state = if paired {
+            crate::device_links::pairing::PairState::Paired
+        } else {
+            crate::device_links::pairing::PairState::NotPaired
+        };
+        super::state::update_pair_state(&devices, device_id, state, None);
     }
     debug_log!(
         "[DL-WRTC-BOOT] {} secure bootstrap link ready for {} (session {}, generation {})",

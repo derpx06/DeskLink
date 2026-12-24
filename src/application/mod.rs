@@ -169,6 +169,10 @@ mod imp {
                     }
                     // A screen made for a device by a run that died.
                     crate::device_links::webrtc::clear_dead_screens();
+                    // A microphone made of a device by such a run.
+                    if crate::device_links::webrtc::pulse::serves_sound() {
+                        crate::device_links::webrtc::pulse::remove_microphone();
+                    }
                     crate::device_links::connection_log::prune();
                     crate::device_links::gallery::trim();
                     crate::device_links::transfer_log::prune();

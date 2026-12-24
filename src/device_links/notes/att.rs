@@ -19,7 +19,7 @@ use super::meta::{
     self, store_verdict_in, valid_hash, within_note_limits, Meta, StoreVerdict, FILE_MAX_BYTES,
     IMAGE_MAX_BYTES, NOTE_MAX_ATTACHMENTS, VIDEO_MAX_BYTES,
 };
-use super::{edit_note, note, now_ms, Note};
+use super::{edit_note, now_ms, Note};
 
 /// A body line that is exactly one attachment reference.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -299,7 +299,13 @@ pub(crate) fn add(
     if size_hint.is_some_and(|size| size > limit) {
         return Err(too_large);
     }
-    let current = note(id).ok_or(Refusal::Unreadable)?.meta;
+    // In its own notebook: another may have been chosen while the file was read.
+    let current = super::with_book(Some(&super::book_of(id)), |shelf| {
+        (shelf.notes.get(id).filter(|n| !n.deleted).cloned(), false)
+    })
+    .flatten()
+    .ok_or(Refusal::Unreadable)?
+    .meta;
     if let Some(size) = size_hint {
         let probe = json!({"s": size});
         if with_live(current.as_ref(), &"0".repeat(64), &probe, 0).is_none() {
