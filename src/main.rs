@@ -104,6 +104,7 @@ mod send_to;
 mod shared_fixtures;
 mod shell_dbus;
 mod signals;
+mod sys;
 #[cfg(test)]
 pub(crate) use desklink_core::source_scan;
 mod terminal_previews;

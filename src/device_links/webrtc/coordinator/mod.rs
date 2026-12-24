@@ -43,11 +43,9 @@ use crate::device_links::features::{
 };
 use crate::device_links::packet::NetworkPacket;
 
+use super::desktop_session::{input_actions, DesktopSession, PortalInputAction};
 use super::file_protocol::{FileControl, FILE_CONTROL_MESSAGE_TYPE};
 use super::ice::IceServerConfig;
-use super::remote_desktop_portal::{
-    input_actions, DesktopSession, PortalInputAction, RemoteDesktopPortal,
-};
 use super::remote_session;
 use super::terminal_bridge::{self, TerminalEvent};
 use super::terminal_protocol::{TERMINAL_CHUNK_MESSAGE_TYPE, TERMINAL_CONTROL_MESSAGE_TYPE};
@@ -57,7 +55,6 @@ use super::{
     PeerBackend, PeerEvent, SignalingMessageType, WebRtcChannel, WebRtcEnvelope,
     WebRtcPacketBridge, WebRtcSignalingMessage, WebRtcWireBinding, HANDOVER_MESSAGE_TYPE,
 };
-use crate::core::media::ScreenSource;
 use crate::device_links::daemon::state::mark_error;
 
 mod desktop_input;
@@ -92,6 +89,7 @@ pub(crate) use desktop_input::dispatch_desktop_remote_input;
 pub(crate) use desktop_share::{
     any_peer_controls, desktop_extended, desktop_session, drop_parked_share, end_phone_sessions,
     phones_awaiting_approval, screen_view_status, stop_all_for_quit, take_share_failures,
+    AwaitingApproval,
 };
 pub(crate) use envelopes::flush_pending_features;
 pub(crate) use file_link::{
@@ -111,6 +109,7 @@ pub(crate) use liveness::{
 pub(crate) use liveness::{
     LAN_FIN_DEAD_AFTER, PEER_DEAD_AFTER, PEER_DEAD_AFTER_DOZING, QUIET_AFTER,
 };
+pub(crate) use share_worker::{approved_here, start_capture_retrying, Opened, Opening};
 #[cfg(test)]
 pub(crate) fn reports_leaving_for_test(packet: &NetworkPacket) -> bool {
     liveness::reports_leaving(packet)

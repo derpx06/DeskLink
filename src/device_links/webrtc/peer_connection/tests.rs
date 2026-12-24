@@ -186,7 +186,7 @@ fn a_connected_peer_widens_its_ice_socket_receive_buffer() {
     wait_for_channel(&pair.answerer_events, WebRtcChannel::Control);
     let port = selected_local_port(&pair.answerer.webrtcbin).unwrap();
     let size = || {
-        udp_sockets_on(port)
+        crate::sys::udp_sockets_on(port)
             .iter()
             .filter_map(|fd| socket2::SockRef::from(fd).recv_buffer_size().ok())
             .max()

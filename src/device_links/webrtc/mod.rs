@@ -4,16 +4,13 @@ pub(crate) mod audio;
 pub(crate) mod audio_session;
 pub(crate) mod capture;
 pub(crate) mod coordinator;
+pub(crate) mod desktop_session;
 pub(crate) mod file_lane;
-pub(crate) mod pulse;
 pub(crate) use crate::core::file_protocol;
 mod handover;
 pub(crate) mod ice;
 mod peer_backend;
 mod peer_connection;
-pub(crate) mod remote_desktop_portal;
-pub(crate) mod virtual_display;
-// The one portal entry point the UI may call: asking for consent, not input.
 #[cfg(debug_assertions)]
 pub(crate) use coordinator::debug_inject_desktop_input;
 pub(crate) mod remote_session;
@@ -21,15 +18,38 @@ pub(crate) mod screen;
 mod signaling;
 pub(crate) mod terminal_bridge;
 pub(crate) use crate::core::terminal_protocol;
-pub(crate) mod ime_focus;
-pub(crate) mod text_focus;
 pub(crate) mod transfer_board;
 pub(crate) mod transfer_manager;
+
+// This system's screen, sound and typing focus. Another system brings files with the first three names (`crate::os`);
+// the rest are only named by Linux files.
+#[cfg(not(target_os = "linux"))]
+pub(crate) use crate::os::{desk_screen, desk_sound, text_focus};
+#[cfg(target_os = "linux")]
+pub(crate) mod desk_screen;
+#[cfg(target_os = "linux")]
+pub(crate) mod desk_sound;
+#[cfg(target_os = "linux")]
+pub(crate) mod ime_focus;
+#[cfg(target_os = "linux")]
+pub(crate) mod pulse;
+#[cfg(target_os = "linux")]
+pub(crate) mod remote_desktop_portal;
+#[cfg(target_os = "linux")]
+pub(crate) mod text_focus;
+#[cfg(target_os = "linux")]
+pub(crate) mod virtual_display;
+#[cfg(target_os = "linux")]
 pub(crate) mod wlr_extend;
+#[cfg(target_os = "linux")]
 pub(crate) mod wlr_input;
+#[cfg(target_os = "linux")]
 pub(crate) mod x11_desktop;
+#[cfg(target_os = "linux")]
 pub(crate) mod x11_extend;
 
+#[cfg(target_os = "linux")]
+pub(crate) use desk_screen::clear_dead_screens;
 #[allow(unused_imports)]
 pub use handover::{
     AuthenticationTranscript, HandoverControlKind, HandoverControlMessage, HandoverRuntime,
@@ -38,9 +58,7 @@ pub use handover::{
 pub(crate) use peer_backend::create_peer;
 #[allow(unused_imports)]
 pub use peer_backend::PeerBackend;
-pub(crate) use peer_connection::{
-    plugin_problem, receive_buffer_is_small, register_bundled_paintable_sink, REQUIRED_ELEMENTS,
-};
+pub(crate) use peer_connection::{plugin_problem, receive_buffer_is_small, REQUIRED_ELEMENTS};
 #[allow(unused_imports)]
 pub use peer_connection::{DesktopWebRtcPeer, PeerEvent};
 #[allow(unused_imports)]
@@ -55,16 +73,6 @@ use crate::device_links::packet::{
     NetworkPacket, PACKET_TYPE_HEARTBEAT, PACKET_TYPE_MOUSEPAD_REQUEST, PACKET_TYPE_PAIR,
     PACKET_TYPE_WEBRTC_SIGNAL_V1,
 };
-
-/// Takes away the screen a DeskLink that died while a device was a second
-/// display left on this desktop. Run once when DeskLink starts.
-pub(crate) fn clear_dead_screens() {
-    if std::env::var_os("WAYLAND_DISPLAY").is_some_and(|display| !display.is_empty()) {
-        wlr_extend::clear_leftovers();
-    } else {
-        x11_extend::clear_dead();
-    }
-}
 
 pub const ENVELOPE_VERSION: u32 = 1;
 pub const NETWORK_PACKET_MESSAGE_TYPE: &str = "desklink.packet.v1";

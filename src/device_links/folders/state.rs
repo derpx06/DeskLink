@@ -135,15 +135,9 @@ pub(super) struct RootStamp {
 impl RootStamp {
     /// `None` when the root is missing, is not a directory, or cannot be read.
     pub(crate) fn of(root: &Path) -> Option<Self> {
-        use std::os::unix::fs::MetadataExt;
-        let metadata = fs::metadata(root)
-            .ok()
-            .filter(|metadata| metadata.is_dir())?;
         fs::read_dir(root).ok()?;
-        Some(Self {
-            dev: metadata.dev(),
-            ino: metadata.ino(),
-        })
+        let (dev, ino) = crate::sys::file_id(root)?;
+        Some(Self { dev, ino })
     }
 }
 

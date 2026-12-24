@@ -74,7 +74,7 @@ impl DesklinkWindow {
                             .name("desklink-share-selftest".into())
                             .spawn(move || {
                                 let result =
-                                    crate::device_links::webrtc::screen::desktop_share_selftest(
+                                    crate::device_links::webrtc::desk_screen::desktop_share_selftest(
                                         &id,
                                     );
                                 debug_log!("[E2E] desktop-selftest: {result:?}");

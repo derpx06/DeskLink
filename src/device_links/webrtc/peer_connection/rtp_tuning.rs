@@ -190,7 +190,7 @@ pub(crate) fn receive_buffer_is_small() -> bool {
 /// keyframe. webrtcbin exposes no socket, so this finds it by port among this
 /// process's descriptors. Returns the size the kernel reports afterwards.
 pub(super) fn widen_receive_buffer(port: u16) -> Option<usize> {
-    udp_sockets_on(port)
+    crate::sys::udp_sockets_on(port)
         .iter()
         .filter_map(|fd| {
             let socket = socket2::SockRef::from(fd);
@@ -199,33 +199,6 @@ pub(super) fn widen_receive_buffer(port: u16) -> Option<usize> {
         })
         .max()
         .inspect(|size| GRANTED_RECEIVE_BYTES.store(*size, std::sync::atomic::Ordering::Relaxed))
-}
-
-/// This process's UDP sockets bound to `port`, duplicated.
-pub(super) fn udp_sockets_on(port: u16) -> Vec<std::os::fd::OwnedFd> {
-    let Ok(entries) = std::fs::read_dir("/proc/self/fd") else {
-        return Vec::new();
-    };
-    entries
-        .flatten()
-        .filter_map(|entry| entry.file_name().to_str()?.parse::<i32>().ok())
-        // SAFETY: borrowed only to duplicate it at once; a descriptor closed
-        // in between fails the duplication.
-        .filter_map(|fd| {
-            unsafe { std::os::fd::BorrowedFd::borrow_raw(fd) }
-                .try_clone_to_owned()
-                .ok()
-        })
-        .filter(|fd| {
-            let socket = socket2::SockRef::from(fd);
-            socket.r#type().ok() == Some(socket2::Type::DGRAM)
-                && socket
-                    .local_addr()
-                    .ok()
-                    .and_then(|address| address.as_socket())
-                    .is_some_and(|address| address.port() == port)
-        })
-        .collect()
 }
 
 /// The kind (`video`, `audio`) of the m-section that lists `ssrc`.

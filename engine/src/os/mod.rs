@@ -1,0 +1,5 @@
+//! One folder per system, each with the same names; the engine only ever says `crate::os::…`.
+#[cfg(windows)]
+mod windows;
+#[cfg(windows)]
+pub(crate) use windows::*;

@@ -641,7 +641,7 @@ impl Store {
                     // The partials are 0600; a finished download is an
                     // ordinary file (0666 minus the umask), whichever way it
                     // was put in place.
-                    set_download_mode(&target);
+                    crate::sys::make_shared(&target);
                     if let Err(error) = sync_directory(&self.destination_root) {
                         debug_log!("[DeskLink] {error}");
                     }
@@ -682,22 +682,13 @@ impl Store {
     /// The room for a receive: the less of the state folder's and the
     /// Downloads folder's (they can be on different filesystems).
     pub fn free_bytes(&self) -> Option<u64> {
-        let state = free_on(&self.state_root);
-        let downloads = free_on(&self.destination_root);
+        let state = crate::sys::free_on(&self.state_root);
+        let downloads = crate::sys::free_on(&self.destination_root);
         match (state, downloads) {
             (Some(a), Some(b)) => Some(a.min(b)),
             (a, b) => a.or(b),
         }
     }
-}
-
-fn free_on(dir: &Path) -> Option<u64> {
-    use std::os::unix::ffi::OsStrExt;
-    let path = std::ffi::CString::new(dir.as_os_str().as_bytes()).ok()?;
-    let mut stat: libc::statvfs = unsafe { std::mem::zeroed() };
-    // SAFETY: `path` is a valid C string and `stat` a valid out pointer.
-    let status = unsafe { libc::statvfs(path.as_ptr(), &mut stat) };
-    (status == 0).then(|| (stat.f_bavail as u64).saturating_mul(stat.f_frsize as u64))
 }
 
 /// The hidden file a copy is staged in beside its target: one per transfer
@@ -987,45 +978,18 @@ fn place_file(
     placed
 }
 
-/// This process's umask, from `/proc` (reading it with `umask(2)` would
-/// change it for a moment, for every thread).
-fn current_umask() -> u32 {
-    fs::read_to_string("/proc/self/status")
-        .ok()
-        .and_then(|status| {
-            status
-                .lines()
-                .find_map(|line| line.strip_prefix("Umask:"))
-                .and_then(|value| u32::from_str_radix(value.trim(), 8).ok())
-        })
-        .unwrap_or(0o022)
-}
-
-/// The mode of a delivered file: `0666 & !umask`.
-pub(super) fn download_mode() -> u32 {
-    0o666 & !current_umask()
-}
-
-fn set_download_mode(path: &Path) {
-    use std::os::unix::fs::PermissionsExt;
-    let _ = fs::set_permissions(path, fs::Permissions::from_mode(download_mode()));
-}
-
 /// Why a hard link may be refused for a reason a copy gets round.
 fn cannot_link(error: &std::io::Error) -> bool {
-    matches!(
-        error.raw_os_error(),
-        Some(libc::EXDEV) | Some(libc::EPERM) | Some(libc::ENOTSUP) | Some(libc::EMLINK)
-    ) || error.kind() == ErrorKind::CrossesDevices
+    crate::sys::cannot_link(error) || error.kind() == ErrorKind::CrossesDevices
 }
 
 /// What went wrong, for a person: no room, not allowed, or the system's words.
 pub(super) fn plain_io(action: &str, error: &std::io::Error) -> String {
-    match error.raw_os_error() {
-        Some(libc::ENOSPC) | Some(libc::EDQUOT) => {
+    match error.kind() {
+        ErrorKind::StorageFull | ErrorKind::QuotaExceeded => {
             format!("There is no room to {action}. Free some space and try again.")
         }
-        Some(libc::EACCES) | Some(libc::EPERM) | Some(libc::EROFS) => {
+        ErrorKind::PermissionDenied | ErrorKind::ReadOnlyFilesystem => {
             format!("DeskLink is not allowed to {action} in the downloads folder.")
         }
         _ => format!("Could not {action}: {error}"),
@@ -1103,8 +1067,7 @@ pub(super) fn ensure_regular_file(path: &Path) -> Result<(), String> {
 }
 
 pub(super) fn sync_directory(path: &Path) -> Result<(), String> {
-    File::open(path)
-        .and_then(|directory| directory.sync_all())
+    crate::sys::sync_dir(path)
         .map_err(|error| format!("Could not persist DeskLink transfer directory: {error}"))
 }
 
@@ -1122,7 +1085,7 @@ pub(super) fn is_storage_full(error: &std::io::Error) -> bool {
     matches!(
         error.kind(),
         ErrorKind::StorageFull | ErrorKind::QuotaExceeded
-    ) || matches!(error.raw_os_error(), Some(libc::ENOSPC | libc::EDQUOT))
+    )
 }
 
 /// What to show for a peer's error. It is the other device's text, so it is

@@ -112,9 +112,8 @@ fn unhex(text: &str) -> Option<Vec<u8>> {
 impl BlobStore {
     /// The store in `dir` (made, 0700). Leftovers of interrupted writes go.
     pub(crate) fn open(dir: PathBuf, key: [u8; 32]) -> Self {
-        use std::os::unix::fs::PermissionsExt;
         let _ = std::fs::create_dir_all(&dir);
-        let _ = std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(0o700));
+        crate::sys::make_private(&dir);
         let store = Self { dir, key };
         store.clear_temp();
         store
@@ -216,7 +215,6 @@ impl BlobStore {
         expect: Option<(&str, u64)>,
         cap: u64,
     ) -> Result<String, AttError> {
-        use std::os::unix::fs::OpenOptionsExt;
         if let Some((_, size)) = expect {
             if size > max {
                 return Err(AttError::TooLarge);
@@ -227,11 +225,10 @@ impl BlobStore {
         }
         let mut prefix = [0u8; 8];
         openssl::rand::rand_bytes(&mut prefix).map_err(|_| AttError::Unreadable)?;
-        let mut file = std::fs::OpenOptions::new()
+        let mut file = crate::sys::private_options()
             .read(true)
             .write(true)
             .create_new(true)
-            .mode(0o600)
             .open(temp)?;
         file.write_all(&header(0, &prefix))?;
         let mut hasher = Hasher::new(MessageDigest::sha256()).map_err(|_| AttError::Unreadable)?;
@@ -399,11 +396,9 @@ impl BlobStore {
     /// Writes the content to a new private file `dest` (a send's source, an
     /// export): removed again if it cannot be written whole.
     pub(crate) fn export(&self, hash: &str, dest: &Path) -> Result<(), AttError> {
-        use std::os::unix::fs::OpenOptionsExt;
-        let mut file = std::fs::OpenOptions::new()
+        let mut file = crate::sys::private_options()
             .write(true)
             .create_new(true)
-            .mode(0o600)
             .open(dest)?;
         let result = self
             .read_to(hash, 0, &mut file)

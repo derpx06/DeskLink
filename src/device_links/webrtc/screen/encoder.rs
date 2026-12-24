@@ -55,7 +55,7 @@ pub(super) fn set_encoder_bitrate(encoder: &gst::Element, bits_per_second: u32) 
 /// screens — a quality floor, no noise filter, and refinement of a still
 /// picture (the source resends it every 200 ms) instead of skipping it.
 #[allow(clippy::type_complexity)]
-pub(super) fn encoder_chain(
+pub(crate) fn encoder_chain(
     width: i32,
     height: i32,
     request: ScreenRequest,
@@ -187,53 +187,6 @@ pub(super) fn orientation_filter() -> Option<gst::Element> {
         .property_from_str("video-direction", "auto")
         .build()
         .ok()
-}
-
-/// The PipeWire frame source for a portal-approved stream.
-pub(crate) fn pipewire_source(
-    pipewire_fd: &OwnedFd,
-    node_id: u32,
-    pipewire_serial: Option<u64>,
-) -> Result<gst::Element, String> {
-    // Unnamed: a fixed name collided with the previous share's source while
-    // it was still being removed, and every reopen failed to add the chain.
-    let source = gst::ElementFactory::make("pipewiresrc")
-        .build()
-        .map_err(|error| format!("DeskLink screen capture needs GStreamer pipewiresrc: {error}"))?;
-    if !source.has_property("fd", None) {
-        return Err("GStreamer pipewiresrc lacks portal FD support".to_string());
-    }
-    source.set_property("client-name", "DeskLink");
-    source.set_property("fd", pipewire_fd.as_raw_fd());
-    // Portal v6 stream serials are never reused; older portals only return the
-    // node id, which we pass through pipewiresrc's deprecated path.
-    if let Some(serial) = pipewire_serial.filter(|_| source.has_property("target-object", None)) {
-        source.set_property("target-object", serial.to_string());
-    } else if source.has_property("path", None) {
-        source.set_property("path", node_id.to_string());
-    } else {
-        return Err("GStreamer pipewiresrc cannot target a portal screen stream".to_string());
-    }
-    source.set_property("do-timestamp", true);
-    // A compositor sends a frame only when something changes, so a static
-    // desktop would produce no frames at all: nothing to encode, no keyframe to
-    // answer a viewer's request with, a black picture. Re-send the last frame.
-    // A still screen is resent every 200 ms, so the encoder keeps refining
-    // it (top-off) rather than leaving the first, coarse version up.
-    set_if_present(&source, "keepalive-time", "200");
-    Ok(source)
-}
-
-/// The X11 root window as a frame source. Damage tracking is off: it costs
-/// a round trip per damaged rectangle and the encoder wants whole frames.
-pub(super) fn x11_source() -> Result<gst::Element, String> {
-    gst::ElementFactory::make("ximagesrc")
-        .property("use-damage", false)
-        .property("show-pointer", true)
-        .build()
-        .map_err(|error| {
-            format!("DeskLink screen capture on X11 needs GStreamer ximagesrc (gst-plugins-good): {error}")
-        })
 }
 
 /// Encoder bitrate start point for the desktop screen (bounds: `bitrate`).

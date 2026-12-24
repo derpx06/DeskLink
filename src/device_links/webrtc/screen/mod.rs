@@ -18,7 +18,6 @@
 //! `desktop_capture` captures this desktop for the phone with its `encoder`
 //! and `bitrate` controller. No cycles between the parts.
 
-use std::os::fd::{AsRawFd, OwnedFd};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::Arc;
 use std::sync::Mutex;
@@ -29,6 +28,7 @@ mod bitrate;
 mod desktop_capture;
 mod encoder;
 mod inbound;
+#[cfg(target_os = "linux")]
 pub(crate) mod wlr_capture;
 use bitrate::*;
 use encoder::*;
@@ -36,10 +36,8 @@ use encoder::*;
 use inbound::*;
 
 // The crate-facing surface (everything else stays inside).
-#[cfg(debug_assertions)]
-pub(crate) use desktop_capture::desktop_share_selftest;
-pub(crate) use desktop_capture::{DesktopScreenCapture, DesktopSource, RtpContinuity, RtpResume};
-pub(crate) use encoder::pipewire_source;
+pub(crate) use desktop_capture::{DesktopScreenCapture, Held, RtpContinuity, RtpResume};
+pub(crate) use encoder::encoder_chain;
 #[cfg(test)]
 pub(crate) use inbound::Inbound;
 pub(crate) use inbound::{
@@ -306,7 +304,7 @@ use crate::core::media::{MAX_DIMENSION, MAX_FPS, MIN_DIMENSION};
 /// string form avoids guessing an enum's or flags' Rust type; the guard is
 /// because `set_property` panics on an absent name and GStreamer plugins differ
 /// between versions.
-fn set_if_present(element: &gst::Element, name: &str, value: &str) {
+pub(super) fn set_if_present(element: &gst::Element, name: &str, value: &str) {
     if element.has_property(name, None) {
         element.set_property_from_str(name, value);
     }

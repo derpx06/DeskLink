@@ -273,11 +273,8 @@ pub(crate) fn store_in(
     part: &Path,
     now: u64,
 ) -> Result<PathBuf, String> {
-    use std::os::unix::fs::{DirBuilderExt, PermissionsExt};
     let dir = device_dir(root, device);
-    std::fs::DirBuilder::new()
-        .recursive(true)
-        .mode(0o700)
+    crate::sys::private_dir_builder()
         .create(&dir)
         .map_err(|error| format!("Could not make the photos folder: {error}"))?;
     // Kept under the type it really is, never the extension the sender chose
@@ -300,7 +297,7 @@ pub(crate) fn store_in(
             .and_then(|_| std::fs::remove_file(part))
             .map_err(|error| format!("Could not keep the photo: {error}"))?;
     }
-    let _ = std::fs::set_permissions(&target, std::fs::Permissions::from_mode(0o600));
+    crate::sys::make_private(&target);
     trim_in(root, now, KEEP_BYTES, KEEP_SECONDS);
     GENERATION.fetch_add(1, Ordering::Relaxed);
     Ok(target)

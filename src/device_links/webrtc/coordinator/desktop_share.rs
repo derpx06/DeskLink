@@ -257,8 +257,8 @@ pub(crate) fn take_share_failures() -> Vec<(String, String)> {
 /// Whether a failed share is worth telling the person at this computer:
 /// not when they declined it themselves.
 pub(super) fn tell_desk_about_failure(reason: &str) -> bool {
-    reason != crate::device_links::webrtc::remote_desktop_portal::DECLINED_HERE
-        && reason != crate::device_links::webrtc::remote_desktop_portal::LOCKED_HERE
+    reason != crate::device_links::webrtc::desktop_session::DECLINED_HERE
+        && reason != crate::device_links::webrtc::desktop_session::LOCKED_HERE
         // The prompt itself is still up here.
         && reason != super::share_worker::APPROVE_FIRST
 }
@@ -267,13 +267,13 @@ pub(super) fn tell_desk_about_failure(reason: &str) -> bool {
 /// (allowed, refused, cancelled or timed out), however the worker ends. Only
 /// the share that registered it can clear it, so a replaced share's end does
 /// not withdraw its successor's notice.
-pub(super) struct AwaitingApproval {
+pub(crate) struct AwaitingApproval {
     device_id: String,
     id: u64,
 }
 
 impl AwaitingApproval {
-    pub(super) fn begin(device_id: &str, id: u64) -> Self {
+    pub(crate) fn begin(device_id: &str, id: u64) -> Self {
         if let Ok(mut waiting) = portal_approvals().lock() {
             waiting.insert(device_id.to_string(), (id, std::time::Instant::now()));
         }

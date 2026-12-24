@@ -1,0 +1,364 @@
+//! Windows. A user's profile folders are already closed to other people, so "private" needs no extra call.
+
+use std::fs::{File, OpenOptions};
+use std::io::{Error, ErrorKind};
+use std::net::{IpAddr, TcpStream};
+use std::os::windows::ffi::OsStrExt;
+use std::os::windows::fs::{FileExt, OpenOptionsExt};
+use std::os::windows::io::{AsRawHandle, AsRawSocket};
+use std::path::Path;
+use std::time::Duration;
+
+use windows_sys::Win32::Foundation::{ERROR_BUFFER_OVERFLOW, ERROR_SUCCESS};
+use windows_sys::Win32::NetworkManagement::IpHelper::{
+    GetAdaptersAddresses, GAA_FLAG_INCLUDE_GATEWAYS, GAA_FLAG_SKIP_ANYCAST,
+    GAA_FLAG_SKIP_DNS_SERVER, GAA_FLAG_SKIP_MULTICAST, IF_TYPE_PPP, IF_TYPE_PROP_VIRTUAL,
+    IF_TYPE_SOFTWARE_LOOPBACK, IF_TYPE_TUNNEL, IP_ADAPTER_ADDRESSES_LH,
+};
+use windows_sys::Win32::NetworkManagement::Ndis::IfOperStatusUp;
+use windows_sys::Win32::Networking::WinSock::{
+    WSAPoll, AF_INET, AF_INET6, AF_UNSPEC, POLLRDNORM, SOCKADDR, SOCKADDR_IN, SOCKADDR_IN6,
+    WSAPOLLFD,
+};
+use windows_sys::Win32::Storage::FileSystem::{
+    GetDiskFreeSpaceExW, GetFileInformationByHandle, BY_HANDLE_FILE_INFORMATION,
+    FILE_FLAG_BACKUP_SEMANTICS,
+};
+
+use super::Interface;
+
+pub(crate) fn private_dir_builder() -> std::fs::DirBuilder {
+    let mut builder = std::fs::DirBuilder::new();
+    builder.recursive(true);
+    builder
+}
+
+pub(crate) fn private_options() -> OpenOptions {
+    OpenOptions::new()
+}
+
+pub(crate) fn make_private(_path: &Path) {}
+
+/// A delivered file already has the permissions of the folder it is in.
+pub(crate) fn make_shared(_path: &Path) {}
+
+/// NTFS writes names to its own journal; a directory cannot be flushed by an ordinary user.
+pub(crate) fn sync_dir(path: &Path) -> std::io::Result<()> {
+    std::fs::metadata(path).map(drop)
+}
+
+fn wide(path: &Path) -> Vec<u16> {
+    path.as_os_str().encode_wide().chain([0]).collect()
+}
+
+pub(crate) fn free_on(path: &Path) -> Option<u64> {
+    let mut free = 0u64;
+    // SAFETY: a NUL-terminated path and a valid out pointer; the others may be null.
+    let ok = unsafe {
+        GetDiskFreeSpaceExW(
+            wide(path).as_ptr(),
+            &mut free,
+            std::ptr::null_mut(),
+            std::ptr::null_mut(),
+        )
+    };
+    (ok != 0).then_some(free)
+}
+
+pub(crate) fn file_id(path: &Path) -> Option<(u64, u64)> {
+    // No access asked: the identity can be read even while another program holds the file.
+    let file = OpenOptions::new()
+        .access_mode(0)
+        .custom_flags(FILE_FLAG_BACKUP_SEMANTICS)
+        .open(path)
+        .ok()?;
+    let mut info: BY_HANDLE_FILE_INFORMATION = unsafe { std::mem::zeroed() };
+    // SAFETY: an open handle and a valid out pointer.
+    (unsafe { GetFileInformationByHandle(file.as_raw_handle(), &mut info) } != 0).then(|| {
+        (
+            u64::from(info.dwVolumeSerialNumber),
+            u64::from(info.nFileIndexHigh) << 32 | u64::from(info.nFileIndexLow),
+        )
+    })
+}
+
+pub(crate) fn read_exact_at(
+    file: &File,
+    mut buffer: &mut [u8],
+    mut offset: u64,
+) -> std::io::Result<()> {
+    while !buffer.is_empty() {
+        match file.seek_read(buffer, offset) {
+            Ok(0) => return Err(ErrorKind::UnexpectedEof.into()),
+            Ok(read) => {
+                buffer = &mut buffer[read..];
+                offset += read as u64;
+            }
+            Err(error) if error.kind() == ErrorKind::Interrupted => {}
+            Err(error) => return Err(error),
+        }
+    }
+    Ok(())
+}
+
+pub(crate) fn write_all_at(file: &File, mut bytes: &[u8], mut offset: u64) -> std::io::Result<()> {
+    while !bytes.is_empty() {
+        match file.seek_write(bytes, offset) {
+            Ok(0) => return Err(ErrorKind::WriteZero.into()),
+            Ok(written) => {
+                bytes = &bytes[written..];
+                offset += written as u64;
+            }
+            Err(error) if error.kind() == ErrorKind::Interrupted => {}
+            Err(error) => return Err(error),
+        }
+    }
+    Ok(())
+}
+
+/// FAT and exFAT drives and many network shares have no hard links: "invalid function", "not supported",
+/// "another drive", "too many links", or a plain refusal.
+pub(crate) fn cannot_link(error: &Error) -> bool {
+    matches!(error.raw_os_error(), Some(1 | 5 | 17 | 50 | 1142))
+}
+
+pub(crate) type RawSocket = std::os::windows::io::RawSocket;
+pub(crate) const NO_SOCKET: RawSocket = RawSocket::MAX;
+
+pub(crate) fn raw_socket(stream: &TcpStream) -> RawSocket {
+    stream.as_raw_socket()
+}
+
+pub(crate) fn wait_readable(socket: RawSocket, wait: Duration) -> bool {
+    if socket == NO_SOCKET {
+        return true;
+    }
+    let mut poll = WSAPOLLFD {
+        fd: socket as _,
+        events: POLLRDNORM,
+        revents: 0,
+    };
+    let millis = wait.as_millis().min(i32::MAX as u128) as i32;
+    // SAFETY: one valid WSAPOLLFD, count 1.
+    unsafe { WSAPoll(&mut poll, 1, millis) != 0 }
+}
+
+/// The adapters, as [`GetAdaptersAddresses`] lists them. The buffer is `u64`s for its alignment.
+fn adapters() -> Vec<u64> {
+    let flags = GAA_FLAG_INCLUDE_GATEWAYS
+        | GAA_FLAG_SKIP_ANYCAST
+        | GAA_FLAG_SKIP_MULTICAST
+        | GAA_FLAG_SKIP_DNS_SERVER;
+    let mut bytes = 16 * 1024u32;
+    // The list can grow between two calls: a few tries, then none.
+    for _ in 0..5 {
+        let mut buffer = vec![0u64; bytes as usize / 8 + 1];
+        // SAFETY: the buffer is at least `bytes` long and aligned.
+        let status = unsafe {
+            GetAdaptersAddresses(
+                u32::from(AF_UNSPEC),
+                flags,
+                std::ptr::null(),
+                buffer.as_mut_ptr().cast(),
+                &mut bytes,
+            )
+        };
+        match status {
+            ERROR_SUCCESS => return buffer,
+            ERROR_BUFFER_OVERFLOW => {}
+            _ => break,
+        }
+    }
+    Vec::new()
+}
+
+/// Calls `each` for every adapter.
+fn each_adapter(mut each: impl FnMut(&IP_ADAPTER_ADDRESSES_LH)) {
+    let buffer = adapters();
+    let mut next: *const IP_ADAPTER_ADDRESSES_LH = if buffer.is_empty() {
+        std::ptr::null()
+    } else {
+        buffer.as_ptr().cast()
+    };
+    // SAFETY: the list lives in `buffer`, which outlives the walk.
+    while let Some(adapter) = unsafe { next.as_ref() } {
+        each(adapter);
+        next = adapter.Next;
+    }
+}
+
+/// The adapter's name in the short words `is_virtual_interface` knows: loopback is `lo`, a VPN `tun`, a virtual
+/// machine's private network `vnet`. A Hyper-V switch that has a gateway *is* the computer's real network.
+fn interface_name(kind: u32, friendly: &str, description: &str, gateway: bool) -> String {
+    let about = description.to_ascii_lowercase();
+    let has = |word: &str| about.contains(word);
+    if kind == IF_TYPE_SOFTWARE_LOOPBACK {
+        return "lo".into();
+    }
+    let word = if has("tailscale") {
+        "" // reachable from the phone too, as on Linux
+    } else if has("virtualbox") {
+        "vboxnet "
+    } else if has("vmware") {
+        "vmnet "
+    } else if has("tap-windows") {
+        "tap "
+    } else if matches!(kind, IF_TYPE_TUNNEL | IF_TYPE_PPP | IF_TYPE_PROP_VIRTUAL)
+        || has("wireguard")
+    {
+        "tun "
+    } else if has("hyper-v virtual") && !gateway {
+        "vnet "
+    } else {
+        ""
+    };
+    format!("{word}{friendly}")
+}
+
+fn name_of(adapter: &IP_ADAPTER_ADDRESSES_LH) -> String {
+    // SAFETY: both are NUL-terminated strings in the list's own buffer.
+    let text = |start: *const u16| unsafe {
+        if start.is_null() {
+            return String::new();
+        }
+        let length = (0..).take_while(|&i| *start.add(i) != 0).count();
+        String::from_utf16_lossy(std::slice::from_raw_parts(start, length))
+    };
+    interface_name(
+        adapter.IfType,
+        &text(adapter.FriendlyName),
+        &text(adapter.Description),
+        !adapter.FirstGatewayAddress.is_null(),
+    )
+}
+
+pub(crate) fn interfaces() -> Vec<Interface> {
+    let mut found = Vec::new();
+    each_adapter(|adapter| {
+        let name = name_of(adapter);
+        let mut next = adapter.FirstUnicastAddress as *const _;
+        // SAFETY: as in `each_adapter`.
+        while let Some(address) = unsafe {
+            (next as *const windows_sys::Win32::NetworkManagement::IpHelper::IP_ADAPTER_UNICAST_ADDRESS_LH).as_ref()
+        } {
+            next = address.Next;
+            // SAFETY: the address lives in the same buffer.
+            if let Some(ip) = unsafe { sockaddr_ip(address.Address.lpSockaddr) } {
+                found.push(Interface {
+                    name: name.clone(),
+                    ip,
+                    prefix: Some(address.OnLinkPrefixLength),
+                    up: adapter.OperStatus == IfOperStatusUp,
+                });
+            }
+        }
+    });
+    found
+}
+
+/// # Safety
+/// `address` is null or points to a valid `SOCKADDR` of the family it names.
+unsafe fn sockaddr_ip(address: *const SOCKADDR) -> Option<IpAddr> {
+    match address.as_ref()?.sa_family {
+        AF_INET => {
+            let v4 = &*(address as *const SOCKADDR_IN);
+            Some(IpAddr::from(
+                u32::from_be(v4.sin_addr.S_un.S_addr).to_be_bytes(),
+            ))
+        }
+        AF_INET6 => {
+            let v6 = &*(address as *const SOCKADDR_IN6);
+            Some(IpAddr::from(v6.sin6_addr.u.Byte))
+        }
+        _ => None,
+    }
+}
+
+/// The interfaces with a gateway.
+pub(crate) fn default_route_interfaces() -> Vec<String> {
+    let mut found = Vec::new();
+    each_adapter(|adapter| {
+        if adapter.OperStatus == IfOperStatusUp && !adapter.FirstGatewayAddress.is_null() {
+            found.push(name_of(adapter));
+        }
+    });
+    found.sort();
+    found.dedup();
+    found
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn an_adapter_that_never_reaches_a_phone_gets_a_name_the_shared_rule_skips() {
+        let skipped = |kind, name: &str, about: &str, gateway| {
+            crate::device_links::daemon::network::is_virtual_interface(&interface_name(
+                kind, name, about, gateway,
+            ))
+        };
+        const ETHERNET: u32 = 6;
+        const WIFI: u32 = 71;
+        assert!(skipped(
+            IF_TYPE_SOFTWARE_LOOPBACK,
+            "Loopback Pseudo-Interface 1",
+            "Software Loopback Interface 1",
+            false
+        ));
+        assert!(skipped(
+            ETHERNET,
+            "vEthernet (WSL)",
+            "Hyper-V Virtual Ethernet Adapter",
+            false
+        ));
+        assert!(skipped(
+            ETHERNET,
+            "Ethernet 3",
+            "VirtualBox Host-Only Ethernet Adapter",
+            false
+        ));
+        assert!(skipped(
+            ETHERNET,
+            "VMware Network Adapter VMnet8",
+            "VMware Virtual Ethernet Adapter for VMnet8",
+            false
+        ));
+        assert!(skipped(
+            IF_TYPE_PROP_VIRTUAL,
+            "Work",
+            "WireGuard Tunnel",
+            true
+        ));
+        assert!(!skipped(
+            WIFI,
+            "Wi-Fi",
+            "Intel(R) Wi-Fi 6 AX201 160MHz",
+            true
+        ));
+        assert!(!skipped(
+            ETHERNET,
+            "Ethernet",
+            "Realtek PCIe GbE Family Controller",
+            true
+        ));
+        assert!(!skipped(
+            ETHERNET,
+            "vEthernet (Office)",
+            "Hyper-V Virtual Ethernet Adapter #2",
+            true
+        ));
+        assert!(!skipped(
+            IF_TYPE_PROP_VIRTUAL,
+            "Tailscale",
+            "Tailscale Tunnel",
+            false
+        ));
+        assert!(!skipped(
+            WIFI,
+            "Local Area Connection* 2",
+            "Microsoft Wi-Fi Direct Virtual Adapter",
+            false
+        ));
+    }
+}

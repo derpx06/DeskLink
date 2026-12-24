@@ -1,7 +1,6 @@
 //! The sending half: queue, offer, blocks, windows, restarts.
 
 use std::fs::File;
-use std::os::unix::fs::FileExt;
 use std::path::Path;
 use std::time::{Duration, Instant};
 
@@ -1064,9 +1063,11 @@ impl Outgoing {
         frame.resize(FRAME_HEADER_BYTES + length as usize, 0);
         let offset = self.next_offset;
         let timed = Stages::on().then(Instant::now);
-        let read = self
-            .source_file()?
-            .read_exact_at(&mut frame[FRAME_HEADER_BYTES..], offset);
+        let read = crate::sys::read_exact_at(
+            self.source_file()?,
+            &mut frame[FRAME_HEADER_BYTES..],
+            offset,
+        );
         if let Some(at) = timed {
             self.stages.read += at.elapsed();
             self.stages.started.get_or_insert(at);
@@ -1120,7 +1121,7 @@ impl Outgoing {
         let start = index * BLOCK_BYTES;
         let length = BLOCK_BYTES.min(self.total - start) as usize;
         let mut block = vec![0u8; length];
-        match self.source_file()?.read_exact_at(&mut block, start) {
+        match crate::sys::read_exact_at(self.source_file()?, &mut block, start) {
             Ok(()) => {}
             Err(error) if error.kind() == std::io::ErrorKind::UnexpectedEof => {
                 return Err(Trouble::Changed)

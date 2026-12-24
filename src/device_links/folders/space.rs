@@ -114,15 +114,7 @@ pub(crate) fn refusal(limit: u64, used: u64, free: Option<u64>, size: u64) -> Op
     }
 }
 
-/// Free bytes on the disk holding `path`.
-pub(crate) fn free_on(path: &Path) -> Option<u64> {
-    use std::os::unix::ffi::OsStrExt;
-    let path = std::ffi::CString::new(path.as_os_str().as_bytes()).ok()?;
-    let mut stat: libc::statvfs = unsafe { std::mem::zeroed() };
-    // SAFETY: `path` is a valid C string and `stat` a valid out pointer.
-    (unsafe { libc::statvfs(path.as_ptr(), &mut stat) } == 0)
-        .then(|| (stat.f_bavail as u64).saturating_mul(stat.f_frsize as u64))
-}
+pub(crate) use crate::sys::free_on;
 
 #[cfg(test)]
 mod tests {

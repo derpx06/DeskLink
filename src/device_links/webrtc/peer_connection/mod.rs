@@ -768,23 +768,10 @@ fn ensure_gstreamer() -> Result<(), String> {
     GST_INIT
         .get_or_init(|| {
             gst::init().map_err(|error| error.to_string())?;
-            register_bundled_paintable_sink();
+            super::desk_screen::register_picture_sink();
             Ok(())
         })
         .clone()
-}
-
-/// The phone's screen is shown through `gtk4paintablesink`, which some
-/// distributions (Ubuntu 24.04) do not package. The distro's own build is
-/// preferred when present; otherwise the copy compiled into DeskLink is
-/// registered so the viewer works everywhere.
-pub(crate) fn register_bundled_paintable_sink() {
-    if gst::ElementFactory::find("gtk4paintablesink").is_some() {
-        return;
-    }
-    if let Err(error) = gstgtk4::plugin_register_static() {
-        eprintln!("DeskLink could not register its bundled gtk4paintablesink: {error}");
-    }
 }
 
 fn validate_file_data(bytes: &[u8]) -> Result<(), String> {

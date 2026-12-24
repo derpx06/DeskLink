@@ -111,22 +111,14 @@ fn placing_copes_with_another_filesystem_a_taken_name_and_a_missing_folder() {
     {
         use std::os::unix::fs::PermissionsExt;
         let mode = |path: &Path| fs::metadata(path).unwrap().permissions().mode() & 0o777;
-        assert_eq!(
-            mode(&path),
-            crate::device_links::webrtc::transfer_manager::store::download_mode(),
-            "copy fallback"
-        );
+        assert_eq!(mode(&path), crate::sys::download_mode(), "copy fallback");
         write_part("p1b", b"linked");
         let linked = store
             .publish_with("p1b", "linked.bin", "linked.bin", &|from, to| {
                 fs::hard_link(from, to)
             })
             .unwrap();
-        assert_eq!(
-            mode(&linked),
-            crate::device_links::webrtc::transfer_manager::store::download_mode(),
-            "hard link"
-        );
+        assert_eq!(mode(&linked), crate::sys::download_mode(), "hard link");
     }
     // The same name again: the next free one, the first untouched.
     write_part("p2", b"second file");

@@ -20,9 +20,7 @@ use x11rb::rust_connection::RustConnection;
 
 use super::remote_desktop_portal::{DesktopSession, PortalStream};
 
-/// The remembered "approved at the desk" grant for the X11 path, stored where
-/// a portal restore token would be (`config::remote_desktop_token`).
-pub(crate) const DESK_APPROVAL: &str = "desklink-x11-desk-approval";
+pub(crate) use super::desktop_session::DESK_APPROVAL;
 
 /// One wheel click in the portal's smooth-scroll units (mutter's step).
 const SCROLL_STEP: f64 = 10.0;

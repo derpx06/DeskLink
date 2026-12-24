@@ -308,6 +308,7 @@ impl Drop for ScreenStreamInner {
 }
 
 impl ScreenStream {
+    #[cfg(target_os = "linux")]
     /// The GTK paintable this stream renders into.
     ///
     /// Must be called on the main thread — the returned object belongs to GTK.
@@ -473,12 +474,12 @@ fn build_incoming_video(pipeline: &gst::Pipeline, pad: &gst::Pad) -> Result<Scre
     #[cfg(test)]
     let sink_factory = SINK_FACTORY.with(std::cell::Cell::get);
     #[cfg(not(test))]
-    let sink_factory = "gtk4paintablesink";
+    let sink_factory = crate::device_links::webrtc::desk_screen::PICTURE_SINK;
     let sink = gst::ElementFactory::make(sink_factory)
         .property("sync", false)
         .build()
         .map_err(|error| {
-            format!("DeskLink screen display needs the GStreamer gtk4paintablesink plugin: {error}")
+            format!("DeskLink screen display needs the GStreamer {sink_factory} plugin: {error}")
         })?;
 
     pipeline

@@ -218,7 +218,7 @@ fn probe_screen_halves() -> ScreenHalves {
     // (Ubuntu, Debian, Fedora, openSUSE): look only after registering it, or this
     // computer would say it cannot show another screen when it can.
     if !cfg!(test) {
-        crate::device_links::webrtc::register_bundled_paintable_sink();
+        crate::device_links::webrtc::desk_screen::register_picture_sink();
     }
     let found = |name: &str| cfg!(test) || gst::ElementFactory::find(name).is_some();
     ScreenHalves {

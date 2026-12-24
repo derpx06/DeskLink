@@ -1,0 +1,93 @@
+//! The lock screen: locking it and knowing it is up. Windows lets no program unlock it from outside; that takes a
+//! signed-in credential provider, so an unlock is refused with its reason.
+
+use windows_sys::Win32::System::RemoteDesktop::{
+    WTSFreeMemory, WTSQuerySessionInformationW, WTSSessionInfoEx, WTSINFOEXW, WTS_CURRENT_SERVER_HANDLE,
+    WTS_CURRENT_SESSION,
+};
+use windows_sys::Win32::System::Shutdown::LockWorkStation;
+
+/// `WTSINFOEX_LEVEL1.SessionFlags` while the lock screen is up.
+const LOCKED: i32 = 0;
+
+/// How the lock screen would be taken down.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) enum Route {
+    Cannot(String),
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) enum UnlockError {
+    Unsupported(String),
+    Failed(String),
+}
+
+pub(crate) fn running_lockers() -> Vec<(i32, String)> {
+    Vec::new()
+}
+
+pub(crate) fn route(_running: &[(i32, String)]) -> Route {
+    Route::Cannot("The Windows sign-in screen".into())
+}
+
+pub(crate) fn unlock() -> Result<Route, UnlockError> {
+    let Route::Cannot(name) = route(&[]);
+    Err(UnlockError::Unsupported(name))
+}
+
+pub(crate) fn unlockable_cached() -> bool {
+    false
+}
+
+/// `None` when Windows does not say.
+pub(super) fn session_locked() -> Option<bool> {
+    let mut data: *mut u16 = std::ptr::null_mut();
+    let mut bytes = 0u32;
+    // SAFETY: valid out pointers; the answer is freed below and read only when it is the size asked for.
+    unsafe {
+        if WTSQuerySessionInformationW(
+            WTS_CURRENT_SERVER_HANDLE,
+            WTS_CURRENT_SESSION,
+            WTSSessionInfoEx,
+            &mut data,
+            &mut bytes,
+        ) == 0
+        {
+            return None;
+        }
+        let info = data.cast::<WTSINFOEXW>();
+        let flags = (bytes as usize >= std::mem::size_of::<WTSINFOEXW>() && (*info).Level == 1)
+            .then(|| (*info).Data.WTSInfoExLevel1.SessionFlags);
+        WTSFreeMemory(data.cast());
+        flags.map(|flags| flags == LOCKED)
+    }
+}
+
+pub(crate) fn locked() -> bool {
+    session_locked() == Some(true)
+}
+
+/// Reading it costs microseconds here, so there is no sample to keep.
+pub(crate) fn locked_sampled() -> Option<bool> {
+    session_locked()
+}
+
+pub(crate) fn refresh_locked_soon() {}
+
+pub(crate) fn lock() {
+    // SAFETY: no arguments; it only asks for the lock screen.
+    if unsafe { LockWorkStation() } == 0 {
+        eprintln!("[DeskLink] {}", super::last_error("Windows did not lock"));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn an_unlock_is_refused_with_its_reason() {
+        assert_eq!(unlock(), Err(UnlockError::Unsupported("The Windows sign-in screen".into())));
+        assert!(!unlockable_cached());
+    }
+}
