@@ -50,6 +50,8 @@ BuildRequires:  libopenssl-devel
 BuildRequires:  pkgconfig(openssl)
 %endif
 
+# GTK opens it by name at run time and aborts without it; nothing else pulls it in on a small install.
+Requires:       libGLESv2.so.2()(64bit)
 Requires:       xdg-desktop-portal
 %if 0%{?suse_version}
 Requires:       gstreamer-plugins-base
