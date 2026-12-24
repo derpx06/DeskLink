@@ -109,7 +109,8 @@ internal fun rememberAllowAll(rows: List<PermissionRow>, asker: PermissionAsker)
     // Back in front means no system request is up (also after a restart that saved asking = true with its request lost).
     val resumed = rememberResumeTick()
     LaunchedEffect(resumed) { asking = false }
-    val prefs = androidx.preference.PreferenceManager.getDefaultSharedPreferences(LocalContext.current)
+    val context = LocalContext.current
+    val prefs = androidx.preference.PreferenceManager.getDefaultSharedPreferences(context)
     val step = if (asking) null else currentStep(steps, rows)
     if (step != null) {
         val rest = steps.dropWhile { it != step.id }.drop(1)
@@ -122,7 +123,7 @@ internal fun rememberAllowAll(rows: List<PermissionRow>, asker: PermissionAsker)
         )
     }
     return {
-        steps = specialSteps(rows, prefs.getBoolean(KEY_OEM_VISITED, false))
+        steps = specialSteps(rows, org.desklink.mobile.helpers.OemBackground.settled(context, prefs.getBoolean(KEY_OEM_VISITED, false)))
         val request = allowAllRequest(rows)
         // Waits for the answer only when a request is really up: otherwise the walk starts at once.
         if (request.isNotEmpty()) asking = asker.request(request.toTypedArray())

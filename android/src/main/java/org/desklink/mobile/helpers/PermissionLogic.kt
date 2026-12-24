@@ -117,6 +117,23 @@ object OemBackground {
         }
     }
 
+    /** Xiaomi's own app-op for "Autostart" (MIUIOP 10008). */
+    private const val OP_XIAOMI_AUTOSTART = 10008
+
+    /** Whether Autostart is on, where the system says so (Xiaomi, Redmi, POCO); null elsewhere: no signal exists. */
+    fun autostartAllowed(context: Context, manufacturer: String = android.os.Build.MANUFACTURER): Boolean? {
+        if (!isXiaomi(manufacturer)) return null
+        return runCatching {
+            val int = Int::class.javaPrimitiveType
+            val check = android.app.AppOpsManager::class.java.getMethod("checkOpNoThrow", int, int, String::class.java)
+            val mode = check.invoke(context.getSystemService(android.app.AppOpsManager::class.java), OP_XIAOMI_AUTOSTART, android.os.Process.myUid(), context.packageName) as Int
+            mode == android.app.AppOpsManager.MODE_ALLOWED
+        }.getOrNull()
+    }
+
+    /** Nothing left to do about autostart: it is on, or (no signal) the person has been to its page. */
+    fun settled(context: Context, visited: Boolean): Boolean = autostartAllowed(context) ?: visited
+
     /** The first candidate that [resolves]; null when none do. */
     fun pick(candidates: List<Intent>, resolves: (Intent) -> Boolean): Intent? = candidates.firstOrNull(resolves)
 

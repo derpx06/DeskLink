@@ -119,14 +119,18 @@ class InputDevicesReceiverPlugin : Plugin() {
         val armed = Glide.allowed(context, device.deviceId) && AccessibilityGate.managed(context) && device.hasActiveWebRtcFeatureTransport
         Glide.setArmed(device.deviceId, armed)
         if (armed && MouseReceiverService.instance == null) {
-            org.desklink.mobile.helpers.ThreadHelper.execute { AccessibilityGate.acquire(context) }
+            org.desklink.mobile.helpers.ThreadHelper.execute {
+                val knownStuck = AccessibilityGate.bindFailed
+                // Would not start: the desk was told Glide works, so it hears otherwise (once; it reports itself when it starts).
+                if (AccessibilityGate.acquire(context) == null && !knownStuck) reportAllowed()
+            }
         }
     }
 
     private fun disarm() {
         if (!Glide.anyArmed()) return
         Glide.setArmed(device.deviceId, false)
-        AccessibilityGate.sessionEnded(context)
+        AccessibilityGate.released(context)
     }
 
     private fun resolveDisplaySize() {
@@ -225,7 +229,7 @@ class InputDevicesReceiverPlugin : Plugin() {
             !Glide.allowed(context, device.deviceId) -> tell(context.getString(R.string.glide_refused_off, desk))
             !screenIsOn() || locked() -> tell(context.getString(R.string.glide_refused_locked, desk))
             // The gate manages the service: it is only slow to bind, not missing, so no "Fix Glide" (GL2).
-            MouseReceiverService.instance == null && !AccessibilityGate.managed(context) -> fixGlideNotice(desk)
+            MouseReceiverService.instance == null && !AccessibilityGate.available(context) -> fixGlideNotice(desk)
         }
     }
 

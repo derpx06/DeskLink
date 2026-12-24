@@ -80,6 +80,13 @@ class AccessibilityGateTest {
         assertEquals(listOf("write:$other:$ours:1"), f.log)
     }
 
+    @Test fun aListedServiceThatDoesNotRunIsTakenOutAndPutBack() {
+        val f = Fake("$ours:$other")
+        assertTrue(f.toggler.rebind { f.log += "pause:${f.list}" })
+        // Both writes are real changes (one unchanged list is no reason for Android to bind), others stay, and it is not a switch-off.
+        assertEquals(listOf("write:$other:1", "pause:$other", "write:$other:$ours:1"), f.log)
+    }
+
     @Test fun offWhenNotListedChangesNothingAndMarksNothing() {
         val f = Fake(other)
         assertTrue(f.toggler.off())

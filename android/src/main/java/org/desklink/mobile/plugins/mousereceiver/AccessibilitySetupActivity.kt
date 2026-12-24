@@ -81,6 +81,9 @@ class AccessibilitySetupActivity : AppCompatActivity() {
         }, delay)
     }
 
+    /** The gate was asked once to switch the service on by itself (its answer: on, or the steps by hand). */
+    private var triedItself = false
+
     private val recheck = android.os.Handler(android.os.Looper.getMainLooper())
 
     override fun onPause() {
@@ -90,7 +93,21 @@ class AccessibilitySetupActivity : AppCompatActivity() {
 
     /** Prominent disclosure and consent first: nothing sends the person to Accessibility settings before they said yes. */
     private fun choose() {
+        if (disclosureAccepted(this) && !triedItself && AccessibilityGate.managed(this)) return switchOnItself()
         step = if (!disclosureAccepted(this)) Step.DISCLOSURE else Step.STEPS
+    }
+
+    /** Where DeskLink may switch its service on itself, "Agree" is all it takes; the steps by hand only when that did not work. */
+    private fun switchOnItself() {
+        triedItself = true
+        step = Step.NONE
+        org.desklink.mobile.helpers.ThreadHelper.execute {
+            val on = AccessibilityGate.acquire(applicationContext) != null
+            runOnUiThread {
+                if (isFinishing || isDestroyed) return@runOnUiThread
+                if (on) { DeskToast.system(this, R.string.accessibility_setup_done); finish() } else step = Step.STEPS
+            }
+        }
     }
 
 
@@ -138,7 +155,13 @@ class AccessibilitySetupActivity : AppCompatActivity() {
             prefs(context).edit().putBoolean(KEY_WAS_RUNNING, true).putBoolean(KEY_TOLD_STOPPED, false).apply()
 
         /** Switched off while the app ran (the person, in Settings): not Android's doing, nothing to tell. */
-        fun markSwitchedOff(context: Context) = prefs(context).edit().putBoolean(KEY_WAS_RUNNING, false).apply()
+        fun markSwitchedOff(context: Context) = prefs(context).edit().putBoolean(KEY_WAS_RUNNING, false).putBoolean(KEY_GATE_OWNS, false).apply()
+
+        private const val KEY_GATE_OWNS = "gate_switched_on"
+
+        /** [AccessibilityGate] switched the service on, not the person: it may switch it off again. */
+        fun markGateOwns(context: Context) = prefs(context).edit().putBoolean(KEY_GATE_OWNS, true).apply()
+        fun gateOwns(context: Context) = prefs(context).getBoolean(KEY_GATE_OWNS, false)
 
         /**
          * It was running and went without being switched off while the app ran: ColorOS (and some other builds) turn an

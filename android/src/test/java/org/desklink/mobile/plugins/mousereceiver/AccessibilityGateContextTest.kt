@@ -63,6 +63,64 @@ class AccessibilityGateContextTest {
         assertFalse("our own switch-off is not Android's", AccessibilitySetupActivity.stoppedByAndroid(app))
     }
 
+    /** The owner's report: Accessibility switched on by hand went off again by itself. */
+    @Test fun aServiceThePersonSwitchedOnIsNeverSwitchedOff() {
+        shadowOf(app).grantPermissions(android.Manifest.permission.WRITE_SECURE_SETTINGS)
+        AccessibilitySetupActivity.acceptDisclosure(app)
+        val ours = android.content.ComponentName(app, MouseReceiverService::class.java).flattenToString()
+        android.provider.Settings.Secure.putString(app.contentResolver, android.provider.Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES, ours)
+        AccessibilityGate.busyProbe = { false }
+        AccessibilityGate.acquire(app)
+        AccessibilityGate.sessionEnded(app)
+        AccessibilityGate.released(app)
+        shadowOf(android.os.Looper.getMainLooper()).idleFor(java.time.Duration.ofSeconds(300))
+        assertTrue(AccessibilitySetupActivity.enabled(app))
+        // Unless they then say "keep it off when not in use".
+        AccessibilityGate.keepOffNow(app)
+        shadowOf(android.os.Looper.getMainLooper()).idleFor(java.time.Duration.ofSeconds(90))
+        assertFalse(AccessibilitySetupActivity.enabled(app))
+    }
+
+    /** A link that drops for a moment while Glide is armed switched the service off after 1 s, and on again at the reconnect. */
+    @Test fun aShortDropLeavesTheServiceOn() {
+        shadowOf(app).grantPermissions(android.Manifest.permission.WRITE_SECURE_SETTINGS)
+        AccessibilitySetupActivity.acceptDisclosure(app)
+        AccessibilityGate.acquire(app)
+        AccessibilityGate.busyProbe = { false }
+        AccessibilityGate.released(app)
+        shadowOf(android.os.Looper.getMainLooper()).idleFor(java.time.Duration.ofSeconds(50))
+        assertTrue(AccessibilitySetupActivity.enabled(app))
+        shadowOf(android.os.Looper.getMainLooper()).idleFor(java.time.Duration.ofSeconds(30))
+        assertFalse(AccessibilitySetupActivity.enabled(app))
+    }
+
+    /** Listed but never started: "available" said all was well while Glide did nothing. */
+    @Test fun aServiceThatWillNotStartIsNotCalledAvailable() {
+        shadowOf(app).grantPermissions(android.Manifest.permission.WRITE_SECURE_SETTINGS)
+        AccessibilitySetupActivity.acceptDisclosure(app)
+        val worker = Thread { AccessibilityGate.acquire(app) }.apply { start() }
+        // Robolectric's clock stands still for the worker: it is moved on until the wait is over.
+        val end = System.nanoTime() + 20_000_000_000L
+        while (worker.isAlive && System.nanoTime() < end) { android.os.SystemClock.sleep(100); Thread.sleep(5) }
+        assertFalse(worker.isAlive)
+        assertFalse(AccessibilityGate.available(app))
+        AccessibilityGate.serviceConnected()
+        assertTrue(AccessibilityGate.available(app))
+    }
+
+    /** The desk gives a pointer at the edge 1 s: a short wait never bounces the service (300 ms more) nor calls it broken. */
+    @Test fun aShortWaitStaysShort() {
+        shadowOf(app).grantPermissions(android.Manifest.permission.WRITE_SECURE_SETTINGS)
+        AccessibilitySetupActivity.acceptDisclosure(app)
+        val began = android.os.SystemClock.elapsedRealtime()
+        var took = -1L
+        val worker = Thread { AccessibilityGate.acquire(app, 800); took = android.os.SystemClock.elapsedRealtime() - began }.apply { start() }
+        val end = System.nanoTime() + 20_000_000_000L
+        while (worker.isAlive && System.nanoTime() < end) { android.os.SystemClock.sleep(20); Thread.sleep(5) }
+        assertTrue("took $took ms", took in 0..999)
+        assertTrue(AccessibilityGate.available(app))
+    }
+
     @Test fun aBusySessionIsNeverSwitchedOff() {
         shadowOf(app).grantPermissions(android.Manifest.permission.WRITE_SECURE_SETTINGS)
         AccessibilitySetupActivity.acceptDisclosure(app)

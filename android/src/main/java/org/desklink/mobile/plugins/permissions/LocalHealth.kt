@@ -87,7 +87,7 @@ object LocalHealth {
         return HealthFacts(
             batteryExempt = runCatching { BatteryExemption.isExempt(context) }.getOrDefault(true),
             autostartUnseen = org.desklink.mobile.ui.compose.screen.settings.needsOemBackgroundSetting(Build.MANUFACTURER) &&
-                !prefs.getBoolean(org.desklink.mobile.ui.compose.screen.settings.KEY_OEM_VISITED, false),
+                !org.desklink.mobile.helpers.OemBackground.settled(context, prefs.getBoolean(org.desklink.mobile.ui.compose.screen.settings.KEY_OEM_VISITED, false)),
             // Outside the app an ask needs a notification the person sees: off is a blocker with its own fix (docs/HEALTH.md 6).
             notificationsOk = verdict != RequestReach.Verdict.NOTIFICATIONS_OFF,
         )

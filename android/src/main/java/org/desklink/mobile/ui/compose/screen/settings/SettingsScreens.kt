@@ -753,7 +753,7 @@ internal fun permissionRows(
                     else -> R.string.settings_perm_oem_summary
                 }, desk),
                 // Only battery optimisation has a signal; autostart does not, so "done" needs both that and a visit.
-                granted = org.desklink.mobile.helpers.OemBackground.done(power?.isIgnoringBatteryOptimizations(context.packageName), prefs.getBoolean(KEY_OEM_VISITED, false)) == true,
+                granted = org.desklink.mobile.helpers.OemBackground.done(power?.isIgnoringBatteryOptimizations(context.packageName), org.desklink.mobile.helpers.OemBackground.settled(context, prefs.getBoolean(KEY_OEM_VISITED, false))) == true,
                 unknown = true,
                 id = "oem",
                 review = { org.desklink.mobile.helpers.OemBackground.open(context, Build.MANUFACTURER) },

@@ -47,6 +47,11 @@ class PermissionLogicTest {
     }
 
     @Test fun oemDoneNeedsExemptionAndAVisit() {
+        // No signal for autostart outside Xiaomi: the visit is what counts there.
+        val app = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.content.Context>()
+        assertNull(OemBackground.autostartAllowed(app, "realme"))
+        assertTrue(OemBackground.settled(app, visited = true))
+        assertFalse(OemBackground.settled(app, visited = false))
         assertEquals(true, OemBackground.done(true, true))
         assertNull(OemBackground.done(true, false))
         assertNull(OemBackground.done(false, true))
