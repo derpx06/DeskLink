@@ -12,7 +12,9 @@ use std::time::Duration;
 
 use portable_pty::{CommandBuilder, MasterPty, PtySize};
 use windows_sys::Win32::Foundation::{FILETIME, HANDLE, INVALID_HANDLE_VALUE};
-use windows_sys::Win32::Storage::FileSystem::{LockFileEx, LOCKFILE_EXCLUSIVE_LOCK, LOCKFILE_FAIL_IMMEDIATELY};
+use windows_sys::Win32::Storage::FileSystem::{
+    LockFileEx, LOCKFILE_EXCLUSIVE_LOCK, LOCKFILE_FAIL_IMMEDIATELY,
+};
 use windows_sys::Win32::System::Console::*;
 use windows_sys::Win32::System::Diagnostics::ToolHelp::*;
 use windows_sys::Win32::System::Threading::*;
@@ -53,7 +55,13 @@ pub(crate) fn start_detached(command: &mut std::process::Command) -> std::io::Re
 
 /// The helper is apart already: only its log is set up.
 pub(crate) fn daemonize(log: Option<PathBuf>) -> bool {
-    if let Some(file) = log.and_then(|log| std::fs::OpenOptions::new().create(true).append(true).open(log).ok()) {
+    if let Some(file) = log.and_then(|log| {
+        std::fs::OpenOptions::new()
+            .create(true)
+            .append(true)
+            .open(log)
+            .ok()
+    }) {
         let handle = file.into_raw_handle();
         // SAFETY: a file handle this process keeps open to its end.
         unsafe {
@@ -69,7 +77,14 @@ pub(crate) fn lock_alone(file: &std::fs::File) -> bool {
     // SAFETY: an open file and a zeroed place in it, as asked.
     unsafe {
         let mut at: OVERLAPPED = std::mem::zeroed();
-        LockFileEx(file.as_raw_handle(), LOCKFILE_EXCLUSIVE_LOCK | LOCKFILE_FAIL_IMMEDIATELY, 0, 1, 0, &mut at) != 0
+        LockFileEx(
+            file.as_raw_handle(),
+            LOCKFILE_EXCLUSIVE_LOCK | LOCKFILE_FAIL_IMMEDIATELY,
+            0,
+            1,
+            0,
+            &mut at,
+        ) != 0
     }
 }
 
@@ -88,16 +103,46 @@ pub(crate) const GREETING: &[u8] = b"\x1b[1;1R";
 pub(crate) const GREETING_ASKED: &[u8] = b"\x1b[6n";
 
 const INHERITED: &[&str] = &[
-    "ALLUSERSPROFILE", "APPDATA", "CommonProgramFiles", "CommonProgramFiles(x86)", "CommonProgramW6432", "COMPUTERNAME",
-    "ComSpec", "HOME", "HOMEDRIVE", "HOMEPATH", "LANG", "LOCALAPPDATA", "NUMBER_OF_PROCESSORS", "OneDrive", "OS",
-    "PATH", "PATHEXT", "PROCESSOR_ARCHITECTURE", "ProgramData", "ProgramFiles", "ProgramFiles(x86)", "ProgramW6432",
-    "PSModulePath", "PUBLIC", "SESSIONNAME", "SystemDrive", "SystemRoot", "TEMP", "TMP", "USERDOMAIN", "USERNAME",
-    "USERPROFILE", "windir",
+    "ALLUSERSPROFILE",
+    "APPDATA",
+    "CommonProgramFiles",
+    "CommonProgramFiles(x86)",
+    "CommonProgramW6432",
+    "COMPUTERNAME",
+    "ComSpec",
+    "HOME",
+    "HOMEDRIVE",
+    "HOMEPATH",
+    "LANG",
+    "LOCALAPPDATA",
+    "NUMBER_OF_PROCESSORS",
+    "OneDrive",
+    "OS",
+    "PATH",
+    "PATHEXT",
+    "PROCESSOR_ARCHITECTURE",
+    "ProgramData",
+    "ProgramFiles",
+    "ProgramFiles(x86)",
+    "ProgramW6432",
+    "PSModulePath",
+    "PUBLIC",
+    "SESSIONNAME",
+    "SystemDrive",
+    "SystemRoot",
+    "TEMP",
+    "TMP",
+    "USERDOMAIN",
+    "USERNAME",
+    "USERPROFILE",
+    "windir",
 ];
 
 /// Whether a phone's shell may see DeskLink's own variable `name`.
 pub(crate) fn may_inherit(name: &str) -> bool {
-    INHERITED.iter().any(|known| known.eq_ignore_ascii_case(name))
+    INHERITED
+        .iter()
+        .any(|known| known.eq_ignore_ascii_case(name))
 }
 
 pub(crate) fn locale_is_utf8(_name: &str) -> bool {
@@ -107,7 +152,10 @@ pub(crate) fn locale_is_utf8(_name: &str) -> bool {
 /// PowerShell 7 when it is installed, else Windows' own, else the command prompt.
 pub(crate) fn login_shell() -> CommandBuilder {
     let path = std::env::var_os("PATH").unwrap_or_default();
-    match ["pwsh", "powershell"].iter().find_map(|shell| find_program(OsStr::new(shell), &path)) {
+    match ["pwsh", "powershell"]
+        .iter()
+        .find_map(|shell| find_program(OsStr::new(shell), &path))
+    {
         Some(shell) => {
             let mut command = CommandBuilder::new(shell);
             command.arg("-NoLogo");
@@ -150,7 +198,9 @@ impl MasterPty for Closed {
 
 /// Closes the pseudo console: the programs in it are told to end, and its output ends once all of it was read.
 fn close_console(master: &Master) {
-    let console = master.lock().map(|mut master| std::mem::replace(&mut *master, Box::new(Closed)));
+    let console = master
+        .lock()
+        .map(|mut master| std::mem::replace(&mut *master, Box::new(Closed)));
     // Closing can wait for the last output to be read, so nobody's lock is held.
     drop(console);
 }
@@ -161,16 +211,20 @@ pub(crate) fn end_with_shell(pid: Option<u32>, master: &Master) {
         return;
     };
     let master = Arc::clone(master);
-    let _ = std::thread::Builder::new().name("desklink-terminal-end".into()).spawn(move || {
-        // SAFETY: a process handle this thread owns.
-        unsafe { WaitForSingleObject(shell.as_raw_handle(), INFINITE) };
-        close_console(&master);
-    });
+    let _ = std::thread::Builder::new()
+        .name("desklink-terminal-end".into())
+        .spawn(move || {
+            // SAFETY: a process handle this thread owns.
+            unsafe { WaitForSingleObject(shell.as_raw_handle(), INFINITE) };
+            close_console(&master);
+        });
 }
 
 pub(crate) fn hang_up(_session: i32, master: &Master) {
     let master = Arc::clone(master);
-    let _ = std::thread::Builder::new().name("desklink-terminal-close".into()).spawn(move || close_console(&master));
+    let _ = std::thread::Builder::new()
+        .name("desklink-terminal-close".into())
+        .spawn(move || close_console(&master));
 }
 
 /// Ends what is left of session `session` after its time to leave.
@@ -220,7 +274,10 @@ pub(crate) fn process_name(pid: i32) -> Option<String> {
     let mut path = [0u16; 1024];
     let mut len = path.len() as u32;
     // SAFETY: a handle owned here and a buffer of the length given.
-    if unsafe { QueryFullProcessImageNameW(process.as_raw_handle(), 0, path.as_mut_ptr(), &mut len) } == 0 {
+    if unsafe {
+        QueryFullProcessImageNameW(process.as_raw_handle(), 0, path.as_mut_ptr(), &mut len)
+    } == 0
+    {
         return None;
     }
     let path = PathBuf::from(String::from_utf16_lossy(&path[..len as usize]));
@@ -247,10 +304,21 @@ fn started(pid: u32) -> u64 {
     let Some(process) = open(pid, PROCESS_QUERY_LIMITED_INFORMATION) else {
         return 0;
     };
-    let none = FILETIME { dwLowDateTime: 0, dwHighDateTime: 0 };
+    let none = FILETIME {
+        dwLowDateTime: 0,
+        dwHighDateTime: 0,
+    };
     let (mut created, mut ended, mut kernel, mut user) = (none, none, none, none);
     // SAFETY: a handle owned here and four valid out pointers.
-    unsafe { GetProcessTimes(process.as_raw_handle(), &mut created, &mut ended, &mut kernel, &mut user) };
+    unsafe {
+        GetProcessTimes(
+            process.as_raw_handle(),
+            &mut created,
+            &mut ended,
+            &mut kernel,
+            &mut user,
+        )
+    };
     (u64::from(created.dwHighDateTime) << 32) | u64::from(created.dwLowDateTime)
 }
 
@@ -275,7 +343,15 @@ fn processes() -> HashMap<i32, Process> {
     }
     found
         .into_iter()
-        .map(|(pid, process)| (pid, Process { started: started(pid as u32), ..process }))
+        .map(|(pid, process)| {
+            (
+                pid,
+                Process {
+                    started: started(pid as u32),
+                    ..process
+                },
+            )
+        })
         .collect()
 }
 
@@ -283,7 +359,10 @@ fn processes() -> HashMap<i32, Process> {
 fn is_child(processes: &HashMap<i32, Process>, pid: i32, parent: i32) -> bool {
     match (processes.get(&pid), processes.get(&parent)) {
         (Some(child), Some(older)) => {
-            child.parent == parent && pid != parent && older.started != 0 && child.started >= older.started
+            child.parent == parent
+                && pid != parent
+                && older.started != 0
+                && child.started >= older.started
         }
         _ => false,
     }
@@ -313,8 +392,10 @@ pub(crate) fn session_members(session: i32) -> Vec<i32> {
 // ---- finding programs ------------------------------------------------------
 
 /// Terminal apps and what comes before the command (`{title}` is the window's title).
-pub(crate) const TERMINALS: &[(&str, &[&str])] =
-    &[("wt", &["--window", "new", "new-tab", "--title", "{title}"]), ("conhost", &[])];
+pub(crate) const TERMINALS: &[(&str, &[&str])] = &[
+    ("wt", &["--window", "new", "new-tab", "--title", "{title}"]),
+    ("conhost", &[]),
+];
 
 /// Windows gives every program the person's own `PATH`.
 pub(crate) fn probe_login_path() -> Option<OsString> {
@@ -328,20 +409,26 @@ pub(crate) fn find_program(program: &OsStr, path: &OsStr) -> Option<PathBuf> {
     if program.components().count() != 1 {
         return None;
     }
-    let ready = program.extension().is_some_and(|ending| ENDINGS.iter().any(|known| ending.eq_ignore_ascii_case(known)));
-    std::env::split_paths(path).filter(|dir| dir.is_absolute()).find_map(|dir| {
-        let file = dir.join(program);
-        if ready {
-            return is_there(&file).then_some(file);
-        }
-        ENDINGS.iter().find_map(|ending| {
-            let mut name = file.clone().into_os_string();
-            name.push(".");
-            name.push(ending);
-            let file = PathBuf::from(name);
-            is_there(&file).then_some(file)
+    let ready = program.extension().is_some_and(|ending| {
+        ENDINGS
+            .iter()
+            .any(|known| ending.eq_ignore_ascii_case(known))
+    });
+    std::env::split_paths(path)
+        .filter(|dir| dir.is_absolute())
+        .find_map(|dir| {
+            let file = dir.join(program);
+            if ready {
+                return is_there(&file).then_some(file);
+            }
+            ENDINGS.iter().find_map(|ending| {
+                let mut name = file.clone().into_os_string();
+                name.push(".");
+                name.push(ending);
+                let file = PathBuf::from(name);
+                is_there(&file).then_some(file)
+            })
         })
-    })
 }
 
 const ENDINGS: [&str; 4] = ["exe", "com", "cmd", "bat"];
@@ -366,12 +453,19 @@ impl RawMode {
     pub(crate) fn enable() -> Option<Self> {
         // SAFETY: this process's own console handles and valid out pointers.
         unsafe {
-            let (input, output) = (GetStdHandle(STD_INPUT_HANDLE), GetStdHandle(STD_OUTPUT_HANDLE));
+            let (input, output) = (
+                GetStdHandle(STD_INPUT_HANDLE),
+                GetStdHandle(STD_OUTPUT_HANDLE),
+            );
             let (mut keys, mut screen) = (0, 0);
             if GetConsoleMode(input, &mut keys) == 0 || GetConsoleMode(output, &mut screen) == 0 {
                 return None;
             }
-            let before = Self { keys, screen, code_pages: (GetConsoleCP(), GetConsoleOutputCP()) };
+            let before = Self {
+                keys,
+                screen,
+                code_pages: (GetConsoleCP(), GetConsoleOutputCP()),
+            };
             SetConsoleCP(UTF8);
             SetConsoleOutputCP(UTF8);
             SetConsoleMode(input, ENABLE_VIRTUAL_TERMINAL_INPUT);
@@ -431,8 +525,16 @@ impl Keys {
     }
 
     fn take(&mut self, units: &[u16]) -> String {
-        let mut all: Vec<u16> = self.half.take().into_iter().chain(units.iter().copied()).collect();
-        if all.last().is_some_and(|last| (0xd800..0xdc00).contains(last)) {
+        let mut all: Vec<u16> = self
+            .half
+            .take()
+            .into_iter()
+            .chain(units.iter().copied())
+            .collect();
+        if all
+            .last()
+            .is_some_and(|last| (0xd800..0xdc00).contains(last))
+        {
             self.half = all.pop();
         }
         String::from_utf16_lossy(&all)
@@ -463,8 +565,15 @@ pub(crate) fn window_size() -> (u16, u16) {
         }
         info.srWindow
     };
-    let long = |from: i16, to: i16| u16::try_from(i32::from(to) - i32::from(from) + 1).unwrap_or(1).max(1);
-    (long(window.Top, window.Bottom), long(window.Left, window.Right))
+    let long = |from: i16, to: i16| {
+        u16::try_from(i32::from(to) - i32::from(from) + 1)
+            .unwrap_or(1)
+            .max(1)
+    };
+    (
+        long(window.Top, window.Bottom),
+        long(window.Left, window.Right),
+    )
 }
 
 #[cfg(test)]
@@ -474,18 +583,35 @@ mod tests {
     #[test]
     fn a_child_is_younger_than_its_parent() {
         let at = |parent, started| Process { parent, started };
-        let list = HashMap::from([(10, at(1, 100)), (11, at(10, 200)), (12, at(10, 50)), (13, at(9, 300)), (14, at(10, 0))]);
+        let list = HashMap::from([
+            (10, at(1, 100)),
+            (11, at(10, 200)),
+            (12, at(10, 50)),
+            (13, at(9, 300)),
+            (14, at(10, 0)),
+        ]);
         assert!(is_child(&list, 11, 10));
-        assert!(!is_child(&list, 12, 10), "an older process whose real parent had the same number");
+        assert!(
+            !is_child(&list, 12, 10),
+            "an older process whose real parent had the same number"
+        );
         assert!(!is_child(&list, 13, 10) && !is_child(&list, 14, 10) && !is_child(&list, 10, 10));
     }
 
     #[test]
     fn this_test_and_what_it_starts_are_one_session() {
-        let mut child = std::process::Command::new("ping").args(["-n", "30", "127.0.0.1"]).spawn().unwrap();
+        let mut child = std::process::Command::new("ping")
+            .args(["-n", "30", "127.0.0.1"])
+            .spawn()
+            .unwrap();
         let members = session_members(std::process::id() as i32);
         assert!(members.contains(&(child.id() as i32)));
-        assert_eq!(process_name(child.id() as i32).map(|name| name.to_lowercase()).as_deref(), Some("ping"));
+        assert_eq!(
+            process_name(child.id() as i32)
+                .map(|name| name.to_lowercase())
+                .as_deref(),
+            Some("ping")
+        );
         kill_session(child.id() as i32);
         assert_eq!(child.wait().unwrap().code(), Some(1));
     }
@@ -497,9 +623,18 @@ mod tests {
         std::fs::write(dir.join("claude"), "#!/bin/sh").unwrap();
         assert_eq!(find_program(OsStr::new("claude"), dir.as_os_str()), None);
         std::fs::write(dir.join("claude.cmd"), "").unwrap();
-        assert_eq!(find_program(OsStr::new("claude"), dir.as_os_str()), Some(dir.join("claude.cmd")));
-        assert_eq!(find_program(OsStr::new("claude.CMD"), dir.as_os_str()), Some(dir.join("claude.CMD")));
-        assert_eq!(find_program(OsStr::new(r"..\claude"), dir.as_os_str()), None);
+        assert_eq!(
+            find_program(OsStr::new("claude"), dir.as_os_str()),
+            Some(dir.join("claude.cmd"))
+        );
+        assert_eq!(
+            find_program(OsStr::new("claude.CMD"), dir.as_os_str()),
+            Some(dir.join("claude.CMD"))
+        );
+        assert_eq!(
+            find_program(OsStr::new(r"..\claude"), dir.as_os_str()),
+            None
+        );
         let _ = std::fs::remove_dir_all(dir);
     }
 
@@ -540,15 +675,29 @@ mod tests {
             }
         };
         let text = shown(" end");
-        assert!(text.contains("secret=[]") && !text.contains("root=[]"), "{text}");
-        let child: i32 = text.split("pid=").nth(1).unwrap().split(' ').next().unwrap().parse().unwrap();
+        assert!(
+            text.contains("secret=[]") && !text.contains("root=[]"),
+            "{text}"
+        );
+        let child: i32 = text
+            .split("pid=")
+            .nth(1)
+            .unwrap()
+            .split(' ')
+            .next()
+            .unwrap()
+            .parse()
+            .unwrap();
         assert!(alive(child));
         session.write_input("héllo\r".as_bytes()).unwrap();
         shown("got:héllo");
         session.close();
         let until = Instant::now() + Duration::from_secs(10);
         while alive(child) {
-            assert!(Instant::now() < until, "the shell's own program was left running");
+            assert!(
+                Instant::now() < until,
+                "the shell's own program was left running"
+            );
             std::thread::sleep(Duration::from_millis(50));
         }
     }

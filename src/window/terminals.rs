@@ -34,11 +34,11 @@ use crate::device_links::pty::registry::SessionInfo;
 use crate::device_links::webrtc::terminal_bridge::{
     attached_devices, end_device_sessions, set_public,
 };
-use crate::link_glyph::presence_dot;
 use crate::terminal_previews::{
     display_title, screen_lines, screen_view, sessions, started, waiting_for_input, CARD_LINES,
 };
 use crate::terminal_spans::{self as spans, Span};
+use crate::window::ui_kit::presence_dot;
 
 /// The keys of the Terminals page's terminal while it has focus (every other
 /// Ctrl key is the program's). Listed in the shortcuts dialog;

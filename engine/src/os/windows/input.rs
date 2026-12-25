@@ -8,8 +8,8 @@ use std::cell::Cell;
 use windows_sys::Win32::Foundation::{POINT, RECT};
 use windows_sys::Win32::UI::Input::KeyboardAndMouse::*;
 use windows_sys::Win32::UI::WindowsAndMessaging::{
-    GetCursorPos, GetSystemMetrics, SM_CXVIRTUALSCREEN, SM_CYVIRTUALSCREEN, SM_XVIRTUALSCREEN, SM_YVIRTUALSCREEN,
-    WHEEL_DELTA,
+    GetCursorPos, GetSystemMetrics, SM_CXVIRTUALSCREEN, SM_CYVIRTUALSCREEN, SM_XVIRTUALSCREEN,
+    SM_YVIRTUALSCREEN, WHEEL_DELTA,
 };
 
 /// One wheel click in the phone's smooth-scroll units (as on Linux).
@@ -23,7 +23,13 @@ pub(super) struct Input {
 
 fn send(events: &[INPUT]) -> Result<(), String> {
     // SAFETY: a slice of plain structs and their size.
-    let sent = unsafe { SendInput(events.len() as u32, events.as_ptr(), std::mem::size_of::<INPUT>() as i32) };
+    let sent = unsafe {
+        SendInput(
+            events.len() as u32,
+            events.as_ptr(),
+            std::mem::size_of::<INPUT>() as i32,
+        )
+    };
     if sent as usize == events.len() {
         Ok(())
     } else {
@@ -35,7 +41,14 @@ fn mouse(dx: i32, dy: i32, data: i32, flags: MOUSE_EVENT_FLAGS) -> INPUT {
     INPUT {
         r#type: INPUT_MOUSE,
         Anonymous: INPUT_0 {
-            mi: MOUSEINPUT { dx, dy, mouseData: data as u32, dwFlags: flags, time: 0, dwExtraInfo: 0 },
+            mi: MOUSEINPUT {
+                dx,
+                dy,
+                mouseData: data as u32,
+                dwFlags: flags,
+                time: 0,
+                dwExtraInfo: 0,
+            },
         },
     }
 }
@@ -43,7 +56,15 @@ fn mouse(dx: i32, dy: i32, data: i32, flags: MOUSE_EVENT_FLAGS) -> INPUT {
 fn key(code: u16, scan: u16, flags: KEYBD_EVENT_FLAGS) -> INPUT {
     INPUT {
         r#type: INPUT_KEYBOARD,
-        Anonymous: INPUT_0 { ki: KEYBDINPUT { wVk: code, wScan: scan, dwFlags: flags, time: 0, dwExtraInfo: 0 } },
+        Anonymous: INPUT_0 {
+            ki: KEYBDINPUT {
+                wVk: code,
+                wScan: scan,
+                dwFlags: flags,
+                time: 0,
+                dwExtraInfo: 0,
+            },
+        },
     }
 }
 
@@ -99,8 +120,19 @@ fn shortcut_bit(code: VIRTUAL_KEY) -> u8 {
 fn extended(code: VIRTUAL_KEY) -> bool {
     matches!(
         code,
-        VK_PRIOR | VK_NEXT | VK_END | VK_HOME | VK_LEFT | VK_UP | VK_RIGHT | VK_DOWN | VK_INSERT | VK_DELETE
-            | VK_SNAPSHOT | VK_NUMLOCK | VK_LWIN
+        VK_PRIOR
+            | VK_NEXT
+            | VK_END
+            | VK_HOME
+            | VK_LEFT
+            | VK_UP
+            | VK_RIGHT
+            | VK_DOWN
+            | VK_INSERT
+            | VK_DELETE
+            | VK_SNAPSHOT
+            | VK_NUMLOCK
+            | VK_LWIN
     )
 }
 
@@ -115,7 +147,10 @@ fn character(keysym: i32) -> Option<char> {
 
 impl Input {
     pub(super) fn new() -> Self {
-        Self { held: Cell::new(0), scroll_rest: Cell::new((0.0, 0.0)) }
+        Self {
+            held: Cell::new(0),
+            scroll_rest: Cell::new((0.0, 0.0)),
+        }
     }
 
     /// Puts the pointer at a pixel of the whole desktop (all screens).
@@ -136,7 +171,9 @@ impl Input {
         let mut at = POINT { x: 0, y: 0 };
         // SAFETY: a valid out pointer.
         if unsafe { GetCursorPos(&mut at) } == 0 {
-            return Err(super::last_error("Windows did not say where the pointer is"));
+            return Err(super::last_error(
+                "Windows did not say where the pointer is",
+            ));
         }
         self.move_to(
             (at.x + dx).clamp(screen.left, (screen.right - 1).max(screen.left)),
@@ -158,7 +195,9 @@ impl Input {
         };
         // The person may have made the right button the main one: `SendInput` presses the physical one.
         // SAFETY: a plain query.
-        let swapped = unsafe { windows_sys::Win32::UI::WindowsAndMessaging::GetSystemMetrics(SM_SWAPBUTTON) } != 0;
+        let swapped =
+            unsafe { windows_sys::Win32::UI::WindowsAndMessaging::GetSystemMetrics(SM_SWAPBUTTON) }
+                != 0;
         let (down, up) = match (swapped, button) {
             (true, 0x110) => (MOUSEEVENTF_RIGHTDOWN, MOUSEEVENTF_RIGHTUP),
             (true, 0x111) => (MOUSEEVENTF_LEFTDOWN, MOUSEEVENTF_LEFTUP),
@@ -193,11 +232,18 @@ impl Input {
         let up = if pressed { 0 } else { KEYEVENTF_KEYUP };
         if let Some(code) = special(keysym) {
             let bit = shortcut_bit(code);
-            self.held.set(if pressed { self.held.get() | bit } else { self.held.get() & !bit });
+            self.held.set(if pressed {
+                self.held.get() | bit
+            } else {
+                self.held.get() & !bit
+            });
             return self.code(code, up);
         }
         let Some(character) = character(keysym) else {
-            return Err(format!("{} {keysym:#x}", crate::device_links::webrtc::desktop_session::NO_KEY_TYPES));
+            return Err(format!(
+                "{} {keysym:#x}",
+                crate::device_links::webrtc::desktop_session::NO_KEY_TYPES
+            ));
         };
         if self.held.get() != 0 {
             let mut units = [0u16; 2];
@@ -211,8 +257,11 @@ impl Input {
         }
         // As text: right in every layout and language, whatever keys it has.
         let mut units = [0u16; 2];
-        let events: Vec<INPUT> =
-            character.encode_utf16(&mut units).iter().map(|unit| key(0, *unit, KEYEVENTF_UNICODE | up)).collect();
+        let events: Vec<INPUT> = character
+            .encode_utf16(&mut units)
+            .iter()
+            .map(|unit| key(0, *unit, KEYEVENTF_UNICODE | up))
+            .collect();
         send(&events)
     }
 
@@ -220,7 +269,11 @@ impl Input {
         // Programs that read the scan code (games, remote desktops, terminals) need it too.
         // SAFETY: a plain query.
         let scan = unsafe { MapVirtualKeyW(u32::from(code), MAPVK_VK_TO_VSC) } as u16;
-        let grey = if extended(code) { KEYEVENTF_EXTENDEDKEY } else { 0 };
+        let grey = if extended(code) {
+            KEYEVENTF_EXTENDEDKEY
+        } else {
+            0
+        };
         send(&[key(code, scan, up | grey)])
     }
 }
@@ -245,7 +298,13 @@ mod tests {
 
     #[test]
     fn every_pixel_of_every_screen_is_reached_exactly() {
-        for (origin, size) in [(0, 1366), (0, 1920), (-1920, 4480), (-2560, 6400), (0, 7680)] {
+        for (origin, size) in [
+            (0, 1366),
+            (0, 1920),
+            (-1920, 4480),
+            (-2560, 6400),
+            (0, 7680),
+        ] {
             for pixel in origin..origin + size {
                 assert_eq!(landed(absolute(pixel, origin, size), origin, size), pixel);
             }

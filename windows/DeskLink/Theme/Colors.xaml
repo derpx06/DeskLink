@@ -1,0 +1,90 @@
+<!-- DeskLink's colours on top of WinUI's own. Neutral fills stay WinUI's: they are see-through, so they take the warmth
+     of the layer under them. The values are the Linux app's tokens (docs/DESIGN-TOKENS.md). -->
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <!-- Ultramarine. WinUI makes its accent buttons, links, switches and progress from these: Dark1 on light, Light2 on dark. -->
+    <Color x:Key="SystemAccentColor">#3B47D1</Color>
+    <Color x:Key="SystemAccentColorDark1">#3B47D1</Color>
+    <Color x:Key="SystemAccentColorDark2">#323DB9</Color>
+    <Color x:Key="SystemAccentColorDark3">#1B2270</Color>
+    <Color x:Key="SystemAccentColorLight1">#7F8CF5</Color>
+    <Color x:Key="SystemAccentColorLight2">#A9B4FF</Color>
+    <Color x:Key="SystemAccentColorLight3">#C3CBFF</Color>
+
+    <ResourceDictionary.ThemeDictionaries>
+        <ResourceDictionary x:Key="Light">
+            <SolidColorBrush x:Key="DlGroundBrush" Color="#F1EEE9" />
+            <SolidColorBrush x:Key="DlLayerBrush" Color="#E6F9F8F5" />
+            <SolidColorBrush x:Key="DlCardBrush" Color="#FFFFFF" />
+            <SolidColorBrush x:Key="DlCardLineBrush" Color="#14000000" />
+            <SolidColorBrush x:Key="DlRaisedBrush" Color="#F0EDE7" />
+            <SolidColorBrush x:Key="DlRaisedOverBrush" Color="#E8E4DD" />
+            <SolidColorBrush x:Key="DlTextBrush" Color="#1B1916" />
+            <SolidColorBrush x:Key="DlDimBrush" Color="#55504A" />
+            <SolidColorBrush x:Key="DlHintBrush" Color="#6B655C" />
+            <SolidColorBrush x:Key="DlAccentBrush" Color="#3B47D1" />
+            <SolidColorBrush x:Key="DlAccentSoftBrush" Color="#E6E8FB" />
+            <SolidColorBrush x:Key="DlAccentLineBrush" Color="#403B47D1" />
+            <SolidColorBrush x:Key="DlOnAccentSoftBrush" Color="#1B2270" />
+            <SolidColorBrush x:Key="DlGoodBrush" Color="#157246" />
+            <SolidColorBrush x:Key="DlWarnBrush" Color="#8A5700" />
+            <SolidColorBrush x:Key="DlWarnSoftBrush" Color="#F6ECDB" />
+            <SolidColorBrush x:Key="DlBadBrush" Color="#B3261E" />
+            <SolidColorBrush x:Key="DlBadSoftBrush" Color="#F5E6E7" />
+            <LinearGradientBrush x:Key="DlHeroBrush" StartPoint="0,0" EndPoint="1,1">
+                <GradientStop Color="#5560E8" Offset="0" /><GradientStop Color="#2E37B4" Offset="1" />
+            </LinearGradientBrush>
+            <SolidColorBrush x:Key="AccentButtonForeground" Color="#FFFFFF" />
+            <SolidColorBrush x:Key="NavigationViewContentBackground" Color="#E6F9F8F5" />
+            <SolidColorBrush x:Key="NavigationViewContentGridBorderBrush" Color="#0F000000" />
+        </ResourceDictionary>
+        <ResourceDictionary x:Key="Default">
+            <SolidColorBrush x:Key="DlGroundBrush" Color="#171615" />
+            <SolidColorBrush x:Key="DlLayerBrush" Color="#D9161513" />
+            <SolidColorBrush x:Key="DlCardBrush" Color="#1F1E1C" />
+            <SolidColorBrush x:Key="DlCardLineBrush" Color="#12FFFFFF" />
+            <SolidColorBrush x:Key="DlRaisedBrush" Color="#2A2826" />
+            <SolidColorBrush x:Key="DlRaisedOverBrush" Color="#343230" />
+            <SolidColorBrush x:Key="DlTextBrush" Color="#EDEAE5" />
+            <SolidColorBrush x:Key="DlDimBrush" Color="#BDB8B0" />
+            <SolidColorBrush x:Key="DlHintBrush" Color="#9B958D" />
+            <SolidColorBrush x:Key="DlAccentBrush" Color="#A9B4FF" />
+            <SolidColorBrush x:Key="DlAccentSoftBrush" Color="#262A52" />
+            <SolidColorBrush x:Key="DlAccentLineBrush" Color="#4DA9B4FF" />
+            <SolidColorBrush x:Key="DlOnAccentSoftBrush" Color="#DDE1FF" />
+            <SolidColorBrush x:Key="DlGoodBrush" Color="#6FD3A0" />
+            <SolidColorBrush x:Key="DlWarnBrush" Color="#EDB64A" />
+            <SolidColorBrush x:Key="DlWarnSoftBrush" Color="#2E2513" />
+            <SolidColorBrush x:Key="DlBadBrush" Color="#FF8A80" />
+            <SolidColorBrush x:Key="DlBadSoftBrush" Color="#34211F" />
+            <LinearGradientBrush x:Key="DlHeroBrush" StartPoint="0,0" EndPoint="1,1">
+                <GradientStop Color="#5560E8" Offset="0" /><GradientStop Color="#2A33A8" Offset="1" />
+            </LinearGradientBrush>
+            <SolidColorBrush x:Key="AccentButtonForeground" Color="#0F1659" />
+            <SolidColorBrush x:Key="NavigationViewContentBackground" Color="#D9161513" />
+            <SolidColorBrush x:Key="NavigationViewContentGridBorderBrush" Color="#0FFFFFFF" />
+        </ResourceDictionary>
+        <!-- A contrast theme is the person's own choice of colours: only those are used. -->
+        <ResourceDictionary x:Key="HighContrast">
+            <SolidColorBrush x:Key="DlGroundBrush" Color="{ThemeResource SystemColorWindowColor}" />
+            <SolidColorBrush x:Key="DlLayerBrush" Color="{ThemeResource SystemColorWindowColor}" />
+            <SolidColorBrush x:Key="DlCardBrush" Color="{ThemeResource SystemColorWindowColor}" />
+            <SolidColorBrush x:Key="DlCardLineBrush" Color="{ThemeResource SystemColorWindowTextColor}" />
+            <SolidColorBrush x:Key="DlRaisedBrush" Color="{ThemeResource SystemColorButtonFaceColor}" />
+            <SolidColorBrush x:Key="DlRaisedOverBrush" Color="{ThemeResource SystemColorButtonFaceColor}" />
+            <SolidColorBrush x:Key="DlTextBrush" Color="{ThemeResource SystemColorWindowTextColor}" />
+            <SolidColorBrush x:Key="DlDimBrush" Color="{ThemeResource SystemColorWindowTextColor}" />
+            <SolidColorBrush x:Key="DlHintBrush" Color="{ThemeResource SystemColorWindowTextColor}" />
+            <SolidColorBrush x:Key="DlAccentBrush" Color="{ThemeResource SystemColorHotlightColor}" />
+            <SolidColorBrush x:Key="DlAccentSoftBrush" Color="{ThemeResource SystemColorWindowColor}" />
+            <SolidColorBrush x:Key="DlAccentLineBrush" Color="{ThemeResource SystemColorHotlightColor}" />
+            <SolidColorBrush x:Key="DlOnAccentSoftBrush" Color="{ThemeResource SystemColorWindowTextColor}" />
+            <SolidColorBrush x:Key="DlGoodBrush" Color="{ThemeResource SystemColorWindowTextColor}" />
+            <SolidColorBrush x:Key="DlWarnBrush" Color="{ThemeResource SystemColorWindowTextColor}" />
+            <SolidColorBrush x:Key="DlWarnSoftBrush" Color="{ThemeResource SystemColorWindowColor}" />
+            <SolidColorBrush x:Key="DlBadBrush" Color="{ThemeResource SystemColorWindowTextColor}" />
+            <SolidColorBrush x:Key="DlBadSoftBrush" Color="{ThemeResource SystemColorWindowColor}" />
+            <SolidColorBrush x:Key="DlHeroBrush" Color="{ThemeResource SystemColorHighlightColor}" />
+        </ResourceDictionary>
+    </ResourceDictionary.ThemeDictionaries>
+</ResourceDictionary>

@@ -1,0 +1,54 @@
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using System.Text.Json.Serialization;
+
+namespace DeskLink.Model;
+
+/// <summary>What the engine says there is, as last said (see docs/ENGINE-API.md).</summary>
+public sealed record State(
+    string Phones, Device[] Devices, Transfer[] Transfers, Failure[]? Failures, string? FilesMark, Ask[] Asks, string? PairingCode, JsonObject Settings, Need[] Needs)
+{
+    public static readonly State Empty = new("loading", [], [], [], "", [], null, [], []);
+}
+
+public sealed record Device(
+    string Id, string Name, string DeviceType, string Status, bool Trusted, bool FeatureTransportReady, bool Quiet, bool Dozing,
+    string Address, string? VerificationKey, string? LastError, Shown Shown,
+    BatteryStatus? BatteryStatus, MediaStatus? MediaStatus, ScreenView? ScreenView, string DesktopSession,
+    DeviceNotification[] Notifications, Dictionary<string, Need>? Blocked, Need[]? Needs, Bucket? Bucket)
+{
+    /// <summary>Why "files", "screen", "clipboard", "photo", "ring" or "lock" cannot be done with it now; null when it can.</summary>
+    public Need? Blocker(string action) => Blocked?.GetValueOrDefault(action);
+}
+
+/// <summary>The words and tones for a device, made by the engine so every DeskLink says the same.</summary>
+public sealed record Shown(
+    string Title, string TitleAccent, string Tone, string Word, string Detail, string Short, string Subtitle, bool Away, string? Battery, string Kind, string? Code, string? Error);
+
+public sealed record BatteryStatus(int CurrentCharge, bool IsCharging);
+
+public sealed record MediaStatus(
+    string Player, string Title, string Artist, string Album, bool IsPlaying, long? Volume, long? Position, long? Length, bool CanSeek);
+
+public sealed record ScreenView(string State, string? Reason);
+
+public sealed record DeviceNotification(
+    string Id, string AppName, string Title, string Text, bool IsClearable, string? RequestReplyId, string[] Actions, long Time, string? AppIcon);
+
+/// <summary>Something that is missing, and the button that mends it (none: the words say what to do).</summary>
+public sealed record Need(string Id, string Title, string Detail, bool OnPhone, string? Button);
+
+public sealed record Transfer(string Id, string DeviceId, string Name, bool Incoming, long Done, long Total, bool Preparing, bool Paused, TransferWords Shown);
+
+/// <summary>A transfer's words: its line, how much is done (0 to 1, or not known), its pace, and the word for a state in which it waits.</summary>
+public sealed record TransferWords(string Line, double? Part, string Pace, string? State, bool Attention, string Kind);
+
+/// <summary>A transfer that ended badly, until it is dismissed or tried again.</summary>
+public sealed record Failure(string Id, string DeviceId, string Title, string Detail, bool Again);
+
+/// <summary>Something a device asks to be allowed here.</summary>
+public sealed record Ask(string Device, string Key, string Words);
+
+[JsonSourceGenerationOptions(PropertyNamingPolicy = JsonKnownNamingPolicy.SnakeCaseLower)]
+[JsonSerializable(typeof(State)), JsonSerializable(typeof(Transfer[])), JsonSerializable(typeof(History)), JsonSerializable(typeof(JsonNode))]
+sealed partial class Wire : JsonSerializerContext;

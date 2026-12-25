@@ -8,7 +8,8 @@ use std::sync::{Mutex, OnceLock};
 use windows::ApplicationModel::AppInfo;
 use windows::Foundation::TypedEventHandler;
 use windows::Media::Control::{
-    GlobalSystemMediaTransportControlsSession as Session, GlobalSystemMediaTransportControlsSessionManager as Manager,
+    GlobalSystemMediaTransportControlsSession as Session,
+    GlobalSystemMediaTransportControlsSessionManager as Manager,
     GlobalSystemMediaTransportControlsSessionPlaybackStatus as Status,
 };
 use windows::Storage::Streams::{DataReader, IRandomAccessStreamReference};
@@ -32,12 +33,17 @@ fn words(error: windows::core::Error) -> String {
 
 impl Players {
     pub(crate) fn open() -> Result<Self, String> {
-        Manager::RequestAsync().and_then(|asked| asked.join()).map(Self).map_err(words)
+        Manager::RequestAsync()
+            .and_then(|asked| asked.join())
+            .map(Self)
+            .map_err(words)
     }
 
     fn sessions(&self) -> windows::core::Result<Vec<Session>> {
         let sessions = self.0.GetSessions()?;
-        (0..sessions.Size()?).map(|index| sessions.GetAt(index)).collect()
+        (0..sessions.Size()?)
+            .map(|index| sessions.GetAt(index))
+            .collect()
     }
 
     pub(crate) fn read(&self) -> Option<Vec<Player>> {
@@ -50,7 +56,12 @@ impl Players {
             .filter(|(app, _)| !is_ours(app))
             .collect();
         listen(&sessions);
-        Some(sessions.iter().filter_map(|(app, session)| player(app, session).ok()).collect())
+        Some(
+            sessions
+                .iter()
+                .filter_map(|(app, session)| player(app, session).ok())
+                .collect(),
+        )
     }
 
     pub(crate) fn watch(&self, changed: Sender<()>) {
@@ -65,7 +76,11 @@ impl Players {
         let sessions = self.sessions().map_err(words)?;
         let session = sessions
             .into_iter()
-            .find(|session| session.SourceAppUserModelId().is_ok_and(|app| app.to_string() == id))
+            .find(|session| {
+                session
+                    .SourceAppUserModelId()
+                    .is_ok_and(|app| app.to_string() == id)
+            })
             .ok_or("That player has closed")?;
         let asked = match act {
             Act::Button("Play") => session.TryPlayAsync(),
@@ -77,8 +92,12 @@ impl Players {
             Act::Button(other) => return Err(format!("Unknown media action {other}")),
             Act::Seek { micros } => position(&session)
                 .and_then(|now| session.TryChangePlaybackPositionAsync((now + micros * 10).max(0))),
-            Act::SetPosition { micros, .. } => session.TryChangePlaybackPositionAsync(micros.max(0) * 10),
-            Act::Volume(_) => return Err("Windows does not let your device change this player's volume".into()),
+            Act::SetPosition { micros, .. } => {
+                session.TryChangePlaybackPositionAsync(micros.max(0) * 10)
+            }
+            Act::Volume(_) => {
+                return Err("Windows does not let your device change this player's volume".into())
+            }
         };
         match asked.and_then(|asked| asked.join()).map_err(words)? {
             true => Ok(()),
@@ -148,11 +167,15 @@ fn player(app: &str, session: &Session) -> windows::core::Result<Player> {
     let title = media.Title()?.to_string();
     let artist = media.Artist()?.to_string();
     let album = media.AlbumTitle()?.to_string();
-    let art_url = media.Thumbnail().ok().and_then(|picture| art_file(app, &format!("{title}|{artist}|{album}"), &picture));
+    let art_url = media
+        .Thumbnail()
+        .ok()
+        .and_then(|picture| art_file(app, &format!("{title}|{artist}|{album}"), &picture));
     Ok(Player {
         bus_name: app.to_string(),
         name: app_name(app),
-        length_ms: (timeline.EndTime()?.Duration - timeline.StartTime()?.Duration).max(0) / TICKS_PER_MS,
+        length_ms: (timeline.EndTime()?.Duration - timeline.StartTime()?.Duration).max(0)
+            / TICKS_PER_MS,
         position_ms: position(session)? / TICKS_PER_MS,
         playing: info.PlaybackStatus()? == Status::Playing,
         can_play: controls.IsPlayEnabled()?,
@@ -183,15 +206,27 @@ fn app_name(app: &str) -> String {
 fn name_from_id(app: &str) -> String {
     let file = app.rsplit(['\\', '/']).next().unwrap_or(app);
     let package = file.split(['!', '_']).next().unwrap_or(file);
-    let name = package.strip_suffix(".exe").unwrap_or(package).rsplit('.').next().unwrap_or(package);
+    let name = package
+        .strip_suffix(".exe")
+        .unwrap_or(package)
+        .rsplit('.')
+        .next()
+        .unwrap_or(package);
     let mut letters = name.chars();
-    letters.next().map_or_else(|| app.to_string(), |first| first.to_uppercase().chain(letters).collect())
+    letters.next().map_or_else(
+        || app.to_string(),
+        |first| first.to_uppercase().chain(letters).collect(),
+    )
 }
 
 /// The player's picture as a file the shared artwork code can read. One per player, written once per track.
 fn art_file(app: &str, track: &str, picture: &IRandomAccessStreamReference) -> Option<String> {
     static LAST: Mutex<Option<HashMap<String, (String, String)>>> = Mutex::new(None);
-    let known = LAST.lock().ok()?.as_ref().and_then(|last| last.get(app).cloned());
+    let known = LAST
+        .lock()
+        .ok()?
+        .as_ref()
+        .and_then(|last| last.get(app).cloned());
     if let Some((of, url)) = known {
         if of == track {
             return Some(url);
@@ -232,8 +267,14 @@ mod tests {
     #[test]
     fn a_player_is_named_for_people() {
         assert_eq!(name_from_id("Spotify.exe"), "Spotify");
-        assert_eq!(name_from_id(r"C:\Program Files\VideoLAN\VLC\vlc.exe"), "Vlc");
-        assert_eq!(name_from_id("SpotifyAB.SpotifyMusic_zpdnekdrzrea0!Spotify"), "SpotifyMusic");
+        assert_eq!(
+            name_from_id(r"C:\Program Files\VideoLAN\VLC\vlc.exe"),
+            "Vlc"
+        );
+        assert_eq!(
+            name_from_id("SpotifyAB.SpotifyMusic_zpdnekdrzrea0!Spotify"),
+            "SpotifyMusic"
+        );
         assert!(is_ours("DeskLink.App") && !is_ours("Spotify.exe"));
     }
 

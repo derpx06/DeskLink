@@ -5,35 +5,6 @@
 
 use super::*;
 
-/// Whether the phone cannot be reached now: it is away, or the reconnect
-/// ladder gave up ("Can't reach … · Try again") while it still reads as
-/// paired. Home then says so once, in the hero, and leaves out what cannot
-/// work (the tiles, Send, Reply, the setup steps, the feature list); a phone
-/// still connecting is not away.
-pub(super) fn phone_away(device: &DeviceView) -> bool {
-    device.status == DeviceStatus::Unreachable
-        || device
-            .last_error
-            .as_deref()
-            .is_some_and(crate::device_links::webrtc::coordinator::is_unavailable)
-}
-
-/// The name with its accent words marked for `serif_title`: from the first
-/// word that holds a digit ("realme |14 5G", "Xiaomi Pad |7"), else the last
-/// word (the italic is the model, not the make).
-pub(super) fn title_words(name: &str) -> String {
-    let name = name.replace('|', " ");
-    let name = name.trim();
-    let mut at = 0;
-    for (index, word) in name.split(' ').enumerate() {
-        if index > 0 && word.chars().any(|c| c.is_ascii_digit()) {
-            return format!("{}|{}", &name[..at], &name[at..]);
-        }
-        at += word.len() + 1;
-    }
-    name.to_string()
-}
-
 /// The status line: "CONNECTED · WI-FI" (the round trip follows, in place:
 /// `hero-rtt`).
 fn status_words(device: &DeviceView) -> String {
@@ -128,7 +99,7 @@ fn status_row(device: &DeviceView) -> gtk::Box {
         let battery_words = text(&words, &["home-chip-words"]);
         chip.append(&battery_words);
         if live {
-            chip.set_tooltip_text(Some(&super::dynamic::battery_line(
+            chip.set_tooltip_text(Some(&crate::present::battery_line(
                 battery.current_charge,
                 charging,
                 battery
@@ -144,36 +115,18 @@ fn status_row(device: &DeviceView) -> gtk::Box {
     row
 }
 
-/// "Clipboard in sync · 2 files waiting", from what is true now.
-fn subtitle(daemon: &DaemonHandle, device: &DeviceView) -> String {
-    let settings = crate::device_links::config::app_settings();
-    let mut parts = Vec::new();
-    let phone_side_off = device
-        .blockers
-        .iter()
-        .any(|(key, _)| *key == crate::device_links::permissions::Key::Clipboard);
-    if settings.shares_clipboard_with(&device.id) && !phone_side_off {
-        parts.push("Clipboard in sync".to_string());
-    }
-    let waiting = crate::window::transfers::rows(daemon)
+/// How many of `device`'s files are on their way.
+fn waiting(daemon: &DaemonHandle, device: &DeviceView) -> usize {
+    crate::window::transfers::rows(daemon)
         .iter()
         .filter(|row| crate::window::transfers::row_belongs(row, &device.id))
-        .count();
-    match waiting {
-        0 => {}
-        1 => parts.push("1 file waiting".to_string()),
-        n => parts.push(format!("{n} files waiting")),
-    }
-    if parts.is_empty() {
-        return device_type_label(&device.device_type).to_string();
-    }
-    parts.join(" · ")
+        .count()
 }
 
 /// The head of Home: the status row, the name and the subtitle. When the
 /// phone is away it is the away card instead.
 pub(super) fn head(daemon: &DaemonHandle, device: &DeviceView) -> gtk::Box {
-    if phone_away(device) {
+    if crate::present::phone_away(device) {
         return super::away::card(daemon, device);
     }
     let root = gtk::Box::builder()
@@ -185,10 +138,16 @@ pub(super) fn head(daemon: &DaemonHandle, device: &DeviceView) -> gtk::Box {
         .orientation(gtk::Orientation::Vertical)
         .spacing(6)
         .build();
-    let name = crate::window::ui_kit::serif_title(&title_words(&device.name), "home-title");
+    let name = crate::window::ui_kit::serif_title(
+        &crate::present::title_words(&device.name),
+        "home-title",
+    );
     tidy_name(&name, &device.name);
     block.append(&name);
-    block.append(&ellipsized(&subtitle(daemon, device), &["home-sub"]));
+    block.append(&ellipsized(
+        &crate::present::subtitle(device, waiting(daemon, device)),
+        &["home-sub"],
+    ));
     // One muted line when the phone runs a different DeskLink.
     if let Some(line) = crate::window::updates::skew_line(device) {
         block.append(&text(&line, &["dl-secondary", "dl-caption"]));

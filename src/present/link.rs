@@ -1,13 +1,35 @@
-//! Small drawn widgets shared by the window: the coral
-//! presence dot, and the words for a device's state ([`Presentation`]).
-//!
-//! [`LinkState::of`] decides what the glyph says and has no GTK in it, so it
-//! is unit-tested.
-
-use adw::prelude::*;
+//! How a device is linked to this computer, and what that is called on every surface.
 
 use crate::device_links::device::{DeviceStatus, DeviceView};
-use crate::window::ui_kit::Status;
+
+/// A state's mark: the shape beside its word (and its colour).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Status {
+    /// Connected, done: a disc.
+    Ok,
+    /// Connecting, reconnecting, nothing yet: a ring.
+    Idle,
+    /// Can't reach, failed: a triangle.
+    Err,
+    /// Needs you: a diamond.
+    Warn,
+    /// The phone is using this computer: a square.
+    Live,
+}
+
+impl Status {
+    pub(crate) const ALL: [Status; 5] = [Self::Ok, Self::Idle, Self::Err, Self::Warn, Self::Live];
+
+    pub(crate) fn class(self) -> &'static str {
+        match self {
+            Self::Ok => "ok",
+            Self::Idle => "idle",
+            Self::Err => "err",
+            Self::Warn => "warn",
+            Self::Live => "live",
+        }
+    }
+}
 
 /// The device's path as the glyph may name it (see `device::shown_path`).
 fn shown_path(device: &DeviceView) -> Option<&str> {
@@ -287,18 +309,6 @@ pub(crate) fn reinstalled_words(name: &str) -> String {
     format!(
         "{name} was reset or reinstalled: a new {name} answers at its address. Pair again, or Remove this one."
     )
-}
-
-/// The 6 px coral dot: another device is using this right now.
-pub(crate) fn presence_dot(accessible: &str) -> gtk::Box {
-    let dot = gtk::Box::builder()
-        .valign(gtk::Align::Center)
-        .css_classes(["dot", "coral"])
-        .accessible_role(gtk::AccessibleRole::Img)
-        .tooltip_text(accessible)
-        .build();
-    dot.update_property(&[gtk::accessible::Property::Label(accessible)]);
-    dot
 }
 
 #[cfg(test)]

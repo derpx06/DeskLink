@@ -99,7 +99,7 @@ pub(crate) fn warn_at(limit: u64) -> u64 {
 
 /// "10 GiB".
 pub(crate) fn limit_words(limit: u64) -> String {
-    format!("{} GiB", limit >> 30)
+    crate::present::files::size_words(limit).replace(".0 ", " ")
 }
 
 /// Whether `size` more bytes fit: `None` if so, else why not. `used` is what

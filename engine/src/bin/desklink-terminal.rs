@@ -8,14 +8,25 @@ fn main() {
         fn LoadLibraryW(name: *const u16) -> *mut c_void;
         fn GetProcAddress(module: *mut c_void, name: *const c_char) -> *const c_void;
     }
-    let dll = std::env::current_exe().unwrap_or_default().with_file_name("desklink_engine.dll");
-    let path: Vec<u16> = std::os::windows::ffi::OsStrExt::encode_wide(dll.as_os_str()).chain([0]).collect();
+    let dll = std::env::current_exe()
+        .unwrap_or_default()
+        .with_file_name("desklink_engine.dll");
+    let path: Vec<u16> = std::os::windows::ffi::OsStrExt::encode_wide(dll.as_os_str())
+        .chain([0])
+        .collect();
     // SAFETY: NUL-terminated names; the function has the type `api.rs` gives it.
     let code = unsafe {
         let module = LoadLibraryW(path.as_ptr());
-        let start = if module.is_null() { module.cast_const() } else { GetProcAddress(module, c"desklink_console".as_ptr()) };
+        let start = if module.is_null() {
+            module.cast_const()
+        } else {
+            GetProcAddress(module, c"desklink_console".as_ptr())
+        };
         if start.is_null() {
-            eprintln!("DeskLink is not installed completely ({}). Install it again.", std::io::Error::last_os_error());
+            eprintln!(
+                "DeskLink is not installed completely ({}). Install it again.",
+                std::io::Error::last_os_error()
+            );
             std::process::exit(1);
         }
         std::mem::transmute::<*const c_void, extern "C" fn() -> i32>(start)()

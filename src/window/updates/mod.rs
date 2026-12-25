@@ -11,7 +11,7 @@
 //! `update::plan_open`), `settings` (the Updates group in Settings).
 //!
 //! May depend on: `crate::update` (the snapshot, `Command`, the open rules,
-//! the install source), `ui_kit`, `link_glyph::token_color`. Used by:
+//! the install source), `ui_kit`, `ui_kit::tokens`. Used by:
 //! `application` (the window being shown), `shell_dbus` (`ShowUpdate`),
 //! `prefs` (the group) and the debug verbs.
 

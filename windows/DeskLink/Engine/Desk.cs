@@ -1,0 +1,101 @@
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using DeskLink.Model;
+using Microsoft.UI.Dispatching;
+
+namespace DeskLink.Engine;
+
+/// <summary>The engine could not do what was asked; the message is for the person.</summary>
+sealed class EngineException(string message) : Exception(message);
+
+/// <summary>The running engine as the screens see it. Everything here is on the window's thread.</summary>
+static class Desk
+{
+    static string? chosen;
+
+    /// <summary>For tests: what is shown is made up.</summary>
+    public static bool Pretending { get; private set; }
+    /// <summary>What there is to show, as last said; replaced whole.</summary>
+    public static State State { get; private set; } = State.Empty;
+    /// <summary>The state, or the chosen device, is another one now.</summary>
+    public static event Action? Changed;
+    /// <summary>Something that happened once: its name and what it carries.</summary>
+    public static event Action<string, JsonNode?>? Happened;
+
+    public static IEnumerable<Device> Paired => State.Devices.Where(device => device.Trusted);
+
+    /// <summary>The device the window is about: the chosen one, else one that is connected, else the first.</summary>
+    public static Device? Current =>
+        Paired.FirstOrDefault(device => device.Id == chosen)
+        ?? Paired.FirstOrDefault(device => device.FeatureTransportReady)
+        ?? Paired.FirstOrDefault();
+
+    public static void Choose(string id)
+    {
+        chosen = id;
+        Changed?.Invoke();
+    }
+
+    public static void Start(DispatcherQueue window)
+    {
+        try
+        {
+            // It has said why, if it did not start.
+            if (!Native.Start(bytes => window.TryEnqueue(() => Take(bytes)))) Log.Write("The engine did not start");
+        }
+        catch (Exception e) when (e is DllNotFoundException or BadImageFormatException or EntryPointNotFoundException)
+        {
+            Log.Write($"The engine could not be loaded: {e.Message}");
+            Happened?.Invoke("error", new JsonObject { ["words"] = "Some of DeskLink's files are missing or damaged. Install DeskLink again to mend it.", ["lasting"] = true });
+        }
+    }
+
+    public static void Stop() => Native.Stop();
+
+    /// <summary>For tests: from now on only this is shown, not what the engine says.</summary>
+    public static void Pretend(JsonNode message)
+    {
+        Pretending = true;
+        Read(JsonSerializer.SerializeToUtf8Bytes(message, Wire.Default.JsonNode));
+    }
+
+    static void Take(byte[] bytes)
+    {
+        if (!Pretending) Read(bytes);
+    }
+
+    static void Read(ReadOnlySpan<byte> bytes)
+    {
+        if (bytes.StartsWith("{\"state\":"u8))
+        {
+            try { State = JsonSerializer.Deserialize(bytes[9..^1], Wire.Default.State) ?? State.Empty; }
+            catch (JsonException e) { Log.Write($"The state could not be read: {e.Message}"); return; }
+            Changed?.Invoke();
+        }
+        else if (JsonNode.Parse(bytes) is JsonObject message)
+        {
+            foreach (var (what, value) in message)
+            {
+                Log.Write($"{what}: {value?.ToJsonString()}");
+                Happened?.Invoke(what, value);
+            }
+        }
+    }
+
+    /// <summary>Asks the engine; throws <see cref="EngineException"/> with its words when it cannot.</summary>
+    public static JsonNode? Call(string name, JsonNode? with = null)
+    {
+        var answer = JsonNode.Parse(Native.Call(new JsonObject { ["call"] = name, ["with"] = with }.ToJsonString()));
+        if (answer?["error"]?.GetValue<string>() is { } reason) throw new EngineException(reason);
+        return answer?["ok"]?.DeepClone();
+    }
+
+    /// <summary>One of the engine's commands: <c>Send("SendPing", id)</c>.</summary>
+    public static void Send(string command, params JsonNode?[] with) =>
+        Call("command", with.Length switch
+        {
+            0 => JsonValue.Create(command),
+            1 => new JsonObject { [command] = with[0] },
+            _ => new JsonObject { [command] = new JsonArray(with) },
+        });
+}

@@ -1,0 +1,13 @@
+<!-- A device drawn in lines, in the theme's colours: a phone, a tablet or a computer. -->
+<UserControl x:Class="DeskLink.Views.DeviceArt"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             IsTabStop="False" AutomationProperties.AccessibilityView="Raw">
+    <Viewbox>
+        <Canvas Width="120" Height="120">
+            <Path Data="{x:Bind Outline}" Fill="{ThemeResource DlAccentSoftBrush}"
+                  Stroke="{ThemeResource DlAccentBrush}" StrokeThickness="{x:Bind Line}"
+                  StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" />
+        </Canvas>
+    </Viewbox>
+</UserControl>

@@ -2,8 +2,8 @@
 //! signed-in credential provider, so an unlock is refused with its reason.
 
 use windows_sys::Win32::System::RemoteDesktop::{
-    WTSFreeMemory, WTSQuerySessionInformationW, WTSSessionInfoEx, WTSINFOEXW, WTS_CURRENT_SERVER_HANDLE,
-    WTS_CURRENT_SESSION,
+    WTSFreeMemory, WTSQuerySessionInformationW, WTSSessionInfoEx, WTSINFOEXW,
+    WTS_CURRENT_SERVER_HANDLE, WTS_CURRENT_SESSION,
 };
 use windows_sys::Win32::System::Shutdown::LockWorkStation;
 
@@ -87,7 +87,12 @@ mod tests {
 
     #[test]
     fn an_unlock_is_refused_with_its_reason() {
-        assert_eq!(unlock(), Err(UnlockError::Unsupported("The Windows sign-in screen".into())));
+        assert_eq!(
+            unlock(),
+            Err(UnlockError::Unsupported(
+                "The Windows sign-in screen".into()
+            ))
+        );
         assert!(!unlockable_cached());
     }
 }

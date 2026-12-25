@@ -1,0 +1,143 @@
+using System.Text.Json.Nodes;
+using DeskLink.Engine;
+using DeskLink.Model;
+using DeskLink.Shell;
+using DeskLink.Theme;
+using DeskLink.Views;
+using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Controls;
+using Windows.ApplicationModel.DataTransfer;
+
+namespace DeskLink.Pages;
+
+/// <summary>The device at a glance, and the things done most.</summary>
+public sealed partial class HomePage : Page
+{
+    Device? device;
+    string quicksMark = "";
+
+    public HomePage()
+    {
+        InitializeComponent();
+        Loaded += (_, _) => { Desk.Changed += Draw; Draw(); };
+        Unloaded += (_, _) => Desk.Changed -= Draw;
+        ActualThemeChanged += (_, _) => Draw();
+    }
+
+    void Draw()
+    {
+        // Nothing is drawn before there is something to say.
+        Body.Visibility = Show.If(Desk.Current is not null);
+        if (Desk.Current is not { } now) return;
+        var other = device?.Id != now.Id;
+        var before = device;
+        device = now;
+        var shown = now.Shown;
+        (NameLead.Text, NameAccent.Text) = (shown.Title, shown.TitleAccent);
+        Dot.Fill = Show.Tone(shown.Tone, ActualTheme);
+        Status.Text = shown.Word;
+        Detail.Text = string.Join(" · ", new[] { shown.Away ? "" : shown.Detail, shown.Away ? "" : shown.Subtitle }.Where(words => words.Length > 0));
+        DrawBattery(now);
+        Asks.ItemsSource = Desk.State.Asks.Where(ask => ask.Device == now.Id).ToList();
+
+        Away.Visibility = Show.If(shown.Away);
+        Live.Visibility = Show.Unless(shown.Away);
+        AwayArt.Kind = now.DeviceType;
+        AwayTitle.Text = $"{shown.Word} {(shown.Word == "Can't reach" ? now.Name : "")}".Trim();
+        AwayWords.Text = shown.Detail;
+
+        Screen.Say($"{shown.Kind} screen", now.DeviceType, now.Blocker("screen")?.Title);
+        // The same list again would take the focus and the pointer from a button in use.
+        var quicks = Quicks(now);
+        var mark = string.Join("|", quicks.Select(quick => quick.Name + quick.Blocker?.Title));
+        if (other || mark != quicksMark) Chips.ItemsSource = quicks;
+        // Four make two and two, not three and a lone one under them.
+        ChipsLayout.MaximumRowsOrColumns = quicks.Count == 4 ? 2 : 3;
+        quicksMark = mark;
+        Media.Draw(now);
+
+        var latest = now.Notifications.Take(3).ToList();
+        if (other || !before!.Notifications.Take(3).SequenceEqual(latest, Same)) Notifications.ItemsSource = latest;
+        NoNotifications.Visibility = Show.If(latest.Count == 0);
+        NoNotifications.Text = $"{now.Name}'s notifications show up here.";
+        SeeAll.Visibility = Show.If(now.Notifications.Length > 0);
+    }
+
+    static readonly IEqualityComparer<DeviceNotification> Same =
+        EqualityComparer<DeviceNotification>.Create((a, b) => a!.Id == b!.Id && a.Text == b.Text && a.Title == b.Title);
+
+    void DrawBattery(Device now)
+    {
+        Battery.Visibility = Show.If(now.Shown.Battery is not null && !now.Shown.Away);
+        if (now.BatteryStatus is not { } battery) return;
+        BatteryWords.Text = $"{battery.CurrentCharge}%";
+        // Segoe's battery drawings go in steps of ten: E850 empty to E859, full E83F; charging E85A to E862, full EA93.
+        var step = Math.Clamp((int)battery.CurrentCharge / 10, 0, 10);
+        BatteryIcon.Glyph = (battery.IsCharging, step) switch
+        {
+            (true, 10) => "\uEA93",
+            (false, 10) => "\uE83F",
+            (true, _) => ((char)(0xE85A + Math.Min(step, 8))).ToString(),
+            _ => ((char)(0xE850 + step)).ToString(),
+        };
+        BatteryIcon.Foreground = Show.Tone(battery.CurrentCharge < 15 ? "bad" : battery.CurrentCharge < 40 ? "warn" : "good", ActualTheme);
+        ToolTipService.SetToolTip(Battery, now.Shown.Battery);
+    }
+
+    static List<QuickAction> Quicks(Device to) =>
+    [
+        new("Clipboard", "\uE77F", $"Send this computer's clipboard to {to.Name}", to.Blocker("clipboard"), () => Desk.Send("SendClipboard", to.Id)),
+        new("Photo", "\uE722", $"Take a photo with {to.Name} and paste it here", to.Blocker("photo"), () => Desk.Send("Capture", to.Id, "photo", "clipboard")),
+        new("Ring", "\uEA8F", $"Make {to.Name} ring", to.Blocker("ring"), () => Desk.Send("SendFindPhone", to.Id)),
+        new("Lock", "\uE72E", $"Lock {to.Name}", to.Blocker("lock"), () => Desk.Send("SendLockRequest", to.Id, true)),
+    ];
+
+    async void RunQuick(object sender, RoutedEventArgs e)
+    {
+        var quick = (QuickAction)((Button)sender).Tag;
+        if (quick.Blocker is { } why) await Explain.Show(XamlRoot, why, device!.Id);
+        else quick.Run();
+    }
+
+    async void OpenScreen(object sender, RoutedEventArgs e)
+    {
+        if (device!.Blocker("screen") is { } why) await Explain.Show(XamlRoot, why, device.Id);
+        else ScreenWindow.Open(device.Id);
+    }
+
+    void Answer(object sender, bool allow)
+    {
+        var ask = (Ask)((Button)sender).Tag;
+        try { if (Desk.Call("answer_ask", new JsonArray(ask.Device, ask.Key, allow))?.GetValue<string>() is { } words) App.Main.Say(words); }
+        catch (EngineException reason) { App.Main.Say(reason.Message); }
+    }
+
+    void Allow(object sender, RoutedEventArgs e) => Answer(sender, true);
+    void Refuse(object sender, RoutedEventArgs e) => Answer(sender, false);
+    void Ping(object sender, RoutedEventArgs e) => Desk.Send("SendPing", device!.Id);
+    void Reconnect(object sender, RoutedEventArgs e) => Desk.Send("Reconnect", device!.Id);
+    void SeeNotifications(object sender, RoutedEventArgs e) => App.Main.Open("notifications");
+
+    async void Unpair(object sender, RoutedEventArgs e)
+    {
+        var id = device!.Id;
+        var sure = new Question($"Unpair {device.Name}?", "The two devices forget each other. You can pair them again at any time.", "Unpair");
+        if (await Explain.Ask(XamlRoot, sure)) Desk.Send("Unpair", id);
+    }
+
+    async void Pick(object sender, RoutedEventArgs e) => await Files.Choose(XamlRoot, device!);
+
+    void DropOver(object sender, DragEventArgs e)
+    {
+        Files.Over(e, device!);
+        if (e.AcceptedOperation != DataPackageOperation.None) DropWords.Text = "Let go to send";
+    }
+
+    void DropLeft(object sender, DragEventArgs e) => DropWords.Text = "Drop files here to send";
+
+    async void Dropped(object sender, DragEventArgs e)
+    {
+        DropLeft(sender, e);
+        await Files.Dropped(e, XamlRoot, device!);
+    }
+}

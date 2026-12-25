@@ -16,7 +16,7 @@ use super::{
 };
 use crate::device_links::daemon::{DaemonCommand, DaemonHandle};
 use crate::device_links::device::{DeviceStatus, DeviceView};
-use crate::link_glyph::Presentation;
+use crate::present::Presentation;
 
 /// The titles of the pairing dialog (the window closes it when a scan pairs).
 pub(super) const PAIR_TITLE: &str = "Pair another device";

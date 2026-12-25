@@ -5,44 +5,16 @@
 
 use super::*;
 
-/// A send or receive that ended badly: kept on the page until it is tried
-/// again or dismissed, so the reason is not lost with a toast.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub(super) struct Failure {
-    pub(super) id: String,
-    pub(super) device_id: String,
-    pub(super) name: String,
-    pub(super) incoming: bool,
-    pub(super) reason: String,
-    pub(super) retry: Option<std::path::PathBuf>,
-}
-
-/// How many failures the page keeps.
-const MAX_FAILURES: usize = 5;
-
-/// The failures part of the page, and how far along the board's outcomes it
-/// has read.
-pub(super) struct Failures {
+/// The failures part of the page.
+pub(super) struct FailureList {
     pub(super) list: gtk::Box,
-    pub(super) kept: RefCell<Vec<Failure>>,
-    seen: Cell<u64>,
+    pub(super) kept: RefCell<Failures>,
     /// What is drawn now, so the list is rebuilt only when it changes.
     /// `None`: nothing drawn that can be trusted (the next sync redraws).
     drawn: RefCell<Option<Vec<Failure>>>,
 }
 
-/// "Pixel 9 ran out of space." as a sentence: the first letter up, a full
-/// stop; "Something went wrong." when nothing was said.
-pub(super) fn reason_words(reason: &str) -> String {
-    let reason = reason.trim().trim_end_matches('.');
-    let mut chars = reason.chars();
-    match chars.next() {
-        None => "Something went wrong.".to_string(),
-        Some(first) => format!("{}{}.", first.to_uppercase(), chars.as_str()),
-    }
-}
-
-impl Failures {
+impl FailureList {
     pub(super) fn new() -> Rc<Self> {
         let list = gtk::Box::builder()
             .orientation(gtk::Orientation::Vertical)
@@ -52,41 +24,19 @@ impl Failures {
         list.update_property(&[gtk::accessible::Property::Label("Failed transfers")]);
         Rc::new(Self {
             list,
-            kept: RefCell::default(),
-            // Only what fails from now on; earlier outcomes were toasts.
-            seen: Cell::new(crate::device_links::webrtc::transfer_board::ended_since(u64::MAX).1),
+            kept: RefCell::new(Failures::from_now()),
             drawn: RefCell::default(),
         })
     }
 
     /// Reads the outcomes since last time and redraws when the list changed.
     pub(super) fn sync(self: &Rc<Self>, daemon: &DaemonHandle, device: &str) {
-        use crate::device_links::webrtc::transfer_board::{ended_since, Outcome};
-        let (news, seq) = ended_since(self.seen.get());
-        self.seen.set(seq);
-        {
-            let mut kept = self.kept.borrow_mut();
-            for done in news {
-                if let Outcome::Failed(reason) = done.outcome {
-                    kept.retain(|failure| failure.id != done.id);
-                    kept.push(Failure {
-                        id: done.id,
-                        device_id: done.device_id,
-                        name: done.name,
-                        incoming: done.incoming,
-                        reason: reason_words(&reason),
-                        retry: done.retry,
-                    });
-                    if kept.len() > MAX_FAILURES {
-                        kept.remove(0);
-                    }
-                }
-            }
-        }
+        self.kept.borrow_mut().read();
         #[allow(unused_mut)]
         let mut shown: Vec<Failure> = self
             .kept
             .borrow()
+            .all()
             .iter()
             .filter(|failure| failure.device_id == device)
             .cloned()
@@ -112,21 +62,16 @@ impl Failures {
     }
 
     pub(super) fn forget(&self, id: &str) {
-        self.kept.borrow_mut().retain(|failure| failure.id != id);
+        self.kept.borrow_mut().forget(id);
         self.drawn.replace(None);
     }
 }
 
 /// A failed transfer, as a flat error notice: what did not go, why, what to
 /// do about it, and Try again when the file is still known.
-fn failed_row(failures: &Rc<Failures>, daemon: &DaemonHandle, failure: &Failure) -> gtk::Box {
+fn failed_row(failures: &Rc<FailureList>, daemon: &DaemonHandle, failure: &Failure) -> gtk::Box {
     let verb = if failure.incoming { "receive" } else { "send" };
-    let title = format!(
-        "{} wasn\u{2019}t {}.",
-        failure.name,
-        if failure.incoming { "received" } else { "sent" }
-    );
-    let detail = format!("{} {}", failure.reason, fix_for(&failure.reason));
+    let (title, detail) = (failure.title(), failure.detail());
     let notice = ui_kit::banner::banner(
         ui_kit::banner::BannerKind::Error,
         "desklink-error-symbolic",

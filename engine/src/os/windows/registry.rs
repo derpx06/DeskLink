@@ -2,8 +2,8 @@
 
 use windows_sys::Win32::Foundation::{ERROR_FILE_NOT_FOUND, ERROR_SUCCESS};
 use windows_sys::Win32::System::Registry::{
-    RegDeleteKeyValueW, RegGetValueW, RegSetKeyValueW, HKEY, HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE, REG_SZ,
-    RRF_RT_REG_BINARY, RRF_RT_REG_SZ,
+    RegDeleteKeyValueW, RegGetValueW, RegSetKeyValueW, HKEY, HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE,
+    REG_SZ, RRF_RT_REG_BINARY, RRF_RT_REG_SZ,
 };
 
 use super::wide;
@@ -32,7 +32,11 @@ fn text(root: HKEY, key: &str, name: &str) -> Option<String> {
         .chunks_exact(2)
         .map(|pair| u16::from_le_bytes([pair[0], pair[1]]))
         .collect();
-    Some(String::from_utf16_lossy(&units).trim_end_matches('\0').to_string())
+    Some(
+        String::from_utf16_lossy(&units)
+            .trim_end_matches('\0')
+            .to_string(),
+    )
 }
 
 pub(super) fn user_text(key: &str, name: &str) -> Option<String> {
@@ -72,7 +76,8 @@ pub(super) fn set_user_text(key: &str, name: &str, value: &str) -> Result<(), St
 /// A value that is not there counts as removed.
 pub(super) fn remove_user_value(key: &str, name: &str) -> Result<(), String> {
     // SAFETY: NUL-terminated names.
-    match unsafe { RegDeleteKeyValueW(HKEY_CURRENT_USER, wide(key).as_ptr(), wide(name).as_ptr()) } {
+    match unsafe { RegDeleteKeyValueW(HKEY_CURRENT_USER, wide(key).as_ptr(), wide(name).as_ptr()) }
+    {
         ERROR_FILE_NOT_FOUND => Ok(()),
         status => done(status),
     }

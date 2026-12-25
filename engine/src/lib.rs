@@ -18,6 +18,8 @@ pub(crate) use desklink_core::source_scan;
 #[path = "../../src/test_privileges.rs"]
 mod test_privileges;
 
+#[path = "../../src/bidi.rs"]
+mod bidi;
 #[path = "../../src/config.rs"]
 mod config;
 #[path = "../../src/device_links/mod.rs"]
@@ -30,6 +32,8 @@ mod notice_text;
 mod peer_words;
 #[path = "../../src/platform/mod.rs"]
 mod platform;
+#[path = "../../src/present/mod.rs"]
+mod present;
 #[path = "../../src/protocol/mod.rs"]
 mod protocol;
 
@@ -39,14 +43,21 @@ mod reasons;
 mod sys;
 #[path = "../../src/ticker.rs"]
 mod ticker;
+#[path = "../../src/viewer/mod.rs"]
+mod viewer;
 
 mod api;
+mod bucket;
+mod files;
 mod os;
+mod state;
 pub(crate) use os::{autostart, desktop_env, dnd_desktop};
 
 pub(crate) fn debug_logging() -> bool {
     static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-    *ON.get_or_init(|| cfg!(debug_assertions) || std::env::var("DESKLINK_DEBUG").as_deref() == Ok("1"))
+    *ON.get_or_init(|| {
+        cfg!(debug_assertions) || std::env::var("DESKLINK_DEBUG").as_deref() == Ok("1")
+    })
 }
 
 pub(crate) fn startup(stage: &str) {

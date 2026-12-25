@@ -868,7 +868,7 @@ fn when_words(time_ms: i64, now: &Option<glib::DateTime>) -> Option<String> {
         return None;
     }
     let when = glib::DateTime::from_unix_local(time_ms / 1000).ok()?;
-    Some(super::history::time_label(now, &when))
+    Some(crate::present::when::time_label(now, &when))
 }
 
 /// What the notification says.

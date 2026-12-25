@@ -10,7 +10,8 @@ use gtk::glib;
 use super::ui_kit::{button, status_dot, status_pill, ButtonKind, Tone};
 use super::{DesklinkWindow, MAIN_PAGES, PAGES};
 use crate::device_links::device::DeviceView;
-use crate::link_glyph::{link_bars, presence_dot, Presentation};
+use crate::present::{link_bars, Presentation};
+use crate::window::ui_kit::presence_dot;
 
 /// Where the last selected device is kept: `~/.config/desklink/last-device`,
 /// beside the `appearance` file. Its own file, so the pairing records are
@@ -41,7 +42,7 @@ pub(super) fn save_last_device(device_id: &str) {
 /// tested without a display.
 pub(super) mod words {
     use crate::device_links::device::DeviceView;
-    use crate::link_glyph::Presentation;
+    use crate::present::Presentation;
 
     /// The sidebar is a rail at or below this width in sp (`window.ui`).
     #[cfg(test)] // pinned against window.ui's breakpoints; the live layout is AdwBreakpoint's

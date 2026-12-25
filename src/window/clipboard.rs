@@ -96,7 +96,7 @@ pub(super) fn history_key(on: bool, step: Option<&super::requirements::Need>) ->
 /// "From Pixel 9 · 2 min ago": a history row's second line.
 fn history_subtitle(from: &str, at: u64, now: &gtk::glib::DateTime) -> String {
     let when = gtk::glib::DateTime::from_unix_local(at as i64)
-        .map(|when| super::history::time_label(now, &when))
+        .map(|when| crate::present::when::time_label(now, &when))
         .unwrap_or_default();
     format!("From {from} · {when}")
 }

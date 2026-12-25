@@ -50,7 +50,6 @@ const GTK_ALLOW: &[(&str, &str)] = &[
     // UI glue that is not under window/ but is GTK by nature.
     ("remote_control.rs", "the remote-screen window (GTK)"),
     ("about.rs", "the About dialog"),
-    ("link_glyph.rs", "a GTK widget"),
     ("theme_hint.rs", "reads libadwaita's colour scheme"),
     ("desk_menu.rs", "menu entries that take a gtk::Window"),
     ("bidi.rs", "asks GTK for the default text direction"),

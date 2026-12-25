@@ -74,7 +74,7 @@ pub(super) fn lines(devices: &[DeviceView]) -> Vec<DeviceLine> {
                     Reach::Offline => "Not connected",
                 }
                 .to_string(),
-                round_trip: crate::link_glyph::rtt_chip(device).map(|chip| chip.text),
+                round_trip: crate::present::rtt_chip(device).map(|chip| chip.text),
                 allowed: device
                     .permissions
                     .iter()

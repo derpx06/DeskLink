@@ -5,8 +5,8 @@ use std::time::Duration;
 
 use windows_sys::Win32::Foundation::HANDLE;
 use windows_sys::Win32::System::DataExchange::{
-    AddClipboardFormatListener, CloseClipboard, CountClipboardFormats, GetClipboardData, IsClipboardFormatAvailable,
-    OpenClipboard, RegisterClipboardFormatW,
+    AddClipboardFormatListener, CloseClipboard, CountClipboardFormats, GetClipboardData,
+    IsClipboardFormatAvailable, OpenClipboard, RegisterClipboardFormatW,
 };
 use windows_sys::Win32::System::Memory::{GlobalLock, GlobalSize, GlobalUnlock};
 use windows_sys::Win32::UI::WindowsAndMessaging::{
@@ -19,7 +19,10 @@ use crate::device_links::daemon::clipboard::{
 };
 
 /// Formats an app adds to keep a copy out of clipboard tools: there at all, or there with the value 0.
-const KEEP_OUT: [&str; 2] = ["ExcludeClipboardContentFromMonitorProcessing", "Clipboard Viewer Ignore"];
+const KEEP_OUT: [&str; 2] = [
+    "ExcludeClipboardContentFromMonitorProcessing",
+    "Clipboard Viewer Ignore",
+];
 const KEEP_OUT_WHEN_ZERO: [&str; 2] = ["CanIncludeInClipboardHistory", "CanUploadToCloudClipboard"];
 const CF_DIB: u32 = 8;
 const CF_DIBV5: u32 = 17;
@@ -78,7 +81,12 @@ pub(crate) fn can_tell_passwords() -> bool {
 pub(crate) fn kinds() -> Option<Vec<String>> {
     record_detection(true);
     let secret = KEEP_OUT.iter().any(|name| has(format(name)))
-        || match KEEP_OUT_WHEN_ZERO.map(format).into_iter().filter(|format| has(*format)).collect::<Vec<_>>() {
+        || match KEEP_OUT_WHEN_ZERO
+            .map(format)
+            .into_iter()
+            .filter(|format| has(*format))
+            .collect::<Vec<_>>()
+        {
             marks if marks.is_empty() => false,
             marks => opened(|| marks.into_iter().any(|mark| number(mark) == Some(0)))?,
         };
@@ -108,44 +116,49 @@ pub(crate) fn watch() {
     if WATCHED.swap(true, Ordering::AcqRel) {
         return;
     }
-    let spawned = std::thread::Builder::new().name("desklink-clip-watch".into()).spawn(|| {
-        struct Ended;
-        impl Drop for Ended {
-            fn drop(&mut self) {
-                WATCHED.store(false, Ordering::Release);
-            }
-        }
-        let _ended = Ended;
-        // SAFETY: a message-only window of a system class, used on this thread only.
-        unsafe {
-            let window = CreateWindowExW(
-                0,
-                wide("STATIC").as_ptr(),
-                std::ptr::null(),
-                0,
-                0,
-                0,
-                0,
-                0,
-                HWND_MESSAGE,
-                std::ptr::null_mut(),
-                std::ptr::null_mut(),
-                std::ptr::null(),
-            );
-            if window.is_null() || AddClipboardFormatListener(window) == 0 {
-                eprintln!("[DeskLink] {}", super::last_error("The clipboard cannot be watched; it is polled instead"));
-                return;
-            }
-            let _watching = Watching::begin();
-            let mut message: MSG = std::mem::zeroed();
-            while GetMessageW(&mut message, std::ptr::null_mut(), 0, 0) > 0 {
-                if message.message == WM_CLIPBOARDUPDATE {
-                    changed();
+    let spawned = std::thread::Builder::new()
+        .name("desklink-clip-watch".into())
+        .spawn(|| {
+            struct Ended;
+            impl Drop for Ended {
+                fn drop(&mut self) {
+                    WATCHED.store(false, Ordering::Release);
                 }
-                DispatchMessageW(&message);
             }
-        }
-    });
+            let _ended = Ended;
+            // SAFETY: a message-only window of a system class, used on this thread only.
+            unsafe {
+                let window = CreateWindowExW(
+                    0,
+                    wide("STATIC").as_ptr(),
+                    std::ptr::null(),
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    HWND_MESSAGE,
+                    std::ptr::null_mut(),
+                    std::ptr::null_mut(),
+                    std::ptr::null(),
+                );
+                if window.is_null() || AddClipboardFormatListener(window) == 0 {
+                    eprintln!(
+                        "[DeskLink] {}",
+                        super::last_error("The clipboard cannot be watched; it is polled instead")
+                    );
+                    return;
+                }
+                let _watching = Watching::begin();
+                let mut message: MSG = std::mem::zeroed();
+                while GetMessageW(&mut message, std::ptr::null_mut(), 0, 0) > 0 {
+                    if message.message == WM_CLIPBOARDUPDATE {
+                        changed();
+                    }
+                    DispatchMessageW(&message);
+                }
+            }
+        });
     if spawned.is_err() {
         WATCHED.store(false, Ordering::Release);
     }
@@ -177,7 +190,10 @@ pub(crate) fn text_now() -> Result<String, String> {
 }
 
 /// Tries `set` until the clipboard is free, or `wanted` says it is no longer needed.
-fn place(wanted: &dyn Fn() -> bool, mut set: impl FnMut(&mut arboard::Clipboard) -> Result<(), arboard::Error>) -> bool {
+fn place(
+    wanted: &dyn Fn() -> bool,
+    mut set: impl FnMut(&mut arboard::Clipboard) -> Result<(), arboard::Error>,
+) -> bool {
     for _ in 0..TRIES {
         if !wanted() {
             return false;
@@ -188,7 +204,9 @@ fn place(wanted: &dyn Fn() -> bool, mut set: impl FnMut(&mut arboard::Clipboard)
         }
         std::thread::sleep(TRY_AGAIN);
     }
-    eprintln!("[DeskLink] Another app holds the clipboard; what your device copied could not be placed");
+    eprintln!(
+        "[DeskLink] Another app holds the clipboard; what your device copied could not be placed"
+    );
     false
 }
 
@@ -197,7 +215,11 @@ pub(crate) fn place_text(content: &str, latest: &dyn Fn() -> bool) {
 }
 
 pub(crate) fn place_image(_png: Vec<u8>, width: usize, height: usize, rgba: Vec<u8>, landed: fn()) {
-    let image = || arboard::ImageData { width, height, bytes: rgba.as_slice().into() };
+    let image = || arboard::ImageData {
+        width,
+        height,
+        bytes: rgba.as_slice().into(),
+    };
     if place(&|| true, |clipboard| clipboard.set_image(image())) {
         landed();
     }

@@ -703,7 +703,7 @@ fn the_words_follow_the_glossary() {
 }
 
 /// The machinery's words stay out of every page, not just the first run and the
-/// guide (`onboarding::assert_plain`). `words.rs` matches error texts it is given
+/// guide (`onboarding::assert_plain`). `present/words.rs` matches error texts it is given
 /// (`mod.rs` stays left out too, as before the split) and `platform/` names
 /// packages to install, so they are left out.
 #[test]
@@ -745,7 +745,7 @@ fn no_page_names_the_machinery() {
         .iter()
         .filter(|(file, text)| {
             !file.ends_with("window/mod.rs")
-                && !file.ends_with("window/words.rs")
+                && !file.ends_with("present/words.rs")
                 && text.contains(' ')
         })
         .filter(|(_, text)| !RELAY_BUILD_ONLY.contains(&text.as_str()))

@@ -12,6 +12,7 @@ use std::collections::HashMap;
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
+pub(crate) use crate::present::files::size_words;
 use gtk::prelude::*;
 use gtk::{gio, glib};
 
@@ -34,28 +35,6 @@ pub(crate) const IDLE_TICK: Duration = Duration::from_secs(1);
 pub(crate) const NOTIFY_FROM_BYTES: u64 = 50_000_000;
 
 // ── Words ──────────────────────────────────────────────────────────────────
-
-/// "820 KiB", "4.5 MiB", "340 MiB", "1.2 GiB": binary units, as the limits
-/// (1 GiB a file, 10 GiB in all) are, one decimal below ten, so a number never
-/// reads "1024 MiB".
-pub(crate) fn size_words(bytes: u64) -> String {
-    if bytes < 1024 {
-        return format!("{bytes} bytes");
-    }
-    let units = ["KiB", "MiB", "GiB", "TiB"];
-    for (power, unit) in units.iter().enumerate() {
-        let value = bytes as f64 / 1024f64.powi(power as i32 + 1);
-        let text = if value < 9.95 {
-            format!("{value:.1}")
-        } else {
-            format!("{value:.0}")
-        };
-        if value < 1023.5 || power == units.len() - 1 {
-            return format!("{text} {unit}");
-        }
-    }
-    unreachable!()
-}
 
 /// "less than a minute left", "2 min left", "1 h 20 min left".
 pub(crate) fn time_left(seconds: u64) -> String {

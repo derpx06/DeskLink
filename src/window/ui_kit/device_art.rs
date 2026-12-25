@@ -119,7 +119,7 @@ fn drawn(kind: &str, px: i32, away: bool) -> gtk::Image {
             match render(&kind, px, away) {
                 Some(texture) => image.set_paintable(Some(&texture)),
                 // No SVG loader on this system: the plain icon, not a blank.
-                None => image.set_icon_name(Some(crate::window::words::device_type_icon(&kind))),
+                None => image.set_icon_name(Some(crate::present::device_type_icon(&kind))),
             }
         }
     };

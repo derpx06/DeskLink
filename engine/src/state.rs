@@ -1,0 +1,149 @@
+//! What the engine says there is, for a window to draw: `{"state": …}`.
+
+use serde_json::{json, Value};
+
+use crate::device_links::daemon::{self, DaemonHandle};
+use crate::device_links::device::DeviceView;
+use crate::device_links::packet::*;
+use crate::device_links::{asks, config, pairing_qr, webrtc};
+use crate::present::needs::{self, Facts, Feature, Fix, Need, PhoneFacts};
+use crate::present::{self, Presentation, Status};
+use crate::{bucket, files};
+
+/// The actions a window offers for a device, and the packet each sends.
+const ACTIONS: [(&str, &str); 6] = [
+    ("files", PACKET_TYPE_SHARE_REQUEST),
+    ("clipboard", PACKET_TYPE_CLIPBOARD),
+    ("photo", PACKET_TYPE_MOUSEPAD_REQUEST),
+    ("ring", PACKET_TYPE_FINDMYPHONE_REQUEST),
+    ("lock", PACKET_TYPE_LOCK_REQUEST),
+    ("screen", PACKET_TYPE_MOUSEPAD_REQUEST),
+];
+
+/// Everything a window shows.
+pub(crate) fn state(daemon: &DaemonHandle) -> Value {
+    let mut settings = json!(config::app_settings());
+    // The window needs to know there is a password, never its hash.
+    if let Some(password) = settings.get_mut("session_password") {
+        *password = json!(!password.is_null());
+    }
+    let devices = daemon.devices();
+    let transfers = files::transfers(daemon);
+    let waiting: Vec<Value> = asks::incoming()
+        .iter()
+        .filter_map(|ask| {
+            let from = devices.iter().find(|device| device.id == ask.device)?;
+            Some(json!({ "device": ask.device, "key": ask.key, "words": asks::prompt(&from.name, ask.key)? }))
+        })
+        .collect();
+    json!({
+        "phones": match daemon.paired_phones() {
+            daemon::handle::PairedPhones::Pending => "loading",
+            daemon::handle::PairedPhones::Known => "known",
+            daemon::handle::PairedPhones::Unknown => "unknown",
+        },
+        "devices": devices.iter().map(|device| {
+            let waiting = transfers.iter().filter(|row| row["device_id"] == device.id).count();
+            shown(device, waiting)
+        }).collect::<Vec<_>>(),
+        "transfers": transfers,
+        "failures": files::failures(),
+        "files_mark": files::mark(),
+        "pairing_code": pairing_qr::current_uri(),
+        "asks": waiting,
+        "settings": settings,
+        "needs": needs::missing(&Facts::now(None)).iter().map(need).collect::<Vec<_>>(),
+    })
+}
+
+/// A device, with the words and tone for it under `shown`: a window lays them out and never makes its own.
+fn shown(device: &DeviceView, waiting: usize) -> Value {
+    let words = Presentation::of(device);
+    let title = present::title_words(&device.name);
+    let (title, accent) = title.split_once('|').unwrap_or((&title, ""));
+    let mut value = json!(device);
+    // Why each of Home's actions cannot run now; absent when it can.
+    let facts = PhoneFacts::from_device(device);
+    let blocked: serde_json::Map<String, Value> = ACTIONS
+        .iter()
+        .filter_map(|(name, packet)| {
+            Some((
+                name.to_string(),
+                need(&needs::blocker(Feature::Send(packet), &facts)?),
+            ))
+        })
+        .collect();
+    value["blocked"] = json!(blocked);
+    value["needs"] = json!(device_needs(device).iter().map(need).collect::<Vec<_>>());
+    if device.trusted {
+        value["bucket"] = bucket::shown(device);
+    }
+    value["shown"] = json!({
+        "title": title,
+        "title_accent": accent,
+        "tone": match words.status {
+            Status::Ok => "good",
+            Status::Idle => "idle",
+            Status::Err => "bad",
+            Status::Warn => "warn",
+            Status::Live => "live",
+        },
+        "word": words.word,
+        "detail": words.detail,
+        "short": words.short,
+        "subtitle": present::subtitle(device, waiting),
+        "away": present::phone_away(device),
+        "battery": device.battery_status.as_ref().filter(|battery| battery.current_charge >= 0).map(|battery| {
+            present::battery_line(
+                battery.current_charge,
+                battery.is_charging && device.feature_transport_ready,
+                battery.charge_time_remaining.map(|ms| ms.saturating_add(59_999) / 60_000),
+            )
+        }),
+        "kind": present::device_type_label(&device.device_type),
+        "code": device.verification_key.as_deref().map(present::spaced_code),
+        "error": device.last_error.as_deref().map(|error| present::hero_error_words(error).0),
+    });
+    value
+}
+
+fn need(need: &Need) -> Value {
+    json!({
+        "id": need.id,
+        "title": need.title,
+        "detail": need.detail,
+        "on_phone": need.on_phone,
+        "button": need.fix.label(),
+    })
+}
+
+/// What `device` still needs, without this computer's own needs (those are the state's).
+fn device_needs(device: &DeviceView) -> Vec<Need> {
+    let here = needs::missing(&Facts::now(None));
+    let mut all = needs::missing(&Facts::now(Some(device)));
+    all.retain(|need| !here.contains(need));
+    all
+}
+
+/// Does the fix of the need called `id`, looked up again: what it was about may be over. A computer's own has no device.
+pub(crate) fn act(daemon: &DaemonHandle, device: Option<&str>, id: &str) -> Result<Value, String> {
+    let views = daemon.devices();
+    let device = device.and_then(|id| views.iter().find(|view| view.id == id));
+    let mut all = needs::missing(&Facts::now(device));
+    if let Some(device) = device {
+        let facts = PhoneFacts::from_device(device);
+        all.extend(
+            ACTIONS
+                .iter()
+                .filter_map(|(_, packet)| needs::blocker(Feature::Send(packet), &facts)),
+        );
+    }
+    let Some(need) = all.into_iter().find(|need| need.id == id) else {
+        return Ok(Value::Null);
+    };
+    // The click on this button is the grant here: no system dialog follows, until DeskLink ends.
+    if let Fix::ApproveControl(id) = &need.fix {
+        config::set_remote_desktop_token(id, Some(webrtc::desktop_session::DESK_APPROVAL));
+    }
+    Ok(json!(needs::act(daemon, &need.fix)))
+}

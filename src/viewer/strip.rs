@@ -1,7 +1,7 @@
 //! The Phone Screen window's strip: what it says about the session, control
 //! and typing (`status_notice`), with its one button; and the paced counts
-//! the window logs instead of a line per event. Pure: no GTK, tested in the
-//! parent's tests.
+//! the window logs instead of a line per event. Pure: no GTK, tested in
+//! `remote_control`'s tests.
 
 use crate::device_links::webrtc::remote_session::SessionState;
 
@@ -90,7 +90,7 @@ fn control_denied(seen: Seen) -> Notice {
 }
 
 /// What the strip's one button does.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub(crate) enum Action {
     /// Ask the phone for control again.
     RequestControl,

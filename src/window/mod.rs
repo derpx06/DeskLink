@@ -101,11 +101,10 @@ mod imp;
 mod navigation;
 mod notices;
 mod refresh;
-mod words;
+use crate::present::*;
 use blocks::*;
 #[cfg(debug_assertions)]
 use debug_verbs::*;
-use words::*;
 
 // The crate-facing surface (everything else stays inside).
 pub(crate) use blocks::{confirm, remember_send_folder, send_files_dialog};
@@ -120,8 +119,8 @@ pub(crate) fn snooze_note_reminder(id: &str, minutes: u32) {
     let now = gtk::glib::real_time() / 1_000_000;
     notes_local::change(|l| l.with_reminder(id, |r| notes_reminder::snooze(r, now, minutes)));
 }
+pub(crate) use crate::present::{device_type_icon, device_type_label};
 pub(crate) use crate::reasons::because;
-pub(crate) use words::{device_type_icon, device_type_label};
 
 /// Whether a Ctrl+digit page shortcut does anything now. Not over a dialog
 /// (as Ctrl+N is not), and the pages of a phone only for a paired one: a
@@ -639,7 +638,7 @@ pub(crate) fn can_use_feature(device: &DeviceView, packet_type: &'static str) ->
 /// Why an action on `device` cannot run now, if it cannot.
 fn unavailable_reason(device: &DeviceView) -> Option<String> {
     if device.was_reinstalled() {
-        return Some(crate::link_glyph::reinstalled_words(&device.name));
+        return Some(crate::present::reinstalled_words(&device.name));
     }
     match device.status {
         DeviceStatus::Paired if device.gave_up() => Some(format!("Can't reach {}", device.name)),

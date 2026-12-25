@@ -1,9 +1,10 @@
 //! The C interface a native window (Windows' C#, later a Mac's Swift) uses. Five functions; everything else is JSON.
 //!
 //! The window *calls* by name (`{"call": "command", "with": {"SendPing": "<device>"}}`) and the engine *says* things to
-//! it: `{"state": …}` whenever what is shown has changed, `{"event": …}`, `{"error": …}`, `{"finished": …}` once each.
+//! it: `{"state": …}` whenever what is shown has changed, `{"event": …}`, `{"error": {"words", "lasting"}}`, `{"finished": …}` once each.
 //! `docs/ENGINE-API.md` lists them. A new call is one line in [`answer`].
 
+use std::collections::HashMap;
 use std::ffi::{c_char, CString};
 use std::sync::{Mutex, OnceLock};
 
@@ -11,9 +12,16 @@ use gtk::glib;
 use serde::Deserialize;
 use serde_json::{json, Value};
 
-use crate::device_links::daemon::{self, DaemonCommand, DaemonHandle};
 use crate::device_links::asks::{self, Answered};
-use crate::device_links::{config, connection_log, dnd, glide, pairing_qr, pty, transfer_log, vault, webrtc};
+use crate::device_links::daemon::{self, DaemonCommand, DaemonHandle};
+use crate::device_links::device::DeviceView;
+use crate::device_links::{
+    config, connection_log, dnd, glide, pairing_qr, pty, transfer_log, vault, webrtc,
+};
+use crate::present;
+use crate::state::{act, state};
+use crate::viewer::{self, Viewer};
+use crate::{bucket, files};
 
 /// Raised when a call or a message changes shape, so a window never talks to an engine it does not fit.
 const VERSION: u32 = 1;
@@ -42,7 +50,10 @@ pub extern "C" fn desklink_start(say: Say) -> bool {
     crate::guard("start", false, || match start(say) {
         Ok(()) => true,
         Err(reason) => {
-            tell(say, &json!({ "error": reason }));
+            tell(
+                say,
+                &json!({ "error": { "words": reason, "lasting": true } }),
+            );
             false
         }
     })
@@ -54,16 +65,25 @@ pub extern "C" fn desklink_start(say: Say) -> bool {
 /// `text` points to `length` readable bytes.
 #[no_mangle]
 pub unsafe extern "C" fn desklink_call(text: *const u8, length: usize) -> *mut c_char {
-    let reply = crate::guard("call", json!({ "error": "DeskLink could not do that" }), || {
-        // SAFETY: the caller's promise.
-        let text = unsafe { std::slice::from_raw_parts(text, length) };
-        match serde_json::from_slice::<Call>(text).map_err(|error| error.to_string()).and_then(answer) {
-            Ok(value) => json!({ "ok": value }),
-            Err(reason) => json!({ "error": reason }),
-        }
-    });
+    let reply = crate::guard(
+        "call",
+        json!({ "error": "DeskLink could not do that" }),
+        || {
+            // SAFETY: the caller's promise.
+            let text = unsafe { std::slice::from_raw_parts(text, length) };
+            match serde_json::from_slice::<Call>(text)
+                .map_err(|error| error.to_string())
+                .and_then(answer)
+            {
+                Ok(value) => json!({ "ok": value }),
+                Err(reason) => json!({ "error": reason }),
+            }
+        },
+    );
     // JSON never holds a NUL.
-    CString::new(reply.to_string()).unwrap_or_default().into_raw()
+    CString::new(reply.to_string())
+        .unwrap_or_default()
+        .into_raw()
 }
 
 /// # Safety
@@ -95,7 +115,9 @@ pub extern "C" fn desklink_stop() {
 /// shows one, `--check` prints what works on this computer. -1: none of these.
 #[no_mangle]
 pub extern "C" fn desklink_console() -> i32 {
-    let args: Vec<String> = std::env::args_os().map(|arg| arg.to_string_lossy().into_owned()).collect();
+    let args: Vec<String> = std::env::args_os()
+        .map(|arg| arg.to_string_lossy().into_owned())
+        .collect();
     crate::guard("console", 1, || {
         if args.get(1).is_some_and(|arg| arg == "--terminal-host") {
             return pty::hostd::run(args.get(2).is_some_and(|arg| arg == "--foreground"));
@@ -119,7 +141,8 @@ fn start(say: Say) -> Result<(), String> {
     if ENGINE.get().is_some() {
         return Err("DeskLink is already running".into());
     }
-    gst::init().map_err(|error| format!("DeskLink's sound and picture parts could not start: {error}"))?;
+    gst::init()
+        .map_err(|error| format!("DeskLink's sound and picture parts could not start: {error}"))?;
     let main = glib::MainLoop::new(None, false);
     let engine = Engine {
         daemon: DaemonHandle::start(crate::platform::Platform::current()),
@@ -164,7 +187,12 @@ fn spawn(name: &str, body: impl FnOnce() + Send + 'static) -> Result<(), String>
 
 /// Says what is new since the last look.
 fn look() {
-    let Some(Engine { daemon, say, said, .. }) = ENGINE.get() else { return };
+    let Some(Engine {
+        daemon, say, said, ..
+    }) = ENGINE.get()
+    else {
+        return;
+    };
     let state = state(daemon).to_string();
     let mut last = said.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
     if *last != state {
@@ -174,7 +202,16 @@ fn look() {
     }
     drop(last);
     for error in daemon.drain_errors() {
-        tell(*say, &json!({ "error": error }));
+        let (words, lasting) = present::friendly_error(&error);
+        debug_log!("[Error] {error}");
+        tell(
+            *say,
+            &json!({ "error": { "words": words, "lasting": lasting } }),
+        );
+    }
+    // What an add to the Bucket left out (too big, too deep, full).
+    while let Some(words) = crate::device_links::folders::take_report() {
+        tell(*say, &json!({ "say": words }));
     }
     for event in daemon.drain_events() {
         tell(*say, &json!({ "event": event }));
@@ -184,32 +221,12 @@ fn look() {
     }
 }
 
-fn state(daemon: &DaemonHandle) -> Value {
-    let mut settings = json!(config::app_settings());
-    // The window needs to know there is a password, never its hash.
-    if let Some(password) = settings.get_mut("session_password") {
-        *password = json!(!password.is_null());
-    }
-    let devices = daemon.devices();
-    let waiting: Vec<Value> = asks::incoming()
-        .iter()
-        .filter_map(|ask| {
-            let from = devices.iter().find(|device| device.id == ask.device)?;
-            Some(json!({ "device": ask.device, "key": ask.key, "words": asks::prompt(&from.name, ask.key)? }))
-        })
-        .collect();
-    json!({
-        "phones": match daemon.paired_phones() {
-            daemon::handle::PairedPhones::Pending => "loading",
-            daemon::handle::PairedPhones::Known => "known",
-            daemon::handle::PairedPhones::Unknown => "unknown",
-        },
-        "devices": devices,
-        "transfers": daemon.transfer_rows(),
-        "pairing_code": pairing_qr::current_uri(),
-        "asks": waiting,
-        "settings": settings,
-    })
+/// The open windows on devices' screens, by device.
+fn viewers() -> std::sync::MutexGuard<'static, HashMap<String, Viewer>> {
+    static OPEN: OnceLock<Mutex<HashMap<String, Viewer>>> = OnceLock::new();
+    OPEN.get_or_init(Mutex::default)
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner())
 }
 
 #[derive(Deserialize)]
@@ -229,13 +246,17 @@ fn answer(call: Call) -> Result<Value, String> {
     match call.call.as_str() {
         "command" => engine.daemon.send(with(call.with)?),
         "look" => look(),
+        "state" => return Ok(state(&engine.daemon)),
         "visible" => {
             daemon::set_ui_visible(with(call.with)?);
             glib::MainContext::default().invoke(crate::ticker::nudge_all);
         }
         "qr" => {
             let (side, dark) = pairing_qr::modules(&with::<String>(call.with)?)?;
-            let dark: String = dark.iter().map(|&dark| if dark { '1' } else { '0' }).collect();
+            let dark: String = dark
+                .iter()
+                .map(|&dark| if dark { '1' } else { '0' })
+                .collect();
             return Ok(json!({ "side": side, "dark": dark }));
         }
         "this_computer" => {
@@ -250,8 +271,98 @@ fn answer(call: Call) -> Result<Value, String> {
                 Answered::Expired => return Err("That request has expired".into()),
                 Answered::Done(words) => return Ok(json!(words)),
                 // No system dialog follows: this click is the grant, until DeskLink ends.
-                Answered::Control => {
-                    config::set_remote_desktop_token(&device, Some(webrtc::desktop_session::DESK_APPROVAL))
+                Answered::Control => config::set_remote_desktop_token(
+                    &device,
+                    Some(webrtc::desktop_session::DESK_APPROVAL),
+                ),
+            }
+        }
+        // The fix of one of the needs in the state.
+        "fix" => {
+            let (device, id): (Option<String>, String) = with(call.with)?;
+            return act(&engine.daemon, device.as_deref(), &id);
+        }
+        // What moves now, for a page that follows it more closely than the state does.
+        "transfers" => return Ok(json!(files::transfers(&engine.daemon))),
+        "settle_failure" => {
+            let (id, again): (String, bool) = with(call.with)?;
+            files::settle(&engine.daemon, &id, again);
+        }
+        "bucket" => {
+            let (device, what): (String, bucket::Do) = with(call.with)?;
+            bucket::act(&device, what)?;
+        }
+        // What came and went: [device, its name, filter]. Looks at every file, so not for the window's thread.
+        "files" => {
+            let (device, name, filter): (String, String, String) = with(call.with)?;
+            return Ok(files::history(&device, &name, &filter));
+        }
+        "unlist_file" => {
+            let (device, ts, path): (String, u64, String) = with(call.with)?;
+            files::unlist(&device, ts, &path);
+        }
+        // A window on a device's screen (`viewer`): opened, looked at a few times a second, closed.
+        "viewer_open" => {
+            let device: String = with(call.with)?;
+            let viewer = Viewer::open(&engine.daemon, &device);
+            viewers().insert(device, viewer);
+        }
+        "viewer_close" => {
+            if let Some(viewer) = viewers().remove(&with::<String>(call.with)?) {
+                viewer.close(&engine.daemon);
+            }
+        }
+        "viewer_look" => {
+            let device: String = with(call.with)?;
+            let views = engine.daemon.devices();
+            let view = views.iter().find(|view| view.id == device);
+            let picture =
+                webrtc::screen::stream_for(&device).is_some_and(|stream| stream.sink().is_some());
+            let mut open = viewers();
+            let look = open.get_mut(&device).ok_or("That window is closed")?.look(
+                &engine.daemon,
+                view,
+                picture,
+            );
+            return Ok(json!({
+                "picture": picture,
+                "control": look.lease,
+                "heading": look.named.heading(),
+                "over": look.named.is_final(),
+                "words": look.words,
+                "notice": look.notice.as_ref().map(|notice| json!({
+                    "words": notice.text,
+                    "button": notice.button.map(|(label, action)| json!({ "label": label, "action": action })),
+                })),
+                "ask_again": look.ask_again,
+                "screen": viewer::session_phone_screen(&device),
+                "phone_keys": !view.is_some_and(|view| view.lacks("unlock.approve")),
+                "hearing": webrtc::audio_session::hearing_system(&device),
+            }));
+        }
+        "viewer_ask_again" => {
+            if let Some(viewer) = viewers().get_mut(&with::<String>(call.with)?) {
+                viewer.ask_again(&engine.daemon);
+            }
+        }
+        "viewer_press" => {
+            let (device, action): (String, viewer::Action) = with(call.with)?;
+            if let Some(viewer) = viewers().get_mut(&device) {
+                viewer.press(&engine.daemon, action);
+            }
+        }
+        // The mouse, in the phone's own pixels; and what is typed.
+        "viewer_point" | "viewer_type" => {
+            let (device, body): (String, serde_json::Map<String, Value>) = with(call.with)?;
+            if let Some(viewer) = viewers().get_mut(&device) {
+                if call.call == "viewer_point" {
+                    viewer.send(&engine.daemon, body);
+                } else {
+                    viewer.type_in(
+                        &engine.daemon,
+                        body,
+                        webrtc::screen::stream_for(&device).is_some(),
+                    );
                 }
             }
         }
@@ -259,11 +370,16 @@ fn answer(call: Call) -> Result<Value, String> {
         "picture" => {
             let device: String = with(call.with)?;
             let stream = webrtc::screen::stream_for(&device);
-            return Ok(json!(stream.and_then(|stream| webrtc::desk_screen::picture_of(stream.sink()?))));
+            return Ok(json!(stream.and_then(|stream| {
+                webrtc::desk_screen::picture_of(stream.sink()?)
+            })));
         }
         "picture_size" => {
             let (device, width, height): (String, u32, u32) = with(call.with)?;
-            if let Some(sink) = webrtc::screen::stream_for(&device).as_ref().and_then(|stream| stream.sink()) {
+            if let Some(sink) = webrtc::screen::stream_for(&device)
+                .as_ref()
+                .and_then(|stream| stream.sink())
+            {
                 webrtc::desk_screen::resize_picture(sink, width, height);
             }
         }
@@ -281,33 +397,62 @@ mod tests {
     #[test]
     fn a_command_reads_from_the_words_the_window_sends() {
         let read = |text: &str| serde_json::from_str::<DaemonCommand>(text);
-        assert!(matches!(read(r#""StartQrPairing""#), Ok(DaemonCommand::StartQrPairing)));
-        assert!(matches!(read(r#"{"SendPing":"p"}"#), Ok(DaemonCommand::SendPing(id)) if id == "p"));
+        assert!(matches!(
+            read(r#""StartQrPairing""#),
+            Ok(DaemonCommand::StartQrPairing)
+        ));
+        assert!(
+            matches!(read(r#"{"SendPing":"p"}"#), Ok(DaemonCommand::SendPing(id)) if id == "p")
+        );
         assert!(matches!(
             read(r#"{"SendFile":["p","C:\\x\\é.txt"]}"#),
             Ok(DaemonCommand::SendFile(_, path)) if path.ends_with(r"C:\x\é.txt")
         ));
-        assert!(matches!(read(r#"{"SetGlide":["p","right"]}"#), Ok(DaemonCommand::SetGlide(_, Some(_)))));
-        assert!(matches!(read(r#"{"DialAddress":["p","192.168.1.20"]}"#), Ok(DaemonCommand::DialAddress(..))));
+        assert!(matches!(
+            read(r#"{"SetGlide":["p","right"]}"#),
+            Ok(DaemonCommand::SetGlide(_, Some(_)))
+        ));
+        assert!(matches!(
+            read(r#"{"DialAddress":["p","192.168.1.20"]}"#),
+            Ok(DaemonCommand::DialAddress(..))
+        ));
         // The same words a person sees for a bad address.
-        assert!(read(r#"{"DialAddress":["p","a b"]}"#).unwrap_err().to_string().contains("no spaces"));
+        assert!(read(r#"{"DialAddress":["p","a b"]}"#)
+            .unwrap_err()
+            .to_string()
+            .contains("no spaces"));
         assert!(read(r#"{"FormatDisk":"C"}"#).is_err());
     }
 
     #[test]
     fn an_event_says_its_name_and_what_it_carries() {
-        let event = DaemonEvent::CallRefused { message: "Busy".into() };
-        assert_eq!(json!({ "event": event }).to_string(), r#"{"event":{"CallRefused":{"message":"Busy"}}}"#);
+        let event = DaemonEvent::CallRefused {
+            message: "Busy".into(),
+        };
+        assert_eq!(
+            json!({ "event": event }).to_string(),
+            r#"{"event":{"CallRefused":{"message":"Busy"}}}"#
+        );
     }
 
     /// Nothing a window sends may bring the process down.
     #[test]
     fn a_bad_call_is_answered_not_fatal() {
-        for text in [&b""[..], b"{", b"[]", b"\xff\xfe", br#"{"call":"nope"}"#, br#"{"call":"command","with":7}"#] {
+        for text in [
+            &b""[..],
+            b"{",
+            b"[]",
+            b"\xff\xfe",
+            br#"{"call":"nope"}"#,
+            br#"{"call":"command","with":7}"#,
+        ] {
             // SAFETY: a real slice; the answer is read, then freed once.
             unsafe {
                 let answer = desklink_call(text.as_ptr(), text.len());
-                let said = std::ffi::CStr::from_ptr(answer).to_str().unwrap().to_owned();
+                let said = std::ffi::CStr::from_ptr(answer)
+                    .to_str()
+                    .unwrap()
+                    .to_owned();
                 desklink_free(answer);
                 assert!(said.starts_with(r#"{"error":"#), "{said}");
             }

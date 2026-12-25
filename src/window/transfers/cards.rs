@@ -30,11 +30,7 @@ fn size_and_day(entry: &LoggedFile) -> String {
 }
 
 fn when(entry: &LoggedFile) -> String {
-    glib::DateTime::from_unix_local(entry.ts as i64)
-        .ok()
-        .zip(glib::DateTime::now_local().ok())
-        .map(|(when, now)| when_words(&now, &when))
-        .unwrap_or_default()
+    since(entry.ts)
 }
 
 /// "From Pixel 9 · 12:40" or "To Pixel 9 · Yesterday 18:32".

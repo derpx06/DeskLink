@@ -1,0 +1,107 @@
+using System.ComponentModel;
+using System.Diagnostics;
+using DeskLink.Engine;
+using DeskLink.Shell;
+using Microsoft.UI.Xaml;
+using Microsoft.Windows.Storage.Pickers;
+using Windows.ApplicationModel.DataTransfer;
+using Windows.Storage;
+
+namespace DeskLink.Model;
+
+/// <summary>What is done with files, the same from every place that offers it.</summary>
+static class Files
+{
+    /// <summary>Lets the person choose files and sends them, or says why it cannot.</summary>
+    public static async Task Choose(XamlRoot root, Device device)
+    {
+        if (await Refused(root, device)) return;
+        var picker = new FileOpenPicker(App.Main.AppWindow.Id) { CommitButtonText = "Send" };
+        Send(device, (await picker.PickMultipleFilesAsync()).Select(file => file.Path));
+    }
+
+    public static bool Holds(DragEventArgs e) => e.DataView.Contains(StandardDataFormats.StorageItems);
+
+    /// <summary>What was dropped; it is only there while the drop is held open.</summary>
+    public static async Task<IReadOnlyList<IStorageItem>> Items(DragEventArgs e)
+    {
+        var held = e.GetDeferral();
+        try { return await e.DataView.GetStorageItemsAsync(); }
+        finally { held.Complete(); }
+    }
+
+    /// <summary>Something is dragged over a place that sends to <paramref name="device"/>.</summary>
+    public static void Over(DragEventArgs e, Device device)
+    {
+        if (e.Handled || !Holds(e)) return;
+        e.AcceptedOperation = DataPackageOperation.Copy;
+        e.DragUIOverride.Caption = $"Send to {device.Name}";
+    }
+
+    public static async Task Dropped(DragEventArgs e, XamlRoot root, Device device)
+    {
+        if (e.Handled || !Holds(e)) return;
+        var items = await Items(e);
+        if (await Refused(root, device)) return;
+        Send(device, items.OfType<StorageFile>().Select(file => file.Path));
+        if (items.FirstOrDefault(item => item is StorageFolder) is { } folder)
+            App.Main.Say($"\u201C{folder.Name}\u201D is a folder. Put it in the Bucket, or compress it to a ZIP file and send that.");
+    }
+
+    static async Task<bool> Refused(XamlRoot root, Device device)
+    {
+        if (device.Blocker("files") is not { } why) return false;
+        await Explain.Show(root, why, device.Id);
+        return true;
+    }
+
+    public static void Send(Device device, IEnumerable<string> paths)
+    {
+        foreach (var path in paths) Desk.Send("SendFile", device.Id, path);
+    }
+
+    /// <summary>Opens a file or a folder with whatever Windows opens it with.</summary>
+    public static void Open(string path)
+    {
+        try { Process.Start(new ProcessStartInfo(path) { UseShellExecute = true })?.Dispose(); }
+        // Closed without choosing a program: that is an answer, not a fault.
+        catch (Win32Exception e) when (e.NativeErrorCode == 1223) { }
+        catch (Win32Exception e) { App.Main.Say($"Windows could not open {Path.GetFileName(path)}: {e.Message}"); }
+    }
+
+    public static void ShowInFolder(string path) => Process.Start("explorer.exe", $"/select,\"{path}\"").Dispose();
+
+    /// <summary>The folder received files are saved in.</summary>
+    public static void OpenReceived()
+    {
+        if ((string?)Desk.Call("downloads") is not { } folder) return;
+        Directory.CreateDirectory(folder);
+        Open(folder);
+    }
+
+    /// <summary>Puts a file where another program can paste it, or takes it along in a drag.</summary>
+    public static void Carry(DataPackage data, params string[] paths) =>
+        data.SetDataProvider(StandardDataFormats.StorageItems, async request =>
+        {
+            var held = request.GetDeferral();
+            try
+            {
+                var files = new List<IStorageItem>();
+                foreach (var path in paths) files.Add(await StorageFile.GetFileFromPathAsync(path));
+                request.SetData(files);
+            }
+            catch (IOException e) { Log.Write($"A file could not be taken along: {e.Message}"); }
+            finally { held.Complete(); }
+        });
+
+    /// <summary>Segoe's drawing for a kind of file.</summary>
+    public static string Glyph(string kind) => kind switch
+    {
+        "image" => "\uEB9F",
+        "video" => "\uE714",
+        "audio" => "\uE8D6",
+        "pdf" => "\uEA90",
+        "archive" => "\uF012",
+        _ => "\uE8A5",
+    };
+}

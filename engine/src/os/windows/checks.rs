@@ -14,12 +14,21 @@ const FIRST_WINDOWS_11: u32 = 22000;
 pub(crate) fn build() -> u32 {
     static BUILD: std::sync::OnceLock<u32> = std::sync::OnceLock::new();
     *BUILD.get_or_init(|| {
-        registry::machine_text(VERSION_KEY, "CurrentBuildNumber").and_then(|text| text.parse().ok()).unwrap_or(0)
+        registry::machine_text(VERSION_KEY, "CurrentBuildNumber")
+            .and_then(|text| text.parse().ok())
+            .unwrap_or(0)
     })
 }
 
 fn row(id: &'static str, title: &'static str, level: Level, detail: &str) -> Check {
-    Check { id, title, level, detail: detail.to_string(), install: None, tech: String::new() }
+    Check {
+        id,
+        title,
+        level,
+        detail: detail.to_string(),
+        install: None,
+        tech: String::new(),
+    }
 }
 
 /// The facts the rows are judged by, so a test can fake any computer.
@@ -31,10 +40,18 @@ struct Facts<'a> {
 
 fn rows(facts: &Facts) -> Vec<Check> {
     let has = facts.has;
-    let missing: Vec<&str> =
-        crate::device_links::webrtc::REQUIRED_ELEMENTS.iter().copied().filter(|name| !has(name)).collect();
+    let missing: Vec<&str> = crate::device_links::webrtc::REQUIRED_ELEMENTS
+        .iter()
+        .copied()
+        .filter(|name| !has(name))
+        .collect();
     let part = |id, title, works: bool, good: &str, bad: &str| {
-        row(id, title, if works { Level::Ok } else { Level::Missing }, if works { good } else { bad })
+        row(
+            id,
+            title,
+            if works { Level::Ok } else { Level::Missing },
+            if works { good } else { bad },
+        )
     };
     const REPAIR: &str = "Part of DeskLink is missing. Install DeskLink again to repair it.";
     let mut out = vec![
@@ -116,7 +133,9 @@ pub(crate) fn look() -> Vec<Check> {
 fn config_writable() -> bool {
     let dir = crate::device_links::config::desklink_config_root();
     let probe = dir.join(".write-test");
-    let written = std::fs::create_dir_all(&dir).and_then(|()| std::fs::write(&probe, b"x")).is_ok();
+    let written = std::fs::create_dir_all(&dir)
+        .and_then(|()| std::fs::write(&probe, b"x"))
+        .is_ok();
     let _ = std::fs::remove_file(probe);
     written
 }
@@ -131,9 +150,19 @@ mod tests {
 
     #[test]
     fn a_complete_install_works_and_a_broken_one_says_how_to_repair_it() {
-        let whole = rows(&Facts { build: 26100, has: &|_| true, config_writable: true });
-        assert!(["link", "share", "view", "sound", "storage"].iter().all(|id| level(&whole, id) == Level::Ok));
-        let broken = rows(&Facts { build: 17763, has: &|name| name != "webrtcbin", config_writable: false });
+        let whole = rows(&Facts {
+            build: 26100,
+            has: &|_| true,
+            config_writable: true,
+        });
+        assert!(["link", "share", "view", "sound", "storage"]
+            .iter()
+            .all(|id| level(&whole, id) == Level::Ok));
+        let broken = rows(&Facts {
+            build: 17763,
+            has: &|name| name != "webrtcbin",
+            config_writable: false,
+        });
         assert_eq!(level(&broken, "link"), Level::Missing);
         assert_eq!(level(&broken, "storage"), Level::Missing);
         assert!(broken.iter().all(|row| !row.detail.is_empty()));

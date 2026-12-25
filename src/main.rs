@@ -88,12 +88,12 @@ mod device_links;
 mod dnd_desktop;
 mod image_limits;
 mod kde;
-mod link_glyph;
 mod notice_text;
 mod pdf;
 mod peer_words;
 mod phone_mpris;
 mod platform;
+mod present;
 mod protocol;
 #[cfg(test)]
 mod readiness_guards;
@@ -122,6 +122,7 @@ mod ticker;
 mod transfer_notice;
 mod tray;
 mod update;
+mod viewer;
 mod window;
 
 use self::application::DesklinkApplication;

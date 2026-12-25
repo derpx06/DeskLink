@@ -1,0 +1,30 @@
+using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Media;
+
+namespace DeskLink.Theme;
+
+/// <summary>Small helpers the pages bind to.</summary>
+static class Show
+{
+    public static Visibility If(bool shown) => shown ? Visibility.Visible : Visibility.Collapsed;
+    public static Visibility Unless(bool hidden) => If(!hidden);
+    public static Visibility IfAny(string? words) => If(!string.IsNullOrEmpty(words));
+
+    /// <summary>The colour of a state: "good", "warn", "bad", else quiet. Always beside a word that says the same.</summary>
+    public static Brush Tone(string? tone, ElementTheme theme) => Brush(tone switch
+    {
+        "good" => "DlGoodBrush",
+        "warn" => "DlWarnBrush",
+        "bad" => "DlBadBrush",
+        _ => "DlHintBrush",
+    }, theme);
+
+    /// <summary>One of Theme/Colors.xaml's brushes as it is in <paramref name="theme"/> now.</summary>
+    static Brush Brush(string name, ElementTheme theme)
+    {
+        var colours = Application.Current.Resources.MergedDictionaries.First(d => d.ContainsKey(name));
+        var key = new Windows.UI.ViewManagement.AccessibilitySettings().HighContrast ? "HighContrast"
+            : theme == ElementTheme.Light ? "Light" : "Default";
+        return (Brush)((ResourceDictionary)colours.ThemeDictionaries[key])[name];
+    }
+}

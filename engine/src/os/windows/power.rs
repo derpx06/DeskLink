@@ -6,8 +6,9 @@ use std::time::Duration;
 
 use windows_sys::Win32::Foundation::{CloseHandle, HANDLE, INVALID_HANDLE_VALUE};
 use windows_sys::Win32::System::Power::{
-    PowerClearRequest, PowerCreateRequest, PowerRegisterSuspendResumeNotification, PowerRequestExecutionRequired,
-    PowerRequestSystemRequired, PowerSetRequest, DEVICE_NOTIFY_SUBSCRIBE_PARAMETERS,
+    PowerClearRequest, PowerCreateRequest, PowerRegisterSuspendResumeNotification,
+    PowerRequestExecutionRequired, PowerRequestSystemRequired, PowerSetRequest,
+    DEVICE_NOTIFY_SUBSCRIBE_PARAMETERS,
 };
 use windows_sys::Win32::System::SystemInformation::GetTickCount;
 use windows_sys::Win32::System::Threading::{
@@ -41,7 +42,9 @@ pub(super) fn stay_awake(why: &str) -> Result<impl std::any::Any + Send, String>
     let context = REASON_CONTEXT {
         Version: 0, // POWER_REQUEST_CONTEXT_VERSION
         Flags: POWER_REQUEST_CONTEXT_SIMPLE_STRING,
-        Reason: REASON_CONTEXT_0 { SimpleReasonString: why.as_mut_ptr() },
+        Reason: REASON_CONTEXT_0 {
+            SimpleReasonString: why.as_mut_ptr(),
+        },
     };
     // SAFETY: the reason outlives the call, which copies it.
     let handle = unsafe { PowerCreateRequest(&context) };
@@ -59,7 +62,10 @@ pub(super) fn stay_awake(why: &str) -> Result<impl std::any::Any + Send, String>
 }
 
 pub(super) fn idle() -> Option<bool> {
-    let mut last = LASTINPUTINFO { cbSize: std::mem::size_of::<LASTINPUTINFO>() as u32, dwTime: 0 };
+    let mut last = LASTINPUTINFO {
+        cbSize: std::mem::size_of::<LASTINPUTINFO>() as u32,
+        dwTime: 0,
+    };
     // SAFETY: a valid struct of the size it states.
     if unsafe { GetLastInputInfo(&mut last) } == 0 {
         return None;

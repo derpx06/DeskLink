@@ -243,7 +243,7 @@ pub(in crate::window) fn modified_words(modified: i64) -> String {
     glib::DateTime::from_unix_local(modified / 1000)
         .ok()
         .zip(now.as_ref())
-        .map(|(when, now)| super::history::time_label(now, &when))
+        .map(|(when, now)| crate::present::when::time_label(now, &when))
         .unwrap_or_default()
 }
 

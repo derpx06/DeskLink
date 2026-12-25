@@ -8,14 +8,14 @@ use crate::reasons::{has_jargon, looks_technical};
 
 const OFFLINE: &str = "This computer is offline. DeskLink reconnects when the network is back.";
 
-pub(super) fn is_offline_message(message: &str) -> bool {
+pub(crate) fn is_offline_message(message: &str) -> bool {
     message == OFFLINE
 }
 
 /// A daemon error in plain words, and whether it is a lasting state (shown
 /// as a banner) rather than a passing failure (a toast). Unknown errors keep
 /// their text, minus the "(os error N)" tail.
-pub(super) fn friendly_error(raw: &str) -> (String, bool) {
+pub(crate) fn friendly_error(raw: &str) -> (String, bool) {
     let lower = raw.to_lowercase();
     let has = |needles: &[&str]| needles.iter().any(|needle| lower.contains(needle));
     // The settings save names itself (see `Config::save`); any other file
@@ -191,7 +191,7 @@ pub(super) fn friendly_error(raw: &str) -> (String, bool) {
 /// What the Home hero says about a connection error, and the technical text
 /// for a "Details" disclosure when it differs. Everything shown on the hero
 /// goes through here: nothing the system or a library said is shown as is.
-pub(super) fn hero_error_words(raw: &str) -> (String, Option<String>) {
+pub(crate) fn hero_error_words(raw: &str) -> (String, Option<String>) {
     let (words, _) = friendly_error(raw);
     // The table found nothing: the text is the library's own. It stays out of
     // the hero (it is behind Details) unless it already reads as a sentence.
@@ -214,36 +214,13 @@ pub(super) fn hero_error_words(raw: &str) -> (String, Option<String>) {
 /// behind Details).
 const SOMETHING_WENT_WRONG: &str = "Something went wrong. Open Details to see more.";
 
-/// A device's glyph and the word for it, from the identity packet's type
-/// ("phone", "tablet", "tv", "laptop", "desktop"). The glyphs are bundled in
-/// the app's resources, so every distribution shows the same distinct ones.
-pub(super) fn device_kind(device_type: &str) -> (&'static str, &'static str) {
-    match device_type.to_lowercase().as_str() {
-        "phone" | "smartphone" => ("desklink-device-phone-symbolic", "Phone"),
-        "tablet" => ("desklink-device-tablet-symbolic", "Tablet"),
-        "tv" | "television" => ("desklink-device-tv-symbolic", "TV"),
-        "laptop" => ("desklink-device-laptop-symbolic", "Laptop"),
-        "desktop" => ("desklink-device-desktop-symbolic", "Computer"),
-        _ => ("desklink-device-generic-symbolic", "Device"),
-    }
-}
-
-pub(crate) fn device_type_icon(device_type: &str) -> &'static str {
-    device_kind(device_type).0
-}
-
-/// "phone" → "Phone", "tv" → "TV".
-pub(crate) fn device_type_label(device_type: &str) -> String {
-    device_kind(device_type).1.to_string()
-}
-
-/// "482913" → "482 913": two groups read aloud and compare more easily.
 /// Said where a "Copy command" button holds what to install: the package
 /// names stay behind the button, the words stay plain.
-pub(super) const INSTALL_HINT: &str =
+pub(crate) const INSTALL_HINT: &str =
     "To install what is missing, copy the command and paste it into a terminal.";
 
-pub(super) fn spaced_code(code: &str) -> String {
+/// "482913" → "482 913": two groups read aloud and compare more easily.
+pub(crate) fn spaced_code(code: &str) -> String {
     let digits: Vec<char> = code.chars().collect();
     if digits.len() == 6 {
         format!(

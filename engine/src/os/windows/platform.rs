@@ -131,7 +131,11 @@ impl HandsFree for Windows {
     fn carrying(&self, _address: &str) -> bool {
         false
     }
-    fn pair(&self, _phone_name: &str, _step: Rc<dyn Fn(PairStep)>) -> Result<Box<dyn std::any::Any>, String> {
+    fn pair(
+        &self,
+        _phone_name: &str,
+        _step: Rc<dyn Fn(PairStep)>,
+    ) -> Result<Box<dyn std::any::Any>, String> {
         Err(NO_CALLS.into())
     }
 }

@@ -27,6 +27,7 @@ use super::{ellipsized, text, toast_from, DesklinkWindow};
 use crate::device_links::device::DeviceView;
 use crate::device_links::folders::{self, Item, ItemState, PairView, Phase, Side, BUCKET_ID};
 use crate::device_links::transfer_log::LoggedFile;
+use crate::present::bucket::*;
 
 mod adding;
 mod arrange;
@@ -231,20 +232,10 @@ fn overview_region(win: &DesklinkWindow, view: &PairView, device: &DeviceView) -
         bar.add_css_class("dl-bucket-bar");
         bar.update_property(&[gtk::accessible::Property::Label("Bucket space used")]);
         region.append(&bar);
-        let counts = Counts {
-            total: view.items.len(),
-            synced: view
-                .items
-                .iter()
-                .filter(|item| item.state == ItemState::Synced)
-                .count(),
-            failed: view
-                .items
-                .iter()
-                .filter(|item| item.state == ItemState::Failed)
-                .count(),
-            paused: crate::bucket_progress::summary(&device.id).is_some_and(|sum| sum.paused),
-        };
+        let counts = counts(
+            view,
+            crate::bucket_progress::summary(&device.id).is_some_and(|sum| sum.paused),
+        );
         let (status, _) = sync_status(
             device.feature_transport_ready,
             &device.name,
@@ -320,12 +311,6 @@ pub(super) fn asked(device_id: &str) -> bool {
             .any(|offer| offer.device == device_id && offer.bucket)
 }
 
-/// "A folder that is the same on this computer and Pixel 9": the Bucket's
-/// one line (`UI-REDESIGN.md` 5.2).
-fn one_liner(device: &str) -> String {
-    format!("A folder that is the same on this computer and {device}.")
-}
-
 /// Before the Bucket is on: what it is, one button. A flat panel, the
 /// buttons at its end (under the words on a narrow window).
 fn off_card(device: &DeviceView, asked: bool) -> gtk::Box {
@@ -346,22 +331,14 @@ fn off_card(device: &DeviceView, asked: bool) -> gtk::Box {
         .valign(gtk::Align::Center)
         .build();
     let title = super::wrapped(
-        if asked {
-            "Turn on the Bucket?"
-        } else {
-            "Bucket"
-        },
+        if asked { ASKED.0 } else { "Bucket" },
         &["files-bucket-title"],
     );
     title.set_accessible_role(gtk::AccessibleRole::Heading);
     words.append(&title);
     words.append(&super::wrapped(
         &if asked {
-            format!(
-                "{} asked for a Bucket with this computer: what either of you puts in it shows up on \
-                 both, and removing it removes it from both.",
-                device.name
-            )
+            format!("{} {}", device.name, ASKED.1)
         } else {
             one_liner(&device.name)
         },
@@ -419,10 +396,7 @@ fn waiting_card(view: &PairView, device: &DeviceView) -> gtk::Box {
         ui_kit::banner::BannerKind::Info,
         "desklink-directory-sync-symbolic",
         &format!("Waiting for {}", device.name),
-        Some(
-            "Open DeskLink on the device and choose where its Bucket goes. You can add things \
-             here already.",
-        ),
+        Some(WAITING),
     );
     notice.root.add_css_class("files-notice");
     let cancel = ui_kit::button(ButtonKind::Text, "Cancel", None);
@@ -443,7 +417,7 @@ fn synced_words(at: Option<i64>) -> Option<String> {
         2..=59 => format!("Last synced {minutes} min ago"),
         _ => format!(
             "Last synced {}",
-            super::history::time_label(&now, &at).to_lowercase()
+            crate::present::when::time_label(&now, &at).to_lowercase()
         ),
     })
 }

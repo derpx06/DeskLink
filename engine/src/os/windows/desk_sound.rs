@@ -4,7 +4,8 @@ use gst::prelude::*;
 
 use crate::device_links::webrtc::audio::{Output, Source, SOUND_SOURCE};
 
-const NO_MICROPHONE: &str = "Windows lets no app act as a microphone without a driver, so your device's microphone \
+const NO_MICROPHONE: &str =
+    "Windows lets no app act as a microphone without a driver, so your device's microphone \
                              can be heard here but not picked in other apps.";
 
 pub(crate) fn sink(output: Output, _phone: &str) -> Result<gst::Element, String> {

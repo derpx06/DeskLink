@@ -1,0 +1,176 @@
+<Page x:Class="DeskLink.Pages.HomePage"
+      xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+      xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+      xmlns:model="using:DeskLink.Model"
+      xmlns:views="using:DeskLink.Views">
+    <Grid>
+        <VisualStateManager.VisualStateGroups>
+            <VisualStateGroup>
+                <VisualState>
+                    <VisualState.StateTriggers><AdaptiveTrigger MinWindowWidth="1000" /></VisualState.StateTriggers>
+                </VisualState>
+                <!-- Narrow: one column, a smaller name, tighter edges. -->
+                <VisualState>
+                    <VisualState.StateTriggers><AdaptiveTrigger MinWindowWidth="0" /></VisualState.StateTriggers>
+                    <VisualState.Setters>
+                        <Setter Target="Body.Padding" Value="24,20,24,28" />
+                        <Setter Target="Who.FontSize" Value="48" />
+                        <Setter Target="Who.LineHeight" Value="52" />
+                        <Setter Target="LeadLeft.Width" Value="*" />
+                        <Setter Target="LeadRight.Width" Value="0" />
+                        <Setter Target="Quick.(Grid.Row)" Value="1" />
+                        <Setter Target="Quick.(Grid.Column)" Value="0" />
+                        <Setter Target="Lead.ColumnSpacing" Value="0" />
+                        <Setter Target="PairRight.Width" Value="0" />
+                        <Setter Target="NotesCard.(Grid.Row)" Value="1" />
+                        <Setter Target="NotesCard.(Grid.Column)" Value="0" />
+                        <Setter Target="Lists.ColumnSpacing" Value="0" />
+                    </VisualState.Setters>
+                </VisualState>
+            </VisualStateGroup>
+        </VisualStateManager.VisualStateGroups>
+
+        <ScrollViewer>
+            <StackPanel x:Name="Body" Visibility="Collapsed" MaxWidth="1160" Padding="44,28,44,40" Spacing="16">
+                <!-- Who, and how it is. -->
+                <Grid ColumnDefinitions="*,Auto" Margin="0,0,0,8">
+                    <StackPanel Spacing="8">
+                        <TextBlock x:Name="Who" Style="{StaticResource DlPageTitle}"><Run x:Name="NameLead" /><Run x:Name="NameAccent" FontFamily="{StaticResource DlSerifItalic}" FontStyle="Italic" Foreground="{ThemeResource DlAccentBrush}" /></TextBlock>
+                        <StackPanel Orientation="Horizontal" Spacing="8">
+                            <Ellipse x:Name="Dot" Width="8" Height="8" VerticalAlignment="Center" />
+                            <TextBlock x:Name="Status" Style="{StaticResource DlStrong}" />
+                            <TextBlock x:Name="Detail" Style="{StaticResource DlDim}" TextWrapping="NoWrap" />
+                        </StackPanel>
+                    </StackPanel>
+                    <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Top" Margin="0,12,0,0">
+                        <Border x:Name="Battery" Background="{ThemeResource DlCardBrush}" BorderBrush="{ThemeResource DlCardLineBrush}" BorderThickness="1"
+                                CornerRadius="8" Padding="12,0" Height="36">
+                            <StackPanel Orientation="Horizontal" Spacing="8">
+                                <FontIcon x:Name="BatteryIcon" FontSize="16" />
+                                <TextBlock x:Name="BatteryWords" Style="{StaticResource DlStrong}" VerticalAlignment="Center" />
+                            </StackPanel>
+                        </Border>
+                        <Button Height="36" Width="36" Padding="0" AutomationProperties.Name="More" ToolTipService.ToolTip="More">
+                            <FontIcon Glyph="&#xE712;" FontSize="16" />
+                            <Button.Flyout>
+                                <MenuFlyout Placement="BottomEdgeAlignedRight">
+                                    <MenuFlyoutItem Text="Say hello" Click="Ping"><MenuFlyoutItem.Icon><FontIcon Glyph="&#xE76E;" /></MenuFlyoutItem.Icon></MenuFlyoutItem>
+                                    <MenuFlyoutSeparator />
+                                    <MenuFlyoutItem Text="Unpair" Click="Unpair"><MenuFlyoutItem.Icon><FontIcon Glyph="&#xE8CD;" /></MenuFlyoutItem.Icon></MenuFlyoutItem>
+                                </MenuFlyout>
+                            </Button.Flyout>
+                        </Button>
+                    </StackPanel>
+                </Grid>
+
+                <!-- Something it asks to be allowed here. -->
+                <ItemsRepeater x:Name="Asks">
+                    <ItemsRepeater.ItemTemplate>
+                        <DataTemplate x:DataType="model:Ask">
+                            <Border Style="{StaticResource DlCard}" Background="{ThemeResource DlAccentSoftBrush}" BorderBrush="{ThemeResource DlAccentLineBrush}" Padding="20,16">
+                                <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="16">
+                                    <FontIcon Glyph="&#xE8D7;" FontSize="20" Foreground="{ThemeResource DlAccentBrush}" />
+                                    <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                                        <TextBlock Text="{x:Bind Words}" Style="{StaticResource DlStrong}" />
+                                        <TextBlock Text="Nothing changes until you allow it." Style="{StaticResource DlSmall}" />
+                                    </StackPanel>
+                                    <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                                        <Button Content="Not now" Tag="{x:Bind}" Click="Refuse" />
+                                        <Button Content="Allow" Tag="{x:Bind}" Click="Allow" Style="{StaticResource AccentButtonStyle}" />
+                                    </StackPanel>
+                                </Grid>
+                            </Border>
+                        </DataTemplate>
+                    </ItemsRepeater.ItemTemplate>
+                </ItemsRepeater>
+
+                <!-- It cannot be reached: said once, with what to do. -->
+                <Border x:Name="Away" Style="{StaticResource DlCard}" Padding="32" Visibility="Collapsed">
+                    <Grid ColumnDefinitions="Auto,*" ColumnSpacing="32">
+                        <views:DeviceArt x:Name="AwayArt" Width="112" Height="112" Line="2.4" Opacity=".6" />
+                        <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="8">
+                            <TextBlock x:Name="AwayTitle" Style="{StaticResource DlCardTitle}" />
+                            <TextBlock x:Name="AwayWords" Style="{StaticResource DlDim}" MaxWidth="560" HorizontalAlignment="Left" />
+                            <Button Content="Try again" Click="Reconnect" Style="{StaticResource AccentButtonStyle}" Margin="0,8,0,0" />
+                        </StackPanel>
+                    </Grid>
+                </Border>
+
+                <StackPanel x:Name="Live" Spacing="16">
+                    <Grid x:Name="Lead" ColumnSpacing="16" RowSpacing="16" RowDefinitions="Auto,Auto">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition x:Name="LeadLeft" Width="340" />
+                            <ColumnDefinition x:Name="LeadRight" Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <views:ScreenTile x:Name="Screen" MinHeight="212" Click="OpenScreen" />
+                        <Border x:Name="Quick" Grid.Column="1" Style="{StaticResource DlCard}">
+                            <Grid RowDefinitions="Auto,*,Auto" RowSpacing="12">
+                                <TextBlock Text="Quick" Style="{StaticResource DlCardTitle}" />
+                                <Button x:Name="DropZone" Grid.Row="1" AllowDrop="True" DragOver="DropOver" DragLeave="DropLeft" Drop="Dropped" Click="Pick"
+                                        Style="{StaticResource DlQuiet}" VerticalAlignment="Stretch" MinHeight="72" Padding="14,12" CornerRadius="12"
+                                        Background="{ThemeResource DlAccentSoftBrush}" BorderBrush="{ThemeResource DlAccentLineBrush}" BorderThickness="1"
+                                        AutomationProperties.Name="Send files">
+                                    <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="14">
+                                        <Border Width="40" Height="40" CornerRadius="20" Background="{ThemeResource DlAccentBrush}">
+                                            <FontIcon Glyph="&#xE74A;" FontSize="16" Foreground="{ThemeResource AccentButtonForeground}" />
+                                        </Border>
+                                        <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                                            <TextBlock x:Name="DropWords" Text="Drop files here to send" Style="{StaticResource DlStrong}" Foreground="{ThemeResource DlOnAccentSoftBrush}" />
+                                            <TextBlock Text="or click to choose them" Style="{StaticResource DlSmall}" />
+                                        </StackPanel>
+                                    </Grid>
+                                </Button>
+                                <ItemsRepeater x:Name="Chips" Grid.Row="2">
+                                    <ItemsRepeater.Layout>
+                                        <UniformGridLayout x:Name="ChipsLayout" MinItemWidth="116" MinColumnSpacing="8" MinRowSpacing="8" ItemsStretch="Fill" />
+                                    </ItemsRepeater.Layout>
+                                    <ItemsRepeater.ItemTemplate>
+                                        <DataTemplate x:DataType="views:QuickAction">
+                                            <Button Style="{StaticResource DlChip}" Opacity="{x:Bind Strength}" Tag="{x:Bind}" Click="RunQuick" ToolTipService.ToolTip="{x:Bind Hint}">
+                                                <StackPanel Orientation="Horizontal" Spacing="10">
+                                                    <FontIcon Glyph="{x:Bind Glyph}" FontSize="16" /><TextBlock Text="{x:Bind Name}" />
+                                                </StackPanel>
+                                            </Button>
+                                        </DataTemplate>
+                                    </ItemsRepeater.ItemTemplate>
+                                </ItemsRepeater>
+                            </Grid>
+                        </Border>
+                    </Grid>
+
+                    <views:NowPlaying x:Name="Media" />
+
+                    <Grid x:Name="Lists" ColumnSpacing="16" RowSpacing="16" RowDefinitions="Auto,Auto">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition x:Name="PairRight" Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <Border Style="{StaticResource DlCard}" Padding="20,16,20,12" MinHeight="180">
+                            <StackPanel Spacing="8">
+                                <Grid ColumnDefinitions="*,Auto">
+                                    <TextBlock Text="Notifications" Style="{StaticResource DlCardTitle}" />
+                                    <HyperlinkButton x:Name="SeeAll" Grid.Column="1" Content="See all" Style="{StaticResource DlLink}" Click="SeeNotifications" />
+                                </Grid>
+                                <TextBlock x:Name="NoNotifications" Style="{StaticResource DlDim}" />
+                                <ItemsRepeater x:Name="Notifications">
+                                    <ItemsRepeater.ItemTemplate>
+                                        <DataTemplate x:DataType="model:DeviceNotification"><views:NotificationRow Item="{x:Bind}" /></DataTemplate>
+                                    </ItemsRepeater.ItemTemplate>
+                                </ItemsRepeater>
+                            </StackPanel>
+                        </Border>
+                        <Border x:Name="NotesCard" Grid.Column="1" Style="{StaticResource DlCard}" Padding="20,16,20,20" MinHeight="180">
+                            <StackPanel Spacing="8">
+                                <TextBlock Text="Notes" Style="{StaticResource DlCardTitle}" />
+                                <TextBlock Text="No notes yet. Start one and it shows here." Style="{StaticResource DlDim}" />
+                                <Button Margin="0,4,0,0">
+                                    <StackPanel Orientation="Horizontal" Spacing="8"><FontIcon Glyph="&#xE710;" FontSize="14" /><TextBlock Text="New note" /></StackPanel>
+                                </Button>
+                            </StackPanel>
+                        </Border>
+                    </Grid>
+                </StackPanel>
+            </StackPanel>
+        </ScrollViewer>
+    </Grid>
+</Page>

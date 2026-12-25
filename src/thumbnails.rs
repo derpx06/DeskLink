@@ -13,6 +13,7 @@
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
+pub(crate) use crate::present::files::{kind_of, FileKind};
 use gtk::gdk_pixbuf::{InterpType, Pixbuf};
 use gtk::prelude::*;
 use gtk::{gdk, glib};
@@ -21,30 +22,6 @@ use gtk::{gdk, glib};
 const SIZE: i32 = 320;
 /// How long a video gets to show its first frame before it is given up on.
 const VIDEO_TIMEOUT: Duration = Duration::from_secs(6);
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum FileKind {
-    Image,
-    Video,
-    Pdf,
-    Other,
-}
-
-/// What kind of file `path` is, from its extension.
-pub(crate) fn kind_of(path: &Path) -> FileKind {
-    let extension = path
-        .extension()
-        .and_then(|extension| extension.to_str())
-        .map(str::to_lowercase)
-        .unwrap_or_default();
-    match extension.as_str() {
-        "jpg" | "jpeg" | "png" | "webp" | "gif" | "heic" | "heif" | "avif" | "bmp" | "tif"
-        | "tiff" => FileKind::Image,
-        "mp4" | "m4v" | "webm" | "mkv" | "mov" | "avi" | "3gp" => FileKind::Video,
-        "pdf" => FileKind::Pdf,
-        _ => FileKind::Other,
-    }
-}
 
 /// The cache file name for `path` as it is now: its path, modification time
 /// and size, hashed. A file changed in place gets a new thumbnail.

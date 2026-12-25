@@ -315,7 +315,7 @@ fn the_phone_screen_tile_follows_the_effective_screen_permission() {
 /// a sidebar row that said otherwise. Both now derive from `Presentation`.
 #[test]
 fn status_presentation_never_reports_an_unreachable_device_as_connected() {
-    use crate::link_glyph::Presentation;
+    use crate::present::Presentation;
     let mut device = phone();
     device.status = DeviceStatus::Unreachable;
     assert_eq!(Presentation::of(&device).word, "Can't reach");
@@ -462,13 +462,16 @@ fn unrelated_errors_keep_their_own_words() {
 fn every_device_type_has_its_own_glyph_and_name() {
     let kinds: Vec<_> = ["phone", "tablet", "tv", "laptop", "desktop", "unknown"]
         .iter()
-        .map(|kind| device_kind(kind))
+        .map(|kind| crate::present::device_kind(kind))
         .collect();
     let glyphs: std::collections::HashSet<_> = kinds.iter().map(|(glyph, _)| glyph).collect();
     assert_eq!(glyphs.len(), 6, "a tablet must not look like a device");
-    assert_eq!(device_kind("tablet").1, "Tablet");
-    assert_eq!(device_kind("TV").1, "TV");
-    assert_eq!(device_kind("toaster"), device_kind("unknown"));
+    assert_eq!(crate::present::device_kind("tablet").1, "Tablet");
+    assert_eq!(crate::present::device_kind("TV").1, "TV");
+    assert_eq!(
+        crate::present::device_kind("toaster"),
+        crate::present::device_kind("unknown")
+    );
     // Every glyph is bundled in the resources.
     let resources = include_str!("../desklink.gresource.xml");
     for (glyph, _) in kinds {
@@ -860,13 +863,13 @@ fn the_banner_shows_every_sentence_whole_at_420_px() {
         .into_iter()
         .flat_map(|denial| {
             [false, true].into_iter().filter_map(move |askable| {
-                crate::remote_control::status_notice(crate::remote_control::Seen {
+                crate::viewer::status_notice(crate::viewer::Seen {
                     state: Some(crate::device_links::webrtc::remote_session::SessionState::Viewing),
                     has_picture: true,
                     denial: Some(denial),
                     phone: "Pixel 9",
                     askable,
-                    ..crate::remote_control::Seen::default()
+                    ..crate::viewer::Seen::default()
                 })
                 .map(|notice| notice.text)
             })

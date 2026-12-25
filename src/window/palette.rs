@@ -171,7 +171,7 @@ fn gather(window: &DesklinkWindow) -> Sources {
                 super::device_type_icon(&device.device_type),
                 // The words every surface shares: a ladder that gave up or a
                 // phone reset or reinstalled is away, never "Connecting…".
-                crate::link_glyph::Presentation::steady(device)
+                crate::present::Presentation::steady(device)
                     .word
                     .to_string(),
             )

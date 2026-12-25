@@ -1,0 +1,19 @@
+<UserControl x:Class="DeskLink.Views.TransferCard"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <Border Style="{StaticResource DlCard}" Background="{ThemeResource DlHeroBrush}" BorderThickness="0" Padding="20,16" RequestedTheme="Dark">
+        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="16">
+            <StackPanel Spacing="8" VerticalAlignment="Center">
+                <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="10">
+                    <FontIcon x:Name="Way" FontSize="16" Foreground="White" />
+                    <TextBlock x:Name="What" Grid.Column="1" Style="{StaticResource DlStrong}" Foreground="White" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" />
+                    <TextBlock x:Name="Part" Grid.Column="2" Style="{StaticResource DlStrong}" Foreground="White" />
+                </Grid>
+                <ProgressBar x:Name="Bar" Maximum="1" Foreground="White" Background="#40FFFFFF" MinHeight="4" />
+                <TextBlock x:Name="Line" Style="{StaticResource DlSmall}" Foreground="#E6FFFFFF" AutomationProperties.LiveSetting="Off" />
+            </StackPanel>
+            <Button x:Name="Stop" Grid.Column="1" Style="{StaticResource SubtleButtonStyle}" Width="36" Height="36" Padding="0" VerticalAlignment="Center" Click="Cancel"
+                    ToolTipService.ToolTip="Cancel"><FontIcon Glyph="&#xE711;" FontSize="14" Foreground="White" /></Button>
+        </Grid>
+    </Border>
+</UserControl>

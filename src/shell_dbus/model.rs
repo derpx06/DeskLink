@@ -305,8 +305,7 @@ pub(super) fn shell_device(device: &DeviceView, settings: &AppSettings) -> Shell
         reachable: !matches!(
             device.status,
             DeviceStatus::Discovered | DeviceStatus::Unreachable
-        ) && crate::link_glyph::LinkState::of(device)
-            != crate::link_glyph::LinkState::Offline,
+        ) && crate::present::LinkState::of(device) != crate::present::LinkState::Offline,
         ready: device.feature_transport_ready,
         quiet: device.feature_transport_ready && device.quiet,
         // Only a live reading: a stale one would read as current in the top bar.

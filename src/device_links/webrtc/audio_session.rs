@@ -535,7 +535,9 @@ pub(crate) fn reason_words(phone: &str, reason: &str, mic: bool) -> String {
             crate::device_links::asks::words(crate::device_links::asks::AskState::Blocked, phone)
         }
         "permission" => format!("DeskLink may not record sound on {phone}"),
-        "unsupported" => format!("{phone} cannot share its sound (it needs Android 10)"),
+        "unsupported" => {
+            format!("{phone} cannot share its sound now. On Android that needs version 10")
+        }
         "no_share" => format!("{phone} is not sharing its screen, so there is no sound to hear"),
         // This computer could not play it (a missing PipeWire or plugin).
         "unavailable" => {

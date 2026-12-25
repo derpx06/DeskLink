@@ -3,6 +3,7 @@
 //! with a bar, GNOME with an AppIndicator extension). The same actions are in
 //! the application window.
 
+use crate::present::needs::ask_rows;
 use gtk::gio;
 use gtk::prelude::*;
 
@@ -347,22 +348,6 @@ pub(crate) fn ask_lines(devices: &[DeviceView]) -> Vec<String> {
     ask_rows(devices, &crate::device_links::asks::incoming())
         .into_iter()
         .map(|(line, _, _)| line)
-        .collect()
-}
-
-/// `(line, device, key)` for each ask from a paired phone (tested).
-pub(crate) fn ask_rows(
-    devices: &[DeviceView],
-    asks: &[crate::device_links::asks::Incoming],
-) -> Vec<(String, String, &'static str)> {
-    asks.iter()
-        .filter_map(|ask| {
-            let phone = devices
-                .iter()
-                .find(|device| device.trusted && device.id == ask.device)?;
-            let line = crate::device_links::asks::prompt(&phone.name, ask.key)?;
-            Some((line, ask.device.clone(), ask.key))
-        })
         .collect()
 }
 

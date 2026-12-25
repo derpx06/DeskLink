@@ -87,11 +87,11 @@ fn only_web_addresses_and_site_names_become_links() {
 /// model), else the last word.
 #[test]
 fn the_name_puts_its_italic_on_the_model() {
-    assert_eq!(hero::title_words("realme 14 5G"), "realme |14 5G");
-    assert_eq!(hero::title_words("Xiaomi Pad 7"), "Xiaomi Pad |7");
-    assert_eq!(hero::title_words("Pixel"), "Pixel");
-    assert_eq!(hero::title_words("Aman's Phone"), "Aman's Phone");
-    assert_eq!(hero::title_words("7 Pro"), "7 Pro");
+    assert_eq!(crate::present::title_words("realme 14 5G"), "realme |14 5G");
+    assert_eq!(crate::present::title_words("Xiaomi Pad 7"), "Xiaomi Pad |7");
+    assert_eq!(crate::present::title_words("Pixel"), "Pixel");
+    assert_eq!(crate::present::title_words("Aman's Phone"), "Aman's Phone");
+    assert_eq!(crate::present::title_words("7 Pro"), "7 Pro");
 }
 
 #[test]
