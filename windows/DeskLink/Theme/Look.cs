@@ -105,6 +105,10 @@ static class Look
         }
     }
 
+    /// <summary>The accent as it is worn now.</summary>
+    public static Color Accent(bool dark) =>
+        Find(Application.Current.Resources, dark ? "Default" : "Light", "DlAccentBrush") is SolidColorBrush brush ? brush.Color : Microsoft.UI.Colors.Transparent;
+
     static object? Find(ResourceDictionary within, string theme, string name)
     {
         if (within.ThemeDictionaries.TryGetValue(theme, out var found) && found is ResourceDictionary themed && themed.TryGetValue(name, out var brush)) return brush;
