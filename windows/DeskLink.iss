@@ -73,6 +73,18 @@ Source: "{#Stage}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs crea
 ; Under the name the program gives itself (Program.cs): Windows' media controls and notifications take name and icon from here.
 Name: "{autoprograms}\DeskLink"; Filename: "{app}\DeskLink.exe"; WorkingDir: "{app}"; AppUserModelID: "DeskLink.DeskLink"; Comment: "Your phone and this computer, together"
 
+[Registry]
+; DeskLink can be chosen for telephone links ("Pick an app"); it is nobody's choice until they make it.
+Root: HKCU; Subkey: "Software\Classes\DeskLink.tel"; ValueType: string; ValueData: "URL:Telephone number"; Flags: uninsdeletekey
+Root: HKCU; Subkey: "Software\Classes\DeskLink.tel"; ValueName: "URL Protocol"; ValueType: string; ValueData: ""
+Root: HKCU; Subkey: "Software\Classes\DeskLink.tel\DefaultIcon"; ValueType: string; ValueData: "{app}\DeskLink.exe,0"
+Root: HKCU; Subkey: "Software\Classes\DeskLink.tel\shell\open\command"; ValueType: string; ValueData: """{app}\DeskLink.exe"" --open ""%1"""
+Root: HKCU; Subkey: "Software\DeskLink\Capabilities"; ValueName: "ApplicationName"; ValueType: string; ValueData: "DeskLink"; Flags: uninsdeletekey
+Root: HKCU; Subkey: "Software\DeskLink\Capabilities"; ValueName: "ApplicationDescription"; ValueType: string; ValueData: "Calls from your phone, started here"
+Root: HKCU; Subkey: "Software\DeskLink\Capabilities\UrlAssociations"; ValueName: "tel"; ValueType: string; ValueData: "DeskLink.tel"
+Root: HKCU; Subkey: "Software\DeskLink"; Flags: uninsdeletekeyifempty
+Root: HKCU; Subkey: "Software\RegisteredApplications"; ValueName: "DeskLink"; ValueType: string; ValueData: "Software\DeskLink\Capabilities"; Flags: uninsdeletevalue
+
 [Run]
 Filename: "{app}\DeskLink.exe"; Description: "Open DeskLink"; Flags: nowait postinstall skipifsilent
 ; An update that ran by itself: DeskLink is back by the clock, with no window.

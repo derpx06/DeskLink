@@ -33,12 +33,13 @@ static class Taskbar
         if (now.Item2 > 0) bar.SetValue(window, now.Item1, now.Item2);
     }
 
-    /// <summary>One of the menu's commands was chosen. Before the paired devices are read, it waits for them.</summary>
+    /// <summary>One of the menu's commands was chosen, or a telephone link pressed somewhere (DeskLink.iss). Before the paired devices are read, it waits for them.</summary>
     public static bool Chosen(string line)
     {
-        var at = line.IndexOf(Begins, StringComparison.Ordinal);
-        if (at < 0) return false;
-        var what = line[(at + Begins.Length)..].Trim().Trim('"');
+        // After the program's own name, which has quotes when there is a space in it.
+        var asked = line[(line.StartsWith('"') ? line.IndexOf('"', 1) + 1 : Math.Max(0, line.IndexOf(" --")))..].TrimStart();
+        if (!asked.StartsWith(Begins)) return false;
+        var what = asked[Begins.Length..].Trim().Trim('"');
         App.Main.Raise();
         if (Desk.State.Phones == "known") Open(what);
         else waiting = what;
@@ -50,6 +51,7 @@ static class Taskbar
         // Without a device the window shows how to pair one, and that is the answer.
         if (Desk.Current is null) return;
         if (what == "note") App.Main.Open("notes", Pages.NotesPage.NewNote);
+        else if (what.StartsWith("tel:", StringComparison.OrdinalIgnoreCase)) After.Do("dial_link", what);
         else After.Open(what);
     }
 

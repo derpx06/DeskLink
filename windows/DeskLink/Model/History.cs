@@ -15,3 +15,6 @@ public sealed record HistoryFile(long Ts, string Name, string Path, bool Incomin
     public double Strength => Here ? 1 : .55;
     public string Spoken => $"{Name}, {Way.ToLowerInvariant()} {When}, {(Here ? Size : "moved or deleted")}";
 }
+
+/// <summary>What a device sent by itself; not <c>On</c>: it may no longer, and these are still kept.</summary>
+public sealed record Photos(bool On, HistoryFile[] Files);

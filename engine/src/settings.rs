@@ -18,7 +18,7 @@ use crate::state::need;
 
 /// The pages Windows has for what only it can change.
 const ABOUT_PAGE: &str = "ms-settings:about";
-const TASKBAR_PAGE: &str = "ms-settings:taskbar";
+pub(crate) const TASKBAR_PAGE: &str = "ms-settings:taskbar";
 
 /// `kind` is how it is drawn: "switch", "open" (leads somewhere), "button", "note", "step" (a need), "device", "edge",
 /// "look".
@@ -72,7 +72,16 @@ impl Now<'_> {
         }
         match key {
             "name" => vec![button(self.said(key, ""), "Rename…")],
-            "pair" | "downloads" | "history" | "system_check" | "logs" | "about" => {
+            "about" => vec![
+                row(
+                    "guide",
+                    "open",
+                    crate::present::guide::TITLE,
+                    crate::present::guide::SUBTITLE,
+                ),
+                self.said(key, "open"),
+            ],
+            "pair" | "downloads" | "history" | "system_check" | "logs" => {
                 vec![self.said(key, "open")]
             }
             "style" => vec![row(key, "look", "Style", "")],

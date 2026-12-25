@@ -877,6 +877,45 @@ pub(crate) fn holds(text: &str, query: &str) -> bool {
         .all(|word| text.contains(word))
 }
 
+/// The parts of a section that has several, in the order they are built.
+pub(crate) fn parts_of(section: usize) -> Vec<&'static str> {
+    PARTS[section]
+        .iter()
+        .map(|part| part.title)
+        .filter(|title| !title.is_empty())
+        .collect()
+}
+
+/// A link to `section` ([`GROUPS`]) or, with `part` one of its
+/// [`parts_of`], to that part: the one number `Target::Settings` and
+/// [`show_group`] carry. A part nobody built is the section itself.
+pub(crate) fn deep(section: usize, part: &str) -> usize {
+    match parts_of(section).iter().position(|p| *p == part) {
+        Some(part) => section | ((part + 1) << 8),
+        None => {
+            debug_assert!(false, "no part {part} in section {section}");
+            section
+        }
+    }
+}
+
+/// The first row of the part a link made by [`deep`] leads to.
+#[cfg_attr(not(windows), allow(dead_code))]
+pub(crate) fn first_row(link: usize) -> Option<&'static str> {
+    let title = *parts_of(section_of(link)).get((link >> 8).checked_sub(1)?)?;
+    PARTS[section_of(link)]
+        .iter()
+        .find(|part| part.title == title)?
+        .rows
+        .first()
+        .copied()
+}
+
+/// The section of a link made by [`deep`] (or a plain section index).
+pub(crate) fn section_of(link: usize) -> usize {
+    link & 0xff
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

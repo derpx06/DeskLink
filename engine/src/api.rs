@@ -338,6 +338,15 @@ fn answer(call: Call) -> Result<Value, String> {
             return find::choose(&engine.daemon, opening, at);
         }
         "find_close" => find::close(),
+        // "Get started": its cards, and one's button, both with the device the window is about.
+        "guide" => {
+            let device: Option<String> = with(call.with)?;
+            return Ok(crate::guide::list(&engine.daemon, device.as_deref()));
+        }
+        "guide_press" => {
+            let (device, card, words): (Option<String>, String, String) = with(call.with)?;
+            return crate::guide::press(&engine.daemon, device.as_deref(), &card, &words);
+        }
         "link_words" => {
             let (device, typed): (String, String) = with(call.with)?;
             return Ok(find::link_words(&device, &typed));
@@ -499,6 +508,19 @@ fn answer(call: Call) -> Result<Value, String> {
         "remove_snippet" => {
             crate::device_links::notes::delete_snippet(&with::<String>(call.with)?);
         }
+        // The photos a device sent by itself: listed by device, saved by [path, name], removed by path, or all of a device's.
+        "photos" => return Ok(crate::gallery::list(&with::<String>(call.with)?)),
+        "save_photo" => {
+            let (path, name): (std::path::PathBuf, String) = with(call.with)?;
+            return crate::gallery::save(&path, &name);
+        }
+        "remove_photo" => {
+            let path: std::path::PathBuf = with(call.with)?;
+            if !crate::device_links::gallery::remove(&path) {
+                return Err("That picture could not be removed".into());
+            }
+        }
+        "forget_photos" => crate::device_links::gallery::forget(&with::<String>(call.with)?),
         "unlist_file" => {
             let (device, ts, path): (String, u64, String) = with(call.with)?;
             files::unlist(&device, ts, &path);
@@ -563,6 +585,11 @@ fn answer(call: Call) -> Result<Value, String> {
                 action,
                 false,
             ));
+        }
+        // A telephone link pressed in a browser or another program: which device calls is said in the question.
+        "dial_link" => {
+            let link: String = with(call.with)?;
+            return Ok(people::ask(&engine.daemon, &link, None, "dial", true));
         }
         "dial_typed" => {
             let (device, number): (String, String) = with(call.with)?;

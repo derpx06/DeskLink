@@ -7,6 +7,7 @@ using DeskLink.Theme;
 using DeskLink.Views;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Input;
 using Windows.ApplicationModel.DataTransfer;
 
 namespace DeskLink.Pages;
@@ -48,6 +49,11 @@ public sealed partial class HomePage : Page
         AwayArt.Kind = now.DeviceType;
         AwayTitle.Text = $"{shown.Word} {(shown.Word == "Can't reach" ? now.Name : "")}".Trim();
         AwayWords.Text = shown.Detail;
+        // What was typed for one device says nothing about another, or about this one once it answered.
+        if (other || !shown.Away)
+        {
+            (Address.Text, AddressRow.Visibility, AddressNote.Visibility) = ("", Visibility.Collapsed, Visibility.Collapsed);
+        }
         (Skew.Text, Skew.Visibility) = (shown.Skew ?? "", Show.If(shown.Skew is not null && !shown.Away));
 
         Screen.Say($"{shown.Kind} screen", now.DeviceType, now.Blocker("screen")?.Title);
@@ -119,6 +125,35 @@ public sealed partial class HomePage : Page
     void Refuse(object sender, RoutedEventArgs e) => Answer(sender, false);
     void Ping(object sender, RoutedEventArgs e) => Desk.Send("SendPing", device!.Id);
     void Reconnect(object sender, RoutedEventArgs e) => Desk.Send("Reconnect", device!.Id);
+
+    void ShowAddress(object sender, RoutedEventArgs e)
+    {
+        AddressRow.Visibility = Show.If(AddressRow.Visibility == Visibility.Collapsed);
+        if (AddressRow.Visibility == Visibility.Visible) Address.Focus(FocusState.Programmatic);
+    }
+
+    void AddressKey(object sender, KeyRoutedEventArgs e)
+    {
+        if (e.Key != Windows.System.VirtualKey.Enter) return;
+        e.Handled = true;
+        DialAddress(sender, e);
+    }
+
+    void DialAddress(object sender, RoutedEventArgs e)
+    {
+        var typed = Address.Text.Trim();
+        try
+        {
+            Desk.Send("DialAddress", device!.Id, typed);
+            AddressNote.Text = $"Trying {typed}. This page changes by itself when the device answers.";
+        }
+        catch (EngineException problem)
+        {
+            AddressNote.Text = problem.Message;
+            Address.Focus(FocusState.Programmatic);
+        }
+        AddressNote.Visibility = Visibility.Visible;
+    }
     void SeeNotes(object sender, RoutedEventArgs e) => App.Main.Open("notes");
     void OpenNote(object sender, RoutedEventArgs e) => App.Main.Open("notes", (string)((Button)sender).Tag);
     void StartNote(object sender, RoutedEventArgs e) => App.Main.Open("notes", NotesPage.NewNote);

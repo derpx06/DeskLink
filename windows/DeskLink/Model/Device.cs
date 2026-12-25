@@ -16,7 +16,7 @@ public sealed record Device(
     string Id, string Name, string DeviceType, string Status, bool Trusted, bool FeatureTransportReady, bool Quiet, bool Dozing,
     string Address, string? VerificationKey, string? LastError, Shown Shown,
     BatteryStatus? BatteryStatus, MediaStatus? MediaStatus, ScreenView? ScreenView, string DesktopSession,
-    DeviceNotification[] Notifications, Dictionary<string, Need>? Blocked, Need[]? Needs, Bucket? Bucket, Notices? Notices, string? ContactsMark)
+    DeviceNotification[] Notifications, Dictionary<string, Need>? Blocked, Need[]? Needs, Bucket? Bucket, Notices? Notices, string? ContactsMark, string? PhotosMark = null)
 {
     /// <summary>Why "files", "screen", "clipboard", "photo", "ring" or "lock" cannot be done with it now; null when it can.</summary>
     public Need? Blocker(string action) => Blocked?.GetValueOrDefault(action);
@@ -65,7 +65,7 @@ public sealed record Failure(string Id, string DeviceId, string Title, string De
 public sealed record Ask(string Device, string Key, string Words);
 
 [JsonSourceGenerationOptions(PropertyNamingPolicy = JsonKnownNamingPolicy.SnakeCaseLower)]
-[JsonSerializable(typeof(State)), JsonSerializable(typeof(Transfer[])), JsonSerializable(typeof(History)), JsonSerializable(typeof(JsonNode))]
+[JsonSerializable(typeof(State)), JsonSerializable(typeof(Transfer[])), JsonSerializable(typeof(History)), JsonSerializable(typeof(Photos)), JsonSerializable(typeof(Guide)), JsonSerializable(typeof(JsonNode))]
 [JsonSerializable(typeof(NoteList)), JsonSerializable(typeof(Note)), JsonSerializable(typeof(NoteLook)), JsonSerializable(typeof(NoteEdit)), JsonSerializable(typeof(NoteSaved)), JsonSerializable(typeof(NoteAttached)), JsonSerializable(typeof(ReminderForm)), JsonSerializable(typeof(Completion[]))]
 [JsonSerializable(typeof(Clips)), JsonSerializable(typeof(Snippet[])), JsonSerializable(typeof(Message)), JsonSerializable(typeof(Question)), JsonSerializable(typeof(Deed)), JsonSerializable(typeof(TerminalList))]
 [JsonSerializable(typeof(ContactList)), JsonSerializable(typeof(Contact)), JsonSerializable(typeof(DialPadOffer))]

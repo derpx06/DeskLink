@@ -21,7 +21,7 @@ pub(crate) mod terminal;
 pub(crate) mod text_focus;
 pub(crate) mod wifi;
 
-pub(crate) use platform::NO_CALLS;
+pub(crate) use platform::{NO_CALLS, NO_EXTEND};
 
 /// Which system this is, for a report of a problem.
 pub(crate) fn system_words() -> String {

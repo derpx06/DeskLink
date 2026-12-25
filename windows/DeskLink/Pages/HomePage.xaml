@@ -94,7 +94,19 @@
                         <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="8">
                             <TextBlock x:Name="AwayTitle" Style="{StaticResource DlCardTitle}" />
                             <TextBlock x:Name="AwayWords" Style="{StaticResource DlDim}" MaxWidth="560" HorizontalAlignment="Left" />
-                            <Button Content="Try again" Click="Reconnect" Style="{StaticResource AccentButtonStyle}" Margin="0,8,0,0" />
+                            <StackPanel Orientation="Horizontal" Spacing="8" Margin="0,8,0,0">
+                                <Button Content="Try again" Click="Reconnect" Style="{StaticResource AccentButtonStyle}" />
+                                <Button x:Name="ByAddress" Content="Add by address" Click="ShowAddress" />
+                            </StackPanel>
+                            <!-- For a network that keeps devices from finding each other. -->
+                            <StackPanel x:Name="AddressRow" Spacing="8" Margin="0,8,0,0" MaxWidth="460" HorizontalAlignment="Left" Visibility="Collapsed">
+                                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                                    <TextBox x:Name="Address" MinWidth="200" MaxLength="255" PlaceholderText="192.168.1.20 or phone.local" IsSpellCheckEnabled="False" InputScope="Url"
+                                             KeyDown="AddressKey" AutomationProperties.Name="The device's address, with a port if it has one" />
+                                    <Button Grid.Column="1" Content="Connect" Click="DialAddress" />
+                                </Grid>
+                                <TextBlock x:Name="AddressNote" Style="{StaticResource DlDim}" TextWrapping="Wrap" Visibility="Collapsed" AutomationProperties.LiveSetting="Polite" />
+                            </StackPanel>
                         </StackPanel>
                     </Grid>
                 </Border>

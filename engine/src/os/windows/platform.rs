@@ -21,6 +21,8 @@ pub(crate) fn adapters() -> Platform {
 
 struct Windows;
 
+pub(crate) const NO_EXTEND: &str =
+    "DeskLink for Windows cannot use your device as a second screen yet. Desk screen shows this one on it.";
 pub(crate) const NO_CALLS: &str = "DeskLink for Windows cannot take your device's calls over Bluetooth yet. Answering, declining \
                         and texting back work without it.";
 

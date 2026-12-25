@@ -17,6 +17,10 @@ public sealed partial class NowPlaying : UserControl
     long position;
     string? cover;
     bool drawing, small;
+    /// <summary>A slider that is pulled says many volumes: the device hears five a second.</summary>
+    readonly DispatcherTimer hush = new() { Interval = TimeSpan.FromMilliseconds(200) };
+    long? wanted;
+    long before = 50;
 
     public NowPlaying()
     {
@@ -29,7 +33,15 @@ public sealed partial class NowPlaying : UserControl
             Desk.Send("SendMprisSetPosition", device.Id, media.Player, position);
             Place();
         };
-        Unloaded += (_, _) => clock.Stop();
+        Loud.ValueChanged += (_, e) =>
+        {
+            DrawSound((long)e.NewValue);
+            if (drawing) return;
+            wanted = (long)e.NewValue;
+            if (!hush.IsEnabled) { SendVolume(); hush.Start(); }
+        };
+        hush.Tick += (_, _) => { if (wanted is null) hush.Stop(); else SendVolume(); };
+        Unloaded += (_, _) => { clock.Stop(); hush.Stop(); };
     }
 
     /// <summary>For a narrow place: a smaller picture and no bar.</summary>
@@ -46,7 +58,7 @@ public sealed partial class NowPlaying : UserControl
 
     public void Draw(Device from)
     {
-        var before = device?.MediaStatus;
+        var last = device?.MediaStatus;
         device = from;
         var media = from.MediaStatus;
         Visibility = Show.If(media is { Title.Length: > 0 });
@@ -67,8 +79,17 @@ public sealed partial class NowPlaying : UserControl
         }
         Where.Visibility = Show.If(media.Length > 0 && !small);
         // Any other news about the device must not pull the bar back to the last report.
-        if (media != before) position = media.Position ?? 0;
+        if (media != last) position = media.Position ?? 0;
         Bar.IsEnabled = media.CanSeek;
+        Sound.Visibility = Show.If(media.Volume is not null && !small);
+        // What the device last said must not pull the slider from under the hand.
+        if (media.Volume is { } volume && !hush.IsEnabled && (long)Loud.Value != volume)
+        {
+            drawing = true;
+            Loud.Value = volume;
+            drawing = false;
+        }
+        DrawSound((long)Loud.Value);
         if (media.IsPlaying) clock.Start(); else clock.Stop();
         Place();
     }
@@ -84,6 +105,23 @@ public sealed partial class NowPlaying : UserControl
         At.Text = Clock(position);
         Left.Text = "-" + Clock(length - position);
     }
+
+    void DrawSound(long volume)
+    {
+        SoundIcon.Glyph = MuteIcon.Glyph = volume switch { 0 => "\uE74F", < 34 => "\uE993", < 67 => "\uE994", _ => "\uE995" };
+        LoudWords.Text = volume.ToString();
+        AutomationProperties.SetName(Muting, volume == 0 ? "Sound on" : "Mute");
+        if (volume > 0) before = volume;
+    }
+
+    void SendVolume()
+    {
+        if (wanted is { } volume && device?.MediaStatus is { } media) Desk.Send("SendMprisSetVolume", device.Id, media.Player, volume);
+        wanted = null;
+    }
+
+    void Mute(object sender, RoutedEventArgs e) => Loud.Value = Loud.Value > 0 ? 0 : before;
+    void SoundChosen(object sender, object e) => SendVolume();
 
     static string Clock(long ms) => TimeSpan.FromMilliseconds(ms) is var t && t.TotalHours >= 1 ? t.ToString(@"h\:mm\:ss") : t.ToString(@"m\:ss");
 

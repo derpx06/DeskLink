@@ -187,6 +187,7 @@ public sealed partial class SettingsPage : Page, ITakesOne
             case "password": AskPassword(row.Key); break;
             case "history": await HistoryDialog.Open(XamlRoot, Desk.Current); break;
             case "system_check": await CheckDialog.Open(XamlRoot); break;
+            case "guide": After.Open("guide"); break;
             case "about": await AboutDialog.Open(XamlRoot); break;
             default:
                 var key = button && row.Kind == "device" ? row.Key.Replace("device:", "remove:") : row.Key;

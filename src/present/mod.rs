@@ -9,6 +9,7 @@ pub(crate) mod contacts;
 pub(crate) mod files;
 pub(crate) mod find;
 pub(crate) mod glide;
+pub(crate) mod guide;
 pub(crate) mod history;
 mod home;
 mod link;

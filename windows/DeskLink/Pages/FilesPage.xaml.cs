@@ -40,6 +40,7 @@ public sealed partial class FilesPage : Page
         device = now;
         DrawMoving(Desk.State.Transfers);
         Bucket.Draw(now);
+        Photos.Draw(now);
         var failed = (Desk.State.Failures ?? []).Where(failure => failure.DeviceId == now.Id).ToList();
         if (Failed.ItemsSource is not List<Failure> before || !before.SequenceEqual(failed)) Failed.ItemsSource = failed;
         Failed.Visibility = Show.If(failed.Count > 0);

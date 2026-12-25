@@ -26,7 +26,8 @@ static partial class Program
         WinRT.ComWrappersSupport.InitializeComWrappers();
         // The taskbar, notifications and the media controls know the app by this name; the Start menu's entry has it too.
         SetCurrentProcessExplicitAppUserModelID("DeskLink.DeskLink");
-        if (args.Contains("--uninstall")) { Forget(); return; }
+        // Only the first word counts: after "--open" comes a pressed link, and a web page wrote that.
+        if (args is ["--uninstall", ..]) { Forget(); return; }
         // Started from a menu in a folder, it would hold on to that folder: nobody could delete it or eject its disk.
         Environment.CurrentDirectory = AppContext.BaseDirectory;
         // Asked why it was started, Windows ends a program that a press on a notification woke and that takes none yet.
@@ -46,7 +47,7 @@ static partial class Program
             SynchronizationContext.SetSynchronizationContext(new DispatcherQueueSynchronizationContext(window));
             running.Activated += (_, again) => window.TryEnqueue(() => App.Again(again));
             // Started with Windows, or for files from a right-click menu: only the icon by the clock.
-            _ = new App(by, hidden: args.Contains("--background") || args.Contains("--send-files"));
+            _ = new App(by, hidden: args is ["--background" or "--send-files", ..]);
         });
     }
 }

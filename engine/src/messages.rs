@@ -64,6 +64,10 @@ pub(crate) fn regular(daemon: &DaemonHandle, say: &dyn Fn(Value)) {
             .map_or_else(|| "your device".to_string(), |device| device.name);
         say(json!({ "aside": Tell::Say(messages::bucket_synced(sync, &name)) }));
     }
+    for arrived in crate::device_links::gallery::take_arrived() {
+        let name = messages::name_of(&daemon.devices(), &arrived.device_id, "your device");
+        say(json!({ "aside": Tell::Say(messages::gallery_arrived(&arrived.device_id, &name)) }));
+    }
     for due in crate::present::notes::take_due() {
         say(json!({ "tell": Tell::Say(messages::reminder(&due)) }));
     }
@@ -262,7 +266,7 @@ pub(crate) fn act(daemon: &DaemonHandle, pressed: &Pressed) -> Result<Value, Str
     match pressed.action.as_str() {
         "show-window" => return Ok(json!({ "window": true })),
         "show-page" => return Ok(json!({ "page": text(0) })),
-        "open-bucket" => return Ok(json!({ "page": "files", "device": device })),
+        "open-bucket" | "open-files" => return Ok(json!({ "page": "files", "device": device })),
         "note-open" => return Ok(json!({ "page": "notes", "thing": text(0) })),
         "note-snooze" => {
             return crate::notes::act(crate::notes::Do::Snooze(device, 10));

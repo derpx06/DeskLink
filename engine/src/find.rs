@@ -13,6 +13,7 @@ use crate::device_links::{asks, contacts};
 use crate::present::capture::CAPTURES;
 use crate::present::find::{self, Action, Group, Item, Target};
 use crate::present::messages::{questions::Question, Arg, Deed};
+use crate::present::settings::first_row;
 use crate::present::{links, needs, sent_words, terminals, unavailable_reason};
 use crate::{settings, state};
 
@@ -35,10 +36,7 @@ fn list() -> std::sync::MutexGuard<'static, Option<List>> {
 /// What a native window has no place for yet.
 // ponytail: drop an arm when its page is made
 fn has_a_place(target: &Target) -> bool {
-    !matches!(
-        target,
-        Target::Action(Action::Guide) | Target::Page("actions") | Target::Feature(_)
-    )
+    !matches!(target, Target::Page("actions") | Target::Feature(_))
 }
 
 /// The box was opened: what there is to find now, with `device` the one the window is about.
@@ -158,6 +156,17 @@ pub(crate) fn choose(daemon: &DaemonHandle, opening: u64, at: usize) -> Result<V
             now.settings.get(&item.title).cloned(),
         )
     };
+    match (target, settings) {
+        (Target::Settings(_), Some(key)) => Ok(json!({ "page": "settings", "thing": key })),
+        (Target::Phone(id), _) => {
+            Ok(json!({ "device": id, "say": format!("Now showing {title}") }))
+        }
+        (target, _) => go(daemon, target),
+    }
+}
+
+/// Does what a row of the box, or a button of the guide, stands for.
+pub(crate) fn go(daemon: &DaemonHandle, target: Target) -> Result<Value, String> {
     Ok(match target {
         Target::Action(action) => on_the_computer(daemon, action)?,
         Target::PhoneAction(device, action) => on_a_device(daemon, &device, action)?,
@@ -168,9 +177,9 @@ pub(crate) fn choose(daemon: &DaemonHandle, opening: u64, at: usize) -> Result<V
         Target::Page(name) => json!({ "page": name }),
         Target::Settings(section) => json!({
             "page": "settings",
-            "thing": settings.unwrap_or_else(|| section.to_string()),
+            "thing": first_row(section).map_or_else(|| section.to_string(), Into::into),
         }),
-        Target::Phone(id) => json!({ "device": id, "say": format!("Now showing {title}") }),
+        Target::Phone(id) => json!({ "device": id }),
         Target::Terminal(id) => json!({ "page": "terminals", "thing": id }),
         Target::File(path) if !path.exists() => {
             return Err("That file is no longer there. It was moved or deleted.".into())
@@ -196,6 +205,7 @@ fn on_the_computer(daemon: &DaemonHandle, action: Action) -> Result<Value, Strin
         Action::Dial => json!({ "page": "contacts", "thing": "dial pad" }),
         Action::PairAnother => json!({ "dialog": "pair" }),
         Action::History => json!({ "dialog": "history" }),
+        Action::Guide => json!({ "dialog": "guide" }),
         Action::Shortcuts => json!({ "dialog": "shortcuts" }),
         Action::About => json!({ "dialog": "about" }),
         _ => Value::Null,
@@ -298,7 +308,6 @@ mod tests {
             &settings
         ));
         assert!(!has_a_place(&Target::Page("actions")));
-        assert!(!has_a_place(&Target::Action(Action::Guide)));
         assert!(has_a_place(&Target::Action(Action::NewNote)));
     }
 

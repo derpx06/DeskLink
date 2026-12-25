@@ -386,6 +386,16 @@ pub(crate) fn bucket_report(words: &str) -> Message {
     Message::new("bucket-report", "Bucket", words)
 }
 
+/// A photo or screenshot came by itself from `name`.
+pub(crate) fn gallery_arrived(device: &str, name: &str) -> Message {
+    Message::new(
+        "gallery-arrived",
+        format!("Photo or screenshot from {name}"),
+        "It is on the Files page, ready to copy or save.",
+    )
+    .opens("open-files", [device.into()])
+}
+
 pub(crate) fn bucket_synced(sync: &crate::present::progress::Ended, phone: &str) -> Message {
     Message::new(
         format!("bucket-synced-{}", sync.device),

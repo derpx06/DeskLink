@@ -70,6 +70,8 @@ mod bucket;
 mod clips;
 mod files;
 mod find;
+mod gallery;
+mod guide;
 mod look;
 mod messages;
 mod notes;

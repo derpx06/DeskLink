@@ -23,6 +23,18 @@
                 <Button x:Name="Back" Style="{StaticResource SubtleButtonStyle}" Width="40" Height="40" Padding="0" Tag="Previous" Click="Do" AutomationProperties.Name="Previous"><FontIcon Glyph="&#xE892;" FontSize="16" /></Button>
                 <Button x:Name="Play" Style="{StaticResource AccentButtonStyle}" Width="44" Height="44" Padding="0" CornerRadius="22" Tag="PlayPause" Click="Do"><FontIcon x:Name="PlayIcon" FontSize="16" /></Button>
                 <Button x:Name="Next" Style="{StaticResource SubtleButtonStyle}" Width="40" Height="40" Padding="0" Tag="Next" Click="Do" AutomationProperties.Name="Next"><FontIcon Glyph="&#xE893;" FontSize="16" /></Button>
+                <Button x:Name="Sound" Style="{StaticResource SubtleButtonStyle}" Width="40" Height="40" Padding="0" AutomationProperties.Name="Volume" ToolTipService.ToolTip="Volume">
+                    <FontIcon x:Name="SoundIcon" FontSize="16" />
+                    <Button.Flyout>
+                        <Flyout Placement="Top" Closed="SoundChosen">
+                            <Grid Width="240" ColumnDefinitions="Auto,*,32" ColumnSpacing="8">
+                                <Button Style="{StaticResource SubtleButtonStyle}" Width="36" Height="36" Padding="0" Click="Mute" x:Name="Muting"><FontIcon x:Name="MuteIcon" FontSize="16" /></Button>
+                                <Slider x:Name="Loud" Grid.Column="1" Maximum="100" VerticalAlignment="Center" IsThumbToolTipEnabled="False" AutomationProperties.Name="Volume" />
+                                <TextBlock x:Name="LoudWords" Grid.Column="2" Style="{StaticResource DlSmall}" VerticalAlignment="Center" HorizontalAlignment="Right" Typography.NumeralAlignment="Tabular" />
+                            </Grid>
+                        </Flyout>
+                    </Button.Flyout>
+                </Button>
             </StackPanel>
         </Grid>
     </Border>

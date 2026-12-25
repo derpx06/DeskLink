@@ -508,32 +508,7 @@ thread_local! {
         const { std::cell::RefCell::new(Vec::new()) };
 }
 
-/// The parts of a section that has several, in the order they are built.
-pub(in crate::window) fn parts_of(section: usize) -> Vec<&'static str> {
-    settings::PARTS[section]
-        .iter()
-        .map(|part| part.title)
-        .filter(|title| !title.is_empty())
-        .collect()
-}
-
-/// A link to `section` ([`GROUPS`]) or, with `part` one of its
-/// [`parts_of`], to that part: the one number `Target::Settings` and
-/// [`show_group`] carry. A part nobody built is the section itself.
-pub(in crate::window) fn deep(section: usize, part: &str) -> usize {
-    match parts_of(section).iter().position(|p| *p == part) {
-        Some(part) => section | ((part + 1) << 8),
-        None => {
-            debug_assert!(false, "no part {part} in section {section}");
-            section
-        }
-    }
-}
-
-/// The section of a link made by [`deep`] (or a plain section index).
-pub(in crate::window) fn section_of(link: usize) -> usize {
-    link & 0xff
-}
+pub(in crate::window) use settings::{deep, parts_of, section_of};
 
 fn part_of(link: usize) -> Option<usize> {
     (link >> 8).checked_sub(1)

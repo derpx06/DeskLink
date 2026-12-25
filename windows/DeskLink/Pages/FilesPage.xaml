@@ -123,6 +123,8 @@
                     </ListView.ItemTemplate>
                 </ListView>
 
+                <views:PhotoStrip x:Name="Photos" />
+
                 <views:Nothing x:Name="Empty" Glyph="&#xE8B7;" Visibility="Collapsed" />
             </StackPanel>
         </ScrollViewer>

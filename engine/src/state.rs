@@ -44,7 +44,9 @@ pub(crate) fn state(daemon: &DaemonHandle) -> Value {
         },
         "devices": devices.iter().map(|device| {
             let waiting = transfers.iter().filter(|row| row["device_id"] == device.id).count();
-            shown(device, waiting)
+            let mut shown = shown(device, waiting);
+            shown["photos_mark"] = json!(crate::gallery::mark(&device.id));
+            shown
         }).collect::<Vec<_>>(),
         "transfers": transfers,
         "failures": files::failures(),

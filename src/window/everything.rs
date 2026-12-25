@@ -1326,9 +1326,8 @@ mod tests {
         assert_eq!(unique.len(), ids.len(), "{ids:?}");
         let cards = guide::cards(&guide::Facts {
             phone: facts.base.phone.clone(),
-            extension: Some(ExtensionStatus::Off),
             displays: true,
-            firewall: None,
+            ..guide::Facts::default()
         });
         for card in &cards {
             assert!(ids.contains(&card.id), "the guide's {} card", card.id);

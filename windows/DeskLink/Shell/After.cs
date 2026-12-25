@@ -63,6 +63,7 @@ static class After
         {
             case "pair": App.Main.OpenPairing(); break;
             case "history": await HistoryDialog.Open(root, Desk.Current); break;
+            case "guide": await GuideDialog.Open(root); break;
             case "about": await AboutDialog.Open(root); break;
             case "shortcuts": await ShortcutsDialog.Open(root); break;
             case "screen" when Desk.Current is { } device: ScreenWindow.Open(device.Id); break;

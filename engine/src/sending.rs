@@ -31,13 +31,14 @@ pub(crate) fn follow(daemon: &DaemonHandle) {
     crate::os::send_to::follow(wanted);
 }
 
-/// The device and the files of a command line, `None` when it is about something else.
+/// The device and the files of a command line, `None` when it is about something else. The first option decides: a link
+/// pressed in a browser is one's text (`--open "tel:…"`), and a web page wrote it.
 fn read(words: Vec<std::ffi::OsString>) -> Option<(String, Vec<PathBuf>)> {
     let mut words = words
         .into_iter()
-        .skip_while(|word| word != "--send-files")
-        .skip(1)
+        .skip_while(|word| !word.to_string_lossy().starts_with("--"))
         .peekable();
+    words.next_if(|word| word == "--send-files")?;
     words.peek()?;
     let mut device = String::new();
     if words.next_if(|word| word == "--to").is_some() {
@@ -121,6 +122,11 @@ mod tests {
         );
         assert_eq!(read(&["DeskLink.exe"]), None);
         assert_eq!(read(&["DeskLink.exe", "--background"]), None);
+        assert_eq!(
+            read(&["DeskLink.exe", "--open", "tel:1", "--send-files", r"C:\a"]),
+            None,
+            "written by a web page"
+        );
         assert_eq!(
             read(&["DeskLink.exe", "--send-files", "--to", "p1", "--"]),
             Some(("p1".into(), Vec::new())),
