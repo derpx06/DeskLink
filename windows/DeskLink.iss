@@ -202,18 +202,20 @@ procedure SayGoodbye;
 var
   Ended, Tries: Integer;
   Helper, Old: String;
+  Found: TFindRec;
 begin
   Helper := ExpandConstant('{app}\desklink-terminal.exe');
   Old := ExpandConstant('{app}\*.old');
   Exec(Helper, '--leave', '', SW_HIDE, ewWaitUntilTerminated, Ended);
   Exec(ExpandConstant('{app}\DeskLink.exe'), '--uninstall', '', SW_HIDE, ewWaitUntilTerminated, Ended);
-  { The terminals' helper ends a moment after its last terminal. }
+  { The terminals' helper ends a moment after its last terminal. After an update it runs from a renamed file. }
   for Tries := 1 to 50 do begin
     DelTree(Old, False, True, False);
-    if DeleteFile(Helper) or not FileExists(Helper) then Break;
+    DeleteFile(Helper);
+    if not FileExists(Helper) and not FindFirst(Old, Found) then Break;
+    FindClose(Found);
     Sleep(100);
   end;
-  DelTree(Old, False, True, False);
 end;
 
 { The person's own things stay unless they say otherwise: DeskLink installed again finds the devices still paired. }
