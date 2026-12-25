@@ -44,6 +44,9 @@ static AWAKE: Mutex<usize> = Mutex::new(0);
 /// Which device each connection has open: forgetting one ends them, whoever asked.
 static OPEN: Mutex<Vec<(String, Weak<Shared>)>> = Mutex::new(Vec::new());
 
+/// The X keysym, as the phone's keys are translated to.
+const ARROW_UP: i32 = 0xff52;
+
 fn end_all(device: &str) {
     if let Ok(mut open) = OPEN.lock() {
         open.retain(|(whose, shared)| match shared.upgrade() {
@@ -343,6 +346,18 @@ impl App {
         }
         if !seat.follow() || !self.shared.front.may_press(seen) {
             actions.retain(|action| is_release(action) || !is_press(action));
+        }
+        // On the lock screen's clock a keyboard's letter opens the page with the password; a program's does nothing there,
+        // but its arrow does.
+        if self.shared.front.is_clock()
+            && matches!(actions[..], [PortalInputAction::TypeText { .. }])
+        {
+            actions = [true, false]
+                .map(|pressed| PortalInputAction::Key {
+                    keysym: ARROW_UP,
+                    pressed,
+                })
+                .into();
         }
         if actions.is_empty() {
             return Ok(());

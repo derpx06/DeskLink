@@ -79,6 +79,10 @@ impl InFront {
             .map_or((0, true), |front| (front.number, front.name != PERSONS))
     }
 
+    pub(super) fn is_clock(&self) -> bool {
+        self.0.lock().is_ok_and(|front| front.name == CLOCK)
+    }
+
     /// Whether a press can have been meant for what is in front: that has been there a moment, and a person who saw one of
     /// Windows' own screens (`seen`) saw this one.
     pub(super) fn may_press(&self, seen: Option<u64>) -> bool {
