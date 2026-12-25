@@ -10,17 +10,17 @@ use openssl::hash::MessageDigest;
 use openssl::nid::Nid;
 use openssl::pkey::PKey;
 use openssl::x509::{X509NameBuilder, X509};
-use windows_sys::Win32::Foundation::ERROR_SUCCESS;
+use windows_sys::Win32::Foundation::{ERROR_FILE_NOT_FOUND, ERROR_SUCCESS};
 use windows_sys::Win32::System::Registry::{
     RegCloseKey, RegCreateKeyExW, RegDeleteKeyValueW, RegDeleteKeyW, RegDeleteTreeW, RegGetValueW,
-    RegQueryInfoKeyW, RegSetKeyValueW, RegSetValueExW, HKEY, HKEY_LOCAL_MACHINE, KEY_ALL_ACCESS, KEY_READ, REG_DWORD, REG_SZ,
-    RRF_RT_REG_DWORD, RRF_RT_REG_SZ,
+    RegQueryInfoKeyW, RegSetKeyValueW, RegSetValueExW, HKEY, HKEY_LOCAL_MACHINE, KEY_ALL_ACCESS,
+    KEY_READ, REG_DWORD, REG_SZ, RRF_RT_REG_DWORD, RRF_RT_REG_SZ,
 };
 
 use super::{last_error, wide};
 use crate::link::Own;
 
-const ROOT: &str = r"SOFTWARE\DeskLink\Control";
+pub(super) const ROOT: &str = r"SOFTWARE\DeskLink\Control";
 /// The app reads this one too, to say whether full control is on for a phone.
 const DEVICES: &str = r"SOFTWARE\DeskLink\Control\devices";
 const PRIVATE: &str = r"SOFTWARE\DeskLink\Control\own";
@@ -43,7 +43,11 @@ fn read(key: &str, name: &str) -> Option<String> {
         )
     };
     units.truncate(size as usize / 2);
-    (status == ERROR_SUCCESS).then(|| String::from_utf16_lossy(&units).trim_end_matches('\0').to_string())
+    (status == ERROR_SUCCESS).then(|| {
+        String::from_utf16_lossy(&units)
+            .trim_end_matches('\0')
+            .to_string()
+    })
 }
 
 fn write(key: &str, access: Option<&str>, values: &[(&str, &str)]) -> Result<(), String> {
@@ -65,7 +69,9 @@ fn write(key: &str, access: Option<&str>, values: &[(&str, &str)]) -> Result<(),
             std::ptr::null(),
             0,
             KEY_ALL_ACCESS,
-            access.as_ref().map_or(std::ptr::null(), |access| &access.attributes),
+            access
+                .as_ref()
+                .map_or(std::ptr::null(), |access| &access.attributes),
             &mut open,
             std::ptr::null_mut(),
         ))?;
@@ -99,7 +105,13 @@ pub(super) fn allow(device: &str, certificate: &X509) -> Result<(), String> {
 
 pub(super) fn forget(device: &str) {
     // SAFETY: NUL-terminated names.
-    unsafe { RegDeleteKeyValueW(HKEY_LOCAL_MACHINE, wide(DEVICES).as_ptr(), wide(device).as_ptr()) };
+    unsafe {
+        RegDeleteKeyValueW(
+            HKEY_LOCAL_MACHINE,
+            wide(DEVICES).as_ptr(),
+            wide(device).as_ptr(),
+        )
+    };
 }
 
 pub(super) fn anyone() -> bool {
@@ -108,12 +120,29 @@ pub(super) fn anyone() -> bool {
     let none = std::ptr::null_mut();
     // SAFETY: valid out pointers; the key is closed.
     unsafe {
-        if RegOpenKeyExW(HKEY_LOCAL_MACHINE, wide(DEVICES).as_ptr(), 0, KEY_READ, &mut open) != ERROR_SUCCESS {
+        if RegOpenKeyExW(
+            HKEY_LOCAL_MACHINE,
+            wide(DEVICES).as_ptr(),
+            0,
+            KEY_READ,
+            &mut open,
+        ) != ERROR_SUCCESS
+        {
             return false;
         }
         let told = RegQueryInfoKeyW(
-            open, none, none.cast(), std::ptr::null(), none.cast(), none.cast(), none.cast(), &mut values, none.cast(),
-            none.cast(), none.cast(), none.cast(),
+            open,
+            none,
+            none.cast(),
+            std::ptr::null(),
+            none.cast(),
+            none.cast(),
+            none.cast(),
+            &mut values,
+            none.cast(),
+            none.cast(),
+            none.cast(),
+            none.cast(),
         );
         RegCloseKey(open);
         told == ERROR_SUCCESS && values > 0
@@ -141,7 +170,9 @@ pub(super) fn make_own() -> Result<(), String> {
         return Ok(());
     }
     let make = || -> Result<(String, String), openssl::error::ErrorStack> {
-        let key = PKey::from_ec_key(EcKey::generate(&*EcGroup::from_curve_name(Nid::X9_62_PRIME256V1)?)?)?;
+        let key = PKey::from_ec_key(EcKey::generate(&*EcGroup::from_curve_name(
+            Nid::X9_62_PRIME256V1,
+        )?)?)?;
         let mut name = X509NameBuilder::new()?;
         name.append_entry_by_text("CN", "DeskLink Control")?;
         let name = name.build();
@@ -154,15 +185,24 @@ pub(super) fn make_own() -> Result<(), String> {
         certificate.set_issuer_name(&name)?;
         certificate.set_pubkey(&key)?;
         // Dates, not a number of days: a hundred years of seconds do not fit in Windows' `long`.
-        certificate.set_not_before(&*Asn1Time::from_str("20200101000000Z")?)?;
-        certificate.set_not_after(&*Asn1Time::from_str("21200101000000Z")?)?;
+        certificate.set_not_before(&*Asn1Time::from_str_x509("20200101000000Z")?)?;
+        certificate.set_not_after(&*Asn1Time::from_str_x509("21200101000000Z")?)?;
         certificate.sign(&key, MessageDigest::sha256())?;
         let text = |pem: Vec<u8>| String::from_utf8_lossy(&pem).into_owned();
-        Ok((text(key.private_key_to_pem_pkcs8()?), text(certificate.build().to_pem()?)))
+        Ok((
+            text(key.private_key_to_pem_pkcs8()?),
+            text(certificate.build().to_pem()?),
+        ))
     };
     let (key, certificate) = make().map_err(|error| error.to_string())?;
-    write(PRIVATE, Some(ADMINS_ONLY), &[("key", &key), ("certificate", &certificate)])?;
-    own().map(drop).ok_or_else(|| last_error("DeskLink could not read back its own key"))
+    write(
+        PRIVATE,
+        Some(ADMINS_ONLY),
+        &[("key", &key), ("certificate", &certificate)],
+    )?;
+    own()
+        .map(drop)
+        .ok_or_else(|| last_error("DeskLink could not read back its own key"))
 }
 
 /// Which helper this is: the app compares it with the one it came with.
@@ -179,23 +219,72 @@ pub(super) fn keep_lid(text: &str) -> Result<(), String> {
     write(ROOT, None, &[("lid", text)])
 }
 
-/// Windows' setting for who may send Ctrl+Alt+Del (1: services). Says what it was, `None` for never set.
-pub(super) fn keys_from_services(new: Option<u32>) -> Result<Option<u32>, String> {
-    const POLICIES: &str = r"SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System";
-    let (key, name) = (wide(POLICIES), wide("SoftwareSASGeneration"));
+/// Lets services send Ctrl+Alt+Del, after writing down who might before: [`give_keys_back`] undoes it, also at the next
+/// start, should the computer have lost power in between.
+pub(super) fn borrow_keys() -> Result<(), String> {
+    give_keys_back()?;
+    let (key, name) = sas();
     let (mut old, mut size) = (0u32, 4u32);
+    // SAFETY: NUL-terminated names and a number of the size given.
+    let had = unsafe {
+        let (none, old_is) = (std::ptr::null_mut(), &raw mut old);
+        RegGetValueW(
+            HKEY_LOCAL_MACHINE,
+            key.as_ptr(),
+            name.as_ptr(),
+            RRF_RT_REG_DWORD,
+            none,
+            old_is.cast(),
+            &mut size,
+        )
+    };
+    let before = if had == ERROR_SUCCESS {
+        old.to_string()
+    } else {
+        "none".into()
+    };
+    write(ROOT, None, &[("keys", &before)])?;
+    keys_from_services(Some(1))
+}
+
+pub(super) fn give_keys_back() -> Result<(), String> {
+    let Some(before) = read(ROOT, "keys").filter(|text| !text.is_empty()) else {
+        return Ok(());
+    };
+    keys_from_services(before.parse().ok())?;
+    write(ROOT, None, &[("keys", "")])
+}
+
+/// Windows' setting for who may send Ctrl+Alt+Del (1: services).
+fn sas() -> (Vec<u16>, Vec<u16>) {
+    (
+        wide(r"SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System"),
+        wide("SoftwareSASGeneration"),
+    )
+}
+
+fn keys_from_services(new: Option<u32>) -> Result<(), String> {
+    let (key, name) = sas();
     // SAFETY: NUL-terminated names and numbers of the size given.
     unsafe {
-        let none = std::ptr::null_mut();
-        let old_is = &raw mut old;
-        let had = RegGetValueW(HKEY_LOCAL_MACHINE, key.as_ptr(), name.as_ptr(), RRF_RT_REG_DWORD, none, old_is.cast(), &mut size);
         let set = match new {
-            Some(new) => RegSetKeyValueW(HKEY_LOCAL_MACHINE, key.as_ptr(), name.as_ptr(), REG_DWORD, (&raw const new).cast(), 4),
+            Some(new) => RegSetKeyValueW(
+                HKEY_LOCAL_MACHINE,
+                key.as_ptr(),
+                name.as_ptr(),
+                REG_DWORD,
+                (&raw const new).cast(),
+                4,
+            ),
             None => RegDeleteKeyValueW(HKEY_LOCAL_MACHINE, key.as_ptr(), name.as_ptr()),
         };
         match set {
-            ERROR_SUCCESS => Ok((had == ERROR_SUCCESS).then_some(old)),
-            code => Err(format!("Windows did not allow Ctrl+Alt+Del: {}", std::io::Error::from_raw_os_error(code as i32))),
+            ERROR_SUCCESS => Ok(()),
+            ERROR_FILE_NOT_FOUND if new.is_none() => Ok(()),
+            code => Err(format!(
+                "Windows did not allow Ctrl+Alt+Del: {}",
+                std::io::Error::from_raw_os_error(code as i32)
+            )),
         }
     }
 }

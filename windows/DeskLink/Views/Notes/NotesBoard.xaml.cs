@@ -46,7 +46,7 @@ public sealed partial class NotesBoard : UserControl
         var isNew = !now.Any && Search.Text.Length == 0;
         cards.Follow(now.Cards, card => card.Id, (key, card) => new(key, card));
         todos.Follow(now.Tasks, task => $"{task.Note} {task.Line}", (key, task) => new(key, task));
-        Reminders.ItemsSource = now.Reminders;
+        if (Reminders.ItemsSource is not NoteReminder[] shown || !shown.SequenceEqual(now.Reminders)) Reminders.ItemsSource = now.Reminders;
         var none = now.Cards.Length + now.Tasks.Length + now.Reminders.Length == 0;
         Cards.Visibility = Show.If(now.Cards.Length > 0);
         ListCard.Visibility = Show.If(now.Tasks.Length + now.Reminders.Length > 0);
@@ -68,7 +68,8 @@ public sealed partial class NotesBoard : UserControl
             Books.Items.Add(delete);
         }
         TagRow.Visibility = Show.If(now.Tags.Length > 0);
-        Tags.ItemsSource = now.Tags.Select(Tag).ToList();
+        if (Tags.ItemsSource is not List<ToggleButton> pills || !pills.Select(pill => (string)pill.Tag).SequenceEqual(now.Tags)) Tags.ItemsSource = now.Tags.Select(Tag).ToList();
+        else foreach (var pill in pills) pill.IsChecked = (string)pill.Tag == tag;
 
         if (view == "trash" && now.Cards.Length > 0)
             Notice("Notes in the trash are deleted for good after 30 days.", "Empty trash", EmptyTrash);
@@ -96,7 +97,7 @@ public sealed partial class NotesBoard : UserControl
 
     new ToggleButton Tag(string name)
     {
-        var pill = new ToggleButton { Content = $"#{name}", IsChecked = name == tag, CornerRadius = new(14), Padding = new(12, 3, 12, 4) };
+        var pill = new ToggleButton { Content = $"#{name}", Tag = name, IsChecked = name == tag, CornerRadius = new(14), Padding = new(12, 3, 12, 4) };
         pill.Click += (_, _) => { tag = tag == name ? null : name; Look(true); };
         return pill;
     }

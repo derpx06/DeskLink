@@ -100,7 +100,11 @@ impl Pipe {
     /// A new end that waits for one client. `first`: nobody may have a pipe of this name yet.
     pub(crate) fn listen(name: &str, access: &SECURITY_ATTRIBUTES, first: bool) -> Result<Self> {
         use windows_sys::Win32::Storage::FileSystem::FILE_FLAG_FIRST_PIPE_INSTANCE;
-        let first = if first { FILE_FLAG_FIRST_PIPE_INSTANCE } else { 0 };
+        let first = if first {
+            FILE_FLAG_FIRST_PIPE_INSTANCE
+        } else {
+            0
+        };
         // SAFETY: a NUL-terminated name and a valid security descriptor.
         let handle = unsafe {
             CreateNamedPipeW(

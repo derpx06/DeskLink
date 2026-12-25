@@ -54,7 +54,9 @@ public sealed partial class NotesPage : Page, ITakesOne
 
     string? asked;
 
-    protected override void OnNavigatedTo(Microsoft.UI.Xaml.Navigation.NavigationEventArgs e) => asked = e.Parameter as string;
+    protected override void OnNavigatedTo(Microsoft.UI.Xaml.Navigation.NavigationEventArgs e) =>
+        // Come back to, it does not start one more.
+        asked = e.NavigationMode == Microsoft.UI.Xaml.Navigation.NavigationMode.Back && e.Parameter as string == NewNote ? null : e.Parameter as string;
 
     /// <summary>Leaves the open note first; one that cannot be saved stays.</summary>
     public void Take(string thing)

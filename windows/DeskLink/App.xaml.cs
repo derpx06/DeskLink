@@ -98,6 +98,8 @@ public partial class App : Application
         tray?.Dispose();
         MediaKeys.Stop();
         Toasts.Stop();
+        // What was copied here can still be pasted.
+        Pasteboard.Keep();
         Main.AppWindow.Hide();
         Engine.Desk.Stop();
         Current.Exit();

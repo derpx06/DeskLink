@@ -130,10 +130,20 @@ impl InputInjector for Windows {
         Ok(true)
     }
     fn blocked(&self) -> Option<&'static str> {
+        if self.asks_on_its_own_screen() {
+            return Some(
+                "Your computer is asking for permission, and Windows shows and answers that only at the computer. To \
+                 do it from here, Full control must be on in DeskLink's settings on the computer.",
+            );
+        }
         super::elevated::in_front().then_some(
             "The window in front on your computer runs as administrator, and Windows takes clicks and keys for it only \
-             at the computer. Switch to another window.",
+             at the computer. Switch to another window. To use this one from here, Full control must be on in DeskLink's settings \
+             there.",
         )
+    }
+    fn asks_on_its_own_screen(&self) -> bool {
+        !crate::desktop_env::locked() && super::elevated::asked()
     }
 }
 

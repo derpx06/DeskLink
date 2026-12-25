@@ -19,7 +19,9 @@ fn active() -> Option<GUID> {
     let mut found: *mut GUID = std::ptr::null_mut();
     // SAFETY: a valid out pointer; Windows' memory is copied and given back.
     unsafe {
-        if PowerGetActiveScheme(std::ptr::null_mut(), &mut found) != ERROR_SUCCESS || found.is_null() {
+        if PowerGetActiveScheme(std::ptr::null_mut(), &mut found) != ERROR_SUCCESS
+            || found.is_null()
+        {
             return None;
         }
         let scheme = *found;
@@ -32,8 +34,10 @@ fn choice(scheme: &GUID) -> Option<(u32, u32)> {
     let (mut plugged, mut battery) = (0, 0);
     // SAFETY: valid ids and out pointers.
     let told = unsafe {
-        PowerReadACValueIndex(std::ptr::null_mut(), scheme, &BUTTONS, &LID, &mut plugged) == ERROR_SUCCESS
-            && PowerReadDCValueIndex(std::ptr::null_mut(), scheme, &BUTTONS, &LID, &mut battery) == ERROR_SUCCESS
+        PowerReadACValueIndex(std::ptr::null_mut(), scheme, &BUTTONS, &LID, &mut plugged)
+            == ERROR_SUCCESS
+            && PowerReadDCValueIndex(std::ptr::null_mut(), scheme, &BUTTONS, &LID, &mut battery)
+                == ERROR_SUCCESS
     };
     told.then_some((plugged, battery))
 }
@@ -98,7 +102,10 @@ impl Number for GUID {
 fn parse(note: &str) -> Option<(GUID, (u32, u32))> {
     let mut parts = note.split(';');
     let scheme = GUID::from_u128(u128::from_str_radix(parts.next()?, 16).ok()?);
-    Some((scheme, (parts.next()?.parse().ok()?, parts.next()?.parse().ok()?)))
+    Some((
+        scheme,
+        (parts.next()?.parse().ok()?, parts.next()?.parse().ok()?),
+    ))
 }
 
 #[cfg(test)]

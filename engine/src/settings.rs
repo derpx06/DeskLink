@@ -63,7 +63,8 @@ impl Now<'_> {
         #[cfg(not(windows))]
         let old = false;
         let line = if on && old {
-            "Its helper is from an earlier DeskLink. Turn this off and on again to renew it".to_string()
+            "Its helper is from an earlier DeskLink. Turn this off and on again to renew it"
+                .to_string()
         } else if on {
             format!(
                 "{name} can also use administrator windows, permission prompts and the lock screen, without asking here"

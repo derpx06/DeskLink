@@ -119,7 +119,12 @@ impl CaptureFrom {
         let helper = Platform::current().full_control;
         if helper.is_some_and(|helper| helper.secure(&self.0) == Some(true)) {
             let by_helper = ByHelper(self.0.clone());
-            return Ok(ScreenSource::approved(by_helper, stream.node_id, None, None));
+            return Ok(ScreenSource::approved(
+                by_helper,
+                stream.node_id,
+                None,
+                None,
+            ));
         }
         Ok(ScreenSource::approved(
             screen.handle,

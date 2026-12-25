@@ -44,7 +44,8 @@ public sealed partial class ContactsPage : Page, ITakesOne
         TestDoor.Verbs["search_contacts"] = with => { Search.Text = (string)with!; return null; };
     }
 
-    protected override void OnNavigatedTo(NavigationEventArgs e) => asked = e.Parameter as string;
+    protected override void OnNavigatedTo(NavigationEventArgs e) =>
+        asked = e.NavigationMode == Microsoft.UI.Xaml.Navigation.NavigationMode.Back && e.Parameter as string == DialPad ? null : e.Parameter as string;
 
     public void Take(string thing)
     {
@@ -236,16 +237,19 @@ public sealed partial class ContactsPage : Page, ITakesOne
         if (After.Copy(Number(sender))) App.Main.Say(Number(sender).Contains('@') ? "Copied address" : "Copied number");
     }
 
-    void ShowMenu(object sender, RightTappedRoutedEventArgs e)
+    /// <summary>By the right button, a long touch or the menu key.</summary>
+    void ShowMenu(UIElement sender, ContextRequestedEventArgs e)
     {
-        if (((FrameworkElement)sender).Tag is not ContactEntry { Value.Number: { } number }) return;
+        var row = e.OriginalSource as FrameworkElement;
+        if (((row as ListViewItem)?.Content ?? row?.DataContext) is not ContactEntry { Value.Number: { } number }) return;
         var menu = new MenuFlyout();
         // The page may be about another device before something is chosen.
         var of = device!.Id;
         Offer("Call on phone", "\uE717", (_, _) => Do("dial", number, of));
         Offer("Message", "\uE8BD", (_, _) => Do("write_to", number, of));
         Offer("Copy number", "\uE8C8", CopyThis);
-        menu.ShowAt((FrameworkElement)sender, e.GetPosition((FrameworkElement)sender));
+        if (e.TryGetPosition(row, out var at)) menu.ShowAt(row, at);
+        else menu.ShowAt(row);
         e.Handled = true;
 
         void Offer(string words, string glyph, RoutedEventHandler press)

@@ -10,6 +10,7 @@ namespace DeskLink.Views.Notes;
 /// <summary>What was copied here and on the device, to copy again, and the switch that shares it.</summary>
 public sealed partial class ClipsList : UserControl
 {
+    readonly System.Collections.ObjectModel.ObservableCollection<ClipEntry> rows = [];
     (string?, string?, bool) mark;
     Clips? now;
     bool drawing;
@@ -17,6 +18,7 @@ public sealed partial class ClipsList : UserControl
     public ClipsList()
     {
         InitializeComponent();
+        Rows.ItemsSource = rows;
         TestDoor.Verbs["show_clips"] = with => { Draw(System.Text.Json.JsonSerializer.Deserialize(with, Wire.Default.Clips)!); return null; };
     }
 
@@ -40,7 +42,7 @@ public sealed partial class ClipsList : UserControl
         (Trouble.Title, Trouble.Message) = clips.Step is { } step ? (step.Title, step.Detail) : ("", clips.Unchecked ?? "");
         Mend.Content = clips.Step?.Button ?? "";
         Mend.Visibility = Show.IfAny(clips.Step?.Button);
-        Rows.ItemsSource = clips.Items;
+        rows.Follow(clips.Items, one => one.Text, (key, one) => new(key, one));
         Card.Visibility = Show.If(clips.Items.Length > 0);
         Empty.Visibility = Show.If(clips.Items.Length == 0);
         Empty.Say(clips.None.Title, clips.None.Words);

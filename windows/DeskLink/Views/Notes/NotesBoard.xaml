@@ -66,7 +66,7 @@
                                             <TextBlock Text="{x:Bind From}" Visibility="{x:Bind theme:Show.IfAny(From)}" Style="{StaticResource DlSmall}" />
                                         </StackPanel>
                                     </Button>
-                                    <Button Grid.Column="1" Style="{StaticResource SubtleButtonStyle}" Width="36" Height="36" Padding="0" Tag="{x:Bind Note}" Click="ChangeReminder" ToolTipService.ToolTip="Change the reminder" AutomationProperties.Name="Change the reminder">
+                                    <Button Grid.Column="1" Style="{StaticResource SubtleButtonStyle}" Width="36" Height="36" Padding="0" Tag="{x:Bind Note}" Click="ChangeReminder" ToolTipService.ToolTip="Change the reminder" AutomationProperties.Name="{x:Bind theme:Show.Of('Change the reminder', Words)}">
                                         <FontIcon Glyph="&#xE70F;" FontSize="14" /></Button>
                                 </Grid>
                             </StackPanel>

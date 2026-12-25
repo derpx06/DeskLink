@@ -54,7 +54,7 @@ public sealed partial class MarkdownBox : UserControl
         Box.Document.UndoLimit = 0;
         Box.FontSize = 15.5;
         Box.TextCompositionStarted += (_, _) => composing = true;
-        Box.TextCompositionEnded += (_, _) => { composing = false; Follow(); };
+        Box.TextCompositionEnded += (_, _) => { composing = false; CatchUp(); };
         SizeChanged += (_, e) =>
         {
             // The first time it is laid out, the box gives all of its text its own font and size.
@@ -468,6 +468,7 @@ public sealed partial class MarkdownBox : UserControl
     CheckBox NewCheck()
     {
         var check = new CheckBox { MinWidth = 20, Width = 20, MinHeight = 20, Height = 20, Padding = new(0), IsTabStop = false };
+        ToolTipService.SetToolTip(check, "Done or not (Ctrl+Enter)");
         check.Click += (_, _) => Do(new JsonObject { ["tick"] = (int)check.Tag });
         return check;
     }
@@ -545,7 +546,7 @@ public sealed partial class MarkdownBox : UserControl
             (true, true, _, VirtualKey.Number7) => Do(new JsonObject { ["insert"] = "numbered" }),
             (true, true, _, VirtualKey.Number8) => Do("bullet"),
             (true, true, _, VirtualKey.Number9) => Do("task"),
-            (true, false, _, VirtualKey.Enter) => Open(),
+            (true, false, _, VirtualKey.Enter) => Open() || (Line?.Kind == "task" && Do(new JsonObject { ["tick"] = At(Selection.To).Row })),
             (false, false, true, VirtualKey.Up) => Do("up"),
             (false, false, true, VirtualKey.Down) => Do("down"),
             (false, _, false, VirtualKey.Enter) => (!shift && Do("enter")) || NewLine(),

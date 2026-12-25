@@ -70,7 +70,7 @@
     <!-- What a computer says it can never do (a Windows one): the reason on the dimmed row. -->
     <string name="cant_extend">Not on Windows computers yet</string>
     <string name="cant_mic">This computer can\'t use your phone as a microphone</string>
-    <string name="cant_unlock">Windows does not let another device unlock it</string>
+    <string name="cant_unlock">Windows has no one-tap unlock. With Full control turned on there, type its password on Computer screen</string>
     <string name="cant_dnd">This computer has no Do Not Disturb to share</string>
     <string name="everything_glide_cant">%1$s can\'t Glide yet. Update DeskLink there.</string>
     <!-- Words Home's search finds each feature by, beyond its name: searched, never shown. -->

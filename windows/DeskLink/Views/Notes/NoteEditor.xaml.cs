@@ -119,7 +119,7 @@ public sealed partial class NoteEditor : UserControl
         soon.Stop();
         if (!unsaved || note is null) return true;
         var words = new JsonObject { ["id"] = note.Id, ["held"] = held, ["title"] = Called.Text, ["body"] = Text.Text };
-        if (NoteDoing.Do("save", words) is not JsonObject saved) { SavedLine.Text = "Not saved"; return false; }
+        if (NoteDoing.Do("save", words) is not JsonObject saved) { SavedLine.Text = "Not saved"; Live.Say(SavedLine); return false; }
         unsaved = false;
         held = (long)saved["modified"]!;
         SavedLine.Text = (string)saved["saved"]!;
@@ -181,8 +181,8 @@ public sealed partial class NoteEditor : UserControl
 
     void DrawPage()
     {
+        if (note is not { } now) return;
         drawing = true;
-        var now = note!;
         Cover.Visibility = Show.IfAny(now.Cover);
         Cover.Background = Covers.Of(now.Cover, ActualTheme);
         IconBig.Text = now.Icon;
@@ -227,14 +227,15 @@ public sealed partial class NoteEditor : UserControl
     void Field(string name, JsonNode value)
     {
         if (note is null || !Save() || NoteDoing.Do("field", note.Id, name, value) is null) return;
-        note = Desk.Ask<Note>("note", note.Id) ?? note;
-        held = note.Modified;
+        // Not taken for what is in the box: a device's edit may have come in just before, and is shown then.
+        Look();
     }
 
     void PickIcon(object sender, TextChangedEventArgs e)
     {
         if (drawing || note is null || Icon.Text == note.Icon) return;
         Field("icon", Icon.Text);
+        if (note is null) return;
         IconBig.Text = note.Icon;
         IconBig.Visibility = Show.IfAny(note.Icon);
     }
@@ -406,7 +407,7 @@ public sealed partial class NoteEditor : UserControl
     async void Dropped(object sender, DragEventArgs e)
     {
         e.Handled = true;
-        if (note is { Trash: null, Id: var to } && Model.Files.Holds(e)) await Attach(to, (await Model.Files.Items(e)).OfType<StorageFile>().Select(file => file.Path).ToList());
+        if (note is { Trash: null, Id: var to } && Model.Files.Holds(e)) await Attach(to, Only(await Model.Files.Items(e)));
     }
 
     async void Paste(DataPackageView data)
@@ -414,10 +415,18 @@ public sealed partial class NoteEditor : UserControl
         if (note?.Id is not { } to) return;
         try
         {
-            if (data.Contains(StandardDataFormats.StorageItems)) await Attach(to, (await data.GetStorageItemsAsync()).OfType<StorageFile>().Select(file => file.Path).ToList());
+            if (data.Contains(StandardDataFormats.StorageItems)) await Attach(to, Only(await data.GetStorageItemsAsync()));
             else if (data.Contains(StandardDataFormats.Bitmap)) await Attach(to, [await Photos.FromClipboard(data)], temporary: true);
         }
         catch (Exception e) { Log.Write($"Pasting failed: {e.Message}"); App.Main.Say("Windows did not hand over what was copied. Copy it again."); }
+    }
+
+    /// <summary>The files among them; a note takes no folders, which is said.</summary>
+    static List<string> Only(IReadOnlyList<IStorageItem> items)
+    {
+        if (items.FirstOrDefault(item => item is StorageFolder) is { } folder)
+            App.Main.Say($"\u201C{folder.Name}\u201D is a folder. Compress it to a ZIP file and add that.");
+        return [.. items.OfType<StorageFile>().Select(file => file.Path)];
     }
 
     /// <summary>Puts files with the note they were chosen for, which may be closed by now.</summary>
@@ -445,7 +454,6 @@ public sealed partial class NoteEditor : UserControl
         }
         // Another note may be open by now; the files are with the first one, which shows them at its end.
         if (note?.Id != id) return;
-        held = Desk.Ask<Note>("note", id)?.Modified ?? held;
         if (lines.Count > 0) Text.Do(new JsonObject { ["files"] = lines });
         Save();
         Again();

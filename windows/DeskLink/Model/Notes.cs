@@ -65,6 +65,10 @@ public sealed record Clips(bool On, string About, string? Unchecked, Clip[] Item
 public sealed record Clip(string Text, bool Here, string Line);
 public sealed record Snippet(string Id, string Label, string Text);
 
+public sealed class ClipEntry(string key, Clip value) : Entry<Clip>(key, value);
+
+public sealed class SnippetEntry(string key, Snippet value) : Entry<Snippet>(key, value);
+
 public sealed class NoteEntry(string key, NoteCard value) : Entry<NoteCard>(key, value);
 
 public sealed class TaskEntry(string key, NoteTask value) : Entry<NoteTask>(key, value);

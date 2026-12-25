@@ -95,7 +95,7 @@ static class Files
                 foreach (var path in paths) files.Add(await StorageFile.GetFileFromPathAsync(path));
                 request.SetData(files);
             }
-            catch (IOException e) { Log.Write($"A file could not be taken along: {e.Message}"); }
+            catch (Exception e) { Log.Write($"A file could not be taken along: {e.Message}"); }
             finally { held.Complete(); }
         });
 

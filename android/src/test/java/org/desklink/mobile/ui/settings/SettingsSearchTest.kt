@@ -77,7 +77,7 @@ class SettingsSearchTest {
             "sound" to listOf("settings_desk_sound", "sound_phone_there", "sound_phone_mic", "settings_desk_may_play", "settings_mic_consent", "settings_phone_media"),
             "files" to listOf("settings_bucket_with", "settings_downloads_folder", "sg_files_default_folder", "settings_gallery_send", "settings_gallery_screenshots", "settings_gallery_camera", "settings_contacts_share"),
         )
-        val rows = Regex("""Row\(SettingsPage\.SHARING, R\.string\.(\w+).*?anchor = "(\w+)"\)""").findAll(index).map { it.groupValues[1] to it.groupValues[2] }.toList()
+        val rows = Regex("""Row\(SettingsPage\.SHARING, R\.string\.(\w+).*?anchor = "(\w+)"""").findAll(index).map { it.groupValues[1] to it.groupValues[2] }.toList()
         assertEquals(parts.flatMap { (part, ids) -> ids.map { it to part } }, rows)
         parts.keys.forEach { assertTrue("$it is anchored on the page", "Anchored(\"$it\"" in source) }
     }

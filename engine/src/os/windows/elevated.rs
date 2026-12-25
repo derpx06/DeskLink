@@ -32,6 +32,22 @@ fn runs_elevated(process: HANDLE) -> Option<bool> {
     }
 }
 
+/// Whether Windows shows a permission prompt, on the screen of its own: no ordinary program may open that one.
+pub(super) fn asked() -> bool {
+    use windows_sys::Win32::System::StationsAndDesktops::{
+        CloseDesktop, OpenInputDesktop, DESKTOP_READOBJECTS,
+    };
+    // SAFETY: a plain request; what it gave is closed.
+    unsafe {
+        let front = OpenInputDesktop(0, 0, DESKTOP_READOBJECTS);
+        if front.is_null() {
+            return true;
+        }
+        CloseDesktop(front);
+    }
+    false
+}
+
 /// Whether `window` belongs to a program our input does not reach.
 pub(super) fn out_of_reach(window: HWND) -> bool {
     static WE_ARE: std::sync::OnceLock<bool> = std::sync::OnceLock::new();

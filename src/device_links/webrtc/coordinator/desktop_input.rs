@@ -11,7 +11,8 @@ pub(super) fn release_held_portal_inputs(
     portal: &dyn DesktopSession,
     held_inputs: &mut std::collections::HashSet<(bool, i32)>,
 ) {
-    for (is_key, code) in held_inputs.drain() {
+    // What the OS did not take now stays held here, to be let go later.
+    held_inputs.retain(|&(is_key, code)| {
         let action = if is_key {
             PortalInputAction::Key {
                 keysym: code,
@@ -23,8 +24,8 @@ pub(super) fn release_held_portal_inputs(
                 pressed: false,
             }
         };
-        let _ = portal.apply(action);
-    }
+        portal.apply(action).is_err()
+    });
 }
 
 pub(crate) fn dispatch_desktop_remote_input(
@@ -109,19 +110,20 @@ fn is_press(action: &PortalInputAction) -> bool {
 }
 
 /// Where the OS drops the input for the window in front without an error, the person at the peer is told, once a
-/// minute at most: their taps just did nothing.
-fn tell_when_blocked(device_id: &str) {
-    static TOLD: Mutex<Option<std::time::Instant>> = Mutex::new(None);
+/// minute at most for each reason: their taps just did nothing.
+pub(super) fn tell_when_blocked(device_id: &str) {
+    static TOLD: Mutex<Vec<(&str, std::time::Instant)>> = Mutex::new(Vec::new());
     let Some(why) = crate::platform::Platform::current().input.blocked() else {
         return;
     };
     let Ok(mut told) = TOLD.lock() else {
         return;
     };
-    if told.is_some_and(|at| at.elapsed() < std::time::Duration::from_secs(60)) {
+    told.retain(|(_, at)| at.elapsed() < std::time::Duration::from_secs(60));
+    if told.iter().any(|(said, _)| *said == why) {
         return;
     }
-    *told = Some(std::time::Instant::now());
+    told.push((why, std::time::Instant::now()));
     let mut packet = NetworkPacket::new(crate::device_links::packet::PACKET_TYPE_PING);
     packet.set("message", why);
     crate::device_links::desk_features::send(device_id, &packet);

@@ -23,9 +23,9 @@
                         <FontIcon Glyph="&#xE74A;" FontSize="16" FontWeight="Bold" Foreground="#3B47D1" />
                     </Border>
                 </Canvas>
-                <TextBlock x:Name="Number" FontFamily="{StaticResource DlSerif}" FontSize="52" Foreground="White" VerticalAlignment="Bottom" Margin="22,0,0,10" />
+                <TextBlock x:Name="Number" FontFamily="{StaticResource DlSerif}" FontSize="52" Foreground="{ThemeResource DlOnHeroBrush}" VerticalAlignment="Bottom" Margin="22,0,0,10" />
             </Grid>
-            <TextBlock x:Name="Body" Style="{StaticResource DlBody}" AutomationProperties.LiveSetting="Assertive" />
+            <TextBlock x:Name="Body" Style="{StaticResource DlBody}" theme:Live.Says="Assertive" />
             <StackPanel x:Name="Step" Orientation="Horizontal" Spacing="10">
                 <Border Background="{ThemeResource DlRaisedBrush}" CornerRadius="8" Padding="12,5"><TextBlock x:Name="From" Style="{StaticResource DlDim}" /></Border>
                 <FontIcon Glyph="&#xE72A;" FontSize="12" Foreground="{ThemeResource DlHintBrush}" AutomationProperties.AccessibilityView="Raw" />
@@ -48,7 +48,7 @@
 
             <!-- How to get it, in place of the picture and the news. -->
             <StackPanel x:Name="Guide" Spacing="10" Visibility="Collapsed">
-                <TextBlock x:Name="Run" Style="{StaticResource DlStrong}" AutomationProperties.LiveSetting="Assertive" />
+                <TextBlock x:Name="Run" Style="{StaticResource DlStrong}" theme:Live.Says="Assertive" />
                 <Border x:Name="CommandBox" Background="{ThemeResource DlRaisedBrush}" CornerRadius="10" Padding="14,8,8,8">
                     <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
                         <TextBlock x:Name="Command" FontFamily="Cascadia Mono,Consolas" FontSize="13" TextWrapping="Wrap" IsTextSelectionEnabled="True" VerticalAlignment="Center" />

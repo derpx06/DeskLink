@@ -17,6 +17,8 @@ const PURPOSE: &str = "desklink-control-v1";
 const WINDOW: u64 = 1024;
 /// How much later than the quickest packet one may come before it counts as held back on the way.
 const LATE_MS: i64 = 1_500;
+/// Two clocks drift apart, by less than a millisecond in this many.
+const DRIFT_MS: i64 = 5_000;
 
 /// What this helper is to the phones.
 pub struct Own {
@@ -49,7 +51,10 @@ pub fn answer(
     if nonce.len() != 32 {
         return Err("The phone's nonce has the wrong length".into());
     }
-    let der = own.certificate.to_der().map_err(|error| error.to_string())?;
+    let der = own
+        .certificate
+        .to_der()
+        .map_err(|error| error.to_string())?;
     let phone_der = phone.to_der().map_err(|error| error.to_string())?;
     let (fp_phone, fp_own) = (crypto::fingerprint(&phone_der), crypto::fingerprint(&der));
     let transcript = crypto::transcript(&Transcript {
@@ -104,6 +109,7 @@ impl Waiting {
                 highest: 0,
                 seen: HashSet::new(),
                 quickest: i64::MAX,
+                drifted: 0,
             },
             Voice {
                 send: self.keys.send,
@@ -125,7 +131,9 @@ impl Voice {
     pub fn front(&mut self, front: u64, secure: bool) -> Result<Value, String> {
         self.sent += 1;
         let words = json!({ "front": front, "secure": secure }).to_string();
-        Ok(json!({ "k": "front", "n": self.sent, "ct": crypto::seal(&self.send, self.sent, words.as_bytes())? }))
+        Ok(
+            json!({ "k": "front", "n": self.sent, "ct": crypto::seal(&self.send, self.sent, words.as_bytes())? }),
+        )
     }
 }
 
@@ -136,6 +144,8 @@ pub struct Link {
     seen: HashSet<u64>,
     /// The smallest difference between our clock and the phone's `at` so far.
     quickest: i64,
+    /// Up to when the drift of the clocks is counted in it.
+    drifted: i64,
 }
 
 /// One input packet's body, and whether it was held back on the way (then only its releases count).
@@ -167,7 +177,9 @@ impl Link {
             .and_then(|at| at.as_i64())
             .ok_or("The phone's input has no time")?;
         let took = now_ms.saturating_sub(at);
-        self.quickest = self.quickest.min(took);
+        let drift = now_ms.saturating_sub(self.drifted).max(0) / DRIFT_MS;
+        self.drifted = self.drifted.saturating_add(drift * DRIFT_MS);
+        self.quickest = self.quickest.saturating_add(drift).min(took);
         Ok(Input {
             front: body.remove("front").and_then(|front| front.as_u64()),
             body,
@@ -195,8 +207,12 @@ pub(crate) mod tests {
         builder.set_subject_name(&name).unwrap();
         builder.set_issuer_name(&name).unwrap();
         builder.set_pubkey(&key).unwrap();
-        builder.set_not_before(&Asn1Time::days_from_now(0).unwrap()).unwrap();
-        builder.set_not_after(&Asn1Time::days_from_now(1).unwrap()).unwrap();
+        builder
+            .set_not_before(&Asn1Time::days_from_now(0).unwrap())
+            .unwrap();
+        builder
+            .set_not_after(&Asn1Time::days_from_now(1).unwrap())
+            .unwrap();
         builder.sign(&key, MessageDigest::sha256()).unwrap();
         Own {
             certificate: builder.build(),
@@ -226,7 +242,12 @@ pub(crate) mod tests {
         });
         let signature = h2["sig"].as_str().unwrap();
         let helper_key = helper.public_key().unwrap();
-        assert!(crypto::verify(&helper_key, Role::Responder, &transcript, signature));
+        assert!(crypto::verify(
+            &helper_key,
+            Role::Responder,
+            &transcript,
+            signature
+        ));
         let keys = crypto::derive_keys(
             ours,
             &theirs,
@@ -306,9 +327,37 @@ pub(crate) mod tests {
     }
 
     #[test]
+    fn a_press_held_back_is_late_and_clocks_that_drift_apart_make_none_late() {
+        let (phone, mut link) = opened();
+        let mut number = 0;
+        let mut late = |at: i64, now: i64| {
+            number += 1;
+            let body = format!(r#"{{"at":{at}}}"#);
+            link.open(
+                number,
+                &crypto::seal(&phone.send, number, body.as_bytes()).unwrap(),
+                now,
+            )
+            .unwrap()
+            .late
+        };
+        assert!(!late(1_000, 9_000_000) && !late(2_000, 9_002_000));
+        assert!(late(3_000, 9_005_000), "two seconds on the way");
+        // Twelve hours, a press each minute, the phone's clock 50 millionths slower: 2.2 s apart at the end.
+        for minute in 1..720 {
+            let passed = minute * 60_000;
+            assert!(
+                !late(4_000 + passed - passed / 20_000, 9_004_000 + passed),
+                "minute {minute}"
+            );
+        }
+    }
+
+    #[test]
     fn each_packet_counts_once_in_any_order_and_nobody_else_can_make_one() {
         let (phone, mut link) = opened();
-        let sealed = |n: u64| crypto::seal(&phone.send, n, br#"{"dx":1,"at":5,"front":4}"#).unwrap();
+        let sealed =
+            |n: u64| crypto::seal(&phone.send, n, br#"{"dx":1,"at":5,"front":4}"#).unwrap();
         let input = link.open(2, &sealed(2), 5).unwrap();
         assert_eq!(input.body.get("dx"), Some(&json!(1)));
         assert!(!input.body.contains_key("at") && !input.body.contains_key("front"));
@@ -321,8 +370,12 @@ pub(crate) mod tests {
         assert!(link.open(3, &sealed(3), 5).is_ok());
         assert!(link.open(5_000, &sealed(5_000), 5).is_ok());
         assert!(link.open(3, &sealed(3), 5).is_err());
-        assert!(link.open(5_000 - WINDOW, &sealed(5_000 - WINDOW), 5).is_err());
-        assert!(link.open(5_001 - WINDOW, &sealed(5_001 - WINDOW), 5).is_ok());
+        assert!(link
+            .open(5_000 - WINDOW, &sealed(5_000 - WINDOW), 5)
+            .is_err());
+        assert!(link
+            .open(5_001 - WINDOW, &sealed(5_001 - WINDOW), 5)
+            .is_ok());
         assert!(link.open(0, &sealed(0), 5).is_err());
     }
 
@@ -371,7 +424,10 @@ pub(crate) mod tests {
         let digest = openssl::sha::sha256(&transcript);
         let hex = |bytes: &[u8]| bytes.iter().map(|b| format!("{b:02x}")).collect::<String>();
         let sealed = crypto::seal(&keys.receive, 7, br#"{"singleclick":true,"at":12}"#).unwrap();
-        assert_eq!((hex(&digest), hex(&keys.receive), sealed), VECTOR.map(String::from).into());
+        assert_eq!(
+            (hex(&digest), hex(&keys.receive), sealed),
+            VECTOR.map(String::from).into()
+        );
     }
 
     const VECTOR: [&str; 3] = [

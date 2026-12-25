@@ -11,11 +11,13 @@ namespace DeskLink.Views.Notes;
 /// <summary>Text kept to paste again, the same on every device.</summary>
 public sealed partial class SnippetsList : UserControl
 {
+    readonly System.Collections.ObjectModel.ObservableCollection<SnippetEntry> rows = [];
     long mark = -1;
 
     public SnippetsList()
     {
         InitializeComponent();
+        Rows.ItemsSource = rows;
         TestDoor.Verbs["show_snippets"] = with => { Draw(System.Text.Json.JsonSerializer.Deserialize(with, Wire.Default.SnippetArray)!); return null; };
     }
 
@@ -28,7 +30,7 @@ public sealed partial class SnippetsList : UserControl
 
     void Draw(Snippet[] snippets)
     {
-        Rows.ItemsSource = snippets;
+        rows.Follow(snippets, one => one.Id, (key, one) => new(key, one));
         Card.Visibility = Show.If(snippets.Length > 0);
         Empty.Visibility = Show.If(snippets.Length == 0);
         Empty.Say("Keep the text you paste often", "An address, a sign-off, a meeting link. Add it above, or pin it from the clipboard history, and it is here and on your other devices.");

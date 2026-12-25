@@ -63,7 +63,8 @@ public sealed partial class SettingsPage : Page, ITakesOne
     public void Take(string thing)
     {
         asked = null;
-        Search.Text = "";
+        // The box says that it was emptied a moment late: until then the list is still what was searched for.
+        if (Searching) { Search.Text = ""; Read(); }
         if (int.TryParse(thing, out var section)) { Open(section); return; }
         var at = Array.FindIndex(all, one => one.Parts.Any(part => part.Rows.Any(row => row.Key == thing)));
         if (at < 0) return;

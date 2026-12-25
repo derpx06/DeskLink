@@ -11,14 +11,14 @@ use windows_sys::Win32::NetworkManagement::WiFi::{
     dot11_BSS_type_infrastructure, wlan_connection_mode_profile, wlan_interface_state_connected,
     wlan_interface_state_not_ready, wlan_intf_opcode_current_connection,
     wlan_notification_acm_connection_attempt_fail, wlan_notification_acm_connection_complete,
-    WlanCloseHandle, WlanConnect, WlanEnumInterfaces, WlanFreeMemory, WlanOpenHandle,
-    WlanQueryInterface, WlanReasonCodeToString, WlanRegisterNotification, WlanSetProfile,
-    L2_NOTIFICATION_DATA, WLAN_CONNECTION_ATTRIBUTES, WLAN_CONNECTION_NOTIFICATION_DATA,
-    WLAN_CONNECTION_PARAMETERS, WLAN_INTERFACE_INFO, WLAN_INTERFACE_INFO_LIST,
-    WLAN_NOTIFICATION_SOURCE_ACM, WLAN_PROFILE_USER, WLAN_REASON_CODE_KEY_MISMATCH,
-    WLAN_REASON_CODE_MSMSEC_KEY_START_TIMEOUT, WLAN_REASON_CODE_MSMSEC_KEY_SUCCESS_TIMEOUT,
-    WLAN_REASON_CODE_MSMSEC_PSK_MISMATCH_SUSPECTED, WLAN_REASON_CODE_NETWORK_NOT_AVAILABLE,
-    WLAN_REASON_CODE_SUCCESS,
+    WlanCloseHandle, WlanConnect, WlanDeleteProfile, WlanEnumInterfaces, WlanFreeMemory,
+    WlanGetProfile, WlanOpenHandle, WlanQueryInterface, WlanReasonCodeToString,
+    WlanRegisterNotification, WlanSetProfile, L2_NOTIFICATION_DATA, WLAN_CONNECTION_ATTRIBUTES,
+    WLAN_CONNECTION_NOTIFICATION_DATA, WLAN_CONNECTION_PARAMETERS, WLAN_INTERFACE_INFO,
+    WLAN_INTERFACE_INFO_LIST, WLAN_NOTIFICATION_SOURCE_ACM, WLAN_PROFILE_USER,
+    WLAN_REASON_CODE_KEY_MISMATCH, WLAN_REASON_CODE_MSMSEC_KEY_START_TIMEOUT,
+    WLAN_REASON_CODE_MSMSEC_KEY_SUCCESS_TIMEOUT, WLAN_REASON_CODE_MSMSEC_PSK_MISMATCH_SUSPECTED,
+    WLAN_REASON_CODE_NETWORK_NOT_AVAILABLE, WLAN_REASON_CODE_SUCCESS,
 };
 
 use super::wide;
@@ -190,32 +190,96 @@ pub(crate) fn join(network: &Wifi) -> Result<(), String> {
         WlanFreeMemory(list.cast());
         adapter?
     };
-    let mut reason = 0;
-    // SAFETY: NUL-terminated words that outlive the calls, and a listener that outlives the service.
+    let before = known(&service, &adapter, &network.ssid);
+    // For whom it was: Windows does not let one for this person take the place of one for everybody.
+    let whose = before
+        .as_ref()
+        .map_or(WLAN_PROFILE_USER, |(_, whose)| *whose);
+    if let Err(why) = keep(&service, &adapter, &wide(&profile(network)), whose) {
+        // One for everybody may be an administrator's alone to change: then it is tried as it is.
+        if before.is_none() {
+            return Err(why);
+        }
+    }
+    let joined = connect(&service, &adapter, network, &listener, &heard);
+    if joined.is_err() {
+        // Nothing stays of what did not work: Windows would try it again by itself, or have lost the password that did.
+        match before {
+            Some((before, whose)) => {
+                let _ = keep(&service, &adapter, &before, whose);
+            }
+            // SAFETY: NUL-terminated words that outlive the call.
+            None => unsafe {
+                WlanDeleteProfile(service.0, &adapter, wide(&network.ssid).as_ptr(), null());
+            },
+        }
+    }
+    joined
+}
+
+/// What Windows remembers of a network by that name, as it gives and takes it, and for whom: everybody or this person.
+fn known(service: &Service, adapter: &GUID, ssid: &str) -> Option<(Vec<u16>, u32)> {
+    let (mut text, mut whose) = (null_mut(), 0);
+    // SAFETY: NUL-terminated words, a place for Windows' text, which is copied up to its NUL and then given back.
     unsafe {
-        check(WlanSetProfile(
+        let told = WlanGetProfile(
             service.0,
-            &adapter,
-            WLAN_PROFILE_USER,
-            wide(&profile(network)).as_ptr(),
+            adapter,
+            wide(ssid).as_ptr(),
+            null(),
+            &mut text,
+            &mut whose,
+            null_mut(),
+        );
+        if told != 0 || text.is_null() {
+            return None;
+        }
+        let length = (0..).take_while(|at| *text.add(*at) != 0).count();
+        let copy = std::slice::from_raw_parts(text, length + 1).to_vec();
+        WlanFreeMemory(text.cast());
+        Some((copy, whose & WLAN_PROFILE_USER))
+    }
+}
+
+fn keep(service: &Service, adapter: &GUID, profile: &[u16], whose: u32) -> Result<(), String> {
+    let mut reason = 0;
+    // SAFETY: NUL-terminated words that outlive the call.
+    check(unsafe {
+        WlanSetProfile(
+            service.0,
+            adapter,
+            whose,
+            profile.as_ptr(),
             null(),
             1,
             null(),
             &mut reason,
-        ))?;
+        )
+    })
+}
+
+fn connect(
+    service: &Service,
+    adapter: &GUID,
+    network: &Wifi,
+    listener: &Listener,
+    heard: &Receiver<Heard>,
+) -> Result<(), String> {
+    // SAFETY: NUL-terminated words that outlive the calls, and a listener that outlives the service.
+    unsafe {
         check(WlanRegisterNotification(
             service.0,
             WLAN_NOTIFICATION_SOURCE_ACM,
             0,
             Some(notified),
-            (&raw const listener).cast(),
+            std::ptr::from_ref(listener).cast(),
             null(),
             null_mut(),
         ))?;
         let name = wide(&network.ssid);
         check(WlanConnect(
             service.0,
-            &adapter,
+            adapter,
             &WLAN_CONNECTION_PARAMETERS {
                 wlanConnectionMode: wlan_connection_mode_profile,
                 strProfile: name.as_ptr(),
@@ -227,10 +291,10 @@ pub(crate) fn join(network: &Wifi) -> Result<(), String> {
             null(),
         ))?;
     }
-    match outcome(&heard, JOIN_WITHIN)? {
+    match outcome(heard, JOIN_WITHIN)? {
         Some(()) => Ok(()),
         // It was on that network already, or is without Windows having said so.
-        None if is_on(&service, &adapter, &network.ssid) => Ok(()),
+        None if is_on(service, adapter, &network.ssid) => Ok(()),
         None => Err(NO_ANSWER.into()),
     }
 }

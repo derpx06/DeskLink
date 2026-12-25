@@ -160,6 +160,10 @@ pub trait InputInjector: Send + Sync {
     fn blocked(&self) -> Option<&'static str> {
         None
     }
+    /// The OS asks for permission on a screen of its own, which gives a peer no picture and takes nothing from it.
+    fn asks_on_its_own_screen(&self) -> bool {
+        false
+    }
 }
 
 /// A phone paired with this computer over Bluetooth.

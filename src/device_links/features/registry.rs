@@ -528,6 +528,7 @@ mod tests {
                 "desklink.contacts.request_vcards_by_uid",
                 "desklink.contacts.response_uids_timestamps",
                 "desklink.contacts.response_vcards",
+                "desklink.control",
                 "desklink.filelane.v1",
                 "desklink.findmyphone.request",
                 "desklink.fix.request",
@@ -585,7 +586,7 @@ mod tests {
         assert!(webrtc_capabilities(&advertised).is_empty());
         assert_eq!(
             WEBRTC_PROFILE.len(),
-            38,
+            39,
             "Android's WebRtcFeatureProfile.enabled"
         );
     }
@@ -598,8 +599,14 @@ mod tests {
     #[test]
     fn the_desks_handover_lists_are_pinned_both_ways() {
         let registry = FeatureRegistry::desktop();
-        let incoming = webrtc_capabilities(registry.incoming_capabilities());
-        let outgoing = webrtc_capabilities(registry.outgoing_capabilities());
+        let mut incoming = webrtc_capabilities(registry.incoming_capabilities());
+        let mut outgoing = webrtc_capabilities(registry.outgoing_capabilities());
+        // Full control is offered on Windows alone, both ways; the rest is the same everywhere.
+        for list in [&mut incoming, &mut outgoing] {
+            let all = list.len();
+            list.retain(|capability| capability != PACKET_TYPE_CONTROL);
+            assert_eq!(list.len() != all, cfg!(windows), "desklink.control");
+        }
         // Delta resync is sent and received by both sides.
         for list in [&incoming, &outgoing] {
             assert!(
@@ -614,6 +621,7 @@ mod tests {
         // arrives).
         let mut one_way: Vec<String> = WEBRTC_PROFILE
             .iter()
+            .filter(|capability| **capability != PACKET_TYPE_CONTROL)
             .filter(|capability| {
                 let (i, o) = (
                     incoming.iter().any(|c| c == *capability),
@@ -717,7 +725,10 @@ mod tests {
     #[test]
     fn the_profile_is_what_the_registries_implement() {
         let registry = FeatureRegistry::desktop();
-        for capability in WEBRTC_PROFILE {
+        for capability in WEBRTC_PROFILE
+            .iter()
+            .filter(|capability| **capability != PACKET_TYPE_CONTROL || cfg!(windows))
+        {
             assert!(
                 registry
                     .incoming_capabilities()

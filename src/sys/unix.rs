@@ -129,7 +129,6 @@ pub(crate) fn write_all_at(file: &File, bytes: &[u8], offset: u64) -> std::io::R
     file.write_all_at(bytes, offset)
 }
 
-/// Why a hard link may be refused for a reason a copy gets round.
 /// Ends both directions; whoever waits on the socket wakes at once.
 pub(crate) fn shut_down(stream: &std::net::TcpStream) {
     let _ = stream.shutdown(std::net::Shutdown::Both);

@@ -16,6 +16,7 @@ public sealed partial class HistoryDialog : ContentDialog
 
     readonly List<string?> whose = [null];
     int limit = Page;
+    JsonObject? asked;
 
     HistoryDialog(Device? device)
     {
@@ -48,10 +49,13 @@ public sealed partial class HistoryDialog : ContentDialog
     async void Read()
     {
         var with = new JsonObject { ["device"] = whose[Whose.SelectedIndex], ["limit"] = limit };
+        asked = with;
         // It reads a file.
         Past past;
         try { past = await Task.Run(() => Desk.Call("connections", with).Deserialize(Wire.Default.Past)!); }
-        catch (EngineException e) { Empty.Say("The history could not be read", e.Message); Empty.Visibility = Visibility.Visible; return; }
+        catch (EngineException e) { if (with != asked) return; Empty.Say("The history could not be read", e.Message); Empty.Visibility = Visibility.Visible; return; }
+        // Another choice was made meanwhile: that one is shown.
+        if (with != asked) return;
         Days.ItemsSource = past.Days;
         More.Content = $"Show older ({past.Older})";
         More.Visibility = Show.If(past.Older > 0);

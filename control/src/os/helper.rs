@@ -9,9 +9,13 @@ use std::time::{Duration, Instant};
 use serde_json::{json, Value};
 use windows_sys::Win32::Foundation::{HANDLE, WAIT_OBJECT_0};
 use windows_sys::Win32::System::Pipes::GetNamedPipeClientSessionId;
-use windows_sys::Win32::System::RemoteDesktop::{ProcessIdToSessionId, WTSGetActiveConsoleSessionId};
+use windows_sys::Win32::System::RemoteDesktop::{
+    ProcessIdToSessionId, WTSGetActiveConsoleSessionId,
+};
 use windows_sys::Win32::System::Threading::{SetEvent, WaitForSingleObject};
-use windows_sys::Win32::UI::HiDpi::{SetProcessDpiAwarenessContext, DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2};
+use windows_sys::Win32::UI::HiDpi::{
+    SetProcessDpiAwarenessContext, DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2,
+};
 
 use super::desktops::{look_at_lock, Camera, InFront, Seat};
 use super::pipe::Pipe;
@@ -58,7 +62,9 @@ static KEYS: AtomicUsize = AtomicUsize::new(0);
 pub(super) fn ask_for_keys() -> Result<(), String> {
     // SAFETY: the event the service handed down, open as long as this program runs.
     match unsafe { SetEvent(KEYS.load(Ordering::Acquire) as HANDLE) } {
-        0 => Err(super::last_error("The service was not asked for Ctrl+Alt+Del")),
+        0 => Err(super::last_error(
+            "The service was not asked for Ctrl+Alt+Del",
+        )),
         _ => Ok(()),
     }
 }
@@ -149,7 +155,10 @@ impl Shared {
     }
 
     fn send(&self, frame: &Frame) {
-        let sent = self.out.lock().is_ok_and(|mut out| wire::write(&mut *out, frame).is_ok());
+        let sent = self
+            .out
+            .lock()
+            .is_ok_and(|mut out| wire::write(&mut *out, frame).is_ok());
         if !sent {
             self.end();
         }
@@ -240,13 +249,17 @@ impl App {
             let allowed = store::phone(device).is_some();
             self.shared.opened.store(allowed, Ordering::Release);
             if let Ok(mut open) = OPEN.lock() {
-                open.retain(|(_, other)| !other.ptr_eq(&Arc::downgrade(&self.shared)));
+                open.retain(|(_, other)| {
+                    other.strong_count() > 0 && !other.ptr_eq(&Arc::downgrade(&self.shared))
+                });
                 open.push((self.device.clone(), Arc::downgrade(&self.shared)));
             }
             self.shared.say(json!({ "allowed": allowed }));
         } else if let Some(number) = message.get("screen").and_then(Value::as_u64) {
             self.let_go(seat);
-            self.shared.shown.store(number.min(64) as usize, Ordering::Release);
+            self.shared
+                .shown
+                .store(number.min(64) as usize, Ordering::Release);
             self.desk = None;
         } else if message.get("release").is_some() {
             self.let_go(seat);
@@ -321,7 +334,8 @@ impl App {
         let link = self.link.as_mut().ok_or("no link")?;
         let input = link.open(number, sealed, now)?;
         let seen = input.front;
-        let mut packet = crate::device_links::packet::NetworkPacket::new("desklink.mousepad.request");
+        let mut packet =
+            crate::device_links::packet::NetworkPacket::new("desklink.mousepad.request");
         packet.body = input.body.into_iter().collect();
         let mut actions = input_actions(&packet)?;
         if input.late || self.too_many() {
@@ -338,11 +352,16 @@ impl App {
             desk.show(self.shared.shown.load(Ordering::Acquire));
             self.desk = Some(desk);
         }
-        let Some(desk) = &self.desk else { return Ok(()) };
+        let Some(desk) = &self.desk else {
+            return Ok(());
+        };
         let (mut done, mut stuck) = (Ok(()), false);
         for action in actions {
             let holds = match action {
-                PortalInputAction::Button { evdev_code, pressed } => Some(((false, evdev_code), pressed)),
+                PortalInputAction::Button {
+                    evdev_code,
+                    pressed,
+                } => Some(((false, evdev_code), pressed)),
                 PortalInputAction::Key { keysym, pressed } => Some(((true, keysym), pressed)),
                 _ => None,
             };
@@ -373,9 +392,15 @@ impl App {
             if seat.follow() {
                 self.held.retain(|&(key, code)| {
                     let action = if key {
-                        PortalInputAction::Key { keysym: code, pressed: false }
+                        PortalInputAction::Key {
+                            keysym: code,
+                            pressed: false,
+                        }
                     } else {
-                        PortalInputAction::Button { evdev_code: code, pressed: false }
+                        PortalInputAction::Button {
+                            evdev_code: code,
+                            pressed: false,
+                        }
                     };
                     desk.apply(action).is_err()
                 });
@@ -392,7 +417,11 @@ impl App {
         }
         self.awake = on;
         let Ok(mut awake) = AWAKE.lock() else { return };
-        *awake = if on { *awake + 1 } else { awake.saturating_sub(1) };
+        *awake = if on {
+            *awake + 1
+        } else {
+            awake.saturating_sub(1)
+        };
         lid::does_nothing(*awake > 0);
     }
 }
@@ -400,14 +429,17 @@ impl App {
 fn is_release(action: &PortalInputAction) -> bool {
     matches!(
         action,
-        PortalInputAction::Button { pressed: false, .. } | PortalInputAction::Key { pressed: false, .. }
+        PortalInputAction::Button { pressed: false, .. }
+            | PortalInputAction::Key { pressed: false, .. }
     )
 }
 
 fn is_press(action: &PortalInputAction) -> bool {
     matches!(
         action,
-        PortalInputAction::Button { .. } | PortalInputAction::Key { .. } | PortalInputAction::TypeText { .. }
+        PortalInputAction::Button { .. }
+            | PortalInputAction::Key { .. }
+            | PortalInputAction::TypeText { .. }
     )
 }
 
@@ -450,7 +482,10 @@ fn watch(shared: &Shared) {
         }
         let front = shared.front.now();
         if told_phone != Some(front) {
-            let word = shared.voice().as_mut().map(|voice| voice.front(front.0, front.1));
+            let word = shared
+                .voice()
+                .as_mut()
+                .map(|voice| voice.front(front.0, front.1));
             if let Some(Ok(word)) = word {
                 told_phone = Some(front);
                 shared.say(json!({ "peer": word }));
@@ -473,7 +508,11 @@ fn watch(shared: &Shared) {
         let Some(camera) = &mut camera else { continue };
         if camera.take(&mut last) == Some(true) {
             let (width, height) = camera.size();
-            let frame = Frame::Picture { width, height, pixels: std::mem::take(&mut last) };
+            let frame = Frame::Picture {
+                width,
+                height,
+                pixels: std::mem::take(&mut last),
+            };
             shared.send(&frame);
             if let Frame::Picture { pixels, .. } = frame {
                 last = pixels;

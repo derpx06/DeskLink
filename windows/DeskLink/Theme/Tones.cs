@@ -13,6 +13,10 @@ static class Show
     /// <summary>The same in a row that changes in place: x:Bind does not call again for words that became null, only for <paramref name="row"/>.</summary>
     public static Visibility IfAny(string? words, object? row) => IfAny(words);
 
+    /// <summary>A button's name in a row: what it does, and to which.</summary>
+    public static string Of(string does, string? what) =>
+        what?.Trim().Split('\n')[0].Trim() is { Length: > 0 } line ? $"{does}: {(line.Length > 60 ? line[..60] : line)}" : does;
+
     /// <summary>The colour of a state: "good", "warn", "bad", "live", else quiet. Always beside a word that says the same.</summary>
     public static Brush Tone(string? tone, ElementTheme theme) => Brush(tone switch
     {

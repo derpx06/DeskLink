@@ -79,7 +79,8 @@ fn read_any(from: &mut impl Read, pictures: bool) -> Result<Frame> {
         PICTURE if pictures && size >= 8 => {
             let mut sides = [0u8; 8];
             from.read_exact(&mut sides)?;
-            let side = |at: usize| u32::from_le_bytes(sides[at..at + 4].try_into().unwrap_or([0; 4]));
+            let side =
+                |at: usize| u32::from_le_bytes(sides[at..at + 4].try_into().unwrap_or([0; 4]));
             let (width, height) = (side(0), side(4));
             if !(1..=MOST_SIDE).contains(&width)
                 || !(1..=MOST_SIDE).contains(&height)

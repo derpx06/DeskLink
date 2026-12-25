@@ -11,9 +11,9 @@ mod link;
 mod os;
 #[cfg(windows)]
 mod pipe;
-mod wire;
 #[cfg(all(test, windows))]
 mod standin;
+mod wire;
 
 // The app's own files this program uses as they are, and below the names they know each other by.
 #[allow(dead_code)]

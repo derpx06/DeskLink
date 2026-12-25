@@ -462,7 +462,11 @@ fn answer(call: Call) -> Result<Value, String> {
                     }
                     // Not in the state, so nothing in it changes: said again, and the switch shows how it ended.
                     if let Some(engine) = ENGINE.get() {
-                        (engine.said.lock().unwrap_or_else(|poisoned| poisoned.into_inner())).clear();
+                        (engine
+                            .said
+                            .lock()
+                            .unwrap_or_else(|poisoned| poisoned.into_inner()))
+                        .clear();
                     }
                     look();
                 });

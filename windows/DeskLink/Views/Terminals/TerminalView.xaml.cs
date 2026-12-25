@@ -43,6 +43,7 @@ public sealed partial class TerminalView : UserControl
     (int Rows, int Columns) room;
     /// <summary>Asked to be opened; open, which can take seconds; and could not be, which has been said.</summary>
     bool joined, ready, failed;
+    readonly HashSet<string> opening = [];
     /// <summary>What was typed before it is open goes in then, in the same order.</summary>
     readonly List<Action> early = [];
     bool composing, focused;
@@ -59,8 +60,8 @@ public sealed partial class TerminalView : UserControl
     {
         InitializeComponent();
         settle.Tick += (_, _) => { settle.Stop(); Room(); };
-        Loaded += (_, _) => { Desk.Happened += Heard; if (id.Length > 0) settle.Start(); };
-        Unloaded += (_, _) => { Desk.Happened -= Heard; Leave(); Paper.RemoveFromVisualTree(); };
+        Loaded += (_, _) => { Desk.Happened += Heard; App.Main.AppWindow.Changed += Seen; if (id.Length > 0) settle.Start(); };
+        Unloaded += (_, _) => { Desk.Happened -= Heard; App.Main.AppWindow.Changed -= Seen; Leave(); Paper.RemoveFromVisualTree(); };
         TestDoor.Verbs["terminal_words"] = _ => string.Join("\n", Enumerable.Range(0, screen.Rows.Length).Select(row => screen.Words(row).TrimEnd()));
     }
 
@@ -73,6 +74,15 @@ public sealed partial class TerminalView : UserControl
         if (terminal != id) { Leave(); id = terminal; }
         if (IsLoaded) settle.Start();
         Keys.Focus(FocusState.Programmatic);
+    }
+
+    /// <summary>With the window closed nobody looks at it here: the phone may have it in its own size.</summary>
+    void Seen(Microsoft.UI.Windowing.AppWindow window, Microsoft.UI.Windowing.AppWindowChangedEventArgs now)
+    {
+        // One that has ended keeps its last words.
+        if (!now.DidVisibilityChange || id.Length == 0 || End.Visibility == Visibility.Visible) return;
+        if (window.IsVisible) settle.Start();
+        else Leave();
     }
 
     /// <summary>Lets go of the terminal; it lives on.</summary>
@@ -121,6 +131,8 @@ public sealed partial class TerminalView : UserControl
     async void Join()
     {
         (joined, failed) = (true, false);
+        // Left and come back to while it opens: that one will do.
+        if (!opening.Add(id)) return;
         var (asked, first) = (id, room);
         // It can take a moment: the program that keeps the terminals may have to start.
         try { await Task.Run(() => Desk.Call("terminal_open", new JsonArray(asked, first.Rows, first.Columns))); }
@@ -130,6 +142,7 @@ public sealed partial class TerminalView : UserControl
             App.Main.Say(e.Message, InfoBarSeverity.Error);
             return;
         }
+        finally { opening.Remove(asked); }
         // Left, or another was opened, meanwhile.
         if (!joined || asked != id) { Desk.Call("terminal_close", asked); return; }
         ready = true;
@@ -436,7 +449,7 @@ public sealed partial class TerminalView : UserControl
     async void Dropped(object sender, DragEventArgs e)
     {
         var to = id;
-        await Paste(Paths(await e.DataView.GetStorageItemsAsync()), to);
+        await Paste(Paths(await Model.Files.Items(e)), to);
     }
 
     // The mouse, the pen and fingers.

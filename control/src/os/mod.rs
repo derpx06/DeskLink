@@ -48,7 +48,11 @@ fn log(line: &str) {
     let seconds = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map_or(0, |since| since.as_secs());
-    if let Ok(mut file) = std::fs::OpenOptions::new().create(true).append(true).open(file) {
+    if let Ok(mut file) = std::fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(file)
+    {
         let _ = writeln!(file, "{seconds} [{}] {line}", std::process::id());
     }
 }

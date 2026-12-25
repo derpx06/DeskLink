@@ -164,10 +164,14 @@ impl Line {
             std::mem::take(&mut state.linked)
         };
         self.news.notify_all();
-        if was_linked && !self.over.load(Ordering::Acquire) {
-            tell_phone(&self.device, "off");
-            std::thread::sleep(AGAIN_AFTER);
+        if self.over.load(Ordering::Acquire) {
+            return;
         }
+        if was_linked {
+            tell_phone(&self.device, "off");
+        }
+        // Also when the helper hung up at once, as it does when too many are connected.
+        std::thread::sleep(AGAIN_AFTER);
     }
 
     fn heard(&self, message: Value) {
@@ -352,10 +356,31 @@ fn owe(change: impl FnOnce(&mut BTreeSet<String>) -> bool) {
     let written = if owed.is_empty() {
         std::fs::remove_file(path)
     } else {
-        std::fs::write(path, owed.iter().map(|id| format!("{id}\n")).collect::<String>())
+        std::fs::write(
+            path,
+            owed.iter().map(|id| format!("{id}\n")).collect::<String>(),
+        )
     };
     if let Err(error) = written {
         eprintln!("[DeskLink] The devices full control must forget were not written down: {error}");
+    }
+}
+
+/// The device an administrator is being asked about: what it was owed waits for the answer.
+static ASKING: Mutex<Option<String>> = Mutex::new(None);
+
+struct Asking;
+
+impl Asking {
+    fn about(device: &str) -> Self {
+        *ASKING.lock().unwrap_or_else(PoisonError::into_inner) = Some(device.to_string());
+        Self
+    }
+}
+
+impl Drop for Asking {
+    fn drop(&mut self) {
+        *ASKING.lock().unwrap_or_else(PoisonError::into_inner) = None;
     }
 }
 
@@ -372,10 +397,19 @@ pub(crate) fn tell_owed() {
             loop {
                 let left: Vec<String> = owed().iter().cloned().collect();
                 for device in &left {
+                    if ASKING
+                        .lock()
+                        .unwrap_or_else(PoisonError::into_inner)
+                        .as_ref()
+                        == Some(device)
+                    {
+                        continue;
+                    }
                     if registry::machine_text(DEVICES, device).is_none() {
                         owe(|owed| owed.remove(device));
                     } else if let Ok(mut pipe) = connect() {
-                        let _ = wire::write(&mut pipe, &Frame::Message(json!({ "forget": device })));
+                        let _ =
+                            wire::write(&mut pipe, &Frame::Message(json!({ "forget": device })));
                         // Closed at once, the pipe would take the words with it.
                         for _ in 0..20 {
                             if registry::machine_text(DEVICES, device).is_none() {
@@ -398,12 +432,20 @@ pub(crate) fn tell_owed() {
 /// The certificate `device` is paired with now, as the helper keeps it: DER in base64.
 fn certificate(device: &str) -> Option<String> {
     let pem = crate::device_links::config::certificate_on_disk(device)?;
-    let der = openssl::x509::X509::from_pem(pem.as_bytes()).ok()?.to_der().ok()?;
+    let der = openssl::x509::X509::from_pem(pem.as_bytes())
+        .ok()?
+        .to_der()
+        .ok()?;
     Some(base64::engine::general_purpose::STANDARD.encode(der))
 }
 
 /// Turns full control on or off for `device`; `done` gets what went wrong, if anything did, or `None`.
-pub(crate) fn turn(device: &str, name: &str, on: bool, done: impl FnOnce(Option<String>) + Send + 'static) {
+pub(crate) fn turn(
+    device: &str,
+    name: &str,
+    on: bool,
+    done: impl FnOnce(Option<String>) + Send + 'static,
+) {
     let (device, name) = (device.to_string(), name.to_string());
     let _ = std::thread::Builder::new()
         .name("desklink-control-on".into())
@@ -422,7 +464,9 @@ fn turn_off(device: &str) -> Result<(), String> {
     let until = Instant::now() + Duration::from_secs(3);
     while registry::machine_text(DEVICES, device).is_some() {
         if Instant::now() > until {
-            return Err("Full control could not be turned off. Restart the computer and try again.".into());
+            return Err(
+                "Full control could not be turned off. Restart the computer and try again.".into(),
+            );
         }
         std::thread::sleep(Duration::from_millis(50));
     }
@@ -430,17 +474,24 @@ fn turn_off(device: &str) -> Result<(), String> {
 }
 
 fn turn_on(device: &str, name: &str) -> Result<(), String> {
-    let certificate = certificate(device).ok_or("Pair this device again first.")?;
-    // Turned off a moment ago and not heard of yet: that would take away what is given now.
-    owe(|owed| owed.remove(device));
+    let given = certificate(device).ok_or("Pair this device again first.")?;
+    // Turned off before and the helper not told yet: it stays off unless this ends with a yes, and is not told meanwhile.
+    // One question at a time.
+    static ONE: Mutex<()> = Mutex::new(());
+    let _one = ONE.lock().unwrap_or_else(PoisonError::into_inner);
+    let asking = Asking::about(device);
     let program = std::env::current_exe()
         .ok()
         .and_then(|exe| Some(exe.parent()?.join(PROGRAM)))
         .filter(|program| program.is_file())
         .ok_or("A part of DeskLink is missing. Install DeskLink again.")?;
     // Into one argument between quotes: nothing in it may end them.
-    let plain: String = name.chars().filter(|c| !matches!(c, '"' | '\\') && !c.is_control()).take(60).collect();
-    let words = HSTRING::from(format!("on {device} \"{plain}\" {certificate}"));
+    let plain: String = name
+        .chars()
+        .filter(|c| !matches!(c, '"' | '\\') && !c.is_control())
+        .take(60)
+        .collect();
+    let words = HSTRING::from(format!("on {device} \"{plain}\" {given}"));
     let program = HSTRING::from(program.as_path());
     let mut asked = SHELLEXECUTEINFOW {
         cbSize: std::mem::size_of::<SHELLEXECUTEINFOW>() as u32,
@@ -465,9 +516,21 @@ fn turn_on(device: &str, name: &str) -> Result<(), String> {
         let _ = CloseHandle(asked.hProcess);
     }
     match ended {
+        0 if certificate(device).as_ref() == Some(&given) => {
+            owe(|owed| owed.remove(device));
+            Ok(())
+        }
+        // Unpaired while the question was open: the yes was for a device that is gone.
+        0 => {
+            drop(asking);
+            Helper.forget(device);
+            Ok(())
+        }
         // The program itself has shown what went wrong (2), or the person said no there (1).
-        0..=2 => Ok(()),
-        code => Err(format!("DeskLink's helper stopped unexpectedly (code {code}). Try again.")),
+        1 | 2 => Ok(()),
+        code => Err(format!(
+            "DeskLink's helper stopped unexpectedly (code {code}). Try again."
+        )),
     }
 }
 
@@ -531,7 +594,9 @@ impl Drop for Feeding {
 }
 
 /// The helper's pictures as a source for the encoder, and what keeps them coming.
-pub(super) fn pictures(device: &str) -> Result<(gst::Element, Box<dyn std::any::Any + Send>), String> {
+pub(super) fn pictures(
+    device: &str,
+) -> Result<(gst::Element, Box<dyn std::any::Any + Send>), String> {
     let line = line(device).ok_or("DeskLink's helper on this computer is not there")?;
     let source = gst::ElementFactory::make("appsrc")
         .property("is-live", true)
@@ -556,7 +621,8 @@ fn feed(line: &Line, into: &gst::Element, over: &AtomicBool) {
     while !over.load(Ordering::Acquire) {
         let picture = {
             let state = line.state();
-            let fresh = |state: &State| state.picture.as_ref().is_some_and(|new| new.number != sent);
+            let fresh =
+                |state: &State| state.picture.as_ref().is_some_and(|new| new.number != sent);
             let state = if fresh(&state) {
                 state
             } else {

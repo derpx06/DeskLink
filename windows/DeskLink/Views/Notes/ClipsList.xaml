@@ -1,6 +1,7 @@
 <UserControl x:Class="DeskLink.Views.Notes.ClipsList"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:theme="using:DeskLink.Theme"
              xmlns:model="using:DeskLink.Model"
              xmlns:views="using:DeskLink.Views">
     <StackPanel Spacing="14">
@@ -19,16 +20,16 @@
         <Border x:Name="Card" Style="{StaticResource DlCard}" Padding="8">
             <ItemsRepeater x:Name="Rows">
                 <ItemsRepeater.ItemTemplate>
-                    <DataTemplate x:DataType="model:Clip">
+                    <DataTemplate x:DataType="model:ClipEntry">
                         <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="4">
-                            <Button Style="{StaticResource DlQuiet}" Padding="12,8" Tag="{x:Bind Text}" Click="Copy" AutomationProperties.Name="{x:Bind Text}" ToolTipService.ToolTip="Copy">
+                            <Button Style="{StaticResource DlQuiet}" Padding="12,8" Tag="{x:Bind Value.Text, Mode=OneWay}" Click="Copy" AutomationProperties.Name="{x:Bind Value.Text, Mode=OneWay}" ToolTipService.ToolTip="Copy">
                                 <StackPanel Spacing="2">
-                                    <TextBlock Text="{x:Bind Text}" Style="{StaticResource DlBody}" MaxLines="3" TextTrimming="CharacterEllipsis" />
-                                    <TextBlock Text="{x:Bind Line}" Style="{StaticResource DlSmall}" />
+                                    <TextBlock Text="{x:Bind Value.Text, Mode=OneWay}" Style="{StaticResource DlBody}" MaxLines="3" TextTrimming="CharacterEllipsis" />
+                                    <TextBlock Text="{x:Bind Value.Line, Mode=OneWay}" Style="{StaticResource DlSmall}" />
                                 </StackPanel>
                             </Button>
-                            <Button Grid.Column="1" Style="{StaticResource SubtleButtonStyle}" Width="36" Height="36" Padding="0" Tag="{x:Bind Text}" Click="Copy" ToolTipService.ToolTip="Copy" AutomationProperties.Name="Copy"><FontIcon Glyph="&#xE8C8;" FontSize="14" /></Button>
-                            <Button Grid.Column="2" Style="{StaticResource SubtleButtonStyle}" Width="36" Height="36" Padding="0" Tag="{x:Bind Text}" Click="Keep" ToolTipService.ToolTip="Keep as a snippet" AutomationProperties.Name="Keep as a snippet"><FontIcon Glyph="&#xE718;" FontSize="14" /></Button>
+                            <Button Grid.Column="1" Style="{StaticResource SubtleButtonStyle}" Width="36" Height="36" Padding="0" Tag="{x:Bind Value.Text, Mode=OneWay}" Click="Copy" ToolTipService.ToolTip="Copy" AutomationProperties.Name="{x:Bind theme:Show.Of('Copy', Value.Text), Mode=OneWay}"><FontIcon Glyph="&#xE8C8;" FontSize="14" /></Button>
+                            <Button Grid.Column="2" Style="{StaticResource SubtleButtonStyle}" Width="36" Height="36" Padding="0" Tag="{x:Bind Value.Text, Mode=OneWay}" Click="Keep" ToolTipService.ToolTip="Keep as a snippet" AutomationProperties.Name="{x:Bind theme:Show.Of('Keep as a snippet', Value.Text), Mode=OneWay}"><FontIcon Glyph="&#xE718;" FontSize="14" /></Button>
                         </Grid>
                     </DataTemplate>
                 </ItemsRepeater.ItemTemplate>

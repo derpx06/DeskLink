@@ -44,7 +44,7 @@ public sealed partial class UpdateDialog : ContentDialog
     /// <summary>Shows it. One that nobody asked for is left out while the person is in the middle of something else.</summary>
     public static async void Bring(Offer offer)
     {
-        if (!offer.Asked && (Dialogs.Busy || App.Main.Shown is WelcomePage or PairPage)) return;
+        if (!offer.Asked && (Dialogs.Busy || App.Main.Pairing)) return;
         var dialog = new UpdateDialog(offer) { XamlRoot = await App.Main.Ready() };
         await Dialogs.Show(dialog);
         if (!offer.Required) Desk.Call("update", new JsonArray(dialog.skipped ? "skip" : "later", offer.Version));

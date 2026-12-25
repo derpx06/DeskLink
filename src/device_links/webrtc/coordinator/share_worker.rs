@@ -181,6 +181,9 @@ const LOCK_STOPS_CAPTURE: bool = cfg!(windows);
 /// Scroll steps closer together than this are one gesture.
 const SCROLL_FINISH_AFTER: std::time::Duration = std::time::Duration::from_millis(150);
 
+/// How long a device may take to prove itself to the helper before a prompt that waits is told.
+const HELPER_WITHIN: std::time::Duration = std::time::Duration::from_secs(5);
+
 pub(super) fn desktop_capture_needed(direction: remote_session::ScreenDirection) -> bool {
     direction == remote_session::ScreenDirection::DesktopToPhone
 }
@@ -704,8 +707,14 @@ fn share_screen(device_id: &str, share: &Share, kept: Option<Opened>) -> ShareEn
             eprintln!(
                 "[DeskLink] Desktop screen/control portal setup failed for {device_id}: {error}"
             );
+            let input = &crate::platform::Platform::current().input;
+            let asks = (told.is_none() && input.asks_on_its_own_screen())
+                .then(|| input.blocked())
+                .flatten();
             let reason = if told.is_some() {
                 error.clone()
+            } else if let Some(why) = asks {
+                why.to_string()
             } else {
                 crate::device_links::webrtc::desktop_session::plain_portal_error_when(
                     &error,
@@ -1024,6 +1033,8 @@ fn share_screen(device_id: &str, share: &Share, kept: Option<Opened>) -> ShareEn
     let see = || full.as_ref().and_then(FullShare::secure);
     let by_helper = || (full.as_ref()).is_some_and(|full| full.helper.linked(&full.device_id));
     let mut seen = see();
+    let mut asked = false;
+    let mut tell_asks_at: Option<std::time::Instant> = None;
     let mut held_input = false;
     'serve: loop {
         // The desk's stop, even when its `Stop` command found the queue full.
@@ -1087,6 +1098,33 @@ fn share_screen(device_id: &str, share: &Share, kept: Option<Opened>) -> ShareEn
             unlocked |= now_seen == Some(true) || seen == Some(true);
             seen = now_seen;
         }
+        let asks = !by_helper()
+            && !lock_paused
+            && crate::platform::Platform::current()
+                .input
+                .asks_on_its_own_screen();
+        if asks != asked {
+            asked = asks;
+            // The picture stands still meanwhile: said, or it looks broken. Answered, it goes on at once.
+            // With full control on, the device may still be proving itself to the helper.
+            tell_asks_at = asks.then(|| {
+                std::time::Instant::now()
+                    + if full.is_some() {
+                        HELPER_WITHIN
+                    } else {
+                        std::time::Duration::ZERO
+                    }
+            });
+            if !asks {
+                unlocked = true;
+                // A finger lifted meanwhile did not reach the OS.
+                release_held_portal_inputs(&**portal, &mut held_inputs);
+            }
+        }
+        if tell_asks_at.is_some_and(|at| at <= std::time::Instant::now()) {
+            tell_asks_at = None;
+            desktop_input::tell_when_blocked(&device_id);
+        }
         if let Some(full) = &full {
             let holds = peer_input_active(&device_id);
             if held_input && !holds {
@@ -1103,7 +1141,7 @@ fn share_screen(device_id: &str, share: &Share, kept: Option<Opened>) -> ShareEn
         let frames = peer.desktop_screen_frames_sent();
         // Nor does the helper show its screens before that.
         let held_by_the_lock =
-            LOCK_STOPS_CAPTURE && (lock_paused || (seen == Some(true) && !by_helper()));
+            LOCK_STOPS_CAPTURE && (lock_paused || asked || (seen == Some(true) && !by_helper()));
         let fresh_start = std::mem::take(&mut unlocked);
         let check = if fresh_start {
             CaptureCheck::Rebuild

@@ -1,6 +1,7 @@
 using DeskLink.Engine;
 using DeskLink.Model;
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 
 namespace DeskLink.Shell;
@@ -53,6 +54,8 @@ sealed class PairQuestion(Func<XamlRoot?> root)
             CloseButtonText = "Cancel",
             DefaultButton = theirs ? ContentDialogButton.Primary : ContentDialogButton.Close,
         };
+        // Read before the button that has the focus: nobody should have to press Pair to hear the code.
+        AutomationProperties.SetName(open, $"Pair with {device.Name}? The code is {string.Join(' ', device.Shown.Code!.Where(char.IsLetterOrDigit))}.");
         var answer = await Dialogs.Show(open, still: () => asked == mine);
         open = null;
         // Closed because it is over, not by the person.

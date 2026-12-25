@@ -7,15 +7,19 @@ use std::time::{Duration, Instant};
 
 use windows_sys::Win32::Foundation::{GENERIC_ALL, RECT};
 use windows_sys::Win32::Graphics::Gdi::{
-    BitBlt, CreateCompatibleDC, CreateDIBSection, DeleteDC, DeleteObject, GdiFlush, GetDC, ReleaseDC, SelectObject,
-    BITMAPINFO, BITMAPINFOHEADER, BI_RGB, CAPTUREBLT, DIB_RGB_COLORS, HBITMAP, HDC, SRCCOPY,
+    BitBlt, CreateCompatibleDC, CreateDIBSection, DeleteDC, DeleteObject, GdiFlush, GetDC,
+    ReleaseDC, SelectObject, BITMAPINFO, BITMAPINFOHEADER, BI_RGB, CAPTUREBLT, DIB_RGB_COLORS,
+    HBITMAP, HDC, SRCCOPY,
 };
 use windows_sys::Win32::System::RemoteDesktop::{
-    WTSFreeMemory, WTSQuerySessionInformationW, WTSSessionInfoEx, WTSINFOEXW, WTS_CURRENT_SESSION, WTS_SESSIONSTATE_LOCK,
+    WTSFreeMemory, WTSQuerySessionInformationW, WTSSessionInfoEx, WTSINFOEXW, WTS_CURRENT_SESSION,
+    WTS_SESSIONSTATE_LOCK,
 };
 use windows_sys::Win32::System::StationsAndDesktops::{
-    CloseDesktop, GetUserObjectInformationW, OpenInputDesktop, SetThreadDesktop, HDESK, UOI_NAME,
+    CloseDesktop, GetThreadDesktop, GetUserObjectInformationW, OpenInputDesktop, SetThreadDesktop,
+    HDESK, UOI_NAME,
 };
+use windows_sys::Win32::System::Threading::GetCurrentThreadId;
 use windows_sys::Win32::UI::WindowsAndMessaging::{
     DrawIconEx, GetCursorInfo, GetIconInfo, CURSORINFO, CURSOR_SHOWING, DI_NORMAL, ICONINFO,
 };
@@ -40,7 +44,9 @@ pub(super) struct InFront(Arc<Mutex<Front>>);
 
 impl InFront {
     pub(super) fn new() -> Self {
-        let long_ago = Instant::now().checked_sub(SETTLE).unwrap_or_else(Instant::now);
+        let long_ago = Instant::now()
+            .checked_sub(SETTLE)
+            .unwrap_or_else(Instant::now);
         Self(Arc::new(Mutex::new(Front {
             name: PERSONS.to_string(),
             since: long_ago,
@@ -68,7 +74,9 @@ impl InFront {
 
     /// Which desktop it is, counted, and whether it is one of Windows' own.
     pub(super) fn now(&self) -> (u64, bool) {
-        self.0.lock().map_or((0, true), |front| (front.number, front.name != PERSONS))
+        self.0
+            .lock()
+            .map_or((0, true), |front| (front.number, front.name != PERSONS))
     }
 
     /// Whether a press can have been meant for what is in front: that has been there a moment, and a person who saw one of
@@ -95,7 +103,14 @@ pub(super) fn look_at_lock() {
     // SAFETY: valid out pointers; what Windows gave is of the size it says and freed once.
     unsafe {
         let out = (&raw mut about).cast();
-        if WTSQuerySessionInformationW(std::ptr::null_mut(), WTS_CURRENT_SESSION, WTSSessionInfoEx, out, &mut size) == 0 {
+        if WTSQuerySessionInformationW(
+            std::ptr::null_mut(),
+            WTS_CURRENT_SESSION,
+            WTSSessionInfoEx,
+            out,
+            &mut size,
+        ) == 0
+        {
             return;
         }
         if size as usize >= std::mem::size_of::<WTSINFOEXW>() && (*about).Level == 1 {
@@ -108,11 +123,17 @@ pub(super) fn look_at_lock() {
 
 /// What is in front there, by the desktop's name.
 fn in_front(desktop: &str) -> &str {
-    if desktop == PERSONS && LOCKED.load(Ordering::Acquire) { CLOCK } else { desktop }
+    if desktop == PERSONS && LOCKED.load(Ordering::Acquire) {
+        CLOCK
+    } else {
+        desktop
+    }
 }
 
 /// This thread's place on the desktop in front. The thread must own no window.
 pub(super) struct Seat {
+    /// Where the thread was before: it cannot leave a desktop to be closed otherwise.
+    first: HDESK,
     desktop: HDESK,
     name: String,
     front: InFront,
@@ -121,6 +142,8 @@ pub(super) struct Seat {
 impl Seat {
     pub(super) fn new(front: &InFront) -> Self {
         Self {
+            // SAFETY: a plain request about this thread; the handle is Windows' own and never closed.
+            first: unsafe { GetThreadDesktop(GetCurrentThreadId()) },
             desktop: std::ptr::null_mut(),
             name: String::new(),
             front: front.clone(),
@@ -161,11 +184,30 @@ impl Seat {
     }
 }
 
+impl Drop for Seat {
+    fn drop(&mut self) {
+        if !self.desktop.is_null() {
+            // SAFETY: opened by `follow`, and closed once, after the thread left it.
+            unsafe {
+                SetThreadDesktop(self.first);
+                CloseDesktop(self.desktop);
+            }
+        }
+    }
+}
+
 unsafe fn name_of(desktop: HDESK) -> String {
     let mut units = [0u16; 64];
     let mut size = 0;
     let bytes = std::mem::size_of_val(&units) as u32;
-    if GetUserObjectInformationW(desktop, UOI_NAME, units.as_mut_ptr().cast(), bytes, &mut size) == 0 {
+    if GetUserObjectInformationW(
+        desktop,
+        UOI_NAME,
+        units.as_mut_ptr().cast(),
+        bytes,
+        &mut size,
+    ) == 0
+    {
         return String::new();
     }
     String::from_utf16_lossy(&units[..(size as usize / 2).saturating_sub(1).min(units.len())])
@@ -199,24 +241,43 @@ impl Camera {
                 ..std::mem::zeroed()
             };
             let mut pixels = std::ptr::null_mut();
-            let bitmap = CreateDIBSection(memory, &about, DIB_RGB_COLORS, &mut pixels, std::ptr::null_mut(), 0);
+            let bitmap = CreateDIBSection(
+                memory,
+                &about,
+                DIB_RGB_COLORS,
+                &mut pixels,
+                std::ptr::null_mut(),
+                0,
+            );
             if memory.is_null() || bitmap.is_null() || pixels.is_null() {
                 DeleteObject(bitmap);
                 DeleteDC(memory);
                 return None;
             }
             SelectObject(memory, bitmap);
-            Some(Self { area, memory, bitmap, pixels: pixels.cast() })
+            Some(Self {
+                area,
+                memory,
+                bitmap,
+                pixels: pixels.cast(),
+            })
         }
     }
 
     pub(super) fn size(&self) -> (u32, u32) {
-        ((self.area.right - self.area.left) as u32, (self.area.bottom - self.area.top) as u32)
+        (
+            (self.area.right - self.area.left) as u32,
+            (self.area.bottom - self.area.top) as u32,
+        )
     }
 
     pub(super) fn shows(&self, area: &RECT) -> bool {
-        (self.area.left, self.area.top, self.area.right, self.area.bottom)
-            == (area.left, area.top, area.right, area.bottom)
+        (
+            self.area.left,
+            self.area.top,
+            self.area.right,
+            self.area.bottom,
+        ) == (area.left, area.top, area.right, area.bottom)
     }
 
     /// Takes the picture into `into`. `None` when Windows gave none; else whether it differs from what was there.
@@ -230,7 +291,14 @@ impl Camera {
                 return None;
             }
             let copied = BitBlt(
-                self.memory, 0, 0, width as i32, height as i32, screen, self.area.left, self.area.top,
+                self.memory,
+                0,
+                0,
+                width as i32,
+                height as i32,
+                screen,
+                self.area.left,
+                self.area.top,
                 SRCCOPY | CAPTUREBLT,
             );
             ReleaseDC(std::ptr::null_mut(), screen);
@@ -265,7 +333,12 @@ impl Camera {
             self.memory,
             about.ptScreenPos.x - self.area.left - icon.xHotspot as i32,
             about.ptScreenPos.y - self.area.top - icon.yHotspot as i32,
-            about.hCursor, 0, 0, 0, std::ptr::null_mut(), DI_NORMAL,
+            about.hCursor,
+            0,
+            0,
+            0,
+            std::ptr::null_mut(),
+            DI_NORMAL,
         );
     }
 }

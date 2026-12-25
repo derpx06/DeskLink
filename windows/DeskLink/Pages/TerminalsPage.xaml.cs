@@ -8,6 +8,7 @@ using DeskLink.Views.Terminals;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Controls.Primitives;
+using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Navigation;
 
 namespace DeskLink.Pages;
@@ -42,7 +43,11 @@ public sealed partial class TerminalsPage : Page, ITakesOne
 
     protected override void OnNavigatedTo(NavigationEventArgs e)
     {
-        if (e.Parameter as string == NewOne) Begin(null);
+        if (e.Parameter as string == NewOne)
+        {
+            // Come back to, it does not start one more.
+            if (e.NavigationMode != Microsoft.UI.Xaml.Navigation.NavigationMode.Back) Begin(null);
+        }
         else if (e.Parameter is string thing) opened = thing;
     }
 
@@ -230,16 +235,18 @@ public sealed partial class TerminalsPage : Page, ITakesOne
         var now = string.Join('\n', list.Sessions.Select(session => $"{session.Id} {session.Tab} {session.Tone}")) + opened + ActualTheme;
         if (now == tabs) return;
         tabs = now;
+        var at = XamlRoot is { } root ? (FocusManager.GetFocusedElement(root) as ToggleButton)?.Tag as string : null;
         Tabs.Children.Clear();
         foreach (var session in list.Sessions)
         {
             var face = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
             face.Children.Add(new Microsoft.UI.Xaml.Shapes.Ellipse { Width = 8, Height = 8, Fill = Show.Tone(session.Tone, ActualTheme) });
             face.Children.Add(new TextBlock { Text = session.Tab, MaxWidth = 180, TextTrimming = TextTrimming.CharacterEllipsis });
-            var tab = new ToggleButton { Content = face, IsChecked = session.Id == opened, Height = 36, Padding = new(14, 0, 14, 0), CornerRadius = new(18) };
+            var tab = new ToggleButton { Tag = session.Id, Content = face, IsChecked = session.Id == opened, Height = 36, Padding = new(14, 0, 14, 0), CornerRadius = new(18) };
             Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(tab, session.Label);
             // The open one stays pressed.
             tab.Click += (_, _) => { tab.IsChecked = session.Id == opened; if (session.Id != opened) Open(session.Id); else Terminal.Show(session.Id, session.Title); };
+            if (session.Id == at) tab.Loaded += (_, _) => tab.Focus(FocusState.Programmatic);
             Tabs.Children.Add(tab);
         }
     }

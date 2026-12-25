@@ -8,6 +8,7 @@ using DeskLink.Views;
 using Microsoft.UI.Composition.SystemBackdrops;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
+using Microsoft.UI.Xaml.Automation.Peers;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
@@ -52,6 +53,12 @@ public sealed partial class MainWindow : Window
         {
             if (Page.CurrentSourcePageType == typeof(SettingsPage)) Nav.SelectedItem = Nav.SettingsItem;
         }));
+        // The list marks the page on show, and none while that is one it does not have.
+        Page.Navigated += (_, e) =>
+        {
+            var name = Pages.FirstOrDefault(page => page.Value == e.SourcePageType).Key;
+            Nav.SelectedItem = name is null ? null : Row(name);
+        };
         Desk.Happened += Tell;
         // Ctrl+comma, as in other apps; XAML has no name for that key.
         var comma = new KeyboardAccelerator { Key = (Windows.System.VirtualKey)188, Modifiers = Windows.System.VirtualKeyModifiers.Control };
@@ -85,6 +92,9 @@ public sealed partial class MainWindow : Window
 
     /// <summary>The page that is shown.</summary>
     public object Shown => Page.Content;
+
+    /// <summary>The person is on the way to their first device, or to another.</summary>
+    public bool Pairing => First.Visibility == Visibility.Visible || Page.Content is PairPage;
 
     /// <summary>Shows the window, over the others, wherever it was.</summary>
     public void Raise()
@@ -151,13 +161,23 @@ public sealed partial class MainWindow : Window
     /// <summary>Goes to a page by its name, and there to <paramref name="thing"/>, such as a note's id.</summary>
     public void Open(string name, string? thing = null)
     {
-        var item = name == "settings" ? Nav.SettingsItem : Nav.MenuItems.OfType<NavigationViewItem>().First(item => (string)item.Tag == name);
+        if (First.Visibility == Visibility.Visible)
+        {
+            // Without a device only this computer's own settings can be opened.
+            if (name != "settings") Say("Pair a device first. This opens once there is one.");
+            else if (First.CurrentSourcePageType != typeof(SettingsPage)) First.Navigate(typeof(SettingsPage), SettingsPage.Alone);
+            return;
+        }
+        var item = Row(name);
         this.thing = thing;
         if (item is not null && !ReferenceEquals(Nav.SelectedItem, item)) Nav.SelectedItem = item;
         // Over the page of that name may be one that is not in the list, such as the code to pair with.
         else if (Page.CurrentSourcePageType != Pages[name]) { Page.Navigate(Pages[name], thing); this.thing = null; }
         else if (thing is not null && Page.Content is ITakesOne page) page.Take(thing);
     }
+
+    /// <summary>The row of a page in the list.</summary>
+    object? Row(string name) => name == "settings" ? Nav.SettingsItem : Nav.MenuItems.OfType<NavigationViewItem>().First(item => (string)item.Tag == name);
 
     /// <summary>The code to pair another device with.</summary>
     public void OpenPairing() => (First.Visibility == Visibility.Visible ? First : Page).Navigate(typeof(PairPage));
@@ -207,6 +227,8 @@ public sealed partial class MainWindow : Window
         Bar.IsPaneToggleButtonVisible = Nav.Visibility == Visibility.Visible;
         FindRoom.Visibility = Nav.Visibility;
         if (first && First.Content is null) First.Navigate(typeof(WelcomePage));
+        // Left loaded behind it, it would do once more whatever is pressed in the settings opened from there.
+        if (first && Page.Content is SettingsPage) Page.Navigate(typeof(HomePage));
         if (!first) First.Content = null;
         CallBar.Draw(first ? null : Desk.State.Call);
         var unsaved = Desk.State.Unsaved?.FirstOrDefault();
@@ -277,10 +299,16 @@ public sealed partial class MainWindow : Window
     {
         // Nobody sees a line in a window that is closed.
         if (!AppWindow.IsVisible && severity != InfoBarSeverity.Error) { Toasts.Show(new("desklink-said", "DeskLink", words, "normal", "desk_link", [], new("show-window", []), null)); return; }
+        // It is read when it opens; what takes its place is not, by itself.
+        if (Said.IsOpen)
+            (FrameworkElementAutomationPeer.FromElement(Said) ?? FrameworkElementAutomationPeer.CreatePeerForElement(Said))
+                ?.RaiseNotificationEvent(AutomationNotificationKind.Other, AutomationNotificationProcessing.ImportantMostRecent, words, "said");
         Said.Message = words;
         Said.Severity = severity;
         Said.IsOpen = true;
         quiet.Stop();
+        // What went wrong takes longer to read, and matters more.
+        quiet.Interval = TimeSpan.FromSeconds(severity == InfoBarSeverity.Error ? 12 : 5);
         if (stays) kept = (words, severity);
         else quiet.Start();
     }

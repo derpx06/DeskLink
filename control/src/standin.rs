@@ -74,7 +74,10 @@ impl Standin {
         let link = phone(&self.us, &ours, &helper, &h2);
         self.say(json!({ "peer": link.fin }));
         let on = self.step("on").ok_or("no on")?;
-        assert_eq!(crypto::open(&link.receive, 1, on["ct"].as_str().unwrap()).unwrap(), b"on");
+        assert_eq!(
+            crypto::open(&link.receive, 1, on["ct"].as_str().unwrap()).unwrap(),
+            b"on"
+        );
         self.link = Some((link, 0, Instant::now()));
         Ok(())
     }
@@ -87,10 +90,18 @@ impl Standin {
             if body["k"] != "front" {
                 continue;
             }
-            let plain = crypto::open(&link.receive, body["n"].as_u64().unwrap(), body["ct"].as_str().unwrap()).unwrap();
+            let plain = crypto::open(
+                &link.receive,
+                body["n"].as_u64().unwrap(),
+                body["ct"].as_str().unwrap(),
+            )
+            .unwrap();
             let words: Value = serde_json::from_slice(&plain).unwrap();
             println!("  front {words}");
-            self.front = words["secure"].as_bool().unwrap().then(|| words["front"].as_u64().unwrap());
+            self.front = words["secure"]
+                .as_bool()
+                .unwrap()
+                .then(|| words["front"].as_u64().unwrap());
         }
     }
 
@@ -123,7 +134,9 @@ impl Standin {
                 String::new()
             }
             "secure" | "ordinary" => {
-                let found = self.wait(number(), |heard| (heard.secure == Some(what == "secure")).then_some(()));
+                let found = self.wait(number(), |heard| {
+                    (heard.secure == Some(what == "secure")).then_some(())
+                });
                 self.hear_front();
                 format!("{}", found.is_some())
             }
@@ -137,7 +150,8 @@ impl Standin {
                 String::new()
             }
             "type" => {
-                rest.chars().for_each(|c| self.input(json!({ "key": c.to_string() })));
+                rest.chars()
+                    .for_each(|c| self.input(json!({ "key": c.to_string() })));
                 String::new()
             }
             // Any body at all.
@@ -186,7 +200,10 @@ impl Standin {
 fn session() -> u32 {
     let mut session = 0;
     unsafe {
-        windows_sys::Win32::System::RemoteDesktop::ProcessIdToSessionId(std::process::id(), &mut session);
+        windows_sys::Win32::System::RemoteDesktop::ProcessIdToSessionId(
+            std::process::id(),
+            &mut session,
+        );
     }
     session
 }
@@ -200,7 +217,11 @@ fn a_standin_does_what_the_script_says() {
         let new = someone();
         std::fs::write(&key, new.key.private_key_to_pem_pkcs8().unwrap()).unwrap();
         std::fs::write(&certificate, new.certificate.to_pem().unwrap()).unwrap();
-        std::fs::write(home.join("certificate.b64"), BASE64.encode(new.certificate.to_der().unwrap())).unwrap();
+        std::fs::write(
+            home.join("certificate.b64"),
+            BASE64.encode(new.certificate.to_der().unwrap()),
+        )
+        .unwrap();
     }
     let us = Own {
         key: PKey::private_key_from_pem(&std::fs::read(key).unwrap()).unwrap(),
@@ -225,11 +246,21 @@ fn a_standin_does_what_the_script_says() {
                     heard.peer.push(body.clone());
                 } else {
                     println!("  heard {message}");
-                    heard.secure = message.get("secure").and_then(Value::as_bool).or(heard.secure);
-                    heard.allowed = message.get("allowed").and_then(Value::as_bool).or(heard.allowed);
+                    heard.secure = message
+                        .get("secure")
+                        .and_then(Value::as_bool)
+                        .or(heard.secure);
+                    heard.allowed = message
+                        .get("allowed")
+                        .and_then(Value::as_bool)
+                        .or(heard.allowed);
                 }
             }
-            Ok(Frame::Picture { width, height, pixels }) => {
+            Ok(Frame::Picture {
+                width,
+                height,
+                pixels,
+            }) => {
                 heard.picture = Some((width, height, pixels));
                 heard.pictures += 1;
             }
@@ -254,7 +285,11 @@ fn a_standin_does_what_the_script_says() {
     };
     standin.say(json!({ "open": DEVICE }));
     standin.say(json!({ "screen": 0 }));
-    for line in script.lines().map(str::trim).filter(|line| !line.is_empty()) {
+    for line in script
+        .lines()
+        .map(str::trim)
+        .filter(|line| !line.is_empty())
+    {
         standin.run(line);
     }
 }

@@ -65,6 +65,8 @@ public sealed partial class CallBar : UserControl
 
     void Dress(Call now)
     {
+        // Only for the same one: a second Enter after answering must not hang up.
+        var at = XamlRoot is { } root ? (FocusManager.GetFocusedElement(root) as Button)?.Tag as string : null;
         Buttons.Children.Clear();
         foreach (var button in now.Buttons)
         {
@@ -72,11 +74,12 @@ public sealed partial class CallBar : UserControl
             var inside = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
             inside.Children.Add(new FontIcon { Glyph = glyph, FontSize = 16 });
             if (words) inside.Children.Add(new TextBlock { Text = button.Label });
-            var made = new Button { Content = inside, Height = 40, MinWidth = 40, Padding = new(words ? 16 : 0, 0, words ? 16 : 0, 0), Opacity = now.Blocked is null ? 1 : .55 };
+            var made = new Button { Tag = button.Action, Content = inside, Height = 40, MinWidth = 40, Padding = new(words ? 16 : 0, 0, words ? 16 : 0, 0), Opacity = now.Blocked is null ? 1 : .55 };
             if (button.Look != "plain") Paint(made, button.Look == "answer" ? "DlGoodBrush" : "DlBadBrush");
             made.Click += (_, _) => Press(button.Action);
             AutomationProperties.SetName(made, button.Label);
             ToolTipService.SetToolTip(made, now.Blocked ?? (button.Keys is null ? button.Label : $"{button.Label} ({button.Keys})"));
+            if (button.Action == at) made.Loaded += (_, _) => made.Focus(FocusState.Programmatic);
             Buttons.Children.Add(made);
         }
     }

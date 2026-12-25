@@ -11,7 +11,8 @@ sealed class EngineException(string message) : Exception(message);
 /// <summary>The running engine as the screens see it. Everything here is on the window's thread.</summary>
 static class Desk
 {
-    static string? chosen;
+    /// <summary>The device a person chose, and the one the window is about without that.</summary>
+    static string? chosen, current;
     static bool running;
 
     /// <summary>For tests: what is shown is made up.</summary>
@@ -25,16 +26,29 @@ static class Desk
 
     public static IEnumerable<Device> Paired => State.Devices.Where(device => device.Trusted);
 
-    /// <summary>The device the window is about: the chosen one, else one that is connected, else the first.</summary>
-    public static Device? Current =>
-        Paired.FirstOrDefault(device => device.Id == chosen)
-        ?? Paired.FirstOrDefault(device => device.FeatureTransportReady)
-        ?? Paired.FirstOrDefault();
+    /// <summary>The device the window is about.</summary>
+    public static Device? Current => Known(chosen) ?? Known(current);
+
+    static Device? Known(string? id) => Paired.FirstOrDefault(device => device.Id == id);
 
     public static void Choose(string id)
     {
         chosen = id;
+        try { File.WriteAllText(Last, id); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { Log.Write($"The chosen device was not written down: {e.Message}"); }
         Changed?.Invoke();
+    }
+
+    /// <summary>Where the last chosen device is kept, as on Linux.</summary>
+    static string Last => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "desklink", "last-device");
+
+    /// <summary>Without a choice the window stays with the device it is about for as long as that can be reached: another
+    /// that connects meanwhile does not take its place.</summary>
+    static void Settle()
+    {
+        static bool Reached(Device device) => device.Status == "Paired";
+        if (Known(current) is { } now && Reached(now)) return;
+        current = (Paired.FirstOrDefault(Reached) ?? Known(current) ?? Paired.FirstOrDefault())?.Id ?? current;
     }
 
     /// <summary>It runs and answers.</summary>
@@ -43,6 +57,8 @@ static class Desk
     /// <summary>Beside the window: the first time Windows checks every part of it, which can take a minute.</summary>
     public static async Task Start(DispatcherQueue window)
     {
+        try { chosen = File.ReadAllText(Last).Trim(); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
         try
         {
             // It has said why, if it did not start.
@@ -82,6 +98,7 @@ static class Desk
         {
             try { State = JsonSerializer.Deserialize(bytes[9..^1], Wire.Default.State) ?? State.Empty; }
             catch (JsonException e) { Log.Write($"The state could not be read: {e.Message}"); return; }
+            Settle();
             Changed?.Invoke();
         }
         else if (JsonNode.Parse(bytes) is JsonObject message)

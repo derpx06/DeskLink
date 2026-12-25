@@ -17,7 +17,9 @@ public sealed record QuickAction(string Name, string Glyph, string Hint, Need? B
     public static IEnumerable<QuickAction> For(Device to) =>
     [
         new("Clipboard", "\uE77F", $"Send this computer's clipboard to {to.Name}", to.Blocker("clipboard"), () => Quick(to, new() { ["SendClipboard"] = to.Id })),
-        new("Photo", "\uE722", $"Take a photo with {to.Name} and paste it here", to.Blocker("photo"), () => Desk.Send("Capture", to.Id, "photo", "clipboard")),
+        // A computer has no camera to hold up.
+        .. to.DeviceType is "desktop" or "laptop" ? (QuickAction[])[] :
+            [new("Photo", "\uE722", $"Take a photo with {to.Name} and paste it here", to.Blocker("photo"), () => Desk.Send("Capture", to.Id, "photo", "clipboard"))],
         new("Ring", "\uEA8F", $"Make {to.Name} ring", to.Blocker("ring"), () => Quick(to, new() { ["SendFindPhone"] = to.Id })),
         new("Lock", "\uE72E", $"Lock {to.Name}", to.Blocker("lock"), () => Quick(to, new() { ["SendLockRequest"] = new JsonArray(to.Id, true) })),
     ];

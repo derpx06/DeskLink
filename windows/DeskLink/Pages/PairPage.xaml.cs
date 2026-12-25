@@ -15,16 +15,19 @@ namespace DeskLink.Pages;
 /// </summary>
 public sealed partial class PairPage : Page
 {
+    readonly System.Collections.ObjectModel.ObservableCollection<DeviceEntry> rows = [];
     string? drawn;
     string near = "";
 
     public PairPage()
     {
         InitializeComponent();
+        Devices.ItemsSource = rows;
         Loaded += (_, _) =>
         {
             Back.Visibility = Show.If(Frame.CanGoBack);
             Desk.Changed += Draw;
+            App.Main.AppWindow.Changed += Seen;
             Desk.Send("StartQrPairing");
             Desk.Send("Discover");
             Draw();
@@ -32,15 +35,22 @@ public sealed partial class PairPage : Page
         Unloaded += (_, _) =>
         {
             Desk.Changed -= Draw;
+            App.Main.AppWindow.Changed -= Seen;
             Desk.Send("CancelQrPairing");
         };
+    }
+
+    /// <summary>No code works that nobody can see: with the window closed there is none.</summary>
+    static void Seen(Microsoft.UI.Windowing.AppWindow window, Microsoft.UI.Windowing.AppWindowChangedEventArgs now)
+    {
+        if (now.DidVisibilityChange) Desk.Send(window.IsVisible ? "StartQrPairing" : "CancelQrPairing");
     }
 
     void Draw()
     {
         var code = Desk.State.PairingCode;
         // A code lasts a few minutes; the page always shows one that works.
-        if (code is null && drawn is not null) Desk.Send("StartQrPairing");
+        if (code is null && drawn is not null && App.Main.AppWindow.IsVisible) Desk.Send("StartQrPairing");
         if (code != drawn && code is not null) Code.Data = Squares(code);
         Making.IsActive = code is null;
         Code.Opacity = code is null ? 0 : 1;
@@ -48,7 +58,7 @@ public sealed partial class PairPage : Page
 
         var devices = Desk.State.Devices.Where(device => !device.Trusted).ToList();
         var ids = string.Join(" ", devices.Select(device => $"{device.Id}{device.Status}{device.Name}"));
-        if (ids != near) Devices.ItemsSource = devices;
+        if (ids != near) rows.Follow(devices, device => device.Id, (key, device) => new(key, device));
         near = ids;
         Nobody.Visibility = Show.If(devices.Count == 0);
     }

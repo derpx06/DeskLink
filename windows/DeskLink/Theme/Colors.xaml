@@ -49,6 +49,7 @@
             <LinearGradientBrush x:Key="DlHeroBrush" StartPoint="0,0" EndPoint="1,1">
                 <GradientStop Color="#5560E8" Offset="0" /><GradientStop Color="#2E37B4" Offset="1" />
             </LinearGradientBrush>
+            <SolidColorBrush x:Key="DlOnHeroBrush" Color="#FFFFFF" />
             <SolidColorBrush x:Key="AccentButtonForeground" Color="#FFFFFF" />
             <SolidColorBrush x:Key="NavigationViewContentBackground" Color="#E6F9F8F5" />
             <SolidColorBrush x:Key="NavigationViewContentGridBorderBrush" Color="#0F000000" />
@@ -87,6 +88,7 @@
             <LinearGradientBrush x:Key="DlHeroBrush" StartPoint="0,0" EndPoint="1,1">
                 <GradientStop Color="#5560E8" Offset="0" /><GradientStop Color="#2A33A8" Offset="1" />
             </LinearGradientBrush>
+            <SolidColorBrush x:Key="DlOnHeroBrush" Color="#FFFFFF" />
             <SolidColorBrush x:Key="AccentButtonForeground" Color="#0F1659" />
             <SolidColorBrush x:Key="NavigationViewContentBackground" Color="#D9161513" />
             <SolidColorBrush x:Key="NavigationViewContentGridBorderBrush" Color="#0FFFFFFF" />
@@ -124,6 +126,7 @@
             <SolidColorBrush x:Key="DlInkPurpleBrush" Color="{ThemeResource SystemColorWindowTextColor}" />
             <SolidColorBrush x:Key="DlInkGreyBrush" Color="{ThemeResource SystemColorWindowTextColor}" />
             <SolidColorBrush x:Key="DlHeroBrush" Color="{ThemeResource SystemColorHighlightColor}" />
+            <SolidColorBrush x:Key="DlOnHeroBrush" Color="{ThemeResource SystemColorHighlightTextColor}" />
         </ResourceDictionary>
     </ResourceDictionary.ThemeDictionaries>
 </ResourceDictionary>

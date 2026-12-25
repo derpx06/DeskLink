@@ -283,7 +283,7 @@ private fun SettingsList(
         file.registerOnSharedPreferenceChangeListener(listener)
         onDispose { file.unregisterOnSharedPreferenceChangeListener(listener) }
     }
-    val entries = remember(name, pages, desk != null, desk?.kind) { SettingsIndex.entries(context, name, pages, hasDesk = desk != null, computer = desk?.kind.let { it == null || it == org.desklink.mobile.plugins.permissions.PeerKind.DESKTOP }) }
+    val entries = remember(name, pages, desk != null, desk?.kind, desk?.lacks) { SettingsIndex.entries(context, name, pages, hasDesk = desk != null, computer = desk?.kind.let { it == null || it == org.desklink.mobile.plugins.permissions.PeerKind.DESKTOP }, lacks = desk?.lacks.orEmpty()) }
     val missing = remember(waitingPermissions, name) { if (waitingPermissions > 0) missingPermissionTitles(context, name) else emptyList() }
     val results = remember(entries, query) { SettingsSearch.search(entries, query) }
     SettingsColumn(stringResource(R.string.settings), null) {

@@ -244,7 +244,11 @@ impl Input {
             });
             // From a program Windows takes neither this nor the next one as keys.
             if code == VK_DELETE && self.held.get() == CTRL | ALT {
-                return if pressed { super::ctrl_alt_del() } else { Ok(()) };
+                return if pressed {
+                    super::ctrl_alt_del()
+                } else {
+                    Ok(())
+                };
             }
             return self.code(code, up);
         }
@@ -253,7 +257,8 @@ impl Input {
                 return Ok(());
             }
             // Any other key between: the Windows key alone would open Start as it is let go.
-            self.code(VK_CONTROL, 0).and(self.code(VK_CONTROL, KEYEVENTF_KEYUP))?;
+            self.code(VK_CONTROL, 0)
+                .and(self.code(VK_CONTROL, KEYEVENTF_KEYUP))?;
             // SAFETY: no arguments; it only asks for the lock screen.
             return match unsafe { LockWorkStation() } {
                 0 => Err(super::last_error("Windows did not lock this computer")),

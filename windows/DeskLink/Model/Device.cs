@@ -71,3 +71,5 @@ public sealed record Ask(string Device, string Key, string Words);
 [JsonSerializable(typeof(ContactList)), JsonSerializable(typeof(Contact)), JsonSerializable(typeof(DialPadOffer))]
 [JsonSerializable(typeof(SettingSection[])), JsonSerializable(typeof(Appearance)), JsonSerializable(typeof(PasswordWords)), JsonSerializable(typeof(Past)), JsonSerializable(typeof(Checks)), JsonSerializable(typeof(AboutWords)), JsonSerializable(typeof(Need)), JsonSerializable(typeof(Found)), JsonSerializable(typeof(LinkWords)), JsonSerializable(typeof(Offer))]
 sealed partial class Wire : JsonSerializerContext;
+
+public sealed class DeviceEntry(string key, Device value) : Entry<Device>(key, value);
