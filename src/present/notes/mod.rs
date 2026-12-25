@@ -102,7 +102,10 @@ impl View {
                 "The trash is empty",
                 "Deleted notes stay here for 30 days, then go for good.",
             ),
-            _ => ("No matching notes", "Try other words."),
+            _ => (
+                "No notes",
+                "Write one with New note. Deleted ones are in the trash.",
+            ),
         }
     }
 }
