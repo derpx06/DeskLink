@@ -1508,9 +1508,28 @@ pub(crate) fn outline(text: &str) -> Vec<(usize, u8, String)> {
         .collect()
 }
 
-/// (words, characters) of a note's text, as the count under the title.
+/// (words, characters) of what a note shows, without the marks behind its look: "- [ ] milk" is one word.
 pub(crate) fn counts(text: &str) -> (usize, usize) {
-    (text.split_whitespace().count(), text.chars().count())
+    let of = |text: &str| (text.split_whitespace().count(), text.chars().count());
+    // Not styled, so its marks are what it shows.
+    if text.len() > STYLE_LIMIT {
+        return of(text);
+    }
+    let shown: Vec<String> = text
+        .split('\n')
+        .zip(line_kinds(text))
+        .map(|(line, kind)| match kind {
+            LineKind::Rule | LineKind::Fence | LineKind::DetailsEdge => String::new(),
+            LineKind::Code => line.to_string(),
+            LineKind::Table if line.chars().all(|c| "|-: \t\r".contains(c)) => String::new(),
+            LineKind::Table => plain_inline(line).replace('|', " ").trim().to_string(),
+            LineKind::Summary => {
+                plain_inline(&line[prefix_len(line, kind)..]).replace("</summary>", "")
+            }
+            _ => plain_inline(&line[prefix_len(line, kind)..]),
+        })
+        .collect();
+    of(&shown.join("\n"))
 }
 
 /// The blocks the quick-insert menu offers: (id, title, search words).
@@ -2428,5 +2447,14 @@ mod tests {
             vec![(0, 1, "One".to_string()), (5, 2, "Two x".to_string())]
         );
         assert_eq!(counts("a bc  d\ne"), (4, 9));
+        // Marks are not words; code is counted as it is written.
+        assert_eq!(counts("- [ ] milk\n- [x] bread\n- [ ] "), (2, 11));
+        assert_eq!(counts("## Plan\n1. **very** big\n> `so`\n---"), (4, 17));
+        assert_eq!(counts("```\n- [ ] x\n```"), (4, 9));
+        assert_eq!(counts("| a | b |\n|---|---|\n| c | d |"), (4, 12));
+        assert_eq!(
+            counts("<details>\n<summary>More</summary>\nin it\n</details>"),
+            (3, 12)
+        );
     }
 }
