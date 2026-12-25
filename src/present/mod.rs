@@ -6,6 +6,7 @@ pub(crate) mod files;
 mod home;
 mod link;
 pub(crate) mod needs;
+pub(crate) mod notes;
 pub(crate) mod notifications;
 pub(crate) mod when;
 mod words;
@@ -13,6 +14,7 @@ mod words;
 pub(crate) use crate::peer_words::{device_kind, device_type_icon, device_type_label};
 pub(crate) use home::{battery_line, phone_away, subtitle, title_words};
 pub(crate) use link::{
-    link_bars, reinstalled_words, rtt_chip, LinkState, Presentation, RttQuality, Status,
+    link_bars, reinstalled_words, rtt_chip, status_words, LinkState, Presentation, RttQuality,
+    Status,
 };
 pub(crate) use words::*;

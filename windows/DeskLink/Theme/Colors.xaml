@@ -31,6 +31,16 @@
             <SolidColorBrush x:Key="DlWarnSoftBrush" Color="#F6ECDB" />
             <SolidColorBrush x:Key="DlBadBrush" Color="#B3261E" />
             <SolidColorBrush x:Key="DlBadSoftBrush" Color="#F5E6E7" />
+            <!-- What a person marks their notes with. -->
+            <SolidColorBrush x:Key="DlMarkBrush" Color="#FBE7A8" />
+            <SolidColorBrush x:Key="DlFoundBrush" Color="#3B47D1" />
+            <SolidColorBrush x:Key="DlInkRedBrush" Color="#B3261E" />
+            <SolidColorBrush x:Key="DlInkOrangeBrush" Color="#9A4B00" />
+            <SolidColorBrush x:Key="DlInkYellowBrush" Color="#7A5A00" />
+            <SolidColorBrush x:Key="DlInkGreenBrush" Color="#157246" />
+            <SolidColorBrush x:Key="DlInkBlueBrush" Color="#1F5FBF" />
+            <SolidColorBrush x:Key="DlInkPurpleBrush" Color="#7A3DB8" />
+            <SolidColorBrush x:Key="DlInkGreyBrush" Color="#6B655C" />
             <LinearGradientBrush x:Key="DlHeroBrush" StartPoint="0,0" EndPoint="1,1">
                 <GradientStop Color="#5560E8" Offset="0" /><GradientStop Color="#2E37B4" Offset="1" />
             </LinearGradientBrush>
@@ -57,6 +67,16 @@
             <SolidColorBrush x:Key="DlWarnSoftBrush" Color="#2E2513" />
             <SolidColorBrush x:Key="DlBadBrush" Color="#FF8A80" />
             <SolidColorBrush x:Key="DlBadSoftBrush" Color="#34211F" />
+            <!-- What a person marks their notes with. -->
+            <SolidColorBrush x:Key="DlMarkBrush" Color="#5A4710" />
+            <SolidColorBrush x:Key="DlFoundBrush" Color="#4A56C8" />
+            <SolidColorBrush x:Key="DlInkRedBrush" Color="#FF8A80" />
+            <SolidColorBrush x:Key="DlInkOrangeBrush" Color="#FFB27A" />
+            <SolidColorBrush x:Key="DlInkYellowBrush" Color="#E8CC5C" />
+            <SolidColorBrush x:Key="DlInkGreenBrush" Color="#6FD3A0" />
+            <SolidColorBrush x:Key="DlInkBlueBrush" Color="#8DB8FF" />
+            <SolidColorBrush x:Key="DlInkPurpleBrush" Color="#D0A6FF" />
+            <SolidColorBrush x:Key="DlInkGreyBrush" Color="#9B958D" />
             <LinearGradientBrush x:Key="DlHeroBrush" StartPoint="0,0" EndPoint="1,1">
                 <GradientStop Color="#5560E8" Offset="0" /><GradientStop Color="#2A33A8" Offset="1" />
             </LinearGradientBrush>
@@ -84,6 +104,16 @@
             <SolidColorBrush x:Key="DlWarnSoftBrush" Color="{ThemeResource SystemColorWindowColor}" />
             <SolidColorBrush x:Key="DlBadBrush" Color="{ThemeResource SystemColorWindowTextColor}" />
             <SolidColorBrush x:Key="DlBadSoftBrush" Color="{ThemeResource SystemColorWindowColor}" />
+            <!-- What a person marks their notes with. -->
+            <SolidColorBrush x:Key="DlMarkBrush" Color="{ThemeResource SystemColorWindowColor}" />
+            <SolidColorBrush x:Key="DlFoundBrush" Color="{ThemeResource SystemColorHighlightColor}" />
+            <SolidColorBrush x:Key="DlInkRedBrush" Color="{ThemeResource SystemColorWindowTextColor}" />
+            <SolidColorBrush x:Key="DlInkOrangeBrush" Color="{ThemeResource SystemColorWindowTextColor}" />
+            <SolidColorBrush x:Key="DlInkYellowBrush" Color="{ThemeResource SystemColorWindowTextColor}" />
+            <SolidColorBrush x:Key="DlInkGreenBrush" Color="{ThemeResource SystemColorWindowTextColor}" />
+            <SolidColorBrush x:Key="DlInkBlueBrush" Color="{ThemeResource SystemColorWindowTextColor}" />
+            <SolidColorBrush x:Key="DlInkPurpleBrush" Color="{ThemeResource SystemColorWindowTextColor}" />
+            <SolidColorBrush x:Key="DlInkGreyBrush" Color="{ThemeResource SystemColorWindowTextColor}" />
             <SolidColorBrush x:Key="DlHeroBrush" Color="{ThemeResource SystemColorHighlightColor}" />
         </ResourceDictionary>
     </ResourceDictionary.ThemeDictionaries>

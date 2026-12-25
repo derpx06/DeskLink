@@ -12,40 +12,11 @@ use crate::device_links::config::AppSettings;
 use crate::device_links::daemon::DaemonCommand;
 use crate::device_links::device::DeviceView;
 use crate::device_links::transfer_log::LoggedFile;
+use crate::present::status_words;
 use crate::tray::TrayEntry;
 
 /// Recent files the menu lists.
 const RECENT: usize = 5;
-
-/// "Connected · 82% · charging", "last seen 14:02", "Connecting…".
-pub(crate) fn status_words(device: &DeviceView) -> String {
-    if device.feature_transport_ready && device.quiet {
-        return "Checking connection…".to_string();
-    }
-    if device.feature_transport_ready {
-        let mut parts = vec!["Connected".to_string()];
-        if let Some(battery) = device.battery_status.as_ref() {
-            parts.push(format!("{}%", battery.current_charge));
-            if battery.is_charging {
-                parts.push("charging".to_string());
-            }
-        }
-        return parts.join(" · ");
-    }
-    if device.was_reinstalled() {
-        return "Reset or reinstalled · Pair again or Remove".to_string();
-    }
-    if device.gave_up() {
-        return "Can't reach · Try again".to_string();
-    }
-    if matches!(
-        device.status,
-        crate::device_links::device::DeviceStatus::Paired
-    ) {
-        return "Connecting…".to_string();
-    }
-    crate::window::last_seen_words(device).unwrap_or_else(|| "Not connected".to_string())
-}
 
 /// "Incoming call: Alice", "On a call with Alice" — no timer, so the menu
 /// is not rebuilt every second.

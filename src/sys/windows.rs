@@ -68,8 +68,19 @@ pub(crate) fn udp_sockets_on(_port: u16) -> Vec<OwnedSocket> {
     Vec::new()
 }
 
-/// A delivered file already has the permissions of the folder it is in.
-pub(crate) fn make_shared(_path: &Path) {}
+/// A delivered file already has the permissions of the folder it is in. It is marked as come from elsewhere, so
+/// Windows asks before it runs a program and Office opens it protected, as for a download.
+pub(crate) fn make_shared(path: &Path) {
+    let mut mark = path.as_os_str().to_owned();
+    mark.push(":Zone.Identifier");
+    // A stick formatted as FAT keeps no marks: the file is delivered all the same.
+    let time = std::fs::metadata(path).and_then(|about| about.modified());
+    let _ = std::fs::write(mark, "[ZoneTransfer]\r\nZoneId=3\r\n");
+    // Marking it counts as a change of the file; its own time is the one to show.
+    if let (Ok(time), Ok(file)) = (time, OpenOptions::new().write(true).open(path)) {
+        let _ = file.set_modified(time);
+    }
+}
 
 /// NTFS writes names to its own journal; a directory cannot be flushed by an ordinary user.
 pub(crate) fn sync_dir(path: &Path) -> std::io::Result<()> {
@@ -363,6 +374,23 @@ pub(crate) fn default_route_interfaces() -> Vec<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_delivered_file_is_marked_and_keeps_its_time() {
+        let path = std::env::temp_dir().join(format!("desklink-mark-{}.txt", std::process::id()));
+        std::fs::write(&path, "hello").unwrap();
+        let old = std::time::UNIX_EPOCH + Duration::from_secs(1_700_000_000);
+        let file = OpenOptions::new().write(true).open(&path).unwrap();
+        file.set_modified(old).unwrap();
+        drop(file);
+        make_shared(&path);
+        let mut mark = path.clone().into_os_string();
+        mark.push(":Zone.Identifier");
+        assert!(std::fs::read_to_string(mark).unwrap().contains("ZoneId=3"));
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), "hello");
+        assert_eq!(std::fs::metadata(&path).unwrap().modified().unwrap(), old);
+        std::fs::remove_file(&path).unwrap();
+    }
 
     #[test]
     fn a_path_is_shown_as_a_person_writes_it() {

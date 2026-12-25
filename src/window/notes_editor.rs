@@ -25,6 +25,7 @@ use super::notes_reminder as reminder;
 use super::toast_from;
 use super::ui_kit;
 use crate::device_links::notes::{self, Note};
+use crate::present::notes::note_text;
 
 /// Saved this long after the last keystroke.
 const SAVE_AFTER: Duration = Duration::from_millis(400);
@@ -181,17 +182,6 @@ impl Default for Look {
             hl_bg: none,
             colours: [none; 6],
         }
-    }
-}
-
-/// A note as one text: the title, a blank line, the words (either may be
-/// missing).
-pub(super) fn note_text(title: &str, body: &str) -> String {
-    let (title, body) = (title.trim(), body.trim());
-    match (title.is_empty(), body.is_empty()) {
-        (false, false) => format!("{title}\n\n{body}"),
-        (false, true) => title.to_string(),
-        _ => body.to_string(),
     }
 }
 
@@ -841,7 +831,7 @@ impl Editor {
         self.complete_box.set_visible(false);
         match note {
             Some(note) => {
-                self.saved.set_label(saved_words(
+                self.saved.set_label(&saved_words(
                     crate::device_links::desk_features::ready_devices().len(),
                 ));
                 self.title.set_text(&note.title);
@@ -1059,14 +1049,14 @@ impl Editor {
             Ok(Some(modified)) => {
                 self.dirty.set(false);
                 self.open.replace(Some((id, modified)));
-                self.saved.set_label(saved_words(
+                self.saved.set_label(&saved_words(
                     crate::device_links::desk_features::ready_devices().len(),
                 ));
             }
             // Nothing to save (the text is what is stored).
             Ok(None) => {
                 self.dirty.set(false);
-                self.saved.set_label(saved_words(
+                self.saved.set_label(&saved_words(
                     crate::device_links::desk_features::ready_devices().len(),
                 ));
             }
@@ -1590,8 +1580,12 @@ impl Editor {
         match super::notes_local::read(|l| l.reminder(&id)) {
             Some(r) => {
                 let now = glib::real_time() / 1_000_000;
-                let words =
-                    reminder::chip_words(&r, now, &glib::TimeZone::local(), reminder::clock_12h());
+                let words = reminder::chip_words(
+                    &r,
+                    now,
+                    &glib::TimeZone::local(),
+                    crate::desktop_env::clock_12h(),
+                );
                 self.chips.append(&chip(
                     &words,
                     if reminder::overdue(&r, now) {
@@ -2859,13 +2853,9 @@ mod tests {
     }
 }
 
-/// The editor's "saved" line: synced only when a device is connected to receive it.
-fn saved_words(ready_devices: usize) -> &'static str {
-    if ready_devices > 0 {
-        "SAVED \u{b7} SYNCED WITH YOUR DEVICE"
-    } else {
-        "SAVED \u{b7} SYNCS WHEN YOUR DEVICE CONNECTS"
-    }
+/// Where the note stands, as the small line in capitals has it.
+fn saved_words(ready_devices: usize) -> String {
+    crate::present::notes::saved_words(ready_devices).to_uppercase()
 }
 
 #[cfg(test)]

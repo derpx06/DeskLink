@@ -347,7 +347,11 @@ impl Outgoing {
             return Err("DeskLink shared path is not a regular file".to_string());
         }
         if metadata.len() > MAX_TRANSFER_BYTES {
-            return Err("DeskLink does not send files over 12 GiB".to_string());
+            return Err(concat!(
+                "DeskLink does not send files over 12 ",
+                crate::present::files::gib!()
+            )
+            .to_string());
         }
         let source = std::path::absolute(source)
             .map_err(|error| format!("Could not resolve DeskLink shared file: {error}"))?;

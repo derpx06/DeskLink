@@ -137,7 +137,10 @@ mod tests {
     #[test]
     fn the_warning_starts_at_four_fifths() {
         assert_eq!(warn_at(10 << 30), 8 << 30);
-        assert_eq!(limit_words(25 << 30), "25 GiB");
+        assert_eq!(
+            limit_words(25 << 30),
+            concat!("25 ", crate::present::files::gib!())
+        );
     }
 
     #[test]
@@ -152,7 +155,10 @@ mod tests {
     fn a_raised_limit_lets_the_same_file_in() {
         assert_eq!(refusal(1 << 30, 1 << 30, None, 1), Some(Held::Limit));
         assert_eq!(refusal(5 << 30, 1 << 30, None, 1), None);
-        assert_eq!(limit_words(LIMIT_CHOICES_GIB[1] << 30), "5 GiB");
+        assert_eq!(
+            limit_words(LIMIT_CHOICES_GIB[1] << 30),
+            concat!("5 ", crate::present::files::gib!())
+        );
     }
 
     #[test]

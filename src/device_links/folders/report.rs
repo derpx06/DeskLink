@@ -44,7 +44,11 @@ impl Report {
         };
         if self.too_big > 0 {
             parts.push(counted(
-                "Files over 1 GiB can't go in the Bucket",
+                concat!(
+                    "Files over 1 ",
+                    crate::present::files::gib!(),
+                    " can't go in the Bucket"
+                ),
                 self.too_big,
             ));
         }
@@ -79,7 +83,11 @@ impl Report {
         }
         if self.over_bytes > 0 {
             parts.push(format!(
-                "Only 5 GiB can be added at once; {} were left out",
+                concat!(
+                    "Only 5 ",
+                    crate::present::files::gib!(),
+                    " can be added at once; {} were left out"
+                ),
                 self.over_bytes
             ));
         }

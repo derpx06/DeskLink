@@ -5,18 +5,18 @@
 //!
 //! Sibling edges: none.
 
-use std::cell::RefCell;
 use std::collections::BTreeMap;
 use std::path::PathBuf;
+use std::sync::{Mutex, PoisonError};
 
 use serde::{Deserialize, Serialize};
 
-pub(super) use super::notes_reminder::Reminder;
+pub(crate) use super::reminder::Reminder;
 
 const FILE: &str = "notes-local-v1.json";
 
 #[derive(Debug, Default, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub(super) struct Local {
+pub(crate) struct Local {
     /// Colour labels of earlier versions: no longer shown or set, kept in the
     /// file so nothing is lost.
     #[serde(default)]
@@ -37,19 +37,19 @@ fn is_false(value: &bool) -> bool {
 }
 
 impl Local {
-    pub(super) fn list_view(&self) -> bool {
+    pub(crate) fn list_view(&self) -> bool {
         self.list_view
     }
 
-    pub(super) fn set_list_view(&mut self, on: bool) {
+    pub(crate) fn set_list_view(&mut self, on: bool) {
         self.list_view = on;
     }
 
-    pub(super) fn reminder(&self, id: &str) -> Option<Reminder> {
+    pub(crate) fn reminder(&self, id: &str) -> Option<Reminder> {
         self.reminders.get(id).cloned()
     }
 
-    pub(super) fn set_reminder(&mut self, id: &str, reminder: Option<Reminder>) {
+    pub(crate) fn set_reminder(&mut self, id: &str, reminder: Option<Reminder>) {
         match reminder {
             Some(reminder) => {
                 self.reminders.insert(id.to_string(), reminder);
@@ -62,26 +62,26 @@ impl Local {
 
     /// The notes with a reminder, soonest event first (a one-off's own time,
     /// a repeat's next).
-    pub(super) fn reminders_by_time(&self, now: i64) -> Vec<(String, Reminder)> {
+    pub(crate) fn reminders_by_time(&self, now: i64) -> Vec<(String, Reminder)> {
         let tz = gtk::glib::TimeZone::local();
         let mut all: Vec<_> = self
             .reminders
             .iter()
             .map(|(id, r)| (id.clone(), r.clone()))
             .collect();
-        all.sort_by_key(|(id, r)| (super::notes_reminder::shown_event(r, &tz, now), id.clone()));
+        all.sort_by_key(|(id, r)| (super::reminder::shown_event(r, &tz, now), id.clone()));
         all
     }
 
     /// Updates reminder `id` in place.
-    pub(super) fn with_reminder(&mut self, id: &str, f: impl FnOnce(&mut Reminder)) {
+    pub(crate) fn with_reminder(&mut self, id: &str, f: impl FnOnce(&mut Reminder)) {
         if let Some(r) = self.reminders.get_mut(id) {
             f(r);
         }
     }
 
     /// Forgets what belongs to notes that are gone; whether anything changed.
-    pub(super) fn prune(&mut self, exists: impl Fn(&str) -> bool) -> bool {
+    pub(crate) fn prune(&mut self, exists: impl Fn(&str) -> bool) -> bool {
         let before = (self.labels.len(), self.reminders.len());
         self.labels.retain(|id, _| exists(id));
         self.reminders.retain(|id, _| exists(id));
@@ -126,20 +126,22 @@ fn save(local: &Local) {
     }
 }
 
-thread_local! {
-    static LOCAL: RefCell<Option<Local>> = const { RefCell::new(None) };
+/// Loaded on first use, and one for the whole program: a native window calls from more than one thread.
+static LOCAL: Mutex<Option<Local>> = Mutex::new(None);
+
+fn with<T>(f: impl FnOnce(&mut Local) -> T) -> T {
+    let mut slot = LOCAL.lock().unwrap_or_else(PoisonError::into_inner);
+    f(slot.get_or_insert_with(load))
 }
 
-/// Reads the local data (loaded on first use).
-pub(super) fn read<T>(f: impl FnOnce(&Local) -> T) -> T {
-    LOCAL.with(|cell| f(cell.borrow_mut().get_or_insert_with(load)))
+/// Reads the local data.
+pub(crate) fn read<T>(f: impl FnOnce(&Local) -> T) -> T {
+    with(|local| f(local))
 }
 
 /// Changes the local data and writes it to disk.
-pub(super) fn change<T>(f: impl FnOnce(&mut Local) -> T) -> T {
-    LOCAL.with(|cell| {
-        let mut slot = cell.borrow_mut();
-        let local = slot.get_or_insert_with(load);
+pub(crate) fn change<T>(f: impl FnOnce(&mut Local) -> T) -> T {
+    with(|local| {
         let out = f(local);
         save(local);
         out

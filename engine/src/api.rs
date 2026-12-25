@@ -21,7 +21,7 @@ use crate::device_links::{
 use crate::present;
 use crate::state::{act, state};
 use crate::viewer::{self, Viewer};
-use crate::{bucket, files, notices};
+use crate::{bucket, clips, files, notes, notices};
 
 /// Raised when a call or a message changes shape, so a window never talks to an engine it does not fit.
 const VERSION: u32 = 1;
@@ -167,6 +167,11 @@ fn start(say: Say) -> Result<(), String> {
             crate::guard("look", (), look);
             glib::ControlFlow::Continue
         });
+        // Reminders are told, and the trash emptied of what is past its days, with no window open.
+        glib::timeout_add_seconds_local(15, || {
+            crate::guard("reminders", (), remind);
+            glib::ControlFlow::Continue
+        });
         dnd::init();
         main.run();
     })?;
@@ -183,6 +188,19 @@ fn spawn(name: &str, body: impl FnOnce() + Send + 'static) -> Result<(), String>
         .spawn(move || crate::guard("thread", (), body))
         .map(drop)
         .map_err(|error| format!("DeskLink could not start: {error}"))
+}
+
+fn remind() {
+    let Some(engine) = ENGINE.get() else { return };
+    for due in crate::present::notes::take_due() {
+        tell(
+            engine.say,
+            &json!({ "reminder": { "note": due.id, "title": due.title, "words": due.body } }),
+        );
+    }
+    if crate::device_links::notes::available() {
+        crate::device_links::notes::purge_expired(crate::present::notes::now_secs() * 1000);
+    }
 }
 
 /// Says what is new since the last look.
@@ -297,6 +315,43 @@ fn answer(call: Call) -> Result<Value, String> {
         "files" => {
             let (device, name, filter): (String, String, String) = with(call.with)?;
             return Ok(files::history(&device, &name, &filter));
+        }
+        // Notes: the list, one note, what is done with it (`notes`).
+        "notes" => return Ok(notes::list(&engine.daemon, &with(call.with)?)),
+        "note" => return Ok(json!(notes::note(&with::<String>(call.with)?))),
+        "note_do" => return notes::act(with(call.with)?),
+        "note_reminder" => return Ok(notes::reminder_form(&with::<String>(call.with)?)),
+        "note_called" => return Ok(json!(notes::called(&with::<String>(call.with)?))),
+        "note_words" => {
+            let (title, body): (String, String) = with(call.with)?;
+            return Ok(json!(notes::words(&title, &body)));
+        }
+        // Its text: how it is drawn, what a key does to it. Positions are UTF-16 units.
+        "note_look" => return Ok(notes::look(&with::<String>(call.with)?)),
+        "note_change" => {
+            let (text, from, to, what): (String, usize, usize, notes::Change) = with(call.with)?;
+            return Ok(notes::change(&text, from, to, what));
+        }
+        "note_complete" => {
+            let (text, caret, note): (String, usize, String) = with(call.with)?;
+            return Ok(notes::complete(&text, caret, &note));
+        }
+        "note_picked" => {
+            let (text, from, to): (String, usize, usize) = with(call.with)?;
+            return Ok(json!(notes::picked(&text, from, to)));
+        }
+        // Reads and opens the sealed file, so not for the window's thread.
+        "note_picture" => return Ok(json!(notes::picture(&with::<String>(call.with)?))),
+        "note_blocks" => return Ok(notes::blocks()),
+        "clips" => {
+            let device: String = with(call.with)?;
+            let devices = engine.daemon.devices();
+            return Ok(clips::copied(devices.iter().find(|view| view.id == device)));
+        }
+        "snippets" => return Ok(clips::snippets()),
+        "add_snippet" => crate::device_links::notes::add_snippet(&with::<String>(call.with)?)?,
+        "remove_snippet" => {
+            crate::device_links::notes::delete_snippet(&with::<String>(call.with)?);
         }
         "unlist_file" => {
             let (device, ts, path): (String, u64, String) = with(call.with)?;

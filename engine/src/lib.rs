@@ -48,7 +48,9 @@ mod viewer;
 
 mod api;
 mod bucket;
+mod clips;
 mod files;
+mod notes;
 mod notices;
 mod os;
 mod state;

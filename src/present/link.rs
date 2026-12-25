@@ -311,6 +311,33 @@ pub(crate) fn reinstalled_words(name: &str) -> String {
     )
 }
 
+/// The one line of the tray: "Connected · 82% · charging", "last seen 14:02", "Connecting…".
+pub(crate) fn status_words(device: &DeviceView) -> String {
+    if device.feature_transport_ready && device.quiet {
+        return "Checking connection…".to_string();
+    }
+    if device.feature_transport_ready {
+        let mut parts = vec!["Connected".to_string()];
+        if let Some(battery) = device.battery_status.as_ref() {
+            parts.push(format!("{}%", battery.current_charge));
+            if battery.is_charging {
+                parts.push("charging".to_string());
+            }
+        }
+        return parts.join(" · ");
+    }
+    if device.was_reinstalled() {
+        return "Reset or reinstalled · Pair again or Remove".to_string();
+    }
+    if device.gave_up() {
+        return "Can't reach · Try again".to_string();
+    }
+    if matches!(device.status, DeviceStatus::Paired) {
+        return "Connecting…".to_string();
+    }
+    super::when::last_seen_words(device).unwrap_or_else(|| "Not connected".to_string())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -347,7 +374,7 @@ mod tests {
             words.detail
         );
         assert_eq!(
-            crate::desk_menu::status_words(&phone),
+            status_words(&phone),
             "Reset or reinstalled · Pair again or Remove"
         );
         // Even with a LAN socket that answers, it is not "Connecting…".
@@ -366,13 +393,10 @@ mod tests {
         ));
         assert_eq!(LinkState::of(&phone), LinkState::Offline);
         assert_eq!(
-            crate::window::requirements::PhoneFacts::from_device(&phone).reach,
-            crate::window::requirements::Reach::Offline
+            crate::present::needs::PhoneFacts::from_device(&phone).reach,
+            crate::present::needs::Reach::Offline
         );
-        assert_eq!(
-            crate::desk_menu::status_words(&phone),
-            "Can't reach · Try again"
-        );
+        assert_eq!(status_words(&phone), "Can't reach · Try again");
         // A link that came back is not away, whatever the old error says.
         phone.feature_transport_ready = true;
         assert_eq!(LinkState::of(&phone), LinkState::Direct);

@@ -227,7 +227,7 @@ pub(super) fn scan(pair: &Pair) -> Result<Scanned, String> {
                 continue;
             }
             if metadata.len() > MAX_FILE_BYTES {
-                note(&path, "over 1 GiB");
+                note(&path, concat!("over 1 ", crate::present::files::gib!()));
                 continue;
             }
             let cap = if pair.bucket {

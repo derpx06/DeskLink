@@ -67,7 +67,10 @@ fn a_snippet_or_note_over_its_bounds_is_refused() {
     assert!(!valid_snippet(&long_id), "no control characters in an id");
     // Pinning from this side says so in words.
     let error = add_snippet(&"x".repeat(MAX_SNIPPET_BYTES + 1)).unwrap_err();
-    assert!(error.contains("16 KiB"), "{error}");
+    assert!(
+        error.contains(concat!("16 ", crate::present::files::kib!())),
+        "{error}"
+    );
     assert!(add_snippet("   \n").is_err());
     assert_eq!((MAX_SNIPPETS, MAX_NOTES), (500, 2000));
 }

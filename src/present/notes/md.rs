@@ -10,10 +10,10 @@
 //! Sibling edges: none.
 
 /// A note larger than this is shown as plain text (no live styling).
-pub(super) const STYLE_LIMIT: usize = 200_000;
+pub(crate) const STYLE_LIMIT: usize = 200_000;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(super) enum LineKind {
+pub(crate) enum LineKind {
     Text,
     Heading(u8),
     Quote,
@@ -38,10 +38,10 @@ pub(super) enum LineKind {
 
 /// The inline colour names the phone writes (`<span data-c="red">`); the
 /// editor maps each to a theme token.
-pub(super) const COLOURS: [&str; 6] = ["red", "orange", "yellow", "green", "blue", "purple"];
+pub(crate) const COLOURS: [&str; 6] = ["red", "orange", "yellow", "green", "blue", "purple"];
 
 /// The callout kinds (`> [!note]`), as the phone writes them.
-pub(super) const CALLOUTS: [&str; 5] = ["note", "tip", "warning", "important", "danger"];
+pub(crate) const CALLOUTS: [&str; 5] = ["note", "tip", "warning", "important", "danger"];
 
 /// `> [!kind]` or `> [!kind] text` (strictly, at the line's start).
 fn callout_kind(line: &str) -> Option<u8> {
@@ -92,7 +92,7 @@ impl LineKind {
 }
 
 /// The kind of every line (fences make the lines between them code).
-pub(super) fn line_kinds(text: &str) -> Vec<LineKind> {
+pub(crate) fn line_kinds(text: &str) -> Vec<LineKind> {
     let mut inside = false;
     let lines: Vec<&str> = text.split('\n').collect();
     let mut kinds: Vec<LineKind> = lines
@@ -118,7 +118,7 @@ fn indent_of(line: &str) -> usize {
 }
 
 /// The kind of one line outside any fence.
-pub(super) fn classify(line: &str) -> LineKind {
+pub(crate) fn classify(line: &str) -> LineKind {
     let hashes = line.chars().take_while(|c| *c == '#').count();
     if (1..=6).contains(&hashes) && line[hashes..].starts_with(' ') {
         return LineKind::Heading(hashes as u8);
@@ -164,7 +164,7 @@ pub(super) fn classify(line: &str) -> LineKind {
 }
 
 /// Bytes of a line taken by its marker (indent included).
-pub(super) fn prefix_len(line: &str, kind: LineKind) -> usize {
+pub(crate) fn prefix_len(line: &str, kind: LineKind) -> usize {
     let indent = indent_of(line);
     match kind {
         LineKind::Heading(level) => level as usize + 1,
@@ -189,7 +189,7 @@ pub(super) fn prefix_len(line: &str, kind: LineKind) -> usize {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(super) enum Style {
+pub(crate) enum Style {
     Bold,
     Italic,
     Strike,
@@ -207,12 +207,12 @@ pub(super) enum Style {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(super) struct Span {
-    pub(super) start: usize,
-    pub(super) end: usize,
-    pub(super) style: Style,
+pub(crate) struct Span {
+    pub(crate) start: usize,
+    pub(crate) end: usize,
+    pub(crate) style: Style,
     /// The link target, the wiki title, the tag name.
-    pub(super) data: Option<String>,
+    pub(crate) data: Option<String>,
 }
 
 impl Span {
@@ -231,7 +231,7 @@ impl Span {
 }
 
 /// The inline styles of `line` from byte `from`, outer ranges first.
-pub(super) fn inline_spans(line: &str, from: usize) -> Vec<Span> {
+pub(crate) fn inline_spans(line: &str, from: usize) -> Vec<Span> {
     let mut out = Vec::new();
     parse(line, from, line.len(), &mut out, 0);
     out.sort_by_key(|s| (s.start, std::cmp::Reverse(s.end)));
@@ -456,7 +456,7 @@ fn emphasis(line: &str, i: usize, hi: usize, out: &mut Vec<Span>, depth: u8) -> 
 }
 
 /// The link, wiki link or URL under byte `at` of a line.
-pub(super) fn link_at(line: &str, at: usize) -> Option<Span> {
+pub(crate) fn link_at(line: &str, at: usize) -> Option<Span> {
     let kind = classify(line);
     if matches!(kind, LineKind::Code | LineKind::Fence) {
         return None;
@@ -470,7 +470,7 @@ pub(super) fn link_at(line: &str, at: usize) -> Option<Span> {
 }
 
 /// A link target only these kinds of address are opened.
-pub(super) fn safe_url(url: &str) -> Option<String> {
+pub(crate) fn safe_url(url: &str) -> Option<String> {
     let lower = url.to_ascii_lowercase();
     let ok = ["http://", "https://", "mailto:"]
         .iter()
@@ -483,16 +483,16 @@ pub(super) fn safe_url(url: &str) -> Option<String> {
 /// Replace the chars `start..end` of the text with `text`, then select
 /// `select` (char offsets in the new text).
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(super) struct Edit {
-    pub(super) start: usize,
-    pub(super) end: usize,
-    pub(super) text: String,
-    pub(super) select: (usize, usize),
+pub(crate) struct Edit {
+    pub(crate) start: usize,
+    pub(crate) end: usize,
+    pub(crate) text: String,
+    pub(crate) select: (usize, usize),
 }
 
 /// The text after an edit (tests, and the preview of a replace).
 #[cfg(test)]
-pub(super) fn apply(text: &str, edit: &Edit) -> String {
+pub(crate) fn apply(text: &str, edit: &Edit) -> String {
     let chars: Vec<char> = text.chars().collect();
     let mut out: String = chars[..edit.start].iter().collect();
     out.push_str(&edit.text);
@@ -571,7 +571,7 @@ fn is_word(c: char) -> bool {
 /// Wraps the selection in `open`/`close` (bold, italic...), or unwraps it when
 /// it is wrapped already. With no selection the word at the caret, or an empty
 /// pair with the caret inside.
-pub(super) fn toggle_wrap(text: &str, sel: (usize, usize), open: &str, close: &str) -> Edit {
+pub(crate) fn toggle_wrap(text: &str, sel: (usize, usize), open: &str, close: &str) -> Edit {
     let chars: Vec<char> = text.chars().collect();
     let (mut a, mut b) = (
         sel.0.min(sel.1).min(chars.len()),
@@ -579,6 +579,9 @@ pub(super) fn toggle_wrap(text: &str, sel: (usize, usize), open: &str, close: &s
     );
     let (ol, cl) = (open.chars().count(), close.chars().count());
     if a == b {
+        if let Some(edit) = leave_wrap(&chars, a, open, close) {
+            return edit;
+        }
         while a > 0 && is_word(chars[a - 1]) {
             a -= 1;
         }
@@ -639,9 +642,53 @@ pub(super) fn toggle_wrap(text: &str, sel: (usize, usize), open: &str, close: &s
     }
 }
 
+/// The key that began a style, pressed again at the style's end: what is typed next is outside it. A pair with nothing
+/// in it goes.
+fn leave_wrap(chars: &[char], at: usize, open: &str, close: &str) -> Option<Edit> {
+    let (open, close): (Vec<char>, Vec<char>) = (open.chars().collect(), close.chars().collect());
+    let after = &chars[at..];
+    // A star beside another is a mark of its own: "*" does not end "**".
+    let run = |mark: char| after.iter().take_while(|c| **c == mark).count();
+    if !after.starts_with(&close) || (close.len() == 1 && run(close[0]) % 2 == 0) {
+        return None;
+    }
+    let line = chars[..at]
+        .iter()
+        .rposition(|c| *c == '\n')
+        .map_or(0, |i| i + 1);
+    let before = &chars[line..at];
+    if before.ends_with(&open) {
+        return Some(Edit {
+            start: at - open.len(),
+            end: at + close.len(),
+            text: String::new(),
+            select: (at - open.len(), at - open.len()),
+        });
+    }
+    // Begun before here, with something in it: an odd number of marks.
+    let begun = before
+        .windows(open.len())
+        .filter(|part| *part == open)
+        .count();
+    let ended = if open == close {
+        begun / 2
+    } else {
+        before
+            .windows(close.len())
+            .filter(|part| *part == close)
+            .count()
+    };
+    (begun > ended && (open != close || begun % 2 == 1)).then(|| Edit {
+        start: at,
+        end: at,
+        text: String::new(),
+        select: (at + close.len(), at + close.len()),
+    })
+}
+
 /// Makes the caret's line a heading of `level`, or a plain line when it is
 /// one of that level already (or `level` is 0).
-pub(super) fn set_heading(text: &str, caret: usize, level: u8) -> Edit {
+pub(crate) fn set_heading(text: &str, caret: usize, level: u8) -> Edit {
     let doc = Doc::new(text);
     let at = doc.line_of(caret);
     let line = doc.lines[at];
@@ -659,7 +706,7 @@ pub(super) fn set_heading(text: &str, caret: usize, level: u8) -> Edit {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(super) enum Block {
+pub(crate) enum Block {
     Quote,
     Bullet,
     Task,
@@ -667,7 +714,7 @@ pub(super) enum Block {
 
 /// Turns the lines of the selection into a quote or a list, or back to plain
 /// lines when they all are one already.
-pub(super) fn toggle_block(text: &str, sel: (usize, usize), block: Block) -> Edit {
+pub(crate) fn toggle_block(text: &str, sel: (usize, usize), block: Block) -> Edit {
     let doc = Doc::new(text);
     let kinds = line_kinds(text);
     let (first, last) = doc.range(sel);
@@ -716,7 +763,7 @@ pub(super) fn toggle_block(text: &str, sel: (usize, usize), block: Block) -> Edi
 
 /// A link around the selection: `[words](https://)` with the address selected,
 /// or, when the selection is an address, `[link](address)`.
-pub(super) fn insert_link(text: &str, sel: (usize, usize)) -> Edit {
+pub(crate) fn insert_link(text: &str, sel: (usize, usize)) -> Edit {
     let (a, b) = (sel.0.min(sel.1), sel.0.max(sel.1));
     let picked = chars_of(text, a, b);
     if safe_url(picked.trim()).is_some() {
@@ -804,7 +851,7 @@ fn marks_at(line: &str, mut at: usize) -> (usize, String, String) {
 /// What Enter does at `caret` in a list or quote: the next item (the next
 /// number, an open checkbox), or, on an empty item, the end of the list.
 /// `None`: Enter is a plain newline.
-pub(super) fn on_enter(text: &str, caret: usize) -> Option<Edit> {
+pub(crate) fn on_enter(text: &str, caret: usize) -> Option<Edit> {
     let doc = Doc::new(text);
     let kinds = line_kinds(text);
     let at = doc.line_of(caret);
@@ -872,7 +919,7 @@ pub(super) fn on_enter(text: &str, caret: usize) -> Option<Edit> {
 
 /// Tab and Shift+Tab on list items (and on any lines of a multi-line
 /// selection): two spaces in or out. `None` on a plain line: Tab is a tab.
-pub(super) fn shift_indent(text: &str, sel: (usize, usize), outdent: bool) -> Option<Edit> {
+pub(crate) fn shift_indent(text: &str, sel: (usize, usize), outdent: bool) -> Option<Edit> {
     let doc = Doc::new(text);
     let kinds = line_kinds(text);
     let (first, last) = doc.range(sel);
@@ -900,7 +947,7 @@ pub(super) fn shift_indent(text: &str, sel: (usize, usize), outdent: bool) -> Op
 }
 
 /// A task line with its box flipped (`None` for any other line).
-pub(super) fn toggle_task_line(line: &str) -> Option<String> {
+pub(crate) fn toggle_task_line(line: &str) -> Option<String> {
     let kind = classify(line);
     let LineKind::Task { done } = kind else {
         return None;
@@ -911,7 +958,7 @@ pub(super) fn toggle_task_line(line: &str) -> Option<String> {
 }
 
 /// A body with the task on line `index` flipped.
-pub(super) fn toggle_task_in(body: &str, index: usize) -> Option<String> {
+pub(crate) fn toggle_task_in(body: &str, index: usize) -> Option<String> {
     let kinds = line_kinds(body);
     if !matches!(kinds.get(index), Some(LineKind::Task { .. })) {
         return None;
@@ -924,7 +971,7 @@ pub(super) fn toggle_task_in(body: &str, index: usize) -> Option<String> {
 }
 
 /// Moves the lines of the selection one line up or down (Alt+Up/Down).
-pub(super) fn move_lines(text: &str, sel: (usize, usize), up: bool) -> Option<Edit> {
+pub(crate) fn move_lines(text: &str, sel: (usize, usize), up: bool) -> Option<Edit> {
     let doc = Doc::new(text);
     let (first, last) = doc.range(sel);
     let (from, to) = if up {
@@ -968,14 +1015,14 @@ fn prose(text: &str) -> impl Iterator<Item = (usize, &str, LineKind)> {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(super) struct Task {
-    pub(super) line: usize,
-    pub(super) done: bool,
-    pub(super) text: String,
+pub(crate) struct Task {
+    pub(crate) line: usize,
+    pub(crate) done: bool,
+    pub(crate) text: String,
 }
 
 /// Every `- [ ]` and `- [x]` line.
-pub(super) fn tasks(text: &str) -> Vec<Task> {
+pub(crate) fn tasks(text: &str) -> Vec<Task> {
     prose(text)
         .filter_map(|(line_no, line, kind)| match kind {
             LineKind::Task { done } => Some(Task {
@@ -989,7 +1036,7 @@ pub(super) fn tasks(text: &str) -> Vec<Task> {
 }
 
 /// A line's words with the marks of its inline styles left out.
-pub(super) fn plain_inline(line: &str) -> String {
+pub(crate) fn plain_inline(line: &str) -> String {
     let mut marks: Vec<(usize, usize)> = inline_spans(line, 0)
         .into_iter()
         .filter(|s| s.style == Style::Mark)
@@ -1001,6 +1048,10 @@ pub(super) fn plain_inline(line: &str) -> String {
     for (start, end) in marks {
         if start >= at {
             out.push_str(&line[at..start]);
+            // The "!" that makes the link a picture is a mark as well.
+            if line[start..].starts_with('[') && out.ends_with('!') {
+                out.pop();
+            }
             at = end;
         }
     }
@@ -1009,7 +1060,7 @@ pub(super) fn plain_inline(line: &str) -> String {
 }
 
 /// A note's first words other than its title as plain words, for a card.
-pub(super) fn plain_line(line: &str) -> String {
+pub(crate) fn plain_line(line: &str) -> String {
     let kind = classify(line);
     let rest = match kind {
         LineKind::Rule | LineKind::Fence => "",
@@ -1035,7 +1086,7 @@ fn is_bare_number(words: &str) -> bool {
 /// or "☑ item", a heading, quote or fenced line its words alone. Empty items,
 /// rules, fences, lines that are only marks or stray quotes, and the line that
 /// repeats `title` are dropped.
-pub(super) fn card_lines(body: &str, title: &str) -> Vec<String> {
+pub(crate) fn card_lines(body: &str, title: &str) -> Vec<String> {
     let mut out = Vec::new();
     for (line, kind) in body.split('\n').zip(line_kinds(body)) {
         let line = line.trim_end();
@@ -1072,7 +1123,7 @@ pub(super) fn card_lines(body: &str, title: &str) -> Vec<String> {
 }
 
 /// While typing `[[` + words: where the words start (char offset) and the words.
-pub(super) fn wiki_query_at(text: &str, caret: usize) -> Option<(usize, String)> {
+pub(crate) fn wiki_query_at(text: &str, caret: usize) -> Option<(usize, String)> {
     let doc = Doc::new(text);
     let at = doc.line_of(caret);
     let column = caret - doc.starts[at];
@@ -1095,7 +1146,7 @@ fn fold(c: char) -> char {
 }
 
 /// The char ranges of `needle` in `text` (at most 5000, not overlapping).
-pub(super) fn find_all(text: &str, needle: &str, case_sensitive: bool) -> Vec<(usize, usize)> {
+pub(crate) fn find_all(text: &str, needle: &str, case_sensitive: bool) -> Vec<(usize, usize)> {
     let hay: Vec<char> = text.chars().collect();
     let pat: Vec<char> = needle.chars().collect();
     let mut out = Vec::new();
@@ -1130,7 +1181,7 @@ pub(super) fn find_all(text: &str, needle: &str, case_sensitive: bool) -> Vec<(u
 /// The byte ranges of a line that are marks and so never drawn: its block
 /// marker (`## `, `- `, `- [ ] `, `1. `, `> `), a fence line, and the inline
 /// marks (`**`, `_`, `` ` ``, `[[`, `](url)`).
-pub(super) fn hidden_ranges(line: &str, kind: LineKind) -> Vec<(usize, usize)> {
+pub(crate) fn hidden_ranges(line: &str, kind: LineKind) -> Vec<(usize, usize)> {
     let mut out = Vec::new();
     match kind {
         LineKind::Fence | LineKind::DetailsEdge => return vec![(0, line.len())],
@@ -1164,7 +1215,7 @@ pub(super) fn hidden_ranges(line: &str, kind: LineKind) -> Vec<(usize, usize)> {
 /// before the block marker it goes just after it; inside an inline mark it
 /// goes to the edge it was moving away from (`left`: the start, else the
 /// end). Positions beside a mark are fine.
-pub(super) fn fix_caret(line: &str, kind: LineKind, col: usize, left: bool) -> usize {
+pub(crate) fn fix_caret(line: &str, kind: LineKind, col: usize, left: bool) -> usize {
     let prefix = prefix_len(line, kind);
     if col < prefix {
         return prefix;
@@ -1179,7 +1230,7 @@ pub(super) fn fix_caret(line: &str, kind: LineKind, col: usize, left: bool) -> u
 
 /// Whether the caret (byte `col`) is at the very start of a line's words,
 /// after a block marker there is.
-pub(super) fn at_block_start(line: &str, kind: LineKind, col: usize) -> bool {
+pub(crate) fn at_block_start(line: &str, kind: LineKind, col: usize) -> bool {
     let prefix = prefix_len(line, kind);
     prefix > 0
         && col <= prefix
@@ -1190,7 +1241,7 @@ pub(super) fn at_block_start(line: &str, kind: LineKind, col: usize) -> bool {
 }
 
 /// Whether the caret (byte `col`) is inside bold and inside italic text.
-pub(super) fn inline_state(line: &str, kind: LineKind, col: usize) -> (bool, bool) {
+pub(crate) fn inline_state(line: &str, kind: LineKind, col: usize) -> (bool, bool) {
     let prefix = prefix_len(line, kind);
     let inside = |style| {
         inline_spans(line, prefix)
@@ -1205,7 +1256,7 @@ pub(super) fn inline_state(line: &str, kind: LineKind, col: usize) -> (bool, boo
 /// instead of joining the line above; elsewhere it deletes the character
 /// before the caret that can be seen, past any marks beside it. `None` at the
 /// start of a plain line (the editor's own join).
-pub(super) fn backspace(text: &str, caret: usize) -> Option<Edit> {
+pub(crate) fn backspace(text: &str, caret: usize) -> Option<Edit> {
     let doc = Doc::new(text);
     let kinds = line_kinds(text);
     let at = doc.line_of(caret);
@@ -1282,7 +1333,7 @@ pub(super) fn backspace(text: &str, caret: usize) -> Option<Edit> {
 
 /// Delete at the end of a line: the next line joins it without its marker
 /// (a bullet's `- ` is not left in the middle of the words).
-pub(super) fn delete_forward(text: &str, caret: usize) -> Option<Edit> {
+pub(crate) fn delete_forward(text: &str, caret: usize) -> Option<Edit> {
     let doc = Doc::new(text);
     let kinds = line_kinds(text);
     let at = doc.line_of(caret);
@@ -1300,7 +1351,7 @@ pub(super) fn delete_forward(text: &str, caret: usize) -> Option<Edit> {
 }
 
 /// Space after `[]` at the start of a line makes it a checkbox line.
-pub(super) fn space_shortcut(text: &str, caret: usize) -> Option<Edit> {
+pub(crate) fn space_shortcut(text: &str, caret: usize) -> Option<Edit> {
     let doc = Doc::new(text);
     let at = doc.line_of(caret);
     let line = doc.lines[at];
@@ -1319,7 +1370,7 @@ pub(super) fn space_shortcut(text: &str, caret: usize) -> Option<Edit> {
 /// What a copy of the selection puts on the clipboard: the words as seen, no
 /// marks; a bullet as "•", a checkbox as "☐"/"☑", a number as itself, when
 /// the selection reaches the line's start.
-pub(super) fn copy_text(text: &str, sel: (usize, usize)) -> String {
+pub(crate) fn copy_text(text: &str, sel: (usize, usize)) -> String {
     let doc = Doc::new(text);
     let kinds = line_kinds(text);
     let (lo, hi) = (sel.0.min(sel.1), sel.0.max(sel.1));
@@ -1367,7 +1418,7 @@ pub(super) fn copy_text(text: &str, sel: (usize, usize)) -> String {
 /// Colours the selection `name` (a word of [`COLOURS`]): wrapped in
 /// `<span data-c="name">`, or recoloured when it is inside one already, or
 /// uncoloured when that one has the same name. Within one line.
-pub(super) fn set_colour(text: &str, sel: (usize, usize), name: &str) -> Edit {
+pub(crate) fn set_colour(text: &str, sel: (usize, usize), name: &str) -> Edit {
     let doc = Doc::new(text);
     let (a, b) = (sel.0.min(sel.1), sel.0.max(sel.1));
     let at = doc.line_of(a);
@@ -1419,7 +1470,7 @@ pub(super) fn set_colour(text: &str, sel: (usize, usize), name: &str) -> Edit {
 
 /// Puts block `id` of the quick-insert menu at `caret`: in place of the
 /// line when it is empty, else on a new line after it.
-pub(super) fn insert_block(text: &str, caret: usize, id: &str) -> Option<Edit> {
+pub(crate) fn insert_block(text: &str, caret: usize, id: &str) -> Option<Edit> {
     let (snippet, at) = slash_text(id)?;
     let doc = Doc::new(text);
     let line = doc.line_of(caret);
@@ -1442,7 +1493,7 @@ pub(super) fn insert_block(text: &str, caret: usize, id: &str) -> Option<Edit> {
 }
 
 /// The headings of a note: (line, level, words), for the outline.
-pub(super) fn outline(text: &str) -> Vec<(usize, u8, String)> {
+pub(crate) fn outline(text: &str) -> Vec<(usize, u8, String)> {
     line_kinds(text)
         .into_iter()
         .zip(text.split('\n'))
@@ -1458,12 +1509,12 @@ pub(super) fn outline(text: &str) -> Vec<(usize, u8, String)> {
 }
 
 /// (words, characters) of a note's text, as the count under the title.
-pub(super) fn counts(text: &str) -> (usize, usize) {
+pub(crate) fn counts(text: &str) -> (usize, usize) {
     (text.split_whitespace().count(), text.chars().count())
 }
 
 /// The blocks the quick-insert menu offers: (id, title, search words).
-pub(super) const SLASH_ITEMS: [(&str, &str, &str); 12] = [
+pub(crate) const SLASH_ITEMS: [(&str, &str, &str); 12] = [
     ("heading1", "Heading 1", "h1 title big"),
     ("heading2", "Heading 2", "h2 subtitle"),
     ("heading3", "Heading 3", "h3 small"),
@@ -1480,7 +1531,7 @@ pub(super) const SLASH_ITEMS: [(&str, &str, &str); 12] = [
 
 /// The quick-insert items matching `filter`, best first (the id, then a
 /// word of it, then anywhere); all of them when it is empty.
-pub(super) fn slash_items(filter: &str) -> Vec<(&'static str, &'static str)> {
+pub(crate) fn slash_items(filter: &str) -> Vec<(&'static str, &'static str)> {
     let q = filter.trim().to_lowercase();
     let mut found: Vec<(u8, (&'static str, &'static str))> = SLASH_ITEMS
         .iter()
@@ -1503,7 +1554,7 @@ pub(super) fn slash_items(filter: &str) -> Vec<(&'static str, &'static str)> {
 
 /// What replaces `/word` for item `id`: the text and where the caret goes in
 /// it (chars). The block syntax is the phone's.
-pub(super) fn slash_text(id: &str) -> Option<(&'static str, usize)> {
+pub(crate) fn slash_text(id: &str) -> Option<(&'static str, usize)> {
     Some(match id {
         "heading1" => ("# ", 2),
         "heading2" => ("## ", 3),
@@ -1523,7 +1574,7 @@ pub(super) fn slash_text(id: &str) -> Option<(&'static str, usize)> {
 
 /// While typing `/word` alone on a line: where the `/` is (char offset) and
 /// the word after it.
-pub(super) fn slash_query_at(text: &str, caret: usize) -> Option<(usize, String)> {
+pub(crate) fn slash_query_at(text: &str, caret: usize) -> Option<(usize, String)> {
     let doc = Doc::new(text);
     let at = doc.line_of(caret);
     let column = caret - doc.starts[at];
@@ -1546,7 +1597,7 @@ pub(super) fn slash_query_at(text: &str, caret: usize) -> Option<(usize, String)
 /// The `#tags` of a note body, lower-cased, in order of first appearance
 /// (the rule of [`inline_spans`], skipping fenced code; the phone's `Tags.kt`
 /// follows the same rule).
-pub(super) fn tags(body: &str) -> Vec<String> {
+pub(crate) fn tags(body: &str) -> Vec<String> {
     let mut out: Vec<String> = Vec::new();
     let mut fenced = false;
     for line in body.split('\n') {
@@ -1570,7 +1621,7 @@ pub(super) fn tags(body: &str) -> Vec<String> {
 
 /// `text` as Pango markup with every case-insensitive occurrence of a search
 /// term bold and underlined (a search highlight). Escapes the rest.
-pub(super) fn highlight_markup(text: &str, terms: &[String]) -> String {
+pub(crate) fn highlight_markup(text: &str, terms: &[String]) -> String {
     let escape = |part: &str| {
         part.replace('&', "&amp;")
             .replace('<', "&lt;")
@@ -1615,22 +1666,22 @@ pub(super) fn highlight_markup(text: &str, terms: &[String]) -> String {
 
 /// A search: words that must all appear.
 #[derive(Debug, Default, Clone, PartialEq, Eq)]
-pub(super) struct Query {
-    pub(super) terms: Vec<String>,
+pub(crate) struct Query {
+    pub(crate) terms: Vec<String>,
 }
 
-pub(super) fn parse_query(text: &str) -> Query {
+pub(crate) fn parse_query(text: &str) -> Query {
     Query {
         terms: text.split_whitespace().map(str::to_lowercase).collect(),
     }
 }
 
 impl Query {
-    pub(super) fn is_empty(&self) -> bool {
+    pub(crate) fn is_empty(&self) -> bool {
         self.terms.is_empty()
     }
 
-    pub(super) fn matches(&self, title: &str, body: &str) -> bool {
+    pub(crate) fn matches(&self, title: &str, body: &str) -> bool {
         let hay = format!("{title}\n{body}").to_lowercase();
         self.terms.iter().all(|t| hay.contains(t))
     }
@@ -1639,7 +1690,7 @@ impl Query {
 /// How well `query` matches `candidate` as letters in order (`None`: not at
 /// all); a higher score is a better match: letters that start words and
 /// letters in a row count more.
-pub(super) fn fuzzy_score(query: &str, candidate: &str) -> Option<u32> {
+pub(crate) fn fuzzy_score(query: &str, candidate: &str) -> Option<u32> {
     let cand: Vec<char> = candidate.chars().map(fold).collect();
     let letters: Vec<char> = query
         .chars()
@@ -1677,7 +1728,7 @@ pub(super) fn fuzzy_score(query: &str, candidate: &str) -> Option<u32> {
 /// The lines of the rendered preview: the display text (list marks as bullets
 /// and boxes, quote and heading marks and fences gone) and the kind each line
 /// is styled by.
-pub(super) fn preview_doc(text: &str) -> Vec<(String, LineKind, usize)> {
+pub(crate) fn preview_doc(text: &str) -> Vec<(String, LineKind, usize)> {
     let mut out = Vec::new();
     for (source, (line, kind)) in text.split('\n').zip(line_kinds(text)).enumerate() {
         let indent = &line[..indent_of(line).min(line.len())];
@@ -2037,6 +2088,44 @@ mod tests {
         let e = toggle_wrap("one  two", (4, 4), "`", "`");
         assert_eq!(apply("one  two", &e), "one `` two");
         assert_eq!(e.select, (5, 5));
+    }
+
+    #[test]
+    fn a_picture_reads_as_its_name() {
+        assert_eq!(plain_inline("![sun.jpg](att:12)"), "sun.jpg");
+        assert_eq!(
+            plain_inline("Look! [the map](https://x.y)"),
+            "Look! the map"
+        );
+        assert_eq!(plain_inline("Done!"), "Done!");
+    }
+
+    #[test]
+    fn the_same_key_again_ends_the_style() {
+        for (open, close) in [("**", "**"), ("*", "*"), ("<u>", "</u>"), ("~~", "~~")] {
+            let (o, c) = (open.len(), close.len());
+            let started = toggle_wrap("a ", (2, 2), open, close);
+            assert_eq!(started.select, (2 + o, 2 + o));
+            let empty = apply("a ", &started);
+            // Nothing typed: the pair goes.
+            assert_eq!(
+                apply(&empty, &toggle_wrap(&empty, started.select, open, close)),
+                "a "
+            );
+            let typed = format!("a {open}bold{close}");
+            let end = 2 + o + 4;
+            let e = toggle_wrap(&typed, (end, end), open, close);
+            assert_eq!(apply(&typed, &e), typed);
+            assert_eq!(e.select, (end + c, end + c));
+        }
+        // In the middle of the word it is still taken off.
+        assert_eq!(
+            apply("a **bold**", &toggle_wrap("a **bold**", (6, 6), "**", "**")),
+            "a bold"
+        );
+        // Before a style that begins here, not at the end of one.
+        let e = toggle_wrap("word**bold**", (4, 4), "**", "**");
+        assert_eq!(apply("word**bold**", &e), "**word****bold**");
     }
 
     #[test]

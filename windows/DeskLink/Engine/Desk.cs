@@ -90,6 +90,10 @@ static class Desk
         return answer?["ok"]?.DeepClone();
     }
 
+    /// <summary>The same, read as <typeparamref name="T"/>.</summary>
+    public static T? Ask<T>(string name, JsonNode? with = null) where T : class =>
+        Call(name, with)?.Deserialize((System.Text.Json.Serialization.Metadata.JsonTypeInfo<T>)Wire.Default.GetTypeInfo(typeof(T))!);
+
     /// <summary>One of the engine's commands: <c>Send("SendPing", id)</c>.</summary>
     public static void Send(string command, params JsonNode?[] with) =>
         Call("command", with.Length switch

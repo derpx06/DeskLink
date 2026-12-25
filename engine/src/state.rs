@@ -8,7 +8,7 @@ use crate::device_links::packet::*;
 use crate::device_links::{asks, config, pairing_qr, webrtc};
 use crate::present::needs::{self, Facts, Feature, Fix, Need, PhoneFacts};
 use crate::present::{self, Presentation, Status};
-use crate::{bucket, files, notices};
+use crate::{bucket, clips, files, notices};
 
 /// The actions a window offers for a device, and the packet each sends.
 const ACTIONS: [(&str, &str); 6] = [
@@ -49,6 +49,8 @@ pub(crate) fn state(daemon: &DaemonHandle) -> Value {
         "transfers": transfers,
         "failures": files::failures(),
         "files_mark": files::mark(),
+        "notes_mark": crate::device_links::notes::generation(),
+        "clips_mark": clips::mark(),
         "pairing_code": pairing_qr::current_uri(),
         "asks": waiting,
         "settings": settings,

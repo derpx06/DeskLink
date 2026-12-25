@@ -58,10 +58,7 @@ mod notes;
 pub(crate) use notes::tick_reminders;
 mod notes_clipboard;
 mod notes_editor;
-mod notes_local;
-mod notes_md;
 mod notes_page;
-mod notes_reminder;
 mod notes_reminder_ui;
 pub(crate) mod notifications;
 mod onboarding;
@@ -119,6 +116,7 @@ pub(crate) fn snooze_note_reminder(id: &str, minutes: u32) {
     let now = gtk::glib::real_time() / 1_000_000;
     notes_local::change(|l| l.with_reminder(id, |r| notes_reminder::snooze(r, now, minutes)));
 }
+use crate::present::notes::{local as notes_local, md as notes_md, reminder as notes_reminder};
 pub(crate) use crate::present::when::last_seen_words;
 pub(crate) use crate::present::{device_type_icon, device_type_label};
 pub(crate) use crate::reasons::because;

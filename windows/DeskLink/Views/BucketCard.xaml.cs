@@ -95,13 +95,13 @@ public sealed partial class BucketCard : UserControl
 
     async void AddFiles()
     {
-        var picker = new FileOpenPicker(App.Main.AppWindow.Id) { CommitButtonText = "Add" };
+        var picker = new FileOpenPicker(App.Main.AppWindow.Id) { CommitButtonText = "Add", SuggestedStartLocation = PickerLocationId.DocumentsLibrary };
         Add((await picker.PickMultipleFilesAsync()).Select(file => file.Path));
     }
 
     async void AddFolder()
     {
-        var picker = new FolderPicker(App.Main.AppWindow.Id) { CommitButtonText = "Add" };
+        var picker = new FolderPicker(App.Main.AppWindow.Id) { CommitButtonText = "Add", SuggestedStartLocation = PickerLocationId.DocumentsLibrary };
         if (await picker.PickSingleFolderAsync() is { } folder) Add([folder.Path]);
     }
 

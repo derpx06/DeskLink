@@ -19,10 +19,11 @@ public partial class App : Application
         UnhandledException += (_, e) =>
         {
             Log.Write($"Unhandled: {e.Exception}");
-            // What the engine could not do is said to the person and is no reason to end.
-            if (e.Exception is not Engine.EngineException) return;
+            // One thing that went wrong is said to the person and is no reason to end: the links and everything else go on.
+            // Before there is a window there is nobody to tell and nothing to keep.
+            if (Main is null) return;
             e.Handled = true;
-            Main.Say(e.Exception.Message);
+            Main.Say(e.Exception is Engine.EngineException ? e.Exception.Message : "That did not work. Try it again; if it keeps happening, restart DeskLink.");
         };
     }
 

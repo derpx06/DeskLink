@@ -19,7 +19,7 @@ use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Default, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
-pub(super) enum Kind {
+pub(crate) enum Kind {
     #[default]
     Reminder,
     Meeting,
@@ -27,7 +27,7 @@ pub(super) enum Kind {
 
 #[derive(Debug, Default, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
-pub(super) enum Repeat {
+pub(crate) enum Repeat {
     #[default]
     Never,
     Daily,
@@ -37,7 +37,7 @@ pub(super) enum Repeat {
 }
 
 impl Repeat {
-    pub(super) const ALL: [Repeat; 5] = [
+    pub(crate) const ALL: [Repeat; 5] = [
         Repeat::Never,
         Repeat::Daily,
         Repeat::Weekly,
@@ -45,7 +45,7 @@ impl Repeat {
         Repeat::Weekdays,
     ];
 
-    pub(super) fn words(self) -> &'static str {
+    pub(crate) fn words(self) -> &'static str {
         match self {
             Self::Never => "Never",
             Self::Daily => "Daily",
@@ -57,32 +57,32 @@ impl Repeat {
 }
 
 /// The lead times a meeting offers, in minutes before it.
-pub(super) const LEADS: [u32; 7] = [0, 5, 10, 15, 30, 60, 1440];
+pub(crate) const LEADS: [u32; 7] = [0, 5, 10, 15, 30, 60, 1440];
 /// The lengths a meeting offers, in minutes (0: no end).
-pub(super) const LENGTHS: [u32; 6] = [0, 15, 30, 45, 60, 90];
+pub(crate) const LENGTHS: [u32; 6] = [0, 15, 30, 45, 60, 90];
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(super) struct Reminder {
-    pub(super) kind: Kind,
+pub(crate) struct Reminder {
+    pub(crate) kind: Kind,
     /// What it is about; empty means the note's title.
-    pub(super) text: String,
+    pub(crate) text: String,
     /// The first event time, unix seconds.
-    pub(super) at: i64,
-    pub(super) repeat: Repeat,
+    pub(crate) at: i64,
+    pub(crate) repeat: Repeat,
     /// Minutes before the event to tell (empty: at the time); at most two.
-    pub(super) lead: Vec<u32>,
+    pub(crate) lead: Vec<u32>,
     /// A meeting's length in minutes.
-    pub(super) minutes: Option<u32>,
+    pub(crate) minutes: Option<u32>,
     /// A meeting's place or link.
-    pub(super) place: String,
+    pub(crate) place: String,
     /// The last fire time already told (0: none).
-    pub(super) notified: i64,
+    pub(crate) notified: i64,
     /// An extra fire time, from Snooze.
-    pub(super) snooze: Option<i64>,
+    pub(crate) snooze: Option<i64>,
 }
 
 impl Reminder {
-    pub(super) fn new(at: i64) -> Self {
+    pub(crate) fn new(at: i64) -> Self {
         Self {
             kind: Kind::Reminder,
             text: String::new(),
@@ -199,7 +199,7 @@ fn occurrence(base: &DateTime, repeat: Repeat, n: i32) -> Option<i64> {
 }
 
 /// The first event time at or after `t` (a one-off one: always `at`).
-pub(super) fn event_at_or_after(r: &Reminder, tz: &TimeZone, t: i64) -> i64 {
+pub(crate) fn event_at_or_after(r: &Reminder, tz: &TimeZone, t: i64) -> i64 {
     let Some(base) = local(r.at, tz) else {
         return r.at;
     };
@@ -227,7 +227,7 @@ pub(super) fn event_at_or_after(r: &Reminder, tz: &TimeZone, t: i64) -> i64 {
 }
 
 /// The first time it fires after `after`, or `None` when it is finished.
-pub(super) fn next_fire(r: &Reminder, tz: &TimeZone, after: i64) -> Option<i64> {
+pub(crate) fn next_fire(r: &Reminder, tz: &TimeZone, after: i64) -> Option<i64> {
     let mut best: Option<i64> = r.snooze.filter(|s| *s > after);
     for lead in r.leads() {
         let early = i64::from(lead) * 60;
@@ -246,7 +246,7 @@ pub(super) fn next_fire(r: &Reminder, tz: &TimeZone, after: i64) -> Option<i64> 
 
 /// Whether it is due at `now`: the latest fire time not yet told that has
 /// come (missed ones count as one), or `None`.
-pub(super) fn due(r: &Reminder, tz: &TimeZone, now: i64) -> Option<i64> {
+pub(crate) fn due(r: &Reminder, tz: &TimeZone, now: i64) -> Option<i64> {
     let mut found = None;
     let mut after = r.notified;
     for _ in 0..400 {
@@ -262,7 +262,7 @@ pub(super) fn due(r: &Reminder, tz: &TimeZone, now: i64) -> Option<i64> {
 }
 
 /// Records that the fire time `fire` was told.
-pub(super) fn mark_told(r: &mut Reminder, fire: i64) {
+pub(crate) fn mark_told(r: &mut Reminder, fire: i64) {
     r.notified = r.notified.max(fire);
     if r.snooze.is_some_and(|s| s <= fire) {
         r.snooze = None;
@@ -275,12 +275,12 @@ fn event_end(r: &Reminder, event: i64) -> i64 {
 }
 
 /// A one-off whose time has gone with nothing left to fire.
-pub(super) fn overdue(r: &Reminder, now: i64) -> bool {
+pub(crate) fn overdue(r: &Reminder, now: i64) -> bool {
     r.repeat == Repeat::Never && event_end(r, r.at) < now && r.snooze.is_none_or(|s| s <= now)
 }
 
 /// The event time to show: the next one, or the one that was missed.
-pub(super) fn shown_event(r: &Reminder, tz: &TimeZone, now: i64) -> i64 {
+pub(crate) fn shown_event(r: &Reminder, tz: &TimeZone, now: i64) -> i64 {
     if r.repeat == Repeat::Never {
         r.at
     } else {
@@ -289,12 +289,12 @@ pub(super) fn shown_event(r: &Reminder, tz: &TimeZone, now: i64) -> i64 {
 }
 
 /// Snooze: it fires again `minutes` from `now`.
-pub(super) fn snooze(r: &mut Reminder, now: i64, minutes: u32) {
+pub(crate) fn snooze(r: &mut Reminder, now: i64, minutes: u32) {
     r.snooze = Some(now + i64::from(minutes) * 60);
 }
 
 /// 09:00 tomorrow, local.
-pub(super) fn tomorrow_morning(now: i64, tz: &TimeZone) -> Option<i64> {
+pub(crate) fn tomorrow_morning(now: i64, tz: &TimeZone) -> Option<i64> {
     let day = local(now, tz)?.add_days(1).ok()?;
     Some(
         DateTime::new(tz, day.year(), day.month(), day.day_of_month(), 9, 0, 0.0)
@@ -306,7 +306,7 @@ pub(super) fn tomorrow_morning(now: i64, tz: &TimeZone) -> Option<i64> {
 /// Why `r` cannot be saved at `now`, in words, or `None`. The time may be
 /// up to a minute ago ("now"); a meeting's first reminder is the one that
 /// counts (it is the earliest).
-pub(super) fn problem(r: &Reminder, now: i64) -> Option<&'static str> {
+pub(crate) fn problem(r: &Reminder, now: i64) -> Option<&'static str> {
     let first = r.at - r.leads().into_iter().max().map_or(0, |m| i64::from(m) * 60);
     if r.at < now - 60 && r.repeat == Repeat::Never {
         return Some("That time has passed. Pick a time from now on.");
@@ -322,7 +322,7 @@ pub(super) fn problem(r: &Reminder, now: i64) -> Option<&'static str> {
 
 // ── Words ─────────────────────────────────────────────────────────────────
 
-pub(super) fn lead_words(minutes: u32) -> String {
+pub(crate) fn lead_words(minutes: u32) -> String {
     match minutes {
         0 => "at the time".to_string(),
         60 => "1 hour before".to_string(),
@@ -333,7 +333,7 @@ pub(super) fn lead_words(minutes: u32) -> String {
 }
 
 /// "Today", "Tomorrow" or "Fri 20 Nov", and "17:00".
-pub(super) fn day_and_time(at: i64, now: i64, tz: &TimeZone, clock12: bool) -> String {
+pub(crate) fn day_and_time(at: i64, now: i64, tz: &TimeZone, clock12: bool) -> String {
     let (Some(when), Some(today)) = (local(at, tz), local(now, tz)) else {
         return String::new();
     };
@@ -355,7 +355,7 @@ pub(super) fn day_and_time(at: i64, now: i64, tz: &TimeZone, clock12: bool) -> S
 
 /// The chip: "Remind · Fri 17:00", "Meeting · Fri 17:00 · reminder 10 min
 /// before", "Overdue · Fri 17:00", with "· daily" for a repeat.
-pub(super) fn chip_words(r: &Reminder, now: i64, tz: &TimeZone, clock12: bool) -> String {
+pub(crate) fn chip_words(r: &Reminder, now: i64, tz: &TimeZone, clock12: bool) -> String {
     let when = day_and_time(shown_event(r, tz, now), now, tz, clock12);
     let mut out = if overdue(r, now) {
         format!("Overdue \u{b7} {when}")
@@ -383,7 +383,7 @@ pub(super) fn chip_words(r: &Reminder, now: i64, tz: &TimeZone, clock12: bool) -
 
 /// The notification: (title, body). The title is what it is about; a meeting's
 /// body says when and where.
-pub(super) fn notification(
+pub(crate) fn notification(
     r: &Reminder,
     note_title: &str,
     now: i64,
@@ -417,7 +417,7 @@ pub(super) fn notification(
 
 /// Where a reminder is listed: Overdue, Today, Tomorrow, Later.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
-pub(super) enum Group {
+pub(crate) enum Group {
     Overdue,
     Today,
     Tomorrow,
@@ -425,7 +425,7 @@ pub(super) enum Group {
 }
 
 impl Group {
-    pub(super) fn words(self) -> &'static str {
+    pub(crate) fn words(self) -> &'static str {
         match self {
             Self::Overdue => "Overdue",
             Self::Today => "Today",
@@ -435,7 +435,7 @@ impl Group {
     }
 }
 
-pub(super) fn group_of(r: &Reminder, now: i64, tz: &TimeZone) -> Group {
+pub(crate) fn group_of(r: &Reminder, now: i64, tz: &TimeZone) -> Group {
     if overdue(r, now) {
         return Group::Overdue;
     }
@@ -452,21 +452,13 @@ pub(super) fn group_of(r: &Reminder, now: i64, tz: &TimeZone) -> Group {
     }
 }
 
-/// Whether the locale shows a 12-hour clock (it has AM/PM).
-pub(super) fn clock_12h() -> bool {
-    DateTime::now_local()
-        .ok()
-        .and_then(|d| d.format("%p").ok())
-        .is_some_and(|s| !s.trim().is_empty())
-}
-
 /// 24-hour `hour` as (1..=12, pm).
-pub(super) fn to_12h(hour: u32) -> (u32, bool) {
+pub(crate) fn to_12h(hour: u32) -> (u32, bool) {
     (if hour % 12 == 0 { 12 } else { hour % 12 }, hour >= 12)
 }
 
 /// (1..=12, pm) as a 24-hour hour.
-pub(super) fn from_12h(hour: u32, pm: bool) -> u32 {
+pub(crate) fn from_12h(hour: u32, pm: bool) -> u32 {
     hour % 12 + if pm { 12 } else { 0 }
 }
 
@@ -476,7 +468,12 @@ mod tests {
 
     #[allow(deprecated)]
     fn berlin() -> TimeZone {
-        TimeZone::new(Some("Europe/Berlin"))
+        // Windows has names of its own for the zones.
+        TimeZone::new(Some(if cfg!(windows) {
+            "W. Europe Standard Time"
+        } else {
+            "Europe/Berlin"
+        }))
     }
 
     fn utc() -> TimeZone {

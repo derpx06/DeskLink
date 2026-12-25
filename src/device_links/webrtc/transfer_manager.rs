@@ -963,7 +963,11 @@ impl Engine {
                     &message,
                     "the offer was not valid",
                     Some(if too_big {
-                        "That file is over 12 GiB, which DeskLink does not receive."
+                        concat!(
+                            "That file is over 12 ",
+                            crate::present::files::gib!(),
+                            ", which DeskLink does not receive."
+                        )
                     } else {
                         "The device sent a file DeskLink could not accept."
                     }),

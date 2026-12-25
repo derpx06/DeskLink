@@ -16,7 +16,7 @@ static class Files
     public static async Task Choose(XamlRoot root, Device device)
     {
         if (await Refused(root, device)) return;
-        var picker = new FileOpenPicker(App.Main.AppWindow.Id) { CommitButtonText = "Send" };
+        var picker = new FileOpenPicker(App.Main.AppWindow.Id) { CommitButtonText = "Send", SuggestedStartLocation = PickerLocationId.DocumentsLibrary };
         Send(device, (await picker.PickMultipleFilesAsync()).Select(file => file.Path));
     }
 

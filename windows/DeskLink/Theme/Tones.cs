@@ -20,7 +20,7 @@ static class Show
     }, theme);
 
     /// <summary>One of Theme/Colors.xaml's brushes as it is in <paramref name="theme"/> now.</summary>
-    static Brush Brush(string name, ElementTheme theme)
+    public static Brush Brush(string name, ElementTheme theme)
     {
         var colours = Application.Current.Resources.MergedDictionaries.First(d => d.ContainsKey(name));
         var key = new Windows.UI.ViewManagement.AccessibilitySettings().HighContrast ? "HighContrast"

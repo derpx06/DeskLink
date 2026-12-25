@@ -4,7 +4,7 @@
         xmlns:views="using:DeskLink.Views"
         xmlns:theme="using:DeskLink.Theme"
         Title="DeskLink">
-    <Grid x:Name="Root" RowDefinitions="Auto,*">
+    <Grid x:Name="Root" RowDefinitions="Auto,*" SizeChanged="FitFind">
         <TitleBar x:Name="Bar" Title="DeskLink" IsPaneToggleButtonVisible="True" PaneToggleRequested="TogglePane">
             <TitleBar.IconSource><ImageIconSource ImageSource="ms-appx:///Assets/DeskLink.ico" /></TitleBar.IconSource>
             <AutoSuggestBox x:Name="Find" PlaceholderText="Find anything" QueryIcon="Find" Width="380" VerticalAlignment="Center"

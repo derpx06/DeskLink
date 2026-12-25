@@ -285,6 +285,45 @@ pub(crate) fn kind_of(path: &Path) -> FileKind {
     }
 }
 
+// The names of the units for words put together while compiling: `concat!("over 1 ", gib!())`. As `size_words` has them.
+#[cfg(windows)]
+macro_rules! gib {
+    () => {
+        "GB"
+    };
+}
+#[cfg(not(windows))]
+macro_rules! gib {
+    () => {
+        "GiB"
+    };
+}
+#[cfg(windows)]
+macro_rules! mib {
+    () => {
+        "MB"
+    };
+}
+#[cfg(not(windows))]
+macro_rules! mib {
+    () => {
+        "MiB"
+    };
+}
+#[cfg(windows)]
+macro_rules! kib {
+    () => {
+        "KB"
+    };
+}
+#[cfg(not(windows))]
+macro_rules! kib {
+    () => {
+        "KiB"
+    };
+}
+pub(crate) use {gib, kib, mib};
+
 /// "820 KiB", "4.5 MiB", "340 MiB", "1.2 GiB": binary units, as the limits
 /// (1 GiB a file, 10 GiB in all) are, one decimal below ten, so a number never
 /// reads "1024 MiB". Windows writes the same units as "KB" and "MB", so there a file reads as it does in Explorer.

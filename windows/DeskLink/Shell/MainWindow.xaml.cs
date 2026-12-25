@@ -18,6 +18,7 @@ public sealed partial class MainWindow : Window
     {
         ["home"] = typeof(HomePage),
         ["files"] = typeof(FilesPage),
+        ["notes"] = typeof(NotesPage),
         ["notifications"] = typeof(NotificationsPage),
     };
 
@@ -73,14 +74,22 @@ public sealed partial class MainWindow : Window
         AppWindow.MoveAndResize(new(area.X + (area.Width - w) / 2, area.Y + (area.Height - h) / 2, w, h));
     }
 
-    /// <summary>Goes to a page by its name.</summary>
-    public void Open(string name) =>
-        Nav.SelectedItem = Nav.MenuItems.OfType<NavigationViewItem>().First(item => (string)item.Tag == name);
+    /// <summary>Goes to a page by its name, and there to <paramref name="thing"/>, such as a note's id.</summary>
+    public void Open(string name, string? thing = null)
+    {
+        var item = Nav.MenuItems.OfType<NavigationViewItem>().First(item => (string)item.Tag == name);
+        this.thing = thing;
+        if (!ReferenceEquals(Nav.SelectedItem, item)) Nav.SelectedItem = item;
+        else if (thing is not null && Page.Content is ITakesOne page) page.Take(thing);
+    }
+
+    string? thing;
 
     void Go(NavigationView sender, NavigationViewSelectionChangedEventArgs args)
     {
         if (args.SelectedItem is NavigationViewItem { Tag: string name } && Pages.TryGetValue(name, out var page))
-            Page.Navigate(page, null, args.RecommendedNavigationTransitionInfo);
+            Page.Navigate(page, thing, args.RecommendedNavigationTransitionInfo);
+        thing = null;
     }
 
     void Draw()
@@ -147,8 +156,17 @@ public sealed partial class MainWindow : Window
         if (Desk.Current is { } device) await Files.Choose(Root.XamlRoot, device);
     }
 
+    /// <summary>Beside the name, the menu button, Windows' own three and a bit to drag the window by.</summary>
+    void FitFind(object sender, SizeChangedEventArgs e) => Find.Width = Math.Clamp(e.NewSize.Width - 320, 120, 380);
+
     void TogglePane(TitleBar sender, object args) => Nav.IsPaneOpen = !Nav.IsPaneOpen;
 
     void FocusFind(KeyboardAccelerator sender, KeyboardAcceleratorInvokedEventArgs args) =>
         args.Handled = Find.Focus(FocusState.Keyboard);
+}
+
+/// <summary>A page that can be sent to one of its things. It gets the same as its navigation parameter when it is not yet there.</summary>
+interface ITakesOne
+{
+    void Take(string thing);
 }

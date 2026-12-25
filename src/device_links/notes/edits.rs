@@ -34,7 +34,12 @@ pub(crate) fn add_snippet(text: &str) -> Result<(), String> {
         return Err("Nothing to pin".into());
     }
     if text.len() > MAX_SNIPPET_BYTES {
-        return Err("Too long for a snippet (16 KiB at most)".into());
+        return Err(concat!(
+            "Too long for a snippet (16 ",
+            crate::present::files::kib!(),
+            " at most)"
+        )
+        .into());
     }
     let id = with_shelf(|shelf| {
         let added = add_in_shelf(shelf, text);

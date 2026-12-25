@@ -76,7 +76,7 @@ pub(crate) fn file_row(
         .build();
     words.append(&title);
     let age = if modified > 0 {
-        crate::window::notes::modified_words(modified)
+        crate::present::notes::modified_words(modified)
     } else {
         String::new()
     };

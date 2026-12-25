@@ -10,6 +10,9 @@
     <FontFamily x:Key="DlSerif">ms-appx:///Assets/InstrumentSerif-Regular.ttf#Instrument Serif</FontFamily>
     <FontFamily x:Key="DlSerifItalic">ms-appx:///Assets/InstrumentSerif-Italic.ttf#Instrument Serif</FontFamily>
 
+    <!-- A small square with a control's corners would be a circle. -->
+    <Style TargetType="CheckBox" BasedOn="{StaticResource DefaultCheckBoxStyle}"><Setter Property="CornerRadius" Value="5" /></Style>
+
     <Style x:Key="DlPageTitle" TargetType="TextBlock">
         <Setter Property="FontFamily" Value="{StaticResource DlSerif}" />
         <Setter Property="FontSize" Value="64" />

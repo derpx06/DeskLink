@@ -464,7 +464,11 @@ impl Engine {
             self.refused(
                 &message,
                 "over 12 GiB",
-                Some("That file is over 12 GiB, which DeskLink does not receive."),
+                Some(concat!(
+                    "That file is over 12 ",
+                    crate::present::files::gib!(),
+                    ", which DeskLink does not receive."
+                )),
             );
             return refuse(code::TOO_LARGE, None);
         }

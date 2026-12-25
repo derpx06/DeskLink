@@ -185,7 +185,7 @@ fn notes_section(win: &DesklinkWindow, device: &DeviceView) -> gtk::Box {
         title.set_xalign(0.0);
         title.set_hexpand(true);
         title.set_tooltip_text(Some(&note.label()));
-        let age = crate::window::notes::modified_words(note.modified);
+        let age = crate::present::notes::modified_words(note.modified);
         let top = gtk::Box::builder().spacing(10).build();
         top.append(&title);
         top.append(&text(&age.to_uppercase(), &["home-when"]));

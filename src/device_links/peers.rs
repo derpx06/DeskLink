@@ -151,7 +151,7 @@ mod tests {
             "remote_control.rs:TICKS",
             // Notes' colours, reminders and saved searches: keyed by note id,
             // not by phone; they go when their note does (`Local::prune`).
-            "window/notes_local.rs:LOCAL",
+            "present/notes/local.rs:LOCAL",
             // Notes attachments, keyed by content hash (not by phone): what a
             // blob's transfer shows, the plaintext copies a send reads (removed
             // when it is acknowledged, when the link ends, or a day on), and the

@@ -2,6 +2,7 @@
       xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
       xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
       xmlns:model="using:DeskLink.Model"
+      xmlns:theme="using:DeskLink.Theme"
       xmlns:views="using:DeskLink.Views">
     <Grid>
         <VisualStateManager.VisualStateGroups>
@@ -161,9 +162,25 @@
                         </Border>
                         <Border x:Name="NotesCard" Grid.Column="1" Style="{StaticResource DlCard}" Padding="20,16,20,20" MinHeight="180">
                             <StackPanel Spacing="8">
-                                <TextBlock Text="Notes" Style="{StaticResource DlCardTitle}" />
-                                <TextBlock Text="No notes yet. Start one and it shows here." Style="{StaticResource DlDim}" />
-                                <Button Margin="0,4,0,0">
+                                <Grid ColumnDefinitions="*,Auto">
+                                    <TextBlock Text="Notes" Style="{StaticResource DlCardTitle}" />
+                                    <HyperlinkButton x:Name="AllNotes" Grid.Column="1" Content="See all" Style="{StaticResource DlLink}" Click="SeeNotes" />
+                                </Grid>
+                                <TextBlock x:Name="NoNotes" Text="No notes yet. Start one and it shows here." Style="{StaticResource DlDim}" />
+                                <ItemsRepeater x:Name="LatestNotes" Margin="-10,0">
+                                    <ItemsRepeater.ItemTemplate>
+                                        <DataTemplate x:DataType="model:NoteCard">
+                                            <Button Tag="{x:Bind Id}" Style="{StaticResource DlQuiet}" HorizontalContentAlignment="Stretch" HorizontalAlignment="Stretch" Padding="10,7" Click="OpenNote">
+                                                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12" RowDefinitions="Auto,Auto">
+                                                    <TextBlock Text="{x:Bind Headline}" Style="{StaticResource DlStrong}" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" />
+                                                    <TextBlock Grid.Column="1" Text="{x:Bind When}" Style="{StaticResource DlSmall}" VerticalAlignment="Center" />
+                                                    <TextBlock Grid.Row="1" Grid.ColumnSpan="2" Text="{x:Bind Gist}" Visibility="{x:Bind theme:Show.IfAny(Gist)}" Style="{StaticResource DlDim}" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" />
+                                                </Grid>
+                                            </Button>
+                                        </DataTemplate>
+                                    </ItemsRepeater.ItemTemplate>
+                                </ItemsRepeater>
+                                <Button Margin="0,4,0,0" Click="StartNote">
                                     <StackPanel Orientation="Horizontal" Spacing="8"><FontIcon Glyph="&#xE710;" FontSize="14" /><TextBlock Text="New note" /></StackPanel>
                                 </Button>
                             </StackPanel>

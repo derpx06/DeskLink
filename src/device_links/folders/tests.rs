@@ -1129,13 +1129,24 @@ fn a_file_over_1_gb_is_refused_with_the_documented_words() {
     assert_eq!(report.too_big, 1);
     assert_eq!(
         report.message().unwrap(),
-        "Files over 1 GiB can't go in the Bucket"
+        concat!(
+            "Files over 1 ",
+            crate::present::files::gib!(),
+            " can't go in the Bucket"
+        )
     );
     // In the Bucket folder from outside, and from the phone.
     fs::copy(&big, root.join("huge.bin")).unwrap();
     let (found, _, _, skipped) = scan(&worker.pairs[0].pair).unwrap();
     assert!(!found.contains_key("huge.bin"));
-    assert_eq!(skipped, ["huge.bin (over 1 GiB)"]);
+    assert_eq!(
+        skipped,
+        [concat!(
+            "huge.bin (over 1 ",
+            crate::present::files::gib!(),
+            ")"
+        )]
+    );
     let mut packet = NetworkPacket::new(PACKET_TYPE_FOLDERS);
     packet.set(
         "entries",
@@ -1204,10 +1215,11 @@ fn an_add_is_limited_in_items_and_bytes_and_the_bucket_is_full_at_10_gb() {
     );
     assert_eq!(adds.len(), 2);
     assert!(report.full);
-    assert!(report
-        .message()
-        .unwrap()
-        .contains("The Bucket is full (10 GiB)"));
+    assert!(report.message().unwrap().contains(concat!(
+        "The Bucket is full (10 ",
+        crate::present::files::gib!(),
+        ")"
+    )));
     // The item cap of a Bucket.
     let mut report = Report::default();
     let adds = collect_free(
@@ -1756,13 +1768,25 @@ fn what_an_add_left_out_is_said_plainly() {
     for part in [
         "Added 3 items to the Bucket",
         "No.",
-        "Files over 1 GiB can't go in the Bucket (2)",
+        concat!(
+            "Files over 1 ",
+            crate::present::files::gib!(),
+            " can't go in the Bucket (2)"
+        ),
         "Some items were more than 2 folders deep and were left out (4)",
         "Some names can't sync, so they were left out (1)",
-        "The Bucket is full (10 GiB)",
+        concat!(
+            "The Bucket is full (10 ",
+            crate::present::files::gib!(),
+            ")"
+        ),
         "This computer is low on disk space",
         "Only 500 items can be added at once; 5 were left out",
-        "Only 5 GiB can be added at once; 1 were left out",
+        concat!(
+            "Only 5 ",
+            crate::present::files::gib!(),
+            " can be added at once; 1 were left out"
+        ),
         "2 items could not be moved",
         "Hidden and temporary items don't sync, so they were left out (6)",
         "2 items could not be copied",

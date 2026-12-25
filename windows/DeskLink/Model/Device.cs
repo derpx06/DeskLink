@@ -6,9 +6,10 @@ namespace DeskLink.Model;
 
 /// <summary>What the engine says there is, as last said (see docs/ENGINE-API.md).</summary>
 public sealed record State(
-    string Phones, Device[] Devices, Transfer[] Transfers, Failure[]? Failures, string? FilesMark, Ask[] Asks, string? PairingCode, JsonObject Settings, Need[] Needs)
+    string Phones, Device[] Devices, Transfer[] Transfers, Failure[]? Failures, string? FilesMark, Ask[] Asks, string? PairingCode, JsonObject Settings, Need[] Needs,
+    long NotesMark, string? ClipsMark)
 {
-    public static readonly State Empty = new("loading", [], [], [], "", [], null, [], []);
+    public static readonly State Empty = new("loading", [], [], [], "", [], null, [], [], 0, "");
 }
 
 public sealed record Device(
@@ -48,4 +49,6 @@ public sealed record Ask(string Device, string Key, string Words);
 
 [JsonSourceGenerationOptions(PropertyNamingPolicy = JsonKnownNamingPolicy.SnakeCaseLower)]
 [JsonSerializable(typeof(State)), JsonSerializable(typeof(Transfer[])), JsonSerializable(typeof(History)), JsonSerializable(typeof(JsonNode))]
+[JsonSerializable(typeof(NoteList)), JsonSerializable(typeof(Note)), JsonSerializable(typeof(NoteLook)), JsonSerializable(typeof(NoteEdit)), JsonSerializable(typeof(NoteSaved)), JsonSerializable(typeof(NoteAttached)), JsonSerializable(typeof(ReminderForm)), JsonSerializable(typeof(Completion[]))]
+[JsonSerializable(typeof(Clips)), JsonSerializable(typeof(Snippet[]))]
 sealed partial class Wire : JsonSerializerContext;

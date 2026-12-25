@@ -20,108 +20,13 @@ use super::notes_reminder as rem;
 use super::ui_kit::{self, ButtonKind};
 use super::{clipboard, toast_from, DesklinkWindow};
 use crate::device_links::notes::{self, Note};
+use crate::present::notes::{
+    self as shared, card_preview, grid_preview, modified_words, now_secs, View, INDEX_LIMIT,
+};
+pub(in crate::window) use crate::present::notes::{plain_words, preview_of};
 
 /// Reminders are checked this often.
 const REMIND_EVERY: u32 = 15;
-
-/// Which notes the page shows.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum View {
-    All,
-    Pinned,
-    Recent,
-    Tasks,
-    Reminders,
-    Archive,
-    Trash,
-}
-
-/// "Recent": changed within a week.
-const RECENT_MS: i64 = 7 * 24 * 3600 * 1000;
-
-impl View {
-    const ALL: [View; 7] = [
-        View::All,
-        View::Pinned,
-        View::Recent,
-        View::Tasks,
-        View::Reminders,
-        View::Archive,
-        View::Trash,
-    ];
-
-    /// Whether `note` (a trashed one only in [`View::Trash`], whose list is
-    /// the trash) belongs to this view at `now` (ms).
-    fn includes(self, note: &Note, now: i64) -> bool {
-        match self {
-            Self::Trash => true,
-            Self::Archive => note.is_archived(),
-            Self::All | Self::Tasks | Self::Reminders => !note.is_archived(),
-            Self::Pinned => note.pinned && !note.is_archived(),
-            Self::Recent => !note.is_archived() && now - note.modified < RECENT_MS,
-        }
-    }
-
-    fn title(self) -> &'static str {
-        match self {
-            Self::All => "All notes",
-            Self::Pinned => "Pinned",
-            Self::Reminders => "Reminders",
-            Self::Tasks => "To-dos",
-            Self::Recent => "Recent",
-            Self::Archive => "Archive",
-            Self::Trash => "Trash",
-        }
-    }
-
-    #[cfg(any(debug_assertions, test))]
-    fn key(self) -> &'static str {
-        match self {
-            Self::All => "all",
-            Self::Pinned => "pinned",
-            Self::Reminders => "reminders",
-            Self::Tasks => "tasks",
-            Self::Recent => "recent",
-            Self::Archive => "archive",
-            Self::Trash => "trash",
-        }
-    }
-
-    #[cfg(any(debug_assertions, test))]
-    fn from_key(key: &str) -> Option<Self> {
-        Self::ALL.into_iter().find(|view| view.key() == key)
-    }
-
-    /// Lists of tasks or reminders, not of notes.
-    fn is_items(self) -> bool {
-        matches!(self, Self::Tasks | Self::Reminders)
-    }
-
-    /// What an empty list says: (title, words).
-    fn empty(self) -> (&'static str, &'static str) {
-        match self {
-            Self::Pinned => (
-                "Nothing pinned",
-                "Pin a note from its card or header to keep it first.",
-            ),
-            Self::Reminders => (
-                "No reminders",
-                "Use the bell in a note to be reminded on this computer.",
-            ),
-            Self::Tasks => ("No to-dos", "Checklist items in a note appear here."),
-            Self::Recent => ("Nothing recent", "Notes changed this week appear here."),
-            Self::Archive => (
-                "Nothing archived",
-                "Archive a note from its menu to tuck it away. It stays in search.",
-            ),
-            Self::Trash => (
-                "The trash is empty",
-                "Deleted notes stay here for 30 days, then go for good.",
-            ),
-            _ => ("No matching notes", "Try other words."),
-        }
-    }
-}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum TaskShow {
@@ -135,80 +40,26 @@ struct NoteIndex {
     tasks: Vec<Task>,
 }
 
-/// A note is read for tasks only up to this size.
-const INDEX_LIMIT: usize = 400_000;
-
-/// marks and its bold, italic and code marks left out.
-pub(in crate::window) fn plain_words(line: &str) -> String {
-    // An attachment's line is its name, not the reference's text.
-    match crate::device_links::notes::parse_ref(line) {
-        Some(reference) => reference.name,
-        None => md::plain_line(line),
-    }
-}
-
-fn body_lines(note: &Note) -> impl Iterator<Item = &str> {
-    let label = note.label();
-    note.body
-        .lines()
-        .map(str::trim)
-        .filter(|line| !line.is_empty())
-        .filter(move |line| line.trim_start_matches(['#', ' ']) != label)
-}
-
-/// A note's first line other than its title, as plain words ("" when it has none).
-pub(in crate::window) fn preview_of(note: &Note) -> String {
-    body_lines(note).next().map(plain_words).unwrap_or_default()
-}
-
-/// Fires the reminders that are due (a notification each); whether any was.
-/// Needs no window: the app's own tick calls it too (the autostarted service
-/// has none), and a locked or blocked vault is left alone, not read as "note
-/// gone".
+/// Tells the reminders that are due (a notification each); whether any was. Needs no window: the app's own tick calls it
+/// too (the autostarted service has none).
 fn fire_due_reminders() -> bool {
-    if !notes::available() {
-        return false;
-    }
-    let (now, tz, clock12) = (now_secs(), glib::TimeZone::local(), rem::clock_12h());
-    let due: Vec<(String, i64)> = local::read(|l| {
-        l.reminders_by_time(now)
-            .into_iter()
-            .filter_map(|(id, r)| rem::due(&r, &tz, now).map(|fire| (id, fire)))
-            .collect()
-    });
-    if due.is_empty() {
-        return false;
-    }
-    let all = notes::every_note();
-    for (id, fire) in due {
-        let note = all.iter().find(|(_, note)| note.id == id).map(|(_, n)| n);
-        match (note, local::read(|l| l.reminder(&id))) {
-            (Some(note), Some(r)) => {
-                let (title, body) =
-                    rem::notification(&r, &note.label(), now, &tz, clock12, &card_preview(note));
-                let notification = crate::application::desk_notification(&title);
-                notification.set_body(Some(&body));
-                let target = id.to_variant();
-                notification.add_button_with_target_value(
-                    "Snooze 10 min",
-                    "app.note-snooze",
-                    Some(&target),
-                );
-                notification.add_button_with_target_value(
-                    "Open note",
-                    "app.note-open",
-                    Some(&target),
-                );
-                notification.set_default_action_and_target_value("app.note-open", Some(&target));
-                if let Some(app) = gio::Application::default() {
-                    app.send_notification(Some(&format!("note-reminder-{id}")), &notification);
-                }
-                local::change(|l| l.with_reminder(&id, |r| rem::mark_told(r, fire)));
-            }
-            _ => local::change(|l| l.set_reminder(&id, None)),
+    let due = shared::take_due();
+    for told in &due {
+        let notification = crate::application::desk_notification(&told.title);
+        notification.set_body(Some(&told.body));
+        let target = told.id.to_variant();
+        notification.add_button_with_target_value(
+            "Snooze 10 min",
+            "app.note-snooze",
+            Some(&target),
+        );
+        notification.add_button_with_target_value("Open note", "app.note-open", Some(&target));
+        notification.set_default_action_and_target_value("app.note-open", Some(&target));
+        if let Some(app) = gio::Application::default() {
+            app.send_notification(Some(&format!("note-reminder-{}", told.id)), &notification);
         }
     }
-    true
+    !due.is_empty()
 }
 
 /// What the app's tick does for notes with no window open.
@@ -217,38 +68,6 @@ pub(crate) fn tick_reminders() {
         fire_due_reminders();
         notes::purge_expired(now_secs() * 1000);
     }
-}
-
-/// The first words of a note's text, for its card: up to 3 lines' worth.
-fn card_preview(note: &Note) -> String {
-    let mut out = String::new();
-    for line in body_lines(note).take(6) {
-        let words = plain_words(line);
-        if words.is_empty() {
-            continue;
-        }
-        if !out.is_empty() {
-            out.push(' ');
-        }
-        out.push_str(&words);
-        if out.chars().count() > 240 {
-            break;
-        }
-    }
-    out.chars().take(240).collect()
-}
-
-pub(in crate::window) fn modified_words(modified: i64) -> String {
-    let now = glib::DateTime::now_local().ok();
-    glib::DateTime::from_unix_local(modified / 1000)
-        .ok()
-        .zip(now.as_ref())
-        .map(|(when, now)| crate::present::when::time_label(now, &when))
-        .unwrap_or_default()
-}
-
-fn now_secs() -> i64 {
-    glib::real_time() / 1_000_000
 }
 
 /// How the notes are laid out: a grid of cards (the default), or a list
@@ -307,28 +126,6 @@ impl std::fmt::Debug for Page {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.write_str("notes::Page")
     }
-}
-
-/// A grid card's preview: up to 8 lines of the note read from its Markdown
-/// (`md::card_lines`), a long line cut at 160 characters, 600 in all. The flag
-/// says more was left out (the card fades its last line).
-fn grid_preview(note: &Note) -> (String, bool) {
-    let lines = md::card_lines(&note.body, &note.label());
-    let mut out = String::new();
-    let mut more = false;
-    for (n, line) in lines.iter().enumerate() {
-        if n >= 8 || out.chars().count() > 600 {
-            more = true;
-            break;
-        }
-        if !out.is_empty() {
-            out.push('\n');
-        }
-        let cut: String = line.chars().take(160).collect();
-        more |= cut.len() < line.len();
-        out.push_str(&cut);
-    }
-    (out.chars().take(600).collect(), more)
 }
 
 /// About how tall a grid card is, for dealing it into a column: the title, the
@@ -569,7 +366,12 @@ impl Inner {
     fn reminder_chip(local: &local::Local, id: &str) -> Option<(String, &'static str)> {
         let r = local.reminder(id)?;
         let now = now_secs();
-        let words = rem::chip_words(&r, now, &glib::TimeZone::local(), rem::clock_12h());
+        let words = rem::chip_words(
+            &r,
+            now,
+            &glib::TimeZone::local(),
+            crate::desktop_env::clock_12h(),
+        );
         Some((
             words,
             if rem::overdue(&r, now) {
@@ -1135,7 +937,12 @@ impl Inner {
     /// the note it belongs to; a click opens the note, the bell edits it.
     fn reminder_row(self: &Rc<Self>, note: &Note, r: &rem::Reminder) -> gtk::ListBoxRow {
         let now = now_secs();
-        let words = rem::chip_words(r, now, &glib::TimeZone::local(), rem::clock_12h());
+        let words = rem::chip_words(
+            r,
+            now,
+            &glib::TimeZone::local(),
+            crate::desktop_env::clock_12h(),
+        );
         let what = if r.text.trim().is_empty() {
             note.label()
         } else {
@@ -1396,7 +1203,7 @@ impl Inner {
                 if let Some(note) = note {
                     anchor
                         .clipboard()
-                        .set_text(&ed::note_text(&note.title, &note.body));
+                        .set_text(&shared::note_text(&note.title, &note.body));
                     toast_from(anchor, "Note copied");
                 }
                 return;
@@ -2550,7 +2357,7 @@ mod tests {
 
     #[test]
     fn the_smart_views_pick_their_notes() {
-        let now = 100 * RECENT_MS;
+        let now = 100 * shared::RECENT_MS;
         let mut n = Note {
             modified: now - 1,
             ..Default::default()
@@ -2559,7 +2366,7 @@ mod tests {
         assert!(!View::Pinned.includes(&n, now) && !View::Archive.includes(&n, now));
         n.pinned = true;
         assert!(View::Pinned.includes(&n, now));
-        n.modified = now - RECENT_MS;
+        n.modified = now - shared::RECENT_MS;
         assert!(
             !View::Recent.includes(&n, now),
             "a week is no longer recent"

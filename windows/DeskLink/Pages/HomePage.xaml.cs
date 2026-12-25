@@ -64,6 +64,20 @@ public sealed partial class HomePage : Page
         NoNotifications.Visibility = Show.If(latest.Count == 0);
         NoNotifications.Text = $"{now.Name}'s notifications show up here.";
         SeeAll.Visibility = Show.If(now.Notifications.Length > 0);
+        DrawNotes();
+    }
+
+    long notesMark = -1;
+
+    void DrawNotes()
+    {
+        NoteDoing.Follow();
+        if (Desk.Pretending || notesMark == Desk.State.NotesMark) return;
+        notesMark = Desk.State.NotesMark;
+        var latest = Desk.Ask<NoteList>("notes", new JsonObject { ["view"] = "all" })!.Cards.Take(3).ToList();
+        LatestNotes.ItemsSource = latest;
+        NoNotes.Visibility = Show.If(latest.Count == 0);
+        AllNotes.Visibility = Show.If(latest.Count > 0);
     }
 
     void DrawBattery(Device now)
@@ -116,6 +130,9 @@ public sealed partial class HomePage : Page
     void Refuse(object sender, RoutedEventArgs e) => Answer(sender, false);
     void Ping(object sender, RoutedEventArgs e) => Desk.Send("SendPing", device!.Id);
     void Reconnect(object sender, RoutedEventArgs e) => Desk.Send("Reconnect", device!.Id);
+    void SeeNotes(object sender, RoutedEventArgs e) => App.Main.Open("notes");
+    void OpenNote(object sender, RoutedEventArgs e) => App.Main.Open("notes", (string)((Button)sender).Tag);
+    void StartNote(object sender, RoutedEventArgs e) => App.Main.Open("notes", NotesPage.NewNote);
     void SeeNotifications(object sender, RoutedEventArgs e) => App.Main.Open("notifications");
 
     async void Unpair(object sender, RoutedEventArgs e)
