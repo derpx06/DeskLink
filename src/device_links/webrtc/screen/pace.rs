@@ -72,6 +72,14 @@ impl Line {
             _ => 1.0,
         };
         self.queued = (self.queued + (fills - 1.0) * EVERY.as_secs_f64() * 1e3).clamp(0.0, 2000.0);
+        if self.unknown && now.arrived_bps == 0.0 {
+            // Packets arrive, too few yet to tell how fast: a good line has told by its second reading. At the full
+            // starting speed the queue of a slow one held seconds by the time it did.
+            self.full += 1;
+            if self.full > 1 {
+                self.bps = (self.bps * 0.5).max(SLOWEST);
+            }
+        }
         if !telling {
             return;
         }
@@ -476,6 +484,23 @@ mod tests {
         fake.carries = 8e6;
         run(&mut line, &mut fake, 12);
         assert!(line.bps > 5e6, "{}", line.bps);
+    }
+
+    #[test]
+    fn a_line_slow_to_tell_its_speed_is_taken_for_a_slow_one() {
+        let nothing_yet = Arrivals {
+            sent_bps: 0.0,
+            arrived_bps: 0.0,
+            packets: 9,
+            lost: 0.0,
+        };
+        let mut line = Line::new(2_500_000);
+        let start = line.bps;
+        line.read(&nothing_yet);
+        assert_eq!(line.bps, start);
+        line.read(&nothing_yet);
+        line.read(&nothing_yet);
+        assert!(line.bps < start / 3.0);
     }
 
     #[test]
