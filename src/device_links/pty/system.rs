@@ -222,6 +222,11 @@ impl Drop for Readable {
 /// The output ends by itself with the last program that holds the terminal.
 pub(crate) fn end_with_shell(_pid: Option<u32>, _master: &Master) {}
 
+/// What a program is sent for what was typed: the same here.
+pub(crate) fn typed(bytes: Vec<u8>, _cut: &mut Vec<u8>) -> Vec<u8> {
+    bytes
+}
+
 pub(crate) fn hang_up(session: i32, _master: &Master) {
     signal_session(session, libc::SIGHUP);
 }

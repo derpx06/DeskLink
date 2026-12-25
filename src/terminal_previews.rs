@@ -40,7 +40,12 @@ pub(crate) fn started(id: &str) -> Option<String> {
         .ok()?
         .as_secs();
     let local = gtk::glib::DateTime::from_unix_local(seconds as i64).ok()?;
-    Some(local.format("%H:%M").ok()?.to_string())
+    Some(
+        local
+            .format(crate::desktop_env::clock_format())
+            .ok()?
+            .to_string(),
+    )
 }
 
 /// Ends session `id` and everything running in it.

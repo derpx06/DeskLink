@@ -96,7 +96,7 @@ fn checked_text(at: u64) -> String {
         return String::new();
     };
     let hm = time
-        .format("%H:%M")
+        .format(crate::desktop_env::clock_format())
         .map(|s| s.to_string())
         .unwrap_or_default();
     let today = glib::DateTime::now_local()

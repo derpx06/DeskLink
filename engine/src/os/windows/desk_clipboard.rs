@@ -10,7 +10,8 @@ use windows_sys::Win32::System::DataExchange::{
 };
 use windows_sys::Win32::System::Memory::{GlobalLock, GlobalSize, GlobalUnlock};
 use windows_sys::Win32::UI::WindowsAndMessaging::{
-    CreateWindowExW, DispatchMessageW, GetMessageW, HWND_MESSAGE, MSG, WM_CLIPBOARDUPDATE,
+    CreateWindowExW, DispatchMessageW, GetMessageW, KillTimer, SetTimer, HWND_MESSAGE, MSG,
+    WM_CLIPBOARDUPDATE, WM_TIMER,
 };
 
 use super::wide;
@@ -30,6 +31,9 @@ const CF_DIBV5: u32 = 17;
 /// Another app may hold the clipboard for a moment.
 const TRIES: u32 = 10;
 const TRY_AGAIN: Duration = Duration::from_millis(20);
+/// A copy is read this long after the last word about it. An app copies in steps, each of them told: read in between, the
+/// clipboard is closed to it, and Windows PowerShell could not copy more than 1 MB at all.
+const SETTLED_MS: u32 = 200;
 
 fn format(name: &str) -> u32 {
     // SAFETY: a NUL-terminated name.
@@ -152,8 +156,16 @@ pub(crate) fn watch() {
                 let _watching = Watching::begin();
                 let mut message: MSG = std::mem::zeroed();
                 while GetMessageW(&mut message, std::ptr::null_mut(), 0, 0) > 0 {
-                    if message.message == WM_CLIPBOARDUPDATE {
-                        changed();
+                    match message.message {
+                        // Set again, the timer starts anew.
+                        WM_CLIPBOARDUPDATE if SetTimer(window, 1, SETTLED_MS, None) == 0 => {
+                            changed();
+                        }
+                        WM_TIMER => {
+                            KillTimer(window, 1);
+                            changed();
+                        }
+                        _ => {}
                     }
                     DispatchMessageW(&message);
                 }

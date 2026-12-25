@@ -222,6 +222,42 @@ pub(crate) fn end_with_shell(pid: Option<u32>, master: &Master) {
         });
 }
 
+/// What the console is sent for what was typed. It loses every character beyond the first 65,536 (emoji) that comes as
+/// plain UTF-8, so those go as its own key presses (win32-input-mode, which ConPTY asks for), one for each UTF-16 half.
+/// `cut` keeps the start of one whose rest is still to come.
+pub(crate) fn typed(bytes: Vec<u8>, cut: &mut Vec<u8>) -> Vec<u8> {
+    // Only a character of four bytes starts so.
+    let long = |byte: &u8| (0xf0..=0xf4).contains(byte);
+    if cut.is_empty() && !bytes.iter().any(long) {
+        return bytes;
+    }
+    let mut bytes = [std::mem::take(cut), bytes].concat();
+    let tail = bytes.len().saturating_sub(3);
+    if let Some(at) = bytes[tail..].iter().position(long) {
+        *cut = bytes.split_off(tail + at);
+    }
+    let mut sent = Vec::with_capacity(bytes.len());
+    let mut rest = &bytes[..];
+    while let Some(at) = rest.iter().position(long) {
+        sent.extend_from_slice(&rest[..at]);
+        rest = &rest[at..];
+        let Some(one) = rest
+            .get(..4)
+            .and_then(|four| std::str::from_utf8(four).ok())
+        else {
+            sent.push(rest[0]);
+            rest = &rest[1..];
+            continue;
+        };
+        for half in one.encode_utf16() {
+            sent.extend(format!("\x1b[0;0;{half};1;0;1_\x1b[0;0;{half};0;0;1_").bytes());
+        }
+        rest = &rest[4..];
+    }
+    sent.extend_from_slice(rest);
+    sent
+}
+
 pub(crate) fn hang_up(_session: i32, master: &Master) {
     let master = Arc::clone(master);
     let _ = std::thread::Builder::new()
@@ -631,6 +667,35 @@ mod tests {
 
     use super::*;
     use crate::device_links::pty::session::{LocalSession, Resync};
+
+    #[test]
+    fn an_emoji_is_typed_as_the_console_takes_it() {
+        const KEYS: &str =
+            "\x1b[0;0;55357;1;0;1_\x1b[0;0;55357;0;0;1_\x1b[0;0;56832;1;0;1_\x1b[0;0;56832;0;0;1_";
+        let all = |chunks: &[&[u8]]| {
+            let mut cut = Vec::new();
+            let sent: Vec<u8> = chunks
+                .iter()
+                .flat_map(|one| typed(one.to_vec(), &mut cut))
+                .collect();
+            assert!(cut.is_empty());
+            String::from_utf8_lossy(&sent).into_owned()
+        };
+        assert_eq!(all(&["é漢 ls\r\x1b[A".as_bytes()]), "é漢 ls\r\x1b[A");
+        assert_eq!(all(&["a😀b".as_bytes()]), format!("a{KEYS}b"));
+        let emoji = "a😀b".as_bytes();
+        for at in 1..emoji.len() {
+            assert_eq!(
+                all(&[&emoji[..at], &emoji[at..]]),
+                format!("a{KEYS}b"),
+                "cut at {at}"
+            );
+        }
+        assert_eq!(
+            typed(vec![0xf0, b'a', b'b', b'c', b'd'], &mut Vec::new()),
+            [0xf0, b'a', b'b', b'c', b'd']
+        );
+    }
 
     #[test]
     fn a_child_is_younger_than_its_parent() {

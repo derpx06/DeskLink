@@ -558,7 +558,7 @@ pub(crate) fn past(asked: &Past) -> Value {
             days.push((day, Vec::new()));
         }
         let full = at
-            .format("%e %B %Y, %H:%M")
+            .format(&format!("%e %B %Y, {}", crate::desktop_env::clock_format()))
             .map(|text| text.trim().to_string());
         if let Some((_, rows)) = days.last_mut() {
             rows.push(json!({

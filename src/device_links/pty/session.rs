@@ -877,9 +877,10 @@ impl PtySession {
 fn spawn_writer(mut writer: Box<dyn Write + Send>) -> SyncSender<Vec<u8>> {
     let (queue, incoming) = sync_channel::<Vec<u8>>(INPUT_QUEUE_CHUNKS);
     thread::spawn(move || {
+        let mut cut = Vec::new();
         while let Ok(bytes) = incoming.recv() {
             if writer
-                .write_all(&bytes)
+                .write_all(&system::typed(bytes, &mut cut))
                 .and_then(|()| writer.flush())
                 .is_err()
             {
