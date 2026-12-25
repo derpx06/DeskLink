@@ -38,6 +38,7 @@ without an update address says "This copy doesn't check for updates by itself" a
 | AppImage | download the new AppImage from the release page and replace the file |
 | a download or `cargo` | download the new version from the release page |
 | Nix | update through your Nix configuration |
+| Windows (the DeskLink setup) | `irm https://desklink.derpx06.com/install.ps1 \| iex` in PowerShell, or download the new setup and open it |
 
 DeskLink shows the command and a **Copy command** button; it never runs it. Your distribution may not
 have the new version yet.

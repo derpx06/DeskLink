@@ -49,6 +49,8 @@ mod terminal_previews;
 mod terminal_spans;
 #[path = "../../src/ticker.rs"]
 mod ticker;
+#[path = "../../src/update/mod.rs"]
+mod update;
 #[path = "../../src/viewer/mod.rs"]
 mod viewer;
 
@@ -78,6 +80,7 @@ mod sending;
 mod settings;
 mod state;
 mod terminals;
+mod updates;
 pub(crate) use crash::guard;
 pub(crate) use os::{autostart, desktop_env, dnd_desktop, wifi};
 

@@ -23,7 +23,10 @@ public partial class App : Application
         (this.by, this.hidden) = (by, hidden);
 #if DEBUG
         // An exception inside a XAML callback ends the process without ever being "unhandled": it is seen here only.
-        AppDomain.CurrentDomain.FirstChanceException += (_, e) => Log.Write($"Thrown: {e.Exception}");
+        AppDomain.CurrentDomain.FirstChanceException += (_, e) => Log.Write($"Thrown: {e.Exception} {string.Join(" | ", e.Exception.Data.Values.Cast<object>())}");
+        // "XAML parsing failed" alone does not say which name is missing.
+        DebugSettings.IsXamlResourceReferenceTracingEnabled = true;
+        DebugSettings.XamlResourceReferenceFailed += (_, e) => Log.Write(e.Message);
 #endif
         InitializeComponent();
         DispatcherShutdownMode = DispatcherShutdownMode.OnExplicitShutdown;

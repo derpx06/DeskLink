@@ -95,7 +95,7 @@ mod tests {
             "shared_fixtures.rs",
             "send_to/file_manager.rs",
             "window/onboarding/steps.rs",
-            "present/updates.rs",
+            "present/updates/mod.rs",
             "present/about.rs",
             "present/sending.rs",
             "present/link.rs",

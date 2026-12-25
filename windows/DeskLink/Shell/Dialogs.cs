@@ -12,6 +12,9 @@ static class Dialogs
     static readonly SemaphoreSlim one = new(1);
     static readonly HashSet<string> asked = [];
 
+    /// <summary>One is open now.</summary>
+    public static bool Busy => one.CurrentCount == 0;
+
     /// <summary>Shows it when the ones before are answered; not at all if by then <paramref name="still"/> says it is over.</summary>
     public static async Task<ContentDialogResult> Show(ContentDialog dialog, Func<bool>? still = null)
     {

@@ -4,6 +4,7 @@ using DeskLink.Engine;
 using DeskLink.Model;
 using DeskLink.Pages;
 using DeskLink.Theme;
+using DeskLink.Views;
 using Microsoft.UI.Composition.SystemBackdrops;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
@@ -66,12 +67,22 @@ public sealed partial class MainWindow : Window
     /// <summary>It is the window the person is in: what is said in it is seen.</summary>
     public bool InFront { get; private set; }
 
+    /// <summary>The page that is shown.</summary>
+    public object Shown => Page.Content;
+
     /// <summary>Shows the window, over the others, wherever it was.</summary>
     public void Raise()
     {
         if (AppWindow.Presenter is Microsoft.UI.Windowing.OverlappedPresenter { State: Microsoft.UI.Windowing.OverlappedPresenterState.Minimized } small) small.Restore();
         Front.Bring(this);
         Desk.Seen(true);
+    }
+
+    /// <summary>The person asked for the newer DeskLink there is: over the window, whatever is open in it.</summary>
+    public void ShowUpdate()
+    {
+        Raise();
+        Desk.Call("show_update");
     }
 
     /// <summary>What dialogs are shown in; just after the window is made, once it is there.</summary>
@@ -227,6 +238,7 @@ public sealed partial class MainWindow : Window
             case "tell": Toasts.Take(value!); break;
             case "question": Dialogs.Bring(value.Deserialize(Wire.Default.Question)!); break;
             case "screen": ScreenWindow.Open(value!.GetValue<string>()); break;
+            case "update": UpdateDialog.Bring(value.Deserialize(Wire.Default.Offer)!); break;
             // The scan is done: on to the device it paired.
             case "paired": Desk.Choose(value!.GetValue<string>()); Open("home"); break;
             case "ring": Toasts.Take(value!, ring: true); break;

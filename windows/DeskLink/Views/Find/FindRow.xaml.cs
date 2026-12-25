@@ -57,7 +57,7 @@ public sealed partial class FindRow : Button
     }
 
     /// <summary>The engine names what is meant; this is how Windows draws it.</summary>
-    static string Glyph(string icon) => icon.Replace("desklink-", "").Replace("-symbolic", "") switch
+    internal static string Glyph(string icon) => icon.Replace("desklink-", "").Replace("-symbolic", "") switch
     {
         "upload-file" or "upload" => "\uE898",
         "download" => "\uE896",
@@ -93,6 +93,10 @@ public sealed partial class FindRow : Button
         "mouse" => "\uE962",
         "refresh" => "\uE895",
         "tune" => "\uE90F",
+        "directory-sync" => "\uE8AB",
+        "check" => "\uE73E",
+        "encrypted" => "\uEA18",
+        "badge" => "\uE734",
         _ => "\uE946",
     };
 }

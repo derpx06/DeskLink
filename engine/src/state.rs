@@ -58,6 +58,7 @@ pub(crate) fn state(daemon: &DaemonHandle) -> Value {
         "tray": { "mark": tray::Mark::of(&devices), "words": tray::tooltip(&devices) },
         "settings": settings,
         "needs": here(),
+        "update": crate::updates::state(),
     })
 }
 
@@ -132,6 +133,7 @@ fn shown(device: &DeviceView, waiting: usize) -> Value {
         "short": words.short,
         "subtitle": present::subtitle(device, waiting),
         "away": present::phone_away(device),
+        "skew": present::updates::skew_line(device),
         "battery": device.battery_status.as_ref().filter(|battery| battery.current_charge >= 0).map(|battery| {
             present::battery_line(
                 battery.current_charge,

@@ -131,15 +131,7 @@ impl Now<'_> {
                 row["bad"] = json!(true);
                 vec![row]
             }
-            "updates" => vec![
-                row(
-                    key,
-                    "note",
-                    &format!("DeskLink {}", crate::config::VERSION),
-                    updates::NOT_SET_UP,
-                ),
-                row("versions", "open", updates::ALL_VERSIONS, updates::ALL_VERSIONS_SUB),
-            ],
+            "updates" => crate::updates::rows(&self.settings),
             // Compiled out, as on Linux.
             "relay" => Vec::new(),
             key => settings::switch(key, &self.settings, self.device)
@@ -368,8 +360,7 @@ impl Now<'_> {
                 .collect();
             json!({
                 "title": GROUPS[at],
-                // Updates have nothing to say until this copy checks for them.
-                "line": self.device.filter(|_| at != 4).map(|device| settings::section_status(at, &self.settings, device, &glide::status())),
+                "line": self.device.map(|device| settings::section_status(at, &self.settings, device, &glide::status())),
                 "parts": parts,
             })
         })
@@ -412,6 +403,10 @@ pub(crate) fn set(
             }
             config::set_remote_desktop_token(device, held.as_deref());
         }
+        "update_check" => {
+            daemon.send(DaemonCommand::SetUpdateCheck(on));
+            crate::updates::changed(move |settings| settings.update_check == on);
+        }
         // On is asked for with the password itself ([`password`]).
         "password" if !on => daemon.send(DaemonCommand::SetSessionPassword(None)),
         key => match key.strip_prefix("app:") {
@@ -439,6 +434,19 @@ pub(crate) fn press(daemon: &DaemonHandle, device: &str, key: &str) -> Result<Va
     match key {
         "name" => Ok(json!({ "open": ABOUT_PAGE })),
         "tray" => Ok(json!({ "open": TASKBAR_PAGE })),
+        "update_channel" => {
+            let channel = crate::updates::other_channel();
+            daemon.send(DaemonCommand::SetUpdateChannel(channel.into()));
+            crate::updates::changed(move |settings| settings.update_channel == channel);
+            Ok(Value::Null)
+        }
+        "update_skipped" => {
+            if let Some(update) = crate::update::handle() {
+                update.send(crate::update::Command::Unskip);
+                crate::updates::changed(|_| true);
+            }
+            Ok(Value::Null)
+        }
         "versions" => Ok(json!({ "open": updates::RELEASES_PAGE })),
         "downloads" => folder(transfer_log::downloads_dir()),
         "logs" => folder(crate::crash::crash_dir()),

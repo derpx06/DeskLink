@@ -2,39 +2,39 @@
 //! three note rows with their glyph, the install source line and the
 //! guidance. No widgets, so every state is tested without a display.
 //!
-//! Sibling edges: `words`. Outside: `crate::update` (the types it names).
+//! Sibling edges: the words in `mod.rs`. Outside: `crate::update` (the types it names).
 
-use super::words;
+use crate::present::updates as words;
 use crate::update::{Component, Glyph, Guidance, Source, Version};
 
 /// A note row: its icon, the bold line and the muted one.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(super) struct NoteRow {
-    pub(super) icon: &'static str,
-    pub(super) title: String,
-    pub(super) detail: Option<String>,
+pub(crate) struct NoteRow {
+    pub(crate) icon: &'static str,
+    pub(crate) title: String,
+    pub(crate) detail: Option<String>,
 }
 
 /// What the popup shows for one offer.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(super) struct Popup {
+pub(crate) struct Popup {
     /// The Required variant: only "How to update", no way to skip.
-    pub(super) required: bool,
-    pub(super) version: Version,
-    pub(super) title: String,
+    pub(crate) required: bool,
+    pub(crate) version: Version,
+    pub(crate) title: String,
     /// The installed and the offered version as shown ("0.3.0 (beta)").
-    pub(super) from: String,
-    pub(super) to: String,
-    pub(super) notes: Vec<NoteRow>,
+    pub(crate) from: String,
+    pub(crate) to: String,
+    pub(crate) notes: Vec<NoteRow>,
     /// The Required sentence (the manifest's own reason when it has one).
-    pub(super) body: Option<String>,
-    pub(super) installed_with: String,
-    pub(super) source: Source,
-    pub(super) release_url: Option<String>,
+    pub(crate) body: Option<String>,
+    pub(crate) installed_with: String,
+    pub(crate) source: Source,
+    pub(crate) release_url: Option<String>,
 }
 
 /// An icon from the bundle for each note glyph.
-pub(super) fn glyph_icon(glyph: Glyph) -> &'static str {
+pub(crate) fn glyph_icon(glyph: Glyph) -> &'static str {
     match glyph {
         Glyph::Refresh => "desklink-refresh-symbolic",
         Glyph::Swap => "desklink-directory-sync-symbolic",
@@ -48,7 +48,7 @@ pub(super) fn glyph_icon(glyph: Glyph) -> &'static str {
 }
 
 /// "0.4.0 (beta)" on the beta channel, else "0.4.0".
-pub(super) fn version_label(version: Version, beta: bool) -> String {
+pub(crate) fn version_label(version: Version, beta: bool) -> String {
     if beta {
         format!("{version} (beta)")
     } else {
@@ -56,7 +56,7 @@ pub(super) fn version_label(version: Version, beta: bool) -> String {
     }
 }
 
-pub(super) fn popup(
+pub(crate) fn popup(
     component: &Component,
     installed: Version,
     beta: bool,
@@ -101,18 +101,18 @@ pub(super) fn popup(
 
 /// What "How to update" shows for this source.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(super) struct Guide {
+pub(crate) struct Guide {
     /// A command to copy, with the note under it.
-    pub(super) command: Option<(&'static str, Option<&'static str>)>,
+    pub(crate) command: Option<(&'static str, Option<&'static str>)>,
     /// A sentence (no command).
-    pub(super) text: Option<&'static str>,
+    pub(crate) text: Option<&'static str>,
     /// A button that opens the release page.
-    pub(super) open_page: bool,
+    pub(crate) open_page: bool,
     /// "Your distribution may not have {version} yet."
-    pub(super) lag: Option<String>,
+    pub(crate) lag: Option<String>,
 }
 
-pub(super) fn guide(popup: &Popup) -> Guide {
+pub(crate) fn guide(popup: &Popup) -> Guide {
     let lag = popup
         .source
         .may_lag()
@@ -121,7 +121,8 @@ pub(super) fn guide(popup: &Popup) -> Guide {
         Guidance::Command { command, note } => Guide {
             command: Some((command, note)),
             text: None,
-            open_page: false,
+            // Windows people also know a setup they download.
+            open_page: popup.source == Source::Setup,
             lag,
         },
         Guidance::Text(text) => Guide {

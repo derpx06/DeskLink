@@ -200,11 +200,14 @@ fn the_state_survives_a_restart_and_the_cache_is_checked_again() {
     assert_eq!(again.store.install_id, id);
     assert_eq!(offered(&again, NOW + 50, false), "skipped 0.4.0");
     // The file's mode is private.
-    use std::os::unix::fs::PermissionsExt;
-    assert_eq!(
-        std::fs::metadata(&path).unwrap().permissions().mode() & 0o777,
-        0o600
-    );
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        assert_eq!(
+            std::fs::metadata(&path).unwrap().permissions().mode() & 0o777,
+            0o600
+        );
+    }
     // An edited cache no longer verifies: it is dropped, with its ETag.
     let mut stored: serde_json::Value =
         serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();

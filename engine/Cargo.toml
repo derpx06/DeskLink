@@ -61,6 +61,7 @@ windows = { version = "0.62", features = [
     "Win32_UI_WindowsAndMessaging",
 ] }
 anyhow = "1"
+native-tls = "0.2"
 uds_windows = "1.2"
 windows-sys = { version = "0.61", features = [
     "Win32_Foundation",

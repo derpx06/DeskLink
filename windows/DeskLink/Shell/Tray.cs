@@ -72,12 +72,12 @@ sealed partial class Tray : IDisposable
 
     unsafe IconData Data() => new() { Size = (uint)sizeof(IconData), Window = window, Id = 1 };
 
-    /// <summary>Where the icon is on the screen.</summary>
+    /// <summary>Where the icon is on the screen; off every screen when Windows does not say.</summary>
     unsafe RectInt32 Place()
     {
         var which = new IconPlace { Size = (uint)sizeof(IconPlace), Window = window, Id = 1 };
         Rect at;
-        return Shell_NotifyIconGetRect(&which, &at) == 0 ? new(at.Left, at.Top, at.Right - at.Left, at.Bottom - at.Top) : default;
+        return Shell_NotifyIconGetRect(&which, &at) == 0 ? new(at.Left, at.Top, at.Right - at.Left, at.Bottom - at.Top) : new(-32000, -32000, 0, 0);
     }
 
     nint Heard(nint from, uint what, nint more, nint about)
@@ -111,6 +111,7 @@ sealed partial class Tray : IDisposable
         AppendMenuW(menu, 0, 1, "Open DeskLink");
         SetMenuDefaultItem(menu, 1, 0);
         if (Desk.Current is { FeatureTransportReady: true } device) AppendMenuW(menu, 0, 2, $"Send files to {device.Name}\u2026".Replace("&", "&&"));
+        if (Desk.State.Update?.Offer is { } newer) AppendMenuW(menu, 0, 5, newer);
         AppendMenuW(menu, 0x800, 0, null);
         AppendMenuW(menu, 0, 3, "Settings");
         AppendMenuW(menu, 0, 4, "Quit DeskLink");
@@ -124,6 +125,7 @@ sealed partial class Tray : IDisposable
             case 2 when Desk.Current is { } to: _ = Model.Files.Choose(to); break;
             case 3: App.Main.Open("settings"); App.Main.Raise(); break;
             case 4: App.Quit(); break;
+            case 5: App.Main.ShowUpdate(); break;
         }
     }
 

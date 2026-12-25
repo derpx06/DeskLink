@@ -146,8 +146,13 @@ jobs:
           name: flatpak
           path: desklink-*-x86_64.flatpak
 
+  # DeskLink-setup-x64.exe and DeskLink-setup-arm64.exe, the ones packaging/install.ps1 downloads.
+  windows:
+    needs: ci
+    uses: ./.github/workflows/windows.yml
+
   publish:
-    needs: [binaries, flatpak, packages]
+    needs: [binaries, flatpak, packages, windows]
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -157,7 +162,7 @@ jobs:
           merge-multiple: true
 
       - name: Checksums
-        run: sha256sum desklink-* > SHA256SUMS
+        run: sha256sum desklink-* DeskLink-setup-* > SHA256SUMS
 
       - uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2
         with:
@@ -165,14 +170,21 @@ jobs:
           prerelease: true
           name: ${{ github.ref_name }} (beta)
           body: |
-            **Beta.** DeskLink ${{ github.ref_name }} works and is still being shaped. Install or update it with one command, on any distribution:
+            **Beta.** DeskLink ${{ github.ref_name }} works and is still being shaped. Install or update it with one command. On any Linux distribution:
 
             ```sh
             curl -fsSL https://desklink.derpx06.com/install.sh | sh
             ```
 
-            Or take the package for your distribution below; the [download page](https://desklink.derpx06.com/download/) says which. Please report problems on the issue tracker.
+            On Windows 10 or 11, in PowerShell:
+
+            ```powershell
+            irm https://desklink.derpx06.com/install.ps1 | iex
+            ```
+
+            Or take the package for your system below; the [download page](https://desklink.derpx06.com/download/) says which. Please report problems on the issue tracker.
           generate_release_notes: true
           files: |
             desklink-*
+            DeskLink-setup-*
             SHA256SUMS

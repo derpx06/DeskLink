@@ -183,6 +183,7 @@ fn start(say: Say) -> Result<(), String> {
     crate::platform::start();
     crate::platform::Platform::current().pty.start_server();
     let _ = begin.send(());
+    crate::update::start();
     spawn("desklink-housekeeping", || {
         connection_log::prune();
         crate::device_links::gallery::trim();
@@ -233,7 +234,7 @@ fn main_thread(main: glib::MainLoop) -> Result<mpsc::Sender<()>, String> {
     Ok(begin)
 }
 
-fn spawn(name: &str, body: impl FnOnce() + Send + 'static) -> Result<(), String> {
+pub(crate) fn spawn(name: &str, body: impl FnOnce() + Send + 'static) -> Result<(), String> {
     std::thread::Builder::new()
         .name(name.into())
         .spawn(move || crate::guard("thread", (), body))
@@ -348,7 +349,10 @@ fn answer(call: Call) -> Result<Value, String> {
         "look" => self::look(),
         "state" => return Ok(state(&engine.daemon)),
         "visible" => {
-            daemon::set_ui_visible(with(call.with)?);
+            let visible = with(call.with)?;
+            daemon::set_ui_visible(visible);
+            let say = engine.say;
+            crate::updates::seen(visible, move |message| tell(say, &message));
             glib::MainContext::default().invoke(crate::ticker::nudge_all);
         }
         // The window was closed, and DeskLink goes on.
@@ -404,6 +408,16 @@ fn answer(call: Call) -> Result<Value, String> {
             let taken =
                 crate::sending::asked(&engine.daemon, words, move |message| tell(say, &message));
             return Ok(json!(taken));
+        }
+        // The update popup: asked for, or closed with ["skip" or "later", the version].
+        "show_update" => crate::updates::asked(&|message| tell(engine.say, &message)),
+        "update" => {
+            let (what, version): (String, String) = with(call.with)?;
+            crate::updates::chosen(&what, &version)?;
+        }
+        "check_update" => {
+            let say = engine.say;
+            crate::updates::check(move |message| tell(say, &message))?;
         }
         "transfers" => return Ok(json!(files::transfers(&engine.daemon))),
         // The settings: [device, what is searched for]; a switch, a press on a row, the device's edge.

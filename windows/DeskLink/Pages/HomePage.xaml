@@ -43,6 +43,7 @@
                             <TextBlock x:Name="Status" Style="{StaticResource DlStrong}" />
                             <TextBlock x:Name="Detail" Style="{StaticResource DlDim}" TextWrapping="NoWrap" />
                         </StackPanel>
+                        <TextBlock x:Name="Skew" Style="{StaticResource DlSmall}" />
                     </StackPanel>
                     <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Top" Margin="0,12,0,0">
                         <Border x:Name="Battery" Background="{ThemeResource DlCardBrush}" BorderBrush="{ThemeResource DlCardLineBrush}" BorderThickness="1"

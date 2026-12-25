@@ -75,7 +75,7 @@ fn nothing_reads_the_install_id_outside_the_store_engine_and_service() {
 }
 
 /// The only importers of `crate::update` are the application start-up, the
-/// top-bar properties and (phase 2) `window/updates`.
+/// top-bar properties, `window/updates` and its words (`present/updates`).
 #[test]
 fn only_the_allowed_places_call_into_update() {
     fn walk(dir: &std::path::Path, hits: &mut Vec<String>) {
@@ -111,6 +111,7 @@ fn only_the_allowed_places_call_into_update() {
     let allowed = |h: &str| {
         matches!(h, "application/mod.rs" | "shell_dbus/model.rs")
             || h.starts_with("window/updates/")
+            || h.starts_with("present/updates/")
     };
     let stray: Vec<&String> = hits.iter().filter(|h| !allowed(h)).collect();
     assert!(

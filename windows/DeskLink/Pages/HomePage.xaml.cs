@@ -48,6 +48,7 @@ public sealed partial class HomePage : Page
         AwayArt.Kind = now.DeviceType;
         AwayTitle.Text = $"{shown.Word} {(shown.Word == "Can't reach" ? now.Name : "")}".Trim();
         AwayWords.Text = shown.Detail;
+        (Skew.Text, Skew.Visibility) = (shown.Skew ?? "", Show.If(shown.Skew is not null && !shown.Away));
 
         Screen.Say($"{shown.Kind} screen", now.DeviceType, now.Blocker("screen")?.Title);
         var quicks = QuickAction.For(now).ToList();

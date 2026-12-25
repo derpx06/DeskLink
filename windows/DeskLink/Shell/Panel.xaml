@@ -92,6 +92,14 @@
 
                 <views:NowPlaying x:Name="Media" Small="True" />
 
+                <!-- A newer DeskLink. -->
+                <Button x:Name="Update" Style="{StaticResource DlQuiet}" Padding="12,8" CornerRadius="12" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Click="OpenUpdate">
+                    <StackPanel Orientation="Horizontal" Spacing="10">
+                        <FontIcon Glyph="&#xE74A;" FontSize="14" Foreground="{ThemeResource DlAccentBrush}" />
+                        <TextBlock x:Name="UpdateWords" Style="{StaticResource DlStrong}" />
+                    </StackPanel>
+                </Button>
+
                 <!-- The latest from the device. -->
                 <Border x:Name="Notices" Style="{StaticResource DlCard}" CornerRadius="12" Padding="8,6">
                     <ItemsRepeater x:Name="Latest">

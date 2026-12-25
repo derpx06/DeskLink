@@ -5,7 +5,8 @@
 //! any page, and nothing here posts a notification. Settings carries only the
 //! controls.
 //!
-//! Layout: `model` (the popup's words and rows, pure), `words` (the strings),
+//! Layout: `present::updates` (the strings, the popup's words and rows, when an
+//! open shows it: pure, shared with the other apps' windows),
 //! `illustration` (the drawn picture), `dialog` (the `adw::Dialog` and its
 //! guidance panel), `coordinator` (when it shows: the glue over
 //! `update::plan_open`), `settings` (the Updates group in Settings).
@@ -25,9 +26,9 @@ use super::DesklinkWindow;
 mod coordinator;
 mod dialog;
 mod illustration;
-mod model;
 mod settings;
-use crate::present::updates as words;
+pub(in crate::window) use crate::present::updates::skew_line;
+use crate::present::updates::{self as words, popup as model};
 
 // The crate-facing surface.
 pub(crate) use coordinator::{on_window_presented, show_requested};
@@ -44,18 +45,6 @@ pub(in crate::window) use dialog::debug_show;
 
 #[cfg(test)]
 mod tests;
-
-/// The muted line under a phone's name when it runs another DeskLink minor
-/// version (`docs/UPDATES.md` 6.8): never a card, never a gate.
-pub(in crate::window) fn skew_line(
-    device: &crate::device_links::device::DeviceView,
-) -> Option<String> {
-    let ours = crate::update::Version::parse(crate::config::VERSION)?;
-    match crate::update::skew(ours, device.app_version.as_deref())? {
-        crate::update::Skew::PhoneOlder(v) => Some(words::skew_older(&v.to_string())),
-        crate::update::Skew::PhoneNewer(v) => Some(words::skew_newer(&v.to_string())),
-    }
-}
 
 /// Whether a Settings row title is one of the update controls (the three
 /// the contract lists under Updates, the not-set-up line and the note).

@@ -182,6 +182,7 @@ public sealed partial class SettingsPage : Page, ITakesOne
         if (row.Step is { } step) { Explain.Fix(step, Device); return; }
         switch (row.Key)
         {
+            case "updates": Desk.Call("check_update"); Read(); break;
             case "pair": Frame.Navigate(typeof(PairPage)); break;
             case "password": AskPassword(row.Key); break;
             case "history": await HistoryDialog.Open(XamlRoot, Desk.Current); break;

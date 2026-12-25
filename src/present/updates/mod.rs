@@ -1,5 +1,14 @@
 //! Every string of the update popup and its Settings rows (sentence case,
 //! "computer" and "phone", no jargon). One place, so a test reads them all.
+//! `popup` is what the popup shows, `opening` whether an open of the window shows it.
+
+use gtk::glib;
+
+use crate::device_links::device::DeviceView;
+use crate::update::{Decision, Snapshot, Status};
+
+pub(crate) mod opening;
+pub(crate) mod popup;
 
 /// The page every version is on.
 pub(crate) const RELEASES_PAGE: &str = "https://github.com/derpx06/DeskLink/releases";
@@ -79,4 +88,72 @@ pub(crate) fn skew_older(version: &str) -> String {
 
 pub(crate) fn skew_newer(version: &str) -> String {
     format!("Runs a newer DeskLink ({version}). Update this computer.")
+}
+
+/// "today, 20:04", or the date for an older check (local time).
+fn checked_text(at: u64) -> String {
+    let Ok(time) = glib::DateTime::from_unix_local(at as i64) else {
+        return String::new();
+    };
+    let hm = time
+        .format("%H:%M")
+        .map(|s| s.to_string())
+        .unwrap_or_default();
+    let today = glib::DateTime::now_local()
+        .map(|now| now.format("%Y-%m-%d").ok() == time.format("%Y-%m-%d").ok())
+        .unwrap_or(false);
+    if today {
+        format!("today, {hm}")
+    } else {
+        let day = time
+            .format("%e %b")
+            .map(|s| s.trim().to_string())
+            .unwrap_or_default();
+        format!("{day}, {hm}")
+    }
+}
+
+/// "DeskLink 0.4.0 is available", when `decision` says so.
+fn offered(decision: &Decision) -> Option<String> {
+    match decision {
+        Decision::Available(new) | Decision::Required(new) => {
+            Some(available_title(&new.version.to_string()))
+        }
+        _ => None,
+    }
+}
+
+/// The line under "Check for updates": the last result, or the version.
+pub(crate) fn result_text(snapshot: &Snapshot) -> String {
+    if let (Status::Idle, Some(new)) = (&snapshot.last_check, offered(&snapshot.manual_decision)) {
+        // Put off or skipped, it is still there.
+        return format!("{new} · You have {}", snapshot.installed);
+    }
+    match &snapshot.last_check {
+        // Nothing at the address, and never was: not a fault, so not told as
+        // one. After a first manifest a 404 is a failure like any other.
+        Status::Failed {
+            reason: "missing", ..
+        } if snapshot.last_checked == 0 => none_published(&snapshot.installed.to_string()),
+        Status::Failed { .. } => CHECK_FAILED.to_string(),
+        _ if snapshot.last_checked == 0 => format!("DeskLink {}", snapshot.installed),
+        _ => format!(
+            "{} · {}",
+            UP_TO_DATE,
+            up_to_date_detail(
+                &snapshot.installed.to_string(),
+                &checked_text(snapshot.last_checked)
+            )
+        ),
+    }
+}
+
+/// The muted line under a phone's name when it runs another DeskLink minor
+/// version (`docs/UPDATES.md` 6.8): never a card, never a gate.
+pub(crate) fn skew_line(device: &DeviceView) -> Option<String> {
+    let ours = crate::update::Version::parse(crate::config::VERSION)?;
+    match crate::update::skew(ours, device.app_version.as_deref())? {
+        crate::update::Skew::PhoneOlder(v) => Some(skew_older(&v.to_string())),
+        crate::update::Skew::PhoneNewer(v) => Some(skew_newer(&v.to_string())),
+    }
 }

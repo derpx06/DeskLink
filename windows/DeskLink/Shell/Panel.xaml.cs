@@ -110,6 +110,7 @@ public sealed partial class Panel : Window
     void Draw()
     {
         var now = Desk.Current;
+        (UpdateWords.Text, Update.Visibility) = (Desk.State.Update?.Offer ?? "", Show.IfAny(Desk.State.Update?.Offer));
         None.Visibility = Show.If(now is null && Desk.State.Phones == "known");
         Who.Visibility = Show.If(now is not null);
         Away.Visibility = Show.If(now is { Shown.Away: true });
@@ -177,6 +178,7 @@ public sealed partial class Panel : Window
     void Reconnect(object sender, RoutedEventArgs e) => Desk.Send("Reconnect", Desk.Current!.Id);
     void OpenMain(object sender, RoutedEventArgs e) { Leave(); App.Main.Raise(); }
     void OpenSettings(object sender, RoutedEventArgs e) { Leave(); App.Main.Open("settings"); App.Main.Raise(); }
+    void OpenUpdate(object sender, RoutedEventArgs e) { Leave(); App.Main.ShowUpdate(); }
     void Quit(object sender, RoutedEventArgs e) => App.Quit();
     void Escape(KeyboardAccelerator sender, KeyboardAcceleratorInvokedEventArgs e) { e.Handled = true; Leave(); }
 
