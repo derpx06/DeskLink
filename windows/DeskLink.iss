@@ -209,6 +209,23 @@ begin
   RenameFile(Name, App + '\' + ExtractFileName(Name) + '.' + IntToStr(Number) + '.old');
 end;
 
+{ Setup writes a file under such a name first. One that was cut off, by the power for instance, leaves them for good. }
+procedure ClearHalfWritten(Folder: String);
+var
+  Found: TFindRec;
+begin
+  DelTree(Folder + '\is-*.tmp', False, True, False);
+  if not FindFirst(Folder + '\*', Found) then Exit;
+  try
+    repeat
+      if (Found.Attributes and FILE_ATTRIBUTE_DIRECTORY <> 0) and (Found.Name <> '.') and (Found.Name <> '..') then
+        ClearHalfWritten(Folder + '\' + Found.Name);
+    until not FindNext(Found);
+  finally
+    FindClose(Found);
+  end;
+end;
+
 { Renames, so it works with a program in use and needs no room on the disk. }
 function Move(Name, Target: String): Boolean;
 var
@@ -336,6 +353,7 @@ begin
     App := ExpandConstant('{app}');
     Before := App + '\before-update';
     { There is one already when an update was cut off, by the power for instance: first everything as it was. }
+    ClearHalfWritten(App);
     Free := PutBack;
     if Free then begin
       KeepTheRest;
@@ -375,6 +393,7 @@ begin
   Old := ExpandConstant('{app}\*.old');
   { Of an update that was cut off. }
   Unfinished := ExpandConstant('{app}\before-update');
+  ClearHalfWritten(ExpandConstant('{app}'));
   Exec(Helper, '--leave', '', SW_HIDE, ewWaitUntilTerminated, Ended);
   Exec(ExpandConstant('{app}\DeskLink.exe'), '--uninstall', '', SW_HIDE, ewWaitUntilTerminated, Ended);
   { The terminals' helper ends a moment after its last terminal. After an update it runs from a renamed file. }
@@ -409,12 +428,12 @@ end;
   (control/src/os/setup.rs). Asked while our copy of the program is still here. }
 procedure EndFullControl;
 var
-  Program: String;
+  Helper: String;
   Ended: Integer;
 begin
-  Program := ExpandConstant('{app}\desklink-control.exe');
-  if not RegKeyExists(HKLM64, 'SOFTWARE\DeskLink\Control') or not FileExists(Program) then Exit;
-  if not Exec(Program, 'off', '', SW_HIDE, ewWaitUntilTerminated, Ended) or (Ended <> 0) then
+  Helper := ExpandConstant('{app}\desklink-control.exe');
+  if not RegKeyExists(HKLM64, 'SOFTWARE\DeskLink\Control') or not FileExists(Helper) then Exit;
+  if not Exec(Helper, 'off', '', SW_HIDE, ewWaitUntilTerminated, Ended) or (Ended <> 0) then
     SuppressibleMsgBox('The helper for full control could not be removed.' + #13#10#13#10 + 'It is still on. Install DeskLink again, turn full control off in the device''s settings, then remove DeskLink.',
       mbInformation, MB_OK, IDOK);
 end;
