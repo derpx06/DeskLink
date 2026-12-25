@@ -5,11 +5,11 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <link rel="icon" href="../app-icon.svg" type="image/svg+xml">
   <title>Download · DeskLink</title>
-  <meta name="description" content="Download DeskLink for Android and Linux: the APK and the Flatpak from GitHub Releases, with checksums. Google Play, AUR, .deb and .rpm are coming.">
+  <meta name="description" content="Install DeskLink on your Linux computer with one command. Free and open source, no account.">
   <link rel="canonical" href="https://desklink.derpx06.com/download/">
   <meta property="og:type" content="website">
   <meta property="og:title" content="Download DeskLink">
-  <meta property="og:description" content="Install DeskLink on your Linux computer and your Android phone. Free and open source, no account.">
+  <meta property="og:description" content="Install DeskLink on your Linux computer with one command. Free and open source, no account.">
   <meta property="og:image" content="https://desklink.derpx06.com/og.png">
   <meta property="og:url" content="https://desklink.derpx06.com/download/">
   <meta property="og:site_name" content="DeskLink">
@@ -18,7 +18,7 @@
   <meta property="og:image:alt" content="DeskLink: your phone and desktop, finally one">
   <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:title" content="Download DeskLink">
-  <meta name="twitter:description" content="Install DeskLink on your Linux computer and your Android phone. Free and open source, no account.">
+  <meta name="twitter:description" content="Install DeskLink on your Linux computer with one command. Free and open source, no account.">
   <meta name="twitter:image" content="https://desklink.derpx06.com/og.png">
   <link rel="apple-touch-icon" href="../apple-touch-icon.png">
   <meta name="theme-color" content="#fbfaff" media="(prefers-color-scheme: light)">
@@ -35,48 +35,46 @@
     <header class="mast">
     <p class="kicker">Version 0.3 beta</p>
     <h1>Get <em>DeskLink</em></h1>
-    <p class="lede">Install it on your Linux computer and on your Android phone, then pair them with a QR code. Free and open source, no account.</p>
+    <p class="lede">Three short steps. Free and open source, no account.</p>
     </header>
 
-    <h2 id="linux">Linux computer</h2>
-    <div class="panel">
-      <h3>One command, any distribution</h3>
-      <p>Open a terminal and run:</p>
-      <div class="line"><code><span class="w">curl</span> <span class="w">-fsSL</span> https:/<wbr>/<wbr>desklink.derpx06.com/<wbr>install.sh <span class="w">| sh</span></code><button type="button" data-copy="curl -fsSL https://desklink.derpx06.com/install.sh | sh">Copy</button></div>
-      <p>It picks the right package for your computer, checks the download and installs it. Run it again to update. If it says <code>curl</code> is missing, use <code class="wrap">wget -qO- https://desklink.derpx06.com/install.sh | sh</code>. For Intel and AMD computers (64-bit). <a href="https://github.com/derpx06/DeskLink/blob/master/packaging/install.sh" rel="noopener">Read the script</a>.</p>
-    </div>
-    <h3 id="packages">Or download a package</h3>
-    <p>Download the one for your distribution, then run the command under it in the folder you saved it to.</p>
-    <div class="panels">
-      <div class="panel"><h3>Ubuntu</h3><p>24.04 and newer, Linux Mint 22, Pop!_OS 24.04, Zorin OS 18.</p><p><a class="btn" href="https://github.com/derpx06/DeskLink/releases/download/v{{version}}/desklink-ubuntu-amd64.deb">Download</a></p><p><code class="wrap">sudo apt install ./desklink-ubuntu-amd64.deb</code></p></div>
-      <div class="panel"><h3>Debian</h3><p>Debian 13.</p><p><a class="btn" href="https://github.com/derpx06/DeskLink/releases/download/v{{version}}/desklink-debian-amd64.deb">Download</a></p><p><code class="wrap">sudo apt install ./desklink-debian-amd64.deb</code></p></div>
-      <div class="panel"><h3>Fedora</h3><p>Fedora 43 and newer.</p><p><a class="btn" href="https://github.com/derpx06/DeskLink/releases/download/v{{version}}/desklink-fedora-x86_64.rpm">Download</a></p><p><code class="wrap">sudo dnf install ./desklink-fedora-x86_64.rpm</code></p></div>
-      <div class="panel"><h3>openSUSE</h3><p>Tumbleweed.</p><p><a class="btn" href="https://github.com/derpx06/DeskLink/releases/download/v{{version}}/desklink-tumbleweed-x86_64.rpm">Download</a></p><p><code class="wrap">sudo zypper install --allow-unsigned-rpm ./desklink-tumbleweed-x86_64.rpm</code></p></div>
-      <div class="panel"><h3>Arch Linux</h3><p>Arch, Manjaro, EndeavourOS and CachyOS.</p><p><a class="btn" href="https://github.com/derpx06/DeskLink/releases/download/v{{version}}/desklink-arch-x86_64.pkg.tar.zst">Download</a></p><p><code class="wrap">sudo pacman -U ./desklink-arch-x86_64.pkg.tar.zst</code></p></div>
-      <div class="panel"><h3>Any other</h3><p>The Flatpak. It brings everything it needs.</p><p><a class="btn" href="https://github.com/derpx06/DeskLink/releases/download/v{{version}}/desklink-{{version}}-x86_64.flatpak">Download</a></p><p><code class="wrap">flatpak install --user ./desklink-{{version}}-x86_64.flatpak</code></p></div>
-    </div>
-    <p>The Flatpak needs <a href="https://flatpak.org/setup/" rel="noopener">Flatpak</a> and Flathub, where it gets the GNOME runtime. If you have not used Flathub before, run this first:</p>
-    <div class="line"><code><span class="w">flatpak</span> <span class="w">remote-add</span> <span class="w">--user</span> <span class="w">--if-not-exists</span> <span class="w">flathub</span> https:/<wbr>/<wbr>dl.flathub.org/<wbr>repo/<wbr>flathub.flatpakrepo</code><button type="button" data-copy="flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo">Copy</button></div>
-    <p>Debian 12 and Ubuntu 22.04 are too old for the .deb; use the Flatpak. All files are on <a href="https://github.com/derpx06/DeskLink/releases" rel="noopener">GitHub Releases</a>. To build a package yourself, see <a href="https://github.com/derpx06/DeskLink/tree/master/packaging" rel="noopener">packaging/</a>.</p>
-    <p>On NixOS, run it straight from the repository with the flake: <code>nix run github:derpx06/DeskLink</code>.</p>
+    <h2 id="linux">1. On your Linux computer</h2>
+    <p>Open a terminal, paste this line and press Enter:</p>
+    <div class="line"><code><span class="w">curl</span> <span class="w">-fsSL</span> https:/<wbr>/<wbr>desklink.derpx06.com/<wbr>install.sh <span class="w">| sh</span></code><button type="button" data-copy="curl -fsSL https://desklink.derpx06.com/install.sh | sh">Copy</button></div>
+    <p>It finds the right version for your computer and installs it. Run the same line again to update.</p>
 
-    <h2 id="android">Android phone or tablet</h2>
-    <p>Android 7 or newer.</p>
-    <div class="panel">
-      <h3>APK from GitHub Releases</h3>
-      <p>On the phone, open <a href="https://github.com/derpx06/DeskLink/releases" rel="noopener">GitHub Releases</a> and download <code>desklink-<i>version</i>.apk</code> from the newest Android release (tagged <code>android-v…</code>). Open it and allow your browser to install apps when Android asks.</p>
-    </div>
-    <div class="panels">
-      <div class="panel"><h3>Google Play <span class="soon">coming soon</span></h3><p>Automatic updates through the Play Store.</p></div>
-    </div>
+    <h2 id="android">2. On your Android phone or tablet <span class="soon">coming soon</span></h2>
+    <p>The Android app is being finished and is not out yet. Its download will be on this page.</p>
 
-    <h2 id="verify">Check your download</h2>
-    <p>Every release lists the SHA-256 checksum of each file in <code>SHA256SUMS</code>. Download it into the same folder as your file, then run:</p>
-    <div class="line"><code><span class="w">sha256sum</span> <span class="w">--check</span> <span class="w">--ignore-missing</span> <span class="w">SHA256SUMS</span></code><button type="button" data-copy="sha256sum --check --ignore-missing SHA256SUMS">Copy</button></div>
-    <p>It should print <code>OK</code> next to your file. Anything else means the file is damaged or not the one we published: do not install it. To check an APK, download it on a computer and run the same command.</p>
+    <h2 id="next">3. Pair them</h2>
+    <p>Open DeskLink on both and scan the QR code on the computer with the phone. <a href="../support/#pairing">Show&nbsp;me&nbsp;how</a></p>
 
-    <h2 id="next">Next</h2>
-    <p>Open DeskLink on both devices and follow the <a href="../support/#pairing">pairing steps</a>. Something not working? See <a href="../support/">Help</a>. Want to know what DeskLink sends and stores? Read the <a href="../privacy/">privacy policy</a>.</p>
+    <h2 id="more">Something else?</h2>
+    <div class="qa">
+      <details id="packages"><summary>I want to download a file instead</summary>
+        <p>Download the file for your Linux, then run the command beside it in the folder you saved it to.</p>
+        <div class="tbl"><table>
+          <thead><tr><th>Your Linux</th><th>File</th><th>Then run</th></tr></thead>
+          <tbody>
+          <tr><td>Ubuntu 24.04 or newer, Linux Mint 22, Pop!_OS 24.04, Zorin OS 18</td><td><a href="https://github.com/derpx06/DeskLink/releases/download/v{{version}}/desklink-ubuntu-amd64.deb">Download</a></td><td><code class="wrap">sudo apt install ./desklink-ubuntu-amd64.deb</code></td></tr>
+          <tr><td>Debian 13</td><td><a href="https://github.com/derpx06/DeskLink/releases/download/v{{version}}/desklink-debian-amd64.deb">Download</a></td><td><code class="wrap">sudo apt install ./desklink-debian-amd64.deb</code></td></tr>
+          <tr><td>Fedora 43 or newer</td><td><a href="https://github.com/derpx06/DeskLink/releases/download/v{{version}}/desklink-fedora-x86_64.rpm">Download</a></td><td><code class="wrap">sudo dnf install ./desklink-fedora-x86_64.rpm</code></td></tr>
+          <tr><td>openSUSE Tumbleweed</td><td><a href="https://github.com/derpx06/DeskLink/releases/download/v{{version}}/desklink-tumbleweed-x86_64.rpm">Download</a></td><td><code class="wrap">sudo zypper install --allow-unsigned-rpm ./desklink-tumbleweed-x86_64.rpm</code></td></tr>
+          <tr><td>Arch, Manjaro, EndeavourOS, CachyOS</td><td><a href="https://github.com/derpx06/DeskLink/releases/download/v{{version}}/desklink-arch-x86_64.pkg.tar.zst">Download</a></td><td><code class="wrap">sudo pacman -U ./desklink-arch-x86_64.pkg.tar.zst</code></td></tr>
+          <tr><td>Any other (Flatpak)</td><td><a href="https://github.com/derpx06/DeskLink/releases/download/v{{version}}/desklink-{{version}}-x86_64.flatpak">Download</a></td><td><code class="wrap">flatpak install --user ./desklink-{{version}}-x86_64.flatpak</code></td></tr>
+          </tbody>
+        </table></div>
+        <p>The Flatpak also needs <a href="https://flatpak.org/setup/" rel="noopener">Flatpak</a> and Flathub. If you have not used Flathub before, run this first:</p>
+        <div class="line"><code><span class="w">flatpak</span> <span class="w">remote-add</span> <span class="w">--user</span> <span class="w">--if-not-exists</span> <span class="w">flathub</span> https:/<wbr>/<wbr>dl.flathub.org/<wbr>repo/<wbr>flathub.flatpakrepo</code><button type="button" data-copy="flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo">Copy</button></div></details>
+      <details><summary>The command does not work</summary>
+        <p>If it says <code>curl</code> is missing, use <code class="wrap">wget -qO- https://desklink.derpx06.com/install.sh | sh</code>.</p>
+        <p>DeskLink needs a 64-bit Intel or AMD computer. On Debian 12 and Ubuntu 22.04, use the Flatpak from the list above. On NixOS, run <code class="wrap">nix run github:derpx06/DeskLink</code>. Still stuck? See <a href="../support/">Help</a>.</p></details>
+      <details id="verify"><summary>I want to check what I am installing</summary>
+        <p>You can <a href="https://github.com/derpx06/DeskLink/blob/master/packaging/install.sh" rel="noopener">read the install script</a>. It checks every download by itself. All files and the source are on <a href="https://github.com/derpx06/DeskLink/releases" rel="noopener">GitHub</a>.</p>
+        <p>If you downloaded a file yourself, put <code>SHA256SUMS</code> from the same release beside it and run:</p>
+        <div class="line"><code><span class="w">sha256sum</span> <span class="w">--check</span> <span class="w">--ignore-missing</span> <span class="w">SHA256SUMS</span></code><button type="button" data-copy="sha256sum --check --ignore-missing SHA256SUMS">Copy</button></div>
+        <p>It should print <code>OK</code> beside your file. If not, do not install it.</p></details>
+    </div>
   </article>
 </main>
 <!-- @footer -->
