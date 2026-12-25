@@ -1607,3 +1607,23 @@ fn retries_back_off_to_a_minute() {
     let secs: Vec<u64> = (0..6).map(|n| retry_delay(n).as_secs()).collect();
     assert_eq!(secs, [2, 5, 15, 60, 60, 60]);
 }
+
+/// An accent key alone types nothing: the letter after it arrives whole, and one it does not fit keeps the accent.
+#[test]
+fn an_accent_reaches_the_phone_on_its_letter() {
+    let dead = |keyval: u32| unsafe { glib::translate::from_glib::<u32, gdk::Key>(keyval) };
+    let key = key_of;
+    let (typed, waiting) = accented(None, dead(0xfe53));
+    assert!(typed.is_empty() && waiting.is_some());
+    let after = |accent, letter| accented(Some(dead(accent)), letter);
+    assert_eq!(after(0xfe53, key('a')), (vec![key('ã')], None));
+    assert_eq!(after(0xfe51, key('E')), (vec![key('É')], None));
+    assert_eq!(after(0xfe57, key(' ')), (vec![key('"')], None));
+    assert_eq!(after(0xfe51, key('t')), (vec![key('\''), key('t')], None));
+    assert_eq!(
+        after(0xfe51, dead(0xfe51)),
+        (vec![key('\''), key('\'')], None)
+    );
+    let escape = dead(0xff1b);
+    assert_eq!(after(0xfe51, escape), (vec![escape], None));
+}

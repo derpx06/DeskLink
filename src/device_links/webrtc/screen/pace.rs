@@ -62,8 +62,9 @@ impl Line {
     pub(super) fn read(&mut self, now: &Arrivals) {
         // Lost at random (a weak radio) is not a full line: what did arrive came as fast as it left.
         let slower = now.sent_bps * (1.0 - now.lost) / now.arrived_bps.max(1.0);
-        // A few packets say nothing about a line.
-        let telling = now.packets >= 5 && now.arrived_bps > 0.0;
+        // A few packets say nothing about a line. The count is no measure of it: it is the last report's alone, and a phone
+        // reports every 50 ms, so under a megabit nothing it said was believed and the picture stayed as it was.
+        let telling = now.arrived_bps > SLOWEST / 2.0;
         // Arriving as fast as sent, the queue shrinks by what the line carries beyond that.
         let fills = match self.carried {
             Some(carried) if !telling => (now.sent_bps / carried).min(1.0),
@@ -93,7 +94,9 @@ impl Line {
             self.carried = None;
             self.queued = 0.0;
         }
-        if slower > 1.25 || now.lost > 0.15 || (self.queued > 100.0 && slower > 1.05) {
+        // One late or lost packet of a still screen's few is not a full line; a real one shows as a queue at once.
+        let used = now.sent_bps > self.bps * 0.3;
+        if (used && (slower > 1.25 || now.lost > 0.15)) || (self.queued > 100.0 && slower > 1.05) {
             self.full += 1;
             // Under its speed, so the queue runs empty. A single reading may be a hiccup of the radio, and in one next
             // to nothing arrives.
@@ -218,7 +221,7 @@ impl Pace {
                     let least = if late {
                         63
                     } else {
-                        super::max_quantizer_for(next)
+                        super::max_quantizer_for(pace.encode_at.load(Ordering::Relaxed) as u32)
                     };
                     super::set_if_present(&encoder, "max-quantizer", &least.to_string());
                 }
@@ -438,6 +441,10 @@ mod tests {
 
     impl Fake {
         fn turn(&mut self, line: &mut Line, used: f64, noise: f64) {
+            self.turn_of(line, used, noise, 20);
+        }
+
+        fn turn_of(&mut self, line: &mut Line, used: f64, noise: f64, packets: u32) {
             let every = EVERY.as_secs_f64();
             let sent = line.send_at() * used;
             let waiting = self.queue + sent * every;
@@ -453,7 +460,7 @@ mod tests {
             line.read(&Arrivals {
                 sent_bps: sent,
                 arrived_bps: arrived * noise,
-                packets: 20,
+                packets,
                 lost: lost.clamp(0.0, 1.0),
             });
         }
@@ -558,6 +565,40 @@ mod tests {
             });
         }
         assert!(line.for_the_encoder() >= 8_000_000);
+    }
+
+    /// What a phone reports of a line under a megabit: two or three packets at a time.
+    #[test]
+    fn a_phones_small_reports_count_too() {
+        let mut line = Line::new(2_500_000);
+        let mut fake = Fake {
+            carries: 400_000.0,
+            queue: 0.0,
+            holds: 4e5,
+        };
+        let turn = |line: &mut Line, fake: &mut Fake| {
+            fake.turn_of(line, 0.85, 1.0, 2);
+        };
+        (0..75).for_each(|_| turn(&mut line, &mut fake));
+        assert!(line.bps < 600_000.0, "{}", line.bps);
+        fake.carries = 8e6;
+        (0..100).for_each(|_| turn(&mut line, &mut fake));
+        assert!(line.bps > 4e6, "{}", line.bps);
+    }
+
+    #[test]
+    fn a_hiccup_while_little_is_sent_does_not_slow_a_good_line() {
+        let mut line = Line::new(8_000_000);
+        let before = line.bps;
+        for _ in 0..3 {
+            line.read(&Arrivals {
+                sent_bps: 250_000.0,
+                arrived_bps: 190_000.0,
+                packets: 6,
+                lost: 0.2,
+            });
+        }
+        assert_eq!(line.bps, before);
     }
 
     #[test]

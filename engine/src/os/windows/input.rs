@@ -253,6 +253,10 @@ impl Input {
                 if found != -1 {
                     return self.code((found & 0xff) as u16, up);
                 }
+                // Russian, Greek and others have no key for it, but every keyboard has the place shortcuts go by.
+                if character.is_ascii_alphanumeric() {
+                    return self.code(character.to_ascii_uppercase() as u16, up);
+                }
             }
         }
         // As text: right in every layout and language, whatever keys it has.

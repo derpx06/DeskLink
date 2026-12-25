@@ -102,18 +102,46 @@ pub(super) fn retransmit_by_media_section(webrtcbin: &gst::Element) {
             .sdp()
             .as_text()
             .ok()?;
-        // A computer never lists its picture's SSRC ([`without_video_ssrcs`]), only its sound's.
-        let kind = media_kind_of_ssrc(&sdp, ssrc).unwrap_or("video");
-        if jitterbuffer.has_property("do-retransmission", None) {
-            jitterbuffer.set_property("do-retransmission", kind == "video");
+        if let Some(kind) = media_kind_of_ssrc(&sdp, ssrc) {
+            wait_for_repairs(&jitterbuffer, kind == "video");
+            return None;
         }
-        if kind == "video" {
-            jitterbuffer.set_property(JITTER_BUFFER_PROPERTY, REPAIR_WAIT_MS);
-            // Else the very first packet waits that long too, and with it the first picture.
-            jitterbuffer.set_property("faststart-min-packets", 3u32);
-        }
+        // A computer lists the SSRC of neither its picture ([`without_video_ssrcs`]) nor its sound: the first packet says
+        // which it is. Sound made to wait like a picture stopped for 300 ms at every lost packet.
+        let sdp = sdp.to_string();
+        let is_picture = move |packet: &gst::BufferRef| {
+            let mut head = [0u8; 2];
+            packet.copy_to_slice(0, &mut head).ok()?;
+            Some(media_kind_of_payload(&sdp, head[1] & 0x7f)? == "video")
+        };
+        let buffer = jitterbuffer.downgrade();
+        let kinds = gst::PadProbeType::BUFFER | gst::PadProbeType::BUFFER_LIST;
+        jitterbuffer
+            .static_pad("sink")?
+            .add_probe(kinds, move |_, info| {
+                let picture = match &info.data {
+                    Some(gst::PadProbeData::Buffer(packet)) => is_picture(packet),
+                    Some(gst::PadProbeData::BufferList(list)) => list.get(0).and_then(&is_picture),
+                    _ => None,
+                };
+                if let (Some(picture), Some(buffer)) = (picture, buffer.upgrade()) {
+                    wait_for_repairs(&buffer, picture);
+                }
+                gst::PadProbeReturn::Remove
+            });
         None
     });
+}
+
+fn wait_for_repairs(jitterbuffer: &gst::Element, picture: bool) {
+    if jitterbuffer.has_property("do-retransmission", None) {
+        jitterbuffer.set_property("do-retransmission", picture);
+    }
+    if picture {
+        jitterbuffer.set_property(JITTER_BUFFER_PROPERTY, REPAIR_WAIT_MS);
+        // Else the very first packet waits that long too, and with it the first picture.
+        jitterbuffer.set_property("faststart-min-packets", 3u32);
+    }
 }
 
 /// How long a picture waits for a lost packet to be sent again. Packets in order never wait: only one that is missing
@@ -224,6 +252,18 @@ fn media_kind_of_ssrc(sdp: &str, ssrc: u32) -> Option<&str> {
         }
     }
     None
+}
+
+/// The kind of the m-section whose payload types include `payload`: `m=<kind> <port> <proto> <pt> <pt>…`.
+pub(super) fn media_kind_of_payload(sdp: &str, payload: u8) -> Option<&str> {
+    sdp.lines().find_map(|line| {
+        let mut words = line.strip_prefix("m=")?.split_ascii_whitespace();
+        let kind = words.next()?;
+        words
+            .skip(2)
+            .any(|known| known.parse() == Ok(payload))
+            .then_some(kind)
+    })
 }
 
 /// How long a stats request may take before the reading is given up.

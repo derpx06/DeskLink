@@ -1088,8 +1088,8 @@ fn a_falling_target_scales_the_picture_down_and_a_rising_one_waits_before_growin
     assert_eq!(fps_cap_for(8_000_000, 60), 60);
     assert_eq!(fps_cap_for(400_000, 10), 10, "never above what was asked");
     assert_eq!(
-        (max_quantizer_for(400_000), max_quantizer_for(4_000_000)),
-        (56, 50)
+        [400_000, 700_000, 4_000_000].map(max_quantizer_for),
+        [63, 56, 50]
     );
 }
 
@@ -1182,7 +1182,8 @@ fn a_full_picture_is_asked_for_until_one_is_shown() {
         gst::ClockTime,
     >::new()));
     let shown = Arc::new(AtomicU64::new(0));
-    inbound::ask_until_shown(&src, Arc::clone(&shown));
+    let seen = Arc::clone(&shown);
+    inbound::ask_until_shown(&src, move || seen.load(Ordering::Relaxed) > 0);
     let push = || src.push(gst::Buffer::new()).unwrap();
     push();
     push();

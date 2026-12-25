@@ -44,6 +44,75 @@ pub(super) fn key_packet(key: gdk::Key, mods: Mods) -> Option<NetworkPacket> {
     }))
 }
 
+/// The accents a keyboard types before their letter: the keyval, the accent put on a letter, and it alone.
+const ACCENTS: [(u32, char, char); 13] = [
+    (0xfe50, '\u{300}', '`'),
+    (0xfe51, '\u{301}', '\''),
+    (0xfe52, '\u{302}', '^'),
+    (0xfe53, '\u{303}', '~'),
+    (0xfe54, '\u{304}', '\u{af}'),
+    (0xfe55, '\u{306}', '\u{2d8}'),
+    (0xfe56, '\u{307}', '\u{2d9}'),
+    (0xfe57, '\u{308}', '"'),
+    (0xfe58, '\u{30a}', '\u{b0}'),
+    (0xfe59, '\u{30b}', '\u{2dd}'),
+    (0xfe5a, '\u{30c}', '\u{2c7}'),
+    (0xfe5b, '\u{327}', '\u{b8}'),
+    (0xfe5c, '\u{328}', '\u{2db}'),
+];
+
+/// The keyval of a character: Latin-1 as it is, the rest as `0x01000000 + code point`.
+pub(super) fn key_of(character: char) -> gdk::Key {
+    let code = u32::from(character);
+    let keyval = if code < 0x100 {
+        code
+    } else {
+        code + 0x0100_0000
+    };
+    // SAFETY: any u32 is a valid GDK keyval number.
+    unsafe { glib::translate::from_glib(keyval) }
+}
+
+/// What `key` types after the accent that waited, and the accent that waits now. The phone is sent whole letters: a dead
+/// key alone means nothing there, and "ação" arrived as "acao".
+pub(super) fn accented(
+    waiting: Option<gdk::Key>,
+    key: gdk::Key,
+) -> (Vec<gdk::Key>, Option<gdk::Key>) {
+    use glib::translate::IntoGlib;
+    let find = |key: gdk::Key| {
+        let value = key.into_glib();
+        ACCENTS.iter().find(|(dead, ..)| *dead == value)
+    };
+    let Some((_, mark, alone)) = waiting.and_then(find) else {
+        return match find(key) {
+            Some(_) => (Vec::new(), Some(key)),
+            None => (vec![key], None),
+        };
+    };
+    let alone = key_of(*alone);
+    if let Some((_, _, next)) = find(key) {
+        // The same accent twice, or another one: both as they are.
+        return (vec![alone, key_of(*next)], None);
+    }
+    let Some(letter) = key.to_unicode().filter(|letter| !letter.is_control()) else {
+        // Escape, Backspace: the accent is given up.
+        return (vec![key], None);
+    };
+    if letter == ' ' {
+        return (vec![alone], None);
+    }
+    let one = glib::normalize(
+        format!("{letter}{mark}"),
+        glib::NormalizeMode::DefaultCompose,
+    );
+    let mut one = one.chars();
+    match (one.next(), one.next()) {
+        (Some(letter), None) => (vec![key_of(letter)], None),
+        _ => (vec![alone, key], None),
+    }
+}
+
 /// What the keymap said for each (key, level), for [`KEY_TTL`] (the user may
 /// switch layout), at most [`KEY_CACHE_MAX`] of them.
 #[derive(Default)]

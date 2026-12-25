@@ -98,6 +98,8 @@ pub(crate) fn clock_format() -> &'static str {
 }
 
 pub(crate) fn lock() {
+    // The lock screen keeps the keys: a pointer still on the phone would leave this computer without any afterwards.
+    crate::device_links::glide::take_back_now();
     // SAFETY: no arguments; it only asks for the lock screen.
     if unsafe { LockWorkStation() } == 0 {
         eprintln!("[DeskLink] {}", super::last_error("Windows did not lock"));

@@ -645,7 +645,12 @@ fn build_incoming_video(pipeline: &gst::Pipeline, pad: &gst::Pad) -> Result<Scre
         }
     });
 
-    ask_until_shown(pad, Arc::clone(&inner.shown));
+    let view = Arc::downgrade(&inner);
+    ask_until_shown(pad, move || {
+        view.upgrade().is_none_or(|view| {
+            view.stopped.load(Ordering::Acquire) || view.shown.load(Ordering::Relaxed) > 0
+        })
+    });
     if crate::debug_logging() {
         watch_inbound(pad, &inner);
     }
@@ -654,11 +659,12 @@ fn build_incoming_video(pipeline: &gst::Pipeline, pad: &gst::Pad) -> Result<Scre
 
 /// Asks for a full picture while packets arrive and none has been shown: after a second, then less and less often.
 /// The decoder asks for itself, but it is only built once a first full picture came through whole; on a line that
-/// loses packets it did not, and the window stayed black with nobody asking.
-pub(super) fn ask_until_shown(pad: &gst::Pad, shown: Arc<AtomicU64>) {
+/// loses packets it did not, and the window stayed black with nobody asking. `over`: one is shown, or the view closed
+/// (the pad outlives it, and every later view of the phone was asked for full pictures by those before it).
+pub(super) fn ask_until_shown(pad: &gst::Pad, over: impl Fn() -> bool + Send + Sync + 'static) {
     let next = Mutex::new((None, std::time::Duration::from_secs(1)));
     pad.add_probe(gst::PadProbeType::BUFFER, move |pad, _| {
-        if shown.load(Ordering::Relaxed) > 0 {
+        if over() {
             return gst::PadProbeReturn::Remove;
         }
         let now = std::time::Instant::now();

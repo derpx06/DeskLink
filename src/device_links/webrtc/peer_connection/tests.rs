@@ -2948,3 +2948,14 @@ fn the_audio_section_asks_for_ten_ms_frames() {
     assert_eq!(last, "m=audio 9 X 111\na=sendrecv\na=ptime:10\n");
     assert_eq!(with_audio_ptime("m=video 9 X 96\r\n"), "m=video 9 X 96\r\n");
 }
+
+/// A computer's stream names no SSRC: its first packet's payload type says whether it is sound or picture.
+#[test]
+fn a_payload_type_tells_sound_from_picture() {
+    let sdp = "v=0\r\nm=audio 9 UDP/TLS/RTP/SAVPF 111\r\na=mid:0\r\nm=video 9 UDP/TLS/RTP/SAVPF 96 97\r\n\
+               m=application 9 UDP/DTLS/SCTP webrtc-datachannel\r\n";
+    let kind = |payload| rtp_tuning::media_kind_of_payload(sdp, payload);
+    assert_eq!(kind(111), Some("audio"));
+    assert_eq!((kind(96), kind(97)), (Some("video"), Some("video")));
+    assert_eq!((kind(9), kind(100)), (None, None));
+}

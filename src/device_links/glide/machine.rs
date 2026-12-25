@@ -140,6 +140,8 @@ pub(super) struct Glide {
     /// Captured before the Activated signal arrived.
     pub(super) pending: VecDeque<(Instant, Captured)>,
     mods: Mods,
+    /// An accent typed for the letter that comes next.
+    accent: Option<gdk::Key>,
     /// Motion not sent yet, and when motion was last sent.
     pub(super) motion: (f64, f64),
     motion_sent: Option<Instant>,
@@ -182,6 +184,7 @@ impl Glide {
             crossed: (0.0, 0.0),
             pending: VecDeque::new(),
             mods: Mods::default(),
+            accent: None,
             motion: (0.0, 0.0),
             motion_sent: None,
             dropped: 0,
@@ -227,6 +230,7 @@ impl Glide {
         // nothing new to wait for.
         let waiting = was.is_none() || self.entering.is_some();
         self.crossed = cursor;
+        self.accent = None;
         self.mods = Mods::default();
         self.motion = (0.0, 0.0);
         self.held.clear();
@@ -483,11 +487,17 @@ impl Glide {
                     out.extend(self.take_back());
                     return out;
                 }
-                if let Some(packet) =
-                    keys(code, self.mods).and_then(|key| key_packet(key, self.mods))
-                {
-                    out.push(Out::Send(packet));
-                }
+                let Some(key) = keys(code, self.mods) else {
+                    return out;
+                };
+                let (typed, waiting) = accented(self.accent.take(), key);
+                self.accent = waiting;
+                out.extend(
+                    typed
+                        .into_iter()
+                        .filter_map(|key| key_packet(key, self.mods))
+                        .map(Out::Send),
+                );
             }
             _ => {}
         }
