@@ -7,8 +7,8 @@ use std::time::Duration;
 use windows_sys::Win32::Foundation::{CloseHandle, HANDLE, INVALID_HANDLE_VALUE};
 use windows_sys::Win32::System::Power::{
     PowerClearRequest, PowerCreateRequest, PowerRegisterSuspendResumeNotification,
-    PowerRequestExecutionRequired, PowerRequestSystemRequired, PowerSetRequest,
-    DEVICE_NOTIFY_SUBSCRIBE_PARAMETERS,
+    PowerRequestDisplayRequired, PowerRequestExecutionRequired, PowerRequestSystemRequired,
+    PowerSetRequest, DEVICE_NOTIFY_SUBSCRIBE_PARAMETERS, POWER_REQUEST_TYPE,
 };
 use windows_sys::Win32::System::SystemInformation::GetTickCount;
 use windows_sys::Win32::System::Threading::{
@@ -20,8 +20,8 @@ use windows_sys::Win32::UI::WindowsAndMessaging::{DEVICE_NOTIFY_CALLBACK, PBT_AP
 /// Alone for this long counts as idle (GNOME's default too).
 const IDLE_AFTER: Duration = Duration::from_secs(300);
 
-/// Keeps the computer awake while it lives. The second request also holds on laptops with "modern standby".
-struct Awake(HANDLE);
+/// Keeps the computer, or its display, awake while it lives.
+struct Awake(HANDLE, &'static [POWER_REQUEST_TYPE]);
 
 // SAFETY: a power request handle may be used from any thread.
 unsafe impl Send for Awake {}
@@ -30,14 +30,28 @@ impl Drop for Awake {
     fn drop(&mut self) {
         // SAFETY: our own handle, closed once.
         unsafe {
-            PowerClearRequest(self.0, PowerRequestSystemRequired);
-            PowerClearRequest(self.0, PowerRequestExecutionRequired);
+            for kind in self.1 {
+                PowerClearRequest(self.0, *kind);
+            }
             CloseHandle(self.0);
         }
     }
 }
 
 pub(super) fn stay_awake(why: &str) -> Result<impl std::any::Any + Send, String> {
+    // The second one also holds on laptops with "modern standby".
+    ask(
+        why,
+        &[PowerRequestSystemRequired, PowerRequestExecutionRequired],
+    )
+}
+
+/// Windows stops drawing on a display it has turned off: a share would stand still.
+pub(super) fn display_on(why: &str) -> Result<impl std::any::Any + Send, String> {
+    ask(why, &[PowerRequestDisplayRequired])
+}
+
+fn ask(why: &str, kinds: &'static [POWER_REQUEST_TYPE]) -> Result<Awake, String> {
     let mut why = super::wide(why);
     let context = REASON_CONTEXT {
         Version: 0, // POWER_REQUEST_CONTEXT_VERSION
@@ -51,13 +65,13 @@ pub(super) fn stay_awake(why: &str) -> Result<impl std::any::Any + Send, String>
     if handle.is_null() || handle == INVALID_HANDLE_VALUE {
         return Err(super::last_error("Windows refused a stay-awake request"));
     }
-    let awake = Awake(handle);
-    // SAFETY: a live handle.
-    if unsafe { PowerSetRequest(awake.0, PowerRequestSystemRequired) } == 0 {
-        return Err(super::last_error("Windows refused to stay awake"));
+    let awake = Awake(handle, kinds);
+    for (at, kind) in kinds.iter().enumerate() {
+        // SAFETY: a live handle. Not every edition has the later ones; the first is what counts.
+        if unsafe { PowerSetRequest(awake.0, *kind) } == 0 && at == 0 {
+            return Err(super::last_error("Windows refused to stay awake"));
+        }
     }
-    // Not every edition has it; the first one is what counts.
-    unsafe { PowerSetRequest(awake.0, PowerRequestExecutionRequired) };
     Ok(awake)
 }
 

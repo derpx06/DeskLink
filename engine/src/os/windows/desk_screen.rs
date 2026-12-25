@@ -72,12 +72,15 @@ impl TryFrom<ScreenSource> for DesktopSource {
 
 impl DesktopSource {
     pub(crate) fn open(self) -> Result<Frames, String> {
+        let lit = super::power::display_on("Showing this screen on your device")
+            .inspect_err(|error| eprintln!("[DeskLink] {error}"))
+            .ok();
         let monitor = match self {
             Self::Secure(device) => {
                 let (element, held) = super::control::pictures(&device)?;
                 return Ok(Frames {
                     element,
-                    held: Some(held),
+                    held: Some(Box::new((held, lit))),
                     pinned: None,
                 });
             }
@@ -94,7 +97,7 @@ impl DesktopSource {
         })?;
         Ok(Frames {
             element,
-            held: None,
+            held: Some(Box::new(lit)),
             pinned: None,
         })
     }
@@ -209,5 +212,16 @@ mod tests {
                 .as_deref(),
             Some(NO_EXTEND)
         );
+    }
+
+    /// Meanwhile `powercfg /requests`, as administrator, names this program under DISPLAY, and no longer afterwards.
+    #[test]
+    #[ignore = "by hand: ask Windows who keeps the display on"]
+    fn the_display_stays_on_while_it_is_shared() {
+        gst::init().unwrap();
+        let frames = DesktopSource::Monitor(None).open().unwrap();
+        std::thread::sleep(std::time::Duration::from_secs(12));
+        drop(frames);
+        std::thread::sleep(std::time::Duration::from_secs(12));
     }
 }
