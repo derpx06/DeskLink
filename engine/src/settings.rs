@@ -52,6 +52,33 @@ impl Now<'_> {
         row(key, kind, &said.title, &said.line)
     }
 
+    /// Only Windows keeps some of its screens from ordinary programs (docs/FULL-CONTROL.md).
+    fn full_control(&self) -> Value {
+        let on = crate::platform::Platform::current()
+            .full_control
+            .is_some_and(|helper| helper.allowed(self.id()));
+        let name = self.name();
+        #[cfg(windows)]
+        let old = crate::os::control::outdated();
+        #[cfg(not(windows))]
+        let old = false;
+        let line = if on && old {
+            "Its helper is from an earlier DeskLink. Turn this off and on again to renew it".to_string()
+        } else if on {
+            format!(
+                "{name} can also use administrator windows, permission prompts and the lock screen, without asking here"
+            )
+        } else {
+            format!(
+                "Lets {name} also use administrator windows, permission prompts and the lock screen, without asking \
+                 here. An administrator approves it once."
+            )
+        };
+        let mut row = row("full_control", "switch", "Full control", &line);
+        row["on"] = json!(on);
+        row
+    }
+
     /// The rows drawn for one entry of `PARTS`.
     fn rows(&self, key: &str) -> Vec<Value> {
         // Without a device only what is this computer's own.
@@ -125,7 +152,12 @@ impl Now<'_> {
             "keep_approval" => {
                 let mut row = self.said(key, "switch");
                 row["on"] = json!(config::keeps_screen_approval(self.id()));
-                vec![row]
+                let mut rows = vec![row];
+                // Computers do not know how to seal their keys for the helper.
+                if self.device.is_some_and(|device| matches!(device.device_type.as_str(), "phone" | "tablet")) {
+                    rows.push(self.full_control());
+                }
+                rows
             }
             "password" => {
                 let set = self.settings.session_password.is_some();

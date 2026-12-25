@@ -1,8 +1,8 @@
-//! The C interface a native window (Windows' C#, later a Mac's Swift) uses. Five functions; everything else is JSON.
+//! The C interface a native window (Windows' C#, later a Mac's Swift) uses. Six functions; everything else is JSON.
 //!
 //! The window *calls* by name (`{"call": "command", "with": {"SendPing": "<device>"}}`) and the engine *says* things to
-//! it: `{"state": …}` whenever what is shown has changed, `{"event": …}`, `{"error": {"words", "lasting"}}`, `{"finished": …}` once each.
-//! `docs/ENGINE-API.md` lists them. A new call is one line in [`answer`].
+//! it: `{"state": …}` whenever what is shown has changed, `{"error": {"words", "lasting"}}` and more, once each.
+//! `docs/ENGINE-API.md` lists them. A new call is one arm in [`answer`] and one row there.
 
 use std::collections::HashMap;
 use std::ffi::{c_char, CString};
@@ -182,6 +182,8 @@ fn start(say: Say) -> Result<(), String> {
     });
     crate::platform::start();
     crate::platform::Platform::current().pty.start_server();
+    #[cfg(windows)]
+    crate::os::control::tell_owed();
     let _ = begin.send(());
     crate::update::start();
     spawn("desklink-housekeeping", || {
@@ -414,7 +416,6 @@ fn answer(call: Call) -> Result<Value, String> {
             }
             return act(&engine.daemon, device.as_deref(), &id);
         }
-        // What moves now, for a page that follows it more closely than the state does.
         // The command line of a DeskLink that was started once more.
         #[cfg(windows)]
         "started_with" => {
@@ -434,6 +435,7 @@ fn answer(call: Call) -> Result<Value, String> {
             let say = engine.say;
             crate::updates::check(move |message| tell(say, &message))?;
         }
+        // What moves now, for a page that follows it more closely than the state does.
         "transfers" => return Ok(json!(files::transfers(&engine.daemon))),
         // The settings: [device, what is searched for]; a switch, a press on a row, the device's edge.
         "settings" => {
@@ -442,6 +444,30 @@ fn answer(call: Call) -> Result<Value, String> {
         }
         "set" => {
             let (device, key, on): (Option<String>, String, bool) = with(call.with)?;
+            // Windows asks an administrator first: the answer comes when the person has given it.
+            #[cfg(windows)]
+            if key == "full_control" {
+                let device = device.unwrap_or_default();
+                let name = (engine.daemon.devices().into_iter())
+                    .find(|known| known.id == device)
+                    .map(|known| known.name)
+                    .ok_or("This device is not paired any more")?;
+                let say = engine.say;
+                crate::os::control::turn(&device, &name, on, move |wrong| {
+                    if let Some(words) = wrong {
+                        tell(
+                            say,
+                            &json!({ "error": { "words": words, "lasting": false } }),
+                        );
+                    }
+                    // Not in the state, so nothing in it changes: said again, and the switch shows how it ended.
+                    if let Some(engine) = ENGINE.get() {
+                        (engine.said.lock().unwrap_or_else(|poisoned| poisoned.into_inner())).clear();
+                    }
+                    look();
+                });
+                return Ok(Value::Null);
+            }
             return settings::set(&engine.daemon, &device.unwrap_or_default(), &key, on);
         }
         "press_setting" => {
@@ -747,6 +773,40 @@ mod tests {
             json!({ "event": event }).to_string(),
             r#"{"event":{"CallRefused":{"message":"Busy"}}}"#
         );
+    }
+
+    /// Every call has its row in `docs/ENGINE-API.md`, and every row a call.
+    #[test]
+    fn every_call_is_in_the_guide() {
+        use std::collections::BTreeSet;
+        // The arms of a `match` on a call's name: the lines that begin with a quoted name at the arms' own depth.
+        fn arms<'a>(source: &'a str, start: &str) -> impl Iterator<Item = &'a str> {
+            let body = source.split_once(start).expect("moved").1;
+            let body = body.split_once("\n}\n").expect("no end").0;
+            (body.lines())
+                .filter(|line| line.starts_with("        \""))
+                .filter_map(|line| line.split_once("=>"))
+                .flat_map(|(names, _)| names.split('"').skip(1).step_by(2))
+        }
+        let calls: BTreeSet<String> = arms(include_str!("api.rs"), "\nfn answer(")
+            .map(String::from)
+            .chain(
+                arms(include_str!("terminals/mod.rs"), "\npub(crate) fn act(")
+                    .map(|name| format!("terminal_{name}")),
+            )
+            .collect();
+        assert!(calls.len() > 90, "{calls:?}");
+        let guide = include_str!("../../docs/ENGINE-API.md");
+        let rows: BTreeSet<String> = (guide.split_once("\n## The calls").unwrap().1)
+            .split("\n## ")
+            .next()
+            .unwrap()
+            .lines()
+            .filter_map(|line| line.strip_prefix("| `")?.split_once(" |"))
+            .flat_map(|(names, _)| names.split('`').step_by(2))
+            .map(String::from)
+            .collect();
+        assert_eq!(calls, rows);
     }
 
     /// Nothing a window sends may bring the process down.

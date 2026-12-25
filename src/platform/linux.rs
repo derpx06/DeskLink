@@ -26,6 +26,7 @@ pub(super) fn platform() -> Platform {
         capture: Arc::new(PortalCapture),
         input: Arc::new(PortalInput),
         hands_free: Arc::new(BluezCalls),
+        full_control: None,
         lacks: &[],
     }
 }

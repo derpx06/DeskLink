@@ -6,6 +6,7 @@
 use std::cell::Cell;
 
 use windows_sys::Win32::Foundation::{POINT, RECT};
+use windows_sys::Win32::System::Shutdown::LockWorkStation;
 use windows_sys::Win32::UI::Input::KeyboardAndMouse::*;
 use windows_sys::Win32::UI::WindowsAndMessaging::{
     GetCursorPos, GetSystemMetrics, SM_CXVIRTUALSCREEN, SM_CYVIRTUALSCREEN, SM_XVIRTUALSCREEN,
@@ -106,12 +107,16 @@ fn special(keysym: i32) -> Option<VIRTUAL_KEY> {
     })
 }
 
+const CTRL: u8 = 1;
+const ALT: u8 = 2;
+const WIN: u8 = 4;
+
 /// The bit of [`Input::held`] for a key that makes a shortcut of a letter.
 fn shortcut_bit(code: VIRTUAL_KEY) -> u8 {
     match code {
-        VK_CONTROL => 1,
-        VK_MENU => 2,
-        VK_LWIN => 4,
+        VK_CONTROL => CTRL,
+        VK_MENU => ALT,
+        VK_LWIN => WIN,
         _ => 0,
     }
 }
@@ -237,7 +242,23 @@ impl Input {
             } else {
                 self.held.get() & !bit
             });
+            // From a program Windows takes neither this nor the next one as keys.
+            if code == VK_DELETE && self.held.get() == CTRL | ALT {
+                return if pressed { super::ctrl_alt_del() } else { Ok(()) };
+            }
             return self.code(code, up);
+        }
+        if self.held.get() == WIN && matches!(u8::try_from(keysym), Ok(b'l' | b'L')) {
+            if !pressed {
+                return Ok(());
+            }
+            // Any other key between: the Windows key alone would open Start as it is let go.
+            self.code(VK_CONTROL, 0).and(self.code(VK_CONTROL, KEYEVENTF_KEYUP))?;
+            // SAFETY: no arguments; it only asks for the lock screen.
+            return match unsafe { LockWorkStation() } {
+                0 => Err(super::last_error("Windows did not lock this computer")),
+                _ => Ok(()),
+            };
         }
         let Some(character) = character(keysym) else {
             return Err(format!(

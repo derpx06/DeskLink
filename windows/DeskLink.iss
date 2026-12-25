@@ -405,10 +405,27 @@ begin
       mbInformation, MB_OK);
 end;
 
+{ Full control lives outside this folder and belongs to the administrator: its helper takes itself away when asked
+  (control/src/os/setup.rs). Asked while our copy of the program is still here. }
+procedure EndFullControl;
+var
+  Program: String;
+  Ended: Integer;
+begin
+  Program := ExpandConstant('{app}\desklink-control.exe');
+  if not RegKeyExists(HKLM64, 'SOFTWARE\DeskLink\Control') or not FileExists(Program) then Exit;
+  if not Exec(Program, 'off', '', SW_HIDE, ewWaitUntilTerminated, Ended) or (Ended <> 0) then
+    SuppressibleMsgBox('The helper for full control could not be removed.' + #13#10#13#10 + 'It is still on. Install DeskLink again, turn full control off in the device''s settings, then remove DeskLink.',
+      mbInformation, MB_OK, IDOK);
+end;
+
 { The person's own things stay unless they say otherwise: DeskLink installed again finds the devices still paired. }
 procedure CurUninstallStepChanged(Step: TUninstallStep);
 begin
-  if Step = usUninstall then SayGoodbye;
+  if Step = usUninstall then begin
+    SayGoodbye;
+    EndFullControl;
+  end;
   if (Step = usPostUninstall) and not UninstallSilent then begin
     CloseFirewall;
     if MsgBox('Delete your DeskLink data too?' + #13#10#13#10 + 'Your notes, paired devices, contacts and settings on this computer would be gone for good. Files you received stay.',

@@ -354,6 +354,11 @@ impl PairingContext {
         // Terminals outlive the WebRTC peer, so closing the peer below would
         // leave the phone's attachments and write leases behind.
         crate::device_links::webrtc::terminal_bridge::revoke_device(device_id);
+        if remove_trust {
+            if let Some(full) = crate::platform::Platform::current().full_control {
+                full.forget(device_id);
+            }
+        }
         // Nor may a screen stay open for a device that is no longer trusted.
         crate::device_links::webrtc::coordinator::drop_parked_share(device_id);
         if remove_trust {

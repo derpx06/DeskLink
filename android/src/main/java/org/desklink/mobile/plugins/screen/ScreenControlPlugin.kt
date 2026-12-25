@@ -77,6 +77,15 @@ class ScreenControlPlugin : Plugin() {
      * clears this, and repeats the request. */
     var passwordPrompt by mutableStateOf<PasswordPrompt?>(null)
 
+    /** The certificate of another full-control helper than the one remembered for this computer: the viewer asks the person about it. */
+    var changedHelper by mutableStateOf<ByteArray?>(null)
+
+    /** Full control's helper itself said that one of Windows' own screens is shown (the lock screen, a permission prompt). */
+    var windowsScreen by mutableStateOf(false)
+
+    /** Full control ended while the screen is shown: said once, for the input is not sealed any more. */
+    var fullControlEnded by mutableStateOf(false)
+
     /** [control]: the refused request was for control, not the view. */
     data class PasswordPrompt(val wrong: Boolean, val control: Boolean)
     private val frameSeen = AtomicBoolean(false)
@@ -383,6 +392,9 @@ class ScreenControlPlugin : Plugin() {
     }
 
     private fun resetView() {
+        changedHelper = null
+        windowsScreen = false
+        fullControlEnded = false
         remoteControlRefused = false
         controlDenial = null
         desktopTextFocus = DesktopTextFocus()

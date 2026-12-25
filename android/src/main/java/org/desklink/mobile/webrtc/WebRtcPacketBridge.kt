@@ -57,7 +57,8 @@ object WebRtcPacketBridge {
     }
 
     private fun isReplaceablePointerMotion(packet: NetworkPacket): Boolean {
-        val hasMotion = listOf("dx", "dy", "x", "y").any(packet::has)
+        // `motion` is what sealed input says of itself: its real body cannot be read here (ControlLink).
+        val hasMotion = listOf("dx", "dy", "x", "y").any(packet::has) || packet.getBoolean("motion", false)
         if (!hasMotion) return false
         if (packet.type != DeskLinkProtocol.PACKET_TYPE_MOUSEPAD_REQUEST) return false
         val discrete = listOf(

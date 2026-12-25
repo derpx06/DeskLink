@@ -93,7 +93,7 @@ pub(crate) fn desklink_config_root() -> PathBuf {
         .join("desklink")
 }
 
-pub(super) fn config_dir() -> PathBuf {
+pub(crate) fn config_dir() -> PathBuf {
     dirs::config_dir()
         .unwrap_or_else(std::env::temp_dir)
         .join("desklink")

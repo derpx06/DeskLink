@@ -3,7 +3,7 @@ name: Windows
 on:
   push:
     branches: [master]
-    paths: &paths ['windows/**', 'engine/**', 'src/**', 'core/**', 'relay/**', '.github/workflows/windows.yml']
+    paths: &paths ['windows/**', 'engine/**', 'control/**', 'src/**', 'core/**', 'relay/**', '.github/workflows/windows.yml']
   pull_request:
     paths: *paths
   # The release workflow takes the two setups from here.
@@ -54,7 +54,7 @@ jobs:
             ~/.cargo/registry
             ~/.cargo/git
             engine/target
-          key: windows-${{ matrix.arch }}-${{ hashFiles('engine/Cargo.lock') }}
+          key: windows-${{ matrix.arch }}-${{ hashFiles('engine/Cargo.lock', 'control/Cargo.lock') }}
           restore-keys: windows-${{ matrix.arch }}-
 
       - name: GStreamer and Inno Setup
@@ -84,7 +84,13 @@ jobs:
           '{ "sdk": { "version": "10.0.100", "rollForward": "latestFeature" } }' > global.json
 
       - name: Engine
-        run: cargo build --release --locked --manifest-path engine/Cargo.toml
+        run: |
+          cargo build --release --locked --manifest-path engine/Cargo.toml
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          cargo build --release --locked --manifest-path control/Cargo.toml --target-dir engine/target
+
+      - name: Full control tests
+        run: cargo test --locked --manifest-path control/Cargo.toml --target-dir engine/target --config 'profile.dev.debug=0'
 
       - name: Engine tests
         run: |

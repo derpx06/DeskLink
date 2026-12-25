@@ -2,6 +2,7 @@
 
 pub(crate) mod autostart;
 pub(crate) mod checks;
+pub(crate) mod control;
 pub(crate) mod desk_clipboard;
 pub(crate) mod desk_notes;
 pub(crate) mod desk_players;
@@ -18,6 +19,7 @@ pub(crate) mod platform;
 mod power;
 mod registry;
 mod ring;
+pub(crate) mod screens;
 pub(crate) mod send_to;
 pub(crate) mod setup;
 pub(crate) mod terminal;
@@ -61,6 +63,11 @@ pub(crate) fn use_own_parts() {
 /// The registry and other Win32 calls take NUL-terminated UTF-16.
 fn wide(text: &str) -> Vec<u16> {
     text.encode_utf16().chain([0]).collect()
+}
+
+/// Windows lets only the system itself press these: with full control the helper does.
+fn ctrl_alt_del() -> Result<(), String> {
+    Err("Only full control can press Ctrl+Alt+Del here. On this computer, open DeskLink's settings and turn on Full control for this device.".into())
 }
 
 /// A failed Win32 call in the system's own words, for the log.

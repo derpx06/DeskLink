@@ -155,7 +155,7 @@ public sealed partial class SettingView : UserControl
         "downloads" => "\uE896",
         "file_manager" => "\uE72D",
         "gallery" => "\uE91B",
-        "glide" or "remote_control" or "keep_approval" => "\uE962",
+        "glide" or "remote_control" or "keep_approval" or "full_control" => "\uE962",
         "edge" => "\uE7F4",
         "glide_again" => "\uE7BA",
         "password" => "\uE8D7",

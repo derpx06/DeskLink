@@ -46,6 +46,13 @@ pub(crate) fn dispatch_desktop_remote_input(
             .ok_or_else(|| "DeskLink remote session has not started".to_string())?;
         authorize_desktop_remote_input(session, packet, &binding.device_id, now_millis())?
     };
+    // Sealed for the helper, which alone can open it and has its own limits.
+    if let (Some(number), Some(sealed)) = (packet.get_i64("sealed"), packet.get_str("ct")) {
+        return match crate::platform::Platform::current().full_control {
+            Some(full) => full.sealed(&binding.device_id, number, sealed),
+            None => Err("This computer has no helper for full control".into()),
+        };
+    }
     // Not past what a person (or glide, 500 a second) can produce, and never
     // a backlog: while the portal is slow or wedged, input waiting seconds
     // would be replayed as stale clicks and keys when it came back. Releases

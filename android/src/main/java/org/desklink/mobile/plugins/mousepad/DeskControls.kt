@@ -388,6 +388,29 @@ private fun NameBar(deviceName: String, rttMs: Long?, live: Boolean, extend: Boo
 }
 
 /**
+ * On one of Windows' own screens (the lock screen, a permission prompt), and only there: full control's helper said so itself, under
+ * the seal, so a drawing of such a screen never has it (docs/FULL-CONTROL.md). It stays when the bars go.
+ */
+@Composable
+internal fun WindowsScreenMark(modifier: Modifier = Modifier) {
+    val c = chrome()
+    Row(
+        modifier
+            .windowInsetsPadding(WindowInsets.displayCutout)
+            .padding(top = 68.dp)
+            .background(c.notice, BarShape)
+            .border(1.dp, c.edge, BarShape)
+            .padding(horizontal = 12.dp, vertical = 6.dp)
+            .semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite },
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Icon(painterResource(R.drawable.sym_shield), contentDescription = null, tint = c.noticeIcon, modifier = Modifier.size(18.dp))
+        Text(stringResource(R.string.full_control_windows_screen), style = org.desklink.mobile.ui.compose.DeskLinkType.meta, color = c.ink)
+    }
+}
+
+/**
  * The flat notice over the picture: what is missing (a headline), why (the computer's own words, at most two lines), one action
  * (Ask again, only when asking again can change something) and a dismiss. A polite live region, so it is read when it appears.
  */

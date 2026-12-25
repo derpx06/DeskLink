@@ -359,7 +359,8 @@ impl WebRtcPacketBridge {
     }
 
     fn is_replaceable_pointer_motion(packet: &NetworkPacket) -> bool {
-        let has_motion = ["dx", "dy", "x", "y"]
+        // `motion`: what a sealed packet says of itself (docs/FULL-CONTROL.md).
+        let has_motion = ["dx", "dy", "x", "y", "motion"]
             .iter()
             .any(|key| packet.body.contains_key(*key));
         if !has_motion {

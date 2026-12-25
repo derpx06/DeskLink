@@ -17,6 +17,7 @@ pub(crate) fn adapters() -> Platform {
         capture: Arc::new(Windows),
         input: Arc::new(Windows),
         hands_free: Arc::new(Windows),
+        full_control: Some(Arc::new(super::control::Helper)),
         lacks: &[NO_EXTEND_CAP, NO_MIC_CAP, NO_UNLOCK_CAP, NO_DND_CAP],
     }
 }
@@ -30,7 +31,8 @@ pub(crate) const NO_CALLS: &str = "DeskLink for Windows cannot take your device'
 
 impl Power for Windows {
     fn inhibit_sleep(&self) -> Result<SleepGuard, String> {
-        super::power::stay_awake("Staying reachable from your device").map(SleepGuard::new)
+        let awake = super::power::stay_awake("Staying reachable from your device")?;
+        Ok(SleepGuard::new((awake, super::control::lid_open())))
     }
 }
 

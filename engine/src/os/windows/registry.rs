@@ -10,7 +10,7 @@ use windows_sys::Win32::System::Registry::{
 use super::wide;
 
 fn read(root: HKEY, key: &str, name: &str, kind: u32) -> Option<Vec<u8>> {
-    let mut data = vec![0u8; 4096];
+    let mut data = vec![0u8; 16 * 1024];
     let mut size = data.len() as u32;
     // SAFETY: NUL-terminated names and a buffer of the size given.
     let status = unsafe {

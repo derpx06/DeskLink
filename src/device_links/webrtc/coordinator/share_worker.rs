@@ -68,10 +68,6 @@ pub(crate) struct Opening<'a> {
 }
 
 impl Opened {
-    /// The number the active screen has once this computer's screens are not the ones the share was opened with (a
-    /// monitor was unplugged): the share is opened again. PipeWire gives no stream this number.
-    pub(crate) const SCREENS_CHANGED: u32 = u32::MAX;
-
     /// Captures the active screen onto `share`'s connection.
     fn capture(&self, share: &Share) -> Result<(), String> {
         let (stream, extend) = (self.portal.active(), share.request.extend);
@@ -566,6 +562,34 @@ fn tell_stopped(device_id: &str, share: &Share, reason: String) {
     let _ = send_remote_session_message(&*share.peer, &share.wire, &stopped);
 }
 
+/// The helper for full control at work for one share (docs/FULL-CONTROL.md); it ends with it.
+struct FullShare {
+    device_id: String,
+    helper: Arc<dyn crate::platform::FullControl>,
+}
+
+impl FullShare {
+    fn begin(device_id: &str) -> Option<Self> {
+        let helper = crate::platform::Platform::current().full_control?;
+        // One that does not answer yet may still come: the share asks again and again whether it is there.
+        let there = helper.begin(device_id);
+        (there || helper.allowed(device_id)).then(|| Self {
+            device_id: device_id.to_string(),
+            helper,
+        })
+    }
+
+    fn secure(&self) -> Option<bool> {
+        self.helper.secure(&self.device_id)
+    }
+}
+
+impl Drop for FullShare {
+    fn drop(&mut self) {
+        self.helper.end(&self.device_id);
+    }
+}
+
 /// Shows this computer's screen to one device until the share ends: consent (unless `kept` is still open), capture, input.
 fn share_screen(device_id: &str, share: &Share, kept: Option<Opened>) -> ShareEnd {
     use std::sync::atomic::Ordering;
@@ -584,6 +608,8 @@ fn share_screen(device_id: &str, share: &Share, kept: Option<Opened>) -> ShareEn
     );
     let receiver = &share.receiver;
     let over = || ShareEnd::Over(None);
+    // Where the OS keeps some screens from ordinary programs, the helper goes with the share.
+    let full = FullShare::begin(&device_id);
 
     // A computer viewer is told `view-granted` at once and every
     // `GRANTED_RESTATE` while the person here answers the prompt: each one
@@ -866,6 +892,10 @@ fn share_screen(device_id: &str, share: &Share, kept: Option<Opened>) -> ShareEn
             debug_log!("[DeskLink] Screen sound not offered: {error}");
         }
     }
+    if let Some(full) = &full {
+        full.helper.greet(&device_id);
+        full.helper.show_screen(&device_id, opened.shown.get());
+    }
     // S1: the ready and control answers are out; now wait for the input
     // region, which only the first tap needs.
     portal.settle_input(&cancel);
@@ -896,6 +926,9 @@ fn share_screen(device_id: &str, share: &Share, kept: Option<Opened>) -> ShareEn
             eprintln!("[DeskLink] Could not switch screens: {error}");
         }
         shown.set((shown.get() + 1) % portal.stream_count().max(1));
+        if let Some(full) = &full {
+            full.helper.show_screen(&device_id, shown.get());
+        }
         pending_ready.set(Some((next, std::time::Instant::now())));
         debug_log!(
             "[DeskLink] Desktop share for {device_id} switched to a {}x{} screen",
@@ -987,6 +1020,11 @@ fn share_screen(device_id: &str, share: &Share, kept: Option<Opened>) -> ShareEn
     let mut last_lock_check = std::time::Instant::now();
     // The lock screen that stopped the capture is gone: it starts anew.
     let mut unlocked = false;
+    // The OS's own screen came or went: the picture is taken by the helper, or no longer.
+    let see = || full.as_ref().and_then(FullShare::secure);
+    let by_helper = || (full.as_ref()).is_some_and(|full| full.helper.linked(&full.device_id));
+    let mut seen = see();
+    let mut held_input = false;
     'serve: loop {
         // The desk's stop, even when its `Stop` command found the queue full.
         if cancel.load(Ordering::Acquire) {
@@ -1014,7 +1052,12 @@ fn share_screen(device_id: &str, share: &Share, kept: Option<Opened>) -> ShareEn
         // again.
         if last_lock_check.elapsed() >= std::time::Duration::from_secs(1) {
             last_lock_check = std::time::Instant::now();
-            let locked = crate::desktop_env::locked_sampled();
+            // With the helper the lock screen is a screen like any other, once the device has proved itself to it.
+            let locked = if by_helper() {
+                Some(false)
+            } else {
+                crate::desktop_env::locked_sampled()
+            };
             let kind = match (lock_paused, locked) {
                 (false, Some(true)) => Some(remote_session::ControlKind::PauseLocked),
                 (true, Some(false)) => Some(remote_session::ControlKind::Resume),
@@ -1029,11 +1072,27 @@ fn share_screen(device_id: &str, share: &Share, kept: Option<Opened>) -> ShareEn
                 }
             }
             // Another screen is where this one was, or the taps land elsewhere: opened again, as after a new resolution.
-            if !lock_paused && portal.active().node_id == Opened::SCREENS_CHANGED {
+            if !lock_paused
+                && portal.active().node_id
+                    == crate::device_links::webrtc::desktop_session::PortalStream::SCREENS_CHANGED
+            {
                 debug_log!("[DeskLink] This computer's screens changed; opening the share to {device_id} again");
                 again = true;
                 break;
             }
+        }
+        let now_seen = see();
+        if now_seen != seen {
+            // Between the ordinary desktop and no helper nothing changes for the picture.
+            unlocked |= now_seen == Some(true) || seen == Some(true);
+            seen = now_seen;
+        }
+        if let Some(full) = &full {
+            let holds = peer_input_active(&device_id);
+            if held_input && !holds {
+                full.helper.let_go(&device_id);
+            }
+            held_input = holds;
         }
         // A scroll gesture ends when its steps stop coming.
         if scroll_open.is_some_and(|last| last.elapsed() >= SCROLL_FINISH_AFTER) {
@@ -1042,7 +1101,9 @@ fn share_screen(device_id: &str, share: &Share, kept: Option<Opened>) -> ShareEn
         }
         // Capture watchdog; see `CAPTURE_STALL`.
         let frames = peer.desktop_screen_frames_sent();
-        let held_by_the_lock = LOCK_STOPS_CAPTURE && lock_paused;
+        // Nor does the helper show its screens before that.
+        let held_by_the_lock =
+            LOCK_STOPS_CAPTURE && (lock_paused || (seen == Some(true) && !by_helper()));
         let fresh_start = std::mem::take(&mut unlocked);
         let check = if fresh_start {
             CaptureCheck::Rebuild
@@ -1073,7 +1134,7 @@ fn share_screen(device_id: &str, share: &Share, kept: Option<Opened>) -> ShareEn
                 if fresh_start {
                     // Not a failure of the capture: it has all its tries.
                     restarts = 0;
-                    debug_log!("[DeskLink] Unlocked; starting the capture for {device_id} anew");
+                    debug_log!("[DeskLink] Another desktop is in front; starting the capture for {device_id} anew");
                 } else {
                     restarts += 1;
                     debug_log!(
@@ -1092,6 +1153,9 @@ fn share_screen(device_id: &str, share: &Share, kept: Option<Opened>) -> ShareEn
         }
         let wait = if scroll_open.is_some() || pending_ready.get().is_some() {
             SCROLL_FINISH_AFTER
+        } else if full.is_some() {
+            // A permission prompt should not take half a second to be seen.
+            std::time::Duration::from_millis(100)
         } else {
             std::time::Duration::from_millis(500)
         };

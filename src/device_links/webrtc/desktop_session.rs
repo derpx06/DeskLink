@@ -21,6 +21,12 @@ pub(crate) struct PortalStream {
     pub pipewire_serial: Option<u64>,
 }
 
+impl PortalStream {
+    /// The number the active screen has once this computer's screens are not the ones the share was opened with (a
+    /// monitor was unplugged): the share is opened again. PipeWire gives no stream this number.
+    pub(crate) const SCREENS_CHANGED: u32 = u32::MAX;
+}
+
 /// What `start` says when the portal granted no screen: with a restore
 /// token, usually a token for a screen layout that no longer exists.
 pub(crate) const NO_SCREEN_STREAM: &str = "Desktop portal returned no screen stream";

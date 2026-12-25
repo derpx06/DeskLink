@@ -10,22 +10,84 @@ import android.app.Activity
 import android.content.Intent
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
+import android.util.Log
 import android.view.Choreographer
+import androidx.core.content.edit
+import org.desklink.mobile.DeskLinkApplication
 import org.desklink.mobile.NetworkPacket
+import org.desklink.mobile.backends.relay.RelayLinkCrypto
+import org.desklink.mobile.helpers.TrustedDevices
+import org.desklink.mobile.helpers.security.RsaHelper
+import org.desklink.mobile.helpers.security.SslHelper
 import org.desklink.mobile.plugins.Plugin
 import org.desklink.mobile.plugins.PluginFactory.LoadablePlugin
+import org.desklink.mobile.plugins.screen.ScreenControlPlugin
 import org.desklink.mobile.R
 import org.desklink.mobile.protocol.desklinkv9.DeskLinkProtocol
+import org.desklink.mobile.webrtc.ControlLink
 
 @LoadablePlugin
 class MousePadPlugin : Plugin() {
-    var isKeyboardEnabled: Boolean = true
-        private set
-
+    /** Only full control's handshake comes in. Whatever fails in it leaves the input ordinary. */
     override fun onPacketReceived(np: NetworkPacket): Boolean {
-        this.isKeyboardEnabled = np.getBoolean("state", true)
+        if (np.type != DeskLinkProtocol.PACKET_TYPE_CONTROL) return false
+        runCatching { onControlStep(np) }
+            .onFailure { Log.w("DeskLink/Control", "Full control: ${np.getString("k").take(8)} was refused", it) }
         return true
     }
+
+    /** One step from the computer or its full-control helper (docs/FULL-CONTROL.md). */
+    private fun onControlStep(np: NetworkPacket) {
+        val session = coordinator() ?: return
+        val link = session.controlLink()
+        val screen = device.getPlugin(ScreenControlPlugin::class.java)
+        when (np.getString("k")) {
+            "ready" -> startFullControl()
+            "h2" -> {
+                if (link == null) return
+                val fin = link.answer(np, rememberedHelper())
+                if (fin == null) {
+                    screen?.changedHelper = link.helper
+                    return
+                }
+                link.helper?.let { rememberHelper(it) }
+                device.sendPacket(fin)
+            }
+            "on" -> link?.turnOn(np)
+            "front" -> if (link != null) screen?.windowsScreen = link.sees(np)
+            "off" -> {
+                session.setControlLink(null)
+                screen?.changedHelper = null
+                screen?.windowsScreen = false
+                if (link?.isOn == true) screen?.fullControlEnded = true
+            }
+        }
+    }
+
+    /** The person said the computer's new helper is theirs: it is the one remembered from here, and the handshake starts again. */
+    fun trustHelper(certificate: ByteArray) {
+        rememberHelper(certificate)
+        runCatching { startFullControl() }.onFailure { Log.w("DeskLink/Control", "Full control could not start again", it) }
+    }
+
+    private fun startFullControl() {
+        val link = ControlLink(SslHelper.certificate.encoded, RsaHelper.getPrivateKey(context), SystemClock::elapsedRealtime)
+        device.getPlugin(ScreenControlPlugin::class.java)?.let {
+            it.changedHelper = null
+            it.windowsScreen = false
+        }
+        if (coordinator()?.setControlLink(link) == true) device.sendPacket(link.hello())
+    }
+
+    private fun coordinator() = DeskLinkApplication.getInstance().webRtcCoordinator(device.deviceId)
+
+    // With the pairing's own settings, so unpairing forgets it too.
+    private fun rememberedHelper(): ByteArray? =
+        TrustedDevices.getDeviceSettings(context, device.deviceId).getString(KEY_CONTROL_HELPER, null)?.let { RelayLinkCrypto.unb64(it) }
+
+    private fun rememberHelper(certificate: ByteArray) =
+        TrustedDevices.getDeviceSettings(context, device.deviceId).edit { putString(KEY_CONTROL_HELPER, RelayLinkCrypto.b64(certificate)) }
 
     override val displayName: String
         get() = context.getString(R.string.pref_plugin_mousepad)
@@ -170,11 +232,13 @@ class MousePadPlugin : Plugin() {
         if (Looper.myLooper() == Looper.getMainLooper()) post.run() else Handler(Looper.getMainLooper()).post(post)
     }
 
-    override val supportedPacketTypes = emptyArray<String>()
-    override val outgoingPacketTypes = arrayOf(PACKET_TYPE_MOUSEPAD_REQUEST)
+    override val supportedPacketTypes = arrayOf(DeskLinkProtocol.PACKET_TYPE_CONTROL)
+    override val outgoingPacketTypes = arrayOf(PACKET_TYPE_MOUSEPAD_REQUEST, DeskLinkProtocol.PACKET_TYPE_CONTROL)
 
     companion object {
         const val PACKET_TYPE_MOUSEPAD_REQUEST: String = DeskLinkProtocol.PACKET_TYPE_MOUSEPAD_REQUEST
+
+        private const val KEY_CONTROL_HELPER = "controlHelper"
 
         /** Well inside the desktop's per-packet limit even at four bytes a character. */
         const val TEXT_CHUNK_CHARS = 200

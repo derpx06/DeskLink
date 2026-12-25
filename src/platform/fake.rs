@@ -253,6 +253,7 @@ impl Fakes {
             })),
             input: fakes.input.clone(),
             hands_free: Arc::new(NoHandsFree),
+            full_control: None,
             lacks: &[],
         };
         (fakes, platform)

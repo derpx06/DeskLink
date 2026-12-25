@@ -984,6 +984,11 @@ class WebRtcSessionCoordinator(
 
     fun remoteSessionSnapshot(): WebRtcRemoteSessionController.Snapshot = remoteSession.snapshot()
 
+    /** Full control's sealed link; the remote session holds it, so it ends with the view and with the connection. */
+    fun controlLink(): ControlLink? = remoteSession.controlLink()
+
+    fun setControlLink(link: ControlLink?): Boolean = remoteSession.setControlLink(link)
+
     private val typingReports = TypingReports()
 
     /**

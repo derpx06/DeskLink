@@ -222,6 +222,30 @@ pub trait HandsFree: Send + Sync {
     ) -> Result<Box<dyn std::any::Any>, String>;
 }
 
+/// A helper that reaches what the OS keeps from ordinary programs: administrator windows, permission prompts, the lock
+/// screen (docs/FULL-CONTROL.md). The device seals its input for the helper; this side only carries it.
+pub trait FullControl: Send + Sync {
+    /// Whether it was turned on for this device, as it is paired now.
+    fn allowed(&self, device_id: &str) -> bool;
+    /// A share to this device needs the helper. False when it may not or the helper does not answer; harmless twice.
+    fn begin(&self, device_id: &str) -> bool;
+    /// The device can take part now: it is asked to prove itself.
+    fn greet(&self, device_id: &str);
+    fn end(&self, device_id: &str);
+    /// The device's part of proving who is who.
+    fn heed(&self, device_id: &str, body: &serde_json::Map<String, serde_json::Value>);
+    fn sealed(&self, device_id: &str, number: i64, sealed: &str) -> Result<(), String>;
+    /// The device no longer holds input: no key or button stays down.
+    fn let_go(&self, device_id: &str);
+    fn show_screen(&self, device_id: &str, number: usize);
+    /// Whether the OS's own screen is in front, which only the helper sees. `None` while there is no helper.
+    fn secure(&self, device_id: &str) -> Option<bool>;
+    /// Whether device and helper have proved themselves to each other: until then the helper shows and takes nothing.
+    fn linked(&self, device_id: &str) -> bool;
+    /// The device may no longer: it was unpaired, or the person turned it off.
+    fn forget(&self, device_id: &str);
+}
+
 /// One implementation of every service, built once at start-up.
 #[derive(Clone)]
 pub struct Platform {
@@ -236,6 +260,8 @@ pub struct Platform {
     pub capture: Arc<dyn Capture>,
     pub input: Arc<dyn InputInjector>,
     pub hands_free: Arc<dyn HandsFree>,
+    /// Where the OS needs one.
+    pub full_control: Option<Arc<dyn FullControl>>,
     /// What this system can never do, as said in the identity's `caps` (`extend.none`): peers say so instead of
     /// offering it.
     pub lacks: &'static [&'static str],

@@ -1494,6 +1494,12 @@ pub(crate) fn dispatch_webrtc_feature_packet(
             });
             Ok(())
         }
+        crate::device_links::packet::PACKET_TYPE_CONTROL => {
+            if let Some(full) = crate::platform::Platform::current().full_control {
+                full.heed(device_id, &packet.body);
+            }
+            Ok(())
+        }
         PACKET_TYPE_UNLOCK_REQUEST => {
             // Reads the lock state (loginctl): off the peer worker.
             let (device_id, packet) = (device_id.clone(), packet.clone());

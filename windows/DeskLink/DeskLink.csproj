@@ -25,7 +25,7 @@
     <SelfContained>true</SelfContained>
     <JsonSerializerIsReflectionEnabledByDefault>false</JsonSerializerIsReflectionEnabledByDefault>
     <DefineConstants>$(DefineConstants);DISABLE_XAML_GENERATED_MAIN</DefineConstants>
-    <!-- Where desklink_engine.dll and desklink-terminal.exe are. -->
+    <!-- Where desklink_engine.dll, desklink-terminal.exe and desklink-control.exe are. -->
     <EngineDir Condition="'$(EngineDir)' == ''">..\engine\</EngineDir>
   </PropertyGroup>
   <ItemGroup>
@@ -43,6 +43,6 @@
     <Content Include="Assets\**" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
   <ItemGroup>
-    <None Include="$(EngineDir)desklink_engine.dll;$(EngineDir)desklink-terminal.exe" Link="%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="$(EngineDir)desklink_engine.dll;$(EngineDir)desklink-terminal.exe;$(EngineDir)desklink-control.exe" Link="%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

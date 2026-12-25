@@ -91,6 +91,8 @@ import org.desklink.mobile.plugins.screen.ScreenPoint
 import org.desklink.mobile.plugins.screen.ViewWait
 import org.desklink.mobile.ui.compose.DeskLinkDarkTheme
 import androidx.compose.material3.SegmentedButton
+import org.desklink.mobile.ui.compose.components.DeskDialog
+import org.desklink.mobile.ui.compose.components.DialogAction
 import org.desklink.mobile.ui.compose.components.TabularNumbers
 import org.desklink.mobile.ui.compose.components.connectionStatsLabel
 import org.desklink.mobile.ui.compose.components.rememberConnectionStats
@@ -374,6 +376,13 @@ class MousePadActivity : AppCompatActivity(), SharedPreferences.OnSharedPreferen
                 plugin.extendNotice = null
             }
         }
+        val fullControlEnded = plugin?.fullControlEnded == true
+        LaunchedEffect(fullControlEnded) {
+            if (fullControlEnded) {
+                DeskToast.show(this@MousePadActivity, getString(R.string.full_control_ended, DeskNames.of(deviceId)), true)
+                plugin.fullControlEnded = false
+            }
+        }
         // F2: an extended display follows this view's size (a fold, multi-window, a late inset): compared with what the
         // computer was actually asked for, so a request sent without a size is corrected too. Debounced.
         val measured = viewMeasured?.area
@@ -402,12 +411,17 @@ class MousePadActivity : AppCompatActivity(), SharedPreferences.OnSharedPreferen
             requestDesktopScreen()
         }
         ImmersiveDesktop(controlEnabled, live)
+        // The password typed last, and whether it was for control: right once what it was asked for is there.
+        var typed by remember { mutableStateOf<Pair<String, Boolean>?>(null) }
+        org.desklink.mobile.ui.SessionGate.OfferOnceAccepted(
+            this@MousePadActivity, deviceId.orEmpty(), typed?.first, accepted = prompt == null && if (typed?.second == true) controlEnabled else live,
+        ) { typed = null }
         if (plugin != null && prompt != null) {
             SessionPasswordDialog(
                 wrong = prompt.wrong,
                 onSubmit = { password ->
                     DeskLinkApplication.getInstance().setSessionPassword(deviceId, password)
-                    org.desklink.mobile.ui.SessionGate.offerToRemember(this@MousePadActivity, deviceId.orEmpty(), password)
+                    typed = password to prompt.control
                     plugin.passwordPrompt = null
                     // Control is asked for again by the loop above as the prompt clears;
                     // asking here as well would spend two guesses on one password.
@@ -419,6 +433,22 @@ class MousePadActivity : AppCompatActivity(), SharedPreferences.OnSharedPreferen
                     // still leaves the picture.
                     if (prompt.control) controlPasswordDeclined = true else finish()
                 },
+            )
+        }
+        // Another full-control helper answered than the one remembered for this computer: only the person can say whether it is theirs.
+        val changedHelper = plugin?.changedHelper
+        if (plugin != null && prompt == null && changedHelper != null) {
+            DeskDialog(
+                onDismissRequest = { plugin.changedHelper = null },
+                title = stringResource(R.string.full_control_changed_title),
+                // Continue trusts what it names: not on a tap through another window.
+                protectTouches = true,
+                text = { Text(stringResource(R.string.full_control_changed_text, DeskNames.of(deviceId))) },
+                confirm = DialogAction(stringResource(R.string.full_control_changed_continue)) {
+                    plugin.changedHelper = null
+                    mousePadPlugin()?.trustHelper(changedHelper)
+                },
+                dismiss = DialogAction(stringResource(R.string.full_control_changed_not_now)) { plugin.changedHelper = null },
             )
         }
     }
@@ -1019,6 +1049,7 @@ class MousePadActivity : AppCompatActivity(), SharedPreferences.OnSharedPreferen
                     },
                 )
             }
+            if (plugin?.windowsScreen == true) WindowsScreenMark(Modifier.align(Alignment.TopCenter))
             DeskControls(
                 visible = controlsVisible,
                 deviceName = deviceName,
