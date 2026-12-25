@@ -179,10 +179,9 @@ pub(super) fn install_webrtcbin_callbacks(
             // callback must never wait on anything.
             let webrtcbin = element.downgrade();
             std::thread::spawn(move || {
-                let port = webrtcbin
-                    .upgrade()
-                    .and_then(|webrtcbin| selected_local_port(&webrtcbin))?;
-                let size = widen_receive_buffer(port);
+                let webrtcbin = webrtcbin.upgrade()?;
+                let port = selected_local_port(&webrtcbin)?;
+                let size = widen_receive_buffer(&webrtcbin, port);
                 debug_log!("[DeskLink] ICE socket :{port} receive buffer: {size:?} bytes");
                 Some(())
             });

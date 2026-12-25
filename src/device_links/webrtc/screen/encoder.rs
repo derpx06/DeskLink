@@ -45,6 +45,19 @@ pub(super) fn set_encoder_bitrate(encoder: &gst::Element, bits_per_second: u32) 
     }
 }
 
+/// How many threads VP8 is encoded with on a computer of `cores`. libvpx's threads wait for each other by spinning, and
+/// on Windows a spinner gives way to nobody in particular: with as many of them as cores, on a busy computer, one frame
+/// took up to 44 s (4 threads, 4 cores; with 2 it never stalled). So some cores always stay free there, as in browsers.
+fn vp8_threads(cores: usize) -> usize {
+    match cores {
+        _ if !cfg!(windows) => 4,
+        0..=2 => 1,
+        3..=5 => 2,
+        6..=8 => 3,
+        _ => 4,
+    }
+}
+
 /// Everything between a frame source and RTP: scale, convert, frame-rate
 /// cap, leaky queue, low-latency VP8, payloader — in that order.
 ///
@@ -158,7 +171,8 @@ pub(crate) fn encoder_chain(
     encoder.set_property("keyframe-max-dist", fps * 10);
     // Low-latency rate control: libvpx defaults buffer 4–6 s of data,
     // which lets bursts queue instead of shrinking quality.
-    set_if_present(&encoder, "threads", "4");
+    let cores = std::thread::available_parallelism().map_or(1, usize::from);
+    set_if_present(&encoder, "threads", &vp8_threads(cores).to_string());
     set_if_present(&encoder, "buffer-size", "150");
     set_if_present(&encoder, "buffer-initial-size", "100");
     set_if_present(&encoder, "buffer-optimal-size", "120");

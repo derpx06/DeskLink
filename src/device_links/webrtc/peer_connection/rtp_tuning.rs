@@ -189,8 +189,8 @@ pub(crate) fn receive_buffer_is_small() -> bool {
 /// the stream lost 185 packets), and every drop became a PLI and another
 /// keyframe. webrtcbin exposes no socket, so this finds it by port among this
 /// process's descriptors. Returns the size the kernel reports afterwards.
-pub(super) fn widen_receive_buffer(port: u16) -> Option<usize> {
-    crate::sys::udp_sockets_on(port)
+pub(super) fn widen_receive_buffer(webrtcbin: &gst::Element, port: u16) -> Option<usize> {
+    super::super::ice::sockets_on(webrtcbin, port)
         .iter()
         .filter_map(|fd| {
             let socket = socket2::SockRef::from(fd);

@@ -1424,13 +1424,16 @@ fn input_from_a_phone_whose_consent_is_gone_never_reaches_the_pty() {
     // Consent goes away with the phone still attached (the setting was
     // written but `revoke_device` has not run yet).
     set_consent(&phone, false);
-    let idle = session.idle_for();
-    std::thread::sleep(Duration::from_millis(50));
     connection
-        .deliver(connection.chunk_envelope(&id, b"rm -rf ~\r"))
+        .deliver(connection.chunk_envelope(&id, b"echo typed-after\r"))
         .unwrap();
+    // The terminal shows what is typed into it. (Not "was it active": the shell's own first words come any time.)
+    std::thread::sleep(Duration::from_millis(500));
+    let shown = match session.resync(None, 0).unwrap() {
+        Resync::Snapshot { data, .. } | Resync::Bytes { data, .. } => data,
+    };
     assert!(
-        session.idle_for() >= idle,
+        !String::from_utf8_lossy(&shown).contains("typed-after"),
         "input was written after consent was withdrawn"
     );
 

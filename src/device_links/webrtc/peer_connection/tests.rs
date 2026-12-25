@@ -177,7 +177,6 @@ fn a_connected_loopback_pair_reads_as_the_lan() {
 /// Once connected, the ICE socket's receive buffer is wider than the
 /// kernel's default: at the default a phone's keyframe burst overflowed
 /// it, and every dropped packet became a PLI and another keyframe.
-#[cfg(target_os = "linux")]
 #[test]
 fn a_connected_peer_widens_its_ice_socket_receive_buffer() {
     let default = socket2::SockRef::from(&std::net::UdpSocket::bind("127.0.0.1:0").unwrap())
@@ -187,7 +186,7 @@ fn a_connected_peer_widens_its_ice_socket_receive_buffer() {
     wait_for_channel(&pair.answerer_events, WebRtcChannel::Control);
     let port = selected_local_port(&pair.answerer.webrtcbin).unwrap();
     let size = || {
-        crate::sys::udp_sockets_on(port)
+        super::super::ice::sockets_on(&pair.answerer.webrtcbin, port)
             .iter()
             .filter_map(|fd| socket2::SockRef::from(fd).recv_buffer_size().ok())
             .max()
@@ -1271,6 +1270,9 @@ fn loopback_via(
     munge: fn(SignalingMessageType, &str) -> String,
     chaos: Option<Arc<super::super::chaos::Chaos>>,
 ) -> Loopback {
+    // The app has sockets long before a peer. Without one Windows has no network yet in this process, and
+    // libnice cannot even read an address.
+    let _network = std::net::UdpSocket::bind("127.0.0.1:0");
     let watchdog = Watchdog::start(LOOPBACK_LIMIT);
     let relay = move |candidate: &str| match &chaos {
         Some(chaos) => chaos.relay_candidate(candidate),

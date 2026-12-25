@@ -5,7 +5,7 @@ use std::io::{Error, ErrorKind};
 use std::net::{IpAddr, TcpStream};
 use std::os::windows::ffi::OsStrExt;
 use std::os::windows::fs::{FileExt, OpenOptionsExt};
-use std::os::windows::io::{AsRawHandle, AsRawSocket};
+use std::os::windows::io::{AsRawHandle, AsRawSocket, AsSocket, BorrowedSocket};
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
@@ -24,6 +24,7 @@ use windows_sys::Win32::Storage::FileSystem::{
     GetDiskFreeSpaceExW, GetFileInformationByHandle, BY_HANDLE_FILE_INFORMATION,
     FILE_FLAG_BACKUP_SEMANTICS, FILE_FLAG_OPEN_REPARSE_POINT,
 };
+use windows_sys::Win32::System::LibraryLoader::{GetModuleHandleW, GetProcAddress};
 use windows_sys::Win32::System::IO::CancelIoEx;
 
 use super::Interface;
@@ -59,13 +60,50 @@ pub(crate) fn no_follow(options: &mut OpenOptions) -> &mut OpenOptions {
     options.custom_flags(FILE_FLAG_OPEN_REPARSE_POINT)
 }
 
-/// A socket of ours.
-pub(crate) type OwnedSocket = std::os::windows::io::OwnedSocket;
+/// A socket of ours, itself: a duplicate has buffer sizes of its own as far as Windows says.
+pub(crate) struct OwnedSocket(gtk::gio::Socket);
 
-/// Windows has no safe list of a process's own sockets, so theirs keep the size the system gave them.
-// ponytail: libnice's sockets stay at 64 KB here; ask its agent for them if the measured share loses packets.
-pub(crate) fn udp_sockets_on(_port: u16) -> Vec<OwnedSocket> {
-    Vec::new()
+impl AsSocket for OwnedSocket {
+    fn as_socket(&self) -> BorrowedSocket<'_> {
+        // SAFETY: open for as long as the object is, which this borrows.
+        unsafe { BorrowedSocket::borrow_raw(self.0.as_raw_socket()) }
+    }
+}
+
+/// The UDP sockets of libnice's `agent` that are bound to `port`.
+pub(crate) fn sockets_of_agent(agent: &gst::glib::Object, port: u16) -> Vec<OwnedSocket> {
+    use gst::glib::{ffi::GPtrArray, object::ObjectType, translate::FromGlibPtrContainer};
+    type GetSockets =
+        unsafe extern "C" fn(*mut gst::glib::gobject_ffi::GObject, u32, u32) -> *mut GPtrArray;
+    // SAFETY: a library that is loaded (the agent is its), and a name in it.
+    let found = unsafe {
+        GetProcAddress(
+            GetModuleHandleW(windows_sys::w!("nice-10.dll")),
+            c"nice_agent_get_sockets".as_ptr().cast(),
+        )
+    };
+    let Some(found) = found else {
+        return Vec::new();
+    };
+    // Everything is bundled: one stream, the first, with one component.
+    // SAFETY: libnice's documented function, called with an agent that lives through the call; the list is ours.
+    let sockets: Vec<gtk::gio::Socket> = unsafe {
+        let get_sockets: GetSockets = std::mem::transmute(found);
+        FromGlibPtrContainer::from_glib_full(get_sockets(agent.as_ptr(), 1, 1))
+    };
+    sockets
+        .into_iter()
+        .map(OwnedSocket)
+        .filter(|socket| {
+            let socket = socket2::SockRef::from(socket);
+            socket.r#type().ok() == Some(socket2::Type::DGRAM)
+                && socket
+                    .local_addr()
+                    .ok()
+                    .and_then(|address| address.as_socket())
+                    .is_some_and(|address| address.port() == port)
+        })
+        .collect()
 }
 
 /// A delivered file already has the permissions of the folder it is in. It is marked as come from elsewhere, so
