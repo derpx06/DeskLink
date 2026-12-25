@@ -7,7 +7,7 @@
         <ItemsRepeater x:Name="Found">
             <ItemsRepeater.ItemTemplate>
                 <DataTemplate x:DataType="model:DialMatch">
-                    <Button Style="{StaticResource DlQuiet}" Tag="{x:Bind Number}" Click="Pick" Padding="8,6">
+                    <Button Style="{StaticResource DlQuiet}" Tag="{x:Bind Number}" Click="Pick" AutomationProperties.Name="{x:Bind Name}" Padding="8,6">
                         <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
                             <TextBlock Text="{x:Bind Name}" Style="{StaticResource DlStrong}" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" />
                             <TextBlock Grid.Column="1" Text="{x:Bind Number}" Style="{StaticResource DlSmall}" VerticalAlignment="Center" FlowDirection="LeftToRight" />
@@ -28,7 +28,7 @@
             <ItemsRepeater x:Name="Recent">
                 <ItemsRepeater.ItemTemplate>
                     <DataTemplate x:DataType="x:String">
-                        <Button Style="{StaticResource DlQuiet}" Tag="{x:Bind}" Click="Again" Padding="8,6" ToolTipService.ToolTip="Call back">
+                        <Button Style="{StaticResource DlQuiet}" Tag="{x:Bind}" Click="Again" AutomationProperties.Name="{x:Bind}" Padding="8,6" ToolTipService.ToolTip="Call back">
                             <StackPanel Orientation="Horizontal" Spacing="12"><FontIcon Glyph="&#xE81C;" FontSize="14" Foreground="{ThemeResource DlDimBrush}" /><TextBlock Text="{x:Bind}" Style="{StaticResource DlBody}" FlowDirection="LeftToRight" /></StackPanel>
                         </Button>
                     </DataTemplate>

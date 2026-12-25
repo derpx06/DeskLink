@@ -16,7 +16,7 @@
                     <Button x:Name="Refuse" Content="Not now" Click="Decline" />
                     <Button x:Name="TurnOn" Content="Turn on" Click="Accept" Style="{StaticResource AccentButtonStyle}" />
                     <Button x:Name="Retry" Content="Try again" Click="Again" />
-                    <Button x:Name="Open" Click="OpenFolder"><StackPanel Orientation="Horizontal" Spacing="8"><FontIcon Glyph="&#xE838;" FontSize="16" /><TextBlock Text="Open" /></StackPanel></Button>
+                    <Button x:Name="Open" AutomationProperties.Name="Open the Bucket" Click="OpenFolder"><StackPanel Orientation="Horizontal" Spacing="8"><FontIcon Glyph="&#xE838;" FontSize="16" /><TextBlock Text="Open" /></StackPanel></Button>
                     <Button x:Name="More" Width="36" Height="36" Padding="0" Style="{StaticResource SubtleButtonStyle}" AutomationProperties.Name="More" ToolTipService.ToolTip="More">
                         <FontIcon Glyph="&#xE712;" FontSize="16" />
                         <Button.Flyout>

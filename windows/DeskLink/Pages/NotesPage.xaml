@@ -24,7 +24,7 @@
             <StackPanel x:Name="Body" MaxWidth="1160" Padding="44,28,44,40" Spacing="16">
                 <Grid ColumnDefinitions="*,Auto">
                     <TextBlock x:Name="Heading" Text="Notes" Style="{StaticResource DlPageTitle}" />
-                    <Button x:Name="New" Grid.Column="1" Height="36" Style="{StaticResource AccentButtonStyle}" VerticalAlignment="Center" Click="StartNote" ToolTipService.ToolTip="New note (Ctrl+N)">
+                    <Button x:Name="New" AutomationProperties.Name="New note" Grid.Column="1" Height="36" Style="{StaticResource AccentButtonStyle}" VerticalAlignment="Center" Click="StartNote" ToolTipService.ToolTip="New note (Ctrl+N)">
                         <StackPanel Orientation="Horizontal" Spacing="8"><FontIcon Glyph="&#xE710;" FontSize="14" /><TextBlock Text="New note" /></StackPanel>
                     </Button>
                 </Grid>

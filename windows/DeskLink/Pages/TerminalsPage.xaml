@@ -36,7 +36,7 @@
         <!-- The open one. -->
         <Grid x:Name="One" Visibility="Collapsed" Padding="20,14,20,20" RowDefinitions="Auto,*,Auto" ColumnDefinitions="*,Auto" RowSpacing="12">
             <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8" Grid.ColumnSpan="2">
-                <Button Style="{StaticResource DlQuiet}" Click="Back" Height="36" ToolTipService.ToolTip="Back to all terminals">
+                <Button Style="{StaticResource DlQuiet}" Click="Back" AutomationProperties.Name="All terminals" Height="36" ToolTipService.ToolTip="Back to all terminals">
                     <StackPanel Orientation="Horizontal" Spacing="8"><FontIcon Glyph="&#xE72B;" FontSize="14" /><TextBlock x:Name="BackWords" Text="All terminals" /></StackPanel>
                 </Button>
                 <ScrollViewer Grid.Column="1" HorizontalScrollMode="Auto" HorizontalScrollBarVisibility="Hidden" VerticalScrollMode="Disabled" VerticalScrollBarVisibility="Disabled">
@@ -56,7 +56,7 @@
                         <TextBlock x:Name="Called" Style="{StaticResource DlStrong}" VerticalAlignment="Center" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" />
                         <TextBlock x:Name="Size" Grid.Column="1" Style="{StaticResource DlSmall}" VerticalAlignment="Center" Margin="0,0,8,0" TextWrapping="NoWrap" />
                         <Button Grid.Column="2" Style="{StaticResource SubtleButtonStyle}" Width="36" Height="36" Padding="0" Click="OpenWindow" ToolTipService.ToolTip="Open in terminal window" AutomationProperties.Name="Open in terminal window"><FontIcon Glyph="&#xE8A7;" FontSize="16" /></Button>
-                        <Button Grid.Column="3" Style="{StaticResource SubtleButtonStyle}" Height="36" Click="EndIt" ToolTipService.ToolTip="End this session">
+                        <Button Grid.Column="3" Style="{StaticResource SubtleButtonStyle}" Height="36" Click="EndIt" AutomationProperties.Name="End" ToolTipService.ToolTip="End this session">
                             <StackPanel Orientation="Horizontal" Spacing="8"><FontIcon Glyph="&#xE71A;" FontSize="14" Foreground="{ThemeResource DlBadBrush}" /><TextBlock Text="End" Foreground="{ThemeResource DlBadBrush}" /></StackPanel>
                         </Button>
                     </Grid>

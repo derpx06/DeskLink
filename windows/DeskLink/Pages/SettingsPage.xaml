@@ -35,7 +35,7 @@
                 </ListView.ItemTemplate>
             </ListView>
             <Grid x:Name="OnePane" Grid.Column="1" RowDefinitions="Auto,*">
-                <Button x:Name="Back" Style="{StaticResource DlQuiet}" HorizontalAlignment="Left" Height="36" Margin="-8,0,0,8" Click="GoBack" Visibility="Collapsed">
+                <Button x:Name="Back" AutomationProperties.Name="All settings" Style="{StaticResource DlQuiet}" HorizontalAlignment="Left" Height="36" Margin="-8,0,0,8" Click="GoBack" Visibility="Collapsed">
                     <StackPanel Orientation="Horizontal" Spacing="8"><FontIcon Glyph="&#xE72B;" FontSize="14" /><TextBlock Text="All settings" /></StackPanel>
                 </Button>
                 <ScrollViewer x:Name="One" Grid.Row="1" Margin="0,0,-16,0" Padding="0,0,16,0">

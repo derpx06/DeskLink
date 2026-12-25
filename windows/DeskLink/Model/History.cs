@@ -9,6 +9,7 @@ public sealed record EmptyWords(string Title, string Words);
 
 public sealed record HistoryFile(long Ts, string Name, string Path, bool Incoming, bool Here, string Size, string When, string Kind, string? Extension)
 {
+    public override string ToString() => Spoken;
     public string Badge => Extension is { Length: > 0 and < 6 } ? Extension : "FILE";
     public string Line => Here ? $"{Size} · {When}" : "Moved or deleted";
     public string Way => Incoming ? "Received" : "Sent";

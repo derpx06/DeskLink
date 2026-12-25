@@ -22,6 +22,9 @@ public abstract class Entry<T>(string key, T value) : INotifyPropertyChanged
     }
 
     public event PropertyChangedEventHandler? PropertyChanged;
+
+    /// <summary>What a screen reader says of the row.</summary>
+    public override string ToString() => $"{value}";
 }
 
 static class Entries

@@ -23,7 +23,10 @@ public sealed record ListedSetting(SettingRow Row, string? Lead, string? LeadLin
 public sealed class SettingEntry(string key, ListedSetting value) : Entry<ListedSetting>(key, value);
 
 /// <summary>A section in the list of them.</summary>
-public sealed record SectionRow(string Title, string? Line, string Glyph);
+public sealed record SectionRow(string Title, string? Line, string Glyph)
+{
+    public override string ToString() => Line is null ? Title : $"{Title}, {Line}";
+}
 
 public sealed class SectionEntry(string key, SectionRow value) : Entry<SectionRow>(key, value);
 
@@ -40,11 +43,17 @@ public sealed record LookColours(string Ground, string Side, string Page, string
 public sealed record Swatch(string Id, string Name, bool On, string? Light, string? Dark);
 
 /// <summary>A picture to choose by: its name and its colours; with two, the other half is in the second.</summary>
-public sealed record LookChoice(string Name, LookColours Colours, LookColours? Half);
+public sealed record LookChoice(string Name, LookColours Colours, LookColours? Half)
+{
+    public override string ToString() => Name;
+}
 
 public sealed class LookEntry(string key, LookChoice value) : Entry<LookChoice>(key, value);
 
-public sealed record SwatchChoice(string Name, Brush Fill);
+public sealed record SwatchChoice(string Name, Brush Fill)
+{
+    public override string ToString() => Name;
+}
 
 public sealed class SwatchEntry(string key, SwatchChoice value) : Entry<SwatchChoice>(key, value);
 

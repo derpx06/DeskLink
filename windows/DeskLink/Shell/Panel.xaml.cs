@@ -8,6 +8,7 @@ using DeskLink.Views;
 using Microsoft.UI.Composition.SystemBackdrops;
 using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
@@ -111,6 +112,7 @@ public sealed partial class Panel : Window
     {
         var now = Desk.Current;
         (UpdateWords.Text, Update.Visibility) = (Desk.State.Update?.Offer ?? "", Show.IfAny(Desk.State.Update?.Offer));
+        AutomationProperties.SetName(Update, UpdateWords.Text);
         None.Visibility = Show.If(now is null && Desk.State.Phones == "known");
         Who.Visibility = Show.If(now is not null);
         Away.Visibility = Show.If(now is { Shown.Away: true });
@@ -129,6 +131,7 @@ public sealed partial class Panel : Window
         Named.Text = now.Name;
         Dot.Fill = Show.Tone(now.Shown.Tone, Root.ActualTheme);
         Status.Text = now.Shown.Short is { Length: > 0 } detail && now.Shown.Tone == "good" ? $"{now.Shown.Word} \u00B7 {detail}" : now.Shown.Word;
+        AutomationProperties.SetName(Who, string.Join(", ", new[] { now.Name, Status.Text, now.Shown.Battery }.Where(words => !string.IsNullOrEmpty(words))));
         AwayWords.Text = now.Shown.Detail;
         SessionWords.Text = now.Shown.Session ?? "";
         More.Visibility = Show.If(Desk.Paired.Skip(1).Any());

@@ -9,7 +9,7 @@
         <Grid x:Name="Head" ColumnDefinitions="*,Auto">
             <TextBlock x:Name="Heading" Text="Contacts" Style="{StaticResource DlPageTitle}" />
             <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
-                <Button x:Name="Pad" Height="36" ToolTipService.ToolTip="Dial a number (Ctrl+Shift+D)">
+                <Button x:Name="Pad" AutomationProperties.Name="Dial pad" Height="36" ToolTipService.ToolTip="Dial a number (Ctrl+Shift+D)">
                     <StackPanel Orientation="Horizontal" Spacing="8"><FontIcon Glyph="&#xE75F;" FontSize="16" /><TextBlock Text="Dial pad" /></StackPanel>
                     <Button.Flyout><Flyout x:Name="PadFlyout" Placement="BottomEdgeAlignedRight"><people:DialPad Done="PadDone" /></Flyout></Button.Flyout>
                 </Button>
@@ -52,7 +52,7 @@
             </Grid>
 
             <Grid x:Name="OnePane" Grid.Column="1" RowDefinitions="Auto,*" RowSpacing="8">
-                <Button x:Name="Back" Style="{StaticResource DlQuiet}" HorizontalAlignment="Left" Height="36" Click="GoBack" Visibility="Collapsed">
+                <Button x:Name="Back" AutomationProperties.Name="All contacts" Style="{StaticResource DlQuiet}" HorizontalAlignment="Left" Height="36" Click="GoBack" Visibility="Collapsed">
                     <StackPanel Orientation="Horizontal" Spacing="8"><FontIcon Glyph="&#xE72B;" FontSize="14" /><TextBlock Text="All contacts" /></StackPanel>
                 </Button>
                 <Border Grid.Row="1" Style="{StaticResource DlCard}" Padding="0" VerticalAlignment="Stretch">
@@ -67,10 +67,10 @@
                                 </StackPanel>
                                 <StackPanel x:Name="Deeds" Spacing="10">
                                     <StackPanel Orientation="Horizontal" Spacing="8">
-                                        <Button x:Name="CallOne" Height="40" Style="{StaticResource AccentButtonStyle}" Click="CallThis">
+                                        <Button x:Name="CallOne" AutomationProperties.Name="Call on phone" Height="40" Style="{StaticResource AccentButtonStyle}" Click="CallThis">
                                             <StackPanel Orientation="Horizontal" Spacing="10"><FontIcon Glyph="&#xE717;" FontSize="16" /><TextBlock Text="Call on phone" /></StackPanel>
                                         </Button>
-                                        <Button x:Name="WriteOne" Height="40" Click="WriteThis">
+                                        <Button x:Name="WriteOne" AutomationProperties.Name="Message" Height="40" Click="WriteThis">
                                             <StackPanel Orientation="Horizontal" Spacing="10"><FontIcon Glyph="&#xE8BD;" FontSize="16" /><TextBlock Text="Message" /></StackPanel>
                                         </Button>
                                         <Button x:Name="CopyOne" Width="40" Height="40" Padding="0" Click="CopyThis" ToolTipService.ToolTip="Copy number" AutomationProperties.Name="Copy number"><FontIcon Glyph="&#xE8C8;" FontSize="16" /></Button>

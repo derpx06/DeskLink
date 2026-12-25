@@ -5,6 +5,7 @@ using DeskLink.Model;
 using DeskLink.Shell;
 using DeskLink.Theme;
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Controls.Primitives;
 
@@ -57,6 +58,7 @@ public sealed partial class NotesBoard : UserControl
         Fill(Views, now.Views.Select(one => (one.Title, one.Key == view, (Action)(() => { view = one.Key; tag = null; Look(true); }))));
         var book = now.Books.FirstOrDefault(one => one.Id == now.Book);
         BookName.Text = book?.Name ?? "This computer";
+        AutomationProperties.SetName(Book, $"Notebook: {BookName.Text}");
         Fill(Books, now.Books.Select(one => ($"{one.Name} · {one.Notes}", one.Id == now.Book, (Action)(() => { NoteDoing.Do("book", one.Id); Look(true); }))));
         if (book is { Paired: false })
         {

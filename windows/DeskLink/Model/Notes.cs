@@ -42,7 +42,10 @@ public sealed record ReminderForm(bool IsSet, Reminder Reminder, Choice[] Repeat
 public sealed record Reminder(
     long At, string Kind, string Text, string Repeat, int[] Lead, int? Minutes, string Place, long Notified, long? Snooze);
 public sealed record Choice(string Key, string Words);
-public sealed record Lead(int Minutes, string Words);
+public sealed record Lead(int Minutes, string Words)
+{
+    public override string ToString() => Words;
+}
 
 /// <summary>How a note's text is drawn, line by line; no lines when it is too long to style.</summary>
 public sealed record NoteLook(NoteLine[]? Lines, string Count, NoteHeading[]? Outline);
@@ -52,7 +55,10 @@ public sealed record NoteLine(
 public sealed record NoteHeading(int Line, int Level, string Words);
 /// <summary>Replace <c>Start..End</c> with <c>Text</c>, then select <c>From..To</c>.</summary>
 public sealed record NoteEdit(int Start, int End, string Text, int From, int To);
-public sealed record Completion(string Kind, string Id, string Words);
+public sealed record Completion(string Kind, string Id, string Words)
+{
+    public override string ToString() => Words;
+}
 
 /// <summary>The clipboard as shared with the device, newest first.</summary>
 public sealed record Clips(bool On, string About, string? Unchecked, Clip[] Items, EmptyWords None, Need? Step);

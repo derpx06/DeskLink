@@ -4,7 +4,10 @@ namespace DeskLink.Model;
 public sealed record ContactList(int Total, string Line, ContactRow[] Rows, string Empty, Need? Step, long Answers, string? NoRefresh, string? NoCall);
 
 /// <summary>One of them; the first of its letter carries it.</summary>
-public sealed record ContactRow(string Name, string? Under, string? Number, string? Letter, ContactFace Picture);
+public sealed record ContactRow(string Name, string? Under, string? Number, string? Letter, ContactFace Picture)
+{
+    public override string ToString() => Under is null ? Name : $"{Name}, {Under}";
+}
 
 /// <summary>Its photo is asked for by the uid. No initials: the name starts with no letter.</summary>
 public sealed record ContactFace(string Uid, string? Initials, int Slot, bool Photo);

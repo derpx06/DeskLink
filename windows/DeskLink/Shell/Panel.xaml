@@ -113,7 +113,7 @@
 
         <Border Grid.Row="1" Padding="10,8" Background="{ThemeResource DlCardBrush}" BorderBrush="{ThemeResource DlCardLineBrush}" BorderThickness="0,1,0,0">
             <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="4">
-                <Button Style="{StaticResource DlQuiet}" Padding="10,8" Click="OpenMain">
+                <Button Style="{StaticResource DlQuiet}" Padding="10,8" Click="OpenMain" AutomationProperties.Name="Open DeskLink">
                     <StackPanel Orientation="Horizontal" Spacing="10"><FontIcon Glyph="&#xE8A7;" FontSize="16" /><TextBlock Text="Open DeskLink" FontWeight="SemiBold" /></StackPanel>
                 </Button>
                 <Button Grid.Column="1" Style="{StaticResource SubtleButtonStyle}" Width="40" Height="36" Padding="0" Click="OpenSettings" AutomationProperties.Name="Settings" ToolTipService.ToolTip="Settings"><FontIcon Glyph="&#xE713;" FontSize="16" /></Button>

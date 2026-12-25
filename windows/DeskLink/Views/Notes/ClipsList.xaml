@@ -21,7 +21,7 @@
                 <ItemsRepeater.ItemTemplate>
                     <DataTemplate x:DataType="model:Clip">
                         <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="4">
-                            <Button Style="{StaticResource DlQuiet}" Padding="12,8" Tag="{x:Bind Text}" Click="Copy" ToolTipService.ToolTip="Copy">
+                            <Button Style="{StaticResource DlQuiet}" Padding="12,8" Tag="{x:Bind Text}" Click="Copy" AutomationProperties.Name="{x:Bind Text}" ToolTipService.ToolTip="Copy">
                                 <StackPanel Spacing="2">
                                     <TextBlock Text="{x:Bind Text}" Style="{StaticResource DlBody}" MaxLines="3" TextTrimming="CharacterEllipsis" />
                                     <TextBlock Text="{x:Bind Line}" Style="{StaticResource DlSmall}" />
