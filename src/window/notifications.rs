@@ -25,6 +25,7 @@ use super::ui_kit::{self, ButtonKind, Tone};
 use super::{clipboard, text, toast_from, DesklinkWindow};
 use crate::device_links::daemon::{DaemonCommand, DaemonHandle};
 use crate::device_links::device::{DeviceNotification, DeviceView};
+pub(super) use crate::present::notifications::*;
 
 #[derive(Debug)]
 struct Card {
@@ -46,59 +47,6 @@ struct Card {
     gated: Vec<gtk::Widget>,
 }
 
-/// Which notifications the page shows.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
-pub(super) enum Filter {
-    #[default]
-    All,
-    /// The ones that take a reply (a chat, often an email too).
-    CanReply,
-    Other,
-}
-
-impl Filter {
-    const CHIPS: [(Filter, &'static str); 3] = [
-        (Filter::All, "All"),
-        (Filter::CanReply, "Can reply"),
-        (Filter::Other, "Other"),
-    ];
-
-    fn shows(self, notification: &DeviceNotification) -> bool {
-        let message = notification.request_reply_id.is_some();
-        match self {
-            Self::All => true,
-            Self::CanReply => message,
-            Self::Other => !message,
-        }
-    }
-}
-
-/// The name an app's heading says ("Other app" when the phone sent none).
-fn app_label(app: &str) -> &str {
-    if app.trim().is_empty() {
-        "Other app"
-    } else {
-        app
-    }
-}
-
-/// What `filter` shows, by app, in the order of each app's newest (the list
-/// comes newest first), the app's own in their order: (app, ids).
-pub(super) fn by_app(
-    notifications: &[DeviceNotification],
-    filter: Filter,
-) -> Vec<(String, Vec<String>)> {
-    let mut groups: Vec<(String, Vec<String>)> = Vec::new();
-    for notification in notifications.iter().filter(|n| filter.shows(n)) {
-        let app = app_label(&notification.app_name);
-        match groups.iter_mut().find(|(name, _)| name == app) {
-            Some((_, ids)) => ids.push(notification.id.clone()),
-            None => groups.push((app.to_string(), vec![notification.id.clone()])),
-        }
-    }
-    groups
-}
-
 thread_local! {
     /// The reply just sent (when, its field, its words): put back if an error follows at once.
     static SENT_REPLY: std::cell::RefCell<Option<(std::time::Instant, glib::WeakRef<gtk::Entry>, String)>> =
@@ -116,16 +64,6 @@ pub(super) fn restore_unsent_reply() {
             entry.set_text(&message);
         }
     }
-}
-
-/// What Clear all dismisses with `filter` on: what it shows, if the phone
-/// lets it be cleared.
-pub(super) fn to_clear(notifications: &[DeviceNotification], filter: Filter) -> Vec<String> {
-    notifications
-        .iter()
-        .filter(|n| n.is_clearable && filter.shows(n))
-        .map(|n| n.id.clone())
-        .collect()
 }
 
 #[derive(Debug)]
@@ -491,29 +429,9 @@ impl Page {
         self.empty
             .root
             .set_visible(notifications.is_empty() || filtered_out);
-        let no_access = !filtered_out && device.notification_access == Some(false);
-        self.empty.title.set_label(&match (filtered_out, filter) {
-            (true, Filter::CanReply) => "Nothing to reply to".to_string(),
-            (true, _) => "Nothing else".to_string(),
-            (false, _) if no_access => {
-                format!("Turn on notification access in DeskLink on {}", device.name)
-            }
-            (false, _) => "All quiet".to_string(),
-        });
-        self.empty.body.set_label(&if filtered_out {
-            "Choose All to see every notification.".to_string()
-        } else if no_access {
-            format!(
-                "Until you do, {}'s notifications can't show up here.",
-                device.name
-            )
-        } else {
-            empty_line(
-                &device.name,
-                device.feature_transport_ready,
-                device.notification_access,
-            )
-        });
+        let (title, words) = empty_words(device, filter);
+        self.empty.title.set_label(&title);
+        self.empty.body.set_label(&words);
         // Off on the phone: Ask on phone, the one button that turns it on
         // (a request there; the person allows it).
         let step = notifications
@@ -774,28 +692,6 @@ impl GroupHead {
     }
 }
 
-/// Whether the phone hid the notification's words (Android's own line for a
-/// private notification).
-fn is_hidden_content(text: &str) -> bool {
-    text.trim().to_lowercase().contains("content hidden")
-}
-
-/// What the empty list says: an empty list with the phone connected may also
-/// mean the phone never got notification access (J11), which nothing else
-/// shows.
-fn empty_line(phone: &str, connected: bool, access: Option<bool>) -> String {
-    if access == Some(false) {
-        format!("Turn on notification access in DeskLink on {phone}.")
-    } else if connected {
-        format!(
-            "{phone}'s notifications show up here. Nothing yet? Allow notification access in \
-             DeskLink on {phone}."
-        )
-    } else {
-        format!("{phone}'s notifications land here once it is back.")
-    }
-}
-
 /// A glyph for the notifying app, from its name.
 pub(crate) fn app_icon(app: &str) -> &'static str {
     let app = app.to_lowercase();
@@ -871,25 +767,9 @@ fn when_words(time_ms: i64, now: &Option<glib::DateTime>) -> Option<String> {
     Some(crate::present::when::time_label(now, &when))
 }
 
-/// What the notification says.
-pub(super) fn body(notification: &DeviceNotification) -> &str {
-    if notification.text.is_empty() {
-        &notification.ticker
-    } else {
-        &notification.text
-    }
-}
-
 /// The lines a notification's words get on a row before "…" (a click on
 /// the row shows them all).
 pub(super) const ROW_LINES: i32 = 2;
-
-/// One paragraph: blank lines dropped and every run of spaces and line
-/// breaks one space. Pango caps lines per paragraph, so a message of ten
-/// short paragraphs was never cut (the owner's 15-line WhatsApp card).
-pub(crate) fn one_paragraph(text: &str) -> String {
-    text.split_whitespace().collect::<Vec<_>>().join(" ")
-}
 
 /// A label of the notification's words as one paragraph, cut at `lines`;
 /// hovering it, or the card's accessible label, gives the whole text.
@@ -1002,22 +882,6 @@ fn set_clear_words(clear: &gtk::Button, filter: Filter) {
     } else {
         "Clear these"
     });
-}
-
-/// Clear all asks first above this many.
-const CLEAR_WITHOUT_ASKING: usize = 5;
-
-/// "Cleared 12 on Pixel 9".
-fn cleared_words(count: usize, device: &str) -> String {
-    format!("Cleared {count} on {device}")
-}
-
-/// What the page's count says while the phone's notifications are off here.
-fn hidden_words(waiting: usize) -> String {
-    match waiting {
-        0 => "Hidden on this computer".to_string(),
-        n => format!("{n} hidden on this computer"),
-    }
 }
 
 impl Card {

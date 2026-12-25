@@ -21,7 +21,7 @@ use crate::device_links::{
 use crate::present;
 use crate::state::{act, state};
 use crate::viewer::{self, Viewer};
-use crate::{bucket, files};
+use crate::{bucket, files, notices};
 
 /// Raised when a call or a message changes shape, so a window never talks to an engine it does not fit.
 const VERSION: u32 = 1;
@@ -288,6 +288,7 @@ fn answer(call: Call) -> Result<Value, String> {
             let (id, again): (String, bool) = with(call.with)?;
             files::settle(&engine.daemon, &id, again);
         }
+        "app_icon" => return Ok(json!(notices::icon(&with::<String>(call.with)?))),
         "bucket" => {
             let (device, what): (String, bucket::Do) = with(call.with)?;
             bucket::act(&device, what)?;

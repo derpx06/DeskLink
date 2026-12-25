@@ -123,13 +123,7 @@
                     </ListView.ItemTemplate>
                 </ListView>
 
-                <StackPanel x:Name="Empty" Visibility="Collapsed" Spacing="8" Padding="0,48" HorizontalAlignment="Center">
-                    <Border Width="96" Height="96" CornerRadius="28" Background="{ThemeResource DlAccentSoftBrush}" Margin="0,0,0,8">
-                        <FontIcon Glyph="&#xE8B7;" FontSize="40" Foreground="{ThemeResource DlAccentBrush}" />
-                    </Border>
-                    <TextBlock x:Name="EmptyTitle" Style="{StaticResource DlCardTitle}" HorizontalAlignment="Center" />
-                    <TextBlock x:Name="EmptyWords" Style="{StaticResource DlDim}" MaxWidth="420" TextAlignment="Center" />
-                </StackPanel>
+                <views:Nothing x:Name="Empty" Glyph="&#xE8B7;" Visibility="Collapsed" />
             </StackPanel>
         </ScrollViewer>
     </Grid>

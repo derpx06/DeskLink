@@ -18,6 +18,7 @@ public sealed partial class MainWindow : Window
     {
         ["home"] = typeof(HomePage),
         ["files"] = typeof(FilesPage),
+        ["notifications"] = typeof(NotificationsPage),
     };
 
     readonly PairQuestion question;
@@ -99,7 +100,7 @@ public sealed partial class MainWindow : Window
         CardState.Text = device.Shown.Short is { Length: > 0 } detail && device.Shown.Tone == "good"
             ? $"{device.Shown.Word} · {detail}" : device.Shown.Word;
         CardDot.Fill = Show.Tone(device.Shown.Tone, Root.ActualTheme);
-        Badge(NotificationsBadge, device.Notifications.Length);
+        Badge(NotificationsBadge, device.Notices is { Here: false } ? 0 : device.Notifications.Length);
         Badge(FilesBadge, Desk.State.Transfers.Count(row => row.DeviceId == device.Id));
         SendFiles.Opacity = device.Blocker("files") is null ? 1 : .55;
     }

@@ -154,7 +154,7 @@
                                 <TextBlock x:Name="NoNotifications" Style="{StaticResource DlDim}" />
                                 <ItemsRepeater x:Name="Notifications">
                                     <ItemsRepeater.ItemTemplate>
-                                        <DataTemplate x:DataType="model:DeviceNotification"><views:NotificationRow Item="{x:Bind}" /></DataTemplate>
+                                        <DataTemplate x:DataType="model:NotificationEntry"><views:NotificationRow Item="{x:Bind Value.Item, Mode=OneWay}" /></DataTemplate>
                                     </ItemsRepeater.ItemTemplate>
                                 </ItemsRepeater>
                             </StackPanel>

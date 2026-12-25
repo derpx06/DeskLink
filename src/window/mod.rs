@@ -119,6 +119,7 @@ pub(crate) fn snooze_note_reminder(id: &str, minutes: u32) {
     let now = gtk::glib::real_time() / 1_000_000;
     notes_local::change(|l| l.with_reminder(id, |r| notes_reminder::snooze(r, now, minutes)));
 }
+pub(crate) use crate::present::when::last_seen_words;
 pub(crate) use crate::present::{device_type_icon, device_type_label};
 pub(crate) use crate::reasons::because;
 
@@ -438,21 +439,6 @@ impl Drop for RefreshGuard<'_> {
     fn drop(&mut self) {
         self.0.set(false);
     }
-}
-
-/// "14:02" for `time`, or nothing.
-/// "last seen 14:02" (or "last seen 3 Oct 14:02") while the phone's link is
-/// down and what it last reported is stale; `None` while it is live.
-pub(crate) fn last_seen_words(device: &DeviceView) -> Option<String> {
-    if device.feature_transport_ready {
-        return None;
-    }
-    let seen = glib::DateTime::from_unix_local(device.last_seen? as i64).ok()?;
-    let today = glib::DateTime::now_local()
-        .ok()
-        .is_some_and(|now| now.ymd() == seen.ymd());
-    let format = if today { "%H:%M" } else { "%-d %b %H:%M" };
-    Some(format!("last seen {}", seen.format(format).ok()?))
 }
 
 fn clock_time(time: Option<glib::DateTime>) -> String {

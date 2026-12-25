@@ -1,0 +1,10 @@
+<UserControl x:Class="DeskLink.Views.AppPicture"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" Width="40" Height="40" VerticalAlignment="Top">
+    <Border x:Name="Tile" CornerRadius="11" Background="{ThemeResource DlAccentSoftBrush}">
+        <Grid>
+            <TextBlock x:Name="Letter" Foreground="{ThemeResource DlOnAccentSoftBrush}" FontWeight="SemiBold" FontSize="16" HorizontalAlignment="Center" VerticalAlignment="Center" />
+            <Image x:Name="Picture" Stretch="UniformToFill" />
+        </Grid>
+    </Border>
+</UserControl>

@@ -8,7 +8,7 @@ use crate::device_links::packet::*;
 use crate::device_links::{asks, config, pairing_qr, webrtc};
 use crate::present::needs::{self, Facts, Feature, Fix, Need, PhoneFacts};
 use crate::present::{self, Presentation, Status};
-use crate::{bucket, files};
+use crate::{bucket, files, notices};
 
 /// The actions a window offers for a device, and the packet each sends.
 const ACTIONS: [(&str, &str); 6] = [
@@ -77,6 +77,8 @@ fn shown(device: &DeviceView, waiting: usize) -> Value {
     value["needs"] = json!(device_needs(device).iter().map(need).collect::<Vec<_>>());
     if device.trusted {
         value["bucket"] = bucket::shown(device);
+        value["notifications"] = json!(notices::list(device));
+        value["notices"] = notices::page(device);
     }
     value["shown"] = json!({
         "title": title,
@@ -107,7 +109,7 @@ fn shown(device: &DeviceView, waiting: usize) -> Value {
     value
 }
 
-fn need(need: &Need) -> Value {
+pub(crate) fn need(need: &Need) -> Value {
     json!({
         "id": need.id,
         "title": need.title,

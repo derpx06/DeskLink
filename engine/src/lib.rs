@@ -49,6 +49,7 @@ mod viewer;
 mod api;
 mod bucket;
 mod files;
+mod notices;
 mod os;
 mod state;
 pub(crate) use os::{autostart, desktop_env, dnd_desktop};

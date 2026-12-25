@@ -74,6 +74,17 @@ pub(crate) fn locked_sampled() -> Option<bool> {
 
 pub(crate) fn refresh_locked_soon() {}
 
+/// How the time of day is written here, for `DateTime::format`: as the person's region (or their own choice in Settings)
+/// has it.
+pub(crate) fn clock_format() -> &'static str {
+    let short = super::registry::user_text(r"Control Panel\International", "sShortTime");
+    if short.is_some_and(|short| short.contains('h')) {
+        "%-I:%M %p"
+    } else {
+        "%H:%M"
+    }
+}
+
 pub(crate) fn lock() {
     // SAFETY: no arguments; it only asks for the lock screen.
     if unsafe { LockWorkStation() } == 0 {

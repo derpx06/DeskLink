@@ -15,7 +15,7 @@ public sealed record Device(
     string Id, string Name, string DeviceType, string Status, bool Trusted, bool FeatureTransportReady, bool Quiet, bool Dozing,
     string Address, string? VerificationKey, string? LastError, Shown Shown,
     BatteryStatus? BatteryStatus, MediaStatus? MediaStatus, ScreenView? ScreenView, string DesktopSession,
-    DeviceNotification[] Notifications, Dictionary<string, Need>? Blocked, Need[]? Needs, Bucket? Bucket)
+    DeviceNotification[] Notifications, Dictionary<string, Need>? Blocked, Need[]? Needs, Bucket? Bucket, Notices? Notices)
 {
     /// <summary>Why "files", "screen", "clipboard", "photo", "ring" or "lock" cannot be done with it now; null when it can.</summary>
     public Need? Blocker(string action) => Blocked?.GetValueOrDefault(action);
@@ -31,9 +31,6 @@ public sealed record MediaStatus(
     string Player, string Title, string Artist, string Album, bool IsPlaying, long? Volume, long? Position, long? Length, bool CanSeek);
 
 public sealed record ScreenView(string State, string? Reason);
-
-public sealed record DeviceNotification(
-    string Id, string AppName, string Title, string Text, bool IsClearable, string? RequestReplyId, string[] Actions, long Time, string? AppIcon);
 
 /// <summary>Something that is missing, and the button that mends it (none: the words say what to do).</summary>
 public sealed record Need(string Id, string Title, string Detail, bool OnPhone, string? Button);

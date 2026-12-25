@@ -89,7 +89,7 @@ public sealed partial class FilesPage : Page
         if (now == drawn) return;
         drawn = now;
         Cards.ItemsSource = Rows.ItemsSource = history.Files;
-        (EmptyTitle.Text, EmptyWords.Text) = (history.Empty.Title, history.Empty.Words);
+        Empty.Say(history.Empty.Title, history.Empty.Words);
         Empty.Visibility = Show.If(history.Files.Length == 0);
         ShowView();
     }

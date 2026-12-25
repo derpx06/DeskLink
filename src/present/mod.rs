@@ -6,6 +6,7 @@ pub(crate) mod files;
 mod home;
 mod link;
 pub(crate) mod needs;
+pub(crate) mod notifications;
 pub(crate) mod when;
 mod words;
 

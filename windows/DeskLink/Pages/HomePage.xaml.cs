@@ -1,3 +1,4 @@
+using System.Collections.ObjectModel;
 using System.Text.Json.Nodes;
 using DeskLink.Engine;
 using DeskLink.Model;
@@ -13,12 +14,14 @@ namespace DeskLink.Pages;
 /// <summary>The device at a glance, and the things done most.</summary>
 public sealed partial class HomePage : Page
 {
+    readonly ObservableCollection<NotificationEntry> notices = [];
     Device? device;
     string quicksMark = "";
 
     public HomePage()
     {
         InitializeComponent();
+        Notifications.ItemsSource = notices;
         Loaded += (_, _) => { Desk.Changed += Draw; Draw(); };
         Unloaded += (_, _) => Desk.Changed -= Draw;
         ActualThemeChanged += (_, _) => Draw();
@@ -56,15 +59,12 @@ public sealed partial class HomePage : Page
         quicksMark = mark;
         Media.Draw(now);
 
-        var latest = now.Notifications.Take(3).ToList();
-        if (other || !before!.Notifications.Take(3).SequenceEqual(latest, Same)) Notifications.ItemsSource = latest;
+        List<ListedNotification> latest = now.Notices is { Here: false } ? [] : now.Notifications.Take(3).Select(item => new ListedNotification(item, null, 1)).ToList();
+        notices.Follow(latest, row => row.Item.Id, (key, row) => new(key, row));
         NoNotifications.Visibility = Show.If(latest.Count == 0);
         NoNotifications.Text = $"{now.Name}'s notifications show up here.";
         SeeAll.Visibility = Show.If(now.Notifications.Length > 0);
     }
-
-    static readonly IEqualityComparer<DeviceNotification> Same =
-        EqualityComparer<DeviceNotification>.Create((a, b) => a!.Id == b!.Id && a.Text == b.Text && a.Title == b.Title);
 
     void DrawBattery(Device now)
     {

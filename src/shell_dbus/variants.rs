@@ -107,7 +107,7 @@ pub(super) fn notifications_variant(devices: &[DeviceView], settings: &AppSettin
                 // per paragraph, or not at all.
                 dict.insert(
                     "body",
-                    crate::window::notifications::one_paragraph(if notification.text.is_empty() {
+                    crate::present::notifications::one_paragraph(if notification.text.is_empty() {
                         &notification.ticker
                     } else {
                         &notification.text
