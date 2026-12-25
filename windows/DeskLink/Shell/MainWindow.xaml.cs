@@ -30,6 +30,8 @@ public sealed partial class MainWindow : Window
 
     readonly PairQuestion question;
     readonly DispatcherTimer quiet = new() { Interval = TimeSpan.FromSeconds(5) };
+    /// <summary>What stays at the bottom until a person closes it. Another line covers it only for its own few seconds.</summary>
+    (string Words, InfoBarSeverity Severity)? kept;
 
     public MainWindow()
     {
@@ -58,6 +60,12 @@ public sealed partial class MainWindow : Window
         AddKeys();
         Finder.Attach(Find);
         quiet.Tick += (_, _) => { quiet.Stop(); Said.IsOpen = false; };
+        Said.Closed += (_, _) =>
+        {
+            if (kept is not { } back) return;
+            if (Said.Message == back.Words) kept = null;
+            else Say(back.Words, back.Severity, stays: true);
+        };
         TestDoor.Verbs["go"] = with => { Open(with!.GetValue<string>()); return null; };
         TestDoor.Verbs["pair"] = with => { OpenPairing(); return null; };
         TestDoor.Verbs["screen"] = with => { ScreenWindow.Open(with!.GetValue<string>()); return null; };
@@ -273,7 +281,8 @@ public sealed partial class MainWindow : Window
         Said.Severity = severity;
         Said.IsOpen = true;
         quiet.Stop();
-        if (!stays) quiet.Start();
+        if (stays) kept = (words, severity);
+        else quiet.Start();
     }
 
     void ReadAgain(object sender, RoutedEventArgs e)
