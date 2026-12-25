@@ -415,8 +415,9 @@ var
   Ended: Integer;
 begin
   Netsh := ExpandConstant('{sys}\netsh.exe');
-  { It ends with 1 when there is no such rule. }
-  if not Exec(Netsh, 'advfirewall firewall show rule name="DeskLink"', '', SW_HIDE, ewWaitUntilTerminated, Ended) or (Ended <> 0) then Exit;
+  { Ours, or the one Windows makes when it asks by itself. It ends with 1 when there is no such rule. }
+  if not (Exec(Netsh, 'advfirewall firewall show rule name="DeskLink"', '', SW_HIDE, ewWaitUntilTerminated, Ended) and (Ended = 0))
+    and not (Exec(Netsh, 'advfirewall firewall show rule name="desklink.exe"', '', SW_HIDE, ewWaitUntilTerminated, Ended) and (Ended = 0)) then Exit;
   if MsgBox('Take DeskLink out of Windows'' firewall too?' + #13#10#13#10 + 'Windows asks you to confirm. Left there, it does nothing until DeskLink is installed again.',
     mbConfirmation, MB_YESNO) <> IDYES then Exit;
   if not ShellExec('runas', Netsh, 'advfirewall firewall delete rule name=all dir=in program="' + ExpandConstant('{app}\DeskLink.exe') + '"',
