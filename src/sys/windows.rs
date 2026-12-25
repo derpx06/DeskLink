@@ -86,11 +86,17 @@ pub(crate) fn sockets_of_agent(agent: &gst::glib::Object, port: u16) -> Vec<Owne
         return Vec::new();
     };
     // Everything is bundled: one stream, the first, with one component.
-    // SAFETY: libnice's documented function, called with an agent that lives through the call; the list is ours.
-    let sockets: Vec<gtk::gio::Socket> = unsafe {
+    // SAFETY: libnice's documented function, called with an agent that lives through the call.
+    let list = unsafe {
         let get_sockets: GetSockets = std::mem::transmute(found);
-        FromGlibPtrContainer::from_glib_full(get_sockets(agent.as_ptr(), 1, 1))
+        get_sockets(agent.as_ptr(), 1, 1)
     };
+    // A connection that is just being closed has no such stream any more.
+    if list.is_null() {
+        return Vec::new();
+    }
+    // SAFETY: a list of GSockets that is ours to free.
+    let sockets: Vec<gtk::gio::Socket> = unsafe { FromGlibPtrContainer::from_glib_full(list) };
     sockets
         .into_iter()
         .map(OwnedSocket)
