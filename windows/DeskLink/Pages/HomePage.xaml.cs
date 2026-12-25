@@ -63,7 +63,7 @@ public sealed partial class HomePage : Page
         (Skew.Text, Skew.Visibility) = (shown.Skew ?? "", Show.If(shown.Skew is not null && !shown.Away));
 
         Screen.Say($"{shown.Kind} screen", now.DeviceType, now.Blocker("screen")?.Title);
-        var quicks = QuickAction.For(now).ToList();
+        var quicks = QuickAction.For(now).Append(QuickAction.HandOff(now)).ToList();
         var mark = QuickAction.Mark(quicks);
         if (other || mark != quicksMark) Chips.ItemsSource = quicks;
         // Four make two and two, not three and a lone one under them.

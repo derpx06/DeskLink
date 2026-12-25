@@ -22,6 +22,10 @@ public sealed record QuickAction(string Name, string Glyph, string Hint, Need? B
         new("Lock", "\uE72E", $"Lock {to.Name}", to.Blocker("lock"), () => Quick(to, new() { ["SendLockRequest"] = new JsonArray(to.Id, true) })),
     ];
 
+    /// <summary>Home's own: it locks this computer, so it is not one of the small tiles that are easy to press by mistake.</summary>
+    public static QuickAction HandOff(Device to) =>
+        new("Hand off", "\uE756", $"Lock this computer and carry on in its terminal on {to.Name}", to.Blocker("hand-off"), () => After.Do("hand_off", to.Id));
+
     /// <summary>With the two that have a place of their own on Home, for where there is only a row of tiles.</summary>
     public static IEnumerable<QuickAction> All(Device to) =>
     [

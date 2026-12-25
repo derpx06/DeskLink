@@ -1047,7 +1047,7 @@ fn quick_has_the_drop_strip_and_one_chip_per_supported_action() {
             })
             .collect();
         assert!(
-            ["Clipboard", "Photo", "Ring", "Lock"]
+            ["Clipboard", "Photo", "Ring", "Lock", "Hand off"]
                 .iter()
                 .all(|name| labels.iter().any(|l| l == name)),
             "{labels:?}"

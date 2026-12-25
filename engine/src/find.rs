@@ -225,7 +225,7 @@ fn on_a_device(daemon: &DaemonHandle, id: &str, action: Action) -> Result<Value,
         Action::SendFiles => return Ok(json!({ "dialog": "files", "device": id })),
         Action::SendLink => return Ok(json!({ "dialog": "link", "device": id })),
         Action::PhoneScreen => return Ok(json!({ "screen": id })),
-        Action::HandOff => return Ok(hand_off(daemon, id, &device.name)),
+        Action::HandOff => return hand_off(daemon, id),
         Action::SendClipboard => DaemonCommand::SendClipboard(id),
         Action::Ring => DaemonCommand::SendFindPhone(id),
         Action::Nudge => DaemonCommand::SendPing(id),
@@ -243,13 +243,20 @@ fn on_a_device(daemon: &DaemonHandle, id: &str, action: Action) -> Result<Value,
 }
 
 /// Locks here and carries on in the newest terminal on the device; with none it asks whether to start one.
-fn hand_off(daemon: &DaemonHandle, id: String, name: &str) -> Value {
+pub(crate) fn hand_off(daemon: &DaemonHandle, id: String) -> Result<Value, String> {
+    let device = (daemon.devices().into_iter())
+        .find(|device| device.trusted && device.id == id)
+        .ok_or("That device is no longer paired")?;
+    let name = &device.name;
+    if let Some(why) = crate::device_links::desk_features::handoff_refusal(&id, name) {
+        return Err(why);
+    }
     if registry::newest_session_for(&id).is_some() {
         daemon.send(DaemonCommand::LockAndHandOff);
-        return Value::Null;
+        return Ok(Value::Null);
     }
     let (title, words, yes) = terminals::no_terminal_words(name);
-    json!({ "ask": Question {
+    Ok(json!({ "ask": Question {
         id: "hand-off".into(),
         title: title.into(),
         words,
@@ -257,7 +264,7 @@ fn hand_off(daemon: &DaemonHandle, id: String, name: &str) -> Value {
         no: "Cancel",
         deed: Deed { action: "hand-off-start", args: vec![Arg::Text(id)] },
         refusal: None,
-    } })
+    } }))
 }
 
 /// The dialog that sends a link: its words, and for what is typed whether it is one.

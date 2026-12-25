@@ -1053,6 +1053,25 @@ pub(crate) fn handoff_possible() -> bool {
         .any(|(phone, access)| *access && newest_for(phone).is_some())
 }
 
+/// Why a terminal cannot be handed to `phone` although it has access, asked
+/// before anything is locked: afterwards nobody is at the computer to read it.
+pub(crate) fn handoff_refusal(phone: &str, name: &str) -> Option<String> {
+    refusal(
+        super::features::peer_accepts(phone, PACKET_TYPE_HANDOFF),
+        super::webrtc::terminal_bridge::password_proved(phone),
+        name,
+    )
+}
+
+fn refusal(accepts: bool, password_proved: bool, name: &str) -> Option<String> {
+    if !accepts {
+        return Some(format!("Update DeskLink on {name} to hand off to it"));
+    }
+    (!password_proved).then(|| {
+        format!("Open Terminals on {name} and enter the session password first. Nothing was locked")
+    })
+}
+
 /// The newest running terminal `phone` may see.
 fn newest_for(phone: &str) -> Option<super::pty::registry::SessionInfo> {
     let registry = super::pty::registry::registry().lock().ok()?;
@@ -1531,6 +1550,16 @@ mod tests {
     fn the_offer_follows_the_same_phone_gate_the_hand_off_uses() {
         // No connected phone: nothing is offered, whatever terminals exist.
         assert!(!handoff_possible() || !handoff_phones().is_empty());
+    }
+
+    #[test]
+    fn a_hand_off_that_would_fail_is_refused_before_the_lock() {
+        assert_eq!(refusal(true, true, "Pixel"), None);
+        let old = refusal(false, true, "Pixel").unwrap();
+        assert!(old.contains("Update DeskLink on Pixel"), "{old}");
+        let password = refusal(true, false, "Pixel").unwrap();
+        assert!(password.contains("Terminals on Pixel"), "{password}");
+        assert!(password.contains("Nothing was locked"), "{password}");
     }
 
     #[test]

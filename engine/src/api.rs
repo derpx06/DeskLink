@@ -328,6 +328,7 @@ fn answer(call: Call) -> Result<Value, String> {
             engine.daemon.send(command);
             return Ok(json!({ "say": said }));
         }
+        "hand_off" => return find::hand_off(&engine.daemon, with(call.with)?),
         // "Find anything" (`find`): opened with the device the window is about, asked, one chosen by its number, left.
         "find_open" => find::open(
             &engine.daemon,

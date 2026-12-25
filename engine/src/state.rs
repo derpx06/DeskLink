@@ -110,6 +110,10 @@ fn shown(device: &DeviceView, waiting: usize) -> Value {
                 need(&needs::blocker(Feature::Send(packet), &facts)?),
             ))
         })
+        .chain(
+            needs::blocker(Feature::HandOff, &facts)
+                .map(|why| ("hand-off".to_string(), need(&why))),
+        )
         .collect();
     value["blocked"] = json!(blocked);
     if let Some(art) = (device.media_status.as_ref()).and_then(|media| media.album_art.as_ref()) {
