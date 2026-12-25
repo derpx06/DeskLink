@@ -360,7 +360,7 @@ pub(super) fn spawn_bitrate_controller(
                         line = Line::new(seeded_start_bitrate(START_BITRATE, true));
                         pace.set(line.send_at());
                     }
-                    let (Some(webrtcbin), Some(encoder)) = (webrtcbin.upgrade(), encoder.upgrade())
+                    let (Some(webrtcbin), Some(_)) = (webrtcbin.upgrade(), encoder.upgrade())
                     else {
                         return;
                     };
