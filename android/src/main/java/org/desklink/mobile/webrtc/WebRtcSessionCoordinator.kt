@@ -780,7 +780,10 @@ class WebRtcSessionCoordinator(
                     // F2 (D1): Mirror or Extend, with this view's pixels and density for Extend.
                     val display = if (direction == WebRtcScreenDirection.DESKTOP_TO_PHONE && desk) {
                         org.desklink.mobile.plugins.screen.ScreenDisplay.ask(
-                            org.desklink.mobile.plugins.screen.ScreenDisplay.requested(context, device.deviceId),
+                            org.desklink.mobile.plugins.screen.ScreenDisplay.forPeer(
+                                device.cannot(org.desklink.mobile.protocol.desklinkv9.Caps.EXTEND_NONE),
+                                org.desklink.mobile.plugins.screen.ScreenDisplay.requested(context, device.deviceId),
+                            ),
                             org.desklink.mobile.plugins.screen.ScreenDisplay.viewArea,
                             context.resources.displayMetrics.density,
                         )

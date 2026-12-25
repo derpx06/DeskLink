@@ -12,7 +12,7 @@ import java.util.concurrent.ConcurrentHashMap
 /**
  * F2 (D1): show the desk's screen as a Mirror of one of its monitors, or Extend it with a virtual
  * monitor the size of this phone's view. Remembered per desk; tablets (smallest width ≥ 600 dp)
- * start on Extend. A desk that cannot extend makes this session mirror.
+ * start on Extend. A desk that cannot extend makes this session mirror; one that says so first is only ever mirrored.
  */
 object ScreenDisplay {
     const val MIRROR = "mirror"
@@ -44,8 +44,8 @@ object ScreenDisplay {
         refused.remove(deviceId)
     }
 
-    /** Extend is valid only when the holder is a computer: a phone or tablet ([neutralPeer]) is always Mirror. */
-    fun forPeer(neutralPeer: Boolean, display: String) = if (neutralPeer) MIRROR else display
+    /** Extend is valid only when the holder is a computer that can: a phone or tablet, or a computer that says it cannot, is always Mirror. */
+    fun forPeer(mirrorOnly: Boolean, display: String) = if (mirrorOnly) MIRROR else display
 
     /** What the next `request-view` asks for. */
     fun requested(context: Context, deviceId: String): String =

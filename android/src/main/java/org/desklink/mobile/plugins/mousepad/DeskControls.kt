@@ -182,7 +182,7 @@ fun DeskControls(
     /** F2: "mirror" or "extend", and switching between them (re-asks the desk). */
     display: String = ScreenDisplay.MIRROR,
     onDisplay: (String) -> Unit = {},
-    /** The shared screen is a phone or tablet's: Extend (a second display) exists only on a computer, so it is greyed, saying where it is not available. */
+    /** The shared screen's owner cannot add a second display (a phone, a tablet, a computer that says so): Extend is greyed, saying where it is not available. */
     extendUnavailableOn: String? = null,
     /** The shared screen is a phone or tablet's: touch wording (Back, Home, Recents, no Touchpad, no Mirror/Extend) instead of a computer's mouse buttons. */
     touchHolder: Boolean = false,

@@ -21,6 +21,7 @@ import org.desklink.mobile.helpers.NotificationHelper
 import org.desklink.mobile.helpers.LifecycleHelper
 import org.desklink.mobile.plugins.Plugin
 import org.desklink.mobile.plugins.PluginFactory.LoadablePlugin
+import org.desklink.mobile.protocol.desklinkv9.Caps
 import org.desklink.mobile.protocol.desklinkv9.DeskLinkProtocol
 
 /** The desk's offer to be unlocked by this phone: its single-use nonce, and why it asked. */
@@ -72,7 +73,9 @@ class DeskUnlockPlugin : Plugin() {
         }
         // The desk's lock *report*; only its refusal concerns this plugin (LockDevicePlugin has the rest).
         DeskLinkProtocol.PACKET_TYPE_LOCK -> {
-            np.getStringOrNull("unlockRefused")?.let { code ->
+            np.getStringOrNull("unlockRefused")?.let { reported ->
+                // A computer no phone can unlock: whatever its reason, asking it to turn that on would be no use.
+                val code = if (device.cannot(Caps.UNLOCK_NONE)) "unsupported" else reported
                 refusal = code
                 clear()
                 // Off at the computer: ask it (its person answers there; at most every few minutes unasked).

@@ -5,6 +5,7 @@ import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
 import androidx.compose.runtime.Immutable
 import org.desklink.mobile.R
+import org.desklink.mobile.protocol.desklinkv9.Caps
 import org.desklink.mobile.ui.compose.screen.settings.SettingsPage
 import org.desklink.mobile.ui.compose.screen.home.PaletteModel.Action
 
@@ -191,6 +192,7 @@ object Everything {
         if (f.id == GLIDE) return glide(s)
         if (f.id == CALLS && !s.phone.canCall) return FeatureStatus.Off(Blocker.DESK_OFF, R.string.everything_calls_cant)
         if (f.id == "terminals" && !s.offers.terminals) return FeatureStatus.Off(Blocker.DESK_OFF)
+        if (f.id == "extend" && Caps.EXTEND_NONE in s.offers.lacks) return FeatureStatus.Off(Blocker.CANT_EXTEND)
         // A page of this phone's settings opens whatever the link: "off at the computer" counts only while it can be asked.
         val blocker = f.action?.let { HomeDerive.blocker(s, it) }
             ?: s.offers.why[f.id]?.takeIf { it != Blocker.DESK_OFF || HomeDerive.usable(s) }

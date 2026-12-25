@@ -43,6 +43,7 @@ import org.desklink.mobile.lifecycle.DeviceUnpairCoordinator
 import org.desklink.mobile.plugins.Plugin
 import org.desklink.mobile.plugins.Plugin.Companion.getPluginKey
 import org.desklink.mobile.plugins.PluginFactory
+import org.desklink.mobile.protocol.desklinkv9.Caps
 import org.desklink.mobile.protocol.desklinkv9.DeskLinkProtocol
 import org.desklink.mobile.webrtc.BoundedPendingQueue
 import org.desklink.mobile.webrtc.SyncDigest
@@ -284,6 +285,13 @@ class Device : PacketReceiver {
 
     val protocolVersion: Int
         get() = deviceInfo.protocolVersion
+
+    /** What this computer says it cannot do ([Caps.lacks]). */
+    val lacks: Set<String>
+        get() = Caps.lacks(deviceInfo.caps)
+
+    /** Whether this computer says it cannot do [none] ([Caps.EXTEND_NONE]…). */
+    fun cannot(none: String): Boolean = none in lacks
 
     val deviceId: String
         get() = deviceInfo.id

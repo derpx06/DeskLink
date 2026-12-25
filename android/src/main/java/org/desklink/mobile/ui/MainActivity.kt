@@ -1258,6 +1258,10 @@ class MainActivity : AppCompatActivity(), OnSharedPreferenceChangeListener {
      * at once (through the plugin's own explanation), or just where to turn it on at the computer. Nothing is sent to it.
      */
     private fun explainBlocked(device: Device, action: String, title: String, blocker: org.desklink.mobile.ui.compose.screen.home.Blocker) {
+        // Never possible with this computer: nothing to ask it, and no problem to announce.
+        if (blocker == org.desklink.mobile.ui.compose.screen.home.Blocker.CANT_EXTEND || blocker == org.desklink.mobile.ui.compose.screen.home.Blocker.CANT_UNLOCK) {
+            return showMessage(getString(HomeDerive.message(blocker), title, device.name))
+        }
         val health = if (HomeModel.PEER_FEATURES.containsKey(action)) HomeModel.health(device, action) else null
         val peerLine = health?.takeIf { it.side == org.desklink.mobile.plugins.permissions.Health.Side.PEER }
         val message = when {
@@ -1797,6 +1801,7 @@ class MainActivity : AppCompatActivity(), OnSharedPreferenceChangeListener {
                 peerReport = org.desklink.mobile.plugins.permissions.PeerPermissions.get(it.deviceId),
                 kind = org.desklink.mobile.plugins.permissions.PeerKind.of(it.deviceType),
                 peerVersion = it.deviceInfo.appVersion,
+                lacks = it.lacks,
                 phoneMediaOn = it.isPluginEnabled(Plugin.getPluginKey(MprisReceiverPlugin::class.java)),
                 pending = it.getPlugin(DeskSettingsPlugin::class.java)?.pending.orEmpty(),
                 callsOn = it.isPluginEnabled(Plugin.getPluginKey(org.desklink.mobile.plugins.telephony.TelephonyPlugin::class.java)),

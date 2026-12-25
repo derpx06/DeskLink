@@ -265,7 +265,8 @@ fun HomeScreen(state: HomeState, actions: HomeActions, finishSetup: (@Composable
 internal fun SoundSheet(state: HomeState, onDismiss: () -> Unit) = org.desklink.mobile.ui.compose.screen.sound.SoundSheet(
     state.deviceId, state.name, state.ready,
     desk = state.computers.firstOrNull { it.id == state.deviceId }?.let { org.desklink.mobile.plugins.permissions.PeerKind.of(it.kind) } != org.desklink.mobile.plugins.permissions.PeerKind.PHONE,
-    onDismiss,
+    mic = org.desklink.mobile.protocol.desklinkv9.Caps.MIC_NONE !in state.offers.lacks,
+    onDismiss = onDismiss,
 )
 
 @Composable

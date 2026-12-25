@@ -16,6 +16,7 @@ import org.desklink.mobile.plugins.mpris.MprisPlugin
 import org.desklink.mobile.plugins.permissions.Effective
 import org.desklink.mobile.plugins.permissions.Neutral
 import org.desklink.mobile.plugins.permissions.PeerFeatures
+import org.desklink.mobile.protocol.desklinkv9.Caps
 import org.desklink.mobile.protocol.desklinkv9.DeskLinkProtocol
 import org.desklink.mobile.plugins.mpris.MediaControl as MprisControlState
 import org.desklink.mobile.plugins.screen.PhoneScreenCaptureService
@@ -79,9 +80,9 @@ object HomeModel {
             historyCount = history.size,
             recent = HomeDerive.recentFiles(history),
             clipboardPreview = if (device.isPluginEnabled(clipboardKey)) org.desklink.mobile.plugins.clipboard.ClipboardListener.instance(context).preview().let(HomeDerive::clipboardPreview) else null,
-            canUnlock = connection == DeviceConnection.LOCAL && unlock == Effective.Enabled &&
+            canUnlock = !device.cannot(Caps.UNLOCK_NONE) && connection == DeviceConnection.LOCAL && unlock == Effective.Enabled &&
                 device.getPlugin(org.desklink.mobile.plugins.deskunlock.DeskUnlockPlugin::class.java) != null,
-            unlockBlocker = unlockBlocker(unlock, device.getPlugin(org.desklink.mobile.plugins.deskunlock.DeskUnlockPlugin::class.java) != null),
+            unlockBlocker = if (device.cannot(Caps.UNLOCK_NONE)) Blocker.CANT_UNLOCK else unlockBlocker(unlock, device.getPlugin(org.desklink.mobile.plugins.deskunlock.DeskUnlockPlugin::class.java) != null),
             offers = offers(context, device),
             history = history.take(HISTORY_SEARCHED),
             terminalAttention = org.desklink.mobile.plugins.terminal.TerminalAttentionBadge.has(id),
@@ -100,6 +101,7 @@ object HomeModel {
         val why = PLUGIN_FOR.mapNotNull { (action, cls) -> blocker(device, Plugin.getPluginKey(cls))?.let { action to it } }.toMap()
         val health = PEER_FEATURES.keys.mapNotNull { action -> health(device, action)?.let { action to it } }.toMap()
         return HomeOffers(
+            lacks = device.lacks,
             why = why,
             peer = health.mapValues { HomeDerive.fromHealth(it.value) },
             health = health,

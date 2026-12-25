@@ -154,6 +154,8 @@ data class DeskSettings(
     val kind: org.desklink.mobile.plugins.permissions.PeerKind = org.desklink.mobile.plugins.permissions.PeerKind.DESKTOP,
     /** The computer's DeskLink version from its identity (informational: a muted line when it differs by major.minor); null when unknown. */
     val peerVersion: String? = null,
+    /** What the computer says it can never do ([org.desklink.mobile.protocol.desklinkv9.Caps.lacks]). */
+    val lacks: Set<String> = emptySet(),
     /** This phone's media is shown and controlled on the desk. */
     val phoneMediaOn: Boolean = false,
     /** Desk-side switches the desk has not confirmed yet. */

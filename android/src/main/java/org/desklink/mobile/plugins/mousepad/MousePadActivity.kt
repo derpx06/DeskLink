@@ -164,7 +164,7 @@ class MousePadActivity : AppCompatActivity(), SharedPreferences.OnSharedPreferen
         // Fixed defaults: touch mode, the whole desktop shown (no longer settings).
         fillScreen = false
         // Extend is a second monitor of a computer: a phone or tablet's screen is only ever shown as Mirror (a tablet's default is Extend).
-        displayMode = org.desklink.mobile.plugins.screen.ScreenDisplay.forPeer(peerIsPhone(), org.desklink.mobile.plugins.screen.ScreenDisplay.requested(this, deviceId.orEmpty()))
+        displayMode = org.desklink.mobile.plugins.screen.ScreenDisplay.forPeer(mirrorOnly(), org.desklink.mobile.plugins.screen.ScreenDisplay.requested(this, deviceId.orEmpty()))
         if (displayMode == org.desklink.mobile.plugins.screen.ScreenDisplay.EXTEND) {
             controlMode = ControlMode.Touch
             fillScreen = false
@@ -817,6 +817,10 @@ class MousePadActivity : AppCompatActivity(), SharedPreferences.OnSharedPreferen
     private fun peerIsPhone(): Boolean =
         DeskLinkApplication.getInstance().getDevice(deviceId)?.deviceType?.let(org.desklink.mobile.webrtc.ScreenExchange::neutralPeer) == true
 
+    /** A phone or tablet's screen, or a computer that cannot add a second screen: Extend is greyed. */
+    private fun mirrorOnly(): Boolean =
+        peerIsPhone() || DeskLinkApplication.getInstance().getDevice(deviceId)?.cannot(org.desklink.mobile.protocol.desklinkv9.Caps.EXTEND_NONE) == true
+
     /**
      * Only while the activity is started: a stopped one (screen off, another app) releases its
      * EglRenderer, which otherwise kept running and logging 0-frame statistics, and stops feeding
@@ -1059,7 +1063,7 @@ class MousePadActivity : AppCompatActivity(), SharedPreferences.OnSharedPreferen
                 onBackKey = { touch(); mousePadPlugin()?.sendBackClick() },
                 onHome = { touch(); mousePadPlugin()?.sendMiddleClick() },
                 onRecents = { touch(); mousePadPlugin()?.sendForwardClick() },
-                extendUnavailableOn = if (peerIsPhone()) deviceName() else null,
+                extendUnavailableOn = if (mirrorOnly()) deviceName() else null,
                 onDisplay = { mode ->
                     touch()
                     if (mode != displayMode) {

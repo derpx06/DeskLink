@@ -14,6 +14,15 @@ object Caps {
     /** Capability for `desklink.fix.request` (docs/HEALTH.md): in [local] when the plugin lists the packet both ways. */
     const val FIXREQUEST_V1 = "fixrequest.v1"
 
+    /** What a computer says it cannot do at all (a Windows one says these). An older one says none of them, which means "as before". */
+    const val EXTEND_NONE = "extend.none"
+    const val MIC_NONE = "mic.none"
+    const val UNLOCK_NONE = "unlock.none"
+    const val DND_NONE = "dnd.none"
+
+    /** The "cannot" part of a peer's [caps]; empty for a peer that sends none. */
+    fun lacks(caps: Set<String>?): Set<String> = caps.orEmpty().intersect(setOf(EXTEND_NONE, MIC_NONE, UNLOCK_NONE, DND_NONE))
+
     /** What the desk assumes of a phone or tablet that sends no caps (`MOBILE_HALVES`). */
     private val MOBILE_HALVES = listOf("glide.receive", "unlock.approve", "terminal.client", "telephony.host", "contacts.host", "dnd.host")
 

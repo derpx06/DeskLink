@@ -81,6 +81,20 @@ class PeerSettingsTest {
             .plus(extra).forEach { (k, v) -> this[k] = v }
     }
 
+    /** A computer that says it can never do it is not asked, by a press or by itself, whatever its report says. */
+    @Test
+    fun aComputerThatCannotIsNeverAsked() {
+        type = DeviceType.DESKTOP
+        plugin.onPacketReceived(deskReport().apply { this["features"] = JSONObject().put("unlockNearby", false).put("dndSync", false).put("terminalAccess", false) })
+        listOf("unlockNearby", "dndSync").forEach { assertTrue(it, plugin.askable(it)) }
+        every { device.cannot("unlock.none") } returns true
+        every { device.cannot("dnd.none") } returns true
+        sent.clear()
+        listOf("unlockNearby", "dndSync").forEach { assertFalse(it, plugin.askable(it)); assertFalse(it, plugin.askDesk(it)) }
+        assertTrue(sent.isEmpty())
+        assertTrue("the rest is asked as before", plugin.askable("terminalAccess") && plugin.askDesk("terminalAccess"))
+    }
+
     // ---- the root bug: a phone's report was thrown away ----
 
     @Test

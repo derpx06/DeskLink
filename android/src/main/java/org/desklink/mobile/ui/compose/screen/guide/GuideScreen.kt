@@ -34,6 +34,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import org.desklink.mobile.R
+import org.desklink.mobile.protocol.desklinkv9.Caps
 import org.desklink.mobile.ui.compose.DeskLinkShape
 import org.desklink.mobile.ui.compose.SecondaryButton
 import org.desklink.mobile.ui.compose.components.ChecklistRow
@@ -121,6 +122,7 @@ object Guide {
 
     fun status(card: GuideCard, state: HomeState?): GuideStatus = when {
         card.needsComputer && state == null -> GuideStatus.NeedsPair
+        card.id == "extend" && state != null && Caps.EXTEND_NONE in state.offers.lacks -> GuideStatus.Blocked(Blocker.CANT_EXTEND)
         state != null && card.blockedBy != null -> HomeDerive.blocker(state, card.blockedBy)?.let(GuideStatus::Blocked) ?: GuideStatus.Ready
         else -> GuideStatus.Ready
     }

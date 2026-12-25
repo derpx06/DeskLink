@@ -18,7 +18,7 @@ class ScreenDisplayTest {
         assertEquals(ScreenDisplay.MIRROR, ScreenDisplay.defaultFor(411))
     }
 
-    /** A phone or tablet's screen is only ever Mirror, even for a tablet whose default is Extend; a computer keeps the choice. */
+    /** A phone or tablet's screen (or that of a computer that cannot extend) is only ever Mirror, even for a tablet whose default is Extend; a computer keeps the choice. */
     @Test
     fun aPhoneOrTabletsScreenIsAlwaysMirror() {
         assertEquals(ScreenDisplay.MIRROR, ScreenDisplay.forPeer(true, ScreenDisplay.EXTEND))
