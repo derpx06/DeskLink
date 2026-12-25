@@ -41,10 +41,10 @@
                         </Border>
                         <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="2">
                             <TextBlock x:Name="CardName" Style="{StaticResource DlStrong}" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" />
-                            <StackPanel Orientation="Horizontal" Spacing="6">
+                            <Grid ColumnDefinitions="Auto,*" ColumnSpacing="6">
                                 <Ellipse x:Name="CardDot" Width="8" Height="8" VerticalAlignment="Center" />
-                                <TextBlock x:Name="CardState" Style="{StaticResource DlSmall}" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" />
-                            </StackPanel>
+                                <TextBlock x:Name="CardState" Grid.Column="1" Style="{StaticResource DlSmall}" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" />
+                            </Grid>
                         </StackPanel>
                         <FontIcon Grid.Column="2" Glyph="&#xE70D;" FontSize="12" Foreground="{ThemeResource DlHintBrush}" />
                     </Grid>

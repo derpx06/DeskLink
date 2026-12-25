@@ -40,7 +40,7 @@
                 </StackPanel>
             </Border>
         </Grid>
-        <StackPanel VerticalAlignment="Bottom" HorizontalAlignment="Left" Margin="22" Spacing="2" MaxWidth="180">
+        <StackPanel HighContrastAdjustment="None" VerticalAlignment="Bottom" HorizontalAlignment="Left" Margin="22" Spacing="2" MaxWidth="180">
             <TextBlock x:Name="Heading" Foreground="{ThemeResource DlOnHeroBrush}" FontSize="20" FontWeight="SemiBold" TextWrapping="Wrap" />
             <TextBlock x:Name="Words" Text="See it and control it" Foreground="{ThemeResource DlOnHeroBrush}" Opacity=".9" TextWrapping="Wrap" />
             <Border x:Name="Opens" Background="#33FFFFFF" CornerRadius="8" Padding="14,7" HorizontalAlignment="Left" Margin="0,12,0,0">

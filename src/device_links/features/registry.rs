@@ -423,11 +423,22 @@ mod tests {
         }
     }
 
+    /// A list without full control, which is offered on Windows alone; the rest is the same on every system.
+    fn everywhere(list: &[String]) -> Vec<String> {
+        let rest: Vec<String> = list
+            .iter()
+            .filter(|capability| *capability != PACKET_TYPE_CONTROL)
+            .cloned()
+            .collect();
+        assert_eq!(rest.len() != list.len(), cfg!(windows), "desklink.control");
+        rest
+    }
+
     #[test]
     fn stable_webrtc_profile_advertises_only_implemented_directions() {
         let registry = FeatureRegistry::desktop();
         assert_eq!(
-            registry.incoming_capabilities(),
+            everywhere(registry.incoming_capabilities()),
             strings(&[
                 "desklink.activity",
                 "desklink.battery",
@@ -467,7 +478,7 @@ mod tests {
             ])
         );
         assert_eq!(
-            registry.outgoing_capabilities(),
+            everywhere(registry.outgoing_capabilities()),
             strings(&[
                 "desklink.clipboard",
                 "desklink.clipboard.connect",
@@ -599,14 +610,8 @@ mod tests {
     #[test]
     fn the_desks_handover_lists_are_pinned_both_ways() {
         let registry = FeatureRegistry::desktop();
-        let mut incoming = webrtc_capabilities(registry.incoming_capabilities());
-        let mut outgoing = webrtc_capabilities(registry.outgoing_capabilities());
-        // Full control is offered on Windows alone, both ways; the rest is the same everywhere.
-        for list in [&mut incoming, &mut outgoing] {
-            let all = list.len();
-            list.retain(|capability| capability != PACKET_TYPE_CONTROL);
-            assert_eq!(list.len() != all, cfg!(windows), "desklink.control");
-        }
+        let incoming = everywhere(&webrtc_capabilities(registry.incoming_capabilities()));
+        let outgoing = everywhere(&webrtc_capabilities(registry.outgoing_capabilities()));
         // Delta resync is sent and received by both sides.
         for list in [&incoming, &outgoing] {
             assert!(

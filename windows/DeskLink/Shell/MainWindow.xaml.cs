@@ -238,8 +238,9 @@ public sealed partial class MainWindow : Window
         if (Desk.Current is not { } device) return;
         CardArt.Kind = device.DeviceType;
         CardName.Text = device.Name;
+        // "Connected" goes first when there is more to say than how: the dot says it too.
         CardState.Text = device.Shown.Short is { Length: > 0 } detail && device.Shown.Tone == "good"
-            ? $"{device.Shown.Word} · {detail}" : device.Shown.Word;
+            ? detail.Contains('\u00B7') ? detail : $"{device.Shown.Word} \u00B7 {detail}" : device.Shown.Word;
         AutomationProperties.SetName(DeviceCard, $"{CardName.Text}, {CardState.Text}");
         CardDot.Fill = Show.Tone(device.Shown.Tone, Root.ActualTheme);
         Badge(NotificationsBadge, device.Notices is { Here: false } ? 0 : device.Notifications.Length);

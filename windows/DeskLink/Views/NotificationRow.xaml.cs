@@ -42,6 +42,8 @@ public sealed partial class NotificationRow : UserControl
             if (before.AppIcon != item.AppIcon || before.Shown.App != item.Shown.App) Icon.Show(item.Shown.App, item.AppIcon);
             ReplyButton.Visibility = Show.If(item.RequestReplyId is not null);
             DismissButton.Visibility = Show.If(item.IsClearable);
+            AutomationProperties.SetName(ReplyButton, Show.Of("Reply", item.Shown.Title));
+            AutomationProperties.SetName(DismissButton, Show.Of("Dismiss", item.Shown.Title));
             if (!before.Actions.SequenceEqual(item.Actions)) Actions.ItemsSource = Full ? item.Actions : null;
             Actions.Visibility = Show.If(Full && item.Actions.Length > 0);
             AutomationProperties.SetName(this, $"{item.Shown.App}: {item.Shown.Title}. {item.Shown.Words}. {item.Shown.When}");

@@ -465,7 +465,7 @@ fn turn_off(device: &str) -> Result<(), String> {
     while registry::machine_text(DEVICES, device).is_some() {
         if Instant::now() > until {
             return Err(
-                "Full control could not be turned off. Restart the computer and try again.".into(),
+                "Full control is off. DeskLink's helper did not answer, and is told as soon as it does. If you see this again, restart the computer.".into(),
             );
         }
         std::thread::sleep(Duration::from_millis(50));
