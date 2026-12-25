@@ -153,7 +153,7 @@ pub(super) fn scan(pair: &Pair) -> Result<Scanned, String> {
             continue;
         };
         for entry in entries.flatten() {
-            let Some(name) = entry.file_name().to_str().map(str::to_string) else {
+            let Some(name) = entry.file_name().to_str().map(from_disk) else {
                 // A name that is not text cannot go on the wire: a Bucket says
                 // so instead of leaving the file silently unsynced.
                 if pair.bucket {
@@ -290,7 +290,7 @@ pub(super) fn keep_existing(found: &mut BTreeMap<String, Stat>, manifest: &Manif
 fn inside_unreadable_folder(root: &Path, path: &str) -> bool {
     let mut parent = Path::new(path).parent();
     while let Some(relative) = parent.filter(|relative| !relative.as_os_str().is_empty()) {
-        let full = root.join(relative);
+        let full = place(root, &relative.to_string_lossy());
         match fs::symlink_metadata(&full) {
             Ok(metadata) if metadata.is_dir() => return fs::read_dir(&full).is_err(),
             Ok(_) => return false,

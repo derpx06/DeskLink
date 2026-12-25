@@ -179,8 +179,9 @@ impl Message {
         self.opens("show-window", [])
     }
 
-    pub(crate) fn opens_page(self, page: &str) -> Self {
-        self.opens("show-page", [page.into()])
+    /// `device`: whose page, for the page on show may be another's.
+    pub(crate) fn opens_page(self, page: &str, device: &str) -> Self {
+        self.opens("show-page", [page.into(), device.into()])
     }
 }
 
@@ -289,7 +290,7 @@ pub(crate) fn mirrored(
                 .clone()
                 .map_or(Icon::DeskLink, Icon::App),
         )
-        .opens_page("notifications")
+        .opens_page("notifications", &device.id)
 }
 
 /// How a file ended, when that is worth more than a line in the window.
@@ -479,13 +480,13 @@ mod tests {
         let message = Message::new("a", "T", "B")
             .weighs(Weight::Urgent)
             .button("Allow", "ask-answer", ["p".into(), true.into()])
-            .opens_page("files");
+            .opens_page("files", "p");
         assert_eq!(
             serde_json::to_value(Tell::Say(message)).unwrap(),
             serde_json::json!({"say": {
                 "id": "a", "title": "T", "body": "B", "weight": "urgent", "icon": "desk_link",
                 "buttons": [{"label": "Allow", "action": "ask-answer", "args": ["p", true]}],
-                "click": {"action": "show-page", "args": ["files"]}, "answer": null,
+                "click": {"action": "show-page", "args": ["files", "p"]}, "answer": null,
             }})
         );
         assert_eq!(

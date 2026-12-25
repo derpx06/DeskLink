@@ -131,6 +131,23 @@ pub(crate) fn sync_dir(path: &Path) -> std::io::Result<()> {
     std::fs::metadata(path).map(drop)
 }
 
+/// Renames `from` to `to`, in place of what is there. A virus scanner looks into a new file for a moment, and Windows
+/// refuses meanwhile ("access denied", "in use by another process"): tried again for about 300 ms.
+pub(crate) fn replace_file(from: &Path, to: &Path) -> std::io::Result<()> {
+    let mut pause = Duration::from_millis(10);
+    loop {
+        match std::fs::rename(from, to) {
+            Err(error)
+                if matches!(error.raw_os_error(), Some(5 | 32)) && pause.as_millis() <= 160 =>
+            {
+                std::thread::sleep(pause);
+                pause *= 2;
+            }
+            done => return done,
+        }
+    }
+}
+
 fn wide(path: &Path) -> Vec<u16> {
     path.as_os_str().encode_wide().chain([0]).collect()
 }
@@ -434,6 +451,30 @@ mod tests {
         assert_eq!(std::fs::read_to_string(&path).unwrap(), "hello");
         assert_eq!(std::fs::metadata(&path).unwrap().modified().unwrap(), old);
         std::fs::remove_file(&path).unwrap();
+    }
+
+    #[test]
+    fn a_file_held_for_a_moment_is_replaced_after_all() {
+        let dir = std::env::temp_dir().join(format!("desklink-replace-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let (from, to) = (dir.join("new"), dir.join("old"));
+        std::fs::write(&from, "new").unwrap();
+        std::fs::write(&to, "old").unwrap();
+        // Shared with nobody, as a scanner may have it.
+        let held = OpenOptions::new()
+            .read(true)
+            .share_mode(0)
+            .open(&to)
+            .unwrap();
+        assert!(std::fs::rename(&from, &to).is_err());
+        let scanner = std::thread::spawn(move || {
+            std::thread::sleep(Duration::from_millis(60));
+            drop(held);
+        });
+        replace_file(&from, &to).unwrap();
+        scanner.join().unwrap();
+        assert_eq!(std::fs::read_to_string(&to).unwrap(), "new");
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 
     #[test]

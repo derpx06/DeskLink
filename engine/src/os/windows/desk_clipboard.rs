@@ -15,7 +15,7 @@ use windows_sys::Win32::UI::WindowsAndMessaging::{
 
 use super::wide;
 use crate::device_links::daemon::clipboard::{
-    changed, is_password_hint, record_detection, rgba_to_png, Watching, PASSWORD_HINT,
+    changed, is_password_hint, record_detection, rgba_to_png, unread, Watching, PASSWORD_HINT,
 };
 
 /// Formats an app adds to keep a copy out of clipboard tools: there at all, or there with the value 0.
@@ -164,20 +164,41 @@ pub(crate) fn watch() {
     }
 }
 
+/// Reads with `get`, trying again while another app holds the clipboard. When it holds it to the end, the poll is told
+/// that this copy is still to be read.
+fn read<T>(
+    mut get: impl FnMut(&mut arboard::Clipboard) -> Result<T, arboard::Error>,
+) -> Result<T, arboard::Error> {
+    for _ in 0..TRIES {
+        match arboard::Clipboard::new().and_then(|mut clipboard| get(&mut clipboard)) {
+            Err(arboard::Error::ClipboardOccupied) => std::thread::sleep(TRY_AGAIN),
+            other => return other,
+        }
+    }
+    unread();
+    Err(arboard::Error::ClipboardOccupied)
+}
+
 #[derive(Default)]
 pub(crate) struct Reader;
 
 impl Reader {
     pub(crate) fn text(&mut self) -> Option<String> {
-        text_now().ok()
+        match read(|clipboard| clipboard.get_text()) {
+            Err(arboard::Error::ContentNotAvailable) => Some(String::new()),
+            other => other.ok(),
+        }
     }
 
     pub(crate) fn image(&mut self) -> Option<Vec<u8>> {
-        let kinds = kinds()?;
+        let Some(kinds) = kinds() else {
+            unread();
+            return None;
+        };
         if is_password_hint(&kinds) || !kinds.iter().any(|kind| kind.starts_with("image/")) {
             return None;
         }
-        let image = arboard::Clipboard::new().ok()?.get_image().ok()?;
+        let image = read(|clipboard| clipboard.get_image()).ok()?;
         rgba_to_png(image.width, image.height, image.bytes.into_owned())
     }
 }
@@ -222,5 +243,24 @@ pub(crate) fn place_image(_png: Vec<u8>, width: usize, height: usize, rgba: Vec<
     };
     if place(&|| true, |clipboard| clipboard.set_image(image())) {
         landed();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_clipboard_held_for_a_moment_is_read_after_all() {
+        let mut tries = 0;
+        let got = read(|_| {
+            tries += 1;
+            if tries < 3 {
+                Err(arboard::Error::ClipboardOccupied)
+            } else {
+                Ok(tries)
+            }
+        });
+        assert_eq!(got.ok(), Some(3));
     }
 }

@@ -360,7 +360,7 @@ fn trim_to_newest_lines(path: &PathBuf, max: usize) {
     }
     let temporary = path.with_extension("jsonl.tmp");
     if super::private_fs::write(&temporary, kept.as_bytes()).is_ok() {
-        let _ = fs::rename(&temporary, path);
+        let _ = crate::sys::replace_file(&temporary, path);
     }
 }
 
@@ -488,7 +488,7 @@ pub(crate) fn rewrite_lines<T: Serialize + serde::de::DeserializeOwned>(
     }
     let temporary = path.with_extension("jsonl.tmp");
     if super::private_fs::write(&temporary, text.as_bytes()).is_ok() {
-        let _ = fs::rename(&temporary, path);
+        let _ = crate::sys::replace_file(&temporary, path);
     }
 }
 

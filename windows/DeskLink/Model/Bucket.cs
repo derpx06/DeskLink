@@ -23,8 +23,8 @@ public sealed record BucketProblem(string Title, string Detail, string? Fix, Que
 /// <summary>What is asked before something that cannot be taken back lightly.</summary>
 public sealed record Question(string Title, string Words, string Yes, string? No = null, string? Id = null, Deed? Deed = null, Deed? Refusal = null);
 
-/// <summary>A file changed on both sides: a choice is needed.</summary>
-public sealed record Conflict(string Path, string Copy, bool ForGood)
+/// <summary>A file changed on both sides: a choice is needed. <c>Device</c> is put in by the card: the choice is for that one, whatever is on show by then.</summary>
+public sealed record Conflict(string Path, string Copy, bool ForGood, string Device = "")
 {
     public Visibility ForGoodShown => Show.If(ForGood);
 }

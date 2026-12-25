@@ -101,7 +101,7 @@ fn ring(device: &DeviceView, call: &PhoneCall) -> Message {
     )
     .weighs(Weight::Urgent)
     .with_icon(Icon::Call)
-    .opens_page("contacts");
+    .opens_page("contacts", &device.id);
     if !crate::present::needs::can_send_feature(
         device,
         crate::device_links::packet::PACKET_TYPE_TELEPHONY_REQUEST,
@@ -147,7 +147,7 @@ pub(crate) fn missed(
     }
     let message = Message::new(once("missed-call", device), title, body)
         .with_icon(Icon::MissedCall)
-        .opens_page("contacts");
+        .opens_page("contacts", device);
     Some(match number {
         Some(number) => message.button(
             "Call back",

@@ -506,7 +506,10 @@ pub(crate) fn on_phone_request(device_id: &str, packet: &NetworkPacket) {
     for key in asked_keys(packet, settings.lets_keep_awake(device_id)) {
         // The phone repeats a fresh ask when its link comes back, before it
         // has heard the answer given meanwhile: that is not a new question.
-        if is_on(&settings, device_id, key) || declined_lately(device_id, key, now) {
+        if !can_be_on(key)
+            || is_on(&settings, device_id, key)
+            || declined_lately(device_id, key, now)
+        {
             debug_log!("[Asks] {device_id} asks for {key}, which was answered already");
             continue;
         }
@@ -864,9 +867,20 @@ pub(crate) fn desk_report(
 ) -> serde_json::Value {
     let features: serde_json::Map<String, serde_json::Value> = TO_DESK
         .iter()
+        .filter(|(key, _)| can_be_on(key))
         .map(|(key, _)| (key.to_string(), is_on(settings, device_id, key).into()))
         .collect();
     serde_json::Value::Object(features)
+}
+
+/// Whether this system can do the [`TO_DESK`] feature `key` at all.
+fn can_be_on(key: &str) -> bool {
+    use crate::core::caps::{NO_DND_CAP, NO_UNLOCK_CAP};
+    !match key {
+        "unlockNearby" => super::caps::lacks(NO_UNLOCK_CAP),
+        "dndSync" => super::caps::lacks(NO_DND_CAP),
+        _ => false,
+    }
 }
 
 /// Whether the [`TO_DESK`] feature `key` is on for `device_id`.

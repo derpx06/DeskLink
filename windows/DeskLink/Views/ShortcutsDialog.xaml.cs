@@ -28,7 +28,7 @@ public sealed partial class ShortcutsDialog : ContentDialog
             new("Copy", "Ctrl+Shift+C"), new("Paste", "Ctrl+V"), new("Select everything", "Ctrl+Shift+A"), new("Look back", "Shift+Page Up"),
             new("Bigger, smaller, usual size", "Ctrl + \u2212 0"), new("Find anything", "Ctrl+Shift+K"), new("Out of the terminal", "Ctrl+Tab"),
         ]),
-        new("A device's screen", [new("Full screen", "F11"), new("Out of full screen", "Esc")]),
+        new("A device's screen", [new("Full screen", "F11"), new("Out of full screen", "Esc"), new("Out of the picture", "Ctrl+Tab")]),
     ];
 
     ShortcutsDialog()

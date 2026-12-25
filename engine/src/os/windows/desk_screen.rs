@@ -16,7 +16,7 @@ use crate::core::media::ScreenSource;
 use crate::device_links::webrtc::coordinator::{
     approved_here, start_capture_retrying, Opened, Opening,
 };
-use crate::device_links::webrtc::desktop_session::{DesktopSession, PortalStream};
+use crate::device_links::webrtc::desktop_session::{DesktopSession, PortalStream, LOCKED_HERE};
 use crate::device_links::webrtc::screen::Held;
 use crate::device_links::webrtc::PeerBackend;
 
@@ -94,6 +94,12 @@ fn screens() -> Vec<Screen> {
 /// Every monitor's place on the desktop, in real pixels.
 pub(crate) fn areas() -> Vec<RECT> {
     screens().iter().map(|screen| screen.area).collect()
+}
+
+/// Whether two lists of monitors lie the same. Their handles do not count: Windows may give the same one a new handle.
+fn same_places(a: &[RECT], b: &[RECT]) -> bool {
+    let place = |area: &RECT| (area.left, area.top, area.right, area.bottom);
+    a.iter().map(place).eq(b.iter().map(place))
 }
 
 /// A share's picture source, ready to link.
@@ -191,11 +197,23 @@ impl WindowsDesktop {
         let screens = self.screens.borrow();
         screens[self.shown.get().min(screens.len() - 1)]
     }
+
+    /// Whether the monitors are not the ones this was opened with, so that the picture's size and the place of a tap
+    /// are wrong. No monitor at all is a moment (a screen waking up), not a change.
+    fn changed(&self) -> bool {
+        let now = areas();
+        let known: Vec<RECT> = self.screens.borrow().iter().map(|one| one.area).collect();
+        !now.is_empty() && !same_places(&now, &known)
+    }
 }
 
 impl DesktopSession for WindowsDesktop {
     fn active(&self) -> PortalStream {
-        self.screen().stream(self.shown.get())
+        let mut stream = self.screen().stream(self.shown.get());
+        if self.changed() {
+            stream.node_id = Opened::SCREENS_CHANGED;
+        }
+        stream
     }
 
     fn stream_count(&self) -> usize {
@@ -270,9 +288,13 @@ pub(crate) fn open_screen(opening: &Opening) -> Result<Opened, String> {
     if request.extend.is_some() {
         return Err(NO_EXTEND.into());
     }
+    // Nobody can press Allow under the lock screen, and Windows lets nothing capture it.
+    if crate::desktop_env::locked() {
+        return Err(LOCKED_HERE.into());
+    }
     approved_here(device_id, false, cancel)?;
     let desk = WindowsDesktop::open()?;
-    let screen = desk.active();
+    let screen = desk.screen().stream(0);
     // Right after a display change or a wake-up Windows refuses to duplicate the screen for a moment.
     start_capture_retrying(cancel, std::thread::sleep, |attempt| {
         let start = if attempt == 1 {
@@ -311,6 +333,37 @@ mod tests {
             .iter()
             .enumerate()
             .all(|(n, screen)| screen.stream(n).width > 0 && screen.stream(n).height > 0));
+    }
+
+    #[test]
+    fn a_monitor_that_went_or_moved_is_a_change() {
+        let at = |left, right| RECT {
+            left,
+            top: 0,
+            right,
+            bottom: 1080,
+        };
+        let two = [at(0, 1920), at(1920, 3840)];
+        assert!(same_places(&two, &two));
+        assert!(!same_places(&two, &two[..1]));
+        assert!(!same_places(&two, &[at(0, 1920), at(-1920, 0)]));
+
+        let desk = WindowsDesktop {
+            screens: RefCell::new(screens()),
+            shown: Cell::new(0),
+            input: Input::new(),
+            motion_rest: Cell::new((0.0, 0.0)),
+        };
+        assert!(!desk.changed());
+        // One more than there is: it was unplugged.
+        desk.screens.borrow_mut().push(Screen {
+            handle: 0,
+            area: at(90_000, 91_920),
+            primary: false,
+        });
+        if !screens().is_empty() {
+            assert_eq!(desk.active().node_id, Opened::SCREENS_CHANGED);
+        }
     }
 
     #[test]

@@ -27,7 +27,7 @@
         <Grid x:Name="Stage" Grid.Row="2" Margin="8,0,8,8">
             <!-- Catches the pointer and the keyboard; text comes through a real text box, so every input method works. -->
             <TextBox x:Name="Keys" Width="1" Height="1" Opacity="0" HorizontalAlignment="Center" VerticalAlignment="Bottom" IsSpellCheckEnabled="False"
-                     IsTextPredictionEnabled="False" AcceptsReturn="False" PreviewKeyDown="KeyPressed" TextChanged="Typed" TextCompositionStarted="Composing" TextCompositionEnded="Composed"
+                     IsTextPredictionEnabled="False" AcceptsReturn="False" PreviewKeyDown="KeyPressed" TextChanged="Typed" Paste="Pasted" TextCompositionStarted="Composing" TextCompositionEnded="Composed"
                      AutomationProperties.Name="Typing goes to the device" />
             <Border CornerRadius="12"><views:DevicePicture x:Name="Picture" /></Border>
             <Border x:Name="Touch" Background="Transparent" PointerPressed="Press" PointerMoved="Move" PointerReleased="Release"

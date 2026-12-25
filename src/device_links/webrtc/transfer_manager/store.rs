@@ -279,7 +279,7 @@ impl Store {
         // The file is new: its data and length are all there is to persist.
         file.sync_data()
             .map_err(|error| format!("Could not persist DeskLink transfer state: {error}"))?;
-        fs::rename(temporary, path).map_err(|error| {
+        crate::sys::replace_file(&temporary, &path).map_err(|error| {
             format!("Could not atomically update DeskLink transfer state: {error}")
         })?;
         if sync_dir {
@@ -416,7 +416,7 @@ impl Store {
             }
             // Under the new name: the partial file first, then the sidecar and
             // the checkpoint (which never claim more than the file holds).
-            fs::rename(self.part_path(old)?, self.part_path(id)?)
+            crate::sys::replace_file(&self.part_path(old)?, &self.part_path(id)?)
                 .map_err(|error| format!("Could not carry on a partial download: {error}"))?;
             let mut moved = held;
             moved.transfer_id = id.to_string();
@@ -570,6 +570,10 @@ impl Store {
         } else {
             filename
         };
+        #[cfg(windows)]
+        let allowed = crate::core::file_protocol::windows_name(filename);
+        #[cfg(windows)]
+        let filename = allowed.as_str();
         let taken = |name: &str| -> Result<bool, String> {
             Ok(fs::symlink_metadata(self.destination_path(name)?).is_ok())
         };
@@ -971,7 +975,9 @@ fn place_file(
         Err(error) if error.kind() == ErrorKind::AlreadyExists => Err(error),
         // No hard links here either: a rename, once nothing is in the way.
         // (A dangling link at the target is something in the way.)
-        Err(_) if fs::symlink_metadata(target).is_err() => fs::rename(&staged, target),
+        Err(_) if fs::symlink_metadata(target).is_err() => {
+            crate::sys::replace_file(&staged, target)
+        }
         Err(error) => Err(error),
     });
     let _ = fs::remove_file(&staged);

@@ -376,7 +376,10 @@ fn copy_to_open(hash: &str, name: &str) -> Option<PathBuf> {
     }
     let folder = copies.join(hash.get(..16)?);
     std::fs::create_dir_all(&folder).ok()?;
-    let file = folder.join(store::clean_name(name));
+    let name = store::clean_name(name);
+    #[cfg(windows)]
+    let name = crate::core::file_protocol::windows_name(&name);
+    let file = folder.join(name);
     let _ = std::fs::remove_file(&file);
     store::att_blobs()?.export(hash, &file).ok()?;
     crate::sys::make_shared(&file);

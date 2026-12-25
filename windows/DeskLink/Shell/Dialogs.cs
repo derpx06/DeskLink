@@ -6,18 +6,20 @@ using Microsoft.UI.Xaml.Media;
 
 namespace DeskLink.Shell;
 
-/// <summary>Every dialog of the app goes through here: Windows allows one at a time and throws at a second.</summary>
+/// <summary>Every dialog of the app goes through here: Windows allows one at a time in a window and throws at a second.</summary>
 static class Dialogs
 {
-    static readonly SemaphoreSlim one = new(1);
+    /// <summary>One for each window: a dialog left open in the closed main window must not hold up the panel by the clock.</summary>
+    static readonly Dictionary<XamlRoot, SemaphoreSlim> locks = [];
     static readonly HashSet<string> asked = [];
 
     /// <summary>One is open now.</summary>
-    public static bool Busy => one.CurrentCount == 0;
+    public static bool Busy => locks.Values.Any(one => one.CurrentCount == 0);
 
     /// <summary>Shows it when the ones before are answered; not at all if by then <paramref name="still"/> says it is over.</summary>
     public static async Task<ContentDialogResult> Show(ContentDialog dialog, Func<bool>? still = null)
     {
+        if (!locks.TryGetValue(dialog.XamlRoot, out var one)) locks[dialog.XamlRoot] = one = new(1);
         await one.WaitAsync();
         try
         {

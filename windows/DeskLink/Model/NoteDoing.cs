@@ -1,5 +1,6 @@
 using System.Text.Json.Nodes;
 using DeskLink.Engine;
+using DeskLink.Shell;
 
 namespace DeskLink.Model;
 
@@ -22,13 +23,11 @@ static class NoteDoing
     /// <summary>The device whose notebook was last put on show by itself.</summary>
     static string followed = "";
 
-    /// <summary>The window is about another device than the notebook on show. One chosen by hand stays until then.</summary>
-    public static bool Strayed => !Desk.Pretending && Desk.Current is { } device && device.Id != followed;
-
+    /// <summary>Shows the notebook of the device the window is about, when that is another one now. One chosen by hand stays until then.</summary>
     public static void Follow()
     {
-        if (!Strayed) return;
-        followed = Desk.Current!.Id;
+        if (Desk.Pretending || Desk.Current is not { } device || device.Id == followed) return;
+        followed = device.Id;
         Do("book", followed);
     }
 
@@ -37,9 +36,6 @@ static class NoteDoing
 
     public static void Copy(string words)
     {
-        var data = new Windows.ApplicationModel.DataTransfer.DataPackage();
-        data.SetText(words);
-        Windows.ApplicationModel.DataTransfer.Clipboard.SetContent(data);
-        App.Main.Say("Copied");
+        if (Pasteboard.Put(words)) App.Main.Say("Copied");
     }
 }

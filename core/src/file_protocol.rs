@@ -773,6 +773,62 @@ pub fn sanitize_filename(raw: &str) -> String {
     }
 }
 
+/// Names Windows keeps for devices: "con.txt" is one too.
+fn is_device_name(name: &str) -> bool {
+    let stem = name.split('.').next().unwrap_or_default().trim_end();
+    let stem = stem.to_ascii_uppercase();
+    matches!(stem.as_str(), "CON" | "PRN" | "AUX" | "NUL")
+        || (stem.len() == 4
+            && (stem.starts_with("COM") || stem.starts_with("LPT"))
+            && stem.ends_with(|c: char| c.is_ascii_digit()))
+}
+
+/// Characters no Windows file name can have.
+fn windows_refuses(c: char) -> bool {
+    matches!(c, '<' | '>' | ':' | '"' | '/' | '\\' | '|' | '?' | '*')
+}
+
+/// `name` as Windows can hold it, for a file that came here to stay: `What?.txt` is `What_.txt`.
+pub fn windows_name(name: &str) -> String {
+    let clean: String = name
+        .chars()
+        .map(|c| if windows_refuses(c) { '_' } else { c })
+        .collect();
+    let clean = clean.trim_end_matches(['.', ' ']);
+    match clean {
+        "" => "file".into(),
+        device if is_device_name(device) => format!("_{device}"),
+        _ => clean.into(),
+    }
+}
+
+/// Where the letters go that Windows refuses in a name that must come back as it was (a synced one): the private range
+/// WSL, Cygwin and Samba use for it.
+const PRIVATE: u32 = 0xf000;
+
+/// One segment of a synced path as Windows can hold it; [`from_windows_segment`] gives the same name back.
+pub fn to_windows_segment(name: &str) -> String {
+    let device = is_device_name(name);
+    name.chars()
+        .enumerate()
+        .map(|(at, c)| match c {
+            c if windows_refuses(c) || (device && at == 0) => {
+                char::from_u32(PRIVATE + u32::from(c)).unwrap_or('_')
+            }
+            c => c,
+        })
+        .collect()
+}
+
+pub fn from_windows_segment(name: &str) -> String {
+    name.chars()
+        .map(|c| match u32::from(c) {
+            code @ 0xf021..=0xf07e => char::from_u32(code - PRIVATE).unwrap_or(c),
+            _ => c,
+        })
+        .collect()
+}
+
 pub fn validate_filename(value: &str) -> Result<(), String> {
     if value.is_empty()
         || value.len() > 255
@@ -787,6 +843,33 @@ pub fn validate_filename(value: &str) -> Result<(), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn names_windows_refuses_are_kept_all_the_same() {
+        for (name, kept) in [
+            ("What? 10:30.txt", "What_ 10_30.txt"),
+            ("con.txt", "_con.txt"),
+            ("COM1", "_COM1"),
+            ("Concert.mp3", "Concert.mp3"),
+            ("dots...", "dots"),
+            ("???", "___"),
+            (". .", "file"),
+        ] {
+            assert_eq!(windows_name(name), kept);
+        }
+        for name in [
+            "a?b*c.txt",
+            "con",
+            "Lpt1.md",
+            "“何？”.txt",
+            "plain name.pdf",
+        ] {
+            let held = to_windows_segment(name);
+            assert!(!held.contains(windows_refuses) && !is_device_name(&held));
+            assert_eq!(from_windows_segment(&held), name);
+        }
+        assert_eq!(to_windows_segment("plain name.pdf"), "plain name.pdf");
+    }
 
     fn wire() -> WebRtcWireBinding {
         WebRtcWireBinding {

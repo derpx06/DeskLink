@@ -70,9 +70,11 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.disabled
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.stateDescription
@@ -86,6 +88,7 @@ import org.desklink.mobile.plugins.screen.ScreenDisplay
 import org.desklink.mobile.ui.compose.DeskLinkColors
 import org.desklink.mobile.ui.compose.MonoFamily
 import org.desklink.mobile.ui.compose.ltrRun
+import org.desklink.mobile.ui.compose.components.DeskToast
 import org.desklink.mobile.ui.compose.components.TextAndTrailing
 import org.desklink.mobile.ui.compose.tokens
 import org.desklink.mobile.ui.compose.components.rememberReducedMotion
@@ -277,6 +280,7 @@ fun DeskControls(
                     // F2: Mirror | Extend, under the name (a computer's shares only: a phone or tablet is only ever mirrored).
                     if (!touchHolder) Bar {
                         Row(Modifier.padding(3.dp).selectableGroup(), verticalAlignment = Alignment.CenterVertically) {
+                            val context = LocalContext.current
                             listOf(ScreenDisplay.MIRROR to R.string.remote_display_mirror, ScreenDisplay.EXTEND to R.string.remote_display_extend).forEach { (value, label) ->
                                 val selected = display == value
                                 val unavailable = value == ScreenDisplay.EXTEND && extendUnavailableOn != null
@@ -284,8 +288,11 @@ fun DeskControls(
                                 Box(
                                     Modifier
                                         .heightIn(min = 48.dp)
-                                        .selectable(selected = selected, enabled = !unavailable, role = Role.RadioButton) { onDisplay(value) }
-                                        .semantics { whyNot?.let { stateDescription = it } },
+                                        .selectable(selected = selected, role = Role.RadioButton) {
+                                            // A tap on the greyed half says why.
+                                            if (whyNot != null) DeskToast.show(context, whyNot, true) else onDisplay(value)
+                                        }
+                                        .semantics { whyNot?.let { stateDescription = it; disabled() } },
                                     contentAlignment = Alignment.Center,
                                 ) {
                                     Text(

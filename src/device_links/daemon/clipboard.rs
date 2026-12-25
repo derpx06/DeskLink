@@ -529,6 +529,15 @@ pub(crate) fn changed() {
     wake_poller();
 }
 
+/// The copy there now could not be read: another app held the clipboard.
+static UNREAD: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// Tells the poll so (from the system's reader), which then looks again soon instead of taking the copy as seen.
+#[cfg(not(target_os = "linux"))]
+pub(crate) fn unread() {
+    UNREAD.store(true, Ordering::Release);
+}
+
 /// Whether the poll reads the clipboard now: always while the owner is not
 /// watched or a phone is connected; otherwise only after the owner changed.
 /// The owner change "last read" after a copy that could not be checked:
@@ -723,7 +732,12 @@ impl DaemonWorker {
                     continue;
                 }
                 text_gen = generation;
-                let Some(current_text) = reader.text() else {
+                let text = reader.text();
+                if UNREAD.swap(false, Ordering::AcqRel) {
+                    text_gen = read_again();
+                    pause = poll_pause(true, false);
+                }
+                let Some(current_text) = text else {
                     continue;
                 };
                 note_current(&current_text);
@@ -736,6 +750,11 @@ impl DaemonWorker {
                         let seen = now_ms();
                         if !superseded(seen, REMOTE_AT.load(Ordering::Acquire)) {
                             let path = reader.image().and_then(|png| write_clipboard_png(&png));
+                            if UNREAD.swap(false, Ordering::AcqRel) {
+                                image_gen = u64::MAX;
+                                text_gen = read_again();
+                                pause = poll_pause(true, false);
+                            }
                             if let Some(path) = path {
                                 if send_image(&sessions, &path) && image_retries < 15 {
                                     // A phone was not ready: read it again

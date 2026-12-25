@@ -68,6 +68,10 @@ pub(crate) struct Opening<'a> {
 }
 
 impl Opened {
+    /// The number the active screen has once this computer's screens are not the ones the share was opened with (a
+    /// monitor was unplugged): the share is opened again. PipeWire gives no stream this number.
+    pub(crate) const SCREENS_CHANGED: u32 = u32::MAX;
+
     /// Captures the active screen onto `share`'s connection.
     fn capture(&self, share: &Share) -> Result<(), String> {
         let (stream, extend) = (self.portal.active(), share.request.extend);
@@ -175,6 +179,9 @@ pub(super) fn capture_check(
 /// How long a rebuilt capture must keep sending before the rebuild count
 /// starts over.
 const CAPTURE_HEALTHY_AFTER: std::time::Duration = std::time::Duration::from_secs(10);
+/// Windows shows its lock screen on a desktop of its own, which nothing may capture: no picture comes while it is up,
+/// and that is not the capture's fault.
+const LOCK_STOPS_CAPTURE: bool = cfg!(windows);
 /// Scroll steps closer together than this are one gesture.
 const SCROLL_FINISH_AFTER: std::time::Duration = std::time::Duration::from_millis(150);
 
@@ -978,6 +985,8 @@ fn share_screen(device_id: &str, share: &Share, kept: Option<Opened>) -> ShareEn
     let mut display_watch = DisplayWatch::default();
     let mut lock_paused = false;
     let mut last_lock_check = std::time::Instant::now();
+    // The lock screen that stopped the capture is gone: it starts anew.
+    let mut unlocked = false;
     'serve: loop {
         // The desk's stop, even when its `Stop` command found the queue full.
         if cancel.load(Ordering::Acquire) {
@@ -1013,10 +1022,17 @@ fn share_screen(device_id: &str, share: &Share, kept: Option<Opened>) -> ShareEn
             };
             if let Some(kind) = kind {
                 lock_paused = kind == remote_session::ControlKind::PauseLocked;
+                unlocked = LOCK_STOPS_CAPTURE && !lock_paused;
                 tell_session(&device_id, share, kind);
                 if lock_paused {
                     release_held_portal_inputs(&**portal, &mut held_inputs);
                 }
+            }
+            // Another screen is where this one was, or the taps land elsewhere: opened again, as after a new resolution.
+            if !lock_paused && portal.active().node_id == Opened::SCREENS_CHANGED {
+                debug_log!("[DeskLink] This computer's screens changed; opening the share to {device_id} again");
+                again = true;
+                break;
             }
         }
         // A scroll gesture ends when its steps stop coming.
@@ -1026,13 +1042,20 @@ fn share_screen(device_id: &str, share: &Share, kept: Option<Opened>) -> ShareEn
         }
         // Capture watchdog; see `CAPTURE_STALL`.
         let frames = peer.desktop_screen_frames_sent();
-        match capture_check(
-            frames != last_frames,
-            peer.media_ready() && !is_dozing(&device_id),
-            last_progress.elapsed(),
-            last_rebuild.map(|at| at.elapsed()),
-            restarts,
-        ) {
+        let held_by_the_lock = LOCK_STOPS_CAPTURE && lock_paused;
+        let fresh_start = std::mem::take(&mut unlocked);
+        let check = if fresh_start {
+            CaptureCheck::Rebuild
+        } else {
+            capture_check(
+                frames != last_frames,
+                peer.media_ready() && !is_dozing(&device_id) && !held_by_the_lock,
+                last_progress.elapsed(),
+                last_rebuild.map(|at| at.elapsed()),
+                restarts,
+            )
+        };
+        match check {
             CaptureCheck::Flowing { reset } => {
                 last_frames = frames;
                 last_progress = std::time::Instant::now();
@@ -1047,11 +1070,17 @@ fn share_screen(device_id: &str, share: &Share, kept: Option<Opened>) -> ShareEn
                 break;
             }
             CaptureCheck::Rebuild => {
-                restarts += 1;
-                debug_log!(
+                if fresh_start {
+                    // Not a failure of the capture: it has all its tries.
+                    restarts = 0;
+                    debug_log!("[DeskLink] Unlocked; starting the capture for {device_id} anew");
+                } else {
+                    restarts += 1;
+                    debug_log!(
                 "[DeskLink] Desktop share to {device_id} produced no video for {:?}; rebuilding the capture ({restarts} of {CAPTURE_RESTARTS})",
                 CAPTURE_STALL
             );
+                }
                 if let Err(error) = capture(portal.active()) {
                     eprintln!("[DeskLink] Could not rebuild the desktop capture: {error}");
                 }
@@ -1206,12 +1235,21 @@ fn share_screen(device_id: &str, share: &Share, kept: Option<Opened>) -> ShareEn
 
 /// Whether the portal refused `error` because this computer is locked: worth waiting for, not a failure.
 fn refused_by_the_lock(error: &str) -> bool {
+    is_lock_refusal(error, LOCK_STOPS_CAPTURE) && crate::desktop_env::locked()
+}
+
+/// Whether `error` is what a lock screen makes of opening the screen. Where it stops the capture (`stops_capture`) that
+/// is a capture that failed, or nobody there to press Allow; a portal says it was denied.
+fn is_lock_refusal(error: &str, stops_capture: bool) -> bool {
     use crate::device_links::webrtc::desktop_session::{
-        plain_portal_error, plain_portal_error_when, LOCKED_HERE,
+        plain_portal_error, plain_portal_error_when, CAPTURE_FAILED, LOCKED_HERE,
     };
-    plain_portal_error(error) != LOCKED_HERE
-        && plain_portal_error_when(error, true) == LOCKED_HERE
-        && crate::desktop_env::locked()
+    let plain = plain_portal_error(error);
+    if stops_capture {
+        [LOCKED_HERE, CAPTURE_FAILED, APPROVE_FIRST].contains(&plain.as_str())
+    } else {
+        plain != LOCKED_HERE && plain_portal_error_when(error, true) == LOCKED_HERE
+    }
 }
 
 /// The `screen-error` that tells the phone its view of this screen ended,
@@ -1325,7 +1363,17 @@ pub(super) fn apply_input_batch(
 
 #[cfg(test)]
 mod display_watch_tests {
-    use super::DisplayWatch;
+    use super::{is_lock_refusal, DisplayWatch};
+
+    #[test]
+    fn a_capture_the_lock_screen_stopped_waits_for_the_unlock() {
+        use crate::device_links::webrtc::desktop_session::{DECLINED_HERE, LOCKED_HERE};
+        let failed = "Could not start DeskLink screen capture: Failed to sync state with parent";
+        let denied = "Desktop permission request was denied";
+        assert!(is_lock_refusal(failed, true) && is_lock_refusal(LOCKED_HERE, true));
+        assert!(!is_lock_refusal(DECLINED_HERE, true), "a person said no");
+        assert!(is_lock_refusal(denied, false) && !is_lock_refusal(failed, false));
+    }
 
     #[test]
     fn a_size_change_mid_share_is_a_display_change() {

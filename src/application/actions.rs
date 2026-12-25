@@ -152,11 +152,14 @@ impl DesklinkApplication {
             .build();
         // A notification's click: the window, on the page it is about.
         let show_page_action = gio::ActionEntry::builder("show-page")
-            .parameter_type(Some(glib::VariantTy::STRING))
+            .parameter_type(Some(&*<(String, String)>::static_variant_type()))
             .activate(move |app: &Self, _, target| {
                 let window = app.main_window();
                 super::present_window(&window);
-                if let Some(page) = target.and_then(|target| target.get::<String>()) {
+                if let Some((page, device)) =
+                    target.and_then(glib::Variant::get::<(String, String)>)
+                {
+                    window.show_device(&device);
                     window.show_page(&page);
                 }
             })

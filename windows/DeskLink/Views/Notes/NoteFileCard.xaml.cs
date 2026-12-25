@@ -74,11 +74,11 @@ public sealed partial class NoteFileCard : UserControl
     async void SaveCopy(object sender, RoutedEventArgs e)
     {
         if (Missing()) return;
+        var hash = file.Hash;
         var ending = Path.GetExtension(Named.Text) is { Length: > 1 } known ? known : ".bin";
-        var picker = new FileSavePicker(App.Main.AppWindow.Id) { SuggestedFileName = Path.GetFileNameWithoutExtension(Named.Text), DefaultFileExtension = ending };
+        var picker = new FileSavePicker(App.Main.AppWindow.Id) { SuggestedFileName = string.Join("_", Path.GetFileNameWithoutExtension(Named.Text).Split(Path.GetInvalidFileNameChars())), DefaultFileExtension = ending };
         picker.FileTypeChoices.Add("This kind of file", [ending]);
         if ((await picker.PickSaveFileAsync())?.Path is not { } path) return;
-        var hash = file.Hash;
         try
         {
             // The picker has made an empty file there already; the engine writes only where there is none.
@@ -91,11 +91,14 @@ public sealed partial class NoteFileCard : UserControl
 
     async void Rename(object sender, RoutedEventArgs e)
     {
+        var (note, hash) = (box.Note, file.Hash);
         var name = new TextBox { Text = Named.Text, MaxLength = 200 };
         name.SelectAll();
         var ask = new ContentDialog { XamlRoot = XamlRoot, Title = "Rename the file", Content = name, PrimaryButtonText = "Rename", CloseButtonText = "Cancel", DefaultButton = ContentDialogButton.Primary };
-        if (await Dialogs.Show(ask) == ContentDialogResult.Primary && name.Text.Trim().Length > 0)
-            box.Do(new JsonObject { ["rename_file"] = new JsonArray(row, name.Text.Trim()) });
+        if (await Dialogs.Show(ask) != ContentDialogResult.Primary || name.Text.Trim().Length == 0) return;
+        // Changed on another device meanwhile, this card may be another file's: that one keeps its name.
+        if (box.Note != note || file.Hash != hash) App.Main.Say("The note has changed. Try again.");
+        else box.Do(new JsonObject { ["rename_file"] = new JsonArray(row, name.Text.Trim()) });
     }
 
     void Remove(object sender, RoutedEventArgs e) => box.RemoveFile(row);

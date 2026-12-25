@@ -257,8 +257,9 @@ fn look() {
     else {
         return;
     };
-    let state = state(daemon).to_string();
+    // Held while it is put together: of two looks at once, the older one must not have the last word.
     let mut last = said.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+    let state = state(daemon).to_string();
     if *last != state {
         let message = format!("{{\"state\":{state}}}");
         say(message.as_ptr(), message.len());
@@ -405,6 +406,10 @@ fn answer(call: Call) -> Result<Value, String> {
                     );
                 });
                 return Ok(Value::Null);
+            }
+            #[cfg(windows)]
+            if id == crate::os::notices_off::NEED {
+                return Ok(json!({ "open": crate::os::notices_off::PAGE }));
             }
             return act(&engine.daemon, device.as_deref(), &id);
         }

@@ -1,6 +1,7 @@
 using System.Text.Json.Nodes;
 using DeskLink.Engine;
 using DeskLink.Model;
+using DeskLink.Shell;
 using DeskLink.Theme;
 using Microsoft.UI.Input;
 using Microsoft.UI.Text;
@@ -584,33 +585,32 @@ public sealed partial class MarkdownBox : UserControl
         return false;
     }
 
-    void Copying(RichEditBox sender, TextControlCopyingToClipboardEventArgs args) => args.Handled = Copy();
+    void Copying(RichEditBox sender, TextControlCopyingToClipboardEventArgs args) => args.Handled = Copy() is not null;
 
     void Cutting(RichEditBox sender, TextControlCuttingToClipboardEventArgs args)
     {
-        if (!Copy()) return;
-        args.Handled = true;
+        var copied = Copy();
+        args.Handled = copied is not null;
+        // What is not on the clipboard is not taken out.
+        if (copied != true) return;
         var (from, to) = Selection;
         Remember();
         Put(new(from, to, "", from, from));
     }
 
-    bool Copy()
+    /// <summary>Null: nothing of it is selected. False: the clipboard could not be had, which has been said.</summary>
+    bool? Copy()
     {
         CatchUp();
         var (from, to) = Selection;
-        if (from == to || (string?)Desk.Call("note_picked", new JsonArray(text, from, to)) is not { } words) return false;
-        var data = new DataPackage();
-        data.SetText(words);
-        Clipboard.SetContent(data);
-        return true;
+        if (from == to || (string?)Desk.Call("note_picked", new JsonArray(text, from, to)) is not { } words) return null;
+        return Pasteboard.Put(words);
     }
 
     async void Pasted(object sender, TextControlPasteEventArgs e)
     {
         e.Handled = true;
-        if (ReadOnly) return;
-        var data = Clipboard.GetContent();
+        if (ReadOnly || Pasteboard.Read() is not { } data) return;
         if (!data.Contains(StandardDataFormats.Text))
         {
             FilesPasted?.Invoke(data);

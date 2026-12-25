@@ -14,6 +14,7 @@ namespace DeskLink.Views.Notes;
 public sealed partial class NotesBoard : UserControl
 {
     readonly ObservableCollection<NoteEntry> cards = [];
+    readonly ObservableCollection<TaskEntry> todos = [];
     NoteList? list;
     long mark = -1;
     string view = "all", tasks = "open";
@@ -23,6 +24,7 @@ public sealed partial class NotesBoard : UserControl
     {
         InitializeComponent();
         Cards.ItemsSource = cards;
+        Tasks.ItemsSource = todos;
         TestDoor.Verbs["show_notes"] = with => { Draw(System.Text.Json.JsonSerializer.Deserialize(with, Wire.Default.NoteList)!); return null; };
     }
 
@@ -42,7 +44,7 @@ public sealed partial class NotesBoard : UserControl
         (view, tag) = (now.View, now.Tag);
         var isNew = !now.Any && Search.Text.Length == 0;
         cards.Follow(now.Cards, card => card.Id, (key, card) => new(key, card));
-        Tasks.ItemsSource = now.Tasks;
+        todos.Follow(now.Tasks, task => $"{task.Note} {task.Line}", (key, task) => new(key, task));
         Reminders.ItemsSource = now.Reminders;
         var none = now.Cards.Length + now.Tasks.Length + now.Reminders.Length == 0;
         Cards.Visibility = Show.If(now.Cards.Length > 0);
@@ -109,9 +111,20 @@ public sealed partial class NotesBoard : UserControl
 
     void PressNotice(object sender, RoutedEventArgs e) => notice?.Invoke();
 
+    /// <summary>Asks about the notebook on show. By the answer it may be another device's, and that one was not meant.</summary>
+    async Task<bool> Sure(Question question)
+    {
+        var book = list!.Book;
+        if (!await Dialogs.Ask(XamlRoot, question)) return false;
+        if (Desk.Ask<NoteList>("notes", new JsonObject { ["view"] = view })!.Book == book) return true;
+        App.Main.Say("Another notebook is on show now. Nothing was deleted.");
+        Look(true);
+        return false;
+    }
+
     async void EmptyTrash()
     {
-        if (!await Dialogs.Ask(XamlRoot, new("Empty the trash?", "These notes are deleted for good, on your devices too.", "Empty trash"))) return;
+        if (!await Sure(new("Empty the trash?", "These notes are deleted for good, on your devices too.", "Empty trash"))) return;
         NoteDoing.Do("empty_trash");
         Look(true);
     }
@@ -120,7 +133,7 @@ public sealed partial class NotesBoard : UserControl
     {
         var (same, different) = (list!.Copies.Same, list.Copies.Different);
         var kept = different == 0 ? "" : $" {different} with different text will be kept.";
-        if (!await Dialogs.Ask(XamlRoot, new("Remove the copies?", $"{same} with the same text as another note will be deleted, here and on your device.{kept}", "Remove"))) return;
+        if (!await Sure(new("Remove the copies?", $"{same} with the same text as another note will be deleted, here and on your device.{kept}", "Remove"))) return;
         NoteDoing.Do("remove_copies");
         Look(true);
     }
@@ -143,8 +156,9 @@ public sealed partial class NotesBoard : UserControl
 
     void Tick(object sender, RoutedEventArgs e)
     {
-        var task = (NoteTask)((CheckBox)sender).Tag;
-        NoteDoing.Do("tick", task.Note, task.Line);
+        var box = (CheckBox)sender;
+        var task = (NoteTask)box.Tag;
+        if (NoteDoing.Do("tick", task.Note, task.Line) is null) box.IsChecked = task.Done;
         Look(true);
     }
 

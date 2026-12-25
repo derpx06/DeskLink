@@ -25,13 +25,22 @@ pub fn local() -> Vec<String> {
 
 fn compute_local() -> Vec<String> {
     let registry = super::features::FeatureRegistry::desktop();
-    let halves = crate::platform::Platform::current().capture.screen_halves();
-    local_caps(
+    let platform = crate::platform::Platform::current();
+    let halves = platform.capture.screen_halves();
+    let mut caps = local_caps(
         registry.incoming_capabilities(),
         registry.outgoing_capabilities(),
         halves.share,
         halves.view,
-    )
+    );
+    caps.extend(platform.lacks.iter().map(|cap| cap.to_string()));
+    caps.sort();
+    caps
+}
+
+/// Whether this system can never do what `cap` (`unlock.none`) names.
+pub fn lacks(cap: &str) -> bool {
+    crate::platform::Platform::current().lacks.contains(&cap)
 }
 
 impl DeviceInfo {
@@ -130,7 +139,7 @@ pub fn screen_unsupported(device_id: &str, peer_holds: bool) -> Option<String> {
         (
             SCREEN_VIEW,
             SCREEN_SHARE,
-            "This computer cannot show another screen (it needs the GTK video sink and a VP8 decoder)",
+            "This computer cannot show another screen (it needs a video sink and a VP8 decoder)",
             "That device cannot share its screen",
         )
     } else {

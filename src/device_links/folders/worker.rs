@@ -743,7 +743,7 @@ impl Worker {
             &Ctx::desk(&desk, &pair.device),
             &mut live.book.manifest,
             &found,
-            &mut |path| sha256_of(&root.join(path)),
+            &mut |path| sha256_of(&place(&root, path)),
             now_ms(),
         );
         // New here: from this computer. Forgotten files go.

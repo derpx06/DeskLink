@@ -171,7 +171,7 @@ pub(super) fn collect_with_free(
     let dest = if into.is_empty() {
         dest_root.to_path_buf()
     } else {
-        dest_root.join(into)
+        place(dest_root, into)
     };
     let mut taken = HashSet::new();
     for source in sources.iter().take(MAX_BUCKET_ITEMS) {

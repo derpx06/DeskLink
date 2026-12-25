@@ -1,6 +1,7 @@
 using DeskLink.Shell;
 using Microsoft.UI.Dispatching;
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Controls;
 using Microsoft.Windows.AppLifecycle;
 
 namespace DeskLink;
@@ -62,6 +63,8 @@ public partial class App : Application
         // After the window is up: the first look at the paired devices then finds somebody to tell.
         await (begun = Engine.Desk.Start(window));
         Main.Begin();
+        // It has said why, to stay: whatever is asked of it now would only put other words over that.
+        if (!Engine.Desk.Running) return;
         Engine.Desk.Seen(Main.AppWindow.IsVisible);
         Toasts.Started(by);
         Asked(by);
@@ -71,7 +74,8 @@ public partial class App : Application
     public static async void Again(AppActivationArguments by)
     {
         await begun;
-        if (by.Kind == ExtendedActivationKind.AppNotification) Toasts.Started(by);
+        if (!Engine.Desk.Running) Main.Raise();
+        else if (by.Kind == ExtendedActivationKind.AppNotification) Toasts.Started(by);
         else if (!Asked(by)) Main.Raise();
     }
 
@@ -81,13 +85,27 @@ public partial class App : Application
         && ((bool?)Engine.Desk.Call("started_with", line) == true || Taskbar.Chosen(line));
 
     /// <summary>Puts everything back and ends. The shared terminals live on in their own process.</summary>
-    public static void Quit()
+    /// <remarks>An open note that cannot be saved keeps it running, unless it <paramref name="must"/> end.</remarks>
+    public static void Quit(bool must = false)
     {
+        if (must) KeepNote();
+        else if (Main.Shown is Pages.NotesPage notes && !notes.Save())
+        {
+            Main.Raise();
+            Main.Say("DeskLink did not quit: the open note could not be saved. Make it shorter, or go to another page and its text is copied.", InfoBarSeverity.Warning, stays: true);
+            return;
+        }
         tray?.Dispose();
         MediaKeys.Stop();
         Toasts.Stop();
         Main.AppWindow.Hide();
         Engine.Desk.Stop();
         Current.Exit();
+    }
+
+    /// <summary>There is no time left to ask: an open note is saved, or else its words go to the clipboard.</summary>
+    public static void KeepNote()
+    {
+        if (Main.Shown is Pages.NotesPage notes && !notes.Save()) notes.Rescue();
     }
 }

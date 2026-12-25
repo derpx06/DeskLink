@@ -68,7 +68,11 @@ const SWITCHES: &[Kind] = &[
         "awake",
         "weather-clear-night-symbolic",
         "Keep this computer awake while a device is connected",
-        "Stays awake, lid closed too, while a device is connected",
+        if cfg!(windows) {
+            "Stays awake while a device is connected. Closing the lid still does what Windows is set to"
+        } else {
+            "Stays awake, lid closed too, while a device is connected"
+        },
         |s, _| s.stay_awake,
         |_, on| DaemonCommand::SetStayAwake(on),
     ),

@@ -40,9 +40,15 @@ public sealed partial class HomePage : Page
         (NameLead.Text, NameAccent.Text) = (shown.Title, shown.TitleAccent);
         Dot.Fill = Show.Tone(shown.Tone, ActualTheme);
         Status.Text = shown.Word;
-        Detail.Text = string.Join(" · ", new[] { shown.Away ? "" : shown.Detail, shown.Away ? "" : shown.Subtitle }.Where(words => words.Length > 0));
+        Below.Text = string.Join(" · ", new[] { shown.Away ? "" : shown.Detail, shown.Away ? "" : shown.Subtitle }.Where(words => words.Length > 0));
         DrawBattery(now);
-        Asks.ItemsSource = Desk.State.Asks.Where(ask => ask.Device == now.Id).ToList();
+        // The same rows again would take the focus and a press from their buttons.
+        var asks = Desk.State.Asks.Where(ask => ask.Device == now.Id).ToList();
+        if (Asks.ItemsSource is not List<Ask> asked || !asked.SequenceEqual(asks)) Asks.ItemsSource = asks;
+        // The firewall has its own card; two at a time are enough to read.
+        var needs = Desk.State.Needs.Where(need => need.Id != "firewall").Take(2).ToList();
+        if (Needs.ItemsSource is not List<Need> needed || !needed.SequenceEqual(needs)) Needs.ItemsSource = needs;
+        Needs.Visibility = Show.If(needs.Count > 0);
 
         Away.Visibility = Show.If(shown.Away);
         Live.Visibility = Show.Unless(shown.Away);
@@ -65,7 +71,7 @@ public sealed partial class HomePage : Page
         quicksMark = mark;
         Media.Draw(now);
 
-        List<ListedNotification> latest = now.Notices is { Here: false } ? [] : now.Notifications.Take(3).Select(item => new ListedNotification(item, null, 1)).ToList();
+        List<ListedNotification> latest = now.Notices is { Here: false } ? [] : NotificationRow.Newest(now);
         notices.Follow(latest, row => row.Item.Id, (key, row) => new(key, row));
         NoNotifications.Visibility = Show.If(latest.Count == 0);
         NoNotifications.Text = $"{now.Name}'s notifications show up here.";
@@ -123,6 +129,14 @@ public sealed partial class HomePage : Page
 
     void Allow(object sender, RoutedEventArgs e) => Answer(sender, true);
     void Refuse(object sender, RoutedEventArgs e) => Answer(sender, false);
+
+    /// <summary>This computer's own needs are about no device.</summary>
+    void Mend(object sender, RoutedEventArgs e)
+    {
+        Explain.Fix((Need)((Button)sender).Tag, null);
+        Desk.Call("look");
+    }
+
     void Ping(object sender, RoutedEventArgs e) => Desk.Send("SendPing", device!.Id);
     void Reconnect(object sender, RoutedEventArgs e) => Desk.Send("Reconnect", device!.Id);
 

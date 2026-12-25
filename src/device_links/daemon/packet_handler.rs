@@ -1662,7 +1662,9 @@ fn find_device_received(
             device_name: device_name.to_string(),
         },
     );
-    if spawn("canberra-gtk-play", &["-i", "bell"]).is_ok() {
+    if crate::platform::Platform::current().notifier.ring()
+        || spawn("canberra-gtk-play", &["-i", "bell"]).is_ok()
+    {
         return;
     }
     let Some(sound) = [
@@ -1683,6 +1685,7 @@ static RING: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0)
 /// Ends the ring.
 pub(crate) fn stop_ring() {
     RING.fetch_add(1, std::sync::atomic::Ordering::AcqRel);
+    crate::platform::Platform::current().notifier.hush();
 }
 
 /// Rings again every 2 s for about 20 s, until [`stop_ring`] or a newer request.
@@ -1697,7 +1700,13 @@ fn repeat_ring() {
                 if RING.load(Ordering::Acquire) != mine {
                     return;
                 }
-                let _ = spawn_player("canberra-gtk-play", &["-i", "bell"]);
+                if !crate::platform::Platform::current().notifier.ring() {
+                    let _ = spawn_player("canberra-gtk-play", &["-i", "bell"]);
+                }
+            }
+            thread::sleep(Duration::from_secs(2));
+            if RING.load(Ordering::Acquire) == mine {
+                crate::platform::Platform::current().notifier.hush();
             }
         });
 }

@@ -40,13 +40,13 @@
             <StackPanel>
                 <ItemsRepeater x:Name="Tasks">
                     <ItemsRepeater.ItemTemplate>
-                        <DataTemplate x:DataType="model:NoteTask">
+                        <DataTemplate x:DataType="model:TaskEntry">
                             <Grid ColumnDefinitions="Auto,*">
-                                <CheckBox IsChecked="{x:Bind Done}" Tag="{x:Bind}" Click="Tick" MinWidth="0" Margin="8,0,8,0" AutomationProperties.Name="{x:Bind Words}" />
-                                <Button Grid.Column="1" Style="{StaticResource DlQuiet}" Tag="{x:Bind Note}" Click="OpenFrom" Padding="8">
+                                <CheckBox IsChecked="{x:Bind Value.Done, Mode=OneWay}" Tag="{x:Bind Value, Mode=OneWay}" Click="Tick" MinWidth="0" Margin="8,0,8,0" AutomationProperties.Name="{x:Bind Value.Words, Mode=OneWay}" />
+                                <Button Grid.Column="1" Style="{StaticResource DlQuiet}" Tag="{x:Bind Value.Note, Mode=OneWay}" Click="OpenFrom" Padding="8">
                                     <StackPanel>
-                                        <TextBlock Text="{x:Bind Words}" Style="{StaticResource DlBody}" TextDecorations="{x:Bind Struck}" />
-                                        <TextBlock Text="{x:Bind From}" Style="{StaticResource DlSmall}" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" />
+                                        <TextBlock Text="{x:Bind Value.Words, Mode=OneWay}" Style="{StaticResource DlBody}" TextDecorations="{x:Bind Value.Struck, Mode=OneWay}" />
+                                        <TextBlock Text="{x:Bind Value.From, Mode=OneWay}" Style="{StaticResource DlSmall}" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" />
                                     </StackPanel>
                                 </Button>
                             </Grid>

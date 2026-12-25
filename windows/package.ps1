@@ -9,11 +9,12 @@ function Run { & $args[0] @($args | Select-Object -Skip 1); if ($LASTEXITCODE) {
 $stage = "$Out\$Arch"
 if (Test-Path $stage) { Remove-Item -Recurse -Force $stage }
 $engine = (Resolve-Path $Engine).Path.TrimEnd('\') + '\'
-Run dotnet publish "$PSScriptRoot\DeskLink\DeskLink.csproj" -c Release -r "win-$Arch" "-p:Platform=$Arch" "-p:EngineDir=$engine" -p:PublishReadyToRun=true -p:DebugType=none -o $stage -v q --nologo
+# The -p: words are in quotes: PowerShell gives a function an unquoted one in two pieces.
+Run dotnet publish "$PSScriptRoot\DeskLink\DeskLink.csproj" -c Release -r "win-$Arch" "-p:Platform=$Arch" "-p:EngineDir=$engine" "-p:PublishReadyToRun=true" "-p:DebugType=none" -o $stage -v q --nologo
 
 if (-not $Runtime) {
     $tools = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products * -property installationPath
-    $Runtime = (Get-ChildItem "$tools\VC\Redist\MSVC\*\$Arch\Microsoft.VC*.CRT" | Sort-Object FullName | Select-Object -Last 1).FullName
+    $Runtime = (Get-Item "$tools\VC\Redist\MSVC\*\$Arch\Microsoft.VC*.CRT" | Sort-Object FullName | Select-Object -Last 1).FullName
 }
 Run $Python "$PSScriptRoot\gstreamer.py" $GStreamer $stage $Runtime
 if (-not (Test-Path "$stage\DeskLink.pri")) { throw 'The compiled screens are missing: DeskLink would not start' }

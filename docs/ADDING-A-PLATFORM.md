@@ -47,6 +47,17 @@ For a `PeerBackend` the screen and audio calls take `core::media` types, never a
 
 A peer decides what it offers the user from this computer's `caps` (identity packet) and its packet lists, never from the device type. A feature the OS cannot do is **not advertised**, and the peers grey it with the reason; nothing else is needed.
 
+Four things have no packet type or half of their own to leave out, so an OS that lacks them **says so** in `caps` (`core/src/caps.rs`; `Caps.kt` on Android). Absent means "as before", so older builds keep working:
+
+| String | The computer cannot | The peer |
+|---|---|---|
+| `extend.none` | be a second screen (Extend) | greys Extend, starts in Mirror |
+| `mic.none` | use the phone as its microphone | greys the microphone row |
+| `unlock.none` | be unlocked by the phone | never asks, greys Unlock |
+| `dnd.none` | follow the phone's Do Not Disturb | greys the row |
+
+The adapter lists them in `Platform.lacks`.
+
 | Cap | Advertise when |
 |---|---|
 | `screen.share` | `Capture::screen_halves().share` |

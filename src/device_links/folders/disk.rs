@@ -26,6 +26,29 @@ pub(super) fn sha256_of(path: &Path) -> Option<String> {
     )
 }
 
+/// A name of the Bucket as this system's disk holds it. Windows refuses letters a phone allows (`What?.txt`).
+pub(super) fn on_disk(name: &str) -> std::borrow::Cow<'_, str> {
+    #[cfg(windows)]
+    return crate::core::file_protocol::to_windows_segment(name).into();
+    #[cfg(not(windows))]
+    name.into()
+}
+
+/// The Bucket's name of what this system's disk calls `name`.
+pub(super) fn from_disk(name: &str) -> String {
+    #[cfg(windows)]
+    return crate::core::file_protocol::from_windows_segment(name);
+    #[cfg(not(windows))]
+    name.into()
+}
+
+/// Where `relpath` of the Bucket is, nothing checked.
+pub(super) fn place(root: &Path, relpath: &str) -> PathBuf {
+    let mut path = root.to_path_buf();
+    path.extend(relpath.split('/').map(|name| on_disk(name).into_owned()));
+    path
+}
+
 /// `root`/`relpath`, creating the directories on the way; refuses any that
 /// is not a real directory (a symlink could lead outside the root).
 pub(super) fn target_path(root: &Path, relpath: &str) -> Result<PathBuf, String> {
@@ -33,14 +56,14 @@ pub(super) fn target_path(root: &Path, relpath: &str) -> Result<PathBuf, String>
     let mut path = root.to_path_buf();
     let segments: Vec<&str> = relpath.split('/').collect();
     for segment in &segments[..segments.len() - 1] {
-        path.push(segment);
+        path.push(&*on_disk(segment));
         match fs::symlink_metadata(&path) {
             Ok(metadata) if metadata.is_dir() => {}
             Ok(_) => return Err("A folder on the way is not a folder".into()),
             Err(_) => fs::create_dir(&path).map_err(|_| "Could not create a folder".to_string())?,
         }
     }
-    path.push(segments[segments.len() - 1]);
+    path.push(&*on_disk(segments[segments.len() - 1]));
     if fs::symlink_metadata(&path).is_ok_and(|metadata| !metadata.is_file()) {
         return Err("Something that is not a file is in the way".into());
     }
@@ -54,14 +77,14 @@ pub(super) fn read_path(root: &Path, relpath: &str) -> Result<PathBuf, String> {
     let mut path = root.to_path_buf();
     let segments: Vec<&str> = relpath.split('/').collect();
     for segment in &segments[..segments.len() - 1] {
-        path.push(segment);
+        path.push(&*on_disk(segment));
         match fs::symlink_metadata(&path) {
             Ok(metadata) if metadata.is_dir() => {}
             Ok(_) => return Err("A folder on the way is not a folder".into()),
             Err(_) => {}
         }
     }
-    path.push(segments[segments.len() - 1]);
+    path.push(&*on_disk(segments[segments.len() - 1]));
     if fs::symlink_metadata(&path).is_ok_and(|metadata| !metadata.is_file()) {
         return Err("Something that is not a file is in the way".into());
     }
@@ -76,7 +99,7 @@ pub(super) fn make_dir(root: &Path, relpath: &str) -> Result<PathBuf, String> {
     validate_relpath(relpath)?;
     let mut path = root.to_path_buf();
     for segment in relpath.split('/') {
-        path.push(segment);
+        path.push(&*on_disk(segment));
         match fs::symlink_metadata(&path) {
             Ok(metadata) if metadata.is_dir() => {}
             Ok(_) => return Err("Something that is not a folder is in the way".into()),
@@ -391,7 +414,7 @@ pub(super) fn put_in_place(from: &Path, to: &Path, mtime: i64) -> Result<(), Str
         .map_err(|_| "Could not write the file".to_string())?;
     let _ = file.sync_all();
     drop(file);
-    fs::rename(&temporary, to).map_err(|_| {
+    crate::sys::replace_file(&temporary, to).map_err(|_| {
         let _ = fs::remove_file(&temporary);
         "Could not put the file in place".to_string()
     })?;

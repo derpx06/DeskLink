@@ -632,7 +632,7 @@ impl LocalSession {
                 pixel_height: 0,
             })
             .map_err(|error| format!("Could not resize the DeskLink terminal: {error}"))?;
-        output.parser.screen_mut().set_size(rows, cols);
+        super::desk::resize_screen(&mut output.parser, rows, cols);
         *self
             .size
             .lock()

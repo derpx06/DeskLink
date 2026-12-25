@@ -24,6 +24,10 @@ public sealed partial class NotificationRow : UserControl
         SizeChanged += (_, _) => Bindings.Update();
     }
 
+    /// <summary>The three newest, and any that is being answered: newer ones must not take the words from under the person.</summary>
+    public static List<ListedNotification> Newest(Device from) =>
+        [.. from.Notifications.Where((one, at) => at < 3 || Drafts.ContainsKey(one.Id)).Select(one => new ListedNotification(one, null, 1))];
+
     /// <summary>With the device's own buttons and room for all the words.</summary>
     public bool Full { get; set; }
 

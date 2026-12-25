@@ -84,24 +84,28 @@ public sealed partial class NoteCardView : UserControl
         Do("trash", card.Id);
     }
 
-    void Do(string what, params System.Text.Json.Nodes.JsonNode?[] with)
+    /// <summary>False: it could not be done, and that has been said.</summary>
+    bool Do(string what, params System.Text.Json.Nodes.JsonNode?[] with)
     {
-        NoteDoing.Do(what, with);
+        var done = NoteDoing.Do(what, with) is not null;
         Board.Look(true);
+        return done;
     }
 
     void FillMenu(object sender, object e)
     {
         Menu.Items.Clear();
+        // The note the menu is of: this card may be used for another before something is chosen.
+        var card = this.card;
         if (card.Trashed)
         {
             Add("Restore", "\uE7A7", () => Do("restore", card.Id));
-            Add("Delete for good…", "\uE74D", DeleteForGood);
+            Add("Delete for good…", "\uE74D", () => DeleteForGood(card.Id));
             return;
         }
         Add("Open", "\uE8A7", () => Board.Open(card.Id));
         Add(card.Pinned ? "Unpin" : "Pin", card.Pinned ? "\uE77A" : "\uE718", () => Do("pin", card.Id, !card.Pinned));
-        Add(card.Reminder is null ? "Remind me…" : "Change the reminder…", "\uEA8F", async () => { if (await ReminderDialog.Ask(XamlRoot, card.Id)) Board.Look(true); });
+        Add(card.Reminder is null ? "Remind me…" : "Change the reminder…", "\uEA8F", () => Remind(card.Id));
         Add("Copy text", "\uE8C8", () =>
         {
             if (Desk.Ask<Note>("note", card.Id) is { } note) NoteDoing.Copy((string)Desk.Call("note_words", new System.Text.Json.Nodes.JsonArray(note.Title, note.Body))!);
@@ -121,7 +125,7 @@ public sealed partial class NoteCardView : UserControl
         }
         Menu.Items.Add(new MenuFlyoutSeparator());
         Add(card.Archived ? "Take out of the archive" : "Archive", "\uE7B8", () => Do("archive", card.Id, !card.Archived));
-        Add("Delete", "\uE74D", () => { Do("trash", card.Id); App.Main.Say("Moved to the trash"); });
+        Add("Delete", "\uE74D", () => { if (Do("trash", card.Id)) App.Main.Say("Moved to the trash"); });
     }
 
     void Add(string words, string glyph, Action act)
@@ -131,9 +135,18 @@ public sealed partial class NoteCardView : UserControl
         Menu.Items.Add(item);
     }
 
-    async void DeleteForGood()
+    async void Remind(string id)
     {
-        if (await Dialogs.Ask(XamlRoot, new("Delete this note for good?", "It is deleted on your devices too, and cannot be brought back.", "Delete"))) Do("delete_forever", card.Id);
+        var board = Board;
+        if (await ReminderDialog.Ask(XamlRoot, id)) board.Look(true);
+    }
+
+    async void DeleteForGood(string id)
+    {
+        var board = Board;
+        if (!await Dialogs.Ask(XamlRoot, new("Delete this note for good?", "It is deleted on your devices too, and cannot be brought back.", "Delete"))) return;
+        NoteDoing.Do("delete_forever", id);
+        board.Look(true);
     }
 }
 

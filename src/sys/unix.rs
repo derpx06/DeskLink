@@ -99,6 +99,11 @@ pub(crate) fn sync_dir(path: &Path) -> std::io::Result<()> {
     File::open(path)?.sync_all()
 }
 
+/// Renames `from` to `to`, in place of what is there.
+pub(crate) fn replace_file(from: &Path, to: &Path) -> std::io::Result<()> {
+    std::fs::rename(from, to)
+}
+
 /// Free bytes for this user on the disk holding `path`.
 pub(crate) fn free_on(path: &Path) -> Option<u64> {
     let path = std::ffi::CString::new(path.as_os_str().as_bytes()).ok()?;

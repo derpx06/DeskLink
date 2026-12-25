@@ -36,8 +36,7 @@ public sealed partial class CheckDialog : ContentDialog
     {
         // It stays open: there may be more to read.
         args.Cancel = true;
-        After.Copy(report);
-        PrimaryButtonText = "Copied";
+        if (After.Copy(report)) PrimaryButtonText = "Copied";
     }
 
     public static string Picture(string tone) => tone switch { "good" => "\uE73E", "warn" => "\uE7BA", _ => "\uE711" };

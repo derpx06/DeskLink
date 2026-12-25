@@ -91,11 +91,12 @@ public sealed partial class NoteEditor : UserControl
         if (note is null || Desk.Pretending) return;
         if (Desk.Ask<Note>("note", note.Id) is not { } now)
         {
-            // Nothing typed here is thrown away because it was deleted there.
-            if (unsaved) Rescue();
+            const string gone = "This note was deleted on another device.";
+            // Nothing typed here is thrown away because it was deleted there: until it is copied the note stays open.
+            if (!unsaved) App.Main.Say(gone);
+            else if (!Rescue(gone)) return;
             unsaved = false;
             Leave();
-            App.Main.Say("This note was deleted on another device.");
             return;
         }
         if (now.Same(note) || unsaved) return;
@@ -125,13 +126,14 @@ public sealed partial class NoteEditor : UserControl
         return true;
     }
 
-    /// <summary>The words that could not be saved go to the clipboard, so they are not lost.</summary>
-    public void Rescue()
+    /// <summary>The words that could not be saved go to the clipboard, so they are not lost, and stay there when DeskLink ends. False: they could not.</summary>
+    public bool Rescue(string why = "This note could not be saved.")
     {
-        var data = new DataPackage();
-        data.SetText($"{Called.Text}\n\n{Text.Text}");
-        Clipboard.SetContent(data);
-        App.Main.Say("This note could not be saved. Its text was copied: paste it somewhere safe.", InfoBarSeverity.Warning, stays: true);
+        var copied = Pasteboard.Put($"{Called.Text}\n\n{Text.Text}");
+        if (copied) Pasteboard.Keep();
+        App.Main.Say(copied ? $"{why} Its text was copied: paste it somewhere safe." : $"{why} Its text could not be copied: the clipboard is in use by another program.",
+            InfoBarSeverity.Warning, stays: true);
+        return copied;
     }
 
     void Typing()
@@ -143,7 +145,8 @@ public sealed partial class NoteEditor : UserControl
         soon.Start();
     }
 
-    void Leave()
+    /// <summary>Lets go of the note, which is saved by now.</summary>
+    public void Leave()
     {
         note = null;
         Closed?.Invoke();
@@ -289,6 +292,7 @@ public sealed partial class NoteEditor : UserControl
     void FillMenu(object sender, object e)
     {
         Menu.Items.Clear();
+        if (this.note is not { } note) return;
         if (Text.Outline.Length > 0)
         {
             var outline = new MenuFlyoutSubItem { Text = "Go to", Icon = new FontIcon { Glyph = "\uE8FD" } };
@@ -302,7 +306,7 @@ public sealed partial class NoteEditor : UserControl
         }
         Add("Find in this note", "\uE721", OpenFind, "Ctrl+F");
         Add("Copy text", "\uE8C8", () => NoteDoing.Copy((string)Desk.Call("note_words", new JsonArray(Called.Text, Text.Text))!));
-        if (note!.Trash is not null) return;
+        if (note.Trash is not null) return;
         Add("Duplicate", "\uF413", () => { if (Save() && (string?)NoteDoing.Do("duplicate", note.Id) is { } id) Led?.Invoke(id); });
         Menu.Items.Add(new MenuFlyoutSeparator());
         Add(note.Archived ? "Take out of the archive" : "Archive", "\uE7B8", () => Do("archive", note.Id, !note.Archived));
@@ -386,8 +390,9 @@ public sealed partial class NoteEditor : UserControl
 
     async void PickFiles(object sender, RoutedEventArgs e)
     {
+        if (note?.Id is not { } to) return;
         var picker = new FileOpenPicker(App.Main.AppWindow.Id) { CommitButtonText = "Add", SuggestedStartLocation = PickerLocationId.DocumentsLibrary };
-        await Attach((await picker.PickMultipleFilesAsync()).Select(file => file.Path).ToList());
+        await Attach(to, (await picker.PickMultipleFilesAsync()).Select(file => file.Path).ToList());
     }
 
     void Over(object sender, DragEventArgs e)
@@ -401,24 +406,26 @@ public sealed partial class NoteEditor : UserControl
     async void Dropped(object sender, DragEventArgs e)
     {
         e.Handled = true;
-        if (note is { Trash: null } && Model.Files.Holds(e)) await Attach((await Model.Files.Items(e)).OfType<StorageFile>().Select(file => file.Path).ToList());
+        if (note is { Trash: null, Id: var to } && Model.Files.Holds(e)) await Attach(to, (await Model.Files.Items(e)).OfType<StorageFile>().Select(file => file.Path).ToList());
     }
 
     async void Paste(DataPackageView data)
     {
+        if (note?.Id is not { } to) return;
         try
         {
-            if (data.Contains(StandardDataFormats.StorageItems)) await Attach((await data.GetStorageItemsAsync()).OfType<StorageFile>().Select(file => file.Path).ToList());
-            else if (data.Contains(StandardDataFormats.Bitmap)) await Attach([await Photos.FromClipboard(data)], temporary: true);
+            if (data.Contains(StandardDataFormats.StorageItems)) await Attach(to, (await data.GetStorageItemsAsync()).OfType<StorageFile>().Select(file => file.Path).ToList());
+            else if (data.Contains(StandardDataFormats.Bitmap)) await Attach(to, [await Photos.FromClipboard(data)], temporary: true);
         }
         catch (Exception e) { Log.Write($"Pasting failed: {e.Message}"); App.Main.Say("Windows did not hand over what was copied. Copy it again."); }
     }
 
-    async Task Attach(List<string> paths, bool temporary = false)
+    /// <summary>Puts files with the note they were chosen for, which may be closed by now.</summary>
+    async Task Attach(string id, List<string> paths, bool temporary = false)
     {
-        if (note is null || paths.Count == 0 || !Save()) return;
-        var (id, lines, full) = (note.Id, new JsonArray(), false);
-        SavedLine.Text = "Adding…";
+        if (paths.Count == 0 || (note?.Id == id && !Save())) return;
+        var (lines, full) = (new JsonArray(), false);
+        if (note?.Id == id) SavedLine.Text = "Adding…";
         foreach (var path in paths)
         {
             var ready = await Photos.Lighter(path);

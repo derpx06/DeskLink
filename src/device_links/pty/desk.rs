@@ -104,6 +104,54 @@ pub(crate) fn read_frame(reader: &mut impl Read) -> std::io::Result<(u8, Vec<u8>
     Ok((header[0], payload))
 }
 
+/// Gives a screen model another size. vt100 0.16 cuts a row where it is told to: a character two cells wide loses its
+/// second half there, and the next erase of that row panics. So such a character is blanked first, on both screens (a
+/// full-screen program has one of its own). Cursor, colours and what the program saved stay as they were.
+pub(crate) fn resize_screen<C: vt100::Callbacks>(
+    parser: &mut vt100::Parser<C>,
+    rows: u16,
+    cols: u16,
+) {
+    if cols < parser.screen().size().1 {
+        // Through a parser of its own: the program's may be in the middle of a sequence.
+        let mut own = vt100::Parser::new(1, 1, 0);
+        std::mem::swap(own.screen_mut(), parser.screen_mut());
+        let (here, other) = if own.screen().alternate_screen() {
+            ("\x1b[?47h", "\x1b[?47l")
+        } else {
+            ("\x1b[?47l", "\x1b[?47h")
+        };
+        let back = own.screen().scrollback();
+        own.screen_mut().set_scrollback(0);
+        blank_cut(&mut own, cols);
+        own.process(other.as_bytes());
+        blank_cut(&mut own, cols);
+        own.process(here.as_bytes());
+        own.screen_mut().set_scrollback(back);
+        std::mem::swap(own.screen_mut(), parser.screen_mut());
+    }
+    parser.screen_mut().set_size(rows, cols);
+}
+
+/// Blanks the wide characters that start in column `cols` (from 1) of the screen shown. The cursor goes by `d` and `G`,
+/// which, unlike `H`, do not count from the program's scroll region.
+fn blank_cut(parser: &mut vt100::Parser, cols: u16) {
+    let screen = parser.screen();
+    let (row, col) = screen.cursor_position();
+    let mut keys: String = (0..screen.size().0)
+        .filter(|row| {
+            screen
+                .cell(*row, cols.saturating_sub(1))
+                .is_some_and(vt100::Cell::is_wide)
+        })
+        .map(|row| format!("\x1b[{}d\x1b[{cols}G\x1b[X", row + 1))
+        .collect();
+    if !keys.is_empty() {
+        keys += &format!("\x1b[{}d\x1b[{}G", row + 1, col + 1);
+        parser.process(keys.as_bytes());
+    }
+}
+
 /// `ATTACH <id> <rows> <cols>[ embedded]` → the parts, bounded like the
 /// phone protocol.
 pub(crate) fn parse_attach(line: &str) -> Option<(String, u16, u16, bool)> {
@@ -603,6 +651,28 @@ pub(crate) fn run_client(id: &str, embedded: bool) -> i32 {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn a_grid_made_narrower_through_an_emoji_can_still_be_erased() {
+        let mut parser = vt100::Parser::new(3, 6, 10);
+        // The emoji is in the fourth and fifth of six columns, on both screens; then half a colour.
+        parser.process("abc😀\x1b[?1049habc😀\x1b[3".as_bytes());
+        super::resize_screen(&mut parser, 3, 4);
+        assert_eq!(parser.screen().size(), (3, 4));
+        assert_eq!(parser.screen().contents(), "abc");
+        assert_eq!(parser.screen().cursor_position(), (0, 3));
+        parser.process(b"1m\x1b[2;1Hx\x1b[1;1H\x1b[K");
+        assert_eq!(parser.screen().contents(), "\nx", "the colour is whole");
+        assert_eq!(parser.screen().fgcolor(), vt100::Color::Idx(1));
+        parser.process(b"\x1b[?1049l");
+        assert_eq!(parser.screen().contents(), "abc");
+        parser.process(b"\x1b[1;1H\x1b[K");
+        assert_eq!(parser.screen().contents(), "");
+        // A character that still fits stays.
+        parser.process("\x1b[1;1Ha😀".as_bytes());
+        super::resize_screen(&mut parser, 3, 3);
+        assert_eq!(parser.screen().contents(), "a😀");
+    }
+
     #[cfg(target_os = "linux")]
     #[test]
     fn every_terminal_gets_the_attach_command_last_and_a_titled_window() {

@@ -25,7 +25,8 @@ public sealed partial class NotesPage : Page, ITakesOne
 
     void Draw()
     {
-        if (NoteDoing.Strayed && Editor.Save()) NoteDoing.Follow();
+        // Not under an open note: it is in the notebook on show. Closing it catches up.
+        if (Editor.Visibility == Visibility.Collapsed) NoteDoing.Follow();
         Board.Look();
         Copied.Look();
         Kept.Look();
@@ -61,8 +62,9 @@ public sealed partial class NotesPage : Page, ITakesOne
         Tabs.SelectedItem = Tabs.Items[0];
         if (!Editor.Save()) return;
         // The other two shelves, by name.
-        if (thing is "clipboard" or "snippets") { Shut(); Tabs.SelectedItem = Tabs.Items[thing == "clipboard" ? 1 : 2]; }
-        else if (thing == NewNote) StartNote(this, new());
+        if (thing is "clipboard" or "snippets") { Editor.Leave(); Tabs.SelectedItem = Tabs.Items[thing == "clipboard" ? 1 : 2]; }
+        // Closed first: the new one goes to the notebook of the device the window is about now.
+        else if (thing == NewNote) { Editor.Leave(); StartNote(this, new()); }
         else Edit(thing);
     }
 
@@ -78,6 +80,13 @@ public sealed partial class NotesPage : Page, ITakesOne
     {
         Editor.Visibility = Visibility.Collapsed;
         Shelf.Visibility = Visibility.Visible;
+        NoteDoing.Follow();
         Board.Look(always: true);
     }
+
+    /// <summary>Saves the open note; false: it could not, and has said why.</summary>
+    internal bool Save() => Editor.Save();
+
+    /// <summary>Its words go to the clipboard.</summary>
+    internal void Rescue() => Editor.Rescue();
 }

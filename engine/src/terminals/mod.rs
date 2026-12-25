@@ -175,9 +175,15 @@ pub(crate) fn act(what: &str, with: Value, tell: fn(&str)) -> Result<Value, Stri
             let (id, rows, cols): (String, u16, u16) = read(with)?;
             // Joined before the lock is taken: it can take seconds.
             let live = Live::open(&id, rows, cols, Arc::new(tell));
-            open().insert(id, live);
+            // One that was open is let go of after the lock: it may take a moment.
+            let before = open().insert(id, live);
+            drop(before);
         }
-        "close" => drop(open().remove(&read::<String>(with)?)),
+        "close" => {
+            let id: String = read(with)?;
+            let left = open().remove(&id);
+            drop(left);
+        }
         "size" => {
             let (id, rows, cols): (String, u16, u16) = read(with)?;
             return on(&id, &mut |live| {

@@ -303,7 +303,7 @@ impl BlobStore {
         if self.used().saturating_add(total) > cap {
             return Err(AttError::Full);
         }
-        std::fs::rename(temp, self.path(&hash))?;
+        crate::sys::replace_file(temp, &self.path(&hash))?;
         Ok(hash)
     }
 

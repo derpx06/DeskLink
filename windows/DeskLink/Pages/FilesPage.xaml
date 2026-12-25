@@ -78,20 +78,20 @@
                     </GridView.ItemContainerStyle>
                     <GridView.ItemsPanel><ItemsPanelTemplate><ItemsWrapGrid Orientation="Horizontal" /></ItemsPanelTemplate></GridView.ItemsPanel>
                     <GridView.ItemTemplate>
-                        <DataTemplate x:DataType="model:HistoryFile">
+                        <DataTemplate x:DataType="model:FileEntry">
                             <Border Background="{ThemeResource DlCardBrush}" BorderBrush="{ThemeResource DlCardLineBrush}" BorderThickness="1" CornerRadius="16"
-                                    AutomationProperties.Name="{x:Bind Spoken}" ToolTipService.ToolTip="{x:Bind Name}">
+                                    AutomationProperties.Name="{x:Bind Value.Spoken, Mode=OneWay}" ToolTipService.ToolTip="{x:Bind Value.Name, Mode=OneWay}">
                                 <Grid RowDefinitions="136,Auto">
-                                    <views:FilePicture File="{x:Bind}" Opacity="{x:Bind Strength}" />
+                                    <views:FilePicture File="{x:Bind Value, Mode=OneWay}" Opacity="{x:Bind Value.Strength, Mode=OneWay}" />
                                     <Border HorizontalAlignment="Left" VerticalAlignment="Bottom" Margin="10" Padding="8,2" CornerRadius="8" Background="#B3141312">
-                                        <TextBlock Text="{x:Bind Badge}" FontSize="11" FontWeight="SemiBold" CharacterSpacing="40" Foreground="White" />
+                                        <TextBlock Text="{x:Bind Value.Badge, Mode=OneWay}" FontSize="11" FontWeight="SemiBold" CharacterSpacing="40" Foreground="White" />
                                     </Border>
                                     <Grid Grid.Row="1" ColumnDefinitions="*,Auto" Padding="14,10,6,12">
                                         <StackPanel Spacing="2">
-                                            <TextBlock Text="{x:Bind Name}" Style="{StaticResource DlStrong}" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" />
-                                            <TextBlock Text="{x:Bind Line}" Style="{StaticResource DlSmall}" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" />
+                                            <TextBlock Text="{x:Bind Value.Name, Mode=OneWay}" Style="{StaticResource DlStrong}" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" />
+                                            <TextBlock Text="{x:Bind Value.Line, Mode=OneWay}" Style="{StaticResource DlSmall}" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" />
                                         </StackPanel>
-                                        <Button Grid.Column="1" Style="{StaticResource SubtleButtonStyle}" Width="32" Height="32" Padding="0" Tag="{x:Bind}" Click="More"
+                                        <Button Grid.Column="1" Style="{StaticResource SubtleButtonStyle}" Width="32" Height="32" Padding="0" Tag="{x:Bind Value, Mode=OneWay}" Click="More"
                                                 ToolTipService.ToolTip="More" AutomationProperties.Name="More"><FontIcon Glyph="&#xE712;" FontSize="14" /></Button>
                                     </Grid>
                                 </Grid>
@@ -108,15 +108,15 @@
                         </Style>
                     </ListView.ItemContainerStyle>
                     <ListView.ItemTemplate>
-                        <DataTemplate x:DataType="model:HistoryFile">
-                            <Grid ColumnDefinitions="Auto,*,Auto,Auto" ColumnSpacing="14" AutomationProperties.Name="{x:Bind Spoken}">
-                                <Border Width="44" Height="44" CornerRadius="10"><views:FilePicture File="{x:Bind}" GlyphSize="18" Opacity="{x:Bind Strength}" /></Border>
+                        <DataTemplate x:DataType="model:FileEntry">
+                            <Grid ColumnDefinitions="Auto,*,Auto,Auto" ColumnSpacing="14" AutomationProperties.Name="{x:Bind Value.Spoken, Mode=OneWay}">
+                                <Border Width="44" Height="44" CornerRadius="10"><views:FilePicture File="{x:Bind Value, Mode=OneWay}" GlyphSize="18" Opacity="{x:Bind Value.Strength, Mode=OneWay}" /></Border>
                                 <StackPanel Grid.Column="1" VerticalAlignment="Center">
-                                    <TextBlock Text="{x:Bind Name}" Style="{StaticResource DlStrong}" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" />
-                                    <TextBlock Text="{x:Bind Line}" Style="{StaticResource DlSmall}" />
+                                    <TextBlock Text="{x:Bind Value.Name, Mode=OneWay}" Style="{StaticResource DlStrong}" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" />
+                                    <TextBlock Text="{x:Bind Value.Line, Mode=OneWay}" Style="{StaticResource DlSmall}" />
                                 </StackPanel>
-                                <TextBlock Grid.Column="2" Text="{x:Bind Way}" Style="{StaticResource DlSmall}" VerticalAlignment="Center" />
-                                <Button Grid.Column="3" Style="{StaticResource SubtleButtonStyle}" Width="32" Height="32" Padding="0" Tag="{x:Bind}" Click="More"
+                                <TextBlock Grid.Column="2" Text="{x:Bind Value.Way, Mode=OneWay}" Style="{StaticResource DlSmall}" VerticalAlignment="Center" />
+                                <Button Grid.Column="3" Style="{StaticResource SubtleButtonStyle}" Width="32" Height="32" Padding="0" Tag="{x:Bind Value, Mode=OneWay}" Click="More"
                                         ToolTipService.ToolTip="More" AutomationProperties.Name="More"><FontIcon Glyph="&#xE712;" FontSize="14" /></Button>
                             </Grid>
                         </DataTemplate>

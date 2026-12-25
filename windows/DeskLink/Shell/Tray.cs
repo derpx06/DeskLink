@@ -97,9 +97,13 @@ sealed partial class Tray : IDisposable
             else if (what is SettingChange or DpiChange) Draw();
             else if (what == QueryEnd) return 1;
             // The installer needs the files, or DeskLink is uninstalled.
-            else if (what == End && more != 0 && (about & 1) != 0) App.Main.DispatcherQueue.TryEnqueue(App.Quit);
+            else if (what == End && more != 0 && (about & 1) != 0) App.Main.DispatcherQueue.TryEnqueue(() => App.Quit(must: true));
             // Windows ends or the person signs out: there is little time, and what DeskLink changed is to be put back.
-            else if (what == End && more != 0) Desk.Stop();
+            else if (what == End && more != 0)
+            {
+                try { App.KeepNote(); }
+                finally { Desk.Stop(); }
+            }
         }
         catch (Exception e) { Log.Write($"The icon by the clock: {e}"); }
         return DefWindowProcW(from, what, more, about);

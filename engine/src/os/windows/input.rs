@@ -1,7 +1,7 @@
 //! The phone's pointer and keys, typed into Windows with `SendInput`.
 //!
 //! Windows drops input for a window that runs as administrator and for the lock and permission screens. The first is
-//! silent, so [`blocked_window`] looks for it; the second is an error.
+//! silent, so the phone is told of it (`InputInjector::blocked`); the second is an error.
 
 use std::cell::Cell;
 

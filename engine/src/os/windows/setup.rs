@@ -25,6 +25,14 @@ const AT_ONCE: usize = 8;
 
 /// The first start is as quick as every other, and the devices get in. The exit code: 0, or 1 when the firewall is shut.
 pub(crate) fn installed() -> i32 {
+    crate::guard("installed: sign-in", (), || {
+        let restored = std::env::current_exe()
+            .map_err(|error| error.to_string())
+            .and_then(|exe| autostart::restore(&exe.with_file_name("DeskLink.exe")));
+        if let Err(error) = restored {
+            eprintln!("[DeskLink] The sign-in entry could not be written again: {error}");
+        }
+    });
     crate::guard("installed: files", (), || {
         if let Some(app) = std::env::current_exe()
             .ok()
@@ -100,7 +108,7 @@ pub(crate) fn leave() {
         crate::device_links::pty::remote::end_all()
     });
     crate::guard("leave: sign-in", (), || {
-        if let Err(error) = autostart::set(false) {
+        if let Err(error) = autostart::remove() {
             eprintln!("[DeskLink] The sign-in entry could not be removed: {error}");
         }
     });

@@ -8,6 +8,7 @@ using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
+using Windows.ApplicationModel.DataTransfer;
 using Windows.Foundation;
 using Windows.System;
 
@@ -28,7 +29,7 @@ public sealed partial class ScreenWindow : Window
     readonly DispatcherTimer look = new() { Interval = TimeSpan.FromMilliseconds(200) };
     (int Wide, int High)? screen;
     bool? wasWide;
-    bool shaped;
+    bool shaped, showing;
     JsonNode? action;
     // The press under way.
     Point? from;
@@ -101,6 +102,7 @@ public sealed partial class ScreenWindow : Window
         var now = Desk.Call("viewer_look", device)!;
         var picture = (bool)now["picture"]!;
         Picture.Show(picture ? device : null);
+        showing = picture;
         screen = now["screen"] is JsonArray size ? ((int)size[0]!, (int)size[1]!) : null;
         var over = (bool)now["over"]!;
         Waiting.Visibility = Show.Unless(picture);
@@ -256,7 +258,18 @@ public sealed partial class ScreenWindow : Window
     {
         // While an input method composes, its keys are its own.
         if (e.Handled || composing) return;
+        // Without a picture there is nothing to type to: Tab goes on to the buttons.
+        if (!showing) return;
         var (ctrl, alt) = (Down(VirtualKey.Control), Down(VirtualKey.Menu));
+        // Windows' own: close the window.
+        if (alt && !ctrl && e.Key == VirtualKey.F4) return;
+        // Tab alone is the device's; with Ctrl it leaves the picture, as it does a terminal.
+        if (ctrl && !alt && e.Key == VirtualKey.Tab)
+        {
+            e.Handled = true;
+            FocusManager.TryMoveFocus(Down(VirtualKey.Shift) ? FocusNavigationDirection.Previous : FocusNavigationDirection.Next, new() { SearchRoot = Root });
+            return;
+        }
         var body = new JsonObject { ["shift"] = Down(VirtualKey.Shift), ["ctrl"] = ctrl, ["alt"] = alt, ["super"] = false };
         if (Special(e.Key) is > 0 and var number) body["specialKey"] = number;
         // Ctrl+V pastes into the text box, and from there it is typed on the phone. AltGr is Ctrl+Alt and types.
@@ -279,7 +292,21 @@ public sealed partial class ScreenWindow : Window
         if (composing || Keys.Text.Length == 0) return;
         var words = Keys.Text;
         Keys.Text = "";
-        Desk.Call("viewer_type", new JsonArray(device, new JsonObject { ["key"] = words }));
+        Type(words);
+    }
+
+    void Type(string words)
+    {
+        if (showing && words.Length > 0) Desk.Call("viewer_type", new JsonArray(device, new JsonObject { ["key"] = words }));
+    }
+
+    /// <summary>All of it: the box itself keeps the first line only.</summary>
+    async void Pasted(object sender, TextControlPasteEventArgs e)
+    {
+        e.Handled = true;
+        if (Pasteboard.Read() is not { } data || !data.Contains(StandardDataFormats.Text)) return;
+        try { Type((await data.GetTextAsync()).ReplaceLineEndings("\n")); }
+        catch (Exception problem) { Log.Write($"Pasting failed: {problem.Message}"); App.Main.Say("Windows did not hand over what was copied. Copy it again."); }
     }
 
     // The buttons.

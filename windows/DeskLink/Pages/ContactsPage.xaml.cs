@@ -48,6 +48,8 @@ public sealed partial class ContactsPage : Page, ITakesOne
 
     public void Take(string thing)
     {
+        // The list is still being read, for another device perhaps: Read goes there after that.
+        if (thing != DialPad && reading) { asked = thing; return; }
         asked = null;
         if (thing == DialPad) PadFlyout.ShowAt(Pad);
         else Open(thing);
@@ -220,10 +222,10 @@ public sealed partial class ContactsPage : Page, ITakesOne
 
     static string Number(object sender) => (string)((FrameworkElement)sender).Tag;
 
-    void Do(string call, string number)
+    void Do(string call, string number, string? of = null)
     {
         if (list?.NoCall is { } why) App.Main.Say(why);
-        else After.Do(call, new JsonArray(device!.Id, number));
+        else After.Do(call, new JsonArray(of ?? device!.Id, number));
     }
 
     void CallThis(object sender, RoutedEventArgs e) => Do("dial", Number(sender));
@@ -231,16 +233,17 @@ public sealed partial class ContactsPage : Page, ITakesOne
 
     void CopyThis(object sender, RoutedEventArgs e)
     {
-        After.Copy(Number(sender));
-        App.Main.Say(Number(sender).Contains('@') ? "Copied address" : "Copied number");
+        if (After.Copy(Number(sender))) App.Main.Say(Number(sender).Contains('@') ? "Copied address" : "Copied number");
     }
 
     void ShowMenu(object sender, RightTappedRoutedEventArgs e)
     {
         if (((FrameworkElement)sender).Tag is not ContactEntry { Value.Number: { } number }) return;
         var menu = new MenuFlyout();
-        Offer("Call on phone", "\uE717", CallThis);
-        Offer("Message", "\uE8BD", WriteThis);
+        // The page may be about another device before something is chosen.
+        var of = device!.Id;
+        Offer("Call on phone", "\uE717", (_, _) => Do("dial", number, of));
+        Offer("Message", "\uE8BD", (_, _) => Do("write_to", number, of));
         Offer("Copy number", "\uE8C8", CopyThis);
         menu.ShowAt((FrameworkElement)sender, e.GetPosition((FrameworkElement)sender));
         e.Handled = true;

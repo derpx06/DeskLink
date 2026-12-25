@@ -23,7 +23,6 @@ public sealed partial class AboutDialog : ContentDialog
 
     void Copy(object sender, RoutedEventArgs e)
     {
-        After.Copy(Details.Text);
-        CopyIt.Content = "Copied";
+        if (After.Copy(Details.Text)) CopyIt.Content = "Copied";
     }
 }

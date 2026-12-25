@@ -41,7 +41,7 @@
                         <StackPanel Orientation="Horizontal" Spacing="8">
                             <Ellipse x:Name="Dot" Width="8" Height="8" VerticalAlignment="Center" />
                             <TextBlock x:Name="Status" Style="{StaticResource DlStrong}" />
-                            <TextBlock x:Name="Detail" Style="{StaticResource DlDim}" TextWrapping="NoWrap" />
+                            <TextBlock x:Name="Below" Style="{StaticResource DlDim}" TextWrapping="NoWrap" />
                         </StackPanel>
                         <TextBlock x:Name="Skew" Style="{StaticResource DlSmall}" />
                     </StackPanel>
@@ -112,6 +112,24 @@
                 </Border>
 
                 <StackPanel x:Name="Live" Spacing="16">
+                    <!-- What this computer itself still needs. -->
+                    <ItemsRepeater x:Name="Needs" Visibility="Collapsed">
+                        <ItemsRepeater.Layout><StackLayout Spacing="8" /></ItemsRepeater.Layout>
+                        <ItemsRepeater.ItemTemplate>
+                            <DataTemplate x:DataType="model:Need">
+                                <Border Style="{StaticResource DlCard}" Padding="16,14">
+                                    <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="14">
+                                        <FontIcon Glyph="&#xE946;" FontSize="20" Foreground="{ThemeResource DlDimBrush}" />
+                                        <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="2">
+                                            <TextBlock Text="{x:Bind Title}" Style="{StaticResource DlStrong}" />
+                                            <TextBlock Text="{x:Bind Detail}" Style="{StaticResource DlSmall}" />
+                                        </StackPanel>
+                                        <Button Grid.Column="2" Content="{x:Bind Button}" Visibility="{x:Bind theme:Show.IfAny(Button)}" Tag="{x:Bind}" Click="Mend" VerticalAlignment="Center" />
+                                    </Grid>
+                                </Border>
+                            </DataTemplate>
+                        </ItemsRepeater.ItemTemplate>
+                    </ItemsRepeater>
                     <Grid x:Name="Lead" ColumnSpacing="16" RowSpacing="16" RowDefinitions="Auto,Auto">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition x:Name="LeadLeft" Width="340" />

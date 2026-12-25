@@ -39,12 +39,14 @@ public sealed partial class BucketCard : UserControl
         Fix.Content = bucket.Problem?.Fix;
         Fix.Visibility = Show.IfAny(bucket.Problem?.Fix);
         // A menu that is open stays open: the list is only another one when its files are.
-        if (Conflicts.ItemsSource is not Conflict[] before || !before.SequenceEqual(bucket.Conflicts ?? [])) Conflicts.ItemsSource = bucket.Conflicts ?? [];
-        Conflicts.Visibility = Show.If(bucket.Conflicts is { Length: > 0 });
+        var conflicts = (bucket.Conflicts ?? []).Select(one => one with { Device = of.Id }).ToArray();
+        if (Conflicts.ItemsSource is not Conflict[] before || !before.SequenceEqual(conflicts)) Conflicts.ItemsSource = conflicts;
+        Conflicts.Visibility = Show.If(conflicts.Length > 0);
         NotSynced.Visibility = Show.If(bucket.NotSynced is { Length: > 0 });
         NotSynced.Text = $"Not synced: {string.Join(", ", bucket.NotSynced ?? [])}";
     }
 
+    /// <summary>For the card's own buttons. What waits for a menu, a picker or an answer keeps the device it was about: the card may show another by then.</summary>
     void Ask(JsonNode what) => Bucket.Do(device!.Id, what);
 
     void Accept(object sender, RoutedEventArgs e) => Ask("turn_on");
@@ -54,11 +56,17 @@ public sealed partial class BucketCard : UserControl
 
     async void FixIt(object sender, RoutedEventArgs e)
     {
+        var id = device!.Id;
         if (Now.Problem?.Sure is { } sure && !await Dialogs.Ask(XamlRoot, sure)) return;
-        Ask("fix");
+        Bucket.Do(id, "fix");
     }
 
-    void Keep(object sender, string which) => Ask(new JsonObject { ["settle"] = new JsonArray((string)((FrameworkElement)sender).Tag, which) });
+    static void Keep(object sender, string which)
+    {
+        var conflict = (Conflict)((FrameworkElement)sender).Tag;
+        Bucket.Do(conflict.Device, new JsonObject { ["settle"] = new JsonArray(conflict.Path, which) });
+    }
+
     void KeepBoth(object sender, RoutedEventArgs e) => Keep(sender, "both");
     void KeepHere(object sender, RoutedEventArgs e) => Keep(sender, "here");
     void KeepThere(object sender, RoutedEventArgs e) => Keep(sender, "there");
@@ -67,49 +75,50 @@ public sealed partial class BucketCard : UserControl
     void FillMenu(object sender, object e)
     {
         Menu.Items.Clear();
+        var of = device!;
         MenuFlyoutItem Item(string words, string glyph, Action run)
         {
             var item = new MenuFlyoutItem { Text = words, Icon = new FontIcon { Glyph = glyph } };
             item.Click += (_, _) => run();
             return item;
         }
-        Menu.Items.Add(Item("Add files\u2026", "\uE8E5", AddFiles));
-        Menu.Items.Add(Item("Add a folder\u2026", "\uE8F4", AddFolder));
+        Menu.Items.Add(Item("Add files\u2026", "\uE8E5", () => AddFiles(of.Id)));
+        Menu.Items.Add(Item("Add a folder\u2026", "\uE8F4", () => AddFolder(of.Id)));
         var limit = new MenuFlyoutSubItem { Text = "Storage limit", Icon = new FontIcon { Glyph = "\uEDA2" } };
         foreach (var gigabytes in Now.Limits ?? [])
         {
             var choice = new RadioMenuFlyoutItem { Text = $"{gigabytes} GB", GroupName = "limit", IsChecked = gigabytes == Now.Limit };
-            choice.Click += (_, _) => Ask(new JsonObject { ["limit"] = gigabytes });
+            choice.Click += (_, _) => Bucket.Do(of.Id, new JsonObject { ["limit"] = gigabytes });
             limit.Items.Add(choice);
         }
         Menu.Items.Add(limit);
         Menu.Items.Add(new MenuFlyoutSeparator());
-        Menu.Items.Add(Item("Turn off the Bucket\u2026", "\uE7E8", TurnOff));
+        Menu.Items.Add(Item("Turn off the Bucket\u2026", "\uE7E8", () => TurnOff(of)));
     }
 
-    void Add(IEnumerable<string> paths)
+    static void Add(string id, IEnumerable<string> paths)
     {
         var all = paths.Select(path => (JsonNode)path).ToArray();
-        if (all.Length > 0) Ask(new JsonObject { ["add"] = new JsonArray(all) });
+        if (all.Length > 0) Bucket.Do(id, new JsonObject { ["add"] = new JsonArray(all) });
     }
 
-    async void AddFiles()
+    static async void AddFiles(string id)
     {
         var picker = new FileOpenPicker(App.Main.AppWindow.Id) { CommitButtonText = "Add", SuggestedStartLocation = PickerLocationId.DocumentsLibrary };
-        Add((await picker.PickMultipleFilesAsync()).Select(file => file.Path));
+        Add(id, (await picker.PickMultipleFilesAsync()).Select(file => file.Path));
     }
 
-    async void AddFolder()
+    static async void AddFolder(string id)
     {
         var picker = new FolderPicker(App.Main.AppWindow.Id) { CommitButtonText = "Add", SuggestedStartLocation = PickerLocationId.DocumentsLibrary };
-        if (await picker.PickSingleFolderAsync() is { } folder) Add([folder.Path]);
+        if (await picker.PickSingleFolderAsync() is { } folder) Add(id, [folder.Path]);
     }
 
-    async void TurnOff()
+    async void TurnOff(Device of)
     {
         var sure = new Question("Turn off the Bucket?",
-            $"Things stop syncing with {device!.Name}. Nothing is deleted: everything stays in {Now.Folder} and on the other device.", "Turn off");
-        if (await Dialogs.Ask(XamlRoot, sure)) Ask("turn_off");
+            $"Things stop syncing with {of.Name}. Nothing is deleted: everything stays in {of.Bucket!.Folder} and on the other device.", "Turn off");
+        if (await Dialogs.Ask(XamlRoot, sure)) Bucket.Do(of.Id, "turn_off");
     }
 
     void Over(object sender, DragEventArgs e)
@@ -129,6 +138,7 @@ public sealed partial class BucketCard : UserControl
         Left(sender, e);
         if (Now.Is is not ("on" or "waiting") || !Files.Holds(e)) return;
         e.Handled = true;
-        Add((await Files.Items(e)).Select(item => item.Path));
+        var id = device!.Id;
+        Add(id, (await Files.Items(e)).Select(item => item.Path));
     }
 }

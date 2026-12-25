@@ -142,7 +142,7 @@ fn copy_verified(source: &Path, target: &Path) -> Result<(), String> {
         let _ = fs::remove_file(&staged);
         return Err("the copy is not complete".to_string());
     }
-    fs::rename(&staged, target).map_err(|error| {
+    crate::sys::replace_file(&staged, target).map_err(|error| {
         let _ = fs::remove_file(&staged);
         error.to_string()
     })

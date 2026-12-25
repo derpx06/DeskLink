@@ -60,3 +60,5 @@ public sealed record Clip(string Text, bool Here, string Line);
 public sealed record Snippet(string Id, string Label, string Text);
 
 public sealed class NoteEntry(string key, NoteCard value) : Entry<NoteCard>(key, value);
+
+public sealed class TaskEntry(string key, NoteTask value) : Entry<NoteTask>(key, value);

@@ -88,6 +88,9 @@ pub fn report(settings: &AppSettings, device_id: &str, facts: Facts) -> Report {
     );
     report.blocked.insert(Key::Contacts, Reason::NotSupported);
     report.blocked.insert(Key::Calls, Reason::NotSupported);
+    if crate::device_links::caps::lacks(crate::core::caps::NO_UNLOCK_CAP) {
+        report.blocked.insert(Key::Unlock, Reason::NotSupported);
+    }
     if !facts.dnd_available {
         report.blocked.insert(Key::Dnd, Reason::NotSupported);
     }

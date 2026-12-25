@@ -114,11 +114,12 @@ public sealed partial class Panel : Window
         None.Visibility = Show.If(now is null && Desk.State.Phones == "known");
         Who.Visibility = Show.If(now is not null);
         Away.Visibility = Show.If(now is { Shown.Away: true });
-        Asks.ItemsSource = Desk.State.Asks;
+        // The same rows again would take the focus and a press from their buttons.
+        if (Asks.ItemsSource is not Ask[] asked || !asked.SequenceEqual(Desk.State.Asks)) Asks.ItemsSource = Desk.State.Asks;
         Session.Visibility = Show.If(now?.Shown.Session is not null);
         Tiles.Visibility = Show.If(now is { Shown.Away: false });
         TransferCard.Follow(Moving, Desk.State.Transfers.Where(row => row.DeviceId == now?.Id).Take(2).ToList());
-        List<ListedNotification> newest = now is null or { Shown.Away: true } or { Notices.Here: false } ? [] : now.Notifications.Take(3).Select(item => new ListedNotification(item, null, 1)).ToList();
+        List<ListedNotification> newest = now is null or { Shown.Away: true } or { Notices.Here: false } ? [] : NotificationRow.Newest(now);
         latest.Follow(newest, row => row.Item.Id, (key, row) => new(key, row));
         Notices.Visibility = Show.If(newest.Count > 0);
         if (now is null) { Media.Visibility = Visibility.Collapsed; return; }

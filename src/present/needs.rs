@@ -492,6 +492,7 @@ pub(crate) fn missing(facts: &Facts) -> Vec<Need> {
         });
     }
     if !phone.unlock_on
+        && !crate::device_links::caps::lacks(crate::core::caps::NO_UNLOCK_CAP)
         && !lacks("unlock.approve")
         && facts
             .check("lock")
@@ -519,8 +520,13 @@ pub(crate) fn missing(facts: &Facts) -> Vec<Need> {
             on_phone: false,
             title: format!("Control from {name} is not approved yet"),
             detail: format!(
-                "Approve it once here (on GNOME, with Allow Remote Interaction on). {name} can then \
-                 see and control this screen until DeskLink restarts, with nobody at the computer."
+                "Approve it once here{}. {name} can then see and control this screen until DeskLink \
+                 restarts, with nobody at the computer.",
+                if cfg!(windows) {
+                    ""
+                } else {
+                    " (on GNOME, with Allow Remote Interaction on)"
+                }
             ),
             fix: Fix::ApproveControl(phone.id.clone()),
             allow: None,

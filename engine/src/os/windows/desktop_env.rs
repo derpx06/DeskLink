@@ -85,7 +85,12 @@ pub(crate) fn accent() -> Option<String> {
 /// Whether the clock has 12 hours: as the person's region (or their own choice in Settings) has it.
 pub(crate) fn clock_12h() -> bool {
     super::registry::user_text(r"Control Panel\International", "sShortTime")
-        .is_some_and(|short| short.contains('h'))
+        .is_some_and(|short| twelve_hours(&short))
+}
+
+/// Whether a time written as `short` has 12 hours (`h`, not `H`). Words in it are quoted, as in `HH 'h' mm`.
+fn twelve_hours(short: &str) -> bool {
+    short.split('\'').step_by(2).any(|part| part.contains('h'))
 }
 
 /// How the time of day is written here, for `DateTime::format`.
@@ -102,13 +107,23 @@ pub(crate) fn lock() {
     crate::device_links::glide::take_back_now();
     // SAFETY: no arguments; it only asks for the lock screen.
     if unsafe { LockWorkStation() } == 0 {
-        eprintln!("[DeskLink] {}", super::last_error("Windows did not lock"));
+        let message = super::last_error("Windows did not lock this computer");
+        eprintln!("[DeskLink] {message}");
+        crate::device_links::webrtc::capture::notify(
+            crate::device_links::daemon::handle::DaemonEvent::DeskNotice { message },
+        );
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_quoted_h_is_a_word_not_the_hour() {
+        assert!(twelve_hours("h:mm tt") && twelve_hours("tt h 'h' mm"));
+        assert!(!twelve_hours("HH:mm") && !twelve_hours("HH 'h' mm"));
+    }
 
     #[test]
     fn an_unlock_is_refused_with_its_reason() {

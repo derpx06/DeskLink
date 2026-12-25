@@ -24,6 +24,7 @@ public sealed partial class TerminalsPage : Page, ITakesOne
     readonly DispatcherTimer second = new() { Interval = TimeSpan.FromSeconds(1) };
     TerminalList list = new(null, "", [], []);
     string tabs = "";
+    string[] folders = [];
     bool reading, drawing;
 
     public TerminalsPage()
@@ -60,7 +61,8 @@ public sealed partial class TerminalsPage : Page, ITakesOne
         {
             var asked = JsonValue.Create(device.Id);
             var now = await Task.Run(() => Desk.Call("terminals", asked).Deserialize(Wire.Default.TerminalList)!);
-            if (IsLoaded) { list = now; Draw(); }
+            // About another device by now: the next look is.
+            if (IsLoaded && Desk.Current?.Id == device.Id) { list = now; Draw(); }
         }
         catch (EngineException e) { Log.Write(e.Message); }
         finally { reading = false; }
@@ -115,7 +117,8 @@ public sealed partial class TerminalsPage : Page, ITakesOne
         else if (list.NoAccess is { CanAllow: true } why) Empty.Say(why.Title, "Terminals still work here. Turn on access to open them from the device too.", "Allow terminals", LetIn);
         else Empty.Say("No terminals open", never.Length > 0 ? $"Start one here. {never}" : "Start one here, or open one from the device. Both can type.", "New terminal", () => Begin(null));
 
-        if (Folders.Items.Count - 1 == list.Folders.Length) return;
+        if (Folders.Items.Count > 0 && folders.SequenceEqual(list.Folders)) return;
+        folders = list.Folders;
         Folders.Items.Clear();
         Folders.Items.Add(new MenuFlyoutItem { Text = "Start in", IsEnabled = false });
         foreach (var folder in list.Folders)
@@ -176,7 +179,8 @@ public sealed partial class TerminalsPage : Page, ITakesOne
     async void Open(string? id)
     {
         opened = id;
-        if (id is null) Terminal.Leave();
+        // Opened again, it is joined again.
+        if (id is null) { shown = null; Terminal.Leave(); }
         else
         {
             One.Visibility = Visibility.Visible;

@@ -327,7 +327,7 @@ fn fixes(devices: &[DeviceView], out: &mut Vec<Tell>) {
             },
         )
         .weighs(Weight::High)
-        .opens_page(page_of(prompt.key));
+        .opens_page(page_of(prompt.key), &prompt.device);
         out.push(Tell::Say(
             [("Fix", true), ("Not now", false)].into_iter().fold(
                 message,
@@ -390,7 +390,7 @@ fn problems(devices: &[DeviceView], out: &mut Vec<Tell>) {
             ),
             "",
         )
-        .opens_page(page_of(problem.key));
+        .opens_page(page_of(problem.key), &problem.device);
         let about = [(&problem.device).into(), problem.key.wire().into()];
         out.push(Tell::Say(match problem.blocker.action {
             FixKind::Open | FixKind::Local => message.button("Fix here", "problem-fix", about),

@@ -55,10 +55,10 @@
                                 <DropDownButton Grid.Column="1" Content="Choose" VerticalAlignment="Center">
                                     <DropDownButton.Flyout>
                                         <MenuFlyout Placement="BottomEdgeAlignedRight">
-                                            <MenuFlyoutItem Text="Keep both" Tag="{x:Bind Path}" Click="KeepBoth" />
-                                            <MenuFlyoutItem Text="Keep this computer's" Tag="{x:Bind Path}" Click="KeepHere" />
-                                            <MenuFlyoutItem Text="Keep the other device's" Tag="{x:Bind Path}" Click="KeepThere" />
-                                            <MenuFlyoutItem Text="Replace this computer's for good" Tag="{x:Bind Path}" Click="KeepThereForGood" Visibility="{x:Bind ForGoodShown}" />
+                                            <MenuFlyoutItem Text="Keep both" Tag="{x:Bind}" Click="KeepBoth" />
+                                            <MenuFlyoutItem Text="Keep this computer's" Tag="{x:Bind}" Click="KeepHere" />
+                                            <MenuFlyoutItem Text="Keep the other device's" Tag="{x:Bind}" Click="KeepThere" />
+                                            <MenuFlyoutItem Text="Replace this computer's for good" Tag="{x:Bind}" Click="KeepThereForGood" Visibility="{x:Bind ForGoodShown}" />
                                         </MenuFlyout>
                                     </DropDownButton.Flyout>
                                 </DropDownButton>

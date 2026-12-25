@@ -67,6 +67,12 @@ pub trait Notifier: Send + Sync {
     fn unavailable(&self) -> Option<&'static str>;
     /// Closes the notification with `id` (a peer dismissed it).
     fn close(&self, id: &str);
+    /// Rings once so the computer is found; `false`: this system has no ring of its own, the shared players are tried.
+    fn ring(&self) -> bool {
+        false
+    }
+    /// Ends a ring still sounding.
+    fn hush(&self) {}
 }
 
 /// The local media players (the computer's Now Playing).
@@ -150,6 +156,10 @@ pub trait InputInjector: Send + Sync {
     /// Asks the OS once, ahead of time, for permission to control this
     /// computer for `device_id`; `Ok(true)` when remembered.
     fn preauthorize(&self, device_id: &str) -> Result<bool, String>;
+    /// Why the window in front takes no input from a peer though the OS says nothing, in words for the peer.
+    fn blocked(&self) -> Option<&'static str> {
+        None
+    }
 }
 
 /// A phone paired with this computer over Bluetooth.
@@ -226,6 +236,9 @@ pub struct Platform {
     pub capture: Arc<dyn Capture>,
     pub input: Arc<dyn InputInjector>,
     pub hands_free: Arc<dyn HandsFree>,
+    /// What this system can never do, as said in the identity's `caps` (`extend.none`): peers say so instead of
+    /// offering it.
+    pub lacks: &'static [&'static str],
 }
 
 impl Platform {

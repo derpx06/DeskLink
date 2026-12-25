@@ -6,7 +6,7 @@
 use std::io::Write;
 use std::net::Shutdown;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::mpsc::{channel, Receiver, RecvTimeoutError};
+use std::sync::mpsc::{channel, Receiver, RecvTimeoutError, Sender};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 
@@ -27,6 +27,9 @@ const PAUSE: Duration = Duration::from_millis(5);
 const AT_MOST: Duration = Duration::from_millis(30);
 /// A program that says it is in the middle of a screen (`CSI ? 2026 h`) is waited for, but not for ever.
 const FRAME_AT_MOST: Duration = Duration::from_millis(150);
+
+/// How long a terminal that is left may take to pass on what was typed last.
+const LAST_WORDS: Duration = Duration::from_millis(100);
 
 /// Says that terminal `id` has something new to draw.
 type Tell = Arc<dyn Fn(&str) + Send + Sync>;
@@ -76,10 +79,22 @@ struct Shown {
     ended: Option<Ended>,
 }
 
+/// What waits for the terminal's writer, in the order it was done.
+enum Out {
+    Frame(Vec<u8>),
+    /// The person did something here: the size (rows, columns) is the window's again.
+    Acted((u16, u16)),
+    /// The terminal was left.
+    End,
+}
+
 pub(super) struct Live {
     id: String,
     /// None: it could not be joined.
-    stream: Option<Mutex<UnixStream>>,
+    stream: Option<UnixStream>,
+    out: Sender<Out>,
+    /// Closed once the writer has ended.
+    writing: Receiver<()>,
     shown: Arc<Mutex<Shown>>,
     /// The window knows of something new and has not asked yet.
     told: Arc<AtomicBool>,
@@ -102,11 +117,14 @@ impl Live {
             drawn: Drawn::default(),
             ended: None,
         }));
+        let (out, waiting) = channel();
+        let (writes, writing) = channel();
         let joined = desk::attach(id, room.0, room.1, true)
             .and_then(|stream| {
                 let reader = stream.try_clone().map_err(|error| error.to_string())?;
-                let answers = stream.try_clone().map_err(|error| error.to_string())?;
-                start(id, reader, answers, &shown, &told, tell)?;
+                let writer = stream.try_clone().map_err(|error| error.to_string())?;
+                start_writer(id, writer, waiting, writes)?;
+                start(id, reader, out.clone(), &shown, &told, tell)?;
                 Ok(stream)
             })
             .inspect_err(|reason| {
@@ -115,7 +133,9 @@ impl Live {
             });
         Self {
             id: id.into(),
-            stream: joined.ok().map(Mutex::new),
+            stream: joined.ok(),
+            out,
+            writing,
             shown,
             told,
             room,
@@ -123,10 +143,8 @@ impl Live {
     }
 
     fn send(&self, kind: u8, payload: &[u8]) {
-        if let Some(stream) = &self.stream {
-            // A terminal that has ended says so through its reader.
-            let _ = lock(stream).write_all(&encode(kind, payload));
-        }
+        // Nobody takes it once the terminal has ended, which its reader says.
+        let _ = self.out.send(Out::Frame(encode(kind, payload)));
     }
 
     /// Something the person did: it goes to the program, the screen is at its end again, and the size is the window's.
@@ -139,7 +157,7 @@ impl Live {
             shown.parser.screen_mut().set_scrollback(0);
             bytes
         };
-        desk::desk_acted(&self.id, self.room.0, self.room.1);
+        let _ = self.out.send(Out::Acted(self.room));
         if !bytes.is_empty() {
             // Long pastes go in frames the host takes.
             for part in bytes.chunks(64 * 1024) {
@@ -244,8 +262,11 @@ impl Live {
 
 impl Drop for Live {
     fn drop(&mut self) {
+        let _ = self.out.send(Out::End);
         if let Some(stream) = &self.stream {
-            let _ = lock(stream).shutdown(Shutdown::Both);
+            // Normally at once; a program too busy to read a long paste is not waited for.
+            let _ = self.writing.recv_timeout(LAST_WORDS);
+            let _ = stream.shutdown(Shutdown::Both);
         }
     }
 }
@@ -286,11 +307,50 @@ fn words(screen: &mut Screen, from: (usize, u16), to: (usize, u16)) -> String {
     out
 }
 
+/// One thread writes: a program that does not read what it is given keeps that thread waiting, not the window. `writes`
+/// is closed with it.
+fn start_writer(
+    id: &str,
+    mut stream: UnixStream,
+    waiting: Receiver<Out>,
+    writes: Sender<()>,
+) -> Result<(), String> {
+    let id = id.to_string();
+    std::thread::Builder::new()
+        .name("terminal-write".into())
+        .spawn(move || {
+            let _writes = writes;
+            let acted = |(rows, cols): (u16, u16)| desk::desk_acted(&id, rows, cols);
+            if write_out(&waiting, &mut stream, &acted).is_err() {
+                // The reader then finds the end too, and says it.
+                let _ = stream.shutdown(Shutdown::Both);
+            }
+        })
+        .map(drop)
+        .map_err(|error| error.to_string())
+}
+
+/// Writes what comes, in order, until the terminal is left.
+fn write_out(
+    waiting: &Receiver<Out>,
+    stream: &mut impl Write,
+    acted: &dyn Fn((u16, u16)),
+) -> std::io::Result<()> {
+    for next in waiting {
+        match next {
+            Out::Frame(frame) => stream.write_all(&frame)?,
+            Out::Acted(room) => acted(room),
+            Out::End => break,
+        }
+    }
+    Ok(())
+}
+
 /// Two threads: one reads, so that the pauses between what it reads can be told by the other.
 fn start(
     id: &str,
     mut reader: UnixStream,
-    mut answers: UnixStream,
+    out: Sender<Out>,
     shown: &Arc<Mutex<Shown>>,
     told: &Arc<AtomicBool>,
     tell: Tell,
@@ -314,7 +374,13 @@ fn start(
                     tell(&id);
                 }
             };
-            let status = follow(&parts, &shown, &mut answers, &told);
+            let answer = |frame| {
+                let _ = out.send(Out::Frame(frame));
+            };
+            // Should the screen model fail, the terminal is said to be disconnected instead of standing still.
+            let status = crate::guard("terminal screen", None, || {
+                follow(&parts, &shown, &answer, &told)
+            });
             let info = registry()
                 .lock()
                 .ok()
@@ -334,7 +400,7 @@ fn start(
 fn follow(
     parts: &Receiver<(u8, Vec<u8>)>,
     shown: &Mutex<Shown>,
-    answers: &mut impl Write,
+    answer: &dyn Fn(Vec<u8>),
     told: &dyn Fn(),
 ) -> Option<u32> {
     // Since when something waits to be drawn.
@@ -360,14 +426,14 @@ fn follow(
                     std::mem::take(&mut shown.parser.callbacks_mut().replies)
                 };
                 if !replies.is_empty() {
-                    let _ = answers.write_all(&encode(desk::INPUT, &replies));
+                    answer(encode(desk::INPUT, &replies));
                 }
                 since.get_or_insert_with(Instant::now);
             }
             // The room here, or a phone's own size when it holds that.
             Ok((desk::SIZE, size)) => {
                 if let Some((rows, cols)) = desk::size_from(&size) {
-                    lock(shown).parser.screen_mut().set_size(rows, cols);
+                    desk::resize_screen(&mut lock(shown).parser, rows, cols);
                     since.get_or_insert_with(Instant::now);
                 }
             }
@@ -389,6 +455,7 @@ fn follow(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::cell::RefCell;
     use std::sync::atomic::AtomicUsize;
 
     fn screen() -> Mutex<Shown> {
@@ -402,7 +469,8 @@ mod tests {
     #[test]
     fn a_screen_in_the_middle_is_not_shown_and_questions_are_answered() {
         let (sender, parts) = channel();
-        let (shown, tells, mut answers) = (screen(), AtomicUsize::new(0), Vec::new());
+        let (shown, tells) = (screen(), AtomicUsize::new(0));
+        let answers = RefCell::new(Vec::new());
         let status = std::thread::scope(|scope| {
             scope.spawn(|| {
                 let say = |text: &str| {
@@ -419,16 +487,45 @@ mod tests {
                 }
                 sender.send((desk::EXIT, vec![0, 0, 0, 3])).unwrap();
             });
-            follow(&parts, &shown, &mut answers, &|| {
-                tells.fetch_add(1, Ordering::SeqCst);
-            })
+            follow(
+                &parts,
+                &shown,
+                &|frame| answers.borrow_mut().extend(frame),
+                &|| {
+                    tells.fetch_add(1, Ordering::SeqCst);
+                },
+            )
         });
         assert_eq!(status, Some(3));
         assert_eq!(tells.load(Ordering::SeqCst), 1);
         let shown = lock(&shown);
         assert_eq!(shown.parser.screen().contents(), "half whole");
         assert_eq!(shown.parser.callbacks().cursor, 5);
-        assert_eq!(answers, encode(desk::INPUT, b"\x1b[1;11R\x1b[?62;22c"));
+        assert_eq!(
+            answers.into_inner(),
+            encode(desk::INPUT, b"\x1b[1;11R\x1b[?62;22c")
+        );
+    }
+
+    #[test]
+    fn what_was_done_goes_out_in_order_until_the_terminal_is_left() {
+        let (out, waiting) = channel();
+        let (mut written, acted) = (Vec::new(), RefCell::new(Vec::new()));
+        for next in [
+            Out::Acted((24, 80)),
+            Out::Frame(b"one ".to_vec()),
+            Out::Frame(b"two".to_vec()),
+            Out::End,
+            Out::Frame(b"late".to_vec()),
+        ] {
+            out.send(next).unwrap();
+        }
+        write_out(&waiting, &mut written, &|room| {
+            acted.borrow_mut().push(room)
+        })
+        .unwrap();
+        assert_eq!(written, b"one two");
+        assert_eq!(acted.into_inner(), [(24, 80)]);
     }
 
     #[test]
@@ -457,7 +554,7 @@ mod tests {
                     std::thread::sleep(Duration::from_millis(1));
                 }
             });
-            follow(&parts, &shown, &mut std::io::sink(), &|| {
+            follow(&parts, &shown, &|_| {}, &|| {
                 tells.fetch_add(1, Ordering::SeqCst);
             });
         });

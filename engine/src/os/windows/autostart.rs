@@ -1,5 +1,7 @@
 //! Starting at sign-in: the person's own `Run` key, which Task Manager and Settings list under Startup apps.
 
+use std::path::Path;
+
 use super::registry;
 
 const RUN: &str = r"Software\Microsoft\Windows\CurrentVersion\Run";
@@ -13,12 +15,44 @@ pub fn set(enabled: bool) -> Result<(), String> {
     if !enabled {
         return registry::remove_user_value(RUN, NAME);
     }
-    let program = std::env::current_exe().map_err(|error| error.to_string())?;
+    write(&std::env::current_exe().map_err(|error| error.to_string())?)
+}
+
+fn write(program: &Path) -> Result<(), String> {
     registry::set_user_text(
         RUN,
         NAME,
         &format!("\"{}\" --background", program.display()),
     )
+}
+
+/// For the uninstaller. "Off" in Task Manager stays on record: DeskLink installed again is off as well.
+pub(super) fn remove() -> Result<(), String> {
+    if !switched_off(registry::user_bytes(APPROVED, NAME).as_deref()) {
+        let _ = registry::remove_user_value(APPROVED, NAME);
+    }
+    registry::remove_user_value(RUN, NAME)
+}
+
+/// For the installer: the uninstaller took the entry of somebody who kept their settings, and DeskLink would read that as
+/// turned off by them. `program` is what the entry starts; this one is only the installer's helper.
+pub(super) fn restore(program: &Path) -> Result<(), String> {
+    // Read here, not by `Config::load`: that makes a new identity when there is none, and the app is to do that.
+    let config = crate::device_links::config::desklink_config_root().join("protocol/config.json");
+    let entry = registry::user_text(RUN, NAME);
+    let record = registry::user_bytes(APPROVED, NAME);
+    match std::fs::read(config) {
+        Ok(config) if lost(&config, entry.as_deref(), record.as_deref()) => write(program),
+        _ => Ok(()),
+    }
+}
+
+/// Whether the entry is gone though the saved setting is on and nobody switched it off in Task Manager.
+fn lost(config: &[u8], entry: Option<&str>, record: Option<&[u8]>) -> bool {
+    entry.is_none()
+        && !switched_off(record)
+        && serde_json::from_slice::<serde_json::Value>(config)
+            .is_ok_and(|config| config["settings"]["start_at_login"] == true)
 }
 
 /// Task Manager's record starts with an odd byte when the person switched the app off there.
@@ -64,5 +98,21 @@ mod tests {
             program_of(r#""C:\Desk Link\a.exe" --background"#),
             Some(r"C:\Desk Link\a.exe")
         );
+    }
+
+    #[test]
+    fn the_entry_comes_back_only_for_somebody_who_had_it_on() {
+        let on = br#"{"settings":{"start_at_login":true}}"#;
+        assert!(lost(on, None, None));
+        assert!(!lost(on, Some("\"a.exe\" --background"), None));
+        assert!(!lost(on, None, Some(&[3, 0, 0, 0])));
+        assert!(!lost(
+            br#"{"settings":{"start_at_login":false}}"#,
+            None,
+            None
+        ));
+        // Not decided yet: the app's first start does that.
+        assert!(!lost(br#"{"settings":{}}"#, None, None));
+        assert!(!lost(b"damaged", None, None));
     }
 }

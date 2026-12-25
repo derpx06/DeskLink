@@ -63,6 +63,9 @@ pub(crate) fn dispatch_desktop_remote_input(
     if actions.is_empty() {
         return Ok(());
     }
+    if actions.iter().any(is_press) {
+        tell_when_blocked(&binding.device_id);
+    }
     let mut command = DesktopPortalCommand::Input(actions);
     let give_up = std::time::Instant::now() + RELEASE_WAIT;
     loop {
@@ -87,6 +90,34 @@ pub(crate) fn dispatch_desktop_remote_input(
             }
         }
     }
+}
+
+fn is_press(action: &PortalInputAction) -> bool {
+    matches!(
+        action,
+        PortalInputAction::Button { pressed: true, .. }
+            | PortalInputAction::Key { pressed: true, .. }
+            | PortalInputAction::TypeText { .. }
+    )
+}
+
+/// Where the OS drops the input for the window in front without an error, the person at the peer is told, once a
+/// minute at most: their taps just did nothing.
+fn tell_when_blocked(device_id: &str) {
+    static TOLD: Mutex<Option<std::time::Instant>> = Mutex::new(None);
+    let Some(why) = crate::platform::Platform::current().input.blocked() else {
+        return;
+    };
+    let Ok(mut told) = TOLD.lock() else {
+        return;
+    };
+    if told.is_some_and(|at| at.elapsed() < std::time::Duration::from_secs(60)) {
+        return;
+    }
+    *told = Some(std::time::Instant::now());
+    let mut packet = NetworkPacket::new(crate::device_links::packet::PACKET_TYPE_PING);
+    packet.set("message", why);
+    crate::device_links::desk_features::send(device_id, &packet);
 }
 
 /// How long a release waits for room in a full portal queue.

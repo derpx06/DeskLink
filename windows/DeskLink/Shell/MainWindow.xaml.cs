@@ -42,6 +42,13 @@ public sealed partial class MainWindow : Window
         Starting.Loaded += async (_, _) => { await Task.Delay(700); StartingWords.Opacity = 1; };
         Root.ActualThemeChanged += (_, _) => Draw();
         Desk.Changed += question.Look;
+        // One that came before the window was ever shown had no place to be asked in.
+        Root.Loaded += (_, _) => question.Look();
+        // The list makes its row for the settings only once it is on show, and they may be open by then.
+        Nav.RegisterPropertyChangedCallback(NavigationView.SettingsItemProperty, (_, _) => DispatcherQueue.TryEnqueue(() =>
+        {
+            if (Page.CurrentSourcePageType == typeof(SettingsPage)) Nav.SelectedItem = Nav.SettingsItem;
+        }));
         Desk.Happened += Tell;
         // Ctrl+comma, as in other apps; XAML has no name for that key.
         var comma = new KeyboardAccelerator { Key = (Windows.System.VirtualKey)188, Modifiers = Windows.System.VirtualKeyModifiers.Control };
@@ -137,7 +144,7 @@ public sealed partial class MainWindow : Window
     {
         var item = name == "settings" ? Nav.SettingsItem : Nav.MenuItems.OfType<NavigationViewItem>().First(item => (string)item.Tag == name);
         this.thing = thing;
-        if (!ReferenceEquals(Nav.SelectedItem, item)) Nav.SelectedItem = item;
+        if (item is not null && !ReferenceEquals(Nav.SelectedItem, item)) Nav.SelectedItem = item;
         // Over the page of that name may be one that is not in the list, such as the code to pair with.
         else if (Page.CurrentSourcePageType != Pages[name]) { Page.Navigate(Pages[name], thing); this.thing = null; }
         else if (thing is not null && Page.Content is ITakesOne page) page.Take(thing);
@@ -168,7 +175,7 @@ public sealed partial class MainWindow : Window
 
     void Go(NavigationView sender, NavigationViewSelectionChangedEventArgs args)
     {
-        if ((args.IsSettingsSelected ? "settings" : (args.SelectedItem as NavigationViewItem)?.Tag as string) is { } name && Pages.TryGetValue(name, out var page))
+        if ((args.IsSettingsSelected ? "settings" : (args.SelectedItem as NavigationViewItem)?.Tag as string) is { } name && Pages.TryGetValue(name, out var page) && Page.CurrentSourcePageType != page)
             Page.Navigate(page, thing, args.RecommendedNavigationTransitionInfo);
         thing = null;
     }
@@ -267,17 +274,17 @@ public sealed partial class MainWindow : Window
         if (!stays) quiet.Start();
     }
 
-    void ReadAgain(object sender, RoutedEventArgs e) => Mend(false);
+    void ReadAgain(object sender, RoutedEventArgs e)
+    {
+        if (Desk.State.Unsaved?.FirstOrDefault() is { } unsaved) Mend(unsaved, false);
+    }
 
     async void StartFresh(object sender, RoutedEventArgs e)
     {
-        if (Desk.State.Unsaved?.FirstOrDefault() is { Fresh: var fresh } && await Dialogs.Ask(Root.XamlRoot, new(fresh.Title, fresh.Words, fresh.Yes))) Mend(true);
+        if (Desk.State.Unsaved?.FirstOrDefault() is { Fresh: var fresh } unsaved && await Dialogs.Ask(Root.XamlRoot, new(fresh.Title, fresh.Words, fresh.Yes))) Mend(unsaved, true);
     }
 
-    static void Mend(bool fresh)
-    {
-        if (Desk.State.Unsaved?.FirstOrDefault() is { } unsaved) After.Do("mend_unsaved", new JsonArray(unsaved.Key, fresh));
-    }
+    static void Mend(Unsaved unsaved, bool fresh) => After.Do("mend_unsaved", new JsonArray(unsaved.Key, fresh));
 
     /// <summary>A key nothing on the page took may be for the call, unless the person is typing.</summary>
     void KeyLeft(object sender, KeyRoutedEventArgs e)

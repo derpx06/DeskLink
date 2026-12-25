@@ -1,7 +1,9 @@
+using System.Collections.ObjectModel;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using DeskLink.Engine;
 using DeskLink.Model;
+using DeskLink.Shell;
 using DeskLink.Theme;
 using DeskLink.Views;
 using Microsoft.UI.Xaml;
@@ -22,12 +24,14 @@ public sealed partial class FilesPage : Page
     readonly DispatcherTimer follow = new() { Interval = TimeSpan.FromMilliseconds(250) };
     /// <summary>"5 min ago" becomes "6 min ago".</summary>
     readonly DispatcherTimer minute = new() { Interval = TimeSpan.FromMinutes(1) };
+    readonly ObservableCollection<FileEntry> files = [];
     Device? device;
     string filter = "all", listed = "", drawn = "";
 
     public FilesPage()
     {
         InitializeComponent();
+        Cards.ItemsSource = Rows.ItemsSource = files;
         follow.Tick += (_, _) => Follow();
         minute.Tick += (_, _) => { listed = ""; Draw(); };
         Loaded += (_, _) => { Desk.Changed += Draw; minute.Start(); ShowView(); Draw(); };
@@ -77,11 +81,10 @@ public sealed partial class FilesPage : Page
             foreach (var chip in history.Filters)
                 Filters.Items.Add(new SelectorBarItem { Text = chip.Label, Tag = chip.Id, IsSelected = chip.Id == filter });
         Controls.Visibility = Show.If(history.Any);
-        // The same list again would take the focus and the pointer from a file in use.
         var now = JsonSerializer.Serialize(history, Wire.Default.History);
         if (now == drawn) return;
         drawn = now;
-        Cards.ItemsSource = Rows.ItemsSource = history.Files;
+        files.Follow(history.Files, file => $"{file.Ts} {file.Incoming} {file.Path}", (key, file) => new(key, file));
         Empty.Say(history.Empty.Title, history.Empty.Words);
         Empty.Visibility = Show.If(history.Files.Length == 0);
         ShowView();
@@ -119,7 +122,7 @@ public sealed partial class FilesPage : Page
 
     void OpenFile(object sender, ItemClickEventArgs e)
     {
-        var file = (HistoryFile)e.ClickedItem;
+        var file = ((FileEntry)e.ClickedItem).Value;
         if (file.Here) Files.Open(file.Path);
         else App.Main.Say($"{file.Name} was moved or deleted.");
     }
@@ -130,7 +133,7 @@ public sealed partial class FilesPage : Page
     void FileMenu(UIElement sender, ContextRequestedEventArgs e)
     {
         var on = (FrameworkElement)e.OriginalSource;
-        if (((on as SelectorItem)?.Content ?? on.DataContext) is not HistoryFile file) return;
+        if (((on as SelectorItem)?.Content ?? on.DataContext) is not FileEntry { Value: { } file }) return;
         e.Handled = true;
         if (e.TryGetPosition(on, out var at)) Menu(file).ShowAt(on, at);
         else Menu(file).ShowAt(on);
@@ -139,6 +142,8 @@ public sealed partial class FilesPage : Page
     MenuFlyout Menu(HistoryFile file)
     {
         var menu = new MenuFlyout();
+        // The page may be about another device before something is chosen.
+        var of = device!;
         void Add(string words, string glyph, Action run)
         {
             var item = new MenuFlyoutItem { Text = words, Icon = new FontIcon { Glyph = glyph } };
@@ -153,14 +158,14 @@ public sealed partial class FilesPage : Page
             {
                 var data = new DataPackage { RequestedOperation = DataPackageOperation.Copy };
                 Files.Carry(data, file.Path);
-                Clipboard.SetContent(data);
+                Pasteboard.Put(data);
             });
-            Add(file.Incoming ? $"Send to {device!.Name}" : "Send again", "\uE898", () => Files.Send(device!, [file.Path]));
+            Add(file.Incoming ? $"Send to {of.Name}" : "Send again", "\uE898", () => Files.Send(of, [file.Path]));
             menu.Items.Add(new MenuFlyoutSeparator());
         }
         Add("Remove from this list", "\uE711", () =>
         {
-            Desk.Call("unlist_file", new JsonArray(device!.Id, file.Ts, file.Path));
+            Desk.Call("unlist_file", new JsonArray(of.Id, file.Ts, file.Path));
             listed = "";
             Draw();
         });
@@ -169,7 +174,7 @@ public sealed partial class FilesPage : Page
 
     void TakeAlong(object sender, DragItemsStartingEventArgs e)
     {
-        var paths = e.Items.Cast<HistoryFile>().Where(file => file.Here).Select(file => file.Path).ToArray();
+        var paths = e.Items.Cast<FileEntry>().Select(row => row.Value).Where(file => file.Here).Select(file => file.Path).ToArray();
         e.Cancel = paths.Length == 0;
         e.Data.RequestedOperation = DataPackageOperation.Copy;
         Files.Carry(e.Data, paths);

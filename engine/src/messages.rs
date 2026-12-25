@@ -265,7 +265,7 @@ pub(crate) fn act(daemon: &DaemonHandle, pressed: &Pressed) -> Result<Value, Str
     let device = text(0).to_string();
     match pressed.action.as_str() {
         "show-window" => return Ok(json!({ "window": true })),
-        "show-page" => return Ok(json!({ "page": text(0) })),
+        "show-page" => return Ok(json!({ "page": text(0), "device": text(1) })),
         "open-bucket" | "open-files" => return Ok(json!({ "page": "files", "device": device })),
         "note-open" => return Ok(json!({ "page": "notes", "thing": text(0) })),
         "note-snooze" => {
@@ -348,7 +348,15 @@ fn join(ssid: &str) -> Result<Value, String> {
     let network = scanned()
         .take_if(|network| network.ssid == ssid)
         .ok_or("That network was scanned too long ago. Scan it again")?;
-    join_wifi(&network).map_err(|error| format!("Could not join: {error}"))?;
+    let name = ssid.to_string();
+    // Its own thread: the answer can take fifteen seconds.
+    crate::api::spawn("desklink-wifi", move || {
+        let message = match join_wifi(&network) {
+            Ok(()) => format!("Joined “{name}”"),
+            Err(error) => format!("Could not join “{name}”: {error}"),
+        };
+        crate::device_links::webrtc::capture::notify(DaemonEvent::DeskNotice { message });
+    })?;
     Ok(json!({ "say": format!("Joining “{ssid}”") }))
 }
 
@@ -385,6 +393,13 @@ pub(crate) fn answer_ask(
     }
 }
 
+/// `left` for the window, and the device it is about: the window may be showing another.
+pub(crate) fn about(device: &str, left: needs::Acted) -> Value {
+    let mut left = json!(left);
+    left["device"] = device.into();
+    left
+}
+
 fn answer_fix(
     daemon: &DaemonHandle,
     device: &str,
@@ -418,7 +433,10 @@ fn answer_fix(
         },
         Asked::InstallGstreamer | Asked::InstallSound => Ok(json!({ "page": "home" })),
         // Terminals, unlocking, control, the password, privacy: confirmed in the app.
-        _ => Ok(json!(needs::act(daemon, &Fix::OpenSettings(PRIVACY_PAGE)))),
+        _ => Ok(about(
+            device,
+            needs::act(daemon, &Fix::OpenSettings(PRIVACY_PAGE)),
+        )),
     }
 }
 
@@ -435,7 +453,7 @@ fn problem(daemon: &DaemonHandle, device: &str, key: &str) -> Result<Value, Stri
         });
     // Over since: there is nothing left to do.
     let Some(fix) = fix else {
-        return Ok(json!({ "say": "That works again" }));
+        return Ok(json!({ "say": crate::state::OVER }));
     };
-    Ok(json!(needs::act(daemon, &fix)))
+    crate::state::fix(daemon, Some(device), &fix)
 }

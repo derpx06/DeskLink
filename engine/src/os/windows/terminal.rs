@@ -547,23 +547,30 @@ impl Keys {
         Self::default()
     }
 
+    /// Waits for keys. Empty only at the end of the input.
     pub(crate) fn read(&mut self) -> std::io::Result<Vec<u8>> {
         let mut units = [0u16; 1024];
-        let mut read = 0u32;
-        // SAFETY: this process's console and a buffer of the length given.
-        let ok = unsafe {
-            ReadConsoleW(
-                GetStdHandle(STD_INPUT_HANDLE),
-                units.as_mut_ptr().cast(),
-                units.len() as u32,
-                &mut read,
-                std::ptr::null(),
-            )
-        };
-        if ok == 0 {
-            return Err(std::io::Error::last_os_error());
+        loop {
+            let mut read = 0u32;
+            // SAFETY: this process's console and a buffer of the length given.
+            let ok = unsafe {
+                ReadConsoleW(
+                    GetStdHandle(STD_INPUT_HANDLE),
+                    units.as_mut_ptr().cast(),
+                    units.len() as u32,
+                    &mut read,
+                    std::ptr::null(),
+                )
+            };
+            if ok == 0 {
+                return Err(std::io::Error::last_os_error());
+            }
+            let keys = self.take(&units[..read as usize]);
+            // Nothing yet when only the first half of a character came: the caller would take that for the end.
+            if read == 0 || !keys.is_empty() {
+                return Ok(keys.into_bytes());
+            }
         }
-        Ok(self.take(&units[..read as usize]).into_bytes())
     }
 
     fn take(&mut self, units: &[u16]) -> String {
@@ -690,6 +697,8 @@ mod tests {
         assert_eq!(keys.take(&emoji[..2]), "a");
         assert_eq!(keys.take(&emoji[2..]), "😀");
         assert_eq!(keys.take(&[0x1a]), "\u{1a}");
+        assert_eq!(keys.take(&emoji[1..2]), "", "`read` waits for the rest");
+        assert_eq!(keys.take(&emoji[2..]), "😀");
     }
 
     /// A whole session, as a phone starts one: the console's opening question is answered, what the program prints

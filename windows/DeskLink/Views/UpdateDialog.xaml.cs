@@ -71,7 +71,6 @@ public sealed partial class UpdateDialog : ContentDialog
 
     void Copy(object sender, RoutedEventArgs e)
     {
-        After.Copy(Command.Text);
-        CopyIt.Content = offer.Copied;
+        if (After.Copy(Command.Text)) CopyIt.Content = offer.Copied;
     }
 }

@@ -100,10 +100,15 @@ public sealed partial class FindPanel : UserControl
     /// <summary>Leaves it. The keys go <paramref name="back"/> to where they were.</summary>
     void Shut(bool back)
     {
+        Hide(back);
+        Desk.Call("find_close");
+    }
+
+    void Hide(bool back)
+    {
         Visibility = Visibility.Collapsed;
         Veil.Opacity = 0;
         box.Text = "";
-        Desk.Call("find_close");
         if (back && !(before is { IsLoaded: true } && before.Focus(FocusState.Programmatic))) App.Main.FocusPage();
         before = null;
     }
@@ -186,7 +191,9 @@ public sealed partial class FindPanel : UserControl
 
     void Choose(FindRow row)
     {
+        // Hidden first: what it opens takes the keys, and they stay there. The engine needs its list until it has chosen.
+        Hide(back: true);
         After.Do("find_choose", new JsonArray(opening, row.At));
-        Shut(back: true);
+        Desk.Call("find_close");
     }
 }

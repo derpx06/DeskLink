@@ -3,6 +3,7 @@
 use std::rc::Rc;
 use std::sync::Arc;
 
+use crate::core::caps::{NO_DND_CAP, NO_EXTEND_CAP, NO_MIC_CAP, NO_UNLOCK_CAP};
 use crate::platform::*;
 
 pub(crate) fn adapters() -> Platform {
@@ -16,6 +17,7 @@ pub(crate) fn adapters() -> Platform {
         capture: Arc::new(Windows),
         input: Arc::new(Windows),
         hands_free: Arc::new(Windows),
+        lacks: &[NO_EXTEND_CAP, NO_MIC_CAP, NO_UNLOCK_CAP, NO_DND_CAP],
     }
 }
 
@@ -60,6 +62,13 @@ impl Notifier for Windows {
     }
     fn close(&self, id: &str) {
         crate::device_links::desk_notifications::close_from_phone(id);
+    }
+    fn ring(&self) -> bool {
+        super::ring::ring();
+        true
+    }
+    fn hush(&self) {
+        super::ring::hush();
     }
 }
 
@@ -117,6 +126,12 @@ impl InputInjector for Windows {
     fn preauthorize(&self, _device_id: &str) -> Result<bool, String> {
         // DeskLink asks for itself when a share starts; Windows has nothing to remember.
         Ok(true)
+    }
+    fn blocked(&self) -> Option<&'static str> {
+        super::elevated::in_front().then_some(
+            "The window in front on your computer runs as administrator, and Windows takes clicks and keys for it only \
+             at the computer. Switch to another window.",
+        )
     }
 }
 

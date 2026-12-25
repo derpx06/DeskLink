@@ -1052,9 +1052,13 @@ impl DaemonWorker {
                 // Virtual interfaces (docker0, virbr0, tun0...) would advertise addresses the phone
                 // cannot reach, and Android's NSD keeps only one of them.
                 // ponytail: interfaces present at start only; re-run on a network change if needed.
-                for (name, _) in super::network::local_interfaces() {
+                for (name, ip) in super::network::local_interfaces() {
                     if is_virtual_interface(&name) {
-                        let _ = daemon.disable_interface(mdns_sd::IfKind::Name(name));
+                        // By address too: Windows' adapters have longer names than ours for them.
+                        let _ = daemon.disable_interface(vec![
+                            mdns_sd::IfKind::Name(name),
+                            mdns_sd::IfKind::Addr(ip),
+                        ]);
                     }
                 }
                 let protocol = info.protocol_version.to_string();
@@ -1184,20 +1188,9 @@ fn directed_broadcasts(interfaces: &[(std::net::IpAddr, u8)]) -> Vec<std::net::I
 
 /// Container, VM and tunnel interfaces: not where a phone is.
 fn is_virtual_interface(name: &str) -> bool {
-    [
-        "docker",
-        "br-",
-        "veth",
-        "virbr",
-        "tun",
-        "wg",
-        "tailscale",
-        "vmnet",
-        "lxc",
-        "podman",
-    ]
-    .iter()
-    .any(|prefix| name.starts_with(prefix))
+    (name != "lo" && super::network::is_virtual_interface(name))
+        || name.starts_with("tailscale")
+        || name.starts_with("lxc")
 }
 
 /// Sends the identity beacon straight to each paired device that is not

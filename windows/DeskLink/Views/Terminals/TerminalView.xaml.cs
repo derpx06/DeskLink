@@ -41,7 +41,11 @@ public sealed partial class TerminalView : UserControl
     TerminalFont? font;
     string id = "";
     (int Rows, int Columns) room;
-    bool joined, composing, focused;
+    /// <summary>Asked to be opened; open, which can take seconds; and could not be, which has been said.</summary>
+    bool joined, ready, failed;
+    /// <summary>What was typed before it is open goes in then, in the same order.</summary>
+    readonly List<Action> early = [];
+    bool composing, focused;
     // Chosen words, by line (the oldest kept is 0) and column, and as they were: other words there are no longer chosen.
     ((int Line, int Column) From, (int Line, int Column) To)? chosen;
     string chosenWords = "";
@@ -75,8 +79,10 @@ public sealed partial class TerminalView : UserControl
     public void Leave()
     {
         settle.Stop();
-        if (joined) Desk.Call("terminal_close", id);
-        joined = false;
+        // One that is still being opened is closed once it is: Join.
+        if (ready) Desk.Call("terminal_close", id);
+        joined = ready = failed = false;
+        early.Clear();
         Choose(null);
         End.Visibility = Visibility.Collapsed;
     }
@@ -108,24 +114,42 @@ public sealed partial class TerminalView : UserControl
         var now = (Math.Max(2, (int)(Paper.ActualHeight / font.CellHeight)), Math.Max(10, (int)((Paper.ActualWidth - 8) / font.CellWidth)));
         if (joined && now == room) return;
         room = now;
-        if (joined) Desk.Call("terminal_size", new JsonArray(id, room.Rows, room.Columns));
-        else Join();
+        if (ready) Desk.Call("terminal_size", new JsonArray(id, room.Rows, room.Columns));
+        else if (!joined) Join();
     }
 
     async void Join()
     {
-        joined = true;
-        var asked = id;
+        (joined, failed) = (true, false);
+        var (asked, first) = (id, room);
         // It can take a moment: the program that keeps the terminals may have to start.
-        await Task.Run(() => Desk.Call("terminal_open", new JsonArray(asked, room.Rows, room.Columns)));
+        try { await Task.Run(() => Desk.Call("terminal_open", new JsonArray(asked, first.Rows, first.Columns))); }
+        catch (EngineException e)
+        {
+            if (asked == id) { (joined, failed) = (false, true); early.Clear(); }
+            App.Main.Say(e.Message, InfoBarSeverity.Error);
+            return;
+        }
         // Left, or another was opened, meanwhile.
-        if (!joined || asked != id) Desk.Call("terminal_close", asked);
-        else Follow(all: true);
+        if (!joined || asked != id) { Desk.Call("terminal_close", asked); return; }
+        ready = true;
+        if (room != first) Desk.Call("terminal_size", new JsonArray(id, room.Rows, room.Columns));
+        Follow(all: true);
+        List<Action> typed = [.. early];
+        early.Clear();
+        foreach (var each in typed) each();
+    }
+
+    /// <summary>Does it now, or once the terminal is open. For one that could not be opened it is not kept: it would run much later.</summary>
+    void Send(Action what)
+    {
+        if (ready) what();
+        else if (!failed) early.Add(what);
     }
 
     void Heard(string what, JsonNode? value)
     {
-        if (what == "terminal" && joined && value!.GetValue<string>() == id) Follow();
+        if (what == "terminal" && ready && value!.GetValue<string>() == id) Follow();
     }
 
     void Follow(bool all = false)
@@ -286,7 +310,7 @@ public sealed partial class TerminalView : UserControl
         if (key is null) return;
         e.Handled = true;
         Choose(null);
-        Desk.Call("terminal_key", new JsonArray(id, new JsonObject { ["key"] = key, ["shift"] = shift, ["alt"] = alt, ["ctrl"] = ctrl }));
+        Send(() => Desk.Call("terminal_key", new JsonArray(id, new JsonObject { ["key"] = key, ["shift"] = shift, ["alt"] = alt, ["ctrl"] = ctrl })));
     }
 
     /// <summary>The keys Windows' own terminal keeps for itself.</summary>
@@ -327,7 +351,7 @@ public sealed partial class TerminalView : UserControl
         var words = Keys.Text;
         Keys.Text = "";
         Choose(null);
-        if (joined) Desk.Call("terminal_type", new JsonArray(id, words));
+        Send(() => Desk.Call("terminal_type", new JsonArray(id, words)));
     }
 
     void Focused(object sender, RoutedEventArgs e)
@@ -354,7 +378,7 @@ public sealed partial class TerminalView : UserControl
     {
         if (words is null && chosen is null) return;
         chosen = words;
-        chosenWords = words is null || !joined ? "" : Words(chosen!.Value);
+        chosenWords = words is null || !ready ? "" : Words(chosen!.Value);
         Paper.Invalidate();
     }
 
@@ -363,33 +387,31 @@ public sealed partial class TerminalView : UserControl
     void Copy()
     {
         if (chosenWords.Length == 0) return;
-        var data = new DataPackage();
-        data.SetText(chosenWords.ReplaceLineEndings());
-        Clipboard.SetContent(data);
-        Choose(null);
+        if (Pasteboard.Put(chosenWords.ReplaceLineEndings())) Choose(null);
     }
 
     async void Paste()
     {
+        if (Pasteboard.Read() is not { } data) return;
+        var to = id;
         try
         {
-            var data = Clipboard.GetContent();
             var words = data.Contains(StandardDataFormats.Text) ? await data.GetTextAsync()
                 : data.Contains(StandardDataFormats.StorageItems) ? Paths(await data.GetStorageItemsAsync()) : "";
-            if (words.Length > 0) await Paste(words);
+            if (words.Length > 0) await Paste(words, to);
         }
         // Another program holds the clipboard.
-        catch (COMException e) { App.Main.Say("The clipboard is in use. Try again"); Log.Write(e.Message); }
+        catch (COMException e) { App.Main.Say(Pasteboard.InUse); Log.Write(e.Message); }
     }
 
-    async Task Paste(string words)
+    /// <summary>Another terminal than <paramref name="to"/> is not where it was meant to go.</summary>
+    async Task Paste(string words, string to)
     {
-        if (!joined) return;
+        if (to != id) return;
+        if (!ready) { Send(async () => await Paste(words, to)); return; }
         if (Desk.Call("terminal_paste", new JsonArray(id, words, false)).Deserialize(Wire.Default.Question) is { } question)
         {
-            var asked = id;
-            // Another terminal is not where it was meant to go.
-            if (await Dialogs.Ask(XamlRoot, question) && joined && asked == id) Desk.Call("terminal_paste", new JsonArray(id, words, true));
+            if (await Dialogs.Ask(XamlRoot, question) && ready && to == id) Desk.Call("terminal_paste", new JsonArray(id, words, true));
         }
         Keys.Focus(FocusState.Programmatic);
     }
@@ -413,7 +435,8 @@ public sealed partial class TerminalView : UserControl
 
     async void Dropped(object sender, DragEventArgs e)
     {
-        await Paste(Paths(await e.DataView.GetStorageItemsAsync()));
+        var to = id;
+        await Paste(Paths(await e.DataView.GetStorageItemsAsync()), to);
     }
 
     // The mouse, the pen and fingers.
@@ -431,7 +454,7 @@ public sealed partial class TerminalView : UserControl
     /// <summary>Tells the program, unless Shift is held: then the mouse is always the window's. True when the program took it.</summary>
     bool Tell(string what, (int Row, int Column) cell, int? button)
     {
-        if (!joined || Down(VirtualKey.Shift)) return false;
+        if (!ready || Down(VirtualKey.Shift)) return false;
         return (bool)Desk.Call("terminal_mouse", new JsonArray(id, new JsonObject
         {
             ["what"] = what, ["row"] = cell.Row, ["col"] = cell.Column, ["button"] = button, ["alt"] = Down(VirtualKey.Menu), ["ctrl"] = Down(VirtualKey.Control),
@@ -508,7 +531,7 @@ public sealed partial class TerminalView : UserControl
 
     void Scroll(int lines)
     {
-        if (!joined || lines == 0) return;
+        if (!ready || lines == 0) return;
         Desk.Call("terminal_scroll", new JsonArray(id, lines));
         Follow();
     }

@@ -183,7 +183,8 @@ fn player(app: &str, session: &Session) -> windows::core::Result<Player> {
         can_go_next: controls.IsNextEnabled()?,
         can_go_previous: controls.IsPreviousEnabled()?,
         can_seek: controls.IsPlaybackPositionEnabled()?,
-        volume: 100,
+        // Below zero: Windows lets nobody set one player's volume, and the phone shows no slider then.
+        volume: -1,
         // `media_seek` moves to a place only in a track that has a name.
         track_id: Some(format!("/desklink/{}", title.len())),
         title,

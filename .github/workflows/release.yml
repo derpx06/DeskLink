@@ -38,7 +38,12 @@ jobs:
 
       - name: Check the tag and the relay address
         run: |
-          grep -q "version: '${GITHUB_REF_NAME#v}'" meson.build
+          version=${GITHUB_REF_NAME#v}
+          wrong() { echo "::error::$1 does not say version $version"; exit 1; }
+          grep -qF "version: '$version'" meson.build || wrong meson.build
+          # What Windows and the update check there go by.
+          grep -qF "<Version>$version</Version>" windows/DeskLink/DeskLink.csproj || wrong windows/DeskLink/DeskLink.csproj
+          grep -qxF "version = \"$version\"" engine/Cargo.toml || wrong engine/Cargo.toml
           # The relay address is only needed once the relay is compiled in
           # (RELAY_ENABLED); in a LAN-only release it is inert.
           if [ -z "$DESKLINK_RELAY_URL" ]; then

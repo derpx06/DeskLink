@@ -68,10 +68,12 @@ pub(crate) fn state(daemon: &DaemonHandle) -> Value {
 fn here() -> Vec<Value> {
     let needs = needs::missing(&Facts::now(None));
     #[cfg(windows)]
-    let first = crate::os::firewall::need();
+    let first = [crate::os::firewall::need(), crate::os::notices_off::need()];
     #[cfg(not(windows))]
-    let first = None;
-    (first.into_iter()).chain(needs.iter().map(need)).collect()
+    let first = [None];
+    (first.into_iter().flatten())
+        .chain(needs.iter().map(need))
+        .collect()
 }
 
 /// The sealed files that cannot be read just now, so nothing typed is saved.
@@ -153,7 +155,7 @@ fn shown(device: &DeviceView, waiting: usize) -> Value {
 
 pub(crate) fn need(need: &Need) -> Value {
     json!({
-        "id": need.id,
+        "id": key(need),
         "title": need.title,
         "detail": need.detail,
         "on_phone": need.on_phone,
@@ -185,12 +187,38 @@ pub(crate) fn act(daemon: &DaemonHandle, device: Option<&str>, id: &str) -> Resu
                 .filter_map(|(_, packet)| needs::blocker(Feature::Send(packet), &facts)),
         );
     }
-    let Some(need) = all.into_iter().find(|need| need.id == id) else {
-        return Ok(Value::Null);
+    let Some(need) = all.into_iter().find(|need| key(need) == id) else {
+        return Ok(json!({ "say": OVER }));
     };
-    // The click on this button is the grant here: no system dialog follows, until DeskLink ends.
-    if let Fix::ApproveControl(id) = &need.fix {
-        config::set_remote_desktop_token(id, Some(webrtc::desktop_session::DESK_APPROVAL));
+    fix(daemon, device.map(|device| device.id.as_str()), &need.fix)
+}
+
+/// What a fix that is no longer needed says.
+pub(crate) const OVER: &str = "That works again";
+
+/// The name a window gives back for `need`: a device asks for several things under one.
+fn key(need: &Need) -> String {
+    match &need.fix {
+        Fix::AllowAsk(_, key) => format!("{}:{key}", need.id),
+        _ => need.id.to_string(),
     }
-    Ok(json!(needs::act(daemon, &need.fix)))
+}
+
+/// Does `fix`, those too that are a click in the window itself.
+pub(crate) fn fix(daemon: &DaemonHandle, device: Option<&str>, fix: &Fix) -> Result<Value, String> {
+    match fix {
+        // The click on this button is the grant here: no system dialog follows, until DeskLink ends.
+        Fix::ApproveControl(id) => {
+            config::set_remote_desktop_token(id, Some(webrtc::desktop_session::DESK_APPROVAL));
+            Ok(Value::Null)
+        }
+        Fix::AllowAsk(id, key) => crate::messages::answer_ask(daemon, id, key, true),
+        fix => {
+            let left = needs::act(daemon, fix);
+            Ok(match device {
+                Some(device) => crate::messages::about(device, left),
+                None => json!(left),
+            })
+        }
+    }
 }

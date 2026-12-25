@@ -76,8 +76,7 @@ public sealed partial class PhotoStrip : UserControl
             var data = new DataPackage { RequestedOperation = DataPackageOperation.Copy };
             data.SetBitmap(RandomAccessStreamReference.CreateFromFile(await StorageFile.GetFileFromPathAsync(path)));
             Files.Carry(data, path);
-            Clipboard.SetContent(data);
-            App.Main.Say("Copied");
+            if (Pasteboard.Put(data)) App.Main.Say("Copied");
         }
         catch (Exception problem)
         {

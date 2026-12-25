@@ -102,6 +102,12 @@ pub const DESKTOP_ONLY: [&str; 7] = [
     "contacts.client",
 ];
 
+/// What a computer says it can never do, so a phone does not offer it. An older build sends none of them.
+pub const NO_EXTEND_CAP: &str = "extend.none";
+pub const NO_MIC_CAP: &str = "mic.none";
+pub const NO_UNLOCK_CAP: &str = "unlock.none";
+pub const NO_DND_CAP: &str = "dnd.none";
+
 pub const TERMINAL_HOST: &str = "terminal.host";
 pub const UNLOCK_HOST: &str = "unlock.host";
 pub const KEEPAWAKE_HOST: &str = "keepawake.host";
