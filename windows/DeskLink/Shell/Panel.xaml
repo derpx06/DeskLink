@@ -103,6 +103,7 @@
                 <!-- The latest from the device. -->
                 <Border x:Name="Notices" Style="{StaticResource DlCard}" CornerRadius="12" Padding="8,6">
                     <ItemsRepeater x:Name="Latest">
+                        <ItemsRepeater.Layout><StackLayout /></ItemsRepeater.Layout>
                         <ItemsRepeater.ItemTemplate>
                             <DataTemplate x:DataType="model:NotificationEntry"><views:NotificationRow Item="{x:Bind Value.Item, Mode=OneWay}" /></DataTemplate>
                         </ItemsRepeater.ItemTemplate>

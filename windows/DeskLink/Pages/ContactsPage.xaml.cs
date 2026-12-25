@@ -91,7 +91,7 @@ public sealed partial class ContactsPage : Page, ITakesOne
         Asking.IsActive = asking is not null;
         Asking.Visibility = Show.If(asking is not null);
         Line.Text = asking is not null ? "Asking the device…" : list.Line;
-        Search.PlaceholderText = list.Total switch { 0 => "Search contacts", 1 => "Search 1 contact", var all => $"Search {all:N0} contacts" };
+        Search.PlaceholderText = list.Total switch { 0 => "Search contacts", 1 => "Search 1 contact", var all => $"Search {all} contacts" };
         Again.Opacity = list.NoRefresh is null ? 1 : .55;
         ToolTipService.SetToolTip(Again, list.NoRefresh ?? "Refresh from the device");
 

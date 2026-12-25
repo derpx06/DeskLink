@@ -45,4 +45,14 @@
   <ItemGroup>
     <None Include="$(EngineDir)desklink_engine.dll;$(EngineDir)desklink-terminal.exe;$(EngineDir)desklink-control.exe" Link="%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
+
+  <!-- Lists without a layout of their own share one hidden in WinUI, which can be gone when the next page needs it
+       (seen after the display's scaling changed): that page then cannot be made and DeskLink ends. -->
+  <Target Name="ListsHaveALayout" BeforeTargets="BeforeBuild">
+    <ItemGroup><LookedAt Include="**\*.xaml" Exclude="bin\**;obj\**" /></ItemGroup>
+    <ItemGroup>
+      <WithoutLayout Include="%(LookedAt.FullPath)" Condition="$([System.Text.RegularExpressions.Regex]::IsMatch($([System.IO.File]::ReadAllText('%(LookedAt.FullPath)')), '&lt;ItemsRepeater(\s[^&gt;]*)?&gt;(?!\s*&lt;ItemsRepeater\.Layout)'))" />
+    </ItemGroup>
+    <Error Condition="'@(WithoutLayout)' != ''" Text="An ItemsRepeater without an ItemsRepeater.Layout in @(WithoutLayout->'%(Filename)')" />
+  </Target>
 </Project>

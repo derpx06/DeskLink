@@ -11,6 +11,7 @@
         </Grid>
         <Border x:Name="Card" Style="{StaticResource DlCard}" Padding="8">
             <ItemsRepeater x:Name="Rows">
+                <ItemsRepeater.Layout><StackLayout /></ItemsRepeater.Layout>
                 <ItemsRepeater.ItemTemplate>
                     <DataTemplate x:DataType="model:SnippetEntry">
                         <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="4">

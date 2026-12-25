@@ -39,6 +39,7 @@
         <Border x:Name="ListCard" Style="{StaticResource DlCard}" Padding="8">
             <StackPanel>
                 <ItemsRepeater x:Name="Tasks">
+                    <ItemsRepeater.Layout><StackLayout /></ItemsRepeater.Layout>
                     <ItemsRepeater.ItemTemplate>
                         <DataTemplate x:DataType="model:TaskEntry">
                             <Grid ColumnDefinitions="Auto,*">
@@ -54,6 +55,7 @@
                     </ItemsRepeater.ItemTemplate>
                 </ItemsRepeater>
                 <ItemsRepeater x:Name="Reminders">
+                    <ItemsRepeater.Layout><StackLayout /></ItemsRepeater.Layout>
                     <ItemsRepeater.ItemTemplate>
                         <DataTemplate x:DataType="model:NoteReminder">
                             <StackPanel>

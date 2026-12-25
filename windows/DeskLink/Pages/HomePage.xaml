@@ -68,6 +68,7 @@
 
                 <!-- Something it asks to be allowed here. -->
                 <ItemsRepeater x:Name="Asks">
+                    <ItemsRepeater.Layout><StackLayout /></ItemsRepeater.Layout>
                     <ItemsRepeater.ItemTemplate>
                         <DataTemplate x:DataType="model:Ask">
                             <Border Style="{StaticResource DlCard}" Background="{ThemeResource DlAccentSoftBrush}" BorderBrush="{ThemeResource DlAccentLineBrush}" Padding="20,16">
@@ -186,6 +187,7 @@
                                 </Grid>
                                 <TextBlock x:Name="NoNotifications" Style="{StaticResource DlDim}" />
                                 <ItemsRepeater x:Name="Notifications">
+                                    <ItemsRepeater.Layout><StackLayout /></ItemsRepeater.Layout>
                                     <ItemsRepeater.ItemTemplate>
                                         <DataTemplate x:DataType="model:NotificationEntry"><views:NotificationRow Item="{x:Bind Value.Item, Mode=OneWay}" /></DataTemplate>
                                     </ItemsRepeater.ItemTemplate>
@@ -200,6 +202,7 @@
                                 </Grid>
                                 <TextBlock x:Name="NoNotes" Text="No notes yet. Start one and it shows here." Style="{StaticResource DlDim}" />
                                 <ItemsRepeater x:Name="LatestNotes" Margin="-10,0">
+                                    <ItemsRepeater.Layout><StackLayout /></ItemsRepeater.Layout>
                                     <ItemsRepeater.ItemTemplate>
                                         <DataTemplate x:DataType="model:NoteCard">
                                             <Button Tag="{x:Bind Id}" Style="{StaticResource DlQuiet}" HorizontalContentAlignment="Stretch" HorizontalAlignment="Stretch" Padding="10,7" Click="OpenNote" AutomationProperties.Name="{x:Bind Headline}">

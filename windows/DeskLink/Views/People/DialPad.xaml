@@ -5,6 +5,7 @@
     <StackPanel Spacing="12">
         <TextBox x:Name="Typed" PlaceholderText="Number or name" MaxLength="32" FontSize="20" InputScope="TelephoneNumber" TextChanged="Type" KeyDown="Enter" AutomationProperties.Name="Number or contact name" />
         <ItemsRepeater x:Name="Found">
+            <ItemsRepeater.Layout><StackLayout /></ItemsRepeater.Layout>
             <ItemsRepeater.ItemTemplate>
                 <DataTemplate x:DataType="model:DialMatch">
                     <Button Style="{StaticResource DlQuiet}" Tag="{x:Bind Number}" Click="Pick" AutomationProperties.Name="{x:Bind Name}" Padding="8,6">
@@ -26,6 +27,7 @@
                 <HyperlinkButton Grid.Column="1" Content="Clear" Style="{StaticResource DlLink}" Click="Forget" AutomationProperties.Name="Clear recent numbers" />
             </Grid>
             <ItemsRepeater x:Name="Recent">
+                <ItemsRepeater.Layout><StackLayout /></ItemsRepeater.Layout>
                 <ItemsRepeater.ItemTemplate>
                     <DataTemplate x:DataType="x:String">
                         <Button Style="{StaticResource DlQuiet}" Tag="{x:Bind}" Click="Again" AutomationProperties.Name="{x:Bind}" Padding="8,6" ToolTipService.ToolTip="Call back">

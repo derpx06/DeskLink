@@ -7,11 +7,13 @@
                Style="{StaticResource DefaultContentDialogStyle}">
     <ScrollViewer Width="452" Height="420" Padding="0,0,16,0">
         <ItemsRepeater x:Name="Groups">
+            <ItemsRepeater.Layout><StackLayout /></ItemsRepeater.Layout>
             <ItemsRepeater.ItemTemplate>
                 <DataTemplate x:DataType="local:KeyGroup">
                     <StackPanel Margin="0,4,0,14">
                         <TextBlock Text="{x:Bind Title}" Style="{StaticResource DlStrong}" Margin="0,0,0,4" AutomationProperties.HeadingLevel="Level2" />
                         <ItemsRepeater ItemsSource="{x:Bind Keys}">
+                            <ItemsRepeater.Layout><StackLayout /></ItemsRepeater.Layout>
                             <ItemsRepeater.ItemTemplate>
                                 <DataTemplate x:DataType="local:KeyRow">
                                     <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12" Padding="0,6">

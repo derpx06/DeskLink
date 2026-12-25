@@ -10,6 +10,7 @@
         <ProgressRing x:Name="Looking" Width="32" Height="32" />
         <ScrollViewer x:Name="Scroll" Padding="0,0,16,0" Visibility="Collapsed">
             <ItemsRepeater x:Name="Rows">
+                <ItemsRepeater.Layout><StackLayout /></ItemsRepeater.Layout>
                 <ItemsRepeater.ItemTemplate>
                     <DataTemplate x:DataType="model:CheckRow">
                         <Grid ColumnDefinitions="24,*" ColumnSpacing="12" Padding="0,8" ToolTipService.ToolTip="{x:Bind Tech}">

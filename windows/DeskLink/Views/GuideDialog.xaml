@@ -10,6 +10,7 @@
         <TextBlock x:Name="Line" Style="{StaticResource DlDim}" TextWrapping="Wrap" />
         <ScrollViewer Grid.Row="1" Padding="0,0,16,0">
             <ItemsRepeater x:Name="Cards">
+                <ItemsRepeater.Layout><StackLayout /></ItemsRepeater.Layout>
                 <ItemsRepeater.ItemTemplate>
                     <DataTemplate x:DataType="model:GuideCard">
                         <Grid ColumnDefinitions="24,*" ColumnSpacing="14" Padding="0,12">
