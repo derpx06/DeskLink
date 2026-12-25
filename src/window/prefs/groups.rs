@@ -100,105 +100,68 @@ pub(super) fn groups(
     glide_status: &crate::device_links::glide::Status,
     approving: bool,
 ) -> Vec<Vec<adw::PreferencesGroup>> {
-    let connection = group("Connection");
-    connection.set_description(Some(
-        "How this computer stays reachable, and how devices see it",
-    ));
-    connection.add(&keep_awake_row(daemon, settings));
-    connection.add(&phone_keep_awake_row(daemon, settings, device));
-    connection.add(&start_at_login_row(daemon, settings));
-    connection.add(&computer_name_row());
-    connection.add(&pair_row());
-    let appearance = group("Appearance");
-    appearance.set_description(Some("How DeskLink looks on this computer"));
-    appearance.add(&appearance_row());
-    appearance.add(&accent_row());
-    for row in appearance::look_rows() {
-        appearance.add(&row);
-    }
-    // The tray icon and the GNOME extension are about the desktop, not the
-    // look: their own part (the contract keeps them in This device, after
-    // Style and Accent colour, which is the order they are built in).
-    let desktop = group("Desktop integration");
-    desktop.set_description(Some("Where DeskLink shows in your panel or tray"));
-    add_top_bar_rows(&desktop, daemon, settings);
-
-    let notifications = group("Notifications");
-    notifications.set_description(Some(
-        "Where notifications from your devices show, and which of this computer's go to the device",
-    ));
-    let shown = show_notifications_row(daemon, settings, device);
-    notifications.add(&shown);
-    notifications.add(&command_alerts_row(daemon, settings, device));
-    add_forward_rows(&notifications, daemon, settings);
-    notifications.add(&peer_pref_row(
-        daemon,
-        settings,
-        device,
-        crate::device_links::config::PeerPref::ForwardNotifications,
-    ));
-    notifications.add(&dnd_row(daemon, settings, device));
-    phone_step_rows(&notifications, device, &["notifications", "dnd"]);
-
-    let clipboard = group("Clipboard");
-    clipboard.set_description(Some("Copy on one device, paste on the other"));
-    clipboard.add(&clipboard_row(daemon, settings));
-    clipboard.add(&peer_pref_row(
-        daemon,
-        settings,
-        device,
-        crate::device_links::config::PeerPref::Clipboard,
-    ));
-    phone_step_rows(&clipboard, device, &["clipboard"]);
-
-    let calls = calls_group(daemon, settings, device);
-    phone_step_rows(&calls, device, &["calls", "contacts"]);
-    calls.set_title("Calls");
-
-    let sound = sound_group(daemon, settings);
-    sound.add(&peer_pref_row(
-        daemon,
-        settings,
-        device,
-        crate::device_links::config::PeerPref::DeskMic,
-    ));
-    phone_step_rows(&sound, device, &["media"]);
-    sound.set_title("Sound");
-
-    let files = group("Files");
-    files.set_description(Some("Where files go, and how you send them"));
-    files.add(&bucket_row(device));
-    files.add(&downloads_row());
-    files.add(&file_manager_row(daemon, settings));
-    files.add(&gallery_row(daemon, settings, device));
-    phone_step_rows(&files, device, &["photos"]);
-
-    let control = group(GROUPS[2]);
-    add_glide_rows(&control, daemon, settings, device, glide_status);
-    control.add(&remote_control_row(device, approving));
-    control.add(&keep_approval_row(device));
-
-    let privacy = group(GROUPS[3]);
-    privacy.add(&password_row(daemon, settings));
-    privacy.add(&terminal_access_row(daemon, device));
-    privacy.add(&unlock_nearby_row(daemon, settings, device));
-    privacy.add(&walk_away_row(daemon, settings, device));
-    // Last, as on the phone.
-    privacy.add(&unpair_row(daemon, device));
-
-    let updates = updates_group(daemon, settings);
-    let advanced = advanced_group();
-    let mut this_device = vec![connection];
-    this_device.extend(your_devices::group(daemon));
-    this_device.extend([appearance, desktop]);
-    vec![
-        this_device,
-        vec![notifications, clipboard, calls, sound, files],
-        vec![control],
-        vec![privacy],
-        vec![updates],
-        vec![advanced],
-    ]
+    let add = |group: &adw::PreferencesGroup, key: &'static str| match key {
+        "name" => group.add(&said_row("name", "")),
+        "pair" => group.add(&pair_row()),
+        "style" => group.add(&appearance_row()),
+        "accent" => group.add(&accent_row()),
+        "serif" => {
+            for row in appearance::look_rows() {
+                group.add(&row);
+            }
+        }
+        // Drawn with "serif" and "tray".
+        "compact" | "top_bar_pill" => {}
+        "tray" => add_top_bar_rows(group, daemon, settings),
+        "forward" => add_forward_rows(group, daemon, settings),
+        "talk_here" => {
+            if !device.lacks("telephony.host") {
+                group.add(&super::super::call_audio::row(daemon, device));
+            }
+        }
+        "bucket" => group.add(&bucket_row(device)),
+        "downloads" => group.add(&downloads_row()),
+        "file_manager" => group.add(&file_manager_row(daemon, settings)),
+        "glide" => add_glide_rows(group, daemon, settings, device, glide_status),
+        "remote_control" => group.add(&remote_control_row(device, approving)),
+        "keep_approval" => group.add(&keep_approval_row(device)),
+        "password" => group.add(&password_row(daemon, settings)),
+        "unpair" => group.add(&unpair_row(daemon, device)),
+        key => match key.strip_prefix("step:") {
+            Some(step) => phone_step_rows(group, device, &[step]),
+            None => group.add(&switch_row(daemon, settings, Some(device), key)),
+        },
+    };
+    crate::present::settings::PARTS
+        .iter()
+        .enumerate()
+        .map(|(section, parts)| match section {
+            4 => vec![updates_group(daemon, settings)],
+            5 => vec![advanced_group()],
+            _ => parts
+                .iter()
+                .map(|part| {
+                    if part.rows == ["devices"] {
+                        return your_devices::group(daemon, part.line);
+                    }
+                    let made = group(if part.title.is_empty() {
+                        GROUPS[section]
+                    } else {
+                        part.title
+                    });
+                    if !part.line.is_empty() {
+                        made.set_description(Some(&esc(part
+                            .line
+                            .replace("{phone}", &device.name))));
+                    }
+                    for key in part.rows {
+                        add(&made, key);
+                    }
+                    made
+                })
+                .collect(),
+        })
+        .collect()
 }
 
 /// The update controls, under Updates (not Advanced, as before).
@@ -224,57 +187,9 @@ fn advanced_group() -> adw::PreferencesGroup {
     advanced
 }
 
-/// "Show <phone>'s notifications here": in its group and among the quick switches.
-pub(super) fn show_notifications_row(
-    daemon: &DaemonHandle,
-    settings: &AppSettings,
-    device: &DeviceView,
-) -> adw::SwitchRow {
-    let shown = adw::SwitchRow::builder()
-        .title(esc(format!("Show {}'s notifications here", device.name)))
-        .subtitle("See them on this computer and reply from here")
-        .active(settings.shows_notifications(&device.id))
-        .build();
-    with_icon(&shown, "preferences-system-notifications-symbolic");
-    let (sender, id) = (daemon.clone(), device.id.clone());
-    toggled(&shown, move |row| {
-        sender.send(DaemonCommand::SetShowNotifications(
-            id.clone(),
-            row.is_active(),
-        ));
-    });
-    follow(&shown, |settings, id| settings.shows_notifications(id));
-    shown
-}
-
-/// The name phones see for this computer: the system's own, changed there.
-fn computer_name_row() -> adw::ActionRow {
-    let row = adw::ActionRow::builder()
-        .title("This computer's name")
-        .use_markup(false)
-        .build();
-    row.set_subtitle(&format!(
-        "Devices see it as {}. Rename it in system settings (About), then restart DeskLink.",
-        crate::device_links::glide::desk_name()
-    ));
-    with_icon(&row, "desklink-device-desktop-symbolic");
-    row
-}
-
 /// "Pair another device…": the same window as the menu's and Ctrl+N.
 fn pair_row() -> adw::ActionRow {
-    let row = adw::ActionRow::builder()
-        .title("Pair another device…")
-        .subtitle("Connect a device by scanning a QR code")
-        .activatable(true)
-        .build();
-    with_icon(&row, "desklink-add-symbolic");
-    row.add_suffix(
-        &gtk::Image::builder()
-            .icon_name("desklink-chevron-right-symbolic")
-            .accessible_role(gtk::AccessibleRole::Presentation)
-            .build(),
-    );
+    let row = link_row("pair");
     row.connect_activated(|row| {
         let _ = row.activate_action("win.pair-new", None);
     });
@@ -292,9 +207,9 @@ pub(crate) fn show_dialog(parent: &impl IsA<gtk::Widget>, daemon: &DaemonHandle)
         .build();
     let page = adw::PreferencesPage::new();
     let device = group(GROUPS[0]);
-    device.add(&keep_awake_row(daemon, &settings));
-    device.add(&start_at_login_row(daemon, &settings));
-    device.add(&computer_name_row());
+    device.add(&switch_row(daemon, &settings, None, "awake"));
+    device.add(&switch_row(daemon, &settings, None, "login"));
+    device.add(&said_row("name", ""));
     device.add(&pair_row());
     device.add(&appearance_row());
     device.add(&accent_row());

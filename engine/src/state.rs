@@ -159,6 +159,7 @@ pub(crate) fn act(daemon: &DaemonHandle, device: Option<&str>, id: &str) -> Resu
     let mut all = needs::missing(&Facts::now(device));
     if let Some(device) = device {
         let facts = PhoneFacts::from_device(device);
+        all.extend(crate::settings::steps(&facts));
         all.extend(
             ACTIONS
                 .iter()

@@ -17,6 +17,17 @@ pub(crate) mod terminal;
 pub(crate) mod text_focus;
 pub(crate) mod wifi;
 
+pub(crate) use platform::NO_CALLS;
+
+/// Which system this is, for a report of a problem.
+pub(crate) fn system_words() -> String {
+    format!(
+        "Windows, build {} ({})",
+        checks::build(),
+        std::env::consts::ARCH
+    )
+}
+
 /// Points GStreamer at its parts beside the app (windows/gstreamer.py puts them there), and at nobody else's: another
 /// one on this computer may be of another version. Without them, as in a developer's build, it looks where it is set up.
 pub(crate) fn use_own_parts() {

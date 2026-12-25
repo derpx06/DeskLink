@@ -1,0 +1,74 @@
+<!-- How DeskLink looks, chosen by pictures: light or dark, the theme, the accent. -->
+<UserControl x:Class="DeskLink.Views.Settings.LookCard"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:model="using:DeskLink.Model"
+             xmlns:theme="using:DeskLink.Theme"
+             xmlns:local="using:DeskLink.Views.Settings">
+    <UserControl.Resources>
+        <CornerRadius x:Key="GridViewItemCornerRadius">14</CornerRadius>
+        <DataTemplate x:Key="Picture" x:DataType="model:LookEntry">
+            <StackPanel Width="118" Spacing="6" Padding="6,6,6,8" AutomationProperties.Name="{x:Bind Value.Name}">
+                <Grid>
+                    <local:LookPicture Colours="{x:Bind Value.Colours, Mode=OneWay}" />
+                    <!-- Light and dark in one: it goes with Windows. -->
+                    <local:LookPicture Colours="{x:Bind Value.Half, Mode=OneWay}" Visibility="{x:Bind local:LookCard.IfHalf(Value.Half), Mode=OneWay}">
+                        <local:LookPicture.Clip><RectangleGeometry Rect="53,0,100,100" /></local:LookPicture.Clip>
+                    </local:LookPicture>
+                </Grid>
+                <TextBlock Text="{x:Bind Value.Name}" Style="{StaticResource DlSmall}" HorizontalAlignment="Center" TextAlignment="Center" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" />
+            </StackPanel>
+        </DataTemplate>
+        <Style x:Key="Choice" TargetType="GridViewItem" BasedOn="{StaticResource DefaultGridViewItemStyle}">
+            <Setter Property="Margin" Value="0,0,8,8" />
+        </Style>
+    </UserControl.Resources>
+    <Grid>
+        <StackPanel x:Name="StyleCard" Spacing="4">
+            <Border Style="{StaticResource DlCard}" CornerRadius="12" Padding="16,14,8,6">
+                <StackPanel Spacing="12">
+                    <StackPanel>
+                        <TextBlock Text="Style" Style="{StaticResource DlStrong}" />
+                        <TextBlock Text="Follow Windows, or choose light or dark" Style="{StaticResource DlSmall}" />
+                    </StackPanel>
+                    <GridView x:Name="Styles" ItemTemplate="{StaticResource Picture}" ItemContainerStyle="{StaticResource Choice}" IsItemClickEnabled="True" SingleSelectionFollowsFocus="False" ItemClick="PickStyle" AutomationProperties.Name="Style" />
+                </StackPanel>
+            </Border>
+            <Border Style="{StaticResource DlCard}" CornerRadius="12" Padding="16,14,8,6">
+                <StackPanel Spacing="12">
+                    <StackPanel>
+                        <TextBlock Text="Theme" Style="{StaticResource DlStrong}" />
+                        <TextBlock Text="Paper and graphite, Midnight, Tinted by your accent, or Windows' own look and colour" Style="{StaticResource DlSmall}" />
+                    </StackPanel>
+                    <GridView x:Name="Themes" ItemTemplate="{StaticResource Picture}" ItemContainerStyle="{StaticResource Choice}" IsItemClickEnabled="True" SingleSelectionFollowsFocus="False" ItemClick="PickTheme" AutomationProperties.Name="Theme" />
+                </StackPanel>
+            </Border>
+        </StackPanel>
+        <Border x:Name="AccentCard" Style="{StaticResource DlCard}" CornerRadius="12" Padding="16,14,8,6">
+            <StackPanel Spacing="12">
+                <StackPanel>
+                    <TextBlock Text="Accent colour" Style="{StaticResource DlStrong}" />
+                    <TextBlock x:Name="AccentLine" Style="{StaticResource DlSmall}" />
+                </StackPanel>
+                <GridView x:Name="Accents" IsItemClickEnabled="True" SingleSelectionFollowsFocus="False" ItemClick="PickAccent" AutomationProperties.Name="Accent colour">
+                    <GridView.Resources><CornerRadius x:Key="GridViewItemCornerRadius">22</CornerRadius></GridView.Resources>
+                    <GridView.ItemContainerStyle>
+                        <Style TargetType="GridViewItem" BasedOn="{StaticResource DefaultGridViewItemStyle}">
+                            <Setter Property="Margin" Value="0,0,8,8" />
+                            <Setter Property="MinWidth" Value="44" />
+                            <Setter Property="MinHeight" Value="44" />
+                        </Style>
+                    </GridView.ItemContainerStyle>
+                    <GridView.ItemTemplate>
+                        <DataTemplate x:DataType="model:SwatchEntry">
+                            <Grid Width="44" Height="44" Background="Transparent" AutomationProperties.Name="{x:Bind Value.Name}" ToolTipService.ToolTip="{x:Bind Value.Name}">
+                                <Ellipse Width="32" Height="32" Fill="{x:Bind Value.Fill, Mode=OneWay}" />
+                                <FontIcon Glyph="&#xE790;" FontSize="16" Visibility="{x:Bind local:LookCard.IfOwn(Key)}" Foreground="{ThemeResource DlTextBrush}" />
+                            </Grid>
+                        </DataTemplate>
+                    </GridView.ItemTemplate>
+                </GridView>
+            </StackPanel>
+        </Border>
+    </Grid>
+</UserControl>

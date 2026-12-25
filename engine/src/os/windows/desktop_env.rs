@@ -74,6 +74,14 @@ pub(crate) fn locked_sampled() -> Option<bool> {
 
 pub(crate) fn refresh_locked_soon() {}
 
+/// The accent colour Windows is set to, as `#rrggbb`.
+pub(crate) fn accent() -> Option<String> {
+    let [r, g, b, _] =
+        super::registry::user_number(r"Software\Microsoft\Windows\DWM", "AccentColor")?
+            .to_le_bytes();
+    Some(format!("#{r:02x}{g:02x}{b:02x}"))
+}
+
 /// Whether the clock has 12 hours: as the person's region (or their own choice in Settings) has it.
 pub(crate) fn clock_12h() -> bool {
     super::registry::user_text(r"Control Panel\International", "sShortTime")

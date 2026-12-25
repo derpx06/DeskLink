@@ -1,6 +1,7 @@
 //! Connection history: every connection and session from a phone, grouped
 //! by day, newest first. Shown as a dialog from Settings -> Advanced.
 
+use crate::present::history;
 use crate::present::when::{day_label, time_label};
 use adw::prelude::*;
 use gtk::glib;
@@ -16,7 +17,7 @@ pub(crate) fn show_dialog(
     only: Option<&str>,
 ) {
     let clamp = adw::Clamp::builder().build();
-    let shown = std::rc::Rc::new(std::cell::Cell::new(PAGE));
+    let shown = std::rc::Rc::new(std::cell::Cell::new(history::PAGE));
     fill(&clamp, types, only, &shown);
     let dialog = crate::application::close_dialog(
         adw::Dialog::builder()
@@ -32,12 +33,8 @@ pub(crate) fn show_dialog(
     dialog.present(Some(parent));
 }
 
-/// Entries listed at first, and added by each "Show Older": the log keeps 30
-/// days, and a flapping phone makes thousands, each a widget row.
-const PAGE: usize = 200;
-
 /// Lists the newest `shown` entries in `clamp`; "Show Older" lists
-/// [`PAGE`] more.
+/// [`PAGE`](history::PAGE) more.
 fn fill(
     clamp: &adw::Clamp,
     types: &std::collections::HashMap<String, String>,
@@ -53,7 +50,7 @@ fn fill(
         );
         std::rc::Rc::new(move || {
             if let Some(clamp) = clamp.upgrade() {
-                shown.set(shown.get() + PAGE);
+                shown.set(shown.get() + history::PAGE);
                 fill(&clamp, &types, only.as_deref(), &shown);
             }
         })
@@ -83,8 +80,8 @@ pub(crate) fn history_content(
     if entries.is_empty() {
         let empty = super::ui_kit::banner::empty_state_illustrated(
             super::ui_kit::empty_scenes::EmptyKind::Activity,
-            "No activity yet",
-            "Connections from your devices are listed here for 30 days.",
+            history::EMPTY.0,
+            history::EMPTY.1,
         );
         empty.root.set_vexpand(true);
         empty.root.set_valign(gtk::Align::Center);
@@ -125,41 +122,13 @@ pub(crate) fn history_content(
             close(&page, group.take());
             group = Some((day, Vec::new()));
         }
-        let device = if entry.device_name.is_empty() {
-            entry.device_id.clone()
-        } else {
-            entry.device_name.clone()
-        };
         // Title: what happened. Subtitle: which device, and how it was connected.
-        let mut subtitle = device;
-        if let Some(path) = entry
-            .path
-            .as_deref()
-            .and_then(crate::device_links::device::connection_path_label)
-        {
-            subtitle = format!("{subtitle} · {path}");
-        }
-        if let Some(detail) = &entry.detail {
-            let detail = if entry.event
-                == crate::device_links::connection_log::ConnectionEvent::SettingsChanged
-            {
-                crate::device_links::connection_log::setting_words(detail)
-            } else {
-                detail.clone()
-            };
-            subtitle = format!("{subtitle} · {detail}");
-        }
-        // Colour is for failures only.
-        let failed = matches!(
-            entry.event,
-            crate::device_links::connection_log::ConnectionEvent::PasswordRejected
-                | crate::device_links::connection_log::ConnectionEvent::UnlockRefused
-                | crate::device_links::connection_log::ConnectionEvent::Unreachable
-        );
+        let subtitle = history::line(&entry);
+        let failed = history::failed(entry.event);
         // The kit escapes the title and the subtitle: a path or a name with
         // `&` is not markup.
         let row = ui_kit::list_row(
-            event_icon(entry.event),
+            history::icon(entry.event),
             if failed { Tone::Error } else { Tone::Neutral },
             entry.event.label(),
             Some(&subtitle),
@@ -208,26 +177,6 @@ pub(crate) fn history_content(
     page.upcast()
 }
 
-/// The icon for a history event; a rejected password is the one in red.
-fn event_icon(event: crate::device_links::connection_log::ConnectionEvent) -> &'static str {
-    use crate::device_links::connection_log::ConnectionEvent::*;
-    match event {
-        Connected => "desklink-link-symbolic",
-        Disconnected => "desklink-link-off-symbolic",
-        ScreenViewStarted | ScreenControlStarted | ScreenSessionEnded => {
-            "desklink-desktop-windows-symbolic"
-        }
-        TerminalAttached | TerminalDetached => "desklink-terminal-symbolic",
-        PasswordRejected | UnlockRefused => "desklink-warning-symbolic",
-        SessionsEnded => "desklink-stop-circle-symbolic",
-        Route => "desklink-public-symbolic",
-        SettingsChanged => "desklink-settings-symbolic",
-        UnlockedByPhone => "desklink-lock-open-symbolic",
-        Paired | Unpaired => "desklink-devices-symbolic",
-        Unreachable => "desklink-warning-symbolic",
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -264,6 +213,6 @@ mod tests {
 mod page_tests {
     #[test]
     fn history_lists_two_hundred_at_a_time() {
-        assert_eq!(super::PAGE, 200);
+        assert_eq!(crate::present::history::PAGE, 200);
     }
 }

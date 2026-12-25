@@ -55,4 +55,5 @@ public sealed record Ask(string Device, string Key, string Words);
 [JsonSerializable(typeof(NoteList)), JsonSerializable(typeof(Note)), JsonSerializable(typeof(NoteLook)), JsonSerializable(typeof(NoteEdit)), JsonSerializable(typeof(NoteSaved)), JsonSerializable(typeof(NoteAttached)), JsonSerializable(typeof(ReminderForm)), JsonSerializable(typeof(Completion[]))]
 [JsonSerializable(typeof(Clips)), JsonSerializable(typeof(Snippet[])), JsonSerializable(typeof(Message)), JsonSerializable(typeof(Question)), JsonSerializable(typeof(Deed)), JsonSerializable(typeof(TerminalList))]
 [JsonSerializable(typeof(ContactList)), JsonSerializable(typeof(Contact)), JsonSerializable(typeof(DialPadOffer))]
+[JsonSerializable(typeof(SettingSection[])), JsonSerializable(typeof(Appearance)), JsonSerializable(typeof(PasswordWords)), JsonSerializable(typeof(Past)), JsonSerializable(typeof(Checks)), JsonSerializable(typeof(AboutWords))]
 sealed partial class Wire : JsonSerializerContext;

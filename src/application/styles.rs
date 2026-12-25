@@ -126,7 +126,9 @@ pub(super) fn install_brand_styles() {
         accent.load_from_string(&accent_css(dark, modern, contrast));
     };
     let manager = adw::StyleManager::default();
-    manager.set_color_scheme(appearance_scheme(&load_appearance()));
+    manager.set_color_scheme(appearance_scheme(
+        &crate::window::ui_kit::accent::load_appearance(),
+    ));
     crate::window::ui_kit::accent::set_choice(&crate::window::ui_kit::accent::load());
     crate::window::ui_kit::tokens::set_theme(crate::window::ui_kit::accent::load_theme());
     update(&manager);
@@ -148,7 +150,7 @@ pub(super) fn install_brand_styles() {
     }
     // Xfce, MATE and Cinnamon go dark through the GTK theme alone.
     crate::theme_hint::follow(|| {
-        if load_appearance() == "system" {
+        if crate::window::ui_kit::accent::load_appearance() == "system" {
             adw::StyleManager::default().set_color_scheme(appearance_scheme("system"));
         }
     });
@@ -210,32 +212,6 @@ fn register_font(file_name: &str) {
     let added = unsafe { FcConfigAppFontAddFile(std::ptr::null_mut(), file.as_ptr().cast()) };
     if added == 0 {
         eprintln!("[UI] Fontconfig did not accept the bundled font {file_name}");
-    }
-}
-
-/// Where the Appearance choice is kept: `~/.config/desklink/appearance`.
-fn appearance_path() -> Option<std::path::PathBuf> {
-    Some(dirs::config_dir()?.join("desklink").join("appearance"))
-}
-
-/// "system", "light" or "dark".
-pub(crate) fn load_appearance() -> String {
-    appearance_path()
-        .and_then(|path| std::fs::read_to_string(path).ok())
-        .map(|text| text.trim().to_string())
-        .filter(|choice| matches!(choice.as_str(), "light" | "dark"))
-        .unwrap_or_else(|| "system".to_string())
-}
-
-pub(crate) fn save_appearance(choice: &str) {
-    if let Some(path) = appearance_path() {
-        if let Some(dir) = path.parent() {
-            let _ = std::fs::create_dir_all(dir);
-        }
-        // Atomic: an empty file after a crash read as "system" and silently dropped the person's light or dark choice.
-        if let Err(error) = crate::device_links::config::write_private(&path, choice.as_bytes()) {
-            eprintln!("[UI] Could not save the appearance: {error}");
-        }
     }
 }
 

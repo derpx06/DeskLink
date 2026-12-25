@@ -379,7 +379,7 @@ impl DesklinkApplication {
 
     /// Mentions a crash report written since the last start, once.
     pub(super) fn report_previous_crash(&self) {
-        let Some(dir) = crate::crash_dir() else {
+        let Some(dir) = crate::crash::crash_dir() else {
             return;
         };
         if !self.is_registered() || !take_unreported_crash(&dir) {

@@ -56,9 +56,7 @@ pub(crate) use tell::tell;
 pub(crate) use styles::modern_css;
 #[cfg(test)]
 pub(crate) use styles::STYLESHEETS;
-pub(crate) use styles::{
-    appearance_scheme, load_appearance, reload_styles, save_appearance, token_color,
-};
+pub(crate) use styles::{appearance_scheme, reload_styles, token_color};
 
 /// The key bindings (detailed action, accelerator), besides the page keys of
 /// `window::PAGE_ACCELS`. The shortcuts dialog lists these; a test reads both.
@@ -159,7 +157,7 @@ mod imp {
                     crate::device_links::private_fs::tighten_tree(
                         &crate::device_links::config::desklink_config_root(),
                     );
-                    if let Some(dir) = crate::crash_dir() {
+                    if let Some(dir) = crate::crash::crash_dir() {
                         crate::device_links::private_fs::tighten_tree(&dir);
                     }
                     crate::device_links::private_fs::tighten_tree(
@@ -729,7 +727,7 @@ fn take_unreported_crash(dir: &std::path::Path) -> bool {
         .ok();
     let newest = entries
         .flatten()
-        .filter(|entry| crate::is_crash_report(&entry.file_name().to_string_lossy()))
+        .filter(|entry| crate::crash::is_crash_report(&entry.file_name().to_string_lossy()))
         .filter_map(|entry| entry.metadata().ok()?.modified().ok())
         .max();
     let Some(newest) = newest else {

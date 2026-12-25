@@ -39,6 +39,7 @@ public partial class App : Application
     {
         var window = DispatcherQueue.GetForCurrentThread();
         Toasts.Start();
+        Theme.Look.Start(window);
         Main = new MainWindow();
         TestDoor.OpenIfAsked();
         tray = new Tray();

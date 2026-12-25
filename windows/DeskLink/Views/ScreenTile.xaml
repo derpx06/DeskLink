@@ -24,9 +24,11 @@
             <Grid.RotationTransition><ScalarTransition Duration="0:0:0.35" /></Grid.RotationTransition>
             <Grid.TranslationTransition><Vector3Transition Duration="0:0:0.35" /></Grid.TranslationTransition>
             <Border Background="#10122E" CornerRadius="20" />
+            <Border CornerRadius="15" Margin="5" Background="{ThemeResource DlHeroBrush}" />
+            <!-- A little lighter than the tile, in whatever colour that is. -->
             <Border CornerRadius="15" Margin="5">
                 <Border.Background>
-                    <LinearGradientBrush StartPoint="0,0" EndPoint=".4,1"><GradientStop Color="#8C97FF" Offset="0" /><GradientStop Color="#3B47D1" Offset="1" /></LinearGradientBrush>
+                    <LinearGradientBrush StartPoint="0,0" EndPoint=".4,1"><GradientStop Color="#66FFFFFF" Offset="0" /><GradientStop Color="#14FFFFFF" Offset="1" /></LinearGradientBrush>
                 </Border.Background>
                 <StackPanel Padding="10,14" Spacing="8">
                     <Border Background="#E6FFFFFF" Height="5" Width="34" CornerRadius="2.5" HorizontalAlignment="Left" />

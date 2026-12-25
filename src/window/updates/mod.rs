@@ -27,7 +27,7 @@ mod dialog;
 mod illustration;
 mod model;
 mod settings;
-mod words;
+use crate::present::updates as words;
 
 // The crate-facing surface.
 pub(crate) use coordinator::{on_window_presented, show_requested};

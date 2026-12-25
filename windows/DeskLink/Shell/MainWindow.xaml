@@ -7,6 +7,7 @@
         Title="DeskLink">
     <Grid x:Name="Root" KeyboardAcceleratorPlacementMode="Hidden" RowDefinitions="Auto,*" SizeChanged="FitFind" KeyDown="KeyLeft">
         <Grid.KeyboardAccelerators><KeyboardAccelerator Key="D" Modifiers="Control,Shift" Invoked="OpenDialPad" /></Grid.KeyboardAccelerators>
+        <Border x:Name="Ground" Grid.RowSpan="2" Background="{ThemeResource DlGroundBrush}" />
         <TitleBar x:Name="Bar" Title="DeskLink" IsPaneToggleButtonVisible="True" PaneToggleRequested="TogglePane">
             <TitleBar.IconSource><ImageIconSource ImageSource="ms-appx:///Assets/DeskLink.ico" /></TitleBar.IconSource>
             <AutoSuggestBox x:Name="Find" PlaceholderText="Find anything" QueryIcon="Find" Width="380" VerticalAlignment="Center"

@@ -252,7 +252,7 @@ fn all_versions_row() -> adw::ActionRow {
     prefs::with_icon(&row, "desklink-download-symbolic");
     row.add_suffix(&gtk::Image::from_icon_name("desklink-open-in-new-symbolic"));
     row.set_activatable(true);
-    row.connect_activated(|_| super::dialog::open_link(super::model::RELEASES_PAGE));
+    row.connect_activated(|_| super::dialog::open_link(words::RELEASES_PAGE));
     row
 }
 

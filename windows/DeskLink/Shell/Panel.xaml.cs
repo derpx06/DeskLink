@@ -55,7 +55,7 @@ public sealed partial class Panel : Window
         if (AppWindow.IsVisible) { Leave(); return; }
         if (Environment.TickCount64 - gone < 250) return;
         this.icon = icon;
-        Root.RequestedTheme = ((FrameworkElement)App.Main.Content).RequestedTheme;
+        Look.Dress(Root);
         Desk.Changed += Draw;
         Draw();
         Fit();

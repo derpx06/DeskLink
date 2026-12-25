@@ -36,7 +36,7 @@
                 <!-- Who, and how it is. -->
                 <Grid ColumnDefinitions="*,Auto" Margin="0,0,0,8">
                     <StackPanel Spacing="8">
-                        <TextBlock x:Name="Who" Style="{StaticResource DlPageTitle}"><Run x:Name="NameLead" /><Run x:Name="NameAccent" FontFamily="{StaticResource DlSerifItalic}" FontStyle="Italic" Foreground="{ThemeResource DlAccentBrush}" /></TextBlock>
+                        <TextBlock x:Name="Who" Style="{StaticResource DlPageTitle}"><Run x:Name="NameLead" /><Run x:Name="NameAccent" FontFamily="{ThemeResource DlSerifItalic}" FontStyle="Italic" Foreground="{ThemeResource DlAccentBrush}" /></TextBlock>
                         <StackPanel Orientation="Horizontal" Spacing="8">
                             <Ellipse x:Name="Dot" Width="8" Height="8" VerticalAlignment="Center" />
                             <TextBlock x:Name="Status" Style="{StaticResource DlStrong}" />

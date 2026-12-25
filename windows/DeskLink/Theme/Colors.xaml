@@ -11,6 +11,10 @@
     <Color x:Key="SystemAccentColorLight2">#A9B4FF</Color>
     <Color x:Key="SystemAccentColorLight3">#C3CBFF</Color>
 
+    <!-- WinUI's hairline track is the darkest thing on a card. -->
+    <x:Double x:Key="ProgressBarTrackHeight">4</x:Double>
+    <x:Double x:Key="ProgressBarMinHeight">4</x:Double>
+
     <ResourceDictionary.ThemeDictionaries>
         <ResourceDictionary x:Key="Light">
             <SolidColorBrush x:Key="DlGroundBrush" Color="#F1EEE9" />
@@ -48,6 +52,7 @@
             <SolidColorBrush x:Key="AccentButtonForeground" Color="#FFFFFF" />
             <SolidColorBrush x:Key="NavigationViewContentBackground" Color="#E6F9F8F5" />
             <SolidColorBrush x:Key="NavigationViewContentGridBorderBrush" Color="#0F000000" />
+            <SolidColorBrush x:Key="ProgressBarBackground" Color="#1F000000" />
         </ResourceDictionary>
         <ResourceDictionary x:Key="Default">
             <SolidColorBrush x:Key="DlGroundBrush" Color="#171615" />
@@ -85,6 +90,7 @@
             <SolidColorBrush x:Key="AccentButtonForeground" Color="#0F1659" />
             <SolidColorBrush x:Key="NavigationViewContentBackground" Color="#D9161513" />
             <SolidColorBrush x:Key="NavigationViewContentGridBorderBrush" Color="#0FFFFFFF" />
+            <SolidColorBrush x:Key="ProgressBarBackground" Color="#26FFFFFF" />
         </ResourceDictionary>
         <!-- A contrast theme is the person's own choice of colours: only those are used. -->
         <ResourceDictionary x:Key="HighContrast">

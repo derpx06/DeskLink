@@ -16,6 +16,8 @@ static class Dialogs
     public static async Task<ContentDialogResult> Show(ContentDialog dialog, Func<bool>? still = null)
     {
         await one.WaitAsync();
+        // It is over the window, not in it: it does not go with the window's look by itself.
+        if (dialog.XamlRoot.Content is FrameworkElement under) dialog.RequestedTheme = under.ActualTheme;
         try { return still?.Invoke() == false ? ContentDialogResult.None : await dialog.ShowAsync(); }
         finally { one.Release(); }
     }

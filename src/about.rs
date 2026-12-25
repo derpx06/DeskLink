@@ -9,23 +9,17 @@ use gettextrs::gettext;
 
 use crate::config::VERSION;
 use crate::device_links::daemon::DaemonHandle;
+use crate::present::about::*;
 
-const DEVELOPER: &str = "derpx06";
-const WEBSITE: &str = "https://github.com/derpx06/DeskLink";
-const ISSUES: &str = "https://github.com/derpx06/DeskLink/issues";
-const PRIVACY: &str = "https://github.com/derpx06/DeskLink#privacy";
-
-/// What changed in this version, in plain words (the dialog's own markup:
-/// `<p>`, `<ul>` and `<li>` only).
-const RELEASE_NOTES: &str = "<p>The first public release, a beta: a steadier connection, notes and a calmer Home.</p>\
-<ul>\
-<li>Says \u{201c}Checking connection\u{2026}\u{201d} when the phone goes quiet, and recovers or gives up within seconds.</li>\
-<li>Comes back by itself after sleep, a new network or a restart.</li>\
-<li>File transfers pick up where they stopped and never arrive twice.</li>\
-<li>A Notes card on Home, and a layout that uses a big window.</li>\
-<li>Glide, sound both ways, and the phone's notes, snippets, contacts and calls here when you turn them on.</li>\
-<li>Pairing from the phone brings the connection up by itself.</li>\
-</ul>";
+/// What is new, in the dialog's own markup (`<p>`, `<ul>` and `<li>` only).
+fn release_notes() -> String {
+    let items: String = NEWS
+        .1
+        .iter()
+        .map(|line| format!("<li>{line}</li>"))
+        .collect();
+    format!("<p>{}</p><ul>{items}</ul>", NEWS.0)
+}
 
 /// Shows the dialog over `parent`; `daemon` gives the paired-phone count for the details.
 pub(crate) fn present(parent: &impl IsA<gtk::Widget>, daemon: Option<&DaemonHandle>) {
@@ -42,7 +36,7 @@ pub(crate) fn present(parent: &impl IsA<gtk::Widget>, daemon: Option<&DaemonHand
         .developer_name(DEVELOPER)
         .version(VERSION)
         .release_notes_version(VERSION)
-        .release_notes(RELEASE_NOTES)
+        .release_notes(release_notes())
         .comments("Your device and your Linux computer, working together.")
         .website(WEBSITE)
         .issue_url(ISSUES)
@@ -50,9 +44,7 @@ pub(crate) fn present(parent: &impl IsA<gtk::Widget>, daemon: Option<&DaemonHand
         .developers(vec![format!("{DEVELOPER} https://github.com/{DEVELOPER}")])
         // Translators: Replace "translator-credits" with your name/username, and optionally an email or URL.
         .translator_credits(gettext("translator-credits"))
-        .copyright(format!(
-            "© 2026 {DEVELOPER} and the authors named in the source code"
-        ))
+        .copyright(COPYRIGHT)
         .debug_info(debug_info(
             paired_phones,
             // Read here, on the initialised GTK thread.
@@ -72,32 +64,9 @@ pub(crate) fn present(parent: &impl IsA<gtk::Widget>, daemon: Option<&DaemonHand
         .debug_info_filename("desklink-details.txt")
         .build();
     about.add_link("Privacy", PRIVACY);
-    about.add_legal_section(
-        "JetBrains Mono",
-        Some("© 2020 The JetBrains Mono Project Authors"),
-        gtk::License::Custom,
-        Some("The terminal font. SIL Open Font License, version 1.1: https://openfontlicense.org"),
-    );
-    about.add_legal_section(
-        "Geist, Geist Mono and Instrument Serif",
-        Some("© Vercel; © Instrument"),
-        gtk::License::Custom,
-        Some(
-            "The interface fonts. SIL Open Font License, version 1.1: https://openfontlicense.org",
-        ),
-    );
-    about.add_legal_section(
-        "Material Symbols",
-        Some("© Google LLC"),
-        gtk::License::Apache20,
-        None,
-    );
-    about.add_legal_section(
-        "Other libraries",
-        None,
-        gtk::License::Custom,
-        Some("The Rust crates DeskLink is built from, each with its licence, are listed in THIRD_PARTY_LICENSES, installed with DeskLink."),
-    );
+    for (name, whose, licence) in NOTICES {
+        about.add_legal_section(name, *whose, gtk::License::Custom, Some(licence));
+    }
     about.present(Some(parent));
 }
 
@@ -154,7 +123,8 @@ mod tests {
     /// the 0.3 notes: a version bump fails here until they are rewritten.
     #[test]
     fn the_release_notes_are_markup_the_dialog_accepts() {
-        let tags: Vec<&str> = RELEASE_NOTES
+        let notes = release_notes();
+        let tags: Vec<&str> = notes
             .split('<')
             .skip(1)
             .map(|tag| tag.split('>').next().unwrap().trim_start_matches('/'))

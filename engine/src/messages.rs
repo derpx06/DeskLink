@@ -301,6 +301,7 @@ pub(crate) fn act(daemon: &DaemonHandle, pressed: &Pressed) -> Result<Value, Str
             return Ok(people::ask(daemon, text(2), Some(&device), "dial", false));
         }
         "call" => people::press(daemon, device, text(1))?,
+        "unpair" => daemon.send(DaemonCommand::Unpair(device)),
         "place-call" => people::place(daemon, device, text(1), text(2)),
         "notification-reply" => {
             let words = pressed.typed.as_deref().unwrap_or_default().trim();

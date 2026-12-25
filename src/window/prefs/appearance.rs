@@ -11,8 +11,9 @@ use std::cell::RefCell;
 use adw::prelude::*;
 use gtk::glib;
 
-use crate::application::{appearance_scheme, load_appearance, save_appearance};
+use crate::application::appearance_scheme;
 use crate::window::ui_kit::{self, accent, tokens, ButtonKind};
+use accent::{load_appearance, save_appearance};
 
 /// A swatch's id and its button.
 type Pick = (&'static str, glib::WeakRef<gtk::CheckButton>);

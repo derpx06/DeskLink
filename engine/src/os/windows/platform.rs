@@ -21,7 +21,7 @@ pub(crate) fn adapters() -> Platform {
 
 struct Windows;
 
-const NO_CALLS: &str = "DeskLink for Windows cannot take your device's calls over Bluetooth yet. Answering, declining \
+pub(crate) const NO_CALLS: &str = "DeskLink for Windows cannot take your device's calls over Bluetooth yet. Answering, declining \
                         and texting back work without it.";
 
 impl Power for Windows {

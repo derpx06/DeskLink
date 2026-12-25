@@ -8,30 +8,6 @@
 
 use super::*;
 
-/// Sound (F1 A3): whether a phone may hear this computer's microphone.
-pub(super) fn sound_group(daemon: &DaemonHandle, settings: &AppSettings) -> adw::PreferencesGroup {
-    let group = adw::PreferencesGroup::builder().title("Sound").build();
-    let mic = adw::SwitchRow::builder()
-        .title("Devices may hear this computer's microphone")
-        .subtitle("Only when a device asks. A coral bar shows while it listens.")
-        .active(settings.desk_mic_to_phone)
-        .build();
-    with_icon(&mic, "audio-input-microphone-symbolic");
-    let sender = daemon.clone();
-    toggled(&mic, move |row| {
-        sender.send(DaemonCommand::SetDeskMicToPhone(row.is_active()))
-    });
-    follow(&mic, |settings, _| settings.desk_mic_to_phone);
-    // No PipeWire (or its GStreamer plugin): off, with the reason.
-    if let Some(reason) = crate::platform::reason("sound") {
-        mic.set_sensitive(false);
-        mic.set_subtitle(&esc(reason));
-        mic.set_subtitle_lines(0);
-    }
-    group.add(&mic);
-    group
-}
-
 /// Notifications to Phone (C1): this computer's notifications on the
 /// phones, off by default and only from the apps ticked here (the apps seen
 /// since DeskLink started, and those already chosen).
@@ -40,27 +16,10 @@ pub(super) fn add_forward_rows(
     daemon: &DaemonHandle,
     settings: &AppSettings,
 ) {
-    if let Some(reason) = crate::platform::Platform::current().notifier.unavailable() {
-        let row = adw::ActionRow::builder()
-            .title("Send this computer's notifications to the device")
-            .subtitle(esc(reason))
-            .build();
-        with_icon(&row, "preferences-system-notifications-symbolic");
-        group.add(&row);
-        return;
-    }
-    let on = adw::SwitchRow::builder()
-        .title("Send this computer's notifications to the device")
-        .subtitle("Only from the apps you choose. The device's own are never sent back.")
-        .active(settings.forward_notifications)
-        .build();
-    with_icon(&on, "preferences-system-notifications-symbolic");
-    let sender = daemon.clone();
-    on.connect_active_notify(move |row| {
-        sender.send(DaemonCommand::SetForwardNotifications(row.is_active()))
-    });
+    let on = switch_row(daemon, settings, None, "forward");
+    let shown = on.is_sensitive() && settings.forward_notifications;
     group.add(&on);
-    if !settings.forward_notifications {
+    if !shown {
         return;
     }
     let mut apps = crate::device_links::desk_notifications::seen_apps();
@@ -89,137 +48,9 @@ pub(super) fn add_forward_rows(
     }
 }
 
-/// Calls: answered here; callers can be named from the phone's contacts.
-pub(super) fn calls_group(
-    daemon: &DaemonHandle,
-    settings: &AppSettings,
-    device: &DeviceView,
-) -> adw::PreferencesGroup {
-    let group = adw::PreferencesGroup::builder()
-        .title("Calls")
-        .description(glib::markup_escape_text(&format!(
-            "Answer, decline and end {}'s calls here.",
-            device.name
-        )))
-        .build();
-    // The phone's calls on this computer's speaker: first, it is what the
-    // others are about.
-    if !device.lacks("telephony.host") {
-        group.add(&super::super::call_audio::row(daemon, device));
-    }
-    group.add(&pause_music_row(daemon, settings));
-    for (title, subtitle, icon, on, send, read) in [
-        (
-            "Show calls on this computer",
-            "Applies to every paired phone. Answer or decline here, and see missed calls.",
-            "call-start-symbolic",
-            settings.calls_on_computer,
-            DaemonCommand::SetCallsOnComputer as fn(bool) -> DaemonCommand,
-            (|settings: &AppSettings, _: &str| settings.calls_on_computer)
-                as fn(&AppSettings, &str) -> bool,
-        ),
-        (
-            "Show caller names on the lock screen",
-            "Off: while this computer is locked, a call says only \"Incoming call\".",
-            "changes-prevent-symbolic",
-            settings.caller_on_lock_screen,
-            DaemonCommand::SetCallerOnLockScreen,
-            |settings: &AppSettings, _: &str| settings.caller_on_lock_screen,
-        ),
-        (
-            "Ring on this computer",
-            "A soft sound here while a device rings. Quiet in Do Not Disturb.",
-            "audio-volume-low-symbolic",
-            settings.ring_on_computer,
-            DaemonCommand::SetRingOnComputer,
-            |settings: &AppSettings, _: &str| settings.ring_on_computer,
-        ),
-    ] {
-        let row = adw::SwitchRow::builder()
-            .title(title)
-            .subtitle(subtitle)
-            .active(on)
-            .build();
-        with_icon(&row, icon);
-        let daemon = daemon.clone();
-        toggled(&row, move |row| daemon.send(send(row.is_active())));
-        follow(&row, read);
-        group.add(&row);
-    }
-    // F5 K4: names from the contacts the phone shares, off until asked.
-    let names = adw::SwitchRow::builder()
-        .title(esc(format!("Name callers from {}'s contacts", device.name)))
-        .subtitle("Uses the contacts the device shares with this computer")
-        .active(settings.names_callers_from(&device.id))
-        .build();
-    with_icon(&names, "avatar-default-symbolic");
-    let (sender, id) = (daemon.clone(), device.id.clone());
-    names.connect_active_notify(move |row| {
-        sender.send(DaemonCommand::SetContactCallerNames(
-            id.clone(),
-            row.is_active(),
-        ))
-    });
-    group.add(&names);
-    group
-}
-
-/// "Pause music during calls": this computer's players pause while a call
-/// rings or runs on the phone, and play again after.
-fn pause_music_row(daemon: &DaemonHandle, settings: &AppSettings) -> adw::SwitchRow {
-    let row = adw::SwitchRow::builder()
-        .title("Pause music during calls")
-        .subtitle(COMPUTER_WIDE_MUSIC_SUBTITLE)
-        .active(settings.pause_media_on_call)
-        .build();
-    with_icon(&row, "media-playback-pause-symbolic");
-    let daemon = daemon.clone();
-    toggled(&row, move |row| {
-        daemon.send(DaemonCommand::SetPauseMediaOnCall(row.is_active()))
-    });
-    follow(&row, |settings, _| settings.pause_media_on_call);
-    row
-}
-
-/// "Share the clipboard": the same switch as the Notes & Clipboard header.
-/// A computer-wide switch on a per-phone page says so (J18): it was read as
-/// belonging to the phone whose page it sits on.
-pub(super) const COMPUTER_WIDE_CLIPBOARD_TITLE: &str =
-    "Share this computer's clipboard with devices";
-pub(super) const COMPUTER_WIDE_CLIPBOARD_SUBTITLE: &str =
-    "Applies to every paired device. Copy on one device, paste on the other. Passwords are never shared.";
-pub(super) const COMPUTER_WIDE_MUSIC_SUBTITLE: &str =
-    "Applies to every paired phone. This computer's players pause while a call rings or runs, and carry on after";
-
-pub(super) fn clipboard_row(daemon: &DaemonHandle, settings: &AppSettings) -> adw::SwitchRow {
-    let row = adw::SwitchRow::builder()
-        .title(COMPUTER_WIDE_CLIPBOARD_TITLE)
-        .subtitle(COMPUTER_WIDE_CLIPBOARD_SUBTITLE)
-        .active(settings.clipboard_sync)
-        .build();
-    with_icon(&row, "edit-paste-symbolic");
-    let daemon = daemon.clone();
-    toggled(&row, move |row| {
-        daemon.send(DaemonCommand::SetClipboardSync(row.is_active()))
-    });
-    follow(&row, |settings, _| settings.clipboard_sync);
-    row
-}
-
 /// Where received files land, one click away.
 pub(super) fn downloads_row() -> adw::ActionRow {
-    let row = adw::ActionRow::builder()
-        .title("Downloads folder")
-        .subtitle("Files from your device are saved in Downloads/DeskLink. Click to open it.")
-        .activatable(true)
-        .build();
-    with_icon(&row, "folder-download-symbolic");
-    row.add_suffix(
-        &gtk::Image::builder()
-            .icon_name("desklink-chevron-right-symbolic")
-            .accessible_role(gtk::AccessibleRole::Presentation)
-            .build(),
-    );
+    let row = link_row("downloads");
     row.connect_activated(|row| {
         let Some(dir) = crate::device_links::transfer_log::downloads_dir() else {
             return;
@@ -299,38 +130,12 @@ pub(super) fn file_manager_row(
         row.add_suffix(&button);
         return row.upcast();
     }
-    let row = adw::SwitchRow::builder()
-        .title("Show Send to phone in the file manager")
-        .subtitle(
-            "Adds Send to phone to the right-click menu of Files, Dolphin, Nemo and Thunar. Files \
-                 shows it after a restart (nautilus -q).",
-        )
-        .subtitle_lines(0)
-        .active(settings.file_manager_send)
-        .build();
-    with_icon(&row, "document-send-symbolic");
-    let daemon = daemon.clone();
-    toggled(&row, move |row| {
-        daemon.send(DaemonCommand::SetFileManagerSend(row.is_active()))
-    });
-    follow(&row, |settings, _| settings.file_manager_send);
-    row.upcast()
+    switch_row(daemon, settings, None, "file_manager").upcast()
 }
 
 /// "Connection history": the log of connections and sessions, in a dialog.
 pub(super) fn history_row() -> adw::ActionRow {
-    let row = adw::ActionRow::builder()
-        .title("Connection history")
-        .subtitle("Every connection and session from a device, kept for 30 days")
-        .activatable(true)
-        .build();
-    with_icon(&row, "document-open-recent-symbolic");
-    row.add_suffix(
-        &gtk::Image::builder()
-            .icon_name("desklink-chevron-right-symbolic")
-            .accessible_role(gtk::AccessibleRole::Presentation)
-            .build(),
-    );
+    let row = link_row("history");
     row.connect_activated(|row| {
         let types = row
             .root()
@@ -351,37 +156,15 @@ pub(super) fn history_row() -> adw::ActionRow {
 
 /// "Logs": where crash reports are kept.
 pub(super) fn system_check_row() -> adw::ActionRow {
-    let row = adw::ActionRow::builder()
-        .title("System check")
-        .subtitle("What works on this computer, and what to install for the rest")
-        .activatable(true)
-        .build();
-    with_icon(&row, "preferences-system-symbolic");
-    row.add_suffix(
-        &gtk::Image::builder()
-            .icon_name("desklink-chevron-right-symbolic")
-            .accessible_role(gtk::AccessibleRole::Presentation)
-            .build(),
-    );
+    let row = link_row("system_check");
     row.connect_activated(crate::window::system_check::show_dialog);
     row
 }
 
 pub(super) fn logs_row() -> adw::ActionRow {
-    let row = adw::ActionRow::builder()
-        .title("Crash reports")
-        .subtitle("Opens the folder DeskLink writes a report to if it ever crashes")
-        .activatable(true)
-        .build();
-    with_icon(&row, "text-x-generic-symbolic");
-    row.add_suffix(
-        &gtk::Image::builder()
-            .icon_name("desklink-chevron-right-symbolic")
-            .accessible_role(gtk::AccessibleRole::Presentation)
-            .build(),
-    );
+    let row = link_row("logs");
     row.connect_activated(|row| {
-        let Some(dir) = crate::crash_dir() else {
+        let Some(dir) = crate::crash::crash_dir() else {
             return;
         };
         let _ = std::fs::create_dir_all(&dir);
@@ -407,18 +190,7 @@ pub(super) fn logs_row() -> adw::ActionRow {
 /// "About": straight to the About dialog, also over the Settings dialog
 /// (where the `app.about` action would wait for that dialog to close).
 pub(super) fn about_row() -> adw::ActionRow {
-    let row = adw::ActionRow::builder()
-        .title("About")
-        .subtitle("Version, what's new, report a problem, credits")
-        .activatable(true)
-        .build();
-    with_icon(&row, "desklink-info-symbolic");
-    row.add_suffix(
-        &gtk::Image::builder()
-            .icon_name("desklink-chevron-right-symbolic")
-            .accessible_role(gtk::AccessibleRole::Presentation)
-            .build(),
-    );
+    let row = link_row("about");
     row.connect_activated(|row| {
         let daemon = row
             .root()
@@ -426,60 +198,6 @@ pub(super) fn about_row() -> adw::ActionRow {
             .and_then(|window| window.daemon());
         crate::about::present(row, daemon.as_ref());
     });
-    row
-}
-
-pub(super) fn keep_awake_row(daemon: &DaemonHandle, settings: &AppSettings) -> adw::SwitchRow {
-    let row = adw::SwitchRow::builder()
-        .title("Keep this computer awake while a device is connected")
-        .subtitle("Stays awake, lid closed too, while a device is connected")
-        .active(settings.stay_awake)
-        .build();
-    with_icon(&row, "weather-clear-night-symbolic");
-    let daemon = daemon.clone();
-    toggled(&row, move |row| {
-        daemon.send(DaemonCommand::SetStayAwake(row.is_active()))
-    });
-    follow(&row, |settings, _| settings.stay_awake);
-    row
-}
-
-pub(super) fn start_at_login_row(daemon: &DaemonHandle, settings: &AppSettings) -> adw::SwitchRow {
-    let row = adw::SwitchRow::builder()
-        .title("Start at login")
-        .subtitle(crate::platform::note("autostart").map_or_else(
-            || {
-                glib::GString::from(
-                    "Opens in the background so your devices can reach this computer",
-                )
-            },
-            esc,
-        ))
-        .subtitle_lines(0)
-        .active(settings.start_at_login.unwrap_or(true))
-        .build();
-    with_icon(&row, "system-shutdown-symbolic");
-    let daemon = daemon.clone();
-    toggled(&row, move |row| {
-        daemon.send(DaemonCommand::SetStartAtLogin(row.is_active()))
-    });
-    follow(&row, |settings, _| settings.start_at_login.unwrap_or(true));
-    row
-}
-
-/// The extension's own top-bar item, besides its Quick Settings entry.
-fn top_bar_pill_row(daemon: &DaemonHandle, settings: &AppSettings) -> adw::SwitchRow {
-    let row = adw::SwitchRow::builder()
-        .title("Phone in the top bar")
-        .subtitle("Also show the device as its own item, not only in Quick Settings")
-        .active(settings.top_bar_pill)
-        .build();
-    with_icon(&row, "phone-symbolic");
-    let daemon = daemon.clone();
-    toggled(&row, move |row| {
-        daemon.send(DaemonCommand::SetTopBarPill(row.is_active()))
-    });
-    follow(&row, |settings, _| settings.top_bar_pill);
     row
 }
 
@@ -610,7 +328,7 @@ pub(super) fn add_top_bar_rows(
         }
     }
     group.add(&menu);
-    group.add(&top_bar_pill_row(daemon, settings));
+    group.add(&switch_row(daemon, settings, None, "top_bar_pill"));
 }
 
 /// With the relay compiled in (`relay_enabled`, i.e. `RELAY_ENABLED`): one
@@ -661,23 +379,12 @@ pub(super) fn relay_host(url: &str) -> &str {
     rest.split(['/', '?']).next().unwrap_or(rest)
 }
 
-fn password_subtitle(set: bool) -> &'static str {
-    if set {
-        "On: a device enters this computer's password once per connection before it opens a terminal or sees the screen"
-    } else {
-        "Off: pairing alone lets a device open a terminal or see the screen"
-    }
-}
-
 /// "Ask before terminal and screen access": the session password, on or
 /// off, and Change… while it is on.
 pub(super) fn password_row(daemon: &DaemonHandle, settings: &AppSettings) -> adw::ActionRow {
     let set = settings.session_password.is_some();
-    let row = adw::ActionRow::builder()
-        .title("Ask before terminal and screen access")
-        .subtitle(password_subtitle(set))
-        .build();
-    with_icon(&row, "auth-fingerprint-symbolic");
+    let row = said_row("password", "");
+    row.set_subtitle(settings::password_line(set));
     let change = gtk::Button::builder()
         .label("Change…")
         .valign(gtk::Align::Center)
@@ -753,18 +460,6 @@ pub(super) fn debug_password(anchor: &impl IsA<gtk::Widget>, first: &str, second
     ask_for_password(anchor, |_| {});
 }
 
-/// What is wrong with the two entries, once the person has typed in the
-/// second one (or the first is too long): the words shown with the fields.
-pub(super) fn password_problem(password: &str, again: &str) -> Option<&'static str> {
-    if password.len() > crate::device_links::session_lock::MAX_PASSWORD_BYTES {
-        Some("That password is too long")
-    } else if !again.is_empty() && password != again {
-        Some("The passwords don\u{2019}t match")
-    } else {
-        None
-    }
-}
-
 /// Asks for a new session password twice; `done` gets it when both match,
 /// or `None` when the dialog is cancelled.
 pub(super) fn ask_for_password(
@@ -804,10 +499,8 @@ pub(super) fn ask_for_password(
     // Wide enough for the fields; the buttons stack when they do not fit.
     fields.set_width_request(280);
 
-    let dialog = crate::window::ui_kit::alert(
-        Some("Session password"),
-        Some("Your device asks for this once per connection before it can view or control the screen or open a terminal."),
-    );
+    let dialog =
+        crate::window::ui_kit::alert(Some(settings::PASSWORD.0), Some(settings::PASSWORD.1));
     dialog.add_responses(&[("cancel", "Cancel"), ("ok", "Set password")]);
     dialog.set_response_appearance("ok", adw::ResponseAppearance::Suggested);
     dialog.set_default_response(Some("ok"));
@@ -831,7 +524,7 @@ pub(super) fn ask_for_password(
                 return;
             };
             let (password, again) = (entry.text(), confirm.text());
-            let said = password_problem(&password, &again);
+            let said = settings::password_problem(&password, &again);
             problem.set_label(said.unwrap_or_default());
             problem.set_visible(said.is_some());
             dialog.set_response_enabled(

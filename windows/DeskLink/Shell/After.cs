@@ -37,9 +37,10 @@ static class After
         if ((string?)done["device"] is { } device) Desk.Choose(device);
         if ((string?)done["copy"] is { } words) Copy(words);
         if (done["ask"] is { } ask) Dialogs.Bring(ask.Deserialize(Wire.Default.Question)!);
-        var page = (string?)done["page"]
-            ?? done["show"] switch { null => null, JsonValue place when place.GetValueKind() == JsonValueKind.String => "files", _ => "settings" };
-        if (page is not null) App.Main.Open(page, (string?)done["thing"]);
+        // A section of the settings, by its number, or the files.
+        var section = done["show"] is JsonObject place ? place["Settings"]?.ToString() : null;
+        var page = (string?)done["page"] ?? (section is not null ? "settings" : done["show"] is not null ? "files" : null);
+        if (page is not null) App.Main.Open(page, section ?? (string?)done["thing"]);
         if (page is not null || done["window"] is not null) App.Main.Raise();
         if ((string?)done["open"] is { } file) Files.Open(file);
         if ((string?)done["reveal"] is { } shown) Files.ShowInFolder(shown);

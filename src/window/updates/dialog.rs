@@ -12,7 +12,7 @@
 //! Sibling edges: `model`, `words`, `illustration`. Outside: `ui_kit`,
 //! `crate::update` (the commands it sends).
 
-use super::model::{guide, Guide, Popup, RELEASES_PAGE};
+use super::model::{guide, Guide, Popup};
 use super::*;
 use crate::update::Command;
 use std::cell::Cell;
@@ -173,7 +173,7 @@ fn guidance_panel(
     let page = model
         .release_url
         .clone()
-        .unwrap_or_else(|| RELEASES_PAGE.to_string());
+        .unwrap_or_else(|| words::RELEASES_PAGE.to_string());
     let notes_button = ui_kit::button(
         ButtonKind::Text,
         if plan.open_page {

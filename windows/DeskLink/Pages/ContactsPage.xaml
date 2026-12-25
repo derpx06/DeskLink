@@ -36,7 +36,7 @@
                     <ListView.ItemTemplate>
                         <DataTemplate x:DataType="model:ContactEntry">
                             <Grid ColumnDefinitions="24,Auto,*,Auto" ColumnSpacing="12" RightTapped="ShowMenu" Tag="{x:Bind}" Background="Transparent">
-                                <TextBlock Text="{x:Bind Value.Letter, Mode=OneWay}" FontFamily="{StaticResource DlSerifItalic}" FontStyle="Italic" FontSize="24" Foreground="{ThemeResource DlAccentBrush}" HorizontalAlignment="Center" VerticalAlignment="Center" AutomationProperties.AccessibilityView="Raw" />
+                                <TextBlock Text="{x:Bind Value.Letter, Mode=OneWay}" FontFamily="{ThemeResource DlSerifItalic}" FontStyle="Italic" FontSize="24" Foreground="{ThemeResource DlAccentBrush}" HorizontalAlignment="Center" VerticalAlignment="Center" AutomationProperties.AccessibilityView="Raw" />
                                 <people:ContactPicture Grid.Column="1" Face="{x:Bind Value.Picture, Mode=OneWay}" />
                                 <StackPanel Grid.Column="2" VerticalAlignment="Center">
                                     <TextBlock Text="{x:Bind Value.Name, Mode=OneWay}" Style="{StaticResource DlStrong}" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" />
@@ -62,7 +62,7 @@
                             <StackPanel Padding="36,32" Spacing="20" MaxWidth="640" HorizontalAlignment="Stretch">
                                 <people:ContactPicture x:Name="Face" Width="96" Height="96" HorizontalAlignment="Left" />
                                 <StackPanel Spacing="4">
-                                    <TextBlock x:Name="Who" Style="{StaticResource DlPageTitle}" FontSize="48" LineHeight="52" MaxLines="3" IsTextSelectionEnabled="True"><Run x:Name="NameLead" /><Run x:Name="NameAccent" FontFamily="{StaticResource DlSerifItalic}" FontStyle="Italic" Foreground="{ThemeResource DlAccentBrush}" /></TextBlock>
+                                    <TextBlock x:Name="Who" Style="{StaticResource DlPageTitle}" FontSize="48" LineHeight="52" MaxLines="3" IsTextSelectionEnabled="True"><Run x:Name="NameLead" /><Run x:Name="NameAccent" FontFamily="{ThemeResource DlSerifItalic}" FontStyle="Italic" Foreground="{ThemeResource DlAccentBrush}" /></TextBlock>
                                     <TextBlock x:Name="Org" Style="{StaticResource DlDim}" />
                                 </StackPanel>
                                 <StackPanel x:Name="Deeds" Spacing="10">

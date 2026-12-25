@@ -21,7 +21,7 @@
         <Grid.ColumnDefinitions><ColumnDefinition Width="11*" /><ColumnDefinition x:Name="ArtSide" Width="10*" /></Grid.ColumnDefinitions>
         <ScrollViewer VerticalAlignment="Center">
             <StackPanel x:Name="Words" Padding="72,32,24,32" Spacing="20" MaxWidth="620" HorizontalAlignment="Left">
-                <TextBlock x:Name="Title" Style="{StaticResource DlPageTitle}" FontSize="80" LineHeight="80" MaxLines="4">Your phone,<LineBreak /><Run FontFamily="{StaticResource DlSerifItalic}" FontStyle="Italic" Foreground="{ThemeResource DlAccentBrush}">on your desk.</Run></TextBlock>
+                <TextBlock x:Name="Title" Style="{StaticResource DlPageTitle}" FontSize="80" LineHeight="80" MaxLines="4">Your phone,<LineBreak /><Run FontFamily="{ThemeResource DlSerifItalic}" FontStyle="Italic" Foreground="{ThemeResource DlAccentBrush}">on your desk.</Run></TextBlock>
                 <TextBlock Style="{StaticResource DlDim}" FontSize="18" LineHeight="28" MaxWidth="440" HorizontalAlignment="Left"
                            Text="Files, clipboard, screen and terminals, between your devices. Private, on your Wi-Fi." />
                 <StackPanel Orientation="Horizontal" Spacing="12" Margin="0,12,0,0">
@@ -30,6 +30,7 @@
                 </StackPanel>
             </StackPanel>
         </ScrollViewer>
+        <Button HorizontalAlignment="Left" VerticalAlignment="Bottom" Margin="20" Width="40" Height="40" Padding="0" Style="{StaticResource SubtleButtonStyle}" Click="OpenSettings" ToolTipService.ToolTip="Settings" AutomationProperties.Name="Settings"><FontIcon Glyph="&#xE713;" FontSize="18" /></Button>
         <views:LinkScene Grid.Column="1" />
     </Grid>
 </Page>

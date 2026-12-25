@@ -20,7 +20,7 @@ use crate::device_links::{
 use crate::present;
 use crate::state::{act, state};
 use crate::viewer::{self, Viewer};
-use crate::{bucket, clips, files, messages, notes, notices, people, terminals};
+use crate::{bucket, clips, files, look, messages, notes, notices, people, settings, terminals};
 
 /// Raised when a call or a message changes shape, so a window never talks to an engine it does not fit.
 const VERSION: u32 = 1;
@@ -141,6 +141,7 @@ fn start(say: Say) -> Result<(), String> {
     if ENGINE.get().is_some() {
         return Err("DeskLink is already running".into());
     }
+    crate::crash::install_crash_reporter();
     #[cfg(windows)]
     crate::os::use_own_parts();
     gst::init()
@@ -267,10 +268,16 @@ fn with<T: serde::de::DeserializeOwned>(value: Value) -> Result<T, String> {
 }
 
 fn answer(call: Call) -> Result<Value, String> {
+    // How DeskLink looks is asked for before the window is shown, and that is before the engine starts.
+    match call.call.as_str() {
+        "appearance" => return Ok(look::now()),
+        "set_appearance" => return look::change(with(call.with)?),
+        _ => {}
+    }
     let engine = ENGINE.get().ok_or("DeskLink is not running yet")?;
     match call.call.as_str() {
         "command" => engine.daemon.send(with(call.with)?),
-        "look" => look(),
+        "look" => self::look(),
         "state" => return Ok(state(&engine.daemon)),
         "visible" => {
             daemon::set_ui_visible(with(call.with)?);
@@ -311,6 +318,34 @@ fn answer(call: Call) -> Result<Value, String> {
         }
         // What moves now, for a page that follows it more closely than the state does.
         "transfers" => return Ok(json!(files::transfers(&engine.daemon))),
+        // The settings: [device, what is searched for]; a switch, a press on a row, the device's edge.
+        "settings" => {
+            let (device, query): (Option<String>, String) = with(call.with)?;
+            return Ok(settings::list(&engine.daemon, device.as_deref(), &query));
+        }
+        "set" => {
+            let (device, key, on): (Option<String>, String, bool) = with(call.with)?;
+            return settings::set(&engine.daemon, &device.unwrap_or_default(), &key, on);
+        }
+        "press_setting" => {
+            let (device, key): (Option<String>, String) = with(call.with)?;
+            return settings::press(&engine.daemon, &device.unwrap_or_default(), &key);
+        }
+        "place" => {
+            let (device, edge) = with(call.with)?;
+            settings::place(&engine.daemon, device, edge);
+        }
+        "password_words" => {
+            let (first, again): (String, String) = with(call.with)?;
+            return Ok(settings::password_words(&first, &again));
+        }
+        "set_password" => {
+            let (first, again): (String, String) = with(call.with)?;
+            settings::password(&engine.daemon, first, &again)?;
+        }
+        "connections" => return Ok(settings::past(&with(call.with)?)),
+        "check" => return Ok(settings::check()),
+        "about" => return Ok(settings::about(&engine.daemon)),
         "settle_failure" => {
             let (id, again): (String, bool) = with(call.with)?;
             files::settle(&engine.daemon, &id, again);

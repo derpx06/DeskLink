@@ -1,10 +1,13 @@
 //! What a device, a state or an error is *called*, for every window: the Linux app's, and the native windows on the
 //! engine. Words and rules only: nothing here draws, so nothing here may import GTK (`readiness_guards`).
 
+pub(crate) mod about;
 pub(crate) mod bucket;
 pub(crate) mod calls;
 pub(crate) mod contacts;
 pub(crate) mod files;
+pub(crate) mod glide;
+pub(crate) mod history;
 mod home;
 mod link;
 pub(crate) mod messages;
@@ -12,11 +15,14 @@ pub(crate) mod needs;
 pub(crate) mod notes;
 pub(crate) mod notifications;
 pub(crate) mod progress;
+pub(crate) mod settings;
 pub(crate) mod terminals;
 pub(crate) mod tray;
 pub(crate) mod unsaved;
+pub(crate) mod updates;
 pub(crate) mod when;
 mod words;
+pub(crate) mod your_devices;
 
 #[cfg(test)]
 pub(crate) use crate::peer_words::device_kind;

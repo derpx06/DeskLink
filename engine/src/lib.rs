@@ -22,6 +22,8 @@ mod test_privileges;
 mod bidi;
 #[path = "../../src/config.rs"]
 mod config;
+#[path = "../../src/crash.rs"]
+mod crash;
 #[path = "../../src/device_links/mod.rs"]
 mod device_links;
 #[path = "../../src/image_limits.rs"]
@@ -65,13 +67,16 @@ mod api;
 mod bucket;
 mod clips;
 mod files;
+mod look;
 mod messages;
 mod notes;
 mod notices;
 mod os;
 mod people;
+mod settings;
 mod state;
 mod terminals;
+pub(crate) use crash::guard;
 pub(crate) use os::{autostart, desktop_env, dnd_desktop, wifi};
 
 pub(crate) fn debug_logging() -> bool {
@@ -83,12 +88,4 @@ pub(crate) fn debug_logging() -> bool {
 
 pub(crate) fn startup(stage: &str) {
     debug_log!("[Startup] {stage}");
-}
-
-/// Runs `body`; a panic becomes a logged error and `fallback`. Nothing may unwind into C.
-pub(crate) fn guard<T>(what: &str, fallback: T, body: impl FnOnce() -> T) -> T {
-    std::panic::catch_unwind(std::panic::AssertUnwindSafe(body)).unwrap_or_else(|_| {
-        eprintln!("[Engine] {what} failed inside; carried on");
-        fallback
-    })
 }

@@ -23,6 +23,7 @@ public sealed partial class MainWindow : Window
         ["notifications"] = typeof(NotificationsPage),
         ["terminals"] = typeof(TerminalsPage),
         ["contacts"] = typeof(ContactsPage),
+        ["settings"] = typeof(SettingsPage),
     };
 
     readonly PairQuestion question;
@@ -35,22 +36,25 @@ public sealed partial class MainWindow : Window
         SetTitleBar(Bar);
         AppWindow.TitleBar.PreferredHeightOption = Microsoft.UI.Windowing.TitleBarHeightOption.Tall;
         AppWindow.SetIcon("Assets/DeskLink.ico");
-        // Mica shows the wallpaper's tint through the window's edge. Windows 10 has none: a plain ground then.
-        if (MicaController.IsSupported()) SystemBackdrop = new MicaBackdrop();
-        else Root.Background = (Brush)Application.Current.Resources["DlGroundBrush"];
         question = new(() => Root.XamlRoot);
         Desk.Changed += Draw;
         Root.ActualThemeChanged += (_, _) => Draw();
         Desk.Changed += question.Look;
         Desk.Happened += Tell;
+        // Ctrl+comma, as in other apps; XAML has no name for that key.
+        var comma = new KeyboardAccelerator { Key = (Windows.System.VirtualKey)188, Modifiers = Windows.System.VirtualKeyModifiers.Control };
+        comma.Invoked += OpenSettings;
+        Root.KeyboardAccelerators.Add(comma);
         quiet.Tick += (_, _) => { quiet.Stop(); Said.IsOpen = false; };
         TestDoor.Verbs["go"] = with => { Open(with!.GetValue<string>()); return null; };
         TestDoor.Verbs["pair"] = with => { (First.Visibility == Visibility.Visible ? First : Page).Navigate(typeof(PairPage)); return null; };
         TestDoor.Verbs["screen"] = with => { ScreenWindow.Open(with!.GetValue<string>()); return null; };
+        TestDoor.Verbs["wear"] = with => { Look.Set((string)with![0]!, with[1]!.DeepClone()); return null; };
         TestDoor.Verbs["size"] = with => { Place((double)with![0]!, (double)with[1]!); return null; };
-        TestDoor.Verbs["theme"] = with => { Wear(Enum.Parse<ElementTheme>(with!.GetValue<string>(), true)); return null; };
         Activated += (_, now) => InFront = now.WindowActivationState != WindowActivationState.Deactivated;
         AppWindow.Closing += (_, closing) => { closing.Cancel = true; Leave(); };
+        Look.Changed += Wear;
+        Wear();
         Place(1200, 800);
         Open("home");
         Draw();
@@ -87,11 +91,17 @@ public sealed partial class MainWindow : Window
     [System.Runtime.InteropServices.LibraryImport("user32.dll")]
     private static partial uint GetDpiForWindow(nint window);
 
-    /// <summary>Light, dark, or as Windows is; the window's own buttons go with it.</summary>
-    void Wear(ElementTheme theme)
+    /// <summary>The look the person chose; the window's own buttons go with it.</summary>
+    void Wear()
     {
-        Root.RequestedTheme = theme;
-        AppWindow.TitleBar.PreferredTheme = theme switch
+        Look.Dress(Root);
+        // Mica shows the wallpaper's tint through the window's edge. Windows 10 has none, and a theme with a colour of
+        // its own has it there too: a plain ground then.
+        var mica = MicaController.IsSupported() && !Look.OwnGround;
+        Ground.Visibility = Show.Unless(mica);
+        if (!mica) SystemBackdrop = null;
+        else SystemBackdrop ??= new MicaBackdrop();
+        AppWindow.TitleBar.PreferredTheme = Look.Style switch
         {
             ElementTheme.Light => Microsoft.UI.Windowing.TitleBarTheme.Light,
             ElementTheme.Dark => Microsoft.UI.Windowing.TitleBarTheme.Dark,
@@ -111,7 +121,7 @@ public sealed partial class MainWindow : Window
     /// <summary>Goes to a page by its name, and there to <paramref name="thing"/>, such as a note's id.</summary>
     public void Open(string name, string? thing = null)
     {
-        var item = Nav.MenuItems.OfType<NavigationViewItem>().First(item => (string)item.Tag == name);
+        var item = name == "settings" ? Nav.SettingsItem : Nav.MenuItems.OfType<NavigationViewItem>().First(item => (string)item.Tag == name);
         this.thing = thing;
         if (!ReferenceEquals(Nav.SelectedItem, item)) Nav.SelectedItem = item;
         else if (thing is not null && Page.Content is ITakesOne page) page.Take(thing);
@@ -121,7 +131,7 @@ public sealed partial class MainWindow : Window
 
     void Go(NavigationView sender, NavigationViewSelectionChangedEventArgs args)
     {
-        if (args.SelectedItem is NavigationViewItem { Tag: string name } && Pages.TryGetValue(name, out var page))
+        if ((args.IsSettingsSelected ? "settings" : (args.SelectedItem as NavigationViewItem)?.Tag as string) is { } name && Pages.TryGetValue(name, out var page))
             Page.Navigate(page, thing, args.RecommendedNavigationTransitionInfo);
         thing = null;
     }
@@ -248,6 +258,12 @@ public sealed partial class MainWindow : Window
     void TogglePane(TitleBar sender, object args) => Nav.IsPaneOpen = !Nav.IsPaneOpen;
 
     void FocusFind(KeyboardAccelerator sender, KeyboardAcceleratorInvokedEventArgs args) => args.Handled = FocusFind();
+
+    void OpenSettings(KeyboardAccelerator sender, KeyboardAcceleratorInvokedEventArgs args)
+    {
+        args.Handled = true;
+        if (Nav.Visibility == Visibility.Visible) Open("settings");
+    }
 
     public bool FocusFind() => Find.Focus(FocusState.Keyboard);
 }

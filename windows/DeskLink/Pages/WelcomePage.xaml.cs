@@ -15,6 +15,8 @@ public sealed partial class WelcomePage : Page
     void Pair(object sender, RoutedEventArgs e) =>
         Frame.Navigate(typeof(PairPage), null, new SlideNavigationTransitionInfo { Effect = SlideNavigationTransitionEffect.FromRight });
 
+    void OpenSettings(object sender, RoutedEventArgs e) => Frame.Navigate(typeof(SettingsPage), SettingsPage.Alone);
+
     async void GetApp(object sender, RoutedEventArgs e) =>
         await Windows.System.Launcher.LaunchUriAsync(new("https://github.com/derpx06/DeskLink/releases"));
 }

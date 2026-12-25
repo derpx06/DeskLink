@@ -3,7 +3,7 @@
 use windows_sys::Win32::Foundation::{ERROR_FILE_NOT_FOUND, ERROR_SUCCESS};
 use windows_sys::Win32::System::Registry::{
     RegDeleteKeyValueW, RegGetValueW, RegSetKeyValueW, HKEY, HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE,
-    REG_SZ, RRF_RT_REG_BINARY, RRF_RT_REG_SZ,
+    REG_SZ, RRF_RT_REG_BINARY, RRF_RT_REG_DWORD, RRF_RT_REG_SZ,
 };
 
 use super::wide;
@@ -49,6 +49,11 @@ pub(super) fn machine_text(key: &str, name: &str) -> Option<String> {
 
 pub(super) fn user_bytes(key: &str, name: &str) -> Option<Vec<u8>> {
     read(HKEY_CURRENT_USER, key, name, RRF_RT_REG_BINARY)
+}
+
+pub(super) fn user_number(key: &str, name: &str) -> Option<u32> {
+    let bytes = read(HKEY_CURRENT_USER, key, name, RRF_RT_REG_DWORD)?;
+    Some(u32::from_le_bytes(bytes.try_into().ok()?))
 }
 
 fn done(status: u32) -> Result<(), String> {

@@ -691,6 +691,32 @@ pub(crate) fn save(id: &str) {
     }
 }
 
+/// Where the Appearance choice is kept: `~/.config/desklink/appearance`.
+fn appearance_path() -> Option<std::path::PathBuf> {
+    Some(config_dir()?.join("appearance"))
+}
+
+/// "system", "light" or "dark".
+pub(crate) fn load_appearance() -> String {
+    appearance_path()
+        .and_then(|path| std::fs::read_to_string(path).ok())
+        .map(|text| text.trim().to_string())
+        .filter(|choice| matches!(choice.as_str(), "light" | "dark"))
+        .unwrap_or_else(|| "system".to_string())
+}
+
+pub(crate) fn save_appearance(choice: &str) {
+    if let Some(path) = appearance_path() {
+        if let Some(dir) = path.parent() {
+            let _ = std::fs::create_dir_all(dir);
+        }
+        // Atomic: an empty file after a crash read as "system" and silently dropped the person's light or dark choice.
+        if let Err(error) = crate::device_links::config::write_private(&path, choice.as_bytes()) {
+            eprintln!("[UI] Could not save the appearance: {error}");
+        }
+    }
+}
+
 /// Compact density (Settings > Appearance): tighter rows. A local preference,
 /// `appearance-density` beside the theme.
 pub(crate) fn load_compact() -> bool {

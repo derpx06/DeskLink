@@ -1,0 +1,27 @@
+<ContentDialog x:Class="DeskLink.Views.Settings.CheckDialog"
+               xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+               xmlns:model="using:DeskLink.Model"
+               xmlns:local="using:DeskLink.Views.Settings"
+               xmlns:theme="using:DeskLink.Theme"
+               Title="System check" PrimaryButtonText="Copy report" CloseButtonText="Close" DefaultButton="Close"
+               Style="{StaticResource DefaultContentDialogStyle}" PrimaryButtonClick="Copy">
+    <Grid Width="452" Height="440">
+        <ProgressRing x:Name="Looking" Width="32" Height="32" />
+        <ScrollViewer x:Name="Scroll" Padding="0,0,16,0" Visibility="Collapsed">
+            <ItemsRepeater x:Name="Rows">
+                <ItemsRepeater.ItemTemplate>
+                    <DataTemplate x:DataType="model:CheckRow">
+                        <Grid ColumnDefinitions="24,*" ColumnSpacing="12" Padding="0,8" ToolTipService.ToolTip="{x:Bind Tech}">
+                            <FontIcon Glyph="{x:Bind local:CheckDialog.Picture(Tone)}" FontSize="16" VerticalAlignment="Top" Margin="0,3,0,0" Foreground="{x:Bind local:CheckDialog.Tint(Tone)}" />
+                            <StackPanel Grid.Column="1">
+                                <TextBlock Text="{x:Bind Title}" Style="{StaticResource DlStrong}" />
+                                <TextBlock Text="{x:Bind Line}" Style="{StaticResource DlSmall}" />
+                            </StackPanel>
+                        </Grid>
+                    </DataTemplate>
+                </ItemsRepeater.ItemTemplate>
+            </ItemsRepeater>
+        </ScrollViewer>
+    </Grid>
+</ContentDialog>

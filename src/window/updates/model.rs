@@ -138,6 +138,3 @@ pub(super) fn guide(popup: &Popup) -> Guide {
         },
     }
 }
-
-/// The page "Open the download page" opens when the manifest gave none.
-pub(super) const RELEASES_PAGE: &str = "https://github.com/derpx06/DeskLink/releases";

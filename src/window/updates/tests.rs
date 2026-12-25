@@ -100,7 +100,7 @@ fn the_guidance_is_the_documented_one_per_source() {
     // The release page is the manifest's, else the repository's.
     let p = popup(&component(0), Version(0, 3, 0), true, false, Source::Manual);
     assert!(p.release_url.as_deref().unwrap().ends_with("/v0.4.0"));
-    assert!(RELEASES_PAGE.starts_with("https://github.com/derpx06/DeskLink/"));
+    assert!(words::RELEASES_PAGE.starts_with("https://github.com/derpx06/DeskLink/"));
 }
 
 #[test]
