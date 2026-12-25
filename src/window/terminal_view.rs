@@ -27,52 +27,7 @@ use adw::prelude::*;
 use vte4::prelude::*;
 
 use crate::device_links::pty::registry::SessionInfo;
-
-/// What the session's terminal has to say once its attach client is gone.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) enum Ended {
-    /// The program in the session exited (`None`: it is already gone).
-    Finished(Option<u32>),
-    /// The session runs on, but this view's client stopped.
-    Disconnected,
-    /// The client could not be started at all.
-    CouldNotStart,
-}
-
-impl Ended {
-    /// The ended state's headline and its explanation.
-    pub(crate) fn words(&self) -> (String, &'static str) {
-        match self {
-            Self::Finished(Some(status)) => (
-                format!("Session ended (exit {status})"),
-                "Restart opens a new terminal in the same folder.",
-            ),
-            Self::Finished(None) => (
-                "Session ended".to_string(),
-                "Restart opens a new terminal in the same folder.",
-            ),
-            Self::Disconnected => (
-                "Disconnected".to_string(),
-                "The terminal is still running. Restart connects to it again.",
-            ),
-            Self::CouldNotStart => (
-                "Could not open".to_string(),
-                "DeskLink could not start the terminal here. Try Restart, or Open in terminal window.",
-            ),
-        }
-    }
-}
-
-/// Why the client exited, from what the registry says of the session now.
-pub(crate) fn ended(session: Option<&SessionInfo>) -> Ended {
-    match session {
-        None => Ended::Finished(None),
-        Some(info) => match info.exit_status {
-            Some(status) => Ended::Finished(Some(status)),
-            None => Ended::Disconnected,
-        },
-    }
-}
+use crate::present::terminals::{ended, Ended, BACKGROUND, CURSOR, FOREGROUND, PALETTE};
 
 /// The command the view runs: this very program, attaching to `id` as the
 /// window's own terminal. Inside a Flatpak too: the view runs in the
@@ -145,15 +100,6 @@ pub(crate) fn attach_env(get: impl Fn(&str) -> Option<String>) -> Vec<String> {
 /// VTE's "do not add the parent's environment" spawn flag
 /// (`VTE_SPAWN_NO_PARENT_ENVV`), which the bindings do not name.
 const NO_PARENT_ENVV: u32 = 1 << 25;
-
-/// The DeskLink terminal colours: the phone's `TerminalPalette`.
-const BACKGROUND: &str = "#0e0f11";
-const FOREGROUND: &str = "#d9dbe0";
-const CURSOR: &str = "#ff7a62";
-const PALETTE: [&str; 16] = [
-    "#2a2e37", "#ff6b6b", "#34d1a0", "#ffc24d", "#6e8cff", "#c394e8", "#5cc8d6", "#c7cbd3",
-    "#5c6370", "#ff8787", "#5fe0b8", "#ffd47a", "#93a9ff", "#d2acf0", "#86d9e3", "#f2f3f5",
-];
 
 /// The system's monospace font (GNOME's setting), else "Monospace 11".
 fn system_monospace() -> gtk::pango::FontDescription {
@@ -613,7 +559,7 @@ fn restart_view(inner: &Rc<Inner>, button: &gtk::Button) {
         return;
     }
     let folder = inner.cwd.borrow().clone();
-    let home = std::env::var_os("HOME").map(std::path::PathBuf::from);
+    let home = dirs::home_dir();
     let cwd = folder
         .zip(home)
         .and_then(|(folder, home)| crate::device_links::pty::registry::resolve_cwd(&folder, &home));

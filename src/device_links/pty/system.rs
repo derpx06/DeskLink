@@ -246,6 +246,16 @@ pub(crate) fn ask_redraw(group: i32) {
     unsafe { libc::killpg(group, libc::SIGWINCH) };
 }
 
+/// What opens a window with a terminal app: `program` with `args`.
+pub(crate) fn window_command(program: &str, args: &[String]) -> std::process::Command {
+    let mut command = std::process::Command::new(program);
+    command.args(args);
+    command
+}
+
+/// The window's terminal is this process's own already.
+pub(crate) fn take_console() {}
+
 /// The process group in the terminal's foreground.
 pub(crate) fn foreground(master: &dyn MasterPty, _shell: Option<i32>) -> Option<i32> {
     master.process_group_leader()

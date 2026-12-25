@@ -27,6 +27,7 @@
             <SolidColorBrush x:Key="DlAccentLineBrush" Color="#403B47D1" />
             <SolidColorBrush x:Key="DlOnAccentSoftBrush" Color="#1B2270" />
             <SolidColorBrush x:Key="DlGoodBrush" Color="#157246" />
+            <SolidColorBrush x:Key="DlGoodSoftBrush" Color="#E3F1E9" />
             <SolidColorBrush x:Key="DlWarnBrush" Color="#8A5700" />
             <SolidColorBrush x:Key="DlWarnSoftBrush" Color="#F6ECDB" />
             <SolidColorBrush x:Key="DlBadBrush" Color="#B3261E" />
@@ -63,6 +64,7 @@
             <SolidColorBrush x:Key="DlAccentLineBrush" Color="#4DA9B4FF" />
             <SolidColorBrush x:Key="DlOnAccentSoftBrush" Color="#DDE1FF" />
             <SolidColorBrush x:Key="DlGoodBrush" Color="#6FD3A0" />
+            <SolidColorBrush x:Key="DlGoodSoftBrush" Color="#1B2F25" />
             <SolidColorBrush x:Key="DlWarnBrush" Color="#EDB64A" />
             <SolidColorBrush x:Key="DlWarnSoftBrush" Color="#2E2513" />
             <SolidColorBrush x:Key="DlBadBrush" Color="#FF8A80" />
@@ -100,6 +102,7 @@
             <SolidColorBrush x:Key="DlAccentLineBrush" Color="{ThemeResource SystemColorHotlightColor}" />
             <SolidColorBrush x:Key="DlOnAccentSoftBrush" Color="{ThemeResource SystemColorWindowTextColor}" />
             <SolidColorBrush x:Key="DlGoodBrush" Color="{ThemeResource SystemColorWindowTextColor}" />
+            <SolidColorBrush x:Key="DlGoodSoftBrush" Color="{ThemeResource SystemColorWindowColor}" />
             <SolidColorBrush x:Key="DlWarnBrush" Color="{ThemeResource SystemColorWindowTextColor}" />
             <SolidColorBrush x:Key="DlWarnSoftBrush" Color="{ThemeResource SystemColorWindowColor}" />
             <SolidColorBrush x:Key="DlBadBrush" Color="{ThemeResource SystemColorWindowTextColor}" />

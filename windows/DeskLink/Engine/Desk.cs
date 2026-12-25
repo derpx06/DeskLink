@@ -97,6 +97,14 @@ static class Desk
         return answer?["ok"]?.DeepClone();
     }
 
+    /// <summary>The same for something large that is asked often: read once, not kept.</summary>
+    public static T Read<T>(string name, JsonNode? with, Func<JsonElement, T> read)
+    {
+        using var answer = JsonDocument.Parse(Native.Call(new JsonObject { ["call"] = name, ["with"] = with }.ToJsonString()));
+        if (answer.RootElement.TryGetProperty("error", out var reason)) throw new EngineException(reason.GetString() ?? "");
+        return read(answer.RootElement.GetProperty("ok"));
+    }
+
     /// <summary>The same, read as <typeparamref name="T"/>.</summary>
     public static T? Ask<T>(string name, JsonNode? with = null) where T : class =>
         Call(name, with)?.Deserialize((System.Text.Json.Serialization.Metadata.JsonTypeInfo<T>)Wire.Default.GetTypeInfo(typeof(T))!);

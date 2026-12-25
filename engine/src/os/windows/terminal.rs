@@ -44,17 +44,19 @@ pub(crate) fn helper() -> PathBuf {
 
 /// Starts `command` so that it outlives this process.
 pub(crate) fn start_detached(command: &mut std::process::Command) -> std::io::Result<()> {
-    let apart = DETACHED_PROCESS | CREATE_NEW_PROCESS_GROUP;
     command
-        .creation_flags(apart | CREATE_BREAKAWAY_FROM_JOB)
+        .creation_flags(DETACHED_PROCESS | CREATE_BREAKAWAY_FROM_JOB)
         .spawn()
         // Refused where whatever started DeskLink keeps its programs together.
-        .or_else(|_| command.creation_flags(apart).spawn())
+        .or_else(|_| command.creation_flags(DETACHED_PROCESS).spawn())
         .map(drop)
 }
 
-/// The helper is apart already: only its log is set up.
+/// The helper is apart already: only Ctrl+C and its log are set up.
 pub(crate) fn daemonize(log: Option<PathBuf>) -> bool {
+    // A program can be started deaf to Ctrl+C, and every shell started from here would be too.
+    // SAFETY: no handler is given, only this process's own switch.
+    unsafe { SetConsoleCtrlHandler(None, 0) };
     if let Some(file) = log.and_then(|log| {
         std::fs::OpenOptions::new()
             .create(true)
@@ -394,8 +396,48 @@ pub(crate) fn session_members(session: i32) -> Vec<i32> {
 /// Terminal apps and what comes before the command (`{title}` is the window's title).
 pub(crate) const TERMINALS: &[(&str, &[&str])] = &[
     ("wt", &["--window", "new", "new-tab", "--title", "{title}"]),
-    ("conhost", &[]),
+    (DEFAULT_TERMINAL, &[]),
 ];
+
+/// Always there; it stands for whichever terminal the person chose in Windows' settings.
+const DEFAULT_TERMINAL: &str = "conhost";
+
+/// What opens a window with a terminal app: `program` with `args`.
+pub(crate) fn window_command(program: &str, args: &[String]) -> std::process::Command {
+    let mut command;
+    match args.split_first() {
+        // A program that gets a console of its own gets it in the person's default terminal.
+        Some((client, args)) if program == DEFAULT_TERMINAL => {
+            command = std::process::Command::new(client);
+            command.args(args).creation_flags(CREATE_NEW_CONSOLE);
+        }
+        _ => {
+            command = std::process::Command::new(program);
+            command.args(args);
+        }
+    }
+    command
+}
+
+/// Reads and writes the window, whatever DeskLink's own input and output were when it opened it.
+pub(crate) fn take_console() {
+    // SAFETY: a NUL-terminated name.
+    unsafe { SetConsoleTitleW(super::wide("DeskLink terminal").as_ptr()) };
+    for (name, handle) in [
+        ("CONIN$", STD_INPUT_HANDLE),
+        ("CONOUT$", STD_OUTPUT_HANDLE),
+        ("CONOUT$", STD_ERROR_HANDLE),
+    ] {
+        let console = std::fs::OpenOptions::new()
+            .read(true)
+            .write(true)
+            .open(name);
+        if let Ok(console) = console {
+            // SAFETY: a console handle this process keeps open to its end.
+            unsafe { SetStdHandle(handle, console.into_raw_handle()) };
+        }
+    }
+}
 
 /// Windows gives every program the person's own `PATH`.
 pub(crate) fn probe_login_path() -> Option<OsString> {
@@ -578,7 +620,10 @@ pub(crate) fn window_size() -> (u16, u16) {
 
 #[cfg(test)]
 mod tests {
+    use std::time::Instant;
+
     use super::*;
+    use crate::device_links::pty::session::{LocalSession, Resync};
 
     #[test]
     fn a_child_is_younger_than_its_parent() {
@@ -651,8 +696,6 @@ mod tests {
     /// arrives, typing reaches it, DeskLink's own variables do not, and closing ends what it started.
     #[test]
     fn a_phones_shell_works_and_sees_nothing_of_desklink() {
-        use crate::device_links::pty::session::LocalSession;
-        use std::time::Instant;
         std::env::set_var("DESKLINK_TEST_SECRET", "leak");
         let mut command = CommandBuilder::new(TEST_SHELL);
         command.args([
@@ -700,5 +743,57 @@ mod tests {
             );
             std::thread::sleep(Duration::from_millis(50));
         }
+    }
+
+    /// Runs PowerShell's `script` and waits until the screen has `shown`.
+    fn running(script: &str, shown: &str) -> LocalSession {
+        let mut command = CommandBuilder::new(TEST_SHELL);
+        command.args(["-NoProfile", "-c", script]);
+        let session = LocalSession::spawn(Some(command), 24, 80).unwrap();
+        until(&session, |text| text.contains(shown));
+        session
+    }
+
+    fn until(session: &LocalSession, met: impl Fn(&str) -> bool) {
+        let end = Instant::now() + Duration::from_secs(30);
+        while !met(&session.screen_text()) {
+            assert!(Instant::now() < end, "it shows {}", session.screen_text());
+            std::thread::sleep(Duration::from_millis(50));
+        }
+    }
+
+    /// DeskLink itself may have been started by a program that was.
+    #[test]
+    fn ctrl_c_stops_a_program_though_we_were_started_deaf_to_it() {
+        // SAFETY: only this process's own switch.
+        unsafe { SetConsoleCtrlHandler(None, 1) };
+        daemonize(None);
+        let session = running("'ready'; while (1) {}", "ready");
+        session.write_input(b"\x03").unwrap();
+        let end = Instant::now() + Duration::from_secs(10);
+        while session.exit_status().is_none() {
+            assert!(Instant::now() < end, "it runs on");
+            std::thread::sleep(Duration::from_millis(50));
+        }
+    }
+
+    #[test]
+    fn what_was_on_the_screen_is_there_at_every_size() {
+        let session = running("1..5 | % { \"line $_ .\" }; Start-Sleep 60", "line 5 .");
+        let mut said = String::new();
+        for (rows, cols) in [(16, 60), (32, 69), (25, 61), (32, 69), (40, 120)] {
+            let head = session.head();
+            session.resize(rows, cols).unwrap();
+            std::thread::sleep(Duration::from_millis(700));
+            if let Ok(Resync::Bytes { data, .. }) = session.resync(Some(head), usize::MAX) {
+                said += &format!("{rows}x{cols}: {:?}\n", String::from_utf8_lossy(&data));
+            }
+            let text = session.screen_text();
+            assert!(
+                (1..=5).all(|line| text.contains(&format!("line {line} ."))),
+                "{rows} rows: {text}\n{said}"
+            );
+        }
+        session.close();
     }
 }

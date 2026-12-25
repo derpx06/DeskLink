@@ -34,6 +34,9 @@ use crate::device_links::pty::registry::SessionInfo;
 use crate::device_links::webrtc::terminal_bridge::{
     attached_devices, end_device_sessions, set_public,
 };
+use crate::present::terminals::{
+    self as words, card_label, matches_query, preview_line, size_words, status_for, tile_tint,
+};
 use crate::terminal_previews::{
     display_title, screen_lines, screen_view, sessions, started, waiting_for_input, CARD_LINES,
 };
@@ -55,71 +58,8 @@ pub(crate) const TERMINAL_ACCELS: [(&str, &str); 4] = [
 #[cfg_attr(feature = "vte", allow(dead_code))]
 const DETAIL_LINES: usize = 60;
 
-/// What a terminal's state says, in words and as a status (a shape and a
-/// colour, never colour alone). One list for both apps: the phone's pill
-/// uses the same five phrases.
-///
-/// A program that finished is "Ended" (exit 0) or "Exited (n)"; one that is
-/// waiting at a prompt for the person says so first; otherwise who has it
-/// open. `phone` is the selected phone's name.
-pub(crate) fn status_for(
-    exit_status: Option<u32>,
-    waiting: bool,
-    open_here: bool,
-    open_elsewhere: bool,
-    phone: &str,
-) -> (Status, String) {
-    match exit_status {
-        Some(0) => (Status::Idle, "Ended".to_string()),
-        Some(status) => (Status::Err, format!("Exited ({status})")),
-        None if waiting => (Status::Warn, "Waiting for your input".to_string()),
-        None if open_here => (Status::Live, format!("Open on {phone}")),
-        None if open_elsewhere => (Status::Live, "Open on another device".to_string()),
-        None => (Status::Idle, "Only on this computer".to_string()),
-    }
-}
-
-/// A row's one line of output: the last line of what the program printed
-/// (a shell's bare prompt under it is skipped, it says nothing), tabs and runs
-/// of spaces squeezed; the prompt itself when that is all there is; or the
-/// words for a session that printed nothing.
-fn preview_line(lines: &[String]) -> String {
-    let squeezed: Vec<String> = lines
-        .iter()
-        .rev()
-        .map(|line| line.split_whitespace().collect::<Vec<_>>().join(" "))
-        .filter(|line| !line.is_empty())
-        .collect();
-    squeezed
-        .iter()
-        .find(|line| !line.ends_with(['$', '#', '%', '>', '\u{276f}', '\u{279c}']))
-        .or_else(|| squeezed.first())
-        .cloned()
-        .unwrap_or_else(|| "No output yet".to_string())
-}
-
-/// The tint of a card's terminal tile: blue while a phone has it, amber when it
-/// waits for the person, pink when it failed, grey when it ended, green when
-/// it runs only here. Never the only sign of the state: the pill says it.
-fn tile_tint(exit_status: Option<u32>, status: Status) -> &'static str {
-    match (exit_status, status) {
-        (Some(0), _) => "dl-tint-grey",
-        (Some(_), _) => "dl-tint-pink",
-        (None, Status::Warn) => "dl-tint-amber",
-        (None, Status::Live) => "dl-tint-blue",
-        _ => "dl-tint-green",
-    }
-}
-
-/// What a screen reader hears of a card: "Terminal Shell, only on this
-/// computer, last output: ls".
-fn card_label(title: &str, state: &str, line: &str) -> String {
-    let mut chars = state.chars();
-    let state = chars
-        .next()
-        .map(|first| first.to_lowercase().chain(chars).collect::<String>())
-        .unwrap_or_default();
-    format!("Terminal {title}, {state}, last output: {line}")
+fn tint_class(tint: &str) -> String {
+    format!("dl-tint-{tint}")
 }
 
 /// Fills a card's mini terminal: one label a line, the colours of the output
@@ -158,15 +98,6 @@ fn fill_screen(screen: &gtk::Box, lines: &[Vec<Span>], running: bool, colour: bo
 /// Whether the preview may use colour (not in high contrast).
 fn preview_colour() -> bool {
     !adw::StyleManager::default().is_high_contrast()
-}
-
-/// Whether a session's name matches the search words (case-insensitively,
-/// by what the row shows or the raw shell name).
-fn matches_query(title: &str, query: &str) -> bool {
-    let query = query.trim().to_lowercase();
-    query.is_empty()
-        || display_title(title).to_lowercase().contains(&query)
-        || title.to_lowercase().contains(&query)
 }
 
 /// The no-match state's words.
@@ -542,24 +473,15 @@ impl Page {
         let phone_attached = attached.iter().any(|devices| devices.contains(&device.id));
         // The button says "Detach"; whose it is is its tooltip and its name for
         // a screen reader, so a long phone name cannot widen the page.
-        let access_off = !device.terminal_access;
+        let refused = words::no_access(device);
         // A computer has no terminal client yet: there is no switch to turn on, so
         // say so instead of sending the person to a greyed-out setting.
-        let cannot = device.lacks("terminal.client");
+        let cannot = refused.as_ref().is_some_and(|why| !why.can_allow);
+        let access_off = refused.is_some();
         for button in &self.settings_buttons {
             button.set_visible(!cannot);
         }
-        let (headline, help) = if cannot {
-            (
-                format!("Terminals are not available on {}", device.name),
-                "A computer cannot open shared terminals yet.",
-            )
-        } else {
-            (
-                format!("Terminal access is off for {}", device.name),
-                "Turn it on under Privacy and security to open these on the device.",
-            )
-        };
+        let (headline, help) = refused.map_or_else(Default::default, |why| (why.title, why.words));
         self.access.set_text(&headline, Some(help));
         let whole = format!("Detach {} from its terminals", device.name);
         self.detach.set_tooltip_text(Some(&whole));
@@ -571,14 +493,7 @@ impl Page {
         } else {
             "Terminals still work here. Turn on access to open them from the device too."
         });
-        self.note.set_label(&format!(
-            "Terminals keep running after you close this window.{}",
-            if access_off || cannot {
-                String::new()
-            } else {
-                format!(" To use one on {} too, turn on Public in it.", device.name)
-            }
-        ));
+        self.note.set_label(&words::note(device));
         self.note.set_visible(!all.is_empty());
         // No box to search over nothing the page cannot show anyway.
         self.search
@@ -730,7 +645,7 @@ impl Page {
                     card.remove_css_class("ended");
                 }
             }
-            let tint = tile_tint(info.exit_status, status);
+            let tint = tint_class(tile_tint(info.exit_status, status));
             for tile in exact("terminal-icon:") {
                 for known in [
                     "dl-tint-grey",
@@ -741,7 +656,7 @@ impl Page {
                 ] {
                     tile.remove_css_class(known);
                 }
-                tile.add_css_class(tint);
+                tile.add_css_class(&tint);
             }
         }
         for widget in named_widgets(self.root.upcast_ref(), "terminal-detail:") {
@@ -938,15 +853,7 @@ fn card(
 ) -> gtk::Button {
     let title = display_title(&info.title);
     let name = ellipsized(&title, &["dl-term-name"]);
-    let origin = ellipsized(
-        &match (&info.cwd, started(&info.id)) {
-            (Some(folder), Some(at)) => format!("Started {at} \u{b7} {folder}"),
-            (Some(folder), None) => folder.clone(),
-            (None, Some(at)) => format!("Started {at}"),
-            (None, None) => "This computer".to_string(),
-        },
-        &["dl-secondary"],
-    );
+    let origin = ellipsized(&words::origin(info), &["dl-secondary"]);
     let words = gtk::Box::builder()
         .orientation(gtk::Orientation::Vertical)
         .spacing(2)
@@ -970,7 +877,10 @@ fn card(
     // The tile: a tinted square with the terminal glyph.
     let tile = gtk::CenterBox::builder()
         .valign(gtk::Align::Center)
-        .css_classes(["dl-tint-square", tile_tint(info.exit_status, status)])
+        .css_classes([
+            "dl-tint-square",
+            &tint_class(tile_tint(info.exit_status, status)),
+        ])
         .center_widget(
             &gtk::Image::builder()
                 .icon_name("desklink-terminal-symbolic")
@@ -1313,22 +1223,6 @@ fn preview_screen(info: &SessionInfo) -> gtk::ScrolledWindow {
         .build()
 }
 
-/// The size the bar says: "132 × 36" (columns by rows), and whose it is when
-/// a phone holds the size claim (typing at the desk takes it back): that
-/// phone's name, or "a device" when it is not a known one.
-fn size_words(info: &SessionInfo, known: &[(String, String)]) -> String {
-    let size = crate::bidi::ltr_run(&format!("{} \u{d7} {}", info.cols, info.rows));
-    if !info.phone_size {
-        return size;
-    }
-    let holder = info
-        .phone_holder
-        .as_ref()
-        .and_then(|id| known.iter().find(|(known, _)| known == id))
-        .map_or("a device", |(_, name)| name.as_str());
-    format!("{size} \u{b7} set by {holder}")
-}
-
 /// The panel's foot: who shares the terminal and who holds its size.
 fn fill_foot(
     parts: &Detail,
@@ -1338,27 +1232,9 @@ fn fill_foot(
     attached: &[String],
 ) {
     let shared = !attached.is_empty();
-    // The device shown, when it is one of them; else whichever has it open.
-    let who = if attached.contains(&device.id) {
-        &device.name
-    } else {
-        (known.iter())
-            .find(|(id, _)| attached.contains(id))
-            .map_or("another device", |(_, name)| name)
-    };
-    parts.note.set_label(&if shared {
-        format!(
-            "Shared with {} \u{b7} {}",
-            who,
-            if info.phone_size {
-                "phone holds the size"
-            } else {
-                "this computer holds the size"
-            }
-        )
-    } else {
-        "Only on this computer".to_string()
-    });
+    parts
+        .note
+        .set_label(&words::foot(info, attached, device, known));
     parts.dot.set_css_classes(if shared {
         &["dl-dot", "ok"]
     } else {
@@ -1585,77 +1461,6 @@ fn attached_row(
 mod tests {
     use super::*;
 
-    /// The words of a terminal's state, literally: the one list both apps say.
-    #[test]
-    fn a_terminals_state_has_the_one_set_of_words() {
-        let phone = "Pixel 9";
-        let words = |exit, waiting, here, elsewhere| {
-            let (status, words) = status_for(exit, waiting, here, elsewhere, phone);
-            (status.class(), words)
-        };
-        assert_eq!(
-            words(None, false, true, false),
-            ("live", "Open on Pixel 9".into())
-        );
-        assert_eq!(
-            words(None, false, false, true),
-            ("live", "Open on another device".into())
-        );
-        assert_eq!(
-            words(None, false, false, false),
-            ("idle", "Only on this computer".into())
-        );
-        assert_eq!(
-            words(None, true, true, false),
-            ("warn", "Waiting for your input".into()),
-            "a prompt that needs the person comes before who has it open"
-        );
-        assert_eq!(words(Some(0), false, true, false), ("idle", "Ended".into()));
-        assert_eq!(
-            words(Some(2), true, false, false),
-            ("err", "Exited (2)".into())
-        );
-    }
-
-    /// A row's one line is the last line with something on it, squeezed.
-    #[test]
-    fn a_row_shows_the_last_line_with_words_on_it() {
-        let lines = |all: &[&str]| all.iter().map(|l| l.to_string()).collect::<Vec<_>>();
-        assert_eq!(
-            preview_line(&lines(&[
-                "a",
-                "  test result:\tok.   1981 passed ",
-                "",
-                "  "
-            ])),
-            "test result: ok. 1981 passed"
-        );
-        assert_eq!(
-            preview_line(&lines(&["echo hi", "hi", "[root@host ~]# ", ""])),
-            "hi",
-            "a bare prompt under the output says nothing"
-        );
-        assert_eq!(
-            preview_line(&lines(&["", "[root@host ~]#"])),
-            "[root@host ~]#",
-            "a screen that is only a prompt shows it"
-        );
-        assert_eq!(preview_line(&lines(&["", " "])), "No output yet");
-        assert_eq!(preview_line(&[]), "No output yet");
-    }
-
-    #[test]
-    fn the_search_matches_the_shown_name_or_the_shell() {
-        assert!(matches_query("-bash", ""));
-        assert!(matches_query("-bash", "  BASH "));
-        assert!(matches_query("claude", "cla"));
-        assert!(!matches_query("-bash", "zsh"));
-        assert_eq!(
-            no_match_title(" zsh "),
-            "Nothing matches \u{201c}zsh\u{201d}"
-        );
-    }
-
     fn session(cols: u16) -> SessionInfo {
         SessionInfo {
             id: "t1".into(),
@@ -1670,38 +1475,6 @@ mod tests {
             started_at: 0,
             shell: Some("bash".into()),
         }
-    }
-
-    #[test]
-    fn the_bar_names_the_phone_that_holds_the_size_not_the_one_on_screen() {
-        let phones = [
-            ("a".to_string(), "Pixel 9".to_string()),
-            ("b".to_string(), "Galaxy".to_string()),
-        ];
-        let mut info = session(132);
-        info.rows = 36;
-        assert_eq!(size_words(&info, &phones), "132 \u{d7} 36");
-        info.phone_size = true;
-        info.phone_holder = Some("b".into());
-        assert_eq!(
-            size_words(&info, &phones),
-            "132 \u{d7} 36 \u{b7} set by Galaxy"
-        );
-        info.phone_holder = Some("a".into());
-        assert_eq!(
-            size_words(&info, &phones),
-            "132 \u{d7} 36 \u{b7} set by Pixel 9"
-        );
-        info.phone_holder = Some("gone".into());
-        assert_eq!(
-            size_words(&info, &phones),
-            "132 \u{d7} 36 \u{b7} set by a device"
-        );
-        info.phone_holder = None;
-        assert_eq!(
-            size_words(&info, &[]),
-            "132 \u{d7} 36 \u{b7} set by a device"
-        );
     }
 
     #[test]
@@ -1924,11 +1697,11 @@ mod tests {
     /// The tile's tint and the screen reader's words, literally.
     #[test]
     fn a_card_has_a_tint_and_a_spoken_label() {
-        assert_eq!(tile_tint(None, Status::Live), "dl-tint-blue");
-        assert_eq!(tile_tint(None, Status::Warn), "dl-tint-amber");
-        assert_eq!(tile_tint(None, Status::Idle), "dl-tint-green");
-        assert_eq!(tile_tint(Some(0), Status::Idle), "dl-tint-grey");
-        assert_eq!(tile_tint(Some(2), Status::Err), "dl-tint-pink");
+        assert_eq!(tile_tint(None, Status::Live), "blue");
+        assert_eq!(tile_tint(None, Status::Warn), "amber");
+        assert_eq!(tile_tint(None, Status::Idle), "green");
+        assert_eq!(tile_tint(Some(0), Status::Idle), "grey");
+        assert_eq!(tile_tint(Some(2), Status::Err), "pink");
         assert_eq!(
             card_label("Shell", "Only on this computer", "ls"),
             "Terminal Shell, only on this computer, last output: ls"

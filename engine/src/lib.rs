@@ -41,10 +41,25 @@ mod protocol;
 mod reasons;
 #[path = "../../src/sys/mod.rs"]
 mod sys;
+#[path = "../../src/terminal_previews.rs"]
+mod terminal_previews;
+#[path = "../../src/terminal_spans.rs"]
+mod terminal_spans;
 #[path = "../../src/ticker.rs"]
 mod ticker;
 #[path = "../../src/viewer/mod.rs"]
 mod viewer;
+
+#[path = "../../src/window/ui_kit/accent.rs"]
+mod accent;
+#[path = "../../src/window/ui_kit/tokens.rs"]
+mod tokens;
+/// The colours are data; they live with the Linux window, which was first.
+mod window {
+    pub(crate) mod ui_kit {
+        pub(crate) use crate::{accent, tokens};
+    }
+}
 
 mod api;
 mod bucket;
@@ -55,6 +70,7 @@ mod notes;
 mod notices;
 mod os;
 mod state;
+mod terminals;
 pub(crate) use os::{autostart, desktop_env, dnd_desktop, wifi};
 
 pub(crate) fn debug_logging() -> bool {

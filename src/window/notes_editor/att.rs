@@ -24,6 +24,7 @@ use std::rc::Rc;
 use adw::prelude::*;
 use gtk::{gdk, gio, glib};
 
+#[cfg(test)]
 use super::super::notes_md::Edit;
 use super::super::ui_kit;
 use super::{popover_item, Editor, TEXT_WIDTH};
@@ -1408,7 +1409,7 @@ mod tests {
         let a = line('a');
         assert_eq!(without_refs(&format!("one\n{a}\ntwo")), "one\ntwo");
         assert_eq!(without_refs("plain"), "plain");
-        assert_eq!(crate::window::notes::plain_words(&a), "p");
+        assert_eq!(crate::present::notes::plain_words(&a), "p");
     }
 
     #[test]

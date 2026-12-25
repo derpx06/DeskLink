@@ -38,7 +38,7 @@ public partial class App : Application
     protected override void OnLaunched(LaunchActivatedEventArgs args)
     {
         var window = DispatcherQueue.GetForCurrentThread();
-        Toasts.Start(window);
+        Toasts.Start();
         Main = new MainWindow();
         TestDoor.OpenIfAsked();
         tray = new Tray();

@@ -21,7 +21,7 @@ static class After
     public static void Do(string call, JsonNode? with)
     {
         try { Do(Desk.Call(call, with)); }
-        catch (EngineException reason) { App.Main.Say(reason.Message); }
+        catch (Exception reason) when (reason is EngineException or DllNotFoundException) { App.Main.Say(reason.Message); }
     }
 
     static void Do(JsonNode? left)

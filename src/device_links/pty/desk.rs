@@ -13,7 +13,8 @@
 //!
 //! Wire format, both directions: `[kind: u8][len: u32 BE][payload]`.
 //! Client → host: `INPUT` bytes, `RESIZE` (rows u16, cols u16).
-//! Host → client: `OUTPUT` bytes, `EXIT` (status u32).
+//! Host → client: `OUTPUT` bytes, `EXIT` (status u32), `SIZE` (rows u16, cols
+//! u16) ahead of the first output written for that size.
 //! The client's first line is `ATTACH <id> <rows> <cols>[ embedded]\n`.
 //!
 //! `embedded` is the DeskLink window's own terminal (the Terminals page). Its
@@ -29,10 +30,11 @@ use std::time::Duration;
 
 use super::session::{PtySession, Resync};
 
-const INPUT: u8 = 0;
-const RESIZE: u8 = 1;
-const OUTPUT: u8 = 2;
-const EXIT: u8 = 3;
+pub(crate) const INPUT: u8 = 0;
+pub(crate) const RESIZE: u8 = 1;
+pub(crate) const OUTPUT: u8 = 2;
+pub(crate) const EXIT: u8 = 3;
+pub(crate) const SIZE: u8 = 4;
 /// Largest frame either side accepts.
 const MAX_FRAME: usize = 256 * 1024;
 
@@ -74,7 +76,19 @@ pub(crate) fn encode(kind: u8, payload: &[u8]) -> Vec<u8> {
     frame
 }
 
-fn read_frame(reader: &mut impl Read) -> std::io::Result<(u8, Vec<u8>)> {
+pub(crate) fn size_bytes((rows, cols): (u16, u16)) -> [u8; 4] {
+    let ([a, b], [c, d]) = (rows.to_be_bytes(), cols.to_be_bytes());
+    [a, b, c, d]
+}
+
+/// Rows and columns of a `RESIZE` or `SIZE`.
+pub(crate) fn size_from(payload: &[u8]) -> Option<(u16, u16)> {
+    let [a, b, c, d] = *payload else { return None };
+    let (rows, cols) = (u16::from_be_bytes([a, b]), u16::from_be_bytes([c, d]));
+    Some((rows.clamp(1, 1000), cols.clamp(1, 1000)))
+}
+
+pub(crate) fn read_frame(reader: &mut impl Read) -> std::io::Result<(u8, Vec<u8>)> {
     let mut header = [0u8; 5];
     reader.read_exact(&mut header)?;
     let len = u32::from_be_bytes([header[1], header[2], header[3], header[4]]) as usize;
@@ -214,13 +228,13 @@ pub(super) fn serve(stream: UnixStream, host: &'static Host) -> Result<(), Strin
                     break;
                 }
             }
-            Ok((RESIZE, payload)) if payload.len() == 4 => {
-                let rows = u16::from_be_bytes([payload[0], payload[1]]);
-                let cols = u16::from_be_bytes([payload[2], payload[3]]);
-                desk_size = Some((rows.clamp(1, 1000), cols.clamp(1, 1000)));
-                // A terminal window resized is the person acting; the
-                // embedded one resizes with the page's layout.
-                session.desk_window_resized(window, rows, cols, !embedded);
+            Ok((RESIZE, payload)) => {
+                if let Some((rows, cols)) = size_from(&payload) {
+                    desk_size = Some((rows, cols));
+                    // A terminal window resized is the person acting; the
+                    // embedded one resizes with the page's layout.
+                    session.desk_window_resized(window, rows, cols, !embedded);
+                }
             }
             Ok(_) => {}
             Err(_) => break,
@@ -261,6 +275,7 @@ fn keep_writing(mut write: impl FnMut() -> Result<(), String>, alive: impl Fn() 
 
 fn pump_output(session: &PtySession, mut stream: UnixStream, stop: &AtomicBool) {
     let mut offset = None;
+    let mut told = None;
     while !stop.load(Ordering::Acquire) {
         // Read before looking, so output landing in between ends the wait.
         let seen = super::session::change_generation();
@@ -276,6 +291,14 @@ fn pump_output(session: &PtySession, mut stream: UnixStream, stop: &AtomicBool) 
             Resync::Bytes { from, data } => (from + data.len() as u64, data),
         };
         offset = Some(next);
+        // Read after the output: that way none goes ahead of its size.
+        let size = session.size();
+        if told != Some(size) {
+            told = Some(size);
+            if stream.write_all(&encode(SIZE, &size_bytes(size))).is_err() {
+                return;
+            }
+        }
         if !data.is_empty() {
             if stream.write_all(&encode(OUTPUT, &data)).is_err() {
                 return;
@@ -300,28 +323,34 @@ pub(crate) fn new_desk_session() -> Result<String, String> {
 /// [`new_desk_session`] owned by `owner`: a phone's id makes it that phone's
 /// too (Hand off starts one to carry on in).
 pub(crate) fn new_session_for(owner: &str) -> Result<String, String> {
-    super::remote::prepare(false);
-    let info = super::registry::registry()
-        .lock()
-        .map_err(|_| "terminal registry lock poisoned".to_string())?
-        .create(None, 24, 80, owner)?;
-    open_on_desktop(&info.id);
-    Ok(info.id)
+    let id = start_session(owner, None)?;
+    open_on_desktop(&id);
+    Ok(id)
 }
 
 /// [`new_desk_session`] in `folder` (`~/api`, `/srv`), which must be an
 /// existing readable directory.
 pub(crate) fn new_desk_session_in(folder: &str) -> Result<String, String> {
-    let home = std::env::var_os("HOME")
-        .map(std::path::PathBuf::from)
-        .ok_or("No home folder")?;
-    let cwd = super::registry::resolve_cwd(folder, &home).ok_or("That folder is not available")?;
+    let id = start_session(DESK_OWNER, Some(folder))?;
+    open_on_desktop(&id);
+    Ok(id)
+}
+
+/// Starts a session, in `folder` when there is one, and opens no window for it.
+pub(crate) fn start_session(owner: &str, folder: Option<&str>) -> Result<String, String> {
+    let cwd = match folder {
+        Some(folder) => {
+            let home = dirs::home_dir().ok_or("No home folder")?;
+            let cwd = super::registry::resolve_cwd(folder, &home);
+            Some(cwd.ok_or("That folder is not available")?)
+        }
+        None => None,
+    };
     super::remote::prepare(false);
     let info = super::registry::registry()
         .lock()
         .map_err(|_| "terminal registry lock poisoned".to_string())?
-        .create_in(None, 24, 80, DESK_OWNER, Some(&cwd), None)?;
-    open_on_desktop(&info.id);
+        .create_in(None, 24, 80, owner, cwd.as_deref(), None)?;
     Ok(info.id)
 }
 
@@ -353,9 +382,7 @@ fn open_blocking(id: &str) {
             command.args(["--host", &program]).args(&args);
             command
         } else {
-            let mut command = std::process::Command::new(&program);
-            command.args(&args);
-            command
+            system::window_command(&program, &args)
         };
         if let Ok(mut child) = command
             .stdin(std::process::Stdio::null())
@@ -470,12 +497,10 @@ pub(crate) fn installed_terminals() -> std::collections::BTreeSet<String> {
 
 // ---- client (`desklink --attach-terminal <id>`, inside the desk window) -----
 
-/// Runs the desk client until the session ends or the window closes.
-pub(crate) fn run_client(id: &str, embedded: bool) -> i32 {
-    let Some(path) = socket_path() else {
-        eprintln!("DeskLink is not running.");
-        return 1;
-    };
+/// Joins session `id` through the private socket: its output and end come out ([`read_frame`]), keys and sizes go in
+/// ([`encode`]). Starts the terminal host when none answers.
+pub(crate) fn attach(id: &str, rows: u16, cols: u16, embedded: bool) -> Result<UnixStream, String> {
+    let path = socket_path().ok_or("DeskLink is not running.")?;
     // No host answering: start one (it holds terminals while it runs).
     if UnixStream::connect(&path).is_err() {
         let _ = super::hostd::spawn_detached();
@@ -488,29 +513,28 @@ pub(crate) fn run_client(id: &str, embedded: bool) -> i32 {
     }
     // A socket that is not ours (or a link to one) is not a DeskLink to type into.
     if !owned_by_us(&path) {
-        eprintln!("DeskLink is not running.");
-        return 1;
+        return Err("DeskLink is not running.".into());
     }
-    let mut stream = match UnixStream::connect(path) {
+    let mut stream =
+        UnixStream::connect(path).map_err(|error| format!("DeskLink is not running ({error})."))?;
+    let embedded = if embedded { " embedded" } else { "" };
+    stream
+        .write_all(format!("ATTACH {id} {rows} {cols}{embedded}\n").as_bytes())
+        .map_err(|error| format!("DeskLink is not running ({error})."))?;
+    Ok(stream)
+}
+
+/// Runs the desk client until the session ends or the window closes.
+pub(crate) fn run_client(id: &str, embedded: bool) -> i32 {
+    system::take_console();
+    let (rows, cols) = system::window_size();
+    let mut stream = match attach(id, rows, cols, embedded) {
         Ok(stream) => stream,
-        Err(error) => {
-            eprintln!("DeskLink is not running ({error}).");
+        Err(reason) => {
+            eprintln!("{reason}");
             return 1;
         }
     };
-    let (rows, cols) = system::window_size();
-    if stream
-        .write_all(
-            format!(
-                "ATTACH {id} {rows} {cols}{}\n",
-                if embedded { " embedded" } else { "" }
-            )
-            .as_bytes(),
-        )
-        .is_err()
-    {
-        return 1;
-    }
     let raw = system::RawMode::enable();
     // Before the threads below exist: on Linux they inherit the signal mask.
     let sizes = system::SizeChanges::watch();
@@ -542,9 +566,10 @@ pub(crate) fn run_client(id: &str, embedded: bool) -> i32 {
                     let now = system::window_size();
                     if now != last {
                         last = now;
-                        let mut payload = now.0.to_be_bytes().to_vec();
-                        payload.extend_from_slice(&now.1.to_be_bytes());
-                        if resizer.write_all(&encode(RESIZE, &payload)).is_err() {
+                        if resizer
+                            .write_all(&encode(RESIZE, &size_bytes(now)))
+                            .is_err()
+                        {
                             break;
                         }
                     }
@@ -816,6 +841,8 @@ mod tests {
         assert!(session.has_desk_window());
         assert_eq!(session.size(), (30, 50), "the window did not squeeze it");
         assert!(!session.desk_sets_size() && session.phone_sets_size());
+        // The window is told, before anything drawn for that size.
+        assert_eq!(read_frame(&mut client).unwrap(), (SIZE, vec![0, 30, 0, 50]));
 
         client.write_all(&encode(INPUT, b"x")).unwrap();
         let until = std::time::Instant::now() + Duration::from_secs(5);
@@ -823,6 +850,7 @@ mod tests {
             std::thread::sleep(Duration::from_millis(10));
         }
         assert_eq!(session.size(), (40, 120), "typing at the desk took it back");
+        while read_frame(&mut client).unwrap() != (SIZE, vec![0, 40, 0, 120]) {}
         assert!(session.desk_sets_size());
         drop(client);
         let _ = served.join();

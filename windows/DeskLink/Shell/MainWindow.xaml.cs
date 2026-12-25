@@ -21,6 +21,7 @@ public sealed partial class MainWindow : Window
         ["files"] = typeof(FilesPage),
         ["notes"] = typeof(NotesPage),
         ["notifications"] = typeof(NotificationsPage),
+        ["terminals"] = typeof(TerminalsPage),
     };
 
     readonly PairQuestion question;
@@ -213,8 +214,9 @@ public sealed partial class MainWindow : Window
 
     void TogglePane(TitleBar sender, object args) => Nav.IsPaneOpen = !Nav.IsPaneOpen;
 
-    void FocusFind(KeyboardAccelerator sender, KeyboardAcceleratorInvokedEventArgs args) =>
-        args.Handled = Find.Focus(FocusState.Keyboard);
+    void FocusFind(KeyboardAccelerator sender, KeyboardAcceleratorInvokedEventArgs args) => args.Handled = FocusFind();
+
+    public bool FocusFind() => Find.Focus(FocusState.Keyboard);
 }
 
 /// <summary>A page that can be sent to one of its things. It gets the same as its navigation parameter when it is not yet there.</summary>

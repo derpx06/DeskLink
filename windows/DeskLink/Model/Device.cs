@@ -53,5 +53,5 @@ public sealed record Ask(string Device, string Key, string Words);
 [JsonSourceGenerationOptions(PropertyNamingPolicy = JsonKnownNamingPolicy.SnakeCaseLower)]
 [JsonSerializable(typeof(State)), JsonSerializable(typeof(Transfer[])), JsonSerializable(typeof(History)), JsonSerializable(typeof(JsonNode))]
 [JsonSerializable(typeof(NoteList)), JsonSerializable(typeof(Note)), JsonSerializable(typeof(NoteLook)), JsonSerializable(typeof(NoteEdit)), JsonSerializable(typeof(NoteSaved)), JsonSerializable(typeof(NoteAttached)), JsonSerializable(typeof(ReminderForm)), JsonSerializable(typeof(Completion[]))]
-[JsonSerializable(typeof(Clips)), JsonSerializable(typeof(Snippet[])), JsonSerializable(typeof(Message)), JsonSerializable(typeof(Question)), JsonSerializable(typeof(Deed))]
+[JsonSerializable(typeof(Clips)), JsonSerializable(typeof(Snippet[])), JsonSerializable(typeof(Message)), JsonSerializable(typeof(Question)), JsonSerializable(typeof(Deed)), JsonSerializable(typeof(TerminalList))]
 sealed partial class Wire : JsonSerializerContext;

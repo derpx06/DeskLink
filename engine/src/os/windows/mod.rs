@@ -17,6 +17,29 @@ pub(crate) mod terminal;
 pub(crate) mod text_focus;
 pub(crate) mod wifi;
 
+/// Points GStreamer at its parts beside the app (windows/gstreamer.py puts them there), and at nobody else's: another
+/// one on this computer may be of another version. Without them, as in a developer's build, it looks where it is set up.
+pub(crate) fn use_own_parts() {
+    let Some(app) = std::env::current_exe()
+        .ok()
+        .and_then(|exe| Some(exe.parent()?.to_path_buf()))
+        .filter(|app| app.join("gstreamer").is_dir())
+    else {
+        return;
+    };
+    std::env::set_var("GST_PLUGIN_SYSTEM_PATH_1_0", app.join("gstreamer"));
+    std::env::remove_var("GST_PLUGIN_PATH_1_0");
+    std::env::remove_var("GST_PLUGIN_PATH");
+    std::env::set_var("GIO_EXTRA_MODULES", app.join("gio"));
+    if let Some(cache) = dirs::cache_dir() {
+        // What the parts can do is looked up once and kept here.
+        std::env::set_var(
+            "GST_REGISTRY_1_0",
+            cache.join("DeskLink").join("gstreamer.bin"),
+        );
+    }
+}
+
 /// The registry and other Win32 calls take NUL-terminated UTF-16.
 fn wide(text: &str) -> Vec<u16> {
     text.encode_utf16().chain([0]).collect()

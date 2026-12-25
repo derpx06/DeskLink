@@ -1,0 +1,107 @@
+<Page x:Class="DeskLink.Pages.TerminalsPage"
+      xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+      xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+      xmlns:model="using:DeskLink.Model"
+      xmlns:terminals="using:DeskLink.Views.Terminals"
+      xmlns:views="using:DeskLink.Views">
+    <Grid x:Name="Whole" SizeChanged="Fit">
+        <!-- Every terminal, as cards. -->
+        <ScrollViewer x:Name="All">
+            <StackPanel x:Name="Body" MaxWidth="1160" Padding="44,28,44,40" Spacing="16">
+                <Grid ColumnDefinitions="*,Auto">
+                    <TextBlock x:Name="Heading" Text="Terminals" Style="{StaticResource DlPageTitle}" />
+                    <SplitButton x:Name="New" Grid.Column="1" Height="40" VerticalAlignment="Center" Click="Start" AutomationProperties.Name="New terminal"
+                                 ToolTipService.ToolTip="Start a shared terminal here">
+                        <StackPanel Orientation="Horizontal" Spacing="8"><FontIcon Glyph="&#xE710;" FontSize="14" /><TextBlock Text="New terminal" FontWeight="SemiBold" /></StackPanel>
+                        <SplitButton.Flyout><MenuFlyout x:Name="Folders" Placement="BottomEdgeAlignedRight" /></SplitButton.Flyout>
+                    </SplitButton>
+                </Grid>
+                <Border x:Name="Refused" Style="{StaticResource DlCard}" Background="{ThemeResource DlWarnSoftBrush}" Padding="16,12" Visibility="Collapsed">
+                    <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="14">
+                        <FontIcon Glyph="&#xE72E;" FontSize="18" Foreground="{ThemeResource DlWarnBrush}" />
+                        <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                            <TextBlock x:Name="RefusedTitle" Style="{StaticResource DlStrong}" />
+                            <TextBlock x:Name="RefusedWords" Style="{StaticResource DlDim}" />
+                        </StackPanel>
+                        <Button x:Name="Allow" Grid.Column="2" Content="Allow" Style="{StaticResource AccentButtonStyle}" Click="AllowIt" />
+                    </Grid>
+                </Border>
+                <AutoSuggestBox x:Name="Search" PlaceholderText="Find a terminal" QueryIcon="Find" Width="320" HorizontalAlignment="Left" TextChanged="Sought" Visibility="Collapsed" />
+                <Grid x:Name="Cards" ColumnSpacing="16" RowSpacing="16" />
+                <views:Nothing x:Name="Empty" Glyph="&#xE756;" Visibility="Collapsed" />
+                <TextBlock x:Name="Note" Style="{StaticResource DlSmall}" />
+            </StackPanel>
+        </ScrollViewer>
+
+        <!-- The open one. -->
+        <Grid x:Name="One" Visibility="Collapsed" Padding="20,14,20,20" RowDefinitions="Auto,*,Auto" ColumnDefinitions="*,Auto" RowSpacing="12">
+            <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8" Grid.ColumnSpan="2">
+                <Button Style="{StaticResource DlQuiet}" Click="Back" Height="36" ToolTipService.ToolTip="Back to all terminals">
+                    <StackPanel Orientation="Horizontal" Spacing="8"><FontIcon Glyph="&#xE72B;" FontSize="14" /><TextBlock x:Name="BackWords" Text="All terminals" /></StackPanel>
+                </Button>
+                <ScrollViewer Grid.Column="1" HorizontalScrollMode="Auto" HorizontalScrollBarVisibility="Hidden" VerticalScrollMode="Disabled" VerticalScrollBarVisibility="Disabled">
+                    <StackPanel x:Name="Tabs" Orientation="Horizontal" Spacing="6">
+                        <StackPanel.Resources><ResourceDictionary Source="/Theme/Tinted.xaml" /></StackPanel.Resources>
+                    </StackPanel>
+                </ScrollViewer>
+                <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="8">
+                    <StackPanel.Resources><ResourceDictionary Source="/Theme/Tinted.xaml" /></StackPanel.Resources>
+                    <Button x:Name="Another" Width="36" Height="36" Padding="0" Click="StartAnother" ToolTipService.ToolTip="New terminal" AutomationProperties.Name="New terminal"><FontIcon Glyph="&#xE710;" FontSize="14" /></Button>
+                    <ToggleButton x:Name="Details" Width="36" Height="36" Padding="0" Click="Fold" ToolTipService.ToolTip="Details" AutomationProperties.Name="Details"><FontIcon Glyph="&#xE946;" FontSize="16" /></ToggleButton>
+                </StackPanel>
+            </Grid>
+            <Border Grid.Row="1" CornerRadius="16" Background="#0E0F11" BorderBrush="{ThemeResource DlCardLineBrush}" BorderThickness="1" RequestedTheme="Dark">
+                <Grid RowDefinitions="Auto,*,Auto">
+                    <Grid ColumnDefinitions="*,Auto,Auto,Auto" ColumnSpacing="6" Padding="16,6,8,6" BorderBrush="#1FFFFFFF" BorderThickness="0,0,0,1">
+                        <TextBlock x:Name="Called" Style="{StaticResource DlStrong}" VerticalAlignment="Center" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" />
+                        <TextBlock x:Name="Size" Grid.Column="1" Style="{StaticResource DlSmall}" VerticalAlignment="Center" Margin="0,0,8,0" TextWrapping="NoWrap" />
+                        <Button Grid.Column="2" Style="{StaticResource SubtleButtonStyle}" Width="36" Height="36" Padding="0" Click="OpenWindow" ToolTipService.ToolTip="Open in terminal window" AutomationProperties.Name="Open in terminal window"><FontIcon Glyph="&#xE8A7;" FontSize="16" /></Button>
+                        <Button Grid.Column="3" Style="{StaticResource SubtleButtonStyle}" Height="36" Click="EndIt" ToolTipService.ToolTip="End this session">
+                            <StackPanel Orientation="Horizontal" Spacing="8"><FontIcon Glyph="&#xE71A;" FontSize="14" Foreground="{ThemeResource DlBadBrush}" /><TextBlock Text="End" Foreground="{ThemeResource DlBadBrush}" /></StackPanel>
+                        </Button>
+                    </Grid>
+                    <terminals:TerminalView x:Name="Terminal" Grid.Row="1" />
+                    <Grid Grid.Row="2" ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8" Padding="16,6,8,6" MinHeight="36" BorderBrush="#1FFFFFFF" BorderThickness="0,1,0,0">
+                        <Ellipse x:Name="FootDot" Width="8" Height="8" />
+                        <TextBlock x:Name="Foot" Grid.Column="1" Style="{StaticResource DlSmall}" VerticalAlignment="Center" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" />
+                        <Button x:Name="TakeSize" Grid.Column="2" Content="Use this window's size" Style="{StaticResource SubtleButtonStyle}" Padding="10,4" FontSize="12" Click="TakeIt"
+                                ToolTipService.ToolTip="Take the size back from the device" Visibility="Collapsed" />
+                    </Grid>
+                </Grid>
+            </Border>
+            <!-- Who has it open, and its facts: beside it, or under it where there is no room. -->
+            <ScrollViewer x:Name="Side" Grid.Row="1" Grid.Column="1" Width="280" Margin="16,0,0,0">
+                <StackPanel Spacing="16">
+                    <Border Style="{StaticResource DlCard}" Padding="16">
+                        <StackPanel Spacing="12">
+                            <TextBlock Text="Open on" Style="{StaticResource DlCardTitle}" FontSize="22" />
+                            <Grid ColumnDefinitions="Auto,*" ColumnSpacing="12">
+                                <FontIcon Glyph="&#xE7F8;" FontSize="18" Foreground="{ThemeResource DlDimBrush}" />
+                                <StackPanel Grid.Column="1"><TextBlock Text="This computer" Style="{StaticResource DlStrong}" /><TextBlock Text="Open here" Style="{StaticResource DlSmall}" /></StackPanel>
+                            </Grid>
+                            <ItemsRepeater x:Name="On">
+                                <ItemsRepeater.Layout><StackLayout Spacing="8" /></ItemsRepeater.Layout>
+                                <ItemsRepeater.ItemTemplate>
+                                    <DataTemplate x:DataType="model:TerminalUser">
+                                        <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="12">
+                                            <FontIcon Glyph="&#xE8EA;" FontSize="18" Foreground="{ThemeResource DlAccentBrush}" />
+                                            <StackPanel Grid.Column="1"><TextBlock Text="{x:Bind Name}" Style="{StaticResource DlStrong}" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" /><TextBlock Text="Viewing" Style="{StaticResource DlSmall}" /></StackPanel>
+                                            <Button Grid.Column="2" Content="Detach" Tag="{x:Bind Id}" Click="Detach" ToolTipService.ToolTip="{x:Bind DetachLabel}" AutomationProperties.Name="{x:Bind DetachLabel}" />
+                                        </Grid>
+                                    </DataTemplate>
+                                </ItemsRepeater.ItemTemplate>
+                            </ItemsRepeater>
+                            <Border Height="1" Background="{ThemeResource DlCardLineBrush}" />
+                            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+                                <StackPanel><TextBlock Text="Public" Style="{StaticResource DlStrong}" /><TextBlock Text="Every paired phone can see it and type in it" Style="{StaticResource DlSmall}" /></StackPanel>
+                                <ToggleSwitch x:Name="Public" Grid.Column="1" MinWidth="0" OnContent="" OffContent="" Toggled="SetPublic" AutomationProperties.Name="Public" />
+                            </Grid>
+                            <TextBlock x:Name="Hint" Style="{StaticResource DlSmall}" />
+                        </StackPanel>
+                    </Border>
+                    <Border Style="{StaticResource DlCard}" Padding="16,12"><StackPanel x:Name="Facts" Spacing="10" /></Border>
+                </StackPanel>
+            </ScrollViewer>
+        </Grid>
+    </Grid>
+</Page>

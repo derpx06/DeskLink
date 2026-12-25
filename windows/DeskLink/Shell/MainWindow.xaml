@@ -51,7 +51,7 @@
                 <NavigationViewItem Content="Contacts" Tag="contacts"><NavigationViewItem.Icon><FontIcon Glyph="&#xE77B;" /></NavigationViewItem.Icon></NavigationViewItem>
             </NavigationView.MenuItems>
             <NavigationView.PaneFooter>
-                <Button x:Name="SendFiles" Style="{StaticResource AccentButtonStyle}" Margin="4,4,4,8" Height="40" HorizontalAlignment="Stretch"
+                <Button x:Name="SendFiles" Style="{StaticResource AccentButtonStyle}" Margin="4,4,4,8" Height="40" MinWidth="40" HorizontalAlignment="Stretch"
                         Padding="0" Click="PickAndSend" AutomationProperties.Name="Send files" ToolTipService.ToolTip="Send files (Ctrl+O)">
                     <StackPanel Orientation="Horizontal" Spacing="10">
                         <!-- The closed pane has room for the drawing only. -->

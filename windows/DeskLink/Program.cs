@@ -11,6 +11,8 @@ static class Program
     static void Main(string[] args)
     {
         WinRT.ComWrappersSupport.InitializeComWrappers();
+        // Asked why it was started, Windows ends a program that a press on a notification woke and that takes none yet.
+        if (Toasts.Woke(args)) Toasts.Start();
         var by = AppInstance.GetCurrent().GetActivatedEventArgs();
         // One DeskLink per person: another start shows the window of the one that runs. Two would share one identity.
         var running = AppInstance.FindOrRegisterForKey("DeskLink");

@@ -10,11 +10,14 @@ pub(crate) mod needs;
 pub(crate) mod notes;
 pub(crate) mod notifications;
 pub(crate) mod progress;
+pub(crate) mod terminals;
 pub(crate) mod tray;
 pub(crate) mod when;
 mod words;
 
-pub(crate) use crate::peer_words::{device_kind, device_type_icon, device_type_label};
+#[cfg(test)]
+pub(crate) use crate::peer_words::device_kind;
+pub(crate) use crate::peer_words::{device_type_icon, device_type_label};
 pub(crate) use home::{battery_line, phone_away, subtitle, title_words};
 pub(crate) use link::{
     link_bars, reinstalled_words, rtt_chip, session_line, status_words, LinkState, Presentation,

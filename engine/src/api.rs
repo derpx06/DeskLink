@@ -20,7 +20,7 @@ use crate::device_links::{
 use crate::present;
 use crate::state::{act, state};
 use crate::viewer::{self, Viewer};
-use crate::{bucket, clips, files, messages, notes, notices};
+use crate::{bucket, clips, files, messages, notes, notices, terminals};
 
 /// Raised when a call or a message changes shape, so a window never talks to an engine it does not fit.
 const VERSION: u32 = 1;
@@ -106,6 +106,7 @@ pub extern "C" fn desklink_stop() {
     crate::guard("stop: glide", (), glide::shutdown);
     crate::guard("stop: screens", (), webrtc::coordinator::stop_all_for_quit);
     crate::guard("stop: notes", (), vault::flush);
+    crate::guard("stop: terminals", (), terminals::let_go);
     engine.daemon.send(DaemonCommand::Stop);
     engine.main.quit();
 }
@@ -140,6 +141,8 @@ fn start(say: Say) -> Result<(), String> {
     if ENGINE.get().is_some() {
         return Err("DeskLink is already running".into());
     }
+    #[cfg(windows)]
+    crate::os::use_own_parts();
     gst::init()
         .map_err(|error| format!("DeskLink's sound and picture parts could not start: {error}"))?;
     let main = glib::MainLoop::new(None, false);
@@ -362,6 +365,15 @@ fn answer(call: Call) -> Result<Value, String> {
         "unlist_file" => {
             let (device, ts, path): (String, u64, String) = with(call.with)?;
             files::unlist(&device, ts, &path);
+        }
+        // The Terminals page, and what is done there (`terminals::act`). It reads every screen: not for the window's thread.
+        "terminals" => return terminals::page(&engine.daemon, &with::<String>(call.with)?),
+        name if name.starts_with("terminal_") => {
+            return terminals::act(&name["terminal_".len()..], call.with, |id| {
+                if let Some(engine) = ENGINE.get() {
+                    tell(engine.say, &json!({ "terminal": id }));
+                }
+            });
         }
         // A window on a device's screen (`viewer`): opened, looked at a few times a second, closed.
         "viewer_open" => {

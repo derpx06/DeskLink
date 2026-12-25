@@ -71,6 +71,8 @@ pub(crate) fn connect(nonce: &str, introducer: &str, name: &str) -> Question {
 }
 
 /// A device scanned a Wi-Fi code for this computer. The password stays out of the question.
+/// (The Linux window still asks with its own card, `window::notices`.)
+#[cfg_attr(target_os = "linux", allow(dead_code))]
 pub(crate) fn join(network: &Wifi) -> Question {
     Question {
         id: "wifi".into(),

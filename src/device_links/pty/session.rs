@@ -616,6 +616,12 @@ impl LocalSession {
     /// the next snapshot would describe a screen of the old shape.
     pub(crate) fn resize(&self, rows: u16, cols: u16) -> Result<(), String> {
         let (rows, cols) = clamp_size(rows, cols);
+        // Held throughout: what the program draws for the new size must not be
+        // read into a screen, or sent to a client, that still has the old one.
+        let mut output = self
+            .output
+            .lock()
+            .map_err(|_| "DeskLink terminal output lock poisoned".to_string())?;
         self.master
             .lock()
             .map_err(|_| "DeskLink terminal master lock poisoned".to_string())?
@@ -626,16 +632,12 @@ impl LocalSession {
                 pixel_height: 0,
             })
             .map_err(|error| format!("Could not resize the DeskLink terminal: {error}"))?;
-        self.output
-            .lock()
-            .map_err(|_| "DeskLink terminal output lock poisoned".to_string())?
-            .parser
-            .screen_mut()
-            .set_size(rows, cols);
+        output.parser.screen_mut().set_size(rows, cols);
         *self
             .size
             .lock()
             .map_err(|_| "DeskLink terminal size lock poisoned".to_string())? = (rows, cols);
+        drop(output);
         changed();
         Ok(())
     }

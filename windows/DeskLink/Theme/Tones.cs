@@ -10,12 +10,13 @@ static class Show
     public static Visibility Unless(bool hidden) => If(!hidden);
     public static Visibility IfAny(string? words) => If(!string.IsNullOrEmpty(words));
 
-    /// <summary>The colour of a state: "good", "warn", "bad", else quiet. Always beside a word that says the same.</summary>
+    /// <summary>The colour of a state: "good", "warn", "bad", "live", else quiet. Always beside a word that says the same.</summary>
     public static Brush Tone(string? tone, ElementTheme theme) => Brush(tone switch
     {
         "good" => "DlGoodBrush",
         "warn" => "DlWarnBrush",
         "bad" => "DlBadBrush",
+        "live" => "DlAccentBrush",
         _ => "DlHintBrush",
     }, theme);
 

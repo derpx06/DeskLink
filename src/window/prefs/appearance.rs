@@ -1135,7 +1135,7 @@ pub(in crate::window) fn look_rows() -> [adw::SwitchRow; 2] {
     serif.connect_active_notify(|row| {
         accent::save_flag("serif", row.is_active());
         if let Some(window) = row.root() {
-            accent::apply_look_flags(&window);
+            ui_kit::apply_look_flags(&window);
         }
     });
     let density = adw::SwitchRow::builder()

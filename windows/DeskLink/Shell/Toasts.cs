@@ -4,7 +4,6 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using DeskLink.Engine;
 using DeskLink.Model;
-using Microsoft.UI.Dispatching;
 using Microsoft.Windows.AppLifecycle;
 using Microsoft.Windows.AppNotifications;
 using Microsoft.Windows.AppNotifications.Builder;
@@ -17,14 +16,18 @@ static class Toasts
     static readonly string Icons = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "DeskLink", "icons");
     static bool on;
 
-    public static void Start(DispatcherQueue window)
+    /// <summary>Whether Windows started this copy for a press on one.</summary>
+    public static bool Woke(string[] args) => args.Any(arg => arg.StartsWith("----AppNotificationActivated:"));
+
+    public static void Start()
     {
+        if (on) return;
         try
         {
             if (!AppNotificationManager.IsSupported()) { Log.Write("Windows shows no notifications for DeskLink here"); return; }
             var windows = AppNotificationManager.Default;
             // Before Register: Windows starts another copy for a press nobody listens to.
-            windows.NotificationInvoked += (_, pressed) => window.TryEnqueue(() => Pressed(pressed));
+            windows.NotificationInvoked += (_, pressed) => App.Main?.DispatcherQueue.TryEnqueue(() => Pressed(pressed));
             windows.Register("DeskLink", new Uri(Path.Combine(AppContext.BaseDirectory, "Assets", "DeskLink.ico")));
             on = true;
         }

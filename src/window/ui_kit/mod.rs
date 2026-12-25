@@ -898,5 +898,16 @@ pub(crate) fn progress_row(fraction: f64) -> gtk::Box {
     row
 }
 
+/// Puts the Serif titles choice on `window` as a class (`dl-plain-titles`
+/// when off) for the stylesheets.
+pub(crate) fn apply_look_flags(window: &impl gtk::prelude::IsA<gtk::Widget>) {
+    use gtk::prelude::WidgetExt;
+    if accent::load_flag("serif", true) {
+        window.remove_css_class("dl-plain-titles");
+    } else {
+        window.add_css_class("dl-plain-titles");
+    }
+}
+
 #[cfg(test)]
 mod tests;

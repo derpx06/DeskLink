@@ -20,10 +20,12 @@ use super::notes_reminder as rem;
 use super::ui_kit::{self, ButtonKind};
 use super::{clipboard, toast_from, DesklinkWindow};
 use crate::device_links::notes::{self, Note};
+#[cfg(test)]
+use crate::present::notes::plain_words;
+pub(in crate::window) use crate::present::notes::preview_of;
 use crate::present::notes::{
     self as shared, card_preview, grid_preview, modified_words, now_secs, View, INDEX_LIMIT,
 };
-pub(in crate::window) use crate::present::notes::{plain_words, preview_of};
 
 /// Reminders are checked this often.
 const REMIND_EVERY: u32 = 15;

@@ -79,3 +79,7 @@ windows-sys = { version = "0.61", features = [
 ] }
 
 [workspace]
+
+[lints.rust]
+# The Linux app's own terminal widget; its files are compiled here too.
+unexpected_cfgs = { level = "warn", check-cfg = ['cfg(feature, values("vte"))'] }
