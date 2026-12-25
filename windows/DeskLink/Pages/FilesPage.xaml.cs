@@ -56,15 +56,7 @@ public sealed partial class FilesPage : Page
     void DrawMoving(Transfer[] all)
     {
         var rows = all.Where(row => row.DeviceId == device!.Id || row.DeviceId.Length == 0).ToList();
-        foreach (var gone in Moving.Children.Cast<TransferCard>().Where(card => rows.All(row => row.Id != card.Id)).ToList())
-            Moving.Children.Remove(gone);
-        foreach (var row in rows)
-        {
-            var card = Moving.Children.Cast<TransferCard>().FirstOrDefault(card => card.Id == row.Id);
-            if (card is null) Moving.Children.Add(card = new TransferCard());
-            card.Draw(row);
-        }
-        Moving.Visibility = Show.If(rows.Count > 0);
+        TransferCard.Follow(Moving, rows);
         if (rows.Count > 0 && !Desk.Pretending) follow.Start(); else follow.Stop();
     }
 

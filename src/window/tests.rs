@@ -696,28 +696,6 @@ fn send_again_ignores_a_path_nobody_offered() {
     assert!(take_retry(&format!("p\n/f{}", MAX_RETRIES + 4)));
 }
 
-#[test]
-fn a_saved_file_says_downloads_even_when_downloads_is_a_link() {
-    use std::path::Path;
-    let base = std::env::temp_dir().join(format!("desklink-saved-{}", uuid::Uuid::new_v4()));
-    let real = base.join("disk/files");
-    std::fs::create_dir_all(real.join("DeskLink")).unwrap();
-    let link = base.join("Downloads");
-    std::os::unix::fs::symlink(&real, &link).unwrap();
-    let received = link.join("DeskLink");
-    let file = std::fs::canonicalize(&real).unwrap().join("DeskLink/a.pdf");
-    assert_eq!(saved_in_with(&file, Some(&received)), "Downloads/DeskLink");
-    // An older file, loose in Downloads, still says Downloads.
-    let old = std::fs::canonicalize(&real).unwrap().join("old.pdf");
-    assert_eq!(saved_in_with(&old, Some(&received)), "Downloads");
-    assert_eq!(saved_in_with(&file, None), "DeskLink");
-    assert_eq!(
-        saved_in_with(Path::new("/home/u/Music/a.pdf"), Some(&received)),
-        "Music"
-    );
-    let _ = std::fs::remove_dir_all(&base);
-}
-
 /// Every error on the Home hero reads as a sentence; the library's words
 /// are only in the details.
 #[test]

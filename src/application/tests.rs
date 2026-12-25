@@ -1,28 +1,4 @@
-//! Tests of the application: Bucket questions, crash reports, colour contrast of the palette, and session lines.
-
-fn ask(device: &str, bucket: bool) -> crate::device_links::folders::Offer {
-    crate::device_links::folders::Offer {
-        device: device.into(),
-        id: "bucket".into(),
-        name: "Bucket".into(),
-        bucket,
-    }
-}
-
-/// A phone asking for a Bucket is told about once; asking again after the
-/// question went away is a new question; a folder offer is not a Bucket.
-#[test]
-fn a_bucket_question_is_notified_once_per_ask() {
-    let mut told = std::collections::HashSet::new();
-    let first = new_bucket_questions(&[ask("p1", true), ask("p2", false)], &mut told);
-    assert_eq!(first.len(), 1);
-    assert_eq!(first[0].device, "p1");
-    // Still asked on the next tick: not again.
-    assert!(new_bucket_questions(&[ask("p1", true)], &mut told).is_empty());
-    // Answered (the offer is gone), then asked again later.
-    assert!(new_bucket_questions(&[], &mut told).is_empty());
-    assert_eq!(new_bucket_questions(&[ask("p1", true)], &mut told).len(), 1);
-}
+//! Tests of the application: crash reports and colour contrast of the palette.
 
 use super::*;
 
@@ -190,82 +166,6 @@ fn descriptions_read_at_4_5_to_1_and_are_not_faded() {
     ] {
         assert!(css.contains(selector), "{selector}");
     }
-}
-
-/// An Insert waiting on the phone shows in the indicator too, so the tray
-/// and the notification offer to end it.
-#[test]
-fn the_session_line_includes_a_capture_waiting_on_the_phone() {
-    use crate::device_links::device::{CaptureUse, DeviceView};
-    let info = crate::device_links::device_info::DeviceInfo::local("p".into(), "Pixel".into());
-    let mut device = DeviceView::from_info(&info, "10.0.0.2".into(), true);
-    device.capture = Some(CaptureUse {
-        kind: "scan".into(),
-        receiving: false,
-    });
-    assert_eq!(
-        session_line(&device).as_deref(),
-        Some("Pixel — waiting for a scan")
-    );
-    device.capture = Some(CaptureUse {
-        kind: "photo".into(),
-        receiving: true,
-    });
-    assert_eq!(
-        session_line(&device).as_deref(),
-        Some("Pixel — waiting for a photo")
-    );
-}
-
-/// The indicator also says when this computer's sound or microphone goes
-/// to a phone, or the phone's sound plays here (not only the screen and
-/// terminals), so a closed window does not hide it.
-#[test]
-fn the_session_line_includes_sound() {
-    use crate::device_links::device::{DeviceView, SoundUse};
-    let info = crate::device_links::device_info::DeviceInfo::local("p".into(), "Pixel".into());
-    let mut device = DeviceView::from_info(&info, "10.0.0.2".into(), true);
-    assert_eq!(session_line(&device), None);
-    device.sound = Some(SoundUse {
-        sending: Some("mic".into()),
-        hearing: None,
-        hearing_live: false,
-        muted: false,
-    });
-    assert_eq!(
-        session_line(&device).as_deref(),
-        Some("Pixel — sending its microphone")
-    );
-    device.sound = Some(SoundUse {
-        sending: Some("system".into()),
-        hearing: None,
-        hearing_live: false,
-        muted: false,
-    });
-    assert_eq!(
-        session_line(&device).as_deref(),
-        Some("Pixel — sending its sound")
-    );
-    device.sound = Some(SoundUse {
-        sending: None,
-        hearing: Some("system".into()),
-        hearing_live: true,
-        muted: false,
-    });
-    device.terminal_sessions_attached = 2;
-    assert_eq!(
-        session_line(&device).as_deref(),
-        Some("Pixel — using 2 terminals, playing the device's sound")
-    );
-    // Asked for but not flowing yet: nothing to indicate.
-    device.terminal_sessions_attached = 0;
-    device.sound = Some(SoundUse {
-        sending: None,
-        hearing: Some("system".into()),
-        hearing_live: false,
-        muted: false,
-    });
-    assert_eq!(session_line(&device), None);
 }
 
 /// A click's activation token is used once, by the window shown for it, and

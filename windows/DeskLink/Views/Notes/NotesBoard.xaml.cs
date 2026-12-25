@@ -111,7 +111,7 @@ public sealed partial class NotesBoard : UserControl
 
     async void EmptyTrash()
     {
-        if (!await Explain.Ask(XamlRoot, new("Empty the trash?", "These notes are deleted for good, on your devices too.", "Empty trash"))) return;
+        if (!await Dialogs.Ask(XamlRoot, new("Empty the trash?", "These notes are deleted for good, on your devices too.", "Empty trash"))) return;
         NoteDoing.Do("empty_trash");
         Look(true);
     }
@@ -120,14 +120,14 @@ public sealed partial class NotesBoard : UserControl
     {
         var (same, different) = (list!.Copies.Same, list.Copies.Different);
         var kept = different == 0 ? "" : $" {different} with different text will be kept.";
-        if (!await Explain.Ask(XamlRoot, new("Remove the copies?", $"{same} with the same text as another note will be deleted, here and on your device.{kept}", "Remove"))) return;
+        if (!await Dialogs.Ask(XamlRoot, new("Remove the copies?", $"{same} with the same text as another note will be deleted, here and on your device.{kept}", "Remove"))) return;
         NoteDoing.Do("remove_copies");
         Look(true);
     }
 
     async void DeleteBook(Notebook book)
     {
-        if (!await Explain.Ask(XamlRoot, new($"Delete the notes of {book.Name}?", $"{book.Notes} notes are deleted from this computer for good.", "Delete"))) return;
+        if (!await Dialogs.Ask(XamlRoot, new($"Delete the notes of {book.Name}?", $"{book.Notes} notes are deleted from this computer for good.", "Delete"))) return;
         NoteDoing.Do("delete_book", book.Id);
         Look(true);
     }

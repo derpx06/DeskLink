@@ -369,6 +369,7 @@ pub mod network;
 pub mod packet_handler;
 pub mod pairing_commands;
 mod power;
+pub(crate) mod signs;
 pub mod state;
 pub mod typed_address;
 pub mod validation;

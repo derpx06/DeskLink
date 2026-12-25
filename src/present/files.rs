@@ -476,3 +476,71 @@ impl Pace {
         self.rate
     }
 }
+
+/// Where a received file is, for a person: "Downloads", or the folder's name.
+pub(crate) fn saved_in(path: &std::path::Path) -> String {
+    saved_in_with(
+        path,
+        crate::device_links::transfer_log::downloads_dir().as_deref(),
+    )
+}
+
+/// [`saved_in`] given the received-files folder. A Downloads that is a link is
+/// the same folder as the one its files were put in (the real directory).
+pub(crate) fn saved_in_with(path: &std::path::Path, downloads: Option<&std::path::Path>) -> String {
+    let folder = path.parent();
+    if let (Some(folder), Some(downloads)) = (folder, downloads) {
+        let same = |a: &std::path::Path, b: &std::path::Path| {
+            a == b
+                || std::fs::canonicalize(a)
+                    .ok()
+                    .zip(std::fs::canonicalize(b).ok())
+                    .is_some_and(|(a, b)| a == b)
+        };
+        if same(folder, downloads) {
+            // The received-files folder, inside Downloads.
+            return format!(
+                "Downloads/{}",
+                crate::device_links::transfer_log::RECEIVED_FOLDER
+            );
+        }
+        if downloads
+            .parent()
+            .is_some_and(|parent| same(folder, parent))
+        {
+            // A file received before the folder existed: loose in Downloads.
+            return "Downloads".to_string();
+        }
+    }
+    folder
+        .and_then(std::path::Path::file_name)
+        .map(|name| name.to_string_lossy().into_owned())
+        .unwrap_or_else(|| "your downloads folder".to_string())
+}
+
+#[cfg(all(test, unix))]
+mod saved_in_tests {
+    use super::*;
+
+    #[test]
+    fn a_saved_file_says_downloads_even_when_downloads_is_a_link() {
+        use std::path::Path;
+        let base = std::env::temp_dir().join(format!("desklink-saved-{}", uuid::Uuid::new_v4()));
+        let real = base.join("disk/files");
+        std::fs::create_dir_all(real.join("DeskLink")).unwrap();
+        let link = base.join("Downloads");
+        std::os::unix::fs::symlink(&real, &link).unwrap();
+        let received = link.join("DeskLink");
+        let file = std::fs::canonicalize(&real).unwrap().join("DeskLink/a.pdf");
+        assert_eq!(saved_in_with(&file, Some(&received)), "Downloads/DeskLink");
+        // An older file, loose in Downloads, still says Downloads.
+        let old = std::fs::canonicalize(&real).unwrap().join("old.pdf");
+        assert_eq!(saved_in_with(&old, Some(&received)), "Downloads");
+        assert_eq!(saved_in_with(&file, None), "DeskLink");
+        assert_eq!(
+            saved_in_with(Path::new("/home/u/Music/a.pdf"), Some(&received)),
+            "Music"
+        );
+        let _ = std::fs::remove_dir_all(&base);
+    }
+}

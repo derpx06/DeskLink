@@ -51,6 +51,8 @@ static class Files
     static async Task<bool> Refused(XamlRoot root, Device device)
     {
         if (device.Blocker("files") is not { } why) return false;
+        // Asked for from the clock: the reason needs a window to be read in.
+        if (!App.Main.AppWindow.IsVisible) App.Main.Raise();
         await Explain.Show(root, why, device.Id);
         return true;
     }

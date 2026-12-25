@@ -1,5 +1,6 @@
 using DeskLink.Engine;
 using DeskLink.Model;
+using DeskLink.Theme;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
@@ -28,6 +29,20 @@ public sealed partial class TransferCard : UserControl
         Line.Text = words.Pace.Length > 0 ? $"{words.Line} · {words.Pace}" : words.Line;
         AutomationProperties.SetName(Stop, $"Cancel {now.Name}");
         AutomationProperties.SetName(Bar, now.Name);
+    }
+
+    /// <summary>Makes <paramref name="list"/> show these, each in the card it already has.</summary>
+    public static void Follow(Panel list, IReadOnlyCollection<Transfer> rows)
+    {
+        foreach (var gone in list.Children.Cast<TransferCard>().Where(card => rows.All(row => row.Id != card.Id)).ToList())
+            list.Children.Remove(gone);
+        foreach (var row in rows)
+        {
+            var card = list.Children.Cast<TransferCard>().FirstOrDefault(card => card.Id == row.Id);
+            if (card is null) list.Children.Add(card = new TransferCard());
+            card.Draw(row);
+        }
+        list.Visibility = Show.If(rows.Count > 0);
     }
 
     void Cancel(object sender, RoutedEventArgs e)

@@ -36,7 +36,6 @@
 //! Each page module (`overview`, `bucket`, `prefs`, ...) depends on this
 //! module, never on another page's internals.
 
-pub(crate) mod announce;
 mod bucket;
 mod call_audio;
 pub(crate) mod calls;
@@ -98,6 +97,9 @@ mod imp;
 mod navigation;
 mod notices;
 mod refresh;
+pub(crate) use crate::present::files::saved_in;
+use crate::present::messages::{self, Message, Tell, Weight};
+pub(crate) use crate::present::needs::can_send_feature;
 use crate::present::*;
 use blocks::*;
 #[cfg(debug_assertions)]
@@ -297,20 +299,6 @@ pub(crate) fn approve_control(window: &DesklinkWindow, device_id: &str) {
     prefs::approve_remote_control(window, device_id);
 }
 
-pub(crate) fn link_kind_words(url: &str) -> &'static str {
-    match url
-        .split_once(':')
-        .map(|(scheme, _)| scheme.to_ascii_lowercase())
-        .as_deref()
-    {
-        Some("mailto") => "an email link",
-        Some("sms") => "a text message link",
-        Some("geo") => "a map location",
-        Some("tel") => "a device number link",
-        _ => "a link",
-    }
-}
-
 #[derive(Clone, Copy)]
 enum QuickAction {
     Ring,
@@ -366,47 +354,6 @@ fn take_retry(target: &str) -> bool {
         retries.retain(|known| known != target);
         retries.len() != before
     })
-}
-
-/// Where a received file is, for a person: "Downloads", or the folder's name.
-pub(crate) fn saved_in(path: &std::path::Path) -> String {
-    saved_in_with(
-        path,
-        crate::device_links::transfer_log::downloads_dir().as_deref(),
-    )
-}
-
-/// [`saved_in`] given the received-files folder. A Downloads that is a link is
-/// the same folder as the one its files were put in (the real directory).
-fn saved_in_with(path: &std::path::Path, downloads: Option<&std::path::Path>) -> String {
-    let folder = path.parent();
-    if let (Some(folder), Some(downloads)) = (folder, downloads) {
-        let same = |a: &std::path::Path, b: &std::path::Path| {
-            a == b
-                || std::fs::canonicalize(a)
-                    .ok()
-                    .zip(std::fs::canonicalize(b).ok())
-                    .is_some_and(|(a, b)| a == b)
-        };
-        if same(folder, downloads) {
-            // The received-files folder, inside Downloads.
-            return format!(
-                "Downloads/{}",
-                crate::device_links::transfer_log::RECEIVED_FOLDER
-            );
-        }
-        if downloads
-            .parent()
-            .is_some_and(|parent| same(folder, parent))
-        {
-            // A file received before the folder existed: loose in Downloads.
-            return "Downloads".to_string();
-        }
-    }
-    folder
-        .and_then(std::path::Path::file_name)
-        .map(|name| name.to_string_lossy().into_owned())
-        .unwrap_or_else(|| "your downloads folder".to_string())
 }
 
 /// How long the window may stay hidden before it gives its memory back.
@@ -585,28 +532,6 @@ fn named_widgets(root: &gtk::Widget, prefix: &str) -> Vec<gtk::Widget> {
         }
     }
     found
-}
-
-/// Whether the window offers what `packet_type` does for `device`: this
-/// build sends it, the phone's identity lists it, and for the phone-screen
-/// capability the effective screen permission is not a refusal (its build
-/// lacks it after the handover, or it reports the screen blocked). While the
-/// handover is pending the tile stays and says "Connecting…".
-pub(crate) fn can_send_feature(device: &DeviceView, packet_type: &str) -> bool {
-    use crate::device_links::permissions::{Effective, Key, Why};
-    FeatureRegistry::desktop()
-        .outgoing_capabilities()
-        .iter()
-        .any(|capability| capability == packet_type)
-        && device
-            .incoming_capabilities
-            .iter()
-            .any(|capability| capability == packet_type)
-        && !(packet_type == crate::device_links::packet::PACKET_TYPE_MOUSEPAD_REQUEST
-            && matches!(
-                device.permission(Key::Screen),
-                Some(Effective::Disabled(Why::Peer(_) | Why::Here(_)))
-            ))
 }
 
 /// Whether `packet_type` can run on `device` now, by the window's own check: this build sends it,

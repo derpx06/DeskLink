@@ -50,9 +50,9 @@ public sealed partial class NotificationRow : UserControl
         }
     }
 
-    string From => string.Join(" · ", new[] { item.Shown.App == item.Shown.Title ? "" : item.Shown.App, item.Shown.When }.Where(words => words.Length > 0));
+    string From => string.Join(" · ", new[] { item.Shown.App == item.Shown.Title || ActualWidth < 400 ? "" : item.Shown.App, item.Shown.When }.Where(words => words.Length > 0));
     /// <summary>The title gives way before the app and the time do.</summary>
-    double TitleRoom => Math.Max(80, ActualWidth - 330);
+    double TitleRoom => Math.Max(ActualWidth * .45, ActualWidth - 330);
 
     void Unfold(object sender, TappedRoutedEventArgs e) => Words.MaxLines = Words.MaxLines == 0 ? 2 : 0;
 

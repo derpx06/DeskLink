@@ -133,7 +133,7 @@ public sealed partial class NoteCardView : UserControl
 
     async void DeleteForGood()
     {
-        if (await Explain.Ask(XamlRoot, new("Delete this note for good?", "It is deleted on your devices too, and cannot be brought back.", "Delete"))) Do("delete_forever", card.Id);
+        if (await Dialogs.Ask(XamlRoot, new("Delete this note for good?", "It is deleted on your devices too, and cannot be brought back.", "Delete"))) Do("delete_forever", card.Id);
     }
 }
 

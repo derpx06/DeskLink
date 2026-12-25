@@ -338,6 +338,57 @@ pub(crate) fn status_words(device: &DeviceView) -> String {
     super::when::last_seen_words(device).unwrap_or_else(|| "Not connected".to_string())
 }
 
+/// The indicator's line for `device`, if it is using this computer.
+pub(crate) fn session_line(device: &DeviceView) -> Option<String> {
+    use crate::device_links::device::DesktopSession;
+    let screen = match device.desktop_session {
+        DesktopSession::None => None,
+        DesktopSession::Viewing => Some("viewing the screen"),
+        DesktopSession::Controlling => Some("controlling the screen"),
+    };
+    let terminals = match device.terminal_sessions_attached {
+        0 => None,
+        1 => Some("1 terminal".to_string()),
+        count => Some(format!("{count} terminals")),
+    };
+    // Sound is a use of this computer too: its sound or microphone going to
+    // the phone, or the phone's playing here. With the window closed the
+    // top bar and the tray are all that say so.
+    let sound = device.sound.as_ref().and_then(|sound| {
+        match (sound.sending.as_deref(), sound.hearing.as_deref()) {
+            (Some("mic"), _) => Some("sending its microphone"),
+            (Some(_), _) => Some("sending its sound"),
+            (None, Some(_)) if sound.hearing_live => Some("playing the device's sound"),
+            _ => None,
+        }
+    });
+    // An Insert waiting on the phone (a photo, a scan) is a use too.
+    let capture = device
+        .capture
+        .as_ref()
+        .map(|capture| match capture.kind.as_str() {
+            "scan" => "waiting for a scan",
+            "text" => "waiting for text from a picture",
+            "qr" => "waiting for a QR code",
+            _ => "waiting for a photo",
+        });
+    let mut parts: Vec<String> = Vec::new();
+    parts.extend(screen.map(str::to_string));
+    if let Some(terminals) = terminals {
+        parts.push(if screen.is_some() {
+            terminals
+        } else {
+            format!("using {terminals}")
+        });
+    }
+    parts.extend(sound.map(str::to_string));
+    parts.extend(capture.map(str::to_string));
+    if parts.is_empty() {
+        return None;
+    }
+    Some(format!("{} — {}", device.name, parts.join(", ")))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -593,5 +644,81 @@ mod tests {
         }
         phone.quiet = true;
         assert_eq!(link_bars(&phone), 1, "being checked");
+    }
+
+    /// An Insert waiting on the phone shows in the indicator too, so the tray
+    /// and the notification offer to end it.
+    #[test]
+    fn the_session_line_includes_a_capture_waiting_on_the_phone() {
+        use crate::device_links::device::{CaptureUse, DeviceView};
+        let info = crate::device_links::device_info::DeviceInfo::local("p".into(), "Pixel".into());
+        let mut device = DeviceView::from_info(&info, "10.0.0.2".into(), true);
+        device.capture = Some(CaptureUse {
+            kind: "scan".into(),
+            receiving: false,
+        });
+        assert_eq!(
+            session_line(&device).as_deref(),
+            Some("Pixel — waiting for a scan")
+        );
+        device.capture = Some(CaptureUse {
+            kind: "photo".into(),
+            receiving: true,
+        });
+        assert_eq!(
+            session_line(&device).as_deref(),
+            Some("Pixel — waiting for a photo")
+        );
+    }
+
+    /// The indicator also says when this computer's sound or microphone goes
+    /// to a phone, or the phone's sound plays here (not only the screen and
+    /// terminals), so a closed window does not hide it.
+    #[test]
+    fn the_session_line_includes_sound() {
+        use crate::device_links::device::{DeviceView, SoundUse};
+        let info = crate::device_links::device_info::DeviceInfo::local("p".into(), "Pixel".into());
+        let mut device = DeviceView::from_info(&info, "10.0.0.2".into(), true);
+        assert_eq!(session_line(&device), None);
+        device.sound = Some(SoundUse {
+            sending: Some("mic".into()),
+            hearing: None,
+            hearing_live: false,
+            muted: false,
+        });
+        assert_eq!(
+            session_line(&device).as_deref(),
+            Some("Pixel — sending its microphone")
+        );
+        device.sound = Some(SoundUse {
+            sending: Some("system".into()),
+            hearing: None,
+            hearing_live: false,
+            muted: false,
+        });
+        assert_eq!(
+            session_line(&device).as_deref(),
+            Some("Pixel — sending its sound")
+        );
+        device.sound = Some(SoundUse {
+            sending: None,
+            hearing: Some("system".into()),
+            hearing_live: true,
+            muted: false,
+        });
+        device.terminal_sessions_attached = 2;
+        assert_eq!(
+            session_line(&device).as_deref(),
+            Some("Pixel — using 2 terminals, playing the device's sound")
+        );
+        // Asked for but not flowing yet: nothing to indicate.
+        device.terminal_sessions_attached = 0;
+        device.sound = Some(SoundUse {
+            sending: None,
+            hearing: Some("system".into()),
+            hearing_live: false,
+            muted: false,
+        });
+        assert_eq!(session_line(&device), None);
     }
 }

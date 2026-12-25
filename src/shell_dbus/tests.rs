@@ -923,7 +923,7 @@ fn the_top_bar_gets_a_notifications_words_as_one_paragraph() {
 
 /// Notification buttons speak sentence case, like every other label
 /// (UI-REDESIGN 5.1): "Log out now", "Turn on", "Call back", never "Log Out
-/// Now". Every `add_button` of the files that post notifications is read; a
+/// Now". Every button of the files that make notifications is read; a
 /// label that is not a literal (a loop over a list, a `format!` with a host
 /// name) is counted and pinned per file, so a new one gets looked at.
 #[test]
@@ -932,19 +932,23 @@ fn notification_buttons_are_sentence_case() {
     let files: [(&str, &str, usize); 5] = [
         ("shell_dbus/extension.rs", include_str!("extension.rs"), 0),
         (
-            "application/indicator.rs",
-            include_str!("../application/indicator.rs"),
+            "present/messages/mod.rs",
+            include_str!("../present/messages/mod.rs"),
+            0,
+        ),
+        (
+            "present/messages/watch.rs",
+            include_str!("../present/messages/watch.rs"),
             2,
         ), // "Allow", "Not now"; "Fix", "Not now"
         (
+            "present/messages/calls.rs",
+            include_str!("../present/messages/calls.rs"),
+            1,
+        ), // "Answer", "Decline", "Silence"
+        (
             "application/mod.rs",
             include_str!("../application/mod.rs"),
-            0,
-        ),
-        ("window/calls.rs", include_str!("../window/calls.rs"), 1), // "Answer", "Decline", "Silence"
-        (
-            "bucket_progress.rs",
-            include_str!("../bucket_progress.rs"),
             0,
         ),
     ];
@@ -952,16 +956,14 @@ fn notification_buttons_are_sentence_case() {
     for (name, text, variables) in files {
         let source = crate::source_scan::production(text);
         let mut found_variables = 0;
-        for call in source.split("add_button").skip(1) {
-            let Some(args) = call
-                .strip_prefix('(')
-                .or_else(|| call.strip_prefix("_with_target_value("))
-            else {
-                continue;
-            };
+        let calls = ["add_button(", "add_button_with_target_value(", ".button("]
+            .iter()
+            .flat_map(|call| source.split(call).skip(1));
+        for args in calls {
             let args = args.trim_start();
             let literal = args
-                .strip_prefix("&format!(\"")
+                .trim_start_matches('&')
+                .strip_prefix("format!(\"")
                 .or_else(|| args.strip_prefix('"'))
                 .and_then(|rest| rest.split('"').next());
             let Some(label) = literal else {

@@ -21,7 +21,7 @@ public sealed record Bucket(
 public sealed record BucketProblem(string Title, string Detail, string? Fix, Question? Sure);
 
 /// <summary>What is asked before something that cannot be taken back lightly.</summary>
-public sealed record Question(string Title, string Words, string Yes);
+public sealed record Question(string Title, string Words, string Yes, string? No = null, string? Id = null, Deed? Deed = null, Deed? Refusal = null);
 
 /// <summary>A file changed on both sides: a choice is needed.</summary>
 public sealed record Conflict(string Path, string Copy, bool ForGood)

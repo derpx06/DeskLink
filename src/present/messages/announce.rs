@@ -34,7 +34,7 @@ struct Seen {
 }
 
 /// The same conversation notification, a new message: the id stays, the text changes.
-pub(super) fn signature(title: &str, text: &str, ticker: &str) -> u64 {
+pub(crate) fn signature(title: &str, text: &str, ticker: &str) -> u64 {
     let mut hasher = std::collections::hash_map::DefaultHasher::new();
     (title, text, ticker).hash(&mut hasher);
     hasher.finish()

@@ -106,6 +106,7 @@ mod shared_fixtures;
 mod shell_dbus;
 mod signals;
 mod sys;
+mod wifi;
 #[cfg(test)]
 pub(crate) use desklink_core::source_scan;
 mod terminal_previews;
@@ -119,7 +120,6 @@ mod test_privileges;
 mod theme_hint;
 mod thumbnails;
 mod ticker;
-mod transfer_notice;
 mod tray;
 mod update;
 mod viewer;

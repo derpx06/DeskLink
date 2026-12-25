@@ -15,6 +15,7 @@ mod power;
 mod registry;
 pub(crate) mod terminal;
 pub(crate) mod text_focus;
+pub(crate) mod wifi;
 
 /// The registry and other Win32 calls take NUL-terminated UTF-16.
 fn wide(text: &str) -> Vec<u16> {

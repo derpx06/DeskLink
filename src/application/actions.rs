@@ -81,7 +81,10 @@ impl DesklinkApplication {
                 if let Some(device) = target.and_then(|target| target.get::<String>()) {
                     // Any process on the session bus can activate this: it
                     // only answers an ask the phone actually made.
-                    if !bucket_ask_pending(&crate::device_links::folders::offers(), &device) {
+                    if !messages::bucket_ask_pending(
+                        &crate::device_links::folders::offers(),
+                        &device,
+                    ) {
                         return;
                     }
                     crate::window::folder_queued(crate::device_links::folders::turn_on_bucket(
@@ -364,44 +367,13 @@ impl DesklinkApplication {
         }
     }
 
-    /// A resume from sleep is a sign of the network changing under the
-    /// links: after the network has had two seconds to come back, the same
-    /// recovery runs as for a network change.
-    pub(super) fn watch_resume(&self) {
+    /// The network changing and the computer waking up, told to the daemon.
+    pub(super) fn watch_signs(&self) {
         let app = self.downgrade();
-        self.platform().lock.watch_resume(Box::new(move || {
-            let app = app.clone();
-            // At once, not after the network had its two seconds: the first
-            // click after a wake must not trust clocks that stood still.
+        crate::device_links::daemon::signs::watch(&self.platform(), move |command| {
             if let Some(daemon) = app.upgrade().and_then(|app| app.daemon_handle()) {
-                daemon.send(crate::device_links::daemon::DaemonCommand::Resumed);
+                daemon.send(command);
             }
-            glib::timeout_add_seconds_local_once(2, move || {
-                if let Some(daemon) = app.upgrade().and_then(|app| app.daemon_handle()) {
-                    daemon.send(crate::device_links::daemon::DaemonCommand::NetworkChanged);
-                }
-            });
-        }));
-    }
-
-    /// Tells the daemon whenever the OS says the network changed (debounced:
-    /// one switch fires several signals); it acts only on a real change.
-    pub(super) fn watch_network(&self) {
-        let pending: std::rc::Rc<std::cell::Cell<Option<glib::SourceId>>> = Default::default();
-        let app = self.downgrade();
-        gio::NetworkMonitor::default().connect_network_changed(move |_, _| {
-            if let Some(source) = pending.take() {
-                source.remove();
-            }
-            let app = app.clone();
-            let pending_inner = pending.clone();
-            pending.set(Some(glib::timeout_add_seconds_local_once(2, move || {
-                pending_inner.set(None);
-                // The daemon decides whether it touched a phone's link.
-                if let Some(daemon) = app.upgrade().and_then(|app| app.daemon_handle()) {
-                    daemon.send(crate::device_links::daemon::DaemonCommand::NetworkMaybeChanged);
-                }
-            })));
         });
     }
 

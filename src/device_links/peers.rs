@@ -211,7 +211,7 @@ mod tests {
             "device_links/contacts.rs:FORGOTTEN",
             // Rebuilt from the transfer board's rows at every sample, which
             // `finish_device` has emptied.
-            "bucket_progress.rs:TRACKER",
+            "present/progress.rs:TRACKER",
             // Monitors by output name, each removed with the share that made it.
             "device_links/webrtc/wlr_extend.rs:MADE",
             // The daemon's own device table, not a record of a phone.

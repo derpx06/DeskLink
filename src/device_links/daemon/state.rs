@@ -1368,7 +1368,7 @@ mod tests {
     fn a_phones_notifications_are_announced_once_each() {
         use std::time::{Duration, Instant};
         let (devices, info) = test_devices();
-        let mut tracker = crate::window::announce::Tracker::default();
+        let mut tracker = crate::present::messages::announce::Tracker::default();
         let t0 = Instant::now();
         let at = |secs: u64| t0 + Duration::from_secs(secs);
         let post = |id: &str, text: &str, silent: bool| {

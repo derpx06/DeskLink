@@ -9,7 +9,7 @@ use std::time::{Duration, Instant};
 
 use adw::prelude::*;
 use adw::subclass::prelude::*;
-use gtk::{gio, glib};
+use gtk::glib;
 
 use super::ui_kit::{icon_button, icon_square, ButtonKind, Tone};
 use super::{can_send_feature, named_widgets, wrapped};
@@ -17,6 +17,7 @@ use super::{DesklinkWindow, DeviceView};
 use crate::device_links::daemon::{DaemonCommand, DaemonHandle};
 use crate::device_links::device::{CallState, CallStatus, PhoneCall};
 use crate::device_links::packet::PACKET_TYPE_TELEPHONY_REQUEST;
+use crate::present::messages::{calls::shown_here, Tell};
 
 /// "0:42", "12:05", "1:02:03".
 pub(super) fn timer_words(started_at_ms: i64, now_ms: i64) -> String {
@@ -360,10 +361,6 @@ pub(super) fn card(
 /// The phone with a call to show: one ringing first.
 /// "Show calls on this computer" (Settings, Calls): off hides the card, the
 /// bar and the ring notification, and the phone just rings.
-fn shown_here() -> bool {
-    crate::device_links::config::app_settings().calls_on_computer
-}
-
 fn calling(devices: &[DeviceView]) -> Option<&DeviceView> {
     if !shown_here() {
         return None;
@@ -559,168 +556,24 @@ pub(super) fn install_shortcuts(win: &DesklinkWindow) {
     win.add_controller(keys);
 }
 
-/// A notification for each call ringing here — unless the top-bar
-/// extension shows its own banner — taken back once it stops ringing.
+/// The ringing calls as the desktop's own notifications, and the ring itself.
 pub(super) fn notify(win: &DesklinkWindow, devices: &[DeviceView]) {
-    let Some(app) = win.application() else {
-        return;
-    };
-    let imp = win.imp();
-    let shown = shown_here();
-    let ringing: Vec<(&DeviceView, &PhoneCall)> = devices
-        .iter()
-        .filter(|device| shown && device.trusted && device.feature_transport_ready)
-        .filter_map(|device| {
-            let call = device.call_status.as_ref()?.ringing()?;
-            Some((device, call))
-        })
-        .collect();
-    // Keyed by what it says too: the caller's name often arrives a moment
-    // after the ring, and the notification must then say who it is.
-    let key = |device: &DeviceView, call: &PhoneCall| {
-        format!(
-            "{}:{}:{}:{}",
-            device.id,
-            call.call_id,
-            call.caller(),
-            call.number.as_deref().unwrap_or_default()
-        )
-    };
-    let keys: std::collections::HashSet<String> = ringing
-        .iter()
-        .map(|(device, call)| key(device, call))
-        .collect();
-    let ended: Vec<String> = imp
-        .notified_calls
-        .borrow()
-        .iter()
-        .filter(|key| !keys.contains(*key))
-        .cloned()
-        .collect();
-    // The same call, now with the caller's name: its notification is replaced
-    // in place, and it does not ring a second time.
-    let known: Vec<String> = imp.notified_calls.borrow().iter().cloned().collect();
-    let rang = |device: &DeviceView, call: &PhoneCall| {
-        let call = format!("{}:{}:", device.id, call.call_id);
-        known.iter().any(|key| key.starts_with(&call))
-    };
-    for key in ended {
-        imp.notified_calls.borrow_mut().remove(&key);
-        if let Some((device, _)) = key.split_once(':') {
-            if !ringing.iter().any(|(ringing, _)| ringing.id == device) {
-                app.withdraw_notification(&format!("call-{device}"));
-            }
-        }
+    let (rings, over) = win.imp().ringing.borrow_mut().look(devices);
+    for id in over {
+        win.tell(Tell::Unsay(id));
     }
-    let banner_elsewhere = crate::shell_dbus::client_handles("calls");
-    for (device, call) in &ringing {
-        let (device, call) = (*device, *call);
-        let again = rang(device, call);
-        if !imp.notified_calls.borrow_mut().insert(key(device, call)) || banner_elsewhere {
-            continue;
-        }
-        // Locked: the name and number stay off the lock screen unless allowed.
-        let (title, body) = crate::device_links::calls::ring_text(
-            &call.caller(),
-            call.number.as_deref(),
-            call.contact_name.is_some(),
-            &device.name,
-            crate::platform::Platform::current()
-                .lock
-                .locked()
-                .unwrap_or(false),
-            crate::device_links::config::app_settings().caller_on_lock_screen,
-        );
-        use crate::application::notice_text as text;
-        let markup = crate::device_links::asks::body_markup();
-        let buttons = crate::device_links::asks::prompts_shown();
-        let notification = gio::Notification::new(&text::safe(&title, text::MAX_TITLE, markup));
-        notification.set_body(Some(&text::safe(
-            &text::with_hint(&body, "Open DeskLink to answer", buttons),
-            text::MAX_BODY,
-            markup,
-        )));
-        notification.set_priority(gio::NotificationPriority::Urgent);
-        notification.set_icon(&gio::ThemedIcon::new("call-start-symbolic"));
-        if can_send_feature(device, PACKET_TYPE_TELEPHONY_REQUEST) {
-            for (action, label) in [
-                ("answer", "Answer"),
-                ("decline", "Decline"),
-                ("silence", "Silence"),
-            ] {
-                notification.add_button_with_target_value(
-                    label,
-                    "app.call",
-                    Some(&(device.id.as_str(), action, "").to_variant()),
-                );
-            }
-        }
-        app.send_notification(Some(&format!("call-{}", device.id)), &notification);
+    // The top-bar extension shows its own.
+    if crate::shell_dbus::client_handles("calls") {
+        return;
+    }
+    for ring in rings {
+        win.tell(Tell::Say(ring.message));
         let banners = crate::device_links::dnd::desk_state().map(|quiet| !quiet);
-        if !again
-            && should_ring(
-                crate::device_links::config::app_settings().ring_on_computer,
-                shown,
-                banners,
-            )
-        {
+        let wanted = crate::device_links::config::app_settings().ring_on_computer;
+        if ring.first && should_ring(wanted, shown_here(), banners) {
             ring_sound();
         }
     }
-}
-
-/// "Missed call from Alice", with Call back when the number came.
-pub(super) fn missed(
-    win: &DesklinkWindow,
-    device_id: &str,
-    device_name: &str,
-    caller: Option<String>,
-    number: Option<String>,
-) {
-    let Some(app) = win.application() else {
-        return;
-    };
-    let settings = crate::device_links::config::app_settings();
-    if !settings.calls_on_computer {
-        return;
-    }
-    let (caller, number) = if crate::platform::Platform::current()
-        .lock
-        .locked()
-        .unwrap_or(false)
-        && !settings.caller_on_lock_screen
-    {
-        (None, None)
-    } else {
-        (caller, number)
-    };
-    use crate::application::notice_text as text;
-    let markup = crate::device_links::asks::body_markup();
-    let title = match caller.as_ref().or(number.as_ref()) {
-        Some(who) => format!("Missed call from {who}"),
-        None => "Missed call".to_string(),
-    };
-    let notification = gio::Notification::new(&text::safe(&title, text::MAX_TITLE, markup));
-    let mut body = format!("On {device_name}");
-    if let (Some(_), Some(number)) = (&caller, &number) {
-        body.push_str(&format!(" · {number}"));
-    }
-    notification.set_body(Some(&text::safe(&body, text::MAX_BODY, markup)));
-    notification.set_icon(&gio::ThemedIcon::new("call-missed-symbolic"));
-    if let Some(number) = &number {
-        notification.add_button_with_target_value(
-            "Call back",
-            "app.call",
-            Some(&(device_id, "dial", number.as_str()).to_variant()),
-        );
-    }
-    app.send_notification(
-        Some(&format!(
-            "missed-call-{device_id}-{}",
-            glib::monotonic_time()
-        )),
-        &notification,
-    );
 }
 
 /// Whether a call confirmation may open now: not while one is open, and not

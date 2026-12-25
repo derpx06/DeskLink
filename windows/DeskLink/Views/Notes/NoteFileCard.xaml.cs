@@ -1,4 +1,5 @@
 using System.Text.Json.Nodes;
+using DeskLink.Shell;
 using DeskLink.Engine;
 using DeskLink.Model;
 using DeskLink.Theme;
@@ -93,7 +94,7 @@ public sealed partial class NoteFileCard : UserControl
         var name = new TextBox { Text = Named.Text, MaxLength = 200 };
         name.SelectAll();
         var ask = new ContentDialog { XamlRoot = XamlRoot, Title = "Rename the file", Content = name, PrimaryButtonText = "Rename", CloseButtonText = "Cancel", DefaultButton = ContentDialogButton.Primary };
-        if (await ask.ShowAsync() == ContentDialogResult.Primary && name.Text.Trim().Length > 0)
+        if (await Dialogs.Show(ask) == ContentDialogResult.Primary && name.Text.Trim().Length > 0)
             box.Do(new JsonObject { ["rename_file"] = new JsonArray(row, name.Text.Trim()) });
     }
 

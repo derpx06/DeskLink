@@ -13,7 +13,7 @@ public sealed partial class NowPlaying : UserControl
     readonly DispatcherTimer clock = new() { Interval = TimeSpan.FromSeconds(1) };
     Device? device;
     long position;
-    bool drawing;
+    bool drawing, small;
 
     public NowPlaying()
     {
@@ -29,6 +29,18 @@ public sealed partial class NowPlaying : UserControl
         Unloaded += (_, _) => clock.Stop();
     }
 
+    /// <summary>For a narrow place: a smaller picture and no bar.</summary>
+    public bool Small
+    {
+        set
+        {
+            small = value;
+            Picture.Width = Picture.Height = value ? 40 : 52;
+            // The room the bar had goes to the title.
+            if (value) Words.SetValue(Grid.ColumnSpanProperty, 2);
+        }
+    }
+
     public void Draw(Device from)
     {
         var before = device?.MediaStatus;
@@ -40,7 +52,7 @@ public sealed partial class NowPlaying : UserControl
         By.Text = string.Join(" · ", new[] { media.Artist, media.Player }.Where(words => words.Length > 0));
         PlayIcon.Glyph = media.IsPlaying ? "\uE769" : "\uE768";
         AutomationProperties.SetName(Play, media.IsPlaying ? "Pause" : "Play");
-        Where.Visibility = Show.If(media.Length > 0);
+        Where.Visibility = Show.If(media.Length > 0 && !small);
         // Any other news about the device must not pull the bar back to the last report.
         if (media != before) position = media.Position ?? 0;
         Bar.IsEnabled = media.CanSeek;

@@ -12,6 +12,7 @@ sealed class EngineException(string message) : Exception(message);
 static class Desk
 {
     static string? chosen;
+    static bool running;
 
     /// <summary>For tests: what is shown is made up.</summary>
     public static bool Pretending { get; private set; }
@@ -41,7 +42,8 @@ static class Desk
         try
         {
             // It has said why, if it did not start.
-            if (!Native.Start(bytes => window.TryEnqueue(() => Take(bytes)))) Log.Write("The engine did not start");
+            running = Native.Start(bytes => window.TryEnqueue(() => Take(bytes)));
+            if (!running) Log.Write("The engine did not start");
         }
         catch (Exception e) when (e is DllNotFoundException or BadImageFormatException or EntryPointNotFoundException)
         {
@@ -51,6 +53,12 @@ static class Desk
     }
 
     public static void Stop() => Native.Stop();
+
+    /// <summary>The window is there to be seen, or it is closed: the engine looks less often then.</summary>
+    public static void Seen(bool visible)
+    {
+        if (running) Call("visible", visible);
+    }
 
     /// <summary>For tests: from now on only this is shown, not what the engine says.</summary>
     public static void Pretend(JsonNode message)
@@ -76,7 +84,6 @@ static class Desk
         {
             foreach (var (what, value) in message)
             {
-                Log.Write($"{what}: {value?.ToJsonString()}");
                 Happened?.Invoke(what, value);
             }
         }

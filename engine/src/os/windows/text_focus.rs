@@ -11,3 +11,8 @@ impl TextFocusWatcher {
 }
 
 pub(crate) fn hold_accessibility(_holder: &str, _wanted: bool) {}
+
+/// Windows needs no program started again for this.
+pub(crate) fn take_restart_hint() -> bool {
+    false
+}

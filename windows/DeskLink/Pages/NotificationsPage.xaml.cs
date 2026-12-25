@@ -79,7 +79,7 @@ public sealed partial class NotificationsPage : Page
             App.Main.Say($"This works again once {from.Name} is back.");
             return;
         }
-        if (ids.Count > ClearsWithoutAsking && !await Explain.Ask(XamlRoot,
+        if (ids.Count > ClearsWithoutAsking && !await Dialogs.Ask(XamlRoot,
             new($"Clear {ids.Count} notifications?", $"They are cleared on {from.Name} too.", "Clear"))) return;
         foreach (var id in ids) Desk.Send("DismissNotification", from.Id, id);
         App.Main.Say($"Cleared {ids.Count} on {from.Name}");

@@ -54,7 +54,7 @@ public sealed partial class BucketCard : UserControl
 
     async void FixIt(object sender, RoutedEventArgs e)
     {
-        if (Now.Problem?.Sure is { } sure && !await Explain.Ask(XamlRoot, sure)) return;
+        if (Now.Problem?.Sure is { } sure && !await Dialogs.Ask(XamlRoot, sure)) return;
         Ask("fix");
     }
 
@@ -109,7 +109,7 @@ public sealed partial class BucketCard : UserControl
     {
         var sure = new Question("Turn off the Bucket?",
             $"Things stop syncing with {device!.Name}. Nothing is deleted: everything stays in {Now.Folder} and on the other device.", "Turn off");
-        if (await Explain.Ask(XamlRoot, sure)) Ask("turn_off");
+        if (await Dialogs.Ask(XamlRoot, sure)) Ask("turn_off");
     }
 
     void Over(object sender, DragEventArgs e)

@@ -44,19 +44,12 @@ struct NoteIndex {
 /// too (the autostarted service has none).
 fn fire_due_reminders() -> bool {
     let due = shared::take_due();
-    for told in &due {
-        let notification = crate::application::desk_notification(&told.title);
-        notification.set_body(Some(&told.body));
-        let target = told.id.to_variant();
-        notification.add_button_with_target_value(
-            "Snooze 10 min",
-            "app.note-snooze",
-            Some(&target),
-        );
-        notification.add_button_with_target_value("Open note", "app.note-open", Some(&target));
-        notification.set_default_action_and_target_value("app.note-open", Some(&target));
-        if let Some(app) = gio::Application::default() {
-            app.send_notification(Some(&format!("note-reminder-{}", told.id)), &notification);
+    if let Some(app) = gio::Application::default() {
+        for told in &due {
+            crate::application::tell(
+                &app,
+                crate::present::messages::Tell::Say(crate::present::messages::reminder(told)),
+            );
         }
     }
     !due.is_empty()

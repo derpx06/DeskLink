@@ -1,4 +1,5 @@
 using DeskLink.Engine;
+using DeskLink.Model;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 
@@ -23,6 +24,12 @@ sealed class PairQuestion(Func<XamlRoot?> root)
         // One question per request; answered with Cancel or Escape it does not come back by itself.
         if (asked == device.Id + device.Status || open is not null || root() is not { } xaml) return;
         asked = device.Id + device.Status;
+        Ask(xaml, device);
+    }
+
+    async void Ask(XamlRoot xaml, Device device)
+    {
+        var mine = asked;
         var theirs = device.Status == "PairRequestedByPeer";
         open = new ContentDialog
         {
@@ -46,14 +53,11 @@ sealed class PairQuestion(Func<XamlRoot?> root)
             CloseButtonText = "Cancel",
             DefaultButton = theirs ? ContentDialogButton.Primary : ContentDialogButton.Close,
         };
-        open.Closed += (_, closed) =>
-        {
-            open = null;
-            // Closed because it is over, not by the person.
-            if (asked is null) return;
-            if (closed.Result == ContentDialogResult.Primary) Desk.Send("AcceptPair", device.Id, device.VerificationKey);
-            else Desk.Send("RejectPair", device.Id);
-        };
-        _ = open.ShowAsync();
+        var answer = await Dialogs.Show(open, still: () => asked == mine);
+        open = null;
+        // Closed because it is over, not by the person.
+        if (asked != mine) return;
+        if (answer == ContentDialogResult.Primary) Desk.Send("AcceptPair", device.Id, device.VerificationKey);
+        else Desk.Send("RejectPair", device.Id);
     }
 }

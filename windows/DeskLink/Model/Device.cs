@@ -7,9 +7,9 @@ namespace DeskLink.Model;
 /// <summary>What the engine says there is, as last said (see docs/ENGINE-API.md).</summary>
 public sealed record State(
     string Phones, Device[] Devices, Transfer[] Transfers, Failure[]? Failures, string? FilesMark, Ask[] Asks, string? PairingCode, JsonObject Settings, Need[] Needs,
-    long NotesMark, string? ClipsMark)
+    long NotesMark, string? ClipsMark, TrayWords Tray)
 {
-    public static readonly State Empty = new("loading", [], [], [], "", [], null, [], [], 0, "");
+    public static readonly State Empty = new("loading", [], [], [], "", [], null, [], [], 0, "", new("offline", "DeskLink"));
 }
 
 public sealed record Device(
@@ -24,7 +24,10 @@ public sealed record Device(
 
 /// <summary>The words and tones for a device, made by the engine so every DeskLink says the same.</summary>
 public sealed record Shown(
-    string Title, string TitleAccent, string Tone, string Word, string Detail, string Short, string Subtitle, bool Away, string? Battery, string Kind, string? Code, string? Error);
+    string Title, string TitleAccent, string Tone, string Word, string Detail, string Short, string Subtitle, bool Away, string? Battery, string? Session, string Kind, string? Code, string? Error);
+
+/// <summary>The icon by the clock: "connected", "connecting", "offline" or "live" (somebody uses this computer, or asks), and its tooltip.</summary>
+public sealed record TrayWords(string Mark, string Words);
 
 public sealed record BatteryStatus(int CurrentCharge, bool IsCharging);
 
@@ -50,5 +53,5 @@ public sealed record Ask(string Device, string Key, string Words);
 [JsonSourceGenerationOptions(PropertyNamingPolicy = JsonKnownNamingPolicy.SnakeCaseLower)]
 [JsonSerializable(typeof(State)), JsonSerializable(typeof(Transfer[])), JsonSerializable(typeof(History)), JsonSerializable(typeof(JsonNode))]
 [JsonSerializable(typeof(NoteList)), JsonSerializable(typeof(Note)), JsonSerializable(typeof(NoteLook)), JsonSerializable(typeof(NoteEdit)), JsonSerializable(typeof(NoteSaved)), JsonSerializable(typeof(NoteAttached)), JsonSerializable(typeof(ReminderForm)), JsonSerializable(typeof(Completion[]))]
-[JsonSerializable(typeof(Clips)), JsonSerializable(typeof(Snippet[]))]
+[JsonSerializable(typeof(Clips)), JsonSerializable(typeof(Snippet[])), JsonSerializable(typeof(Message)), JsonSerializable(typeof(Question)), JsonSerializable(typeof(Deed))]
 sealed partial class Wire : JsonSerializerContext;

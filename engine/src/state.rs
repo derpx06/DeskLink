@@ -7,7 +7,7 @@ use crate::device_links::device::DeviceView;
 use crate::device_links::packet::*;
 use crate::device_links::{asks, config, pairing_qr, webrtc};
 use crate::present::needs::{self, Facts, Feature, Fix, Need, PhoneFacts};
-use crate::present::{self, Presentation, Status};
+use crate::present::{self, tray, Presentation, Status};
 use crate::{bucket, clips, files, notices};
 
 /// The actions a window offers for a device, and the packet each sends.
@@ -53,6 +53,7 @@ pub(crate) fn state(daemon: &DaemonHandle) -> Value {
         "clips_mark": clips::mark(),
         "pairing_code": pairing_qr::current_uri(),
         "asks": waiting,
+        "tray": { "mark": tray::Mark::of(&devices), "words": tray::tooltip(&devices) },
         "settings": settings,
         "needs": needs::missing(&Facts::now(None)).iter().map(need).collect::<Vec<_>>(),
     })
@@ -105,6 +106,7 @@ fn shown(device: &DeviceView, waiting: usize) -> Value {
             )
         }),
         "kind": present::device_type_label(&device.device_type),
+        "session": present::session_line(device).map(|line| format!("{} — {line}", device.name)),
         "code": device.verification_key.as_deref().map(present::spaced_code),
         "error": device.last_error.as_deref().map(|error| present::hero_error_words(error).0),
     });

@@ -684,7 +684,7 @@ fn the_words_follow_the_glossary() {
     for part in [
         "window",
         "platform",
-        "transfer_notice.rs",
+        "present/messages",
         "application",
         "tray.rs",
     ] {
@@ -730,7 +730,7 @@ fn no_page_names_the_machinery() {
     ];
     let src = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
     let mut found = Vec::new();
-    for part in ["window", "transfer_notice.rs", "tray.rs"] {
+    for part in ["window", "present/messages", "tray.rs"] {
         literals(&src.join(part), &mut found);
     }
     // Shown only when the relay is built in (`RELAY_ENABLED`): there "relay"

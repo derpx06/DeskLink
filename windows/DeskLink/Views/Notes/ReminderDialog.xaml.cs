@@ -1,4 +1,5 @@
 using System.Text.Json.Nodes;
+using DeskLink.Shell;
 using DeskLink.Engine;
 using DeskLink.Model;
 using DeskLink.Theme;
@@ -43,7 +44,7 @@ public sealed partial class ReminderDialog : ContentDialog
     public static async Task<bool> Ask(XamlRoot root, string note)
     {
         var dialog = new ReminderDialog(note, Desk.Ask<ReminderForm>("note_reminder", note)!) { XamlRoot = root };
-        await dialog.ShowAsync();
+        await Dialogs.Show(dialog);
         if (dialog.changed) Desk.Call("look");
         return dialog.changed;
     }

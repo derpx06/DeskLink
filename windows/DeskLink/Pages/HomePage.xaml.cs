@@ -50,9 +50,8 @@ public sealed partial class HomePage : Page
         AwayWords.Text = shown.Detail;
 
         Screen.Say($"{shown.Kind} screen", now.DeviceType, now.Blocker("screen")?.Title);
-        // The same list again would take the focus and the pointer from a button in use.
-        var quicks = Quicks(now);
-        var mark = string.Join("|", quicks.Select(quick => quick.Name + quick.Blocker?.Title));
+        var quicks = QuickAction.For(now).ToList();
+        var mark = QuickAction.Mark(quicks);
         if (other || mark != quicksMark) Chips.ItemsSource = quicks;
         // Four make two and two, not three and a lone one under them.
         ChipsLayout.MaximumRowsOrColumns = quicks.Count == 4 ? 2 : 3;
@@ -98,19 +97,9 @@ public sealed partial class HomePage : Page
         ToolTipService.SetToolTip(Battery, now.Shown.Battery);
     }
 
-    static List<QuickAction> Quicks(Device to) =>
-    [
-        new("Clipboard", "\uE77F", $"Send this computer's clipboard to {to.Name}", to.Blocker("clipboard"), () => Desk.Send("SendClipboard", to.Id)),
-        new("Photo", "\uE722", $"Take a photo with {to.Name} and paste it here", to.Blocker("photo"), () => Desk.Send("Capture", to.Id, "photo", "clipboard")),
-        new("Ring", "\uEA8F", $"Make {to.Name} ring", to.Blocker("ring"), () => Desk.Send("SendFindPhone", to.Id)),
-        new("Lock", "\uE72E", $"Lock {to.Name}", to.Blocker("lock"), () => Desk.Send("SendLockRequest", to.Id, true)),
-    ];
-
     async void RunQuick(object sender, RoutedEventArgs e)
     {
-        var quick = (QuickAction)((Button)sender).Tag;
-        if (quick.Blocker is { } why) await Explain.Show(XamlRoot, why, device!.Id);
-        else quick.Run();
+        await ((QuickAction)((Button)sender).Tag).Press(XamlRoot, device!.Id);
     }
 
     async void OpenScreen(object sender, RoutedEventArgs e)
@@ -122,8 +111,7 @@ public sealed partial class HomePage : Page
     void Answer(object sender, bool allow)
     {
         var ask = (Ask)((Button)sender).Tag;
-        try { if (Desk.Call("answer_ask", new JsonArray(ask.Device, ask.Key, allow))?.GetValue<string>() is { } words) App.Main.Say(words); }
-        catch (EngineException reason) { App.Main.Say(reason.Message); }
+        After.Do("answer_ask", new JsonArray(ask.Device, ask.Key, allow));
     }
 
     void Allow(object sender, RoutedEventArgs e) => Answer(sender, true);
@@ -139,7 +127,7 @@ public sealed partial class HomePage : Page
     {
         var id = device!.Id;
         var sure = new Question($"Unpair {device.Name}?", "The two devices forget each other. You can pair them again at any time.", "Unpair");
-        if (await Explain.Ask(XamlRoot, sure)) Desk.Send("Unpair", id);
+        if (await Dialogs.Ask(XamlRoot, sure)) Desk.Send("Unpair", id);
     }
 
     async void Pick(object sender, RoutedEventArgs e) => await Files.Choose(XamlRoot, device!);

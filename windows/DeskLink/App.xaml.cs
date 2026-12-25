@@ -1,21 +1,29 @@
 using DeskLink.Shell;
 using Microsoft.UI.Dispatching;
 using Microsoft.UI.Xaml;
+using Microsoft.Windows.AppLifecycle;
 
 namespace DeskLink;
 
+/// <summary>DeskLink's life: it starts once, stays by the clock when its window is closed, and ends when it is quit.</summary>
 public partial class App : Application
 {
+    readonly AppActivationArguments? by;
+    readonly bool hidden;
+    static Tray? tray;
+
     /// <summary>The one main window.</summary>
     public static MainWindow Main { get; private set; } = null!;
 
-    public App()
+    public App(AppActivationArguments? by, bool hidden)
     {
+        (this.by, this.hidden) = (by, hidden);
 #if DEBUG
         // An exception inside a XAML callback ends the process without ever being "unhandled": it is seen here only.
         AppDomain.CurrentDomain.FirstChanceException += (_, e) => Log.Write($"Thrown: {e.Exception}");
 #endif
         InitializeComponent();
+        DispatcherShutdownMode = DispatcherShutdownMode.OnExplicitShutdown;
         UnhandledException += (_, e) =>
         {
             Log.Write($"Unhandled: {e.Exception}");
@@ -29,11 +37,32 @@ public partial class App : Application
 
     protected override void OnLaunched(LaunchActivatedEventArgs args)
     {
+        var window = DispatcherQueue.GetForCurrentThread();
+        Toasts.Start(window);
         Main = new MainWindow();
         TestDoor.OpenIfAsked();
-        Main.Closed += (_, _) => Engine.Desk.Stop();
-        Main.Activate();
+        tray = new Tray();
+        if (!hidden) Main.Raise();
         // After the window is up: the first look at the paired devices then finds somebody to tell.
-        Engine.Desk.Start(DispatcherQueue.GetForCurrentThread());
+        Engine.Desk.Start(window);
+        Engine.Desk.Seen(!hidden);
+        Toasts.Started(by);
+    }
+
+    /// <summary>Started once more while it runs: from the Start menu, or by a press on a notification.</summary>
+    public static void Again(AppActivationArguments by)
+    {
+        if (by.Kind == ExtendedActivationKind.AppNotification) Toasts.Started(by);
+        else Main.Raise();
+    }
+
+    /// <summary>Puts everything back and ends. The shared terminals live on in their own process.</summary>
+    public static void Quit()
+    {
+        tray?.Dispose();
+        Toasts.Stop();
+        Main.AppWindow.Hide();
+        Engine.Desk.Stop();
+        Current.Exit();
     }
 }

@@ -50,11 +50,12 @@ mod api;
 mod bucket;
 mod clips;
 mod files;
+mod messages;
 mod notes;
 mod notices;
 mod os;
 mod state;
-pub(crate) use os::{autostart, desktop_env, dnd_desktop};
+pub(crate) use os::{autostart, desktop_env, dnd_desktop, wifi};
 
 pub(crate) fn debug_logging() -> bool {
     static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();

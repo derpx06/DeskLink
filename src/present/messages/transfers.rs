@@ -5,7 +5,7 @@
 //! The state is the transfer board's (nothing new is counted here): the rows
 //! that are listed now, and the outcomes it keeps. This module only decides
 //! *what to say and when*, from a snapshot and a clock, so it can be tested
-//! with a fake one; `application/indicator.rs` posts what it returns.
+//! with a fake one; `watch` says what it returns.
 //!
 //! - Nothing for a transfer that has not run for [`QUALIFIES_AFTER`].
 //! - The progress notification is updated in place (one id per phone), at most
@@ -17,8 +17,8 @@ use std::collections::HashMap;
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
-use crate::bucket_progress::{about, speed_words, Rate};
 use crate::device_links::webrtc::transfer_board::{Finished, Outcome, TransferRow};
+use crate::present::progress::{about, speed_words, Rate};
 
 /// A transfer shorter than this is not worth a notification.
 pub(crate) const QUALIFIES_AFTER: Duration = Duration::from_secs(2);

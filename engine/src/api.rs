@@ -12,7 +12,6 @@ use gtk::glib;
 use serde::Deserialize;
 use serde_json::{json, Value};
 
-use crate::device_links::asks::{self, Answered};
 use crate::device_links::daemon::{self, DaemonCommand, DaemonHandle};
 use crate::device_links::device::DeviceView;
 use crate::device_links::{
@@ -21,7 +20,7 @@ use crate::device_links::{
 use crate::present;
 use crate::state::{act, state};
 use crate::viewer::{self, Viewer};
-use crate::{bucket, clips, files, notes, notices};
+use crate::{bucket, clips, files, messages, notes, notices};
 
 /// Raised when a call or a message changes shape, so a window never talks to an engine it does not fit.
 const VERSION: u32 = 1;
@@ -165,12 +164,21 @@ fn start(say: Say) -> Result<(), String> {
     spawn("desklink-main", move || {
         crate::ticker::every_tick(|| {
             crate::guard("look", (), look);
+            crate::guard("messages", (), || {
+                if let Some(Engine { daemon, say, .. }) = ENGINE.get() {
+                    messages::regular(daemon, &|message| tell(*say, &message));
+                }
+            });
             glib::ControlFlow::Continue
         });
-        // Reminders are told, and the trash emptied of what is past its days, with no window open.
-        glib::timeout_add_seconds_local(15, || {
-            crate::guard("reminders", (), remind);
+        glib::timeout_add_seconds_local(60, || {
+            crate::guard("trash", (), empty_trash);
             glib::ControlFlow::Continue
+        });
+        daemon::signs::watch(&crate::platform::Platform::current(), |command| {
+            if let Some(engine) = ENGINE.get() {
+                engine.daemon.send(command);
+            }
         });
         dnd::init();
         main.run();
@@ -190,14 +198,8 @@ fn spawn(name: &str, body: impl FnOnce() + Send + 'static) -> Result<(), String>
         .map_err(|error| format!("DeskLink could not start: {error}"))
 }
 
-fn remind() {
-    let Some(engine) = ENGINE.get() else { return };
-    for due in crate::present::notes::take_due() {
-        tell(
-            engine.say,
-            &json!({ "reminder": { "note": due.id, "title": due.title, "words": due.body } }),
-        );
-    }
+/// Notes in the trash past their days go, with no window open too.
+fn empty_trash() {
     if crate::device_links::notes::available() {
         crate::device_links::notes::purge_expired(crate::present::notes::now_secs() * 1000);
     }
@@ -227,15 +229,17 @@ fn look() {
             &json!({ "error": { "words": words, "lasting": lasting } }),
         );
     }
+    let say_it = |message: Value| tell(*say, &message);
+    messages::fresh(&daemon.devices(), &say_it);
     // What an add to the Bucket left out (too big, too deep, full).
     while let Some(words) = crate::device_links::folders::take_report() {
         tell(*say, &json!({ "say": words }));
     }
     for event in daemon.drain_events() {
-        tell(*say, &json!({ "event": event }));
+        messages::event(&event, &say_it);
     }
     for finished in daemon.take_finished_transfers() {
-        tell(*say, &json!({ "finished": finished }));
+        messages::finished(daemon, &finished, &say_it);
     }
 }
 
@@ -269,6 +273,15 @@ fn answer(call: Call) -> Result<Value, String> {
             daemon::set_ui_visible(with(call.with)?);
             glib::MainContext::default().invoke(crate::ticker::nudge_all);
         }
+        // The window was closed, and DeskLink goes on.
+        "closed" => {
+            if let Some(message) = present::messages::first_hide(&config::desklink_config_root()) {
+                tell(
+                    engine.say,
+                    &json!({ "tell": present::messages::Tell::Say(message) }),
+                );
+            }
+        }
         "qr" => {
             let (side, dark) = pairing_qr::modules(&with::<String>(call.with)?)?;
             let dark: String = dark
@@ -284,17 +297,10 @@ fn answer(call: Call) -> Result<Value, String> {
         // The person pressed Allow or Not now on one of `asks`. The answer is a word to show, if any.
         "answer_ask" => {
             let (device, key, allow): (String, String, bool) = with(call.with)?;
-            match asks::answer(&engine.daemon, &device, &key, allow) {
-                Answered::Locked => return Err("Unlock this computer to allow that".into()),
-                Answered::Expired => return Err("That request has expired".into()),
-                Answered::Done(words) => return Ok(json!(words)),
-                // No system dialog follows: this click is the grant, until DeskLink ends.
-                Answered::Control => config::set_remote_desktop_token(
-                    &device,
-                    Some(webrtc::desktop_session::DESK_APPROVAL),
-                ),
-            }
+            return messages::answer_ask(&engine.daemon, &device, &key, allow);
         }
+        // A press on one of the messages in `tell`: what it does here, and what is left for the window.
+        "press" => return messages::act(&engine.daemon, &with(call.with)?),
         // The fix of one of the needs in the state.
         "fix" => {
             let (device, id): (Option<String>, String) = with(call.with)?;

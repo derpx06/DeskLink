@@ -1,3 +1,4 @@
+using System.Text.Json;
 using System.Text.Json.Nodes;
 using DeskLink.Engine;
 using DeskLink.Model;
@@ -45,9 +46,39 @@ public sealed partial class MainWindow : Window
         TestDoor.Verbs["screen"] = with => { ScreenWindow.Open(with!.GetValue<string>()); return null; };
         TestDoor.Verbs["size"] = with => { Place((double)with![0]!, (double)with[1]!); return null; };
         TestDoor.Verbs["theme"] = with => { Wear(Enum.Parse<ElementTheme>(with!.GetValue<string>(), true)); return null; };
+        Activated += (_, now) => InFront = now.WindowActivationState != WindowActivationState.Deactivated;
+        AppWindow.Closing += (_, closing) => { closing.Cancel = true; Leave(); };
         Place(1200, 800);
         Open("home");
         Draw();
+    }
+
+    /// <summary>It is the window the person is in: what is said in it is seen.</summary>
+    public bool InFront { get; private set; }
+
+    /// <summary>Shows the window, over the others, wherever it was.</summary>
+    public void Raise()
+    {
+        if (AppWindow.Presenter is Microsoft.UI.Windowing.OverlappedPresenter { State: Microsoft.UI.Windowing.OverlappedPresenterState.Minimized } small) small.Restore();
+        Front.Bring(this);
+        Desk.Seen(true);
+    }
+
+    /// <summary>What dialogs are shown in; just after the window is made, once it is there.</summary>
+    public async Task<XamlRoot> Ready()
+    {
+        while (Content.XamlRoot is null) await Task.Delay(50);
+        return Content.XamlRoot;
+    }
+
+    /// <summary>Closing the window leaves DeskLink connected, by the clock.</summary>
+    void Leave()
+    {
+        InFront = false;
+        AppWindow.Hide();
+        Desk.Seen(false);
+        // Said the first time only: closing did not end it.
+        Desk.Call("closed");
     }
 
     [System.Runtime.InteropServices.LibraryImport("user32.dll")]
@@ -137,13 +168,34 @@ public sealed partial class MainWindow : Window
 
     void Tell(string what, JsonNode? value)
     {
-        if (what == "say") Say(value!.GetValue<string>());
-        if (what == "error") Say(value!["words"]!.GetValue<string>(), InfoBarSeverity.Error, (bool?)value["lasting"] == true);
+        switch (what)
+        {
+            case "say": Say(value!.GetValue<string>()); break;
+            case "error": Fail(value!["words"]!.GetValue<string>(), (bool?)value["lasting"] == true); break;
+            case "tell": Toasts.Take(value!); break;
+            case "question": Dialogs.Bring(value.Deserialize(Wire.Default.Question)!); break;
+            case "screen": ScreenWindow.Open(value!.GetValue<string>()); break;
+            // The scan is done: on to the device it paired.
+            case "paired": Desk.Choose(value!.GetValue<string>()); Open("home"); break;
+            case "ring": Toasts.Take(value!, ring: true); break;
+            // Also of use to a person who is not looking; in the window it is on the page, or a line at the bottom.
+            case "aside" when !InFront: Toasts.Take(value!); break;
+            case "aside" when value!["say"] is { } said && Page.Content is not NotificationsPage: Say($"{said["title"]} \u2014 {said["body"]}"); break;
+        }
+    }
+
+    /// <summary>A failure, also when the window is not the one looked at. A lasting state is only in the window: it is no news each time.</summary>
+    void Fail(string words, bool lasting)
+    {
+        Say(words, InfoBarSeverity.Error, lasting);
+        if (!InFront && !lasting) Toasts.Show(new("desklink-error", "DeskLink", words, "normal", "desk_link", [], new("show-window", []), null));
     }
 
     /// <summary>One line at the bottom that goes by itself, unless it <paramref name="stays"/> until it is closed.</summary>
     public void Say(string words, InfoBarSeverity severity = InfoBarSeverity.Informational, bool stays = false)
     {
+        // Nobody sees a line in a window that is closed.
+        if (!AppWindow.IsVisible && severity != InfoBarSeverity.Error) { Toasts.Show(new("desklink-said", "DeskLink", words, "normal", "desk_link", [], new("show-window", []), null)); return; }
         Said.Message = words;
         Said.Severity = severity;
         Said.IsOpen = true;

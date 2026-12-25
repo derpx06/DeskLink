@@ -255,37 +255,21 @@ impl DesklinkWindow {
                     device_name,
                     message,
                 } => {
-                    self.send_feature_notification(
-                        &format!("desklink-ping-{device_id}-{}", glib::monotonic_time()),
-                        &crate::application::notice_text::title(&device_name, "Nudge"),
-                        message
-                            .as_deref()
-                            .unwrap_or("Your device sent a nudge through DeskLink."),
-                    );
+                    self.tell(Tell::Say(messages::nudge(
+                        &device_id,
+                        &device_name,
+                        message.as_deref(),
+                    )));
                     self.show_feature_toast(&format!("Nudge from {device_name}"));
                 }
                 DaemonEvent::FindPhoneReceived {
                     device_id,
                     device_name,
                 } => {
-                    if let Some(application) = self.application() {
-                        let notification =
-                            gio::Notification::new(&crate::application::notice_text::title(
-                                &device_name,
-                                "Looking for this computer",
-                            ));
-                        notification.set_body(Some("Your device asked this computer to ring."));
-                        notification.set_priority(gio::NotificationPriority::High);
-                        notification.add_button("Stop", "app.stop-ring");
-                        crate::application::open_on_click(&notification, "app.show-window", None);
-                        application.send_notification(
-                            Some(&format!(
-                                "desklink-find-phone-{device_id}-{}",
-                                glib::monotonic_time()
-                            )),
-                            &notification,
-                        );
-                    }
+                    self.tell(Tell::Say(messages::looking_for_this_computer(
+                        &device_id,
+                        &device_name,
+                    )));
                     self.show_feature_toast(&format!("Find phone request from {device_name}"));
                 }
                 DaemonEvent::PairedByQr {
@@ -331,24 +315,24 @@ impl DesklinkWindow {
                     device_name,
                     caller,
                     number,
-                } => calls::missed(self, &device_id, &device_name, caller, number),
+                } => {
+                    let (caller, number) = (caller.as_deref(), number.as_deref());
+                    if let Some(message) =
+                        messages::calls::missed(&device_id, &device_name, caller, number)
+                    {
+                        self.tell(Tell::Say(message));
+                    }
+                }
                 DaemonEvent::CallRefused { message }
                 | DaemonEvent::LockRefused { message }
                 | DaemonEvent::DeskNotice { message } => self.show_feature_toast(&message),
                 DaemonEvent::HandOffNotice { message } => {
                     self.show_feature_toast(&message);
-                    self.send_feature_notification("hand-off", "Lock and hand off", &message);
+                    self.tell(Tell::Say(messages::hand_off(&message)));
                 }
                 DaemonEvent::PairingReplaced { name } => {
-                    let text = format!(
-                        "The earlier pairing of {name} was replaced. If that was a different phone, pair it again."
-                    );
-                    self.send_feature_notification(
-                        &format!("desklink-replaced-{}", glib::monotonic_time()),
-                        &format!("Replaced the old pairing of {name}"),
-                        &text,
-                    );
-                    self.show_feature_toast(&text);
+                    self.tell(Tell::Say(messages::pairing_replaced(&name)));
+                    self.show_feature_toast(&messages::replaced_words(&name));
                 }
                 DaemonEvent::SoundNotice { message, .. }
                 | DaemonEvent::CaptureNotice { message, .. }
@@ -366,12 +350,7 @@ impl DesklinkWindow {
                     self.ask_to_connect(&nonce, &introducer_name, &name);
                 }
                 DaemonEvent::LinksHeld { device_id } => {
-                    if let Some(app) = self
-                        .application()
-                        .and_downcast::<crate::DesklinkApplication>()
-                    {
-                        app.show_held_links(&device_id);
-                    }
+                    self.tell(messages::held_links(&device_id));
                 }
                 DaemonEvent::WifiFromPhone { network, .. } => self.offer_wifi(network),
                 // Handled by this refresh itself (the call card and notification).

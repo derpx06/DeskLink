@@ -1206,3 +1206,25 @@ pub(crate) fn act(daemon: &DaemonHandle, fix: &Fix) -> Acted {
         },
     }
 }
+
+/// Whether the window offers what `packet_type` does for `device`: this
+/// build sends it, the phone's identity lists it, and for the phone-screen
+/// capability the effective screen permission is not a refusal (its build
+/// lacks it after the handover, or it reports the screen blocked). While the
+/// handover is pending the tile stays and says "Connecting…".
+pub(crate) fn can_send_feature(device: &DeviceView, packet_type: &str) -> bool {
+    use crate::device_links::permissions::{Effective, Why};
+    crate::device_links::features::FeatureRegistry::desktop()
+        .outgoing_capabilities()
+        .iter()
+        .any(|capability| capability == packet_type)
+        && device
+            .incoming_capabilities
+            .iter()
+            .any(|capability| capability == packet_type)
+        && !(packet_type == PACKET_TYPE_MOUSEPAD_REQUEST
+            && matches!(
+                device.permission(Key::Screen),
+                Some(Effective::Disabled(Why::Peer(_) | Why::Here(_)))
+            ))
+}
