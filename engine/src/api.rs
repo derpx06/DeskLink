@@ -20,7 +20,7 @@ use crate::device_links::{
 use crate::present;
 use crate::state::{act, state};
 use crate::viewer::{self, Viewer};
-use crate::{bucket, clips, files, messages, notes, notices, terminals};
+use crate::{bucket, clips, files, messages, notes, notices, people, terminals};
 
 /// Raised when a call or a message changes shape, so a window never talks to an engine it does not fit.
 const VERSION: u32 = 1;
@@ -366,6 +366,76 @@ fn answer(call: Call) -> Result<Value, String> {
             let (device, ts, path): (String, u64, String) = with(call.with)?;
             files::unlist(&device, ts, &path);
         }
+        // Contacts: [device, what is searched], [device, uid]. A list may be twenty thousand long: not for the window's thread.
+        "contacts" => {
+            let (device, terms): (String, String) = with(call.with)?;
+            let devices = engine.daemon.devices();
+            let device =
+                (devices.iter().find(|view| view.id == device)).ok_or("That device is gone")?;
+            return Ok(people::page(device, &terms));
+        }
+        "contact" => {
+            let (device, uid): (String, String) = with(call.with)?;
+            return Ok(json!(people::contact(&device, &uid)));
+        }
+        "contact_photo" => {
+            let (device, uid): (String, String) = with(call.with)?;
+            return Ok(json!(people::photo(&device, &uid)));
+        }
+        #[cfg(debug_assertions)]
+        "pretend_contacts" => {
+            let (device, cards): (String, Vec<String>) = with(call.with)?;
+            people::pretend(&device, &cards);
+        }
+        // One of the state's `unsaved`: [its key, whether to start fresh, or to try again].
+        "mend_unsaved" => {
+            use crate::device_links::{contacts, notes};
+            let (key, fresh): (String, bool) = with(call.with)?;
+            let read = match (key.as_str(), fresh) {
+                ("contacts", false) => contacts::retry_blocked(),
+                ("contacts", true) => {
+                    contacts::start_fresh_blocked();
+                    true
+                }
+                (_, false) => notes::retry_blocked(),
+                (_, true) => {
+                    notes::start_fresh_blocked();
+                    true
+                }
+            };
+            if !read {
+                return Err(present::unsaved::STILL.into());
+            }
+        }
+        // Calls. Nothing is placed before the person said yes to what `people::ask` returns.
+        "call_press" => {
+            let (device, action): (String, String) = with(call.with)?;
+            people::press(&engine.daemon, device, &action)?;
+        }
+        "dial" | "write_to" => {
+            let (device, number): (String, String) = with(call.with)?;
+            let action = if call.call == "dial" {
+                "dial"
+            } else {
+                "message"
+            };
+            return Ok(people::ask(
+                &engine.daemon,
+                &number,
+                Some(&device),
+                action,
+                false,
+            ));
+        }
+        "dial_typed" => {
+            let (device, number): (String, String) = with(call.with)?;
+            return Ok(people::dial_typed(&engine.daemon, &device, &number));
+        }
+        "dial_pad" => {
+            let (device, typed): (String, String) = with(call.with)?;
+            return Ok(people::dial_pad(&device, &typed));
+        }
+        "dial_forget" => crate::device_links::dial_recents::clear(&with::<String>(call.with)?),
         // The Terminals page, and what is done there (`terminals::act`). It reads every screen: not for the window's thread.
         "terminals" => return terminals::page(&engine.daemon, &with::<String>(call.with)?),
         name if name.starts_with("terminal_") => {

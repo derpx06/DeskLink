@@ -169,7 +169,6 @@ mod tests {
             // Who owns a bus name (the Shell, KRunner): not a device's.
             "shell_dbus/clients.rs:OWNERS",
             "window/calls.rs:ANSWERED_HERE",
-            "window/calls.rs:LAST_LIVE",
             "window/transfers/cards.rs:SHOWN",
             "window/transfers/cards.rs:FAILED",
             "window/transfers/cards.rs:WAITING",

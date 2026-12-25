@@ -11,6 +11,8 @@ function stty { }
 $env:PATH = "C:\gstreamer\bin;$env:PATH"
 $env:GST_PLUGIN_PATH = "C:\gstreamer\lib\gstreamer-1.0"
 Set-Location (Split-Path $exe)
+# Windows' clock starts at 0 with the computer, and tests wind it back up to 151 s.
+while ([Environment]::TickCount -ge 0 -and [Environment]::TickCount -lt 180000) { Start-Sleep 2 }
 $arguments = @(); if ($filter) { $arguments += $filter.Split(" ") }; $arguments += "--test-threads", "$threads"
 $run = Start-Process $exe -ArgumentList $arguments -RedirectStandardOutput out.txt -RedirectStandardError err.txt -PassThru -WindowStyle Hidden
 $null = $run.Handle

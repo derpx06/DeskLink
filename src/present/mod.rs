@@ -2,6 +2,8 @@
 //! engine. Words and rules only: nothing here draws, so nothing here may import GTK (`readiness_guards`).
 
 pub(crate) mod bucket;
+pub(crate) mod calls;
+pub(crate) mod contacts;
 pub(crate) mod files;
 mod home;
 mod link;
@@ -12,6 +14,7 @@ pub(crate) mod notifications;
 pub(crate) mod progress;
 pub(crate) mod terminals;
 pub(crate) mod tray;
+pub(crate) mod unsaved;
 pub(crate) mod when;
 mod words;
 

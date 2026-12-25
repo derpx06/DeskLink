@@ -997,17 +997,17 @@ fn a_call_goes_out_from_the_wanted_phone_and_otherwise_deterministically() {
     let devices = || vec![phone("Pixel", "p2"), phone("Galaxy", "g1")];
     let name = |device: Option<DeviceView>| device.map(|device| device.name);
     assert_eq!(
-        name(super::calls::pick_phone(devices(), Some("p2"))),
+        name(crate::present::calls::pick_phone(devices(), Some("p2"))),
         Some("Pixel".into()),
         "the wanted phone, though another sorts first"
     );
     assert_eq!(
-        name(super::calls::pick_phone(devices(), None)),
+        name(crate::present::calls::pick_phone(devices(), None)),
         Some("Galaxy".into()),
         "no wish: by name"
     );
     assert_eq!(
-        name(super::calls::pick_phone(
+        name(crate::present::calls::pick_phone(
             devices().into_iter().rev().collect(),
             None
         )),
@@ -1015,7 +1015,7 @@ fn a_call_goes_out_from_the_wanted_phone_and_otherwise_deterministically() {
         "whatever order the map gave"
     );
     assert_eq!(
-        super::calls::pick_phone(devices(), Some("gone")).map(|d| d.name),
+        crate::present::calls::pick_phone(devices(), Some("gone")).map(|d| d.name),
         None
     );
 }

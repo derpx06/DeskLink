@@ -97,6 +97,8 @@ mod tests {
             "window/onboarding/steps.rs",
             "window/updates/words.rs",
             "present/link.rs",
+            "present/calls.rs",
+            "present/contacts.rs",
             "remote_control.rs",
             "shell_dbus/extension.rs",
             "shell_dbus/model.rs",

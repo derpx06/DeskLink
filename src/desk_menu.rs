@@ -91,7 +91,7 @@ fn phone_primary(phone: &DeviceView, settings: &AppSettings) -> Vec<TrayEntry> {
     let mut menu = Vec::new();
     if let Some(status) = phone.call_status.as_ref() {
         menu.push(TrayEntry::Label(call_line(status)));
-        for (action, label, ..) in crate::window::calls::buttons(status) {
+        for (action, label, ..) in crate::present::calls::buttons(status) {
             menu.push(
                 TrayEntry::action(label, format!("call-{action}:{}", phone.id))
                     .icon(call_icon(action)),

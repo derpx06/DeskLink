@@ -2,9 +2,11 @@
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:views="using:DeskLink.Views"
+        xmlns:people="using:DeskLink.Views.People"
         xmlns:theme="using:DeskLink.Theme"
         Title="DeskLink">
-    <Grid x:Name="Root" RowDefinitions="Auto,*" SizeChanged="FitFind">
+    <Grid x:Name="Root" KeyboardAcceleratorPlacementMode="Hidden" RowDefinitions="Auto,*" SizeChanged="FitFind" KeyDown="KeyLeft">
+        <Grid.KeyboardAccelerators><KeyboardAccelerator Key="D" Modifiers="Control,Shift" Invoked="OpenDialPad" /></Grid.KeyboardAccelerators>
         <TitleBar x:Name="Bar" Title="DeskLink" IsPaneToggleButtonVisible="True" PaneToggleRequested="TogglePane">
             <TitleBar.IconSource><ImageIconSource ImageSource="ms-appx:///Assets/DeskLink.ico" /></TitleBar.IconSource>
             <AutoSuggestBox x:Name="Find" PlaceholderText="Find anything" QueryIcon="Find" Width="380" VerticalAlignment="Center"
@@ -61,11 +63,20 @@
                     <Button.KeyboardAccelerators><KeyboardAccelerator Key="O" Modifiers="Control" /></Button.KeyboardAccelerators>
                 </Button>
             </NavigationView.PaneFooter>
-            <Frame x:Name="Page" />
+            <Grid RowDefinitions="Auto,Auto,*">
+                <people:CallBar x:Name="CallBar" />
+                <InfoBar x:Name="NotSaved" Grid.Row="1" Severity="Warning" IsClosable="False" CornerRadius="12" Margin="20,14,20,0">
+                    <StackPanel Orientation="Horizontal" Spacing="8" Margin="0,0,0,14"><Button Content="Try again" Click="ReadAgain" /><Button Content="Start fresh…" Click="StartFresh" /></StackPanel>
+                </InfoBar>
+                <Frame x:Name="Page" Grid.Row="2" />
+            </Grid>
         </NavigationView>
         <!-- Before there is a device: the whole window. -->
         <Frame x:Name="First" Grid.Row="1" Visibility="Collapsed" />
         <!-- What just happened, said once over whatever is shown; it goes by itself. -->
-        <InfoBar x:Name="Said" Grid.Row="1" IsOpen="False" VerticalAlignment="Bottom" HorizontalAlignment="Center" Margin="24" MaxWidth="640" CornerRadius="12" />
+        <!-- Its own ground is see-through, and the page would show in the words. -->
+        <Border Grid.Row="1" VerticalAlignment="Bottom" HorizontalAlignment="Center" Margin="24" MaxWidth="640" CornerRadius="12" Background="{ThemeResource DlCardBrush}" Visibility="{x:Bind theme:Show.If(Said.IsOpen), Mode=OneWay}">
+            <InfoBar x:Name="Said" IsOpen="False" CornerRadius="12" />
+        </Border>
     </Grid>
 </Window>

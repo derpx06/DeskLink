@@ -22,6 +22,7 @@ public sealed partial class MainWindow : Window
         ["notes"] = typeof(NotesPage),
         ["notifications"] = typeof(NotificationsPage),
         ["terminals"] = typeof(TerminalsPage),
+        ["contacts"] = typeof(ContactsPage),
     };
 
     readonly PairQuestion question;
@@ -39,6 +40,7 @@ public sealed partial class MainWindow : Window
         else Root.Background = (Brush)Application.Current.Resources["DlGroundBrush"];
         question = new(() => Root.XamlRoot);
         Desk.Changed += Draw;
+        Root.ActualThemeChanged += (_, _) => Draw();
         Desk.Changed += question.Look;
         Desk.Happened += Tell;
         quiet.Tick += (_, _) => { quiet.Stop(); Said.IsOpen = false; };
@@ -134,6 +136,10 @@ public sealed partial class MainWindow : Window
         Find.Visibility = Show.Unless(first);
         if (first && First.Content is null) First.Navigate(typeof(WelcomePage));
         if (!first) First.Content = null;
+        CallBar.Draw(first ? null : Desk.State.Call);
+        var unsaved = Desk.State.Unsaved?.FirstOrDefault();
+        NotSaved.IsOpen = unsaved is not null;
+        (NotSaved.Title, NotSaved.Message) = (unsaved?.Title ?? "", unsaved?.Words ?? "");
         DeviceCard.Opacity = Desk.Current is null ? 0 : 1;
         if (Desk.Current is not { } device) return;
         CardArt.Kind = device.DeviceType;
@@ -202,6 +208,33 @@ public sealed partial class MainWindow : Window
         Said.IsOpen = true;
         quiet.Stop();
         if (!stays) quiet.Start();
+    }
+
+    void ReadAgain(object sender, RoutedEventArgs e) => Mend(false);
+
+    async void StartFresh(object sender, RoutedEventArgs e)
+    {
+        if (Desk.State.Unsaved?.FirstOrDefault() is { Fresh: var fresh } && await Dialogs.Ask(Root.XamlRoot, new(fresh.Title, fresh.Words, fresh.Yes))) Mend(true);
+    }
+
+    static void Mend(bool fresh)
+    {
+        if (Desk.State.Unsaved?.FirstOrDefault() is { } unsaved) After.Do("mend_unsaved", new JsonArray(unsaved.Key, fresh));
+    }
+
+    /// <summary>A key nothing on the page took may be for the call, unless the person is typing.</summary>
+    void KeyLeft(object sender, KeyRoutedEventArgs e)
+    {
+        var typing = FocusManager.GetFocusedElement(Root.XamlRoot) is TextBox or RichEditBox or PasswordBox or Views.Terminals.TerminalView;
+        var held = new[] { Windows.System.VirtualKey.Control, Windows.System.VirtualKey.Menu, Windows.System.VirtualKey.LeftWindows }
+            .Any(key => Microsoft.UI.Input.InputKeyboardSource.GetKeyStateForCurrentThread(key).HasFlag(Windows.UI.Core.CoreVirtualKeyStates.Down));
+        if (!typing && !held && CallBar.Take(e.Key)) e.Handled = true;
+    }
+
+    void OpenDialPad(KeyboardAccelerator sender, KeyboardAcceleratorInvokedEventArgs args)
+    {
+        args.Handled = true;
+        if (Desk.Current is not null) Open("contacts", ContactsPage.DialPad);
     }
 
     async void PickAndSend(object sender, RoutedEventArgs e)

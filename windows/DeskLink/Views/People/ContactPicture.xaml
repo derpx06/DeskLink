@@ -1,0 +1,10 @@
+<UserControl x:Class="DeskLink.Views.People.ContactPicture"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" Width="40" Height="40" SizeChanged="Fit" AutomationProperties.AccessibilityView="Raw">
+    <Grid>
+        <Ellipse x:Name="Disc" />
+        <TextBlock x:Name="Letters" Foreground="White" FontWeight="SemiBold" HorizontalAlignment="Center" VerticalAlignment="Center" />
+        <FontIcon x:Name="Nobody" Glyph="&#xE77B;" Foreground="{ThemeResource DlDimBrush}" Visibility="Collapsed" />
+        <Ellipse x:Name="Photo" />
+    </Grid>
+</UserControl>

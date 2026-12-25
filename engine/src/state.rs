@@ -5,10 +5,10 @@ use serde_json::{json, Value};
 use crate::device_links::daemon::{self, DaemonHandle};
 use crate::device_links::device::DeviceView;
 use crate::device_links::packet::*;
-use crate::device_links::{asks, config, pairing_qr, webrtc};
+use crate::device_links::{asks, config, pairing_qr, vault, webrtc};
 use crate::present::needs::{self, Facts, Feature, Fix, Need, PhoneFacts};
 use crate::present::{self, tray, Presentation, Status};
-use crate::{bucket, clips, files, notices};
+use crate::{bucket, clips, files, notices, people};
 
 /// The actions a window offers for a device, and the packet each sends.
 const ACTIONS: [(&str, &str); 6] = [
@@ -51,12 +51,32 @@ pub(crate) fn state(daemon: &DaemonHandle) -> Value {
         "files_mark": files::mark(),
         "notes_mark": crate::device_links::notes::generation(),
         "clips_mark": clips::mark(),
+        "call": people::call(&devices),
+        "unsaved": unsaved(),
         "pairing_code": pairing_qr::current_uri(),
         "asks": waiting,
         "tray": { "mark": tray::Mark::of(&devices), "words": tray::tooltip(&devices) },
         "settings": settings,
         "needs": needs::missing(&Facts::now(None)).iter().map(need).collect::<Vec<_>>(),
     })
+}
+
+/// The sealed files that cannot be read just now, so nothing typed is saved.
+fn unsaved() -> Vec<Value> {
+    use crate::present::unsaved;
+    [("notes", "notes and snippets"), ("contacts", "contacts")]
+        .into_iter()
+        .filter(|(folder, _)| !vault::blocked_under(folder).is_empty())
+        .map(|(folder, what)| {
+            let (title, words, yes) = unsaved::FRESH;
+            json!({
+                "key": folder,
+                "title": unsaved::title(what),
+                "words": unsaved::DETAIL,
+                "fresh": { "title": title, "words": words, "yes": yes },
+            })
+        })
+        .collect()
 }
 
 /// A device, with the words and tone for it under `shown`: a window lays them out and never makes its own.
@@ -82,6 +102,7 @@ fn shown(device: &DeviceView, waiting: usize) -> Value {
         value["bucket"] = bucket::shown(device);
         value["notifications"] = json!(notices::list(device));
         value["notices"] = notices::page(device);
+        value["contacts_mark"] = people::mark(device);
     }
     value["shown"] = json!({
         "title": title,

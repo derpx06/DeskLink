@@ -10,57 +10,7 @@ use adw::prelude::*;
 use super::ui_kit::{self, ButtonKind};
 use super::DesklinkWindow;
 use crate::device_links::contacts::Contact;
-
-/// The longest number the field takes (`calls::dial_number` allows 24 digits).
-const MAX_CHARS: usize = 32;
-const KEYS: [&str; 12] = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "*", "0", "#"];
-
-/// `text` after pressing `key`: `*` and `#` are never added (the phone
-/// would run them as codes), a `+` only first.
-pub(crate) fn press(text: &str, key: &str) -> String {
-    let allowed = match key {
-        "+" => text.is_empty(),
-        _ => key.len() == 1 && key.chars().all(|c| c.is_ascii_digit()),
-    };
-    if !allowed || text.chars().count() >= MAX_CHARS {
-        return text.to_string();
-    }
-    format!("{text}{key}")
-}
-
-/// Contacts whose name or number holds `query`: up to `limit` (name, number).
-pub(crate) fn suggestions(
-    contacts: &[Contact],
-    query: &str,
-    limit: usize,
-) -> Vec<(String, String)> {
-    let query = query.trim().to_lowercase();
-    let digits: String = query.chars().filter(char::is_ascii_digit).collect();
-    if query.is_empty() {
-        return Vec::new();
-    }
-    contacts
-        .iter()
-        .filter_map(|contact| {
-            let by_name = contact.name.to_lowercase().contains(&query);
-            contact
-                .phones
-                .iter()
-                .find(|phone| {
-                    by_name
-                        || (!digits.is_empty()
-                            && phone
-                                .number
-                                .chars()
-                                .filter(char::is_ascii_digit)
-                                .collect::<String>()
-                                .contains(&digits))
-                })
-                .map(|phone| (contact.name.clone(), phone.number.clone()))
-        })
-        .take(limit)
-        .collect()
-}
+use crate::present::calls::*;
 
 /// The pad's widgets, for the dialog and for tests.
 #[cfg_attr(not(test), allow(dead_code))] // keys and call are read by the tests
@@ -289,31 +239,6 @@ pub(crate) fn pad(
     }
 }
 
-/// The phone a number dialled from `selected`'s pad goes to. One out of that
-/// phone's contacts or recents goes to it alone (`confirm_dial` says so if it
-/// cannot call); one typed by hand may go to `able`, a phone that can.
-fn dial_with(
-    number: &str,
-    selected: Option<&str>,
-    contacts: &[Contact],
-    recents: &[String],
-    able: Option<String>,
-) -> Option<String> {
-    let digits = |text: &str| {
-        text.chars()
-            .filter(char::is_ascii_digit)
-            .collect::<String>()
-    };
-    let typed = digits(number);
-    let theirs = contacts
-        .iter()
-        .flat_map(|contact| &contact.phones)
-        .map(|phone| &phone.number)
-        .chain(recents)
-        .any(|known| digits(known) == typed);
-    selected.filter(|_| theirs).map(str::to_string).or(able)
-}
-
 /// Opens the dial pad over `win` for the selected phone's contacts.
 pub(super) fn show(win: &DesklinkWindow) {
     let selected = win.selected_id();
@@ -389,49 +314,6 @@ mod tests {
             note: None,
             photo: None,
         }
-    }
-
-    #[test]
-    fn keys_add_digits_and_never_codes() {
-        assert_eq!(press("12", "3"), "123");
-        assert_eq!(press("12", "*"), "12");
-        assert_eq!(press("12", "#"), "12");
-        assert_eq!(press("", "+"), "+");
-        assert_eq!(press("1", "+"), "1");
-        assert_eq!(press(&"1".repeat(MAX_CHARS), "2").len(), MAX_CHARS);
-    }
-
-    /// One phone's contacts and recents never go out through another.
-    #[test]
-    fn a_number_from_one_phone_is_not_dialled_through_another() {
-        let book = [contact("Alice", "+1 555 0100")];
-        let recents = ["555-0199".to_string()];
-        let b = || Some("b".to_string());
-        // `a` is selected and cannot call; `b` can.
-        for number in ["+15550100", "5550199"] {
-            assert_eq!(
-                dial_with(number, Some("a"), &book, &recents, b()).as_deref(),
-                Some("a"),
-                "{number}"
-            );
-        }
-        assert_eq!(dial_with("12345", Some("a"), &book, &recents, b()), b());
-    }
-
-    #[test]
-    fn suggestions_match_names_and_digits() {
-        let book = [
-            contact("Alice Ng", "+1 555 0100"),
-            contact("Bob", "555-0199"),
-        ];
-        assert_eq!(
-            suggestions(&book, "ali", 4),
-            [("Alice Ng".into(), "+1 555 0100".into())]
-        );
-        assert_eq!(suggestions(&book, "0199", 4).len(), 1);
-        assert_eq!(suggestions(&book, "555", 1).len(), 1);
-        assert!(suggestions(&book, "", 4).is_empty());
-        assert!(suggestions(&book, "zed", 4).is_empty());
     }
 
     #[test]

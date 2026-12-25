@@ -69,6 +69,7 @@ mod messages;
 mod notes;
 mod notices;
 mod os;
+mod people;
 mod state;
 mod terminals;
 pub(crate) use os::{autostart, desktop_env, dnd_desktop, wifi};

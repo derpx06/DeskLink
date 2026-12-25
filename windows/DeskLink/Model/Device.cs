@@ -7,16 +7,16 @@ namespace DeskLink.Model;
 /// <summary>What the engine says there is, as last said (see docs/ENGINE-API.md).</summary>
 public sealed record State(
     string Phones, Device[] Devices, Transfer[] Transfers, Failure[]? Failures, string? FilesMark, Ask[] Asks, string? PairingCode, JsonObject Settings, Need[] Needs,
-    long NotesMark, string? ClipsMark, TrayWords Tray)
+    long NotesMark, string? ClipsMark, TrayWords Tray, Call? Call, Unsaved[]? Unsaved)
 {
-    public static readonly State Empty = new("loading", [], [], [], "", [], null, [], [], 0, "", new("offline", "DeskLink"));
+    public static readonly State Empty = new("loading", [], [], [], "", [], null, [], [], 0, "", new("offline", "DeskLink"), null, null);
 }
 
 public sealed record Device(
     string Id, string Name, string DeviceType, string Status, bool Trusted, bool FeatureTransportReady, bool Quiet, bool Dozing,
     string Address, string? VerificationKey, string? LastError, Shown Shown,
     BatteryStatus? BatteryStatus, MediaStatus? MediaStatus, ScreenView? ScreenView, string DesktopSession,
-    DeviceNotification[] Notifications, Dictionary<string, Need>? Blocked, Need[]? Needs, Bucket? Bucket, Notices? Notices)
+    DeviceNotification[] Notifications, Dictionary<string, Need>? Blocked, Need[]? Needs, Bucket? Bucket, Notices? Notices, string? ContactsMark)
 {
     /// <summary>Why "files", "screen", "clipboard", "photo", "ring" or "lock" cannot be done with it now; null when it can.</summary>
     public Need? Blocker(string action) => Blocked?.GetValueOrDefault(action);
@@ -54,4 +54,5 @@ public sealed record Ask(string Device, string Key, string Words);
 [JsonSerializable(typeof(State)), JsonSerializable(typeof(Transfer[])), JsonSerializable(typeof(History)), JsonSerializable(typeof(JsonNode))]
 [JsonSerializable(typeof(NoteList)), JsonSerializable(typeof(Note)), JsonSerializable(typeof(NoteLook)), JsonSerializable(typeof(NoteEdit)), JsonSerializable(typeof(NoteSaved)), JsonSerializable(typeof(NoteAttached)), JsonSerializable(typeof(ReminderForm)), JsonSerializable(typeof(Completion[]))]
 [JsonSerializable(typeof(Clips)), JsonSerializable(typeof(Snippet[])), JsonSerializable(typeof(Message)), JsonSerializable(typeof(Question)), JsonSerializable(typeof(Deed)), JsonSerializable(typeof(TerminalList))]
+[JsonSerializable(typeof(ContactList)), JsonSerializable(typeof(Contact)), JsonSerializable(typeof(DialPadOffer))]
 sealed partial class Wire : JsonSerializerContext;

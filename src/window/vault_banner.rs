@@ -8,21 +8,13 @@ use adw::prelude::*;
 use super::ui_kit::banner::{banner, BannerKind};
 use super::ui_kit::{button, ButtonKind};
 use crate::device_links::vault;
+use crate::present::unsaved::{title, DETAIL, FRESH, STILL};
 
 #[derive(Debug)]
 pub(super) struct VaultBanner {
     pub(super) root: gtk::Box,
     folder: &'static str,
 }
-
-/// The banner's headline for a page about `what` ("notes", "contacts").
-pub(super) fn title(what: &str) -> String {
-    format!("Your {what} can't be saved yet")
-}
-
-/// What happened, and what happens meanwhile.
-const DETAIL: &str = "Their file could not be read just now (the key or the disk). \
-     Nothing was lost. What you type meanwhile is kept until DeskLink quits.";
 
 impl VaultBanner {
     /// `folder` is the vault folder ("notes", "contacts"); `retry` returns
@@ -42,18 +34,12 @@ impl VaultBanner {
         let again = button(ButtonKind::Tonal, "Try again", None);
         again.connect_clicked(move |button| {
             if !retry() {
-                super::toast_from(button, "Still can't read it");
+                super::toast_from(button, STILL);
             }
         });
         let start = button(ButtonKind::Danger, "Start fresh…", None);
         start.connect_clicked(move |button| {
-            super::confirm(
-                button,
-                "Start fresh?",
-                "The old file is kept as a backup beside it. What you type from now on is saved.",
-                "Start fresh",
-                fresh,
-            );
+            super::confirm(button, FRESH.0, FRESH.1, FRESH.2, fresh);
         });
         warning.add_action(&again);
         warning.add_action(&start);

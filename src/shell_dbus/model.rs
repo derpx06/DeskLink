@@ -439,7 +439,7 @@ pub(super) fn actions(device: &DeviceView, settings: &AppSettings) -> Vec<&'stat
                 capability == crate::device_links::packet::PACKET_TYPE_TELEPHONY_REQUEST
             })
     }) {
-        for (action, ..) in crate::window::calls::buttons(status) {
+        for (action, ..) in crate::present::calls::buttons(status) {
             actions.push(match action {
                 "answer" => "call-answer",
                 "decline" => "call-decline",

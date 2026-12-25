@@ -17,6 +17,7 @@ use crate::device_links::permissions::Key;
 use crate::device_links::webrtc::capture::{join_wifi, Wifi};
 use crate::device_links::webrtc::transfer_board;
 use crate::device_links::{config, fix_ask, folders, glide, transfer_log, walk_away};
+use crate::people;
 use crate::present::messages::questions::{self, Question};
 use crate::present::messages::{self, announce, calls, watch, Arg, Message, Tell};
 use crate::present::needs::{self, Fix, Need, PhoneFacts, PRIVACY_PAGE};
@@ -89,6 +90,9 @@ pub(crate) fn fresh(devices: &[DeviceView], say: &dyn Fn(Value)) {
     let (rings, over) = told.ringing.look(devices);
     for id in over {
         say(json!({ "tell": Tell::Unsay(id) }));
+    }
+    for words in people::ended(devices) {
+        say(json!({ "say": words }));
     }
     for ring in rings {
         let how = if ring.first && settings.ring_on_computer {
@@ -294,14 +298,10 @@ pub(crate) fn act(daemon: &DaemonHandle, pressed: &Pressed) -> Result<Value, Str
         }
         // A call is never placed without asking.
         "call" if text(1) == "dial" => {
-            return Ok(json!({ "dial": text(2), "device": device }));
+            return Ok(people::ask(daemon, text(2), Some(&device), "dial", false));
         }
-        "call" => match text(1) {
-            action @ ("answer" | "decline" | "silence" | "end" | "mute" | "unmute") => {
-                daemon.send(DaemonCommand::Telephony(device, action.into(), None));
-            }
-            _ => return Err("DeskLink could not do that".into()),
-        },
+        "call" => people::press(daemon, device, text(1))?,
+        "place-call" => people::place(daemon, device, text(1), text(2)),
         "notification-reply" => {
             let words = pressed.typed.as_deref().unwrap_or_default().trim();
             if words.is_empty() {
