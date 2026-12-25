@@ -28,6 +28,7 @@ mod bitrate;
 mod desktop_capture;
 mod encoder;
 mod inbound;
+mod pace;
 #[cfg(target_os = "linux")]
 pub(crate) mod wlr_capture;
 use bitrate::*;

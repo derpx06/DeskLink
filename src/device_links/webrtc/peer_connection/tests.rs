@@ -7,6 +7,9 @@ use std::sync::Arc;
 
 use super::*;
 
+#[cfg(target_os = "linux")]
+mod weak_link;
+
 #[test]
 fn the_ice_agent_is_asked_for_the_pair_only_before_gstreamer_1_28() {
     assert!(ice_fallback_needed((1, 26, 5, 0)));

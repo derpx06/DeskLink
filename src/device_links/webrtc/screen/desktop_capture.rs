@@ -32,6 +32,7 @@ pub(crate) struct DesktopScreenCapture {
     rate_control_stop: Arc<AtomicBool>,
     /// S3: the phone is on the local network; set after the attach.
     on_lan: Arc<AtomicBool>,
+    pace: Arc<super::pace::Pace>,
     #[cfg_attr(not(test), allow(dead_code))]
     chain_stats: ChainStats,
 }
@@ -155,6 +156,7 @@ impl DesktopScreenCapture {
         let frames = Arc::new(AtomicU64::new(0));
         let chain_stats = ChainStats::default();
         let queue_sink = queue.static_pad("sink");
+        let pace = Arc::new(super::pace::Pace::default());
         let build = || -> Result<(gst::Pad, u32), String> {
             // Bind to the pad of the **negotiated** video section. When the
             // phone offered, `webrtcbin` has already created that sink pad, and
@@ -236,6 +238,9 @@ impl DesktopScreenCapture {
                     gst::PadProbeReturn::Ok
                 },
             );
+            pace.hold(&src_pad);
+            pace.steer(&encoder);
+            pace.one_full_picture_at_a_time(&encoder);
             // A chain that dies (its PipeWire node gone, a replaced share)
             // sends EOS. Into webrtcbin's shared, max-bundled sink that ends
             // the screen track for good, and with the reused `screen_ssrc` the
@@ -279,8 +284,10 @@ impl DesktopScreenCapture {
                     chain_stats.clone(),
                     continuity.map(|continuity| continuity.ssrc),
                     Arc::clone(&on_lan),
+                    Arc::clone(&pace),
                 ),
                 on_lan,
+                pace,
                 chain_stats,
                 pipeline: pipeline.clone(),
                 webrtcbin: webrtcbin.clone(),
@@ -401,6 +408,7 @@ impl DesktopScreenCapture {
     #[allow(clippy::result_large_err)] // the caller keeps the capture it gets back
     pub(crate) fn stop(self) -> Result<(), Self> {
         self.rate_control_stop.store(true, Ordering::Relaxed);
+        self.pace.end();
         // Unlink from `webrtcbin` first so nothing new can enter it.
         self.detach();
         if !self.wait_until_idle(IDLE_TIMEOUT) {

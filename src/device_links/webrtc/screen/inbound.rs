@@ -331,13 +331,7 @@ impl ScreenStream {
     /// Asks the sender for a keyframe the way a decoder does (an upstream
     /// `GstForceKeyUnit`, which the RTP session turns into a PLI).
     pub(crate) fn request_keyframe(&self) -> bool {
-        self.inner
-            .source_pad
-            .send_event(gst::event::CustomUpstream::new(
-                gst::Structure::builder("GstForceKeyUnit")
-                    .field("all-headers", true)
-                    .build(),
-            ))
+        self.inner.source_pad.send_event(full_picture_wanted())
     }
 
     /// How long ago the last decoded frame entered the display sink
@@ -651,10 +645,41 @@ fn build_incoming_video(pipeline: &gst::Pipeline, pad: &gst::Pad) -> Result<Scre
         }
     });
 
+    ask_until_shown(pad, &inner);
     if crate::debug_logging() {
         watch_inbound(pad, &inner);
     }
     Ok(ScreenStream { inner })
+}
+
+/// Asks for a full picture while packets arrive and none has been shown: after a second, then less and less often.
+/// The decoder asks for itself, but it is only built once a first full picture came through whole; on a line that
+/// loses packets it did not, and the window stayed black with nobody asking.
+fn ask_until_shown(pad: &gst::Pad, inner: &Arc<ScreenStreamInner>) {
+    let shown = Arc::clone(&inner.shown);
+    let next = Mutex::new((None, std::time::Duration::from_secs(1)));
+    pad.add_probe(gst::PadProbeType::BUFFER, move |pad, _| {
+        if shown.load(Ordering::Relaxed) > 0 {
+            return gst::PadProbeReturn::Remove;
+        }
+        let now = std::time::Instant::now();
+        let mut next = next.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+        let (due, wait) = &mut *next;
+        if now >= *due.get_or_insert(now + *wait) {
+            *wait = (*wait * 2).min(std::time::Duration::from_secs(8));
+            *due = Some(now + *wait);
+            pad.send_event(full_picture_wanted());
+        }
+        gst::PadProbeReturn::Ok
+    });
+}
+
+fn full_picture_wanted() -> gst::Event {
+    gst::event::CustomUpstream::new(
+        gst::Structure::builder("GstForceKeyUnit")
+            .field("all-headers", true)
+            .build(),
+    )
 }
 
 /// What this desk has received from the phone's video stream so far.

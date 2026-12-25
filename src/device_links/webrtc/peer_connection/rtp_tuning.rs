@@ -102,13 +102,22 @@ pub(super) fn retransmit_by_media_section(webrtcbin: &gst::Element) {
             .sdp()
             .as_text()
             .ok()?;
-        let kind = media_kind_of_ssrc(&sdp, ssrc)?;
+        // A computer never lists its picture's SSRC ([`without_video_ssrcs`]), only its sound's.
+        let kind = media_kind_of_ssrc(&sdp, ssrc).unwrap_or("video");
         if jitterbuffer.has_property("do-retransmission", None) {
             jitterbuffer.set_property("do-retransmission", kind == "video");
+        }
+        if kind == "video" {
+            jitterbuffer.set_property(JITTER_BUFFER_PROPERTY, REPAIR_WAIT_MS);
         }
         None
     });
 }
+
+/// How long a picture waits for a lost packet to be sent again. Packets in order never wait: only one that is missing
+/// holds those behind it, and a picture without it is broken anyway. The alternative, a new full picture, costs a
+/// round trip and many times the packets; at 40 ms every loss on a line 30 ms or more away became one.
+const REPAIR_WAIT_MS: u32 = 300;
 
 /// webrtcbin's stats, waiting at most [`STATS_WAIT`].
 pub(super) fn webrtcbin_stats(webrtcbin: &gst::Element) -> Option<Vec<gst::Structure>> {

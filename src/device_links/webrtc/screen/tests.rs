@@ -304,12 +304,12 @@ fn a_reshare_reads_the_phones_report_from_the_rtp_session() {
             .field("rb-round-trip", 3_277u32)
             .build()
     };
-    let (report, bytes) = report_for_source(
+    let (report, totals) = report_for_source(
         [source(7, false, true), source(42, true, true)].into_iter(),
         42,
     )
     .expect("our own source, reported on");
-    assert_eq!(bytes, 4_000);
+    assert_eq!(totals.bytes, 4_000);
     assert!((report.loss - 0.25).abs() < 1e-9);
     assert!((report.jitter_ms.unwrap() - 10.0).abs() < 1e-9);
     assert!((report.rtt_ms.unwrap() - 50.0).abs() < 0.1);
@@ -341,9 +341,9 @@ fn a_reshare_reads_the_report_kept_on_the_phones_source_too() {
             .field("rb-round-trip", 3_277u32)
             .build()
     };
-    let (report, bytes) = report_for_source([phone(42), ours.clone()].into_iter(), 42)
+    let (report, totals) = report_for_source([phone(42), ours.clone()].into_iter(), 42)
         .expect("the phone's report about our stream");
-    assert_eq!(bytes, 4_000);
+    assert_eq!(totals.bytes, 4_000);
     assert!((report.loss - 0.25).abs() < 1e-9);
     assert!((report.jitter_ms.unwrap() - 10.0).abs() < 1e-9);
     assert!((report.rtt_ms.unwrap() - 50.0).abs() < 0.1);

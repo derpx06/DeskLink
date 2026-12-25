@@ -3,6 +3,7 @@
 //!
 //! Sibling edges: `encoder` (start bitrate, setting the encoder's bitrate).
 
+use super::pace::{arrivals, Line, Pace, EVERY};
 use super::*;
 
 /// Encoder bitrate bounds for the desktop screen.
@@ -16,6 +17,26 @@ pub(super) struct LinkReport {
     pub(crate) loss: f64,
     pub(crate) rtt_ms: Option<f64>,
     pub(crate) jitter_ms: Option<f64>,
+}
+
+/// The stream's counts so far, ours and (`lost`) the far side's.
+#[derive(Debug, Clone, Copy, Default, PartialEq)]
+pub(super) struct Totals {
+    pub(super) bytes: u64,
+    pub(super) packets: u64,
+    pub(super) lost: i64,
+}
+
+impl Totals {
+    /// The share lost since `before`. The report's own fraction is only about the time since the report before it:
+    /// with one every 20 ms it said 0 % while a thousand packets went missing.
+    pub(super) fn loss_since(&self, before: &Self) -> Option<f64> {
+        let sent = self
+            .packets
+            .checked_sub(before.packets)
+            .filter(|sent| *sent > 0)?;
+        Some(((self.lost - before.lost).max(0) as f64 / sent as f64).min(1.0))
+    }
 }
 
 /// Rate control on loss *and* delay: a queue building up (round trip above
@@ -230,13 +251,15 @@ impl Governor {
     }
 }
 
-/// The quantizer ceiling for a target: 50 keeps screen text clean; a weak link may go a little coarser (56), no
-/// more: past that glyphs smear, and fewer frames are the better price.
+/// The quantizer ceiling for a target: 50 keeps screen text clean; a weak link may go a little coarser (56), and only
+/// one that would need most of a second for a single picture all the way: a still screen sharpens again.
 pub(super) fn max_quantizer_for(bitrate: u32) -> u32 {
     if bitrate >= 1_000_000 {
         50
-    } else {
+    } else if bitrate >= 500_000 {
         56
+    } else {
+        63
     }
 }
 
@@ -277,6 +300,9 @@ pub(super) fn next_fps(
     }
 }
 
+/// A far side that reports arrivals does it many times a second: this long without one, the line is choked.
+const SILENCE: std::time::Duration = std::time::Duration::from_millis(600);
+
 /// Once a second, reads the phone's receiver reports from `webrtcbin` stats
 /// and steers the encoder's bitrate, then the frame rate through
 /// `videorate`'s `max-rate` (no caps pin the rate, so nothing has to
@@ -293,6 +319,7 @@ pub(super) fn spawn_bitrate_controller(
     chain_stats: ChainStats,
     ssrc: Option<u32>,
     on_lan: Arc<AtomicBool>,
+    pace: Arc<Pace>,
 ) -> Arc<AtomicBool> {
     let stop = Arc::new(AtomicBool::new(false));
     let (webrtcbin, encoder, rate, filter, flag) = (
@@ -319,13 +346,52 @@ pub(super) fn spawn_bitrate_controller(
             let mut up_streak = 0u32;
             let mut quantizer = max_quantizer_for(START_BITRATE);
             let mut cap = fps_cap_for(bitrate, full_fps);
-            let mut bytes_before: Option<u64> = None;
+            let mut before: Option<Totals> = None;
+            let mut line = Line::new(START_BITRATE);
+            let mut last_arrivals = None;
+            let mut heard = (std::time::Instant::now(), 0);
+            pace.set(line.send_at());
             while !flag.load(Ordering::Relaxed) {
-                std::thread::sleep(std::time::Duration::from_secs(1));
+                // The line is read five times a second, the rest is judged once.
+                for reading in 0..5 {
+                    std::thread::sleep(EVERY);
+                    if tick == 0 && reading == 0 && on_lan.load(Ordering::Relaxed) {
+                        line = Line::new(seeded_start_bitrate(START_BITRATE, true));
+                        pace.set(line.send_at());
+                    }
+                    let (Some(webrtcbin), Some(encoder)) = (webrtcbin.upgrade(), encoder.upgrade())
+                    else {
+                        return;
+                    };
+                    // Without new packets the last reading stands there unchanged.
+                    match arrivals(&webrtcbin).filter(|now| last_arrivals != Some(*now)) {
+                        Some(now) => {
+                            last_arrivals = Some(now);
+                            heard = (std::time::Instant::now(), pace.left());
+                            line.read(&now);
+                            debug_log!("[DeskLink] screen-line: {line:?} from {now:?}");
+                        }
+                        None if last_arrivals.is_some()
+                            && heard.0.elapsed() > SILENCE
+                            && pace.left() > heard.1 + 15 =>
+                        {
+                            heard = (std::time::Instant::now(), pace.left());
+                            line.silent();
+                            debug_log!("[DeskLink] screen-line: {line:?}, nothing heard");
+                        }
+                        None => continue,
+                    }
+                    pace.set(line.send_at());
+                    let next = line.for_the_encoder();
+                    if next.abs_diff(bitrate) > bitrate / 20 {
+                        bitrate = next;
+                        pace.encode_at(bitrate);
+                    }
+                }
                 tick += 1;
                 // S3: the capture was told the phone is on the LAN (the encoder already
                 // runs at the seeded rate); the controller's own state follows.
-                if tick == 1 && on_lan.load(Ordering::Relaxed) {
+                if tick == 1 && last_arrivals.is_none() && on_lan.load(Ordering::Relaxed) {
                     bitrate = seeded_start_bitrate(bitrate, true);
                     quantizer = max_quantizer_for(bitrate);
                     cap = fps_cap_for(bitrate, full_fps);
@@ -334,7 +400,7 @@ pub(super) fn spawn_bitrate_controller(
                 else {
                     break;
                 };
-                let (report, bytes_sent) = match link_report(&webrtcbin, ssrc) {
+                let (mut report, totals) = match link_report(&webrtcbin, ssrc) {
                     Ok(report) => report,
                     Err(why) => {
                         // Once per share: reopened shares on a phone logged
@@ -350,19 +416,24 @@ pub(super) fn spawn_bitrate_controller(
                     // The baseline follows a link that got slower for good.
                     baseline_ms = (baseline_ms * 1.01).min(rtt);
                 }
-                let sent_bps = bytes_before
-                    .map_or(0, |before| bytes_sent.saturating_sub(before) * 8);
-                bytes_before = Some(bytes_sent);
+                let bytes_sent = totals.bytes;
+                let since = before.replace(totals).unwrap_or(totals);
+                let sent_bps = bytes_sent.saturating_sub(since.bytes) * 8;
+                report.loss = totals.loss_since(&since).unwrap_or(report.loss);
                 let report = trusted_report(report, sent_bps);
-                let next = if std::mem::take(&mut first_report) {
-                    first_report_bitrate(bitrate, &report)
-                } else {
-                    next_bitrate(bitrate, &report, baseline_ms)
-                };
-                let next = memory.apply(bitrate, next, &report, sent_bps);
-                if next != bitrate {
-                    bitrate = next;
-                    set_encoder_bitrate(&encoder, bitrate);
+                // A far side that reports no arrivals: loss and delay, once a second, have to do.
+                if last_arrivals.is_none() {
+                    let next = if std::mem::take(&mut first_report) {
+                        first_report_bitrate(bitrate, &report)
+                    } else {
+                        next_bitrate(bitrate, &report, baseline_ms)
+                    };
+                    let next = memory.apply(bitrate, next, &report, sent_bps);
+                    if next != bitrate {
+                        bitrate = next;
+                        pace.encode_at(bitrate);
+                    }
+                    pace.set(f64::from(bitrate) * 2.5);
                 }
                 let next = next_fps(fps, full_fps, bitrate, report.loss, &mut streak);
                 let capped = next.min(fps_cap_for(bitrate, full_fps));
@@ -450,7 +521,7 @@ fn resize_if_needed(
 fn link_report(
     webrtcbin: &gst::Element,
     ssrc: Option<u32>,
-) -> Result<(LinkReport, u64), &'static str> {
+) -> Result<(LinkReport, Totals), &'static str> {
     let (sender, receiver) = std::sync::mpsc::channel();
     let promise = gst::Promise::with_change_func(move |reply| {
         let _ = sender.send(reply.ok().flatten().map(|stats| stats.to_owned()));
@@ -462,7 +533,7 @@ fn link_report(
         Err(_) => return Err("webrtcbin did not answer the stats request"),
     };
     let mut report = LinkReport::default();
-    let mut bytes = 0u64;
+    let mut totals = Totals::default();
     let mut any = false;
     for stats in reply
         .iter()
@@ -474,6 +545,7 @@ fn link_report(
                 if let Ok(lost) = stats.get::<f64>("fraction-lost") {
                     report.loss = report.loss.max(lost);
                 }
+                totals.lost += stats.get::<i64>("packets-lost").unwrap_or(0);
                 if let Ok(rtt) = stats.get::<f64>("round-trip-time") {
                     let ms = rtt * 1000.0;
                     report.rtt_ms = Some(report.rtt_ms.map_or(ms, |known: f64| known.max(ms)));
@@ -485,13 +557,14 @@ fn link_report(
                 }
             }
             "outbound-rtp" => {
-                bytes += stats.get::<u64>("bytes-sent").unwrap_or(0);
+                totals.bytes += stats.get::<u64>("bytes-sent").unwrap_or(0);
+                totals.packets += stats.get::<u64>("packets-sent").unwrap_or(0);
             }
             _ => {}
         }
     }
     if any {
-        return Ok((report, bytes));
+        return Ok((report, totals));
     }
     // webrtcbin finds a sender by its SSRC map, and drops the entry when the
     // sender times out between two shares; a reused `screen_ssrc` is never
@@ -502,7 +575,7 @@ fn link_report(
 }
 
 /// The phone's last report about `ssrc`, from `webrtcbin`'s rtpbin session.
-fn session_report(webrtcbin: &gst::Element, ssrc: u32) -> Option<(LinkReport, u64)> {
+fn session_report(webrtcbin: &gst::Element, ssrc: u32) -> Option<(LinkReport, Totals)> {
     let rtpbin = webrtcbin.downcast_ref::<gst::Bin>()?.by_name("rtpbin")?;
     // Max-bundle: every section is session 0.
     let session =
@@ -524,7 +597,7 @@ fn session_report(webrtcbin: &gst::Element, ssrc: u32) -> Option<(LinkReport, u6
 pub(super) fn report_for_source(
     sources: impl Iterator<Item = gst::Structure>,
     ssrc: u32,
-) -> Option<(LinkReport, u64)> {
+) -> Option<(LinkReport, Totals)> {
     let sources: Vec<gst::Structure> = sources.collect();
     let source = sources.iter().find(|source| {
         source.get::<u32>("ssrc").ok() == Some(ssrc)
@@ -555,7 +628,12 @@ pub(super) fn report_for_source(
             .ok()
             .map(|jitter| f64::from(jitter) * 1000.0 / f64::from(clock_rate)),
     };
-    Some((report, source.get::<u64>("octets-sent").unwrap_or(0)))
+    let totals = Totals {
+        bytes: source.get::<u64>("octets-sent").unwrap_or(0),
+        packets: source.get::<u64>("packets-sent").unwrap_or(0),
+        lost: i64::from(rb.get::<i32>("rb-packetslost").unwrap_or(0)),
+    };
+    Some((report, totals))
 }
 
 /// Longest the rate controller waits for `webrtcbin`'s stats.
