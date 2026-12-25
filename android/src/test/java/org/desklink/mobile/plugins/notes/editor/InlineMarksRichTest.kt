@@ -17,6 +17,18 @@ class InlineMarksRichTest {
         val h = tog("hello world", 0, 5, Mark.Highlight); assertEquals("==hello== world", h.text)
     }
 
+    /** Bold, a word, bold again: the word stays bold and what comes next is not. */
+    @Test fun pressedAgainAtTheEndItLeavesTheMark() {
+        assertEquals(InlineMarks.Result("a **b** c", r("", 7)), tog("a **b** c", 5, 5, Mark.Bold))
+        assertEquals(InlineMarks.Result("<u>b</u>", r("", 8)), tog("<u>b</u>", 4, 4, Mark.Underline))
+        assertEquals("inside the word it is taken off", "a bb c", tog("a **bb** c", 5, 5, Mark.Bold).text)
+        // Nothing typed: the pair goes again.
+        for (m in listOf(Mark.Bold, Mark.Italic, Mark.Code, Mark.Highlight, Mark.Underline)) {
+            val empty = tog("ab", 1, 1, m)
+            assertEquals("$m", InlineMarks.Result("ab", r("", 1)), InlineMarks.toggleMark(empty.text, empty.selection, m))
+        }
+    }
+
     @Test fun recolouringReplacesTheTagInsteadOfNesting() {
         val c = tog("a b", 2, 3, Mark.Colour("red"))
         val d = InlineMarks.toggleMark(c.text, c.selection, Mark.Colour("blue"))

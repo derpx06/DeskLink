@@ -136,6 +136,8 @@ object InlineMarks {
                 val d = tag.length - oldLen
                 return Result(nt, TextRange(sel.min + d, sel.max + d))
             }
+            // Pressed again at the end of what was just typed: what comes next is outside it, the words keep their mark.
+            if (sel.collapsed && sel.min == covering.contentEnd && sel.min > covering.contentStart) return Result(text, TextRange(covering.end))
             val sb = StringBuilder(text)
             sb.delete(covering.contentEnd, covering.end)
             sb.delete(covering.open, covering.contentStart)
@@ -155,6 +157,10 @@ object InlineMarks {
         val close = closeOf(mark)
         if (sel.collapsed) {
             val p = sel.min
+            // Nothing was typed in the pair: it goes. "**|**" is not an empty italic pair.
+            val star = mark == Mark.Italic && (text.startsWith("**", p) || text.startsWith("**", p - 2))
+            if (text.startsWith(open, p - open.length) && text.startsWith(close, p) && !star)
+                return Result(text.removeRange(p - open.length, p + close.length), TextRange(p - open.length))
             return Result(text.substring(0, p) + open + close + text.substring(p), TextRange(p + open.length))
         }
         var s = sel.min

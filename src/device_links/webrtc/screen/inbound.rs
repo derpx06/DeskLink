@@ -645,7 +645,7 @@ fn build_incoming_video(pipeline: &gst::Pipeline, pad: &gst::Pad) -> Result<Scre
         }
     });
 
-    ask_until_shown(pad, &inner);
+    ask_until_shown(pad, Arc::clone(&inner.shown));
     if crate::debug_logging() {
         watch_inbound(pad, &inner);
     }
@@ -655,8 +655,7 @@ fn build_incoming_video(pipeline: &gst::Pipeline, pad: &gst::Pad) -> Result<Scre
 /// Asks for a full picture while packets arrive and none has been shown: after a second, then less and less often.
 /// The decoder asks for itself, but it is only built once a first full picture came through whole; on a line that
 /// loses packets it did not, and the window stayed black with nobody asking.
-fn ask_until_shown(pad: &gst::Pad, inner: &Arc<ScreenStreamInner>) {
-    let shown = Arc::clone(&inner.shown);
+pub(super) fn ask_until_shown(pad: &gst::Pad, shown: Arc<AtomicU64>) {
     let next = Mutex::new((None, std::time::Duration::from_secs(1)));
     pad.add_probe(gst::PadProbeType::BUFFER, move |pad, _| {
         if shown.load(Ordering::Relaxed) > 0 {

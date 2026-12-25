@@ -1138,3 +1138,61 @@ fn a_local_pair_seeds_the_lan_start_bitrate() {
     assert_eq!(seeded_start_bitrate(START_BITRATE, true), LAN_START_BITRATE);
     assert_eq!(seeded_start_bitrate(START_BITRATE, false), START_BITRATE);
 }
+
+/// The far side's count of what is missing, over the packets sent meanwhile. A repaired packet takes its loss back.
+#[test]
+fn loss_is_counted_over_what_was_sent_since() {
+    let at = |packets, lost| bitrate::Totals {
+        bytes: 0,
+        packets,
+        lost,
+    };
+    assert_eq!(at(1100, 60).loss_since(&at(1000, 10)), Some(0.5));
+    assert_eq!(at(1100, 5).loss_since(&at(1000, 10)), Some(0.0));
+    assert_eq!(at(1010, 900).loss_since(&at(1000, 10)), Some(1.0));
+    assert_eq!(at(1000, 10).loss_since(&at(1000, 10)), None, "nothing sent");
+    assert_eq!(at(3, 0).loss_since(&at(1000, 10)), None, "a new stream");
+}
+
+/// Packets arrive and no picture shows: a full one is asked for after a second, and nobody asks once one is shown.
+#[test]
+fn a_full_picture_is_asked_for_until_one_is_shown() {
+    gst::init().unwrap();
+    let asked = Arc::new(AtomicU64::new(0));
+    let count = Arc::clone(&asked);
+    let src = gst::Pad::builder(gst::PadDirection::Src)
+        .event_function(move |_, _, event| {
+            if event
+                .structure()
+                .is_some_and(|s| s.name() == "GstForceKeyUnit")
+            {
+                count.fetch_add(1, Ordering::Relaxed);
+            }
+            true
+        })
+        .build();
+    let sink = gst::Pad::builder(gst::PadDirection::Sink)
+        .chain_function(|_, _, _| Ok(gst::FlowSuccess::Ok))
+        .build();
+    src.link(&sink).unwrap();
+    sink.set_active(true).unwrap();
+    src.set_active(true).unwrap();
+    src.push_event(gst::event::StreamStart::new("s"));
+    src.push_event(gst::event::Segment::new(&gst::FormattedSegment::<
+        gst::ClockTime,
+    >::new()));
+    let shown = Arc::new(AtomicU64::new(0));
+    inbound::ask_until_shown(&src, Arc::clone(&shown));
+    let push = || src.push(gst::Buffer::new()).unwrap();
+    push();
+    push();
+    assert_eq!(asked.load(Ordering::Relaxed), 0, "the first second");
+    std::thread::sleep(std::time::Duration::from_millis(1050));
+    push();
+    push();
+    assert_eq!(asked.load(Ordering::Relaxed), 1);
+    shown.store(1, Ordering::Relaxed);
+    std::thread::sleep(std::time::Duration::from_millis(2050));
+    push();
+    assert_eq!(asked.load(Ordering::Relaxed), 1, "a picture is shown");
+}

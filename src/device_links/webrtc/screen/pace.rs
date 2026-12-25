@@ -450,6 +450,21 @@ mod tests {
         (0..seconds * 5).map(turn).collect()
     }
 
+    /// A picture that took four times as long as one may: the next is asked for at a quarter of the rate.
+    #[test]
+    fn a_late_picture_makes_the_next_one_smaller() {
+        let pace = Pace::default();
+        pace.encode_at(1_000_000);
+        assert_eq!(pace.next_picture(), 1_000_000);
+        let one = ONE_PICTURE.as_millis() as u64;
+        pace.took.store(one / 2, Ordering::Relaxed);
+        assert_eq!(pace.next_picture(), 1_000_000, "an early one earns nothing");
+        pace.took.store(one * 4, Ordering::Relaxed);
+        assert_eq!(pace.next_picture(), 250_000);
+        pace.took.store(one * 1000, Ordering::Relaxed);
+        assert_eq!(pace.next_picture(), 30_000);
+    }
+
     #[test]
     fn it_finds_what_a_line_carries_and_stays_there() {
         for carries in [300_000.0, 1_000_000.0, 8_000_000.0] {
