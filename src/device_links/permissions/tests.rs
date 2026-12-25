@@ -345,7 +345,7 @@ fn an_unusable_rev_is_replaced_by_the_digest_of_the_content() {
 #[test]
 fn a_report_survives_the_wire_unchanged() {
     let mut settings = AppSettings::default();
-    settings.unlock_devices.insert("p".into());
+    settings.gallery_devices.insert("p".into());
     settings.hidden_notifications.insert("p".into());
     let report = local::report(&settings, "p", NO_FACTS);
     let wire = report.to_packet();
@@ -391,7 +391,7 @@ fn the_rev_changes_only_when_the_content_does() {
     assert_eq!(local::report(&settings, "q", NO_FACTS).rev, first.rev);
 
     let mut changed = settings.clone();
-    changed.unlock_devices.insert("p".into());
+    changed.gallery_devices.insert("p".into());
     assert_ne!(local::report(&changed, "p", NO_FACTS).rev, first.rev);
     assert_eq!(
         local::report(&changed, "q", NO_FACTS).rev,
@@ -478,10 +478,15 @@ fn the_report_follows_each_per_peer_setting() {
         control_granted: true,
         dnd_available: true,
     };
+    let unlock = if crate::device_links::caps::lacks(crate::core::caps::NO_UNLOCK_CAP) {
+        Grant::Off
+    } else {
+        Grant::On
+    };
     for (key, expected) in [
         (Key::Notifications, Grant::Off),
         (Key::Clipboard, Grant::Off),
-        (Key::Unlock, Grant::On),
+        (Key::Unlock, unlock),
         (Key::Photos, Grant::On),
         (Key::Dnd, Grant::On),
         (Key::KeepAwake, Grant::On),

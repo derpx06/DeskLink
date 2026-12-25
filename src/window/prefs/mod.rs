@@ -508,7 +508,7 @@ thread_local! {
         const { std::cell::RefCell::new(Vec::new()) };
 }
 
-pub(in crate::window) use settings::{deep, parts_of, section_of};
+pub(in crate::window) use settings::{parts_of, section_of};
 
 fn part_of(link: usize) -> Option<usize> {
     (link >> 8).checked_sub(1)

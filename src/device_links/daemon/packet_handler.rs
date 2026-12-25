@@ -1964,7 +1964,11 @@ mod tests {
             [super::DaemonEvent::FindPhoneReceived { device_id, device_name }]
                 if device_id == "phone" && device_name == "Pixel"
         ));
-        assert_eq!(tried.first().map(String::as_str), Some("canberra-gtk-play"));
+        // Windows rings by itself.
+        if cfg!(target_os = "linux") {
+            assert_eq!(tried.first().map(String::as_str), Some("canberra-gtk-play"));
+        }
+        crate::platform::Platform::current().notifier.hush();
     }
 
     /// A paired peer must never be able to drive this machine's keyboard or

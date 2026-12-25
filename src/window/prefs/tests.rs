@@ -3,6 +3,7 @@
 //! display (Xvfb).
 
 use super::*;
+use crate::present::settings::deep;
 
 /// Searching settings finds a row by its title or its words, hides the
 /// rest and any group left empty, and gives every row back when the

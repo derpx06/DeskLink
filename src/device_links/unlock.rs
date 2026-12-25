@@ -95,7 +95,7 @@ static ISSUED: Mutex<Vec<Issued>> = Mutex::new(Vec::new());
 /// Whether the desk may offer `device_id` an unlock now; the refusal if not.
 pub(crate) fn may_offer(conditions: Conditions) -> Result<(), Refusal> {
     // First: where it can never work, "turn it on at the computer" sent people looking for a switch.
-    if !conditions.unlockable {
+    if conditions.locked && !conditions.unlockable {
         return Err(Refusal::Unsupported);
     }
     if !conditions.allowed {
@@ -178,7 +178,7 @@ fn check(
     conditions: Conditions,
 ) -> Result<(), Refusal> {
     // First: where it can never work, "turn it on at the computer" sent people looking for a switch.
-    if !conditions.unlockable {
+    if conditions.locked && !conditions.unlockable {
         return Err(Refusal::Unsupported);
     }
     if !conditions.allowed {
