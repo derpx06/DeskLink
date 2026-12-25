@@ -6,7 +6,7 @@
 
 use std::collections::HashMap;
 use std::ffi::{c_char, CString};
-use std::sync::{Mutex, OnceLock};
+use std::sync::{mpsc, Mutex, OnceLock};
 
 use gtk::glib;
 use serde::Deserialize;
@@ -145,10 +145,14 @@ fn start(say: Say) -> Result<(), String> {
     }
     crate::crash::install_crash_reporter();
     #[cfg(windows)]
-    crate::os::use_own_parts();
+    {
+        crate::os::use_own_parts();
+        crate::os::jump_list::keep();
+    }
     gst::init()
         .map_err(|error| format!("DeskLink's sound and picture parts could not start: {error}"))?;
     let main = glib::MainLoop::new(None, false);
+    let begin = main_thread(main.clone())?;
     let engine = Engine {
         daemon: DaemonHandle::start(crate::platform::Platform::current()),
         say,
@@ -166,8 +170,29 @@ fn start(say: Say) -> Result<(), String> {
     });
     crate::platform::start();
     crate::platform::Platform::current().pty.start_server();
-    // What GTK's main thread is to the Linux window: timers, wake-ups and the regular look.
+    let _ = begin.send(());
+    spawn("desklink-housekeeping", || {
+        connection_log::prune();
+        crate::device_links::gallery::trim();
+        transfer_log::prune();
+    })
+}
+
+/// What GTK's main thread is to the Linux window: timers, wake-ups and the regular look, from the word given on the
+/// answer on. The loop is this thread's before anything else starts. A loop without an owner is run for a moment by
+/// whichever thread has something for it, and timers set just then fail: the window would never hear of anything.
+fn main_thread(main: glib::MainLoop) -> Result<mpsc::Sender<()>, String> {
+    let (owned, is_owned) = mpsc::channel();
+    let (begin, begins) = mpsc::channel();
     spawn("desklink-main", move || {
+        let context = glib::MainContext::default();
+        let Ok(_owner) = context.acquire() else {
+            return;
+        };
+        let _ = owned.send(());
+        if begins.recv().is_err() {
+            return;
+        }
         crate::ticker::every_tick(|| {
             crate::guard("look", (), look);
             crate::guard("messages", (), || {
@@ -190,11 +215,10 @@ fn start(say: Say) -> Result<(), String> {
         dnd::init();
         main.run();
     })?;
-    spawn("desklink-housekeeping", || {
-        connection_log::prune();
-        crate::device_links::gallery::trim();
-        transfer_log::prune();
-    })
+    is_owned
+        .recv()
+        .map_err(|_| "DeskLink could not start: its main loop is taken".to_string())?;
+    Ok(begin)
 }
 
 fn spawn(name: &str, body: impl FnOnce() + Send + 'static) -> Result<(), String> {

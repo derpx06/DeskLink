@@ -97,6 +97,9 @@ fn shown(device: &DeviceView, waiting: usize) -> Value {
         })
         .collect();
     value["blocked"] = json!(blocked);
+    if let Some(art) = (device.media_status.as_ref()).and_then(|media| media.album_art.as_ref()) {
+        value["media_status"]["cover"] = json!(art.file);
+    }
     value["needs"] = json!(device_needs(device).iter().map(need).collect::<Vec<_>>());
     if device.trusted {
         value["bucket"] = bucket::shown(device);

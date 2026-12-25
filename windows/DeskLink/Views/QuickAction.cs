@@ -25,7 +25,7 @@ public sealed record QuickAction(string Name, string Glyph, string Hint, Need? B
     /// <summary>With the two that have a place of their own on Home, for where there is only a row of tiles.</summary>
     public static IEnumerable<QuickAction> All(Device to) =>
     [
-        new("Send files", "\uE898", $"Send files to {to.Name}", to.Blocker("files"), () => _ = Files.Choose(App.Main.Content.XamlRoot, to)),
+        new("Send files", "\uE898", $"Send files to {to.Name}", to.Blocker("files"), () => _ = Files.Choose(to)),
         new("Screen", "\uE8EA", $"Show {to.Name}'s screen here", to.Blocker("screen"), () => ScreenWindow.Open(to.Id)),
         .. For(to),
     ];

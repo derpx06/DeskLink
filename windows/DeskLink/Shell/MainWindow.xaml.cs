@@ -274,7 +274,7 @@ public sealed partial class MainWindow : Window
 
     async void PickAndSend(object sender, RoutedEventArgs e)
     {
-        if (Desk.Current is { } device) await Files.Choose(Root.XamlRoot, device);
+        if (Desk.Current is { } device) await Files.Choose(device);
     }
 
     /// <summary>Beside the name, the menu button, Windows' own three and a bit to drag the window by.</summary>

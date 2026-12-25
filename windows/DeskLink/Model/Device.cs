@@ -32,7 +32,11 @@ public sealed record TrayWords(string Mark, string Words);
 public sealed record BatteryStatus(int CurrentCharge, bool IsCharging);
 
 public sealed record MediaStatus(
-    string Player, string Title, string Artist, string Album, bool IsPlaying, long? Volume, long? Position, long? Length, bool CanSeek);
+    string Player, string Title, string Artist, string Album, bool IsPlaying, long? Volume, long? Position, long? Length, bool CanSeek,
+    MediaControls? Controls = null, string? Cover = null);
+
+/// <summary>What the player lets itself be told; what it did not say is allowed.</summary>
+public sealed record MediaControls(bool? Play, bool? Pause, bool? Next, bool? Previous);
 
 public sealed record ScreenView(string State, string? Reason);
 

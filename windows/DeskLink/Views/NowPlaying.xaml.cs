@@ -4,6 +4,8 @@ using DeskLink.Theme;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Media;
+using Microsoft.UI.Xaml.Media.Imaging;
 
 namespace DeskLink.Views;
 
@@ -13,6 +15,7 @@ public sealed partial class NowPlaying : UserControl
     readonly DispatcherTimer clock = new() { Interval = TimeSpan.FromSeconds(1) };
     Device? device;
     long position;
+    string? cover;
     bool drawing, small;
 
     public NowPlaying()
@@ -52,6 +55,16 @@ public sealed partial class NowPlaying : UserControl
         By.Text = string.Join(" · ", new[] { media.Artist, media.Player }.Where(words => words.Length > 0));
         PlayIcon.Glyph = media.IsPlaying ? "\uE769" : "\uE768";
         AutomationProperties.SetName(Play, media.IsPlaying ? "Pause" : "Play");
+        Back.IsEnabled = media.Controls?.Previous != false;
+        Next.IsEnabled = media.Controls?.Next != false;
+        Play.IsEnabled = (media.IsPlaying ? media.Controls?.Pause : media.Controls?.Play) != false;
+        if (media.Cover != cover)
+        {
+            cover = media.Cover;
+            // Read at the size it is drawn: a cover can be far bigger.
+            Cover.Background = cover is null ? null : new ImageBrush { Stretch = Stretch.UniformToFill, ImageSource = new BitmapImage { DecodePixelWidth = 128, UriSource = new(cover) } };
+            Cover.Visibility = Show.IfAny(cover);
+        }
         Where.Visibility = Show.If(media.Length > 0 && !small);
         // Any other news about the device must not pull the bar back to the last report.
         if (media != before) position = media.Position ?? 0;

@@ -43,6 +43,8 @@ public partial class App : Application
         Main = new MainWindow();
         TestDoor.OpenIfAsked();
         tray = new Tray();
+        Taskbar.Follow(Main);
+        MediaKeys.Follow(Main);
         if (!hidden) Main.Raise();
         // After the window is up: the first look at the paired devices then finds somebody to tell.
         Engine.Desk.Start(window);
@@ -61,12 +63,13 @@ public partial class App : Application
     /// <summary>Files chosen under "Send to" in a right-click menu come as another start: they go, and no window opens.</summary>
     static bool Asked(AppActivationArguments? by) =>
         by is { Kind: ExtendedActivationKind.Launch, Data: Windows.ApplicationModel.Activation.ILaunchActivatedEventArgs { Arguments: { Length: > 0 } line } }
-        && (bool?)Engine.Desk.Call("started_with", line) == true;
+        && ((bool?)Engine.Desk.Call("started_with", line) == true || Taskbar.Chosen(line));
 
     /// <summary>Puts everything back and ends. The shared terminals live on in their own process.</summary>
     public static void Quit()
     {
         tray?.Dispose();
+        MediaKeys.Stop();
         Toasts.Stop();
         Main.AppWindow.Hide();
         Engine.Desk.Stop();

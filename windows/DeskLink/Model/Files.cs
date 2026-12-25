@@ -13,8 +13,11 @@ namespace DeskLink.Model;
 static class Files
 {
     /// <summary>Lets the person choose files and sends them, or says why it cannot.</summary>
-    public static async Task Choose(XamlRoot root, Device device)
+    public static async Task Choose(Device device)
     {
+        // From the icon by the clock the window may be closed: what is asked or said would have no place.
+        if (!App.Main.AppWindow.IsVisible) App.Main.Raise();
+        var root = await App.Main.Ready();
         if (await Refused(root, device)) return;
         var picker = new FileOpenPicker(App.Main.AppWindow.Id) { CommitButtonText = "Send", SuggestedStartLocation = PickerLocationId.DocumentsLibrary };
         Send(device, (await picker.PickMultipleFilesAsync()).Select(file => file.Path));

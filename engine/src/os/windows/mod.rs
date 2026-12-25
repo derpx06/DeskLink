@@ -10,6 +10,7 @@ pub(crate) mod desk_sound;
 pub(crate) mod desktop_env;
 pub(crate) mod dnd_desktop;
 mod input;
+pub(crate) mod jump_list;
 pub(crate) mod platform;
 mod power;
 mod registry;

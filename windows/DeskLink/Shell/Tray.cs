@@ -119,7 +119,7 @@ sealed partial class Tray : IDisposable
         switch (chosen)
         {
             case 1: App.Main.Raise(); break;
-            case 2 when Desk.Current is { } to: _ = Model.Files.Choose(App.Main.Content.XamlRoot, to); break;
+            case 2 when Desk.Current is { } to: _ = Model.Files.Choose(to); break;
             case 3: App.Main.Open("settings"); App.Main.Raise(); break;
             case 4: App.Quit(); break;
         }

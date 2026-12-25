@@ -15,4 +15,11 @@ for bar in dark:#ffffff light:#1b1b1b; do
         magick "$work"/{16,20,24,32,40,48}.png "$out/${mark%:*}-${bar%%:*}.ico"
     done
 done
+# The taskbar menu's commands, in a blue that reads on a light and on a dark menu.
+out=DeskLink/Assets/Menu; mkdir -p $out
+for one in files:upload note:edit-note screen:device-phone history:history; do
+    sed 's/#222/#5b72f2/; s/viewBox="0 0 960 960"/viewBox="100 100 760 760"/' "../src/icons/desklink-${one#*:}-symbolic.svg" > "$work/i.svg"
+    for size in 16 20 24 32 48; do rsvg-convert -w $size -h $size "$work/i.svg" -o "$work/$size.png"; done
+    magick "$work"/{16,20,24,32,48}.png "$out/${one%:*}.ico"
+done
 rm -r "$work"

@@ -130,7 +130,7 @@ public sealed partial class HomePage : Page
         if (await Dialogs.Ask(XamlRoot, sure)) Desk.Send("Unpair", id);
     }
 
-    async void Pick(object sender, RoutedEventArgs e) => await Files.Choose(XamlRoot, device!);
+    async void Pick(object sender, RoutedEventArgs e) => await Files.Choose(device!);
 
     void DropOver(object sender, DragEventArgs e)
     {

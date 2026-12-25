@@ -48,22 +48,25 @@ static class After
         if ((string?)done["reveal"] is { } shown) Files.ShowInFolder(shown);
         if (done["tell"] is { } tell) Toasts.Take(tell);
         if ((string?)done["say"] is { } said) App.Main.Say(said);
-        if (done["need"] is { } need) _ = Explain.Show(App.Main.Content.XamlRoot, need.Deserialize(Wire.Default.Need)!, Desk.Current?.Id);
+        if (done["need"] is { } need) Say(need.Deserialize(Wire.Default.Need)!);
         if ((string?)done["screen"] is { } screen) ScreenWindow.Open(screen);
         if ((string?)done["dialog"] is { } dialog) Open(dialog);
     }
 
+    static async void Say(Need need) => await Explain.Show(await App.Main.Ready(), need, Desk.Current?.Id);
+
     /// <summary>One of the app's dialogs by its name, about the device the window is about.</summary>
     public static async void Open(string dialog)
     {
-        var root = App.Main.Content.XamlRoot;
+        var root = await App.Main.Ready();
         switch (dialog)
         {
             case "pair": App.Main.OpenPairing(); break;
             case "history": await HistoryDialog.Open(root, Desk.Current); break;
             case "about": await AboutDialog.Open(root); break;
             case "shortcuts": await ShortcutsDialog.Open(root); break;
-            case "files" when Desk.Current is { } device: await Files.Choose(root, device); break;
+            case "screen" when Desk.Current is { } device: ScreenWindow.Open(device.Id); break;
+            case "files" when Desk.Current is { } device: await Files.Choose(device); break;
             case "link" when Desk.Current is { } device: await LinkDialog.Open(root, device); break;
         }
     }
