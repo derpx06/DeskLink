@@ -151,6 +151,7 @@ pub fn show_remote_control_dialog(
     // A drag held on the phone (its finger is down). Whatever ends the window,
     // the gesture or the session lets it go.
     let held_drag = Rc::new(Cell::new(false));
+    let computer = Rc::new(Cell::new(false));
     // Some phones (ColorOS) black out the status bar in any screen capture, so
     // its essentials — time, battery, charging — are shown here instead.
     let title = StageTitle::new();
@@ -539,6 +540,7 @@ pub fn show_remote_control_dialog(
         let (keys, im) = (keys.downgrade(), im.downgrade());
         let paint_watch: RefCell<Option<PaintWatch>> = RefCell::default();
         let device_key = device.to_string();
+        let computer = Rc::clone(&computer);
         let tick_fn: TickFn = Rc::new(RefCell::new(Box::new(move || {
             let (Some(picture), Some(status)) = (picture.upgrade(), status.upgrade()) else {
                 return glib::ControlFlow::Break;
@@ -551,7 +553,8 @@ pub fn show_remote_control_dialog(
                         // Back, Home and Recents are a phone's own keys: a computer has none, and
                         // its handover says so (it lacks the mobile halves, such as unlock approval).
                         if let Some(keys) = keys_pill.upgrade() {
-                            keys.set_visible(!view.lacks("unlock.approve"));
+                            computer.set(view.lacks("unlock.approve"));
+                            keys.set_visible(!computer.get());
                         }
                         if let Some(kind) = kind.upgrade() {
                             kind.set_icon_name(Some(crate::window::device_type_icon(
@@ -904,14 +907,19 @@ pub fn show_remote_control_dialog(
         picture.add_controller(drag);
     }
 
-    // Right click is Back, middle click is Home — scrcpy's mapping.
+    // Right click is Back, middle click is Home (scrcpy's mapping); on a computer they are themselves.
     {
         let click = gtk::GestureClick::builder().button(0).build();
-        let send = Rc::clone(&send);
-        click.connect_pressed(move |gesture, _, _, _| match gesture.current_button() {
-            gdk::BUTTON_SECONDARY => send(action("backclick")),
-            gdk::BUTTON_MIDDLE => send(action("middleclick")),
-            _ => {}
+        let (send, to_phone) = (Rc::clone(&send), Rc::clone(&to_phone));
+        click.connect_pressed(move |gesture, _, x, y| {
+            let middle = match gesture.current_button() {
+                gdk::BUTTON_SECONDARY => false,
+                gdk::BUTTON_MIDDLE => true,
+                _ => return,
+            };
+            if let Some(press) = other_button(middle, computer.get(), to_phone(x, y)) {
+                send(press);
+            }
         });
         picture.add_controller(click);
     }
@@ -2214,6 +2222,27 @@ mod tests {
             classify_press(true, Duration::from_millis(120)),
             Press::SwipeEnded
         );
+    }
+
+    #[test]
+    fn a_computer_gets_the_right_and_middle_button_and_a_phone_back_and_home() {
+        let at_place = |name| Some(at(action(name), (5, 6)));
+        assert_eq!(
+            other_button(false, true, Some((5, 6))),
+            at_place("rightclick")
+        );
+        assert_eq!(
+            other_button(true, true, Some((5, 6))),
+            at_place("middleclick")
+        );
+        assert_eq!(other_button(false, true, None), None, "beside the picture");
+        for point in [None, Some((5, 6))] {
+            assert_eq!(other_button(false, false, point), Some(action("backclick")));
+            assert_eq!(
+                other_button(true, false, point),
+                Some(action("middleclick"))
+            );
+        }
     }
 
     /// A long press reaches the phone as one press held for its long-press

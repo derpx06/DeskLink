@@ -29,7 +29,7 @@ public sealed partial class ScreenWindow : Window
     readonly DispatcherTimer look = new() { Interval = TimeSpan.FromMilliseconds(200) };
     (int Wide, int High)? screen;
     bool? wasWide;
-    bool shaped, showing;
+    bool shaped, showing, computer;
     JsonNode? action;
     // The press under way.
     Point? from;
@@ -120,7 +120,8 @@ public sealed partial class ScreenWindow : Window
         action = notice?["button"]?["action"];
         StripButton.Visibility = Show.If(action is not null);
         StripButton.Content = (string?)notice?["button"]?["label"];
-        PhoneKeys.Visibility = Show.If(picture && (bool)now["phone_keys"]! && AppWindow.Presenter.Kind != AppWindowPresenterKind.FullScreen);
+        computer = !(bool)now["phone_keys"]!;
+        PhoneKeys.Visibility = Show.If(picture && !computer && AppWindow.Presenter.Kind != AppWindowPresenterKind.FullScreen);
         foreach (var key in ((StackPanel)PhoneKeys.Child).Children.OfType<Button>()) key.IsEnabled = (bool)now["control"]!;
         if (picture && screen is { } s && wasWide != s.Wide > s.High && AppWindow.Presenter is OverlappedPresenter { State: OverlappedPresenterState.Restored })
         {
@@ -178,8 +179,9 @@ public sealed partial class ScreenWindow : Window
         var point = e.GetCurrentPoint(Touch);
         switch (point.Properties.PointerUpdateKind)
         {
-            case PointerUpdateKind.RightButtonPressed: Point([], "backclick"); return;
-            case PointerUpdateKind.MiddleButtonPressed: Point([], "middleclick"); return;
+            // A phone has Back and Home there; a computer has the buttons themselves, where they were pressed.
+            case PointerUpdateKind.RightButtonPressed: Point(computer ? At(point.Position) : [], computer ? "rightclick" : "backclick"); return;
+            case PointerUpdateKind.MiddleButtonPressed: Point(computer ? At(point.Position) : [], "middleclick"); return;
             case PointerUpdateKind.LeftButtonPressed:
                 (from, since, swiping) = (point.Position, Stopwatch.GetTimestamp(), false);
                 Touch.CapturePointer(e.Pointer);

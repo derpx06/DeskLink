@@ -86,6 +86,21 @@ pub(crate) fn long_press(point: (i32, i32)) -> Map<String, Value> {
     at(action("rightclick"), point)
 }
 
+/// The right or middle button at `point` (`None`: beside the picture). A phone has Back and Home there; a computer has
+/// the buttons themselves, where they were pressed.
+pub(crate) fn other_button(
+    middle: bool,
+    computer: bool,
+    point: Option<(i32, i32)>,
+) -> Option<Map<String, Value>> {
+    let own = if middle { "middleclick" } else { "rightclick" };
+    if computer {
+        point.map(|point| at(action(own), point))
+    } else {
+        Some(action(if middle { own } else { "backclick" }))
+    }
+}
+
 pub(crate) fn action(name: &str) -> Map<String, Value> {
     let mut payload = Map::new();
     payload.insert(name.to_string(), Value::Bool(true));
