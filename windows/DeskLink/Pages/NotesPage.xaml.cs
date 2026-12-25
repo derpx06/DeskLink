@@ -60,7 +60,9 @@ public sealed partial class NotesPage : Page, ITakesOne
     {
         Tabs.SelectedItem = Tabs.Items[0];
         if (!Editor.Save()) return;
-        if (thing == NewNote) StartNote(this, new());
+        // The other two shelves, by name.
+        if (thing is "clipboard" or "snippets") { Shut(); Tabs.SelectedItem = Tabs.Items[thing == "clipboard" ? 1 : 2]; }
+        else if (thing == NewNote) StartNote(this, new());
         else Edit(thing);
     }
 

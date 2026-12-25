@@ -1,9 +1,11 @@
 //! The words the window uses for errors and devices: friendly error text,
-//! the jargon list, device kinds and icons, the install hint.
+//! the jargon list, device kinds and icons, the install hint, what is said
+//! when a quick action goes out.
 //!
-//! Sibling edges: none. Outside: nothing but std (pure text, tested in
-//! `jargon_tests`).
+//! Sibling edges: none. Outside: the daemon's commands, by name (pure
+//! text, tested in `jargon_tests`).
 
+use crate::device_links::daemon::DaemonCommand;
 use crate::reasons::{has_jargon, looks_technical};
 
 const OFFLINE: &str = "This computer is offline. DeskLink reconnects when the network is back.";
@@ -218,6 +220,17 @@ const SOMETHING_WENT_WRONG: &str = "Something went wrong. Open Details to see mo
 /// names stay behind the button, the words stay plain.
 pub(crate) const INSTALL_HINT: &str =
     "To install what is missing, copy the command and paste it into a terminal.";
+
+/// What is said when a quick action goes to `device`: it is on its way, and the device has yet to answer.
+pub(crate) fn sent_words(command: &DaemonCommand, device: &str) -> Option<String> {
+    Some(match command {
+        DaemonCommand::SendFindPhone(_) => format!("Asking {device} to ring"),
+        DaemonCommand::SendLockRequest(_, true) => format!("Asking {device} to lock"),
+        DaemonCommand::SendPing(_) => format!("Nudging {device}"),
+        DaemonCommand::SendClipboard(_) => format!("Sending the clipboard to {device}"),
+        _ => return None,
+    })
+}
 
 /// "482913" → "482 913": two groups read aloud and compare more easily.
 pub(crate) fn spaced_code(code: &str) -> String {

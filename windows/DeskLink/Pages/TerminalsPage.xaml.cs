@@ -15,6 +15,9 @@ namespace DeskLink.Pages;
 /// <summary>The shared terminals at this computer: every one as a card, or one of them open to type in.</summary>
 public sealed partial class TerminalsPage : Page, ITakesOne
 {
+    /// <summary>What to go to, for "a new terminal".</summary>
+    public const string NewOne = "new";
+
     /// <summary>The one that is open; kept while the app runs, so the page is as it was left.</summary>
     static string? opened;
 
@@ -38,10 +41,15 @@ public sealed partial class TerminalsPage : Page, ITakesOne
 
     protected override void OnNavigatedTo(NavigationEventArgs e)
     {
-        if (e.Parameter is string thing) opened = thing;
+        if (e.Parameter as string == NewOne) Begin(null);
+        else if (e.Parameter is string thing) opened = thing;
     }
 
-    public void Take(string thing) => Open(thing);
+    public void Take(string thing)
+    {
+        if (thing == NewOne) Begin(null);
+        else Open(thing);
+    }
 
     /// <summary>Reads every terminal's screen, so away from this thread.</summary>
     async void Read()

@@ -16,7 +16,6 @@ use super::DesklinkWindow;
 use crate::device_links::config::AppSettings;
 use crate::device_links::daemon::{DaemonCommand, DaemonHandle};
 use crate::device_links::device::DeviceView;
-use crate::device_links::relay_link::RELAY_ENABLED;
 use crate::present::settings;
 
 mod appearance;
@@ -39,9 +38,12 @@ use search::*;
 pub(in crate::window) use appearance::{choose_accent, choose_system_look, choose_theme};
 pub(crate) use groups::show_dialog;
 pub(super) use phone_rows::approve_remote_control;
+pub(super) use settings::GROUPS;
+use settings::PAGES;
+#[cfg(test)]
+pub(super) use settings::ROWS;
 #[cfg(test)]
 pub(super) use settings::{fits, SYNONYMS};
-pub(super) use settings::{GROUPS, ROWS};
 
 /// A switch that follows a setting a phone can also change, and the setting's
 /// key. Synced in place each refresh: rebuilding the page would move focus.
@@ -463,37 +465,6 @@ fn side_list(nav: &adw::NavigationView) -> gtk::Widget {
     side.append(&list);
     side.upcast()
 }
-
-/// The six sections of Settings, in order: the index into [`GROUPS`], the
-/// glyph and the one line the list shows under the title.
-const PAGES: [(usize, &str, &str); 6] = [
-    (
-        0,
-        "desklink-device-desktop-symbolic",
-        "Stay awake, start at login, style, tray icon",
-    ),
-    (
-        1,
-        "desklink-share-symbolic",
-        "Notifications, clipboard, calls, sound, files",
-    ),
-    (2, "desklink-mouse-symbolic", "Glide and remote control"),
-    (
-        3,
-        "desklink-lock-symbolic",
-        "Password, terminals, unlock, unpair",
-    ),
-    (4, "desklink-refresh-symbolic", "Check for updates, channel"),
-    (
-        5,
-        "desklink-tune-symbolic",
-        if RELAY_ENABLED {
-            "Away from home, history, checks"
-        } else {
-            "History, checks, crash reports, about"
-        },
-    ),
-];
 
 thread_local! {
     /// The subpage open (an index into [`GROUPS`]) and the view it is in:
@@ -1116,23 +1087,6 @@ fn build_view(
 /// next time Settings shows, or now when it is built.
 pub(super) fn show_privacy() {
     show_group(3);
-}
-
-/// The subpages "Find anything" lists: those a phone has, or the computer-wide
-/// ones that exist with none (the settings dialog).
-pub(super) fn subpages(paired: bool) -> Vec<super::palette_model::SettingsPage> {
-    PAGES
-        .iter()
-        .filter(|(index, _, _)| paired || [0, 3, 4, 5].contains(index))
-        .map(
-            |(index, icon, summary)| super::palette_model::SettingsPage {
-                index: *index,
-                title: GROUPS[*index],
-                summary,
-                icon,
-            },
-        )
-        .collect()
 }
 
 /// Opens subpage `index` (an index into [`GROUPS`]) the next time Settings

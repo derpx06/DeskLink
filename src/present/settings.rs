@@ -792,6 +792,37 @@ pub(crate) const GROUPS: [&str; 6] = [
     "Advanced",
 ];
 
+/// The six sections of Settings, in order: the index into [`GROUPS`], the
+/// glyph and the one line the list shows under the title.
+pub(crate) const PAGES: [(usize, &str, &str); 6] = [
+    (
+        0,
+        "desklink-device-desktop-symbolic",
+        "Stay awake, start at login, style, tray icon",
+    ),
+    (
+        1,
+        "desklink-share-symbolic",
+        "Notifications, clipboard, calls, sound, files",
+    ),
+    (2, "desklink-mouse-symbolic", "Glide and remote control"),
+    (
+        3,
+        "desklink-lock-symbolic",
+        "Password, terminals, unlock, unpair",
+    ),
+    (4, "desklink-refresh-symbolic", "Check for updates, channel"),
+    (
+        5,
+        "desklink-tune-symbolic",
+        if RELAY_ENABLED {
+            "Away from home, history, checks"
+        } else {
+            "History, checks, crash reports, about"
+        },
+    ),
+];
+
 /// What a section is set to now, in one short line for its card.
 pub(crate) fn section_status(
     index: usize,

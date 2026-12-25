@@ -180,21 +180,13 @@ impl DesklinkWindow {
             .find(|device| device.id == id)
             .map(|device| device.name)
             .unwrap_or_default();
-        let (command, message) = match action {
-            QuickAction::Ring => (
-                DaemonCommand::SendFindPhone(id),
-                format!("Asking {name} to ring"),
-            ),
-            QuickAction::Lock => (
-                DaemonCommand::SendLockRequest(id, true),
-                format!("Asking {name} to lock"),
-            ),
-            QuickAction::Ping => (DaemonCommand::SendPing(id), format!("Nudging {name}")),
-            QuickAction::Clipboard => (
-                DaemonCommand::SendClipboard(id),
-                format!("Sending the clipboard to {name}"),
-            ),
+        let command = match action {
+            QuickAction::Ring => DaemonCommand::SendFindPhone(id),
+            QuickAction::Lock => DaemonCommand::SendLockRequest(id, true),
+            QuickAction::Ping => DaemonCommand::SendPing(id),
+            QuickAction::Clipboard => DaemonCommand::SendClipboard(id),
         };
+        let message = sent_words(&command, &name).unwrap_or_default();
         daemon.send(command);
         self.show_feature_toast(&message);
     }

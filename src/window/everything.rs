@@ -1836,8 +1836,9 @@ mod tests {
     /// that is also an action is listed once.
     #[test]
     fn find_anything_finds_every_feature_page_and_setting_by_title_and_synonym() {
+        use super::super::palette::feature_entries;
         use super::super::palette_model::{
-            build, feature_entries, fold, search, PhoneState, Sources, Target, FEATURE_WORDS,
+            build, fold, search, subpages, PhoneState, Sources, Target, FEATURE_WORDS,
             PAGE_SYNONYMS,
         };
         let rows = rows(&facts());
@@ -1846,7 +1847,7 @@ mod tests {
             paired: true,
             phone: Some(PhoneState::from_device(&device)),
             pages: super::super::PAGES.to_vec(),
-            settings: super::super::prefs::subpages(true),
+            settings: subpages(true),
             features: feature_entries(&rows),
             ..Sources::default()
         };

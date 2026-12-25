@@ -1,0 +1,28 @@
+<!-- What the box in the title bar finds, over the page while it is asked. -->
+<UserControl x:Class="DeskLink.Views.Find.FindPanel"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:views="using:DeskLink.Views" Visibility="Collapsed">
+    <Grid>
+        <!-- A click beside it leaves it, and does nothing else. -->
+        <Border x:Name="Veil" Background="{ThemeResource SmokeFillColorDefaultBrush}" Opacity="0" PointerPressed="Leave">
+            <Border.OpacityTransition><ScalarTransition Duration="0:0:0.12" /></Border.OpacityTransition>
+        </Border>
+        <Grid x:Name="Card" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="16,2,16,24" RowDefinitions="Auto,*,Auto"
+              Background="{ThemeResource DlCardBrush}" BorderBrush="{ThemeResource DlCardLineBrush}" BorderThickness="1"
+              CornerRadius="{StaticResource DlCardRadius}" AllowFocusOnInteraction="False" Translation="0,0,48">
+            <Grid.Shadow><ThemeShadow /></Grid.Shadow>
+            <TextBlock x:Name="Scope" Style="{StaticResource DlSmall}" Margin="20,14,20,4" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" />
+            <ScrollViewer x:Name="Scroll" Grid.Row="1" IsTabStop="False" AllowFocusOnInteraction="False">
+                <StackPanel x:Name="Rows" Padding="10,0,10,10" />
+            </ScrollViewer>
+            <views:Nothing x:Name="None" Grid.Row="1" Glyph="&#xE721;" Margin="20,28" Visibility="Collapsed" />
+            <Border Grid.Row="2" Padding="20,9" BorderBrush="{ThemeResource DlCardLineBrush}" BorderThickness="0,1,0,0">
+                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+                    <TextBlock Text="&#x2191; &#x2193; to move  &#xB7;  Enter to open  &#xB7;  Esc to close" Style="{StaticResource DlSmall}" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" />
+                    <TextBlock x:Name="Count" Grid.Column="1" Style="{StaticResource DlSmall}" />
+                </Grid>
+            </Border>
+        </Grid>
+    </Grid>
+</UserControl>

@@ -439,7 +439,7 @@ fn every_original_settings_row_is_still_reachable() {
             .filter(|title| *title != "Status" && after.contains(title))
             .collect();
         assert!(shown.is_empty(), "relay toggles shown: {shown:?}");
-        if !RELAY_ENABLED {
+        if !crate::device_links::relay_link::RELAY_ENABLED {
             assert!(!after.iter().any(|title| title == "Away from home"));
             let page_lines = PAGES.map(|(_, _, summary)| summary).join(" ");
             assert!(!page_lines.to_lowercase().contains("away from home"));
@@ -1047,12 +1047,15 @@ fn deep_links_land_on_the_right_section() {
     assert_eq!(target("Updates"), 4);
     assert_eq!(target("Advanced"), 5);
     // The unpaired dialog's pages in Find anything: those with no phone.
-    let alone: Vec<_> = subpages(false).iter().map(|page| page.title).collect();
+    let alone: Vec<_> = crate::present::find::subpages(false)
+        .iter()
+        .map(|page| page.title)
+        .collect();
     assert_eq!(
         alone,
         ["This device", "Privacy and security", "Updates", "Advanced"]
     );
-    assert_eq!(subpages(true).len(), 6);
+    assert_eq!(crate::present::find::subpages(true).len(), 6);
     crate::test_display::run(|| {
         OPEN.with(|slot| slot.set(None));
         let (view, _daemon) = view_for_tests();

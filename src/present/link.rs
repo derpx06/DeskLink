@@ -389,6 +389,34 @@ pub(crate) fn session_line(device: &DeviceView) -> Option<String> {
     Some(format!("{} — {}", device.name, parts.join(", ")))
 }
 
+/// Why an action on `device` cannot run now, if it cannot.
+pub(crate) fn unavailable_reason(device: &DeviceView) -> Option<String> {
+    if device.was_reinstalled() {
+        return Some(reinstalled_words(&device.name));
+    }
+    match device.status {
+        DeviceStatus::Paired if device.gave_up() => Some(format!("Can't reach {}", device.name)),
+        DeviceStatus::Paired if device.feature_transport_ready && device.quiet => {
+            Some(format!("Checking the connection to {}…", device.name))
+        }
+        DeviceStatus::Paired if device.feature_transport_ready => None,
+        DeviceStatus::Paired => Some(format!("Connecting to {}…", device.name)),
+        _ => Some(format!("{} is offline", device.name)),
+    }
+}
+
+/// Whether `what` is on for this phone (asked or flowing).
+pub(crate) fn sound_is_on(device: &DeviceView, what: &str) -> bool {
+    let Some(sound) = device.sound.as_ref() else {
+        return false;
+    };
+    match what {
+        "desk-sound" => sound.sending.is_some(),
+        "phone-mic" => sound.hearing.as_deref() == Some("mic"),
+        _ => sound.hearing.as_deref() == Some("system"),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

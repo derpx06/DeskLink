@@ -1,6 +1,6 @@
 //! "Find anything": Ctrl+K opens a search over what the window can do and
 //! show (actions, pages, phones, terminals, recent files, notes, snippets,
-//! the clipboard history, contacts, settings). `palette_model.rs` decides
+//! the clipboard history, contacts, settings). `present/find.rs` decides
 //! what is listed and how a query ranks it; this file gathers the data from
 //! the live window, draws the dialog and maps a chosen row onto the action
 //! or command the same button already runs. Nothing is done twice: a row
@@ -22,10 +22,7 @@ use adw::prelude::*;
 use gtk::gio;
 use gtk::glib;
 
-use super::palette_model::{
-    self as model, Action, ClipEntry, ContactEntry, FileEntry, Group, Item, NoteEntry, PhoneState,
-    Sources, Target, TerminalEntry,
-};
+use super::palette_model::{self as model, Action, Group, Item, PhoneState, Sources, Target};
 use super::ui_kit::{self, Tone};
 use super::{DesklinkWindow, QuickAction};
 use crate::device_links::daemon::DaemonCommand;
@@ -33,11 +30,6 @@ use crate::device_links::device::DeviceView;
 
 /// Rows a Page Up or Page Down moves by.
 const PAGE_ROWS: isize = 6;
-/// Clipboard entries and files the palette looks through.
-const CLIPS: usize = 50;
-const FILES: usize = 20;
-/// How much of a note's body its row reads: a preview and words to find it by.
-const NOTE_HEAD_CHARS: usize = 400;
 
 /// The dialog on screen, while there is one. Owned here so that a closure
 /// holding a widget never makes a cycle: the handlers hold it weakly.
@@ -101,7 +93,7 @@ fn phone_part(device: &DeviceView) -> (PhoneState, Vec<model::FeatureEntry>) {
     let base = super::requirements::Facts::now(Some(device));
     (
         PhoneState::from_device(device),
-        model::feature_entries(&super::everything::rows(&super::everything::Facts::now(
+        feature_entries(&super::everything::rows(&super::everything::Facts::now(
             base, device,
         ))),
     )
@@ -154,136 +146,40 @@ pub(crate) fn run_search_action(
     }
 }
 
+/// The palette's rows for Home's feature rows: a row whose button goes
+/// somewhere goes there; any other shows the row on the All actions page.
+pub(super) fn feature_entries(rows: &[super::everything::Row]) -> Vec<model::FeatureEntry> {
+    use super::everything::Go;
+    use super::guide::Do;
+    rows.iter()
+        .map(|row| model::FeatureEntry {
+            id: row.id,
+            title: row.title.clone(),
+            line: row.line.clone(),
+            icon: row.icon,
+            target: match &row.button {
+                Some((_, Go::Do(Do::Run(target)))) => target.clone(),
+                _ => Target::Feature(row.id),
+            },
+        })
+        .collect()
+}
+
 fn gather(window: &DesklinkWindow) -> Sources {
     let devices: Vec<DeviceView> = window.paired_devices();
     let selected = window.selected_id();
-    let phone = devices
-        .iter()
-        .find(|device| Some(&device.id) == selected.as_ref())
-        .map(PhoneState::from_device);
-    let others = devices
-        .iter()
-        .filter(|device| Some(&device.id) != selected.as_ref())
-        .map(|device| {
-            (
-                device.id.clone(),
-                device.name.clone(),
-                super::device_type_icon(&device.device_type),
-                // The words every surface shares: a ladder that gave up or a
-                // phone reset or reinstalled is away, never "Connecting…".
-                crate::present::Presentation::steady(device)
-                    .word
-                    .to_string(),
-            )
-        })
-        .collect();
-    let paired = phone.is_some();
-    let terminals = crate::terminal_previews::sessions()
-        .into_iter()
-        .filter(|session| session.exit_status.is_none())
-        .map(|session| TerminalEntry {
-            id: session.id,
-            title: crate::terminal_previews::display_title(&session.title),
-            cwd: session.cwd,
-        })
-        .collect();
-    let files = crate::device_links::transfer_log::recent()
-        .into_iter()
-        .take(FILES)
-        .map(|file| FileEntry {
-            path: file.path,
-            name: file.name,
-            incoming: file.incoming,
-            device_name: file.device_name,
-        })
-        .collect();
-    let notes = crate::device_links::notes::notes()
-        .into_iter()
-        .map(|note| {
-            // Only the head of a body is looked at: a note can be long.
-            let body: String = note.body.chars().take(NOTE_HEAD_CHARS).collect();
-            // The first line is the title when the note has none of its own.
-            let skip = usize::from(note.title.trim().is_empty());
-            let preview = body
-                .lines()
-                .map(|line| line.trim_start_matches(['#', ' ', '-', '*']).trim())
-                .filter(|line| !line.is_empty())
-                .nth(skip)
-                .unwrap_or_default()
-                .to_string();
-            NoteEntry {
-                title: note.label(),
-                preview,
-                id: note.id,
-                body,
-                pinned: note.pinned,
-            }
-        })
-        .collect();
-    let snippets = crate::device_links::notes::snippets()
-        .into_iter()
-        .map(|snippet| (snippet.label(), snippet.text))
-        .collect();
-    let clips = crate::device_links::daemon::clipboard::history()
-        .into_iter()
-        .take(CLIPS)
-        .map(|item| ClipEntry {
-            text: item.text,
-            from: item.from,
-        })
-        .collect();
     let contacts = window
         .application()
         .and_downcast::<crate::application::DesklinkApplication>()
         .map(|app| crate::search_provider::paired_contacts(&app))
-        .unwrap_or_default()
-        .into_iter()
-        .map(|(device, phone, contact)| {
-            let detail = contact
-                .phones
-                .first()
-                .map(|number| number.number.clone())
-                .or_else(|| contact.emails.first().cloned());
-            let mut words: Vec<String> = contact
-                .phones
-                .iter()
-                .flat_map(|number| {
-                    [
-                        number.number.clone(),
-                        number.number.chars().filter(char::is_ascii_digit).collect(),
-                    ]
-                })
-                .collect();
-            words.extend(contact.emails.iter().cloned());
-            words.extend(contact.org.iter().cloned());
-            ContactEntry {
-                device,
-                phone,
-                uid: contact.uid,
-                name: contact.name,
-                detail,
-                words: words.join(" "),
-            }
-        })
-        .collect();
-    Sources {
-        paired,
-        phone,
-        others,
-        terminals,
-        files,
-        notes,
-        snippets,
-        clips,
-        contacts,
-        settings: super::prefs::subpages(paired),
-        pages: super::PAGES.to_vec(),
-        features: devices
-            .iter()
-            .find(|device| Some(&device.id) == selected.as_ref())
-            .map(|device| phone_part(device).1)
-            .unwrap_or_default(),
-    }
+        .unwrap_or_default();
+    let mut sources = model::gather(&devices, selected.as_deref(), contacts);
+    sources.features = devices
+        .iter()
+        .find(|device| Some(&device.id) == selected.as_ref())
+        .map(|device| phone_part(device).1)
+        .unwrap_or_default();
+    sources
 }
 
 // ── The dialog ────────────────────────────────────────────────────────────
@@ -511,8 +407,8 @@ fn present(window: &DesklinkWindow, items: Vec<Item>, sources: &Sources, query: 
         .build();
     let empty = ui_kit::banner::empty_state_illustrated(
         ui_kit::empty_scenes::EmptyKind::NoResults,
-        "Nothing matches",
-        "Try the name of a device, a file, a note, a setting or something to do.",
+        model::NOTHING.0,
+        model::NOTHING.1,
     );
     ui_kit::search::follow(&entry, &empty.title, &empty.root);
     let stack = gtk::Stack::builder()
@@ -877,6 +773,69 @@ mod tests {
             while context.iteration(false) {}
             std::thread::sleep(std::time::Duration::from_millis(10));
         }
+    }
+
+    #[test]
+    fn a_page_is_shown_with_the_key_the_window_binds() {
+        for (index, (_, accel)) in super::super::PAGE_ACCELS.iter().enumerate() {
+            assert_eq!(model::PAGE_ACCELS_TEXT[index], *accel);
+        }
+    }
+
+    /// Desktop search and the palette read one source.
+    #[test]
+    fn the_palette_and_desktop_search_share_one_source() {
+        let palette = crate::source_scan::production(include_str!("palette.rs"));
+        assert!(palette.contains("fn phone_part("));
+        assert!(
+            palette.matches("phone_part(").count() >= 3,
+            "gather and search both call it"
+        );
+        let provider = crate::source_scan::production(include_str!("../search_provider.rs"));
+        assert!(provider.contains("search_actions_for("));
+        assert!(
+            !provider.contains("\"Ring \""),
+            "no private list of actions"
+        );
+    }
+
+    /// The same list, through the provider's matching: synonyms find actions,
+    /// whole words rank first, and a two-letter term meets titles only.
+    #[test]
+    fn the_provider_finds_actions_by_the_palettes_titles_and_synonyms() {
+        use crate::search_provider::{candidates, matching, Sources as Found};
+        let phone = PhoneState::from_device(&super::super::debug_fake_device("paired", "Pixel 9"));
+        let found = model::search_actions(&[(
+            phone.id.clone(),
+            phone.name.clone(),
+            Sources {
+                paired: true,
+                phone: Some(phone),
+                ..Sources::default()
+            },
+        )]);
+        let all = candidates(&Found {
+            terminals: &[],
+            transfers: &[],
+            actions: &found,
+            notes: &[("n1".to_string(), "Groceries".to_string())],
+            contacts: &[],
+        });
+        let ids = |terms: &[&str]| {
+            let terms: Vec<String> = terms.iter().map(|t| t.to_string()).collect();
+            matching(&all, &terms)
+        };
+        assert!(ids(&["ring"])
+            .iter()
+            .any(|id| id.starts_with("act:") && id.contains(":Ring ")));
+        assert!(!ids(&["send"]).is_empty());
+        assert!(!ids(&["lock"]).is_empty());
+        assert_eq!(ids(&["grocer"]), ["note:n1"]);
+        assert!(ids(&["r"]).is_empty(), "one letter finds nothing");
+        // "ri" is a title prefix; "fi" would only be in hidden words.
+        assert!(!ids(&["ri"]).is_empty());
+        let ring_first = ids(&["ring"]);
+        assert!(ring_first[0].contains(":Ring "), "{ring_first:?}");
     }
 
     fn open_palette() -> Rc<Palette> {

@@ -70,7 +70,7 @@ pub(crate) use updates::{on_window_presented, show_requested};
 mod fit_tests;
 mod pairing;
 mod palette;
-mod palette_model;
+use crate::present::find as palette_model;
 mod pdf_view;
 pub(crate) mod prefs;
 mod sidebar;
@@ -191,23 +191,6 @@ const FIRST_FADE_MS: u32 = 180;
 /// flat lists: they read best at one width, however big the window is).
 const FILES_WIDTH: i32 = ui_kit::page_frame::GRID_MAX;
 
-const PAGES: &[(&str, &str, &str)] = &[
-    ("home", "Home", "desklink-home-symbolic"),
-    ("files", "Files", "desklink-folder-symbolic"),
-    ("notes", "Notes", "desklink-edit-note-symbolic"),
-    (
-        "notifications",
-        "Notifications",
-        "desklink-notifications-symbolic",
-    ),
-    ("terminals", "Terminals", "desklink-terminal-symbolic"),
-    ("contacts", "Contacts", "desklink-person-symbolic"),
-    ("settings", "Settings", "desklink-settings-symbolic"),
-    // Not in the sidebar: reached from Home's "See all", the header menu and
-    // Find anything (`everything_page`).
-    ("actions", "All actions", "desklink-bolt-symbolic"),
-];
-
 /// Ctrl+1 to Ctrl+6 open the main pages in sidebar order (`win.show-page`);
 /// Settings is Ctrl+, (`app.preferences`). Shown in the shortcuts dialog.
 pub(crate) const PAGE_ACCELS: [(&str, &str); 6] = [
@@ -224,6 +207,8 @@ pub(crate) const PAGE_ACCELS: [(&str, &str); 6] = [
 /// box of its own. Ctrl+K is shown in the shortcuts dialog, on the search
 /// buttons and as key caps in the sidebar's search field.
 pub(crate) const PALETTE_ACCEL: &str = "<control>k";
+
+use palette_model::PAGES;
 
 /// How many of [`PAGES`] are in the sidebar's main list; Settings is the
 /// footer, and the pages after it have no sidebar row.
@@ -542,22 +527,6 @@ pub(crate) fn can_use_feature(device: &DeviceView, packet_type: &'static str) ->
     use requirements::{blocker, Feature, PhoneFacts};
     can_send_feature(device, packet_type)
         && blocker(Feature::Send(packet_type), &PhoneFacts::from_device(device)).is_none()
-}
-
-/// Why an action on `device` cannot run now, if it cannot.
-fn unavailable_reason(device: &DeviceView) -> Option<String> {
-    if device.was_reinstalled() {
-        return Some(crate::present::reinstalled_words(&device.name));
-    }
-    match device.status {
-        DeviceStatus::Paired if device.gave_up() => Some(format!("Can't reach {}", device.name)),
-        DeviceStatus::Paired if device.feature_transport_ready && device.quiet => {
-            Some(format!("Checking the connection to {}…", device.name))
-        }
-        DeviceStatus::Paired if device.feature_transport_ready => None,
-        DeviceStatus::Paired => Some(format!("Connecting to {}…", device.name)),
-        _ => Some(format!("{} is offline", device.name)),
-    }
 }
 
 /// What a file or folder launcher reports: a failure is told ("Could not open the PDF"), not only

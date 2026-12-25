@@ -177,7 +177,7 @@ fn updates_group(daemon: &DaemonHandle, settings: &AppSettings) -> adw::Preferen
 
 fn advanced_group() -> adw::PreferencesGroup {
     let advanced = group(GROUPS[5]);
-    if let Some(row) = relay_status_row(RELAY_ENABLED) {
+    if let Some(row) = relay_status_row(crate::device_links::relay_link::RELAY_ENABLED) {
         advanced.add(&row);
     }
     advanced.add(&history_row());

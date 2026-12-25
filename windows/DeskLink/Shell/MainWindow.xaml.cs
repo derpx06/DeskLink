@@ -45,9 +45,11 @@ public sealed partial class MainWindow : Window
         var comma = new KeyboardAccelerator { Key = (Windows.System.VirtualKey)188, Modifiers = Windows.System.VirtualKeyModifiers.Control };
         comma.Invoked += OpenSettings;
         Root.KeyboardAccelerators.Add(comma);
+        AddKeys();
+        Finder.Attach(Find);
         quiet.Tick += (_, _) => { quiet.Stop(); Said.IsOpen = false; };
         TestDoor.Verbs["go"] = with => { Open(with!.GetValue<string>()); return null; };
-        TestDoor.Verbs["pair"] = with => { (First.Visibility == Visibility.Visible ? First : Page).Navigate(typeof(PairPage)); return null; };
+        TestDoor.Verbs["pair"] = with => { OpenPairing(); return null; };
         TestDoor.Verbs["screen"] = with => { ScreenWindow.Open(with!.GetValue<string>()); return null; };
         TestDoor.Verbs["wear"] = with => { Look.Set((string)with![0]!, with[1]!.DeepClone()); return null; };
         TestDoor.Verbs["size"] = with => { Place((double)with![0]!, (double)with[1]!); return null; };
@@ -124,7 +126,30 @@ public sealed partial class MainWindow : Window
         var item = name == "settings" ? Nav.SettingsItem : Nav.MenuItems.OfType<NavigationViewItem>().First(item => (string)item.Tag == name);
         this.thing = thing;
         if (!ReferenceEquals(Nav.SelectedItem, item)) Nav.SelectedItem = item;
+        // Over the page of that name may be one that is not in the list, such as the code to pair with.
+        else if (Page.CurrentSourcePageType != Pages[name]) { Page.Navigate(Pages[name], thing); this.thing = null; }
         else if (thing is not null && Page.Content is ITakesOne page) page.Take(thing);
+    }
+
+    /// <summary>The code to pair another device with.</summary>
+    public void OpenPairing() => (First.Visibility == Visibility.Visible ? First : Page).Navigate(typeof(PairPage));
+
+    /// <summary>Ctrl with 1 to 6 for the pages, H for the past connections, F1 or Ctrl+? for all the keys.</summary>
+    void AddKeys()
+    {
+        void On(Windows.System.VirtualKey key, Windows.System.VirtualKeyModifiers held, Action does)
+        {
+            var one = new KeyboardAccelerator { Key = key, Modifiers = held };
+            one.Invoked += (_, e) => { e.Handled = true; if (Nav.Visibility == Visibility.Visible) does(); };
+            Root.KeyboardAccelerators.Add(one);
+        }
+        const Windows.System.VirtualKeyModifiers ctrl = Windows.System.VirtualKeyModifiers.Control;
+        foreach (var (item, at) in Nav.MenuItems.OfType<NavigationViewItem>().Select((item, at) => (item, at)))
+            On(Windows.System.VirtualKey.Number1 + at, ctrl, () => Open((string)item.Tag));
+        On(Windows.System.VirtualKey.H, ctrl, () => After.Open("history"));
+        On(Windows.System.VirtualKey.F1, Windows.System.VirtualKeyModifiers.None, () => After.Open("shortcuts"));
+        // The key with the question mark on it.
+        On((Windows.System.VirtualKey)191, ctrl | Windows.System.VirtualKeyModifiers.Shift, () => After.Open("shortcuts"));
     }
 
     string? thing;
@@ -143,7 +168,7 @@ public sealed partial class MainWindow : Window
         Nav.Visibility = Show.Unless(first);
         First.Visibility = Show.If(first);
         Bar.IsPaneToggleButtonVisible = !first;
-        Find.Visibility = Show.Unless(first);
+        FindRoom.Visibility = Show.Unless(first);
         if (first && First.Content is null) First.Navigate(typeof(WelcomePage));
         if (!first) First.Content = null;
         CallBar.Draw(first ? null : Desk.State.Call);
@@ -179,7 +204,7 @@ public sealed partial class MainWindow : Window
         }
         DeviceMenu.Items.Add(new MenuFlyoutSeparator());
         var pair = new MenuFlyoutItem { Text = "Pair another device", Icon = new FontIcon { Glyph = "\uE710" } };
-        pair.Click += (_, _) => Page.Navigate(typeof(PairPage));
+        pair.Click += (_, _) => OpenPairing();
         DeviceMenu.Items.Add(pair);
     }
 
@@ -253,11 +278,14 @@ public sealed partial class MainWindow : Window
     }
 
     /// <summary>Beside the name, the menu button, Windows' own three and a bit to drag the window by.</summary>
-    void FitFind(object sender, SizeChangedEventArgs e) => Find.Width = Math.Clamp(e.NewSize.Width - 320, 120, 380);
+    void FitFind(object sender, SizeChangedEventArgs e) => FindRoom.Width = Math.Clamp(e.NewSize.Width - 320, 120, 380);
 
     void TogglePane(TitleBar sender, object args) => Nav.IsPaneOpen = !Nav.IsPaneOpen;
 
     void FocusFind(KeyboardAccelerator sender, KeyboardAcceleratorInvokedEventArgs args) => args.Handled = FocusFind();
+
+    /// <summary>The keys that lead to the box are of no use in it.</summary>
+    void LookAtFind(object sender, RoutedEventArgs e) => FindKeys.Visibility = Show.If(Find.FocusState == FocusState.Unfocused && FindRoom.Width > 220);
 
     void OpenSettings(KeyboardAccelerator sender, KeyboardAcceleratorInvokedEventArgs args)
     {
@@ -265,7 +293,14 @@ public sealed partial class MainWindow : Window
         if (Nav.Visibility == Visibility.Visible) Open("settings");
     }
 
-    public bool FocusFind() => Find.Focus(FocusState.Keyboard);
+    public bool FocusFind()
+    {
+        if (Nav.Visibility == Visibility.Visible) Finder.Toggle();
+        return true;
+    }
+
+    /// <summary>Gives the keys to the page that is shown.</summary>
+    public void FocusPage() => (FocusManager.FindFirstFocusableElement(Page) as Control)?.Focus(FocusState.Programmatic);
 }
 
 /// <summary>A page that can be sent to one of its things. It gets the same as its navigation parameter when it is not yet there.</summary>

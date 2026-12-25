@@ -1,5 +1,5 @@
-//! "Find anything": what the palette lists and how a query ranks it. Pure
-//! (no GTK, no daemon), so a test can say what a query finds and which
+//! "Find anything": what is listed and how a query ranks it, for every window.
+//! Nothing here draws, so a test can say what a query finds and which
 //! actions a phone is offered without drawing anything. The phone's
 //! `PaletteModel.kt` is the reference: the same groups of results, the same
 //! ranking (title prefix, then a word of the title, then anywhere in the
@@ -8,14 +8,15 @@
 //! lists all its ~14 actions idle, the desk has twice as many so it lists
 //! the first 6).
 //!
-//! `palette.rs` gathers the [`Sources`] from the live window, draws the
-//! [`Item`]s and maps a chosen [`Target`] onto the window's existing actions
-//! and commands; nothing here does anything.
+//! [`gather`] reads the [`Sources`] from what is in memory; the window draws the
+//! [`Item`]s and maps a chosen [`Target`] onto its existing actions and
+//! commands (Linux: `window/palette.rs`); nothing here does anything.
 
 use std::path::PathBuf;
 
 use unicode_normalization::UnicodeNormalization;
 
+use super::settings;
 use crate::device_links::device::DeviceView;
 use crate::device_links::packet::{
     PACKET_TYPE_CLIPBOARD, PACKET_TYPE_FINDMYPHONE_REQUEST, PACKET_TYPE_LOCK_REQUEST,
@@ -32,8 +33,17 @@ pub(crate) const IDLE_ACTIONS: usize = 6;
 /// Longest a row's title is, in characters; a clipboard entry or a note's
 /// first line can be a page.
 const TITLE_CHARS: usize = 90;
+/// Clipboard entries and files looked through.
+const CLIPS: usize = 50;
+const FILES: usize = 20;
 /// How much of a note's body its row is found by.
 const BODY_CHARS: usize = 400;
+
+/// What is said, in two lines, when nothing is found.
+pub(crate) const NOTHING: (&str, &str) = (
+    "Nothing matches",
+    "Try the name of a device, a file, a note, a setting or something to do.",
+);
 
 /// The groups of results, in the order they are listed.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
@@ -157,7 +167,7 @@ pub(crate) enum Target {
         uid: String,
     },
     /// An action that cannot run now: choosing it says why, with the fix.
-    Blocked(super::requirements::Need),
+    Blocked(super::needs::Need),
     /// A row of the All actions page ("Everything DeskLink does") (its id): the page is shown
     /// with that row's button focused, for a row whose button is a menu or a
     /// fix rather than a place to go.
@@ -452,7 +462,7 @@ pub(crate) struct PhoneState {
     pub(crate) phone_mic_on: bool,
     pub(crate) phone_sound_on: bool,
     /// What an action's needs are judged by (`requirements::blocker`).
-    pub(crate) facts: super::requirements::PhoneFacts,
+    pub(crate) facts: super::needs::PhoneFacts,
 }
 
 impl PhoneState {
@@ -460,7 +470,7 @@ impl PhoneState {
     /// has it, and the same needs say when it cannot run.
     pub(crate) fn from_device(device: &DeviceView) -> Self {
         let can = |packet: &str| {
-            super::FeatureRegistry::desktop()
+            crate::device_links::features::FeatureRegistry::desktop()
                 .outgoing_capabilities()
                 .iter()
                 .any(|capability| capability == packet)
@@ -480,23 +490,23 @@ impl PhoneState {
             lock: can(PACKET_TYPE_LOCK_REQUEST),
             screen,
             captures: if screen {
-                super::insert::offered(&device.id)
+                super::capture::offered(&device.id)
                     .map(|(index, _)| index)
                     .collect()
             } else {
                 Vec::new()
             },
-            desk_sound_on: super::sound::is_on(device, "desk-sound"),
-            phone_mic_on: super::sound::is_on(device, "phone-mic"),
-            phone_sound_on: super::sound::is_on(device, "phone-sound"),
-            facts: super::requirements::PhoneFacts::from_device(device),
+            desk_sound_on: super::sound_is_on(device, "desk-sound"),
+            phone_mic_on: super::sound_is_on(device, "phone-mic"),
+            phone_sound_on: super::sound_is_on(device, "phone-sound"),
+            facts: super::needs::PhoneFacts::from_device(device),
         }
     }
 }
 
 /// What `action` needs from the phone, for `requirements::blocker`.
-pub(crate) fn feature_of(action: Action) -> Option<super::requirements::Feature> {
-    use super::requirements::Feature;
+pub(crate) fn feature_of(action: Action) -> Option<super::needs::Feature> {
+    use super::needs::Feature;
     Some(match action {
         Action::SendFiles | Action::SendLink => Feature::Send(PACKET_TYPE_SHARE_REQUEST),
         Action::SendClipboard => Feature::Send(PACKET_TYPE_CLIPBOARD),
@@ -547,7 +557,7 @@ fn phone_action(phone: &PhoneState, action: Action) -> Option<Item> {
                 None,
             ),
             Action::Insert(index) => {
-                let (_, _, label, icon) = super::insert::CAPTURES.get(index)?;
+                let (_, _, label, icon) = super::capture::CAPTURES.get(index)?;
                 (
                     sentence_case(label),
                     on("From {name}'s camera"),
@@ -788,6 +798,24 @@ fn desk_action(action: Action) -> Item {
     }
 }
 
+/// The window's pages: name, title and icon, in sidebar order.
+pub(crate) const PAGES: &[(&str, &str, &str)] = &[
+    ("home", "Home", "desklink-home-symbolic"),
+    ("files", "Files", "desklink-folder-symbolic"),
+    ("notes", "Notes", "desklink-edit-note-symbolic"),
+    (
+        "notifications",
+        "Notifications",
+        "desklink-notifications-symbolic",
+    ),
+    ("terminals", "Terminals", "desklink-terminal-symbolic"),
+    ("contacts", "Contacts", "desklink-person-symbolic"),
+    ("settings", "Settings", "desklink-settings-symbolic"),
+    // Not in the sidebar: reached from Home's "See all", the header menu and
+    // Find anything (`everything_page`).
+    ("actions", "All actions", "desklink-bolt-symbolic"),
+];
+
 // ── Everything else ───────────────────────────────────────────────────────
 
 /// The pages, as `window::PAGES` has them, with the Ctrl+digit that opens
@@ -882,25 +910,6 @@ pub(crate) struct FeatureEntry {
     pub(crate) target: Target,
 }
 
-/// The palette's rows for Home's feature rows: a row whose button goes
-/// somewhere goes there; any other shows the row on the All actions page.
-pub(super) fn feature_entries(rows: &[super::everything::Row]) -> Vec<FeatureEntry> {
-    use super::everything::Go;
-    use super::guide::Do;
-    rows.iter()
-        .map(|row| FeatureEntry {
-            id: row.id,
-            title: row.title.clone(),
-            line: row.line.clone(),
-            icon: row.icon,
-            target: match &row.button {
-                Some((_, Go::Do(Do::Run(target)))) => target.clone(),
-                _ => Target::Feature(row.id),
-            },
-        })
-        .collect()
-}
-
 /// What the settings subpages are found by besides their title and summary.
 const SETTINGS_WORDS: [&str; 10] = [
     "awake sleep login startup autostart",
@@ -926,6 +935,21 @@ pub(crate) struct SettingsPage {
     pub(crate) title: &'static str,
     pub(crate) summary: &'static str,
     pub(crate) icon: &'static str,
+}
+
+/// The subpages "Find anything" lists: those a phone has, or the computer-wide
+/// ones that exist with none (the settings dialog).
+pub(crate) fn subpages(paired: bool) -> Vec<SettingsPage> {
+    settings::PAGES
+        .iter()
+        .filter(|(index, _, _)| paired || [0, 3, 4, 5].contains(index))
+        .map(|(index, icon, summary)| SettingsPage {
+            index: *index,
+            title: settings::GROUPS[*index],
+            summary,
+            icon,
+        })
+        .collect()
 }
 
 /// A file in the transfer log.
@@ -994,6 +1018,134 @@ pub(crate) struct Sources {
     pub(crate) features: Vec<FeatureEntry>,
 }
 
+/// What there is to find now, for the paired `devices` with the one `selected`; `contacts` are theirs, as (the
+/// device's id, its name, the contact). All of it is in memory. The features are the window's to add.
+pub(crate) fn gather(
+    devices: &[DeviceView],
+    selected: Option<&str>,
+    contacts: Vec<(String, String, crate::device_links::contacts::Contact)>,
+) -> Sources {
+    let phone = devices
+        .iter()
+        .find(|device| Some(device.id.as_str()) == selected)
+        .map(PhoneState::from_device);
+    let others = devices
+        .iter()
+        .filter(|device| Some(device.id.as_str()) != selected)
+        .map(|device| {
+            (
+                device.id.clone(),
+                device.name.clone(),
+                super::device_type_icon(&device.device_type),
+                // The words every surface shares: a ladder that gave up or a
+                // phone reset or reinstalled is away, never "Connecting…".
+                crate::present::Presentation::steady(device)
+                    .word
+                    .to_string(),
+            )
+        })
+        .collect();
+    let paired = phone.is_some();
+    let terminals = crate::terminal_previews::sessions()
+        .into_iter()
+        .filter(|session| session.exit_status.is_none())
+        .map(|session| TerminalEntry {
+            id: session.id,
+            title: crate::terminal_previews::display_title(&session.title),
+            cwd: session.cwd,
+        })
+        .collect();
+    let files = crate::device_links::transfer_log::recent()
+        .into_iter()
+        .take(FILES)
+        .map(|file| FileEntry {
+            path: file.path,
+            name: file.name,
+            incoming: file.incoming,
+            device_name: file.device_name,
+        })
+        .collect();
+    let notes = crate::device_links::notes::notes()
+        .into_iter()
+        .map(|note| {
+            // Only the head of a body is looked at: a note can be long.
+            let body: String = note.body.chars().take(BODY_CHARS).collect();
+            // The first line is the title when the note has none of its own.
+            let skip = usize::from(note.title.trim().is_empty());
+            let preview = body
+                .lines()
+                .map(|line| line.trim_start_matches(['#', ' ', '-', '*']).trim())
+                .filter(|line| !line.is_empty())
+                .nth(skip)
+                .unwrap_or_default()
+                .to_string();
+            NoteEntry {
+                title: note.label(),
+                preview,
+                id: note.id,
+                body,
+                pinned: note.pinned,
+            }
+        })
+        .collect();
+    let snippets = crate::device_links::notes::snippets()
+        .into_iter()
+        .map(|snippet| (snippet.label(), snippet.text))
+        .collect();
+    let clips = crate::device_links::daemon::clipboard::history()
+        .into_iter()
+        .take(CLIPS)
+        .map(|item| ClipEntry {
+            text: item.text,
+            from: item.from,
+        })
+        .collect();
+    let contacts = contacts
+        .into_iter()
+        .map(|(device, phone, contact)| {
+            let detail = contact
+                .phones
+                .first()
+                .map(|number| number.number.clone())
+                .or_else(|| contact.emails.first().cloned());
+            let mut words: Vec<String> = contact
+                .phones
+                .iter()
+                .flat_map(|number| {
+                    [
+                        number.number.clone(),
+                        number.number.chars().filter(char::is_ascii_digit).collect(),
+                    ]
+                })
+                .collect();
+            words.extend(contact.emails.iter().cloned());
+            words.extend(contact.org.iter().cloned());
+            ContactEntry {
+                device,
+                phone,
+                uid: contact.uid,
+                name: contact.name,
+                detail,
+                words: words.join(" "),
+            }
+        })
+        .collect();
+    Sources {
+        paired,
+        phone,
+        others,
+        terminals,
+        files,
+        notes,
+        snippets,
+        clips,
+        contacts,
+        settings: subpages(paired),
+        pages: PAGES.to_vec(),
+        features: Vec::new(),
+    }
+}
+
 /// Every item the palette can list for `sources`, in the order each group
 /// shows them.
 pub(crate) fn build(sources: &Sources) -> Vec<Item> {
@@ -1008,7 +1160,7 @@ pub(crate) fn build(sources: &Sources) -> Vec<Item> {
         items.push(match (phone_item, &sources.phone) {
             (Some(mut item), Some(phone)) => {
                 let need = feature_of(action)
-                    .and_then(|feature| super::requirements::blocker(feature, &phone.facts));
+                    .and_then(|feature| super::needs::blocker(feature, &phone.facts));
                 match need {
                     Some(need) => {
                         item.subtitle = need.title.clone();
@@ -1025,7 +1177,7 @@ pub(crate) fn build(sources: &Sources) -> Vec<Item> {
     // Asks either way: Allow a phone's ask, or Ask on phone for what only
     // the phone can turn on (works where notifications show no buttons).
     if let Some(phone) = &sources.phone {
-        for need in super::requirements::ask_needs(&phone.facts) {
+        for need in super::needs::ask_needs(&phone.facts) {
             let title = need.title.clone();
             items.push(Item::new(
                 Target::Blocked(need),
@@ -1224,7 +1376,7 @@ pub(crate) fn build(sources: &Sources) -> Vec<Item> {
         .phone
         .as_ref()
         .map_or("your device", |phone| &phone.name);
-    for row in &super::prefs::ROWS {
+    for row in &settings::ROWS {
         let Some(page) = sources.settings.iter().find(|page| page.index == row.group) else {
             continue;
         };
@@ -1364,7 +1516,7 @@ mod tests {
             Sources {
                 paired: true,
                 phone: Some(phone),
-                pages: crate::window::PAGES.to_vec(),
+                pages: PAGES.to_vec(),
                 ..Sources::default()
             },
         )
@@ -1423,53 +1575,6 @@ mod tests {
             found.iter().filter(|a| a.title == "New note").count(),
             1,
             "a desk action once"
-        );
-    }
-
-    /// The same list, through the provider's matching: synonyms find actions,
-    /// whole words rank first, and a two-letter term meets titles only.
-    #[test]
-    fn the_provider_finds_actions_by_the_palettes_titles_and_synonyms() {
-        use crate::search_provider::{candidates, matching, Sources as Found};
-        let found = search_actions(&[phone_sources(ready_phone())]);
-        let all = candidates(&Found {
-            terminals: &[],
-            transfers: &[],
-            actions: &found,
-            notes: &[("n1".to_string(), "Groceries".to_string())],
-            contacts: &[],
-        });
-        let ids = |terms: &[&str]| {
-            let terms: Vec<String> = terms.iter().map(|t| t.to_string()).collect();
-            matching(&all, &terms)
-        };
-        assert!(ids(&["ring"])
-            .iter()
-            .any(|id| id.starts_with("act:") && id.contains(":Ring ")));
-        assert!(!ids(&["send"]).is_empty());
-        assert!(!ids(&["lock"]).is_empty());
-        assert_eq!(ids(&["grocer"]), ["note:n1"]);
-        assert!(ids(&["r"]).is_empty(), "one letter finds nothing");
-        // "ri" is a title prefix; "fi" would only be in hidden words.
-        assert!(!ids(&["ri"]).is_empty());
-        let ring_first = ids(&["ring"]);
-        assert!(ring_first[0].contains(":Ring "), "{ring_first:?}");
-    }
-
-    /// Desktop search and the palette read one source.
-    #[test]
-    fn the_palette_and_desktop_search_share_one_source() {
-        let palette = crate::source_scan::production(include_str!("palette.rs"));
-        assert!(palette.contains("fn phone_part("));
-        assert!(
-            palette.matches("phone_part(").count() >= 3,
-            "gather and search both call it"
-        );
-        let provider = crate::source_scan::production(include_str!("../search_provider.rs"));
-        assert!(provider.contains("search_actions_for("));
-        assert!(
-            !provider.contains("\"Ring \""),
-            "no private list of actions"
         );
     }
 
@@ -1699,8 +1804,8 @@ mod tests {
     #[test]
     fn all_actions_and_the_six_settings_sections_are_found_by_name() {
         let mut sources = sources_with(Some(ready_phone()), 0);
-        sources.pages = crate::window::PAGES.to_vec();
-        sources.settings = crate::window::prefs::subpages(true);
+        sources.pages = PAGES.to_vec();
+        sources.settings = subpages(true);
         let items = build(&sources);
         let found = |query: &str, group: Group| {
             let sections = search(&items, query);
@@ -1933,10 +2038,6 @@ mod tests {
         assert_eq!(pages[0], ("Home", Some("<control>1")));
         assert_eq!(pages[5], ("Contacts", Some("<control>6")));
         assert_eq!(pages[6], ("Settings", Some("<control>comma")));
-        // The same keys the window binds.
-        for (index, (_, accel)) in super::super::PAGE_ACCELS.iter().enumerate() {
-            assert_eq!(PAGE_ACCELS_TEXT[index], *accel);
-        }
     }
 
     #[test]
@@ -2168,7 +2269,7 @@ mod tests {
     /// by the word a person would type for it, and opening its page.
     #[test]
     fn every_setting_is_found_by_its_title_and_a_synonym() {
-        use super::super::prefs::{subpages, ROWS, SYNONYMS};
+        use crate::present::settings::{ROWS, SYNONYMS};
         let mut sources = sources_with(Some(ready_phone()), 0);
         sources.settings = subpages(true);
         let items = build(&sources);

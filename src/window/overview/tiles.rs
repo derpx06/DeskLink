@@ -304,15 +304,7 @@ fn chip(icon: &str, label: &str) -> gtk::Button {
     button
 }
 
-/// The small prompt Hand off shows with no open terminal: (heading, body,
-/// button).
-pub(super) fn no_terminal_words(phone: &str) -> (&'static str, String, &'static str) {
-    (
-        "No terminal to hand off",
-        format!("Start one now? It opens on {phone} and this computer locks."),
-        "Start one",
-    )
-}
+pub(super) use crate::present::terminals::no_terminal_words;
 
 /// Hand off (the Home tile, the palette): lock here and carry on in the
 /// newest terminal the phone may see. With none (a terminal opened here is

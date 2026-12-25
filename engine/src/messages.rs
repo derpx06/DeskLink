@@ -320,6 +320,12 @@ pub(crate) fn act(daemon: &DaemonHandle, pressed: &Pressed) -> Result<Value, Str
             text(2).into(),
         )),
         "open-link" => daemon::open_link_now(text(0))?,
+        // The yes to "No terminal to hand off": one for the device, and then it is handed off.
+        "hand-off-start" => {
+            crate::device_links::pty::desk::start_session(&device, None)
+                .map_err(|error| format!("Could not start a terminal. {error}"))?;
+            daemon.send(DaemonCommand::LockAndHandOff);
+        }
         "introduction" => daemon.send(if flag(1) {
             DaemonCommand::AcceptIntroduction(device)
         } else {

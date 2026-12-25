@@ -20,7 +20,9 @@ use crate::device_links::{
 use crate::present;
 use crate::state::{act, state};
 use crate::viewer::{self, Viewer};
-use crate::{bucket, clips, files, look, messages, notes, notices, people, settings, terminals};
+use crate::{
+    bucket, clips, files, find, look, messages, notes, notices, people, settings, terminals,
+};
 
 /// Raised when a call or a message changes shape, so a window never talks to an engine it does not fit.
 const VERSION: u32 = 1;
@@ -278,6 +280,35 @@ fn answer(call: Call) -> Result<Value, String> {
     let engine = ENGINE.get().ok_or("DeskLink is not running yet")?;
     match call.call.as_str() {
         "command" => engine.daemon.send(with(call.with)?),
+        // The same, pressed by a person on a device: what is said meanwhile.
+        "quick" => {
+            let (device, command): (String, DaemonCommand) = with(call.with)?;
+            let name = (engine.daemon.devices().into_iter())
+                .find(|view| view.id == device)
+                .map(|view| view.name);
+            let said = name.and_then(|name| present::sent_words(&command, &name));
+            engine.daemon.send(command);
+            return Ok(json!({ "say": said }));
+        }
+        // "Find anything" (`find`): opened with the device the window is about, asked, one chosen by its number, left.
+        "find_open" => find::open(
+            &engine.daemon,
+            with::<Option<String>>(call.with)?.as_deref(),
+        ),
+        "find" => return Ok(find::search(&with::<String>(call.with)?)),
+        "find_choose" => {
+            let (opening, at) = with(call.with)?;
+            return find::choose(&engine.daemon, opening, at);
+        }
+        "find_close" => find::close(),
+        "link_words" => {
+            let (device, typed): (String, String) = with(call.with)?;
+            return Ok(find::link_words(&device, &typed));
+        }
+        "send_link" => {
+            let (device, typed): (String, String) = with(call.with)?;
+            return find::send_link(&engine.daemon, device, &typed);
+        }
         "look" => self::look(),
         "state" => return Ok(state(&engine.daemon)),
         "visible" => {

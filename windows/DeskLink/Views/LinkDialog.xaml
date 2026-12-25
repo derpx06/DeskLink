@@ -1,0 +1,11 @@
+<!-- A web address for the device to open. -->
+<ContentDialog x:Class="DeskLink.Views.LinkDialog"
+               xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+               xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+               PrimaryButtonText="Send" CloseButtonText="Cancel" DefaultButton="Primary"
+               Style="{StaticResource DefaultContentDialogStyle}" PrimaryButtonClick="SendIt">
+    <StackPanel Spacing="14" Width="400">
+        <TextBlock x:Name="Words" Style="{StaticResource DlDim}" />
+        <TextBox x:Name="Link" InputScope="Url" IsSpellCheckEnabled="False" TextChanged="Typed" />
+    </StackPanel>
+</ContentDialog>

@@ -11,17 +11,7 @@ fn send(daemon: &DaemonHandle, device: &DeviceView, what: &str, on: bool) {
     daemon.send(DaemonCommand::Sound(device.id.clone(), what.into(), on));
 }
 
-/// Whether `what` is on for this phone (asked or flowing).
-pub(super) fn is_on(device: &DeviceView, what: &str) -> bool {
-    let Some(sound) = device.sound.as_ref() else {
-        return false;
-    };
-    match what {
-        "desk-sound" => sound.sending.is_some(),
-        "phone-mic" => sound.hearing.as_deref() == Some("mic"),
-        _ => sound.hearing.as_deref() == Some("system"),
-    }
-}
+pub(super) use crate::present::sound_is_on as is_on;
 
 /// A button that turns `what` on or off, its words following its state.
 pub(super) fn toggle(

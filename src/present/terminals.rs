@@ -5,6 +5,16 @@ use crate::device_links::pty::registry::SessionInfo;
 use crate::present::Status;
 use crate::terminal_previews::{display_title, started};
 
+/// The small prompt Hand off shows with no open terminal: (heading, body,
+/// button).
+pub(crate) fn no_terminal_words(phone: &str) -> (&'static str, String, &'static str) {
+    (
+        "No terminal to hand off",
+        format!("Start one now? It opens on {phone} and this computer locks."),
+        "Start one",
+    )
+}
+
 /// What a terminal's state says, in words and as a status (a shape and a
 /// colour, never colour alone). One list for both apps: the phone's pill
 /// uses the same five phrases.

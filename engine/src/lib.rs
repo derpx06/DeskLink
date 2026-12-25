@@ -67,6 +67,7 @@ mod api;
 mod bucket;
 mod clips;
 mod files;
+mod find;
 mod look;
 mod messages;
 mod notes;
