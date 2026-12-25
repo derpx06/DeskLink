@@ -7,6 +7,11 @@
 set -eu
 
 main() {
+  case "$(uname -sr)" in
+    MINGW*|MSYS*|CYGWIN*|*[Mm]icrosoft*) # Git Bash and its like, and Linux inside Windows
+      die "on Windows, run this in PowerShell: irm https://desklink.derpx06.com/install.ps1 | iex" ;;
+    Darwin*) die "there is no DeskLink for the Mac yet" ;;
+  esac
   [ "$(uname -m)" = x86_64 ] || die "only x86_64 packages are published; build from source on $(uname -m)"
   . "${OS_RELEASE:-/etc/os-release}"
   case "$ID ${ID_LIKE:-} ${VERSION_ID:-}" in

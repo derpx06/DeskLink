@@ -8,7 +8,11 @@ use gtk::glib;
 
 /// The folders holding DeskLink's own keys and state: never sent.
 fn protected_dirs() -> Vec<PathBuf> {
-    let mut dirs = vec![glib::user_config_dir().join("desklink")];
+    // One folder on Linux. On Windows the keys are in Roaming, and GLib means Local, where the rest is.
+    let mut dirs = vec![
+        crate::device_links::config::desklink_config_root(),
+        glib::user_config_dir().join("desklink"),
+    ];
     dirs.push(
         std::env::var_os("XDG_STATE_HOME")
             .map(PathBuf::from)
@@ -60,4 +64,16 @@ pub(crate) fn protected_set() -> (Vec<PathBuf>, HashSet<(u64, u64)>) {
     let dirs = protected_dirs();
     let ids = protected_ids(&dirs);
     (dirs, ids)
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn the_private_key_is_protected_where_it_is_kept() {
+        let key = crate::device_links::config::desklink_config_root()
+            .join("protocol")
+            .join("privateKey.pem");
+        let (dirs, ids) = super::protected_set();
+        assert!(super::is_protected(&key, &dirs, &ids), "{dirs:?}");
+    }
 }

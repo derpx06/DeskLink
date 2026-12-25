@@ -14,7 +14,7 @@ try() {
   local b=$t/bin tool name fail out code
   rm -rf "$b"; mkdir "$b"
   for tool in sh cat mktemp chmod rm grep head cut sha256sum; do ln -s "$(command -v $tool)" "$b/$tool"; done
-  printf '#!/bin/sh\necho %s\n' "$4" >"$b/id"; printf '#!/bin/sh\necho x86_64\n' >"$b/uname"
+  printf '#!/bin/sh\necho %s\n' "$4" >"$b/id"; printf '#!/bin/sh\necho "%s"\n' "${UNAME:-x86_64}" >"$b/uname"
   for tool in $3; do
     name=${tool%%:*}; fail=${tool#"$name"}; fail=${fail#:}
     case $name in
@@ -31,6 +31,9 @@ try() {
 said="DeskLink is installed"
 ubuntu='ID=ubuntu\nVERSION_ID=24.04\nUBUNTU_CODENAME=noble'
 try "Ubuntu" "$ubuntu" "curl sudo apt-get" 1000 0 "$said"
+UNAME="MINGW64_NT-10.0-26100 3.6.4" try "Git Bash is told the Windows line" "" "curl" 1000 1 "irm https://desklink.derpx06.com/install.ps1 | iex" "$said"
+UNAME="Linux 6.6.87-microsoft-standard-WSL2" try "Linux inside Windows too" "$ubuntu" "curl sudo apt-get" 1000 1 "in PowerShell" "$said"
+UNAME="Darwin 25.1.0" try "a Mac" "" "curl" 501 1 "for the Mac yet" "$said"
 try "Ubuntu without curl" "$ubuntu" "wget sudo apt-get" 1000 0 "$said"
 try "one broken source does not stop it" "$ubuntu" "curl sudo apt-get:update" 1000 0 "desklink-ubuntu-amd64.deb"
 try "a failed install is never called installed" "$ubuntu" "curl sudo apt-get:install" 1000 1 "DeskLink is not installed" "Open it from your apps"

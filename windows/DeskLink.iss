@@ -38,11 +38,9 @@ WizardSmallImageFile=
 SetupIconFile=DeskLink\Assets\DeskLink.ico
 UninstallDisplayIcon={app}\DeskLink.exe
 UninstallDisplayName=DeskLink
-; The running app is asked to end (PrepareToInstall); this is for one that does not. The terminals' helper is not asked:
-; shared terminals go on through an update.
-CloseApplications=force
-CloseApplicationsFilter=DeskLink.exe
-RestartApplications=no
+; Not Windows' own way of closing programs: it gives up at once on one that is just ending, and the update with it. See
+; PrepareToInstall and MakeRoom. The terminals' helper is left alone: shared terminals go on through an update.
+CloseApplications=no
 Compression=lzma2/max
 SolidCompression=yes
 OutputDir={#Out}
@@ -55,6 +53,12 @@ StatusExtractFiles=Putting everything in place…
 StatusCreateIcons=Adding DeskLink to the Start menu…
 FinishedHeadingLabel=DeskLink is ready.
 ButtonFinish=&Done
+UninstallAppFullTitle=Remove DeskLink
+UninstallAppTitle=Remove DeskLink
+ConfirmUninstall=Remove DeskLink from this computer?%n%nShared terminals that are open end with it.
+WizardUninstalling=Removing DeskLink
+StatusUninstalling=Removing DeskLink…
+UninstalledAll=DeskLink is removed.
 
 [InstallDelete]
 ; Parts of an older GStreamer would be loaded beside the new ones.
@@ -75,15 +79,13 @@ Filename: "{app}\DeskLink.exe"; Description: "Open DeskLink"; Flags: nowait post
 Filename: "{app}\DeskLink.exe"; Parameters: "--background"; Flags: nowait skipifnotsilent; Check: not WasAsked
 Filename: "{app}\DeskLink.exe"; Flags: nowait skipifnotsilent; Check: WasAsked
 
-[UninstallRun]
-Filename: "{app}\desklink-terminal.exe"; Parameters: "--leave"; Flags: runhidden waituntilterminated; RunOnceId: "Leave"
-Filename: "{app}\DeskLink.exe"; Parameters: "--uninstall"; Flags: runhidden waituntilterminated; RunOnceId: "Notifications"
-
-[UninstallDelete]
-Type: files; Name: "{app}\*.old"
-Type: dirifempty; Name: "{app}"
-
 [Code]
+function GetWindowThreadProcessId(Wnd: HWND; var Id: DWORD): DWORD; external 'GetWindowThreadProcessId@user32.dll stdcall';
+function OpenProcess(Access: DWORD; Inherit: BOOL; Id: DWORD): THandle; external 'OpenProcess@kernel32.dll stdcall';
+function WaitForSingleObject(What: THandle; Time: DWORD): DWORD; external 'WaitForSingleObject@kernel32.dll stdcall';
+function TerminateProcess(Process: THandle; Code: UINT): BOOL; external 'TerminateProcess@kernel32.dll stdcall';
+function CloseHandle(What: THandle): BOOL; external 'CloseHandle@kernel32.dll stdcall';
+
 { `/OPEN` with a silent start: a person asked for it (install.ps1), so the window opens at the end. }
 function WasAsked: Boolean;
 var
@@ -147,26 +149,31 @@ begin
   end;
 end;
 
-{ A DeskLink that runs is asked to end as Windows would ask it, and given time to put everything back. }
+{ A DeskLink that runs is asked to end (Shell/Tray.cs) and given time to put everything back. One that hangs is ended. }
 function PrepareToInstall(var NeedsRestart: Boolean): String;
 var
-  Tray, Tries: Integer;
+  Tray: HWND;
+  Id: DWORD;
+  Process: THandle;
 begin
   Result := '';
   Tray := FindWindowByClassName('DeskLink.Tray');
-  if Tray = 0 then Exit;
+  if (Tray = 0) or (GetWindowThreadProcessId(Tray, Id) = 0) then Exit;
   WizardForm.PreparingLabel.SetBounds(0, ScaleY(10), ScaleX(310), ScaleY(60));
   WizardForm.PreparingLabel.Font.Size := 11;
   WizardForm.PreparingLabel.Caption := 'Closing the DeskLink that is open…';
   WizardForm.PreparingLabel.Visible := True;
   WizardForm.Update;
+  { SYNCHRONIZE and PROCESS_TERMINATE }
+  Process := OpenProcess($100001, False, Id);
+  { WM_ENDSESSION with ENDSESSION_CLOSEAPP }
   PostMessage(Tray, $16, 1, 1);
-  while (FindWindowByClassName('DeskLink.Tray') <> 0) and (Tries < 100) do begin
-    Sleep(100);
-    Tries := Tries + 1;
+  if Process = 0 then Exit;
+  if WaitForSingleObject(Process, 10000) <> 0 then begin
+    TerminateProcess(Process, 1);
+    WaitForSingleObject(Process, 2000);
   end;
-  { Its files are free a moment after its window is gone. }
-  Sleep(500);
+  CloseHandle(Process);
 end;
 
 { A program in use cannot be replaced, but it can be renamed: whoever uses it goes on with the old one. }
@@ -190,9 +197,29 @@ begin
   end;
 end;
 
+{ What DeskLink put into Windows goes, while it can still do that itself; then its files, once nobody uses them. }
+procedure SayGoodbye;
+var
+  Ended, Tries: Integer;
+  Helper, Old: String;
+begin
+  Helper := ExpandConstant('{app}\desklink-terminal.exe');
+  Old := ExpandConstant('{app}\*.old');
+  Exec(Helper, '--leave', '', SW_HIDE, ewWaitUntilTerminated, Ended);
+  Exec(ExpandConstant('{app}\DeskLink.exe'), '--uninstall', '', SW_HIDE, ewWaitUntilTerminated, Ended);
+  { The terminals' helper ends a moment after its last terminal. }
+  for Tries := 1 to 50 do begin
+    DelTree(Old, False, True, False);
+    if DeleteFile(Helper) or not FileExists(Helper) then Break;
+    Sleep(100);
+  end;
+  DelTree(Old, False, True, False);
+end;
+
 { The person's own things stay unless they say otherwise: DeskLink installed again finds the devices still paired. }
 procedure CurUninstallStepChanged(Step: TUninstallStep);
 begin
+  if Step = usUninstall then SayGoodbye;
   if (Step = usPostUninstall) and not UninstallSilent then
     if MsgBox('Delete your DeskLink data too?' + #13#10#13#10 + 'Your notes, paired devices, contacts and settings on this computer would be gone for good. Files you received stay.',
       mbConfirmation, MB_YESNO or MB_DEFBUTTON2) = IDYES then
