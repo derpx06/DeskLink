@@ -196,7 +196,7 @@ class SettingsBehaviourTest {
         listOf("This computer can't use your phone as a microphone", "This computer has no Do Not Disturb to share").forEach { compose.onNodeWithText(it).assertExists() }
         route.value = "privacy"
         compose.waitForIdle()
-        compose.onNodeWithText("Windows does not let another device unlock it").assertExists()
+        compose.onNodeWithText("Windows has no one-tap unlock. With Full control turned on there, type its password on Computer screen").assertExists()
     }
 
     @Test fun controlIsOneClickAwayWithoutAnAnchor() {

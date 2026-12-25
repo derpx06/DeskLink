@@ -159,7 +159,7 @@ class PaletteModelTest {
         assertEquals("off at the computer: asked from here", Fix.ASK_COMPUTER, fixes[Blocker.UNLOCK_OFF])
         val app = ApplicationProvider.getApplicationContext<Application>()
         // What a computer can never do is one plain reason, with nothing to press.
-        val never = mapOf(Blocker.CANT_EXTEND to "Not on Windows computers yet", Blocker.CANT_UNLOCK to "Windows does not let another device unlock it")
+        val never = mapOf(Blocker.CANT_EXTEND to "Not on Windows computers yet", Blocker.CANT_UNLOCK to "Windows has no one-tap unlock. With Full control turned on there, type its password on Computer screen")
         never.forEach { (b, words) ->
             assertEquals(Fix.NONE, fixes[b])
             assertEquals(words, app.getString(HomeDerive.message(b), "Ring", "arch-desk"))
