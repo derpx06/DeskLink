@@ -171,6 +171,7 @@ fn start(say: Say) -> Result<(), String> {
             crate::guard("messages", (), || {
                 if let Some(Engine { daemon, say, .. }) = ENGINE.get() {
                     messages::regular(daemon, &|message| tell(*say, &message));
+                    crate::sending::follow(daemon);
                 }
             });
             glib::ControlFlow::Continue
@@ -317,6 +318,15 @@ fn answer(call: Call) -> Result<Value, String> {
             return act(&engine.daemon, device.as_deref(), &id);
         }
         // What moves now, for a page that follows it more closely than the state does.
+        // The command line of a DeskLink that was started once more.
+        #[cfg(windows)]
+        "started_with" => {
+            let words = crate::os::send_to::words(&with::<String>(call.with)?);
+            let say = engine.say;
+            let taken =
+                crate::sending::asked(&engine.daemon, words, move |message| tell(say, &message));
+            return Ok(json!(taken));
+        }
         "transfers" => return Ok(json!(files::transfers(&engine.daemon))),
         // The settings: [device, what is searched for]; a switch, a press on a row, the device's edge.
         "settings" => {

@@ -32,209 +32,8 @@ use std::io::IsTerminal;
 use std::path::{Path, PathBuf};
 
 use super::*;
-use crate::device_links::own_files::{is_protected, protected_set};
-
-/// Entries one request may carry.
-pub(crate) const MAX_ENTRIES: usize = 500;
-
-/// Why entries of a request were not sent.
-#[derive(Debug, Default, PartialEq, Eq)]
-pub(crate) struct Skipped {
-    pub(crate) folders: usize,
-    pub(crate) missing: usize,
-    pub(crate) unreadable: usize,
-    pub(crate) special: usize,
-    pub(crate) protected: usize,
-    pub(crate) remote: usize,
-    /// File names that are not valid text (cannot cross to the desk intact).
-    pub(crate) badname: usize,
-}
-
-fn count(n: usize, one: &str, many: &str) -> String {
-    if n == 1 {
-        format!("1 {one}")
-    } else {
-        format!("{n} {many}")
-    }
-}
-
-impl Skipped {
-    pub(crate) fn is_empty(&self) -> bool {
-        *self == Skipped::default()
-    }
-
-    /// What to tell the person, `None` when nothing was skipped.
-    pub(crate) fn message(&self) -> Option<String> {
-        if self.is_empty() {
-            return None;
-        }
-        let only_folders = Skipped {
-            folders: self.folders,
-            ..Skipped::default()
-        } == *self;
-        if only_folders {
-            return Some("Folders aren't sent yet. Select files.".into());
-        }
-        let mut parts = Vec::new();
-        if self.folders > 0 {
-            parts.push("Folders aren't sent yet.".to_string());
-        }
-        if self.remote > 0 {
-            parts.push(format!(
-                "{} stored on this computer (network, trash or recent location): copy {} to a folder first.",
-                if self.remote == 1 {
-                    "1 item isn't".to_string()
-                } else {
-                    format!("{} items aren't", self.remote)
-                },
-                if self.remote == 1 { "it" } else { "them" }
-            ));
-        }
-        if self.badname > 0 {
-            parts.push(format!(
-                "{} {} not valid text and can't be sent.",
-                count(self.badname, "file name", "file names"),
-                if self.badname == 1 { "is" } else { "are" }
-            ));
-        }
-        if self.missing > 0 {
-            parts.push(if self.missing == 1 {
-                "1 file no longer exists.".to_string()
-            } else {
-                format!("{} files no longer exist.", self.missing)
-            });
-        }
-        if self.unreadable > 0 {
-            parts.push(if self.unreadable == 1 {
-                "1 file can't be read.".to_string()
-            } else {
-                format!("{} files can't be read.", self.unreadable)
-            });
-        }
-        if self.special > 0 {
-            parts.push(if self.special == 1 {
-                "1 item isn't an ordinary file.".to_string()
-            } else {
-                format!("{} items aren't ordinary files.", self.special)
-            });
-        }
-        if self.protected > 0 {
-            parts.push("DeskLink's own files aren't sent.".to_string());
-        }
-        Some(parts.join(" "))
-    }
-}
-
-/// Re-checks every path at action time: an existing, readable, ordinary file
-/// (symlinks followed), not under DeskLink's own folders. Returns the
-/// sendable paths and why the others are not.
-pub(crate) fn classify(paths: &[PathBuf]) -> (Vec<String>, Skipped) {
-    let (protected, protected_ids) = protected_set();
-    let mut sendable = Vec::new();
-    let mut skipped = Skipped::default();
-    for path in paths {
-        let Some(text) = path.to_str() else {
-            skipped.badname += 1;
-            continue;
-        };
-        if text.contains('\u{FFFD}') {
-            skipped.badname += 1;
-            continue;
-        }
-        if !path.is_absolute() {
-            skipped.missing += 1;
-            continue;
-        }
-        let meta = match std::fs::metadata(path) {
-            Ok(meta) => meta,
-            Err(error) if error.kind() == std::io::ErrorKind::PermissionDenied => {
-                skipped.unreadable += 1;
-                continue;
-            }
-            Err(_) => {
-                skipped.missing += 1;
-                continue;
-            }
-        };
-        if meta.is_dir() {
-            skipped.folders += 1;
-        } else if !meta.is_file() {
-            // A device, FIFO or socket: opening one can block forever.
-            skipped.special += 1;
-        } else if is_protected(path, &protected, &protected_ids) {
-            skipped.protected += 1;
-        } else if std::fs::File::open(path).is_err() {
-            skipped.unreadable += 1;
-        } else {
-            sendable.push(text.to_string());
-        }
-    }
-    (sendable, skipped)
-}
-
-/// At most [`Burst::MAX`] requests in [`Burst::WINDOW`]: a runaway script
-/// cannot flood the queue. The rest are ignored (and said).
-#[derive(Default)]
-pub(crate) struct Burst(std::collections::VecDeque<std::time::Instant>);
-
-impl Burst {
-    pub(crate) const MAX: usize = 5;
-    pub(crate) const WINDOW: std::time::Duration = std::time::Duration::from_secs(10);
-
-    pub(crate) fn allow(&mut self, now: std::time::Instant) -> bool {
-        while self
-            .0
-            .front()
-            .is_some_and(|at| now.saturating_duration_since(*at) >= Self::WINDOW)
-        {
-            self.0.pop_front();
-        }
-        if self.0.len() >= Self::MAX {
-            return false;
-        }
-        self.0.push_back(now);
-        true
-    }
-}
-
-/// Files already sent a moment ago (by path, size and modification time):
-/// an identical second request inside the window is not queued twice.
-#[derive(Default)]
-pub(crate) struct Recent(Vec<((String, u64, i64), std::time::Instant)>);
-
-impl Recent {
-    /// Whether `key` is new (and remembers it).
-    pub(crate) fn fresh(&mut self, key: (String, u64, i64), now: std::time::Instant) -> bool {
-        self.0
-            .retain(|(_, at)| now.saturating_duration_since(*at) < Burst::WINDOW);
-        if self.0.iter().any(|(seen, _)| *seen == key) {
-            return false;
-        }
-        self.0.push((key, now));
-        true
-    }
-}
-
-/// Size and modification time (seconds), for [`Recent`].
-pub(crate) fn fingerprint(path: &str) -> (u64, i64) {
-    use std::os::unix::fs::MetadataExt;
-    std::fs::metadata(path).map_or((0, 0), |meta| (meta.len(), meta.mtime()))
-}
-
-/// The body of "Sending…" when the phone is not connected. The phone's name
-/// is escaped: notification bodies are markup.
-pub(crate) fn waiting_body(phone: &str) -> String {
-    format!(
-        "{} isn't connected. Your files are waiting (up to 200, for 24 hours) and will be sent when it connects.",
-        glib::markup_escape_text(phone)
-    )
-}
-
-pub(crate) fn too_many_message(entries: usize) -> String {
-    // The count is not shown: the file manager's extension stops at 501.
-    let _ = entries;
-    format!("More than {MAX_ENTRIES} files selected. Send up to {MAX_ENTRIES} at a time.")
-}
+#[cfg(test)]
+use crate::present::sending::{classify, waiting_body};
 
 /// Says `body` where the person is looking: always on stderr (for a
 /// terminal), and as a desktop notification when there is no terminal (a
@@ -731,89 +530,6 @@ mod tests {
         "   ",
     ];
 
-    // ---- S1: refusals ----
-
-    #[test]
-    fn every_refusal_is_worded() {
-        let skip = |f| Skipped {
-            folders: f,
-            ..Skipped::default()
-        };
-        assert_eq!(skip(0).message(), None);
-        assert_eq!(
-            skip(2).message().as_deref(),
-            Some("Folders aren't sent yet. Select files.")
-        );
-        let mixed = Skipped {
-            folders: 1,
-            remote: 2,
-            missing: 1,
-            unreadable: 3,
-            special: 1,
-            protected: 1,
-            badname: 1,
-        };
-        let text = mixed.message().unwrap();
-        for part in [
-            "Folders aren't sent yet.",
-            "2 items aren't stored on this computer",
-            "copy them to a folder first",
-            "1 file no longer exists.",
-            "3 files can't be read.",
-            "1 item isn't an ordinary file.",
-            "DeskLink's own files",
-        ] {
-            assert!(text.contains(part), "{part} in {text}");
-        }
-        let one = Skipped {
-            missing: 1,
-            unreadable: 1,
-            special: 1,
-            remote: 1,
-            ..Skipped::default()
-        };
-        let many = Skipped {
-            missing: 4,
-            unreadable: 4,
-            special: 4,
-            remote: 4,
-            ..Skipped::default()
-        };
-        let (one, many) = (one.message().unwrap(), many.message().unwrap());
-        for part in [
-            "1 item isn't stored on this computer",
-            "copy it to a folder first",
-            "1 file no longer exists.",
-            "1 file can't be read.",
-            "1 item isn't an ordinary file.",
-        ] {
-            assert!(one.contains(part), "{part} in {one}");
-        }
-        for part in [
-            "4 items aren't stored on this computer",
-            "copy them to a folder first",
-            "4 files no longer exist.",
-            "4 files can't be read.",
-            "4 items aren't an ordinary file",
-        ] {
-            if part.contains("an ordinary") {
-                assert!(many.contains("4 items aren't ordinary files."), "{many}");
-            } else {
-                assert!(many.contains(part), "{part} in {many}");
-            }
-        }
-        assert!(too_many_message(900).starts_with("More than 500 files"));
-        assert_eq!(
-            Skipped {
-                badname: 2,
-                ..Skipped::default()
-            }
-            .message()
-            .as_deref(),
-            Some("2 file names are not valid text and can't be sent.")
-        );
-    }
-
     #[test]
     fn the_command_line_resolves_uris_and_counts_what_it_cannot() {
         let cwd = Path::new("/home/me");
@@ -902,20 +618,6 @@ mod tests {
         assert_eq!(skipped.protected, 2);
         std::fs::remove_file(&key).ok();
         std::fs::remove_dir_all(&dir).ok();
-    }
-
-    #[test]
-    fn a_burst_of_requests_is_cut_off() {
-        use std::time::{Duration, Instant};
-        let (mut burst, t0) = (Burst::default(), Instant::now());
-        for n in 0..Burst::MAX as u64 {
-            assert!(burst.allow(t0 + Duration::from_millis(n)), "{n}");
-        }
-        assert!(!burst.allow(t0 + Duration::from_secs(5)), "a sixth in 10 s");
-        assert!(
-            burst.allow(t0 + Duration::from_secs(11)),
-            "the window moved on"
-        );
     }
 
     // ---- S3: generated files ----
@@ -1362,7 +1064,7 @@ mod tests {
 
     #[test]
     fn a_phone_name_is_escaped_in_a_notification_and_cannot_stop_the_others() {
-        let body = waiting_body("<a href=\"https://evil\">x</a> & co");
+        let body = waiting_body(&escaped("<a href=\"https://evil\">x</a> & co"));
         assert!(!body.contains('<') && body.contains("&lt;a href"), "{body}");
         assert!(body.contains("200") && body.contains("24 hours"));
         // 60 four-byte emoji, and a very long plain name.
@@ -1394,23 +1096,6 @@ mod tests {
             "abcde"
         );
         assert_eq!(clean_name("\u{200B}\u{202E}"), "phone");
-    }
-
-    #[test]
-    fn an_identical_request_inside_the_window_is_not_queued_twice() {
-        use std::time::{Duration, Instant};
-        let (mut recent, t0) = (Recent::default(), Instant::now());
-        let key = ("/a/b".to_string(), 10, 5);
-        assert!(recent.fresh(key.clone(), t0));
-        assert!(!recent.fresh(key.clone(), t0 + Duration::from_secs(3)));
-        assert!(
-            recent.fresh(("/a/b".into(), 11, 5), t0 + Duration::from_secs(3)),
-            "changed size"
-        );
-        assert!(
-            recent.fresh(key, t0 + Duration::from_secs(11)),
-            "window over"
-        );
     }
 
     #[test]

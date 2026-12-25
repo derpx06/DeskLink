@@ -97,6 +97,7 @@ mod tests {
             "window/onboarding/steps.rs",
             "present/updates.rs",
             "present/about.rs",
+            "present/sending.rs",
             "present/link.rs",
             "present/calls.rs",
             "present/contacts.rs",

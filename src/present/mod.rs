@@ -15,6 +15,7 @@ pub(crate) mod needs;
 pub(crate) mod notes;
 pub(crate) mod notifications;
 pub(crate) mod progress;
+pub(crate) mod sending;
 pub(crate) mod settings;
 pub(crate) mod terminals;
 pub(crate) mod tray;

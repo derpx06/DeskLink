@@ -48,14 +48,20 @@ public partial class App : Application
         Engine.Desk.Start(window);
         Engine.Desk.Seen(!hidden);
         Toasts.Started(by);
+        Asked(by);
     }
 
     /// <summary>Started once more while it runs: from the Start menu, or by a press on a notification.</summary>
     public static void Again(AppActivationArguments by)
     {
         if (by.Kind == ExtendedActivationKind.AppNotification) Toasts.Started(by);
-        else Main.Raise();
+        else if (!Asked(by)) Main.Raise();
     }
+
+    /// <summary>Files chosen under "Send to" in a right-click menu come as another start: they go, and no window opens.</summary>
+    static bool Asked(AppActivationArguments? by) =>
+        by is { Kind: ExtendedActivationKind.Launch, Data: Windows.ApplicationModel.Activation.ILaunchActivatedEventArgs { Arguments: { Length: > 0 } line } }
+        && (bool?)Engine.Desk.Call("started_with", line) == true;
 
     /// <summary>Puts everything back and ends. The shared terminals live on in their own process.</summary>
     public static void Quit()

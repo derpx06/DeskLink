@@ -220,7 +220,8 @@ const SWITCHES: &[Kind] = &[
             "Adds Send to phone to the right-click menu of Files, Dolphin, Nemo and Thunar. Files \
              shows it after a restart (nautilus -q)."
         } else {
-            "Adds Send to phone to the right-click menu of files and folders."
+            "Right-click files, then \"Send to\", to find your devices there. Windows 11 has it \
+             under \"Show more options\"."
         },
         |s, _| s.file_manager_send,
         |_, on| DaemonCommand::SetFileManagerSend(on),

@@ -11,6 +11,8 @@ static class Program
     static void Main(string[] args)
     {
         WinRT.ComWrappersSupport.InitializeComWrappers();
+        // Started from a menu in a folder, it would hold on to that folder: nobody could delete it or eject its disk.
+        Environment.CurrentDirectory = AppContext.BaseDirectory;
         // Asked why it was started, Windows ends a program that a press on a notification woke and that takes none yet.
         if (Toasts.Woke(args)) Toasts.Start();
         var by = AppInstance.GetCurrent().GetActivatedEventArgs();
@@ -27,8 +29,8 @@ static class Program
             var window = DispatcherQueue.GetForCurrentThread();
             SynchronizationContext.SetSynchronizationContext(new DispatcherQueueSynchronizationContext(window));
             running.Activated += (_, again) => window.TryEnqueue(() => App.Again(again));
-            // Started with Windows: only the icon by the clock.
-            _ = new App(by, hidden: args.Contains("--background"));
+            // Started with Windows, or for files from a right-click menu: only the icon by the clock.
+            _ = new App(by, hidden: args.Contains("--background") || args.Contains("--send-files"));
         });
     }
 }

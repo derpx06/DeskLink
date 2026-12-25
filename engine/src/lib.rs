@@ -73,6 +73,7 @@ mod notes;
 mod notices;
 mod os;
 mod people;
+mod sending;
 mod settings;
 mod state;
 mod terminals;
