@@ -349,6 +349,7 @@ pub(super) fn spawn_bitrate_controller(
             let mut before: Option<Totals> = None;
             let mut line = Line::new(START_BITRATE);
             let mut last_arrivals = None;
+            let mut repairs_held = false;
             let mut heard = (std::time::Instant::now(), 0);
             pace.set(line.send_at());
             while !flag.load(Ordering::Relaxed) {
@@ -363,6 +364,7 @@ pub(super) fn spawn_bitrate_controller(
                     else {
                         return;
                     };
+                    repairs_held = repairs_held || pace.hold_repairs(&webrtcbin);
                     // Without new packets the last reading stands there unchanged.
                     match arrivals(&webrtcbin).filter(|now| last_arrivals != Some(*now)) {
                         Some(now) => {

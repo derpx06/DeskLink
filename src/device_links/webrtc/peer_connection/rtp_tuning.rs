@@ -109,6 +109,8 @@ pub(super) fn retransmit_by_media_section(webrtcbin: &gst::Element) {
         }
         if kind == "video" {
             jitterbuffer.set_property(JITTER_BUFFER_PROPERTY, REPAIR_WAIT_MS);
+            // Else the very first packet waits that long too, and with it the first picture.
+            jitterbuffer.set_property("faststart-min-packets", 3u32);
         }
         None
     });

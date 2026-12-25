@@ -41,6 +41,8 @@ pub(super) struct Line {
     queued: f64,
     /// Readings in a row that said "full".
     full: u32,
+    /// Nothing was heard from the line yet.
+    unknown: bool,
     /// What it carried when it was last full: close to that, more is tried in small steps.
     carried: Option<f64>,
 }
@@ -51,31 +53,49 @@ impl Line {
             bps: f64::from(encoder_bps) / FOR_THE_PICTURE,
             queued: 0.0,
             full: 0,
+            unknown: true,
             carried: None,
         }
     }
 
     /// One reading, [`EVERY`].
     pub(super) fn read(&mut self, now: &Arrivals) {
+        // Lost at random (a weak radio) is not a full line: what did arrive came as fast as it left.
+        let slower = now.sent_bps * (1.0 - now.lost) / now.arrived_bps.max(1.0);
         // A few packets say nothing about a line.
-        if now.packets < 5 || now.arrived_bps <= 0.0 {
+        let telling = now.packets >= 5 && now.arrived_bps > 0.0;
+        // Arriving as fast as sent, the queue shrinks by what the line carries beyond that.
+        let fills = match self.carried {
+            Some(carried) if !telling => (now.sent_bps / carried).min(1.0),
+            Some(carried) if slower < 1.05 => (now.sent_bps / carried).min(slower),
+            _ if telling => slower,
+            _ => 1.0,
+        };
+        self.queued = (self.queued + (fills - 1.0) * EVERY.as_secs_f64() * 1e3).clamp(0.0, 2000.0);
+        if !telling {
             return;
         }
-        // Lost at random (a weak radio) is not a full line: what did arrive came as fast as it left.
-        let slower = now.sent_bps * (1.0 - now.lost) / now.arrived_bps;
-        self.queued =
-            (self.queued * 0.97 + (slower - 1.0) * EVERY.as_secs_f64() * 1e3).clamp(0.0, 2000.0);
-        if slower > 1.25 || now.lost > 0.15 || self.queued > 100.0 {
+        self.unknown = false;
+        // More arrives, and as fast as it left, than the line carried when it was full: it got better.
+        if slower < 1.05
+            && self
+                .carried
+                .is_some_and(|carried| now.arrived_bps > carried * 1.15)
+        {
+            self.carried = None;
+            self.queued = 0.0;
+        }
+        if slower > 1.25 || now.lost > 0.15 || (self.queued > 100.0 && slower > 1.05) {
             self.full += 1;
             // Under its speed, so the queue runs empty. A single reading may be a hiccup of the radio, and in one next
             // to nothing arrives.
             let least = self.bps * if self.full < 2 { 0.6 } else { 0.35 };
             self.carried = Some(now.arrived_bps.max(least));
             self.bps = self.bps.min((now.arrived_bps * 0.85).max(least));
-        } else {
+        } else if self.queued < 30.0 {
             self.full = 0;
-            // Only a line that was used, and has no queue left, has shown that it carries more.
-            if self.queued < 30.0 && now.sent_bps > self.bps * 0.6 {
+            // Only a line that was used has shown that it carries more.
+            if now.sent_bps > self.bps * 0.6 {
                 let near = |carried| (carried * 0.9..carried * 1.25).contains(&self.bps);
                 self.bps *= if self.carried.is_some_and(near) {
                     1.02
@@ -98,8 +118,14 @@ impl Line {
     }
 
     /// A little over the line's speed: a line that carries more than was thought shows it. Not while it is full.
+    /// The very first picture goes quickly: a good line shows it at once, and it fits the queue of a slow one.
     pub(super) fn send_at(&self) -> f64 {
-        self.bps * if self.full > 0 { 1.0 } else { 1.2 }
+        let over = match self {
+            Self { full: 1.., .. } => 1.0,
+            Self { unknown: true, .. } => 3.0,
+            _ => 1.2,
+        };
+        self.bps * over
     }
 }
 
@@ -115,6 +141,8 @@ pub(super) struct Pace {
     encode_at: AtomicU64,
     /// How long the last picture took to leave, in ms.
     took: AtomicU64,
+    /// Bytes sent again since the last packet: they take the picture's time.
+    repaired: AtomicU64,
     /// When the last full picture had gone out, and whether one is wanted since.
     full_picture: Mutex<Option<Instant>>,
 }
@@ -193,7 +221,50 @@ impl Pace {
             // In short naps, so an ending share is not held up.
             std::thread::sleep((*due - now).min(Duration::from_millis(100)));
         }
+        let bytes = bytes as u64 + self.repaired.swap(0, Ordering::Relaxed);
         *due += Duration::from_secs_f64(bytes as f64 * 8.0 / bps as f64);
+    }
+
+    /// Lost packets are sent again behind [`Self::hold`], as fast as they are asked for. On a full line that is the
+    /// queue's overflow asking for itself: 7.5 Mbps of repairs went into a 300 kbps line and nothing else came through.
+    /// They get [`FOR_REPAIRS`] of the line; what is refused is asked for again or drawn anew. False: nothing sends
+    /// repairs yet.
+    pub(super) fn hold_repairs(self: &Arc<Self>, webrtcbin: &gst::Element) -> bool {
+        let Some(bin) = webrtcbin.downcast_ref::<gst::Bin>() else {
+            return true;
+        };
+        let mut found = false;
+        for repairs in bin
+            .iterate_all_by_element_factory_name("rtprtxsend")
+            .into_iter()
+            .flatten()
+        {
+            let Some(pad) = repairs.static_pad("src") else {
+                continue;
+            };
+            found = true;
+            let pace = Arc::clone(self);
+            let budget = Mutex::new(Budget::new(Instant::now()));
+            pad.add_probe(gst::PadProbeType::EVENT_UPSTREAM, move |_, info| {
+                // The peer outlives its shares.
+                if pace.ended.load(Ordering::Relaxed) {
+                    return gst::PadProbeReturn::Remove;
+                }
+                let asked = matches!(&info.data, Some(gst::PadProbeData::Event(event))
+                    if event.structure().is_some_and(|s| s.name() == "GstRTPRetransmissionRequest"));
+                let bps = pace.bps.load(Ordering::Relaxed);
+                if !asked || bps == 0 {
+                    return gst::PadProbeReturn::Ok;
+                }
+                let mut budget = budget.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+                if !budget.take(bps as f64 * FOR_REPAIRS, Instant::now()) {
+                    return gst::PadProbeReturn::Drop;
+                }
+                pace.repaired.fetch_add(ONE_PACKET, Ordering::Relaxed);
+                gst::PadProbeReturn::Ok
+            });
+        }
+        found
     }
 
     /// Everything that leaves `payloader` leaves at this pace.
@@ -279,6 +350,35 @@ impl Pace {
     }
 }
 
+/// What repairs may use of the line, and what one costs in bytes.
+const FOR_REPAIRS: f64 = 0.25;
+const ONE_PACKET: u64 = 1200;
+
+/// So many packets a second, and up to half a second's worth at once: losses come in bursts.
+#[derive(Debug)]
+struct Budget {
+    bits: f64,
+    at: Instant,
+}
+
+impl Budget {
+    fn new(at: Instant) -> Self {
+        Self { bits: f64::MAX, at }
+    }
+
+    fn take(&mut self, bps: f64, now: Instant) -> bool {
+        let one = ONE_PACKET as f64 * 8.0;
+        let saved = bps * now.saturating_duration_since(self.at).as_secs_f64();
+        self.bits = (self.bits + saved).min((bps * 0.5).max(one));
+        self.at = now;
+        let enough = self.bits >= one;
+        if enough {
+            self.bits -= one;
+        }
+        enough
+    }
+}
+
 /// The most of the line's time one picture may take.
 const ONE_PICTURE: Duration = Duration::from_millis(100);
 
@@ -298,4 +398,123 @@ pub(super) fn arrivals(webrtcbin: &gst::Element) -> Option<Arrivals> {
         packets: stats.get::<u32>("packets-recv").ok()?,
         lost: (stats.get::<f64>("packet-loss-pct").ok()? / 100.0).clamp(0.0, 1.0),
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A line of `carries` bits a second with a queue before it, fed at the pace [`Line`] asks for.
+    struct Fake {
+        carries: f64,
+        queue: f64,
+        holds: f64,
+    }
+
+    impl Fake {
+        fn turn(&mut self, line: &mut Line, used: f64, noise: f64) {
+            let every = EVERY.as_secs_f64();
+            let sent = line.send_at() * used;
+            let waiting = self.queue + sent * every;
+            let out = waiting.min(self.carries * every);
+            let kept = (waiting - out).min(self.holds);
+            let lost = (waiting - out - kept) / (sent * every).max(1.0);
+            let arrived = if waiting > self.carries * every {
+                self.carries
+            } else {
+                sent
+            };
+            self.queue = kept;
+            line.read(&Arrivals {
+                sent_bps: sent,
+                arrived_bps: arrived * noise,
+                packets: 20,
+                lost: lost.clamp(0.0, 1.0),
+            });
+        }
+    }
+
+    fn run(line: &mut Line, fake: &mut Fake, seconds: usize) -> Vec<f64> {
+        let turn = |at: usize| {
+            fake.turn(line, 0.85, [1.0, 0.97, 1.03, 0.99, 1.02][at % 5]);
+            line.bps
+        };
+        (0..seconds * 5).map(turn).collect()
+    }
+
+    #[test]
+    fn it_finds_what_a_line_carries_and_stays_there() {
+        for carries in [300_000.0, 1_000_000.0, 8_000_000.0] {
+            let mut line = Line::new(2_500_000);
+            let mut fake = Fake {
+                carries,
+                queue: 0.0,
+                holds: carries,
+            };
+            run(&mut line, &mut fake, 15);
+            let later = run(&mut line, &mut fake, 60);
+            let mean = later.iter().sum::<f64>() / later.len() as f64;
+            assert!((0.7..1.25).contains(&(mean / carries)), "{carries}: {mean}");
+            let least = later.iter().copied().fold(f64::MAX, f64::min);
+            assert!(least > carries * 0.5, "{carries}: down to {least}");
+        }
+    }
+
+    #[test]
+    fn it_follows_a_line_that_gets_worse_and_better_again() {
+        let mut line = Line::new(8_000_000);
+        let mut fake = Fake {
+            carries: 8e6,
+            queue: 0.0,
+            holds: 1e6,
+        };
+        run(&mut line, &mut fake, 10);
+        fake.carries = 500_000.0;
+        run(&mut line, &mut fake, 3);
+        assert!(line.bps < 700_000.0, "{}", line.bps);
+        run(&mut line, &mut fake, 10);
+        fake.carries = 8e6;
+        run(&mut line, &mut fake, 12);
+        assert!(line.bps > 5e6, "{}", line.bps);
+    }
+
+    #[test]
+    fn repairs_stay_within_their_share() {
+        let start = Instant::now();
+        let mut budget = Budget::new(start);
+        let asked = |ms: u64| budget.take(75_000.0, start + Duration::from_millis(ms));
+        let sent = (0..10_000).map(asked).filter(|sent| *sent).count();
+        // Ten seconds at 75 kbps, and the half second at the start.
+        assert!((75..=83).contains(&sent), "{sent}");
+    }
+
+    #[test]
+    fn packets_lost_at_random_do_not_slow_it_down() {
+        let mut line = Line::new(8_000_000);
+        for _ in 0..100 {
+            let sent = line.send_at() * 0.8;
+            line.read(&Arrivals {
+                sent_bps: sent,
+                arrived_bps: sent * 0.95,
+                packets: 40,
+                lost: 0.05,
+            });
+        }
+        assert!(line.for_the_encoder() >= 8_000_000);
+    }
+
+    #[test]
+    fn a_still_screen_says_nothing_about_the_line() {
+        let mut line = Line::new(8_000_000);
+        let before = line.bps;
+        for _ in 0..100 {
+            line.read(&Arrivals {
+                sent_bps: 40_000.0,
+                arrived_bps: 40_000.0,
+                packets: 6,
+                lost: 0.0,
+            });
+        }
+        assert_eq!(line.bps, before);
+    }
 }
