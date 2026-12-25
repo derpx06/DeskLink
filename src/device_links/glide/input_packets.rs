@@ -146,6 +146,8 @@ pub(super) struct Mods {
     pub(super) altgr: bool,
     pub(super) meta: bool,
     pub(super) caps: bool,
+    /// Held down: half of the shortcut that brings the pointer back.
+    pub(super) esc: bool,
 }
 
 /// evdev codes.
@@ -159,6 +161,9 @@ pub(super) const BTN_EXTRA: u32 = 0x114;
 impl Mods {
     /// Updates for a modifier key; false when `code` is not one.
     pub(super) fn update(&mut self, code: u32, pressed: bool) -> bool {
+        if code == KEY_ESC {
+            self.esc = pressed;
+        }
         let held = match code {
             42 | 54 => &mut self.shift,
             29 | 97 => &mut self.ctrl,
@@ -170,5 +175,10 @@ impl Mods {
         };
         *held = pressed;
         true
+    }
+
+    /// This press (already in [`Mods::update`]) completes Super+Esc, whichever of the two went down first.
+    pub(super) fn comes_back(&self, code: u32, pressed: bool) -> bool {
+        pressed && self.meta && self.esc && matches!(code, KEY_ESC | 125 | 126)
     }
 }

@@ -40,9 +40,9 @@
                                 <people:ContactPicture Grid.Column="1" Face="{x:Bind Value.Picture, Mode=OneWay}" />
                                 <StackPanel Grid.Column="2" VerticalAlignment="Center">
                                     <TextBlock Text="{x:Bind Value.Name, Mode=OneWay}" Style="{StaticResource DlStrong}" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" />
-                                    <TextBlock Text="{x:Bind Value.Under, Mode=OneWay}" Visibility="{x:Bind theme:Show.IfAny(Value.Under), Mode=OneWay}" Style="{StaticResource DlSmall}" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" />
+                                    <TextBlock Text="{x:Bind Value.Under, Mode=OneWay}" Visibility="{x:Bind theme:Show.IfAny(Value.Under, Value), Mode=OneWay}" Style="{StaticResource DlSmall}" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" />
                                 </StackPanel>
-                                <Button Grid.Column="3" Width="36" Height="36" Padding="0" Style="{StaticResource SubtleButtonStyle}" Tag="{x:Bind Value.Number, Mode=OneWay}" Visibility="{x:Bind theme:Show.IfAny(Value.Number), Mode=OneWay}"
+                                <Button Grid.Column="3" Width="36" Height="36" Padding="0" Style="{StaticResource SubtleButtonStyle}" Tag="{x:Bind Value.Number, Mode=OneWay}" Visibility="{x:Bind theme:Show.IfAny(Value.Number, Value), Mode=OneWay}"
                                         Click="CallThis" ToolTipService.ToolTip="Call on the phone" AutomationProperties.Name="Call on the phone"><FontIcon Glyph="&#xE717;" FontSize="16" Foreground="{ThemeResource DlDimBrush}" /></Button>
                             </Grid>
                         </DataTemplate>

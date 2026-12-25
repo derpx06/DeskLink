@@ -2026,7 +2026,7 @@ class MainActivity : AppCompatActivity(), OnSharedPreferenceChangeListener {
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         when {
             requestCode == RESULT_NEEDS_RELOAD -> CoroutineScope(Dispatchers.IO + org.desklink.mobile.helpers.Guarded.handler("background")).launch {
-                DeskLinkApplication.getInstance().devices.values.forEach(Device::reloadPluginsFromSettings)
+                org.desklink.mobile.helpers.PluginAccess.reloadGranted()
             }
             requestCode == STORAGE_LOCATION_CONFIGURED && resultCode == RESULT_OK && data != null ->
                 ShareDestination.saveStorageLocationPreference(this, data.data)
@@ -2052,7 +2052,7 @@ class MainActivity : AppCompatActivity(), OnSharedPreferenceChangeListener {
         }
         // A new permission: reload the plugins that waited for it.
         CoroutineScope(Dispatchers.IO + org.desklink.mobile.helpers.Guarded.handler("background")).launch {
-            DeskLinkApplication.getInstance().devices.values.forEach(Device::reloadPluginsFromSettings)
+            org.desklink.mobile.helpers.PluginAccess.reloadGranted()
         }
     }
 

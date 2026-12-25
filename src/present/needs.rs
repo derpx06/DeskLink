@@ -901,7 +901,7 @@ pub(crate) fn not_available(name: &str) -> Need {
         id: "not-available",
         on_phone: false,
         title: format!("Not available on {name}"),
-        detail: format!("{name} cannot do this."),
+        detail: format!("{name} does not have this, so there is nothing to turn on or fix."),
         fix: Fix::None,
         allow: None,
     }
@@ -917,7 +917,6 @@ pub(crate) fn key_of_packet(packet: &str) -> Option<Key> {
         PACKET_TYPE_TELEPHONY_REQUEST => Key::Calls,
         PACKET_TYPE_MPRIS_REQUEST => Key::Media,
         PACKET_TYPE_SHARE_INPUT_DEVICES_REQUEST => Key::Glide,
-        PACKET_TYPE_LOCK_REQUEST => Key::Unlock,
         PACKET_TYPE_CONTACTS_REQUEST_ALL_UIDS_TIMESTAMPS
         | PACKET_TYPE_CONTACTS_REQUEST_VCARDS_BY_UID => Key::Contacts,
         _ => return None,

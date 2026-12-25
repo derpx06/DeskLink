@@ -28,7 +28,7 @@
                             <FontIcon Glyph="{x:Bind Value.Glyph}" FontSize="18" Foreground="{ThemeResource DlDimBrush}" />
                             <StackPanel Grid.Column="1" VerticalAlignment="Center">
                                 <TextBlock Text="{x:Bind Value.Title}" Style="{StaticResource DlStrong}" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" />
-                                <TextBlock Text="{x:Bind Value.Line, Mode=OneWay}" Visibility="{x:Bind theme:Show.IfAny(Value.Line), Mode=OneWay}" Style="{StaticResource DlSmall}" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" />
+                                <TextBlock Text="{x:Bind Value.Line, Mode=OneWay}" Visibility="{x:Bind theme:Show.IfAny(Value.Line, Value), Mode=OneWay}" Style="{StaticResource DlSmall}" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" />
                             </StackPanel>
                         </Grid>
                     </DataTemplate>
@@ -46,9 +46,9 @@
                             <ItemsRepeater.ItemTemplate>
                                 <DataTemplate x:DataType="model:SettingEntry">
                                     <StackPanel>
-                                        <StackPanel Margin="4,16,4,8" Visibility="{x:Bind theme:Show.IfAny(Value.Lead), Mode=OneWay}">
+                                        <StackPanel Margin="4,16,4,8" Visibility="{x:Bind theme:Show.IfAny(Value.Lead, Value), Mode=OneWay}">
                                             <TextBlock Text="{x:Bind Value.Lead, Mode=OneWay}" Style="{StaticResource DlStrong}" AutomationProperties.HeadingLevel="Level3" />
-                                            <TextBlock Text="{x:Bind Value.LeadLine, Mode=OneWay}" Visibility="{x:Bind theme:Show.IfAny(Value.LeadLine), Mode=OneWay}" Style="{StaticResource DlSmall}" />
+                                            <TextBlock Text="{x:Bind Value.LeadLine, Mode=OneWay}" Visibility="{x:Bind theme:Show.IfAny(Value.LeadLine, Value), Mode=OneWay}" Style="{StaticResource DlSmall}" />
                                         </StackPanel>
                                         <settings:SettingView Item="{x:Bind Value.Row, Mode=OneWay}" />
                                     </StackPanel>

@@ -1284,6 +1284,12 @@ mod tests {
         // Never listed as something to set up.
         assert!(health_need(&desk, Key::Glide).is_none());
 
+        // Locking a phone is not unlocking this computer: one that no phone can unlock (Windows) still locks the phone.
+        let mut locks = phone();
+        locks.incoming = vec![PACKET_TYPE_LOCK_REQUEST.into()];
+        let locks = with_permission(locks, Key::Unlock, Effective::Disabled(Why::NotAvailable));
+        assert!(blocker(Feature::Send(PACKET_TYPE_LOCK_REQUEST), &locks).is_none());
+
         // A phone: Glide is its to receive, Hand off its to attach to.
         let mut pixel = phone();
         pixel.incoming = vec![GLIDE.into()];

@@ -211,7 +211,9 @@ object TransferHistory {
     fun recordSent(context: Context, deviceId: String, packet: NetworkPacket) {
         val uri = synchronized(sources) { sources.remove(packet) } ?: return
         val name = packet.getString("filename", uri.lastPathSegment.orEmpty())
-        append(context, deviceId, name, packet.payloadSize.coerceAtLeast(0), sent = true, uri, context.contentResolver.getType(uri))
+        // An app that shared the file without saying its size: the file itself knows ("0 B" was shown for it).
+        val size = packet.payloadSize.takeIf { it > 0 } ?: runCatching { context.contentResolver.openFileDescriptor(uri, "r")?.use { it.statSize } }.getOrNull() ?: 0
+        append(context, deviceId, name, size.coerceAtLeast(0), sent = true, uri, context.contentResolver.getType(uri))
     }
 
     @JvmStatic

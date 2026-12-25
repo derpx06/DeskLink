@@ -261,7 +261,7 @@ public sealed partial class MainWindow : Window
             case "ring": Toasts.Take(value!, ring: true); break;
             // Also of use to a person who is not looking; in the window it is on the page, or a line at the bottom.
             case "aside" when !InFront: Toasts.Take(value!); break;
-            case "aside" when value!["say"] is { } said && Page.Content is not NotificationsPage: Say($"{said["title"]} \u2014 {said["body"]}"); break;
+            case "aside" when value!["say"] is { } said && Page.Content is not NotificationsPage: Say(string.Join(" \u2014 ", new[] { $"{said["title"]}", $"{said["body"]}" }.Where(part => part != ""))); break;
         }
     }
 

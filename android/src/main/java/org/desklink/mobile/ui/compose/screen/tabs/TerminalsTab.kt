@@ -305,12 +305,16 @@ fun TerminalsTab(
     var passwordDismissed by remember(state.passwordNeeded == null) { mutableStateOf(false) }
     val needed = state.passwordNeeded
     LaunchedEffect(needed) { if (needed == SessionPasswordDenial.Wrong) SessionGate.forget(context, deviceId) }
+    var typed by remember(deviceId) { mutableStateOf<String?>(null) }
+    // The client keeps a password only once the computer took it.
+    val taken = remember(state, typed) { typed != null && org.desklink.mobile.DeskLinkApplication.getInstance().sessionPassword(deviceId) == typed }
+    SessionGate.OfferOnceAccepted(activity, deviceId, typed, taken) { typed = null }
     if (client != null && gate == TerminalsGate.OPEN && needed != null && needed !is SessionPasswordDenial.Locked && !passwordDismissed) {
         SessionPasswordDialog(
             wrong = needed == SessionPasswordDenial.Wrong,
             onSubmit = { password ->
+                typed = password
                 client.unlock(password)
-                activity?.let { SessionGate.offerToRemember(it, deviceId, password) }
             },
             onDismiss = {
                 passwordDismissed = true

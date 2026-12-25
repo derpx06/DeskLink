@@ -151,10 +151,12 @@ impl DesklinkWindow {
                 {
                     continue;
                 }
-                let toast = adw::Toast::new(&banner_line(&format!(
-                    "{} — {}",
-                    message.title, message.body
-                )));
+                let said = [message.title.as_str(), message.body.as_str()]
+                    .into_iter()
+                    .filter(|part| !part.is_empty())
+                    .collect::<Vec<_>>()
+                    .join(" — ");
+                let toast = adw::Toast::new(&banner_line(&said));
                 toast.set_use_markup(false);
                 toast.set_timeout(5);
                 toast.set_button_label(Some("View"));

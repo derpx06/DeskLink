@@ -23,6 +23,9 @@ import org.desklink.mobile.webrtc.terminal.TerminalProtocol
 
 /** What a `desklink.handoff` names: the terminal to continue, its title and its folder. */
 data class Handoff(val sessionId: String, val title: String, val path: String) {
+    /** The folder worth naming: "~" also stands for one the computer does not know, and says nothing to a person. */
+    val folder: String? get() = path.takeIf { it.isNotBlank() && it != "~" }
+
     companion object {
         /** The session id must be a terminal id the terminal channel would accept. */
         fun parse(np: NetworkPacket): Handoff? {
@@ -67,7 +70,7 @@ class HandoffPlugin : Plugin() {
         val notification = NotificationCompat.Builder(context, NotificationHelper.Channels.REQUESTS)
             .setSmallIcon(R.drawable.ic_notification)
             .setContentTitle(context.getString(R.string.handoff_title, device.name))
-            .setContentText(context.getString(R.string.handoff_text, handoff.path))
+            .setContentText(handoff.folder?.let { context.getString(R.string.handoff_text, it) } ?: context.getString(R.string.handoff_text_terminal))
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setCategory(NotificationCompat.CATEGORY_RECOMMENDATION)
             .setAutoCancel(true)

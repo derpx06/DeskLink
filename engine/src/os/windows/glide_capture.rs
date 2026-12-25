@@ -587,7 +587,7 @@ impl Drop for EdgeSession {
 }
 
 fn zones_now() -> Vec<Zone> {
-    crate::os::desk_screen::areas().iter().map(zone).collect()
+    crate::os::screens::areas().iter().map(zone).collect()
 }
 
 /// Whether the person did something at `input` that the hooks, last called at `called`, did not see (both in ms, on a

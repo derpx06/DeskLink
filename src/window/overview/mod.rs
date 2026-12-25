@@ -519,13 +519,13 @@ fn gliding_onto(device_id: &str) -> bool {
 }
 
 /// The coral in-use bar while gliding. No End button: every click goes to
-/// the phone then; Esc+Super is the way back.
+/// the phone then; Super+Esc is the way back.
 fn glide_bar(device: &DeviceView) -> gtk::Box {
     banner(
         BannerKind::Live,
         "desklink-mouse-symbolic",
         &format!("Controlling {}", device.name),
-        Some("This mouse and keyboard are on the device. Esc+Super to return."),
+        Some("This mouse and keyboard are on the device. Super+Esc to return."),
     )
     .root
 }

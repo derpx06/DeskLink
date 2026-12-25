@@ -54,6 +54,17 @@ class SyncDigestTest {
         assertTrue(digest.shouldSend(SyncDigest.CONTACTS, "r1"))
     }
 
+    /** Off then on again with the same set: the empty state sent in between is what the computer shows, whatever it held at first. */
+    @Test
+    fun aFeatureSwitchedOnMidLinkIsSentWhateverThePeerHeldAtFirst() {
+        digest.endLink()
+        digest.forgetPeerHave()
+        digest.onHave(have("me-1", SyncDigest.NOTIFICATIONS to "r1"))
+        assertFalse("nothing was switched since", digest.shouldSend(SyncDigest.NOTIFICATIONS, "r1"))
+        digest.forgetPeerHave()
+        assertTrue(digest.shouldSend(SyncDigest.NOTIFICATIONS, "r1"))
+    }
+
     @Test
     fun aNewLinkForgetsTheLastHave() {
         digest.endLink()

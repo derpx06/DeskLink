@@ -501,10 +501,9 @@ class NotificationsPlugin : Plugin(), NotificationReceiver.NotificationListener 
 
     private fun extractText(notification: Notification): String? {
         val extras = notification.extras
-        if (extras.containsKey(NotificationCompat.EXTRA_BIG_TEXT)) {
-            return extractStringFromExtra(extras, NotificationCompat.EXTRA_BIG_TEXT)
-        }
-        return extractStringFromExtra(extras, NotificationCompat.EXTRA_TEXT)
+        // An app can choose the long form and leave it empty: its ordinary text is then what the phone shows.
+        return extractStringFromExtra(extras, NotificationCompat.EXTRA_BIG_TEXT)?.takeIf { it.isNotBlank() }
+            ?: extractStringFromExtra(extras, NotificationCompat.EXTRA_TEXT)
     }
 
     private fun getMessageAt(

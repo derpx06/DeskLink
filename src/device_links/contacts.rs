@@ -806,13 +806,19 @@ pub(crate) fn forget_in(dir: &Path, device_id: &str) {
     GENERATION.fetch_add(1, Ordering::Relaxed);
 }
 
+/// By name, as a phone lists them: a contact that is only a number comes after every name.
+fn by_name(contact: &Contact) -> (bool, String) {
+    let named = contact.name.starts_with(char::is_alphabetic);
+    (!named, contact.name.to_lowercase())
+}
+
 /// `device_id`'s contacts, by name.
 pub(crate) fn list(device_id: &str) -> Vec<Contact> {
     let mut contacts: Vec<Contact> = with_book(device_id, |book, _| {
         book.contacts.values().cloned().collect()
     })
     .unwrap_or_default();
-    contacts.sort_by_cached_key(|contact| contact.name.to_lowercase());
+    contacts.sort_by_cached_key(by_name);
     contacts
 }
 
@@ -836,7 +842,7 @@ pub(crate) fn list_for_search(device_id: &str) -> Vec<Contact> {
             .collect()
     })
     .unwrap_or_default();
-    contacts.sort_by_cached_key(|contact| contact.name.to_lowercase());
+    contacts.sort_by_cached_key(by_name);
     contacts
 }
 
@@ -919,6 +925,15 @@ mod tests {
         ONE_STORE
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner())
+    }
+
+    #[test]
+    fn names_come_before_bare_numbers() {
+        let mut names = ["+46 70", "mara", "Åsa", "0123", "Ben"]
+            .map(|name| parse_vcard("u", &format!("FN:{name}\nTEL:1")).unwrap());
+        names.sort_by_cached_key(by_name);
+        let names = names.map(|contact| contact.name);
+        assert_eq!(names, ["Ben", "mara", "Åsa", "+46 70", "0123"]);
     }
 
     #[test]

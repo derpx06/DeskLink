@@ -87,12 +87,15 @@ pub(crate) fn empty_line(phone: &str, connected: bool, access: Option<bool>) -> 
     }
 }
 
-/// What the notification says.
+/// What the notification says. Its one-line form starts with the title, which is shown above it already.
 pub(crate) fn body(notification: &DeviceNotification) -> &str {
-    if notification.text.is_empty() {
-        &notification.ticker
-    } else {
-        &notification.text
+    if !notification.text.is_empty() {
+        return &notification.text;
+    }
+    match notification.ticker.strip_prefix(&notification.title) {
+        Some("") => "",
+        Some(rest) => rest.strip_prefix(": ").unwrap_or(&notification.ticker),
+        None => &notification.ticker,
     }
 }
 
@@ -144,4 +147,34 @@ pub(crate) fn empty_words(device: &DeviceView, filter: Filter) -> (String, Strin
             device.notification_access,
         ),
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_title_is_not_said_twice() {
+        let said = |title: &str, text: &str, ticker: &str| {
+            body(&DeviceNotification {
+                id: "1".into(),
+                app_name: "Mail".into(),
+                title: title.into(),
+                text: text.into(),
+                ticker: ticker.into(),
+                is_clearable: true,
+                request_reply_id: None,
+                actions: Vec::new(),
+                silent: false,
+                time: 0,
+                app_icon: None,
+            })
+            .to_string()
+        };
+        assert_eq!(said("Asha", "Hi", "Asha: Hi"), "Hi");
+        assert_eq!(said("Asha", "", "Asha: Hi"), "Hi");
+        assert_eq!(said("Asha", "", "Asha"), "");
+        assert_eq!(said("Asha", "", "Ashar: Hi"), "Ashar: Hi");
+        assert_eq!(said("", "", "Hi"), "Hi");
+    }
 }

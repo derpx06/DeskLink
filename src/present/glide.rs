@@ -6,9 +6,9 @@ use crate::device_links::glide::{Edge, Status};
 
 /// The keys that bring the pointer back, by the names on this system's keyboards.
 const BACK: &str = if cfg!(target_os = "linux") {
-    "Esc+Super"
+    "Super+Esc"
 } else {
-    "Esc+Windows key"
+    "Windows key+Esc"
 };
 
 /// What the system itself asks, and when.

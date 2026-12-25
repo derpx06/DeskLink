@@ -211,10 +211,18 @@ class BucketActivity : AppCompatActivity() {
             return listOfNotNull(head, amount, tail).joinToString(" · ")
         }
 
-        /** Documents on the phone's storage: where the folder picker starts ("Choose or create DeskLink Bucket"). */
-        fun documentsUri(): Uri = DocumentsContract.buildDocumentUri("com.android.externalstorage.documents", "primary:Documents")
+        private const val FOLDER = "Documents/DeskLink Bucket"
 
-        /** Where "Fix" starts the picker: Documents/DeskLink Bucket (the computer's own folder is made inside the one picked). */
-        fun fixUri(): Uri = DocumentsContract.buildDocumentUri("com.android.externalstorage.documents", "primary:Documents/DeskLink Bucket")
+        /**
+         * Where the folder picker starts (the computer's own folder is made inside the one picked): in Documents/DeskLink Bucket,
+         * made here, so "Use this folder" is all there is to tap. Android refuses Documents itself, and one that does not exist
+         * would leave the person to find "Create new folder". Where an app may not make it (before Android 11): in Documents.
+         */
+        fun folderUri(): Uri {
+            @Suppress("DEPRECATION")
+            val folder = File(android.os.Environment.getExternalStorageDirectory(), FOLDER)
+            val made = runCatching { folder.isDirectory || folder.mkdirs() }.getOrDefault(false)
+            return DocumentsContract.buildDocumentUri("com.android.externalstorage.documents", "primary:" + if (made) FOLDER else "Documents")
+        }
     }
 }

@@ -323,6 +323,9 @@ fn esc_with_super_always_comes_back_where_it_crossed() {
     let esc = glide.input(Captured::Key(KEY_ESC, true), &keys, now);
     assert_eq!(sent(&esc)[0]["specialKey"], 14);
     assert!(glide.gliding());
+    // Held, and then Super: the same shortcut in the other order.
+    glide.input(Captured::Key(125, true), &keys, now);
+    assert!(!glide.gliding());
 }
 
 #[test]
@@ -997,7 +1000,7 @@ fn an_accepted_entry_replays_what_was_held_and_then_streams() {
     assert!(glide.accepted(&keys, at).is_empty());
 }
 
-/// Held input is bounded, and Esc+Super still brings the pointer back
+/// Held input is bounded, and Super+Esc still brings the pointer back
 /// while the phone has not answered.
 #[test]
 fn held_input_is_bounded_and_esc_super_works_while_waiting() {
@@ -1010,7 +1013,7 @@ fn held_input_is_bounded_and_esc_super_works_while_waiting() {
     assert_eq!(glide.held.len(), HELD_MAX);
     glide.input(Captured::Key(125, true), &keys, now);
     let outs = glide.input(Captured::Key(KEY_ESC, true), &keys, now);
-    assert!(released_at(&outs).is_some(), "Esc+Super comes back");
+    assert!(released_at(&outs).is_some(), "Super+Esc comes back");
     assert!(!glide.gliding());
     assert!(glide.held.is_empty());
 }

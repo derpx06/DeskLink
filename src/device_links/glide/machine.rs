@@ -135,7 +135,7 @@ pub(super) struct Glide {
     barrier: Barrier,
     /// The portal's activation id while the pointer is on the phone.
     pub(super) active: Option<u32>,
-    /// Where the pointer crossed: Esc+Super brings it back there.
+    /// Where the pointer crossed: Super+Esc brings it back there.
     crossed: (f64, f64),
     /// Captured before the Activated signal arrived.
     pub(super) pending: VecDeque<(Instant, Captured)>,
@@ -266,7 +266,7 @@ impl Glide {
         out
     }
 
-    /// G4: the desk takes the pointer back (Esc+Super, link down, glide
+    /// G4: the desk takes the pointer back (Super+Esc, link down, glide
     /// off), where it crossed.
     pub(super) fn take_back(&mut self) -> Vec<Out> {
         self.pending.clear();
@@ -275,7 +275,7 @@ impl Glide {
         let Some(activation) = self.active.take() else {
             return Vec::new();
         };
-        transition("back: the desk took the pointer (Esc+Super, link down or silent, Glide off, screens changed)");
+        transition("back: the desk took the pointer (Super+Esc, link down or silent, Glide off, screens changed)");
         let (x, y) = self.barrier.inside(self.crossed.0, self.crossed.1);
         let mut out: Vec<Out> = self.let_go().into_iter().collect();
         out.extend([
@@ -425,10 +425,10 @@ impl Glide {
             return Vec::new();
         }
         if self.entering.is_some() {
-            // Nothing streams before the phone accepts; Esc+Super still works.
+            // Nothing streams before the phone accepts; Super+Esc still works.
             if let Captured::Key(code, pressed) = captured {
-                if !self.mods.update(code, pressed) && pressed && code == KEY_ESC && self.mods.meta
-                {
+                self.mods.update(code, pressed);
+                if self.mods.comes_back(code, pressed) {
                     return self.take_back();
                 }
             }
@@ -480,11 +480,12 @@ impl Glide {
             }
             Captured::Locked(mask) => self.mods.caps = mask & 2 != 0,
             Captured::Key(code, pressed) => {
-                if self.mods.update(code, pressed) || !pressed {
+                let modifier = self.mods.update(code, pressed);
+                if self.mods.comes_back(code, pressed) {
+                    out.extend(self.take_back());
                     return out;
                 }
-                if code == KEY_ESC && self.mods.meta {
-                    out.extend(self.take_back());
+                if modifier || !pressed {
                     return out;
                 }
                 let Some(key) = keys(code, self.mods) else {

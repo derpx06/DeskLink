@@ -107,11 +107,9 @@ pub(super) fn notifications_variant(devices: &[DeviceView], settings: &AppSettin
                 // per paragraph, or not at all.
                 dict.insert(
                     "body",
-                    crate::present::notifications::one_paragraph(if notification.text.is_empty() {
-                        &notification.ticker
-                    } else {
-                        &notification.text
-                    }),
+                    crate::present::notifications::one_paragraph(
+                        crate::present::notifications::body(notification),
+                    ),
                 );
                 dict.insert("actions", &notification.actions);
                 dict.insert("replyable", notification.request_reply_id.is_some());

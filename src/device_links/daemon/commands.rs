@@ -385,13 +385,14 @@ impl DaemonWorker {
                 }
             }
             DaemonCommand::LockAndHandOff => {
-                let message = match crate::device_links::desk_features::lock_and_hand_off() {
-                    Ok(()) => "Handed off. Carry on in the terminal on your device".to_string(),
-                    Err(error) => format!("Could not hand off: {error}"),
-                };
-                crate::device_links::webrtc::capture::notify(
-                    crate::device_links::daemon::DaemonEvent::HandOffNotice { message },
-                );
+                // Done is told by the locked screen and the phone's own offer: a notice here would only sit on the lock screen.
+                if let Err(error) = crate::device_links::desk_features::lock_and_hand_off() {
+                    crate::device_links::webrtc::capture::notify(
+                        crate::device_links::daemon::DaemonEvent::HandOffNotice {
+                            message: format!("Could not hand off: {error}"),
+                        },
+                    );
+                }
             }
             DaemonCommand::NetworkChanged => self.network_changed(),
             DaemonCommand::Resumed => {

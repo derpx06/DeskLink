@@ -129,6 +129,8 @@ class DeskFeaturesTest {
             this["path"] = "~/api"
         }
         assertEquals(Handoff("t-1_a", "zsh", "~/api"), Handoff.parse(packet))
+        assertEquals("~/api", Handoff.parse(packet)?.folder)
+        assertNull("Not \"Continue ~\"", Handoff("t", "Shell", "~").folder)
         packet["sessionId"] = "../x"
         assertNull(Handoff.parse(packet))
         assertNull(Handoff.parse(NetworkPacket(DeskLinkProtocol.PACKET_TYPE_HANDOFF)))

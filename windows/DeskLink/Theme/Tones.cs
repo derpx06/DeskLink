@@ -10,6 +10,9 @@ static class Show
     public static Visibility Unless(bool hidden) => If(!hidden);
     public static Visibility IfAny(string? words) => If(!string.IsNullOrEmpty(words));
 
+    /// <summary>The same in a row that changes in place: x:Bind does not call again for words that became null, only for <paramref name="row"/>.</summary>
+    public static Visibility IfAny(string? words, object? row) => IfAny(words);
+
     /// <summary>The colour of a state: "good", "warn", "bad", "live", else quiet. Always beside a word that says the same.</summary>
     public static Brush Tone(string? tone, ElementTheme theme) => Brush(tone switch
     {

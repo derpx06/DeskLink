@@ -1,5 +1,9 @@
 package org.desklink.mobile.webrtc
 
+import io.mockk.every
+import io.mockk.mockkObject
+import io.mockk.unmockkObject
+import org.desklink.mobile.helpers.DeskNames
 import io.mockk.mockk
 import io.mockk.verify
 import org.junit.After
@@ -30,9 +34,17 @@ class ParkedScreenTest {
         capturer, mockk<SurfaceTextureHelper>(relaxed = true), StaticRefinement(100, 5, { _, _ -> }, {}, {}), sink, 1080, 2400, 60, 1920,
     )
 
-    @Before fun here() { ParkedScreen.teardown = { it.run() } }
+    @Before fun here() {
+        ParkedScreen.teardown = { it.run() }
+        // The name comes from the running app, which is there only when another test of this process made one.
+        mockkObject(DeskNames)
+        every { DeskNames.of(any()) } returns "desk"
+    }
 
-    @After fun clear() { ParkedScreen.drop(desk) }
+    @After fun clear() {
+        ParkedScreen.drop(desk)
+        unmockkObject(DeskNames)
+    }
 
     private fun pass(ms: Long) = ShadowLooper.idleMainLooper(ms, java.util.concurrent.TimeUnit.MILLISECONDS)
 

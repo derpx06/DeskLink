@@ -1666,7 +1666,7 @@ class Device : PacketReceiver {
     fun setPluginEnabled(pluginKey: String, value: Boolean) {
         if (!value) runCatching { loadedPlugins[pluginKey]?.onTurnedOff() }.onFailure { Log.w("DeskLink/Device", "$pluginKey could not send its empty state", it) }
         TrustedDevices.getDeviceSettings(context, deviceId).edit { putBoolean(pluginKey, value) }
-        reloadPluginsFromSettings()
+        reloadAndAnnounce()
         // A per-peer switch changed: the peer hears what this device now allows it.
         org.desklink.mobile.plugins.permissions.PermissionsReporter.changed(this)
     }
@@ -1718,12 +1718,19 @@ class Device : PacketReceiver {
         if (change.isNone()) return@synchronized
         Log.i("Device", "${deviceInfo.name}: access granted for ${change.reload}, loading it")
         change.recreate.forEach(::removePlugin)
+        reloadAndAnnounce()
+    }
+
+    /** Reloads the plugins; one that is loaded mid-link (switched on, or its access granted) sends the snapshot the link's feature-ready missed. */
+    @Synchronized
+    private fun reloadAndAnnounce() {
         val before = loadedPlugins.keys.toSet()
         reloadPluginsFromSettings()
         val now = org.desklink.mobile.helpers.PluginAccess.newlyLoaded(before, loadedPlugins.keys.toSet())
+        if (now.isNotEmpty()) sync.forgetPeerHave()
         org.desklink.mobile.helpers.PluginAccess.announce(now, linkReady = hasActiveWebRtcFeatureTransport) { key ->
             loadedPlugins[key]?.let { plugin ->
-                runCatching { plugin.onFeatureReady() }.onFailure { Log.w("DeskLink/Device", "$key failed its snapshot after access was granted", it) }
+                runCatching { plugin.onFeatureReady() }.onFailure { Log.w("DeskLink/Device", "$key failed its snapshot after it was turned on", it) }
             }
         }
     }

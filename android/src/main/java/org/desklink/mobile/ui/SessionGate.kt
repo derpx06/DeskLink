@@ -179,10 +179,23 @@ object SessionGate {
     }
 
     /**
+     * [offerToRemember] for the password just [typed] in, once the computer took it (`accepted`): a wrong one is never offered.
+     * Null until something is typed; [done] forgets it.
+     */
+    @androidx.compose.runtime.Composable
+    fun OfferOnceAccepted(activity: FragmentActivity?, deviceId: String, typed: String?, accepted: Boolean, done: () -> Unit) {
+        androidx.compose.runtime.LaunchedEffect(typed, accepted) {
+            if (typed == null || !accepted) return@LaunchedEffect
+            done()
+            activity?.let { offerToRemember(it, deviceId, typed) }
+        }
+    }
+
+    /**
      * After the person typed the desk's password: if strong biometrics are enrolled and nothing is
      * remembered yet, offer to keep it behind the fingerprint (the prompt is the question).
      */
-    fun offerToRemember(activity: FragmentActivity, deviceId: String, password: String) {
+    private fun offerToRemember(activity: FragmentActivity, deviceId: String, password: String) {
         if (hasStored(activity, deviceId) || !Biometrics.strongEnrolled(activity)) return
         val cipher = runCatching { Cipher.getInstance(TRANSFORMATION).apply { init(Cipher.ENCRYPT_MODE, key()) } }
             .recoverCatching { error ->

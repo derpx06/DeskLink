@@ -483,12 +483,16 @@ class TerminalActivity : AppCompatActivity() {
         val needed = state.passwordNeeded
         // A remembered password that the desk refuses is never offered again.
         LaunchedEffect(needed) { if (needed == SessionPasswordDenial.Wrong) SessionGate.forget(this@TerminalActivity, deviceId) }
+        var typed by remember { mutableStateOf<String?>(null) }
+        // The client keeps a password only once the computer took it.
+        val taken = remember(state, typed) { typed != null && DeskLinkApplication.getInstance().sessionPassword(deviceId) == typed }
+        SessionGate.OfferOnceAccepted(this@TerminalActivity, deviceId, typed, taken) { typed = null }
         if (needed != null && needed !is SessionPasswordDenial.Locked && !passwordDismissed) {
             SessionPasswordDialog(
                 wrong = needed == SessionPasswordDenial.Wrong,
                 onSubmit = { password ->
+                    typed = password
                     client.unlock(password)
-                    SessionGate.offerToRemember(this@TerminalActivity, deviceId, password)
                 },
                 onDismiss = {
                     passwordDismissed = true

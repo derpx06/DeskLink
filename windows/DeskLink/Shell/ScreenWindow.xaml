@@ -5,10 +5,13 @@
         xmlns:views="using:DeskLink.Views">
     <Grid x:Name="Root" RequestedTheme="Dark" Background="#0E0D0C" RowDefinitions="Auto,Auto,*,Auto">
         <Grid x:Name="Head" Height="48" ColumnDefinitions="*,Auto,Auto" Padding="14,0,0,0" Background="Transparent">
-            <StackPanel Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
-                <TextBlock x:Name="Name" FontFamily="{ThemeResource DlSerif}" FontSize="20" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
-                <Ellipse x:Name="Dot" Width="7" Height="7" VerticalAlignment="Center" />
-                <TextBlock x:Name="About" Style="{StaticResource DlSmall}" VerticalAlignment="Center" TextWrapping="NoWrap" />
+            <!-- Two lines: a phone's window is narrow, and one line cut the second half off. -->
+            <StackPanel VerticalAlignment="Center">
+                <TextBlock x:Name="Name" FontFamily="{ThemeResource DlSerif}" FontSize="17" LineHeight="20" TextTrimming="CharacterEllipsis" />
+                <Grid ColumnDefinitions="Auto,*" ColumnSpacing="6">
+                    <Ellipse x:Name="Dot" Width="6" Height="6" VerticalAlignment="Center" />
+                    <TextBlock x:Name="About" Grid.Column="1" Style="{StaticResource DlSmall}" FontSize="11" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" />
+                </Grid>
             </StackPanel>
             <StackPanel x:Name="Tools" Grid.Column="1" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center" Margin="0,0,8,0">
                 <ToggleButton x:Name="Sound" Height="32" Width="36" Padding="0" Click="SwitchSound" AutomationProperties.Name="Sound" Background="Transparent" BorderThickness="0"><FontIcon x:Name="SoundIcon" Glyph="&#xE74F;" FontSize="16" /></ToggleButton>

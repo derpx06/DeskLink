@@ -13,6 +13,23 @@ class EditorStateTest {
     private fun EditorState.texts() = blocks.map { it.value.text }
     private fun v(t: String, at: Int = t.length) = TextFieldValue(t, TextRange(at))
 
+    /** After Enter the new line's field gets the cursor some frames later; what the old field is typed meanwhile belongs to the new line. */
+    @Test fun typingBeforeTheCursorArrivesGoesToTheNewLine() {
+        val s = st("abcd"); val c = EditorController(s); val old = s.key(0)
+        c.arrived(old)
+        c.onValue(old, v("ab\ncd", 3)) // Enter in the middle: "cd" is the new line
+        c.onValue(old, v("ab\nxcd", 4)); c.onValue(old, v("ab\nxycd", 5)); c.onValue(old, v("ab\nxcd", 4))
+        assertEquals(listOf("ab", "xcd"), s.texts())
+        c.redrawn(old) // drawn again as "ab"
+        c.onValue(old, v("abz"))
+        assertEquals(listOf("ab", "xzcd"), s.texts())
+        c.onValue(old, v("abz\n")); c.onValue(old, v("abz\nq")) // Enter again, still on the way
+        assertEquals(listOf("ab", "xz", "qcd"), s.texts())
+        c.arrived(s.key(2)); c.redrawn(old)
+        c.onValue(old, v("ab!")) // a tap back into the first line
+        assertEquals("ab!", s.texts()[0])
+    }
+
     @Test fun bodyRoundTrip() {
         val b = "# T\n\n- a\n  - b\n- [ ] c\n\n```\nx\n```\n> q\n---\nend"
         assertEquals(b, st(b).toBody())

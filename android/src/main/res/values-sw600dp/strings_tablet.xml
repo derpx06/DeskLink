@@ -19,6 +19,7 @@
     <string name="unlock_refused_wrong_device">That unlock request was for another tablet.</string>
     <string name="unlock_refused_unsupported">%1$s\'s lock screen can\'t be unlocked from the tablet. Unlock it at the computer.</string>
     <string name="handoff_text">Continue %1$s on your tablet?</string>
+    <string name="handoff_text_terminal">Continue your terminal on your tablet?</string>
     <string name="widget_desk_preview_status">Connected · Tablet 82%</string>
     <string name="widget_battery">Tablet %1$d%%</string>
     <string name="widget_battery_charging">Tablet %1$d%%, charging</string>
