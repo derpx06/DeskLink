@@ -57,8 +57,18 @@ pub(crate) fn state(daemon: &DaemonHandle) -> Value {
         "asks": waiting,
         "tray": { "mark": tray::Mark::of(&devices), "words": tray::tooltip(&devices) },
         "settings": settings,
-        "needs": needs::missing(&Facts::now(None)).iter().map(need).collect::<Vec<_>>(),
+        "needs": here(),
     })
+}
+
+/// What this computer itself still needs.
+fn here() -> Vec<Value> {
+    let needs = needs::missing(&Facts::now(None));
+    #[cfg(windows)]
+    let first = crate::os::firewall::need();
+    #[cfg(not(windows))]
+    let first = None;
+    (first.into_iter()).chain(needs.iter().map(need)).collect()
 }
 
 /// The sealed files that cannot be read just now, so nothing typed is saved.

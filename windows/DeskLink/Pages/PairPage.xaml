@@ -33,6 +33,7 @@
                 <StackPanel x:Name="Side" Grid.Column="1" Spacing="18" VerticalAlignment="Center">
                     <TextBlock Style="{StaticResource DlPageTitle}" FontSize="56" LineHeight="58">Scan this with <Run FontFamily="{ThemeResource DlSerifItalic}" FontStyle="Italic" Foreground="{ThemeResource DlAccentBrush}">your phone.</Run></TextBlock>
                     <TextBlock Style="{StaticResource DlDim}" FontSize="16" LineHeight="26" Text="Open DeskLink on your phone, tap Pair, then Scan the code. Pairing finishes by itself." />
+                    <views:FirewallCard />
                     <StackPanel x:Name="Near" Spacing="8" Margin="0,8,0,0">
                         <StackPanel Orientation="Horizontal" Spacing="10">
                             <TextBlock Text="Or pick one that is near" Style="{StaticResource DlStrong}" />

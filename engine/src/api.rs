@@ -370,6 +370,17 @@ fn answer(call: Call) -> Result<Value, String> {
         // The fix of one of the needs in the state.
         "fix" => {
             let (device, id): (Option<String>, String) = with(call.with)?;
+            #[cfg(windows)]
+            if id == crate::os::firewall::NEED {
+                let say = engine.say;
+                crate::os::firewall::allow(move |words| {
+                    tell(
+                        say,
+                        &json!({ "error": { "words": words, "lasting": false } }),
+                    );
+                });
+                return Ok(Value::Null);
+            }
             return act(&engine.daemon, device.as_deref(), &id);
         }
         // What moves now, for a page that follows it more closely than the state does.

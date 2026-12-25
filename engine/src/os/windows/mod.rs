@@ -9,6 +9,7 @@ pub(crate) mod desk_screen;
 pub(crate) mod desk_sound;
 pub(crate) mod desktop_env;
 pub(crate) mod dnd_desktop;
+pub(crate) mod firewall;
 mod input;
 pub(crate) mod jump_list;
 pub(crate) mod platform;

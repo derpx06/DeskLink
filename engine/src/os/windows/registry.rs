@@ -1,9 +1,10 @@
 //! Reading and writing the few registry values DeskLink uses.
 
-use windows_sys::Win32::Foundation::{ERROR_FILE_NOT_FOUND, ERROR_SUCCESS};
+use windows_sys::Win32::Foundation::{ERROR_FILE_NOT_FOUND, ERROR_MORE_DATA, ERROR_SUCCESS};
 use windows_sys::Win32::System::Registry::{
-    RegDeleteKeyValueW, RegGetValueW, RegSetKeyValueW, HKEY, HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE,
-    REG_SZ, RRF_RT_REG_BINARY, RRF_RT_REG_DWORD, RRF_RT_REG_SZ,
+    RegCloseKey, RegDeleteKeyValueW, RegEnumValueW, RegGetValueW, RegOpenKeyExW, RegSetKeyValueW,
+    HKEY, HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE, KEY_READ, REG_SZ, RRF_RT_REG_BINARY,
+    RRF_RT_REG_DWORD, RRF_RT_REG_SZ,
 };
 
 use super::wide;
@@ -45,6 +46,55 @@ pub(super) fn user_text(key: &str, name: &str) -> Option<String> {
 
 pub(super) fn machine_text(key: &str, name: &str) -> Option<String> {
     text(HKEY_LOCAL_MACHINE, key, name)
+}
+
+/// Every text in a key of the computer's; none when it cannot be read.
+pub(super) fn machine_texts(key: &str) -> Vec<String> {
+    let mut texts = Vec::new();
+    let mut open: HKEY = std::ptr::null_mut();
+    // SAFETY: a NUL-terminated name and a valid out pointer; the key is closed once below.
+    if unsafe {
+        RegOpenKeyExW(
+            HKEY_LOCAL_MACHINE,
+            wide(key).as_ptr(),
+            0,
+            KEY_READ,
+            &mut open,
+        )
+    } != ERROR_SUCCESS
+    {
+        return texts;
+    }
+    let (mut name, mut data) = (vec![0u16; 16384], vec![0u16; 16384]);
+    for at in 0.. {
+        let (mut name_size, mut size, mut kind) =
+            (name.len() as u32, (data.len() * 2) as u32, 0u32);
+        // SAFETY: two buffers of the sizes given.
+        let status = unsafe {
+            RegEnumValueW(
+                open,
+                at,
+                name.as_mut_ptr(),
+                &mut name_size,
+                std::ptr::null(),
+                &mut kind,
+                data.as_mut_ptr().cast(),
+                &mut size,
+            )
+        };
+        match status {
+            ERROR_SUCCESS if kind == REG_SZ => {
+                let text = String::from_utf16_lossy(&data[..size as usize / 2]);
+                texts.push(text.trim_end_matches('\0').to_string());
+            }
+            // One that is no text, or too long to be one of ours.
+            ERROR_SUCCESS | ERROR_MORE_DATA => {}
+            _ => break,
+        }
+    }
+    // SAFETY: opened above.
+    unsafe { RegCloseKey(open) };
+    texts
 }
 
 pub(super) fn user_bytes(key: &str, name: &str) -> Option<Vec<u8>> {

@@ -36,6 +36,8 @@ struct Facts<'a> {
     build: u32,
     has: &'a dyn Fn(&str) -> bool,
     config_writable: bool,
+    /// Windows Firewall keeps devices out.
+    walled: bool,
 }
 
 fn rows(facts: &Facts) -> Vec<Check> {
@@ -68,6 +70,14 @@ fn rows(facts: &Facts) -> Vec<Check> {
             tech: missing.join(", "),
             ..part("link", "Device link", missing.is_empty(), "Everything DeskLink needs to talk to devices is installed.", REPAIR)
         },
+        part(
+            "firewall",
+            "Devices can reach this computer",
+            !facts.walled,
+            "Windows Firewall lets your devices in.",
+            "Windows Firewall keeps your devices out. Press Allow under Pair a device, or allow DeskLink in Windows \
+             Security, Firewall & network protection.",
+        ),
         part(
             "storage",
             "Saving settings and pairings",
@@ -127,6 +137,7 @@ pub(crate) fn look() -> Vec<Check> {
         build: build(),
         has: &|name| gst::ElementFactory::find(name).is_some(),
         config_writable: config_writable(),
+        walled: super::firewall::need().is_some(),
     })
 }
 
@@ -154,6 +165,7 @@ mod tests {
             build: 26100,
             has: &|_| true,
             config_writable: true,
+            walled: false,
         });
         assert!(["link", "share", "view", "sound", "storage"]
             .iter()
@@ -162,9 +174,11 @@ mod tests {
             build: 17763,
             has: &|name| name != "webrtcbin",
             config_writable: false,
+            walled: true,
         });
         assert_eq!(level(&broken, "link"), Level::Missing);
         assert_eq!(level(&broken, "storage"), Level::Missing);
+        assert_eq!(level(&broken, "firewall"), Level::Missing);
         assert!(broken.iter().all(|row| !row.detail.is_empty()));
     }
 
