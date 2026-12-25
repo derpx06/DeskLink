@@ -98,3 +98,5 @@
 /* the native packages, one row of three where there is room */
 .pkgs{--col:190px} .pkgs h3{flex-direction:column;align-items:flex-start;gap:8px}
 @media (max-width:560px){.pkgs h3{flex-direction:row;align-items:center} .lost .acts .btn{flex:1 0 100%}}
+/* the download page's files: a command keeps its lines, the table scrolls on a phone */
+.tbl td:last-child:has(code){min-width:17em} .prose h2 .soon{font-family:var(--sans);vertical-align:middle}
