@@ -143,6 +143,8 @@ pub(super) struct Pace {
     /// Bits a second; 0 is as fast as they come.
     bps: AtomicU64,
     ended: AtomicBool,
+    /// A picture is being handed on, packet by packet.
+    sending: AtomicBool,
     /// Packets that left.
     left: AtomicU64,
     /// What the encoder should make, in bits a second.
@@ -164,6 +166,19 @@ impl Pace {
     /// The share ends: nothing waits any more.
     pub(super) fn end(&self) {
         self.ended.store(true, Ordering::Relaxed);
+    }
+
+    /// Waits until no picture is being handed on. [`Self::hold`] does that inside a probe, and GStreamer calls a pad
+    /// idle meanwhile: an ending share then shut down elements whose thread was still parked in a stalled connection,
+    /// and hung. Only for a pad already unlinked: the next picture finds no way on and leaves at once.
+    pub(super) fn wait_until_sent(&self, until: Instant) -> bool {
+        while self.sending.load(Ordering::SeqCst) {
+            if Instant::now() >= until {
+                return false;
+            }
+            std::thread::sleep(Duration::from_millis(2));
+        }
+        true
     }
 
     pub(super) fn encode_at(&self, bps: u32) {
@@ -286,6 +301,7 @@ impl Pace {
                 Some(gst::PadProbeData::BufferList(list)) => {
                     // As one list the whole frame would leave at once.
                     let start = Instant::now();
+                    pace.sending.store(true, Ordering::SeqCst);
                     info.flow_res = Ok(gst::FlowSuccess::Ok);
                     for packet in list.iter_owned() {
                         pace.wait(&mut due, packet.size());
@@ -298,6 +314,7 @@ impl Pace {
                             break;
                         }
                     }
+                    pace.sending.store(false, Ordering::SeqCst);
                     let took = start.elapsed().as_millis() as u64;
                     pace.took.store(took, Ordering::Relaxed);
                     gst::PadProbeReturn::Handled

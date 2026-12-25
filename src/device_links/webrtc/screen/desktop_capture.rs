@@ -430,6 +430,10 @@ impl DesktopScreenCapture {
         else {
             return true;
         };
+        let until = std::time::Instant::now() + timeout;
+        if !self.pace.wait_until_sent(until) {
+            return false;
+        }
         let (idle, waiting) = std::sync::mpsc::channel();
         // An IDLE probe runs when the pad has no data passing through it: at
         // once for a quiet chain, or as soon as a parked thread gets back out.
@@ -439,7 +443,10 @@ impl DesktopScreenCapture {
         }) else {
             return true;
         };
-        if waiting.recv_timeout(timeout).is_ok() {
+        if waiting
+            .recv_timeout(until.saturating_duration_since(std::time::Instant::now()))
+            .is_ok()
+        {
             true
         } else {
             pad.remove_probe(probe);
