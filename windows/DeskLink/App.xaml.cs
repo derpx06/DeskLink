@@ -92,7 +92,7 @@ public partial class App : Application
         else if (Main.Shown is Pages.NotesPage notes && !notes.Save())
         {
             Main.Raise();
-            Main.Say("DeskLink did not quit: the open note could not be saved. Make it shorter, or go to another page and its text is copied.", InfoBarSeverity.Warning, stays: true);
+            Main.Say($"DeskLink did not quit, so the open note is not lost. {Model.NoteDoing.Problem.TrimEnd('.')}. Go to another page and its text is copied.", InfoBarSeverity.Warning, stays: true);
             return;
         }
         tray?.Dispose();

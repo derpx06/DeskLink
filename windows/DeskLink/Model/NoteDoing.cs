@@ -17,8 +17,11 @@ static class NoteDoing
             _ => new JsonObject { [what] = new JsonArray(with) },
         };
         try { return Desk.Call("note_do", call) ?? true; }
-        catch (EngineException e) { App.Main.Say(e.Message); return null; }
+        catch (EngineException e) { App.Main.Say(Problem = e.Message); return null; }
     }
+
+    /// <summary>Why the last thing that could not be done could not.</summary>
+    public static string Problem { get; private set; } = "";
 
     /// <summary>The device whose notebook was last put on show by itself.</summary>
     static string followed = "";
