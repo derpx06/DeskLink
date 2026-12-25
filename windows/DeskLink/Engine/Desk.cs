@@ -37,15 +37,19 @@ static class Desk
         Changed?.Invoke();
     }
 
-    public static void Start(DispatcherQueue window)
+    /// <summary>It runs and answers.</summary>
+    public static bool Running => running;
+
+    /// <summary>Beside the window: the first time Windows checks every part of it, which can take a minute.</summary>
+    public static async Task Start(DispatcherQueue window)
     {
         try
         {
             // It has said why, if it did not start.
-            running = Native.Start(bytes => window.TryEnqueue(() => Take(bytes)));
+            running = await Task.Run(() => Native.Start(bytes => window.TryEnqueue(() => Take(bytes))));
             if (!running) Log.Write("The engine did not start");
         }
-        catch (Exception e) when (e is DllNotFoundException or BadImageFormatException or EntryPointNotFoundException)
+        catch (Exception e) when (e is DllNotFoundException or BadImageFormatException or EntryPointNotFoundException or InvalidOperationException)
         {
             Log.Write($"The engine could not be loaded: {e.Message}");
             Happened?.Invoke("error", new JsonObject { ["words"] = "Some of DeskLink's files are missing or damaged. Install DeskLink again to mend it.", ["lasting"] = true });

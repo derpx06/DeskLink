@@ -16,6 +16,7 @@ pub(crate) mod platform;
 mod power;
 mod registry;
 pub(crate) mod send_to;
+pub(crate) mod setup;
 pub(crate) mod terminal;
 pub(crate) mod text_focus;
 pub(crate) mod wifi;

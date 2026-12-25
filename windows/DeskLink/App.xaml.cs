@@ -8,6 +8,9 @@ namespace DeskLink;
 /// <summary>DeskLink's life: it starts once, stays by the clock when its window is closed, and ends when it is quit.</summary>
 public partial class App : Application
 {
+    [System.Runtime.InteropServices.LibraryImport("user32.dll", EntryPoint = "MessageBoxW", StringMarshalling = System.Runtime.InteropServices.StringMarshalling.Utf16)]
+    private static partial int MessageBox(nint window, string words, string title, uint kind);
+
     readonly AppActivationArguments? by;
     readonly bool hidden;
     static Tray? tray;
@@ -28,14 +31,21 @@ public partial class App : Application
         {
             Log.Write($"Unhandled: {e.Exception}");
             // One thing that went wrong is said to the person and is no reason to end: the links and everything else go on.
-            // Before there is a window there is nobody to tell and nothing to keep.
-            if (Main is null) return;
+            // Before there is a window there is nothing to keep, but a program that only vanishes explains nothing.
+            if (Main is null)
+            {
+                MessageBox(0, $"DeskLink could not start. Install it again; your devices, notes and settings stay.\n\n{e.Exception.Message}", "DeskLink", 0x10010);
+                Environment.Exit(1);
+            }
             e.Handled = true;
             Main.Say(e.Exception is Engine.EngineException ? e.Exception.Message : "That did not work. Try it again; if it keeps happening, restart DeskLink.");
         };
     }
 
-    protected override void OnLaunched(LaunchActivatedEventArgs args)
+    /// <summary>Ends when the engine answers, or when it has said why it does not.</summary>
+    static Task begun = Task.CompletedTask;
+
+    protected override async void OnLaunched(LaunchActivatedEventArgs args)
     {
         var window = DispatcherQueue.GetForCurrentThread();
         Toasts.Start();
@@ -47,15 +57,17 @@ public partial class App : Application
         MediaKeys.Follow(Main);
         if (!hidden) Main.Raise();
         // After the window is up: the first look at the paired devices then finds somebody to tell.
-        Engine.Desk.Start(window);
-        Engine.Desk.Seen(!hidden);
+        await (begun = Engine.Desk.Start(window));
+        Main.Begin();
+        Engine.Desk.Seen(Main.AppWindow.IsVisible);
         Toasts.Started(by);
         Asked(by);
     }
 
     /// <summary>Started once more while it runs: from the Start menu, or by a press on a notification.</summary>
-    public static void Again(AppActivationArguments by)
+    public static async void Again(AppActivationArguments by)
     {
+        await begun;
         if (by.Kind == ExtendedActivationKind.AppNotification) Toasts.Started(by);
         else if (!Asked(by)) Main.Raise();
     }

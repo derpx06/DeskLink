@@ -114,7 +114,7 @@ pub extern "C" fn desklink_stop() {
 }
 
 /// The console program (`desklink-terminal`): `--terminal-host` keeps the shared terminals, `--attach-terminal <id>`
-/// shows one, `--check` prints what works on this computer. -1: none of these.
+/// shows one, `--check` prints what works on this computer; `--installed` and `--leave` are the installer's. -1: none of these.
 #[no_mangle]
 pub extern "C" fn desklink_console() -> i32 {
     let args: Vec<String> = std::env::args_os()
@@ -128,7 +128,19 @@ pub extern "C" fn desklink_console() -> i32 {
             return pty::desk::run_client(id, embedded);
         }
         if args.get(1).is_some_and(|arg| arg == "--check") {
+            #[cfg(windows)]
+            crate::os::use_own_parts();
             return i32::from(crate::platform::run_check_cli());
+        }
+        // The installer's (windows/DeskLink.iss).
+        #[cfg(windows)]
+        match args.get(1).map(String::as_str) {
+            Some("--installed") => return crate::os::setup::installed(),
+            Some("--leave") => {
+                crate::os::setup::leave();
+                return 0;
+            }
+            _ => {}
         }
         -1
     })

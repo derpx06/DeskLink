@@ -42,6 +42,15 @@ pub(crate) fn follow(wanted: Vec<(String, String)>) {
     });
 }
 
+/// All of ours go. It is done when this returns.
+pub(crate) fn remove() {
+    let done =
+        std::thread::spawn(|| folder().and_then(|folder| write(&folder, Path::new(""), &[])));
+    if let Ok(Err(error)) = done.join() {
+        eprintln!("[DeskLink] The \"Send to\" menu could not be emptied: {error}");
+    }
+}
+
 fn program() -> Result<PathBuf> {
     Ok(std::env::current_exe()?)
 }

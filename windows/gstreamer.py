@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
-"""gstreamer.py GSTREAMER OUT : copies what DeskLink needs of a GStreamer for Windows beside the app.
+"""gstreamer.py GSTREAMER OUT [CRT] : copies what DeskLink needs of a GStreamer for Windows beside the app.
 
 The plugins go to OUT/gstreamer and OUT/gio, which engine/src/os/windows/mod.rs points GStreamer at; the libraries they
-and the engine are linked to go to OUT itself, where Windows looks first."""
+and the engine are linked to go to OUT itself, where Windows looks first. So do the files of CRT, Microsoft's folder with
+the C++ runtime, that anything in OUT is linked to: a new Windows does not have them."""
 import shutil
 import struct
 import sys
@@ -21,6 +22,8 @@ def linked(dll: Path) -> set[str]:
     """The names of the libraries `dll` loads, at its start or later."""
     data = dll.read_bytes()
     pe = struct.unpack_from("<I", data, 0x3C)[0]
+    if struct.unpack_from("<H", data, pe + 24)[0] != 0x20B:
+        return set()  # .NET's own, for any processor: linked to nothing
     count, optional = struct.unpack_from("<H", data, pe + 6)[0], struct.unpack_from("<H", data, pe + 20)[0]
     tables = pe + 24 + 112  # of a 64-bit file
     sections = [struct.unpack_from("<4I", data, pe + 24 + optional + 40 * at + 8) for at in range(count)]
@@ -39,12 +42,15 @@ def linked(dll: Path) -> set[str]:
     return names
 
 
-def main(gstreamer: Path, out: Path) -> None:
+def main(gstreamer: Path, out: Path, runtime: Path | None = None) -> None:
     libraries = {file.name.lower(): file for file in (gstreamer / "bin").glob("*.dll")}
+    libraries |= {file.name.lower(): file for file in runtime.glob("*.dll")} if runtime else {}
     plugins = [gstreamer / "lib/gstreamer-1.0" / f"gst{name}.dll" for name in PLUGINS]
     modules = sorted((gstreamer / "lib/gio/modules").glob("*.dll"))
+    ours = [file for file in out.glob("*.*") if file.suffix.lower() in (".dll", ".exe") and file.name.lower() not in libraries]
     waiting = [*plugins, *modules, *(libraries[f"{name}.dll"] for name in ENGINE)]
     needed: set[Path] = set(waiting[len(plugins) + len(modules) :])
+    waiting += ours
     while waiting:
         for name in linked(waiting.pop()):
             if (file := libraries.get(name)) and file not in needed:
@@ -60,4 +66,4 @@ def main(gstreamer: Path, out: Path) -> None:
 
 
 if __name__ == "__main__":
-    main(Path(sys.argv[1]), Path(sys.argv[2]))
+    main(*map(Path, sys.argv[1:]))

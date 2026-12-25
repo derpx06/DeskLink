@@ -145,6 +145,19 @@ pub(crate) fn allow(done: impl FnOnce(&'static str) + Send + 'static) {
     });
 }
 
+/// For the installer: lets the devices in to the app beside this program, asking only when something is in the way.
+pub(crate) fn let_in_app() -> i32 {
+    let Ok(app) = std::env::current_exe().map(|exe| exe.with_file_name("DeskLink.exe")) else {
+        return 1;
+    };
+    let shut = guarded_kinds().is_ok_and(|_| {
+        let rules = registry::machine_texts(RULES);
+        // Every kind, not only today's: the computer is taken to other networks.
+        (KINDS.iter()).any(|(_, kind)| !lets_in(&rules, &app.to_string_lossy(), kind))
+    });
+    i32::from(shut && !run(&app).unwrap_or(false))
+}
+
 /// False when the person said no.
 fn run(program: &Path) -> Result<bool, String> {
     let program = program.to_string_lossy();

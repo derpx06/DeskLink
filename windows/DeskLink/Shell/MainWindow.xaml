@@ -82,6 +82,15 @@
         </NavigationView>
         <!-- Before there is a device: the whole window. -->
         <Frame x:Name="First" Grid.Row="1" Visibility="Collapsed" />
+        <!-- Until the engine has said how things are; its words come only when that takes a while. -->
+        <Border x:Name="Starting" Grid.Row="1" Background="{ThemeResource DlGroundBrush}">
+            <StackPanel x:Name="StartingWords" Opacity="0" Spacing="12" HorizontalAlignment="Center" VerticalAlignment="Center" MaxWidth="360">
+                <StackPanel.OpacityTransition><ScalarTransition Duration="0:0:0.3" /></StackPanel.OpacityTransition>
+                <ProgressRing Width="28" Height="28" Margin="0,0,0,8" />
+                <TextBlock Text="Starting…" Style="{StaticResource DlPageTitle}" TextAlignment="Center" AutomationProperties.LiveSetting="Polite" />
+                <TextBlock Text="Windows checks each part of DeskLink once. That can take a minute." Style="{StaticResource DlDim}" TextWrapping="Wrap" TextAlignment="Center" />
+            </StackPanel>
+        </Border>
         <find:FindPanel x:Name="Finder" Grid.Row="1" />
         <!-- What just happened, said once over whatever is shown; it goes by itself. -->
         <!-- Its own ground is see-through, and the page would show in the words. -->

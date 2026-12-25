@@ -38,6 +38,7 @@ public sealed partial class MainWindow : Window
         AppWindow.SetIcon("Assets/DeskLink.ico");
         question = new(() => Root.XamlRoot);
         Desk.Changed += Draw;
+        Starting.Loaded += async (_, _) => { await Task.Delay(700); StartingWords.Opacity = 1; };
         Root.ActualThemeChanged += (_, _) => Draw();
         Desk.Changed += question.Look;
         Desk.Happened += Tell;
@@ -87,7 +88,7 @@ public sealed partial class MainWindow : Window
         AppWindow.Hide();
         Desk.Seen(false);
         // Said the first time only: closing did not end it.
-        Desk.Call("closed");
+        if (Desk.Running) Desk.Call("closed");
     }
 
     [System.Runtime.InteropServices.LibraryImport("user32.dll")]
@@ -161,14 +162,23 @@ public sealed partial class MainWindow : Window
         thing = null;
     }
 
+    /// <summary>The engine has started, or it has said why not: that is not left behind "Starting".</summary>
+    public void Begin()
+    {
+        if (Desk.Running) return;
+        Starting.Visibility = Visibility.Collapsed;
+        Draw();
+    }
+
     void Draw()
     {
         // Until the paired devices are read nothing is claimed about them.
         var first = Desk.State.Phones == "known" && Desk.Current is null;
-        Nav.Visibility = Show.Unless(first);
+        if (Desk.State != State.Empty) Starting.Visibility = Visibility.Collapsed;
+        Nav.Visibility = Show.Unless(first || Starting.Visibility == Visibility.Visible);
         First.Visibility = Show.If(first);
-        Bar.IsPaneToggleButtonVisible = !first;
-        FindRoom.Visibility = Show.Unless(first);
+        Bar.IsPaneToggleButtonVisible = Nav.Visibility == Visibility.Visible;
+        FindRoom.Visibility = Nav.Visibility;
         if (first && First.Content is null) First.Navigate(typeof(WelcomePage));
         if (!first) First.Content = null;
         CallBar.Draw(first ? null : Desk.State.Call);
