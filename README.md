@@ -1,15 +1,16 @@
 # DeskLink
 
-Use your Android phone and your Linux desktop together (checked on GNOME, KDE
-Plasma, Xfce, Cinnamon, MATE and sway). DeskLink is a Rust, GTK 4 and libadwaita
-desktop app; it pairs with the DeskLink Android app (Android 7.0 or newer).
+Use your Android phone and your computer together: Linux (checked on GNOME, KDE
+Plasma, Xfce, Cinnamon, MATE and sway) or Windows 10 and 11. DeskLink is written
+in Rust, with GTK 4 and libadwaita on Linux and WinUI 3 on Windows; it pairs with
+the DeskLink Android app (Android 7.0 or newer).
 
 **0.3.0 is a beta**, the first public release: it works, and it is still being
 shaped. Please report problems on the issue tracker.
 
 - See your phone's screen on the desktop, with low latency.
 - Control the computer's mouse and keyboard from the phone, after you approve
-  it through the GNOME remote desktop prompt.
+  it at the computer.
 - Shared terminals between phone and desk, including one tap to start Claude
   Code or Codex on the computer.
 - Phone notifications on the desktop, with replies and actions.
@@ -27,6 +28,20 @@ DeskLink speaks DeskLink Protocol v9. It grew out of KDE Connect but is not a
 KDE product and does not interoperate with KDE Connect peers.
 
 ## Install
+
+### Windows
+
+In PowerShell (opened the ordinary way, not as administrator):
+
+```powershell
+irm https://desklink.derpx06.com/install.ps1 | iex
+```
+
+Or download `DeskLink-setup-x64.exe` (`-arm64` for an ARM computer) from the newest [release](https://github.com/derpx06/DeskLink/releases) and
+open it. Windows 10 (version 1809) or newer. The setup is not signed yet, so Windows may say that it does not know the publisher:
+More info, then Run anyway. What Windows cannot do yet, and how to build it: [`windows/README.md`](windows/README.md).
+
+### Linux
 
 ```sh
 curl -fsSL https://desklink.derpx06.com/install.sh | sh

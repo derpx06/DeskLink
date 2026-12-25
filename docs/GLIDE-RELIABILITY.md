@@ -34,7 +34,7 @@ Gate 3 is the one that flips on its own: ColorOS/Android switch the service off 
 | 9 | - | Another remote session (Phone Screen control) holds the lease. | **not reproduced**: glide mousepad packets are accepted while `Glide.isGliding` without a lease, and a lease ending does not release held input during a glide (`WebRtcSessionCoordinator` check). Two controllers at once share one pointer; not a supported combination. |
 | 10 | - | Lost, reordered, duplicated press/release/move. | **by design**: only pure motion rides the unordered `InputRealtime` (a lost delta is a slightly short move). Press, release, scroll and keys ride the ordered reliable `InputReliable` (`channel_for`). Every way out sends `singlerelease` first (`Glide::let_go`) and the phone stops the swipe (`letGoOfThePointer`, `onFeatureLost`). Residual S4: a click on the reliable channel can overtake the last motion on the unordered one by a few ms. |
 | 11 | - | Portal: refusals, dismissed dialog, dead session. | **by design**: `Consent` (once per run, remembers Cancel, "Turn on again"), Release failure falls back to Disable, `ZonesChanged`/`Disabled` release then re-arm (max 6 arms/min), a closed session or EIS reader releases and asks again when the person is back, a panic releases (`catch_unwind`), quitting releases within 2.5 s (`shutdown`). Status text is shown in Settings ("Glide is paused" + Turn on again). |
-| 12 | - | Hand back failing. | **by design**, bounded: phone killed/link dead 8 s (above); user key: Esc+Super at any time, also while still entering; lid closed: the session locks, `Deactivated` releases; DeskLink restarting: `shutdown`; DeskLink killed hard: the compositor drops the capture with the process. Visible cue: the pointer reappears at the crossing point; the phone's notification and Home row end the glide. |
+| 12 | - | Hand back failing. | **by design**, bounded: phone killed/link dead 8 s (above); user key: Super+Esc at any time, also while still entering; lid closed: the session locks, `Deactivated` releases; DeskLink restarting: `shutdown`; DeskLink killed hard: the compositor drops the capture with the process. Visible cue: the pointer reappears at the crossing point; the phone's notification and Home row end the glide. |
 | 13 | - | Keyboard. | **by design**: keys go through `AccessibilityTyping.handle` only while gliding (or controlling); it refuses password fields and the lock screen; the phone refuses the whole glide while locked. The keyboard agent (keyboard-2) owns `AccessibilityTyping.kt`, untouched here. |
 | 14 | S3 | Phone indicator and stop. | **by design**: the cursor overlay, an ongoing notification ("<desk> is using this phone", Stop action) and Home's row; idle end after 10 minutes without a packet (`IDLE_END_MS`). |
 
@@ -58,7 +58,7 @@ Gate 3 is the one that flips on its own: ColorOS/Android switch the service off 
   `GlideLetGoTest` covers the held drag).
 - Logging: every transition writes `[Glide] HH:MM:SS.mmmZ <what and why>` (debug logging, no input content):
   crossing, accepted, refused (phone handed back / did not answer in time / edge resting), back (phone handed back at
-  the edge / desk took it: Esc+Super, link, Glide off, screens / the desktop ended the capture), plus the existing
+  the edge / desk took it: Super+Esc, link, Glide off, screens / the desktop ended the capture), plus the existing
   arm, disarm, session closed and re-arm lines. The phone logs `Glide refused (allowed, service, locked)` per refused enter.
 
 | Cause | Covered by |
@@ -94,8 +94,8 @@ Both apps change (the phone reports the new reason; an old desk ignores an unkno
    not bounce back. Move across the phone to the same edge: it returns to the laptop at the same height.
 3. Repeat for each edge (Left, Right, Top, Bottom) and, if you have a second monitor, with it connected and unplugged.
 4. On the phone: tap, drag (hold and move; releasing the button ends the drag), scroll wheel, right click (Back), middle
-   (Home), type in a text field. Press Esc+Super: the pointer returns at once.
-5. Drag, then pull the edge mid-drag or press Esc+Super: nothing stays held on the phone.
+   (Home), type in a text field. Press Super+Esc: the pointer returns at once.
+5. Drag, then pull the edge mid-drag or press Super+Esc: nothing stays held on the phone.
 6. Lock the phone and cross: refused, the laptop says to unlock it; the pointer comes back. Turn the screen off and
    cross: "did not accept ... screen is on and unlocked".
 7. Switch DeskLink's accessibility off in Android Settings: within seconds the laptop says "Turn on DeskLink in

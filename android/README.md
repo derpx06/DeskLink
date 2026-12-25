@@ -1,6 +1,6 @@
 # DeskLink for Android
 
-DeskLink connects your Android phone and your Linux computer: shared terminals
+DeskLink connects your Android phone and your Windows or Linux computer: shared terminals
 (with one-tap Claude Code and Codex), control of the computer from the phone,
 the phone's screen on the computer, notifications with replies, clipboard, and
 files. It works on the same Wi-Fi. There is no account.

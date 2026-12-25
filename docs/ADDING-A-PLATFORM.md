@@ -1,6 +1,6 @@
 # Adding a platform (Windows, macOS)
 
-DeskLink's desk app is Linux only today. This page is the checklist for a port: what to write, what to reuse, what to advertise, how to package and how to check it. It follows the readiness restructure (`docs/READINESS-SCAN.md`); the Linux app itself is unchanged by it.
+DeskLink's desk app runs on Linux (GTK) and Windows (`windows/`, a native window on `engine/`; its interface is `docs/ENGINE-API.md`). This page is the checklist for a port: what to write, what to reuse, what to advertise, how to package and how to check it. It follows the readiness restructure (`docs/READINESS-SCAN.md`); the Linux app itself is unchanged by it.
 
 A port needs **a new UI plus OS adapters**. The engine (pairing, links, WebRTC negotiation, features, files, notes, terminals' wire) is reused as it is.
 
@@ -76,7 +76,7 @@ The frozen identifiers (`org.desklink.mobile`, `derx06.desklink.com`, the `deskl
 
 ## Packaging and signing
 
-* Windows: an MSI or MSIX, Authenticode-signed; ship the GStreamer runtime (or the chosen WebRTC library); a firewall rule for TCP 1716-1764 and UDP 1716 (the LAN listener and discovery); autostart through the Run key.
+* Windows (done: `windows/`): an Inno Setup installer for one person, no administrator needed; signing is still open; it brings GStreamer along; the firewall rule for TCP 1716-1764 and UDP 1716 is asked for on Home; autostart through the Run key.
 * macOS: a notarised, hardened-runtime app bundle with a Developer ID signature; entitlements for network client/server and screen recording; the Accessibility and Screen Recording permissions are asked from the person on first use (the adapter's `Err` text says what to enable); autostart through a login item.
 * Both: updates use the existing signed-manifest check (`docs/UPDATES.md`); the install source tells the person what to do and never installs by itself.
 
