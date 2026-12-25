@@ -48,15 +48,19 @@ const ATTACH_LINE_MAX: u64 = 256;
 const ATTACH_LINE_WITHIN: Duration = Duration::from_secs(5);
 static CLIENTS: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
 
-pub(super) struct ClientSlot;
+pub(super) struct ClientSlot(&'static std::sync::atomic::AtomicUsize);
 
 impl ClientSlot {
     pub(super) fn claim() -> Option<Self> {
+        Self::claim_of(&CLIENTS)
+    }
+
+    fn claim_of(clients: &'static std::sync::atomic::AtomicUsize) -> Option<Self> {
         use std::sync::atomic::Ordering;
-        if CLIENTS.fetch_add(1, Ordering::AcqRel) < MAX_CLIENTS {
-            Some(Self)
+        if clients.fetch_add(1, Ordering::AcqRel) < MAX_CLIENTS {
+            Some(Self(clients))
         } else {
-            CLIENTS.fetch_sub(1, Ordering::AcqRel);
+            clients.fetch_sub(1, Ordering::AcqRel);
             None
         }
     }
@@ -64,7 +68,7 @@ impl ClientSlot {
 
 impl Drop for ClientSlot {
     fn drop(&mut self) {
-        CLIENTS.fetch_sub(1, std::sync::atomic::Ordering::AcqRel);
+        self.0.fetch_sub(1, std::sync::atomic::Ordering::AcqRel);
     }
 }
 
@@ -765,16 +769,21 @@ mod tests {
 
     #[test]
     fn clients_are_capped_and_the_slot_comes_back() {
+        // Its own count: the tests beside this one connect through the real one.
+        static CLIENTS: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
         let held: Vec<_> = (0..MAX_CLIENTS)
-            .map(|_| ClientSlot::claim().expect("free"))
+            .map(|_| ClientSlot::claim_of(&CLIENTS).expect("free"))
             .collect();
-        assert!(ClientSlot::claim().is_none(), "the cap is firm");
+        assert!(ClientSlot::claim_of(&CLIENTS).is_none(), "the cap is firm");
         assert!(
-            ClientSlot::claim().is_none(),
+            ClientSlot::claim_of(&CLIENTS).is_none(),
             "and a refusal does not leak a count"
         );
         drop(held);
-        assert!(ClientSlot::claim().is_some(), "free again once they end");
+        assert!(
+            ClientSlot::claim_of(&CLIENTS).is_some(),
+            "free again once they end"
+        );
     }
 
     /// A quiet shell never makes the pump write, so only a stop flag ends it:

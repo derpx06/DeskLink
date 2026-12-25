@@ -289,8 +289,9 @@ fn write_endpoints(all: &HashMap<String, SocketAddr>) {
             // Where phones were seen is private to this user (0700 / 0600).
             path.parent()
                 .map_or(Ok(()), crate::device_links::private_fs::create_dir_all)
-                .and_then(|()| crate::device_links::private_fs::write(&path, text.as_bytes()))
                 .map_err(|error| error.to_string())
+                // Whole or not at all: a crash halfway would forget every address.
+                .and_then(|()| crate::device_links::config::write_private(&path, text.as_bytes()))
         });
     if let Err(error) = written {
         eprintln!("[Daemon] Could not remember the devices' addresses: {error}");
