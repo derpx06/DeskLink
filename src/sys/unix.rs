@@ -135,6 +135,11 @@ pub(crate) fn shut_down(stream: &std::net::TcpStream) {
     let _ = stream.shutdown(std::net::Shutdown::Both);
 }
 
+/// Listens on `port`, and only if nobody else does.
+pub(crate) fn listen(port: u16) -> std::io::Result<std::net::TcpListener> {
+    std::net::TcpListener::bind(("0.0.0.0", port))
+}
+
 /// `path` without links, as a person would write it.
 pub(crate) fn real_path(path: &Path) -> std::io::Result<std::path::PathBuf> {
     path.canonicalize()

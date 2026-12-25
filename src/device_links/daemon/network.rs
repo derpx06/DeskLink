@@ -28,7 +28,7 @@ pub(super) fn bind_udp_listener() -> Result<UdpSocket, String> {
 
 pub(super) fn bind_tcp_listener() -> Result<TcpListener, String> {
     for port in MIN_TCP_PORT..=MAX_TCP_PORT {
-        if let Ok(listener) = TcpListener::bind(("0.0.0.0", port)) {
+        if let Ok(listener) = crate::sys::listen(port) {
             return Ok(listener);
         }
     }

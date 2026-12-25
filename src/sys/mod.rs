@@ -79,4 +79,19 @@ mod tests {
         assert!(wait_readable(raw_socket(&far), Duration::from_secs(5)));
         assert!(wait_readable(NO_SOCKET, Duration::from_secs(5)));
     }
+
+    /// A program that listens for both kinds of address, as KDE Connect does, keeps its port to itself.
+    #[test]
+    fn a_port_in_use_is_not_shared() {
+        let other =
+            socket2::Socket::new(socket2::Domain::IPV6, socket2::Type::STREAM, None).unwrap();
+        other.set_only_v6(false).unwrap();
+        let any = std::net::SocketAddr::from((std::net::Ipv6Addr::UNSPECIFIED, 0));
+        other.bind(&any.into()).unwrap();
+        other.listen(1).unwrap();
+        let port = other.local_addr().unwrap().as_socket().unwrap().port();
+        assert!(listen(port).is_err());
+        drop(other);
+        assert_eq!(listen(port).unwrap().local_addr().unwrap().port(), port);
+    }
 }

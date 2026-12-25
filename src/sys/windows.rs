@@ -2,13 +2,14 @@
 
 use std::fs::{File, OpenOptions};
 use std::io::{Error, ErrorKind};
-use std::net::{IpAddr, TcpStream};
+use std::net::{IpAddr, Ipv6Addr, SocketAddr, TcpListener, TcpStream};
 use std::os::windows::ffi::OsStrExt;
 use std::os::windows::fs::{FileExt, OpenOptionsExt};
 use std::os::windows::io::{AsRawHandle, AsRawSocket, AsSocket, BorrowedSocket};
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
+use socket2::{Domain, Socket, Type};
 use windows_sys::Win32::Foundation::{ERROR_BUFFER_OVERFLOW, ERROR_SUCCESS};
 use windows_sys::Win32::NetworkManagement::IpHelper::{
     GetAdaptersAddresses, GAA_FLAG_INCLUDE_GATEWAYS, GAA_FLAG_SKIP_ANYCAST,
@@ -17,8 +18,8 @@ use windows_sys::Win32::NetworkManagement::IpHelper::{
 };
 use windows_sys::Win32::NetworkManagement::Ndis::IfOperStatusUp;
 use windows_sys::Win32::Networking::WinSock::{
-    send, WSAGetLastError, WSAPoll, AF_INET, AF_INET6, AF_UNSPEC, POLLRDNORM, SOCKADDR,
-    SOCKADDR_IN, SOCKADDR_IN6, WSAESHUTDOWN, WSAPOLLFD,
+    send, setsockopt, WSAGetLastError, WSAPoll, AF_INET, AF_INET6, AF_UNSPEC, POLLRDNORM, SOCKADDR,
+    SOCKADDR_IN, SOCKADDR_IN6, SOL_SOCKET, SO_EXCLUSIVEADDRUSE, WSAESHUTDOWN, WSAPOLLFD,
 };
 use windows_sys::Win32::Storage::FileSystem::{
     GetDiskFreeSpaceExW, GetFileInformationByHandle, BY_HANDLE_FILE_INFORMATION,
@@ -253,6 +254,54 @@ fn plain_path(path: &Path) -> Option<PathBuf> {
         Some(share) => Some(format!(r"\\{share}").into()),
         None => (text.as_bytes().get(1) == Some(&b':')).then(|| text.into()),
     }
+}
+
+/// Listens on `port`, and only if nobody else does. A plain bind here also succeeds beside a program that listens for
+/// both kinds of address (KDE Connect does), and then chance decides which of the two a phone reaches. Measured: only
+/// asking for both kinds, exclusively, fails beside every such program; and holding the other kind keeps later ones off.
+pub(crate) fn listen(port: u16) -> std::io::Result<TcpListener> {
+    let both = SocketAddr::from((Ipv6Addr::UNSPECIFIED, port));
+    match exclusive(both, false) {
+        Err(error)
+            if matches!(
+                error.kind(),
+                ErrorKind::AddrInUse | ErrorKind::PermissionDenied
+            ) =>
+        {
+            return Err(error)
+        }
+        // Free, or a computer without IPv6.
+        _ => {}
+    }
+    let socket = exclusive(SocketAddr::from(([0, 0, 0, 0], port)), false)?;
+    socket.listen(128)?;
+    // For as long as DeskLink runs, as the listener.
+    exclusive(both, true).map(std::mem::forget).ok();
+    Ok(socket.into())
+}
+
+/// A socket at `address` that no other program can share.
+fn exclusive(address: SocketAddr, only_v6: bool) -> std::io::Result<Socket> {
+    let socket = Socket::new(Domain::for_address(address), Type::STREAM, None)?;
+    if address.is_ipv6() {
+        socket.set_only_v6(only_v6)?;
+    }
+    let (alone, size) = (1i32, size_of::<i32>() as i32);
+    // SAFETY: a socket held open above, and an option of `size` bytes that outlives the call.
+    let set = unsafe {
+        setsockopt(
+            socket.as_raw_socket() as _,
+            SOL_SOCKET,
+            SO_EXCLUSIVEADDRUSE,
+            (&raw const alone).cast(),
+            size,
+        )
+    };
+    if set != 0 {
+        return Err(Error::last_os_error());
+    }
+    socket.bind(&address.into())?;
+    Ok(socket)
 }
 
 pub(crate) type RawSocket = std::os::windows::io::RawSocket;
