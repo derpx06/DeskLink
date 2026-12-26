@@ -3,6 +3,7 @@
 //!
 //! Sibling edges: `encoder` (start bitrate, setting the encoder's bitrate).
 
+use super::super::beside::{self, Queue};
 use super::pace::{arrivals, Line, Pace, EVERY};
 use super::*;
 
@@ -351,6 +352,8 @@ pub(super) fn spawn_bitrate_controller(
             let mut last_arrivals = None;
             let mut repairs_held = false;
             let mut heard = (std::time::Instant::now(), 0);
+            // The round trip, once a second: a still picture's few packets show no queue.
+            let mut waits = Queue::None;
             pace.set(line.send_at());
             while !flag.load(Ordering::Relaxed) {
                 // The line is read five times a second, the rest is judged once.
@@ -366,12 +369,13 @@ pub(super) fn spawn_bitrate_controller(
                     };
                     repairs_held = repairs_held || pace.hold_repairs(&webrtcbin);
                     // Without new packets the last reading stands there unchanged.
-                    match arrivals(&webrtcbin).filter(|now| last_arrivals != Some(*now)) {
+                    let queue = match arrivals(&webrtcbin).filter(|now| last_arrivals != Some(*now)) {
                         Some(now) => {
                             last_arrivals = Some(now);
                             heard = (std::time::Instant::now(), pace.left());
-                            line.read(&now);
+                            let queue = line.read(&now);
                             debug_log!("[DeskLink] screen-line: {line:?} from {now:?}");
+                            queue
                         }
                         None if last_arrivals.is_some()
                             && heard.0.elapsed() > SILENCE
@@ -380,9 +384,14 @@ pub(super) fn spawn_bitrate_controller(
                             heard = (std::time::Instant::now(), pace.left());
                             line.silent();
                             debug_log!("[DeskLink] screen-line: {line:?}, nothing heard");
+                            Queue::Full
                         }
-                        None => continue,
-                    }
+                        None => {
+                            beside::picture_says(line.bps(), waits);
+                            continue;
+                        }
+                    };
+                    beside::picture_says(line.bps(), if waits == Queue::Full { waits } else { queue });
                     pace.set(line.send_at());
                     let next = line.for_the_encoder();
                     if next.abs_diff(bitrate) > bitrate / 20 {
@@ -417,6 +426,7 @@ pub(super) fn spawn_bitrate_controller(
                 if let Some(rtt) = report.rtt_ms {
                     // The baseline follows a link that got slower for good.
                     baseline_ms = (baseline_ms * 1.01).min(rtt);
+                    waits = if rtt > baseline_ms + 60.0 { Queue::Full } else { Queue::None };
                 }
                 let bytes_sent = totals.bytes;
                 let since = before.replace(totals).unwrap_or(totals);

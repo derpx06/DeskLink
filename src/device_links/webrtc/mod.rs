@@ -2,6 +2,7 @@
 
 pub(crate) mod audio;
 pub(crate) mod audio_session;
+mod beside;
 pub(crate) mod capture;
 pub(crate) mod coordinator;
 pub(crate) mod desktop_session;

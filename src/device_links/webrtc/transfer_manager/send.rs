@@ -6,6 +6,7 @@ use std::time::{Duration, Instant};
 
 use openssl::sha::Sha256;
 
+use super::super::beside;
 use super::super::file_protocol::{
     blocks_for, code, hash_of_hashes, hex, id_bytes, next_pass, payload_capacity, reason, unhex32,
     validate_filename, FileAction, FileControl, FolderRef, FrameHeader, ACTIVE_PER_DIRECTION,
@@ -892,7 +893,8 @@ impl Outgoing {
                 let stalled = active
                     && unacked
                     && now.saturating_duration_since(self.lane_ack_at)
-                        > super::super::file_lane::STALL_LIMIT;
+                        > super::super::file_lane::STALL_LIMIT
+                            .max(3 * beside::time_for(BLOCK_BYTES));
                 if writer.has_failed() || stalled {
                     let why = if stalled { "stalled" } else { "write failed" };
                     self.leave_lane(net, why, None);
@@ -1036,7 +1038,7 @@ impl Outgoing {
     }
 
     /// Reads and frames the next piece of the current block.
-    fn next_frame(&mut self) -> Result<Vec<u8>, Trouble> {
+    fn next_frame(&mut self, frame_max: usize) -> Result<Vec<u8>, Trouble> {
         #[cfg(test)]
         if self.fail_read {
             return Err(Trouble::Failed(
@@ -1050,7 +1052,7 @@ impl Outgoing {
         }
         let block = self.next_offset / BLOCK_BYTES;
         let block_end = ((block + 1) * BLOCK_BYTES).min(self.total);
-        let length = (payload_capacity(self.frame_max) as u64).min(block_end - self.next_offset);
+        let length = (payload_capacity(frame_max) as u64).min(block_end - self.next_offset);
         let last = self.next_offset + length == block_end;
         let header = FrameHeader {
             last_of_block: last,
@@ -1578,7 +1580,10 @@ impl Engine {
                         }
                         break;
                     }
-                    match outgoing.next_frame() {
+                    let Some(frame_max) = beside::frame_now(outgoing.frame_max) else {
+                        break;
+                    };
+                    match outgoing.next_frame(frame_max) {
                         Ok(frame) => {
                             let timed = Stages::on().then(Instant::now);
                             let sent_frame = match &outgoing.lane {

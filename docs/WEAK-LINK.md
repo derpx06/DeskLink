@@ -17,6 +17,10 @@ queue on the way, the overflow was lost, every loss cost another full picture, a
   put 7.5 Mbps into a 300 kbps line.
 - **A late picture is sent rough** and settles afterwards.
 - **A lost packet is waited for 300 ms** (`REPAIR_WAIT_MS`); `faststart-min-packets` keeps that wait off the first picture.
+- **Files give way** (`beside.rs`). A file fills the queue on the way, and the picture, which leaves none, backed off for
+  it. While a screen is shown, files on every lane leave at a set speed: half as fast when the line is full, a little
+  faster while nothing waits, in small steps near where it was last full, and in frames of 20 ms at most. A fast lane is
+  only called stalled after three times what a block takes at that speed. Alone, a file is not held.
 
 ## Measured
 
@@ -31,6 +35,18 @@ the first and the fifth). "Frozen": the time spent in gaps of over a second betw
 | 8 Mbps, 3 % lost | 24.1 s frozen, 149 pictures | none, 936 of 950 |
 | 4 Mbps, far away | nothing frozen | nothing frozen |
 | 8 Mbps, then 500 kbps, then 8 | 7.6 s frozen | 1.3 s |
+
+Windows (two processors, software encoder) to Linux, text scrolling without a pause, a clock in the picture read back on
+the other side, 40 s beside a 40 MB file. "Age": from Windows' screen to the other one.
+
+| Line | Alone: age, slowest tenth | Beside a file, before | Now |
+|---|---|---|---|
+| good | 0.26 s, 0.30 s | | |
+| 6 Mbps | 0.32 s, 0.40 s | 0.50 s, 0.96 s, stood still 1.8 s | 0.40 s, 0.50 s, 0.7 s |
+| 2 Mbps | 0.36 s, 0.49 s | 0.54 s, 1.08 s, stood still 2.1 s | 0.40 s, 0.58 s, 0.4 s |
+
+A file that begins beside a screen on a good line starts slowly: 40 MB took 8 s. Not yet done on the phone's side, for a
+file the phone sends while it shows its own screen.
 
 ## Measuring it again
 

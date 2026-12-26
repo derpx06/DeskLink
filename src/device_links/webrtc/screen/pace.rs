@@ -14,6 +14,8 @@ use std::time::{Duration, Instant};
 
 use gst::prelude::*;
 
+use super::super::beside::Queue;
+
 /// Under this a picture is no use any more; over [`FREE`] nothing is held back.
 const SLOWEST: f64 = 120_000.0;
 const FREE: f64 = 40_000_000.0;
@@ -59,7 +61,7 @@ impl Line {
     }
 
     /// One reading, [`EVERY`].
-    pub(super) fn read(&mut self, now: &Arrivals) {
+    pub(super) fn read(&mut self, now: &Arrivals) -> Queue {
         // Lost at random (a weak radio) is not a full line: what did arrive came as fast as it left.
         let slower = now.sent_bps * (1.0 - now.lost) / now.arrived_bps.max(1.0);
         // A few packets say nothing about a line. The count is no measure of it: it is the last report's alone, and a phone
@@ -82,7 +84,7 @@ impl Line {
             }
         }
         if !telling {
-            return;
+            return Queue::None;
         }
         self.unknown = false;
         // More arrives, and as fast as it left, than the line carried when it was full: it got better.
@@ -96,7 +98,9 @@ impl Line {
         }
         // One late or lost packet of a still screen's few is not a full line; a real one shows as a queue at once.
         let used = now.sent_bps > self.bps * 0.3;
-        if (used && (slower > 1.25 || now.lost > 0.15)) || (self.queued > 100.0 && slower > 1.05) {
+        let full =
+            (used && (slower > 1.25 || now.lost > 0.15)) || (self.queued > 100.0 && slower > 1.05);
+        if full {
             self.full += 1;
             // Under its speed, so the queue runs empty. A single reading may be a hiccup of the radio, and in one next
             // to nothing arrives.
@@ -116,6 +120,15 @@ impl Line {
             }
         }
         self.bps = self.bps.clamp(SLOWEST, FREE * 1.5);
+        match self.queued {
+            _ if full => Queue::Full,
+            ..30.0 => Queue::None,
+            _ => Queue::Some,
+        }
+    }
+
+    pub(super) fn bps(&self) -> f64 {
+        self.bps
     }
 
     /// Packets went out and nothing was heard of them.
