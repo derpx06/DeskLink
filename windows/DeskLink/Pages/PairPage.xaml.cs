@@ -35,7 +35,7 @@ public sealed partial class PairPage : Page
         Unloaded += (_, _) =>
         {
             Desk.Changed -= Draw;
-            App.Main.AppWindow.Changed -= Seen;
+            App.Main.AppWindow?.Changed -= Seen; // none any more as DeskLink ends
             Desk.Send("CancelQrPairing");
         };
     }

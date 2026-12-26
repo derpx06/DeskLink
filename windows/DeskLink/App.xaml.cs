@@ -42,7 +42,9 @@ public partial class App : Application
                 Environment.Exit(1);
             }
             e.Handled = true;
-            Main.Say(e.Exception is Engine.EngineException ? e.Exception.Message : "That did not work. Try it again; if it keeps happening, restart DeskLink.");
+            // What goes wrong in here comes here again, without end: as DeskLink ends there is no window to say it in.
+            try { Main.Say(e.Exception is Engine.EngineException ? e.Exception.Message : "That did not work. Try it again; if it keeps happening, restart DeskLink."); }
+            catch (Exception also) { Log.Write($"Not said: {also.Message}"); }
         };
     }
 

@@ -61,7 +61,7 @@ public sealed partial class TerminalView : UserControl
         InitializeComponent();
         settle.Tick += (_, _) => { settle.Stop(); Room(); };
         Loaded += (_, _) => { Desk.Happened += Heard; App.Main.AppWindow.Changed += Seen; if (id.Length > 0) settle.Start(); };
-        Unloaded += (_, _) => { Desk.Happened -= Heard; App.Main.AppWindow.Changed -= Seen; Leave(); Paper.RemoveFromVisualTree(); };
+        Unloaded += (_, _) => { Desk.Happened -= Heard; App.Main.AppWindow?.Changed -= Seen; Leave(); Paper.RemoveFromVisualTree(); };
         TestDoor.Verbs["terminal_words"] = _ => string.Join("\n", Enumerable.Range(0, screen.Rows.Length).Select(row => screen.Words(row).TrimEnd()));
     }
 

@@ -14,6 +14,7 @@ static class Desk
     /// <summary>The device a person chose, and the one the window is about without that.</summary>
     static string? chosen, current;
     static bool running;
+    static bool stopped;
 
     /// <summary>For tests: what is shown is made up.</summary>
     public static bool Pretending { get; private set; }
@@ -72,7 +73,12 @@ static class Desk
         }
     }
 
-    public static void Stop() => Native.Stop();
+    /// <summary>What it still says is not shown: the pages, and soon the window, are going.</summary>
+    public static void Stop()
+    {
+        stopped = true;
+        Native.Stop();
+    }
 
     /// <summary>The window is there to be seen, or it is closed: the engine looks less often then.</summary>
     public static void Seen(bool visible)
@@ -89,6 +95,7 @@ static class Desk
 
     static void Take(byte[] bytes)
     {
+        if (stopped) return;
         if (!Pretending) Read(bytes);
     }
 
