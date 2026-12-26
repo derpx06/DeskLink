@@ -13,7 +13,7 @@
         <TitleBar x:Name="Bar" Title="DeskLink" IsPaneToggleButtonVisible="True" PaneToggleRequested="TogglePane">
             <TitleBar.IconSource><ImageIconSource ImageSource="ms-appx:///Assets/DeskLink.ico" /></TitleBar.IconSource>
             <Grid x:Name="FindRoom" Width="380" VerticalAlignment="Center">
-                <TextBox x:Name="Find" PlaceholderText="Find anything" Padding="36,6,8,5" ToolTipService.ToolTip="Find anything (Ctrl+K)" AutomationProperties.Name="Find anything" GotFocus="LookAtFind" LostFocus="LookAtFind">
+                <TextBox x:Name="Find" PlaceholderText="Find anything" Padding="36,6,8,5" AutomationProperties.Name="Find anything" GotFocus="LookAtFind" LostFocus="LookAtFind">
                     <TextBox.KeyboardAccelerators>
                         <KeyboardAccelerator Key="K" Modifiers="Control" Invoked="FocusFind" />
                         <!-- For where Ctrl+K is something else: in a note it makes a link, in a terminal it is the program's. -->
