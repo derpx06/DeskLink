@@ -29,13 +29,14 @@
         </Border>
 
         <Grid x:Name="Stage" Grid.Row="2" Margin="8,0,8,8">
-            <!-- Catches the pointer and the keyboard; text comes through a real text box, so every input method works. -->
-            <TextBox x:Name="Keys" Width="1" Height="1" Opacity="0" HorizontalAlignment="Center" VerticalAlignment="Bottom" IsSpellCheckEnabled="False"
-                     IsTextPredictionEnabled="False" AcceptsReturn="False" PreviewKeyDown="KeyPressed" TextChanged="Typed" Paste="Pasted" TextCompositionStarted="Composing" TextCompositionEnded="Composed"
-                     AutomationProperties.Name="Typing goes to the device" />
             <Border CornerRadius="12"><views:DevicePicture x:Name="Picture" /></Border>
             <Border x:Name="Touch" Background="Transparent" PointerPressed="Press" PointerMoved="Move" PointerReleased="Release"
                     PointerCaptureLost="Lost" PointerWheelChanged="Wheel" />
+            <!-- Text comes through a real text box, so every input method works. It shows while a word is being composed. -->
+            <TextBox x:Name="Keys" Opacity="0" IsHitTestVisible="False" HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="16" FontSize="18"
+                     CornerRadius="8" IsSpellCheckEnabled="False" IsTextPredictionEnabled="False" AcceptsReturn="False" PreviewKeyDown="KeyPressed"
+                     TextChanged="Typed" Paste="Pasted" TextCompositionStarted="Composing" TextCompositionEnded="Composed"
+                     AutomationProperties.Name="Typing goes to the device" />
             <StackPanel x:Name="Waiting" HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="12" Padding="32" MaxWidth="420">
                 <ProgressRing x:Name="Ring" Width="40" Height="40" HorizontalAlignment="Center" />
                 <views:DeviceArt x:Name="Art" Width="88" Height="88" Line="2.6" Opacity=".7" HorizontalAlignment="Center" Visibility="Collapsed" />

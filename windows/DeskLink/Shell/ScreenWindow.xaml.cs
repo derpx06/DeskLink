@@ -289,11 +289,11 @@ public sealed partial class ScreenWindow : Window
         Desk.Call("viewer_type", new JsonArray(device, body));
     }
 
-    void Composing(TextBox sender, TextCompositionStartedEventArgs args) => composing = true;
+    void Composing(TextBox sender, TextCompositionStartedEventArgs args) => (composing, Keys.Opacity) = (true, 1);
 
     void Composed(TextBox sender, TextCompositionEndedEventArgs args)
     {
-        composing = false;
+        (composing, Keys.Opacity) = (false, 0);
         Typed(sender, null);
     }
 
