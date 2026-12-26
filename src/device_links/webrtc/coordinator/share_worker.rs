@@ -226,7 +226,7 @@ pub(crate) fn start_capture_retrying(
 }
 
 /// Nobody answered DeskLink's own prompt at this computer.
-pub(super) const APPROVE_FIRST: &str =
+pub(crate) const APPROVE_FIRST: &str =
     "Nobody allowed it on the computer. Tap Allow in DeskLink there, then try again.";
 
 /// How long the prompt is waited for: under the phone's own 135 s, like the

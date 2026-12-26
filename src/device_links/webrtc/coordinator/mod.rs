@@ -109,7 +109,9 @@ pub(crate) use liveness::{
 pub(crate) use liveness::{
     LAN_FIN_DEAD_AFTER, PEER_DEAD_AFTER, PEER_DEAD_AFTER_DOZING, QUIET_AFTER,
 };
-pub(crate) use share_worker::{approved_here, start_capture_retrying, Opened, Opening};
+pub(crate) use share_worker::{
+    approved_here, start_capture_retrying, Opened, Opening, APPROVE_FIRST,
+};
 #[cfg(test)]
 pub(crate) fn reports_leaving_for_test(packet: &NetworkPacket) -> bool {
     liveness::reports_leaving(packet)

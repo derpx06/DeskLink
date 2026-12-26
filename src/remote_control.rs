@@ -2018,6 +2018,8 @@ mod tests {
             "Control stopped on realme 14 5G \u{b7} turn Accessibility back on there"
         );
         assert_eq!(ended(true, None), "realme 14 5G did not answer");
+        let nobody = crate::device_links::webrtc::coordinator::APPROVE_FIRST;
+        assert_eq!(ended(false, Some(nobody)), "realme 14 5G did not answer");
         assert_eq!(
             ended(false, Some("device_locked")),
             "realme 14 5G locked, so it stopped sharing · unlock it and try again"

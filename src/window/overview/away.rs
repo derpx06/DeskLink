@@ -34,6 +34,7 @@ pub(super) fn card(daemon: &DaemonHandle, device: &DeviceView) -> gtk::Box {
     tidy_name(&name, &device.name);
     root.append(&name);
 
+    let noun = crate::peer_words::peer_noun(&device.device_type);
     let panel = gtk::Box::builder()
         .spacing(22)
         .css_classes(["away-card"])
@@ -59,11 +60,11 @@ pub(super) fn card(daemon: &DaemonHandle, device: &DeviceView) -> gtk::Box {
         .valign(gtk::Align::Center)
         .build();
     words.append(&crate::window::ui_kit::serif_title(
-        "Can't reach |this phone.",
+        &format!("Can't reach |this {noun}."),
         "away-title",
     ));
     let advice = text(
-        "Check both devices are on the same Wi-Fi and that DeskLink is open on the phone. We keep trying.",
+        &format!("Check both devices are on the same Wi-Fi and that DeskLink is open on the {noun}. We keep trying."),
         &["dl-secondary"],
     );
     // Wraps: one long line would set the page's least width.
@@ -149,7 +150,7 @@ pub(super) fn card(daemon: &DaemonHandle, device: &DeviceView) -> gtk::Box {
     }
     root.append(&places);
     let back = text(
-        "Actions turn on again when the phone is back.",
+        &format!("Actions turn on again when the {noun} is back."),
         &["dl-secondary", "dl-caption"],
     );
     back.set_wrap(true);

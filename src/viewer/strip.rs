@@ -142,6 +142,13 @@ pub(crate) struct Seen<'a> {
     pub(crate) desk_shared: bool,
 }
 
+impl Seen<'_> {
+    /// A computer asked its person, and says itself that nobody answered.
+    pub(crate) fn nobody_there(&self) -> bool {
+        self.ended == Some(crate::device_links::webrtc::coordinator::APPROVE_FIRST)
+    }
+}
+
 /// How long the strip keeps a word about typing after the last key.
 pub(super) const TYPING_HINT_FOR: std::time::Duration = std::time::Duration::from_secs(6);
 
@@ -321,7 +328,7 @@ fn state_notice(seen: Seen) -> Option<Notice> {
         Some(SessionState::Stopped | SessionState::Idle) | None if seen.gave_up => {
             if seen.timed_out && seen.answered {
                 say(format!("{phone} did not start sharing"))
-            } else if seen.timed_out {
+            } else if seen.timed_out || seen.nobody_there() {
                 say(format!("{phone} did not answer"))
             } else if seen
                 .ended

@@ -59,7 +59,7 @@ pub(crate) fn screen_state_of(
     }
     // The window stopped a view the phone never answered: the session then
     // reads `Stopped` (this side's own release), but what happened is no answer.
-    if seen.gave_up && seen.timed_out {
+    if seen.gave_up && (seen.timed_out || seen.nobody_there()) {
         return ScreenState::TimedOut;
     }
     match view.map(|view| view.state.as_str()) {
