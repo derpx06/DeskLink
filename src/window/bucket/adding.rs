@@ -82,13 +82,18 @@ pub(super) fn accept_drops(target: &impl IsA<gtk::Widget>, device: &str, into: O
     let shown = target.clone().upcast::<gtk::Widget>();
     drop.connect_enter(move |_, _, _| {
         shown.add_css_class("bucket-drop-hover");
+        own_drop(&shown, Drag::Over);
         gdk::DragAction::COPY
     });
     let shown = target.clone().upcast::<gtk::Widget>();
-    drop.connect_leave(move |_| shown.remove_css_class("bucket-drop-hover"));
+    drop.connect_leave(move |_| {
+        shown.remove_css_class("bucket-drop-hover");
+        own_drop(&shown, Drag::Left);
+    });
     let shown = target.clone().upcast::<gtk::Widget>();
     drop.connect_drop(move |_, value, _, _| {
         shown.remove_css_class("bucket-drop-hover");
+        own_drop(&shown, Drag::Dropped);
         let Ok(list) = value.get::<gdk::FileList>() else {
             return false;
         };

@@ -32,6 +32,10 @@ const SAVE_AFTER: Duration = Duration::from_millis(400);
 /// Styling gets this long per slice, so typing stays under a frame.
 const SLICE: Duration = Duration::from_millis(6);
 const TEXT_WIDTH: i32 = 720;
+/// The room (px) between lines. Always above a line, never below: GTK ends the
+/// program when the pointer is in the room below a line with hidden text
+/// (`gtk_text_iter_set_visible_line_index` counts the hidden bytes twice).
+pub(super) const LINE_GAP: i32 = 3;
 /// The room (px) a rendered list line leaves for its box or dot, and how much
 /// further in each level of nesting goes.
 const MARKER_ROOM: i32 = 26;
@@ -417,9 +421,9 @@ impl Editor {
             .wrap_mode(gtk::WrapMode::WordChar)
             .left_margin(20)
             .right_margin(20)
-            .top_margin(8)
+            .top_margin(8 - LINE_GAP)
             .bottom_margin(96)
-            .pixels_below_lines(3)
+            .pixels_above_lines(LINE_GAP)
             .vexpand(true)
             .css_classes(["note-body"])
             .build();
@@ -770,12 +774,12 @@ impl Editor {
             let tag = tag(&format!("h{level}"));
             tag.set_scale(scale);
             tag.set_weight(700);
-            tag.set_pixels_above_lines(if level < 3 { 10 } else { 4 });
+            tag.set_pixels_above_lines(LINE_GAP + if level < 3 { 10 } else { 4 });
         }
         let quote = tag("quote");
         quote.set_paragraph_background_rgba(Some(&look.quote_bg));
         quote.set_left_margin(side + 14);
-        quote.set_pixels_above_lines(2);
+        quote.set_pixels_above_lines(LINE_GAP + 2);
         let block = tag("codeblock");
         block.set_family(Some("monospace"));
         block.set_paragraph_background_rgba(Some(&look.code_bg));
@@ -817,7 +821,7 @@ impl Editor {
         let callout = tag("callout");
         callout.set_paragraph_background_rgba(Some(&look.quote_bg));
         callout.set_left_margin(side + 14);
-        callout.set_pixels_above_lines(2);
+        callout.set_pixels_above_lines(LINE_GAP + 2);
         tag("summary").set_weight(700);
     }
 
@@ -2783,6 +2787,47 @@ mod tests {
                 after_text > after_box && after_text - after_box < 80.0,
                 "the box ({after_box}) follows its line's text ({after_text})"
             );
+        });
+    }
+
+    /// The pointer may be anywhere in a note: GTK ends the program ("Byte index
+    /// 130 is off the end of the line") when it is in the room below a line
+    /// with hidden text, so no line may have room below it.
+    #[test]
+    fn the_pointer_can_be_anywhere_in_a_note() {
+        crate::test_display::run(|| {
+            let hash = "a".repeat(64);
+            let card = format!("[drop me.txt](desklink-attachment:{hash})");
+            assert!(notes::parse_ref(&card).is_some());
+            let body = format!(
+                "# **Plan**\nx\n{card}\n\n{card}\ny\n> **q**\nz\n- [ ] **a**\n1. b\n**last**"
+            );
+            let editor = editor();
+            let window = gtk::Window::builder()
+                .default_width(900)
+                .default_height(900)
+                .build();
+            window.set_child(Some(&editor.stack));
+            window.present();
+            editor.load(Some(&note(&body)));
+            let peek = gtk::TextBuffer::new(None);
+            editor.render_markdown(&peek, &body);
+            let until = std::time::Instant::now() + std::time::Duration::from_millis(600);
+            while std::time::Instant::now() < until {
+                glib::MainContext::default().iteration(false);
+            }
+            let view = &editor.body;
+            for buffer in [view.buffer(), peek] {
+                view.set_buffer(Some(&buffer));
+                let (top, height) = view.line_yrange(&buffer.end_iter());
+                for y in 0..top + height + 200 {
+                    for x in [0, 60, 200, 800] {
+                        // Its answer is "outside the letters" for most; that
+                        // it answers is the test.
+                        let _ = view.iter_at_position(x, y);
+                    }
+                }
+            }
         });
     }
 

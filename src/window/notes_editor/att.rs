@@ -26,8 +26,8 @@ use gtk::{gdk, gio, glib};
 
 #[cfg(test)]
 use super::super::notes_md::Edit;
-use super::super::ui_kit;
-use super::{popover_item, Editor, TEXT_WIDTH};
+use super::super::{own_drop, ui_kit, Drag};
+use super::{popover_item, Editor, LINE_GAP, TEXT_WIDTH};
 use crate::device_links::notes::{self, AttRef};
 use crate::present::notes::att::{add_lines, insert_edit, line_start, renamed_line, status_words};
 pub(super) use crate::present::notes::att::{delete_edit, without_refs};
@@ -156,7 +156,7 @@ pub(super) fn state_key(line: &str) -> u64 {
     })
 }
 
-/// Hides the reference line and reserves the card's height under it (Live
+/// Hides the reference line and reserves the card's height above it (Live
 /// mode, called by the styling). `false` when `line` is not a reference.
 pub(super) fn style(buffer: &gtk::TextBuffer, number: i32, line: &str) -> bool {
     let Some(reference) = notes::parse_ref(line) else {
@@ -172,7 +172,7 @@ pub(super) fn style(buffer: &gtk::TextBuffer, number: i32, line: &str) -> bool {
     let name = format!("att-{}", slot_for(&reference));
     let tag = table.lookup(&name).unwrap_or_else(|| {
         let tag = gtk::TextTag::new(Some(&name));
-        tag.set_pixels_below_lines(slot_for(&reference));
+        tag.set_pixels_above_lines(slot_for(&reference));
         tag.set_editable(false);
         table.add(&tag);
         tag
@@ -449,13 +449,18 @@ impl Editor {
         let body = self.body.clone();
         drop.connect_enter(move |_, _, _| {
             body.add_css_class("dl-att-drop");
+            own_drop(body.upcast_ref(), Drag::Over);
             gdk::DragAction::COPY
         });
         let body = self.body.clone();
-        drop.connect_leave(move |_| body.remove_css_class("dl-att-drop"));
+        drop.connect_leave(move |_| {
+            body.remove_css_class("dl-att-drop");
+            own_drop(body.upcast_ref(), Drag::Left);
+        });
         let (weak, body) = (Rc::downgrade(self), self.body.clone());
         drop.connect_drop(move |_, value, x, y| {
             body.remove_css_class("dl-att-drop");
+            own_drop(body.upcast_ref(), Drag::Dropped);
             let Ok(list) = value.get::<gdk::FileList>() else {
                 return false;
             };
@@ -551,8 +556,8 @@ impl Editor {
             let card = &cards[used];
             card.shared.line.set(number as i32);
             card.show(self, &reference, column);
-            self.body
-                .move_overlay(&card.widget, self.side.get(), rect.y() + 2);
+            let top = rect.y() - slot_for(&reference) + LINE_GAP + 2;
+            self.body.move_overlay(&card.widget, self.side.get(), top);
             card.widget.set_visible(true);
             used += 1;
         }

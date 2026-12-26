@@ -760,7 +760,7 @@ impl Inner {
             .wrap_mode(gtk::WrapMode::WordChar)
             .left_margin(4)
             .right_margin(4)
-            .pixels_below_lines(3)
+            .pixels_above_lines(ed::LINE_GAP)
             .css_classes(["note-body", "note-preview"])
             .build();
         view.update_property(&[gtk::accessible::Property::Label("Complete note")]);

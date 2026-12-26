@@ -23,7 +23,7 @@ use adw::subclass::prelude::*;
 use gtk::{gdk, gio, glib};
 
 use super::ui_kit::{self, ButtonKind, Status};
-use super::{ellipsized, text, toast_from, DesklinkWindow};
+use super::{ellipsized, own_drop, text, toast_from, DesklinkWindow, Drag};
 use crate::device_links::device::DeviceView;
 use crate::device_links::folders::{self, Item, ItemState, PairView, Phase, Side, BUCKET_ID};
 use crate::device_links::transfer_log::LoggedFile;

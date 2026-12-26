@@ -192,6 +192,18 @@ fn the_files_header_has_two_actions_and_the_window_takes_the_drops() {
         );
         assert!(target.emit_by_name::<bool>("drop", &[&value, &1.0f64, &1.0f64]));
         assert!(!window.imp().drop_hint.is_visible(), "gone after the drop");
+        // Over a place that takes files itself the window's words go, and they
+        // do not stay when it takes the file: the window never hears of that.
+        let hint = window.imp().drop_hint.get();
+        let place = window.imp().device_card.get().upcast::<gtk::Widget>();
+        target.emit_by_name::<gtk::gdk::DragAction>("enter", &[&1.0f64, &1.0f64]);
+        super::own_drop(&place, super::Drag::Over);
+        assert!(!hint.is_visible(), "the place speaks for itself");
+        super::own_drop(&place, super::Drag::Left);
+        assert!(hint.is_visible(), "back over the rest of the window");
+        super::own_drop(&place, super::Drag::Over);
+        super::own_drop(&place, super::Drag::Dropped);
+        assert!(!hint.is_visible(), "gone after a drop inside");
         let sent: Vec<_> = commands
             .try_iter()
             .filter_map(|c| match c {
