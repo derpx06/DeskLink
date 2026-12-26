@@ -76,23 +76,6 @@ pub(super) fn is_open() -> bool {
     OPEN.with(|slot| slot.borrow().is_some())
 }
 
-/// A letter typed on the page behind it: it opens the palette, and the ones that
-/// follow before the palette has the keyboard are added to it, not lost.
-pub(super) fn type_letter(window: &DesklinkWindow, letter: char) -> bool {
-    let open = OPEN.with(|slot| slot.borrow().clone());
-    match open {
-        Some(palette) if !letter.is_control() => {
-            palette
-                .entry
-                .set_text(&format!("{}{letter}", palette.entry.text()));
-            palette.entry.set_position(-1);
-        }
-        None if letter.is_alphanumeric() => toggle(window, &letter.to_string()),
-        _ => return false,
-    }
-    true
-}
-
 /// Whether the focus is in something the person types in, where Ctrl+F is
 /// theirs.
 pub(super) fn typing_in(window: &DesklinkWindow) -> bool {
@@ -492,6 +475,31 @@ fn present(window: &DesklinkWindow, items: Vec<Item>, sources: &Sources, query: 
         .focus_widget(&entry)
         .build();
 
+    // What is typed in the moments before the box is on screen: the keys come
+    // here already, but a box that is not shown yet takes none.
+    let early = gtk::EventControllerKey::new();
+    early.set_propagation_phase(gtk::PropagationPhase::Capture);
+    early.connect_key_pressed({
+        let entry = entry.downgrade();
+        move |_, key, _, state| {
+            let plain = !state.intersects(
+                gtk::gdk::ModifierType::CONTROL_MASK
+                    | gtk::gdk::ModifierType::ALT_MASK
+                    | gtk::gdk::ModifierType::SUPER_MASK,
+            );
+            let letter = key.to_unicode().filter(|c| plain && !c.is_control());
+            match (entry.upgrade().filter(|e| !e.is_mapped()), letter) {
+                (Some(entry), Some(letter)) => {
+                    entry.set_text(&format!("{}{letter}", entry.text()));
+                    entry.set_position(-1);
+                    glib::Propagation::Stop
+                }
+                _ => glib::Propagation::Proceed,
+            }
+        }
+    });
+    dialog.add_controller(early);
+
     let palette = Rc::new(Palette {
         dialog: dialog.clone(),
         window: window.downgrade(),
@@ -529,28 +537,26 @@ fn present(window: &DesklinkWindow, items: Vec<Item>, sources: &Sources, query: 
     if !query.is_empty() {
         entry.set_text(query);
         entry.set_position(-1);
-        // The dialog focuses the box again once it is up, which selects what
-        // is typed: the next key would replace the letter that opened it.
-        // That first select-all is undone, once.
-        let handler: Rc<RefCell<Option<glib::SignalHandlerId>>> = Rc::default();
-        let id = entry.connect_notify_local(Some("selection-bound"), {
-            let handler = handler.clone();
-            move |entry, _| {
-                if entry.selection_bounds().is_some() {
-                    if let Some(id) = handler.borrow_mut().take() {
-                        entry.disconnect(id);
-                    }
-                    let entry = entry.downgrade();
-                    glib::idle_add_local_once(move || {
-                        if let Some(entry) = entry.upgrade() {
-                            entry.set_position(-1);
-                        }
-                    });
-                }
-            }
-        });
-        handler.replace(Some(id));
     }
+    // The dialog focuses the box again once it is up, which selects what is
+    // typed by then: the next key would replace it. Undone at once, until the
+    // box has been up for a moment (nobody has selected anything by then).
+    let id = entry.connect_notify_local(Some("selection-bound"), |entry, _| {
+        if entry.selection_bounds().is_some() {
+            entry.set_position(-1);
+        }
+    });
+    let id = Cell::new(Some(id));
+    entry.connect_map(move |entry| {
+        if let Some(id) = id.take() {
+            let entry = entry.downgrade();
+            glib::timeout_add_local_once(std::time::Duration::from_millis(300), move || {
+                if let Some(entry) = entry.upgrade() {
+                    entry.disconnect(id);
+                }
+            });
+        }
+    });
 }
 
 fn wire(palette: &Rc<Palette>) {
@@ -962,16 +968,34 @@ mod tests {
                 "the focus is given back"
             );
 
-            // Letters typed at once, before the palette has the keyboard.
-            for letter in ['s', 'e', 'c', '-'] {
-                assert!(type_letter(&window, letter));
-            }
+            // Letters typed at once, before the box is on screen.
+            toggle(&window, "s");
+            let press = |letter: gtk::gdk::Key| {
+                let controllers = open_palette().dialog.observe_controllers();
+                for at in 0..controllers.n_items() {
+                    if let Some(keys) = controllers
+                        .item(at)
+                        .and_downcast::<gtk::EventControllerKey>()
+                    {
+                        let none = gtk::gdk::ModifierType::empty();
+                        keys.emit_by_name::<bool>("key-pressed", &[&letter, &0u32, &none]);
+                    }
+                }
+            };
+            press(gtk::gdk::Key::e);
+            press(gtk::gdk::Key::minus);
+            press(gtk::gdk::Key::Return);
+            assert_eq!(open_palette().entry.text(), "se-");
             pump();
-            assert_eq!(open_palette().entry.text(), "sec-");
+            press(gtk::gdk::Key::x);
+            assert_eq!(
+                open_palette().entry.text(),
+                "se-",
+                "the box takes it itself"
+            );
             assert_eq!(open_palette().entry.selection_bounds(), None);
             toggle(&window, "");
             pump();
-            assert!(!type_letter(&window, '-'), "only a letter opens it");
             drop(before);
         });
     }
