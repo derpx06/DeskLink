@@ -124,6 +124,7 @@ them all (`windows/DeskLink/Shell/After.cs`).
 | `note_blocks` | | The kinds of block |
 | `note_look` | text | How the text is drawn. Positions are UTF-16 units |
 | `note_change` | [text, from, to, change] | What a key or a button does to the text |
+| `note_link` | [text, from, to] | [address, is a link]: what the question for a link starts with |
 | `note_complete` | [text, caret, note] | Suggestions at the caret |
 | `note_picked` | [text, from, to] | That part as plain words to copy |
 | `note_picture` | the file's hash | A picture in a note, base64 (slow) |

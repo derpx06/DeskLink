@@ -21,8 +21,20 @@ pub(super) fn any_colour() -> Mark {
     mark(COLOUR, "</span>")
 }
 
+/// Any link (to take off).
+pub(super) fn any_link() -> Mark {
+    mark("[", "")
+}
+
 fn is(have: &Mark, asked: &Mark) -> bool {
-    have == asked || (asked.0 == COLOUR && have.0.starts_with(COLOUR))
+    have == asked
+        || (asked.0 == COLOUR && have.0.starts_with(COLOUR))
+        || (*asked == any_link() && have.0 == "[")
+}
+
+/// Only one of them can be on a letter: a colour, a link.
+fn instead(have: &Mark, asked: &Mark) -> bool {
+    (asked.0.starts_with(COLOUR) && have.0.starts_with(COLOUR)) || (asked.0 == "[" && have.0 == "[")
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -192,10 +204,9 @@ pub(super) fn set(
     let mut letters = read(line, from);
     let within = |l: &Letter| (sel.0..sel.1).contains(&l.at);
     for letter in letters.iter_mut().filter(|l| within(l)) {
-        let colour = on && asked.0.starts_with(COLOUR);
         letter
             .marks
-            .retain(|m| !(is(m, asked) || colour && m.0.starts_with(COLOUR)));
+            .retain(|m| !(is(m, asked) || on && instead(m, asked)));
         // A cell's edge is the table's.
         if on && !(table && letter.c == '|') {
             letter.marks.push(asked.clone());

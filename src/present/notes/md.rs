@@ -811,41 +811,84 @@ pub(crate) fn toggle_block(text: &str, sel: (usize, usize), block: Block) -> Edi
     doc.replace(first, last, &new, sel)
 }
 
-/// A link around the selection: `[words](https://)` with the address selected,
-/// or, when the selection is an address, `[link](address)`.
-pub(crate) fn insert_link(text: &str, sel: (usize, usize)) -> Edit {
-    // Within one line, after its marker.
+/// The link all of `sel` is in: where its words are, and its address.
+fn link_around(text: &str, sel: (usize, usize)) -> Option<((usize, usize), String)> {
     let doc = Doc::new(text);
-    let (a, b) = (sel.0.min(sel.1), sel.0.max(sel.1));
-    let at = doc.line_of(a);
+    let at = doc.line_of(sel.0);
     let line = doc.lines[at];
-    let Some((from, end)) = words_of(line, line_kinds(text)[at]) else {
-        return as_it_is(sel);
-    };
+    let (from, _) = words_of(line, line_kinds(text)[at])?;
     let place = |byte: usize| doc.starts[at] + line[..byte].chars().count();
-    let a = a.clamp(place(from), place(end));
-    let b = b.clamp(a, place(end));
-    let picked = chars_of(text, a, b);
-    if safe_url(picked.trim()).is_some() {
+    inline_spans(line, from)
+        .into_iter()
+        .filter(|s| s.style == Style::Link)
+        .map(|s| ((place(s.start), place(s.end)), s.data.unwrap_or_default()))
+        .find(|((a, b), _)| *a <= sel.0 && sel.1 <= *b)
+}
+
+/// What the question for a link's address starts with: the address of the link
+/// `sel` is in, or `sel` itself when it is one. And whether there is a link.
+pub(crate) fn link_address(text: &str, sel: (usize, usize)) -> (String, bool) {
+    let sel = (sel.0.min(sel.1), sel.0.max(sel.1));
+    match link_around(text, sel) {
+        Some((_, address)) => (address, true),
+        None => {
+            let picked = chars_of(text, sel.0, sel.1);
+            (safe_url(picked.trim()).unwrap_or_default(), false)
+        }
+    }
+}
+
+/// Makes the chosen words a link to `address` as it was typed ("example.org"
+/// is enough), or changes the link they are in; "" takes the link off. With
+/// nothing chosen the address itself is put there.
+pub(crate) fn set_link(text: &str, sel: (usize, usize), address: &str) -> Edit {
+    let mut sel = (sel.0.min(sel.1), sel.0.max(sel.1));
+    let old = link_around(text, sel);
+    if let Some((words, _)) = &old {
+        sel = *words;
+    }
+    let mut address: String = address.trim().replace(|c: char| c.is_control(), "");
+    for (raw, safe) in [(" ", "%20"), ("(", "%28"), (")", "%29")] {
+        address = address.replace(raw, safe);
+    }
+    if address.is_empty() {
+        return style(text, sel, &marks::any_link(), Some(false));
+    }
+    let named = ["mailto:", "tel:"].iter().any(|n| address.starts_with(n));
+    if !address.contains("://") && !named {
+        let mail = address.contains('@') && !address.contains('/');
+        address.insert_str(0, if mail { "mailto:" } else { "https://" });
+    }
+    if sel.0 == sel.1 {
+        let doc = Doc::new(text);
+        let at = doc.line_of(sel.0);
+        let Some((from, _)) = words_of(doc.lines[at], line_kinds(text)[at]) else {
+            return as_it_is(sel);
+        };
+        let start = sel
+            .0
+            .max(doc.starts[at] + doc.lines[at][..from].chars().count());
+        let put = match address.strip_prefix("mailto:") {
+            Some(who) => format!("[{who}]({address})"),
+            None => address,
+        };
+        let end = start + put.chars().count();
         return Edit {
-            start: a,
-            end: b,
-            text: format!("[link]({})", picked.trim()),
-            select: (a + 1, a + 5),
+            start,
+            end: start,
+            text: put,
+            select: (end, end),
         };
     }
-    let words = if picked.is_empty() {
-        "link".to_string()
-    } else {
-        picked
-    };
-    let w = words.chars().count();
-    Edit {
-        start: a,
-        end: b,
-        text: format!("[{words}](https://)"),
-        select: (a + w + 3, a + w + 11),
+    let mark = marks::mark("[", &format!("]({address})"));
+    let mut edit = style(text, sel, &mark, Some(true));
+    // What is typed next goes after the link, not over its words.
+    let done: String = edit.text.chars().skip(edit.select.1 - edit.start).collect();
+    if done.starts_with(&mark.1) {
+        edit.select.1 += mark.1.chars().count();
     }
+    edit.select.0 = edit.select.1;
+    edit
 }
 
 /// The marks open at byte `at` of `line`, for a line break there: where the
@@ -2233,7 +2276,7 @@ mod tests {
                 toggle_wrap(&file, (caret, caret), "==", "=="),
                 toggle_block(&file, at, Block::Bullet),
                 set_heading(&file, caret, 1),
-                insert_link(&file, at),
+                set_link(&file, at, "a.io"),
                 set_colour(&file, at, "red"),
             ] {
                 assert_eq!(apply(&file, &edit), file);
@@ -2247,8 +2290,8 @@ mod tests {
             "- *a b*"
         );
         assert_eq!(
-            apply("- a b", &insert_link("- a b", (0, 5))),
-            "- [a b](https://)"
+            apply("- a b", &set_link("- a b", (0, 5), "a.io")),
+            "- [a b](https://a.io)"
         );
     }
 
@@ -2299,14 +2342,39 @@ mod tests {
     }
 
     #[test]
-    fn links_are_inserted() {
-        let e = insert_link("see docs now", (4, 8));
-        assert_eq!(apply("see docs now", &e), "see [docs](https://) now");
-        assert_eq!(e.select, (11, 19));
-        let e = insert_link("https://a.io", (0, 12));
-        assert_eq!(apply("https://a.io", &e), "[link](https://a.io)");
-        let e = insert_link("", (0, 0));
-        assert_eq!(apply("", &e), "[link](https://)");
+    fn a_link_is_made_changed_and_taken_off() {
+        let t = "see docs now";
+        assert_eq!(link_address(t, (4, 8)), (String::new(), false));
+        let e = set_link(t, (4, 8), " docs.rs/a b(1) ");
+        let made = apply(t, &e);
+        assert_eq!(made, "see [docs](https://docs.rs/a%20b%281%29) now");
+        let after = made.find(" now").unwrap();
+        assert_eq!(e.select, (after, after), "the next word is not in the link");
+        // The caret in it, or part of it chosen: the whole link.
+        for sel in [(6, 6), (5, 7), (9, 9)] {
+            let at = "https://docs.rs/a%20b%281%29".to_string();
+            assert_eq!(link_address(&made, sel), (at, true));
+            let other = set_link(&made, sel, "http://b.io");
+            assert_eq!(apply(&made, &other), "see [docs](http://b.io) now");
+            assert_eq!(apply(&made, &set_link(&made, sel, "")), t);
+        }
+        // An address chosen is what the question starts with.
+        assert_eq!(
+            link_address("https://a.io", (0, 12)),
+            ("https://a.io".to_string(), false)
+        );
+        // Nothing chosen: the address itself.
+        assert_eq!(
+            apply("- ", &set_link("- ", (0, 0), "a.io")),
+            "- https://a.io"
+        );
+        let mail = "[me@a.io](mailto:me@a.io)";
+        assert_eq!(apply("", &set_link("", (0, 0), "me@a.io")), mail);
+        assert_eq!(apply("a b", &set_link("a b", (3, 3), "")), "a b");
+        // Bold on part of the words goes on being bold; another link gives way.
+        let t = "a **b** [c](https://x.io)";
+        let e = set_link(t, (0, t.chars().count()), "y.io");
+        assert_eq!(apply(t, &e), "[a **b** c](https://y.io)");
     }
 
     #[test]

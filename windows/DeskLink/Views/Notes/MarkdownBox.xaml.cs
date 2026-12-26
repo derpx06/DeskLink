@@ -174,6 +174,30 @@ public sealed partial class MarkdownBox : UserControl
 
     internal bool Do(string change) => Do(JsonValue.Create(change));
 
+    /// <summary>Asks where the chosen words lead. Always true: the key is taken.</summary>
+    internal bool AskLink()
+    {
+        if (!ReadOnly) _ = Ask();
+        return true;
+
+        async Task Ask()
+        {
+            CatchUp();
+            var (from, to) = Selection;
+            var about = Desk.Ask<JsonArray>("note_link", new JsonArray(text, from, to))!;
+            var isLink = (bool)about[1]!;
+            var address = new TextBox { Text = (string)about[0]!, Header = "Where the words lead", PlaceholderText = "example.org", InputScope = new InputScope { Names = { new InputScopeName(InputScopeNameValue.Url) } } };
+            var ask = new ContentDialog { XamlRoot = XamlRoot, Title = "Link", Content = address, PrimaryButtonText = isLink ? "Save" : "Add", SecondaryButtonText = isLink ? "Remove link" : "", CloseButtonText = "Cancel", DefaultButton = ContentDialogButton.Primary };
+            void Look() => ask.IsPrimaryButtonEnabled = address.Text.Trim().Length > 0;
+            address.TextChanged += (_, _) => Look();
+            address.Loaded += (_, _) => address.SelectAll();
+            Look();
+            var answer = await Dialogs.Show(ask);
+            if (answer != ContentDialogResult.None) Do(new JsonObject { ["link"] = answer == ContentDialogResult.Primary ? address.Text : "" });
+            Focus(FocusState.Programmatic);
+        }
+    }
+
     void Put(NoteEdit edit)
     {
         ours = true;
@@ -548,7 +572,7 @@ public sealed partial class MarkdownBox : UserControl
             (true, false, _, VirtualKey.U) => Do("underline"),
             (true, true, _, VirtualKey.X) => Do("strike"),
             (true, true, _, VirtualKey.H) => Do("highlight"),
-            (true, false, _, VirtualKey.K) => Do("link"),
+            (true, false, _, VirtualKey.K) => AskLink(),
             (true, false, _, >= VirtualKey.Number0 and <= VirtualKey.Number3) => Do(new JsonObject { ["heading"] = e.Key - VirtualKey.Number0 }),
             (true, true, _, VirtualKey.Number7) => Do(new JsonObject { ["insert"] = "numbered" }),
             (true, true, _, VirtualKey.Number8) => Do("bullet"),

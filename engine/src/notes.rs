@@ -542,7 +542,8 @@ pub(crate) enum Change {
     Bullet,
     Task,
     Quote,
-    Link,
+    /// The address the chosen words lead to; "" takes the link off.
+    Link(String),
     /// A block of the insert menu, by its id.
     Insert(String),
     /// The same, in place of the `/word` typed.
@@ -563,6 +564,14 @@ pub(crate) enum Change {
     Tick(usize),
 }
 
+/// `[address, is one]`: what the question for a link starts with.
+pub(crate) fn link(text: &str, from: usize, to: usize) -> Value {
+    json!(md::link_address(
+        text,
+        (letters(text, from), letters(text, to))
+    ))
+}
+
 /// The change as an edit in UTF-16 units; null when the text box does its own.
 pub(crate) fn change(text: &str, from: usize, to: usize, what: Change) -> Value {
     let sel = (letters(text, from), letters(text, to));
@@ -579,7 +588,7 @@ pub(crate) fn change(text: &str, from: usize, to: usize, what: Change) -> Value 
         Change::Bullet => Some(md::toggle_block(text, sel, Block::Bullet)),
         Change::Task => Some(md::toggle_block(text, sel, Block::Task)),
         Change::Quote => Some(md::toggle_block(text, sel, Block::Quote)),
-        Change::Link => Some(md::insert_link(text, sel)),
+        Change::Link(address) => Some(md::set_link(text, sel, &address)),
         Change::Insert(id) => md::insert_block(text, at, &id),
         Change::Slash(id) => md::slash_query_at(text, at)
             .zip(md::slash_text(&id))

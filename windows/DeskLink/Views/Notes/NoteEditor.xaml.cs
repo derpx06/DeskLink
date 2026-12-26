@@ -340,7 +340,7 @@ public sealed partial class NoteEditor : UserControl
     }
 
     void Press(object sender, RoutedEventArgs e) => Change((string)((FrameworkElement)sender).Tag);
-    void PressLink(object sender, RoutedEventArgs e) => Change("link");
+    void PressLink(object sender, RoutedEventArgs e) => Text.AskLink();
     void PickHeading(object sender, RoutedEventArgs e) => Change(new JsonObject { ["heading"] = int.Parse((string)((FrameworkElement)sender).Tag) });
 
     /// <summary>Does it to the text and gives the caret back to it.</summary>

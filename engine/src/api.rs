@@ -523,6 +523,10 @@ fn answer(call: Call) -> Result<Value, String> {
             let (text, from, to, what): (String, usize, usize, notes::Change) = with(call.with)?;
             return Ok(notes::change(&text, from, to, what));
         }
+        "note_link" => {
+            let (text, from, to): (String, usize, usize) = with(call.with)?;
+            return Ok(notes::link(&text, from, to));
+        }
         "note_complete" => {
             let (text, caret, note): (String, usize, String) = with(call.with)?;
             return Ok(notes::complete(&text, caret, &note));
