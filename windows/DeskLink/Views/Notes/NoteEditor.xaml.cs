@@ -300,7 +300,8 @@ public sealed partial class NoteEditor : UserControl
             foreach (var heading in Text.Outline)
             {
                 var item = new MenuFlyoutItem { Text = new string(' ', (heading.Level - 1) * 4) + heading.Words };
-                item.Click += (_, _) => Text.GoTo(heading.Line);
+                // Once the menu has gone: closing after its submenu, it takes the keyboard back.
+                item.Click += (_, _) => DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () => Text.GoTo(heading.Line));
                 outline.Items.Add(item);
             }
             Menu.Items.Add(outline);
