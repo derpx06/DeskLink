@@ -7,6 +7,7 @@
     <Grid x:Name="Whole" SizeChanged="Fit">
         <!-- Every terminal, as cards. -->
         <ScrollViewer x:Name="All">
+            <Grid>
             <StackPanel x:Name="Body" MaxWidth="1160" Padding="44,28,44,40" Spacing="16">
                 <Grid ColumnDefinitions="*,Auto">
                     <TextBlock x:Name="Heading" Text="Terminals" Style="{StaticResource DlPageTitle}" />
@@ -31,6 +32,7 @@
                 <views:Nothing x:Name="Empty" Glyph="&#xE756;" Visibility="Collapsed" />
                 <TextBlock x:Name="Note" Style="{StaticResource DlSmall}" />
             </StackPanel>
+            </Grid>
         </ScrollViewer>
 
         <!-- The open one. -->

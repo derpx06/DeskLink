@@ -32,6 +32,7 @@
         </VisualStateManager.VisualStateGroups>
 
         <ScrollViewer>
+            <Grid>
             <StackPanel x:Name="Body" Visibility="Collapsed" MaxWidth="1160" Padding="44,28,44,40" Spacing="16">
                 <views:FirewallCard WhenAway="True" />
                 <!-- Who, and how it is. -->
@@ -223,6 +224,7 @@
                     </Grid>
                 </StackPanel>
             </StackPanel>
+            </Grid>
         </ScrollViewer>
     </Grid>
 </Page>

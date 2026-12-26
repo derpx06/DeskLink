@@ -24,6 +24,7 @@
         </VisualStateManager.VisualStateGroups>
 
         <ScrollViewer>
+            <Grid>
             <StackPanel x:Name="Body" MaxWidth="1160" Padding="44,28,44,40" Spacing="16">
                 <Grid ColumnDefinitions="*,Auto">
                     <TextBlock x:Name="Heading" Text="Files" Style="{StaticResource DlPageTitle}" />
@@ -128,6 +129,7 @@
 
                 <views:Nothing x:Name="Empty" Glyph="&#xE8B7;" Visibility="Collapsed" />
             </StackPanel>
+            </Grid>
         </ScrollViewer>
     </Grid>
 </Page>

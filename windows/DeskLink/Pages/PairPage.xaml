@@ -20,6 +20,7 @@
             </VisualStateGroup>
         </VisualStateManager.VisualStateGroups>
         <ScrollViewer>
+            <Grid>
             <Grid x:Name="Body" Padding="72,56" ColumnSpacing="72" RowSpacing="32" ColumnDefinitions="Auto,*" RowDefinitions="Auto,Auto" MaxWidth="1080" VerticalAlignment="Center">
                 <!-- Dark on white in every theme: that is what cameras read best. -->
                 <StackPanel Spacing="14" VerticalAlignment="Center" HorizontalAlignment="Center">
@@ -61,6 +62,7 @@
                     </StackPanel>
                     <Button x:Name="Back" Content="Back" HorizontalAlignment="Left" Click="GoBack"><Button.KeyboardAccelerators><KeyboardAccelerator Key="Escape" /></Button.KeyboardAccelerators></Button>
                 </StackPanel>
+            </Grid>
             </Grid>
         </ScrollViewer>
     </Grid>

@@ -59,6 +59,7 @@
                     <Grid>
                         <views:Nothing x:Name="Pick" Glyph="&#xE77B;" VerticalAlignment="Center" Margin="24,0" />
                         <ScrollViewer x:Name="One" Visibility="Collapsed">
+                            <Grid>
                             <StackPanel Padding="36,32" Spacing="20" MaxWidth="640" HorizontalAlignment="Stretch">
                                 <people:ContactPicture x:Name="Face" Width="96" Height="96" HorizontalAlignment="Left" />
                                 <StackPanel Spacing="4">
@@ -83,6 +84,7 @@
                                     <TextBlock x:Name="NoteWords" Style="{StaticResource DlBody}" IsTextSelectionEnabled="True" />
                                 </StackPanel>
                             </StackPanel>
+                            </Grid>
                         </ScrollViewer>
                     </Grid>
                 </Border>
