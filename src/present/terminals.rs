@@ -166,7 +166,7 @@ pub(crate) fn no_access(device: &DeviceView) -> Option<NoAccess> {
         words: if can_allow {
             "Turn it on under Privacy and security to open these on the device."
         } else {
-            "A computer cannot open shared terminals yet."
+            "The other computer cannot open these yet."
         },
         can_allow,
     })
