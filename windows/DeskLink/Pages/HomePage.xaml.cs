@@ -42,9 +42,9 @@ public sealed partial class HomePage : Page
         Status.Text = shown.Word;
         Below.Text = string.Join(" · ", new[] { shown.Away ? "" : shown.Detail, shown.Away ? "" : shown.Subtitle }.Where(words => words.Length > 0));
         DrawBattery(now);
-        // The same rows again would take the focus and a press from their buttons.
-        var asks = Desk.State.Asks.Where(ask => ask.Device == now.Id).ToList();
-        if (Asks.ItemsSource is not List<Ask> asked || !asked.SequenceEqual(asks)) Asks.ItemsSource = asks;
+        // Whichever device asks: it waits, and its words name it. The same rows again would take the focus and a press from
+        // their buttons.
+        if (Asks.ItemsSource is not Ask[] asked || !asked.SequenceEqual(Desk.State.Asks)) Asks.ItemsSource = Desk.State.Asks;
         // The firewall has its own card; two at a time are enough to read.
         var needs = Desk.State.Needs.Where(need => need.Id != "firewall").Take(2).ToList();
         if (Needs.ItemsSource is not List<Need> needed || !needed.SequenceEqual(needs)) Needs.ItemsSource = needs;
