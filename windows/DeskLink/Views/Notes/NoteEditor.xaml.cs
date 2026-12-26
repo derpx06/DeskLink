@@ -410,12 +410,28 @@ public sealed partial class NoteEditor : UserControl
         if (note is { Trash: null, Id: var to } && Model.Files.Holds(e)) await Attach(to, Only(await Model.Files.Items(e)));
     }
 
+    /// <summary>A title takes words; a file or a picture goes with the note.</summary>
+    void TitlePasted(object sender, TextControlPasteEventArgs e)
+    {
+        if (Called.IsReadOnly || Pasteboard.Read() is not { } data || data.Contains(StandardDataFormats.Text)) return;
+        e.Handled = true;
+        Paste(data);
+    }
+
+    /// <summary>A click on the empty paper goes on writing at the end.</summary>
+    void Beside(object sender, TappedRoutedEventArgs e)
+    {
+        if (e.OriginalSource != sender) return;
+        Text.Select(Text.Text.Length, Text.Text.Length);
+        Text.Focus(FocusState.Pointer);
+    }
+
     async void Paste(DataPackageView data)
     {
         if (note?.Id is not { } to) return;
         try
         {
-            if (data.Contains(StandardDataFormats.StorageItems)) await Attach(to, Only(await data.GetStorageItemsAsync()));
+            if (data.Contains(StandardDataFormats.StorageItems)) await Attach(to, Only(await Model.Files.Items(data)));
             else if (data.Contains(StandardDataFormats.Bitmap)) await Attach(to, [await Photos.FromClipboard(data)], temporary: true);
         }
         catch (Exception e) { Log.Write($"Pasting failed: {e.Message}"); App.Main.Say("Windows did not hand over what was copied. Copy it again."); }

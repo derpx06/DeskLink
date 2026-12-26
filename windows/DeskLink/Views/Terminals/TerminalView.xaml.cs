@@ -410,7 +410,7 @@ public sealed partial class TerminalView : UserControl
         try
         {
             var words = data.Contains(StandardDataFormats.Text) ? await data.GetTextAsync()
-                : data.Contains(StandardDataFormats.StorageItems) ? Paths(await data.GetStorageItemsAsync()) : "";
+                : data.Contains(StandardDataFormats.StorageItems) ? Paths(await Model.Files.Items(data)) : "";
             if (words.Length > 0) await Paste(words, to);
         }
         // Another program holds the clipboard.

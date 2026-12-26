@@ -29,8 +29,51 @@ static class Files
     public static async Task<IReadOnlyList<IStorageItem>> Items(DragEventArgs e)
     {
         var held = e.GetDeferral();
-        try { return await e.DataView.GetStorageItemsAsync(); }
+        try { return await Items(e.DataView); }
         finally { held.Complete(); }
+    }
+
+    /// <summary>
+    /// The files and folders in it, each where it can be read later. One out of an open ZIP, a web page or a mail is nowhere
+    /// on this computer yet: it is written to a folder of ours first.
+    /// </summary>
+    public static async Task<IReadOnlyList<IStorageItem>> Items(DataPackageView data)
+    {
+        var items = new List<IStorageItem>();
+        foreach (var item in await data.GetStorageItemsAsync())
+        {
+            if (item.Path.Length > 0) items.Add(item);
+            else if (item is StorageFile file)
+            {
+                try
+                {
+                    var place = Path.Combine(Directory.CreateDirectory(Path.Combine(Handed, Guid.NewGuid().ToString("N"))).FullName, Path.GetFileName(file.Name));
+                    // Not CopyAsync: it refuses what comes out of a ZIP.
+                    using (var from = await file.OpenStreamForReadAsync())
+                    using (var to = File.Create(place)) await from.CopyToAsync(to);
+                    items.Add(await StorageFile.GetFileFromPathAsync(place));
+                }
+                catch (Exception e)
+                {
+                    Log.Write($"A file handed over could not be kept: {e}");
+                    App.Main.Say($"\u201C{file.Name}\u201D could not be read. Save it to a folder first, and take it from there.");
+                }
+            }
+            else App.Main.Say($"\u201C{item.Name}\u201D is a folder inside another file. Take it out to a folder on this computer first.");
+        }
+        return items;
+    }
+
+    static readonly string Handed = Path.Combine(Path.GetTempPath(), "DeskLink handed over");
+
+    /// <summary>What was handed over long ago is sent by now.</summary>
+    public static void ClearHanded()
+    {
+        if (!Directory.Exists(Handed)) return;
+        foreach (var old in new DirectoryInfo(Handed).EnumerateDirectories().Where(one => one.CreationTimeUtc < DateTime.UtcNow.AddDays(-7)))
+        {
+            try { old.Delete(true); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+        }
     }
 
     /// <summary>Something is dragged over a place that sends to <paramref name="device"/>.</summary>

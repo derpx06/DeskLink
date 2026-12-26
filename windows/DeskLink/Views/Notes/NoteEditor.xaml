@@ -73,17 +73,20 @@
         </StackPanel>
 
         <ScrollViewer x:Name="Scroll" Grid.Row="2">
+            <!-- The grid keeps the sheet as wide as it may be: a scroller alone makes it only as wide as its words. -->
+            <Grid Background="Transparent" Tapped="Beside">
             <StackPanel x:Name="Sheet" MaxWidth="820" Padding="32,12,32,80">
                 <Border x:Name="Cover" Height="72" CornerRadius="16" Opacity=".32" Margin="0,0,0,16" />
                 <TextBlock x:Name="IconBig" FontSize="40" Margin="0,0,0,4" />
                 <TextBox x:Name="Called" PlaceholderText="Untitled" FontFamily="{ThemeResource DlSerif}" FontSize="44" TextWrapping="Wrap" Margin="0,0,0,10"
-                         TextChanged="TitleTyped" PreviewKeyDown="TitleKey" AutomationProperties.Name="Title">
+                         TextChanged="TitleTyped" PreviewKeyDown="TitleKey" Paste="TitlePasted" AutomationProperties.Name="Title">
                     <TextBox.Resources>
                         <ResourceDictionary><ResourceDictionary.MergedDictionaries><ResourceDictionary Source="ms-appx:///Theme/Bare.xaml" /></ResourceDictionary.MergedDictionaries></ResourceDictionary>
                     </TextBox.Resources>
                 </TextBox>
                 <notes:MarkdownBox x:Name="Text" />
             </StackPanel>
+            </Grid>
         </ScrollViewer>
 
         <!-- What can be done to the text, always in the same place under it. -->

@@ -71,6 +71,7 @@ public partial class App : Application
         Toasts.Started(by);
         Asked(by);
         _ = Task.Run(ClearOldFiles);
+        _ = Task.Run(Model.Files.ClearHanded);
     }
 
     /// <summary>What an update could only rename, because an open terminal still ran from it (DeskLink.iss, Discard).</summary>
