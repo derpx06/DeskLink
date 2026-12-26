@@ -82,19 +82,21 @@ public sealed partial class FindPanel : UserControl
     {
         Veil.Opacity = .35;
         if (!new Windows.UI.ViewManagement.UISettings().AnimationsEnabled) return;
-        var visual = Microsoft.UI.Xaml.Hosting.ElementCompositionPreview.GetElementVisual(Card);
-        var with = visual.Compositor;
+        var with = Microsoft.UI.Xaml.Media.CompositionTarget.GetCompositorForCurrentThread();
         var ease = with.CreateCubicBezierEasingFunction(new(.1f, .9f), new(.2f, 1));
         var fade = with.CreateScalarKeyFrameAnimation();
         fade.InsertKeyFrame(0, 0);
         fade.InsertKeyFrame(1, 1, ease);
         fade.Duration = TimeSpan.FromMilliseconds(140);
-        visual.StartAnimation("Opacity", fade);
+        fade.Target = "Opacity";
         var drop = with.CreateVector3KeyFrameAnimation();
         drop.InsertKeyFrame(0, new(0, -10, 48));
         drop.InsertKeyFrame(1, new(0, 0, 48), ease);
         drop.Duration = TimeSpan.FromMilliseconds(180);
-        visual.StartAnimation("Translation", drop);
+        drop.Target = "Translation";
+        // Asked of the card, not of its visual, which does not always have a translation yet when the card has just come up.
+        Card.StartAnimation(fade);
+        Card.StartAnimation(drop);
     }
 
     /// <summary>Leaves it. The keys go <paramref name="back"/> to where they were.</summary>
