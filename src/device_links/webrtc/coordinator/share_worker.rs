@@ -593,6 +593,25 @@ impl Drop for FullShare {
     }
 }
 
+/// Windows asks its questions, and takes the password, on the main screen only (the first one): a share of another screen
+/// goes there meanwhile. This is the one it left.
+#[derive(Default)]
+struct AskedOnMain(Option<usize>);
+
+impl AskedOnMain {
+    /// The screen to show now that the OS's own screen came or went, unless it is the one that is `shown`.
+    fn turn(&mut self, secure: bool, shown: usize) -> Option<usize> {
+        if secure {
+            if shown != 0 {
+                self.0 = Some(shown);
+            }
+            (shown != 0).then_some(0)
+        } else {
+            self.0.take().filter(|&left| left != shown)
+        }
+    }
+}
+
 /// Shows this computer's screen to one device until the share ends: consent (unless `kept` is still open), capture, input.
 fn share_screen(device_id: &str, share: &Share, kept: Option<Opened>) -> ShareEnd {
     use std::sync::atomic::Ordering;
@@ -927,16 +946,22 @@ fn share_screen(device_id: &str, share: &Share, kept: Option<Opened>) -> ShareEn
             std::time::Instant,
         )>,
     );
-    let switch_screen = || {
-        let next = portal.next_stream();
+    let switch_to = |number: usize| {
+        let next = loop {
+            let next = portal.next_stream();
+            let count = portal.stream_count().max(1);
+            shown.set((shown.get() + 1) % count);
+            if shown.get() == number % count {
+                break next;
+            }
+        };
+        if let Some(full) = &full {
+            full.helper.show_screen(&device_id, shown.get());
+        }
         if let Err(error) = capture(next) {
             // The active screen already moved on: announce it anyway, so the
             // phone's size follows; the capture watchdog retries the rebuild.
             eprintln!("[DeskLink] Could not switch screens: {error}");
-        }
-        shown.set((shown.get() + 1) % portal.stream_count().max(1));
-        if let Some(full) = &full {
-            full.helper.show_screen(&device_id, shown.get());
         }
         pending_ready.set(Some((next, std::time::Instant::now())));
         debug_log!(
@@ -945,6 +970,7 @@ fn share_screen(device_id: &str, share: &Share, kept: Option<Opened>) -> ShareEn
             next.height
         );
     };
+    let switch_screen = || switch_to(shown.get() + 1);
     let announce_switch = |next: crate::device_links::webrtc::desktop_session::PortalStream| {
         let sequence = remote_session::sessions().lock().ok().and_then(|mut open| {
             open.get_mut(&device_id)
@@ -1033,6 +1059,12 @@ fn share_screen(device_id: &str, share: &Share, kept: Option<Opened>) -> ShareEn
     let see = || full.as_ref().and_then(FullShare::secure);
     let by_helper = || (full.as_ref()).is_some_and(|full| full.helper.linked(&full.device_id));
     let mut seen = see();
+    let mut asked_on_main = AskedOnMain::default();
+    if seen == Some(true) {
+        if let Some(number) = asked_on_main.turn(true, shown.get()) {
+            switch_to(number);
+        }
+    }
     let mut asked = false;
     let mut tell_asks_at: Option<std::time::Instant> = None;
     let mut held_input = false;
@@ -1095,7 +1127,10 @@ fn share_screen(device_id: &str, share: &Share, kept: Option<Opened>) -> ShareEn
         let now_seen = see();
         if now_seen != seen {
             // Between the ordinary desktop and no helper nothing changes for the picture.
-            unlocked |= now_seen == Some(true) || seen == Some(true);
+            match asked_on_main.turn(now_seen == Some(true), shown.get()) {
+                Some(number) => switch_to(number),
+                None => unlocked |= now_seen == Some(true) || seen == Some(true),
+            }
             seen = now_seen;
         }
         let asks = !by_helper()
@@ -1465,7 +1500,26 @@ pub(super) fn apply_input_batch(
 
 #[cfg(test)]
 mod display_watch_tests {
-    use super::{is_lock_refusal, DisplayWatch};
+    use super::{is_lock_refusal, AskedOnMain, DisplayWatch};
+
+    #[test]
+    fn the_oss_own_screen_is_shown_on_the_main_one_and_then_the_one_before() {
+        let mut asked = AskedOnMain::default();
+        assert_eq!(
+            asked.turn(true, 1),
+            Some(0),
+            "the question is on the main one"
+        );
+        assert_eq!(asked.turn(false, 0), Some(1), "answered: back again");
+        assert_eq!(asked.turn(true, 0), None, "it is shown already");
+        assert_eq!(asked.turn(false, 0), None);
+        assert_eq!(asked.turn(true, 2), Some(0));
+        assert_eq!(
+            asked.turn(false, 2),
+            None,
+            "the person went back on their own"
+        );
+    }
 
     #[test]
     fn a_capture_the_lock_screen_stopped_waits_for_the_unlock() {
