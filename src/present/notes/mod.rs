@@ -7,6 +7,7 @@ use crate::device_links::notes::{self, Note};
 
 pub(crate) mod att;
 pub(crate) mod local;
+mod marks;
 pub(crate) mod md;
 pub(crate) mod reminder;
 

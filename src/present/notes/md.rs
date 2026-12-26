@@ -7,7 +7,10 @@
 //! (what GtkTextBuffer counts); the byte offsets of a [`Span`] are within one
 //! line (what `iter_at_line_index` takes).
 //!
-//! Sibling edges: none.
+//! Sibling edges: `marks` (a style on part of a line).
+
+use super::marks;
+use crate::device_links::notes::parse_ref;
 
 /// A note larger than this is shown as plain text (no live styling).
 pub(crate) const STYLE_LIMIT: usize = 200_000;
@@ -568,8 +571,83 @@ fn is_word(c: char) -> bool {
     c.is_alphanumeric() || c == '_'
 }
 
-/// Wraps the selection in `open`/`close` (bold, italic...), or unwraps it when
-/// it is wrapped already. With no selection the word at the caret, or an empty
+/// Where a line's own words are (bytes), or `None` when it has none to style:
+/// an attachment, code, a rule.
+fn words_of(line: &str, kind: LineKind) -> Option<(usize, usize)> {
+    let from = match kind {
+        LineKind::Code | LineKind::Fence | LineKind::Rule | LineKind::DetailsEdge => return None,
+        LineKind::Table if line.chars().all(|c| "|-: \t\r".contains(c)) => return None,
+        LineKind::Callout(_) => line.find(']').map_or(line.len(), |at| at + 1),
+        _ if parse_ref(line).is_some() => return None,
+        _ => prefix_len(line, kind),
+    };
+    let end = if kind == LineKind::Summary {
+        line.len() - "</summary>".len()
+    } else {
+        line.len()
+    };
+    Some((from, end))
+}
+
+/// Nothing changes.
+fn as_it_is(sel: (usize, usize)) -> Edit {
+    Edit {
+        start: sel.0,
+        end: sel.0,
+        text: String::new(),
+        select: sel,
+    }
+}
+
+/// Puts a style on the chosen words of every line `sel` touches, or takes it
+/// off when all of them have it (`on` says which when it is not to be found
+/// out). A list's or a heading's marker, code and attachments stay as they are.
+fn style(text: &str, sel: (usize, usize), mark: &marks::Mark, on: Option<bool>) -> Edit {
+    let doc = Doc::new(text);
+    let kinds = line_kinds(text);
+    let (first, last) = doc.range(sel);
+    let chosen: Vec<(usize, usize, (usize, usize), bool)> = (first..=last)
+        .filter_map(|i| {
+            let line = doc.lines[i];
+            let (from, end) = words_of(line, kinds[i])?;
+            let chars = |byte: usize| line[..byte].chars().count();
+            let a = sel.0.saturating_sub(doc.starts[i]).max(chars(from));
+            let b = sel.1.saturating_sub(doc.starts[i]).min(chars(end));
+            let has = (a < b).then(|| marks::has(line, from, (a, b), mark))??;
+            Some((i, from, (a, b), has))
+        })
+        .collect();
+    let (Some((top, ..)), Some((bottom, ..))) = (chosen.first(), chosen.last()) else {
+        return as_it_is(sel);
+    };
+    let on = on.unwrap_or_else(|| !chosen.iter().all(|(.., has)| *has));
+    let start = doc.starts[*top];
+    let (mut out, mut select) = (String::new(), None);
+    let mut at = start;
+    for i in *top..=*bottom {
+        if i > *top {
+            out.push('\n');
+            at += 1;
+        }
+        let mut line = doc.lines[i].to_string();
+        if let Some((_, from, sel, _)) = chosen.iter().find(|(line, ..)| *line == i) {
+            let (new, (a, b)) = marks::set(&line, *from, *sel, mark, on);
+            line = new;
+            select = Some((select.map_or(at + a, |(a, _)| a), at + b));
+        }
+        at += line.chars().count();
+        out.push_str(&line);
+    }
+    Edit {
+        start,
+        end: doc.end_of(*bottom),
+        text: out,
+        select: select.unwrap_or(sel),
+    }
+}
+
+/// Makes the selection bold, italic… (`open`, `close`), or plain again when
+/// all of it is already. With no selection the word at the caret, or an empty
 /// pair with the caret inside.
 pub(crate) fn toggle_wrap(text: &str, sel: (usize, usize), open: &str, close: &str) -> Edit {
     let chars: Vec<char> = text.chars().collect();
@@ -577,69 +655,36 @@ pub(crate) fn toggle_wrap(text: &str, sel: (usize, usize), open: &str, close: &s
         sel.0.min(sel.1).min(chars.len()),
         sel.0.max(sel.1).min(chars.len()),
     );
-    let (ol, cl) = (open.chars().count(), close.chars().count());
     if a == b {
+        let doc = Doc::new(text);
+        let at = doc.line_of(a);
+        let Some((from, _)) = words_of(doc.lines[at], line_kinds(text)[at]) else {
+            return as_it_is(sel);
+        };
+        // Never in front of the line's marker.
+        let from = doc.starts[at] + doc.lines[at][..from].chars().count();
+        a = a.max(from);
         if let Some(edit) = leave_wrap(&chars, a, open, close) {
             return edit;
         }
-        while a > 0 && is_word(chars[a - 1]) {
+        b = a;
+        while a > from && is_word(chars[a - 1]) {
             a -= 1;
         }
         while b < chars.len() && is_word(chars[b]) {
             b += 1;
         }
         if a == b {
+            let inside = a + open.chars().count();
             return Edit {
-                start: sel.0,
-                end: sel.0,
+                start: a,
+                end: a,
                 text: format!("{open}{close}"),
-                select: (sel.0 + ol, sel.0 + ol),
+                select: (inside, inside),
             };
         }
     }
-    let inner = chars_of(text, a, b);
-    // The marks are inside the selection.
-    if inner.chars().count() >= ol + cl && inner.starts_with(open) && inner.ends_with(close) {
-        let bare = chars_of(&inner, ol, inner.chars().count() - cl);
-        let len = bare.chars().count();
-        return Edit {
-            start: a,
-            end: b,
-            text: bare,
-            select: (a, a + len),
-        };
-    }
-    // The marks are just outside it. A single star beside another is a
-    // different mark (bold), not this one.
-    let star = open
-        .chars()
-        .next()
-        .filter(|c| ol == 1 && "*_~=".contains(*c));
-    let run =
-        |it: &mut dyn Iterator<Item = char>| star.map_or(1, |s| it.take_while(|c| *c == s).count());
-    let before_run = run(&mut chars[..a].iter().rev().copied());
-    let after_run = run(&mut chars[b..].iter().copied());
-    let outside = a >= ol
-        && b + cl <= chars.len()
-        && chars[a - ol..a].iter().collect::<String>() == open
-        && chars[b..b + cl].iter().collect::<String>() == close
-        && (star.is_none() || (before_run % 2 == 1 && after_run % 2 == 1));
-    if outside {
-        let len = b - a;
-        return Edit {
-            start: a - ol,
-            end: b + cl,
-            text: inner,
-            select: (a - ol, a - ol + len),
-        };
-    }
-    let len = b - a;
-    Edit {
-        start: a,
-        end: b,
-        text: format!("{open}{inner}{close}"),
-        select: (a + ol, a + ol + len),
-    }
+    style(text, (a, b), &marks::mark(open, close), None)
 }
 
 /// The key that began a style, pressed again at the style's end: what is typed next is outside it. A pair with nothing
@@ -692,6 +737,9 @@ pub(crate) fn set_heading(text: &str, caret: usize, level: u8) -> Edit {
     let doc = Doc::new(text);
     let at = doc.line_of(caret);
     let line = doc.lines[at];
+    if parse_ref(line).is_some() {
+        return as_it_is((caret, caret));
+    }
     let kind = classify(line);
     let (current, rest) = match kind {
         LineKind::Heading(n) => (n, &line[prefix_len(line, kind)..]),
@@ -726,6 +774,8 @@ pub(crate) fn toggle_block(text: &str, sel: (usize, usize), block: Block) -> Edi
     let blank = |i: usize| doc.lines[i].trim().is_empty();
     let targets: Vec<usize> = (first..=last)
         .filter(|i| !blank(*i) || first == last)
+        // An attachment stays one.
+        .filter(|i| parse_ref(doc.lines[*i]).is_none())
         .collect();
     let all = targets.iter().all(|i| wanted(kinds[*i]));
     let new: Vec<String> = (first..=last)
@@ -764,7 +814,17 @@ pub(crate) fn toggle_block(text: &str, sel: (usize, usize), block: Block) -> Edi
 /// A link around the selection: `[words](https://)` with the address selected,
 /// or, when the selection is an address, `[link](address)`.
 pub(crate) fn insert_link(text: &str, sel: (usize, usize)) -> Edit {
+    // Within one line, after its marker.
+    let doc = Doc::new(text);
     let (a, b) = (sel.0.min(sel.1), sel.0.max(sel.1));
+    let at = doc.line_of(a);
+    let line = doc.lines[at];
+    let Some((from, end)) = words_of(line, line_kinds(text)[at]) else {
+        return as_it_is(sel);
+    };
+    let place = |byte: usize| doc.starts[at] + line[..byte].chars().count();
+    let a = a.clamp(place(from), place(end));
+    let b = b.clamp(a, place(end));
     let picked = chars_of(text, a, b);
     if safe_url(picked.trim()).is_some() {
         return Edit {
@@ -936,7 +996,7 @@ pub(crate) fn shift_indent(text: &str, sel: (usize, usize), outdent: bool) -> Op
                     line.chars().take(2).take_while(|c| *c == ' ').count()
                 };
                 line[cut..].to_string()
-            } else if line.trim().is_empty() {
+            } else if line.trim().is_empty() || parse_ref(line).is_some() {
                 line.to_string()
             } else {
                 format!("  {line}")
@@ -1417,7 +1477,7 @@ pub(crate) fn copy_text(text: &str, sel: (usize, usize)) -> String {
 
 /// Colours the selection `name` (a word of [`COLOURS`]): wrapped in
 /// `<span data-c="name">`, or recoloured when it is inside one already, or
-/// uncoloured when that one has the same name. Within one line.
+/// uncoloured when that one has the same name.
 pub(crate) fn set_colour(text: &str, sel: (usize, usize), name: &str) -> Edit {
     let doc = Doc::new(text);
     let (a, b) = (sel.0.min(sel.1), sel.0.max(sel.1));
@@ -1436,7 +1496,7 @@ pub(crate) fn set_colour(text: &str, sel: (usize, usize), name: &str) -> Edit {
         .filter(|span| matches!(span.style, Style::Colour(_)) && span.data.is_some())
         .find(|span| {
             let tag_len = "<span data-c=\"\">".len() + span.data.as_ref().map_or(0, String::len);
-            span.start + tag_len <= la && lb <= span.end - "</span>".len()
+            b <= doc.end_of(at) && span.start + tag_len <= la && lb <= span.end - "</span>".len()
         });
     if let Some(span) = enclosing {
         let old = span.data.as_deref().unwrap_or("");
@@ -1458,12 +1518,7 @@ pub(crate) fn set_colour(text: &str, sel: (usize, usize), name: &str) -> Edit {
         };
     }
     if name.is_empty() {
-        return Edit {
-            start: a,
-            end: a,
-            text: String::new(),
-            select: sel,
-        };
+        return style(text, (a, b), &marks::any_colour(), Some(false));
     }
     toggle_wrap(text, sel, &open, "</span>")
 }
@@ -2144,7 +2199,57 @@ mod tests {
         );
         // Before a style that begins here, not at the end of one.
         let e = toggle_wrap("word**bold**", (4, 4), "**", "**");
-        assert_eq!(apply("word**bold**", &e), "**word****bold**");
+        assert_eq!(apply("word**bold**", &e), "**wordbold**");
+    }
+
+    /// Everything chosen, then Bold: each line's words, never a marker, code or
+    /// an attachment; again: as it was.
+    #[test]
+    fn a_style_over_several_lines_goes_on_each_and_attachments_stay() {
+        let file = format!("[a.txt](desklink-attachment:{})", "a".repeat(64));
+        let t = format!("# Plan\n- [ ] milk\n{file}\n\n1. two **b** c\n```\ncode\n```\nend");
+        let all = (0, t.chars().count());
+        let e = toggle_wrap(&t, all, "**", "**");
+        let bold = apply(&t, &e);
+        assert_eq!(
+            bold,
+            format!(
+                "# **Plan**\n- [ ] **milk**\n{file}\n\n1. **two b c**\n```\ncode\n```\n**end**"
+            )
+        );
+        let e = toggle_wrap(&bold, e.select, "**", "**");
+        assert_eq!(apply(&bold, &e), t.replace("**", ""));
+        let red = apply(&t, &set_colour(&t, all, "red"));
+        assert!(red.contains(&format!("\n{file}\n")));
+        assert_eq!(
+            apply(&red, &set_colour(&red, (0, red.chars().count()), "")),
+            t
+        );
+        // On the attachment itself nothing changes.
+        for caret in [0, 5] {
+            let at = (caret, caret + 3);
+            for edit in [
+                toggle_wrap(&file, at, "==", "=="),
+                toggle_wrap(&file, (caret, caret), "==", "=="),
+                toggle_block(&file, at, Block::Bullet),
+                set_heading(&file, caret, 1),
+                insert_link(&file, at),
+                set_colour(&file, at, "red"),
+            ] {
+                assert_eq!(apply(&file, &edit), file);
+            }
+        }
+        let indented = shift_indent(&t, all, false).unwrap();
+        assert!(apply(&t, &indented).contains(&format!("\n{file}\n")));
+        // The whole of a list line: it stays a list.
+        assert_eq!(
+            apply("- a b", &toggle_wrap("- a b", (0, 5), "*", "*")),
+            "- *a b*"
+        );
+        assert_eq!(
+            apply("- a b", &insert_link("- a b", (0, 5))),
+            "- [a b](https://)"
+        );
     }
 
     #[test]
