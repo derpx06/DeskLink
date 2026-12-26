@@ -13,7 +13,7 @@
                 <TextBlock x:Name="Line" Style="{StaticResource DlSmall}" Foreground="{ThemeResource DlOnHeroBrush}" Opacity=".9" />
             </StackPanel>
             <Button x:Name="Stop" Grid.Column="1" Style="{StaticResource SubtleButtonStyle}" Width="36" Height="36" Padding="0" VerticalAlignment="Center" Click="Cancel"
-                    ToolTipService.ToolTip="Cancel"><FontIcon Glyph="&#xE711;" FontSize="14" Foreground="{ThemeResource DlOnHeroBrush}" /></Button>
+                    ToolTipService.ToolTip="Cancel"><FontIcon Glyph="&#xE711;" FontSize="14" /></Button>
         </Grid>
     </Border>
 </UserControl>

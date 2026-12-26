@@ -27,7 +27,9 @@
             </Grid>
         </TitleBar>
 
-        <NavigationView x:Name="Nav" Grid.Row="1" IsBackButtonVisible="Collapsed" IsPaneToggleButtonVisible="False"
+        <!-- In a contrast theme the menu needs no black strips behind its words. The pages keep them: a row that is chosen or
+             pointed at has the theme's own colour behind ours. -->
+        <NavigationView x:Name="Nav" HighContrastAdjustment="None" Grid.Row="1" IsBackButtonVisible="Collapsed" IsPaneToggleButtonVisible="False"
                         OpenPaneLength="264" CompactModeThresholdWidth="560" ExpandedModeThresholdWidth="900"
                         SelectionChanged="Go" IsSettingsVisible="True">
             <NavigationView.PaneCustomContent>
@@ -73,7 +75,7 @@
                     <Button.KeyboardAccelerators><KeyboardAccelerator Key="O" Modifiers="Control" /></Button.KeyboardAccelerators>
                 </Button>
             </NavigationView.PaneFooter>
-            <Grid RowDefinitions="Auto,Auto,*">
+            <Grid HighContrastAdjustment="Auto" RowDefinitions="Auto,Auto,*">
                 <shell:Glow Grid.RowSpan="3" />
                 <people:CallBar x:Name="CallBar" />
                 <InfoBar x:Name="NotSaved" Grid.Row="1" Severity="Warning" IsClosable="False" CornerRadius="12" Margin="20,14,20,0">
