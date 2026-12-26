@@ -621,6 +621,14 @@ pub(super) fn apply_lan_packet(
                 // liveness, what it proved and was sent. (Outside the config
                 // lock: stopping a share waits on the main loop.)
                 crate::device_links::peers::forget_peer(&device_id);
+                // Said once: otherwise the device is simply gone from here.
+                let name = &binding.link.info.name;
+                super::state::push_event(
+                    &events,
+                    DaemonEvent::DeskNotice {
+                        message: format!("{name} ended the pairing. Pair again to use it here."),
+                    },
+                );
             }
             update_pair_state(&devices, &device_id, state, verification_key);
             if state == PairState::RequestedByPeer {

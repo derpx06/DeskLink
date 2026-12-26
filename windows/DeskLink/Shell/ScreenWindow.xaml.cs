@@ -56,7 +56,7 @@ public sealed partial class ScreenWindow : Window
         AppWindow.TitleBar.PreferredTheme = TitleBarTheme.Dark;
         AppWindow.SetIcon("Assets/DeskLink.ico");
         Fit(9, 20);
-        Desk.Changed += DrawHead;
+        Desk.Changed += Known;
         Desk.Happened += Heard;
         look.Tick += (_, _) => Look();
         Root.PreviewKeyDown += WindowKey;
@@ -74,7 +74,7 @@ public sealed partial class ScreenWindow : Window
     {
         look.Stop();
         LetGo();
-        Desk.Changed -= DrawHead;
+        Desk.Changed -= Known;
         Desk.Happened -= Heard;
         Picture.Show(null);
         Desk.Call("viewer_close", device);
@@ -84,6 +84,13 @@ public sealed partial class ScreenWindow : Window
     void Heard(string what, JsonNode? value)
     {
         if (what == "picture" && value!.GetValue<string>() == device) Look();
+    }
+
+    /// <summary>No longer paired: nothing will ever show here again.</summary>
+    void Known()
+    {
+        if (Desk.Paired.Any(d => d.Id == device)) DrawHead();
+        else Close();
     }
 
     void DrawHead()

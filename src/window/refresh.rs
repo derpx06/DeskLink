@@ -134,6 +134,7 @@ impl DesklinkWindow {
                             DaemonCommand::SendMousepadRequest(id, payload)
                         }
                         "stop-phone" => DaemonCommand::StopPhoneRemoteControl(id),
+                        "unpair" => DaemonCommand::Unpair(id),
                         // "tap X Y" on the phone, through the real lease path.
                         "tap" => {
                             let mut parts = arg.split(' ').filter_map(|v| v.parse::<i64>().ok());

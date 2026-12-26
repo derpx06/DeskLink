@@ -37,6 +37,9 @@ pub(crate) fn should_surface_send_error(error: &str) -> bool {
 pub(crate) const NOT_REACHABLE: &str =
     "Can't reach the device. Check that it's on and on your network.";
 
+/// A send to a device whose pairing is gone, in the person's words.
+pub(crate) const NOT_PAIRED: &str = "This device is no longer paired. Pair it again to use it.";
+
 /// Serialises ready sends against queue flushes (see [`FeatureTransport::send`]
 /// and [`FeatureTransport::flush_queue`]): global, held only for a check and a
 /// channel write.
@@ -118,7 +121,7 @@ impl FeatureTransport {
             .feature_transport_snapshot(binding)
             .map_err(|error| error.to_string())?;
         if !snapshot.paired {
-            return Err("Device must be paired before sending DeskLink features".to_string());
+            return Err(NOT_PAIRED.to_string());
         }
         Ok(Self {
             sessions: Arc::clone(sessions),

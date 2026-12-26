@@ -283,6 +283,11 @@ class PairingHandler(private val device: Device, private val callback: PairingCa
                 PairState.Paired -> {
                     state = PairState.NotPaired
                     callback.unpaired(device)
+                    // Said once: otherwise the computer is simply gone from here.
+                    val said = device.context.getString(R.string.pairing_ended_there, device.name)
+                    android.os.Handler(android.os.Looper.getMainLooper()).post {
+                        org.desklink.mobile.ui.compose.components.DeskToast.show(device.context, said, true)
+                    }
                 }
             }
         }

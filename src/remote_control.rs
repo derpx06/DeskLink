@@ -547,8 +547,16 @@ pub fn show_remote_control_dialog(
             };
             tick.set(tick.get().wrapping_add(1));
             if tick.get() % 10 == 1 {
+                let view = daemon.devices().into_iter().find(|d| d.id == *device);
+                // No longer paired: nothing will ever show here again.
+                if seen_view.borrow().is_some() && !view.as_ref().is_some_and(|view| view.trusted) {
+                    if let Some(window) = picture.root().and_downcast::<gtk::Window>() {
+                        window.close();
+                    }
+                    return glib::ControlFlow::Break;
+                }
                 if let Some(title) = title.upgrade() {
-                    if let Some(view) = daemon.devices().into_iter().find(|d| d.id == *device) {
+                    if let Some(view) = view {
                         title.set_title(&view.name);
                         // Back, Home and Recents are a phone's own keys: a computer has none, and
                         // its handover says so (it lacks the mobile halves, such as unlock approval).

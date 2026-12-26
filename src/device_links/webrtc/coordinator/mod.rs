@@ -482,7 +482,7 @@ pub(crate) fn send_feature_packet(
         return Err("DeskLink session was replaced before feature send".to_string());
     }
     if !transport.paired {
-        return Err("Device must be paired before sending DeskLink features".to_string());
+        return Err(crate::device_links::transport::NOT_PAIRED.to_string());
     }
     if !transport.web_rtc_ready {
         return Err(

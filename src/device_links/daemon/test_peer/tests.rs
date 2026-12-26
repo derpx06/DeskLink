@@ -1184,6 +1184,14 @@ fn an_unpair_that_arrives_on_a_superseded_link_is_honoured() {
     );
     assert!(!desktop.is_trusted());
     assert_eq!(desktop.pair_state(), PairState::NotPaired);
+    let events = desktop.events.lock().unwrap();
+    assert!(
+        matches!(
+            events.last(),
+            Some(crate::device_links::daemon::DaemonEvent::DeskNotice { message }) if message.contains("ended the pairing")
+        ),
+        "the person is told, once: {events:?}"
+    );
 }
 
 /// The notice is damped: a peer that still believes it is paired will send
