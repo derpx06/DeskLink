@@ -638,10 +638,20 @@ fn style(text: &str, sel: (usize, usize), mark: &marks::Mark, on: Option<bool>) 
         at += line.chars().count();
         out.push_str(&line);
     }
+    // Only what differs is replaced: the rest of the text is not touched.
+    let old: Vec<char> = chars_of(text, start, doc.end_of(*bottom)).chars().collect();
+    let new: Vec<char> = out.chars().collect();
+    let same = old.iter().zip(&new).take_while(|(a, b)| a == b).count();
+    let tail = old[same..]
+        .iter()
+        .rev()
+        .zip(new[same..].iter().rev())
+        .take_while(|(a, b)| a == b)
+        .count();
     Edit {
-        start,
-        end: doc.end_of(*bottom),
-        text: out,
+        start: start + same,
+        end: start + old.len() - tail,
+        text: new[same..new.len() - tail].iter().collect(),
         select: select.unwrap_or(sel),
     }
 }
@@ -883,8 +893,14 @@ pub(crate) fn set_link(text: &str, sel: (usize, usize), address: &str) -> Edit {
     let mark = marks::mark("[", &format!("]({address})"));
     let mut edit = style(text, sel, &mark, Some(true));
     // What is typed next goes after the link, not over its words.
-    let done: String = edit.text.chars().skip(edit.select.1 - edit.start).collect();
-    if done.starts_with(&mark.1) {
+    let after: String = text
+        .chars()
+        .take(edit.start)
+        .chain(edit.text.chars())
+        .chain(text.chars().skip(edit.end))
+        .skip(edit.select.1)
+        .collect();
+    if after.starts_with(&mark.1) {
         edit.select.1 += mark.1.chars().count();
     }
     edit.select.0 = edit.select.1;
