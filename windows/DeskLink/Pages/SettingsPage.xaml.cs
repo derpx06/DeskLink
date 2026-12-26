@@ -96,10 +96,13 @@ public sealed partial class SettingsPage : Page, ITakesOne
             at > 0 || Searching ? null : part.Line)))).ToList();
         rows.Follow(listed, row => row.Row.Key, (key, row) => new(key, row));
         Which.Text = Searching ? "Found" : opened is { } which ? all[which].Title : "";
-        var lost = Searching && listed.Count == 0;
-        Which.Visibility = Show.Unless(lost);
-        NoMatch.Visibility = Show.If(lost);
-        if (lost) NoMatch.Say($"Nothing matches \u201c{Search.Text.Trim()}\u201d", "Try another word.", "Clear search", () => { Search.Text = ""; Search.Focus(FocusState.Programmatic); });
+        // A section can be all about a paired device: before there is one its page says so instead of staying blank.
+        var none = listed.Count == 0;
+        Which.Visibility = Show.Unless(Searching && none);
+        NoMatch.Visibility = Show.If(none);
+        if (none) NoMatch.Glyph = Searching ? "\uE721" : "\uE8EA";
+        if (none && Searching) NoMatch.Say($"Nothing matches \u201c{Search.Text.Trim()}\u201d", "Try another word.", "Clear search", () => { Search.Text = ""; Search.Focus(FocusState.Programmatic); });
+        else if (none) NoMatch.Say("Pair a device first", "These settings are about a paired device.", "Pair a device", () => Frame.Navigate(typeof(PairPage)));
         drawing = false;
         Arrange();
     }
