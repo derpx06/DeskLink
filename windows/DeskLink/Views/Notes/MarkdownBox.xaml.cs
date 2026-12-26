@@ -149,6 +149,13 @@ public sealed partial class MarkdownBox : UserControl
         Box.Document.Selection.ScrollIntoView(PointOptions.Start);
     }
 
+    /// <summary>The caret goes where something is dropped, so that it is put there.</summary>
+    internal void Land(DragEventArgs e)
+    {
+        var at = Box.Document.GetRangeFromPoint(e.GetPosition(Box), PointOptions.ClientCoordinates).StartPosition;
+        Box.Document.Selection.SetRange(at, at);
+    }
+
     public new void Focus(FocusState how) => Box.Focus(how);
 
     // ── Changes ─────────────────────────────────────────────────────────────

@@ -76,6 +76,23 @@ pub(super) fn is_open() -> bool {
     OPEN.with(|slot| slot.borrow().is_some())
 }
 
+/// A letter typed on the page behind it: it opens the palette, and the ones that
+/// follow before the palette has the keyboard are added to it, not lost.
+pub(super) fn type_letter(window: &DesklinkWindow, letter: char) -> bool {
+    let open = OPEN.with(|slot| slot.borrow().clone());
+    match open {
+        Some(palette) if !letter.is_control() => {
+            palette
+                .entry
+                .set_text(&format!("{}{letter}", palette.entry.text()));
+            palette.entry.set_position(-1);
+        }
+        None if letter.is_alphanumeric() => toggle(window, &letter.to_string()),
+        _ => return false,
+    }
+    true
+}
+
 /// Whether the focus is in something the person types in, where Ctrl+F is
 /// theirs.
 pub(super) fn typing_in(window: &DesklinkWindow) -> bool {
@@ -944,6 +961,17 @@ mod tests {
                 Some(focus_before.upcast_ref::<gtk::Widget>()),
                 "the focus is given back"
             );
+
+            // Letters typed at once, before the palette has the keyboard.
+            for letter in ['s', 'e', 'c', '-'] {
+                assert!(type_letter(&window, letter));
+            }
+            pump();
+            assert_eq!(open_palette().entry.text(), "sec-");
+            assert_eq!(open_palette().entry.selection_bounds(), None);
+            toggle(&window, "");
+            pump();
+            assert!(!type_letter(&window, '-'), "only a letter opens it");
             drop(before);
         });
     }

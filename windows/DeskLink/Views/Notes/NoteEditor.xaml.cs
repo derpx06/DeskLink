@@ -407,7 +407,9 @@ public sealed partial class NoteEditor : UserControl
     async void Dropped(object sender, DragEventArgs e)
     {
         e.Handled = true;
-        if (note is { Trash: null, Id: var to } && Model.Files.Holds(e)) await Attach(to, Only(await Model.Files.Items(e)));
+        if (note is not { Trash: null, Id: var to } || !Model.Files.Holds(e)) return;
+        Text.Land(e);
+        await Attach(to, Only(await Model.Files.Items(e)));
     }
 
     /// <summary>A title takes words; a file or a picture goes with the note.</summary>

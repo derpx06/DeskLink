@@ -454,12 +454,16 @@ impl Editor {
         let body = self.body.clone();
         drop.connect_leave(move |_| body.remove_css_class("dl-att-drop"));
         let (weak, body) = (Rc::downgrade(self), self.body.clone());
-        drop.connect_drop(move |_, value, _, _| {
+        drop.connect_drop(move |_, value, x, y| {
             body.remove_css_class("dl-att-drop");
             let Ok(list) = value.get::<gdk::FileList>() else {
                 return false;
             };
             let paths: Vec<PathBuf> = list.files().iter().filter_map(|file| file.path()).collect();
+            // On the line they were dropped on, not where the cursor happened to be.
+            let (_, y) =
+                body.window_to_buffer_coords(gtk::TextWindowType::Widget, x as i32, y as i32);
+            body.buffer().place_cursor(&body.line_at_y(y).0);
             if let Some(editor) = weak.upgrade() {
                 editor.attach_paths(paths);
             }

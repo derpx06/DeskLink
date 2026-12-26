@@ -456,15 +456,15 @@ impl Sidebar {
             let keys = gtk::EventControllerKey::new();
             let window = win.downgrade();
             keys.connect_key_pressed(move |_, key, _, state| {
-                let letter = key.to_unicode().filter(|c| c.is_alphanumeric());
                 let plain = !state.intersects(
                     gtk::gdk::ModifierType::CONTROL_MASK
                         | gtk::gdk::ModifierType::ALT_MASK
                         | gtk::gdk::ModifierType::SUPER_MASK,
                 );
-                match (letter, window.upgrade()) {
-                    (Some(letter), Some(window)) if plain && !super::palette::is_open() => {
-                        super::palette::toggle(&window, &letter.to_string());
+                match (key.to_unicode(), window.upgrade()) {
+                    (Some(letter), Some(window))
+                        if plain && super::palette::type_letter(&window, letter) =>
+                    {
                         glib::Propagation::Stop
                     }
                     _ => glib::Propagation::Proceed,
