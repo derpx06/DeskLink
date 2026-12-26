@@ -260,7 +260,11 @@ impl DesklinkWindow {
                         &device_name,
                         message.as_deref(),
                     )));
-                    self.show_feature_toast(&format!("Nudge from {device_name}"));
+                    // The words matter: a computer says this way why a click did nothing.
+                    self.show_feature_toast(&match message {
+                        Some(words) => format!("{device_name}: {words}"),
+                        None => format!("Nudge from {device_name}"),
+                    });
                 }
                 DaemonEvent::FindPhoneReceived {
                     device_id,
