@@ -70,6 +70,17 @@ public partial class App : Application
         Engine.Desk.Seen(Main.AppWindow.IsVisible);
         Toasts.Started(by);
         Asked(by);
+        _ = Task.Run(ClearOldFiles);
+    }
+
+    /// <summary>What an update could only rename, because an open terminal still ran from it (DeskLink.iss, Discard).</summary>
+    static void ClearOldFiles()
+    {
+        foreach (var old in Directory.EnumerateFiles(AppContext.BaseDirectory, "*.old"))
+        {
+            // Still in use: at another start.
+            try { File.Delete(old); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+        }
     }
 
     /// <summary>Started once more while it runs: from the Start menu, or by a press on a notification.</summary>
