@@ -211,6 +211,7 @@ public sealed partial class ScreenWindow : Window
 
     void Release(object sender, PointerRoutedEventArgs e)
     {
+        e.Handled = true;
         if (from is not { } start) return;
         if (swiping) Point(At(e.GetCurrentPoint(Touch).Position));
         // A long press is told once it has ended; the phone holds it for its own time.

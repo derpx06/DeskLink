@@ -367,6 +367,15 @@ public sealed partial class TerminalView : UserControl
         Send(() => Desk.Call("terminal_type", new JsonArray(id, words)));
     }
 
+    /// <summary>
+    /// When a click's button comes up, the scroller around the page takes the keyboard for itself, and what is typed next went
+    /// nowhere. (A release that is handled stops that too, and with it the double click.)
+    /// </summary>
+    void Losing(UIElement sender, LosingFocusEventArgs e)
+    {
+        if (e.NewFocusedElement is ScrollViewer) e.TryCancel();
+    }
+
     void Focused(object sender, RoutedEventArgs e)
     {
         focused = Keys.FocusState != FocusState.Unfocused;

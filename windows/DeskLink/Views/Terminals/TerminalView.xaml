@@ -9,7 +9,7 @@
         <Canvas IsHitTestVisible="False" Margin="12,8,4,8">
             <TextBox x:Name="Keys" Opacity="0" MinWidth="2" MinHeight="1" Padding="0" BorderThickness="0" IsSpellCheckEnabled="False"
                      IsTextPredictionEnabled="False" AcceptsReturn="False" PreviewKeyDown="KeyPressed" TextChanged="Typed" Paste="Pasted"
-                     TextCompositionStarted="Composing" TextCompositionEnded="Composed" GotFocus="Focused" LostFocus="Focused" />
+                     TextCompositionStarted="Composing" TextCompositionEnded="Composed" GotFocus="Focused" LostFocus="Focused" LosingFocus="Losing" />
         </Canvas>
         <Border x:Name="Touch" Background="Transparent" PointerPressed="Press" PointerMoved="Move" PointerReleased="Release"
                 PointerCaptureLost="Lost" PointerWheelChanged="Wheel" ContextRequested="Menu" DoubleTapped="ChooseWord" />
