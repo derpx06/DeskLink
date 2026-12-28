@@ -1,6 +1,7 @@
 # DeskLink
+<img width="1024" height="500" alt="feature-graphic-1024x500" src="https://github.com/user-attachments/assets/2c98469a-4e59-40e8-9250-cb217750fcad" />
 
-Use your Android phone and your Linux desktop together (checked on GNOME, KDE
+Use your Android phone and your  desktop together (checked on GNOME, KDE
 Plasma, Xfce, Cinnamon, MATE and sway). DeskLink is a Rust, GTK 4 and libadwaita
 desktop app; it pairs with the DeskLink Android app (Android 7.0 or newer).
 
