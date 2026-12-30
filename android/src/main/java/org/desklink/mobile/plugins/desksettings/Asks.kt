@@ -281,8 +281,9 @@ object Asks {
             .setContentTitle(title)
             .setContentText(text)
             .setStyle(NotificationCompat.BigTextStyle().bigText(text))
-            // Heads-up: the channel is high importance; the priority is the same for Android 7.
+            // Heads-up (the channel is high importance; the priority is the same for Android 7), unless its banner is on the screen.
             .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setSilent(org.desklink.mobile.ui.MainActivity.shown)
             .setCategory(NotificationCompat.CATEGORY_RECOMMENDATION)
             .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
             .setPublicVersion(public)

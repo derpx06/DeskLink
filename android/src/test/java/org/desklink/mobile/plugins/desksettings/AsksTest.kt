@@ -152,6 +152,14 @@ class AsksTest {
     }
 
     @Test
+    fun theNoticeIsQuietOnlyWhileTheAppShowsItsBanner() {
+        fun quiet() = Asks.notice(app, DESK, "Desk", Asks.Feature.GLIDE).groupAlertBehavior == Notification.GROUP_ALERT_SUMMARY
+        assertFalse(quiet())
+        org.desklink.mobile.ui.MainActivity.shown = true
+        try { assertTrue(quiet()) } finally { org.desklink.mobile.ui.MainActivity.shown = false }
+    }
+
+    @Test
     fun aRepeatIsDroppedAndAFreshAskReplacesNeverStacks() {
         val p = plugin()
         var now = 1_000_000L

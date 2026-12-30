@@ -458,11 +458,13 @@ class MainActivity : AppCompatActivity(), OnSharedPreferenceChangeListener {
     }
 
     override fun onStop() {
+        shown = false
         org.desklink.mobile.plugins.notes.NotesStore.flush(this)
         super.onStop()
     }
 
     override fun onStart() {
+        shown = true
         super.onStart()
         org.desklink.mobile.helpers.CrashLoop.clear(this)
         BackgroundService.Start(applicationContext)
@@ -2063,6 +2065,11 @@ class MainActivity : AppCompatActivity(), OnSharedPreferenceChangeListener {
     }
 
     companion object {
+        /** On the screen now, with the banners of what a computer asks: their notifications need not pop up over them. */
+        @Volatile
+        var shown = false
+            internal set
+
         /** The system's "tile preferences" intent for the clipboard tile (a long-press on it). */
         @JvmStatic
         fun isClipboardTileLongPress(intent: Intent): Boolean {
