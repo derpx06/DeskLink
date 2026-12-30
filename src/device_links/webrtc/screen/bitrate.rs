@@ -662,10 +662,52 @@ pub(super) struct ChainStats {
     pub(super) keyframes: Arc<AtomicU64>,
     /// `GstForceKeyUnit` requests (the phone's PLI/FIR) reaching the encoder.
     pub(super) key_requests: Arc<AtomicU64>,
+    /// Since the last line, per frame: from its capture to the encoder, in the encoder, sending the one before
+    /// (µs each), and its bytes. Uneven steps are what the phone's jitter buffer has to wait out.
+    steps: Arc<Mutex<[Step; 4]>>,
+}
+
+/// How many, their sum and the largest.
+#[derive(Clone, Copy, Default)]
+struct Step(u64, u64, u64);
+
+impl Step {
+    fn add(&mut self, value: u64) {
+        *self = Self(self.0 + 1, self.1 + value, self.2.max(value));
+    }
+
+    /// Average and largest, in thousands.
+    fn line(self) -> String {
+        format!("{}/{}", self.1 / self.0.max(1) / 1000, self.2 / 1000)
+    }
 }
 
 impl ChainStats {
-    pub(super) fn watch(&self, queue_sink: &Option<gst::Pad>, encoder: &gst::Element) {
+    pub(super) fn watch(
+        &self,
+        queue_sink: &Option<gst::Pad>,
+        encoder: &gst::Element,
+        pace: &Arc<Pace>,
+    ) {
+        let entered = Arc::new(Mutex::new(std::time::Instant::now()));
+        if let Some(pad) = encoder.static_pad("sink") {
+            let (steps, entered) = (Arc::clone(&self.steps), Arc::clone(&entered));
+            let (clock, pace) = (encoder.downgrade(), Arc::clone(pace));
+            pad.add_probe(gst::PadProbeType::BUFFER, move |_, info| {
+                let captured = info.buffer().and_then(|buffer| buffer.pts());
+                let now = clock
+                    .upgrade()
+                    .and_then(|encoder| encoder.current_running_time());
+                if let (Some(captured), Some(now), Ok(mut steps)) = (captured, now, steps.lock()) {
+                    steps[0].add(now.saturating_sub(captured).useconds());
+                    steps[2].add(pace.took() * 1000);
+                }
+                if let Ok(mut entered) = entered.lock() {
+                    *entered = std::time::Instant::now();
+                }
+                gst::PadProbeReturn::Ok
+            });
+        }
         if let Some(pad) = queue_sink {
             let offered = Arc::clone(&self.offered);
             pad.add_probe(gst::PadProbeType::BUFFER, move |_, _| {
@@ -677,9 +719,14 @@ impl ChainStats {
             return;
         };
         let (encoded, keyframes) = (Arc::clone(&self.encoded), Arc::clone(&self.keyframes));
+        let steps = Arc::clone(&self.steps);
         pad.add_probe(gst::PadProbeType::BUFFER, move |_, info| {
             if let Some(gst::PadProbeData::Buffer(buffer)) = &info.data {
                 encoded.fetch_add(1, Ordering::Relaxed);
+                if let (Ok(entered), Ok(mut steps)) = (entered.lock(), steps.lock()) {
+                    steps[1].add(entered.elapsed().as_micros() as u64);
+                    steps[3].add(buffer.size() as u64);
+                }
                 if !buffer.flags().contains(gst::BufferFlags::DELTA_UNIT) {
                     keyframes.fetch_add(1, Ordering::Relaxed);
                 }
@@ -701,8 +748,17 @@ impl ChainStats {
     }
 
     fn line(&self) -> String {
+        let [wait, encode, send, size] = self
+            .steps
+            .lock()
+            .map(|mut steps| std::mem::take(&mut *steps))
+            .unwrap_or_default();
         format!(
-            "offered {} encoded {} keyframes {} key requests {}",
+            "wait {} encode {} send {} ms, {} KB, offered {} encoded {} keyframes {} key requests {}",
+            wait.line(),
+            encode.line(),
+            send.line(),
+            size.line(),
             self.offered.load(Ordering::Relaxed),
             self.encoded.load(Ordering::Relaxed),
             self.keyframes.load(Ordering::Relaxed),

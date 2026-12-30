@@ -167,8 +167,9 @@ pub(crate) fn encoder_chain(
     encoder.set_property("cpu-used", -6i32);
     encoder.set_property("target-bitrate", START_BITRATE as i32);
     // Keyframes come on the decoder's request (throttled); this is only the
-    // safety net for a request that never arrives.
-    encoder.set_property("keyframe-max-dist", fps * 10);
+    // safety net for a request that never arrives. Rarely: each is many times a
+    // normal frame and comes late for it, which shows as a hitch.
+    encoder.set_property("keyframe-max-dist", fps * 60);
     // Low-latency rate control: libvpx defaults buffer 4–6 s of data,
     // which lets bursts queue instead of shrinking quality.
     let cores = std::thread::available_parallelism().map_or(1, usize::from);

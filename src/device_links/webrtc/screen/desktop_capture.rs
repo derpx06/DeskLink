@@ -267,7 +267,7 @@ impl DesktopScreenCapture {
                 }
             });
             if crate::debug_logging() {
-                chain_stats.watch(&queue_sink, &encoder);
+                chain_stats.watch(&queue_sink, &encoder, &pace);
             }
             if let Err(error) = src_pad.link(&sink_pad) {
                 return fail(format!(

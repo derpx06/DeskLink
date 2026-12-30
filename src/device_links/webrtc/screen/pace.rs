@@ -243,6 +243,10 @@ impl Pace {
         });
     }
 
+    pub(super) fn took(&self) -> u64 {
+        self.took.load(Ordering::Relaxed)
+    }
+
     pub(super) fn left(&self) -> u64 {
         self.left.load(Ordering::Relaxed)
     }
