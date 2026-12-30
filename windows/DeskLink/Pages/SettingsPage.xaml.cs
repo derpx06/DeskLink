@@ -33,6 +33,7 @@ public sealed partial class SettingsPage : Page, ITakesOne
         Loaded += (_, _) =>
         {
             Desk.Changed += Read;
+            Look.Changed += Read;
             SettingView.Turn += Turn;
             SettingView.Pressed += Press;
             SettingView.Placed += Place;
@@ -42,6 +43,7 @@ public sealed partial class SettingsPage : Page, ITakesOne
         Unloaded += (_, _) =>
         {
             Desk.Changed -= Read;
+            Look.Changed -= Read;
             SettingView.Turn -= Turn;
             SettingView.Pressed -= Press;
             SettingView.Placed -= Place;
@@ -155,7 +157,7 @@ public sealed partial class SettingsPage : Page, ITakesOne
 
     void Turn(SettingRow row, bool on)
     {
-        if (row.Key is "serif" or "compact") { Look.Set(row.Key, on); Read(); return; }
+        if (row.Key is "serif" or "compact") { Look.Set(row.Key, on); return; }
         // There is none yet to turn on: it is asked for first.
         if (row.Key == "password" && on) { AskPassword(row.Key); return; }
         Try(row.Key, () => Desk.Call("set", new JsonArray(Device, row.Key, on)));

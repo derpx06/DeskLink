@@ -402,7 +402,7 @@ pub(super) fn rows(facts: &Facts) -> Vec<Row> {
                     .trim()
             ),
             None => format!(
-                "On {name}, tap Desk screen to watch this screen and use the phone as its \
+                "On {name}, tap Desk screen to watch this screen and use {name} as its \
                  trackpad and keyboard."
             ),
         },

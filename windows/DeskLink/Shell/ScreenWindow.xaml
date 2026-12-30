@@ -40,7 +40,7 @@
             <StackPanel x:Name="Waiting" HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="12" Padding="32" MaxWidth="420">
                 <ProgressRing x:Name="Ring" Width="40" Height="40" HorizontalAlignment="Center" />
                 <views:DeviceArt x:Name="Art" Width="88" Height="88" Line="2.6" Opacity=".7" HorizontalAlignment="Center" Visibility="Collapsed" />
-                <TextBlock x:Name="Heading" Style="{StaticResource DlCardTitle}" HorizontalAlignment="Center" Margin="0,8,0,0" />
+                <TextBlock x:Name="Heading" Style="{StaticResource DlCardTitle}" HorizontalAlignment="Center" TextAlignment="Center" Margin="0,8,0,0" />
                 <TextBlock x:Name="Words" Style="{StaticResource DlDim}" HorizontalAlignment="Center" TextAlignment="Center" theme:Live.Says="Polite" />
                 <Button x:Name="Again" Content="Ask again" Style="{StaticResource AccentButtonStyle}" HorizontalAlignment="Center" Margin="0,8,0,0" Click="AskAgain" />
             </StackPanel>

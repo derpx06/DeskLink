@@ -1624,7 +1624,11 @@ pub(crate) fn outline(text: &str) -> Vec<(usize, u8, String)> {
 
 /// (words, characters) of what a note shows, without the marks behind its look: "- [ ] milk" is one word.
 pub(crate) fn counts(text: &str) -> (usize, usize) {
-    let of = |text: &str| (text.split_whitespace().count(), text.chars().count());
+    // Line breaks are not counted, as on the phone.
+    let of = |text: &str| {
+        let shown = text.chars().filter(|c| *c != '\n').count();
+        (text.split_whitespace().count(), shown)
+    };
     // Not styled, so its marks are what it shows.
     if text.len() > STYLE_LIMIT {
         return of(text);
@@ -2635,15 +2639,15 @@ mod tests {
             outline(text),
             vec![(0, 1, "One".to_string()), (5, 2, "Two x".to_string())]
         );
-        assert_eq!(counts("a bc  d\ne"), (4, 9));
+        assert_eq!(counts("a bc  d\ne"), (4, 8));
         // Marks are not words; code is counted as it is written.
-        assert_eq!(counts("- [ ] milk\n- [x] bread\n- [ ] "), (2, 11));
-        assert_eq!(counts("## Plan\n1. **very** big\n> `so`\n---"), (4, 17));
-        assert_eq!(counts("```\n- [ ] x\n```"), (4, 9));
-        assert_eq!(counts("| a | b |\n|---|---|\n| c | d |"), (4, 12));
+        assert_eq!(counts("- [ ] milk\n- [x] bread\n- [ ] "), (2, 9));
+        assert_eq!(counts("## Plan\n1. **very** big\n> `so`\n---"), (4, 14));
+        assert_eq!(counts("```\n- [ ] x\n```"), (4, 7));
+        assert_eq!(counts("| a | b |\n|---|---|\n| c | d |"), (4, 10));
         assert_eq!(
             counts("<details>\n<summary>More</summary>\nin it\n</details>"),
-            (3, 12)
+            (3, 9)
         );
     }
 }

@@ -129,7 +129,6 @@ mod tests {
             "On the \
                    phone, turn off battery limits",
             "from the phone's camera",
-            "use the phone as its",
             "On your phone: touch and hold",
             "no phone paired",
             "paired phones known",

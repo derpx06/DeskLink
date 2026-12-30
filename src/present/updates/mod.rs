@@ -47,7 +47,7 @@ pub(crate) const ALL_VERSIONS: &str = "All versions";
 pub(crate) const ALL_VERSIONS_SUB: &str = "See what is new and download it from GitHub";
 pub(crate) const SHARE_NOTE: &str =
     "DeskLink asks its update server for the newest version once a day. Nothing about \
-                 you, this computer or your phones is sent; like any website, the server sees your \
+                 you, this computer or your devices is sent; like any website, the server sees your \
                  network address. The answer is signed, and anything else is ignored.";
 pub(crate) const GROUP_TITLE: &str = "Updates";
 pub(crate) const WHAT_A_CHECK_SENDS: &str = "What a check sends";

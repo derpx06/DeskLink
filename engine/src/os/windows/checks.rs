@@ -90,8 +90,8 @@ fn rows(facts: &Facts) -> Vec<Check> {
             "share",
             "Share this screen and let the device control it",
             has("d3d11screencapturesrc") && has("vp8enc"),
-            "DeskLink asks here before a device sees the screen. Apps run as administrator, the lock screen and \
-             Windows' permission questions can be seen or used only here.",
+            "DeskLink asks here before a device sees the screen. Administrator windows, the lock screen and \
+             permission prompts can be used only here, unless you turn on Full control for it.",
             REPAIR,
         ),
         part(

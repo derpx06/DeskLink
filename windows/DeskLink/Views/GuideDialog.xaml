@@ -4,7 +4,7 @@
                xmlns:model="using:DeskLink.Model"
                xmlns:find="using:DeskLink.Views.Find"
                xmlns:theme="using:DeskLink.Theme"
-               CloseButtonText="Close" DefaultButton="None"
+               CloseButtonText="Close" DefaultButton="Close"
                Style="{StaticResource DefaultContentDialogStyle}">
     <Grid Width="452" Height="500" RowDefinitions="Auto,*" RowSpacing="12">
         <TextBlock x:Name="Line" Style="{StaticResource DlDim}" TextWrapping="Wrap" />

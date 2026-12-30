@@ -28,6 +28,7 @@
     <Style x:Key="DlCardTitle" TargetType="TextBlock">
         <Setter Property="FontFamily" Value="{ThemeResource DlSerif}" />
         <Setter Property="FontSize" Value="28" />
+        <Setter Property="TextWrapping" Value="Wrap" />
         <Setter Property="Foreground" Value="{ThemeResource DlTextBrush}" />
         <Setter Property="AutomationProperties.HeadingLevel" Value="Level2" />
     </Style>

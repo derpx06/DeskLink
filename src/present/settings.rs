@@ -335,7 +335,7 @@ fn cannot(kind: &Kind, device: Option<&DeviceView>, phone: &str) -> Option<Strin
             .unavailable()
             .map(|reason| reason.to_string()),
         "dnd" if crate::device_links::dnd::desk_state().is_none() => {
-            Some("This desktop has no Do Not Disturb that DeskLink can switch".to_string())
+            Some("This computer has no Do Not Disturb that DeskLink can switch".to_string())
         }
         #[cfg(not(target_os = "linux"))]
         "unlock" => crate::platform::reason("unlock").map(|reason| reason.to_string()),
@@ -585,7 +585,7 @@ pub(crate) const PARTS: [&[Part]; 6] = [
         ),
         part(
             "Calls",
-            "Answer, decline and end {phone}'s calls here.",
+            "Answer, decline and end {phone}'s calls here",
             &[
                 "talk_here",
                 "pause_music",

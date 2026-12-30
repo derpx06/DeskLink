@@ -196,7 +196,7 @@ pub(crate) fn cards(facts: &Facts) -> Vec<Card> {
         "desklink-desktop-windows-symbolic",
         "See your computer's screen on the device",
         format!(
-            "On {name}, tap Desk screen to watch this screen and use the phone as its \
+            "On {name}, tap Desk screen to watch this screen and use {name} as its \
              trackpad and keyboard."
         ),
         Needs::Pair,

@@ -124,7 +124,7 @@ impl Now<'_> {
                     "guide",
                     "open",
                     crate::present::guide::TITLE,
-                    crate::present::guide::SUBTITLE,
+                    crate::present::guide::SUBTITLE.trim_end_matches('.'),
                 ),
                 self.said(key, "open"),
             ],
