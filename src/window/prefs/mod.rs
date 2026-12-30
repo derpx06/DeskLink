@@ -1136,6 +1136,13 @@ pub(super) fn debug_dialog(anchor: &impl IsA<gtk::Widget>, name: &str) {
 /// Debug e2e: `settings-page list|N|search`, to walk the pages in a screenshot.
 #[cfg(debug_assertions)]
 pub(super) fn debug_open(id: &str, arg: &str) {
+    // "N.P": section N at its part P, where Settings opens next (as a link does it).
+    if let Some((section, part)) = id.split_once('.') {
+        if let (Ok(section), Ok(part)) = (section.parse::<usize>(), part.parse::<usize>()) {
+            show_group(section | ((part + 1) << 8));
+        }
+        return;
+    }
     let Some(nav) = NAV.with(|slot| slot.borrow().upgrade()) else {
         return;
     };
@@ -1166,13 +1173,8 @@ pub(super) fn debug_open(id: &str, arg: &str) {
                 search.set_text(&arg.replace('_', " "));
             }
         }
-        // "N" opens a section, "N.P" its part P (a link, as a deep link does).
         number => {
-            if let Some((section, part)) = number.split_once('.') {
-                if let (Ok(section), Ok(part)) = (section.parse::<usize>(), part.parse::<usize>()) {
-                    show_group(section | ((part + 1) << 8));
-                }
-            } else if let Ok(index) = number.parse::<usize>() {
+            if let Ok(index) = number.parse::<usize>() {
                 nav.push_by_tag(&tag(index));
             }
         }

@@ -332,8 +332,6 @@ impl Page {
             .vscrollbar_policy(gtk::PolicyType::Never)
             .propagate_natural_height(true)
             .hexpand(true)
-            // A visible scrollbar is the cue that more chips are beside.
-            .overlay_scrolling(false)
             .build();
         // The chips and, at the end, how the list is ordered (newest first).
         let controls = gtk::Box::builder()
@@ -342,7 +340,9 @@ impl Page {
             .build();
         controls.append(&chips);
         let sort = text("SORT \u{b7} NEWEST", &["dl-micro"]);
-        sort.set_valign(gtk::Align::Center);
+        // As high as a chip, from the top: a narrow row is higher, for the scrollbar.
+        sort.set_valign(gtk::Align::Start);
+        sort.set_height_request(38);
         controls.append(&sort);
 
         let history = gtk::Box::builder()
