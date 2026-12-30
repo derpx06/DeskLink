@@ -71,6 +71,7 @@ public sealed partial class SettingView : UserControl
         Button.Content = button;
         Switch.Visibility = Show.If(row.Kind == "switch");
         Switch.IsEnabled = !row.Blocked;
+        if (row.Blocked) until = 0;
         Switch.IsOn = Environment.TickCount64 < until ? asked : row.On;
         On.Visibility = Show.If(row.Kind is "open" or "device");
         // What is read out: a switch alone says nothing of what it switches.

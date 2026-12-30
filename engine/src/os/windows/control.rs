@@ -378,6 +378,15 @@ impl Asking {
     }
 }
 
+/// Whether an administrator's answer about this device is being waited for.
+pub(crate) fn asking(device: &str) -> bool {
+    ASKING
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .as_deref()
+        == Some(device)
+}
+
 impl Drop for Asking {
     fn drop(&mut self) {
         *ASKING.lock().unwrap_or_else(PoisonError::into_inner) = None;
@@ -444,18 +453,18 @@ pub(crate) fn turn(
     device: &str,
     name: &str,
     on: bool,
-    done: impl FnOnce(Option<String>) + Send + 'static,
+    changed: impl Fn(Option<String>) + Send + 'static,
 ) {
     let (device, name) = (device.to_string(), name.to_string());
     let _ = std::thread::Builder::new()
         .name("desklink-control-on".into())
         .spawn(move || {
             let result = if on {
-                turn_on(&device, &name)
+                turn_on(&device, &name, || changed(None))
             } else {
                 turn_off(&device)
             };
-            done(result.err());
+            changed(result.err());
         });
 }
 
@@ -473,13 +482,14 @@ fn turn_off(device: &str) -> Result<(), String> {
     Ok(())
 }
 
-fn turn_on(device: &str, name: &str) -> Result<(), String> {
+fn turn_on(device: &str, name: &str, waiting: impl FnOnce()) -> Result<(), String> {
     let given = certificate(device).ok_or("Pair this device again first.")?;
     // Turned off before and the helper not told yet: it stays off unless this ends with a yes, and is not told meanwhile.
     // One question at a time.
     static ONE: Mutex<()> = Mutex::new(());
     let _one = ONE.lock().unwrap_or_else(PoisonError::into_inner);
     let asking = Asking::about(device);
+    waiting();
     let program = std::env::current_exe()
         .ok()
         .and_then(|exe| Some(exe.parent()?.join(PROGRAM)))

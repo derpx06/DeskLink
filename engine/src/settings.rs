@@ -77,6 +77,12 @@ impl Now<'_> {
         };
         let mut row = row("full_control", "switch", "Full control", &line);
         row["on"] = json!(on);
+        // Shown while the question is open, so the row changes, and is drawn again, whatever the answer is.
+        #[cfg(windows)]
+        if crate::os::control::asking(self.id()) {
+            row["line"] = json!("Waiting for a yes on this computer\u{2026}");
+            (row["on"], row["blocked"]) = (json!(true), json!(true));
+        }
         row
     }
 
