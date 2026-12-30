@@ -22,7 +22,7 @@
             <StackPanel Spacing="8">
                 <TextBlock Text="What's new" Style="{StaticResource DlStrong}" AutomationProperties.HeadingLevel="Level2" />
                 <TextBlock x:Name="Lead" Style="{StaticResource DlBody}" />
-                <ItemsRepeater x:Name="News">
+                <ItemsRepeater TabFocusNavigation="Local" x:Name="News">
                     <ItemsRepeater.Layout><StackLayout Spacing="6" /></ItemsRepeater.Layout>
                     <ItemsRepeater.ItemTemplate>
                         <DataTemplate x:DataType="x:String">
@@ -41,7 +41,7 @@
             <StackPanel Spacing="8">
                 <TextBlock Text="Credits" Style="{StaticResource DlStrong}" AutomationProperties.HeadingLevel="Level2" />
                 <TextBlock x:Name="Mine" Style="{StaticResource DlSmall}" />
-                <ItemsRepeater x:Name="Notices">
+                <ItemsRepeater TabFocusNavigation="Local" x:Name="Notices">
                     <ItemsRepeater.Layout><StackLayout Spacing="8" /></ItemsRepeater.Layout>
                     <ItemsRepeater.ItemTemplate>
                         <DataTemplate x:DataType="model:Licence">

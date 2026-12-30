@@ -81,7 +81,7 @@
                                 <FontIcon Glyph="&#xE7F8;" FontSize="18" Foreground="{ThemeResource DlDimBrush}" />
                                 <StackPanel Grid.Column="1"><TextBlock Text="This computer" Style="{StaticResource DlStrong}" /><TextBlock Text="Open here" Style="{StaticResource DlSmall}" /></StackPanel>
                             </Grid>
-                            <ItemsRepeater x:Name="On">
+                            <ItemsRepeater TabFocusNavigation="Local" x:Name="On">
                                 <ItemsRepeater.Layout><StackLayout Spacing="8" /></ItemsRepeater.Layout>
                                 <ItemsRepeater.ItemTemplate>
                                     <DataTemplate x:DataType="model:TerminalUser">

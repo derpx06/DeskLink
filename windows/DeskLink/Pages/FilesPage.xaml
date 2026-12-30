@@ -41,7 +41,7 @@
 
                 <views:BucketCard x:Name="Bucket" />
 
-                <ItemsRepeater x:Name="Failed">
+                <ItemsRepeater TabFocusNavigation="Local" x:Name="Failed">
                     <ItemsRepeater.Layout><StackLayout Spacing="8" /></ItemsRepeater.Layout>
                     <ItemsRepeater.ItemTemplate>
                         <DataTemplate x:DataType="model:Failure">

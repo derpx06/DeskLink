@@ -9,7 +9,7 @@
     <Grid Width="452" Height="440">
         <ProgressRing x:Name="Looking" Width="32" Height="32" />
         <ScrollViewer x:Name="Scroll" Padding="0,0,16,0" Visibility="Collapsed">
-            <ItemsRepeater x:Name="Rows">
+            <ItemsRepeater TabFocusNavigation="Local" x:Name="Rows">
                 <ItemsRepeater.Layout><StackLayout /></ItemsRepeater.Layout>
                 <ItemsRepeater.ItemTemplate>
                     <DataTemplate x:DataType="model:CheckRow">

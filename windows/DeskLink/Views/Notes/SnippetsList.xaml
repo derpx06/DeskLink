@@ -10,7 +10,7 @@
             <Button x:Name="AddIt" Grid.Column="1" Content="Add" Style="{StaticResource AccentButtonStyle}" IsEnabled="False" Click="AddNew" />
         </Grid>
         <Border x:Name="Card" Style="{StaticResource DlCard}" Padding="8">
-            <ItemsRepeater x:Name="Rows">
+            <ItemsRepeater TabFocusNavigation="Local" x:Name="Rows">
                 <ItemsRepeater.Layout><StackLayout /></ItemsRepeater.Layout>
                 <ItemsRepeater.ItemTemplate>
                     <DataTemplate x:DataType="model:SnippetEntry">

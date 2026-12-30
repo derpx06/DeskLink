@@ -4,7 +4,7 @@
              xmlns:model="using:DeskLink.Model" Width="280">
     <StackPanel Spacing="12">
         <TextBox x:Name="Typed" PlaceholderText="Number or name" MaxLength="32" FontSize="20" InputScope="TelephoneNumber" TextChanged="Type" KeyDown="Enter" AutomationProperties.Name="Number or contact name" />
-        <ItemsRepeater x:Name="Found">
+        <ItemsRepeater TabFocusNavigation="Local" x:Name="Found">
             <ItemsRepeater.Layout><StackLayout /></ItemsRepeater.Layout>
             <ItemsRepeater.ItemTemplate>
                 <DataTemplate x:DataType="model:DialMatch">
@@ -26,7 +26,7 @@
                 <TextBlock Text="Recent" Style="{StaticResource DlStrong}" VerticalAlignment="Center" AutomationProperties.HeadingLevel="Level2" />
                 <HyperlinkButton Grid.Column="1" Content="Clear" Style="{StaticResource DlLink}" Click="Forget" AutomationProperties.Name="Clear recent numbers" />
             </Grid>
-            <ItemsRepeater x:Name="Recent">
+            <ItemsRepeater TabFocusNavigation="Local" x:Name="Recent">
                 <ItemsRepeater.Layout><StackLayout /></ItemsRepeater.Layout>
                 <ItemsRepeater.ItemTemplate>
                     <DataTemplate x:DataType="x:String">

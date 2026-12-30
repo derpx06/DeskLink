@@ -17,7 +17,7 @@
             <AutoSuggestBox x:Name="Search" Grid.Column="1" PlaceholderText="Search notes" QueryIcon="Find" Width="240" HorizontalAlignment="Right" TextChanged="Searched" />
         </Grid>
         <ScrollViewer x:Name="TagRow" HorizontalScrollMode="Auto" HorizontalScrollBarVisibility="Hidden" VerticalScrollMode="Disabled" VerticalScrollBarVisibility="Disabled">
-            <ItemsRepeater x:Name="Tags">
+            <ItemsRepeater TabFocusNavigation="Local" x:Name="Tags">
                 <ItemsRepeater.Layout><StackLayout Orientation="Horizontal" Spacing="6" /></ItemsRepeater.Layout>
             </ItemsRepeater>
         </ScrollViewer>
@@ -29,7 +29,7 @@
             <SelectorBarItem Text="Open" IsSelected="True" /><SelectorBarItem Text="Done" /><SelectorBarItem Text="All" />
         </SelectorBar>
 
-        <ItemsRepeater x:Name="Cards">
+        <ItemsRepeater TabFocusNavigation="Local" x:Name="Cards">
             <ItemsRepeater.Layout><UniformGridLayout MinItemWidth="236" MinItemHeight="196" MinColumnSpacing="14" MinRowSpacing="14" ItemsStretch="Fill" /></ItemsRepeater.Layout>
             <ItemsRepeater.ItemTemplate>
                 <DataTemplate x:DataType="model:NoteEntry"><notes:NoteCardView Card="{x:Bind Value, Mode=OneWay}" Height="196" /></DataTemplate>
@@ -38,7 +38,7 @@
 
         <Border x:Name="ListCard" Style="{StaticResource DlCard}" Padding="8">
             <StackPanel>
-                <ItemsRepeater x:Name="Tasks">
+                <ItemsRepeater TabFocusNavigation="Local" x:Name="Tasks">
                     <ItemsRepeater.Layout><StackLayout /></ItemsRepeater.Layout>
                     <ItemsRepeater.ItemTemplate>
                         <DataTemplate x:DataType="model:TaskEntry">
@@ -54,7 +54,7 @@
                         </DataTemplate>
                     </ItemsRepeater.ItemTemplate>
                 </ItemsRepeater>
-                <ItemsRepeater x:Name="Reminders">
+                <ItemsRepeater TabFocusNavigation="Local" x:Name="Reminders">
                     <ItemsRepeater.Layout><StackLayout /></ItemsRepeater.Layout>
                     <ItemsRepeater.ItemTemplate>
                         <DataTemplate x:DataType="model:NoteReminder">

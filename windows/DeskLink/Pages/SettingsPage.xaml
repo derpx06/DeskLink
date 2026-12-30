@@ -41,7 +41,7 @@
                 <ScrollViewer x:Name="One" Grid.Row="1" Margin="0,0,-16,0" Padding="0,0,16,0">
                     <StackPanel Padding="0,0,0,32">
                         <TextBlock x:Name="Which" Style="{StaticResource DlCardTitle}" Margin="4,0,0,4" />
-                        <ItemsRepeater x:Name="Rows">
+                        <ItemsRepeater TabFocusNavigation="Local" x:Name="Rows">
                             <ItemsRepeater.Layout><StackLayout Spacing="4" /></ItemsRepeater.Layout>
                             <ItemsRepeater.ItemTemplate>
                                 <DataTemplate x:DataType="model:SettingEntry">

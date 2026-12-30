@@ -12,7 +12,7 @@
                 <TextBlock x:Name="From" Style="{StaticResource DlDim}" VerticalAlignment="Bottom" Margin="0,0,0,3" />
             </StackPanel>
             <ScrollViewer HorizontalScrollMode="Auto" HorizontalScrollBarVisibility="Auto" VerticalScrollMode="Disabled" VerticalScrollBarVisibility="Disabled">
-                <ItemsRepeater x:Name="Tiles" Margin="0,0,0,14">
+                <ItemsRepeater TabFocusNavigation="Local" x:Name="Tiles" Margin="0,0,0,14">
                     <ItemsRepeater.Layout><StackLayout Orientation="Horizontal" Spacing="12" /></ItemsRepeater.Layout>
                     <ItemsRepeater.ItemTemplate>
                         <DataTemplate x:DataType="model:HistoryFile">

@@ -11,13 +11,13 @@
         <ComboBox x:Name="Whose" HorizontalAlignment="Stretch" SelectionChanged="Pick" AutomationProperties.Name="Of which device" />
         <ScrollViewer x:Name="Scroll" Grid.Row="1" Height="420" Padding="0,0,16,0">
             <StackPanel>
-                <ItemsRepeater x:Name="Days">
+                <ItemsRepeater TabFocusNavigation="Local" x:Name="Days">
                     <ItemsRepeater.Layout><StackLayout /></ItemsRepeater.Layout>
                     <ItemsRepeater.ItemTemplate>
                         <DataTemplate x:DataType="model:PastDay">
                             <StackPanel Spacing="4" Margin="0,8,0,8">
                                 <TextBlock Text="{x:Bind Title}" Style="{StaticResource DlStrong}" AutomationProperties.HeadingLevel="Level2" />
-                                <ItemsRepeater ItemsSource="{x:Bind Rows}">
+                                <ItemsRepeater TabFocusNavigation="Local" ItemsSource="{x:Bind Rows}">
                                     <ItemsRepeater.Layout><StackLayout /></ItemsRepeater.Layout>
                                     <ItemsRepeater.ItemTemplate>
                                         <DataTemplate x:DataType="model:PastRow">

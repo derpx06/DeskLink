@@ -31,7 +31,7 @@
                 <FontIcon Glyph="&#xE72A;" FontSize="12" Foreground="{ThemeResource DlHintBrush}" AutomationProperties.AccessibilityView="Raw" />
                 <Border Background="{ThemeResource DlAccentSoftBrush}" CornerRadius="8" Padding="12,5"><TextBlock x:Name="To" Style="{StaticResource DlStrong}" Foreground="{ThemeResource DlOnAccentSoftBrush}" /></Border>
             </StackPanel>
-            <ItemsRepeater x:Name="News">
+            <ItemsRepeater TabFocusNavigation="Local" x:Name="News">
                 <ItemsRepeater.Layout><StackLayout Spacing="12" /></ItemsRepeater.Layout>
                 <ItemsRepeater.ItemTemplate>
                     <DataTemplate x:DataType="model:OfferNote">

@@ -9,7 +9,7 @@
     <Grid Width="452" Height="500" RowDefinitions="Auto,*" RowSpacing="12">
         <TextBlock x:Name="Line" Style="{StaticResource DlDim}" TextWrapping="Wrap" />
         <ScrollViewer Grid.Row="1" Padding="0,0,16,0">
-            <ItemsRepeater x:Name="Cards">
+            <ItemsRepeater TabFocusNavigation="Local" x:Name="Cards">
                 <ItemsRepeater.Layout><StackLayout /></ItemsRepeater.Layout>
                 <ItemsRepeater.ItemTemplate>
                     <DataTemplate x:DataType="model:GuideCard">
@@ -19,7 +19,7 @@
                                 <TextBlock Text="{x:Bind Title}" Style="{StaticResource DlStrong}" TextWrapping="Wrap" AutomationProperties.HeadingLevel="Level2" />
                                 <TextBlock Text="{x:Bind How}" Style="{StaticResource DlSmall}" TextWrapping="Wrap" />
                                 <TextBlock Text="{x:Bind NotNow}" Visibility="{x:Bind theme:Show.IfAny(NotNow)}" Style="{StaticResource DlSmall}" FontWeight="SemiBold" TextWrapping="Wrap" Margin="0,4,0,0" />
-                                <ItemsRepeater ItemsSource="{x:Bind Buttons}" Tag="{x:Bind Id}" Margin="0,6,0,0">
+                                <ItemsRepeater TabFocusNavigation="Local" ItemsSource="{x:Bind Buttons}" Tag="{x:Bind Id}" Margin="0,6,0,0">
                                     <ItemsRepeater.Layout><StackLayout Orientation="Horizontal" Spacing="8" /></ItemsRepeater.Layout>
                                     <ItemsRepeater.ItemTemplate>
                                         <DataTemplate x:DataType="x:String"><Button Content="{x:Bind}" Click="Press" /></DataTemplate>

@@ -12,7 +12,7 @@
                 <TextBlock Grid.Column="1" Text="{x:Bind From}" Style="{StaticResource DlSmall}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" />
             </Grid>
             <TextBlock x:Name="Words" Text="{x:Bind Item.Shown.Words}" Style="{StaticResource DlDim}" MaxLines="2" TextTrimming="CharacterEllipsis" Visibility="{x:Bind theme:Show.IfAny(Item.Shown.Words)}" />
-            <ItemsRepeater x:Name="Actions" Margin="0,6,0,0">
+            <ItemsRepeater TabFocusNavigation="Local" x:Name="Actions" Margin="0,6,0,0">
                 <ItemsRepeater.Layout><UniformGridLayout MinItemWidth="110" MinColumnSpacing="8" MinRowSpacing="8" /></ItemsRepeater.Layout>
                 <ItemsRepeater.ItemTemplate>
                     <DataTemplate x:DataType="x:String"><Button Content="{x:Bind}" Click="Act" HorizontalAlignment="Stretch" /></DataTemplate>

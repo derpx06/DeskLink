@@ -18,7 +18,7 @@
             </Grid>
         </Border>
         <Border x:Name="Card" Style="{StaticResource DlCard}" Padding="8">
-            <ItemsRepeater x:Name="Rows">
+            <ItemsRepeater TabFocusNavigation="Local" x:Name="Rows">
                 <ItemsRepeater.Layout><StackLayout /></ItemsRepeater.Layout>
                 <ItemsRepeater.ItemTemplate>
                     <DataTemplate x:DataType="model:ClipEntry">

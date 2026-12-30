@@ -49,7 +49,7 @@
                 </Border>
 
                 <!-- What waits for an answer, and what goes on now. -->
-                <ItemsRepeater x:Name="Asks">
+                <ItemsRepeater TabFocusNavigation="Local" x:Name="Asks">
                     <ItemsRepeater.Layout><StackLayout Spacing="8" /></ItemsRepeater.Layout>
                     <ItemsRepeater.ItemTemplate>
                         <DataTemplate x:DataType="model:Ask">
@@ -75,7 +75,7 @@
                 <StackPanel x:Name="Moving" Spacing="8" />
 
                 <!-- What is done most. -->
-                <ItemsRepeater x:Name="Tiles">
+                <ItemsRepeater TabFocusNavigation="Local" x:Name="Tiles">
                     <ItemsRepeater.Layout><UniformGridLayout MaximumRowsOrColumns="3" MinItemWidth="100" MinItemHeight="72" MinColumnSpacing="8" MinRowSpacing="8" ItemsStretch="Fill" /></ItemsRepeater.Layout>
                     <ItemsRepeater.ItemTemplate>
                         <DataTemplate x:DataType="views:QuickAction">
@@ -102,7 +102,7 @@
 
                 <!-- The latest from the device. -->
                 <Border x:Name="Notices" Style="{StaticResource DlCard}" CornerRadius="12" Padding="8,6">
-                    <ItemsRepeater x:Name="Latest">
+                    <ItemsRepeater TabFocusNavigation="Local" x:Name="Latest">
                         <ItemsRepeater.Layout><StackLayout /></ItemsRepeater.Layout>
                         <ItemsRepeater.ItemTemplate>
                             <DataTemplate x:DataType="model:NotificationEntry"><views:NotificationRow Item="{x:Bind Value.Item, Mode=OneWay}" /></DataTemplate>

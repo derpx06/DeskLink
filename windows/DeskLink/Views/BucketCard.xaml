@@ -42,7 +42,7 @@
                 </Grid>
             </Border>
 
-            <ItemsRepeater x:Name="Conflicts">
+            <ItemsRepeater TabFocusNavigation="Local" x:Name="Conflicts">
                 <ItemsRepeater.Layout><StackLayout Spacing="8" /></ItemsRepeater.Layout>
                 <ItemsRepeater.ItemTemplate>
                     <DataTemplate x:DataType="model:Conflict">

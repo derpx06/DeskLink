@@ -68,7 +68,7 @@
                 </Grid>
 
                 <!-- Something it asks to be allowed here. -->
-                <ItemsRepeater x:Name="Asks">
+                <ItemsRepeater TabFocusNavigation="Local" x:Name="Asks">
                     <ItemsRepeater.Layout><StackLayout /></ItemsRepeater.Layout>
                     <ItemsRepeater.ItemTemplate>
                         <DataTemplate x:DataType="model:Ask">
@@ -124,7 +124,7 @@
                     </Border>
 
                     <!-- What this computer itself still needs. -->
-                    <ItemsRepeater x:Name="Needs" Visibility="Collapsed">
+                    <ItemsRepeater TabFocusNavigation="Local" x:Name="Needs" Visibility="Collapsed">
                         <ItemsRepeater.Layout><StackLayout Spacing="8" /></ItemsRepeater.Layout>
                         <ItemsRepeater.ItemTemplate>
                             <DataTemplate x:DataType="model:Need">
@@ -164,7 +164,8 @@
                                         </StackPanel>
                                     </Grid>
                                 </Button>
-                                <ItemsRepeater x:Name="Chips" Grid.Row="2">
+                                <!-- Every ItemsRepeater here: its own default is one Tab stop for the whole list, and arrow keys do not reach every button. A style cannot say it: the control sets it itself. -->
+                                <ItemsRepeater TabFocusNavigation="Local" x:Name="Chips" Grid.Row="2">
                                     <ItemsRepeater.Layout>
                                         <UniformGridLayout x:Name="ChipsLayout" MinItemWidth="116" MinColumnSpacing="8" MinRowSpacing="8" ItemsStretch="Fill" />
                                     </ItemsRepeater.Layout>
@@ -196,7 +197,7 @@
                                     <HyperlinkButton x:Name="SeeAll" Grid.Column="1" Content="See all" Style="{StaticResource DlLink}" Click="SeeNotifications" />
                                 </Grid>
                                 <TextBlock x:Name="NoNotifications" Style="{StaticResource DlDim}" />
-                                <ItemsRepeater x:Name="Notifications">
+                                <ItemsRepeater TabFocusNavigation="Local" x:Name="Notifications">
                                     <ItemsRepeater.Layout><StackLayout /></ItemsRepeater.Layout>
                                     <ItemsRepeater.ItemTemplate>
                                         <DataTemplate x:DataType="model:NotificationEntry"><views:NotificationRow Item="{x:Bind Value.Item, Mode=OneWay}" /></DataTemplate>
@@ -211,7 +212,7 @@
                                     <HyperlinkButton x:Name="AllNotes" Grid.Column="1" Content="See all" Style="{StaticResource DlLink}" Click="SeeNotes" />
                                 </Grid>
                                 <TextBlock x:Name="NoNotes" Text="No notes yet. Start one and it shows here." Style="{StaticResource DlDim}" />
-                                <ItemsRepeater x:Name="LatestNotes" Margin="-10,0">
+                                <ItemsRepeater TabFocusNavigation="Local" x:Name="LatestNotes" Margin="-10,0">
                                     <ItemsRepeater.Layout><StackLayout /></ItemsRepeater.Layout>
                                     <ItemsRepeater.ItemTemplate>
                                         <DataTemplate x:DataType="model:NoteCard">

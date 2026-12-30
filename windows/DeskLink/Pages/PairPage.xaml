@@ -42,7 +42,7 @@
                             <ProgressRing Width="14" Height="14" VerticalAlignment="Center" />
                         </StackPanel>
                         <TextBlock x:Name="Nobody" Style="{StaticResource DlDim}" Text="Looking for devices on this network with DeskLink open." />
-                        <ItemsRepeater x:Name="Devices">
+                        <ItemsRepeater TabFocusNavigation="Local" x:Name="Devices">
                             <ItemsRepeater.Layout><StackLayout Spacing="8" /></ItemsRepeater.Layout>
                             <ItemsRepeater.ItemTemplate>
                                 <DataTemplate x:DataType="model:DeviceEntry">

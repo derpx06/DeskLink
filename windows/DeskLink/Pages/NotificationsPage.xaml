@@ -45,7 +45,7 @@
                     </SelectorBar>
                 </Grid>
 
-                <ItemsRepeater x:Name="List">
+                <ItemsRepeater TabFocusNavigation="Local" x:Name="List">
                     <ItemsRepeater.Layout><StackLayout Spacing="8" /></ItemsRepeater.Layout>
                     <ItemsRepeater.ItemTemplate>
                         <DataTemplate x:DataType="model:NotificationEntry">
