@@ -111,11 +111,13 @@ suspend fun PointerInputScope.detectDesktopGestures(sink: DesktopGestureSink) {
     }
 }
 
+/** Eats what is left of a gesture. The last event seen counts: waiting for another one with the fingers already up ate the next touch. */
 private suspend fun androidx.compose.ui.input.pointer.AwaitPointerEventScope.drainUntilAllUp() {
+    var event = currentEvent
     while (true) {
-        val event = awaitPointerEvent()
         event.changes.forEach(PointerInputChange::consume)
         if (event.changes.none { it.pressed }) return
+        event = awaitPointerEvent()
     }
 }
 
