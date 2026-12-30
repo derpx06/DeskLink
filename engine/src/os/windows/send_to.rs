@@ -6,6 +6,7 @@ use std::ffi::OsString;
 use std::os::windows::ffi::{OsStrExt, OsStringExt};
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, PoisonError};
+use std::time::{Duration, Instant};
 
 use windows::core::{Interface, Result, HSTRING, PCWSTR};
 use windows::Win32::System::Com::{
@@ -21,22 +22,29 @@ use windows::Win32::UI::Shell::{
 const OURS: &str = "--send-files --to ";
 /// Windows allows 255 letters; a menu needs fewer.
 const NAME_MAX: usize = 60;
+const TRY_AGAIN: Duration = Duration::from_secs(60);
 
 /// Keeps the folder at `wanted` (ids and names): called again and again, it writes only when they changed.
 pub(crate) fn follow(wanted: Vec<(String, String)>) {
     static LAST: Mutex<Option<Vec<(String, String)>>> = Mutex::new(None);
+    /// It could not be written: tried again, but not at every call.
+    static FAILED: Mutex<Option<Instant>> = Mutex::new(None);
+    let failed = || FAILED.lock().unwrap_or_else(PoisonError::into_inner);
+    let again = failed().is_some_and(|at| at.elapsed() > TRY_AGAIN);
     let mut last = LAST.lock().unwrap_or_else(PoisonError::into_inner);
-    if last.as_ref() == Some(&wanted) {
+    if last.as_ref() == Some(&wanted) && !again {
         return;
     }
     *last = Some(wanted.clone());
     drop(last);
+    *failed() = None;
     // Shortcuts are COM objects that want a thread of their own kind.
     std::thread::spawn(move || {
         crate::guard("send to", (), || {
             let done = folder().and_then(|folder| write(&folder, &program()?, &wanted));
             if let Err(error) = done {
                 eprintln!("[DeskLink] The \"Send to\" menu could not be kept: {error}");
+                *failed() = Some(Instant::now());
             }
         })
     });

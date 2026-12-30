@@ -853,8 +853,10 @@ fn log_pipeline_problems(pipeline: &gst::Pipeline, events: Sender<PeerEvent>) {
                     error: text,
                 };
                 let failed = match factory.as_deref() {
-                    Some("pipewiresink" | "pulsesink") => PeerEvent::AudioFailed(text),
-                    Some("pulsesrc") => sending(text),
+                    Some("pipewiresink" | "pulsesink" | "wasapi2sink") => {
+                        PeerEvent::AudioFailed(text)
+                    }
+                    Some("pulsesrc" | "wasapi2src") => sending(text),
                     // PipeWire also carries the screen: the sound's source is told by name.
                     Some("pipewiresrc")
                         if error.src().is_some_and(super::audio::is_sound_source) =>

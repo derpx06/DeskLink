@@ -49,7 +49,7 @@ pub(crate) fn start() {
         let _ = std::thread::Builder::new()
             .name("desklink-notes".into())
             .spawn(|| {
-                let mut known = HashMap::new();
+                let mut known = None;
                 loop {
                     match look(&mut known) {
                         Ok(()) => ANSWER.store(1, Ordering::Relaxed),
@@ -62,7 +62,7 @@ pub(crate) fn start() {
 }
 
 /// One look: what is new is told, and what has gone.
-fn look(known: &mut HashMap<u32, i64>) -> Result<(), u8> {
+fn look(known: &mut Option<HashMap<u32, i64>>) -> Result<(), u8> {
     let listener = Listener::Current().map_err(|_| 3u8)?;
     let access = match listener.GetAccessStatus().map_err(|_| 3u8)? {
         Access::Unspecified => listener
@@ -74,13 +74,13 @@ fn look(known: &mut HashMap<u32, i64>) -> Result<(), u8> {
     if access != Access::Allowed {
         return Err(2);
     }
-    let first = known.is_empty() && ANSWER.load(Ordering::Relaxed) == 0;
     let Ok(now) = listener
         .GetNotificationsAsync(NotificationKinds::Toast)
         .and_then(|asked| asked.join())
     else {
         return Ok(()); // A busy moment is not "none": the last list stands.
     };
+    let before = known.as_ref();
     let mut seen = HashMap::new();
     for index in 0..now.Size().unwrap_or(0) {
         let Ok(note) = now.GetAt(index) else { continue };
@@ -88,20 +88,21 @@ fn look(known: &mut HashMap<u32, i64>) -> Result<(), u8> {
             continue;
         };
         seen.insert(id, at.UniversalTime);
-        // Those already there when DeskLink started are not news.
-        if !first && known.get(&id) != Some(&at.UniversalTime) {
+        // Those already there at the first list Windows gives are not news.
+        if before.is_some_and(|before| before.get(&id) != Some(&at.UniversalTime)) {
             added(read(id, &note));
         }
     }
-    let gone: Vec<u32> = known
-        .keys()
+    let gone: Vec<u32> = before
+        .into_iter()
+        .flat_map(HashMap::keys)
         .filter(|id| !seen.contains_key(id))
         .copied()
         .collect();
     if !gone.is_empty() {
         removed(|origin| gone.contains(&origin.0));
     }
-    *known = seen;
+    *known = Some(seen);
     Ok(())
 }
 

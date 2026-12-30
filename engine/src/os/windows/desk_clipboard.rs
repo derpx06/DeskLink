@@ -237,8 +237,12 @@ fn place(
         }
         std::thread::sleep(TRY_AGAIN);
     }
-    eprintln!(
-        "[DeskLink] Another app holds the clipboard; what your device copied could not be placed"
+    let message = "Another app is using the clipboard, so what your device copied is not on it. Copy it again there, or \
+                   take it from the clipboard history here."
+        .to_string();
+    eprintln!("[DeskLink] {message}");
+    crate::device_links::webrtc::capture::notify(
+        crate::device_links::daemon::DaemonEvent::DeskNotice { message },
     );
     false
 }
