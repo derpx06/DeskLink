@@ -352,10 +352,10 @@ pub(crate) fn can_ask_phone(incoming: &[String]) -> bool {
         .any(|packet| packet == PACKET_TYPE_SETTINGS_REQUEST)
 }
 
-/// Where an "Ask on phone" stands, until the phone allows Glide.
+/// Where an "Ask on device" stands, until the phone allows Glide.
 pub(crate) type PhoneAsk = crate::device_links::asks::AskState;
 
-/// Where the last "Ask on phone" to `device_id` stands (the window and the
+/// Where the last "Ask on device" to `device_id` stands (the window and the
 /// needs list show it).
 pub(crate) fn phone_ask(device_id: &str) -> Option<PhoneAsk> {
     crate::device_links::asks::phone_ask(device_id, PHONE_SETTING_KEY)

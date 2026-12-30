@@ -1670,7 +1670,7 @@ mod tests {
     }
 
     /// The holder's neutral `control-denied` codes (after a `wantControl` view): accessibility says who has not turned it
-    /// on and offers Ask on phone; not allowed and not supported are final and offer nothing to repeat.
+    /// on and offers Ask on device; not allowed and not supported are final and offer nothing to repeat.
     #[test]
     fn the_neutral_control_denials_are_said_plainly() {
         let notice = |denial, askable| {
@@ -1685,8 +1685,8 @@ mod tests {
             .unwrap()
         };
         let off = notice("accessibility_off", true);
-        assert_eq!(off.text, "View only: Pixel hasn\u{2019}t turned on Accessibility. Ask on phone, then Allow there.");
-        assert_eq!(off.button, Some(("Ask on phone", Action::AskPhone)));
+        assert_eq!(off.text, "View only: Pixel hasn\u{2019}t turned on Accessibility. Ask on device, then Allow there.");
+        assert_eq!(off.button, Some(("Ask on device", Action::AskPhone)));
         let plain = notice("accessibility_off", false);
         assert_eq!(
             plain.text,
@@ -1704,7 +1704,7 @@ mod tests {
     }
 
     /// Refused for the accessibility service by a phone that can be asked:
-    /// Ask on phone beside the words, then where the ask stands, in this
+    /// Ask on device beside the words, then where the ask stands, in this
     /// window (waiting: no button; not now, no answer, unreachable, prompts
     /// off: Ask again).
     #[test]
@@ -1723,8 +1723,8 @@ mod tests {
             .unwrap()
         };
         let first = notice(None);
-        assert_eq!(first.button, Some(("Ask on phone", Action::AskPhone)));
-        assert!(first.text.contains("Ask on phone"), "{}", first.text);
+        assert_eq!(first.button, Some(("Ask on device", Action::AskPhone)));
+        assert!(first.text.contains("Ask on device"), "{}", first.text);
         assert!(!first.text.contains("Turn it on there"), "{}", first.text);
         let waiting = notice(Some(AskState::Waiting));
         assert_eq!(waiting.text, words(AskState::Waiting, "Pixel"));
@@ -1832,7 +1832,7 @@ mod tests {
             "{}",
             notice.text
         );
-        assert_eq!(notice.button, Some(("Ask on phone", Action::AskPhone)));
+        assert_eq!(notice.button, Some(("Ask on device", Action::AskPhone)));
     }
 
     /// Every input kept for want of control is counted, but logged at most
@@ -1920,7 +1920,7 @@ mod tests {
             "{}",
             refused.text
         );
-        assert_eq!(refused.button, Some(("Ask on phone", Action::AskPhone)));
+        assert_eq!(refused.button, Some(("Ask on device", Action::AskPhone)));
 
         let controlling = Seen {
             state: Some(SessionState::Controlling),

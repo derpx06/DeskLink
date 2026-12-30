@@ -79,7 +79,7 @@ const DESKTOP_INCOMING: [&str; 36] = [
     PACKET_TYPE_SCREEN_READY,
     PACKET_TYPE_SCREEN_REQUEST,
     PACKET_TYPE_SCREEN_STOP,
-    // The phone's own settings report (Ask on phone: what it has on).
+    // The phone's own settings report (Ask on device: what it has on).
     PACKET_TYPE_SETTINGS,
     // A phone changing an allow-listed desk setting, or asking for one
     // (Ask on computer: a prompt here, never a change).

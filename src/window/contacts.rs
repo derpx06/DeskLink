@@ -266,7 +266,7 @@ fn skeleton() -> gtk::Box {
     rows
 }
 
-/// Contacts are off on the phone: the need with Ask on phone (a request on
+/// Contacts are off on the phone: the need with Ask on device (a request on
 /// the phone; the person allows it there), or where the ask stands.
 fn contacts_step(device: &DeviceView) -> Option<super::requirements::Need> {
     super::requirements::phone_step(

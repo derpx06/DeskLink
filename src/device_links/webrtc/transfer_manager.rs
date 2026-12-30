@@ -1271,6 +1271,11 @@ pub(crate) mod words {
         "Finishing…".to_string()
     }
 
+    /// The name a copied picture has in the list, once it failed.
+    pub fn copied_picture() -> String {
+        "Copied picture".to_string()
+    }
+
     pub fn source_gone() -> String {
         "The file no longer exists.".to_string()
     }

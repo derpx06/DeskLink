@@ -90,7 +90,7 @@ public sealed partial class TerminalView : UserControl
     {
         settle.Stop();
         // One that is still being opened is closed once it is: Join.
-        if (ready) Desk.Call("terminal_close", id);
+        if (ready) Call("terminal_close", id);
         joined = ready = failed = false;
         early.Clear();
         Choose(null);
@@ -124,7 +124,7 @@ public sealed partial class TerminalView : UserControl
         var now = (Math.Max(2, (int)(Paper.ActualHeight / font.CellHeight)), Math.Max(10, (int)((Paper.ActualWidth - 8) / font.CellWidth)));
         if (joined && now == room) return;
         room = now;
-        if (ready) Desk.Call("terminal_size", new JsonArray(id, room.Rows, room.Columns));
+        if (ready) Call("terminal_size", new JsonArray(id, room.Rows, room.Columns));
         else if (!joined) Join();
     }
 
@@ -144,13 +144,20 @@ public sealed partial class TerminalView : UserControl
         }
         finally { opening.Remove(asked); }
         // Left, or another was opened, meanwhile.
-        if (!joined || asked != id) { Desk.Call("terminal_close", asked); return; }
+        if (!joined || asked != id) { Call("terminal_close", asked); return; }
         ready = true;
-        if (room != first) Desk.Call("terminal_size", new JsonArray(id, room.Rows, room.Columns));
+        if (room != first) Call("terminal_size", new JsonArray(id, room.Rows, room.Columns));
         Follow(all: true);
         List<Action> typed = [.. early];
         early.Clear();
         foreach (var each in typed) each();
+    }
+
+    /// <summary>To the open terminal. One that ended a moment ago takes nothing more; that it ended is said by its own card.</summary>
+    static JsonNode? Call(string what, JsonNode with)
+    {
+        try { return Desk.Call(what, with); }
+        catch (EngineException gone) { Log.Write($"{what}: {gone.Message}"); return null; }
     }
 
     /// <summary>Does it now, or once the terminal is open. For one that could not be opened it is not kept: it would run much later.</summary>
@@ -323,7 +330,7 @@ public sealed partial class TerminalView : UserControl
         if (key is null) return;
         e.Handled = true;
         Choose(null);
-        Send(() => Desk.Call("terminal_key", new JsonArray(id, new JsonObject { ["key"] = key, ["shift"] = shift, ["alt"] = alt, ["ctrl"] = ctrl })));
+        Send(() => Call("terminal_key", new JsonArray(id, new JsonObject { ["key"] = key, ["shift"] = shift, ["alt"] = alt, ["ctrl"] = ctrl })));
     }
 
     /// <summary>The keys Windows' own terminal keeps for itself.</summary>
@@ -365,7 +372,7 @@ public sealed partial class TerminalView : UserControl
         var words = Keys.Text;
         Keys.Text = "";
         Choose(null);
-        Send(() => Desk.Call("terminal_type", new JsonArray(id, words)));
+        Send(() => Call("terminal_type", new JsonArray(id, words)));
     }
 
     /// <summary>
@@ -395,7 +402,7 @@ public sealed partial class TerminalView : UserControl
     // Copy and paste.
 
     string Words(((int Line, int Column) From, (int Line, int Column) To) of) =>
-        (string?)Desk.Call("terminal_words", new JsonArray(id, new JsonArray(of.From.Line, of.From.Column), new JsonArray(of.To.Line, of.To.Column))) ?? "";
+        (string?)Call("terminal_words", new JsonArray(id, new JsonArray(of.From.Line, of.From.Column), new JsonArray(of.To.Line, of.To.Column))) ?? "";
 
     void Choose(((int Line, int Column), (int Line, int Column))? words)
     {
@@ -432,9 +439,9 @@ public sealed partial class TerminalView : UserControl
     {
         if (to != id) return;
         if (!ready) { Send(async () => await Paste(words, to)); return; }
-        if (Desk.Call("terminal_paste", new JsonArray(id, words, false)).Deserialize(Wire.Default.Question) is { } question)
+        if (Call("terminal_paste", new JsonArray(id, words, false))?.Deserialize(Wire.Default.Question) is { } question)
         {
-            if (await Dialogs.Ask(XamlRoot, question) && ready && to == id) Desk.Call("terminal_paste", new JsonArray(id, words, true));
+            if (await Dialogs.Ask(XamlRoot, question) && ready && to == id) Call("terminal_paste", new JsonArray(id, words, true));
         }
         Keys.Focus(FocusState.Programmatic);
     }
@@ -478,10 +485,10 @@ public sealed partial class TerminalView : UserControl
     bool Tell(string what, (int Row, int Column) cell, int? button)
     {
         if (!ready || Down(VirtualKey.Shift)) return false;
-        return (bool)Desk.Call("terminal_mouse", new JsonArray(id, new JsonObject
+        return (bool?)Call("terminal_mouse", new JsonArray(id, new JsonObject
         {
             ["what"] = what, ["row"] = cell.Row, ["col"] = cell.Column, ["button"] = button, ["alt"] = Down(VirtualKey.Menu), ["ctrl"] = Down(VirtualKey.Control),
-        }))!;
+        })) ?? false;
     }
 
     void Press(object sender, PointerRoutedEventArgs e)
@@ -555,7 +562,7 @@ public sealed partial class TerminalView : UserControl
     void Scroll(int lines)
     {
         if (!ready || lines == 0) return;
-        Desk.Call("terminal_scroll", new JsonArray(id, lines));
+        Call("terminal_scroll", new JsonArray(id, lines));
         Follow();
     }
 

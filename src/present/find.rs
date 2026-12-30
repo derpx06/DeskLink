@@ -1174,7 +1174,7 @@ pub(crate) fn build(sources: &Sources) -> Vec<Item> {
         });
     }
 
-    // Asks either way: Allow a phone's ask, or Ask on phone for what only
+    // Asks either way: Allow a phone's ask, or Ask on device for what only
     // the phone can turn on (works where notifications show no buttons).
     if let Some(phone) = &sources.phone {
         for need in super::needs::ask_needs(&phone.facts) {

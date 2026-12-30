@@ -135,7 +135,7 @@ pub(crate) fn parse(args: &[String], cwd: &Path) -> Request {
 pub fn run_cli(args: &[String]) -> glib::ExitCode {
     let cwd = std::env::current_dir().unwrap_or_default();
     let request = parse(args, &cwd);
-    let title = "Can't send to phone";
+    let title = "Can't send";
     if request.paths.len() + request.remote > sending::MAX_ENTRIES {
         file_manager::tell(
             title,

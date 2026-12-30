@@ -1635,6 +1635,7 @@ impl Engine {
         let net = self.net.clone();
         let outgoing = self.outgoing.remove(index);
         let id = outgoing.id.clone();
+        Self::show_failed_copy(net.as_deref(), &outgoing);
         let tell = |why: &str, text: &str| {
             if let (Some(net), true) = (&net, outgoing.offered) {
                 let mut cancel = net.msg(FileAction::Cancel, &outgoing.id, &outgoing.token);
@@ -1710,6 +1711,20 @@ impl Engine {
         Ok(())
     }
 
+    /// A copied picture has no row while it goes; one that fails gets it now, so the person is told.
+    fn show_failed_copy(net: Option<&Net>, outgoing: &Outgoing) {
+        if let (Some(net), true) = (net, outgoing.clipboard_mime.is_some()) {
+            board::begin(row_for(
+                &net.wire,
+                &outgoing.id,
+                &words::copied_picture(),
+                false,
+                outgoing.total,
+                0,
+            ));
+        }
+    }
+
     /// Ends a send badly: the receiver is told (when it was ever told of
     /// it), the record goes and the person is shown why.
     pub(super) fn end_outgoing(&mut self, index: usize, net: Option<&Net>, ending: Ending) {
@@ -1726,6 +1741,10 @@ impl Engine {
             net.send(error);
         }
         let id = outgoing.id.clone();
+        // Refused: that device does not share the clipboard, so nothing went wrong.
+        if ending.code != code::REFUSED {
+            Self::show_failed_copy(net, &outgoing);
+        }
         outgoing.discard(&self.store);
         board::finish(&id, Outcome::Failed(ending.words));
     }

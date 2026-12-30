@@ -104,8 +104,8 @@ fn phone_primary(phone: &DeviceView, settings: &AppSettings) -> Vec<TrayEntry> {
         let fix = match why.fix {
             WhyFix::None => None,
             WhyFix::Reconnect => Some(("Try again", "reconnect")),
-            WhyFix::AskGlide => Some(("Ask on phone", "ask-glide")),
-            WhyFix::AskControl => Some(("Ask on phone", "ask-control")),
+            WhyFix::AskGlide => Some(("Ask on device", "ask-glide")),
+            WhyFix::AskControl => Some(("Ask on device", "ask-control")),
             WhyFix::TurnOnAgain => Some(("Turn on again", "glide-again")),
         };
         if let Some((label, verb)) = fix {

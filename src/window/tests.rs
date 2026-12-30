@@ -862,7 +862,7 @@ fn the_banner_shows_every_sentence_whole_at_420_px() {
             let banner = adw::Banner::builder()
                 .use_markup(false)
                 .title(&long)
-                .button_label("Ask on phone")
+                .button_label("Ask on device")
                 .revealed(true)
                 .build();
             let window = gtk::Window::builder()
@@ -896,7 +896,7 @@ fn the_banner_shows_every_sentence_whole_at_420_px() {
                 let banner = adw::Banner::builder()
                     .use_markup(false)
                     .title(text.as_str())
-                    .button_label("Ask on phone")
+                    .button_label("Ask on device")
                     .revealed(true)
                     .build();
                 let window = gtk::Window::builder()

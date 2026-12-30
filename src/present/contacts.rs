@@ -21,7 +21,7 @@ pub(crate) fn haystack(contact: &Contact) -> String {
 pub(crate) const MAX_ROWS: usize = 300;
 
 /// The count line while a refresh is out; cleared after 10 s without an answer.
-pub(crate) const ASKING: &str = "Asking the phone…";
+pub(crate) const ASKING: &str = "Asking the device…";
 
 /// The contacts to draw for `terms` (lowercased, space-separated: every one
 /// must match), at most [`MAX_ROWS`], and how many matched in all.

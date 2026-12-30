@@ -412,7 +412,7 @@ pub(super) fn add_glide_rows(
         });
         daemon.send(DaemonCommand::SetGlide(id.clone(), edge));
     });
-    // On here, off on the phone: said, with Ask on phone where the phone
+    // On here, off on the phone: said, with Ask on device where the phone
     // takes it. (A locked phone is not "off": the row above says to unlock
     // it.)
     if current.is_some() && crate::device_links::glide::phone_needs_service(&device.id) {

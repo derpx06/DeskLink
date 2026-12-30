@@ -356,9 +356,10 @@ pub(crate) fn session_line(device: &DeviceView) -> Option<String> {
     // top bar and the tray are all that say so.
     let sound = device.sound.as_ref().and_then(|sound| {
         match (sound.sending.as_deref(), sound.hearing.as_deref()) {
-            (Some("mic"), _) => Some("sending its microphone"),
-            (Some(_), _) => Some("sending its sound"),
-            (None, Some(_)) if sound.hearing_live => Some("playing the device's sound"),
+            (Some("mic"), _) => Some("hearing this computer's microphone"),
+            (Some(_), _) => Some("playing this computer's sound"),
+            (None, Some("mic")) if sound.hearing_live => Some("the microphone here"),
+            (None, Some(_)) if sound.hearing_live => Some("playing its sound here"),
             _ => None,
         }
     });
@@ -716,7 +717,7 @@ mod tests {
         });
         assert_eq!(
             session_line(&device).as_deref(),
-            Some("Pixel is sending its microphone")
+            Some("Pixel is hearing this computer's microphone")
         );
         device.sound = Some(SoundUse {
             sending: Some("system".into()),
@@ -726,7 +727,7 @@ mod tests {
         });
         assert_eq!(
             session_line(&device).as_deref(),
-            Some("Pixel is sending its sound")
+            Some("Pixel is playing this computer's sound")
         );
         device.sound = Some(SoundUse {
             sending: None,
@@ -737,7 +738,7 @@ mod tests {
         device.terminal_sessions_attached = 2;
         assert_eq!(
             session_line(&device).as_deref(),
-            Some("Pixel is using 2 terminals, playing the device's sound")
+            Some("Pixel is using 2 terminals, playing its sound here")
         );
         // Asked for but not flowing yet: nothing to indicate.
         device.terminal_sessions_attached = 0;

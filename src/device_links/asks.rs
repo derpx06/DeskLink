@@ -1,4 +1,4 @@
-//! Ask on phone / Ask on computer: one mechanism, both ways
+//! Ask on device / Ask on computer: one mechanism, both ways
 //! (`testdata/asks.json`, shared with the phone).
 //!
 //! A device asks its peer to turn on a feature only the peer can turn on with
@@ -99,12 +99,12 @@ pub(crate) fn words(state: AskState, device: &str) -> String {
     }
 }
 
-/// The button that asks: "Ask on phone", or "Ask again" once asked.
+/// The button that asks: "Ask on device", or "Ask again" once asked.
 pub(crate) fn ask_label(state: Option<AskState>) -> &'static str {
     if state.is_some() {
         "Ask again"
     } else {
-        "Ask on phone"
+        "Ask on device"
     }
 }
 
@@ -239,7 +239,7 @@ pub(crate) fn phone_on(device_id: &str, key: &str) -> Option<bool> {
     })
 }
 
-/// Whether the phone sends the ask report at all (a build with Ask on phone).
+/// Whether the phone sends the ask report at all (a build with Ask on device).
 pub(crate) fn phone_reports(device_id: &str) -> bool {
     with_reports(|reports| reports.contains_key(device_id))
 }

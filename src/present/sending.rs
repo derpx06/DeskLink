@@ -262,7 +262,7 @@ fn choose_phone<'a>(devices: &'a [DeviceView], named: &str) -> Option<&'a Device
 pub(crate) const LOOKS: u32 = 20;
 pub(crate) const LOOK_AGAIN: std::time::Duration = std::time::Duration::from_millis(250);
 
-const CANNOT: &str = "Can't send to phone";
+const CANNOT: &str = "Can't send";
 
 /// What came of a request: the words to show, and what goes where.
 #[derive(Debug, PartialEq, Eq)]

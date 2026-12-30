@@ -203,7 +203,7 @@ pub(crate) struct PhoneFacts {
     /// The phone said Glide is allowed there but its accessibility service
     /// is off (so asking it to allow Glide changes nothing).
     pub glide_service_off: bool,
-    /// Where the last "Ask on phone" stands.
+    /// Where the last "Ask on device" stands.
     pub glide_ask: Option<crate::device_links::glide::PhoneAsk>,
     /// Android lets it read notifications (`None`: an older phone, unknown).
     pub notification_access: Option<bool>,
@@ -594,7 +594,7 @@ pub(crate) fn missing(facts: &Facts) -> Vec<Need> {
 }
 
 /// Glide is allowed on the phone but its accessibility service is off: the
-/// step there, and "Ask on phone" for control where its build takes it (that
+/// step there, and "Ask on device" for control where its build takes it (that
 /// ask opens the Accessibility settings there).
 pub(crate) fn glide_service_off(phone: &PhoneFacts) -> Need {
     let name = &phone.name;
@@ -730,7 +730,7 @@ fn step_off_words(key: &str, name: &str) -> String {
 }
 
 /// A feature only the phone can turn on (`asks::TO_PHONE`), off there: the
-/// need with "Ask on phone" (a prompt on the phone, where the person
+/// need with "Ask on device" (a prompt on the phone, where the person
 /// decides), or where the ask stands. `None` while it is on, or when the
 /// phone has not said (an older build, or no report yet).
 pub(crate) fn phone_step(phone: &PhoneFacts, key: &str) -> Option<Need> {
@@ -1083,7 +1083,7 @@ pub(crate) fn ask_rows(
 }
 
 /// What a page's redraw key is made of: each need's id, its words and its
-/// button, so a row that goes from "Ask on phone" to Waiting or Timed out
+/// button, so a row that goes from "Ask on device" to Waiting or Timed out
 /// (same id) is drawn again.
 pub(crate) fn key(needs: &[Need]) -> String {
     needs

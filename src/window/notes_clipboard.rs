@@ -307,7 +307,7 @@ impl Page {
             clipboard::fill_snippets(&self.snippets);
         }
         // Sharing on, nothing copied yet, and the phone has yet to allow it:
-        // the empty state carries "Ask on phone".
+        // the empty state carries "Ask on device".
         let step = on
             .then(|| {
                 super::requirements::phone_step(

@@ -259,7 +259,7 @@ pub(super) fn rows(facts: &Facts) -> Vec<Row> {
         })
     };
     let gate = |feature: Feature| blocker(feature, phone).map(|need| from_need(&need));
-    // Off on the phone: Ask on phone (a request there; the person allows it).
+    // Off on the phone: Ask on device (a request there; the person allows it).
     let step = |key: &str| requirements::phone_step(phone, key).map(|need| from_need(&need));
     let on_phone = |action: Action, words: &str| -> Gate {
         feature_of(action).and_then(gate).unwrap_or_else(|| {
@@ -1635,7 +1635,7 @@ mod tests {
             .any(|t| t == PACKET_TYPE_SETTINGS_REQUEST));
         assert_eq!(
             glide(&said_no).1,
-            fix("Ask on phone", Fix::AskPhone("p".into(), "glide", false))
+            fix("Ask on device", Fix::AskPhone("p".into(), "glide", false))
         );
         // Locked: unlock it, nothing to click here.
         let locked = glide(&with_phone(|p| {

@@ -653,20 +653,34 @@ fn place_image(png: &[u8]) {
 /// none, it is a password manager's, or it is over the size bound.
 // ponytail: image/png only; a copy offered only as JPEG is not shared. Convert if it is seen.
 /// `png` as a private file to send, unless it is over the bound.
-fn write_clipboard_png(png: &[u8]) -> Option<std::path::PathBuf> {
+/// It is the only copy kept: the one before it goes.
+fn write_clipboard_png(copies: &std::path::Path, png: &[u8]) -> Option<std::path::PathBuf> {
+    clear_copies(copies);
     if png.len() as u64 > crate::device_links::webrtc::transfer_manager::MAX_CLIPBOARD_IMAGE_BYTES {
         return None;
     }
-    let dir = gtk::glib::user_cache_dir()
-        .join("desklink")
-        .join("clipboard")
-        .join(uuid::Uuid::new_v4().simple().to_string());
+    let dir = copies.join(uuid::Uuid::new_v4().simple().to_string());
     crate::device_links::private_fs::create_dir_all(&dir).ok()?;
     let path = dir.join("clipboard.png");
     debug_log!("[Clipboard] Image copied here: {} bytes of PNG", png.len());
     crate::device_links::private_fs::write(&path, png).ok()?;
     Some(path)
 }
+
+/// Where the image copied last waits for the phones to read it.
+fn copies_dir() -> std::path::PathBuf {
+    gtk::glib::user_cache_dir()
+        .join("desklink")
+        .join("clipboard")
+}
+
+/// Forgets the image copied last (also one left by a DeskLink that was ended).
+fn clear_copies(copies: &std::path::Path) {
+    let _ = std::fs::remove_dir_all(copies);
+}
+
+/// How long a copied image is kept for phones still reading it.
+const KEEP_COPY: Duration = Duration::from_secs(600);
 
 impl DaemonWorker {
     pub(super) fn start_clipboard_listener(&self) {
@@ -700,9 +714,17 @@ impl DaemonWorker {
             let mut text_gen = u64::MAX;
             let _ = POLLER.set(thread::current());
             let mut pause = poll_pause(true, false);
+            let copies = copies_dir();
+            clear_copies(&copies);
+            // When the image copied last goes, sent or not.
+            let mut copy_until: Option<Instant> = None;
             while !shutdown.load(Ordering::Acquire) {
                 // Woken early by a copy (see `wake_poller`).
                 thread::park_timeout(pause);
+                if copy_until.is_some_and(|until| Instant::now() >= until) {
+                    clear_copies(&copies);
+                    copy_until = None;
+                }
                 if desk_clipboard::watching() {
                     revive_wait = Duration::from_secs(5);
                 } else if Instant::now() >= revive_at {
@@ -749,13 +771,20 @@ impl DaemonWorker {
                         image_gen = generation;
                         let seen = now_ms();
                         if !superseded(seen, REMOTE_AT.load(Ordering::Acquire)) {
-                            let path = reader.image().and_then(|png| write_clipboard_png(&png));
+                            let path = reader.image().and_then(|png| {
+                                let path = write_clipboard_png(&copies, &png);
+                                if path.is_none() {
+                                    push_error(&errors, picture_stays_words());
+                                }
+                                path
+                            });
                             if UNREAD.swap(false, Ordering::AcqRel) {
                                 image_gen = u64::MAX;
                                 text_gen = read_again();
                                 pause = poll_pause(true, false);
                             }
                             if let Some(path) = path {
+                                copy_until = Some(Instant::now() + KEEP_COPY);
                                 if send_image(&sessions, &path) && image_retries < 15 {
                                     // A phone was not ready: read it again
                                     // next poll, not lost (CLIPBOARD-11);
@@ -765,9 +794,6 @@ impl DaemonWorker {
                                     text_gen = read_again();
                                 } else {
                                     image_retries = 0;
-                                }
-                                if let Some(dir) = path.parent() {
-                                    let _ = std::fs::remove_dir_all(dir);
                                 }
                             }
                         }
@@ -934,6 +960,12 @@ fn too_large_words() -> String {
         .to_string()
 }
 
+/// The same for a copied picture (over the size limit, or no room on the disk to send it from).
+fn picture_stays_words() -> String {
+    "The picture you copied could not be shared with your device, so it stays on this computer. It is too large, or this computer's disk is full."
+        .to_string()
+}
+
 /// The text on the clipboard now, read the way the poll reads it: Wayland's
 /// on compositors where X11's is stale (CLIPBOARD-8). `Ok("")` when there is
 /// none.
@@ -941,8 +973,9 @@ pub(crate) fn read_text_now() -> Result<String, String> {
     desk_clipboard::text_now()
 }
 
-/// Sends a copied image to every phone with a ready link (the transfer
-/// keeps its own snapshot, so `path` may go right after).
+/// Sends a copied image to every phone with a ready link. The transfer reads
+/// `path` where it is, block by block, once the phone has accepted: the file
+/// stays until [`clear_copies`].
 ///
 /// Only to a phone that shares the clipboard and takes it (CLIPBOARD-3).
 /// True when a paired, sharing phone was not ready: the copy is then looked
@@ -1162,6 +1195,23 @@ mod tests {
         // Copied here after the phone's copy landed: a new copy to share.
         assert!(!superseded(2_000 + SETTLE_MS, 2_000));
         assert!(!superseded(5, 0), "no phone copy yet");
+    }
+
+    #[test]
+    fn a_copied_image_stays_until_the_next_one() {
+        // The transfer opens it only once the phone has accepted: gone by then, every copied
+        // image ended as "cancelled" on the phone (v0.3.0).
+        let copies = std::env::temp_dir().join(format!("copies-{}", uuid::Uuid::new_v4()));
+        let first = write_clipboard_png(&copies, b"one").unwrap();
+        assert_eq!(std::fs::read(&first).unwrap(), b"one");
+        let second = write_clipboard_png(&copies, b"two").unwrap();
+        assert!(!first.exists());
+        assert_eq!(std::fs::read(&second).unwrap(), b"two");
+        clear_copies(&copies);
+        assert!(!copies.exists());
+        // Sending must not take the file away again.
+        let source = crate::source_scan::production(include_str!("clipboard.rs"));
+        assert_eq!(source.matches("remove_dir_all").count(), 1);
     }
 
     #[test]

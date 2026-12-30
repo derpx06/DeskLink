@@ -432,7 +432,7 @@ impl Page {
         let (title, words) = empty_words(device, filter);
         self.empty.title.set_label(&title);
         self.empty.body.set_label(&words);
-        // Off on the phone: Ask on phone, the one button that turns it on
+        // Off on the phone: Ask on device, the one button that turns it on
         // (a request there; the person allows it).
         let step = notifications
             .is_empty()

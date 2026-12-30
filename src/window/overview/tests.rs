@@ -1754,7 +1754,7 @@ fn home_says_when_the_phone_is_not_sharing_what_plays() {
         );
         assert!(words.iter().any(|w| w.contains("off on Pad")), "{words:?}");
         assert!(
-            words.iter().any(|w| w.contains("Ask on phone")),
+            words.iter().any(|w| w.contains("Ask on device")),
             "{words:?}"
         );
         // It shares now: no card (the player shows when something plays).

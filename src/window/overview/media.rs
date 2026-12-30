@@ -347,7 +347,7 @@ pub(super) fn art(size: i32, cover: Option<&crate::device_links::media_art::Phon
 }
 
 /// Where the player would be, while the phone is not sharing what plays (its switch is off, which is
-/// the default: it needs notification access there): Home says so, with the one-tap "Ask on phone".
+/// the default: it needs notification access there): Home says so, with the one-tap "Ask on device".
 /// Without it a tablet playing a video showed no player and nothing said why.
 pub(super) fn media_off_card(device: &DeviceView) -> Option<gtk::Box> {
     if media_to_show(device).is_some() || !device.feature_transport_ready {

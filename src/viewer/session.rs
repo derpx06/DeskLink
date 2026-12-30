@@ -6,7 +6,7 @@ use crate::device_links::webrtc::remote_session::SessionState;
 /// The phone's `asks.json` key for control of its screen.
 pub(crate) const CONTROL_KEY: &str = "control";
 
-/// The Ask on phone button: the shared ask for `control` (tested).
+/// The Ask on device button: the shared ask for `control` (tested).
 pub(crate) fn ask_phone_for_control(device_id: &str) -> bool {
     crate::device_links::asks::ask_phone(device_id, CONTROL_KEY, true)
 }

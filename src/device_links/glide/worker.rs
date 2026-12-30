@@ -335,7 +335,7 @@ pub(super) struct State {
     pub(super) gone_once: bool,
     /// The person just set Glide to this phone: if the phone says Glide is
     /// off there, it is asked once, so the prompt comes without hunting for
-    /// "Ask on phone" ([`auto_ask`]).
+    /// "Ask on device" ([`auto_ask`]).
     pub(super) auto_ask: Option<String>,
     /// The first check (the setting read at start is not the person acting).
     pub(super) checked_once: bool,

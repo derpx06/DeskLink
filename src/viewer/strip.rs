@@ -83,7 +83,7 @@ fn control_denied(seen: Seen) -> Notice {
         },
         None => Notice {
             stopped: false,
-            text: format!("View only: {need}. Ask on phone, then Allow there."),
+            text: format!("View only: {need}. Ask on device, then Allow there."),
             button: Some((ask_label(None), Action::AskPhone)),
         },
     }
@@ -94,7 +94,7 @@ fn control_denied(seen: Seen) -> Notice {
 pub(crate) enum Action {
     /// Ask the phone for control again.
     RequestControl,
-    /// Ask on phone (`asks.json` "control"): a request there whose Allow
+    /// Ask on device (`asks.json` "control"): a request there whose Allow
     /// opens DeskLink's accessibility setup.
     AskPhone,
 }
@@ -130,7 +130,7 @@ pub(crate) struct Seen<'a> {
     pub(crate) phone: &'a str,
     /// The phone can be asked for control (its report has `control`).
     pub(crate) askable: bool,
-    /// Where an Ask on phone for control stands.
+    /// Where an Ask on device for control stands.
     pub(crate) control_ask: Option<crate::device_links::asks::AskState>,
     /// The phone's recent word on keys typed here that reached no text field
     /// there (a `TYPING_*` code).

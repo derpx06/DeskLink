@@ -1179,7 +1179,7 @@ pub(crate) fn dispatch_webrtc_feature_packet(
                 );
             } else if let Some(message) = calls::parse_error(&packet) {
                 // Refused for want of the Phone permission: the phone is
-                // asked for it (Ask on phone), so the words point at Allow.
+                // asked for it (Ask on device), so the words point at Allow.
                 if packet.get_str("error") == Some("permission") {
                     crate::device_links::asks::ask_phone(device_id, "calls", true);
                 }
@@ -1454,7 +1454,7 @@ pub(crate) fn dispatch_webrtc_feature_packet(
             });
             Ok(())
         }
-        // The phone's own settings report (Ask on phone): what it has on,
+        // The phone's own settings report (Ask on device): what it has on,
         // what it just declined. A report: nothing here changes from it.
         PACKET_TYPE_SETTINGS => {
             crate::device_links::asks::on_phone_report(device_id, &packet);

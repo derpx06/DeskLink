@@ -354,7 +354,7 @@ mod tests {
     use crate::platform::{Distro, Level};
 
     /// The rule: wherever a feature is blocked, the person gets ONE action that
-    /// does it (a fix button here, Ask on phone, Allow on a phone's ask, the
+    /// does it (a fix button here, Ask on device, Allow on a phone's ask, the
     /// desktop's own dialog, Copy command), never only instructions to go and do
     /// it by hand. Every production string that still reads like such an
     /// instruction is listed here with what goes with it, or why nothing can
@@ -402,15 +402,15 @@ mod tests {
         // An older phone, which cannot be asked (no Ask report): the words alone.
         (
             "open DeskLink, then Settings, Control",
-            "legacy phone build; Ask on phone otherwise",
+            "legacy phone build; Ask on device otherwise",
         ),
         (
             "Settings, Permissions, Notification access.",
-            "legacy phone build (notification access); Ask on phone otherwise",
+            "legacy phone build (notification access); Ask on device otherwise",
         ),
         (
             "Turn on notification access in DeskLink on",
-            "legacy phone build; set_step shows Ask on phone",
+            "legacy phone build; set_step shows Ask on device",
         ),
         // The shared "blocked" words: the phone's notifications cannot show the
         // request, which waits at the top of its app.
@@ -422,7 +422,7 @@ mod tests {
         // which cannot be asked for control (no "control" in its report).
         (
             "Turn it on there.",
-            "legacy phone build (its own notification opens the setup); Ask on phone otherwise",
+            "legacy phone build (its own notification opens the setup); Ask on device otherwise",
         ),
         // Panel applets: no desktop offers an API to add one; System check
         // shows the step and DeskLink falls back to notifications.
@@ -550,7 +550,7 @@ mod tests {
     }
 
     /// Each feature only the phone can turn on has its ask: off there, the
-    /// need says so with Ask on phone; asked, where it stands; waiting, no
+    /// need says so with Ask on device; asked, where it stands; waiting, no
     /// button; on, nothing. An older phone that sends no report: no need.
     #[test]
     fn every_phone_step_has_an_ask() {
@@ -566,7 +566,7 @@ mod tests {
             let need = phone_step(&phone, key).unwrap_or_else(|| panic!("{key}"));
             assert!(need.on_phone);
             assert_eq!(need.fix, Fix::AskPhone("p1".into(), key, false), "{key}");
-            assert_eq!(need.fix.label(), Some("Ask on phone"));
+            assert_eq!(need.fix.label(), Some("Ask on device"));
             assert!(need.detail.contains("Allow"), "{key}: {}", need.detail);
             for (state, label) in [
                 (AskState::TimedOut, Some("Ask again")),
@@ -762,7 +762,7 @@ mod tests {
         }];
         let need = health_need(&off, Key::Control).expect("ask");
         assert_eq!(need.fix, Fix::AskPhone("p1".into(), "control", false));
-        assert_eq!(need.fix.label(), Some("Ask on phone"));
+        assert_eq!(need.fix.label(), Some("Ask on device"));
         off.steps[0].ask = Some(AskState::Waiting);
         assert_eq!(
             health_need(&off, Key::Control).unwrap().fix,
@@ -810,7 +810,7 @@ mod tests {
     }
 
     /// `evaluate`'s blocker is the need: the reason as the title, the
-    /// phone's own fix as "Ask on phone" (a device-wide one listed once),
+    /// phone's own fix as "Ask on device" (a device-wide one listed once),
     /// this computer's fix as a button here, and nothing for what only
     /// waits (can't tell, connecting).
     #[test]
@@ -896,7 +896,7 @@ mod tests {
             .push(crate::device_links::packet::PACKET_TYPE_SETTINGS_REQUEST.into());
         let need = glide_need(off.clone()).expect("listed");
         assert_eq!(need.fix, Fix::AskPhone("p1".into(), "glide", false));
-        assert_eq!(need.fix.label(), Some("Ask on phone"));
+        assert_eq!(need.fix.label(), Some("Ask on device"));
         assert!(need.allow.is_none(), "never switched from here");
 
         // Accessibility off there: the step, and the control ask where the
