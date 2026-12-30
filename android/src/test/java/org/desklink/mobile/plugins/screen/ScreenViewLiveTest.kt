@@ -7,6 +7,8 @@ import androidx.compose.ui.test.onNodeWithText
 import io.mockk.every
 import io.mockk.mockk
 import org.desklink.mobile.Device
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -94,5 +96,26 @@ class ScreenViewLiveTest {
         compose.onNodeWithText("live").assertExists()
         fresh.detachRemoteVideoSink(renderer)
         fresh.onDestroy()
+    }
+
+    /** A frame still on its way when the computer ended the view must not bring it back: the reason stays on screen. */
+    @Test
+    fun `a late frame does not revive an ended view`() {
+        val plugin = plugin()
+        val (track, sinks) = track()
+        plugin.onRemoteVideoTrack(track)
+        plugin.attachRemoteVideoSink(mockk(relaxed = true))
+        plugin.onRemoteScreenRequesting()
+
+        plugin.onRemoteViewFailed("Sessions were ended at the desk")
+        sinks.toList().forEach { it.onFrame(frame()) }
+
+        assertFalse(plugin.remoteLive)
+        assertEquals("Sessions were ended at the desk", ScreenControlPlugin.latestStatus)
+
+        // Asked anew, its frames count again.
+        plugin.onRemoteScreenRequesting()
+        sinks.toList().forEach { it.onFrame(frame()) }
+        assertTrue(plugin.remoteLive)
     }
 }

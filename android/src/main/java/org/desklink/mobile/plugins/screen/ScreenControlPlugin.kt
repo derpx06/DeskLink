@@ -219,8 +219,12 @@ class ScreenControlPlugin : Plugin() {
 
     fun clearOffer() { offeredBy = null }
 
+    /** The view ended: a frame still on its way must not bring it back and cover the reason with "Waiting". */
+    @Volatile private var viewOver = false
+
     /** First frame of the current view reached a renderer. */
     private fun noteRemoteFrame() {
+        if (viewOver) return
         lastFrameAt = android.os.SystemClock.elapsedRealtime()
         if (frameSeen.compareAndSet(false, true)) {
             Log.i(TAG, "First desktop frame ${viewRequestedAt?.let { ViewWait.clockMs() - it } ?: -1} ms after the view request")
@@ -236,6 +240,7 @@ class ScreenControlPlugin : Plugin() {
 
     fun onRemoteScreenRequesting() {
         remoteControlEnabled = false
+        viewOver = false
         resetView()
         viewRequestedAt = ViewWait.clockMs()
         latestStatus = context.getString(R.string.remote_screen_requesting)
@@ -256,6 +261,7 @@ class ScreenControlPlugin : Plugin() {
         }
         if (screenCount != null) remoteScreenCount = screenCount
         if (screenIndex != null) remoteScreenIndex = screenIndex
+        viewOver = false
         if (!frameSeen.get()) {
             latestStatus = context.getString(R.string.remote_screen_waiting_frame)
         }
@@ -333,6 +339,7 @@ class ScreenControlPlugin : Plugin() {
 
     /** The view is over (released, denied, failed, or the connection went). */
     fun onRemoteSessionEnded(reason: String? = null) {
+        viewOver = true
         remoteControlEnabled = false
         resetView()
         latestStatus = reason?.takeIf(String::isNotBlank)
@@ -450,6 +457,7 @@ class ScreenControlPlugin : Plugin() {
         quality: Int = DEFAULT_QUALITY
     ) {
         screenSessionActive = true
+        viewOver = false
         remoteControlEnabled = false
         latestStatus = context.getString(R.string.remote_screen_requesting)
         device.sendPacket(
