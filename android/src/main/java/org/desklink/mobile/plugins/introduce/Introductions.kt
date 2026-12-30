@@ -47,7 +47,7 @@ object Introductions {
         if (result is IntroductionBook.Result.Refused) Log.i(TAG, "Refused an introduction from ${device.deviceId}: ${result.why}")
         offersState.value = book().offers()
         // Nobody looks at the phone: the question must not lapse unseen (120 s) with the app closed.
-        if (result is IntroductionBook.Result.Accepted && !org.desklink.mobile.helpers.LifecycleHelper.isInForeground) {
+        if (result is IntroductionBook.Result.Accepted && !org.desklink.mobile.ui.MainActivity.shown) {
             offersState.value.lastOrNull()?.let { runCatching { notifyOffer(app, device.name, it) } }
         }
         return result is IntroductionBook.Result.Accepted

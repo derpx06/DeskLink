@@ -458,13 +458,27 @@ class MainActivity : AppCompatActivity(), OnSharedPreferenceChangeListener {
     }
 
     override fun onStop() {
-        shown = false
         org.desklink.mobile.plugins.notes.NotesStore.flush(this)
         super.onStop()
     }
 
+    override fun onTopResumedActivityChanged(top: Boolean) {
+        super.onTopResumedActivityChanged(top)
+        shown = top
+    }
+
+    override fun onResume() {
+        super.onResume()
+        // Before Android 10 only one window is resumed at a time.
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) shown = true
+    }
+
+    override fun onPause() {
+        shown = false
+        super.onPause()
+    }
+
     override fun onStart() {
-        shown = true
         super.onStart()
         org.desklink.mobile.helpers.CrashLoop.clear(this)
         BackgroundService.Start(applicationContext)
@@ -2065,7 +2079,10 @@ class MainActivity : AppCompatActivity(), OnSharedPreferenceChangeListener {
     }
 
     companion object {
-        /** On the screen now, with the banners of what a computer asks: their notifications need not pop up over them. */
+        /**
+         * The window the person uses now, with the banners of what a computer asks: their notifications need not pop up over them.
+         * Not merely on the screen: on a tablet in desktop mode another app's window can cover this one, which stays resumed.
+         */
         @Volatile
         var shown = false
             internal set

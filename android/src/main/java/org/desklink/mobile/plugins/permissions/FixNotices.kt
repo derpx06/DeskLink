@@ -110,7 +110,7 @@ object FixNotices {
     fun peerTried(context: Context, device: Device, packetType: String) {
         val key = featureOf(packetType) ?: return
         // In front, the app's own rows say it; this is for the person who is somewhere else.
-        if (LifecycleHelper.isInForeground) return
+        if (org.desklink.mobile.ui.MainActivity.shown) return
         runCatching {
             val facts = LocalPermissions.facts(context, device)
             LocalHealth.firstFor(facts, key) ?: return
@@ -190,7 +190,7 @@ object FixNotices {
         val tag = tag(device.deviceId, feature, id)
         gate.cleared(gateKey(device.deviceId, feature, id))
         val replacing = waiting.remove(tag)
-        if (LifecycleHelper.isInForeground && !replacing) return
+        if (org.desklink.mobile.ui.MainActivity.shown && !replacing) return
         val fix = Health.requirement(id)?.fix
         val title = when {
             allowed && fix != null -> context.getString(if (fix.words.startsWith("allow ")) R.string.health_allowed else R.string.health_did, device.name, fix.words.removePrefix("allow "))
