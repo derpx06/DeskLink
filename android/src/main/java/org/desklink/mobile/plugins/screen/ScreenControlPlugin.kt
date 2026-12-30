@@ -268,8 +268,11 @@ class ScreenControlPlugin : Plugin() {
         }
     }
 
+    /** The computer is locked: asking for control goes on meanwhile and must not hide it. */
+    val pausedByLock get() = latestStatus == context.getString(R.string.remote_screen_paused)
+
     fun onRemoteControlRequesting() {
-        latestStatus = context.getString(R.string.remote_control_requesting)
+        if (!pausedByLock) latestStatus = context.getString(R.string.remote_control_requesting)
     }
 
     fun onRemoteControlGranted() {
@@ -307,7 +310,7 @@ class ScreenControlPlugin : Plugin() {
 
     /** The phone could not ask (no live view yet, link not ready): not a refusal, so nothing sticks and asking goes on. */
     fun onRemoteControlUnavailable() {
-        if (!remoteControlEnabled) latestStatus = context.getString(R.string.remote_control_requesting)
+        if (!remoteControlEnabled && !pausedByLock) latestStatus = context.getString(R.string.remote_control_requesting)
     }
 
     /** A view or control request was refused for the session password. A lockout is only shown:

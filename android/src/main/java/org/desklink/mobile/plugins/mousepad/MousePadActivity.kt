@@ -733,8 +733,9 @@ class MousePadActivity : AppCompatActivity(), SharedPreferences.OnSharedPreferen
                 )
             }
             // Live but without control, the amber notice says so (see ImmersiveDesktop).
-            if (plugin?.remoteLive == true && ScreenControlPlugin.latestStatus != getString(R.string.remote_screen_paused)) FrameStallStrip(plugin, Modifier.align(Alignment.TopCenter))
-            if (plugin?.remoteLive != true) {
+            val locked = plugin?.pausedByLock == true
+            if (plugin?.remoteLive == true && !locked) FrameStallStrip(plugin, Modifier.align(Alignment.TopCenter))
+            if (plugin?.remoteLive != true || locked) {
                 StatusOverlay(live = plugin?.remoteLive == true, modifier = Modifier.align(if (plugin?.remoteLive == true) Alignment.TopCenter else Alignment.Center))
             }
         }
@@ -1074,7 +1075,7 @@ class MousePadActivity : AppCompatActivity(), SharedPreferences.OnSharedPreferen
                 screenLabel = screenControlPlugin()?.takeIf { it.remoteScreenCount > 1 }?.let { stringResource(R.string.remote_screen_of, it.remoteScreenIndex + 1, it.remoteScreenCount) },
                 onSwitchScreen = { touch(); DeskLinkApplication.getInstance().switchRemoteScreen(deviceId) },
                 reason = denial,
-                noticeVisible = dismissedKey != noticeKey,
+                noticeVisible = dismissedKey != noticeKey && plugin?.pausedByLock != true,
                 onDismissNotice = { dismissedKey = noticeKey },
                 // A holder that only needs Accessibility turned on is asked again with its own name for it: the new request makes the
                 // holder say it once more (a notification that opens the setup).

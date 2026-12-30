@@ -20,11 +20,12 @@ import org.junit.Test
  */
 class ScreenControlPluginRemoteViewTest {
     private lateinit var plugin: ScreenControlPlugin
+    private lateinit var context: Context
 
     @Before
     fun setUp() {
         plugin = ScreenControlPlugin()
-        val context = mockk<Context> {
+        context = mockk<Context> {
             every { getSharedPreferences(any(), any()) } returns mockk<SharedPreferences>()
             every { getString(any()) } returns "status"
             every { getString(any(), any()) } returns "status"
@@ -199,6 +200,19 @@ class ScreenControlPluginRemoteViewTest {
 
         assertEquals(1920, plugin.remoteScreenWidth)
         assertFalse(plugin.remoteControlEnabled)
+    }
+
+    @Test
+    fun `a locked computer is said until it is unlocked, whatever is asked for meanwhile`() {
+        every { context.getString(any()) } answers { "string ${firstArg<Int>()}" }
+        val paused = "string ${org.desklink.mobile.R.string.remote_screen_paused}"
+        plugin.onRemotePaused()
+        plugin.onRemoteControlRequesting()
+        plugin.onRemoteControlUnavailable()
+        assertEquals(paused, ScreenControlPlugin.latestStatus)
+        plugin.onRemoteControlStopped() // the computer resumed
+        plugin.onRemoteControlRequesting()
+        assertEquals("string ${org.desklink.mobile.R.string.remote_control_requesting}", ScreenControlPlugin.latestStatus)
     }
 
     @Test
