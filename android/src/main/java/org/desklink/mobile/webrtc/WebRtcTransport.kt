@@ -1022,6 +1022,7 @@ class WebRtcTransport(
         var lastFrames = -1L
         var quiet = 0
         var previous: Map<String, Any?> = emptyMap()
+        var previousSound: Map<String, Any?> = emptyMap()
         inboundStatsTimer = java.util.Timer("DeskLink-inbound-stats", true).apply {
             schedule(object : java.util.TimerTask() {
                 override fun run() {
@@ -1043,6 +1044,10 @@ class WebRtcTransport(
                             lastPackets = packets
                             val codec = (m["codecId"] as? String)?.let { report.statsMap[it]?.members?.get("mimeType") }
                             Log.i(TAG, "inbound-stats codec=$codec " + inboundStatsLine(previous, m) + " framesAtTrack=${debugFramesAtTrack.get()}")
+                            report.statsMap.values.firstOrNull { it.type == "inbound-rtp" && it.members["kind"] == "audio" }?.members?.let {
+                                Log.i(TAG, "inbound-stats sound " + inboundStatsLine(previousSound, it))
+                                previousSound = HashMap(it)
+                            }
                             previous = HashMap(m)
                         }
                     } }
@@ -1418,9 +1423,19 @@ internal fun inboundStatsLine(previous: Map<String, Any?>, current: Map<String, 
         val c = delta(count)?.takeIf { it > 0 } ?: return "-"
         return "%.1f".format(t / c * 1000)
     }
+    // How unevenly frames come out: the spread of the time between two, 0 for a perfectly steady picture.
+    val spread = delta("framesDecoded")?.takeIf { it > 0 }?.let { n ->
+        val sum = delta("totalInterFrameDelay") ?: return@let null
+        val squares = delta("totalSquaredInterFrameDelay") ?: return@let null
+        kotlin.math.sqrt(((squares - sum * sum / n) / n).coerceAtLeast(0.0)) * 1000
+    }
     return "decoder=${current["decoderImplementation"]} fps=${num(current, "framesPerSecond")?.let { "%.0f".format(it) } ?: "-"} " +
         "decodeMs=${perFrame("totalDecodeTime", "framesDecoded")} " +
         "jitterBufferMs=${perFrame("jitterBufferDelay", "jitterBufferEmittedCount")} " +
+        "spreadMs=${spread?.let { "%.1f".format(it) } ?: "-"} " +
+        // What the network alone asks for, and what is aimed at with the sound's delay added.
+        "networkMs=${perFrame("jitterBufferMinimumDelay", "jitterBufferEmittedCount")} " +
+        "targetMs=${perFrame("jitterBufferTargetDelay", "jitterBufferEmittedCount")} " +
         "jitterMs=${num(current, "jitter")?.let { "%.1f".format(it * 1000) } ?: "-"} " +
         "freezes=${current["freezeCount"]} dropped=${current["framesDropped"]} " +
         "lost=${current["packetsLost"]} decoded=${current["framesDecoded"]} keyFrames=${current["keyFramesDecoded"]} " +

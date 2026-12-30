@@ -46,6 +46,8 @@ object WebRtcRuntime {
         // only says so in logcat.
         return PeerConnectionFactory.builder()
             .setOptions(iceNetworkOptions())
+            // Here as well: the factory's own environment does not read the ones given to initialize().
+            .setFieldTrials(FIELD_TRIALS)
             // F1: media playout in stereo, VOICE_COMMUNICATION mic, and the phone's own sound as a
             // stand-in source. Nothing opens until a peer turns recording/playout on.
             .setAudioDeviceModule(PhoneAudioEngine.create(context))
