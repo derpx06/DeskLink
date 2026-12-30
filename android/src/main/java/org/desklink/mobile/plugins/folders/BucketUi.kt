@@ -877,7 +877,7 @@ class BucketUi(
                 if (summary == null && view.bytes > 0) {
                     DeskProgressBar((view.bytes.toFloat() / view.limit).coerceIn(0.02f, 1f), Modifier.height(6.dp).fillMaxWidth(), track = t.fill)
                     Text(
-                        stringResource(R.string.bucket_used_of, org.desklink.mobile.helpers.Sizes.iec(view.bytes), org.desklink.mobile.helpers.Sizes.iec(view.limit)),
+                        org.desklink.mobile.ui.compose.ltrRun(stringResource(R.string.bucket_used_of, org.desklink.mobile.helpers.Sizes.iec(view.bytes), org.desklink.mobile.helpers.Sizes.iec(view.limit))),
                         style = DeskLinkType.metaSmall, color = t.textDim,
                     )
                 }

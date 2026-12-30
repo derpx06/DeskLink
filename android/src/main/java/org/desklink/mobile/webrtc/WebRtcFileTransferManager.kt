@@ -566,7 +566,7 @@ class WebRtcFileTransferManager(
         if (stored == null && ref == null && message.clipboard != true) {
             val short = 2 * totalSize + org.desklink.mobile.plugins.share.UnpublishedFiles.RESERVE_BYTES - destination.freeBytes()
             if (short > 0) {
-                val words = "Not enough space on the phone. Free up ${android.text.format.Formatter.formatShortFileSize(appContext, short)} and send it again."
+                val words = "Not enough space on the phone. Free up ${org.desklink.mobile.helpers.Sizes.iec(short)} and send it again."
                 link.sendControl(reply(wire, id, message.transferToken, WebRtcFileAction.ERROR).copy(code = FileCodes.STORAGE_FULL, message = words))
                 return
             }

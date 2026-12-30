@@ -110,7 +110,7 @@ fun FileListRow(
     val meta = when {
         preview.missing -> stringResource(R.string.transfers_missing)
         preview.notAllowed -> stringResource(R.string.transfers_not_allowed)
-        else -> stringResource(if (record.sent) R.string.files_to_meta else R.string.files_from_meta, desk, size)
+        else -> org.desklink.mobile.ui.compose.ltrRun(stringResource(if (record.sent) R.string.files_to_meta else R.string.files_from_meta, desk, size))
     }
     val description = stringResource(if (record.sent) R.string.transfers_item_sent else R.string.transfers_item_received, record.name, size, desk, time) +
         if (unavailable) ". $meta" else ""
@@ -148,10 +148,10 @@ fun FilesSkeleton(rows: Int = 4, modifier: Modifier = Modifier) {
     Column(modifier.fillMaxWidth().semantics(mergeDescendants = true) { contentDescription = loading }) {
         repeat(rows) {
             Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.size(40.dp).background(tokens.surface2, androidx.compose.foundation.shape.RoundedCornerShape(12.dp)).shimmer())
+                Box(Modifier.size(40.dp).clip(androidx.compose.foundation.shape.RoundedCornerShape(12.dp)).shimmer())
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Box(Modifier.fillMaxWidth(0.6f).height(14.dp).background(tokens.surface2, CircleShape).shimmer())
-                    Box(Modifier.fillMaxWidth(0.4f).height(12.dp).background(tokens.surface2, CircleShape).shimmer())
+                    Box(Modifier.fillMaxWidth(0.6f).height(14.dp).clip(CircleShape).shimmer())
+                    Box(Modifier.fillMaxWidth(0.4f).height(12.dp).clip(CircleShape).shimmer())
                 }
             }
         }

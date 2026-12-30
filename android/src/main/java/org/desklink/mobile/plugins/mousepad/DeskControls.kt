@@ -64,6 +64,7 @@ import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
@@ -128,8 +129,9 @@ internal class ChromeColors(t: DeskLinkColors) {
     val live = t.mint
     /** The Extend indicator: the live green at low strength, so it reads as "on" without a second colour. */
     val extendTint = t.mint.copy(alpha = 0.16f)
-    val endFill = t.red.copy(alpha = 0.16f)
-    val endInk = t.red
+    // Solid, never see-through: the desk's screen behind it can be any colour, red included. The light theme's red is too pale on its own tint.
+    val endFill = t.red.copy(alpha = 0.16f).compositeOver(t.bg)
+    val endInk = if (t.isDark) t.red else t.redFill
     val notice = t.surface2
     val noticeIcon = t.amber
     val action = t.accentText
@@ -438,7 +440,7 @@ internal fun DeskNotice(
     ) {
         Icon(painterResource(R.drawable.sym_front_hand), contentDescription = null, tint = c.noticeIcon, modifier = Modifier.size(18.dp))
         val words: @Composable () -> Unit = {
-            Column {
+            Column(Modifier.padding(vertical = 8.dp)) {
                 Text(headline, style = org.desklink.mobile.ui.compose.DeskLinkType.meta.copy(fontWeight = FontWeight.SemiBold), color = c.ink)
                 reason?.takeIf(String::isNotBlank)?.let {
                     // The computer's own words, whole where the screen is tall; on a short one (a phone on its side) two lines, so the picture stays in view.

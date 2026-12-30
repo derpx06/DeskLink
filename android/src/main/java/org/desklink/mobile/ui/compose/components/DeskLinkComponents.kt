@@ -304,15 +304,15 @@ fun EmptyState(
     }
 }
 
-/** A soft moving sheen for loading placeholders; still when the system turns animations off. Moves in the draw phase only. */
+/** A soft moving sheen for loading placeholders, drawn to the edges: clip it to the placeholder's shape; still when the system turns animations off. Moves in the draw phase only. */
 fun Modifier.shimmer(): Modifier = composed {
     val t = tokens
     // Still when "Remove animations" (animator duration scale 0) is on.
-    if (rememberReducedMotion()) return@composed background(t.surface2)
+    if (rememberReducedMotion()) return@composed background(t.fill)
     val transition = rememberInfiniteTransition(label = "shimmer")
     val x = transition.animateFloat(-1f, 2f, infiniteRepeatable(tween(1400, easing = LinearEasing)), label = "x")
     drawBehind {
         val p = x.value
-        drawRect(Brush.linearGradient(listOf(t.surface2, t.hairline, t.surface2), start = Offset(p * 900f - 300f, 0f), end = Offset(p * 900f, 300f)))
+        drawRect(Brush.linearGradient(listOf(t.fill, t.hairline, t.fill), start = Offset(p * 900f - 300f, 0f), end = Offset(p * 900f, 300f)))
     }
 }

@@ -55,7 +55,7 @@ fun FileGridCard(record: TransferRecord, deskName: String, revision: Int, action
     val meta = when {
         preview.missing -> stringResource(R.string.transfers_missing)
         preview.notAllowed -> stringResource(R.string.transfers_not_allowed)
-        else -> stringResource(if (record.sent) R.string.files_to_meta else R.string.files_from_meta, desk, size)
+        else -> org.desklink.mobile.ui.compose.ltrRun(stringResource(if (record.sent) R.string.files_to_meta else R.string.files_from_meta, desk, size))
     }
     val moreLabel = stringResource(R.string.transfers_more, record.name)
     val shape = RoundedCornerShape(16.dp)

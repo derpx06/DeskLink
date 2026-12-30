@@ -230,7 +230,7 @@ fun AttachmentRow(env: AttEnv, ref: AttRef, readOnly: Boolean, modifier: Modifie
     val items by AttStatus.items.collectAsState()
     val progress = items[ref.hash]
     var menu by remember { mutableStateOf(false) }
-    val sizeText = AttMessages.size(context, size)
+    val sizeText = org.desklink.mobile.helpers.Sizes.iec(size)
     val description = when (kind) {
         AttLimits.Kind.IMAGE -> stringResource(R.string.att_cd_image, name)
         AttLimits.Kind.VIDEO -> stringResource(R.string.att_cd_video, name, duration?.let { AttMessages.duration(it) } ?: sizeText)
@@ -496,11 +496,11 @@ fun AttGallery(env: AttEnv, readOnly: Boolean) {
                 Box(Modifier.fillMaxWidth().heightIn(min = 48.dp).combinedClickable(role = Role.Button, onClick = {
                     env.scope.launch {
                         val n = withContext(Dispatchers.IO) { Attachments.sweep(context, immediate = true); freeable }
-                        env.toast(res.getString(R.string.att_freed, AttMessages.size(context, n)))
+                        env.toast(res.getString(R.string.att_freed, org.desklink.mobile.helpers.Sizes.iec(n)))
                         freeable = 0
                     }
                 }), contentAlignment = Alignment.Center) {
-                    Text(stringResource(R.string.att_free_space, AttMessages.size(context, freeable)), style = DeskLinkType.chip, color = t.accentText)
+                    Text(stringResource(R.string.att_free_space, org.desklink.mobile.helpers.Sizes.iec(freeable)), style = DeskLinkType.chip, color = t.accentText)
                 }
             }
         }

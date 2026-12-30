@@ -447,6 +447,8 @@ fun TerminalsContent(
                 panel == TerminalsPanel.UNAVAILABLE || panel == TerminalsPanel.DISCONNECTED || !connected -> stringResource(R.string.terminal_status_reconnecting)
                 // Not "No terminals" while the list is unknown.
                 panel == TerminalsPanel.LOAD_FAILED -> stringResource(R.string.terminals_load_failed_title)
+                // Locked, turned off or still loading: how many there are is not known (or not to be told).
+                !listed -> stringResource(R.string.terminal_origin_desk, deskName)
                 live.isEmpty() -> stringResource(R.string.terminals_subtitle_none, deskName)
                 else -> pluralStringResource(R.plurals.terminal_count_on, live.size, live.size, deskName)
             },
