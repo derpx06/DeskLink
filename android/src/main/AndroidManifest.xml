@@ -153,15 +153,13 @@ SPDX-License-Identifier: GPL-2.0-only OR GPL-3.0-only OR LicenseRef-KDE-Accepted
             android:taskAffinity=""
             android:theme="@style/Theme.Transparent" />
         <!-- F3 "Insert from phone": the photo, scan, text or QR code a desk asked for.
-             Never a floating window: a tablet in desktop mode puts its other windows over the camera then. -->
+             In DeskLink's own window: a tablet in desktop mode floats a new one, and puts its other windows over the camera then. -->
         <activity
             android:name="org.desklink.mobile.plugins.capture.CaptureActivity"
-            android:resizeableActivity="false"
             android:configChanges="uiMode|orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden|density"
             android:exported="false"
             android:windowSoftInputMode="adjustResize"
-            android:launchMode="singleTop"
-            android:taskAffinity="" />
+            android:launchMode="singleTop" />
 
         <activity
             android:name="org.desklink.mobile.ui.MainActivity"

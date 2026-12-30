@@ -140,6 +140,7 @@ class CaptureActivity : AppCompatActivity() {
     /** A newer request while this one is open (it replaced it): start over with it. */
     override fun onNewIntent(intent: android.content.Intent) {
         super.onNewIntent(intent)
+        if (intent.getBooleanExtra(PhoneCapture.EXTRA_AWAY, false)) this.intent = intent
         val next = PhoneCapture.opened(this) ?: return
         if (next.captureId == request?.captureId) return
         cleanUp()
@@ -424,6 +425,12 @@ class CaptureActivity : AppCompatActivity() {
         } else {
             stringResource(R.string.capture_send)
         }
+    }
+
+    /** Asked for over another app: DeskLink's window goes back behind it. */
+    override fun finish() {
+        if (!isTaskRoot && intent.getBooleanExtra(PhoneCapture.EXTRA_AWAY, false)) moveTaskToBack(true)
+        super.finish()
     }
 
     private val openCap = android.os.Handler(android.os.Looper.getMainLooper())

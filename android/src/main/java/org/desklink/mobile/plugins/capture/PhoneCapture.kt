@@ -101,7 +101,9 @@ object PhoneCapture {
      */
     private fun show(context: Context, request: CaptureRequest, words: Int) {
         val open = screen(context)
-        val tap = PendingIntent.getActivity(context, NOTIFICATION_ID, open, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+        // Tapped over another app, that app is what comes back afterwards.
+        val away = Intent(open).putExtra(EXTRA_AWAY, !LifecycleHelper.isInForeground)
+        val tap = PendingIntent.getActivity(context, NOTIFICATION_ID, away, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
         val notification = NotificationCompat.Builder(context, NotificationHelper.Channels.REQUESTS)
             .setSmallIcon(R.drawable.ic_notification)
             .setContentTitle(context.getString(titleFor(request.kind), deskName))
@@ -125,6 +127,8 @@ object PhoneCapture {
 
     /** The picture is taken, but the camera left [CaptureActivity] behind another window: it comes back, or the heads-up asks for the tap. */
     fun taken(context: Context) = current?.let { show(context, it, R.string.capture_taken) }
+
+    const val EXTRA_AWAY = "away"
 
     /** A request this young is still the computer's: older ones are not opened by merely opening DeskLink. */
     const val OPEN_WITHIN_MS = 30_000L
