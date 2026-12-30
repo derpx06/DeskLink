@@ -69,7 +69,7 @@ const SWITCHES: &[Kind] = &[
         "weather-clear-night-symbolic",
         "Keep this computer awake while a device is connected",
         if cfg!(windows) {
-            "Stays awake while a device is connected. Closing the lid still does what Windows is set to"
+            "Stays awake while a device is connected. Closing the lid still does what Windows is set to, unless a device has Full control"
         } else {
             "Stays awake, lid closed too, while a device is connected"
         },

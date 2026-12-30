@@ -42,6 +42,8 @@ public sealed partial class HomePage : Page
         Status.Text = shown.Word;
         Below.Text = string.Join(" · ", new[] { shown.Away ? "" : shown.Detail, shown.Away ? "" : shown.Subtitle }.Where(words => words.Length > 0));
         DrawBattery(now);
+        Session.Visibility = Show.If(shown.Session is not null);
+        SessionWords.Text = shown.Session ?? "";
         // Whichever device asks: it waits, and its words name it. The same rows again would take the focus and a press from
         // their buttons.
         if (Asks.ItemsSource is not Ask[] asked || !asked.SequenceEqual(Desk.State.Asks)) Asks.ItemsSource = Desk.State.Asks;
@@ -80,6 +82,8 @@ public sealed partial class HomePage : Page
     }
 
     long notesMark = -1;
+
+    void EndSession(object sender, RoutedEventArgs e) => Desk.Send("EndPhoneSessions", device!.Id);
 
     void DrawNotes()
     {

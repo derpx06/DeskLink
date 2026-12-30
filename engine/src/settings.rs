@@ -66,8 +66,13 @@ impl Now<'_> {
             "Its helper is from an earlier DeskLink. Turn this off and on again to renew it"
                 .to_string()
         } else if on {
+            let lid = if self.settings.stay_awake {
+                "It keeps working with the lid closed"
+            } else {
+                "For it to keep working with the lid closed, also turn on \u{201c}Keep this computer awake\u{201d} under This device"
+            };
             format!(
-                "{name} can also use administrator windows, permission prompts and the lock screen, without asking here"
+                "{name} can also use administrator windows, permission prompts and the lock screen, without asking here. {lid}"
             )
         } else {
             format!(

@@ -150,7 +150,7 @@ fn shown(device: &DeviceView, waiting: usize) -> Value {
             )
         }),
         "kind": present::device_type_label(&device.device_type),
-        "session": present::session_line(device).map(|line| format!("{} — {line}", device.name)),
+        "session": present::session_line(device),
         "code": device.verification_key.as_deref().map(present::spaced_code),
         "error": device.last_error.as_deref().map(|error| present::hero_error_words(error).0),
     });

@@ -114,6 +114,15 @@
                 </Border>
 
                 <StackPanel x:Name="Live" Spacing="16">
+                    <!-- A device using this computer now: said here as in the tray, with the way to stop it. -->
+                    <Border x:Name="Session" Style="{StaticResource DlCard}" Padding="16,12" Visibility="Collapsed">
+                        <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="14">
+                            <Ellipse Width="8" Height="8" Fill="{ThemeResource DlBadBrush}" VerticalAlignment="Center" />
+                            <TextBlock x:Name="SessionWords" Grid.Column="1" Style="{StaticResource DlBody}" TextWrapping="Wrap" VerticalAlignment="Center" />
+                            <Button Grid.Column="2" Content="End" Click="EndSession" AutomationProperties.Name="End this device's session" />
+                        </Grid>
+                    </Border>
+
                     <!-- What this computer itself still needs. -->
                     <ItemsRepeater x:Name="Needs" Visibility="Collapsed">
                         <ItemsRepeater.Layout><StackLayout Spacing="8" /></ItemsRepeater.Layout>
