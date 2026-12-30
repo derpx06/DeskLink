@@ -695,8 +695,8 @@ mod tests {
     fn the_processes_of_a_file_are_found_whatever_its_case() {
         let me = std::env::current_exe().expect("this program");
         let shouted = PathBuf::from(me.to_string_lossy().to_uppercase());
-        assert!(running(&shouted).contains(&std::process::id()));
-        assert!(running(&me.with_file_name("no such program.exe")).is_empty());
+        assert!(super::running(&shouted).contains(&std::process::id()));
+        assert!(super::running(&me.with_file_name("no such program.exe")).is_empty());
     }
 
     #[test]
