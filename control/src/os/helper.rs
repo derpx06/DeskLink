@@ -31,9 +31,11 @@ use crate::wire::{self, Frame};
 /// Theirs is `pipe::TALK`: with one right more they could make pipes of this name.
 const USERS: &str = "D:P(A;;GA;;;SY)(A;;0x0012019b;;;IU)";
 /// More than one app per session is a program that means no good: it may not use up the computer.
-const MOST_APPS: usize = 4;
+/// The app needs one for each share and one for the lid.
+const MOST_APPS: usize = 16;
 const LOOK_EVERY: Duration = Duration::from_millis(40);
-const PICTURE_EVERY: Duration = Duration::from_millis(80);
+/// The lock screen and permission prompts: 30 looks a second. Only a changed picture is sent.
+const PICTURE_EVERY: Duration = Duration::from_millis(33);
 /// How often a key that Windows would not let go of is tried again.
 const RELEASE_TRIES: usize = 6;
 const MOST_A_SECOND: u32 = 1_000;
@@ -109,6 +111,8 @@ fn accept(session: u32) {
         return log("no access list; nobody can connect");
     };
     let mut first = true;
+    // One that was turned away stays until the next is there: with none, any program could take the name.
+    let mut _away = None;
     loop {
         let pipe = match Pipe::listen(&name, &users.attributes, first) {
             Ok(pipe) => pipe,
@@ -119,13 +123,16 @@ fn accept(session: u32) {
             }
         };
         first = false;
+        _away = None;
         if pipe.wait_for_client().is_err() {
+            _away = Some(pipe);
             continue;
         }
         let mut theirs = u32::MAX;
         // SAFETY: a live pipe and a valid out pointer.
         unsafe { GetNamedPipeClientSessionId(pipe.handle(), &mut theirs) };
         if theirs != session || APPS.load(Ordering::Acquire) >= MOST_APPS {
+            _away = Some(pipe);
             continue;
         }
         APPS.fetch_add(1, Ordering::AcqRel);
@@ -263,7 +270,13 @@ impl App {
             self.shared
                 .shown
                 .store(number.min(64) as usize, Ordering::Release);
-            self.desk = None;
+            // What could not be let go just now is tried again, and that needs the desk it was pressed on.
+            match &self.desk {
+                Some(desk) if !self.held.is_empty() => {
+                    desk.show(self.shared.shown.load(Ordering::Acquire))
+                }
+                _ => self.desk = None,
+            }
         } else if message.get("release").is_some() {
             self.let_go(seat);
         } else if let Some(on) = message.get("awake").and_then(Value::as_bool) {

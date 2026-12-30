@@ -68,7 +68,11 @@ pub(crate) fn state(daemon: &DaemonHandle) -> Value {
 fn here() -> Vec<Value> {
     let needs = needs::missing(&Facts::now(None));
     #[cfg(windows)]
-    let first = [crate::os::firewall::need(), crate::os::notices_off::need()];
+    let first = [
+        crate::os::firewall::need(),
+        crate::os::control::need(),
+        crate::os::notices_off::need(),
+    ];
     #[cfg(not(windows))]
     let first = [None];
     (first.into_iter().flatten())

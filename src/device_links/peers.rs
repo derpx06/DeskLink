@@ -15,6 +15,10 @@ pub(crate) fn forget_peer(device_id: &str) {
         device_id,
         "The device was unpaired",
     );
+    // First: whichever side unpaired, paired again it must be allowed anew by an administrator.
+    if let Some(full) = crate::platform::Platform::current().full_control {
+        full.forget(device_id);
+    }
     forget_identity_state(device_id);
     forget_live_and_connection_state(device_id);
 }

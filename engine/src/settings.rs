@@ -59,12 +59,17 @@ impl Now<'_> {
             .is_some_and(|helper| helper.allowed(self.id()));
         let name = self.name();
         #[cfg(windows)]
-        let old = crate::os::control::outdated();
+        let (old, remote) = (crate::os::control::outdated(), crate::os::control::remote());
         #[cfg(not(windows))]
-        let old = false;
+        let (old, remote) = (false, false);
         let line = if on && old {
             "Its helper is from an earlier DeskLink. Turn this off and on again to renew it"
                 .to_string()
+        } else if on && remote {
+            format!(
+                "Works only when you are signed in at this computer itself. Through Remote Desktop, {name} gets the \
+                 ordinary control"
+            )
         } else if on {
             let lid = if self.settings.stay_awake {
                 "It keeps working with the lid closed"

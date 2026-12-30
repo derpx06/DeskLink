@@ -17,6 +17,8 @@ const PURPOSE: &str = "desklink-control-v1";
 const WINDOW: u64 = 1024;
 /// How much later than the quickest packet one may come before it counts as held back on the way.
 const LATE_MS: i64 = 1_500;
+/// The phone counts from our `on`, so its first packet cannot have taken longer than the two ways: more is held back too.
+const FIRST_MS: i64 = 5_000;
 /// Two clocks drift apart, by less than a millisecond in this many.
 const DRIFT_MS: i64 = 5_000;
 
@@ -108,7 +110,7 @@ impl Waiting {
                 receive: self.keys.receive,
                 highest: 0,
                 seen: HashSet::new(),
-                quickest: i64::MAX,
+                quickest: FIRST_MS,
                 drifted: 0,
             },
             Voice {
@@ -341,13 +343,13 @@ pub(crate) mod tests {
             .unwrap()
             .late
         };
-        assert!(!late(1_000, 9_000_000) && !late(2_000, 9_002_000));
-        assert!(late(3_000, 9_005_000), "two seconds on the way");
+        assert!(!late(1_000, 2_000) && !late(2_000, 4_000));
+        assert!(late(3_000, 7_000), "two seconds on the way");
         // Twelve hours, a press each minute, the phone's clock 50 millionths slower: 2.2 s apart at the end.
         for minute in 1..720 {
             let passed = minute * 60_000;
             assert!(
-                !late(4_000 + passed - passed / 20_000, 9_004_000 + passed),
+                !late(4_000 + passed - passed / 20_000, 6_000 + passed),
                 "minute {minute}"
             );
         }
@@ -387,13 +389,23 @@ pub(crate) mod tests {
             let sealed = crypto::seal(&phone.send, n, body.as_bytes()).unwrap();
             link.open(n, &sealed, now).unwrap().late
         };
-        // Clocks that have nothing to do with each other.
-        assert!(!send(1, 1_000, 90_000));
-        assert!(!send(2, 2_000, 91_200));
-        assert!(send(3, 3_000, 95_000));
-        assert!(!send(4, 6_000, 95_100));
+        assert!(!send(1, 1_000, 2_000));
+        assert!(!send(2, 2_000, 3_200));
+        assert!(send(3, 3_000, 7_000));
+        assert!(!send(4, 6_000, 7_100));
         let sealed = crypto::seal(&phone.send, 5, br#"{"dx":1}"#).unwrap();
-        assert!(link.open(5, &sealed, 95_200).is_err());
+        assert!(link.open(5, &sealed, 7_200).is_err());
+    }
+
+    #[test]
+    fn packets_held_back_from_the_very_first_are_known() {
+        let (phone, mut link) = opened();
+        for n in 1..4u64 {
+            let at = n as i64 * 1_000;
+            let body = json!({ "singleclick": true, "at": at }).to_string();
+            let sealed = crypto::seal(&phone.send, n, body.as_bytes()).unwrap();
+            assert!(link.open(n, &sealed, at + 20_000).unwrap().late);
+        }
     }
 
     /// Bytes both sides must agree on; the same numbers are in `ControlLinkTest.kt`.

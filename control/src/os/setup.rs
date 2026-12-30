@@ -16,8 +16,13 @@ use windows_sys::Win32::Security::{
     GetTokenInformation, TokenElevation, PSECURITY_DESCRIPTOR, SECURITY_ATTRIBUTES,
     TOKEN_ELEVATION, TOKEN_QUERY,
 };
-use windows_sys::Win32::System::Threading::{GetCurrentProcess, OpenProcessToken};
-use windows_sys::Win32::UI::Shell::{FOLDERID_ProgramFiles, SHGetKnownFolderPath};
+use windows_sys::Win32::System::Threading::{
+    GetCurrentProcess, OpenProcessToken, WaitForSingleObject, INFINITE,
+};
+use windows_sys::Win32::UI::Shell::{
+    FOLDERID_ProgramFiles, SHGetKnownFolderPath, ShellExecuteExW, SEE_MASK_NOCLOSEPROCESS,
+    SHELLEXECUTEINFOW,
+};
 use windows_sys::Win32::UI::WindowsAndMessaging::{
     MessageBoxW, IDYES, MB_DEFBUTTON2, MB_ICONERROR, MB_ICONQUESTION, MB_OK, MB_SETFOREGROUND,
     MB_YESNO,
@@ -288,17 +293,62 @@ pub(super) fn off() -> i32 {
         )
         .map(|()| pipe)
     });
-    if asked.is_err() {
-        return if service::installed() { FAILED } else { DONE };
+    if asked.is_ok() && gone() {
+        return DONE;
     }
+    // It is not running, or serves another session (Remote Desktop): then an administrator does it.
+    if !service::installed() {
+        return DONE;
+    }
+    if elevated() {
+        remove();
+    } else if !as_administrator("off") {
+        return FAILED;
+    }
+    if gone() {
+        DONE
+    } else {
+        FAILED
+    }
+}
+
+/// Waits a while for the service to be gone.
+fn gone() -> bool {
     let until = Instant::now() + Duration::from_secs(15);
     while service::installed() {
         if Instant::now() > until {
-            return FAILED;
+            return false;
         }
         std::thread::sleep(Duration::from_millis(200));
     }
-    DONE
+    true
+}
+
+/// Runs this program again with `words`, after Windows has asked for an administrator, and waits for it.
+fn as_administrator(words: &str) -> bool {
+    let Ok(program) = std::env::current_exe() else {
+        return false;
+    };
+    let (program, words, verb) = (
+        wide(&program.display().to_string()),
+        wide(words),
+        wide("runas"),
+    );
+    // SAFETY: the texts outlive the call, and the process handle is closed once.
+    unsafe {
+        let mut asked: SHELLEXECUTEINFOW = std::mem::zeroed();
+        asked.cbSize = std::mem::size_of::<SHELLEXECUTEINFOW>() as u32;
+        asked.fMask = SEE_MASK_NOCLOSEPROCESS;
+        asked.lpVerb = verb.as_ptr();
+        asked.lpFile = program.as_ptr();
+        asked.lpParameters = words.as_ptr();
+        if ShellExecuteExW(&mut asked) == 0 || asked.hProcess.is_null() {
+            return false;
+        }
+        WaitForSingleObject(asked.hProcess, INFINITE);
+        CloseHandle(asked.hProcess);
+    }
+    true
 }
 
 /// Takes full control off this computer: what it remembers, the service and the files. Runs as the system, inside the

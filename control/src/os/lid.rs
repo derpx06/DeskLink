@@ -79,8 +79,11 @@ pub(super) fn put_back() {
     let Some((scheme, own)) = store::lid().as_deref().and_then(parse) else {
         return;
     };
-    // Changed by the person meanwhile: theirs stands.
-    if choice(&scheme).is_none_or(|now| now == (NOTHING, NOTHING)) && !choose(&scheme, own) {
+    // Changed by the person meanwhile, plugged in or on battery: that one stands, the other goes back.
+    let now = choice(&scheme).unwrap_or((NOTHING, NOTHING));
+    let back = |now, own| if now == NOTHING { own } else { now };
+    let after = (back(now.0, own.0), back(now.1, own.1));
+    if after != now && !choose(&scheme, after) {
         return log("the lid setting could not be put back; it is tried again at the next start");
     }
     let _ = store::keep_lid("");

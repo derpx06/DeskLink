@@ -560,10 +560,10 @@ pub(super) fn lid_open() -> LidOpen {
                     wire::write(pipe, &Frame::Message(json!({ "awake": true }))).is_ok()
                 });
                 if !there {
-                    held = connect().ok();
-                    if held.is_some() {
-                        continue;
-                    }
+                    held = connect().ok().filter(|pipe| {
+                        let mut pipe = pipe.clone();
+                        wire::write(&mut pipe, &Frame::Message(json!({ "awake": true }))).is_ok()
+                    });
                 }
                 for _ in 0..50 {
                     if seen.load(Ordering::Acquire) {
@@ -580,6 +580,33 @@ impl Drop for LidOpen {
     fn drop(&mut self) {
         self.0.store(true, Ordering::Release);
     }
+}
+
+/// Its id among the needs in the state.
+pub(crate) const NEED: &str = "control-helper";
+
+/// An update of DeskLink cannot replace the helper: that takes an administrator's yes.
+pub(crate) fn need() -> Option<Value> {
+    let asking = ASKING
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .is_some();
+    (outdated() && !asking).then(|| {
+        json!({
+            "id": NEED,
+            "on_phone": false,
+            "title": "Full control needs an update",
+            "detail": "The part of DeskLink that does it is from an earlier version. An administrator approves the new one.",
+            "button": "Update",
+        })
+    })
+}
+
+/// Signed in through Remote Desktop: the helper serves only who sits at this computer.
+pub(crate) fn remote() -> bool {
+    use windows::Win32::UI::WindowsAndMessaging::{GetSystemMetrics, SM_REMOTESESSION};
+    // SAFETY: a plain query.
+    unsafe { GetSystemMetrics(SM_REMOTESESSION) != 0 }
 }
 
 /// Whether the helper on this computer is of an earlier DeskLink.

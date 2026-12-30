@@ -7,7 +7,7 @@ use serde_json::Value;
 /// Which helper this is. Raise it whenever the helper changes: a computer that has an older one is told to turn full control
 /// off and on again, which is the only way a new one gets in.
 #[allow(dead_code)] // each program uses its own end
-pub(crate) const HELPER: &str = "1";
+pub(crate) const HELPER: &str = "2";
 
 const MESSAGE: u8 = 0;
 const PICTURE: u8 = 1;

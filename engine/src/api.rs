@@ -146,6 +146,34 @@ pub extern "C" fn desklink_console() -> i32 {
     })
 }
 
+/// Turns full control on or off. Windows asks an administrator first: the answer comes when the person has given it.
+#[cfg(windows)]
+fn full_control(engine: &Engine, device: &str, on: bool) -> Result<Value, String> {
+    let name = (engine.daemon.devices().into_iter())
+        .find(|known| known.id == device)
+        .map(|known| known.name)
+        .ok_or("This device is not paired any more")?;
+    let say = engine.say;
+    crate::os::control::turn(device, &name, on, move |wrong| {
+        if let Some(words) = wrong {
+            tell(
+                say,
+                &json!({ "error": { "words": words, "lasting": false } }),
+            );
+        }
+        // Not in the state, so nothing in it changes: said again, and the switch shows how it ended.
+        if let Some(engine) = ENGINE.get() {
+            (engine
+                .said
+                .lock()
+                .unwrap_or_else(|poisoned| poisoned.into_inner()))
+            .clear();
+        }
+        look();
+    });
+    Ok(Value::Null)
+}
+
 fn tell(say: Say, message: &Value) {
     let text = message.to_string();
     say(text.as_ptr(), text.len());
@@ -410,6 +438,15 @@ fn answer(call: Call) -> Result<Value, String> {
                 });
                 return Ok(Value::Null);
             }
+            // Allowed anew for one device, the helper is the new one for all of them.
+            #[cfg(windows)]
+            if id == crate::os::control::NEED {
+                let helper = crate::platform::Platform::current().full_control;
+                let device = (engine.daemon.devices().into_iter())
+                    .find(|device| helper.as_ref().is_some_and(|helper| helper.allowed(&device.id)))
+                    .ok_or("Full control is on for no device now. Turn it on again in the device's settings.")?;
+                return full_control(engine, &device.id, true);
+            }
             #[cfg(windows)]
             if id == crate::os::notices_off::NEED {
                 return Ok(json!({ "open": crate::os::notices_off::PAGE }));
@@ -447,30 +484,7 @@ fn answer(call: Call) -> Result<Value, String> {
             // Windows asks an administrator first: the answer comes when the person has given it.
             #[cfg(windows)]
             if key == "full_control" {
-                let device = device.unwrap_or_default();
-                let name = (engine.daemon.devices().into_iter())
-                    .find(|known| known.id == device)
-                    .map(|known| known.name)
-                    .ok_or("This device is not paired any more")?;
-                let say = engine.say;
-                crate::os::control::turn(&device, &name, on, move |wrong| {
-                    if let Some(words) = wrong {
-                        tell(
-                            say,
-                            &json!({ "error": { "words": words, "lasting": false } }),
-                        );
-                    }
-                    // Not in the state, so nothing in it changes: said again, and the switch shows how it ended.
-                    if let Some(engine) = ENGINE.get() {
-                        (engine
-                            .said
-                            .lock()
-                            .unwrap_or_else(|poisoned| poisoned.into_inner()))
-                        .clear();
-                    }
-                    look();
-                });
-                return Ok(Value::Null);
+                return full_control(engine, &device.unwrap_or_default(), on);
             }
             return settings::set(&engine.daemon, &device.unwrap_or_default(), &key, on);
         }
