@@ -308,6 +308,28 @@ pub(crate) fn cwd(_pid: i32) -> Option<PathBuf> {
 
 /// "powershell", "node".
 pub(crate) fn process_name(pid: i32) -> Option<String> {
+    Some(
+        process_file(pid)?
+            .file_stem()?
+            .to_string_lossy()
+            .into_owned(),
+    )
+}
+
+/// The processes that run this very file, in any session.
+pub(super) fn running(file: &Path) -> Vec<u32> {
+    let same = |pid: &i32| {
+        process_file(*pid)
+            .is_some_and(|found| found.as_os_str().eq_ignore_ascii_case(file.as_os_str()))
+    };
+    processes()
+        .into_keys()
+        .filter(same)
+        .map(|pid| pid as u32)
+        .collect()
+}
+
+fn process_file(pid: i32) -> Option<PathBuf> {
     let process = open(pid as u32, PROCESS_QUERY_LIMITED_INFORMATION)?;
     let mut path = [0u16; 1024];
     let mut len = path.len() as u32;
@@ -318,8 +340,9 @@ pub(crate) fn process_name(pid: i32) -> Option<String> {
     {
         return None;
     }
-    let path = PathBuf::from(String::from_utf16_lossy(&path[..len as usize]));
-    Some(path.file_stem()?.to_string_lossy().into_owned())
+    Some(PathBuf::from(String::from_utf16_lossy(
+        &path[..len as usize],
+    )))
 }
 
 pub(crate) fn is_stopped(_pid: i32) -> bool {
@@ -667,6 +690,14 @@ mod tests {
 
     use super::*;
     use crate::device_links::pty::session::{LocalSession, Resync};
+
+    #[test]
+    fn the_processes_of_a_file_are_found_whatever_its_case() {
+        let me = std::env::current_exe().expect("this program");
+        let shouted = PathBuf::from(me.to_string_lossy().to_uppercase());
+        assert!(running(&shouted).contains(&std::process::id()));
+        assert!(running(&me.with_file_name("no such program.exe")).is_empty());
+    }
 
     #[test]
     fn an_emoji_is_typed_as_the_console_takes_it() {

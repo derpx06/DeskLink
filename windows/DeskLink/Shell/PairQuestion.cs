@@ -62,8 +62,16 @@ sealed class PairQuestion(Func<XamlRoot?> root)
         var answer = await Dialogs.Show(open, still: () => asked == mine);
         open = null;
         // Closed because it is over, not by the person.
-        if (asked != mine) { Look(); return; }
+        if (asked != mine) { Tell(device, theirs); Look(); return; }
         if (answer == ContentDialogResult.Primary) Desk.Send("AcceptPair", device.Id, device.VerificationKey);
         else Desk.Send("RejectPair", device.Id);
+    }
+
+    /// <summary>It ended without a pairing: the other device said no, or nobody answered in time.</summary>
+    static void Tell(Device before, bool theirs)
+    {
+        var now = Desk.State.Devices.FirstOrDefault(d => d.Id == before.Id);
+        if (now is { Trusted: true } or { Status: "PairRequested" or "PairRequestedByPeer" }) return;
+        App.Main.Say(now?.Shown.Error ?? (theirs ? $"{before.Name} withdrew its request to pair" : $"Not accepted on {before.Name}"));
     }
 }

@@ -4,6 +4,7 @@
 use std::os::windows::io::AsRawHandle;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
+use std::time::{Duration, Instant};
 
 use windows_sys::Win32::Foundation::CloseHandle;
 use windows_sys::Win32::System::Memory::{CreateFileMappingW, PAGE_READONLY, SEC_IMAGE};
@@ -14,6 +15,7 @@ use windows_sys::Win32::UI::WindowsAndMessaging::{
     FindWindowW, GetWindowThreadProcessId, SendMessageTimeoutW, SMTO_ABORTIFHUNG, WM_ENDSESSION,
 };
 
+use super::terminal::running;
 use super::{autostart, firewall, send_to, wide};
 
 /// `WM_ENDSESSION`: only this program is asked to end, for its files to be replaced.
@@ -115,14 +117,39 @@ pub(crate) fn leave() {
     crate::guard("leave: send to", (), send_to::remove);
 }
 
-/// Asks the running DeskLink to end, as the installer's own question does (`Shell/Tray.cs`). One that hangs is ended.
+/// No DeskLink of this folder runs after this: its files are about to go.
 fn quit_app() {
+    let asked = ask_to_end();
+    let Ok(app) = std::env::current_exe().map(|exe| exe.with_file_name("DeskLink.exe")) else {
+        return;
+    };
+    // One that is still starting has no window to ask yet.
+    let patience = Instant::now() + Duration::from_millis(PATIENCE_MS.into());
+    while !asked && !running(&app).is_empty() && Instant::now() < patience && !ask_to_end() {
+        std::thread::sleep(Duration::from_millis(100));
+    }
+    for id in running(&app) {
+        // SAFETY: plain calls; the process handle is closed once.
+        unsafe {
+            let process = OpenProcess(PROCESS_SYNCHRONIZE | PROCESS_TERMINATE, 0, id);
+            if !process.is_null() {
+                TerminateProcess(process, 1);
+                WaitForSingleObject(process, 2_000);
+                CloseHandle(process);
+            }
+        }
+    }
+}
+
+/// Asks the running DeskLink to end, as the installer's own question does (`Shell/Tray.cs`). One that hangs is ended.
+/// False when there is none to ask.
+fn ask_to_end() -> bool {
     // SAFETY: a NUL-terminated name and plain calls; the process handle is closed once.
     unsafe {
         let window = FindWindowW(wide("DeskLink.Tray").as_ptr(), std::ptr::null());
         let mut id = 0;
         if window.is_null() || GetWindowThreadProcessId(window, &mut id) == 0 {
-            return;
+            return false;
         }
         let process = OpenProcess(PROCESS_SYNCHRONIZE | PROCESS_TERMINATE, 0, id);
         SendMessageTimeoutW(
@@ -135,11 +162,12 @@ fn quit_app() {
             std::ptr::null_mut(),
         );
         if process.is_null() {
-            return;
+            return true;
         }
         if WaitForSingleObject(process, PATIENCE_MS) != 0 {
             TerminateProcess(process, 1);
         }
         CloseHandle(process);
     }
+    true
 }
