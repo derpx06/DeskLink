@@ -57,8 +57,8 @@
                     <Grid ColumnDefinitions="*,Auto,Auto,Auto" ColumnSpacing="6" Padding="16,6,8,6" BorderBrush="#1FFFFFFF" BorderThickness="0,0,0,1">
                         <TextBlock x:Name="Called" Style="{StaticResource DlStrong}" VerticalAlignment="Center" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" />
                         <TextBlock x:Name="Size" Grid.Column="1" Style="{StaticResource DlSmall}" VerticalAlignment="Center" Margin="0,0,8,0" TextWrapping="NoWrap" />
-                        <Button Grid.Column="2" Style="{StaticResource SubtleButtonStyle}" Width="36" Height="36" Padding="0" Click="OpenWindow" ToolTipService.ToolTip="Open in terminal window" AutomationProperties.Name="Open in terminal window"><FontIcon Glyph="&#xE8A7;" FontSize="16" /></Button>
-                        <Button Grid.Column="3" Style="{StaticResource SubtleButtonStyle}" Height="36" Click="EndIt" AutomationProperties.Name="End" ToolTipService.ToolTip="End this session">
+                        <Button x:Name="Outside" Grid.Column="2" Style="{StaticResource SubtleButtonStyle}" Width="36" Height="36" Padding="0" Click="OpenWindow" ToolTipService.ToolTip="Open in terminal window" AutomationProperties.Name="Open in terminal window"><FontIcon Glyph="&#xE8A7;" FontSize="16" /></Button>
+                        <Button x:Name="Ending" Grid.Column="3" Style="{StaticResource SubtleButtonStyle}" Height="36" Click="EndIt" AutomationProperties.Name="End" ToolTipService.ToolTip="End this session">
                             <StackPanel Orientation="Horizontal" Spacing="8"><FontIcon Glyph="&#xE71A;" FontSize="14" Foreground="{ThemeResource DlBadBrush}" /><TextBlock Text="End" Foreground="{ThemeResource DlBadBrush}" /></StackPanel>
                         </Button>
                     </Grid>

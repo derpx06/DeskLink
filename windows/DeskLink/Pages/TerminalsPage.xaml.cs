@@ -82,6 +82,8 @@ public sealed partial class TerminalsPage : Page, ITakesOne
         if (!open) opened = null;
         One.Visibility = Show.If(open);
         All.Visibility = Show.Unless(open);
+        // One that has ended has Restart and Close on it instead.
+        Outside.Visibility = Ending.Visibility = Show.If(one?.Running == true);
         if (one is not null) DrawOne(one);
         else if (!open) DrawAll();
         drawing = false;
