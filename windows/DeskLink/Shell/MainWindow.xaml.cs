@@ -155,6 +155,9 @@ public sealed partial class MainWindow : Window
         var scale = GetDpiForWindow(WinRT.Interop.WindowNative.GetWindowHandle(this)) / 96.0;
         var area = Microsoft.UI.Windowing.DisplayArea.GetFromWindowId(AppWindow.Id, Microsoft.UI.Windowing.DisplayAreaFallback.Nearest).WorkArea;
         var (w, h) = ((int)Math.Min(wide * scale, area.Width), (int)Math.Min(high * scale, area.Height));
+        // Every page still fits in this; smaller, the buttons lie over each other.
+        if (AppWindow.Presenter is Microsoft.UI.Windowing.OverlappedPresenter window)
+            (window.PreferredMinimumWidth, window.PreferredMinimumHeight) = ((int)Math.Min(496 * scale, area.Width), (int)Math.Min(400 * scale, area.Height));
         AppWindow.MoveAndResize(new(area.X + (area.Width - w) / 2, area.Y + (area.Height - h) / 2, w, h));
     }
 
@@ -352,7 +355,11 @@ public sealed partial class MainWindow : Window
     }
 
     /// <summary>Beside the name, the menu button, Windows' own three and a bit to drag the window by.</summary>
-    void FitFind(object sender, SizeChangedEventArgs e) => FindRoom.Width = Math.Clamp(e.NewSize.Width - 320, 120, 380);
+    void FitFind(object sender, SizeChangedEventArgs e)
+    {
+        FindRoom.Width = Math.Clamp(e.NewSize.Width - 320, 120, 380);
+        LookAtFind(sender, e);
+    }
 
     void TogglePane(TitleBar sender, object args) => Nav.IsPaneOpen = !Nav.IsPaneOpen;
 
