@@ -301,7 +301,8 @@ public sealed partial class ScreenWindow : Window
         Typed(sender, null);
     }
 
-    void Typed(object sender, TextChangedEventArgs? e)
+    /// <summary>As the letter lands: TextChanged waits for the box to be drawn, and this one, never seen, may never be.</summary>
+    void Typed(TextBox sender, TextBoxTextChangingEventArgs? e)
     {
         if (composing || Keys.Text.Length == 0) return;
         var words = Keys.Text;

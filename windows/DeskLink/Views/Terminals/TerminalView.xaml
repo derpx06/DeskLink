@@ -8,7 +8,7 @@
         <!-- What is typed passes through here, so every way of typing works. It sits at the cursor for the list of an input method. -->
         <Canvas IsHitTestVisible="False" Margin="12,8,4,8">
             <TextBox x:Name="Keys" Opacity="0" MinWidth="2" MinHeight="1" Padding="0" BorderThickness="0" IsSpellCheckEnabled="False"
-                     IsTextPredictionEnabled="False" AcceptsReturn="False" PreviewKeyDown="KeyPressed" TextChanged="Typed" Paste="Pasted"
+                     IsTextPredictionEnabled="False" AcceptsReturn="False" PreviewKeyDown="KeyPressed" TextChanging="Typed" Paste="Pasted"
                      TextCompositionStarted="Composing" TextCompositionEnded="Composed" GotFocus="Focused" LostFocus="Focused" LosingFocus="Losing" />
         </Canvas>
         <Border x:Name="Touch" Background="Transparent" PointerPressed="Press" PointerMoved="Move" PointerReleased="Release"
