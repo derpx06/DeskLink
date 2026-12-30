@@ -812,6 +812,10 @@ pub(super) fn upsert_notification(
     )
 }
 
+/// Only a guard against a runaway sender: the phone sends each notification
+/// once per connection, so one cut here is lost. A busy tablet holds over 50.
+const MAX_NOTIFICATIONS: usize = 500;
+
 /// A phone whose notifications are hidden here keeps none in memory either
 /// (J12: hiding them hid only the drawing).
 pub(super) fn upsert_notification_for(
@@ -869,7 +873,7 @@ pub(super) fn upsert_notification_for(
                 .notifications
                 .partition_point(|existing| existing.time > notification.time);
             device.notifications.insert(at, notification.clone());
-            device.notifications.truncate(25);
+            device.notifications.truncate(MAX_NOTIFICATIONS);
         }
     }
 
@@ -1865,6 +1869,19 @@ mod tests {
         assert_eq!(order(&[("x", "5"), ("y", "5")]), ["y", "x"]);
         // An update moves to its new time.
         assert_eq!(order(&[("a", "1"), ("b", "2"), ("a", "3")]), ["a", "b"]);
+    }
+
+    #[test]
+    fn a_busy_tablets_older_notifications_are_all_kept() {
+        let (devices, info) = test_devices();
+        for n in 0..60 {
+            let mut packet =
+                NetworkPacket::new(crate::device_links::packet::PACKET_TYPE_NOTIFICATION);
+            packet.set("id", format!("n{n}"));
+            packet.set("time", n.to_string());
+            upsert_notification(&devices, &info.id, &packet);
+        }
+        assert_eq!(devices.lock().unwrap()[&info.id].notifications.len(), 60);
     }
 
     #[test]
