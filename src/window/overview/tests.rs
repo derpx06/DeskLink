@@ -1005,17 +1005,15 @@ fn the_bento_reflows_with_the_width_and_never_overflows() {
             let (column, row, span, _) = root.query_child(&cell);
             (column, row, span)
         };
+        // The main loop does not run from here on: a refresh would put the cards in a new grid.
         studio::relayout(&root, 800, false);
-        spin();
         let (hero, quick) = (place("home-w-device"), place("home-w-quick"));
         assert_eq!((quick.0, quick.2), (0, 6), "stacked, full width");
         assert_eq!(quick.1, hero.1 + 1, "under the hero");
         assert_eq!(place("home-w-notifications").2, 3, "cards still two");
         studio::relayout(&root, 1440, false);
-        spin();
         assert_eq!(place("home-w-quick").1, place("home-w-device").1);
         studio::relayout(&root, 500, false);
-        spin();
         assert_eq!(place("home-w-notes").2, 6, "one column");
         assert_ne!(place("home-w-notes").1, place("home-w-notifications").1);
         let (min, _, _, _) = root.measure(gtk::Orientation::Horizontal, -1);
