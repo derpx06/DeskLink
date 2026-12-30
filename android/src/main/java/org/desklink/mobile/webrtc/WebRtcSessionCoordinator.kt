@@ -940,7 +940,7 @@ class WebRtcSessionCoordinator(
         }, seconds, TimeUnit.SECONDS)
     }
 
-    /** `view-granted` from a phone or tablet holder: its person may still be answering Android's prompt, so `screen-ready` has 30 s (each repeat restarts that). */
+    /** `view-granted` from a phone or tablet holder: its person may still be answering Android's prompt, so `screen-ready` has 60 s (each repeat restarts that). */
     private fun scheduleGrantedTimeout(remoteSessionId: String) {
         val epoch = ++grantedEpoch // caller holds lock
         recoveryExecutor.schedule({
@@ -3366,6 +3366,9 @@ class WebRtcSessionCoordinator(
         if (resumesAfterLinkLoss(remote.direction, remote.state)) {
             resumeScreen.set(true)
         }
+        // Controlled when the link went: the kept share carries on as it was. The yes is timed from the tap, so a share older than
+        // that window came back as view only, with nobody asked.
+        if (keepsControl(remote.direction, remote.state)) ScreenExchange.Consent.markControl(device.deviceId, true)
         releaseHeldInput(); remoteSession.stop()
         endAudioWithPeerLocked()
         // This phone's screen was being shared: the capture waits for the next connection instead of ending with this one.
@@ -3569,6 +3572,10 @@ class WebRtcSessionCoordinator(
         /** The view of the desk is asked for again on the next feature-ready when the link was lost in this state. */
         internal fun resumesAfterLinkLoss(direction: WebRtcScreenDirection?, state: WebRtcRemoteSessionState): Boolean =
             direction == WebRtcScreenDirection.DESKTOP_TO_PHONE && state in RESUMABLE_REMOTE_STATES
+
+        /** This phone was being controlled when the link went: the share kept for the computer keeps that too. */
+        internal fun keepsControl(direction: WebRtcScreenDirection?, state: WebRtcRemoteSessionState): Boolean =
+            direction == WebRtcScreenDirection.PHONE_TO_DESKTOP && state == WebRtcRemoteSessionState.CONTROLLING
 
         /** A view request that failed is asked for again when the link returns only if there was no usable link to send it on. */
         internal fun resumesAfterViewFailure(notReadyError: Boolean, linkReady: Boolean): Boolean = notReadyError && !linkReady

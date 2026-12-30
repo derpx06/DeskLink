@@ -153,8 +153,10 @@ pub enum ViewerEnd {
 }
 
 /// How long a granted view may wait for `screen-ready` (the holder's person
-/// is still answering a system prompt, or it never comes).
-pub const GRANTED_WITHOUT_READY_TIMEOUT: Duration = Duration::from_secs(30);
+/// is still answering a prompt, or it never comes). The holder grants at once
+/// and only then asks its person, so this is as long as that prompt stays up
+/// (`viewer::restarter::ASK_WAIT`, `PROMPT_TIMEOUT_MS`): at 30 s a slow yes was lost.
+pub const GRANTED_WITHOUT_READY_TIMEOUT: Duration = Duration::from_secs(60);
 
 impl Default for RemoteSession {
     fn default() -> Self {

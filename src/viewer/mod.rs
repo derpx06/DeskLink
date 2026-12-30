@@ -203,10 +203,15 @@ impl Viewer {
             .filter(|(_, at)| at.elapsed() < TYPING_HINT_FOR)
             .map(|(code, _)| code);
         let gave_up = self.restarter.gave_up();
+        let session = crate::device_links::webrtc::coordinator::screen_view_status(&device);
         let seen = Seen {
             state,
             gave_up,
-            timed_out: self.restarter.timed_out(),
+            // The session's own wait may end a moment before the window's: no answer either way.
+            timed_out: self.restarter.timed_out()
+                || session
+                    .as_ref()
+                    .is_some_and(|view| view.state == "TimedOut"),
             answered: self.restarter.answered,
             has_picture,
             denial: denial.as_deref(),
@@ -228,10 +233,7 @@ impl Viewer {
             }
             None => format!("Connecting to {name}…"),
         };
-        let named = state::screen_state_of(
-            crate::device_links::webrtc::coordinator::screen_view_status(&device).as_ref(),
-            &seen,
-        );
+        let named = state::screen_state_of(session.as_ref(), &seen);
         Look {
             lease,
             notice,
