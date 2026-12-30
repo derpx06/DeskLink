@@ -10,7 +10,7 @@ use crate::terminal_previews::{display_title, started};
 pub(crate) fn no_terminal_words(phone: &str) -> (&'static str, String, &'static str) {
     (
         "No terminal to hand off",
-        format!("Start one now? It opens on {phone} and this computer locks."),
+        format!("Start one now? This computer locks, and a tap on {phone} opens it there."),
         "Start one",
     )
 }
