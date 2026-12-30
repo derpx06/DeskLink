@@ -108,11 +108,15 @@ fun RemoveDeviceMenu(name: String, onRemove: () -> Unit) {
 data class OfferPair(val a: YourDevice, val b: YourDevice)
 
 object YourDevices {
-    /** The effective view of every feature with one peer: [negotiation] from the real handover, [report] its own grants. */
+    /**
+     * The effective view of every feature with one peer: [negotiation] from the real handover, [report] its own grants. What only the
+     * peer uses, on this device (a computer: Glide, Contacts, Calls), is left out: it works, just not from here.
+     */
     fun summarise(kind: PeerKind, negotiation: Negotiation, report: PermissionReport?): Triple<Int, Int, List<String>> {
-        val effective = Neutral.KEYS.associateWith { Compat.effective(PeerKind.PHONE, kind, negotiation, it, report) }
+        val keys = Neutral.KEYS.filter { Compat.supported(PeerKind.PHONE, kind, it) || !Compat.supported(kind, PeerKind.PHONE, it) }
+        val effective = keys.associateWith { Compat.effective(PeerKind.PHONE, kind, negotiation, it, report) }
         val notHere = effective.filterValues { it == Effective.Disabled(Neutral.NOT_SUPPORTED) }.keys.toList()
-        return Triple(effective.count { it.value == Effective.Enabled }, Neutral.KEYS.size, notHere)
+        return Triple(effective.count { it.value == Effective.Enabled }, keys.size, notHere)
     }
 
     /** Every two devices that can be offered to each other: both introducible, whatever else they are. */
