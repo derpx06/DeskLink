@@ -200,6 +200,14 @@ impl PairingContext {
             crate::device_links::connection_log::ConnectionEvent::Paired,
         );
         update_pair_state(&self.devices, device_id, PairState::Paired, None);
+        // As after a code (J8): the window goes to this device and says so.
+        super::state::push_event(
+            &self.events,
+            super::handle::DaemonEvent::PairedByQr {
+                device_id: device_id.to_string(),
+                device_name: binding.link.info.name.clone(),
+            },
+        );
         super::handshake::begin_webrtc_after_accept(
             binding,
             &self.sessions,

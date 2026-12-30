@@ -23,7 +23,8 @@ pub enum DaemonEvent {
         device_name: String,
     },
     /// A phone scanned the pairing QR code and is now paired. Nothing was
-    /// asked at the desk, so this is the only sign the scan worked.
+    /// asked at the desk, so this is the only sign the scan worked. Also sent
+    /// when a pairing completes by code: the window goes to the device.
     PairedByQr {
         device_id: String,
         device_name: String,

@@ -13,6 +13,31 @@ fn foreign_certificate_pem() -> String {
     pem
 }
 
+/// Saying yes to a device that asked ends like any other pairing: each side's
+/// window is told who it is, goes to it and says so.
+#[test]
+fn accepting_a_request_tells_both_windows_who_was_paired() {
+    let net = TestNetwork::new();
+    let (mut desktop, mut phone) = peer_pair(&net, "desktop-1", "phone-1");
+    let told = |events: &std::sync::Mutex<Vec<DaemonEvent>>| {
+        events
+            .lock()
+            .unwrap()
+            .iter()
+            .filter(|event| matches!(event, DaemonEvent::PairedByQr { .. }))
+            .count()
+    };
+
+    phone.request_pair();
+    net.advance(0);
+    desktop.pump();
+    desktop.accept();
+    assert_eq!(told(&desktop.events), 1);
+    net.advance(0);
+    phone.pump();
+    assert_eq!(told(&phone.events), 1);
+}
+
 /// Spec scenario 19: drop the socket while paired, reconnect, and the
 /// pairing survives. The user must never be asked to re-pair because the
 /// WiFi blinked.
