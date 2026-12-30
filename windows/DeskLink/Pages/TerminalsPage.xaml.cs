@@ -31,7 +31,7 @@ public sealed partial class TerminalsPage : Page, ITakesOne
     public TerminalsPage()
     {
         InitializeComponent();
-        second.Tick += (_, _) => Read();
+        second.Tick += (_, _) => { if (App.Main.AppWindow.IsVisible) Read(); };
         Loaded += (_, _) => { Desk.Changed += Read; second.Start(); Read(); };
         Unloaded += (_, _) => { Desk.Changed -= Read; second.Stop(); };
         ActualThemeChanged += (_, _) => Draw();

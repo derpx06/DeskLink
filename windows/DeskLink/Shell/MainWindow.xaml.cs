@@ -180,7 +180,12 @@ public sealed partial class MainWindow : Window
     object? Row(string name) => name == "settings" ? Nav.SettingsItem : Nav.MenuItems.OfType<NavigationViewItem>().First(item => (string)item.Tag == name);
 
     /// <summary>The code to pair another device with.</summary>
-    public void OpenPairing() => (First.Visibility == Visibility.Visible ? First : Page).Navigate(typeof(PairPage));
+    public void OpenPairing()
+    {
+        var frame = First.Visibility == Visibility.Visible ? First : Page;
+        // Open already: a second one would end the code of the first, or its own.
+        if (frame.Content is not PairPage) frame.Navigate(typeof(PairPage));
+    }
 
     /// <summary>Ctrl with 1 to 6 for the pages, H for the past connections, F1 or Ctrl+? for all the keys.</summary>
     void AddKeys()

@@ -77,7 +77,9 @@ static class Desk
     public static void Stop()
     {
         stopped = true;
-        Native.Stop();
+        try { Native.Stop(); }
+        // Never loaded (`Start` has said so): there is nothing to stop, and DeskLink must still end.
+        catch (Exception e) when (e is DllNotFoundException or BadImageFormatException or EntryPointNotFoundException) { }
     }
 
     /// <summary>The window is there to be seen, or it is closed: the engine looks less often then.</summary>

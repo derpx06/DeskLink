@@ -141,11 +141,15 @@ public sealed partial class ScreenWindow : Window
         ToolTipService.SetToolTip(Sound, hearing ? "Its sound plays here" : "Its sound is off here");
     }
 
+    [System.Runtime.InteropServices.LibraryImport("user32.dll")]
+    private static partial uint GetDpiForWindow(nint window);
+
     /// <summary>Gives the window the screen's shape, so there are no bars beside the picture.</summary>
     void Fit(double wide, double high)
     {
         var area = DisplayArea.GetFromWindowId(AppWindow.Id, DisplayAreaFallback.Nearest).WorkArea;
-        var scale = Root.XamlRoot?.RasterizationScale ?? 1;
+        // Of the window itself: the page has none before it is shown.
+        var scale = GetDpiForWindow(WinRT.Interop.WindowNative.GetWindowHandle(this)) / 96.0;
         // Around the picture: the title bar, the edges, and the phone's keys where there are any.
         var (frame, edge) = (48 + 8 + (PhoneKeys.Visibility == Visibility.Visible ? 56 : 0), 16);
         var most = (wide > high ? 1060 : 820) * scale;

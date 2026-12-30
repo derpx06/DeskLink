@@ -21,18 +21,22 @@ public sealed partial class NowPlaying : UserControl
     readonly DispatcherTimer hush = new() { Interval = TimeSpan.FromMilliseconds(200) };
     long? wanted;
     long before = 50;
+    /// <summary>The same for the place in the track; while it is pulled nothing else moves it.</summary>
+    readonly DispatcherTimer pull = new() { Interval = TimeSpan.FromMilliseconds(200) };
+    long? sought;
 
     public NowPlaying()
     {
         InitializeComponent();
-        clock.Tick += (_, _) => { position += 1000; Place(); };
+        clock.Tick += (_, _) => { if (pull.IsEnabled) return; position += 1000; Place(); };
         Bar.ValueChanged += (_, e) =>
         {
-            if (drawing || device?.MediaStatus is not { } media) return;
-            position = (long)e.NewValue;
-            Desk.Send("SendMprisSetPosition", device.Id, media.Player, position);
+            if (drawing || device?.MediaStatus is null) return;
+            sought = position = (long)e.NewValue;
+            if (!pull.IsEnabled) { SendPlace(); pull.Start(); }
             Place();
         };
+        pull.Tick += (_, _) => { if (sought is null) pull.Stop(); else SendPlace(); };
         Loud.ValueChanged += (_, e) =>
         {
             DrawSound((long)e.NewValue);
@@ -41,7 +45,7 @@ public sealed partial class NowPlaying : UserControl
             if (!hush.IsEnabled) { SendVolume(); hush.Start(); }
         };
         hush.Tick += (_, _) => { if (wanted is null) hush.Stop(); else SendVolume(); };
-        Unloaded += (_, _) => { clock.Stop(); hush.Stop(); };
+        Unloaded += (_, _) => { clock.Stop(); hush.Stop(); pull.Stop(); };
     }
 
     /// <summary>For a narrow place: a smaller picture and no bar.</summary>
@@ -79,7 +83,7 @@ public sealed partial class NowPlaying : UserControl
         }
         Where.Visibility = Show.If(media.Length > 0 && !small);
         // Any other news about the device must not pull the bar back to the last report.
-        if (media != last) position = media.Position ?? 0;
+        if (media != last && !pull.IsEnabled) position = media.Position ?? 0;
         Bar.IsEnabled = media.CanSeek;
         Sound.Visibility = Show.If(media.Volume is not null && !small);
         // What the device last said must not pull the slider from under the hand.
@@ -112,6 +116,12 @@ public sealed partial class NowPlaying : UserControl
         LoudWords.Text = volume.ToString();
         AutomationProperties.SetName(Muting, volume == 0 ? "Sound on" : "Mute");
         if (volume > 0) before = volume;
+    }
+
+    void SendPlace()
+    {
+        if (sought is { } place && device?.MediaStatus is { } media) Desk.Send("SendMprisSetPosition", device.Id, media.Player, place);
+        sought = null;
     }
 
     void SendVolume()

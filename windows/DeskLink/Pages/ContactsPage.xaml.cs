@@ -268,9 +268,9 @@ public sealed partial class ContactsPage : Page, ITakesOne
 
     async void Ask()
     {
-        if (device is not { } from || asking is not null) return;
-        if (list?.NoRefresh is { } why) { App.Main.Say(why); return; }
-        var before = list!.Answers;
+        if (device is not { } from || asking is not null || list is null) return;
+        if (list.NoRefresh is { } why) { App.Main.Say(why); return; }
+        var before = list.Answers;
         asking = before;
         Desk.Send("RequestContacts", from.Id);
         Draw();

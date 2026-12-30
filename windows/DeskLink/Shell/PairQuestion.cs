@@ -23,7 +23,10 @@ sealed class PairQuestion(Func<XamlRoot?> root)
             return;
         }
         // One question per request; answered with Cancel or Escape it does not come back by itself.
-        if (asked == device.Id + device.Status || open is not null || root() is not { } xaml) return;
+        if (asked == device.Id + device.Status) return;
+        // About another request, which is over: it goes, and `Ask` looks again.
+        if (open is not null) { asked = null; open.Hide(); return; }
+        if (root() is not { } xaml) return;
         asked = device.Id + device.Status;
         Ask(xaml, device);
     }
@@ -59,7 +62,7 @@ sealed class PairQuestion(Func<XamlRoot?> root)
         var answer = await Dialogs.Show(open, still: () => asked == mine);
         open = null;
         // Closed because it is over, not by the person.
-        if (asked != mine) return;
+        if (asked != mine) { Look(); return; }
         if (answer == ContentDialogResult.Primary) Desk.Send("AcceptPair", device.Id, device.VerificationKey);
         else Desk.Send("RejectPair", device.Id);
     }
