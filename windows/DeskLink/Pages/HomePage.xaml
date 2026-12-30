@@ -80,8 +80,8 @@
                                         <TextBlock Text="Nothing changes until you allow it." Style="{StaticResource DlSmall}" />
                                     </StackPanel>
                                     <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
-                                        <Button Content="Not now" Tag="{x:Bind}" Click="Refuse" />
-                                        <Button Content="Allow" Tag="{x:Bind}" Click="Allow" Style="{StaticResource AccentButtonStyle}" />
+                                        <Button Content="Not now" Tag="{x:Bind}" Click="Refuse" AutomationProperties.FullDescription="{x:Bind Words}" />
+                                        <Button Content="Allow" Tag="{x:Bind}" Click="Allow" AutomationProperties.FullDescription="{x:Bind Words}" Style="{StaticResource AccentButtonStyle}" />
                                     </StackPanel>
                                 </Grid>
                             </Border>
@@ -135,7 +135,7 @@
                                             <TextBlock Text="{x:Bind Title}" Style="{StaticResource DlStrong}" />
                                             <TextBlock Text="{x:Bind Detail}" Style="{StaticResource DlSmall}" />
                                         </StackPanel>
-                                        <Button Grid.Column="2" Content="{x:Bind Button}" Visibility="{x:Bind theme:Show.IfAny(Button)}" Tag="{x:Bind}" Click="Mend" VerticalAlignment="Center" />
+                                        <Button Grid.Column="2" Content="{x:Bind Button}" Visibility="{x:Bind theme:Show.IfAny(Button)}" Tag="{x:Bind}" Click="Mend" AutomationProperties.FullDescription="{x:Bind Title}" VerticalAlignment="Center" />
                                     </Grid>
                                 </Border>
                             </DataTemplate>

@@ -386,7 +386,7 @@ pub(crate) fn session_line(device: &DeviceView) -> Option<String> {
     if parts.is_empty() {
         return None;
     }
-    Some(format!("{} — {}", device.name, parts.join(", ")))
+    Some(format!("{} is {}", device.name, parts.join(", ")))
 }
 
 /// Why an action on `device` cannot run now, if it cannot.
@@ -687,7 +687,7 @@ mod tests {
         });
         assert_eq!(
             session_line(&device).as_deref(),
-            Some("Pixel — waiting for a scan")
+            Some("Pixel is waiting for a scan")
         );
         device.capture = Some(CaptureUse {
             kind: "photo".into(),
@@ -695,7 +695,7 @@ mod tests {
         });
         assert_eq!(
             session_line(&device).as_deref(),
-            Some("Pixel — waiting for a photo")
+            Some("Pixel is waiting for a photo")
         );
     }
 
@@ -716,7 +716,7 @@ mod tests {
         });
         assert_eq!(
             session_line(&device).as_deref(),
-            Some("Pixel — sending its microphone")
+            Some("Pixel is sending its microphone")
         );
         device.sound = Some(SoundUse {
             sending: Some("system".into()),
@@ -726,7 +726,7 @@ mod tests {
         });
         assert_eq!(
             session_line(&device).as_deref(),
-            Some("Pixel — sending its sound")
+            Some("Pixel is sending its sound")
         );
         device.sound = Some(SoundUse {
             sending: None,
@@ -737,7 +737,7 @@ mod tests {
         device.terminal_sessions_attached = 2;
         assert_eq!(
             session_line(&device).as_deref(),
-            Some("Pixel — using 2 terminals, playing the device's sound")
+            Some("Pixel is using 2 terminals, playing the device's sound")
         );
         // Asked for but not flowing yet: nothing to indicate.
         device.terminal_sessions_attached = 0;

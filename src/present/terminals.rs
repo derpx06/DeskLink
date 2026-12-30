@@ -137,7 +137,7 @@ pub(crate) fn foot(
             .map_or("another device", |(_, name)| name)
     };
     let holder = if info.phone_size {
-        "phone holds the size"
+        "it holds the size"
     } else {
         "this computer holds the size"
     };

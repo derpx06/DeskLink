@@ -7,10 +7,10 @@
       xmlns:theme="using:DeskLink.Theme"
       xmlns:views="using:DeskLink.Views">
     <Grid x:Name="Body" MaxWidth="1160" Padding="44,28,44,0" RowDefinitions="Auto,*" RowSpacing="16" SizeChanged="Fit">
-        <Grid x:Name="Head" ColumnDefinitions="Auto,*,Auto" ColumnSpacing="12">
-            <Button x:Name="Leave" Width="36" Height="36" Padding="0" Click="GoAway" Visibility="Collapsed" ToolTipService.ToolTip="Back" AutomationProperties.Name="Back"><FontIcon Glyph="&#xE72B;" FontSize="14" /></Button>
+        <Grid x:Name="Head" ColumnDefinitions="Auto,*,Auto">
+            <Button x:Name="Leave" Margin="0,0,12,0" Width="36" Height="36" Padding="0" Click="GoAway" Visibility="Collapsed" ToolTipService.ToolTip="Back" AutomationProperties.Name="Back"><FontIcon Glyph="&#xE72B;" FontSize="14" /></Button>
             <TextBlock x:Name="Heading" Grid.Column="1" Text="Settings" Style="{StaticResource DlPageTitle}" />
-            <AutoSuggestBox x:Name="Search" Grid.Column="2" Width="280" VerticalAlignment="Center" QueryIcon="Find" PlaceholderText="Search settings" TextChanged="Sought" AutomationProperties.Name="Search settings" />
+            <AutoSuggestBox x:Name="Search" Grid.Column="2" Margin="12,0,0,0" Width="280" VerticalAlignment="Center" QueryIcon="Find" PlaceholderText="Search settings" TextChanged="Sought" AutomationProperties.Name="Search settings" />
         </Grid>
         <Grid x:Name="Panes" Grid.Row="1" ColumnSpacing="28">
             <Grid.ColumnDefinitions><ColumnDefinition x:Name="ListSide" Width="272" /><ColumnDefinition x:Name="OneSide" Width="*" /></Grid.ColumnDefinitions>
@@ -40,13 +40,13 @@
                 </Button>
                 <ScrollViewer x:Name="One" Grid.Row="1" Margin="0,0,-16,0" Padding="0,0,16,0">
                     <StackPanel Padding="0,0,0,32">
-                        <TextBlock x:Name="Which" Style="{StaticResource DlCardTitle}" Margin="4,0,0,4" />
+                        <TextBlock x:Name="Which" Style="{StaticResource DlCardTitle}" Margin="0,0,0,4" />
                         <ItemsRepeater TabFocusNavigation="Local" x:Name="Rows">
                             <ItemsRepeater.Layout><StackLayout Spacing="4" /></ItemsRepeater.Layout>
                             <ItemsRepeater.ItemTemplate>
                                 <DataTemplate x:DataType="model:SettingEntry">
                                     <StackPanel>
-                                        <StackPanel Margin="4,16,4,8" Visibility="{x:Bind theme:Show.IfAny(Value.Lead, Value), Mode=OneWay}">
+                                        <StackPanel Margin="0,16,0,8" Visibility="{x:Bind theme:Show.IfAny(Value.Lead, Value), Mode=OneWay}">
                                             <TextBlock Text="{x:Bind Value.Lead, Mode=OneWay}" Style="{StaticResource DlStrong}" AutomationProperties.HeadingLevel="Level3" />
                                             <TextBlock Text="{x:Bind Value.LeadLine, Mode=OneWay}" Visibility="{x:Bind theme:Show.IfAny(Value.LeadLine, Value), Mode=OneWay}" Style="{StaticResource DlSmall}" />
                                         </StackPanel>

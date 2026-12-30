@@ -30,11 +30,11 @@
                             <ProgressRing x:Name="Making" Width="36" Height="36" />
                         </Grid>
                     </Border>
-                    <TextBlock x:Name="Note" AutomationProperties.Name="A pairing code to scan with your phone is on the screen. Same Wi-Fi. Nothing leaves your network." Style="{StaticResource DlSmall}" HorizontalAlignment="Center" Text="Same Wi-Fi. Nothing leaves your network." />
+                    <TextBlock x:Name="Note" AutomationProperties.Name="A pairing code to scan with your phone or tablet is on the screen. Same Wi-Fi. Nothing leaves your network." Style="{StaticResource DlSmall}" HorizontalAlignment="Center" Text="Same Wi-Fi. Nothing leaves your network." />
                 </StackPanel>
                 <StackPanel x:Name="Side" Grid.Column="1" Spacing="18" VerticalAlignment="Center">
                     <TextBlock Style="{StaticResource DlPageTitle}" FontSize="56" LineHeight="58">Scan this with <Run FontFamily="{ThemeResource DlSerifItalic}" FontStyle="Italic" Foreground="{ThemeResource DlAccentBrush}">your phone.</Run></TextBlock>
-                    <TextBlock Style="{StaticResource DlDim}" FontSize="16" LineHeight="26" Text="Open DeskLink on your phone, tap Pair, then Scan the code. Pairing finishes by itself." />
+                    <TextBlock Style="{StaticResource DlDim}" FontSize="16" LineHeight="26" Text="Open DeskLink on your phone or tablet, tap Pair, then Scan the code. Pairing finishes by itself." />
                     <views:FirewallCard />
                     <StackPanel x:Name="Near" Spacing="8" Margin="0,8,0,0">
                         <StackPanel Orientation="Horizontal" Spacing="10">

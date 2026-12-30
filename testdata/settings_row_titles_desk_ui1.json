@@ -1,7 +1,7 @@
 {
   "always": [
     "Keep this computer awake while a device is connected",
-    "Let this device keep the computer awake",
+    "Let the device keep this computer awake",
     "Start at login",
     "Show Pixel 9's notifications here",
     "Command alerts",

@@ -25,7 +25,7 @@ pub(crate) const RELEASE_NOTES: &str = "Release notes";
 pub(crate) const OPEN_DOWNLOAD_PAGE: &str = "Open the download page";
 pub(crate) const REQUIRED_TITLE: &str = "Update needed";
 pub(crate) const REQUIRED_BODY: &str =
-    "This version of DeskLink can't connect to your phone any more. Update to keep using it. Your phone stays paired.";
+    "This version of DeskLink can't connect to your device any more. Update to keep using it. Your device stays paired.";
 
 pub(crate) const CHECK_ROW: &str = "Check for updates";
 pub(crate) const CHECK_BUTTON: &str = "Check";

@@ -328,9 +328,9 @@ impl Sending {
             let body = match (files.is_empty(), named.is_empty()) {
                 (true, _) => return Some(Answer::no(CANNOT, nothing(skipped))),
                 (_, true) => "Pair a device in DeskLink first.",
-                _ => "That phone isn't paired with this computer.",
+                _ => "That device isn't paired with this computer.",
             };
-            return Some(Answer::no("No phone to send to", body));
+            return Some(Answer::no("No device to send to", body));
         };
         let paths: Vec<PathBuf> = files
             .iter()
@@ -551,7 +551,7 @@ mod tests {
         let gone = sending.plan((&[], false), "p1", &one, 0, t0, same).unwrap();
         assert_eq!(
             (gone.title.as_str(), gone.send),
-            ("No phone to send to", None)
+            ("No device to send to", None)
         );
         let sent = sending
             .plan((&here, true), "p1", &one, 9, t0, same)

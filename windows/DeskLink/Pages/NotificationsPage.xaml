@@ -55,7 +55,7 @@
                                     <Border Grid.Column="1" CornerRadius="9" Padding="7,1" Background="{ThemeResource DlRaisedBrush}" VerticalAlignment="Center">
                                         <TextBlock Text="{x:Bind Value.Count, Mode=OneWay}" Style="{StaticResource DlSmall}" />
                                     </Border>
-                                    <HyperlinkButton Grid.Column="3" Content="Clear" Tag="{x:Bind Value.Lead, Mode=OneWay}" Click="ClearApp" Style="{StaticResource DlLink}" />
+                                    <HyperlinkButton Grid.Column="3" Content="Clear" Tag="{x:Bind Value.Lead, Mode=OneWay}" Click="ClearApp" AutomationProperties.Name="{x:Bind theme:Show.Of('Clear', Value.Lead), Mode=OneWay}" Style="{StaticResource DlLink}" />
                                 </Grid>
                                 <Border Style="{StaticResource DlCard}" Padding="16,4,12,4"><views:NotificationRow Full="True" Item="{x:Bind Value.Item, Mode=OneWay}" /></Border>
                             </StackPanel>

@@ -71,6 +71,7 @@ public sealed partial class NowPlaying : UserControl
         By.Text = string.Join(" · ", new[] { media.Artist, media.Player }.Where(words => words.Length > 0));
         PlayIcon.Glyph = media.IsPlaying ? "\uE769" : "\uE768";
         AutomationProperties.SetName(Play, media.IsPlaying ? "Pause" : "Play");
+        ToolTipService.SetToolTip(Play, media.IsPlaying ? "Pause" : "Play");
         Back.IsEnabled = media.Controls?.Previous != false;
         Next.IsEnabled = media.Controls?.Next != false;
         Play.IsEnabled = (media.IsPlaying ? media.Controls?.Pause : media.Controls?.Play) != false;
@@ -115,6 +116,7 @@ public sealed partial class NowPlaying : UserControl
         SoundIcon.Glyph = MuteIcon.Glyph = volume switch { 0 => "\uE74F", < 34 => "\uE993", < 67 => "\uE994", _ => "\uE995" };
         LoudWords.Text = volume.ToString();
         AutomationProperties.SetName(Muting, volume == 0 ? "Sound on" : "Mute");
+        ToolTipService.SetToolTip(Muting, volume == 0 ? "Sound on" : "Mute");
         if (volume > 0) before = volume;
     }
 

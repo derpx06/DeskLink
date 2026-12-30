@@ -880,7 +880,7 @@ const OLD_CONTRACT: &[(&str, &str, &[&str])] = &[
         "This device",
         &[
             "Keep this computer awake while a device is connected",
-            "Let this device keep the computer awake",
+            "Let the device keep this computer awake",
             "Start at login",
             "This computer's name",
             "Pair another device…",

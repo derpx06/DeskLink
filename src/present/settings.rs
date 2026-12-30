@@ -69,9 +69,9 @@ const SWITCHES: &[Kind] = &[
         "weather-clear-night-symbolic",
         "Keep this computer awake while a device is connected",
         if cfg!(windows) {
-            "Stays awake while a device is connected. Closing the lid still does what Windows is set to, unless a device has Full control"
+            "Closing the lid still does what Windows is set to, unless a device has Full control"
         } else {
-            "Stays awake, lid closed too, while a device is connected"
+            "With the lid closed too"
         },
         |s, _| s.stay_awake,
         |_, on| DaemonCommand::SetStayAwake(on),
@@ -79,7 +79,7 @@ const SWITCHES: &[Kind] = &[
     kind(
         "awake_from",
         "weather-clear-night-symbolic",
-        "Let this device keep the computer awake",
+        "Let the device keep this computer awake",
         "{phone} may turn \"keep awake\" on. A laptop kept awake in a bag gets hot.",
         |s, id| s.lets_keep_awake(id),
         DaemonCommand::SetKeepAwakeFrom,
@@ -139,7 +139,7 @@ const SWITCHES: &[Kind] = &[
             "dnd",
             "notifications-disabled-symbolic",
             "Share Do Not Disturb with {phone}",
-            "Do Not Disturb on {phone} silences banners here, and the other way round.",
+            "Do Not Disturb on {phone} silences banners here, and the other way round",
             |s, id| s.shares_dnd_with(id),
             DaemonCommand::SetDndShare,
         ),
@@ -164,7 +164,7 @@ const SWITCHES: &[Kind] = &[
         "pause_music",
         "media-playback-pause-symbolic",
         "Pause music during calls",
-        "Applies to every paired phone. This computer's players pause while a call rings or runs, and carry on after",
+        "Applies to every paired phone. This computer's players pause while a call rings or runs, and carry on after.",
         |s, _| s.pause_media_on_call,
         |_, on| DaemonCommand::SetPauseMediaOnCall(on),
     ),
@@ -180,7 +180,7 @@ const SWITCHES: &[Kind] = &[
         "caller_locked",
         "changes-prevent-symbolic",
         "Show caller names on the lock screen",
-        "Off: while this computer is locked, a call says only \"Incoming call\".",
+        "Off: while this computer is locked, a call says only \"Incoming call\"",
         |s, _| s.caller_on_lock_screen,
         |_, on| DaemonCommand::SetCallerOnLockScreen(on),
     ),
@@ -307,7 +307,7 @@ pub(crate) fn switch(
         && device.is_some_and(|device| device.dnd_can_set == Some(false))
     {
         line.push_str(&format!(
-            " {phone} can't be controlled from here until you allow Do Not Disturb access on it."
+            ". {phone} can't be controlled from here until you allow Do Not Disturb access on it."
         ));
     }
     Some(Switch {
@@ -668,7 +668,7 @@ const fn row(group: usize, title: &'static str, phone: bool, words: &'static str
 /// `testdata/settings_rows.json` (a test keeps the two in step).
 pub(crate) const ROWS: [SettingRow; 47] = [
     row(0, "Keep this computer awake while a device is connected", false, "sleep suspend lid closed battery power stay awake caffeine"),
-    row(0, "Let this device keep the computer awake", true, "sleep suspend lid battery power stay awake allow"),
+    row(0, "Let the device keep this computer awake", true, "sleep suspend lid battery power stay awake allow"),
     row(0, "Start at login", false, "startup start at login autostart boot launch open automatically restart"),
     row(0, "This computer's name", false, "rename name computer name hostname what devices see"),
     row(0, "Pair another device…", false, "pair add new phone connect second device qr code tablet"),
@@ -944,6 +944,18 @@ mod tests {
                 "{}: no search words",
                 kind.title
             );
+        }
+    }
+
+    /// One phrase has no full stop, sentences do: mixed, the page reads as unfinished.
+    #[test]
+    fn a_line_ends_with_a_full_stop_only_when_it_is_sentences() {
+        let rows = PARTS.iter().flat_map(|parts| parts.iter());
+        let rows = rows.flat_map(|part| part.rows);
+        let mut lines: Vec<String> = rows.map(|key| said(key, "Pixel").line).collect();
+        lines.extend(SWITCHES.iter().map(|kind| kind.line.to_string()));
+        for line in lines {
+            assert_eq!(line.ends_with('.'), line.contains(". "), "{line}");
         }
     }
 

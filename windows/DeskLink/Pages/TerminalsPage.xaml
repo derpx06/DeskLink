@@ -95,7 +95,7 @@
                             </ItemsRepeater>
                             <Border Height="1" Background="{ThemeResource DlCardLineBrush}" />
                             <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
-                                <StackPanel><TextBlock Text="Public" Style="{StaticResource DlStrong}" /><TextBlock Text="Every paired phone can see it and type in it" Style="{StaticResource DlSmall}" /></StackPanel>
+                                <StackPanel><TextBlock Text="Public" Style="{StaticResource DlStrong}" /><TextBlock Text="Every paired device can see it and type in it" Style="{StaticResource DlSmall}" /></StackPanel>
                                 <ToggleSwitch x:Name="Public" Grid.Column="1" MinWidth="0" OnContent="" OffContent="" Toggled="SetPublic" AutomationProperties.Name="Public" />
                             </Grid>
                             <TextBlock x:Name="Hint" Style="{StaticResource DlSmall}" />

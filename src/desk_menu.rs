@@ -1105,7 +1105,7 @@ mod tests {
             label: "Phone p1 · Connected · 82% ⚡".into(),
             icon: "phone-symbolic".into(),
         }));
-        assert!(menu.contains(&TrayEntry::Label("● Phone p1 — using 1 terminal".into())));
+        assert!(menu.contains(&TrayEntry::Label("● Phone p1 is using 1 terminal".into())));
         // The tooltip names each phone and its battery when nothing is live.
         assert_eq!(
             tooltip(&[phone("p9", false), phone("x", false)])

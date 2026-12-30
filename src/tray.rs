@@ -205,7 +205,7 @@ impl TrayEntry {
 
 #[derive(Default)]
 struct State {
-    /// One line per active session, e.g. "Pixel 8 — controlling the screen".
+    /// One line per active session, e.g. "Pixel 8 is controlling the screen".
     lines: Vec<String>,
     /// The tooltip when nothing is live: each phone, its connection and battery.
     summary: String,
@@ -840,7 +840,7 @@ mod tests {
             }),
         };
         let state = State {
-            lines: vec!["Pixel — controlling the screen".into()],
+            lines: vec!["Pixel is controlling the screen".into()],
             summary: String::new(),
             entries: vec![
                 TrayEntry::Label("Pixel · Connected".into()),
