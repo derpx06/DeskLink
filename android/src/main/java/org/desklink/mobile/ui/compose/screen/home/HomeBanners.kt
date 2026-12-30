@@ -39,7 +39,7 @@ internal fun ServiceStoppingBanner(onFix: () -> Unit, onDismiss: () -> Unit) {
     ) {
         Row(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.Top) {
             Icon(painterResource(R.drawable.sym_restart_alt), contentDescription = null, tint = t.accentText, modifier = Modifier.padding(top = 2.dp).size(22.dp))
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Column(Modifier.weight(1f).padding(end = 8.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(stringResource(R.string.home_stops_title), style = DeskLinkType.cardTitle, color = t.text)
                 Text(stringResource(R.string.home_stops_body), style = DeskLinkType.meta, color = t.textDim)
             }
