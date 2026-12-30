@@ -34,10 +34,14 @@ pub(super) fn fold(group: &adw::PreferencesGroup) -> Option<Fold> {
     let list = list_in(group.upcast_ref())?;
     let count = list.observe_children().n_items();
     let chevron = gtk::Image::from_icon_name("pan-down-symbolic");
-    let words = gtk::Label::new(Some(&format!(
-        "{count} setting{}",
-        if count == 1 { "" } else { "s" }
-    )));
+    // The one list that is not of settings.
+    let kind = if plain_title(group) == "Your devices" {
+        "device"
+    } else {
+        "setting"
+    };
+    let counted = format!("{count} {kind}{}", if count == 1 { "" } else { "s" });
+    let words = gtk::Label::new(Some(&counted));
     let content = gtk::Box::new(gtk::Orientation::Horizontal, 6);
     content.append(&words);
     content.append(&chevron);
@@ -45,10 +49,10 @@ pub(super) fn fold(group: &adw::PreferencesGroup) -> Option<Fold> {
         .child(&content)
         .valign(gtk::Align::Center)
         .css_classes(["flat", "dl-fold"])
-        .tooltip_text(format!("Show or hide the {} settings", plain_title(group)))
+        .tooltip_text(format!("Show or hide: {}", plain_title(group)))
         .build();
     button.update_property(&[gtk::accessible::Property::Label(&format!(
-        "{}, {count} settings",
+        "{}, {counted}",
         plain_title(group)
     ))]);
     group.set_header_suffix(Some(&button));

@@ -1404,6 +1404,25 @@ fn settings_dialog_has_a_page_per_section_and_search() {
     });
 }
 
+/// "Your devices" folds a list of devices: its button said "1 setting".
+#[test]
+fn a_fold_button_counts_what_is_in_it() {
+    crate::test_display::run(|| {
+        let said = |title: &str| {
+            let group = groups::group(title);
+            group.add(&adw::ActionRow::new());
+            groups::fold(&group).unwrap();
+            super::super::named_widgets(group.upcast_ref(), "")
+                .iter()
+                .filter_map(|widget| widget.downcast_ref::<gtk::Label>())
+                .map(|label| label.label().to_string())
+                .find(|label| label.starts_with('1'))
+        };
+        assert_eq!(said("Your devices").as_deref(), Some("1 device"));
+        assert_eq!(said("Appearance").as_deref(), Some("1 setting"));
+    });
+}
+
 /// A page opens calm: its first group shows its rows, the others sit behind
 /// a header button, and typing in the search opens every one of them.
 #[test]
