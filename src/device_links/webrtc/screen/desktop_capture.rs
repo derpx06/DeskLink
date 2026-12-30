@@ -37,6 +37,26 @@ pub(crate) struct DesktopScreenCapture {
     chain_stats: ChainStats,
 }
 
+/// What the capture is asked for, before scaling and converting.
+pub(super) fn capture_caps(
+    capture: Option<&str>,
+    pinned: Option<(i32, i32)>,
+    fps: i32,
+) -> gst::Caps {
+    let fps = gst::Fraction::new(fps.clamp(1, MAX_FPS as i32), 1);
+    let caps = gst::Caps::builder("video/x-raw");
+    match pinned {
+        Some((width, height)) => caps
+            .field("width", width)
+            .field("height", height)
+            .field("max-framerate", fps)
+            .build(),
+        // Windows' capture settles on 30 fps unless told (`gstd3d11screencapturesrc` fixate), whatever the viewer asked for.
+        None if capture == Some("d3d11screencapturesrc") => caps.field("framerate", fps).build(),
+        None => caps.build(),
+    }
+}
+
 impl DesktopScreenCapture {
     pub(crate) fn attach(
         pipeline: &gst::Pipeline,
@@ -118,17 +138,8 @@ impl DesktopScreenCapture {
         // the GPU path then refused: not-negotiated on the first frame, and
         // every reconnect to that stream failed (`gst_caps_is_fixed`
         // assertion, "error use input buffers: -22") until the share ended.
-        let caps = match pinned {
-            Some((w, h)) => gst::Caps::builder("video/x-raw")
-                .field("width", w)
-                .field("height", h)
-                .field(
-                    "max-framerate",
-                    gst::Fraction::new(request.fps.clamp(1, MAX_FPS as i32), 1),
-                )
-                .build(),
-            None => gst::Caps::new_empty_simple("video/x-raw"),
-        };
+        let capture = source.factory().map(|factory| factory.name());
+        let caps = capture_caps(capture.as_deref(), pinned, request.fps);
         let system_memory = gst::ElementFactory::make("capsfilter")
             .property("caps", caps)
             .build()

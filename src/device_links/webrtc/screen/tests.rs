@@ -8,6 +8,26 @@ use super::*;
 /// The phone's H.264 never goes to a decoder that holds each frame until the next one
 /// (`vah264dec`, measured 197 ms a frame at 5 fps) while another decoder can take it.
 #[test]
+fn windows_capture_is_asked_for_the_viewers_frame_rate() {
+    use super::desktop_capture::capture_caps;
+    gst::init().unwrap();
+    let rate = |factory, fps| {
+        let caps = capture_caps(Some(factory), None, fps);
+        caps.structure(0)
+            .unwrap()
+            .get::<gst::Fraction>("framerate")
+            .ok()
+    };
+    assert_eq!(
+        rate("d3d11screencapturesrc", 60),
+        Some(gst::Fraction::new(60, 1))
+    );
+    // PipeWire and the helper's pictures keep their own pace.
+    assert_eq!(rate("pipewiresrc", 60), None);
+    assert_eq!(rate("appsrc", 60), None);
+}
+
+#[test]
 fn a_decoder_that_holds_a_frame_is_tried_last() {
     let names = |list: &[&str]| list.iter().map(|n| n.to_string()).collect::<Vec<_>>();
     assert_eq!(
