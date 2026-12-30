@@ -469,7 +469,7 @@ class MainActivity : AppCompatActivity(), OnSharedPreferenceChangeListener {
         // A question from the computer whose heads-up was missed opens now that the person is here.
         org.desklink.mobile.plugins.capture.PhoneCapture.openIfWaiting(this)
         org.desklink.mobile.plugins.audio.PhoneAudio.openIfWaiting(this)
-        // A permission or access changed in Android's settings meanwhile: the computers' "Ask on phone" rows follow.
+        // A permission or access changed in Android's settings meanwhile: the computers' "Ask on device" rows follow.
         org.desklink.mobile.plugins.desksettings.Asks.reportAll()
     }
 
@@ -1333,7 +1333,7 @@ class MainActivity : AppCompatActivity(), OnSharedPreferenceChangeListener {
     private fun setPluginEnabled(device: Device, key: String, on: Boolean) {
         CoroutineScope(Dispatchers.IO + org.desklink.mobile.helpers.Guarded.handler("background")).launch {
             device.setPluginEnabled(key, on)
-            // The desk's "Ask on phone" rows follow this phone's state.
+            // The desk's "Ask on device" rows follow this phone's state.
             runCatching { device.getPlugin(DeskSettingsPlugin::class.java)?.sendReport() }
         }
         tick++

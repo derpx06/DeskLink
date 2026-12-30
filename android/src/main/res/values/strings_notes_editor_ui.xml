@@ -35,7 +35,7 @@
     <string name="ne_slash_toggle">Toggle</string>
     <string name="ne_slash_toggle_hint">Fold away details</string>
     <string name="ne_slash_image">Image</string>
-    <string name="ne_slash_image_hint">A photo from your phone</string>
+    <string name="ne_slash_image_hint">A photo from this device</string>
     <string name="ne_slash_file">File</string>
     <string name="ne_slash_file_hint">Attach a file</string>
 

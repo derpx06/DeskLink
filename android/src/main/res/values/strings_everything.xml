@@ -69,7 +69,7 @@
     <string name="everything_calls_cant">This device cannot make phone calls</string>
     <!-- What a computer says it can never do (a Windows one): the reason on the dimmed row. -->
     <string name="cant_extend">Not on Windows computers yet</string>
-    <string name="cant_mic">This computer can\'t use your phone as a microphone</string>
+    <string name="cant_mic">This computer can\'t use this device as a microphone</string>
     <string name="cant_unlock">Windows has no one-tap unlock. With Full control turned on there, type its password on Computer screen</string>
     <string name="cant_dnd">This computer has no Do Not Disturb to share</string>
     <string name="everything_glide_cant">%1$s can\'t Glide yet. Update DeskLink there.</string>

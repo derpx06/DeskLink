@@ -99,10 +99,13 @@ fun LiveTerminalPane(client: TerminalClient, id: String, modifier: Modifier = Mo
             Key("Esc") { key(KeyEvent.KEYCODE_ESCAPE) }
             Key("Tab") { key(KeyEvent.KEYCODE_TAB) }
             Key("Ctrl+C") { host.send(byteArrayOf(3)) }
-            Key("↑") { key(KeyEvent.KEYCODE_DPAD_UP) }
-            Key("↓") { key(KeyEvent.KEYCODE_DPAD_DOWN) }
-            Key("←") { key(KeyEvent.KEYCODE_DPAD_LEFT) }
-            Key("→") { key(KeyEvent.KEYCODE_DPAD_RIGHT) }
+            // Together, so a narrow pane never leaves one arrow alone on a second line.
+            androidx.compose.foundation.layout.Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Key("↑") { key(KeyEvent.KEYCODE_DPAD_UP) }
+                Key("↓") { key(KeyEvent.KEYCODE_DPAD_DOWN) }
+                Key("←") { key(KeyEvent.KEYCODE_DPAD_LEFT) }
+                Key("→") { key(KeyEvent.KEYCODE_DPAD_RIGHT) }
+            }
         }
     }
 }

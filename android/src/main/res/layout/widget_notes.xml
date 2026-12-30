@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Notes, 2x2 to 4x4: the DeskLink mark and "Notes" (opens the list), New note, then the newest titles, one 48 dp row
-     each. While the phone is locked no title is drawn: a lock and "Unlock your phone to see your notes". -->
+     each. While the phone is locked no title is drawn: a lock and "Unlock this device to see your notes". -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools"
     android:id="@android:id/background"

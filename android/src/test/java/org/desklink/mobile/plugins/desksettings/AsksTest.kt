@@ -31,7 +31,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 
 /**
- * Ask on phone / Ask on computer (shared fixture asks.json): a desk's ask is a prompt the person answers, never a switch flipped;
+ * Ask on device / Ask on computer (shared fixture asks.json): a desk's ask is a prompt the person answers, never a switch flipped;
  * the phone's state goes back in its own report; the phone's asks to the desk follow the fixture's states.
  */
 @RunWith(RobolectricTestRunner::class)

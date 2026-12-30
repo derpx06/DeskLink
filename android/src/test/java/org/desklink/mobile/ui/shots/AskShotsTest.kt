@@ -21,7 +21,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
-/** Ask on phone / Ask on computer, drawn: the heads-up, the consent screen, the banner, and the Ask on computer rows in each state. */
+/** Ask on device / Ask on computer, drawn: the heads-up, the consent screen, the banner, and the Ask on computer rows in each state. */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [34], qualifiers = "w360dp-h780dp-xhdpi")

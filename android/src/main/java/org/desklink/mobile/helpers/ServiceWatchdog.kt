@@ -65,7 +65,7 @@ object ServiceWatchdog {
         val boot = bootCount(c)
         val p = prefs(c)
         if (diedUncleanly(p.getBoolean("running", false), p.getInt("boot", -1), boot) && !stoppedOnPurpose(c)) recordStop(c)
-        p.edit().putBoolean("running", true).putInt("boot", boot).apply()
+        p.edit().putBoolean("running", true).putInt("boot", boot).putLong("since", System.currentTimeMillis()).apply()
         prefs(c).edit().putBoolean("wanted", true).putBoolean("told", false).putBoolean("untold", false).apply()
         NotificationManagerCompat.from(c).cancel(NOTIFICATION_ID)
         schedule(c)
@@ -84,12 +84,14 @@ object ServiceWatchdog {
         exitReason == android.app.ApplicationExitInfo.REASON_PACKAGE_UPDATED ||
         exitReason == android.app.ApplicationExitInfo.REASON_PACKAGE_STATE_CHANGE
 
-    /** The last process end was [deliberate] (API 30+ says why): not counted. */
+    /** The service's end was [deliberate]; one from before it started ([since]) says nothing about this end. Pure. */
+    fun onPurpose(exitReason: Int?, exitAt: Long, since: Long) = deliberate(exitReason) && exitAt >= since
+
+    /** The process end since the service started was [deliberate] (API 30+ says why): not counted. */
     private fun stoppedOnPurpose(c: Context): Boolean = Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && runCatching {
-        deliberate(
-            c.getSystemService(android.app.ActivityManager::class.java)
-                ?.getHistoricalProcessExitReasons(c.packageName, 0, 1)?.firstOrNull()?.reason,
-        )
+        val last = c.getSystemService(android.app.ActivityManager::class.java)
+            ?.getHistoricalProcessExitReasons(c.packageName, 0, 1)?.firstOrNull()
+        onPurpose(last?.reason, last?.timestamp ?: 0, prefs(c).getLong("since", 0))
     }.getOrDefault(false)
 
     /** The system stopped it while the process lives: say so at once. */
@@ -109,7 +111,8 @@ object ServiceWatchdog {
         }
         // Counted here: the start that follows must not count the same stop again.
         p.edit().putBoolean("told", true).putBoolean("running", false).apply()
-        recordStop(c)
+        // Told either way, as it is not running; but an update is not Android stopping it.
+        if (!stoppedOnPurpose(c)) recordStop(c)
         if (!notifyStopped(c)) p.edit().putBoolean("untold", true).apply()
         schedule(c) // keep looking: a later start clears "told", a still-dead service stays told (no repeat)
     }

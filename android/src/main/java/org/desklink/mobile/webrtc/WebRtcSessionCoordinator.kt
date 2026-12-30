@@ -2401,7 +2401,7 @@ class WebRtcSessionCoordinator(
                 } else if (org.desklink.mobile.plugins.mousereceiver.AccessibilityGate.acquire(context) == null) {
                     // No prompt here: the desk asks for control on every share (and again, backing off), so a phone
                     // without the service posted "<desk> wants to control this phone" for merely viewing it (16:31).
-                    // The desk's window says why and offers Ask on phone, whose Allow opens the setup; only a stop
+                    // The desk's window says why and offers Ask on device, whose Allow opens the setup; only a stop
                     // that Android made is told here, once.
                     org.desklink.mobile.plugins.mousereceiver.AccessibilitySetupActivity.tellIfStopped(context)
                     remoteSession.controlRequestTimedOut(message.remoteSessionId) // back to viewing, not left "requesting"

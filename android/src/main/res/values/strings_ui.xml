@@ -486,8 +486,8 @@ SPDX-License-Identifier: GPL-2.0-only OR GPL-3.0-only OR LicenseRef-KDE-Accepted
     <string name="home_unlock_asking">Asking %1$s…</string>
 
     <string name="handoff_title">You locked %1$s</string>
-    <string name="handoff_text">Continue %1$s on your phone?</string>
-    <string name="handoff_text_terminal">Continue your terminal on your phone?</string>
+    <string name="handoff_text">Continue %1$s on this device?</string>
+    <string name="handoff_text_terminal">Continue your terminal on this device?</string>
     <string name="handoff_not_now">Not now</string>
     <string name="handoff_continue">Continue</string>
 
@@ -622,7 +622,7 @@ SPDX-License-Identifier: GPL-2.0-only OR GPL-3.0-only OR LicenseRef-KDE-Accepted
     <string name="widget_notes_preview_3">Ideas for the weekend</string>
     <string name="widget_notes_preview_4">Wi-Fi passwords</string>
     <string name="widget_notes_preview_5">Reading list</string>
-    <string name="widget_notes_locked">Unlock your phone to see your notes</string>
+    <string name="widget_notes_locked">Unlock this device to see your notes</string>
     <string name="widget_notes_locked_hint">Tap to open</string>
     <string name="widget_notes_none">No notes yet. Tap + to write one.</string>
     <string name="notes_unavailable">Notes cannot be opened right now. Try again in a moment.</string>
@@ -1127,7 +1127,7 @@ SPDX-License-Identifier: GPL-2.0-only OR GPL-3.0-only OR LicenseRef-KDE-Accepted
     <string name="settings_desk_shows_notifications">%1$s shows them</string>
     <string name="settings_desk_shows_notifications_summary">Turn off to stop %1$s showing them</string>
     <string name="share_queue_full">Only %1$d files are kept waiting for the computer. Send the rest again afterwards.</string>
-    <string name="unlock_first">Unlock your phone first.</string>
+    <string name="unlock_first">Unlock this device first.</string>
     <string name="export_logs_failed">The log could not be saved.</string>
     <string name="scan_camera_error">The camera could not start. Close other apps that use it, or pair with a nearby computer below.</string>
     <string name="remote_control_ask_again">Ask for control again</string>
@@ -1505,7 +1505,7 @@ SPDX-License-Identifier: GPL-2.0-only OR GPL-3.0-only OR LicenseRef-KDE-Accepted
     <string name="sum_settings_session_gate">Fingerprint or screen lock before terminals and screen</string>
     <string name="sum_settings_unlock_nearby">Unlock %1$s from here when nearby. Turned on at %1$s</string>
     <string name="sum_settings_unpair_row">Disconnect and forget %1$s. You can pair again later</string>
-    <string name="sum_settings_theme">Light, dark, or the same as your phone</string>
+    <string name="sum_settings_theme">Light, dark, or the same as this device</string>
     <string name="sum_settings_permissions">What DeskLink may use, and what needs allowing</string>
     <string name="sum_about">Version, licenses and credits</string>
     <string name="sum_update_check">See whether a newer DeskLink is available</string>
@@ -1530,11 +1530,11 @@ SPDX-License-Identifier: GPL-2.0-only OR GPL-3.0-only OR LicenseRef-KDE-Accepted
     <string name="home_notifications_off">Notifications are off</string>
     <string name="home_notifications_turn_on">Turn on</string>
 
-    <!-- Ask on phone / Ask on computer: the words are asks.json's (pinned by AsksTest) -->
+    <!-- Ask on device / Ask on computer: the words are asks.json's (pinned by AsksTest) -->
     <string name="ask_prompt">%1$s asks to %2$s</string>
     <string name="ask_allow">Allow</string>
     <string name="ask_not_now">Not now</string>
-    <string name="ask_on_phone">Ask on phone</string>
+    <string name="ask_on_phone">Ask on device</string>
     <string name="ask_on_computer">Ask on computer</string>
     <string name="trusted_allow_all_summary">Find computers on any network</string>
     <string name="settings_needs_ok">Needs your OK</string>

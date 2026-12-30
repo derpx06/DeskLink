@@ -31,7 +31,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 /**
- * Ask on phone / Ask on computer (shared fixture asks.json): one mechanism, both ways.
+ * Ask on device / Ask on computer (shared fixture asks.json): one mechanism, both ways.
  *
  * Incoming: the desk asks this phone to turn on a [Feature] with `desklink.settings.request {set: {<key>: true}}`. Nothing is turned
  * on from the packet: a heads-up prompt (Allow / Not now) and a banner in the app wait for the person, and only Allow (through
