@@ -117,8 +117,9 @@ class ScreenControlPlugin : Plugin() {
         // handover, so clearing it here wiped every desktop picture before it
         // started — frames decoded, renderer never fed. The coordinator clears
         // it when the peer closes.
+        // Nor the status: an open viewer still shows why its view ended, and it is every device's (another one unloading
+        // blanked it, which the viewer took for "connecting" and showed a spinner for good).
         resetView()
-        latestStatus = ""
         super.onDestroy()
     }
 
@@ -445,7 +446,7 @@ class ScreenControlPlugin : Plugin() {
                 }
                 screenSessionActive = false
                 remoteControlEnabled = false
-                latestStatus = ""
+                latestStatus = context.getString(R.string.remote_screen_stopped)
             }
         }
         return np.type in SCREEN_PACKET_TYPES
@@ -767,6 +768,9 @@ class ScreenControlPlugin : Plugin() {
 
         var latestStatus: String by mutableStateOf("")
             private set
+
+        /** The view could not be asked for: the device is out of reach, so it has no plugin to say it. */
+        fun unreachable(why: String) { latestStatus = why }
 
         /** Each device's loaded plugin, as Compose state. */
         private val current = androidx.compose.runtime.mutableStateMapOf<String, ScreenControlPlugin>()

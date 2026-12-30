@@ -477,7 +477,9 @@ pub(crate) fn stop_all_for_quit() {
         parked.clear();
     }
     for device in &devices {
-        stop_desktop_portal_session(device, Some(SHARING_STOPPED_AT_DESK));
+        // Nothing is said: nobody stopped the share. To the device it is a lost connection, and a viewer still open
+        // there asks again once DeskLink is back (an update, a restart).
+        stop_desktop_portal_session(device, None);
     }
     let ending: Vec<_> = retiring()
         .lock()

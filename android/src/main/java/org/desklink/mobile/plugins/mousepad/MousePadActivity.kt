@@ -131,7 +131,6 @@ class MousePadActivity : AppCompatActivity(), SharedPreferences.OnSharedPreferen
     // The remote-control surface is a screen viewer first. Trackpad remains
     // available as an explicit mode instead of hiding the phone display.
     private var controlMode by mutableStateOf(ControlMode.Touch)
-    private var statusText by mutableStateOf("")
 
     private var currentSensitivity = 1.0f
     private var displayDpiMultiplier = 1.0f
@@ -158,7 +157,6 @@ class MousePadActivity : AppCompatActivity(), SharedPreferences.OnSharedPreferen
         deviceId = intent.getStringExtra("deviceId")
         viewTurns = androidx.preference.PreferenceManager.getDefaultSharedPreferences(this).getInt(turnsKey(), 0).mod(4)
         displayDpiMultiplier = STANDARD_DPI / resources.displayMetrics.xdpi
-        statusText = getString(R.string.remote_screen_requesting)
 
         prefs.registerOnSharedPreferenceChangeListener(this)
         applyPrefs()
@@ -1268,20 +1266,13 @@ class MousePadActivity : AppCompatActivity(), SharedPreferences.OnSharedPreferen
             sentArea = viewMeasured?.area
             org.desklink.mobile.plugins.screen.ScreenDisplay.viewArea = sentArea
         }
-        if (screenControlPlugin() == null) {
-            statusText = getString(R.string.remote_screen_plugin_missing)
-            return
-        }
+        // No plugin: the computer is out of reach. Asked all the same: the coordinator says so and asks again once it is back.
+        screenControlPlugin()?.onRemoteScreenRequesting()
         val requested = DeskLinkApplication.getInstance().requestRemoteView(
             deviceId,
             org.desklink.mobile.webrtc.WebRtcScreenDirection.DESKTOP_TO_PHONE,
         )
-        screenControlPlugin()?.onRemoteScreenRequesting()
-        statusText = if (requested) {
-            getString(R.string.remote_screen_requesting)
-        } else {
-            getString(R.string.remote_screen_error)
-        }
+        if (!requested) ScreenControlPlugin.unreachable(getString(R.string.remote_screen_error))
     }
 
     private fun sendStopScreen() {

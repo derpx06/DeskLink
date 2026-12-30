@@ -118,4 +118,16 @@ class ScreenViewLiveTest {
         sinks.toList().forEach { it.onFrame(frame()) }
         assertTrue(plugin.remoteLive)
     }
+
+    /** Out of reach, a device's plugins unload: the open viewer keeps saying why, or it spins as if connecting for good. */
+    @Test
+    fun `an unloaded plugin leaves the reason on the screen`() {
+        val plugin = plugin()
+        plugin.onRemoteScreenRequesting()
+        plugin.onRemoteViewFailed("Sharing was stopped at the desk")
+
+        plugin.onDestroy()
+
+        assertEquals("Sharing was stopped at the desk", ScreenControlPlugin.latestStatus)
+    }
 }

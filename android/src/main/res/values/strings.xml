@@ -364,7 +364,6 @@ SPDX-License-Identifier: GPL-2.0-only OR GPL-3.0-only OR LicenseRef-KDE-Accepted
   <string name="remote_screen_connected">Live screen connected</string>
   <string name="remote_screen_error">Could not show live screen</string>
   <string name="notification_channel_screen_sharing">Live sessions</string>
-  <string name="remote_screen_plugin_missing">Screen sharing unavailable on this device</string>
   <string name="remote_screen_retry">Ask for the screen again</string>
   <string name="remote_screen_waiting_frame">Screen approved, waiting for the first picture…</string>
   <string name="remote_screen_stopped">Screen sharing stopped</string>

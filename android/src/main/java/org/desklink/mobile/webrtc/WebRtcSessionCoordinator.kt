@@ -964,10 +964,11 @@ class WebRtcSessionCoordinator(
     private fun surfaceRemoteFailure(control: Boolean, error: Throwable) {
         Log.w(TAG, "Remote ${if (control) "control" else "view"} request failed", error)
         publish("RemoteSessionFailed", error.message)
-        val plugin = device.getPlugin(ScreenControlPlugin::class.java) ?: return
+        // Null while the device is out of reach: the viewer may be open all the same.
+        val plugin = device.getPlugin(ScreenControlPlugin::class.java)
         if (control) {
             // The phone could not even ask: not the computer's refusal, so nothing sticks.
-            plugin.onRemoteControlUnavailable()
+            plugin?.onRemoteControlUnavailable()
         } else {
             // These are `require` failures ("session is not active", "transport
             // is not ready"); the user needs to know to wait and retry.
@@ -976,9 +977,8 @@ class WebRtcSessionCoordinator(
             // not for an error on a link that is up.
             val linkReady = synchronized(lock) { activeBinding != null && transport?.isReadyForPackets() == true }
             if (resumesAfterViewFailure(notReady, linkReady)) resumeScreen.set(true)
-            plugin.onRemoteViewFailed(
-                if (notReady) context.getString(R.string.remote_screen_not_ready) else error.message,
-            )
+            val why = if (notReady) context.getString(R.string.remote_screen_not_ready) else error.message
+            plugin?.onRemoteViewFailed(why) ?: ScreenControlPlugin.unreachable(why.orEmpty())
         }
     }
 
