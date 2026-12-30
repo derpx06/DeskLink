@@ -137,9 +137,8 @@ impl InputInjector for Windows {
             );
         }
         super::elevated::in_front().then_some(
-            "The window in front on your computer runs as administrator, and Windows takes clicks and keys for it only \
-             at the computer. Switch to another window. To use this one from here, Full control must be on in DeskLink's settings \
-             there.",
+            "The window in front on your computer runs as administrator, and Windows takes no clicks or keys from here \
+             while it is. Click another window at the computer, or turn on Full control in DeskLink's settings there.",
         )
     }
     fn asks_on_its_own_screen(&self) -> bool {

@@ -52,11 +52,14 @@ impl Now<'_> {
         row(key, kind, &said.title, &said.line)
     }
 
+    fn has_full_control(&self) -> bool {
+        (crate::platform::Platform::current().full_control)
+            .is_some_and(|helper| helper.allowed(self.id()))
+    }
+
     /// Only Windows keeps some of its screens from ordinary programs (docs/FULL-CONTROL.md).
     fn full_control(&self) -> Value {
-        let on = crate::platform::Platform::current()
-            .full_control
-            .is_some_and(|helper| helper.allowed(self.id()));
+        let on = self.has_full_control();
         let name = self.name();
         #[cfg(windows)]
         let (old, remote) = (crate::os::control::outdated(), crate::os::control::remote());
@@ -164,6 +167,10 @@ impl Now<'_> {
                 let approved = config::remote_desktop_token(self.id()).is_some();
                 row["line"] = json!(settings::control_line(self.id()));
                 row["button"] = json!(if approved { "Forget" } else { "Approve" });
+                if self.has_full_control() {
+                    row["line"] = json!("Full control is on: nothing is asked here");
+                    row["button"] = Value::Null;
+                }
                 vec![row]
             }
             "keep_approval" => {

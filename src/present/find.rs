@@ -272,7 +272,7 @@ pub(crate) fn one_line(text: &str, max: usize) -> String {
 }
 
 impl Item {
-    fn new(
+    pub(crate) fn new(
         target: Target,
         group: Group,
         title: &str,

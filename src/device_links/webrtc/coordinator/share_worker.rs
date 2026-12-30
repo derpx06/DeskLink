@@ -264,6 +264,8 @@ pub(crate) fn approved_here(
             return Err(crate::device_links::webrtc::desktop_session::DECLINED_HERE.to_string());
         }
         if cancel.load(std::sync::atomic::Ordering::Acquire) {
+            // Nobody waits for the answer any more.
+            asks::take_incoming(device_id, "control");
             return Err("The request was cancelled".to_string());
         }
         std::thread::sleep(std::time::Duration::from_millis(200));

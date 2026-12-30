@@ -792,13 +792,14 @@ class MousePadActivity : AppCompatActivity(), SharedPreferences.OnSharedPreferen
         val wait = if (requesting && requestedAt != null) ViewWait.of(requestedAt, now) else ViewWait.ASKING
         val stage = if (extendAskPending) getString(R.string.remote_screen_requesting) else when (wait) {
             ViewWait.LOOK_AT_DESK -> getString(R.string.remote_screen_look_at_desk, deviceName())
-            ViewWait.NOTHING_HAPPENED -> getString(R.string.remote_screen_nothing_happened)
+            ViewWait.NOTHING_HAPPENED -> getString(R.string.remote_screen_nothing_happened, deviceName())
             ViewWait.ASKING -> ScreenControlPlugin.latestStatus
         }
         val waiting = wait != ViewWait.NOTHING_HAPPENED && (stage.isBlank() || stage in setOf(
             getString(R.string.remote_screen_requesting),
             getString(R.string.remote_screen_look_at_desk, deviceName()),
             getString(R.string.remote_screen_waiting_frame),
+            getString(R.string.remote_screen_paused),
             getString(R.string.remote_control_requesting),
             getString(R.string.remote_screen_connected),
         ))

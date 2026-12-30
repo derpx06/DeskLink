@@ -328,7 +328,7 @@ SPDX-License-Identifier: GPL-2.0-only OR GPL-3.0-only OR LicenseRef-KDE-Accepted
   <string name="click_here_to_type">Tap here to type</string>
   <string name="remote_screen_requesting">Requesting live screen</string>
   <string name="remote_screen_look_at_desk">Waiting for you to allow it on %1$s. Look at its screen.</string>
-  <string name="remote_screen_nothing_happened">Nothing happened yet</string>
+  <string name="remote_screen_nothing_happened">Nobody has allowed it on %1$s yet. Allow it there, or try again.</string>
   <string name="remote_screen_close">Close</string>
   <string name="remote_key_keyboard">Keyboard</string>
   <string name="remote_zoom_fit">Fit</string>
@@ -367,7 +367,7 @@ SPDX-License-Identifier: GPL-2.0-only OR GPL-3.0-only OR LicenseRef-KDE-Accepted
   <string name="remote_screen_retry">Ask for the screen again</string>
   <string name="remote_screen_waiting_frame">Screen approved, waiting for the first picture…</string>
   <string name="remote_screen_stopped">Screen sharing stopped</string>
-  <string name="remote_screen_paused">Screen sharing paused</string>
+  <string name="remote_screen_paused">The computer is locked. Its screen shows here once it is unlocked.</string>
   <string name="remote_screen_timeout">The computer has not answered. Approve the screen-sharing prompt on your computer, then tap Try again.</string>
   <string name="remote_control_timeout">The computer has not answered the control request. Approve it on your computer, then tap Enable control again.</string>
   <string name="remote_screen_interrupted">The connection to the computer was interrupted</string>

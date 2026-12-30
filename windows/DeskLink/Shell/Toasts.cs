@@ -103,6 +103,8 @@ static class Toasts
         }
         // Until it is answered: a reminder that goes by itself reminds nobody.
         else if (message.Click?.Action == "note-open") toast.SetScenario(AppNotificationScenario.Reminder).SetAudioEvent(AppNotificationSoundEvent.Reminder);
+        // A device waits for a yes, longer than any pop-up lasts. The engine takes it back when it is answered or over.
+        else if (message.Buttons.Any(button => button.Deed.Action is "ask-answer" or "fix-answer")) toast.SetScenario(AppNotificationScenario.Reminder);
         else if (message.Weight == "urgent") toast.SetScenario(AppNotificationBuilder.IsUrgentScenarioSupported() ? AppNotificationScenario.Urgent : AppNotificationScenario.Reminder);
         // Somebody waits: 25 seconds, not 7.
         else if (message.Weight == "high") toast.SetDuration(AppNotificationDuration.Long);

@@ -41,11 +41,11 @@ pub(crate) const PORTAL_NOT_RESPONDING: &str =
 pub(crate) const PORTAL_RESTARTING: &str =
     "This computer's screen-sharing service isn't responding — restarting it";
 /// The phone's reason when the person at this computer said no.
-pub(crate) const DECLINED_HERE: &str = "Screen sharing was declined on this computer";
+pub(crate) const DECLINED_HERE: &str = "Screen sharing was declined on the computer";
 
 /// The phone's reason when the portal refused because this computer is locked
 /// (GNOME denies `CreateSession` under the lock screen; nobody said no).
-pub(crate) const LOCKED_HERE: &str = "This computer is locked. Unlock it and try again";
+pub(crate) const LOCKED_HERE: &str = "The computer is locked. Unlock it and try again";
 
 /// [`plain_portal_error`], said as a locked computer when it is one.
 pub(crate) fn plain_portal_error_when(error: &str, locked: bool) -> String {
@@ -559,11 +559,11 @@ mod tests {
         assert_eq!(plain_portal_error(PORTAL_RESTARTING), PORTAL_RESTARTING);
         assert_eq!(
             plain_portal_error("Desktop permission request Start was cancelled"),
-            "Screen sharing was declined on this computer"
+            "Screen sharing was declined on the computer"
         );
         assert_eq!(
             plain_portal_error("Desktop permission request Start was denied"),
-            "Screen sharing was declined on this computer"
+            "Screen sharing was declined on the computer"
         );
         assert_eq!(
             plain_portal_error("Timed out waiting for desktop portal Start"),

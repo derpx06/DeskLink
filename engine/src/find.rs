@@ -55,6 +55,7 @@ pub(crate) fn open(daemon: &DaemonHandle, device: Option<&str>) {
     let sources = find::gather(&devices, device, people);
     let settings = titles(&settings::list(daemon, device, ""));
     let mut items = find::build(&sources);
+    items.extend(own_rows());
     items.retain(|item| has_a_place(&item.target) && is_here(item, &settings));
     let mut now = list();
     *now = Some(List {
@@ -63,6 +64,31 @@ pub(crate) fn open(daemon: &DaemonHandle, device: Option<&str>) {
         scope: find::scope_line(sources.paired, sources.phone.as_ref()),
         settings,
     });
+}
+
+/// The settings only this app has (the shared list is the Linux app's): group, title and what people type for it.
+const OWN_ROWS: [(usize, &str, &str); 2] = [
+    (0, "Icon by the clock", "tray status icon taskbar notification area system tray"),
+    (2, "Full control", "administrator admin windows uac permission prompt lock screen password lid closed unattended \
+                         remote control anydesk"),
+];
+
+fn own_rows() -> impl Iterator<Item = Item> {
+    OWN_ROWS.iter().map(|(group, title, words)| {
+        let line = format!(
+            "Settings \u{00B7} {}",
+            crate::present::settings::GROUPS[*group]
+        );
+        let icon = "desklink-settings-symbolic";
+        Item::new(
+            Target::Settings(*group),
+            Group::Settings,
+            title,
+            &line,
+            icon,
+            &format!("setting {words}"),
+        )
+    })
 }
 
 /// A setting of another system is not offered: the settings page has no such row.
@@ -316,6 +342,24 @@ mod tests {
         ));
         assert!(!has_a_place(&Target::Page("actions")));
         assert!(has_a_place(&Target::Action(Action::NewNote)));
+    }
+
+    /// Settings the Linux app does not have are found too, by what people call them, and only where there is a row.
+    #[test]
+    fn this_apps_own_settings_are_found() {
+        let items: Vec<_> = own_rows().collect();
+        for (typed, title) in [
+            ("full control", "Full control"),
+            ("admin", "Full control"),
+            ("tray", "Icon by the clock"),
+        ] {
+            let found = find::search(&items, typed);
+            assert_eq!(items[found[0].items[0]].title, title, "{typed}");
+        }
+        assert!(
+            !is_here(&items[1], &HashMap::new()),
+            "no device: no such row"
+        );
     }
 
     /// A row is done by its number: never one of a list that was made anew since, and none once the box is left.

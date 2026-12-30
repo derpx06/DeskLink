@@ -19,7 +19,7 @@ use crate::device_links::mpris::{Act, Player};
 /// Windows counts time in tenths of a microsecond.
 const TICKS_PER_MS: i64 = 10_000;
 /// The player's own picture is not read beyond this.
-const MAX_ART: u64 = 2 * 1024 * 1024;
+const MAX_ART: u64 = 8 * 1024 * 1024;
 
 static CHANGED: OnceLock<Sender<()>> = OnceLock::new();
 /// Players whose changes are listened to (dropping one ends that).
@@ -253,9 +253,13 @@ fn art_file(app: &str, track: &str, picture: &IRandomAccessStreamReference) -> O
 
 fn read_picture(picture: &IRandomAccessStreamReference) -> windows::core::Result<Vec<u8>> {
     let stream = picture.OpenReadAsync()?.join()?;
-    let size = stream.Size()?.min(MAX_ART) as u32;
+    let size = stream.Size()?;
+    if size > MAX_ART {
+        // Half a picture is a broken one: better none.
+        return Err(windows::core::Error::empty());
+    }
     let reader = DataReader::CreateDataReader(&stream)?;
-    let read = reader.LoadAsync(size)?.join()?;
+    let read = reader.LoadAsync(size as u32)?.join()?;
     let mut bytes = vec![0u8; read as usize];
     reader.ReadBytes(&mut bytes)?;
     Ok(bytes)

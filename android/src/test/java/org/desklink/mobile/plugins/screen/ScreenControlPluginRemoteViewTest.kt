@@ -204,8 +204,8 @@ class ScreenControlPluginRemoteViewTest {
     @Test
     fun `a refusal from the computer shows its own reason and ends the view`() {
         plugin.onRemoteScreenRequesting()
-        plugin.onRemoteViewFailed("Screen sharing was declined on this computer")
-        assertEquals("Screen sharing was declined on this computer", ScreenControlPlugin.latestStatus)
+        plugin.onRemoteViewFailed("Screen sharing was declined on the computer")
+        assertEquals("Screen sharing was declined on the computer", ScreenControlPlugin.latestStatus)
         assertFalse(plugin.remoteLive)
     }
 

@@ -463,17 +463,47 @@ impl Pace {
 
     /// Bytes a second, now that `done` bytes are across. Measured over at least a second.
     pub(crate) fn look(&mut self, done: u64) -> f64 {
-        let elapsed = self.at.elapsed().as_secs_f64();
-        if elapsed >= 1.0 {
-            let now = done.saturating_sub(self.done) as f64 / elapsed;
+        self.look_at(done, Instant::now())
+    }
+
+    /// Nothing for a while is no speed at all, not one that shrinks and a time left that grows.
+    fn look_at(&mut self, done: u64, now: Instant) -> f64 {
+        const STILL: f64 = 5.0;
+        let elapsed = now.saturating_duration_since(self.at).as_secs_f64();
+        if done <= self.done {
+            if elapsed >= STILL {
+                (self.at, self.done, self.rate) = (now, done, 0.0);
+            }
+        } else if elapsed >= 1.0 {
+            let fresh = (done - self.done) as f64 / elapsed;
             self.rate = if self.rate == 0.0 {
-                now
+                fresh
             } else {
-                self.rate * 0.7 + now * 0.3
+                self.rate * 0.7 + fresh * 0.3
             };
-            (self.at, self.done) = (Instant::now(), done);
+            (self.at, self.done) = (now, done);
         }
         self.rate
+    }
+}
+
+#[cfg(test)]
+mod pace_tests {
+    use super::*;
+    use std::time::Duration;
+
+    #[test]
+    fn a_transfer_that_stands_still_has_no_speed() {
+        let mut pace = Pace::start(0);
+        let times = [1, 3, 7, 8, 9].map(|seconds| pace.at + Duration::from_secs(seconds));
+        assert_eq!(pace.look_at(1_000_000, times[0]), 1_000_000.0);
+        // Still for two seconds: the last speed stands.
+        assert_eq!(pace.look_at(1_000_000, times[1]), 1_000_000.0);
+        assert_eq!(pace.look_at(1_000_000, times[2]), 0.0, "six seconds");
+        assert_eq!(rate_text(0.0, 5), "");
+        // Going again (from an earlier block): measured afresh, without the pause.
+        assert_eq!(pace.look_at(3_000_000, times[3]), 2_000_000.0);
+        assert_eq!(pace.look_at(5_000_000, times[4]), 2_000_000.0);
     }
 }
 
