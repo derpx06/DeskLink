@@ -63,6 +63,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -104,6 +105,8 @@ class CaptureActivity : AppCompatActivity() {
     }
 
     private val takePicture = registerForActivityResult(ActivityResultContracts.TakePicture()) { ok ->
+        openCap.removeCallbacks(watch)
+        PhoneCapture.opened(this)
         val file = shot
         if (!ok || file == null || !file.exists() || file.length() == 0L) {
             // Back from the camera: nothing taken. With pages already scanned, stay on them.
@@ -155,7 +158,25 @@ class CaptureActivity : AppCompatActivity() {
         val file = File(PhoneCapture.folder(this), "shot-${System.currentTimeMillis()}.jpg")
         shot = file
         val uri: Uri = FileProvider.getUriForFile(this, "$packageName.fileprovider", file)
-        runCatching { takePicture.launch(uri) }.onFailure { cancel("unsupported") }
+        runCatching { takePicture.launch(uri) }.onFailure { return cancel("unsupported") }
+        openCap.removeCallbacks(watch)
+        openCap.postDelayed(watch, WATCH_MS)
+    }
+
+    /**
+     * Tablets with floating windows give the camera a screen of its own, and leave this one behind the others when it
+     * closes: Android then keeps the picture until this is opened again. A whole picture while this is hidden says so.
+     */
+    private val watch = object : Runnable {
+        private var before = 0L
+
+        override fun run() {
+            val size = shot?.length() ?: return
+            val whole = size > 0 && size == before
+            before = size
+            if (whole && !lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) PhoneCapture.taken(this@CaptureActivity)
+            else openCap.postDelayed(this, WATCH_MS)
+        }
     }
 
     private fun onShot(file: File) {
@@ -416,5 +437,6 @@ class CaptureActivity : AppCompatActivity() {
 
     private companion object {
         const val OPEN_CAP_MS = 120_000L
+        const val WATCH_MS = 1_500L
     }
 }

@@ -196,6 +196,7 @@ SPDX-License-Identifier: GPL-2.0-only OR GPL-3.0-only OR LicenseRef-KDE-Accepted
     <string name="capture_ask_text">%1$s wants the text in a picture</string>
     <string name="capture_ask_qr">%1$s wants a QR code</string>
     <string name="capture_tap">Tap to open the camera</string>
+    <string name="capture_taken">Picture taken. Tap to check and send it.</string>
     <string name="capture_to_clipboard">It goes to the computer\'s clipboard</string>
     <string name="capture_to_pdf">It goes to the computer as a PDF</string>
     <string name="capture_to_text">The text goes to the computer, nothing else</string>
