@@ -21,7 +21,7 @@ pub(crate) fn list(device: &DeviceView) -> Vec<Value> {
             value["shown"] = json!({
                 "app": app,
                 "title": if title.is_empty() { app.to_string() } else { title },
-                "words": body(notification).trim(),
+                "words": one_paragraph(body(notification)),
                 "when": if notification.time > 0 { when::since(notification.time as u64 / 1000) } else { String::new() },
             });
             value
