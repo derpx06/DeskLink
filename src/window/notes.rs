@@ -2346,6 +2346,107 @@ impl Page {
     }
 }
 
+/// Notes and Snippets with no phone to show pages for (they are the user's,
+/// paired or not): its own view in the window, switched between the two.
+#[derive(Debug)]
+pub(super) struct Solo {
+    pub(super) root: gtk::Widget,
+    pub(super) notes: Page,
+    stack: adw::ViewStack,
+    snippets: gtk::Box,
+    shown: Cell<u64>,
+}
+
+impl Solo {
+    pub(super) fn new(win: &DesklinkWindow) -> Self {
+        let notes = Page::new(win);
+        let snippets = gtk::Box::builder()
+            .orientation(gtk::Orientation::Vertical)
+            .margin_top(12)
+            .margin_bottom(28)
+            .margin_start(18)
+            .margin_end(18)
+            .build();
+        let stack = adw::ViewStack::new();
+        stack.add_titled_with_icon(
+            &notes.root,
+            Some("notes"),
+            "Notes",
+            "desklink-edit-note-symbolic",
+        );
+        stack.add_titled_with_icon(
+            &gtk::ScrolledWindow::builder()
+                .hscrollbar_policy(gtk::PolicyType::Never)
+                .child(
+                    &adw::Clamp::builder()
+                        .maximum_size(720)
+                        .child(&snippets)
+                        .build(),
+                )
+                .build(),
+            Some("snippets"),
+            "Snippets",
+            "desklink-keep-symbolic",
+        );
+        let back = gtk::Button::builder()
+            .icon_name("go-previous-symbolic")
+            .tooltip_text("Back")
+            .build();
+        back.update_property(&[gtk::accessible::Property::Label("Back")]);
+        {
+            let win = win.downgrade();
+            back.connect_clicked(move |_| {
+                if let Some(win) = win.upgrade() {
+                    win.leave_solo();
+                }
+            });
+        }
+        // The switcher is in the header, or along the bottom when narrow
+        // (`apply_layout`).
+        let switcher = adw::ViewSwitcher::builder()
+            .stack(&stack)
+            .policy(adw::ViewSwitcherPolicy::Wide)
+            .build();
+        switcher.set_widget_name("solo-switcher");
+        let header = adw::HeaderBar::builder().title_widget(&switcher).build();
+        header.pack_start(&back);
+        // New note is the notes tab's action only.
+        header.pack_end(&notes.bar);
+        {
+            let add = notes.bar.clone();
+            stack.connect_visible_child_name_notify(move |stack| {
+                add.set_visible(stack.visible_child_name().as_deref() == Some("notes"));
+            });
+        }
+        let bar = adw::ViewSwitcherBar::builder().stack(&stack).build();
+        bar.set_widget_name("solo-bar");
+        let view = adw::ToolbarView::new();
+        view.add_top_bar(&header);
+        view.add_bottom_bar(&bar);
+        view.set_content(Some(&stack));
+        Self {
+            root: view.upcast(),
+            notes,
+            stack,
+            snippets,
+            shown: Cell::new(u64::MAX),
+        }
+    }
+
+    pub(super) fn show(&self, which: &str) {
+        self.stack.set_visible_child_name(which);
+        self.update();
+    }
+
+    pub(super) fn update(&self) {
+        self.notes.update();
+        let generation = notes::generation();
+        if self.shown.replace(generation) != generation {
+            super::clipboard::fill_snippets(&self.snippets);
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -2529,106 +2630,5 @@ mod tests {
         notes::edit_note(&oldest, |n| n.pinned = false).unwrap();
         assert!(!notes::note(&oldest).unwrap().pinned);
         assert!(notes::notes().iter().all(|n| !n.pinned), "no pin left");
-    }
-}
-
-/// Notes and Snippets with no phone to show pages for (they are the user's,
-/// paired or not): its own view in the window, switched between the two.
-#[derive(Debug)]
-pub(super) struct Solo {
-    pub(super) root: gtk::Widget,
-    pub(super) notes: Page,
-    stack: adw::ViewStack,
-    snippets: gtk::Box,
-    shown: Cell<u64>,
-}
-
-impl Solo {
-    pub(super) fn new(win: &DesklinkWindow) -> Self {
-        let notes = Page::new(win);
-        let snippets = gtk::Box::builder()
-            .orientation(gtk::Orientation::Vertical)
-            .margin_top(12)
-            .margin_bottom(28)
-            .margin_start(18)
-            .margin_end(18)
-            .build();
-        let stack = adw::ViewStack::new();
-        stack.add_titled_with_icon(
-            &notes.root,
-            Some("notes"),
-            "Notes",
-            "desklink-edit-note-symbolic",
-        );
-        stack.add_titled_with_icon(
-            &gtk::ScrolledWindow::builder()
-                .hscrollbar_policy(gtk::PolicyType::Never)
-                .child(
-                    &adw::Clamp::builder()
-                        .maximum_size(720)
-                        .child(&snippets)
-                        .build(),
-                )
-                .build(),
-            Some("snippets"),
-            "Snippets",
-            "desklink-keep-symbolic",
-        );
-        let back = gtk::Button::builder()
-            .icon_name("go-previous-symbolic")
-            .tooltip_text("Back")
-            .build();
-        back.update_property(&[gtk::accessible::Property::Label("Back")]);
-        {
-            let win = win.downgrade();
-            back.connect_clicked(move |_| {
-                if let Some(win) = win.upgrade() {
-                    win.leave_solo();
-                }
-            });
-        }
-        // The switcher is in the header, or along the bottom when narrow
-        // (`apply_layout`).
-        let switcher = adw::ViewSwitcher::builder()
-            .stack(&stack)
-            .policy(adw::ViewSwitcherPolicy::Wide)
-            .build();
-        switcher.set_widget_name("solo-switcher");
-        let header = adw::HeaderBar::builder().title_widget(&switcher).build();
-        header.pack_start(&back);
-        // New note is the notes tab's action only.
-        header.pack_end(&notes.bar);
-        {
-            let add = notes.bar.clone();
-            stack.connect_visible_child_name_notify(move |stack| {
-                add.set_visible(stack.visible_child_name().as_deref() == Some("notes"));
-            });
-        }
-        let bar = adw::ViewSwitcherBar::builder().stack(&stack).build();
-        bar.set_widget_name("solo-bar");
-        let view = adw::ToolbarView::new();
-        view.add_top_bar(&header);
-        view.add_bottom_bar(&bar);
-        view.set_content(Some(&stack));
-        Self {
-            root: view.upcast(),
-            notes,
-            stack,
-            snippets,
-            shown: Cell::new(u64::MAX),
-        }
-    }
-
-    pub(super) fn show(&self, which: &str) {
-        self.stack.set_visible_child_name(which);
-        self.update();
-    }
-
-    pub(super) fn update(&self) {
-        self.notes.update();
-        let generation = notes::generation();
-        if self.shown.replace(generation) != generation {
-            super::clipboard::fill_snippets(&self.snippets);
-        }
     }
 }

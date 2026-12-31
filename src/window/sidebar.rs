@@ -1134,7 +1134,7 @@ impl Sidebar {
             syncing: sync.as_ref().map_or(0, |sync| sync.files),
             paused: rows.iter().all(|row| row.paused)
                 && sync.as_ref().is_none_or(|sync| sync.paused),
-            fraction: (total > 0).then(|| done as f64 / total as f64),
+            fraction: (total > 0).then_some(done as f64 / total as f64),
         };
         let shown = words::mini_status(&moving, &device.name);
         if let Some((text, percent)) = &shown {

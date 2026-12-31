@@ -624,12 +624,12 @@ fn style(text: &str, sel: (usize, usize), mark: &marks::Mark, on: Option<bool>) 
     let start = doc.starts[*top];
     let (mut out, mut select) = (String::new(), None);
     let mut at = start;
-    for i in *top..=*bottom {
+    for (i, line) in doc.lines.iter().enumerate().take(*bottom + 1).skip(*top) {
         if i > *top {
             out.push('\n');
             at += 1;
         }
-        let mut line = doc.lines[i].to_string();
+        let mut line = line.to_string();
         if let Some((_, from, sel, _)) = chosen.iter().find(|(line, ..)| *line == i) {
             let (new, (a, b)) = marks::set(&line, *from, *sel, mark, on);
             line = new;
