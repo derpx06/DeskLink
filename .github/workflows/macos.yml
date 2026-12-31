@@ -1,0 +1,118 @@
+name: macOS
+
+on:
+  push:
+    branches: [master]
+    paths: &paths ['macos/**', 'engine/**', 'src/**', 'core/**', 'relay/**', '.github/workflows/macos.yml']
+  pull_request:
+    paths: *paths
+  workflow_dispatch:
+
+concurrency:
+  group: macos-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+# It builds and tests, and keeps what it built for a few days. It publishes nothing.
+permissions:
+  contents: read
+
+jobs:
+  app:
+    name: app (${{ matrix.arch }})
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: arm64
+            runner: macos-26
+          - arch: x64
+            runner: macos-26-intel
+    defaults:
+      run:
+        # Named, it also stops at a failure in front of a pipe.
+        shell: bash
+    env:
+      DESKLINK_RELAY_URL: ${{ vars.DESKLINK_RELAY_URL }}
+      DESKLINK_UPDATE_URL: ${{ vars.DESKLINK_UPDATE_URL }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            engine/target
+          key: macos-${{ matrix.arch }}-${{ hashFiles('engine/Cargo.lock') }}
+          restore-keys: macos-${{ matrix.arch }}-
+
+      - name: GStreamer
+        run: |
+          install() {
+            curl -fsSL --retry 5 --retry-all-errors -o "$RUNNER_TEMP/$1" "https://gstreamer.freedesktop.org/data/pkg/osx/1.28.10/$1"
+            echo "$2  $RUNNER_TEMP/$1" | shasum -a 256 -c -
+            sudo installer -pkg "$RUNNER_TEMP/$1" -target /
+            rm "$RUNNER_TEMP/$1"
+          }
+          install gstreamer-1.0-1.28.10-universal.pkg aefcfc170d13fdefc88823bfd0705da5e6cf7d9e99fd4c6f97145777aa3a67b9
+          install gstreamer-1.0-devel-1.28.10-universal.pkg 1ba986f922cf2c939b4cf43492f683cb787c4aa8ef52b43b6239c6f6dc5c6a40
+          # The tests are built with the same settings as the app.
+          macos/bundle.py --environment >> "$GITHUB_ENV"
+
+      - name: The app and its image
+        run: |
+          swift --version
+          macos/bundle.py 2>&1 | tee "$RUNNER_TEMP/bundle.txt"
+
+      - name: Swift tests
+        env:
+          DESKLINK_ENGINE: ${{ github.workspace }}/macos/build/engine
+        run: swift test --package-path macos 2>&1 | tee "$RUNNER_TEMP/swift.txt"
+
+      - name: Engine tests
+        run: cargo test --locked --manifest-path engine/Cargo.toml --config 'profile.dev.debug=0' 2>&1 | tee "$RUNNER_TEMP/engine.txt"
+
+      # The log is not readable without a login, so say what failed as annotations.
+      - name: What failed
+        if: failure()
+        run: |
+          for file in bundle swift engine; do
+            [ -f "$RUNNER_TEMP/$file.txt" ] || continue
+            lines=$(grep -E -A2 '^(test .*FAILED|test result|failures:|error)|panicked at|error: ' "$RUNNER_TEMP/$file.txt" | awk '!seen[$0]++' | head -40 | cut -c1-300 | paste -sd '|' - || true)
+            echo "::error title=$file::$lines"
+          done
+
+      # As a person gets it: out of the image, without this Mac's own GStreamer, started, and still there.
+      - name: Start it
+        run: |
+          sudo mv /Library/Frameworks/GStreamer.framework /Library/Frameworks/GStreamer.away
+          image=$(ls macos/build/DeskLink-*.dmg)
+          hdiutil attach -nobrowse -mountpoint "$RUNNER_TEMP/image" "$image"
+          ditto "$RUNNER_TEMP/image/DeskLink.app" "$RUNNER_TEMP/DeskLink.app"
+          hdiutil detach "$RUNNER_TEMP/image" || true
+          codesign --verify --deep --strict --verbose=2 "$RUNNER_TEMP/DeskLink.app"
+          "$RUNNER_TEMP/DeskLink.app/Contents/MacOS/DeskLink" > "$RUNNER_TEMP/app.txt" 2>&1 &
+          app=$!
+          sleep 40
+          tail -40 "$RUNNER_TEMP/app.txt"
+          if ! kill -0 "$app"; then
+            echo "::error title=start::$(tail -12 "$RUNNER_TEMP/app.txt" | cut -c1-300 | paste -sd '|' -)"
+            exit 1
+          fi
+          # It runs even when the engine does not, and says so.
+          if grep -E 'The engine did not start|could not be read|do not fit together|no element' "$RUNNER_TEMP/app.txt"; then exit 1; fi
+          screencapture -x "$RUNNER_TEMP/desklink.png" || true
+          kill "$app"
+
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: always()
+        with:
+          name: macos-${{ matrix.arch }}
+          path: |
+            macos/build/DeskLink-*.dmg
+            ${{ runner.temp }}/desklink.png
+            ${{ runner.temp }}/app.txt
+          if-no-files-found: error
+          retention-days: 14
