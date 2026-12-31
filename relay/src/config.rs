@@ -123,11 +123,11 @@ impl Default for Limits {
             msgs_burst: 100.0,
             bytes_per_sec: 256.0 * 1024.0,
             max_frame_bytes: 512 * 1024,
-            connections_per_ipv4: 64,
+            connections_per_ipv4: 256,
             connections_per_ipv6_64: 8,
             auths_per_min_ipv4: 300.0,
             auths_per_min_ipv6_64: 30.0,
-            connections_per_ipv6_48: 32,
+            connections_per_ipv6_48: 256,
             auths_per_min_ipv6_48: 120.0,
             global_connections: 10_000,
             unauthenticated_share: 0.5,
@@ -192,7 +192,7 @@ mod tests {
         assert_eq!(config.listen, "127.0.0.1:8080");
         assert_eq!(config.trusted_proxies.len(), 2);
         assert_eq!(config.turn_backend, TurnBackendKind::None);
-        assert_eq!(config.limits.connections_per_ipv4, 64);
+        assert_eq!(config.limits.connections_per_ipv4, 256);
         assert_eq!(config.limits.max_frame_bytes, 512 * 1024);
     }
 

@@ -1,8 +1,8 @@
 //! Accept loop, health/metrics probes, and one thread per WebSocket.
 //!
 //! Threads, not async: the relay forwards a few small signaling frames per
-//! device, a blocked thread costs only its stack, and blocking code with a
-//! read timeout is far easier to audit than a hand-rolled event loop.
+//! device, a sleeping thread costs only its stack, and one straight loop per
+//! device is far easier to audit than a hand-rolled event loop.
 
 use std::collections::HashMap;
 use std::io::{self, Read, Write};
@@ -35,8 +35,7 @@ pub const WEBSOCKET_PATH: &str = "/v1";
 const HANDSHAKE_TIMEOUT: Duration = Duration::from_secs(10);
 /// Unauthenticated sockets are closed with 4401 after this.
 const AUTH_TIMEOUT: Duration = Duration::from_secs(10);
-/// How often a connection thread wakes to drain its outbox. It is also the
-/// worst-case added forwarding latency.
+/// How long one read or write may hold a connection thread.
 const POLL_INTERVAL: Duration = Duration::from_millis(200);
 const PING_INTERVAL: Duration = Duration::from_secs(20);
 /// Three missed pings. Mobile radios drop silently; without this a dead
@@ -397,6 +396,8 @@ fn websocket(stream: TcpStream, peer_ip: IpAddr, shared: &Shared) -> bool {
         Ok(response)
     };
     let ws_config = WebSocketConfig::default()
+        // Its default of 128 KiB per connection is most of what a device costs.
+        .read_buffer_size(4096)
         .max_message_size(Some(PRE_AUTH_MAX_FRAME))
         .max_frame_size(Some(PRE_AUTH_MAX_FRAME))
         .max_write_buffer_size(MAX_WRITE_BUFFER);
@@ -426,7 +427,12 @@ fn websocket(stream: TcpStream, peer_ip: IpAddr, shared: &Shared) -> bool {
     let Ok(nonce) = auth::new_nonce() else {
         return false;
     };
-    let (outbox, inbox) = outbox();
+    let Ok((outbox, inbox)) = outbox() else {
+        return false;
+    };
+    if ws.get_ref().stream.set_nonblocking(true).is_err() {
+        return false;
+    }
     let mut connection = Connection {
         shared,
         ws,
@@ -444,6 +450,8 @@ fn websocket(stream: TcpStream, peer_ip: IpAddr, shared: &Shared) -> bool {
     if let Some(fp) = &connection.fp {
         lock(&shared.hub).unregister(fp, connection.conn);
     }
+    // The close handshake waits on the socket's timeouts again.
+    let _ = connection.ws.get_ref().stream.set_nonblocking(false);
     match exit {
         Exit::Close(code, reason) => {
             if code == CLOSE_RATE_LIMITED {
@@ -529,7 +537,21 @@ impl Connection<'_> {
         let started = Instant::now();
         let mut last_heard = started;
         let mut last_ping = started;
+        // tungstenite may hold a whole frame it already read, so sleep only
+        // after a read that found nothing.
+        let mut nothing_to_read = false;
+        let mut unsent = false;
         loop {
+            if nothing_to_read {
+                let until = match self.fp {
+                    // A receiver that was full: try the rest again soon.
+                    _ if unsent => POLL_INTERVAL,
+                    None => AUTH_TIMEOUT.saturating_sub(started.elapsed()),
+                    Some(_) => PING_INTERVAL.saturating_sub(last_ping.elapsed()),
+                };
+                self.inbox.wait(&self.ws.get_ref().stream, until);
+            }
+            nothing_to_read = false;
             self.ws.get_mut().until = Instant::now() + POLL_INTERVAL;
             while let Some(outbound) = self.inbox.try_recv() {
                 match outbound {
@@ -537,7 +559,9 @@ impl Connection<'_> {
                     Outbound::Close(code, reason) => return Err(Exit::Close(code, reason)),
                 }
             }
-            written(self.ws.flush())?;
+            let flushed = self.ws.flush();
+            unsent = flushed.is_err();
+            written(flushed)?;
 
             let now = Instant::now();
             if self.fp.is_none() && now.duration_since(started) >= AUTH_TIMEOUT {
@@ -567,7 +591,7 @@ impl Connection<'_> {
                         Message::Close(_) => return Err(Exit::Gone),
                     }
                 }
-                Err(error) if would_block(&error) => {}
+                Err(error) if would_block(&error) => nothing_to_read = true,
                 Err(tungstenite::Error::Capacity(_)) => {
                     return Err(Exit::Close(CLOSE_TOO_BIG, "frame too large"))
                 }
@@ -934,6 +958,81 @@ mod tests {
     /// A phone that changes network 60 times in an hour keeps its relayed path
     /// (20 grants a day were gone after ten rebuilds, each side asking), and
     /// once the host's traffic budget is used up nobody gets credentials.
+    /// Two devices pass a message back and forth: the relay adds no wait of its own.
+    #[test]
+    fn forwarding_is_immediate() {
+        let addr = start();
+        let (a_id, b_id) = (Identity::ec(), Identity::ec());
+        let (a_fp, b_fp) = (a_id.fp(), b_id.fp());
+        let (mut a, mut b) = (login(addr, &a_id), login(addr, &b_id));
+        allow(&mut a, &b_fp);
+        allow(&mut b, &a_fp);
+        assert_eq!(recv(&mut a), presence(&b_fp, true));
+        assert_eq!(recv(&mut b), presence(&a_fp, true));
+        let started = Instant::now();
+        let pass = |from: &mut Client, to: &mut Client, fp: &String| {
+            let (to_fp, data) = (fp.clone(), json!({}));
+            send(from, ClientMessage::Send { to: to_fp, data });
+            assert!(matches!(recv(to), ServerMessage::Msg { .. }));
+        };
+        for _ in 0..10 {
+            pass(&mut a, &mut b, &b_fp);
+            pass(&mut b, &mut a, &a_fp);
+        }
+        let each = started.elapsed() / 20;
+        assert!(each < Duration::from_millis(20), "{each:?} per message");
+    }
+
+    /// What one idle connected device costs this process: run alone, by hand.
+    /// `cargo test --release many_devices -- --ignored --nocapture`
+    #[test]
+    #[ignore = "a measurement"]
+    fn many_devices() {
+        let count = 4000;
+        let mut config = Config {
+            listen: "127.0.0.1:0".into(),
+            public_host: HOST.into(),
+            ..Config::default()
+        };
+        config.limits.connections_per_ipv4 = count;
+        config.limits.auths_per_min_ipv4 = f64::MAX;
+        let server = Server::bind(Shared::new(config, TurnQuota::default())).unwrap();
+        let addr = server.local_addr().unwrap();
+        thread::spawn(move || server.run());
+        let of = |field: &str| {
+            let status = std::fs::read_to_string("/proc/self/status").unwrap();
+            let line = status.lines().find(|line| line.starts_with(field)).unwrap();
+            line.split_whitespace()
+                .nth(1)
+                .unwrap()
+                .parse::<f64>()
+                .unwrap()
+        };
+        let cpu = || {
+            let stat = std::fs::read_to_string("/proc/self/stat").unwrap();
+            let fields: Vec<&str> = stat
+                .rsplit(')')
+                .next()
+                .unwrap()
+                .split_whitespace()
+                .collect();
+            (fields[11].parse::<f64>().unwrap() + fields[12].parse::<f64>().unwrap()) / 100.0
+        };
+        let before = of("VmRSS:");
+        let clients: Vec<Client> = (0..count).map(|_| login(addr, &Identity::ec())).collect();
+        println!(
+            "{count} devices: {:.1} KB each (both ends of the socket)",
+            (of("VmRSS:") - before) / count as f64
+        );
+        let start = cpu();
+        thread::sleep(Duration::from_secs(30));
+        println!(
+            "{:.2} % of one core while idle",
+            (cpu() - start) / 30.0 * 100.0
+        );
+        drop(clients);
+    }
+
     #[test]
     fn rebuilds_reuse_live_credentials_and_a_paused_host_grants_none() {
         let pause = std::env::temp_dir().join(format!("relay-pause-{}", std::process::id()));

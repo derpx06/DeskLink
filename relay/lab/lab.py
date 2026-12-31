@@ -97,12 +97,15 @@ class Net:
             sh(inside(home, f"ip6tables -A FORWARD {rule}"))
 
     def nat(self, home, symmetric=False, allow="any"):
-        flush = "iptables -t nat -F; iptables -F FORWARD; true"
+        flush = "iptables -t nat -F; iptables -F FORWARD; iptables -F INPUT; true"
         sh(inside(home, f'sh -c "{flush}"'))
         sh(inside(home, f"iptables -t nat -A POSTROUTING -o wan -j MASQUERADE {'--random-fully' if symmetric else ''}"))
         # As every home router: nothing comes in that was not asked for.
         sh(inside(home, "iptables -A FORWARD -i wan -m conntrack --ctstate ESTABLISHED,RELATED -j ACCEPT"))
         sh(inside(home, "iptables -A FORWARD -i wan -j DROP"))
+        # Nor is it answered by the router itself: a refused packet would take the port hole punching needs.
+        sh(inside(home, "iptables -A INPUT -i wan -m conntrack --ctstate ESTABLISHED,RELATED -j ACCEPT"))
+        sh(inside(home, "iptables -A INPUT -i wan -j DROP"))
         if allow == "tcp":
             sh(inside(home, "iptables -A FORWARD -o wan -p udp -j DROP"))
         elif allow == "443":

@@ -45,7 +45,7 @@ done
 # it (external-ip), whatever denied-peer-ip says: so nothing it sends may go there.
 # 65534 is the user it runs as.
 own="OUTPUT -p udp -d $PRIVATE -m owner --uid-owner 65534 -j DROP"
-iptables -C $own 2>/dev/null || { iptables -I $own && changed=1; }
+iptables -C $own 2>/dev/null || { iptables -I $own; changed=1; }
 [ -z "$changed" ] || netfilter-persistent save
 
 say "Docker"
