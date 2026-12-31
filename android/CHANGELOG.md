@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.4.0 (beta)
+
+Safer pairing, home-screen widgets in the app's own look, and a round of polish. Update DeskLink on the computer too: pairing by
+code needs 0.4.0 on both.
+
+- Polish: touch feedback in the shape of what is touched (chips, terminal and desk keys, cards, rows), a light vibration when you choose something, one outline and one divider style for every list, switches that stay readable on the accent in dark, and text in empty pages that breaks into even lines. "Reduce motion" turns the movement off.
+- Moving files, on Files and Home, are rows of one card: arrow, name, percent, a thin bar, how it travels and a small cross; grey while paused.
+- Clearer states: an unavailable computer screen card is quiet instead of bright, "Keep awake" shows off when it is off at the computer, a finished terminal has Restart on its card, an empty Your devices page has a button to pair, and saved addresses say "Answered in 4 ms" or what to check.
+
 ## 0.3.0 (beta)
 
 The first public release. It works and is still being shaped; please report problems. LAN only: the
@@ -13,9 +22,6 @@ which only ever goes up.
 - Sheets, dialogs and first-run screens in the same flat style: the update sheet, computers, unlock, unpair, share and accessibility dialogs, the tour (four steps), welcome, setup and checklist (each permission has one Allow button or an On label), scan and pairing screens, the guide and About. Nothing was removed.
 - The last system dialogs, toasts and old-style screens are in the same flat style: consent and confirm dialogs (contacts, encryption, Quick Settings tiles, location, screen and sound asks), messages as a flat bar, and the address list, trusted networks and notification apps as new screens (same saved settings); the foreground notification reads "Connected to A, B".
 - Desk screen and Insert from phone in the same flat style: the screen's bars, notices and keys use the dark theme colours (still dark in both themes), the toolbar wraps on narrow screens, the computer's name and its words are never cut at large text, and Insert from phone lays out beside the picture on a short screen.
-- Polish: touch feedback in the shape of what is touched (chips, terminal and desk keys, cards, rows), a light vibration when you choose something, one outline and one divider style for every list, switches that stay readable on the accent in dark, and text in empty pages that breaks into even lines. "Reduce motion" turns the movement off.
-- Moving files, on Files and Home, are rows of one card: arrow, name, percent, a thin bar, how it travels and a small cross; grey while paused.
-- Clearer states: an unavailable computer screen card is quiet instead of bright, "Keep awake" shows off when it is off at the computer, a finished terminal has Restart on its card, an empty Your devices page has a button to pair, and saved addresses say "Answered in 4 ms" or what to check.
 - Update prompts. When you open DeskLink, a sheet tells you if a newer version is available, with what changed and the
   right way to update for how you installed it (Google Play, F-Droid, a GitHub download). Not now, skip a version, or turn
   it off in Settings > Updates. DeskLink checks once a day (on Wi-Fi by default) for one signed file and sends nothing about

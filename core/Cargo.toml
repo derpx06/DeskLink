@@ -1,6 +1,6 @@
 [package]
 name = "desklink-core"
-version = "0.3.0"
+version = "0.4.0"
 edition = "2021"
 license = "GPL-3.0-or-later"
 description = "The part of the DeskLink desk app that knows nothing of a UI toolkit or an operating system: the wire protocol, pairing, permissions, notes and folder models"

@@ -17,7 +17,7 @@
         system: pkgs: {
           default = pkgs.stdenv.mkDerivation {
             pname = "desklink";
-            version = "0.3.0";
+            version = "0.4.0";
             src = ./.;
 
             # Meson wraps `cargo build --locked`; the hook points cargo at

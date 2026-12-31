@@ -1,11 +1,12 @@
 # Changelog
 
-## 0.3.0 (beta)
+## 0.4.0 (beta)
 
-The first public release. It works and is still being shaped: expect rough
-edges and please report them. LAN only: the away-from-home relay is built but
-switched off.
+DeskLink for Windows 10 and 11, safer pairing, and a polish of every app. Still a beta, and LAN only. Update DeskLink on both
+devices: pairing by code needs 0.4.0 on each.
 
+- **DeskLink for Windows** (Windows 10 version 1809 or newer, and Windows 11; x64 and ARM64). The setup is not signed yet, so Windows says "unknown publisher". Not there yet: Extend, unlocking with one tap, Bluetooth calls, the phone's microphone in other apps, Do Not Disturb from the phone and volume per app.
+- A Mac app is in the source, built and tested by machine only; it is not released.
 - Linux, a polish of every page: messages have DeskLink's own look and sit over the page, not half over the sidebar; the battery is on the phone's name line; quick buttons are one width; progress glides instead of jumping, a new notification or moving file settles into place and a changed count gives a small beat (none of it with animations off); a lone notification no longer reads as part of the group above it; an open terminal's bar is one line; the note editor's bar is centred; Home, Files and the other pages share one left edge.
 - Files, on Linux and Windows: what moves is one calm card with a row per file (which way, name, percent, bar, one line of words, a cross to cancel); a paused file is grey.
 - Laptop to laptop, tried end to end between Linux and Windows: a laptop is drawn as a laptop on Linux too and has no Photo button there, its screen opens in a wide window on Windows, and Notifications and Contacts say what fits a computer. Text sent to a computer is now listed in its clipboard history, as from the device that sent it.
@@ -24,6 +25,13 @@ switched off.
 - Fixed on Linux: notifications work when DeskLink starts hidden at sign-in; reminders survive notes that cannot be opened; the trash can be reached when every note is in it.
 - Fixed on Windows: Ctrl shortcuts in the terminal work with a Russian, Greek or any other keyboard; "Save a copy" replaces the old file only once the new one is whole; an update asks about the firewall only until you have answered.
 - Fixed on Android: notes say when they could not be saved; a second photo or scan request no longer cancels itself, and a long scan has ten minutes; resuming the Bucket sends what waited; the microphone a computer muted is given back when the call ends.
+
+## 0.3.0 (beta)
+
+The first public release. It works and is still being shaped: expect rough
+edges and please report them. LAN only: the away-from-home relay is built but
+switched off.
+
 - Release polish: Home says when a phone is not sharing what plays (off by default, since it needs notification access there) and offers Ask on phone, instead of showing no player; Glide is off until you turn it on, with a Glide chip in Quick; the Offline card has Add by address (a typed address is only a candidate until the paired phone's certificate checks out); the Home hero tile and the Android Computer screen tile follow the accent and keep white text readable on every accent; no window has square corners (the Now playing and Phone screen windows included); the Phone screen window keeps Back, Home and Recents in a bar below the picture instead of over the phone's own controls; the welcome tour pages share one width and gap. The relay and TURN stay off in both apps, with nothing about them in Settings (Android's Helper servers page is hidden).
 - Any device can share with any other: a computer can show its screen to a phone, a tablet or another computer and take part in the other's, with sound if you choose. Asking to see a screen can also ask to control it, and you answer once (Allow view and control, View only, Always allow); a no is not asked again for ten minutes. A phone or tablet always shows as Mirror. When a share ends, the viewer is told why (stopped, locked or ended by the system). Pairing works from either side, a device you already trust can introduce two of your devices to each other (you confirm), per-device switches for clipboard, notifications and microphone, a Your devices page, and Bucket files now sync across more than two devices.
 - Any-to-any polish: when a computer shares more than one screen, the viewer shows a "Screen 1 of 2" button that switches between them; the pairing screen names a tablet by its real name, not its model code; the sidebar group reads DEVICE; laptops, desktops and TVs are drawn as a screen, not a phone; the two Home buttons stack on a narrow window instead of one being cut off; and wording says "this device", "Device name" and "Pair another device" wherever the other end may be a tablet or computer.

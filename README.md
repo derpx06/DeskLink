@@ -2,11 +2,11 @@
 <img width="1024" height="500" alt="feature-graphic-1024x500" src="https://github.com/user-attachments/assets/2c98469a-4e59-40e8-9250-cb217750fcad" />
 
 Use your Android phone and your computer together: Linux (checked on GNOME, KDE
-Plasma, Xfce, Cinnamon, MATE and sway), and soon Windows 10 and 11. DeskLink is written
+Plasma, Xfce, Cinnamon, MATE and sway), and Windows 10 and 11. DeskLink is written
 in Rust, with GTK 4 and libadwaita on Linux and WinUI 3 on Windows; it pairs with
 the DeskLink Android app (Android 7.0 or newer).
 
-**0.3.0 is a beta**, the first public release: it works, and it is still being
+**0.4.0 is a beta**: it works, and it is still being
 shaped. Please report problems on the issue tracker.
 
 - See your phone's screen on the desktop, with low latency.
@@ -121,8 +121,8 @@ its newest GTK, libadwaita, VTE and GStreamer, so it only runs on Arch and its
 derivatives; everywhere else use the Flatpak or build from source. Install it with:
 
 ```sh
-tar -xzf desklink-0.3.0-x86_64.tar.gz
-sudo cp -r desklink-0.3.0-x86_64/usr/. /usr/
+tar -xzf desklink-0.4.0-x86_64.tar.gz
+sudo cp -r desklink-0.4.0-x86_64/usr/. /usr/
 sudo gtk-update-icon-cache -qtf /usr/share/icons/hicolor
 ```
 

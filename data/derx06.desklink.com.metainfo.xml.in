@@ -60,6 +60,18 @@
   </branding>
 
   <releases>
+    <release version="0.4.0" type="development" date="2026-12-31">
+      <description translate="no">
+        <p>A beta: DeskLink for Windows, safer pairing, and a polish of every page. Update DeskLink on both devices.</p>
+        <ul>
+          <li>Pair with a Windows laptop as well as with phones, tablets and other Linux computers</li>
+          <li>Pairing by code is safer, and both people confirm it</li>
+          <li>Files that are moving are one calm card with a row per file</li>
+          <li>Notifications work when DeskLink starts hidden at sign-in</li>
+          <li>Reminders survive notes that cannot be opened</li>
+        </ul>
+      </description>
+    </release>
     <release version="0.3.0" type="development" date="2026-12-25">
       <description translate="no">
         <p>The first public release, a beta: a steadier connection, notes, and a calmer Home.</p>
