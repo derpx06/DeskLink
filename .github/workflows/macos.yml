@@ -83,7 +83,8 @@ jobs:
         run: |
           for file in bundle swift engine; do
             [ -f "$RUNNER_TEMP/$file.txt" ] || continue
-            lines=$(grep -E -A2 '^(test .*FAILED|test result|failures:|error)|panicked at|error: ' "$RUNNER_TEMP/$file.txt" | awk '!seen[$0]++' | head -40 | cut -c1-300 | paste -sd '|' - || true)
+            # The names of all that failed first, then why.
+            lines=$({ grep -E '^(test .* FAILED|test result)|: error: |^error' "$RUNNER_TEMP/$file.txt"; grep -A2 'panicked at' "$RUNNER_TEMP/$file.txt"; } | awk '!seen[$0]++' | head -60 | cut -c1-300 | paste -sd '|' - || true)
             echo "::error title=$file::$lines"
           done
 
