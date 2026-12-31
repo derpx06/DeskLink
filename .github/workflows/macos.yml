@@ -62,6 +62,7 @@ jobs:
           macos/bundle.py --environment >> "$GITHUB_ENV"
 
       - name: The app and its image
+        id: app
         run: |
           swift --version
           macos/bundle.py 2>&1 | tee "$RUNNER_TEMP/bundle.txt"
@@ -71,7 +72,9 @@ jobs:
           DESKLINK_ENGINE: ${{ github.workspace }}/macos/build/engine
         run: swift test --package-path macos 2>&1 | tee "$RUNNER_TEMP/swift.txt"
 
+      # From here on one failure hides no other: the job fails all the same.
       - name: Engine tests
+        if: ${{ !cancelled() && steps.app.outcome == 'success' }}
         run: cargo test --locked --manifest-path engine/Cargo.toml --config 'profile.dev.debug=0' 2>&1 | tee "$RUNNER_TEMP/engine.txt"
 
       # The log is not readable without a login, so say what failed as annotations.
@@ -86,6 +89,7 @@ jobs:
 
       # As a person gets it: out of the image, without this Mac's own GStreamer, started, and still there.
       - name: Start it
+        if: ${{ !cancelled() && steps.app.outcome == 'success' }}
         run: |
           sudo mv /Library/Frameworks/GStreamer.framework /Library/Frameworks/GStreamer.away
           image=$(ls macos/build/DeskLink-*.dmg)

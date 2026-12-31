@@ -139,8 +139,8 @@ See the commit's date; this list is only true for the code as it was then.
 | What | How | Result |
 |---|---|---|
 | Swift model (`DeskLinkModel`) | Compiled and its tests run on Linux with Swift 6.4 | passes |
-| The rest of the Swift app | Type-checked on Linux with Swift 6.4 against rough stand-ins for SwiftUI and AppKit, written by hand for this. That finds wrong names in our own code; it says little about Apple's, so **CI is its first real compiler** | passes |
-| The engine for Mac | `cargo check` for `aarch64-apple-darwin` and `x86_64-apple-darwin` on Linux: types and borrows, no linking, no running; its tests are compiled the same way and **not run** | passes, also under clippy (warnings only) |
+| The rest of the Swift app | Compiled, linked and bundled by CI on macOS 26, Apple silicon. **Nobody has used it** | builds |
+| The engine for Mac | Built by CI on macOS 26, Apple silicon, and its tests run there: 1,882 passed and 12 failed in the first run. All 12 are seen to since, checked by the compiler on Linux; the next run says whether they pass | see CI |
 | The Linux app after the changes to shared code | `cargo clippy -D warnings`, `cargo test` (2,719 tests, with a private X server) and the core crate's own tests | passes |
 | The Windows engine after the same changes | `cargo check` for `x86_64-pc-windows-gnu` on Linux, no linking, no running | passes |
 | The bundle's libraries | `bundle.py` run on Linux with LLVM's tools on GStreamer's real packages, a stand-in for the engine | whole, for both processors |
