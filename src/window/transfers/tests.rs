@@ -1,6 +1,7 @@
 //! Tests of the Transfers page: card words, fractions and rates, filters,
 //! day groups, failures, previews and the page on a real GTK display (Xvfb).
 
+use super::super::ui_kit::Status;
 use super::*;
 
 fn row(incoming: bool, done: u64, total: u64) -> TransferRow {
