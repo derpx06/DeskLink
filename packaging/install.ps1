@@ -18,7 +18,7 @@ function Install-DeskLink {
     $me = [Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()
     $uac = (Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System').EnableLUA
     if ($me.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator) -and $uac -ne 0) {
-        Fail 'this PowerShell runs as administrator, and DeskLink would not work properly from it. Open PowerShell the ordinary way (not "as administrator") and run the line again. Nothing was installed'
+        Fail 'this PowerShell runs as administrator, and DeskLink would not work properly from it. Open PowerShell the ordinary way (not "as administrator") and run the line again. Signed in as the account called Administrator, every PowerShell is one: sign in with your own account first. Nothing was installed'
     }
     # What the computer is, not what this PowerShell was made for.
     $arch = switch ((Get-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Control\Session Manager\Environment').PROCESSOR_ARCHITECTURE) {

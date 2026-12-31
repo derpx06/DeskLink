@@ -757,7 +757,7 @@ fn answer(call: Call) -> Result<Value, String> {
                 }
             }
         }
-        // What shows a device's screen, as a number: a swap chain on Windows, on a Mac a layer the window has to release.
+        // What shows a device's screen, as a number the window has to release: a swap chain on Windows, a layer on a Mac.
         // None while there is no picture.
         "picture" => {
             let device: String = with(call.with)?;

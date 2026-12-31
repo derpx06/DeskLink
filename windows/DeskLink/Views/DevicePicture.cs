@@ -28,6 +28,13 @@ public sealed unsafe partial class DevicePicture : SwapChainPanel
     {
         device = id;
         nint next = id is null ? 0 : (nint)(Desk.Call("picture", id)?.GetValue<long>() ?? 0);
+        // The engine gives a reference with it, so a share that ends right now cannot pull it away. The panel takes its own.
+        try { Put(next); }
+        finally { if (next != 0) Marshal.Release(next); }
+    }
+
+    void Put(nint next)
+    {
         if (next == chain) return;
         var self = ((WinRT.IWinRTObject)this).NativeObject.ThisPtr;
         Marshal.ThrowExceptionForHR(Marshal.QueryInterface(self, in PanelNative, out var panel));

@@ -116,6 +116,8 @@ public partial class App : Application
             Main.Say($"DeskLink did not quit, so the open note is not lost. {Model.NoteDoing.Problem.TrimEnd('.')}. Go to another page and its text is copied.", InfoBarSeverity.Warning, stays: true);
             return;
         }
+        // A start from here on is a new DeskLink: this one would swallow it while it closes.
+        AppInstance.GetCurrent().UnregisterKey();
         tray?.Dispose();
         MediaKeys.Stop();
         Toasts.Stop();

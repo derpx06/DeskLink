@@ -16,10 +16,14 @@ use crate::platform::Platform;
 /// The element that shows the phone's picture: it draws into a swap chain the window displays.
 pub(crate) const PICTURE_SINK: &str = "d3d12swapchainsink";
 
-/// The swap chain `sink` draws into, which the window puts in its own picture. It lives as long as the stream.
+/// The swap chain `sink` draws into, which the window puts in its own picture. It comes with a reference the window gives
+/// back: the stream may end while the window still takes it.
 pub(crate) fn picture_of(sink: &gst::Element) -> Option<usize> {
     let chain = sink.property::<gst::glib::Pointer>("swapchain") as usize;
-    (chain != 0).then_some(chain)
+    let raw = chain as *mut std::ffi::c_void;
+    // SAFETY: the sink holds its swap chain while it is asked here, so it is alive to be counted once more.
+    unsafe { windows::core::IUnknown::from_raw_borrowed(&raw) }
+        .map(|chain| chain.clone().into_raw() as usize)
 }
 
 /// The window's picture is now this many real pixels.

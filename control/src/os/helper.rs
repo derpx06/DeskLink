@@ -34,6 +34,8 @@ const USERS: &str = "D:P(A;;GA;;;SY)(A;;0x0012019b;;;IU)";
 /// The app needs one for each share and one for the lid.
 const MOST_APPS: usize = 16;
 const LOOK_EVERY: Duration = Duration::from_millis(40);
+/// How soon a changed power plan is noticed.
+const PLAN_EVERY: Duration = Duration::from_secs(2);
 /// The lock screen and permission prompts: 30 looks a second. Only a changed picture is sent.
 const PICTURE_EVERY: Duration = Duration::from_millis(33);
 /// How often a key that Windows would not let go of is tried again.
@@ -474,11 +476,21 @@ fn is_press(action: &PortalInputAction) -> bool {
 /// Keeps what is known of the desktop in front true, whatever the app does; ends the connection when this program ends.
 fn look(shared: &Shared) {
     let mut seat = Seat::new(&shared.front);
+    let mut plan_seen = Instant::now();
     while !shared.gone.load(Ordering::Acquire) {
         if ENDING.load(Ordering::Acquire) {
             return shared.end();
         }
         look_at_lock();
+        // Another power plan may have come on, with a lid setting of its own.
+        if plan_seen.elapsed() >= PLAN_EVERY {
+            plan_seen = Instant::now();
+            if let Ok(awake) = AWAKE.lock() {
+                if *awake > 0 {
+                    lid::does_nothing(true);
+                }
+            }
+        }
         if seat.follow() {
             shared.front.looked();
         }
