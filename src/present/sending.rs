@@ -310,7 +310,7 @@ impl Sending {
     }
 
     /// Where the files go. `None`: DeskLink may have started for this very request, and which phones there are (`known`),
-    /// or which of several is here, is known a moment later: look again. `escaped` makes a phone's name fit for a body.
+    /// or which of several is here, is known a moment later: look again.
     pub(crate) fn plan(
         &mut self,
         (devices, known): (&[DeviceView], bool),
@@ -318,7 +318,6 @@ impl Sending {
         checked: &Checked,
         looks_left: u32,
         now: Instant,
-        escaped: impl Fn(&str) -> String,
     ) -> Option<Answer> {
         if looks_left > 0 && (!known || is_open(devices, named)) {
             return None;
@@ -356,7 +355,7 @@ impl Sending {
         };
         let mut body = Vec::new();
         if !phone.feature_transport_ready {
-            body.push(waiting_body(&escaped(&phone.name)));
+            body.push(waiting_body(&phone.name));
         }
         if again > 0 {
             body.push(format!("{again} were just sent and are not sent twice."));
@@ -540,27 +539,22 @@ mod tests {
             skipped,
         };
         let one = checked(&["/tmp/a.txt"], Skipped::default());
-        let same = |name: &str| name.to_string();
         let mut sending = Sending::default();
         // Started for this: which phones there are is not known yet.
         assert_eq!(
-            sending.plan((&[], false), "p1", &one, 1, t0, same),
+            sending.plan((&[], false), "p1", &one, 1, t0),
             None,
             "it looks again"
         );
-        let gone = sending.plan((&[], false), "p1", &one, 0, t0, same).unwrap();
+        let gone = sending.plan((&[], false), "p1", &one, 0, t0).unwrap();
         assert_eq!(
             (gone.title.as_str(), gone.send),
             ("No device to send to", None)
         );
-        let sent = sending
-            .plan((&here, true), "p1", &one, 9, t0, same)
-            .unwrap();
+        let sent = sending.plan((&here, true), "p1", &one, 9, t0).unwrap();
         assert_eq!(sent.title, "Sending a.txt to p1");
         assert_eq!((sent.body.as_str(), sent.send.unwrap().1.len()), ("", 1));
-        let twice = sending
-            .plan((&here, true), "p1", &one, 9, t0, same)
-            .unwrap();
+        let twice = sending.plan((&here, true), "p1", &one, 9, t0).unwrap();
         assert_eq!(
             (twice.body.as_str(), twice.send),
             ("Those files were just sent.", None)
@@ -571,7 +565,7 @@ mod tests {
         };
         let mixed = checked(&["/tmp/a.txt", "/tmp/b", "/tmp/c"], folder);
         let mixed = sending
-            .plan((&[phone("p1", true, false)], true), "", &mixed, 9, t0, same)
+            .plan((&[phone("p1", true, false)], true), "", &mixed, 9, t0)
             .unwrap();
         assert_eq!(mixed.title, "Sending 2 files to p1");
         for part in [
@@ -588,7 +582,6 @@ mod tests {
                 &checked(&[], Skipped::default()),
                 9,
                 t0,
-                same,
             )
             .unwrap();
         assert_eq!(none.body, "Select one or more files to send.");

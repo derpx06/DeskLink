@@ -218,6 +218,15 @@ mod imp {
             install_brand_styles();
             round_when_composited();
             crate::startup("styles and fonts ready");
+            // Started at login no window is asked for, and it is the window
+            // that says what a phone sends (calls, notifications, pairing,
+            // errors): made now, not shown, as after closing it.
+            let app = self.obj().downgrade();
+            glib::idle_add_local_once(move || {
+                if let Some(app) = app.upgrade() {
+                    app.main_window();
+                }
+            });
             // A logout, a reboot or `kill` quits like File > Quit does, so
             // glide gives the pointer back on the way out.
             // (Not GLib's signal sources: they run on the main loop, so a

@@ -19,7 +19,8 @@ pub(crate) fn tell(app: &impl IsA<gio::Application>, tell: Tell) {
 fn notification(message: &Message) -> gio::Notification {
     use notice_text::{safe, MAX_BODY, MAX_TITLE};
     let markup = crate::device_links::asks::body_markup();
-    let out = desk_notification(&safe(&message.title, MAX_TITLE, markup));
+    // Only a body may be markup (the freedesktop spec): a title is plain text.
+    let out = desk_notification(&safe(&message.title, MAX_TITLE, false));
     // GIO refuses a null body (a critical in the log): leave it unset.
     if !message.body.is_empty() {
         out.set_body(Some(&safe(&message.body, MAX_BODY, markup)));

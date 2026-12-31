@@ -503,7 +503,7 @@ thread_local! {
 
 fn say(app: &DesklinkApplication, title: &str, body: &str) {
     let notification = gio::Notification::new(title);
-    notification.set_body(Some(body));
+    notification.set_body(Some(&body_text(body)));
     notification.set_icon(&gio::ThemedIcon::new("derx06.desklink.com-symbolic"));
     app.send_notification(Some("direct-action"), &notification);
 }
@@ -740,7 +740,6 @@ fn queue_checked(
             &checked,
             looks_left,
             std::time::Instant::now(),
-            escaped,
         )
     });
     let Some(answer) = answer else {
@@ -759,15 +758,17 @@ fn queue_checked(
     }
     let notification = gio::Notification::new(&answer.title);
     if !answer.body.is_empty() {
-        notification.set_body(Some(&answer.body));
+        notification.set_body(Some(&body_text(&answer.body)));
     }
     notification.set_icon(&gio::ThemedIcon::new("derx06.desklink.com-symbolic"));
     app.send_notification(Some("send-files"), &notification);
 }
 
-/// Notification bodies are markup, and a phone's name is anything.
-fn escaped(name: &str) -> String {
-    glib::markup_escape_text(name).into()
+/// A body with a phone's name in it, which is anything: markup only where the
+/// server reads markup, else the escapes themselves would show.
+fn body_text(body: &str) -> String {
+    use crate::notice_text::{safe, MAX_BODY};
+    safe(body, MAX_BODY, crate::device_links::asks::body_markup())
 }
 
 /// The command a script or entry runs: this binary, quoted for `sh`.

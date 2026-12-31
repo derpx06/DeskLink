@@ -200,7 +200,7 @@ pub(crate) struct Due {
 
 /// The reminders that are due, marked as told. A locked or blocked vault is left alone, not read as "note gone".
 pub(crate) fn take_due() -> Vec<Due> {
-    if !notes::available() {
+    if !notes::complete() {
         return Vec::new();
     }
     let (now, tz, clock12) = (
@@ -221,6 +221,10 @@ pub(crate) fn take_due() -> Vec<Due> {
     due.into_iter()
         .filter_map(|(id, fire)| {
             let note = all.iter().find(|(_, note)| note.id == id).map(|(_, n)| n);
+            // In the trash it stays quiet, and is kept for a restore.
+            if note.is_some_and(|note| note.is_trashed()) {
+                return None;
+            }
             let (Some(note), Some(r)) = (note, local::read(|l| l.reminder(&id))) else {
                 local::change(|l| l.set_reminder(&id, None));
                 return None;

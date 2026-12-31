@@ -171,6 +171,13 @@ fn typed_notes_survive_an_unreadable_start_and_try_again_merges_them() {
         "not shown: it could not be read"
     );
     assert!(!crate::device_links::vault::blocked_under("notes").is_empty());
+    // Its reminder is due now: neither told about a note nobody can open,
+    // nor thrown away as if the note were gone.
+    use crate::present::notes::{local, reminder, take_due};
+    let held = || local::read(|l| l.reminder(&earlier)).is_some();
+    let due = reminder::Reminder::new(crate::present::notes::now_secs() - 60);
+    local::change(|l| l.set_reminder(&earlier, Some(due)));
+    assert!(take_due().is_empty() && held());
     let typed = new_note("typed meanwhile").unwrap();
     crate::device_links::vault::flush();
     assert!(!retry_blocked(), "still unreadable: nothing changes");
@@ -187,6 +194,12 @@ fn typed_notes_survive_an_unreadable_start_and_try_again_merges_them() {
         super::note(&earlier).is_some() && super::note(&typed).is_some(),
         "saved"
     );
+    // In the trash it stays quiet and is kept for a restore.
+    trash(&earlier).unwrap();
+    assert!(take_due().is_empty() && held());
+    restore(&earlier).unwrap();
+    assert_eq!(take_due().len(), 1);
+    local::change(|l| l.set_reminder(&earlier, None));
     let _ = std::fs::remove_dir_all(base);
 }
 

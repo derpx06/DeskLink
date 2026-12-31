@@ -785,6 +785,12 @@ impl DaemonWorker {
                             }
                             if let Some(path) = path {
                                 copy_until = Some(Instant::now() + KEEP_COPY);
+                                // The phone holds the picture now: the text
+                                // before it, copied again, is news again.
+                                forget_sent_texts();
+                                if let Ok(mut last) = get_last_clipboard().lock() {
+                                    last.clear();
+                                }
                                 if send_image(&sessions, &path) && image_retries < 15 {
                                     // A phone was not ready: read it again
                                     // next poll, not lost (CLIPBOARD-11);

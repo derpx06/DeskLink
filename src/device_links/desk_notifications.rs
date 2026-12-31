@@ -64,18 +64,24 @@ pub(crate) fn seen_apps() -> BTreeMap<String, String> {
     with_state(|state| state.seen.clone()).unwrap_or_default()
 }
 
-/// Plain text: markup (`<b>`, `<a href>`) and entities removed, capped.
+/// Plain text: markup (`<b>`, `<a href>`) and entities removed, capped. A `<`
+/// that opens no tag is the person's own ("I <3 you").
 pub(crate) fn plain(text: &str, max: usize) -> String {
     let mut out = String::new();
-    let mut in_tag = false;
-    for c in text.chars() {
-        match c {
-            '<' => in_tag = true,
-            '>' if in_tag => in_tag = false,
-            _ if !in_tag => out.push(c),
-            _ => {}
+    let mut rest = text;
+    while let Some(at) = rest.find('<') {
+        out.push_str(&rest[..at]);
+        let tag = &rest[at + 1..];
+        let opens = tag.starts_with(|c: char| c.is_ascii_alphabetic() || c == '/' || c == '!');
+        match tag.find('>').filter(|_| opens) {
+            Some(end) => rest = &tag[end + 1..],
+            None => {
+                out.push('<');
+                rest = tag;
+            }
         }
     }
+    out.push_str(rest);
     let out = out
         .replace("&lt;", "<")
         .replace("&gt;", ">")
@@ -338,6 +344,19 @@ pub(crate) fn cancel_on_other_phones(id: &str, requester: &str) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn markup_goes_and_a_plain_less_than_stays() {
+        for (text, shown) in [
+            ("<b>Hi</b> <a href=\"x\">you</a>", "Hi you"),
+            ("I <3 you, see you at 5", "I <3 you, see you at 5"),
+            ("a < b and c > d", "a < b and c > d"),
+            ("cut <b", "cut <b"),
+            ("one &lt; two", "one < two"),
+        ] {
+            assert_eq!(plain(text, 100), shown);
+        }
+    }
 
     /// gio's async calls panic on a thread that does not own the main
     /// context, and the daemon's threads never do (GTK owns it): a phone

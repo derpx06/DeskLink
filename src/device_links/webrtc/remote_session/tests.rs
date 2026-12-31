@@ -237,7 +237,7 @@ fn validation_mirrors_the_peers_rules() {
         .validate(&wire, "01234567-89ab-cdef-0123-456789abcdef", 1_000)
         .is_err());
 
-    // Sequence must be positive and the clock within a minute.
+    // Sequence must be positive and the clock within five minutes.
     let mut bad_sequence = ok.clone();
     bad_sequence.sequence = 0;
     assert!(bad_sequence
@@ -245,6 +245,9 @@ fn validation_mirrors_the_peers_rules() {
         .is_err());
     assert!(ok
         .validate(&wire, "01234567-89ab-cdef-0123-456789abcdef", 200_000)
+        .is_ok());
+    assert!(ok
+        .validate(&wire, "01234567-89ab-cdef-0123-456789abcdef", 400_000)
         .is_err());
 
     // A grant without an expiry, or already expired, is refused.

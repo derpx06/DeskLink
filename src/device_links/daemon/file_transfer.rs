@@ -150,9 +150,9 @@ fn queue_path() -> Option<PathBuf> {
 }
 
 /// The queue saved at `path`, as of `now`: nothing when it is missing or
-/// damaged (it is rewritten at the next change), and without what waited a
-/// day or more or what is past the cap.
-fn load_queue(path: &Path, now: u64) -> Vec<Waiting> {
+/// damaged (it is rewritten at the next change), and without what is past the
+/// cap. What waited a day is dropped, and said, by [`expire_waiting`].
+fn load_queue(path: &Path) -> Vec<Waiting> {
     let Ok(bytes) = std::fs::read(path) else {
         return Vec::new();
     };
@@ -164,12 +164,7 @@ fn load_queue(path: &Path, now: u64) -> Vec<Waiting> {
         debug_log!("[Daemon] The send queue is of another version and was ignored");
         return Vec::new();
     }
-    saved
-        .files
-        .into_iter()
-        .filter(|file| now.saturating_sub(file.queued_at) < MAX_WAITING_AGE.as_secs())
-        .take(MAX_WAITING_FILES)
-        .collect()
+    saved.files.into_iter().take(MAX_WAITING_FILES).collect()
 }
 
 /// Writes the queue to `path` (owner only); an empty queue removes the file.
@@ -199,14 +194,14 @@ fn save_queue(path: &Path, files: &[Waiting]) {
 /// still paired (`trusted`).
 pub(crate) fn restore_waiting(identity: impl Fn(&str) -> Option<String>) {
     if let Some(path) = queue_path() {
-        restore_from(&path, unix_now(), identity);
+        restore_from(&path, identity);
     }
 }
 
 /// `identity(device)` is the identity of a phone still paired; a file waits
 /// again only for the very phone it was chosen for.
-fn restore_from(path: &Path, now: u64, identity: impl Fn(&str) -> Option<String>) {
-    let restored: Vec<Waiting> = load_queue(path, now)
+fn restore_from(path: &Path, identity: impl Fn(&str) -> Option<String>) {
+    let restored: Vec<Waiting> = load_queue(path)
         .into_iter()
         .filter(|file| identity(&file.device_id).is_some_and(|now| now == file.identity))
         .collect();
@@ -401,16 +396,34 @@ pub(crate) fn move_waiting(old_id: &str, new_id: &str) {
     }
 }
 
-/// Drops what waited a day (`now` in seconds since the epoch). Run on every
-/// tick, whether or not a phone is connected.
-fn expire_waiting(now: u64) {
-    if let Ok(mut waiting) = WAITING.lock() {
-        let before = waiting.len();
-        waiting.retain(|file| now.saturating_sub(file.queued_at) < MAX_WAITING_AGE.as_secs());
-        if waiting.len() != before {
-            refresh_locked(&waiting);
-        }
+/// Drops what waited a day (`now` in seconds since the epoch) and returns it.
+/// Run on every tick, whether or not a phone is connected.
+fn expire_waiting(now: u64) -> Vec<Waiting> {
+    let Ok(mut waiting) = WAITING.lock() else {
+        return Vec::new();
+    };
+    let old = |file: &Waiting| now.saturating_sub(file.queued_at) >= MAX_WAITING_AGE.as_secs();
+    let gone: Vec<Waiting> = waiting.iter().filter(|file| old(file)).cloned().collect();
+    if !gone.is_empty() {
+        waiting.retain(|file| !old(file));
+        refresh_locked(&waiting);
     }
+    gone
+}
+
+/// What the person is told about files that waited a day in vain.
+fn expired_words(gone: &[Waiting]) -> Option<String> {
+    let first = gone.first()?;
+    let name = first.path.file_name().unwrap_or_default().to_string_lossy();
+    Some(match gone.len() {
+        1 => format!(
+            "{name} waited a day for {} and was not sent. Send it again when the device is connected.",
+            first.phone
+        ),
+        many => format!(
+            "{many} files waited a day for a device and were not sent. Send them again when it is connected."
+        ),
+    })
 }
 
 /// The waiting files of phones that are connected now, oldest first, and a
@@ -469,7 +482,9 @@ pub(super) fn flush_waiting(
     errors: &Arc<Mutex<Vec<String>>>,
     ready: &[String],
 ) {
-    expire_waiting(unix_now());
+    if let Some(words) = expired_words(&expire_waiting(unix_now())) {
+        push_error(errors, words);
+    }
     if ready.is_empty() {
         return;
     }
@@ -747,7 +762,8 @@ mod waiting_tests {
                 file.queued_at = unix_now() - MAX_WAITING_AGE.as_secs();
             }
         }
-        expire_waiting(unix_now());
+        let gone = expire_waiting(unix_now());
+        assert!(expired_words(&gone).unwrap().contains("a day"));
         assert!(take_waiting(&["wait-phone-new".to_string()], now, 99)
             .0
             .is_empty());
@@ -787,7 +803,6 @@ mod waiting_tests {
         // anything a day old and so dropped these between the restore and the
         // assertion.
         let queued = unix_now().saturating_sub(10);
-        let now = queued + 10;
         let file = dir.join("a.txt");
         std::fs::write(&file, "x").unwrap();
         let state = dir.join("state").join("send-queue.json");
@@ -802,10 +817,10 @@ mod waiting_tests {
             let mode = std::fs::metadata(&state).unwrap().permissions().mode();
             assert_eq!(mode & 0o077, 0, "owner only, was {mode:o}");
         }
-        assert_eq!(load_queue(&state, now), files, "round trip");
+        assert_eq!(load_queue(&state), files, "round trip");
 
         // A restart: only the phone still paired gets its files back.
-        restore_from(&state, now, |id| {
+        restore_from(&state, |id| {
             (id == "restart-phone").then(|| "cert-a".to_string())
         });
         assert_eq!(waiting_files("restart-phone"), vec![file.clone()]);
@@ -821,7 +836,7 @@ mod waiting_tests {
     }
 
     #[test]
-    fn what_waited_a_day_is_dropped_at_load_and_the_cap_holds() {
+    fn what_waited_a_day_is_loaded_to_be_said_and_the_cap_holds() {
         let dir = scratch("expiry");
         let file = dir.join("a.txt");
         std::fs::write(&file, "x").unwrap();
@@ -835,15 +850,14 @@ mod waiting_tests {
                 entry("p", &file, 10 + day),
             ],
         );
-        let kept = load_queue(&state, 10 + day);
+        let kept = load_queue(&state);
         assert_eq!(
             kept.iter().map(|file| file.queued_at).collect::<Vec<_>>(),
-            vec![11, 10 + day],
-            "10 has waited a full day, 11 not yet"
+            vec![10, 11, 10 + day]
         );
         let many: Vec<Waiting> = (0..250).map(|_| entry("p", &file, 100)).collect();
         save_queue(&state, &many);
-        assert_eq!(load_queue(&state, 100).len(), MAX_WAITING_FILES);
+        assert_eq!(load_queue(&state).len(), MAX_WAITING_FILES);
         let _ = std::fs::remove_dir_all(&dir);
     }
 
@@ -858,10 +872,10 @@ mod waiting_tests {
             b"[]",
         ] {
             std::fs::write(&state, bytes).unwrap();
-            assert!(load_queue(&state, 1).is_empty());
-            restore_from(&state, 1, |_| Some("cert-a".to_string()));
+            assert!(load_queue(&state).is_empty());
+            restore_from(&state, |_| Some("cert-a".to_string()));
         }
-        assert!(load_queue(&dir.join("missing.json"), 1).is_empty());
+        assert!(load_queue(&dir.join("missing.json")).is_empty());
         // Another version is not read as this one.
         let file = dir.join("a.txt");
         std::fs::write(&file, "x").unwrap();
@@ -870,7 +884,7 @@ mod waiting_tests {
             .unwrap()
             .replace("\"version\":1", "\"version\":2");
         std::fs::write(&state, text).unwrap();
-        assert!(load_queue(&state, 2).is_empty());
+        assert!(load_queue(&state).is_empty());
         let _ = std::fs::remove_dir_all(&dir);
     }
 
@@ -925,16 +939,15 @@ mod waiting_tests {
         let state = dir.join("send-queue.json");
         // Queued a moment ago (not in 1970): a neighbouring test's expire_waiting(unix_now()) drops the old.
         let queued = unix_now().saturating_sub(10);
-        let now = queued + 10;
         save_queue(&state, &[entry("reinstalled-phone", &file, queued)]);
         // Same id, a different certificate: nothing comes back.
-        restore_from(&state, now, |_| Some("cert-b".to_string()));
+        restore_from(&state, |_| Some("cert-b".to_string()));
         assert!(waiting_files("reinstalled-phone").is_empty());
         // Unpaired since: nothing either.
-        restore_from(&state, now, |_| None);
+        restore_from(&state, |_| None);
         assert!(waiting_files("reinstalled-phone").is_empty());
         // The same certificate: back.
-        restore_from(&state, now, |_| Some("cert-a".to_string()));
+        restore_from(&state, |_| Some("cert-a".to_string()));
         assert_eq!(waiting_files("reinstalled-phone"), vec![file]);
         clear_waiting("reinstalled-phone");
         let _ = std::fs::remove_dir_all(&dir);

@@ -778,9 +778,13 @@ fn is_device_name(name: &str) -> bool {
     let stem = name.split('.').next().unwrap_or_default().trim_end();
     let stem = stem.to_ascii_uppercase();
     matches!(stem.as_str(), "CON" | "PRN" | "AUX" | "NUL")
-        || (stem.len() == 4
-            && (stem.starts_with("COM") || stem.starts_with("LPT"))
-            && stem.ends_with(|c: char| c.is_ascii_digit()))
+        || stem
+            .strip_prefix("COM")
+            .or_else(|| stem.strip_prefix("LPT"))
+            // Windows reads the three superscript digits as digits here.
+            .is_some_and(|n| {
+                matches!(n, "¹" | "²" | "³") || (n.len() == 1 && n.as_bytes()[0].is_ascii_digit())
+            })
 }
 
 /// Characters no Windows file name can have.
@@ -850,6 +854,7 @@ mod tests {
             ("What? 10:30.txt", "What_ 10_30.txt"),
             ("con.txt", "_con.txt"),
             ("COM1", "_COM1"),
+            ("com².txt", "_com².txt"),
             ("Concert.mp3", "Concert.mp3"),
             ("dots...", "dots"),
             ("???", "___"),

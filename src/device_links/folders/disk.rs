@@ -414,6 +414,14 @@ pub(super) fn put_in_place(from: &Path, to: &Path, mtime: i64) -> Result<(), Str
         .map_err(|_| "Could not write the file".to_string())?;
     let _ = file.sync_all();
     drop(file);
+    // As any received file: marked as come from elsewhere on Windows, readable
+    // like the person's own new files elsewhere (it was written owner-only).
+    crate::sys::make_shared(&temporary);
+    // A file the person made private stays private when its content changes.
+    #[cfg(unix)]
+    if let Ok(old) = fs::metadata(to) {
+        let _ = fs::set_permissions(&temporary, old.permissions());
+    }
     crate::sys::replace_file(&temporary, to).map_err(|_| {
         let _ = fs::remove_file(&temporary);
         "Could not put the file in place".to_string()

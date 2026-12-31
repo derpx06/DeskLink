@@ -746,6 +746,11 @@ fn the_body_edit_decides_what_is_removed_and_what_comes_back() {
 #[test]
 fn names_and_mime_types_are_cleaned_and_guessed() {
     assert_eq!(att::clean_name("/tmp/a/b.png"), "b.png");
+    assert_eq!(
+        att::clean_name("photo\u{202E}gnp.exe"),
+        "photognp.exe",
+        "nothing turns a name's ending around"
+    );
     assert_eq!(att::clean_name("C:\\x\\y.txt"), "y.txt");
     assert_eq!(att::clean_name("  \n"), "file");
     let long = format!("{}.pdf", "n".repeat(120));

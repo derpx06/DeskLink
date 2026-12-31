@@ -1116,7 +1116,11 @@ impl Inner {
         self.elsewhere
             .set_visible(all.is_empty() && !notes::every_note().is_empty());
         self.shell
-            .set_visible_child_name(if all.is_empty() { "blank" } else { "notes" });
+            .set_visible_child_name(if all.is_empty() && notes::trashed_notes().is_empty() {
+                "blank"
+            } else {
+                "notes"
+            });
         for (v, chip) in &self.filters {
             chip.set_active(*v == view);
         }
@@ -1305,7 +1309,7 @@ impl Inner {
         }
         // Reminders of notes that are gone: not those only in the trash (a
         // restore brings them back), and nothing while the shelf is not loaded.
-        if notes::available() {
+        if notes::complete() {
             let all = notes::every_note();
             let known: std::collections::HashSet<&str> =
                 all.iter().map(|(_, n)| n.id.as_str()).collect();

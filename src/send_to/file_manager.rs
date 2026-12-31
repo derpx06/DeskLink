@@ -1063,9 +1063,8 @@ mod tests {
     }
 
     #[test]
-    fn a_phone_name_is_escaped_in_a_notification_and_cannot_stop_the_others() {
-        let body = waiting_body(&escaped("<a href=\"https://evil\">x</a> & co"));
-        assert!(!body.contains('<') && body.contains("&lt;a href"), "{body}");
+    fn a_phone_with_any_name_gets_its_entries_and_cannot_stop_the_others() {
+        let body = waiting_body("Alice's");
         assert!(body.contains("200") && body.contains("24 hours"));
         // 60 four-byte emoji, and a very long plain name.
         let emoji = "\u{1F4F1}".repeat(60);
