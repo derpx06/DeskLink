@@ -1,6 +1,7 @@
 //! This Mac's clipboard. macOS tells nobody about a copy, only counts them, so the count is looked at.
 
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Mutex, PoisonError};
 use std::time::Duration;
 
 use objc2::{msg_send, sel};
@@ -25,6 +26,14 @@ pub(crate) fn can_tell_passwords() -> bool {
     true
 }
 
+/// One look or change at a time: AppKit has one clipboard object for the whole process, and the watcher, a send and a
+/// copy from the phone come on threads of their own.
+fn alone<T>(work: impl FnOnce() -> T) -> T {
+    static ONE: Mutex<()> = Mutex::new(());
+    let _one = ONE.lock().unwrap_or_else(PoisonError::into_inner);
+    objc2::rc::autoreleasepool(|_| work())
+}
+
 /// The clipboard's kinds, in the names the shared rules know.
 fn known_kinds(types: &[String]) -> Vec<String> {
     let has = |names: &[&str]| types.iter().any(|kind| names.contains(&kind.as_str()));
@@ -40,7 +49,7 @@ fn known_kinds(types: &[String]) -> Vec<String> {
 }
 
 fn types() -> Vec<String> {
-    objc2::rc::autoreleasepool(|_| {
+    alone(|| {
         NSPasteboard::generalPasteboard()
             .types()
             .map(|types| types.iter().map(|kind| kind.to_string()).collect())
@@ -61,7 +70,7 @@ pub(crate) fn is_empty() -> bool {
 pub(super) fn refused() -> bool {
     /// `NSPasteboardAccessBehaviorAlwaysDeny`
     const ALWAYS_DENY: isize = 3;
-    objc2::rc::autoreleasepool(|_| {
+    alone(|| {
         let clipboard = NSPasteboard::generalPasteboard();
         clipboard.respondsToSelector(sel!(accessBehavior)) && {
             // SAFETY: Apple's own signature, on a macOS that has it.
@@ -93,14 +102,15 @@ pub(crate) fn watch() {
             }
             let _ended = Ended;
             let _watching = Watching::begin();
-            let count =
-                || objc2::rc::autoreleasepool(|_| NSPasteboard::generalPasteboard().changeCount());
+            let count = || alone(|| NSPasteboard::generalPasteboard().changeCount());
             let mut known = count();
             loop {
                 std::thread::sleep(LOOK_EVERY);
                 let now = count();
                 if now != known {
                     known = now;
+                    // An app empties the clipboard, which counts, and then fills it, which does not.
+                    std::thread::sleep(Duration::from_millis(50));
                     changed();
                 }
             }
@@ -123,7 +133,7 @@ impl Reader {
         if is_password_hint(&kinds) || !kinds.iter().any(|kind| kind.starts_with("image/")) {
             return None;
         }
-        objc2::rc::autoreleasepool(|_| {
+        alone(|| {
             let image = arboard::Clipboard::new().ok()?.get_image().ok()?;
             rgba_to_png(image.width, image.height, image.bytes.into_owned())
         })
@@ -131,18 +141,16 @@ impl Reader {
 }
 
 pub(crate) fn text_now() -> Result<String, String> {
-    objc2::rc::autoreleasepool(|_| {
-        match arboard::Clipboard::new().and_then(|mut clipboard| clipboard.get_text()) {
+    alone(
+        || match arboard::Clipboard::new().and_then(|mut clipboard| clipboard.get_text()) {
             Err(arboard::Error::ContentNotAvailable) => Ok(String::new()),
             other => other.map_err(|error| error.to_string()),
-        }
-    })
+        },
+    )
 }
 
 fn place(set: impl FnOnce(&mut arboard::Clipboard) -> Result<(), arboard::Error>) -> bool {
-    let placed = objc2::rc::autoreleasepool(|_| {
-        arboard::Clipboard::new().and_then(|mut clipboard| set(&mut clipboard))
-    });
+    let placed = alone(|| arboard::Clipboard::new().and_then(|mut clipboard| set(&mut clipboard)));
     if let Err(error) = &placed {
         debug_log!("[Clipboard] Not placed: {error}");
         super::notice("The Mac did not take what your device copied. Copy it again there.");
