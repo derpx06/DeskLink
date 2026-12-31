@@ -32,8 +32,14 @@ KDE product and does not interoperate with KDE Connect peers.
 
 ### Windows
 
-Coming soon: the app is being finished and tested, and no release has a setup for it yet. What it cannot do yet, and how
-to build it: [`windows/README.md`](windows/README.md).
+Windows 10 (version 1809 or newer) or Windows 11. In PowerShell:
+
+```powershell
+irm https://desklink.derpx06.com/install.ps1 | iex
+```
+
+The setup is not signed yet, so Windows says "unknown publisher". What the app cannot do yet, and how to build it:
+[`windows/README.md`](windows/README.md).
 
 ### Mac
 
