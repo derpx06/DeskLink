@@ -2,6 +2,7 @@
 //! after the person at this computer pressed Allow for that phone.
 
 use gst::prelude::*;
+use windows::core::{IUnknown, Interface};
 
 use super::screens::{screens, WindowsDesktop, NO_SCREEN};
 use crate::core::media::ScreenSource;
@@ -22,8 +23,7 @@ pub(crate) fn picture_of(sink: &gst::Element) -> Option<usize> {
     let chain = sink.property::<gst::glib::Pointer>("swapchain") as usize;
     let raw = chain as *mut std::ffi::c_void;
     // SAFETY: the sink holds its swap chain while it is asked here, so it is alive to be counted once more.
-    unsafe { windows::core::IUnknown::from_raw_borrowed(&raw) }
-        .map(|chain| chain.clone().into_raw() as usize)
+    unsafe { IUnknown::from_raw_borrowed(&raw) }.map(|chain| chain.clone().into_raw() as usize)
 }
 
 /// The window's picture is now this many real pixels.

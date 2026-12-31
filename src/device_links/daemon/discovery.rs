@@ -936,7 +936,6 @@ impl DaemonWorker {
                                     &config,
                                     &devices,
                                     &sessions,
-                                    &errors,
                                     &events,
                                     &last_connections,
                                 );
@@ -1262,7 +1261,6 @@ fn handle_identity_packet(
     config: &Arc<Mutex<Config>>,
     devices: &Arc<Mutex<HashMap<String, DeviceView>>>,
     sessions: &Arc<DeviceManager>,
-    errors: &Arc<Mutex<Vec<String>>>,
     events: &Arc<Mutex<Vec<DaemonEvent>>>,
     last_connections: &Arc<Mutex<HashMap<String, Instant>>>,
 ) {
@@ -2095,7 +2093,6 @@ mod tests {
             &Arc::new(Mutex::new(config)),
             &Arc::default(),
             &Arc::new(DeviceManager::new()),
-            &Arc::default(),
             &Arc::default(),
             &Arc::default(),
         );

@@ -29,7 +29,7 @@ struct SendJob {
     errors: Arc<Mutex<Vec<String>>>,
     /// Shows the file as "preparing" from the moment it is queued until its
     /// turn ends.
-    preparing: Preparing,
+    _preparing: Preparing,
 }
 
 /// The device's transport as it is now, when it can carry a file.
@@ -646,7 +646,7 @@ fn queue_send(
         device_id: device_id.to_string(),
         phone: phone.to_string(),
         errors: Arc::clone(errors),
-        preparing: Preparing::new(device_id, &name),
+        _preparing: Preparing::new(device_id, &name),
     };
     if preparer().send(job).is_err() {
         QUEUED.fetch_sub(1, Ordering::AcqRel);
@@ -870,7 +870,7 @@ mod waiting_tests {
                 device_id: device.into(),
                 phone: "Pixel".into(),
                 errors: Arc::clone(&errors),
-                preparing: Preparing::new(device, "photo.jpg"),
+                _preparing: Preparing::new(device, "photo.jpg"),
             });
         }
         assert_eq!(waiting_files("queued-phone"), vec![file]);

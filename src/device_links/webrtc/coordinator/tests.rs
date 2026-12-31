@@ -2440,7 +2440,13 @@ fn a_refused_move_still_lets_the_button_go() {
         evdev_code: 0x110,
         pressed: true,
     };
-    assert!(!apply_input_batch(&desk, vec![press], &mut held, || {}));
+    assert!(!apply_input_batch(
+        &desk,
+        vec![press],
+        &mut held,
+        &mut (0.0, 0.0),
+        |_| {}
+    ));
     assert!(held.contains(&(false, 0x110)));
     let batch = vec![
         PortalInputAction::AbsoluteMotion(10.0, 10.0),
@@ -2453,7 +2459,13 @@ fn a_refused_move_still_lets_the_button_go() {
             pressed: false,
         },
     ];
-    assert!(!apply_input_batch(&desk, batch, &mut held, || {}));
+    assert!(!apply_input_batch(
+        &desk,
+        batch,
+        &mut held,
+        &mut (0.0, 0.0),
+        |_| {}
+    ));
     assert!(
         held.is_empty(),
         "the release after the failed move was applied"
@@ -2513,7 +2525,13 @@ fn after_a_failure_only_held_inputs_are_released() {
             pressed: false,
         },
     ];
-    assert!(!apply_input_batch(&desk, batch, &mut held, || {}));
+    assert!(!apply_input_batch(
+        &desk,
+        batch,
+        &mut held,
+        &mut (0.0, 0.0),
+        |_| {}
+    ));
     assert!(
         desk.applied.borrow().is_empty(),
         "{:?}",

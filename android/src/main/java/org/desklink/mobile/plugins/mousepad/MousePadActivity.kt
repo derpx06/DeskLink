@@ -352,8 +352,11 @@ class MousePadActivity : AppCompatActivity(), SharedPreferences.OnSharedPreferen
         // A text field on the other side took focus: up comes the keyboard, the way it does for this phone's own fields,
         // and down when focus leaves. The owner relies on this; the keyboard button works as well.
         val textFocus = plugin?.desktopTextFocus
-        // Keyed on the report itself, not its Boolean: each report runs this again.
+        // Keyed on the report itself, not its Boolean: each report runs this again, and counts once. An old one must not
+        // bring the keyboard up when only the mode changed (View, then Touch).
         LaunchedEffect(textFocus, input) {
+            if (textFocus === seenTextFocus) return@LaunchedEffect
+            seenTextFocus = textFocus
             keyboardForTextFocus(textFocus, input)?.let(::setKeyboardShown)
         }
         // View sends nothing: the keyboard goes away and what is still typed is dropped.
@@ -498,6 +501,9 @@ class MousePadActivity : AppCompatActivity(), SharedPreferences.OnSharedPreferen
     private val stickyModifiers = StickyModifiers()
     private var zoomTransform by mutableStateOf(DesktopViewTransform())
     private var keyboardView: KeyListenerView? = null
+
+    /** The computer's last text-field report that was acted on. */
+    private var seenTextFocus: org.desklink.mobile.plugins.screen.DesktopTextFocus? = null
 
     /**
      * The desktop, full width, zoomable. Touches act on the desktop where they

@@ -39,6 +39,12 @@ pub(crate) enum ImeEvent {
         sender: String,
         context: String,
     },
+    /// Where the caret is now, as the client put it (numbers only, never text).
+    Caret {
+        sender: String,
+        context: String,
+        place: String,
+    },
     /// A client left the bus: its contexts lost focus without saying so.
     Gone {
         sender: String,
@@ -58,6 +64,9 @@ pub(crate) struct ImeFocus {
     /// keyboard comes back for it even if it was put away.
     generation: u64,
     changed: Option<Instant>,
+    /// Where the focused field's caret is, and when it last moved: a click that moves it was made in the field.
+    caret: Option<String>,
+    caret_moved: Option<Instant>,
 }
 
 impl ImeFocus {
@@ -66,6 +75,26 @@ impl ImeFocus {
             ImeEvent::FocusIn { sender, context } => {
                 self.focused = Some((sender, context));
                 self.generation += 1;
+                self.caret = None;
+            }
+            ImeEvent::Caret {
+                sender,
+                context,
+                place,
+            } => {
+                // The field was focused before this watch began, and says so only now.
+                if self.generation == 0 && self.focused.is_none() {
+                    self.focused = Some((sender, context));
+                    self.generation = 1;
+                    self.changed = Some(now);
+                } else if self.focused.as_ref() != Some(&(sender, context)) {
+                    return;
+                }
+                if self.caret.as_ref() != Some(&place) {
+                    self.caret = Some(place);
+                    self.caret_moved = Some(now);
+                }
+                return;
             }
             ImeEvent::FocusOut { sender, context } => {
                 if self.focused.as_ref() == Some(&(sender, context)) {
@@ -83,6 +112,11 @@ impl ImeFocus {
             }
         }
         self.changed = Some(now);
+    }
+
+    /// Did the caret move at `since` or after it?
+    pub(crate) fn caret_moved_since(&self, since: Instant) -> bool {
+        self.caret_moved.is_some_and(|at| at >= since)
     }
 
     pub(crate) fn editable(&self) -> bool {
@@ -199,11 +233,20 @@ fn fcitx() -> Result<ImeSource, String> {
     })
 }
 
-/// The match rules: the context's focus calls and its end, plus clients
-/// leaving. Nothing else — key events never match.
+/// How a context says where its caret is: IBus, then Fcitx 5.
+const CARET_CALLS: [&str; 4] = [
+    "SetCursorLocation",
+    "SetCursorLocationRelative",
+    "SetCursorRect",
+    "SetCursorRectV2",
+];
+
+/// The match rules: the context's focus calls, its caret's place and its end,
+/// plus clients leaving. Nothing else — key events never match.
 pub(crate) fn focus_rules(interface: &str, destroy: &str) -> Vec<String> {
     let mut rules: Vec<String> = ["FocusIn", "FocusOut", destroy]
-        .iter()
+        .into_iter()
+        .chain(CARET_CALLS)
         .map(|member| {
             format!("type='method_call',interface='{interface}',member='{member}',eavesdrop=true")
         })
@@ -275,7 +318,10 @@ fn filtered(
             gio::DBusMessageType::MethodCall
                 if message.interface().as_deref() == Some(interface) =>
             {
-                if let Some(event) = method_event(&member, destroy, from, path) {
+                if let Some(event) = {
+                    let place = message.body().map(|body| body.print(false).to_string());
+                    method_event(&member, destroy, from, path, place)
+                } {
                     let _ = sender.send(event);
                 }
                 None
@@ -297,8 +343,14 @@ pub(crate) fn method_event(
     destroy: &str,
     sender: String,
     context: String,
+    place: Option<String>,
 ) -> Option<ImeEvent> {
     match member {
+        _ if CARET_CALLS.contains(&member) => Some(ImeEvent::Caret {
+            sender,
+            context,
+            place: place?,
+        }),
         "FocusIn" => Some(ImeEvent::FocusIn { sender, context }),
         "FocusOut" => Some(ImeEvent::FocusOut { sender, context }),
         _ if member == destroy => Some(ImeEvent::FocusOut { sender, context }),
@@ -420,6 +472,29 @@ mod tests {
     }
 
     #[test]
+    fn only_the_focused_fields_caret_counts_and_only_when_it_moves() {
+        let t0 = Instant::now();
+        let later = t0 + Duration::from_secs(1);
+        let caret = |context: &str, place: &str| ImeEvent::Caret {
+            sender: ":1.3".into(),
+            context: context.into(),
+            place: place.into(),
+        };
+        let mut focus = ImeFocus::default();
+        focus.apply(focus_in(":1.3", "/page"), t0);
+        focus.apply(caret("/page", "(10, 20, 1, 18)"), t0);
+        focus.apply(caret("/page", "(10, 20, 1, 18)"), later);
+        focus.apply(caret("/other", "(90, 20, 1, 18)"), later);
+        assert!(!focus.caret_moved_since(later));
+        focus.apply(caret("/page", "(40, 20, 1, 18)"), later);
+        assert!(focus.caret_moved_since(later) && focus.editable());
+        // Gone from the field: a late place does not bring it back.
+        focus.apply(focus_out(":1.3", "/page"), later);
+        focus.apply(caret("/page", "(0, 0, 0, 0)"), later);
+        assert!(!focus.editable());
+    }
+
+    #[test]
     fn a_client_that_quits_with_focus_lets_go_of_it() {
         let t0 = Instant::now();
         let mut focus = ImeFocus::default();
@@ -449,13 +524,13 @@ mod tests {
 
     #[test]
     fn only_focus_calls_become_events_and_key_events_never_match() {
-        assert!(method_event("FocusIn", "Destroy", "s".into(), "/c".into()).is_some());
+        assert!(method_event("FocusIn", "Destroy", "s".into(), "/c".into(), None).is_some());
         assert_eq!(
-            method_event("Destroy", "Destroy", "s".into(), "/c".into()),
+            method_event("Destroy", "Destroy", "s".into(), "/c".into(), None),
             Some(focus_out("s", "/c"))
         );
         assert_eq!(
-            method_event("ProcessKeyEvent", "Destroy", "s".into(), "/c".into()),
+            method_event("ProcessKeyEvent", "Destroy", "s".into(), "/c".into(), None),
             None
         );
         for rule in focus_rules(IBUS_IC, "Destroy") {
