@@ -213,7 +213,7 @@ impl HttpsFetcher {
     }
 
     /// The TLS stream to `host`, whose certificate and name are checked.
-    #[cfg(not(windows))]
+    #[cfg(target_os = "linux")]
     fn secure(
         &self,
         host: &str,
@@ -240,9 +240,9 @@ impl HttpsFetcher {
             .map_err(|_| FetchError::Offline)
     }
 
-    /// The same by Windows itself: OpenSSL finds no trusted certificates there, and Windows fetches one it trusts only
-    /// when something asks for it.
-    #[cfg(windows)]
+    /// The same by Windows or macOS itself: OpenSSL finds no trusted certificates there, and Windows fetches one it trusts
+    /// only when something asks for it.
+    #[cfg(not(target_os = "linux"))]
     fn secure(
         &self,
         host: &str,

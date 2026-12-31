@@ -1194,7 +1194,12 @@ fn utf8_fix(
     lc_ctype: Option<String>,
     lang: Option<String>,
 ) -> Option<(&'static str, &'static str)> {
-    const FIX: &str = "C.UTF-8";
+    // macOS has no `C.UTF-8` before version 12, and `en_US.UTF-8` always.
+    const FIX: &str = if cfg!(target_os = "macos") {
+        "en_US.UTF-8"
+    } else {
+        "C.UTF-8"
+    };
     let utf8 = |v: &str| {
         let v = v.to_ascii_lowercase();
         v.contains("utf-8") || v.contains("utf8")

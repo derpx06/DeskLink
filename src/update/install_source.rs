@@ -13,6 +13,8 @@ use std::path::{Path, PathBuf};
 pub(crate) struct Env {
     /// Windows, where there is one way: DeskLink's own setup.
     pub(crate) windows: bool,
+    /// A Mac, where there is one way too: the app from the disk image.
+    pub(crate) mac: bool,
     /// `/.flatpak-info` exists.
     pub(crate) flatpak_info: bool,
     /// `$APPIMAGE`, when set and the file exists.
@@ -35,6 +37,7 @@ impl Env {
         let untracked = untracked_in_package_db(&exe, family(&os_release));
         Env {
             windows: cfg!(windows),
+            mac: cfg!(target_os = "macos"),
             untracked,
             flatpak_info: Path::new("/.flatpak-info").exists(),
             appimage: std::env::var_os("APPIMAGE")
@@ -87,6 +90,8 @@ pub(crate) enum Source {
     Package(Family),
     /// DeskLink's setup for Windows.
     Setup,
+    /// The app from the disk image for Macs.
+    DiskImage,
     /// `~/.local/bin`, cargo, anything under the home folder or elsewhere.
     Manual,
 }
@@ -109,6 +114,8 @@ pub(crate) fn detect(env: &Env) -> Source {
     let exe = env.exe.as_path();
     if env.windows {
         Source::Setup
+    } else if env.mac {
+        Source::DiskImage
     } else if env.flatpak_info {
         Source::Flatpak
     } else if env.appimage.is_some() {
@@ -179,6 +186,7 @@ impl Source {
             Source::Package(Family::Suse) => "openSUSE package",
             Source::Package(Family::Other) => "a package",
             Source::Setup => "the DeskLink setup",
+            Source::DiskImage => "the DeskLink disk image",
             Source::Manual => "a download",
         }
     }
@@ -216,6 +224,9 @@ impl Source {
                 command: "irm https://desklink.derpx06.com/install.ps1 | iex",
                 note: Some("Paste it into PowerShell, or download the new setup and open it. Your devices, notes and settings stay."),
             },
+            Source::DiskImage => Guidance::ReleasePage(
+                "Download the new disk image from the release page, quit DeskLink, and drag the new one into Applications in place of this one. Your devices, notes and settings stay.",
+            ),
             Source::Manual => Guidance::ReleasePage("Download the new version from the release page."),
         }
     }
