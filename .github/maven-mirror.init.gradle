@@ -1,0 +1,7 @@
+// GitHub's machines are at times refused by Maven Central (429, "Too Many Requests"), and one refused file fails the build.
+// There Google's mirror of it is asked first; everything the project lists stays behind it. Not used by any other build.
+beforeSettings { settings ->
+    def mirror = { url = uri('https://maven-central.storage-download.googleapis.com/maven2') }
+    settings.pluginManagement.repositories { maven mirror }
+    settings.dependencyResolutionManagement.repositories { maven mirror }
+}
