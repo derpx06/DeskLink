@@ -1,7 +1,8 @@
 # DeskLink
+<img width="1024" height="500" alt="feature-graphic-1024x500" src="https://github.com/user-attachments/assets/2c98469a-4e59-40e8-9250-cb217750fcad" />
 
 Use your Android phone and your computer together: Linux (checked on GNOME, KDE
-Plasma, Xfce, Cinnamon, MATE and sway) or Windows 10 and 11. DeskLink is written
+Plasma, Xfce, Cinnamon, MATE and sway), and soon Windows 10 and 11. DeskLink is written
 in Rust, with GTK 4 and libadwaita on Linux and WinUI 3 on Windows; it pairs with
 the DeskLink Android app (Android 7.0 or newer).
 
@@ -31,15 +32,8 @@ KDE product and does not interoperate with KDE Connect peers.
 
 ### Windows
 
-In PowerShell (opened the ordinary way, not as administrator):
-
-```powershell
-irm https://desklink.derpx06.com/install.ps1 | iex
-```
-
-Or download `DeskLink-setup-x64.exe` (`-arm64` for an ARM computer) from the newest [release](https://github.com/derpx06/DeskLink/releases) and
-open it. Windows 10 (version 1809) or newer. The setup is not signed yet, so Windows may say that it does not know the publisher:
-More info, then Run anyway. What Windows cannot do yet, and how to build it: [`windows/README.md`](windows/README.md).
+Coming soon: the app is being finished and tested, and no release has a setup for it yet. What it cannot do yet, and how
+to build it: [`windows/README.md`](windows/README.md).
 
 ### Linux
 
