@@ -13,6 +13,7 @@ use windows::Win32::NetworkManagement::WindowsFirewall::{
 use windows::Win32::System::Com::{
     CoCreateInstance, CoInitializeEx, CLSCTX_INPROC_SERVER, COINIT_MULTITHREADED,
 };
+use windows::Win32::System::SystemInformation::GetSystemDirectoryW;
 use windows::Win32::System::Threading::{WaitForSingleObject, INFINITE};
 use windows::Win32::UI::Shell::{ShellExecuteExW, SEE_MASK_NOCLOSEPROCESS, SHELLEXECUTEINFOW};
 use windows::Win32::UI::WindowsAndMessaging::SW_HIDE;
@@ -22,6 +23,11 @@ use serde_json::{json, Value};
 
 const RULES: &str =
     r"SYSTEM\CurrentControlSet\Services\SharedAccess\Parameters\FirewallPolicy\FirewallRules";
+/// The same as an organisation sets them, which the list above does not have.
+const POLICY_RULES: &str = r"SOFTWARE\Policies\Microsoft\WindowsFirewall\FirewallRules";
+/// Where a "No" to the installer is kept, so an update does not ask again (removed by DeskLink.iss).
+const OURS: &str = r"Software\DeskLink";
+const REFUSED: &str = "FirewallRefused";
 pub(crate) const NEED: &str = "firewall";
 /// How old an answer may be: the person can change the firewall in Windows' own settings too.
 const FRESH: Duration = Duration::from_secs(10);
@@ -61,9 +67,15 @@ fn closed() -> bool {
     let Ok(guarded) = guarded_kinds() else {
         return false;
     };
-    let rules = registry::machine_texts(RULES);
+    let rules = rules();
     let program = program.to_string_lossy();
     (guarded.iter()).any(|kind| !lets_in(&rules, &program, kind))
+}
+
+fn rules() -> Vec<String> {
+    let mut all = registry::machine_texts(RULES);
+    all.extend(registry::machine_texts(POLICY_RULES));
+    all
 }
 
 /// The kinds of the networks this computer is on now, where the firewall is on.
@@ -145,17 +157,36 @@ pub(crate) fn allow(done: impl FnOnce(&'static str) + Send + 'static) {
     });
 }
 
-/// For the installer: lets the devices in to the app beside this program, asking only when something is in the way.
+/// For the installer: lets the devices in to the app beside this program, asking only when something is in the way and
+/// the person has not said no before: DeskLink's own "Allow" is there for a change of mind.
 pub(crate) fn let_in_app() -> i32 {
     let Ok(app) = std::env::current_exe().map(|exe| exe.with_file_name("DeskLink.exe")) else {
         return 1;
     };
     let shut = guarded_kinds().is_ok_and(|_| {
-        let rules = registry::machine_texts(RULES);
+        let rules = rules();
         // Every kind, not only today's: the computer is taken to other networks.
         (KINDS.iter()).any(|(_, kind)| !lets_in(&rules, &app.to_string_lossy(), kind))
     });
-    i32::from(shut && !run(&app).unwrap_or(false))
+    if !shut {
+        return 0;
+    }
+    if registry::user_text(OURS, REFUSED).is_some() {
+        return 1;
+    }
+    match run(&app) {
+        Ok(true) => 0,
+        Ok(false) => {
+            if let Err(error) = registry::set_user_text(OURS, REFUSED, "1") {
+                eprintln!("[DeskLink] The answer about the firewall could not be kept: {error}");
+            }
+            1
+        }
+        Err(error) => {
+            eprintln!("[DeskLink] The firewall could not be changed: {error}");
+            1
+        }
+    }
 }
 
 /// False when the person said no.
@@ -165,9 +196,15 @@ fn run(program: &Path) -> Result<bool, String> {
     if program.contains(['%', '"', '!', '^']) {
         return Err(format!("the folder's name cannot be given: {program}"));
     }
-    // By its full path: an administrator must not be given a `cmd.exe` of somebody else's.
-    let folder = std::env::var_os("SystemRoot").unwrap_or_else(|| r"C:\Windows".into());
-    let shell = Path::new(&folder).join(r"System32\cmd.exe");
+    // By its full path, from Windows itself and not the environment, which any program of the person's can change: an
+    // administrator must not be given a `cmd.exe` of somebody else's.
+    let mut folder = [0u16; 260];
+    // SAFETY: a buffer of the size it is given with.
+    let length = unsafe { GetSystemDirectoryW(Some(&mut folder)) } as usize;
+    if length == 0 || length >= folder.len() {
+        return Err(windows::core::Error::from_thread().message());
+    }
+    let shell = Path::new(&String::from_utf16_lossy(&folder[..length])).join("cmd.exe");
     let (shell, words) = (
         HSTRING::from(shell.as_path()),
         HSTRING::from(command(&program)),

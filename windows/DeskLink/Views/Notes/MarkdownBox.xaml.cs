@@ -295,7 +295,8 @@ public sealed partial class MarkdownBox : UserControl
     bool Follow()
     {
         var now = Held();
-        if (now == text && drawn.Length > 0) return false;
+        // A text too long for a look has no drawn lines: that alone is no change to step back over.
+        if (now == text && (drawn.Length > 0 || rows.Length > 0 && lines.Length == 0)) return false;
         text = now;
         var look = Desk.Ask<NoteLook>("note_look", text)!;
         (Count, Outline, lines) = (look.Count, look.Outline ?? [], look.Lines ?? []);

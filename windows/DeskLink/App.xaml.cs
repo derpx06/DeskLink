@@ -58,9 +58,10 @@ public partial class App : Application
         Theme.Look.Start(window);
         Main = new MainWindow();
         TestDoor.OpenIfAsked();
-        tray = new Tray();
-        Taskbar.Follow(Main);
-        MediaKeys.Follow(Main);
+        // Windows may refuse these while it is still signing in: DeskLink connects without them.
+        Try(() => tray = new Tray());
+        Try(() => Taskbar.Follow(Main));
+        Try(() => MediaKeys.Follow(Main));
         if (!hidden) Main.Raise();
         // After the window is up: the first look at the paired devices then finds somebody to tell.
         await (begun = Engine.Desk.Start(window));
@@ -72,6 +73,12 @@ public partial class App : Application
         Asked(by);
         _ = Task.Run(ClearOldFiles);
         _ = Task.Run(Model.Files.ClearHanded);
+    }
+
+    static void Try(Action part)
+    {
+        try { part(); }
+        catch (Exception problem) { Log.Write($"Left out at the start: {problem}"); }
     }
 
     /// <summary>What an update could only rename, because an open terminal still ran from it (DeskLink.iss, Discard).</summary>

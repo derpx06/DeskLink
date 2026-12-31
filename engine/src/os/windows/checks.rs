@@ -55,6 +55,10 @@ fn rows(facts: &Facts) -> Vec<Check> {
             if works { good } else { bad },
         )
     };
+    // The files are all there (a part missing takes the decoder too, or is found by the installer): these two exist only
+    // where the graphics driver can do them.
+    const GRAPHICS: &str = "This computer's graphics driver does not offer what this needs (DirectX 12). Install the \
+                            newest driver from the maker of this computer or its graphics card, then restart DeskLink.";
     const REPAIR: &str = "Part of DeskLink is missing. Install DeskLink again to repair it.";
     let mut out = vec![
         Check {
@@ -99,7 +103,7 @@ fn rows(facts: &Facts) -> Vec<Check> {
             "Device screen on this computer",
             has(super::desk_screen::PICTURE_SINK) && has("vp8dec"),
             "Your device's screen can be shown here.",
-            REPAIR,
+            if has("vp8dec") { GRAPHICS } else { REPAIR },
         ),
         part(
             "sound",
@@ -179,6 +183,14 @@ mod tests {
         assert_eq!(level(&broken, "link"), Level::Missing);
         assert_eq!(level(&broken, "storage"), Level::Missing);
         assert_eq!(level(&broken, "firewall"), Level::Missing);
+        let old_driver = rows(&Facts {
+            build: 19045,
+            has: &|name| name != super::super::desk_screen::PICTURE_SINK,
+            config_writable: true,
+            walled: false,
+        });
+        let view = old_driver.iter().find(|row| row.id == "view").unwrap();
+        assert!(view.detail.contains("driver"), "{}", view.detail);
         assert!(broken.iter().all(|row| !row.detail.is_empty()));
     }
 

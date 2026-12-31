@@ -84,6 +84,8 @@ Root: HKCU; Subkey: "Software\Classes\DeskLink.tel\DefaultIcon"; ValueType: stri
 Root: HKCU; Subkey: "Software\Classes\DeskLink.tel\shell\open\command"; ValueType: string; ValueData: """{app}\DeskLink.exe"" --open ""%1"""
 ; Before what is in it: uninstalling goes from the last line to the first.
 Root: HKCU; Subkey: "Software\DeskLink"; Flags: uninsdeletekeyifempty
+; A "No" to the firewall question, kept so that an update does not ask again (engine/src/os/windows/firewall.rs).
+Root: HKCU; Subkey: "Software\DeskLink"; ValueName: "FirewallRefused"; ValueType: none; Flags: uninsdeletevalue
 Root: HKCU; Subkey: "Software\DeskLink\Capabilities"; ValueName: "ApplicationName"; ValueType: string; ValueData: "DeskLink"; Flags: uninsdeletekey
 Root: HKCU; Subkey: "Software\DeskLink\Capabilities"; ValueName: "ApplicationDescription"; ValueType: string; ValueData: "Calls from your phone, started here"
 Root: HKCU; Subkey: "Software\DeskLink\Capabilities\UrlAssociations"; ValueName: "tel"; ValueType: string; ValueData: "DeskLink.tel"

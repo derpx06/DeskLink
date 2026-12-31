@@ -90,7 +90,6 @@ fn answer(daemon: &DaemonHandle, device: &str, files: &[PathBuf]) -> Answer {
             &checked,
             looks,
             Instant::now(),
-            str::to_string,
         );
         if let Some(answer) = answer {
             return answer;

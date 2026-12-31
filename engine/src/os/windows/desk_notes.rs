@@ -11,7 +11,7 @@ use windows::UI::Notifications::Management::{
 use windows::UI::Notifications::{KnownNotificationBindings, NotificationKinds, UserNotification};
 
 use crate::device_links::desk_notifications::{
-    added, is_ours, now_ms, plain, removed, DeskNote, MAX_TEXT, MAX_TITLE,
+    added, is_ours, now_ms, removed, DeskNote, MAX_TEXT, MAX_TITLE,
 };
 
 /// Looked at this often: Windows' own "changed" event does not reach desktop apps.
@@ -128,8 +128,10 @@ fn read(id: u32, note: &UserNotification) -> Option<DeskNote> {
     let mut lines = (0..texts.Size().unwrap_or(0))
         .filter_map(|index| Some(texts.GetAt(index).ok()?.Text().ok()?.to_string()))
         .filter(|line| !line.trim().is_empty());
-    let title = plain(&lines.next()?, MAX_TITLE);
-    let text = plain(&lines.collect::<Vec<_>>().join("\n"), MAX_TEXT);
+    // Plain text already: nothing in it is markup.
+    let cut = |text: &str, max| text.trim().chars().take(max).collect::<String>();
+    let title = cut(&lines.next()?, MAX_TITLE);
+    let text = cut(&lines.collect::<Vec<_>>().join("\n"), MAX_TEXT);
     Some(DeskNote {
         id: String::new(),
         app_key,

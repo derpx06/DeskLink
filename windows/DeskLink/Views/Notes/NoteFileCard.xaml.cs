@@ -79,11 +79,19 @@ public sealed partial class NoteFileCard : UserControl
         var picker = new FileSavePicker(App.Main.AppWindow.Id) { SuggestedFileName = string.Join("_", Path.GetFileNameWithoutExtension(Named.Text).Split(Path.GetInvalidFileNameChars())), DefaultFileExtension = ending };
         picker.FileTypeChoices.Add("This kind of file", [ending]);
         if ((await picker.PickSaveFileAsync())?.Path is not { } path) return;
+        // The engine writes only where there is no file. Beside the chosen one first: what is replaced goes when the copy is whole.
+        var fresh = Path.Combine(Path.GetDirectoryName(path)!, $".desklink-{Guid.NewGuid():N}.tmp");
         try
         {
-            // The picker has made an empty file there already; the engine writes only where there is none.
-            File.Delete(path);
-            await Task.Run(() => Desk.Call("note_do", new JsonObject { ["export"] = new JsonArray(hash, path) }));
+            await Task.Run(() =>
+            {
+                try
+                {
+                    Desk.Call("note_do", new JsonObject { ["export"] = new JsonArray(hash, fresh) });
+                    File.Move(fresh, path, overwrite: true);
+                }
+                finally { File.Delete(fresh); }
+            });
             App.Main.Say($"Saved as {Path.GetFileName(path)}");
         }
         catch (Exception problem) when (problem is EngineException or IOException or UnauthorizedAccessException) { App.Main.Say(problem.Message); }

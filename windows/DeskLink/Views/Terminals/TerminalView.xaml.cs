@@ -327,6 +327,8 @@ public sealed partial class TerminalView : UserControl
         // Windows' own: close the window, its menu.
         if (alt && !ctrl && e.Key is VirtualKey.F4 or VirtualKey.Space && alt) return;
         var key = Named(e.Key) ?? ((ctrl || alt) && e.Key is not (VirtualKey.Control or VirtualKey.Shift or VirtualKey.Menu) ? Character(e.Key, shift) : null);
+        // Ctrl+C is the C key on every keyboard: on a Russian or Greek one it writes a letter no program knows.
+        if (ctrl && e.Key is >= VirtualKey.A and <= VirtualKey.Z && key is not [< (char)128]) key = ((char)('a' + (e.Key - VirtualKey.A))).ToString();
         if (key is null) return;
         e.Handled = true;
         Choose(null);

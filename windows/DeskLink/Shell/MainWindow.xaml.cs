@@ -48,6 +48,8 @@ public sealed partial class MainWindow : Window
         Desk.Changed += question.Look;
         // One that came before the window was ever shown had no place to be asked in.
         Root.Loaded += (_, _) => question.Look();
+        // Taken to a screen of another scale, the smallest size counts in that one's pixels.
+        Root.Loaded += (_, _) => Root.XamlRoot.Changed += (root, _) => { if (root.RasterizationScale != scaled) { scaled = root.RasterizationScale; KeepSize(); } };
         // The list makes its row for the settings only once it is on show, and they may be open by then.
         Nav.RegisterPropertyChangedCallback(NavigationView.SettingsItemProperty, (_, _) => DispatcherQueue.TryEnqueue(() =>
         {
@@ -155,10 +157,19 @@ public sealed partial class MainWindow : Window
         var scale = GetDpiForWindow(WinRT.Interop.WindowNative.GetWindowHandle(this)) / 96.0;
         var area = Microsoft.UI.Windowing.DisplayArea.GetFromWindowId(AppWindow.Id, Microsoft.UI.Windowing.DisplayAreaFallback.Nearest).WorkArea;
         var (w, h) = ((int)Math.Min(wide * scale, area.Width), (int)Math.Min(high * scale, area.Height));
-        // Every page still fits in this; smaller, the buttons lie over each other.
+        KeepSize();
+        AppWindow.MoveAndResize(new(area.X + (area.Width - w) / 2, area.Y + (area.Height - h) / 2, w, h));
+    }
+
+    double scaled;
+
+    /// <summary>Every page still fits in this; smaller, the buttons lie over each other. Said again on a screen of another scale.</summary>
+    void KeepSize()
+    {
+        var scale = GetDpiForWindow(WinRT.Interop.WindowNative.GetWindowHandle(this)) / 96.0;
+        var area = Microsoft.UI.Windowing.DisplayArea.GetFromWindowId(AppWindow.Id, Microsoft.UI.Windowing.DisplayAreaFallback.Nearest).WorkArea;
         if (AppWindow.Presenter is Microsoft.UI.Windowing.OverlappedPresenter window)
             (window.PreferredMinimumWidth, window.PreferredMinimumHeight) = ((int)Math.Min(496 * scale, area.Width), (int)Math.Min(400 * scale, area.Height));
-        AppWindow.MoveAndResize(new(area.X + (area.Width - w) / 2, area.Y + (area.Height - h) / 2, w, h));
     }
 
     /// <summary>Goes to a page by its name, and there to <paramref name="thing"/>, such as a note's id.</summary>

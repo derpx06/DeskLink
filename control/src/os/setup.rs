@@ -16,6 +16,7 @@ use windows_sys::Win32::Security::{
     GetTokenInformation, TokenElevation, PSECURITY_DESCRIPTOR, SECURITY_ATTRIBUTES,
     TOKEN_ELEVATION, TOKEN_QUERY,
 };
+use windows_sys::Win32::System::SystemInformation::GetSystemDirectoryW;
 use windows_sys::Win32::System::Threading::{
     GetCurrentProcess, OpenProcessToken, WaitForSingleObject, INFINITE,
 };
@@ -362,16 +363,23 @@ pub(super) fn remove() {
     service::delete();
     let Ok(home) = home() else { return };
     let folder = home.display();
-    let system = std::env::var("SystemRoot").unwrap_or_else(|_| r"C:\Windows".into());
+    // From Windows itself, not the environment: this runs as an administrator.
+    let mut system = [0u16; 260];
+    // SAFETY: a buffer of the size it is given with.
+    let length = unsafe { GetSystemDirectoryW(system.as_mut_ptr(), system.len() as u32) } as usize;
+    if length == 0 || length >= system.len() {
+        return super::log(&super::last_error("Windows' own folder"));
+    }
+    let system = String::from_utf16_lossy(&system[..length]);
     // Turned on again meanwhile, the key is there and the files are the new ones.
     let later = format!(
-        "/d /c ping -n 5 127.0.0.1 >nul & {system}\\System32\\reg.exe query HKLM\\{} >nul 2>&1 || rmdir /s /q \"{folder}\"",
+        "/d /c ping -n 5 127.0.0.1 >nul & {system}\\reg.exe query HKLM\\{} >nul 2>&1 || rmdir /s /q \"{folder}\"",
         store::ROOT
     );
     use std::os::windows::process::CommandExt;
-    let _ = std::process::Command::new(format!(r"{system}\System32\cmd.exe"))
+    let _ = std::process::Command::new(format!(r"{system}\cmd.exe"))
         .raw_arg(later)
         .creation_flags(0x0800_0000) // no window
-        .current_dir(format!(r"{system}\System32"))
+        .current_dir(&system)
         .spawn();
 }
