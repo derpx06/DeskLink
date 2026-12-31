@@ -57,6 +57,9 @@ use worker::*;
 #[cfg(windows)]
 #[path = "../../../engine/src/os/windows/glide_capture.rs"]
 mod capture;
+#[cfg(target_os = "macos")]
+#[path = "../../../engine/src/os/macos/glide_capture.rs"]
+mod capture;
 use capture::EdgeSession;
 #[cfg(target_os = "linux")]
 use portal as capture;

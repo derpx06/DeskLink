@@ -35,6 +35,11 @@ KDE product and does not interoperate with KDE Connect peers.
 Coming soon: the app is being finished and tested, and no release has a setup for it yet. What it cannot do yet, and how
 to build it: [`windows/README.md`](windows/README.md).
 
+### Mac
+
+Not yet: the app is written and has still to run on a Mac for the first time. What it will do and how to build it:
+[`docs/MACOS.md`](docs/MACOS.md).
+
 ### Linux
 
 ```sh

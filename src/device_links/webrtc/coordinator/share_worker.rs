@@ -175,9 +175,9 @@ pub(super) fn capture_check(
 /// How long a rebuilt capture must keep sending before the rebuild count
 /// starts over.
 const CAPTURE_HEALTHY_AFTER: std::time::Duration = std::time::Duration::from_secs(10);
-/// Windows shows its lock screen on a desktop of its own, which nothing may capture: no picture comes while it is up,
-/// and that is not the capture's fault.
-const LOCK_STOPS_CAPTURE: bool = cfg!(windows);
+/// Windows and macOS let nothing capture their lock screen: no picture comes while it is up, and that is not the
+/// capture's fault.
+const LOCK_STOPS_CAPTURE: bool = cfg!(not(target_os = "linux"));
 /// Scroll steps closer together than this are one gesture.
 const SCROLL_FINISH_AFTER: std::time::Duration = std::time::Duration::from_millis(150);
 

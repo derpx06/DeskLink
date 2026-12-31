@@ -70,6 +70,8 @@ const SWITCHES: &[Kind] = &[
         "Keep this computer awake while a device is connected",
         if cfg!(windows) {
             "Closing the lid still does what Windows is set to, unless a device has Full control"
+        } else if cfg!(target_os = "macos") {
+            "A closed MacBook still sleeps, unless it has power and a display"
         } else {
             "With the lid closed too"
         },
@@ -223,6 +225,8 @@ const SWITCHES: &[Kind] = &[
         if cfg!(target_os = "linux") {
             "Adds Send to phone to the right-click menu of Files, Dolphin, Nemo and Thunar. Files \
              shows it after a restart (nautilus -q)."
+        } else if cfg!(target_os = "macos") {
+            "In Finder, right-click files, then Services, Send with DeskLink"
         } else {
             "Right-click files, then \"Send to\", to find your devices there. Windows 11 has it \
              under \"Show more options\"."

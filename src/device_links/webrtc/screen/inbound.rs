@@ -481,6 +481,8 @@ fn build_incoming_video(pipeline: &gst::Pipeline, pad: &gst::Pad) -> Result<Scre
         .map_err(|error| {
             format!("DeskLink screen display needs the GStreamer {sink_factory} plugin: {error}")
         })?;
+    #[cfg(target_os = "macos")]
+    crate::device_links::webrtc::desk_screen::set_up_picture(&sink);
 
     pipeline
         .add_many([&decode, &convert, &sink])

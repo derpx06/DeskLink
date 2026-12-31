@@ -5,7 +5,7 @@ edition = "2021"
 license = "GPL-3.0-or-later"
 publish = false
 rust-version = "1.85"
-description = "The desk engine for the Windows app (and a later Mac app): the Linux app's own source files behind a small C interface."
+description = "The desk engine for the Windows and Mac apps: the Linux app's own source files behind a small C interface."
 
 [lib]
 name = "desklink_engine"
@@ -97,6 +97,25 @@ windows-sys = { version = "0.61", features = [
     "Win32_UI_Shell",
     "Win32_UI_WindowsAndMessaging",
 ] }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+block2 = "0.6"
+dispatch2 = "0.3"
+native-tls = "0.2"
+objc2 = "0.6"
+objc2-app-kit = "0.3"
+objc2-av-foundation = { version = "0.3", features = ["objc2-core-media"] }
+objc2-core-audio-types = "0.3"
+objc2-core-foundation = "0.3"
+objc2-core-graphics = "0.3"
+objc2-core-media = "0.3"
+objc2-core-video = "0.3"
+objc2-core-wlan = "0.3"
+objc2-foundation = "0.3"
+objc2-io-kit = "0.3"
+objc2-screen-capture-kit = "0.3"
+objc2-service-management = "0.3"
+security-framework = "3"
 
 [workspace]
 

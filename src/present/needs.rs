@@ -522,7 +522,7 @@ pub(crate) fn missing(facts: &Facts) -> Vec<Need> {
             detail: format!(
                 "Approve it once here{}. {name} can then see and control this screen until DeskLink \
                  restarts, with nobody at the computer.",
-                if cfg!(windows) {
+                if cfg!(not(target_os = "linux")) {
                     ""
                 } else {
                     " (on GNOME, with Allow Remote Interaction on)"

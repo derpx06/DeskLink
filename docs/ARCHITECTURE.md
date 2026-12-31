@@ -205,7 +205,7 @@ window/ (GTK pages)  ──DaemonCommand──►  daemon/  ──►  features 
 * **No cycles between the parts of a module.** The one allowed exception is a type whose methods are split over several files by responsibility (`folders::Worker` over `worker`/`bucket`/`engine`, `DesklinkWindow` over `navigation`/`refresh`/`notices`, `DesktopWebRtcPeer` over `screen_share`/`audio_tracks`/`selected_pair`): one type in several files, documented in its module doc. `.tools/overnight/modtools/deps.py <dir>` lists the edges and any cycle.
 * Tests live in `tests.rs` (or topic files under `tests/`) and are declared **at the end** of `mod.rs` with `#[cfg(test)] mod tests;`.
 
-**Readiness layers (2026-11, `docs/READINESS-SCAN.md`).** The desk code is layered so a Windows or macOS app needs a new UI plus OS adapters only (`docs/ADDING-A-PLATFORM.md`):
+**Readiness layers (2026-11, `docs/READINESS-SCAN.md`).** The desk code is layered so a Windows or macOS app needs a new UI plus OS adapters only (`docs/ADDING-A-PLATFORM.md`). Both exist: `windows/` and `macos/` on `engine/` (`docs/ENGINE-API.md`, `docs/MACOS.md`):
 
 ```
 window/ application/ (GTK4 + libadwaita; the only users of GTK, plus the listed glue)

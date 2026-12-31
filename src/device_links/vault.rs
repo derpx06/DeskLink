@@ -39,10 +39,19 @@ fn key(dir: &Path) -> Result<[u8; 32], String> {
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
         Err(error) => return Err(format!("The encryption key could not be read: {error}")),
     }
+    #[cfg(target_os = "macos")]
+    if let Some(key) = crate::os::secrets::key(dir, random_key)? {
+        return Ok(key);
+    }
     create_private_dir(dir)?;
+    let key = random_key()?;
+    super::config::write_private(&path, &key)?;
+    Ok(key)
+}
+
+fn random_key() -> Result<[u8; 32], String> {
     let mut key = [0u8; 32];
     openssl::rand::rand_bytes(&mut key).map_err(|error| error.to_string())?;
-    super::config::write_private(&path, &key)?;
     Ok(key)
 }
 

@@ -292,7 +292,7 @@ mod tls {
     use openssl::pkey::PKey;
     use openssl::rsa::Rsa;
     use openssl::ssl::{SslAcceptor, SslMethod};
-    use openssl::x509::extension::SubjectAlternativeName;
+    use openssl::x509::extension::{ExtendedKeyUsage, SubjectAlternativeName};
     use openssl::x509::{X509NameBuilder, X509};
 
     fn cert(san_ip: &str) -> (X509, PKey<openssl::pkey::Private>) {
@@ -316,6 +316,9 @@ mod tls {
             .build(&b.x509v3_context(None, None))
             .unwrap();
         b.append_extension(san).unwrap();
+        // Every real server certificate says so, and macOS accepts none without it.
+        let usage = ExtendedKeyUsage::new().server_auth().build().unwrap();
+        b.append_extension(usage).unwrap();
         b.sign(&key, MessageDigest::sha256()).unwrap();
         (b.build(), key)
     }
