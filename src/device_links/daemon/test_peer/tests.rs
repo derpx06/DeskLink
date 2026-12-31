@@ -96,7 +96,7 @@ fn an_unanswered_request_expires_on_the_virtual_clock() {
     desktop.request_pair();
     assert_eq!(desktop.pair_state(), PairState::Requested);
 
-    net.advance(29_000);
+    net.advance((crate::device_links::pairing::PAIR_TIMEOUT_SECS as u64 - 1) * 1000);
     assert!(desktop.tick().is_empty(), "not yet due");
     assert_eq!(desktop.pair_state(), PairState::Requested);
 
@@ -198,7 +198,7 @@ fn an_expiring_request_tells_the_peer_to_stop_waiting() {
     assert_eq!(follower.pair_state(), PairState::RequestedByPeer);
 
     // Nobody touches the prompt.
-    net.advance(31_000);
+    net.advance((crate::device_links::pairing::PAIR_TIMEOUT_SECS as u64 + 1) * 1000);
     assert_eq!(leader.tick(), vec![leader.peer_id()]);
     assert_eq!(leader.pair_state(), PairState::NotPaired);
 
