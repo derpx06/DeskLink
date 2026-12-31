@@ -67,6 +67,7 @@ import androidx.compose.ui.graphics.compositeOver
 import org.desklink.mobile.ui.compose.LightTokens
 import org.desklink.mobile.ui.compose.DeskLinkMotion
 import org.desklink.mobile.ui.compose.pressScale
+import org.desklink.mobile.ui.compose.pressable
 import org.desklink.mobile.ui.compose.isHighContrast
 import org.desklink.mobile.ui.compose.tokens
 
@@ -134,15 +135,16 @@ fun DeskFilterChip(label: String, selected: Boolean, onClick: () -> Unit, modifi
     val ms = if (rememberReducedMotion()) 0 else DeskLinkMotion.BASE
     val fill by animateColorAsState(if (selected) t.accentContainer else t.glass, tween(ms), label = "chip-fill")
     val edge = if (selected) Color.Transparent else t.hairline
+    val source = remember { MutableInteractionSource() }
     Box(
         // The touch target is the node's own size, so the minimum goes inside the selectable, not around it.
-        modifier.selectable(selected = selected, role = Role.RadioButton, onClick = { if (!selected) haptics.perform(Haptic.TICK); onClick() }).minimumInteractiveComponentSize(),
+        modifier.selectable(selected = selected, interactionSource = source, indication = null, role = Role.RadioButton, onClick = { if (!selected) haptics.perform(Haptic.TICK); onClick() }).minimumInteractiveComponentSize(),
         contentAlignment = Alignment.Center,
     ) {
         Row(
             Modifier
+                .pressable(source, shape)
                 .heightIn(min = 32.dp)
-                .clip(shape)
                 .background(fill)
                 .border(1.dp, edge, shape)
                 .padding(start = if (selected) 8.dp else 12.dp, end = 12.dp, top = 4.dp, bottom = 4.dp),
@@ -162,9 +164,10 @@ fun DeskFilterChip(label: String, selected: Boolean, onClick: () -> Unit, modifi
 fun AssistChip(label: String, onClick: () -> Unit, modifier: Modifier = Modifier, @DrawableRes icon: Int? = null) {
     val t = tokens
     val shape = RoundedCornerShape(18.dp)
-    Box(modifier.clickable(role = Role.Button, onClick = onClick).minimumInteractiveComponentSize(), contentAlignment = Alignment.Center) {
+    val source = remember { MutableInteractionSource() }
+    Box(modifier.clickable(interactionSource = source, indication = null, role = Role.Button, onClick = onClick).minimumInteractiveComponentSize(), contentAlignment = Alignment.Center) {
         Row(
-            Modifier.heightIn(min = 36.dp).clip(shape).background(t.surface).border(1.dp, t.hairlineStrong, shape).padding(start = if (icon != null) 10.dp else 14.dp, end = 14.dp, top = 6.dp, bottom = 6.dp),
+            Modifier.pressable(source, shape).heightIn(min = 36.dp).background(t.surface).border(1.dp, t.hairlineStrong, shape).padding(start = if (icon != null) 10.dp else 14.dp, end = 14.dp, top = 6.dp, bottom = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             if (icon != null) {
@@ -329,20 +332,21 @@ fun ChecklistRow(
     val buttonLabel = if (done) doneLabel else actionLabel
     val large = androidx.compose.ui.platform.LocalDensity.current.fontScale > TextScale.CROWDED + 0.15f
     // 48 dp to touch, 36 dp to look at; the "On" pill is a state, so it is not a button at all unless it still does something.
+    val source = remember { MutableInteractionSource() }
     val control: @Composable () -> Unit = {
         Box(
             Modifier
                 .heightIn(min = 48.dp)
                 .widthIn(min = 64.dp)
-                .then(if (onClick != null) Modifier.clickable(role = Role.Button, onClick = onClick) else Modifier)
+                .then(if (onClick != null) Modifier.clickable(interactionSource = source, indication = null, role = Role.Button, onClick = onClick) else Modifier)
                 .semantics(mergeDescendants = true) { contentDescription = "$buttonLabel $title" },
             contentAlignment = Alignment.Center,
         ) {
             Row(
                 Modifier
+                    .pressable(source, DeskLinkShape.stadium)
                     .heightIn(min = 36.dp)
                     .widthIn(min = 64.dp)
-                    .clip(DeskLinkShape.stadium)
                     .background(androidx.compose.animation.animateColorAsState(if (done) t.mint.copy(alpha = 0.16f).compositeOver(t.bg) else t.accent, androidx.compose.animation.core.tween(if (org.desklink.mobile.ui.compose.LocalReducedMotion.current) 0 else 300), label = "allowFill").value)
                     .padding(horizontal = 16.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -367,7 +371,7 @@ fun ChecklistRow(
     androidx.compose.foundation.layout.BoxWithConstraints(modifier.fillMaxWidth()) {
     val stacked = large || (maxWidth < 380.dp && buttonLabel.length > 9)
     Column(Modifier.fillMaxWidth()) {
-        Column(Modifier.fillMaxWidth().heightIn(min = 64.dp).padding(start = 16.dp, top = 10.dp, bottom = 10.dp, end = 12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Column(Modifier.fillMaxWidth().heightIn(min = 64.dp).padding(start = 16.dp, top = 10.dp, bottom = 10.dp, end = 16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                 if (!stacked) Icon(painterResource(icon), contentDescription = null, tint = t.textDim, modifier = Modifier.size(24.dp))
                 text(Modifier.weight(1f))
@@ -383,19 +387,25 @@ fun ChecklistRow(
 /** One line of a checklist note: a ring (a check once [done], struck through and dimmer). Draws in the colour of its container. */
 @Composable
 fun CheckItem(label: String, done: Boolean, onToggle: (Boolean) -> Unit, modifier: Modifier = Modifier, color: Color = tokens.onAccentContainer) {
+    val haptics = rememberDeskHaptics()
+    val ink by animateColorAsState(if (done) color.copy(alpha = 0.75f) else color, tween(if (rememberReducedMotion()) 0 else DeskLinkMotion.BASE), label = "check-ink")
     Row(
-        modifier.fillMaxWidth().heightIn(min = 48.dp).toggleable(value = done, role = Role.Checkbox, onValueChange = onToggle),
+        modifier.fillMaxWidth().heightIn(min = 48.dp).clip(DeskLinkShape.small).toggleable(value = done, role = Role.Checkbox, onValueChange = { haptics.toggle(it); onToggle(it) }),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         Box(Modifier.size(20.dp), contentAlignment = Alignment.Center) {
-            if (done) Icon(painterResource(R.drawable.sym_check_circle), contentDescription = null, tint = color, modifier = Modifier.size(20.dp))
-            else Box(Modifier.size(18.dp).border(2.dp, color.copy(alpha = 0.7f), CircleShape))
+            androidx.compose.animation.Crossfade(done, animationSpec = tween(if (rememberReducedMotion()) 0 else DeskLinkMotion.BASE), label = "check") { on ->
+                Box(Modifier.size(20.dp), contentAlignment = Alignment.Center) {
+                    if (on) Icon(painterResource(R.drawable.sym_check_circle), contentDescription = null, tint = color, modifier = Modifier.size(20.dp))
+                    else Box(Modifier.size(18.dp).border(2.dp, color.copy(alpha = 0.7f), CircleShape))
+                }
+            }
         }
         Text(
             label,
             style = org.desklink.mobile.ui.compose.DeskLinkType.rowSummary,
-            color = if (done) color.copy(alpha = 0.75f) else color,
+            color = ink,
             textDecoration = if (done) TextDecoration.LineThrough else null,
             modifier = Modifier.weight(1f),
         )

@@ -20,6 +20,8 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.ui.draw.clip
+import org.desklink.mobile.ui.compose.DeskLinkShape
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -90,8 +92,9 @@ fun FirstShareDialog(deskName: String, onDone: (clipboard: Boolean, notification
 
 @Composable
 private fun ShareCheck(checked: Boolean, label: String, modifier: Modifier = Modifier, onChange: (Boolean) -> Unit) {
+    val haptics = rememberDeskHaptics()
     Row(
-        modifier.fillMaxWidth().heightIn(min = 56.dp).toggleable(value = checked, role = Role.Checkbox, onValueChange = onChange),
+        modifier.fillMaxWidth().heightIn(min = 56.dp).clip(DeskLinkShape.small).toggleable(value = checked, role = Role.Checkbox, onValueChange = { haptics.toggle(it); onChange(it) }),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {

@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.background
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.clickable
@@ -101,7 +102,7 @@ fun PaneButton(label: String, onClick: () -> Unit, modifier: Modifier = Modifier
     val shape = CircleShape
     val fg = when (kind) { PaneButtonKind.INVERSE -> t.bg; PaneButtonKind.GLASS -> t.text; PaneButtonKind.TEXT -> t.accentText }
     Box(
-        modifier.heightIn(min = 48.dp).pressScale().clip(shape).clickable(enabled = enabled, role = Role.Button, onClick = onClick),
+        modifier.heightIn(min = 48.dp).pressScale().clip(shape).clickable(enabled = enabled, role = Role.Button, onClick = onClick).graphicsLayer { alpha = if (enabled) 1f else 0.5f },
         contentAlignment = Alignment.Center,
     ) {
         val look = when (kind) {

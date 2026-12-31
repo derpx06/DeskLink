@@ -671,7 +671,7 @@ object DeskLinkShape {
     val card: Shape = RoundedCornerShape(16.dp)
 
     /** Banners and live strips. */
-    val banner: Shape = RoundedCornerShape(16.dp)
+    val banner: Shape = RoundedCornerShape(20.dp)
 
     /** Row groups and big cards. */
     val group: Shape = RoundedCornerShape(24.dp)

@@ -157,14 +157,14 @@ fun LaptopIllustration(frame: Color, modifier: Modifier = Modifier) {
 fun deskSwitchColors(): SwitchColors {
     val t = tokens
     return SwitchDefaults.colors(
-        checkedThumbColor = if (t.isHighContrast) t.onAccent else Color.White,
+        checkedThumbColor = t.onAccent,
         checkedTrackColor = t.accent,
         checkedBorderColor = Color.Transparent,
         uncheckedThumbColor = Color.White,
         uncheckedTrackColor = t.switchOff,
         uncheckedBorderColor = t.switchOutline,
         // Off limits, but still seen to be on or off (Material's own left a dark knob with no track on this ground).
-        disabledCheckedThumbColor = Color.White.copy(alpha = 0.8f),
+        disabledCheckedThumbColor = t.onAccent.copy(alpha = 0.8f),
         disabledCheckedTrackColor = t.accent.copy(alpha = 0.6f),
         disabledUncheckedThumbColor = Color.White.copy(alpha = 0.6f),
         disabledUncheckedTrackColor = t.switchOff.copy(alpha = 0.5f),

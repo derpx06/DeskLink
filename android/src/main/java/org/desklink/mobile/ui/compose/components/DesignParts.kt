@@ -10,6 +10,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.indication
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -45,6 +46,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.unit.offset
 import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.material3.minimumInteractiveComponentSize
@@ -73,6 +76,7 @@ import org.desklink.mobile.ui.compose.enter
 import org.desklink.mobile.ui.compose.hueTint
 import org.desklink.mobile.ui.compose.isHighContrast
 import org.desklink.mobile.ui.compose.pressScale
+import org.desklink.mobile.ui.compose.pressable
 import org.desklink.mobile.ui.compose.tokens
 
 // The design's shared parts (docs/design/DESIGN-CONTRACT.md): neutral glass, hairlines, tinted icons, no cards where the design has none.
@@ -183,8 +187,8 @@ fun DeviceHeader(
         Column {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             // Room at the end for the computers dropdown that floats over this row, so a long status wraps before it and not under it.
-            Row(Modifier.weight(1f).padding(end = if (trailing != null) 112.dp else 0.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                LiveDot(statusColor, live = statusColor == t.mint)
+            Row(Modifier.weight(1f).padding(end = if (trailing != null) 120.dp else 0.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                LiveDot(statusColor, Modifier.offset(x = (-3.5).dp), live = statusColor == t.mint)
                 Text(
                     buildAnnotatedString {
                         withStyle(DeskLinkType.monoLabel.toSpanStyle().copy(color = statusColor, fontWeight = FontWeight.Medium)) { append(status) }
@@ -313,8 +317,9 @@ fun NowPlayingChip(
     toggleIcon: (@Composable () -> Unit)? = null,
 ) {
     val t = tokens
+    val chipSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
     Row(
-        modifier.fillMaxWidth().glass(Radius20).clip(Radius20).clickable(role = Role.Button, onClick = onOpen).padding(start = 10.dp, top = 5.5.dp, bottom = 5.5.dp, end = 5.dp),
+        modifier.fillMaxWidth().pressScale(chipSource).glass(Radius20).clip(Radius20).clickable(interactionSource = chipSource, indication = androidx.compose.material3.ripple(), role = Role.Button, onClick = onOpen).padding(start = 10.dp, top = 5.5.dp, bottom = 5.5.dp, end = 5.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(11.dp),
     ) {
         Box(Modifier.size(38.dp).clip(Radius12).then(if (cover == null) Modifier.background(accentGradient()) else Modifier), contentAlignment = Alignment.Center) {
@@ -328,7 +333,7 @@ fun NowPlayingChip(
                 Box(Modifier.fillMaxWidth(progress.coerceIn(0f, 1f)).height(2.dp).background(t.text, CircleShape))
             }
         }
-        Box(Modifier.size(48.dp).clip(CircleShape).clickable(role = Role.Button, onClickLabel = toggleLabel, onClick = onToggle), contentAlignment = Alignment.Center) {
+        Box(Modifier.size(48.dp).pressScale().clip(CircleShape).clickable(role = Role.Button, onClickLabel = toggleLabel, onClick = onToggle), contentAlignment = Alignment.Center) {
             Box(Modifier.size(34.dp).background(t.inverse, CircleShape), contentAlignment = Alignment.Center) {
                 if (toggleIcon != null) toggleIcon()
                 else Icon(painterResource(if (playing) R.drawable.sym_pause else R.drawable.sym_play_arrow), contentDescription = toggleLabel, tint = t.onInverse, modifier = Modifier.size(16.dp))
@@ -362,7 +367,9 @@ fun FileTile(
 ) {
     val t = tokens
     val shape = Radius16
-    CappedFontScale(1.3f) { Column(modifier.pressScale().clickable(role = Role.Button, onClick = onClick), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+    // The ripple stays on the picture; the whole tile takes the tap.
+    val source = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+    CappedFontScale(1.3f) { Column(modifier.pressScale().clickable(interactionSource = source, indication = null, role = Role.Button, onClick = onClick), verticalArrangement = Arrangement.spacedBy(3.dp)) {
         Box(
             Modifier.fillMaxWidth().aspectRatio(3f / 4f).clip(shape)
                 .background(if (t.isHighContrast) Brush.verticalGradient(listOf(t.surface2, t.surface2)) else if (tone != null) Brush.linearGradient(listOf(tone.page.first, tone.page.second)) else Brush.verticalGradient(listOf(hue.copy(alpha = 0.55f), hue.copy(alpha = 0.18f))))
@@ -377,6 +384,7 @@ fun FileTile(
                 kind, style = DeskLinkType.badge, color = DarkLabel,
                 modifier = Modifier.align(Alignment.BottomStart).padding(8.dp).background(org.desklink.mobile.ui.compose.DeskLinkFixed.overPictureBg, RoundedCornerShape(6.dp)).padding(horizontal = 6.dp, vertical = 2.dp),
             )
+            Box(Modifier.matchParentSize().indication(source, androidx.compose.material3.ripple()))
         }
         Text(name, style = DeskLinkType.tileName, color = t.text, maxLines = 1, overflow = TextOverflow.MiddleEllipsis, modifier = Modifier.padding(top = 7.dp))
         Text(org.desklink.mobile.ui.compose.ltrRun(meta), style = DeskLinkType.tileMeta, color = t.textDim, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -458,6 +466,15 @@ fun TerminalPreviewBlock(
     }
 }
 
+private val RowShape = RoundedCornerShape(18.dp)
+
+/** Draws and touches [by] past both sides without taking more room in the layout. */
+private fun Modifier.spread(by: Dp): Modifier = layout { measurable, constraints ->
+    val extra = by.roundToPx()
+    val p = measurable.measure(constraints.offset(horizontal = extra * 2))
+    layout(p.width - extra * 2, p.height) { p.place(-extra, 0) }
+}
+
 /**
  * The design's `.item`: a 54 x 70 thumbnail (or [leading], [leadingSize]), a 14.5/650 title and a 12/500 dim meta line (one line each,
  * ellipsized; two at a large font), 14 between them and the end control, 15 above and below. [chevron] is the 16 dp faint arrow.
@@ -487,16 +504,15 @@ fun ListRow(
     val glassColor = t.glass
     val big = androidx.compose.ui.platform.LocalDensity.current.fontScale > 1.3f
     Row(
-        modifier.fillMaxWidth()
-            .drawBehind {
-                if (wash > 0f) drawRoundRect(glassColor.copy(alpha = glassColor.alpha * wash), topLeft = androidx.compose.ui.geometry.Offset(-12.dp.toPx(), 0f), size = androidx.compose.ui.geometry.Size(size.width + 24.dp.toPx(), size.height), cornerRadius = androidx.compose.ui.geometry.CornerRadius(18.dp.toPx()))
-            }
+        // The touch, its ripple and the selected wash all fill one rounded shape 12 dp past the words, not a hard box round them.
+        modifier.fillMaxWidth().spread(12.dp).clip(RowShape)
+            .drawBehind { if (wash > 0f) drawRect(glassColor.copy(alpha = glassColor.alpha * wash)) }
             .then(
                 if (onLongClick == null) Modifier.selectable(selected = selected, role = Role.Button, onClick = onClick)
                 else Modifier.combinedClickable(role = Role.Button, onLongClick = onLongClick, onLongClickLabel = onLongClickLabel, onClick = onClick)
                     .semantics { this.selected = selected },
             )
-            .heightIn(min = 48.dp).padding(vertical = 15.dp),
+            .heightIn(min = 48.dp).padding(horizontal = 12.dp, vertical = 15.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp),
     ) {
         if (leading != null) Box(Modifier.size(leadingSize).clip(Radius12)) { leading() }
@@ -521,6 +537,7 @@ fun ListRow(
 fun FilterChips(options: List<String>, selected: Int, onSelect: (Int) -> Unit, modifier: Modifier = Modifier) {
     val t = tokens
     val reduced = org.desklink.mobile.ui.compose.LocalReducedMotion.current
+    val haptics = rememberDeskHaptics()
     val ms = if (reduced) 0 else DeskLinkMotion.BASE
     Row(modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         options.forEachIndexed { i, label ->
@@ -528,13 +545,14 @@ fun FilterChips(options: List<String>, selected: Int, onSelect: (Int) -> Unit, m
             val fill by androidx.compose.animation.animateColorAsState(if (on) t.text else Color.Transparent, androidx.compose.animation.core.tween(ms), label = "chip-fill")
             val ink by androidx.compose.animation.animateColorAsState(if (on) t.bg else t.textDim, androidx.compose.animation.core.tween(ms), label = "chip-ink")
             val shape = androidx.compose.foundation.shape.CircleShape
+            val source = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
             Box(
-                Modifier.selectable(selected = on, role = Role.RadioButton, onClick = { onSelect(i) }).minimumInteractiveComponentSize(),
+                Modifier.selectable(selected = on, interactionSource = source, indication = null, role = Role.RadioButton, onClick = { if (!on) haptics.perform(Haptic.TICK); onSelect(i) }).minimumInteractiveComponentSize(),
                 contentAlignment = Alignment.Center,
             ) {
                 Text(
                     label, style = DeskLinkType.chip, color = ink, maxLines = 1,
-                    modifier = Modifier.background(fill, shape).border(1.dp, if (on) Color.Transparent else t.hairline, shape).padding(horizontal = 11.dp, vertical = 7.dp),
+                    modifier = Modifier.pressable(source, shape).background(fill, shape).border(1.dp, if (on) Color.Transparent else t.hairline, shape).padding(horizontal = 11.dp, vertical = 7.dp),
                 )
             }
         }

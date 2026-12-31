@@ -21,7 +21,9 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import org.desklink.mobile.ui.compose.DeskLinkMotion
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -124,12 +126,15 @@ fun BentoHeroCard(
     val t = tokens
     val (top, bottom) = t.heroStops()
     val shape = RoundedCornerShape(28.dp)
+    // Out of reach: the same card on the quiet surface. White at half strength on the bright gradient read as an active card with weak text.
+    val ink = if (enabled) Color.White else t.text
     Box(
         modifier.heightIn(min = 168.dp).pressScale()
-            .shadow(if (t.isHighContrast) 0.dp else 14.dp, shape, ambientColor = bottom.copy(alpha = 0.35f), spotColor = bottom.copy(alpha = 0.45f))
+            .shadow(if (t.isHighContrast || !enabled) 0.dp else 14.dp, shape, ambientColor = bottom.copy(alpha = 0.35f), spotColor = bottom.copy(alpha = 0.45f))
             .clip(shape)
-            .background(Brush.linearGradient(listOf(top, bottom)))
+            .then(if (enabled) Modifier.background(Brush.linearGradient(listOf(top, bottom))) else Modifier.background(t.surface).hairlineInset(shape))
             .drawBehind {
+                if (!enabled) return@drawBehind
                 // The glow: a white radial circle that fades out, partly off the card.
                 drawCircle(Brush.radialGradient(listOf(Color.White.copy(alpha = 0.28f), Color.Transparent), center = Offset(size.width - 8.dp.toPx(), 8.dp.toPx()), radius = 90.dp.toPx()), radius = 90.dp.toPx(), center = Offset(size.width - 8.dp.toPx(), 8.dp.toPx()))
             }
@@ -137,12 +142,12 @@ fun BentoHeroCard(
             .clickable(enabled = enabled || onDisabledClick != null, role = Role.Button, onClick = if (enabled) onClick else onDisabledClick ?: onClick)
             .padding(18.dp),
     ) {
-        Box(Modifier.size(44.dp).background(Color.White.copy(alpha = 0.18f), CircleShape).align(Alignment.TopStart), contentAlignment = Alignment.Center) {
-            Icon(painterResource(icon), contentDescription = null, tint = Color.White, modifier = Modifier.size(22.dp))
+        Box(Modifier.size(44.dp).background(if (enabled) Color.White.copy(alpha = 0.18f) else t.surface2, CircleShape).align(Alignment.TopStart), contentAlignment = Alignment.Center) {
+            Icon(painterResource(icon), contentDescription = null, tint = ink, modifier = Modifier.size(22.dp))
         }
         Column(Modifier.align(Alignment.BottomStart), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(title, style = DeskLinkType.rowTitle.copy(fontSize = androidx.compose.ui.unit.TextUnit(20f, androidx.compose.ui.unit.TextUnitType.Sp), lineHeight = androidx.compose.ui.unit.TextUnit(24f, androidx.compose.ui.unit.TextUnitType.Sp)), color = Color.White)
-            if (subtitle != null) Text(subtitle, style = DeskLinkType.rowSummary, color = Color.White.copy(alpha = 0.92f))
+            Text(title, style = DeskLinkType.rowTitle.copy(fontSize = androidx.compose.ui.unit.TextUnit(20f, androidx.compose.ui.unit.TextUnitType.Sp), lineHeight = androidx.compose.ui.unit.TextUnit(24f, androidx.compose.ui.unit.TextUnitType.Sp)), color = ink)
+            if (subtitle != null) Text(subtitle, style = DeskLinkType.rowSummary, color = if (enabled) Color.White.copy(alpha = 0.92f) else ink)
         }
     }
 }
@@ -184,9 +189,9 @@ fun Modifier.hairlineInset(shape: androidx.compose.ui.graphics.Shape): Modifier 
 @Composable
 fun ProgressRingPill(text: String, done: Int, total: Int, onClick: () -> Unit, modifier: Modifier = Modifier) {
     val t = tokens
-    val frac = if (total <= 0) 0f else (done.toFloat() / total).coerceIn(0f, 1f)
+    val frac by androidx.compose.animation.core.animateFloatAsState(if (total <= 0) 0f else (done.toFloat() / total).coerceIn(0f, 1f), tween(if (LocalReducedMotion.current) 0 else DeskLinkMotion.SLOW), label = "setup")
     Row(
-        modifier.fillMaxWidth().heightIn(min = 52.dp).clip(CircleShape).background(t.accentContainer).clickable(role = Role.Button, onClick = onClick).padding(start = 10.dp, end = 16.dp),
+        modifier.fillMaxWidth().heightIn(min = 52.dp).pressScale().clip(CircleShape).background(t.accentContainer).clickable(role = Role.Button, onClick = onClick).padding(start = 10.dp, end = 16.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Canvas(Modifier.size(34.dp)) {
