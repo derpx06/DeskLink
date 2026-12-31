@@ -10,12 +10,14 @@ const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
 // on a phone the phone app comes first: the two hero buttons swap places
 if (/Android/i.test(navigator.userAgent)) { const a = $<HTMLAnchorElement>("#cta"), b = $<HTMLAnchorElement>("#cta2"); [a.textContent, b.textContent] = [b.textContent, a.textContent]; [a.href, b.href] = [b.href, a.href]; }
 
-// on Windows the download and the one-line install are the Windows ones
-if (/Windows NT/.test(navigator.userAgent)) {
-  const a = $<HTMLAnchorElement>("#cta"), line = "irm https://desklink.derpx06.com/install.ps1 | iex";
-  a.textContent = "Download for Windows"; a.href = "download/#windows";
-  $(".cli code").textContent = line; $(".cli button").dataset.copy = line;
-}
+// one line installs DeskLink: Linux or Windows, first the one the visitor is on
+const cli = $(".cli"), lines: Record<string, string> = { linux: "curl -fsSL https://desklink.derpx06.com/install.sh | sh", windows: "irm https://desklink.derpx06.com/install.ps1 | iex" };
+const pick = (os: string) => {
+  cli.dataset.for = os; $("code", cli).textContent = lines[os]; $("[data-copy]", cli).dataset.copy = lines[os];
+  cli.querySelectorAll<HTMLElement>("[data-os]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.os === os)));
+};
+cli.addEventListener("click", (e) => { const b = (e.target as Element).closest<HTMLElement>("[data-os]"); if (b) pick(b.dataset.os!); });
+if (/Windows NT/.test(navigator.userAgent)) { const a = $<HTMLAnchorElement>("#cta"); a.textContent = "Download for Windows"; a.href = "download/#windows"; pick("windows"); }
 
 const menu = $<HTMLDetailsElement>(".menu");
 document.addEventListener("click", (e) => { const t = e.target as Element; if (menu.open && (!menu.contains(t) || t.closest(".menu a"))) menu.open = false; });
