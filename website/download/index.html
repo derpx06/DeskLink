@@ -33,7 +33,7 @@
 <main id="main">
   <article class="prose">
     <header class="mast">
-    <p class="kicker">Version 0.3 beta</p>
+    <p class="kicker">Version 0.4 beta</p>
     <h1>Get <em>DeskLink</em></h1>
     <p class="lede">Three short steps. Free and open source, no account.</p>
     </header>
@@ -43,8 +43,11 @@
     <p>Open a terminal, paste this line and press Enter:</p>
     <div class="line"><code><span class="w">curl</span> <span class="w">-fsSL</span> https:/<wbr>/<wbr>desklink.derpx06.com/<wbr>install.sh <span class="w">| sh</span></code><button type="button" data-copy="curl -fsSL https://desklink.derpx06.com/install.sh | sh">Copy</button></div>
     <p>It finds the right version for your computer and installs it. Run the same line again to update.</p>
-    <h3 id="windows">Windows <span class="soon">coming soon</span></h3>
-    <p>The Windows app is being finished and tested. Its download will be on this page.</p>
+    <h3 id="windows">Windows 10 and 11</h3>
+    <p><a href="https://github.com/derpx06/DeskLink/releases/download/v{{version}}/DeskLink-setup-x64.exe">Download DeskLink for Windows</a> and open it. Most computers need this one; if yours has an ARM processor, take <a href="https://github.com/derpx06/DeskLink/releases/download/v{{version}}/DeskLink-setup-arm64.exe">the ARM version</a>.</p>
+    <p>Windows may say “unknown publisher”, because this beta is not signed yet. Choose <b>More info</b>, then <b>Run anyway</b>.</p>
+    <p>Or open PowerShell (not as administrator), paste this line and press Enter. Run it again to update.</p>
+    <div class="line"><code><span class="w">irm</span> https:/<wbr>/<wbr>desklink.derpx06.com/<wbr>install.ps1 <span class="w">| iex</span></code><button type="button" data-copy="irm https://desklink.derpx06.com/install.ps1 | iex">Copy</button></div>
 
     <h2 id="android">2. On your Android phone or tablet <span class="soon">coming soon</span></h2>
     <p>The Android app is being finished and is not out yet. Its download will be on this page.</p>

@@ -56,11 +56,11 @@
       <details><summary>The phone does not find the computer</summary>
         <p>Check that both are on the same Wi-Fi and not on a guest network: guest networks often keep devices apart. If you set <em>Trusted networks</em> on the phone, the current Wi-Fi must be on that list. Then check the <a href="#firewall">firewall</a> and whether <a href="#kde">another KDE Connect app</a> is running.</p></details>
       <details><summary>Does it need the internet?</summary>
-        <p>No. Version 0.3 works on your local network only, and the two devices talk directly. Nothing goes through a server.</p></details>
+        <p>No. Version 0.4 works on your local network only, and the two devices talk directly. Nothing goes through a server.</p></details>
       <details><summary>It worked, then the computer shows the phone as unreachable</summary>
         <p>Usually the phone stopped DeskLink to save battery. See the next section. Pressing <em>Try again</em> on the computer, or opening the app on the phone, reconnects at once.</p></details>
       <details><summary>Is there an iPhone, Windows or macOS version?</summary>
-        <p>Not yet. DeskLink is for Android phones and tablets (Android 7 and newer) and Linux computers. A Windows app is being finished and tested. There is no iPhone or macOS version.</p></details>
+        <p>Not yet. DeskLink is for Android phones and tablets (Android 7 and newer) and for Windows (10 and 11) and Linux computers. There is no iPhone or macOS version.</p></details>
     </div>
 
     <h2 id="background">Phones that stop background apps</h2>
@@ -110,7 +110,7 @@
     <p>Open an issue on <a href="https://github.com/derpx06/DeskLink/issues/new" rel="noopener">GitHub</a>. Search the <a href="https://github.com/derpx06/DeskLink/issues" rel="noopener">existing issues</a> first. Please include:</p>
     <ul>
       <li>Phone model and Android version, and the DeskLink version on the phone.</li>
-      <li>Linux distribution and version, desktop (GNOME, KDE Plasma, …), Wayland or X11, and the DeskLink version on the computer.</li>
+      <li>Windows version, or Linux distribution and version, desktop (GNOME, KDE Plasma, …), Wayland or X11, and the DeskLink version on the computer.</li>
       <li>How you installed DeskLink: APK, Flatpak, AUR, .deb, .rpm or Nix.</li>
       <li>What you did, what you expected, and what happened instead.</li>
       <li>The output of <code>desklink --check</code>, and if you can, the phone's log (Settings, <em>Export DeskLink logs</em>) or a crash report. Look through them first and remove anything you do not want to share.</li>
