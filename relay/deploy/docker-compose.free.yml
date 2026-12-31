@@ -1,0 +1,34 @@
+# The one-server setup of setup.sh (FREE-SERVER.md), on top of docker-compose.yml:
+#   docker compose -f docker-compose.yml -f docker-compose.free.yml up -d
+# HAProxy shares port 443, the one port every network lets out, between the
+# relay's WebSocket (Caddy) and TURN.
+
+services:
+  haproxy:
+    image: haproxy:3.2-alpine
+    restart: unless-stopped
+    network_mode: host
+    # Port 443 as an ordinary user.
+    user: root
+    environment:
+      RELAY_DOMAIN: ${RELAY_DOMAIN}
+    volumes:
+      - ./haproxy.cfg:/usr/local/etc/haproxy/haproxy.cfg:ro
+
+  caddy:
+    volumes:
+      - ./Caddyfile.free:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+
+  relay:
+    volumes:
+      - ./config.toml:/etc/desklink-relay/config.toml:ro
+      - relay_state:/var/lib/desklink-relay
+      - ./host:/host:ro
+
+  coturn:
+    profiles: !reset []
+    volumes:
+      - ./host/turnserver.conf:/etc/coturn/turnserver.conf:ro
+      - ./coturn-certs:/etc/coturn/certs:ro

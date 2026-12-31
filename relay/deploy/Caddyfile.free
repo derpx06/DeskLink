@@ -1,0 +1,28 @@
+# Caddy behind HAProxy (docker-compose.free.yml): it gets the certificates over
+# port 80 and answers on 8443, which the firewall keeps closed to the outside.
+{
+	https_port 8443
+	servers :8443 {
+		listener_wrappers {
+			proxy_protocol {
+				timeout 2s
+				allow 127.0.0.1/32
+			}
+			tls
+		}
+	}
+}
+
+{$RELAY_DOMAIN} {
+	@metrics path /metrics
+	respond @metrics 404
+
+	reverse_proxy 127.0.0.1:8080 {
+		stream_close_delay 5m
+	}
+}
+
+# Only for its certificate: coturn uses a copy (host-agent.sh).
+turn.{$RELAY_DOMAIN} {
+	respond 404
+}

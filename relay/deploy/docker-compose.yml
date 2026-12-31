@@ -36,7 +36,7 @@ services:
 
   coturn:
     profiles: ["coturn"]
-    image: coturn/coturn:4.6.2
+    image: coturn/coturn:4.19.2
     restart: unless-stopped
     network_mode: host
     # The secret is read from the environment by the container's own start line (a shell expansion at run time),

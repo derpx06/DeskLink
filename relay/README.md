@@ -61,8 +61,10 @@ A fresh connection has an empty allow set, so send `allow` after every
 **Errors** — `not-allowed`: you have not allowed `to` yourself. `offline`:
 anything else that prevented delivery (peer offline, peer has not allowed you,
 or peer too far behind). `turn-denied`: not mutual/online, no backend, or
-backend failure. `turn-quota`: 20 grants per pair, or 48 per IPv4 address /
-IPv6 /64, or 192 per IPv6 /48, per UTC day used up. Credentials last one hour
+backend failure. `turn-quota`: 20 grants per pair, or 300 per IPv4 address,
+48 per IPv6 /64, 192 per IPv6 /48, per UTC day used up, or the server's traffic
+budget is (`turn_pause_file` exists). A pair asking again gets the credentials it
+has while half their life is left, which costs no grant. Credentials last one hour
 (`ttl` 3600); request new ones on each rebuild.
 
 **Close codes**
@@ -82,3 +84,11 @@ The relay pings every 20 s and drops a socket silent for 60 s.
 
 `GET /healthz` → `200 ok`. `GET /metrics` → Prometheus counters (blocked at
 Caddy; scrape it on the host). Other paths → 404.
+
+## The network lab
+
+`lab/lab.py` runs what `deploy/setup.sh` deploys (HAProxy, Caddy, coturn, this
+relay) and two whole desktop daemons in network namespaces of their own, behind
+routers of every kind: hole punching, symmetric NAT, no UDP, only port 443, a
+lossy line, restarts, switching networks, coming home. No root and no way out to
+the real network. Its variables are listed at the top of the file.

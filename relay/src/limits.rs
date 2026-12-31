@@ -312,6 +312,7 @@ impl TurnQuota {
         for tier in network.tiers() {
             let cap = match tier {
                 NetKey::V6Wide(_) => limits.turn_per_ipv6_48_per_day,
+                NetKey::V4(_) => limits.turn_per_ipv4_per_day,
                 _ => limits.turn_per_network_per_day,
             };
             let key = self.hashed(&format!("net\n{tier}"));
@@ -547,7 +548,7 @@ mod tests {
         let limits = Limits::default();
         let mut quota = TurnQuota::default();
         let net = NetKey::of("100.64.0.1".parse().unwrap());
-        for i in 0..48 {
+        for i in 0..300 {
             quota
                 .try_grant("A", &format!("peer{i}"), net, DAY, &limits)
                 .unwrap();

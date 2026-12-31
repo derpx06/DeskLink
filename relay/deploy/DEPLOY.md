@@ -1,5 +1,9 @@
 # Deploying the DeskLink relay
 
+**On a free server (Oracle Always Free), or with one command on any fresh Ubuntu or
+Debian server: [`FREE-SERVER.md`](FREE-SERVER.md).** Below is the manual way on a
+DigitalOcean droplet.
+
 Target: one DigitalOcean droplet in BLR1 (Basic, $6/month, 1 vCPU / 1 GB /
 1 TB transfer), Ubuntu 24.04 LTS or Debian 12. Caddy terminates TLS; the relay
 listens on `127.0.0.1:8080`. TURN comes from Cloudflare Realtime (default) or
@@ -38,7 +42,7 @@ sudo ufw allow 443/tcp
 sudo ufw allow 3478/udp
 sudo ufw allow 3478/tcp
 sudo ufw allow 5349/tcp
-sudo ufw allow 49160:49260/udp
+sudo ufw allow 49160:49999/udp
 sudo ufw enable
 ```
 
@@ -134,7 +138,6 @@ Use this instead of, or as a fallback to, Cloudflare.
      deny list and put the droplet's own public IPv4 and IPv6 there
      (`curl -4 ifconfig.me`, `curl -6 ifconfig.me`). Otherwise a TURN client
      can reach services listening on the droplet itself.
-   - Set `bps-capacity` to what your droplet's transfer allowance can carry.
 
 2. In `config.toml` set `turn_backend = "coturn"` and fix the three
    `coturn.urls` host names.
@@ -187,7 +190,7 @@ desktop and Android apps after changing it.
   pings a dead-man's-switch URL only on success:
 
   ```sh
-  */15 * * * * . /root/desklink/relay/deploy/.env && docker run --rm --network host coturn/coturn:4.6.2 turnutils_uclient -y -n 3 -m 1 -W "$DESKLINK_RELAY_TURN_SECRET" -u probe relay.example.com >/dev/null 2>&1 && curl -fsS -m 10 https://hc-ping.com/<your-check-uuid> >/dev/null
+  */15 * * * * . /root/desklink/relay/deploy/.env && docker run --rm --network host coturn/coturn:4.19.2 turnutils_uclient -y -n 3 -m 1 -W "$DESKLINK_RELAY_TURN_SECRET" -u probe relay.example.com >/dev/null 2>&1 && curl -fsS -m 10 https://hc-ping.com/<your-check-uuid> >/dev/null
   ```
 
 - **Egress at 70 %:** the $6 droplet includes 1 TB/month of outbound

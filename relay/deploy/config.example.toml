@@ -20,6 +20,10 @@ turn_backend = "cloudflare"
 # else on the server is state.
 state_file = "/var/lib/desklink-relay/state.json"
 
+# While this file exists no TURN credentials are given out (setup.sh turns this on:
+# host-agent.sh writes the file when the day's traffic is used up).
+# turn_pause_file = "/host/turn-paused"
+
 [cloudflare]
 key_id = "your-cloudflare-turn-key-id"
 # api_token comes from DESKLINK_RELAY_CF_TOKEN.
@@ -53,6 +57,7 @@ global_connections = 10000
 # global_connections; the rest is reserved for authenticated devices.
 unauthenticated_share = 0.5
 turn_per_pair_per_day = 20
-# Per IPv4 address or IPv6 /64, and per IPv6 /48.
+# Per IPv4 address (a mobile carrier has thousands of phones behind one), per IPv6 /64, per IPv6 /48.
+turn_per_ipv4_per_day = 300
 turn_per_network_per_day = 48
 turn_per_ipv6_48_per_day = 192

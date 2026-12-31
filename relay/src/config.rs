@@ -25,6 +25,9 @@ pub struct Config {
     pub coturn: CoturnConfig,
     /// TURN quota counters survive restarts here. `None` keeps them in memory.
     pub state_file: Option<PathBuf>,
+    /// While this file exists no TURN credentials are given out: the host's
+    /// traffic budget for today is used up (deploy/egress-guard writes it).
+    pub turn_pause_file: Option<PathBuf>,
     pub limits: Limits,
 }
 
@@ -41,6 +44,7 @@ impl Default for Config {
             cloudflare: CloudflareConfig::default(),
             coturn: CoturnConfig::default(),
             state_file: None,
+            turn_pause_file: None,
             limits: Limits::default(),
         }
     }
@@ -104,7 +108,10 @@ pub struct Limits {
     /// authenticated may hold; the rest is reserved for authenticated ones.
     pub unauthenticated_share: f64,
     pub turn_per_pair_per_day: u32,
-    /// Per IPv4 address or IPv6 /64.
+    /// Per IPv4 address: a mobile carrier puts thousands of phones behind one.
+    /// The traffic budget is what bounds the cost, not this number.
+    pub turn_per_ipv4_per_day: u32,
+    /// Per IPv6 /64.
     pub turn_per_network_per_day: u32,
     pub turn_per_ipv6_48_per_day: u32,
 }
@@ -125,6 +132,7 @@ impl Default for Limits {
             global_connections: 10_000,
             unauthenticated_share: 0.5,
             turn_per_pair_per_day: 20,
+            turn_per_ipv4_per_day: 300,
             turn_per_network_per_day: 48,
             turn_per_ipv6_48_per_day: 192,
         }

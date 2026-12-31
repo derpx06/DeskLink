@@ -4,6 +4,7 @@
 //! device, a blocked thread costs only its stack, and blocking code with a
 //! read timeout is far easier to audit than a hand-rolled event loop.
 
+use std::collections::HashMap;
 use std::io::{self, Read, Write};
 use std::net::{IpAddr, Shutdown, SocketAddr, TcpListener, TcpStream};
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -22,7 +23,7 @@ use crate::config::Config;
 use crate::hub::{outbox, Hub, Inbox, Outbound, Outbox};
 use crate::limits::{ConnLimits, NetKey, NetLimits, TurnQuota};
 use crate::protocol::{
-    ClientMessage, ErrorCode, ServerMessage, CLOSE_BAD_REQUEST, CLOSE_RATE_LIMITED,
+    ClientMessage, ErrorCode, IceServer, ServerMessage, CLOSE_BAD_REQUEST, CLOSE_RATE_LIMITED,
     CLOSE_UNAUTHORIZED, CLOSE_UPGRADE_REQUIRED, MAX_ALLOW, MIN_PROTOCOL_VERSION, PROTOCOL_VERSION,
 };
 use crate::turn::TurnBackend;
@@ -82,6 +83,9 @@ fn bump(counter: &AtomicU64) {
     counter.fetch_add(1, Ordering::Relaxed);
 }
 
+/// Live TURN credentials and when they expire.
+type Grant = (Vec<IceServer>, u64);
+
 pub struct Shared {
     pub config: Config,
     hub: Mutex<Hub>,
@@ -89,6 +93,9 @@ pub struct Shared {
     quota: Mutex<TurnQuota>,
     pub metrics: Metrics,
     turn: TurnBackend,
+    /// Live credentials by (device, peer), with their expiry in Unix seconds:
+    /// a roaming phone rebuilds many times an hour, and each rebuild asks.
+    grants: Mutex<HashMap<(String, String), Grant>>,
     next_conn: AtomicU64,
 }
 
@@ -100,6 +107,7 @@ impl Shared {
             quota: Mutex::new(quota),
             metrics: Metrics::default(),
             turn: TurnBackend::from_config(&config),
+            grants: Mutex::default(),
             next_conn: AtomicU64::new(1),
             config,
         })
@@ -117,6 +125,17 @@ impl Shared {
 
     pub fn prune(&self) {
         lock(&self.limits).prune(Instant::now());
+        let now = unix_now();
+        lock(&self.grants).retain(|_, (_, expires)| *expires > now);
+    }
+
+    /// Whether the host's traffic budget for today is used up
+    /// (`turn_pause_file`, written by deploy/egress-guard).
+    fn turn_paused(&self) -> bool {
+        self.config
+            .turn_pause_file
+            .as_ref()
+            .is_some_and(|path| path.exists())
     }
 
     fn counters(&self) -> [(&'static str, &'static str, u64); 8] {
@@ -635,7 +654,24 @@ impl Connection<'_> {
         if !shared.turn.is_enabled() || !lock(&shared.hub).can_turn(fp, self.conn, &peer) {
             return refuse(self, ErrorCode::TurnDenied, peer);
         }
+        if shared.turn_paused() {
+            return refuse(self, ErrorCode::TurnQuota, peer);
+        }
         let now = unix_now();
+        // Credentials with at least half their life left are given again, free
+        // of charge: only new ones count against the quota.
+        let key = (fp.to_string(), peer.clone());
+        let live = lock(&shared.grants).get(&key).cloned();
+        if let Some((ice_servers, expires)) = live {
+            let ttl = expires.saturating_sub(now);
+            if ttl >= shared.turn.ttl() / 2 {
+                return self.send(&ServerMessage::TurnCreds {
+                    peer,
+                    ice_servers,
+                    ttl,
+                });
+            }
+        }
         let grant = lock(&shared.quota).try_grant(fp, &peer, self.net, now, &shared.config.limits);
         let Ok(grant) = grant else {
             return refuse(self, ErrorCode::TurnQuota, peer);
@@ -644,6 +680,7 @@ impl Connection<'_> {
         match shared.turn.credentials(fp, now) {
             Ok((ice_servers, ttl)) => {
                 bump(&shared.metrics.turn_grants);
+                lock(&shared.grants).insert(key, (ice_servers.clone(), now + ttl));
                 self.send(&ServerMessage::TurnCreds {
                     peer,
                     ice_servers,
@@ -669,6 +706,10 @@ mod tests {
     const HOST: &str = "relay.test";
 
     fn start() -> SocketAddr {
+        start_with(None)
+    }
+
+    fn start_with(pause: Option<std::path::PathBuf>) -> SocketAddr {
         let config = Config {
             listen: "127.0.0.1:0".into(),
             public_host: HOST.into(),
@@ -678,6 +719,7 @@ mod tests {
                 urls: vec!["turn:turn.test:3478?transport=udp".into()],
                 ttl: 600,
             },
+            turn_pause_file: pause,
             ..Config::default()
         };
         let server = Server::bind(Shared::new(config, TurnQuota::default())).unwrap();
@@ -885,6 +927,51 @@ mod tests {
             ServerMessage::Error {
                 code: ErrorCode::NotAllowed,
                 to: c_fp
+            }
+        );
+    }
+
+    /// A phone that changes network 60 times in an hour keeps its relayed path
+    /// (20 grants a day were gone after ten rebuilds, each side asking), and
+    /// once the host's traffic budget is used up nobody gets credentials.
+    #[test]
+    fn rebuilds_reuse_live_credentials_and_a_paused_host_grants_none() {
+        let pause = std::env::temp_dir().join(format!("relay-pause-{}", std::process::id()));
+        let _ = std::fs::remove_file(&pause);
+        let addr = start_with(Some(pause.clone()));
+        let (a_id, b_id) = (Identity::ec(), Identity::ec());
+        let (a_fp, b_fp) = (a_id.fp(), b_id.fp());
+        let (mut a, mut b) = (login(addr, &a_id), login(addr, &b_id));
+        allow(&mut a, &b_fp);
+        allow(&mut b, &a_fp);
+        assert_eq!(recv(&mut a), presence(&b_fp, true));
+        assert_eq!(recv(&mut b), presence(&a_fp, true));
+        let ask = |ws: &mut Client, peer: &str| {
+            send(ws, ClientMessage::Turn { peer: peer.into() });
+            recv(ws)
+        };
+        let username = |answer: ServerMessage| match answer {
+            ServerMessage::TurnCreds { ice_servers, .. } => ice_servers[0].username.clone(),
+            other => panic!("expected credentials, got {other:?}"),
+        };
+        let first = username(ask(&mut a, &b_fp));
+        for _ in 0..30 {
+            assert_eq!(username(ask(&mut a, &b_fp)), first);
+        }
+        assert_ne!(
+            username(ask(&mut b, &a_fp)),
+            first,
+            "each device has its own"
+        );
+
+        std::fs::write(&pause, "").unwrap();
+        let refused = ask(&mut a, &b_fp);
+        let _ = std::fs::remove_file(&pause);
+        assert_eq!(
+            refused,
+            ServerMessage::Error {
+                code: ErrorCode::TurnQuota,
+                to: b_fp
             }
         );
     }
