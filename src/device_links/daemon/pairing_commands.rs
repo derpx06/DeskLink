@@ -22,7 +22,7 @@ use crate::device_links::pairing::{PairState, PairingHandler};
 /// state and said nothing, so the two ends could only stay in step by ordering
 /// their timeouts — the asking side had to outlive the asked side, enforced by
 /// a compile-time assert on two different constants. Sending `pair:false` on
-/// expiry is what upstream does, and it lets both sides use the same 30s.
+/// expiry is what upstream does, and it lets both sides use the same limit.
 ///
 /// Shared by the daemon's 1 Hz reconciler and the two-peer harness, so the
 /// tested path and the shipped path are the same code.
@@ -266,8 +266,12 @@ impl PairingContext {
                     &self.devices,
                     &self.errors,
                     device_id,
-                    "The pairing key changed before it was accepted; compare the new key"
-                        .to_string(),
+                    if current.is_none() {
+                        "This pairing request has ended. Press Pair to start again."
+                    } else {
+                        "The pairing key changed before it was accepted; compare the new key"
+                    }
+                    .to_string(),
                 );
                 return;
             }

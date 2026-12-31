@@ -228,7 +228,9 @@ SPDX-License-Identifier: GPL-2.0-only OR GPL-3.0-only OR LicenseRef-KDE-Accepted
             android:excludeFromRecents="true"
             android:exported="false"
             android:label="@string/findmyphone_title"
-            android:launchMode="singleInstance" />
+            android:launchMode="singleInstance"
+            android:showWhenLocked="true"
+            android:turnScreenOn="true" />
 
         <!-- End on the coral live-session notification. Not exported. -->
         <receiver

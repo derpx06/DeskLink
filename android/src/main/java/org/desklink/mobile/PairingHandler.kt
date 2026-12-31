@@ -709,12 +709,12 @@ class PairingHandler(private val device: Device, private val callback: PairingCa
          * How long a pairing negotiation waits, in either direction.
          *
          * One value for both roles, matching the desktop's `PAIR_TIMEOUT_SECS`
-         * and the 30s the protocol documents. The old 25s-incoming / 30s-outgoing
+         * and the 60 s the protocol documents (two people compare and confirm). The old 25s-incoming / 30s-outgoing
          * split existed only because expiry was silent: if both sides gave up in
          * the same second, each reported that the other had failed. `armTimer`
          * now sends `pair:false`, so the ordering trick is no longer load-bearing.
          */
-        private const val pairTimeoutSeconds = 30
+        private const val pairTimeoutSeconds = 60
 
         private const val allowedTimestampDifferenceSeconds = 300 // 5 minutes: the signaling's window (MAX_AGE_MILLIS), and the desktop's
         private const val notPairedNoticeIntervalMillis = 5_000L

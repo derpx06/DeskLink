@@ -23,7 +23,9 @@ const ALLOWED_TIMESTAMP_DIFFERENCE_SECONDS: i64 = 5 * 60;
 /// the side that gives up first tells the other rather than both guessing. The
 /// ordering trick is no longer load-bearing, and one constant is one fewer
 /// thing to keep in step with Android.
-pub const PAIR_TIMEOUT_SECS: i64 = 30;
+///
+/// A minute: two people compare six digits and each confirms on their own device.
+pub const PAIR_TIMEOUT_SECS: i64 = 60;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum PairState {

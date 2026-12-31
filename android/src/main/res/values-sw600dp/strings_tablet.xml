@@ -30,7 +30,6 @@
     <string name="unlock_first">Unlock your tablet first.</string>
     <string name="sum_settings_theme">Light, dark, or the same as your tablet</string>
     <string name="ring_phone_is_ringing">Your tablet is ringing so you can find it.</string>
-    <string name="ring_notification_text">Your tablet is ringing so you can find it.</string>
     <string name="channel_find_phone">Find my tablet</string>
     <string name="findmyphone_title">Find my tablet</string>
     <string name="about_copy_details_summary">Version, Android version, tablet model and paired computers. Nothing personal.</string>

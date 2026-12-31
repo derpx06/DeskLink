@@ -58,7 +58,7 @@ class FindMyPhoneActivity : ComponentActivity() {
     /** Ends every ring: whichever computer is ringing, the one control stops it. */
     private fun stop() {
         DeskLinkApplication.getInstance().devices.values.forEach { device ->
-            device.getPlugin(FindMyPhonePlugin::class.java)?.let { it.stopPlaying(); it.stopFlashing(); it.hideNotification() }
+            device.getPlugin(FindMyPhonePlugin::class.java)?.endRing()
         }
         RingState.end(shown)
         finish()
