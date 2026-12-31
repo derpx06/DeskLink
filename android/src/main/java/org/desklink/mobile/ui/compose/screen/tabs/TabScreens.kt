@@ -287,7 +287,8 @@ fun FilesTab(
         // With no files the empty state has its own Send files button, so the floating one waits for the first.
         if (pending == null && (shownRecords.isNotEmpty() || live != null)) org.desklink.mobile.ui.compose.DeskExtendedFab(
             stringResource(R.string.home_send_files), R.drawable.sym_upload_file, actions.onSendFiles,
-            Modifier.align(Alignment.BottomEnd).padding(end = 16.dp, bottom = 16.dp + org.desklink.mobile.ui.compose.shell.LocalFloatingBarInset.current),
+            // Inside the list's own edge, as on Notes: beside the preview the list ends 28 dp before its pane does.
+            Modifier.align(Alignment.BottomEnd).padding(end = if (wide) 32.dp else 16.dp, bottom = 16.dp + org.desklink.mobile.ui.compose.shell.LocalFloatingBarInset.current),
         )
         pending?.let { r ->
             org.desklink.mobile.ui.compose.screen.transfers.UndoBar(

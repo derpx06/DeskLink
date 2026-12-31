@@ -85,6 +85,7 @@ fun LicensesScreen(
     }
 
     Box(Modifier.fillMaxSize().background(t.bg).safeContentHorizontal(), contentAlignment = Alignment.TopCenter) {
+        org.desklink.mobile.ui.compose.Atmosphere()
         Column(Modifier.widthIn(max = 720.dp).fillMaxSize().screenTopPadding()) {
             ScreenHeader(onBack = onBack) {
                 DeskIconButton(R.drawable.ic_arrow_upward_black_24dp, stringResource(R.string.licenses_scroll_top), onScrollTop)

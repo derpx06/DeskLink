@@ -761,12 +761,19 @@ class MainActivity : AppCompatActivity(), OnSharedPreferenceChangeListener {
             )
             route == SCAN -> ScanRoute()
             route == SHOW_CODE -> ShowCodeRoute()
-            route == DEVICES -> YourDevicesRoute()
+            route == DEVICES -> OnGlow { YourDevicesRoute() }
             route.startsWith(PAIR_PREFIX) -> PairRoute(route.removePrefix(PAIR_PREFIX))
-            route == SETTINGS -> SettingsContent(device)
+            route == SETTINGS -> OnGlow { SettingsContent(device) }
             route.startsWith(VIEWER_PREFIX) -> ViewerRoute(route.removePrefix(VIEWER_PREFIX))
             else -> LaunchedEffect(route) { pop() }
         }
+    }
+
+    /** A settings page opened over the tabs: it has no glow of its own, and there is no tab shell behind it to show through. */
+    @Composable
+    private fun OnGlow(page: @Composable () -> Unit) = Box(Modifier.fillMaxSize()) {
+        org.desklink.mobile.ui.compose.Atmosphere()
+        page()
     }
 
     // ---- get started guide ----------------------------------------------------------------------------------
