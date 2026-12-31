@@ -291,6 +291,8 @@ pub struct DeviceView {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub reinstalled_as: Option<String>,
     pub verification_key: Option<String>,
+    /// This computer asked, and its person said the codes match: waiting for the device.
+    pub pair_confirmed: bool,
     pub last_error: Option<String>,
     pub media_status: Option<MediaStatus>,
     pub battery_status: Option<BatteryStatus>,
@@ -437,6 +439,7 @@ impl DeviceView {
             last_seen: None,
             reinstalled_as: None,
             verification_key: None,
+            pair_confirmed: false,
             last_error: None,
             media_status: None,
             battery_status: None,
@@ -459,6 +462,14 @@ impl DeviceView {
     /// handover has not said what it can do.
     pub fn lacks(&self, cap: &str) -> bool {
         !self.peer_caps.is_empty() && !self.peer_caps.iter().any(|known| known == cap)
+    }
+
+    /// This computer asked and there is a code, but its person has not yet
+    /// said that the device shows the same one.
+    pub fn needs_code_check(&self) -> bool {
+        self.status == DeviceStatus::PairRequested
+            && self.verification_key.is_some()
+            && !self.pair_confirmed
     }
 
     pub fn apply_pair_state(&mut self, state: PairState) {

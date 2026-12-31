@@ -212,7 +212,7 @@ pub(super) fn update(win: &DesklinkWindow, daemon: &DaemonHandle, device: &Devic
             super::refresh::large_text(),
         );
         page.append(&shelves);
-    } else if device.status == DeviceStatus::PairRequestedByPeer {
+    } else if device.status == DeviceStatus::PairRequestedByPeer || device.needs_code_check() {
         page.append(&super::pairing::pair_request_view(daemon, device));
     } else if device.status == DeviceStatus::PairRequested {
         page.append(&super::pairing::pair_waiting_view(daemon, device));

@@ -471,6 +471,8 @@ class MainActivity : AppCompatActivity(), OnSharedPreferenceChangeListener {
         super.onResume()
         // Before Android 10 only one window is resumed at a time.
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) shown = true
+        // Also after one of Android's own dialogs (battery), which stops nothing here: the ongoing notification counts again.
+        BackgroundService.instance?.refreshNotification()
     }
 
     override fun onPause() {
@@ -578,6 +580,8 @@ class MainActivity : AppCompatActivity(), OnSharedPreferenceChangeListener {
         }
         DeskLinkApplication.getInstance().devices.values
             .firstOrNull { it.pairStatus == PairState.RequestedByPeer && it.isReachable }
+            // The one that scanned the code on screen is asked about there.
+            ?.takeUnless { SHOW_CODE in stack && it.deviceId == org.desklink.mobile.QrShower.approving.value }
             ?.let { asking -> if (stack.none { it == pairRoute(asking.deviceId) }) push(pairRoute(asking.deviceId)) }
         offerStayConnected(paired)
     }
@@ -676,8 +680,9 @@ class MainActivity : AppCompatActivity(), OnSharedPreferenceChangeListener {
             val id = route.removePrefix(PAIR_PREFIX)
             val device = DeskLinkApplication.getInstance().getDevice(id)
             // Only a pairing still in progress is answered; never one just accepted or done,
-            // which would unpair the computer the person has just paired.
-            if (id != accepted && (device?.pairStatus == PairState.RequestedByPeer || device?.pairStatus == PairState.Requested)) {
+            // which would unpair the computer the person has just paired. One this device asked for
+            // waits for the computer after "They match", and can be called off until it answers.
+            if (device?.pairStatus == PairState.Requested || device?.pairStatus == PairState.RequestedByPeer && id != accepted) {
                 device.cancelPairing()
             }
         }
@@ -709,7 +714,7 @@ class MainActivity : AppCompatActivity(), OnSharedPreferenceChangeListener {
         onboardingSeen = true
     }
 
-    /** The computer "They match" was tapped for, until its pairing settles. */
+    /** The computer whose request was just accepted here, until the acceptance is out. */
     private var accepted: String? = null
 
     /** The last pairing failure per computer, for the pairing screen. */
@@ -1222,7 +1227,11 @@ class MainActivity : AppCompatActivity(), OnSharedPreferenceChangeListener {
             onGuide = { openGuide() },
             onAllActions = { push(ACTIONS) },
             onSearch = { push(ACTIONS_SEARCH) },
-            onFixBackground = { org.desklink.mobile.helpers.OemBackground.open(this, android.os.Build.MANUFACTURER); }, 
+            onFixBackground = {
+                org.desklink.mobile.helpers.OemBackground.open(this, android.os.Build.MANUFACTURER)
+                // Being fixed: the stops already counted say nothing about it. The next one brings the card back.
+                org.desklink.mobile.helpers.ServiceWatchdog.dismissBanner(this)
+            },
             onDismissBackground = { org.desklink.mobile.helpers.ServiceWatchdog.dismissBanner(this) },
             onFeatureStep = { featureId, step -> featureStep(device, featureId, step) },
             onAddTiles = { if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) offerTiles() else showMessage(getString(R.string.guide_tiles_how)) },
@@ -1672,7 +1681,8 @@ class MainActivity : AppCompatActivity(), OnSharedPreferenceChangeListener {
         // Pairing callbacks make the screen follow at once instead of on the next tick.
         androidx.compose.runtime.DisposableEffect(device) {
             val callback = object : org.desklink.mobile.PairingHandler.PairingCallback {
-                override fun incomingPairRequest() = runOnUiThread { pairFailures.remove(id); tick++ }
+                override fun incomingPairRequest() = runOnUiThread { pairFailures.remove(id); accepted = null; tick++ }
+                override fun codeReady() = runOnUiThread { tick++ }
                 override fun pairingSuccessful() = runOnUiThread { tick++ }
                 override fun pairingFailed(error: String) = runOnUiThread {
                     // Your own cancel is not a failure: no banner (the other side's cancel and real failures keep their words).
@@ -1682,7 +1692,7 @@ class MainActivity : AppCompatActivity(), OnSharedPreferenceChangeListener {
                 override fun unpaired(device: Device) = runOnUiThread { accepted = null; tick++ }
             }
             device?.addPairingCallback(callback)
-            onDispose { device?.removePairingCallback(callback) }
+            onDispose { device?.removePairingCallback(callback); accepted = null }
         }
         LaunchedEffect(device?.pairStatus) {
             device?.hidePairingNotification()
@@ -1694,17 +1704,22 @@ class MainActivity : AppCompatActivity(), OnSharedPreferenceChangeListener {
             }
         }
         device ?: return
+        // Both people compare the code, whoever asked.
+        val code = device.verificationKey
         val stage = when (device.pairStatus) {
-            PairState.RequestedByPeer -> PairStage.ASKED
-            PairState.Requested -> PairStage.WAITING
+            PairState.RequestedByPeer -> if (device.pairingHandler.answerable) PairStage.ASKED else PairStage.WAITING
+            PairState.Requested -> if (code != null && !device.pairingHandler.confirmed) PairStage.ASKED else PairStage.WAITING
             else -> PairStage.IDLE
         }
         PairCodeScreen(
-            PairCodeState(device.name, device.verificationKey, stage, message = pairFailures[id].takeIf { stage == PairStage.IDLE }),
+            PairCodeState(device.name, code, stage, message = pairFailures[id].takeIf { stage == PairStage.IDLE }),
             onCancel = { onBack(pairRoute(id)) },
             onMatch = {
-                accepted = id
-                device.acceptPairing()
+                if (device.pairStatus == PairState.Requested) device.pairingHandler.confirmPairing() else {
+                    accepted = id
+                    device.acceptPairing()
+                }
+                tick++
             },
             onRequest = {
                 pairFailures.remove(id)
@@ -1809,9 +1824,6 @@ class MainActivity : AppCompatActivity(), OnSharedPreferenceChangeListener {
                 clipboardOn = it.isPluginEnabled(HomeModel.clipboardKey),
                 notificationsOn = it.isPluginEnabled(Plugin.getPluginKey(NotificationsPlugin::class.java)),
                 key = SslHelper.getCertificateHash(it.certificate).filter(Char::isLetterOrDigit).uppercase().take(8).chunked(2).joinToString(":"),
-                // Mouse receiver and Lock device wait on the same one Accessibility switch as its own row: counted there, once.
-                pluginPermissions = it.pluginsWithoutPermissions.values.filter { p -> it.isPluginEnabled(p.pluginKey) && p !is org.desklink.mobile.plugins.mousereceiver.MouseReceiverPlugin && p !is org.desklink.mobile.plugins.lockdevice.LockDevicePlugin }.map { p -> p.displayName to { showPluginPermission(p, optional = false) } } +
-                    it.pluginsWithoutOptionalPermissions.values.filter { p -> it.isPluginEnabled(p.pluginKey) }.map { p -> p.displayName to { showPluginPermission(p, optional = true) } },
                 // The desk-only switches are a desk's alone: a phone's report has the generic parts only.
                 remote = it.getPlugin(DeskSettingsPlugin::class.java)?.settings?.takeIf { s -> s.fromDesk },
                 peerReport = org.desklink.mobile.plugins.permissions.PeerPermissions.get(it.deviceId),

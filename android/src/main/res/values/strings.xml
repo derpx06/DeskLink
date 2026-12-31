@@ -111,6 +111,8 @@ SPDX-License-Identifier: GPL-2.0-only OR GPL-3.0-only OR LicenseRef-KDE-Accepted
     <string name="error_already_paired">Already paired.</string>
     <string name="error_timed_out">The computer didn\'t answer in time. Try again.</string>
     <string name="error_clocks_not_match">The clocks on this device and the computer are too far apart. Set both to automatic time and try again.</string>
+    <string name="error_no_safe_code">The device you are pairing with has an older DeskLink. Update it there, or pair with the QR code.</string>
+    <string name="error_too_many_requests">Too many pairing requests at once. Wait a minute and try again.</string>
     <string name="error_canceled_by_user">Pairing was cancelled.</string>
     <string name="error_canceled_by_other_peer">The computer cancelled the pairing.</string>
     <string name="qr_not_a_pairing_code">That isn\'t a DeskLink pairing code. Scan the code shown in DeskLink on your computer.</string>

@@ -12,7 +12,7 @@ use std::sync::{Arc, Mutex};
 use super::state::{mark_error, push_error, update_pair_state};
 use crate::device_links::config::Config;
 use crate::device_links::core::{DeviceManager, SessionBinding};
-use crate::device_links::device::DeviceView;
+use crate::device_links::device::{DeviceStatus, DeviceView};
 use crate::device_links::packet::{NetworkPacket, PACKET_TYPE_PAIR};
 use crate::device_links::pairing::{PairState, PairingHandler};
 
@@ -148,8 +148,18 @@ impl PairingContext {
     }
 
     pub(crate) fn send_pair_request(&self, device_id: &str) {
+        // It asks already: its request and code are on this device's page.
+        // Pair here is no answer to them.
+        let asking = self.devices.lock().is_ok_and(|devices| {
+            devices
+                .get(device_id)
+                .is_some_and(|d| d.status == DeviceStatus::PairRequestedByPeer)
+        });
+        if asking {
+            return super::state::wake_ui();
+        }
         let result = self.transition(device_id, |pairing| pairing.request_packet());
-        let Some((binding, snapshot, _, state)) = self.finish(device_id, result) else {
+        let Some((binding, _, _, state)) = self.finish(device_id, result) else {
             return;
         };
         // An earlier try's failure is not the outcome of this one.
@@ -158,27 +168,44 @@ impl PairingContext {
         // still owed the device must not decline it on a link flap right
         // after "Pair".
         clear_owed_not_paired(device_id);
-        if state == PairState::Paired {
-            // The peer had already asked: this request was the acceptance
-            // (`request_packet` in `RequestedByPeer`), the same transition as
-            // `accept_pair`, and it must do the same things.
-            self.complete_acceptance(device_id, &binding, snapshot, state);
-            return;
-        }
-        let timestamp = self
+        let key = self
             .sessions
-            .with_session(&binding, |session| session.pairing.timestamp())
+            .with_session(&binding, |session| {
+                binding.link.verification_key(&session.pairing)
+            })
             .unwrap_or_default();
-        update_pair_state(
-            &self.devices,
-            device_id,
-            state,
-            Some(binding.link.verification_key(timestamp)),
-        );
+        update_pair_state(&self.devices, device_id, state, key);
     }
 
-    /// Every way this desk accepts a peer's pair request ends here (the
-    /// Accept button, and Pair pressed while the peer's request is pending):
+    /// The person at the asking side says the codes match: paired at once when
+    /// the peer has accepted already, else when it does.
+    fn confirm_pair(&self, device_id: &str, binding: &SessionBinding) {
+        let confirmed = self
+            .sessions
+            .with_session(binding, |session| {
+                let snapshot = session.pairing.clone();
+                session.pairing.confirm().map(|state| (snapshot, state))
+            })
+            .map_err(|error| error.to_string())
+            .and_then(|confirmed| confirmed);
+        match confirmed {
+            Ok((snapshot, state @ PairState::Paired)) => {
+                self.complete_acceptance(device_id, binding, snapshot, state);
+            }
+            Ok(_) => {
+                if let Ok(mut devices) = self.devices.lock() {
+                    if let Some(device) = devices.get_mut(device_id) {
+                        device.pair_confirmed = true;
+                    }
+                }
+                super::state::wake_ui();
+            }
+            Err(error) => report(&self.devices, &self.errors, device_id, error),
+        }
+    }
+
+    /// Every way a pairing by code is completed at this desk ends here
+    /// (accepting a peer's request, and confirming the code of our own):
     /// persist trust, end any owed unpair, show Paired, and start the WebRTC
     /// negotiation, which the peer's own `pair` packet starts only in the
     /// orientation where this desk asked first. Whether trust was persisted.
@@ -229,9 +256,10 @@ impl PairingContext {
                 .and_then(|binding| {
                     self.sessions
                         .with_session(&binding, |session| {
-                            binding.link.verification_key(session.pairing.timestamp())
+                            binding.link.verification_key(&session.pairing)
                         })
                         .ok()
+                        .flatten()
                 });
             if current.as_deref() != Some(shown_key) {
                 report(
@@ -242,6 +270,14 @@ impl PairingContext {
                         .to_string(),
                 );
                 return;
+            }
+        }
+        if let Some(binding) = self.sessions.current_binding(device_id) {
+            let asked = self
+                .sessions
+                .with_session(&binding, |session| session.pairing.state);
+            if asked == Ok(PairState::Requested) {
+                return self.confirm_pair(device_id, &binding);
             }
         }
         let result = self.transition(device_id, |pairing| pairing.accept_packet());

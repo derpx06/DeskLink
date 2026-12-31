@@ -172,12 +172,17 @@ pub(crate) fn drive(ctx: &PairingContext, book: &Mutex<Book>, now: i64) {
         }
         let state = ctx
             .sessions
-            .with_session(&binding, |session| session.pairing.state)
+            .with_session(&binding, |session| {
+                let pairing = &session.pairing;
+                (pairing.state, pairing.has_code() && !pairing.confirmed())
+            })
             .ok();
         match state {
-            // Both sides said yes: this is the other side's request.
-            Some(PairState::RequestedByPeer) => ctx.accept_pair(&yes.peer_id, None),
-            Some(PairState::NotPaired) if local_id < yes.peer_id && yes.due_to_ask(now) => {
+            // Both sides said yes, for this very certificate: no code to compare.
+            Some((PairState::RequestedByPeer | PairState::Requested, true)) => {
+                ctx.accept_pair(&yes.peer_id, None)
+            }
+            Some((PairState::NotPaired, _)) if local_id < yes.peer_id && yes.due_to_ask(now) => {
                 intro::lock(book).mark_asked(&yes.peer_id, now);
                 ctx.send_pair_request(&yes.peer_id);
             }

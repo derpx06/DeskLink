@@ -332,6 +332,7 @@ pub(super) fn update_pair_state(
         if let Some(device) = devices.get_mut(device_id) {
             device.apply_pair_state(state);
             device.verification_key = verification_key;
+            device.pair_confirmed &= state == PairState::Requested;
         }
     }
     // A hidden window polls every few seconds: a pairing request must not

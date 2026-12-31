@@ -509,6 +509,8 @@ fun PairCodeScreen(state: PairCodeState, onCancel: () -> Unit, onMatch: () -> Un
     org.desklink.mobile.ui.compose.SecureWindow()
     val t = tokens
     var matched by rememberSaveable(state.stage, state.code) { mutableStateOf(false) }
+    // It scanned this device's code: there are no digits to compare, only a yes to give.
+    val scanned = state.stage == PairStage.ASKED && state.code == null
     Box(Modifier.fillMaxSize().background(t.bg).safeContentHorizontal(), contentAlignment = Alignment.TopCenter) {
     org.desklink.mobile.ui.compose.Atmosphere()
     Column(Modifier.widthIn(max = 720.dp).fillMaxSize().screenTopPadding().navigationBarsPadding()) {
@@ -526,7 +528,7 @@ fun PairCodeScreen(state: PairCodeState, onCancel: () -> Unit, onMatch: () -> Un
                 Icon(painterResource(R.drawable.sym_desktop_windows), contentDescription = null, tint = t.onAccentContainer, modifier = Modifier.size(36.dp))
             }
             Text(
-                stringResource(
+                if (scanned) stringResource(R.string.show_code_approve_title, state.name) else stringResource(
                     when (state.stage) {
                         PairStage.ASKED -> R.string.pair_code_title
                         PairStage.WAITING -> R.string.pair_code_waiting_title
@@ -575,7 +577,7 @@ fun PairCodeScreen(state: PairCodeState, onCancel: () -> Unit, onMatch: () -> Un
                 }
             }
             when (state.stage) {
-                PairStage.ASKED -> Text(stringResource(R.string.pair_code_mismatch), style = org.desklink.mobile.ui.compose.DeskLinkType.meta, color = t.textDim, textAlign = TextAlign.Center)
+                PairStage.ASKED -> Text(stringResource(if (scanned) R.string.show_code_approve_body else R.string.pair_code_mismatch), style = org.desklink.mobile.ui.compose.DeskLinkType.meta, color = t.textDim, textAlign = TextAlign.Center)
                 PairStage.WAITING -> Row(Modifier.background(t.accentContainer, DeskLinkShape.stadium).padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp, color = t.onAccentContainer)
                     Text(stringResource(R.string.pair_code_waiting, state.name), style = org.desklink.mobile.ui.compose.DeskLinkType.meta, color = t.onAccentContainer, textAlign = TextAlign.Center)
@@ -595,7 +597,7 @@ fun PairCodeScreen(state: PairCodeState, onCancel: () -> Unit, onMatch: () -> Un
         // buttons on one row broke "Cancel" and "Request pairing" in the middle (UI-REDESIGN 2.8.13).
         val primary: (@Composable (Modifier) -> Unit)? = when (state.stage) {
             // One tap: the button then says it is working, so a second tap is not the way to see something happen.
-            PairStage.ASKED -> { m -> PrimaryButton(stringResource(if (matched) R.string.pair_code_pairing else R.string.pair_codes_match), { matched = true; onMatch() }, m, enabled = !matched) }
+            PairStage.ASKED -> { m -> PrimaryButton(stringResource(if (matched) R.string.pair_code_pairing else if (scanned) R.string.show_code_approve else R.string.pair_codes_match), { matched = true; onMatch() }, m, enabled = !matched) }
             PairStage.IDLE -> { m -> PrimaryButton(stringResource(R.string.request_pairing), onRequest, m) }
             PairStage.WAITING -> null
         }
@@ -603,11 +605,11 @@ fun PairCodeScreen(state: PairCodeState, onCancel: () -> Unit, onMatch: () -> Un
         if (LocalDensity.current.fontScale > 1.3f) {
             Column(padding, verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 primary?.invoke(Modifier.fillMaxWidth())
-                SecondaryButton(stringResource(if (state.stage == PairStage.ASKED) R.string.pair_codes_no_match else R.string.cancel), onCancel, Modifier.fillMaxWidth())
+                SecondaryButton(stringResource(if (state.stage == PairStage.ASKED && !scanned) R.string.pair_codes_no_match else R.string.cancel), onCancel, Modifier.fillMaxWidth())
             }
         } else {
             Row(padding, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                SecondaryButton(stringResource(if (state.stage == PairStage.ASKED) R.string.pair_codes_no_match else R.string.cancel), onCancel, Modifier.weight(1f))
+                SecondaryButton(stringResource(if (state.stage == PairStage.ASKED && !scanned) R.string.pair_codes_no_match else R.string.cancel), onCancel, Modifier.weight(1f))
                 primary?.invoke(Modifier.weight(1.3f))
             }
         }

@@ -16,6 +16,7 @@ sealed class PairQuestion(Func<XamlRoot?> root)
     public void Look()
     {
         var device = Desk.State.Devices.FirstOrDefault(d => !d.Trusted && d.Status is "PairRequestedByPeer" or "PairRequested" && d.Shown.Code is not null);
+        var step = device is null ? null : device.Id + device.Status + device.PairConfirmed;
         if (device is null)
         {
             asked = null;
@@ -23,11 +24,11 @@ sealed class PairQuestion(Func<XamlRoot?> root)
             return;
         }
         // One question per request; answered with Cancel or Escape it does not come back by itself.
-        if (asked == device.Id + device.Status) return;
+        if (asked == step) return;
         // About another request, which is over: it goes, and `Ask` looks again.
         if (open is not null) { asked = null; open.Hide(); return; }
         if (root() is not { } xaml) return;
-        asked = device.Id + device.Status;
+        asked = step;
         Ask(xaml, device);
     }
 
@@ -35,6 +36,8 @@ sealed class PairQuestion(Func<XamlRoot?> root)
     {
         var mine = asked;
         var theirs = device.Status == "PairRequestedByPeer";
+        // Both sides say the codes match; then this one waits for the other.
+        var waiting = device.PairConfirmed;
         open = new ContentDialog
         {
             XamlRoot = xaml,
@@ -44,7 +47,7 @@ sealed class PairQuestion(Func<XamlRoot?> root)
                 Spacing = 16,
                 Children =
                 {
-                    new TextBlock { Text = theirs ? "Check that this code is also on the device." : $"Check that {device.Name} shows this code, then accept there.", TextWrapping = TextWrapping.Wrap },
+                    new TextBlock { Text = waiting ? $"Waiting for {device.Name}. Accept the request there." : "Check that this code is also on the device.", TextWrapping = TextWrapping.Wrap },
                     new TextBlock
                     {
                         Text = device.Shown.Code, FontSize = 44, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
@@ -53,9 +56,9 @@ sealed class PairQuestion(Func<XamlRoot?> root)
                     new TextBlock { Text = "Only pair devices you own.", Style = (Style)Application.Current.Resources["DlSmall"] },
                 },
             },
-            PrimaryButtonText = theirs ? "Pair" : "",
+            PrimaryButtonText = waiting ? "" : "Pair",
             CloseButtonText = "Cancel",
-            DefaultButton = theirs ? ContentDialogButton.Primary : ContentDialogButton.Close,
+            DefaultButton = waiting ? ContentDialogButton.Close : ContentDialogButton.Primary,
         };
         // Read before the button that has the focus: nobody should have to press Pair to hear the code.
         AutomationProperties.SetName(open, $"Pair with {device.Name}? The code is {string.Join(' ', device.Shown.Code!.Where(char.IsLetterOrDigit))}.");

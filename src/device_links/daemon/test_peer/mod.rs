@@ -324,11 +324,12 @@ impl TestPeer {
     }
 
     pub(crate) fn verification_key(&self) -> String {
-        let timestamp = self
-            .sessions
-            .with_session(&self.binding, |session| session.pairing.timestamp())
-            .expect("session");
-        self.binding.link.verification_key(timestamp)
+        self.sessions
+            .with_session(&self.binding, |session| {
+                self.binding.link.verification_key(&session.pairing)
+            })
+            .expect("session")
+            .expect("there is a code to compare")
     }
 
     pub(crate) fn is_trusted(&self) -> bool {

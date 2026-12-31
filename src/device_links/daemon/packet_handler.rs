@@ -75,6 +75,9 @@ fn read_desktop_lock_state() -> bool {
 /// How long the screensaver is given to settle before its state is sampled.
 const LOCK_SETTLE_DELAY: Duration = Duration::from_millis(300);
 
+/// How many times it is looked at, that far apart, before a lock has failed.
+const LOCK_LOOKS: u32 = 8;
+
 /// How long a sampled lock state is reused before `loginctl` is asked again.
 const LOCK_STATE_VALIDITY: Duration = Duration::from_millis(1_000);
 
@@ -515,19 +518,12 @@ pub(super) fn apply_lan_packet(
         };
         let pairing = sessions.with_session(&binding, |session| {
             let previous_state = session.pairing.state;
-            session.pairing.receive(
+            let received = session.pairing.receive(
                 &packet,
                 crate::device_links::local_goes_first(&local_info.id, &device_id),
             );
             // Asked from both sides at once, this side's request stands, and so does its code.
-            let verification_key = if matches!(
-                session.pairing.state,
-                PairState::Requested | PairState::RequestedByPeer
-            ) {
-                Some(binding.link.verification_key(session.pairing.timestamp()))
-            } else {
-                None
-            };
+            let verification_key = binding.link.verification_key(&session.pairing);
             let reconfirm =
                 needs_pair_reconfirmation(previous_state, session.pairing.state, &packet);
             (
@@ -535,25 +531,24 @@ pub(super) fn apply_lan_packet(
                 session.pairing.state,
                 verification_key,
                 reconfirm,
+                received,
             )
         });
-        if let Ok((previous_state, state, verification_key, reconfirm)) = pairing {
-            if crate::device_links::pairing::request_refused_for_clock(
-                previous_state,
-                state,
-                &packet,
-            ) {
-                // Said, not swallowed: the phone would otherwise wait out its
-                // 30 s and report a timeout, and nothing would tell either
-                // person that the clocks are the cause.
-                let mut refusal = NetworkPacket::new(PACKET_TYPE_PAIR);
-                refusal.set("pair", false);
-                let _ = binding.link.send_packet(&refusal);
-                super::state::mark_error(
-                    &devices,
-                    &device_id,
-                    crate::device_links::pairing::CLOCKS_DIFFER.to_string(),
-                );
+        if let Ok((previous_state, state, verification_key, reconfirm, received)) = pairing {
+            if let Some(reply) = &received.reply {
+                if let Err(error) = binding.link.send_packet(reply) {
+                    // The link's end abandons the negotiation, or its deadline does.
+                    eprintln!("[Daemon] Could not answer {device_id}'s pairing: {error}");
+                }
+            }
+            // Said on both sides, not swallowed: the reply is a `pair:false`.
+            if let Some(problem) = received.problem {
+                super::state::mark_error(&devices, &device_id, problem.to_string());
+            }
+            // Asked, but its number is still on the way: nothing to compare,
+            // so nothing to show yet.
+            if state == PairState::RequestedByPeer && verification_key.is_none() {
+                return;
             }
             if reconfirm {
                 debug_log!(
@@ -1391,8 +1386,12 @@ pub(crate) fn dispatch_webrtc_feature_packet(
                             // A command was applied, so the memo cannot be trusted
                             // for the confirmation; a plain query may use it.
                             let locked = if command {
-                                thread::sleep(LOCK_SETTLE_DELAY);
-                                sample_desktop_lock_state()
+                                // Windows and some lockers take a while: only
+                                // still unlocked after that is a failure.
+                                (0..LOCK_LOOKS).any(|_| {
+                                    thread::sleep(LOCK_SETTLE_DELAY);
+                                    sample_desktop_lock_state()
+                                })
                             } else {
                                 is_desktop_locked()
                             };

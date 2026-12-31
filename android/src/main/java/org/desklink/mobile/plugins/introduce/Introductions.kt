@@ -139,10 +139,13 @@ object Introductions {
 
     /** An incoming pair request from [device]: accepted without a key only when our own yes stands for the certificate on its link. */
     fun autoAccept(device: Device): Boolean {
-        if (!book().hasYes(device.deviceId) || !book().yesFor(device.deviceId, fingerprintOf(device))) return false
+        if (!vouchedFor(device)) return false
         book().clearYes(device.deviceId)
         return true
     }
+
+    /** Whether our own yes stands for exactly the certificate on [device]'s link: there is no code to compare then. */
+    fun vouchedFor(device: Device): Boolean = book().hasYes(device.deviceId) && book().yesFor(device.deviceId, fingerprintOf(device))
 
     private val retryExecutor = java.util.concurrent.Executors.newSingleThreadScheduledExecutor { r -> Thread(r, "desklink-introduce").apply { isDaemon = true } }
 }

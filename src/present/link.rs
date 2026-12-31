@@ -220,6 +220,12 @@ impl Presentation {
                     "Wants to pair",
                     "Wants to pair",
                 ),
+                DeviceStatus::PairRequested if device.needs_code_check() => make(
+                    Status::Warn,
+                    "Needs your OK",
+                    "Check the code",
+                    "Check the code",
+                ),
                 DeviceStatus::PairRequested => {
                     // Its own kind: a tablet is not told about "the phone".
                     let noun = crate::peer_words::peer_noun(&device.device_type);

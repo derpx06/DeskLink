@@ -50,6 +50,17 @@ pub(crate) fn friendly_error(raw: &str) -> (String, bool) {
              to automatic, then try again.",
             false,
         )
+    } else if has(&["could not show a safe code"]) {
+        (
+            "The other device could not show a safe code. Press Pair again. If it happens again, \
+             update DeskLink there, or pair with the QR code.",
+            false,
+        )
+    } else if has(&["too many pairing requests"]) {
+        (
+            "Too many pairing requests. Wait a minute, then try again.",
+            false,
+        )
     } else if has(&["too many wrong qr", "malformed qr"]) {
         (
             "That QR code can't be used any more. Scan the new one shown on this computer.",

@@ -16,7 +16,7 @@ public sealed record Device(
     string Id, string Name, string DeviceType, string Status, bool Trusted, bool FeatureTransportReady, bool Quiet, bool Dozing,
     string Address, string? VerificationKey, string? LastError, Shown Shown,
     BatteryStatus? BatteryStatus, MediaStatus? MediaStatus, ScreenView? ScreenView, string DesktopSession,
-    DeviceNotification[] Notifications, Dictionary<string, Need>? Blocked, Need[]? Needs, Bucket? Bucket, Notices? Notices, string? ContactsMark, string? PhotosMark = null)
+    DeviceNotification[] Notifications, Dictionary<string, Need>? Blocked, Need[]? Needs, Bucket? Bucket, Notices? Notices, string? ContactsMark, string? PhotosMark = null, bool PairConfirmed = false)
 {
     /// <summary>Why "files", "screen", "clipboard", "photo", "ring" or "lock" cannot be done with it now; null when it can.</summary>
     public Need? Blocker(string action) => Blocked?.GetValueOrDefault(action);

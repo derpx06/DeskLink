@@ -1,6 +1,7 @@
 use openssl::hash::{hash, MessageDigest};
 
 use super::packet::{NetworkPacket, PACKET_TYPE_PAIR};
+use super::webrtc::file_protocol::{hex, unhex32};
 
 /// The same five minutes the signed WebRTC signaling allows
 /// (`webrtc/signaling.rs` `MAX_AGE_MILLIS`): a pairing that passed a looser
@@ -42,6 +43,97 @@ pub struct PairingHandler {
     /// reconciler already ticks once a second, and a deadline that is only ever
     /// compared against a caller-supplied `now` is trivially testable.
     deadline: Option<i64>,
+    exchange: Exchange,
+}
+
+/// The two random numbers behind the six digits, swapped so that neither side
+/// (nor anyone between them) can choose its own after seeing the other's:
+///
+/// 1. request `{pair, timestamp, commit}`: only the hash of the asker's number;
+/// 2. answer `{pair, nonce}`: the asked side's number;
+/// 3. `{pair, reveal}`: the asker's number, which must match its hash.
+///
+/// Without the commitment the code could be searched: it hung on the keys and
+/// the asker's timestamp alone, so a man in the middle tried keys until both
+/// screens agreed. Mirrored on Android (`PairingHandler.kt`).
+#[derive(Debug, Clone, Default)]
+struct Exchange {
+    mine: [u8; NONCE_LEN],
+    /// The asker's commitment, on the asked side.
+    commit: String,
+    /// The peer's number: with it there is a code to compare.
+    theirs: Option<[u8; NONCE_LEN]>,
+    /// On the asking side: this person said the codes match.
+    confirmed: bool,
+    /// On the asking side: the peer accepted.
+    accepted: bool,
+}
+
+const NONCE_LEN: usize = 32;
+
+impl Exchange {
+    fn new() -> Self {
+        let mut mine = [0; NONCE_LEN];
+        openssl::rand::rand_bytes(&mut mine).expect("the system has random numbers");
+        Self {
+            mine,
+            ..Self::default()
+        }
+    }
+}
+
+fn commitment(nonce: &[u8]) -> String {
+    let mut bytes = b"desklink-pair-commit-v1".to_vec();
+    bytes.extend(nonce);
+    hex(&hash(MessageDigest::sha256(), &bytes).expect("sha256 is available"))
+}
+
+/// What an inbound pair packet leads to beyond the new state.
+#[derive(Debug, Default)]
+pub struct Received {
+    /// To send back, outside the session lock.
+    pub reply: Option<NetworkPacket>,
+    /// Why the pairing cannot go on, for the card.
+    pub problem: Option<&'static str>,
+}
+
+impl Received {
+    fn reply(packet: NetworkPacket) -> Self {
+        Self {
+            reply: Some(packet),
+            problem: None,
+        }
+    }
+}
+
+fn pair_packet(pair: bool) -> NetworkPacket {
+    let mut packet = NetworkPacket::new(PACKET_TYPE_PAIR);
+    packet.set("pair", pair);
+    packet
+}
+
+/// How many pair requests this process answers in a minute. Whoever asks
+/// learns the code the asked side *would* show before revealing its own
+/// number, so unlimited silent retries would be guesses at a chosen code.
+const ANSWERS_PER_MINUTE: usize = 10;
+
+fn may_answer(answered: &mut Vec<i64>, now: i64) -> bool {
+    answered.retain(|at| now.abs_diff(*at) < 60);
+    if answered.len() >= ANSWERS_PER_MINUTE {
+        return false;
+    }
+    answered.push(now);
+    true
+}
+
+fn answering_allowed() -> bool {
+    static ANSWERED: std::sync::Mutex<Vec<i64>> = std::sync::Mutex::new(Vec::new());
+    // Tests share the process and pair far more often than people do.
+    cfg!(test)
+        || may_answer(
+            &mut ANSWERED.lock().unwrap_or_else(|e| e.into_inner()),
+            unix_secs(),
+        )
 }
 
 impl PairingHandler {
@@ -54,6 +146,7 @@ impl PairingHandler {
             },
             timestamp: 0,
             deadline: None,
+            exchange: Exchange::default(),
         }
     }
 
@@ -68,8 +161,9 @@ impl PairingHandler {
         if self.state == PairState::Paired {
             return Err("Device is already paired".to_string());
         }
+        // Asking back is not an answer: nobody here has said the codes match.
         if self.state == PairState::RequestedByPeer {
-            return self.accept_packet();
+            return Err("It is already asking: check its code, then accept".to_string());
         }
         // Re-sending a request must not restamp the negotiation. A peer already
         // sitting in `RequestedByPeer` ignores the duplicate and keeps the
@@ -80,12 +174,14 @@ impl PairingHandler {
         // The deadline *does* refresh: the user actively asked again.
         if self.state != PairState::Requested {
             self.timestamp = unix_secs();
+            self.exchange = Exchange::new();
         }
         self.state = PairState::Requested;
         self.deadline = Some(unix_secs() + PAIR_TIMEOUT_SECS);
         let mut packet = NetworkPacket::new(PACKET_TYPE_PAIR);
         packet.set("pair", true);
         packet.set("timestamp", self.timestamp);
+        packet.set("commit", commitment(&self.exchange.mine));
         Ok(packet)
     }
 
@@ -98,22 +194,122 @@ impl PairingHandler {
     /// applied to whichever connection happens to be current, writing *its*
     /// certificate into the trust store.
     pub fn accept_packet(&mut self) -> Result<NetworkPacket, String> {
-        if self.state != PairState::RequestedByPeer {
+        if self.state != PairState::RequestedByPeer || !self.has_code() {
             return Err("There is no pairing request to accept".to_string());
         }
         self.state = PairState::Paired;
         self.deadline = None;
-        let mut packet = NetworkPacket::new(PACKET_TYPE_PAIR);
-        packet.set("pair", true);
-        Ok(packet)
+        Ok(pair_packet(true))
+    }
+
+    /// The asking side's person says the codes match. Paired once the peer has
+    /// accepted too: an acceptance alone proves nothing, since anyone between
+    /// the two devices can send one.
+    pub fn confirm(&mut self) -> Result<PairState, String> {
+        if self.state != PairState::Requested || !self.has_code() {
+            return Err("There is no pairing code to confirm".to_string());
+        }
+        self.exchange.confirmed = true;
+        self.finish_request();
+        Ok(self.state)
+    }
+
+    fn finish_request(&mut self) {
+        if self.exchange.confirmed && self.exchange.accepted {
+            self.state = PairState::Paired;
+            self.deadline = None;
+        }
+    }
+
+    /// Whether both numbers are here, so a code can be compared.
+    pub fn has_code(&self) -> bool {
+        self.exchange.theirs.is_some()
+    }
+
+    /// Whether this side asked and its person already confirmed the code.
+    pub fn confirmed(&self) -> bool {
+        self.exchange.confirmed
+    }
+
+    /// The six digits both screens show, once there is something to show.
+    pub fn code(&self, local_public_der: &[u8], remote_public_der: &[u8]) -> Option<String> {
+        let theirs = self.exchange.theirs.as_ref()?.as_slice();
+        let mine = self.exchange.mine.as_slice();
+        let (asker, asked) = match self.state {
+            PairState::Requested => (mine, theirs),
+            PairState::RequestedByPeer => (theirs, mine),
+            PairState::NotPaired | PairState::Paired => return None,
+        };
+        Some(verification_code(
+            local_public_der,
+            remote_public_der,
+            asker,
+            asked,
+            self.timestamp,
+        ))
+    }
+
+    fn refuse(&mut self, problem: &'static str) -> Received {
+        self.state = PairState::NotPaired;
+        self.deadline = None;
+        Received {
+            reply: Some(pair_packet(false)),
+            problem: Some(problem),
+        }
+    }
+
+    /// The peer's request becomes the negotiation; the answer is our number.
+    fn answer_request(&mut self, packet: &NetworkPacket, timestamp: i64) -> Received {
+        let commit = packet.get_str("commit").unwrap_or_default();
+        if commit.len() != NONCE_LEN * 2 {
+            return self.refuse(NO_SAFE_CODE);
+        }
+        if !answering_allowed() {
+            return self.refuse(TOO_MANY_REQUESTS);
+        }
+        self.timestamp = timestamp;
+        self.state = PairState::RequestedByPeer;
+        self.deadline = Some(unix_secs() + PAIR_TIMEOUT_SECS);
+        self.exchange = Exchange {
+            commit: commit.to_string(),
+            ..Exchange::new()
+        };
+        let mut answer = pair_packet(true);
+        answer.set("nonce", hex(&self.exchange.mine));
+        Received::reply(answer)
+    }
+
+    /// Steps 2 and 3 of the [`Exchange`]. Each is taken once, and only by the
+    /// side and in the state it belongs to.
+    fn receive_nonce(&mut self, nonce: &str) -> Received {
+        let (Some(nonce), PairState::Requested, None) =
+            (unhex32(nonce), self.state, self.exchange.theirs)
+        else {
+            return Received::default();
+        };
+        self.exchange.theirs = Some(nonce);
+        let mut reveal = pair_packet(true);
+        reveal.set("reveal", hex(&self.exchange.mine));
+        Received::reply(reveal)
+    }
+
+    fn receive_reveal(&mut self, reveal: &str) -> Received {
+        if self.state != PairState::RequestedByPeer || self.has_code() {
+            return Received::default();
+        }
+        match unhex32(reveal) {
+            Some(nonce) if commitment(&nonce) == self.exchange.commit => {
+                self.exchange.theirs = Some(nonce);
+                Received::default()
+            }
+            _ => self.refuse(NO_SAFE_CODE),
+        }
     }
 
     pub fn reject_packet(&mut self) -> NetworkPacket {
         self.state = PairState::NotPaired;
         self.deadline = None;
-        let mut packet = NetworkPacket::new(PACKET_TYPE_PAIR);
-        packet.set("pair", false);
-        packet
+        pair_packet(false)
     }
 
     /// Applies an inbound `desklink.pair` packet.
@@ -122,20 +318,32 @@ impl PairingHandler {
     /// [`crate::device_links::local_goes_first`]. It is only consulted when both
     /// sides asked at once, and it is what stops a crossing request pairing two
     /// devices with no one having compared a key.
-    pub fn receive(&mut self, packet: &NetworkPacket, local_goes_first: bool) {
+    pub fn receive(&mut self, packet: &NetworkPacket, local_goes_first: bool) -> Received {
         if packet.packet_type != PACKET_TYPE_PAIR {
-            return;
+            return Received::default();
         }
         if packet.get_bool("pair") == Some(true) {
+            if let Some(nonce) = packet.get_str("nonce") {
+                return self.receive_nonce(nonce);
+            }
+            if let Some(reveal) = packet.get_str("reveal") {
+                return self.receive_reveal(reveal);
+            }
             match self.state {
                 // The discriminator is the timestamp, exactly as it is
                 // everywhere else: a *request* carries one, an *acceptance*
                 // does not.
                 PairState::Requested => match packet.get_i64("timestamp") {
                     // The peer answered us. This is the ordinary happy path.
+                    // It counts together with this person's own yes to the
+                    // code ([`Self::confirm`]), and never before there is one.
                     None => {
-                        self.state = PairState::Paired;
-                        self.deadline = None;
+                        if !self.has_code() {
+                            return self.refuse(NO_SAFE_CODE);
+                        }
+                        self.exchange.accepted = true;
+                        self.deadline = Some(unix_secs() + PAIR_TIMEOUT_SECS);
+                        self.finish_request();
                     }
                     // Both sides asked at once. Treating this as an acceptance
                     // — which is what the code did — completed the pairing with
@@ -151,9 +359,7 @@ impl PairingHandler {
                     // exists, and both sides derive the same key from it.
                     Some(timestamp) => {
                         if !local_goes_first && self.timestamp_is_plausible(timestamp) {
-                            self.timestamp = timestamp;
-                            self.state = PairState::RequestedByPeer;
-                            self.deadline = Some(unix_secs() + PAIR_TIMEOUT_SECS);
+                            return self.answer_request(packet, timestamp);
                         }
                     }
                 },
@@ -170,16 +376,14 @@ impl PairingHandler {
                 PairState::Paired => {}
                 PairState::NotPaired => {
                     let Some(timestamp) = packet.get_i64("timestamp") else {
-                        self.state = PairState::NotPaired;
-                        return;
+                        return Received::default();
                     };
+                    // Said, not swallowed: the peer would otherwise wait out
+                    // its timeout and nothing would name the clocks.
                     if !self.timestamp_is_plausible(timestamp) {
-                        self.state = PairState::NotPaired;
-                        return;
+                        return self.refuse(CLOCKS_DIFFER);
                     }
-                    self.timestamp = timestamp;
-                    self.state = PairState::RequestedByPeer;
-                    self.deadline = Some(unix_secs() + PAIR_TIMEOUT_SECS);
+                    return self.answer_request(packet, timestamp);
                 }
                 PairState::RequestedByPeer => {}
             }
@@ -187,6 +391,7 @@ impl PairingHandler {
             self.state = PairState::NotPaired;
             self.deadline = None;
         }
+        Received::default()
     }
 
     /// Whether a peer's request timestamp is close enough to this clock to be
@@ -226,27 +431,29 @@ impl PairingHandler {
         self.deadline
     }
 
-    pub fn verification_key(
-        local_public_der: &[u8],
-        remote_public_der: &[u8],
-        timestamp: i64,
-    ) -> String {
-        let mut first = local_public_der.to_vec();
-        let mut second = remote_public_der.to_vec();
-        if first < second {
-            std::mem::swap(&mut first, &mut second);
-        }
-        let mut bytes = Vec::new();
-        bytes.extend(first);
-        bytes.extend(second);
-        bytes.extend(timestamp.to_string().as_bytes());
-        let digest = hash(MessageDigest::sha256(), &bytes).expect("sha256 is available");
-        six_digits(&digest)
-    }
-
+    #[cfg(test)]
     pub fn timestamp(&self) -> i64 {
         self.timestamp
     }
+}
+
+/// The code: SHA-256 over a label, the two public keys (larger first), the
+/// asker's and the asked side's numbers, and the timestamp in decimal ASCII.
+/// The same vector is pinned on Android.
+fn verification_code(
+    a: &[u8],
+    b: &[u8],
+    asker_nonce: &[u8],
+    asked_nonce: &[u8],
+    timestamp: i64,
+) -> String {
+    let mut bytes = b"desklink-pair-code-v1".to_vec();
+    bytes.extend(a.max(b));
+    bytes.extend(a.min(b));
+    bytes.extend(asker_nonce);
+    bytes.extend(asked_nonce);
+    bytes.extend(timestamp.to_string().as_bytes());
+    six_digits(&hash(MessageDigest::sha256(), &bytes).expect("sha256 is available"))
 }
 
 /// A six-digit code both screens show during pairing: the first four digest
@@ -279,24 +486,17 @@ pub fn needs_pair_reconfirmation(
         && packet.get_i64("timestamp").is_some()
 }
 
-/// A pairing request that was dropped only because its timestamp is too far
-/// from this clock: nothing else leaves a `NotPaired` handler `NotPaired` when
-/// a request carrying a timestamp arrives. The caller says so (a refusal to the
-/// peer and words on the card) instead of letting the peer wait out its timeout.
-pub fn request_refused_for_clock(
-    previous_state: PairState,
-    current_state: PairState,
-    packet: &NetworkPacket,
-) -> bool {
-    previous_state == PairState::NotPaired
-        && current_state == PairState::NotPaired
-        && packet.get_bool("pair") == Some(true)
-        && packet.get_i64("timestamp").is_some()
-}
-
-/// What the card says when [`request_refused_for_clock`] holds. The wording is
-/// matched by `friendly_error`.
+/// What the card says when a request's timestamp is too far from this clock.
+/// The wording is matched by `friendly_error`.
 pub const CLOCKS_DIFFER: &str = "Pairing refused: the clocks of this computer and the device differ by more than 5 minutes. Set the clock of the device or computer to automatic";
+
+/// The peer sent no commitment, a wrong one, or accepted before there was a
+/// code: an older DeskLink, or a side that still thinks it is paired (the
+/// `pair:false` sent with this makes it forget, so asking again works).
+pub const NO_SAFE_CODE: &str = "Pairing refused: the other device could not show a safe code. Press Pair again. If it happens again, update DeskLink there, or pair with the QR code";
+
+pub const TOO_MANY_REQUESTS: &str =
+    "Pairing refused: too many pairing requests. Wait a minute, then try again";
 
 fn unix_secs() -> i64 {
     std::time::SystemTime::now()
@@ -311,42 +511,94 @@ mod tests {
 
     #[test]
     fn requested_pair_becomes_paired_when_peer_accepts() {
-        let mut handler = PairingHandler::new(false);
-        handler.request_packet().unwrap();
+        let (mut asker, mut asked) = compared();
+        let accepted = asked.accept_packet().unwrap();
+        asker.receive(&accepted, false);
+        assert_eq!(asker.state, PairState::Requested, "its person has not said");
+        assert_eq!(asker.confirm(), Ok(PairState::Paired));
+        assert_eq!(asked.state, PairState::Paired);
 
-        let mut accepted = NetworkPacket::new(PACKET_TYPE_PAIR);
-        accepted.set("pair", true);
-        handler.receive(&accepted, false);
+        // The other order: this person first, then the peer.
+        let (mut asker, mut asked) = compared();
+        assert_eq!(asker.confirm(), Ok(PairState::Requested));
+        asker.receive(&asked.accept_packet().unwrap(), false);
+        assert_eq!(asker.state, PairState::Paired);
+    }
 
-        assert_eq!(handler.state, PairState::Paired);
+    /// Two handlers after the whole exchange: both have a code to show.
+    fn compared() -> (PairingHandler, PairingHandler) {
+        let (mut asker, mut asked) = (PairingHandler::new(false), PairingHandler::new(false));
+        let request = asker.request_packet().unwrap();
+        let answer = asked.receive(&request, false).reply.unwrap();
+        assert!(!asker.has_code() && !asked.has_code());
+        let reveal = asker.receive(&answer, false).reply.unwrap();
+        assert!(asked.receive(&reveal, false).reply.is_none());
+        (asker, asked)
+    }
+
+    /// The defence against a man in the middle (see [`Exchange`]): nobody is
+    /// paired without a code, a number that is not the committed one is
+    /// refused, and a second number does not replace the first.
+    #[test]
+    fn nobody_is_paired_without_a_code_that_neither_side_could_choose() {
+        // Accepted before there is a code: an impostor, or an older DeskLink.
+        let mut asker = PairingHandler::new(false);
+        asker.request_packet().unwrap();
+        assert!(asker.confirm().is_err());
+        let out = asker.receive(&pair_packet(true), false);
+        assert_eq!(asker.state, PairState::NotPaired);
+        assert_eq!(out.problem, Some(NO_SAFE_CODE));
+        assert_eq!(out.reply.unwrap().get_bool("pair"), Some(false));
+
+        // Not the number that was committed to.
+        let mut asker = PairingHandler::new(false);
+        let mut asked = PairingHandler::new(false);
+        let request = asker.request_packet().unwrap();
+        asked.receive(&request, false);
+        assert!(asked.accept_packet().is_err(), "no code yet");
+        let mut other = pair_packet(true);
+        other.set("reveal", hex(&[7; 32]));
+        assert_eq!(asked.receive(&other, false).problem, Some(NO_SAFE_CODE));
+        assert_eq!(asked.state, PairState::NotPaired);
+
+        // A second answer changes nothing.
+        let (mut asker, asked) = compared();
+        let code = asker.code(b"a", b"b");
+        let mut again = pair_packet(true);
+        again.set("nonce", hex(&[7; 32]));
+        assert!(asker.receive(&again, false).reply.is_none());
+        assert_eq!(asker.code(b"a", b"b"), code);
+        assert_eq!(asked.code(b"b", b"a"), code, "and both show the same");
+
+        // An older DeskLink's request has no commitment.
+        let mut old = pair_packet(true);
+        old.set("timestamp", unix_secs());
+        let mut asked = PairingHandler::new(false);
+        assert_eq!(asked.receive(&old, false).problem, Some(NO_SAFE_CODE));
+        assert_eq!(asked.state, PairState::NotPaired);
+    }
+
+    #[test]
+    fn only_so_many_requests_are_answered_in_a_minute() {
+        let mut answered = Vec::new();
+        assert!((0..10).all(|_| may_answer(&mut answered, 100)));
+        assert!(!may_answer(&mut answered, 159));
+        assert!(may_answer(&mut answered, 160));
     }
 
     #[test]
     fn peer_pair_request_waits_for_local_acceptance() {
-        let mut handler = PairingHandler::new(false);
-        let mut request = NetworkPacket::new(PACKET_TYPE_PAIR);
-        request.set("pair", true);
-        request.set("timestamp", unix_secs());
-
-        handler.receive(&request, false);
-
+        let (_, handler) = compared();
         assert_eq!(handler.state, PairState::RequestedByPeer);
         assert!(handler.timestamp() > 0);
     }
 
     #[test]
-    fn requesting_pair_while_peer_request_is_pending_accepts_it() {
-        let mut handler = PairingHandler::new(false);
-        let mut request = NetworkPacket::new(PACKET_TYPE_PAIR);
-        request.set("pair", true);
-        request.set("timestamp", unix_secs());
-        handler.receive(&request, false);
-
-        let accept = handler.request_packet().unwrap();
-
-        assert_eq!(handler.state, PairState::Paired);
-        assert_eq!(accept.get_bool("pair"), Some(true));
-        assert_eq!(accept.get_i64("timestamp"), None);
+    fn asking_back_does_not_accept_the_peers_request() {
+        let (_, mut handler) = compared();
+        assert!(handler.request_packet().is_err());
+        assert_eq!(handler.state, PairState::RequestedByPeer);
+        assert!(handler.accept_packet().is_ok(), "only the answer does");
     }
 
     /// Android treats an incoming pair request from a trusted device as a hard
@@ -494,12 +746,10 @@ mod tests {
 
     #[test]
     fn a_completed_pairing_has_no_deadline_left_to_fire() {
-        let mut asker = PairingHandler::new(false);
-        let request = asker.request_packet().unwrap();
-        let mut asked = PairingHandler::new(false);
-        asked.receive(&request, false);
+        let (mut asker, mut asked) = compared();
         let acceptance = asked.accept_packet().expect("a prompt is outstanding");
         asker.receive(&acceptance, false);
+        asker.confirm().unwrap();
 
         assert_eq!(asker.state, PairState::Paired);
         assert_eq!(asked.state, PairState::Paired);
@@ -512,13 +762,17 @@ mod tests {
     }
 
     #[test]
-    fn verification_key_is_order_independent() {
-        let first = PairingHandler::verification_key(b"aaa", b"bbb", 42);
-        let second = PairingHandler::verification_key(b"bbb", b"aaa", 42);
+    fn the_code_is_the_same_from_either_side() {
+        let first = verification_code(b"aaa", b"bbb", &[1; 32], &[2; 32], 42);
+        let second = verification_code(b"bbb", b"aaa", &[1; 32], &[2; 32], 42);
         assert_eq!(first, second);
         // Pinned on Android too (PairingHandlerTest): the first four digest
         // bytes, big-endian, mod 10^6.
-        assert_eq!(first, "087037");
+        assert_eq!(first, "112148");
+        assert_eq!(
+            commitment(&[1; 32]),
+            "9df17fc4c43757d6ccbe6790f4611e8b5c855aff9f72e36a7911c909192bf39c"
+        );
     }
 
     #[test]
