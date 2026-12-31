@@ -120,6 +120,7 @@ public class NotificationReceiver extends NotificationListenerService {
         for (NotificationListener listener : new ArrayList<>(listeners)) {
             listener.onListenerDisconnected();
         }
+        org.desklink.mobile.helpers.PluginAccess.changed();
         // Android may leave the listener unbound after this; ask for it back (rate limited, only while access is on).
         org.desklink.mobile.helpers.ListenerRebind.INSTANCE.requestIfNeeded(getApplicationContext(), false);
     }

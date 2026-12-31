@@ -212,7 +212,16 @@ class DeskSettingsPlugin : Plugin() {
     fun set(key: String, value: Boolean) {
         val packet = requestPacket(key, value) ?: return
         pending = pending + (key to value)
-        pendingAt[key] = android.os.SystemClock.elapsedRealtime()
+        val asked = android.os.SystemClock.elapsedRealtime()
+        pendingAt[key] = asked
+        // No report brought the asked value: the switch goes back to what the desk says, and that is said.
+        android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({
+            if (pendingAt[key] == asked && pending[key] == value) {
+                pending = pending - key
+                org.desklink.mobile.ui.surfaces.DeskSurfaces.refresh(context)
+                org.desklink.mobile.ui.compose.components.DeskToast.show(context, context.getString(org.desklink.mobile.R.string.desk_setting_not_changed, device.name), true)
+            }
+        }, PENDING_MAX_MS)
         org.desklink.mobile.ui.surfaces.DeskSurfaces.refresh(context)
         device.sendPacket(packet, object : org.desklink.mobile.UserActionCallback() {
             override fun onSuccess() = Unit

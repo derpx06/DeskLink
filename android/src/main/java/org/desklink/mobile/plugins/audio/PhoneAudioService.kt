@@ -119,7 +119,14 @@ class PhoneAudioService : Service() {
     private fun startForegroundCompat(notification: android.app.Notification, sound: Boolean) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
             val type = if (sound) ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION else ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE
-            startForeground(NOTIFICATION_ID, notification, type)
+            try {
+                startForeground(NOTIFICATION_ID, notification, type)
+            } catch (refused: RuntimeException) {
+                // Refused, it must still go to the foreground before it stops, or Android ends the whole app and every link with it
+                // (as in PhoneScreenCaptureService.enterForeground).
+                runCatching { startForeground(NOTIFICATION_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE) }
+                throw refused
+            }
         } else {
             startForeground(NOTIFICATION_ID, notification)
         }

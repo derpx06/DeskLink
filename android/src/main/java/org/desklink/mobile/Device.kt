@@ -350,6 +350,8 @@ class Device : PacketReceiver {
                 pairingCallbacks.forEach(PairingCallback::incomingPairRequest)
             }
 
+            override fun codeReady() = pairingCallbacks.forEach(PairingCallback::codeReady)
+
             override fun pairingSuccessful() {
                 Log.i("Device", "pairing successful, adding to trusted devices list")
 
@@ -486,7 +488,8 @@ class Device : PacketReceiver {
 
         val noti = NotificationCompat.Builder(context, NotificationHelper.Channels.PAIRING)
             .setContentTitle(res.getString(R.string.pairing_request_from, name))
-            .setContentText(res.getString(R.string.pairing_verification_code, verificationKey))
+            // None when it scanned the QR code this device shows: that proved it.
+            .setContentText(verificationKey?.let { res.getString(R.string.pairing_verification_code, it) } ?: res.getString(R.string.pair_requested))
             .setTicker(res.getString(R.string.pair_requested))
             .setSmallIcon(R.drawable.ic_notification)
             .setContentIntent(pendingIntent)
@@ -697,7 +700,7 @@ class Device : PacketReceiver {
             val now = android.os.SystemClock.elapsedRealtime()
             val (stale, fresh) = batch.partition { now - it.queuedAt > PENDING_FEATURE_MAX_AGE_MS }
             failExpired(stale)
-            fresh.forEach { queued -> sendPacketBlocking(queued.packet, queued.callback, false, queued.queuedAt) }
+            fresh.forEach { queued -> sendPacketBlocking(queued.packet, queued.callback, false, queued.queuedAt, flushing = true) }
             if (webRtcTransport?.isReadyForPackets() != true) break
             // A channel that is closed while the transport is ready (events down, control up) hands each packet straight
             // back to this queue: no progress, so stop and keep them for the next feature-ready instead of spinning.
@@ -1380,13 +1383,17 @@ class Device : PacketReceiver {
         sendPayloadFromSameThread: Boolean
     ): Boolean = sendPacketBlocking(np, callback, sendPayloadFromSameThread, null)
 
-    /** [queuedAt]: when the packet was first queued (outbound or offline queue), so a re-queue never restarts its 30 s. */
+    /**
+     * [queuedAt]: when the packet was first queued (outbound or offline queue), so a re-queue never restarts its 30 s.
+     * [flushing]: it waited for the link and goes now that the peer was heard; under [sendOrderLock], so nothing here may wait.
+     */
     @WorkerThread
     private fun sendPacketBlocking(
         np: NetworkPacket,
         callback: SendPacketStatusCallback,
         sendPayloadFromSameThread: Boolean,
         queuedAt: Long?,
+        flushing: Boolean = false,
     ): Boolean {
         // Bootstrap packets are deliberately independent of the feature
         // capability list.  In particular, the signed WebRTC SDP/ICE packet
@@ -1516,7 +1523,7 @@ class Device : PacketReceiver {
             }
             val remoteInput = np.type == DeskLinkProtocol.PACKET_TYPE_MOUSEPAD_REQUEST
             // A person's tap on a link that has been silent (a desk that slept or crashed): ask first, never write into a dead channel (AV2).
-            if (callback is UserActionCallback && queuedAt == null && !remoteInput &&
+            if (callback is UserActionCallback && !flushing && !remoteInput &&
                 runCatching { DeskLinkApplication.getInstance().webRtcCoordinator(deviceId)?.preflight() }.getOrNull() == false
             ) {
                 callback.onFailure(IllegalStateException("$name did not answer"))
@@ -1593,6 +1600,9 @@ class Device : PacketReceiver {
     }
 
     fun getPlugin(pluginKey: String): Plugin? = loadedPlugins[pluginKey]
+
+    /** Asked of Android now: the map is from the last load, and nothing is loaded again while the computer is away. */
+    fun waitsForPermission(pluginKey: String) = pluginsWithoutPermissions[pluginKey]?.checkRequiredPermissions() == false
 
     fun getPluginIncludingWithoutPermissions(pluginKey: String): Plugin? {
         return loadedPlugins[pluginKey] ?: pluginsWithoutPermissions[pluginKey]

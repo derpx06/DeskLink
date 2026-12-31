@@ -739,6 +739,8 @@ class NotificationsPlugin : Plugin(), NotificationReceiver.NotificationListener 
             sendFromBackground(intent)
         } catch (e: PendingIntent.CanceledException) {
             Log.w(TAG, "Notification action failed: its app cancelled it", e)
+            // As for one not found: the computer drops a card whose buttons do nothing.
+            key.let(::sendNotificationCancellation)
         }
     }
 

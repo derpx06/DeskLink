@@ -240,7 +240,7 @@ data class WebRtcRemoteSessionControlMessage(
     companion object {
         const val VERSION = 1
         const val MESSAGE_TYPE = "desklink.remote-session.v1"
-        private const val MAX_AGE_MILLIS = 60_000L
+        private const val MAX_AGE_MILLIS = 5 * 60 * 1000L // as the desktop's remote_message.rs, pairing, signaling and the handover
         /** Largest side of a computer's screen: the desk's `MAX_SCREEN_SIDE` (three 4K monitors are 11520 wide). */
         private const val MAX_SCREEN_SIDE = 16384
         val AUDIO_ACTIONS = setOf("mute", "unmute", "volume")

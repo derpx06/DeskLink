@@ -62,6 +62,8 @@ class TelephonyPlugin : Plugin(), NotificationReceiver.NotificationListener {
     /** The dialer's call notification: who, and its Decline / Hang up buttons. */
     @Volatile private var dialerNotification: StatusBarNotification? = null
     private var ringerMuted = false
+    /** The computer muted the microphone in this call: Android keeps that for every app until somebody undoes it. */
+    @Volatile private var micMuted = false
     private val approvals = CallApprovals()
 
     override val displayName: String
@@ -127,6 +129,7 @@ class TelephonyPlugin : Plugin(), NotificationReceiver.NotificationListener {
         unregister?.invoke()
         unregister = null
         restoreRinger()
+        restoreMicrophone()
         NotificationReceiver.WithService(context) { it.removeListener(this) }
     }
 
@@ -151,7 +154,10 @@ class TelephonyPlugin : Plugin(), NotificationReceiver.NotificationListener {
             restoreRinger()
             flags.silenced = false
         }
-        if (line == LineState.IDLE) flags.muted = false
+        if (line == LineState.IDLE) {
+            flags.muted = false
+            restoreMicrophone()
+        }
         identify()
         // Kept while off the hook, so an app restart mid-call keeps its id and timer.
         val live = CallTracker.toSave(tracker.calls).takeIf { line == LineState.OFFHOOK }
@@ -232,6 +238,8 @@ class TelephonyPlugin : Plugin(), NotificationReceiver.NotificationListener {
         }
 
         override fun muteRinger(): Boolean = runCatching {
+            // On vibrate or silent there is no ringing to stop, and undoing it afterwards would turn the sound on.
+            if (audio?.ringerMode != AudioManager.RINGER_MODE_NORMAL) return false
             audio?.adjustStreamVolume(AudioManager.STREAM_RING, AudioManager.ADJUST_MUTE, 0)
             ringerMuted = true
             true
@@ -240,6 +248,7 @@ class TelephonyPlugin : Plugin(), NotificationReceiver.NotificationListener {
         override fun setMicrophoneMute(mute: Boolean): Boolean = runCatching {
             val manager = audio ?: return false
             manager.isMicrophoneMute = mute
+            micMuted = manager.isMicrophoneMute
             // Some phones only honour this for their own dialer: report what actually happened.
             manager.isMicrophoneMute == mute
         }.getOrDefault(false)
@@ -308,6 +317,12 @@ class TelephonyPlugin : Plugin(), NotificationReceiver.NotificationListener {
     }
 
     fun denyCall(nonce: String?) = approvals.discard(nonce)
+
+    private fun restoreMicrophone() {
+        if (!micMuted) return
+        micMuted = false
+        runCatching { context.getSystemService(AudioManager::class.java)?.isMicrophoneMute = false }
+    }
 
     private fun restoreRinger() {
         if (!ringerMuted) return

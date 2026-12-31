@@ -107,6 +107,7 @@ public class SendFileActivity extends AppCompatActivity {
                         sendThenFinish(this, ThreadHelper::execute, () -> {
                             SharePlugin plugin = DeskLinkApplication.getInstance().getDevicePlugin(mDeviceId, SharePlugin.class);
                             if (plugin != null) plugin.sendUriList(uris);
+                            else runOnUiThread(() -> DeskToast.system(this, R.string.share_unavailable_toast));
                         });
                         break;
                     }

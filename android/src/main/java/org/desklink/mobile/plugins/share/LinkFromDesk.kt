@@ -49,6 +49,9 @@ object LinkFromDesk {
             androidx.core.content.ContextCompat.checkSelfPermission(context, android.Manifest.permission.POST_NOTIFICATIONS) !=
             android.content.pm.PackageManager.PERMISSION_GRANTED
         ) {
+            // Not lost without a word: the link itself, to be read, and why it could not be tapped.
+            val said = context.getString(R.string.link_from_desk, deskName) + ": " + url
+            android.os.Handler(android.os.Looper.getMainLooper()).post { org.desklink.mobile.ui.compose.components.DeskToast.show(context, said, true) }
             return
         }
         NotificationManagerCompat.from(context).notify(TAG, id, notification)

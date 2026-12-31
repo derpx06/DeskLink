@@ -377,7 +377,7 @@ class WebRtcFileTransferManager(
                         return
                     }
                     entry.restarts++
-                    val fresh = newSender(sender.wire, UUID.randomUUID().toString(), randomToken(), source, sender.filename, stat.size, stat.mtime, sender.metaForRestart(), sender.isSpooled(), emptyList())
+                    val fresh = newSender(currentWire ?: sender.wire, UUID.randomUUID().toString(), randomToken(), source, sender.filename, stat.size, stat.mtime, sender.metaForRestart(), sender.isSpooled(), emptyList())
                     entry.sender = fresh
                     sends[fresh.transferId] = entry
                     armTick()
@@ -410,7 +410,7 @@ class WebRtcFileTransferManager(
 
     /** The same transfer offered again (a busy receiver): the hashes already read go with it, so nothing stored is lost. */
     private fun cloneSender(old: FileSender) = newSender(
-        old.wire, old.transferId, old.token, old.sourceForRestart(), old.filename, old.totalSize, old.mtime, old.metaForRestart(), old.isSpooled(), old.hashesSnapshot(),
+        currentWire ?: old.wire, old.transferId, old.token, old.sourceForRestart(), old.filename, old.totalSize, old.mtime, old.metaForRestart(), old.isSpooled(), old.hashesSnapshot(),
     )
 
     private fun cleanupSend(id: String, sender: FileSender, keepSource: Boolean = false) {
