@@ -18,7 +18,7 @@
                     <DataTemplate x:DataType="x:String"><Button Content="{x:Bind}" Click="Act" HorizontalAlignment="Stretch" /></DataTemplate>
                 </ItemsRepeater.ItemTemplate>
             </ItemsRepeater>
-            <Grid x:Name="Answer" ColumnDefinitions="*,Auto" ColumnSpacing="8" Margin="0,6,0,0" Visibility="Collapsed">
+            <Grid x:Name="Answer" theme:Motion.Appear="True" ColumnDefinitions="*,Auto" ColumnSpacing="8" Margin="0,6,0,0" Visibility="Collapsed">
                 <TextBox x:Name="Reply" KeyDown="Typed" TextChanged="Drafted" AutomationProperties.Name="Reply" />
                 <Button Grid.Column="1" Content="Send" Style="{StaticResource AccentButtonStyle}" Click="Send" />
             </Grid>

@@ -48,6 +48,18 @@ public sealed partial class NowPlaying : UserControl
         Unloaded += (_, _) => { clock.Stop(); hush.Stop(); pull.Stop(); };
     }
 
+    /// <summary>In a narrow window the bar has a line of its own: beside the buttons there was no room left to pull it.</summary>
+    void Fit(object sender, SizeChangedEventArgs e)
+    {
+        if (small) return;
+        var tight = e.NewSize.Width < 600;
+        Grid.SetRow(Where, tight ? 1 : 0);
+        Grid.SetColumn(Where, tight ? 0 : 2);
+        Grid.SetColumnSpan(Where, tight ? 4 : 1);
+        Grid.SetColumnSpan(Words, tight ? 2 : 1);
+        Where.Margin = new(0, tight ? 8 : 0, 0, 0);
+    }
+
     /// <summary>For a narrow place: a smaller picture and no bar.</summary>
     public bool Small
     {

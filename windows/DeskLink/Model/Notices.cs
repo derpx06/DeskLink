@@ -9,6 +9,6 @@ public sealed record DeviceNotification(
 public sealed record NotificationWords(string App, string Title, string Words, string When);
 
 /// <summary>A row of the page: the first of an app that has several carries the app's heading.</summary>
-public sealed record ListedNotification(DeviceNotification Item, string? Lead, int Count);
+public sealed record ListedNotification(DeviceNotification Item, string? Lead, int Count, bool Apart = false);
 
 public sealed class NotificationEntry(string key, ListedNotification value) : Entry<ListedNotification>(key, value);

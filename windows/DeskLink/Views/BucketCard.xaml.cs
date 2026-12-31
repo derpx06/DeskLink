@@ -31,7 +31,7 @@ public sealed partial class BucketCard : UserControl
         Retry.Visibility = Show.If(on && bucket.Failed);
         Open.Visibility = More.Visibility = Show.If(on);
         Room.Visibility = Show.If(on);
-        Used.Value = bucket.Part;
+        Theme.Motion.Glide(Used, bucket.Part);
         Size.Text = bucket.Items == 0 ? "Nothing in it yet. Drop files here to put them on both." : bucket.Size;
         Problem.Visibility = Show.If(bucket.Problem is not null);
         ProblemTitle.Text = bucket.Problem?.Title ?? "";

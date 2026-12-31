@@ -765,7 +765,7 @@ fn pick_a_contact() -> gtk::Widget {
     let empty = clipboard::empty_state(
         ui_kit::empty_scenes::EmptyKind::Contacts,
         "No contact chosen",
-        "Choose one in the list to see its numbers and call or message from here.",
+        "Choose one in the list to call or message from here.",
     );
     empty.root.set_valign(gtk::Align::Center);
     empty.root.set_vexpand(true);

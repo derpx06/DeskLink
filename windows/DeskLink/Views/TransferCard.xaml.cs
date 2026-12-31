@@ -23,9 +23,12 @@ public sealed partial class TransferCard : UserControl
         What.Text = now.Name;
         Way.Glyph = now.Incoming ? "\uE896" : "\uE898";
         Bar.IsIndeterminate = words.Part is null;
-        Bar.Value = words.Part ?? 0;
-        Bar.ShowPaused = words.State is not null && !now.Preparing;
-        Part.Text = words.State ?? (words.Part is { } part ? $"{Math.Floor(part * 100)}%" : "");
+        Motion.Glide(Bar, words.Part ?? 0);
+        // Resting (paused, waiting), the words say why and the colour is quiet.
+        Part.Text = words.Part is { } part ? $"{Math.Floor(part * 100)}%" : "";
+        Part.Foreground = Show.Brush(words.State is null ? "DlAccentBrush" : "DlDimBrush", ActualTheme);
+        Bar.Foreground = Show.Brush(words.State is null ? "DlAccentBrush" : "DlHintBrush", ActualTheme);
+        Bar.Opacity = words.State is null ? 1 : .6;
         Line.Text = words.Pace.Length > 0 ? $"{words.Line} · {words.Pace}" : words.Line;
         AutomationProperties.SetName(Stop, $"Cancel {now.Name}");
         AutomationProperties.SetName(Bar, now.Name);
@@ -39,9 +42,15 @@ public sealed partial class TransferCard : UserControl
         foreach (var row in rows)
         {
             var card = list.Children.Cast<TransferCard>().FirstOrDefault(card => card.Id == row.Id);
-            if (card is null) list.Children.Add(card = new TransferCard());
+            if (card is null)
+            {
+                list.Children.Add(card = new TransferCard());
+                if (list.IsLoaded) Motion.Settle(card);
+            }
             card.Draw(row);
         }
+        // A line between them, none above the first.
+        for (var at = 0; at < list.Children.Count; at++) ((TransferCard)list.Children[at]).Row.BorderThickness = new(0, at == 0 ? 0 : 1, 0, 0);
         list.Visibility = Show.If(rows.Count > 0);
     }
 

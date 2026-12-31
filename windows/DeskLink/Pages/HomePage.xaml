@@ -101,7 +101,7 @@
                                 <Button x:Name="ByAddress" Content="Add by address" Click="ShowAddress" />
                             </StackPanel>
                             <!-- For a network that keeps devices from finding each other. -->
-                            <StackPanel x:Name="AddressRow" Spacing="8" Margin="0,8,0,0" MaxWidth="460" HorizontalAlignment="Left" Visibility="Collapsed">
+                            <StackPanel x:Name="AddressRow" theme:Motion.Appear="True" Spacing="8" Margin="0,8,0,0" MaxWidth="460" HorizontalAlignment="Left" Visibility="Collapsed">
                                 <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
                                     <TextBox x:Name="Address" MinWidth="200" MaxLength="255" PlaceholderText="192.168.1.20 or phone.local" IsSpellCheckEnabled="False" InputScope="Url"
                                              KeyDown="AddressKey" AutomationProperties.Name="The device's address, with a port if it has one" />
@@ -115,7 +115,7 @@
 
                 <StackPanel x:Name="Live" Spacing="16">
                     <!-- A device using this computer now: said here as in the tray, with the way to stop it. -->
-                    <Border x:Name="Session" Style="{StaticResource DlCard}" Padding="16,12" Visibility="Collapsed">
+                    <Border x:Name="Session" theme:Motion.Appear="True" Style="{StaticResource DlCard}" Padding="16,12" Visibility="Collapsed">
                         <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="14">
                             <Ellipse Width="8" Height="8" Fill="{ThemeResource DlBadBrush}" VerticalAlignment="Center" />
                             <TextBlock x:Name="SessionWords" Grid.Column="1" Style="{StaticResource DlBody}" TextWrapping="Wrap" VerticalAlignment="Center" />

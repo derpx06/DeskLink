@@ -269,6 +269,7 @@ public sealed partial class MainWindow : Window
 
     static void Badge(InfoBadge badge, int count)
     {
+        if (badge.Value > 0 && count > 0 && badge.Value != count) Motion.Beat(badge);
         badge.Value = count;
         badge.Visibility = Show.If(count > 0);
     }

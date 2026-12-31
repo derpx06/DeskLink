@@ -22,6 +22,7 @@ public sealed partial class NotificationsPage : Page
     {
         InitializeComponent();
         List.ItemsSource = rows;
+        Motion.Settles(List, rows);
         Loaded += (_, _) => { Desk.Changed += Draw; Draw(); };
         Unloaded += (_, _) => Desk.Changed -= Draw;
     }
@@ -37,9 +38,11 @@ public sealed partial class NotificationsPage : Page
     {
         if (Desk.Current is not { Notices: { } notices } now) return;
         device = now;
-        var listed = notices.Here ? Shown.GroupBy(item => item.Shown.App).SelectMany(app => app.Select((item, at) =>
-            // One alone needs no heading: its row names the app.
-            new ListedNotification(item, at == 0 && app.Count() > 1 ? app.Key : null, app.Count()))).ToList() : [];
+        var groups = notices.Here ? Shown.GroupBy(item => item.Shown.App).ToList() : [];
+        var listed = groups.SelectMany((app, nth) => app.Select((item, at) =>
+            // One alone needs no heading: its row names the app. After a group it stands apart, or it would read as one of them.
+            new ListedNotification(item, at == 0 && app.Count() > 1 ? app.Key : null, app.Count(),
+                app.Count() == 1 && nth > 0 && groups[nth - 1].Count() > 1))).ToList();
         rows.Follow(listed, row => row.Item.Id, (key, row) => new(key, row));
 
         Line.Text = notices.Line;

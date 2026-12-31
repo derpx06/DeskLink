@@ -99,7 +99,7 @@
         <find:FindPanel x:Name="Finder" Grid.Row="1" />
         <!-- What just happened, said once over whatever is shown; it goes by itself. -->
         <!-- Its own ground is see-through, and the page would show in the words. -->
-        <Border Grid.Row="1" VerticalAlignment="Bottom" HorizontalAlignment="Center" Margin="24" MaxWidth="640" CornerRadius="12" Background="{ThemeResource DlCardBrush}" Visibility="{x:Bind theme:Show.If(Said.IsOpen), Mode=OneWay}">
+        <Border Grid.Row="1" VerticalAlignment="Bottom" HorizontalAlignment="Center" Margin="24" MaxWidth="640" CornerRadius="12" Background="{ThemeResource DlCardBrush}" theme:Motion.Appear="True" Visibility="{x:Bind theme:Show.If(Said.IsOpen), Mode=OneWay}">
             <InfoBar x:Name="Said" IsOpen="False" CornerRadius="12" />
         </Border>
     </Grid>
