@@ -184,7 +184,7 @@ class FlowsBehaviourTest {
         val log = mutableListOf<String>()
         show { AboutScreen(about, onOpenUrl = { log += it }, onCopyDetails = { log += "copy" }, onLicensesClicked = { log += "licenses" }, onReplayTour = { log += "tour" }) }
         compose.onNodeWithText("Report a problem").performScrollTo().performClick()
-        compose.onNodeWithText("Licenses").performScrollTo().performClick()
+        compose.onNodeWithText("Licences").performScrollTo().performClick()
         compose.onNodeWithText("Welcome screen").performScrollTo().performClick()
         compose.onNodeWithText("Privacy policy").performScrollTo().performClick()
         assertEquals(listOf("https://example.org/bugs", "licenses", "tour", "https://example.org/privacy"), log)

@@ -1564,15 +1564,25 @@ fn next_envelope(events: &mpsc::Receiver<PeerEvent>, channel: WebRtcChannel) -> 
 /// (`do-timestamp`), and like it never waiting on the clock itself: a
 /// live `audiotestsrc` started on a running connection often sat in its
 /// own clock wait after two buffers, which `pipewiresrc` (pushed by
-/// PipeWire) never does. Bounded, so it cannot run on.
+/// PipeWire) never does. A buffer comes every 10 ms, as sound does: unpaced,
+/// all of it was sent and played within half a second, and a test that looked
+/// a moment later found a stream that had ended. Bounded, so it cannot run on.
 fn audio_source() -> gst::Element {
-    gst::ElementFactory::make("audiotestsrc")
+    let source = gst::ElementFactory::make("audiotestsrc")
         .property("is-live", false)
         .property("do-timestamp", true)
         .property("samplesperbuffer", 480i32)
-        .property("num-buffers", 2_000i32)
+        .property("num-buffers", 10_000i32)
         .build()
+        .unwrap();
+    source
+        .static_pad("src")
         .unwrap()
+        .add_probe(gst::PadProbeType::BUFFER, |_, _| {
+            std::thread::sleep(std::time::Duration::from_millis(10));
+            gst::PadProbeReturn::Ok
+        });
+    source
 }
 
 /// Waits until `peer` has an incoming audio pad, then plays it.
@@ -2502,8 +2512,12 @@ fn the_answerer_streams_screen_video_over_a_live_connection_and_stops_cleanly() 
     .expect("the answerer must be able to attach its screen to the negotiated section");
 
     assert!(wait_for_frames(&capture) > 0, "no video produced");
+    // Parked video never goes on; a busy computer needs seconds for the second picture.
     let early = capture.frames_sent();
-    std::thread::sleep(std::time::Duration::from_secs(2));
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(30);
+    while capture.frames_sent() <= early + 10 && std::time::Instant::now() < deadline {
+        std::thread::sleep(std::time::Duration::from_millis(50));
+    }
     assert!(
         capture.frames_sent() > early + 10,
         "video stalled once past the first packets (parked behind the transport?): {} -> {}",

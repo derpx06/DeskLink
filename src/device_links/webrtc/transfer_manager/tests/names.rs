@@ -308,7 +308,8 @@ fn blocks_for_matches_what_the_frames_carry() {
     assert_eq!(blocks_for(3 * BLOCK_BYTES + 1), 4);
 }
 
-#[cfg(unix)]
+// A Mac's file system refuses to make such a folder.
+#[cfg(all(unix, not(target_os = "macos")))]
 /// The checkpoint is JSON, so a source under a folder whose name is not UTF-8 is refused at the offer.
 #[test]
 fn a_source_under_a_non_utf8_folder_is_refused() {

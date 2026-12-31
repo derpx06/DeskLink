@@ -63,6 +63,7 @@ class TransfersWidget : FamilyWidget() {
                 v.setImageViewResource(R.id.t_icon, R.drawable.sym_upload_file)
             }
         }
+        DeskWidgets.capText(context, v, R.id.t_title to 14f, R.id.t_sub to 12f, R.id.t_bucket to 11f)
         v.setTextViewText(R.id.t_title, title)
         v.setTextViewText(R.id.t_sub, sub)
         val what = if (facts == null) context.getString(R.string.widget_transfers_label) else context.getString(R.string.widget_cd_transfers, name)

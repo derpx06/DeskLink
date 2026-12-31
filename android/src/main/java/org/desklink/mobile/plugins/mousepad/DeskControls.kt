@@ -93,6 +93,9 @@ import org.desklink.mobile.ui.compose.components.DeskToast
 import org.desklink.mobile.ui.compose.components.TextAndTrailing
 import org.desklink.mobile.ui.compose.tokens
 import org.desklink.mobile.ui.compose.components.rememberReducedMotion
+import org.desklink.mobile.ui.compose.pressable
+import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.layout.wrapContentHeight
 
 /** How a touch on the desk's picture acts. */
 enum class ControlMode {
@@ -261,15 +264,16 @@ fun DeskControls(
                             if (!nameOwnRow) Bar(Modifier.weight(1f, fill = false)) { NameBar(deviceName, rttMs, live, extend, bigText = bigText) }
                         }
                         // End: the red on its own tint, as everywhere a session is live; 48 dp to touch.
+                        val endSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
                         Box(
                             Modifier
                                 .heightIn(min = 48.dp)
-                                .clickable(role = Role.Button, onClick = onEnd)
+                                .clickable(interactionSource = endSource, indication = null, role = Role.Button, onClick = onEnd)
                                 .semantics { contentDescription = endLabel },
                             contentAlignment = Alignment.Center,
                         ) {
                             Row(
-                                Modifier.heightIn(min = 44.dp).background(c.endFill, androidx.compose.foundation.shape.CircleShape).padding(horizontal = 16.dp),
+                                Modifier.pressable(endSource, SegmentShape).heightIn(min = 44.dp).background(c.endFill, androidx.compose.foundation.shape.CircleShape).padding(horizontal = 16.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                             ) {
@@ -281,16 +285,17 @@ fun DeskControls(
                     if (nameOwnRow) Bar(Modifier.fillMaxWidth()) { NameBar(deviceName, rttMs, live, extend, bigText = bigText) }
                     // F2: Mirror | Extend, under the name (a computer's shares only: a phone or tablet is only ever mirrored).
                     if (!touchHolder) Bar {
-                        Row(Modifier.padding(3.dp).selectableGroup(), verticalAlignment = Alignment.CenterVertically) {
+                        Row(Modifier.padding(horizontal = 6.dp).selectableGroup(), verticalAlignment = Alignment.CenterVertically) {
                             val context = LocalContext.current
                             listOf(ScreenDisplay.MIRROR to R.string.remote_display_mirror, ScreenDisplay.EXTEND to R.string.remote_display_extend).forEach { (value, label) ->
                                 val selected = display == value
                                 val unavailable = value == ScreenDisplay.EXTEND && extendUnavailableOn != null
                                 val whyNot = if (unavailable) stringResource(R.string.remote_display_extend_unavailable, extendUnavailableOn.orEmpty()) else null
+                                val source = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
                                 Box(
                                     Modifier
                                         .heightIn(min = 48.dp)
-                                        .selectable(selected = selected, role = Role.RadioButton) {
+                                        .selectable(selected = selected, interactionSource = source, indication = null, role = Role.RadioButton) {
                                             // A tap on the greyed half says why.
                                             if (whyNot != null) DeskToast.show(context, whyNot, true) else onDisplay(value)
                                         }
@@ -302,9 +307,12 @@ fun DeskControls(
                                         style = org.desklink.mobile.ui.compose.DeskLinkType.metaSmall,
                                         fontWeight = FontWeight.SemiBold,
                                         color = if (unavailable) c.off else if (selected) c.onSelected else c.ink,
+                                        // 36 dp in the 48 dp bar: the pill sits 6 dp from the bar's edge on every side.
                                         modifier = Modifier
+                                            .pressable(source, SegmentShape)
                                             .background(if (selected) c.selected else Color.Transparent, SegmentShape)
-                                            .padding(horizontal = 14.dp, vertical = 8.dp),
+                                            .heightIn(min = 36.dp).wrapContentHeight()
+                                            .padding(horizontal = 16.dp, vertical = 4.dp),
                                     )
                                 }
                             }
@@ -339,7 +347,7 @@ fun DeskControls(
                                 ToolChip(if (soundOn) R.drawable.sym_volume_up else R.drawable.sym_volume_mute, stringResource(R.string.remote_desk_sound), selected = soundOn, toggle = true, onClick = onSound)
                             }
                             Box {
-                                PillIcon(R.drawable.sym_more_vert, stringResource(R.string.extra_options), onClick = onMore)
+                                ToolChip(R.drawable.sym_more_vert, stringResource(R.string.extra_options), onClick = onMore)
                                 moreMenu(compact)
                             }
                         }
@@ -354,7 +362,7 @@ fun DeskControls(
                             val scroll = rememberScrollState()
                             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.edgeFade(scroll).horizontalScroll(scroll).padding(horizontal = 3.dp).semantics { contentDescription = toolbarLabel }) {
                                 if (!extend) {
-                                    ModeSwitch(mode, onMode, condensed = false, touchHolder = touchHolder)
+                                    Box(Modifier.padding(start = 6.dp)) { ModeSwitch(mode, onMode, condensed = false, touchHolder = touchHolder) }
                                     Box(Modifier.padding(horizontal = 4.dp).size(1.dp, 22.dp).background(c.edge))
                                 }
                                 rest()
@@ -450,7 +458,7 @@ internal fun DeskNotice(
         }
         val action: @Composable () -> Unit = {
             if (actionLabel != null) {
-                Box(Modifier.heightIn(min = 48.dp).clickable(role = Role.Button, onClick = onAction), contentAlignment = Alignment.Center) {
+                Box(Modifier.heightIn(min = 48.dp).clip(SegmentShape).clickable(role = Role.Button, onClick = onAction), contentAlignment = Alignment.Center) {
                     Text(actionLabel, style = org.desklink.mobile.ui.compose.DeskLinkType.meta.copy(fontWeight = FontWeight.SemiBold), color = c.action, modifier = Modifier.padding(horizontal = 8.dp))
                 }
             }
@@ -528,11 +536,12 @@ internal fun PillText(
     onClick: () -> Unit,
 ) {
     val c = chrome()
+    val source = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
     Box(
         Modifier
             .heightIn(min = 48.dp)
             .widthIn(min = 48.dp)
-            .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
+            .clickable(interactionSource = source, indication = null, enabled = enabled, role = Role.Button, onClick = onClick)
             .padding(horizontal = 2.dp)
             .semantics {
                 this.selected = selected
@@ -552,6 +561,7 @@ internal fun PillText(
             },
             maxLines = 1,
             modifier = Modifier
+                .pressable(source, ButtonShape)
                 .heightIn(min = 36.dp)
                 .background(if (selected) c.selected else c.button, ButtonShape)
                 .padding(horizontal = 14.dp, vertical = 6.dp),
@@ -577,11 +587,12 @@ internal fun KeyCap(
 ) {
     val c = chrome()
     val ink = if (selected || locked) c.onSelected else if (enabled) c.ink else c.off
+    val source = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
     Box(
         Modifier
             .heightIn(min = 48.dp)
             .widthIn(min = 48.dp)
-            .combinedClickable(enabled = enabled, role = Role.Button, onLongClick = onLongClick, onClick = onClick)
+            .combinedClickable(interactionSource = source, indication = null, enabled = enabled, role = Role.Button, onLongClick = onLongClick, onClick = onClick)
             .semantics {
                 this.selected = selected || locked
                 description?.let { contentDescription = it }
@@ -591,6 +602,7 @@ internal fun KeyCap(
     ) {
         Box(
             Modifier
+                .pressable(source, ButtonShape)
                 .heightIn(min = 40.dp)
                 .widthIn(min = 44.dp)
                 .background(if (selected || locked) c.selected else c.key, ButtonShape)
@@ -609,13 +621,14 @@ internal fun KeyCap(
 internal fun ToolChip(@DrawableRes icon: Int, description: String, enabled: Boolean = true, selected: Boolean = false, toggle: Boolean = false, onClick: () -> Unit) {
     val c = chrome()
     val base = Modifier.size(48.dp)
+    val source = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
     Box(
-        (if (toggle) base.toggleable(value = selected, enabled = enabled, role = Role.Switch) { onClick() }
-        else base.clickable(enabled = enabled, role = Role.Button, onClick = onClick).semantics { this.selected = selected })
+        (if (toggle) base.toggleable(value = selected, interactionSource = source, indication = null, enabled = enabled, role = Role.Switch) { onClick() }
+        else base.clickable(interactionSource = source, indication = null, enabled = enabled, role = Role.Button, onClick = onClick).semantics { this.selected = selected })
             .semantics { contentDescription = description },
         contentAlignment = Alignment.Center,
     ) {
-        Box(Modifier.size(36.dp).background(if (selected) c.selected else c.button, androidx.compose.foundation.shape.CircleShape), contentAlignment = Alignment.Center) {
+        Box(Modifier.pressable(source, SegmentShape).size(36.dp).background(if (selected) c.selected else c.button, androidx.compose.foundation.shape.CircleShape), contentAlignment = Alignment.Center) {
             Icon(painterResource(icon), contentDescription = null, tint = if (selected) c.onSelected else if (enabled) c.ink else c.off, modifier = Modifier.size(20.dp))
         }
     }
@@ -738,7 +751,6 @@ private fun ModeSwitch(mode: ControlMode, onMode: (ControlMode) -> Unit, condens
     val shown = if (touchHolder) modes.filter { it.first != ControlMode.Trackpad } else modes
     Row(
         Modifier
-            .padding(start = 6.dp)
             // Drawn 4 dp in from the 48 dp touch height, so the bar's rounded end does not cut its corner.
             .drawBehind {
                 val inset = 4.dp.toPx()
@@ -750,17 +762,19 @@ private fun ModeSwitch(mode: ControlMode, onMode: (ControlMode) -> Unit, condens
         shown.forEach { (m, label, icon) ->
             val selected = mode == m
             val modeName = stringResource(label)
+            val source = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
             Box(
                 Modifier
                     .heightIn(min = 48.dp).widthIn(min = 48.dp)
-                    .selectable(selected = selected, role = Role.RadioButton) { onMode(m) }
+                    .selectable(selected = selected, interactionSource = source, indication = null, role = Role.RadioButton) { onMode(m) }
                     // Condensed (large text on a narrow screen): only the chosen mode keeps its word, the others their icon and a spoken name.
                     .then(if (condensed && !selected) Modifier.semantics { contentDescription = modeName } else Modifier),
                 contentAlignment = Alignment.Center,
             ) {
                 Row(
                     Modifier
-                        .padding(horizontal = 2.dp, vertical = 4.dp)
+                        .padding(horizontal = 4.dp, vertical = 4.dp)
+                        .pressable(source, SegmentShape)
                         .heightIn(min = 32.dp)
                         .background(if (selected) c.selected else Color.Transparent, SegmentShape)
                         .padding(start = 10.dp, end = 12.dp),

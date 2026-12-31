@@ -1,3 +1,10 @@
+desklink (0.4.0) unstable; urgency=medium
+
+  * A beta: safer pairing, laptop to laptop with Windows, and a polish of every
+    page (see the AppStream release notes).
+
+ -- derpx06 <manaskhairnar1511@gmail.com>  Thu, 31 Dec 2026 23:30:00 +0530
+
 desklink (0.3.0) unstable; urgency=medium
 
   * First public release, a beta (see the AppStream release notes).

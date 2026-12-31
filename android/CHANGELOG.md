@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.4.0 (beta)
+
+Safer pairing, home-screen widgets in the app's own look, and a round of polish. Update DeskLink on the computer too: pairing by
+code needs 0.4.0 on both.
+
+- Polish: touch feedback in the shape of what is touched (chips, terminal and desk keys, cards, rows), a light vibration when you choose something, one outline and one divider style for every list, switches that stay readable on the accent in dark, and text in empty pages that breaks into even lines. "Reduce motion" turns the movement off.
+- Moving files, on Files and Home, are rows of one card: arrow, name, percent, a thin bar, how it travels and a small cross; grey while paused.
+- Clearer states: an unavailable computer screen card is quiet instead of bright, "Keep awake" shows off when it is off at the computer, a finished terminal has Restart on its card, an empty Your devices page has a button to pair, and saved addresses say "Answered in 4 ms" or what to check.
+
 ## 0.3.0 (beta)
 
 The first public release. It works and is still being shaped; please report problems. LAN only: the

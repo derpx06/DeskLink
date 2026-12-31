@@ -120,7 +120,7 @@ mod tests {
     }
 
     /// The release notes use only the markup the dialog accepts, and are
-    /// the 0.3 notes: a version bump fails here until they are rewritten.
+    /// the 0.4 notes: a version bump fails here until they are rewritten.
     #[test]
     fn the_release_notes_are_markup_the_dialog_accepts() {
         let notes = release_notes();
@@ -133,7 +133,7 @@ mod tests {
             tags.iter().all(|tag| ["p", "ul", "li"].contains(tag)),
             "{tags:?}"
         );
-        assert!(VERSION.starts_with("0.3"));
+        assert!(VERSION.starts_with("0.4"));
     }
 
     /// One version, in every place a person or a package manager reads it:

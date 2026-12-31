@@ -67,6 +67,20 @@ pub(crate) fn open(daemon: &DaemonHandle, device: Option<&str>) {
 }
 
 /// The settings only this app has (the shared list is the Linux app's): group, title and what people type for it.
+#[cfg(target_os = "macos")]
+const OWN_ROWS: [(usize, &str, &str); 2] = [
+    (
+        0,
+        "Icon in the menu bar",
+        "tray status icon menu bar notch clock",
+    ),
+    (
+        5,
+        "Permissions",
+        "privacy security screen recording accessibility notifications local network allow macos",
+    ),
+];
+#[cfg(not(target_os = "macos"))]
 const OWN_ROWS: [(usize, &str, &str); 2] = [
     (0, "Icon by the clock", "tray status icon taskbar notification area system tray"),
     (2, "Full control", "administrator admin windows uac permission prompt lock screen password lid closed unattended \
@@ -348,11 +362,19 @@ mod tests {
     #[test]
     fn this_apps_own_settings_are_found() {
         let items: Vec<_> = own_rows().collect();
-        for (typed, title) in [
+        #[cfg(not(target_os = "macos"))]
+        let wanted = [
             ("full control", "Full control"),
             ("admin", "Full control"),
             ("tray", "Icon by the clock"),
-        ] {
+        ];
+        #[cfg(target_os = "macos")]
+        let wanted = [
+            ("permissions", "Permissions"),
+            ("accessibility", "Permissions"),
+            ("tray", "Icon in the menu bar"),
+        ];
+        for (typed, title) in wanted {
             let found = find::search(&items, typed);
             assert_eq!(items[found[0].items[0]].title, title, "{typed}");
         }

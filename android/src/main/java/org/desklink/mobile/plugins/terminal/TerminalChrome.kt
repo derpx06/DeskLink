@@ -44,6 +44,8 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import org.desklink.mobile.ui.compose.pressable
+import org.desklink.mobile.ui.compose.pressScale
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
@@ -345,7 +347,7 @@ internal fun KeyBar(
                         }
                     }
                 }
-                Row(Modifier.fillMaxWidth()) {
+                Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp)) {
                     val each = Modifier.weight(1f)
                     if (roomy) {
                         Key("esc", stringResource(R.string.terminal_key_escape), modifier = each) { onKey(KeyEvent.KEYCODE_ESCAPE) }
@@ -401,6 +403,7 @@ internal fun ArrowKey(@DrawableRes icon: Int, description: String, modifier: Mod
     val press by rememberUpdatedState(onPress)
     Box(
         modifier
+            .pressScale()
             .height(48.dp)
             .focusProperties { canFocus = false }
             .pointerInput(Unit) {
@@ -456,6 +459,7 @@ internal fun Key(
 ) {
     val latched = state != Sticky.OFF
     val view = LocalView.current
+    val source = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
     Box(
         modifier
             .widthIn(min = 48.dp)
@@ -463,6 +467,7 @@ internal fun Key(
             // Keys must never take focus: that would pull the keyboard away from the terminal.
             .focusProperties { canFocus = false }
             .combinedClickable(
+                interactionSource = source, indication = null,
                 onClick = { view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP); onClick() },
                 onLongClick = onLongClick,
             )
@@ -472,6 +477,7 @@ internal fun Key(
         Box(
             // A weighted key (the fixed first row) fills its share; the rest size to the label.
             (if (modifier == Modifier) Modifier.widthIn(min = 44.dp) else Modifier.padding(horizontal = 2.dp).fillMaxWidth())
+                .pressable(source, RoundedCornerShape(8.dp))
                 .height(40.dp)
                 .background(if (latched) TermAccent else TermKey, RoundedCornerShape(8.dp))
                 .border(1.dp, if (latched) TermAccent else TermEdge, RoundedCornerShape(8.dp))
@@ -494,15 +500,16 @@ internal fun Key(
 @Composable
 internal fun IconKey(@DrawableRes icon: Int, description: String, latched: Boolean = false, onClick: () -> Unit) {
     val view = LocalView.current
+    val source = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
     Box(
         Modifier
             .size(48.dp)
             .focusProperties { canFocus = false }
-            .clickable(role = Role.Button) { view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP); onClick() }
+            .clickable(interactionSource = source, indication = null, role = Role.Button) { view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP); onClick() }
             .semantics { contentDescription = description; if (latched) selected = true },
         contentAlignment = Alignment.Center,
     ) {
-        Box(Modifier.size(44.dp, 40.dp).background(if (latched) TermAccent else TermKey, RoundedCornerShape(8.dp))
+        Box(Modifier.pressable(source, RoundedCornerShape(8.dp)).size(44.dp, 40.dp).background(if (latched) TermAccent else TermKey, RoundedCornerShape(8.dp))
                 .border(1.dp, if (latched) TermAccent else TermEdge, RoundedCornerShape(8.dp)), contentAlignment = Alignment.Center) {
             Icon(painterResource(icon), contentDescription = null, tint = if (latched) TermOnAccent else TermText, modifier = Modifier.size(18.dp))
         }

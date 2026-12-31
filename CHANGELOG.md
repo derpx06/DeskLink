@@ -1,25 +1,37 @@
 # Changelog
 
-## 0.3.0 (beta)
+## 0.4.0 (beta)
 
-The first public release. It works and is still being shaped: expect rough
-edges and please report them. LAN only: the away-from-home relay is built but
-switched off.
+DeskLink for Windows 10 and 11, safer pairing, and a polish of every app. Still a beta, and LAN only. Update DeskLink on both
+devices: pairing by code needs 0.4.0 on each.
 
+- **DeskLink for Windows** (Windows 10 version 1809 or newer, and Windows 11; x64 and ARM64). The setup is not signed yet, so Windows says "unknown publisher". Not there yet: Extend, unlocking with one tap, Bluetooth calls, the phone's microphone in other apps, Do Not Disturb from the phone and volume per app.
+- A Mac app is in the source, built and tested by machine only; it is not released.
 - Linux, a polish of every page: messages have DeskLink's own look and sit over the page, not half over the sidebar; the battery is on the phone's name line; quick buttons are one width; progress glides instead of jumping, a new notification or moving file settles into place and a changed count gives a small beat (none of it with animations off); a lone notification no longer reads as part of the group above it; an open terminal's bar is one line; the note editor's bar is centred; Home, Files and the other pages share one left edge.
 - Files, on Linux and Windows: what moves is one calm card with a row per file (which way, name, percent, bar, one line of words, a cross to cancel); a paused file is grey.
 - Laptop to laptop, tried end to end between Linux and Windows: a laptop is drawn as a laptop on Linux too and has no Photo button there, its screen opens in a wide window on Windows, and Notifications and Contacts say what fits a computer. Text sent to a computer is now listed in its clipboard history, as from the device that sent it.
 - Fixed on Windows: a second copy of DeskLink in another folder no longer runs beside the first. Both used one identity and kept dropping each other's connection.
 - Windows, a polish: buttons give a little when pressed, new rows settle in and progress glides (none of it with animations off); the music bar has its own line in a narrow window.
 - **Pairing by code is safer, and both people now confirm it.** The six digits depend on a random number from each device, exchanged so that nobody between them can make both screens agree, and the device that asked is paired only after its person says the codes match too. Update DeskLink on both devices before pairing by code; with an older version on one of them, use the QR code. Devices already paired stay paired.
+- Android: a round of polish. Chips, keys, cards and rows answer a touch in their own shape, with a light vibration where something is chosen; lists share one card outline and one divider; progress and selection ease instead of jumping. With "Reduce motion" on, none of it moves.
+- Android: files on the move are one calm card with a row each: arrow, name, percent, a thin bar and a small cross. A paused one is grey.
+- Android: a computer screen card that cannot be used looks unavailable, a finished terminal has Restart on its own card, and an empty Your devices page offers to pair one.
 - Android: a ring from Find my phone can be stopped without unlocking the phone. The power button or a volume button ends it, as with a call, and Stop ringing is on the lock screen.
 - A request to pair waits a minute instead of 30 seconds, so there is time to compare the code on both devices, and an ended request says so.
 - Android: with two computers paired, Home and Notes show the notes of the computer you picked. They showed those of the first by name, so notes looked gone after a second computer was paired.
 - Android: a permission you allow is noticed at once. The setup card, the count in the notification and the Permissions page no longer say that something is missing after you gave it.
+- Android: the home-screen widgets wear the app's own look: each action has its colour from Home, the text is in the app's typeface, notes and transfers have a coloured tile, and "+4 more" is shown only where it fits. Cards in the app catch a soft light along the top edge, a terminal's folder and state share one line, and "48 ms" never breaks in two.
 - Fixed on every platform: files synced through the Bucket are marked as coming from another device on Windows; names that hide their real ending are cleaned in notes too; devices whose clocks are up to five minutes apart can share the screen; the same text copied again after a picture is sent again; a file that waited a day for a device says so instead of vanishing; "<" in a notification no longer cuts the rest of it.
 - Fixed on Linux: notifications work when DeskLink starts hidden at sign-in; reminders survive notes that cannot be opened; the trash can be reached when every note is in it.
 - Fixed on Windows: Ctrl shortcuts in the terminal work with a Russian, Greek or any other keyboard; "Save a copy" replaces the old file only once the new one is whole; an update asks about the firewall only until you have answered.
 - Fixed on Android: notes say when they could not be saved; a second photo or scan request no longer cancels itself, and a long scan has ten minutes; resuming the Bucket sends what waited; the microphone a computer muted is given back when the call ends.
+
+## 0.3.0 (beta)
+
+The first public release. It works and is still being shaped: expect rough
+edges and please report them. LAN only: the away-from-home relay is built but
+switched off.
+
 - Release polish: Home says when a phone is not sharing what plays (off by default, since it needs notification access there) and offers Ask on phone, instead of showing no player; Glide is off until you turn it on, with a Glide chip in Quick; the Offline card has Add by address (a typed address is only a candidate until the paired phone's certificate checks out); the Home hero tile and the Android Computer screen tile follow the accent and keep white text readable on every accent; no window has square corners (the Now playing and Phone screen windows included); the Phone screen window keeps Back, Home and Recents in a bar below the picture instead of over the phone's own controls; the welcome tour pages share one width and gap. The relay and TURN stay off in both apps, with nothing about them in Settings (Android's Helper servers page is hidden).
 - Any device can share with any other: a computer can show its screen to a phone, a tablet or another computer and take part in the other's, with sound if you choose. Asking to see a screen can also ask to control it, and you answer once (Allow view and control, View only, Always allow); a no is not asked again for ten minutes. A phone or tablet always shows as Mirror. When a share ends, the viewer is told why (stopped, locked or ended by the system). Pairing works from either side, a device you already trust can introduce two of your devices to each other (you confirm), per-device switches for clipboard, notifications and microphone, a Your devices page, and Bucket files now sync across more than two devices.
 - Any-to-any polish: when a computer shares more than one screen, the viewer shows a "Screen 1 of 2" button that switches between them; the pairing screen names a tablet by its real name, not its model code; the sidebar group reads DEVICE; laptops, desktops and TVs are drawn as a screen, not a phone; the two Home buttons stack on a narrow window instead of one being cut off; and wording says "this device", "Device name" and "Pair another device" wherever the other end may be a tablet or computer.

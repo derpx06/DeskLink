@@ -430,6 +430,8 @@ pub(crate) fn first_hide(dir: &std::path::Path) -> Option<Message> {
         "DeskLink is still running",
         if cfg!(windows) {
             "Closing the window keeps DeskLink connected in the background. Its icon is by the clock: right-click it to quit."
+        } else if cfg!(target_os = "macos") {
+            "Closing the window keeps DeskLink connected in the background. Its icon is in the menu bar: click it to quit."
         } else {
             "Closing the window keeps DeskLink connected in the background. Quit it from the tray or the app menu."
         },

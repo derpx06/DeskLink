@@ -1,6 +1,6 @@
 # Adding a platform (Windows, macOS)
 
-DeskLink's desk app runs on Linux (GTK) and Windows (`windows/`, a native window on `engine/`; its interface is `docs/ENGINE-API.md`). This page is the checklist for a port: what to write, what to reuse, what to advertise, how to package and how to check it. It follows the readiness restructure (`docs/READINESS-SCAN.md`); the Linux app itself is unchanged by it.
+DeskLink's desk app runs on Linux (GTK) and Windows (`windows/`, a native window on `engine/`; its interface is `docs/ENGINE-API.md`). The Mac's (`macos/`, `docs/MACOS.md`) is written the same way and waits for its first run on a Mac. This page is the checklist for a port: what to write, what to reuse, what to advertise, how to package and how to check it. It follows the readiness restructure (`docs/READINESS-SCAN.md`); the Linux app itself is unchanged by it.
 
 A port needs **a new UI plus OS adapters**. The engine (pairing, links, WebRTC negotiation, features, files, notes, terminals' wire) is reused as it is.
 
@@ -28,9 +28,9 @@ All traits live in `src/platform/services.rs` (read the doc comment of each: it 
 | 5 | `Power` | hold a "do not sleep" request; dropping the guard releases it | logind inhibitor | `SetThreadExecutionState` / power request | `IOPMAssertion` |
 | 6 | `LockControl` | `locked`, `idle_hint`, `lock`, `unlock`, `watch_resume` (main thread) | logind session | `LockWorkStation`, session notifications; unlock is usually not allowed: return `Err` | `CGSession`; unlock not allowed |
 | 7 | `Pty` | own the shell sessions of shared terminals (`start_watch`, `start_server`) | `device_links/pty/` (forkpty, a detached host) | ConPTY host | `forkpty` host (the Unix code mostly carries over) |
-| 8 | `Media` | list and control local players, pause and resume them for a call | MPRIS | System Media Transport Controls | MediaRemote |
+| 8 | `Media` | list and control local players, pause and resume them for a call | MPRIS | System Media Transport Controls | MediaRemote is private: ask Music and Spotify by Apple events |
 | 9 | `Tray` | show an indicator with a menu; `hosted()` says if it is really visible | StatusNotifierItem + dbusmenu | `Shell_NotifyIcon` | `NSStatusItem` |
-| 10 | `PeerBackend` | the WebRTC connection: offer/answer, ICE, the data channels (`WebRtcChannel`), selected path, screen and audio tracks. `create_peer` in `src/device_links/webrtc/peer_backend.rs` is the one place a backend is chosen | `webrtcbin` (`DesktopWebRtcPeer`) | libwebrtc or GStreamer on Windows | libwebrtc |
+| 10 | `PeerBackend` | the WebRTC connection: offer/answer, ICE, the data channels (`WebRtcChannel`), selected path, screen and audio tracks. `create_peer` in `src/device_links/webrtc/peer_backend.rs` is the one place a backend is chosen | `webrtcbin` (`DesktopWebRtcPeer`) | libwebrtc or GStreamer on Windows | GStreamer |
 
 Rules for every adapter:
 
@@ -72,12 +72,12 @@ Add the OS's own `cfg` where `device_links/caps.rs` (`compute_local`, which feed
 
 ## Identity and storage
 
-The frozen identifiers (`org.desklink.mobile`, `derx06.desklink.com`, the `desklink` executable, the `~/.config/desklink/` storage root) belong to Linux. A new OS picks its own config root (Windows `%APPDATA%\DeskLink`, macOS `~/Library/Application Support/DeskLink`) behind `config::` and keeps the file formats unchanged. `src/config.rs.in` and meson are Linux packaging; a port gets its own build file and does not touch them.
+The frozen identifiers (`org.desklink.mobile`, `derx06.desklink.com`, the `desklink` executable, the `~/.config/desklink/` storage root) belong to Linux. A new OS picks its own config root (Windows `%APPDATA%\DeskLink`, macOS `~/Library/Application Support/desklink`) behind `config::` and keeps the file formats unchanged. `src/config.rs.in` and meson are Linux packaging; a port gets its own build file and does not touch them.
 
 ## Packaging and signing
 
 * Windows (done: `windows/`): an Inno Setup installer for one person, no administrator needed; signing is still open; it brings GStreamer along; the firewall rule for TCP 1716-1764 and UDP 1716 is asked for on Home; autostart through the Run key.
-* macOS: a notarised, hardened-runtime app bundle with a Developer ID signature; entitlements for network client/server and screen recording; the Accessibility and Screen Recording permissions are asked from the person on first use (the adapter's `Err` text says what to enable); autostart through a login item.
+* macOS (written, `macos/bundle.py`): an app bundle and an image for each processor, GStreamer in it; a Developer ID signature, the hardened runtime and notarising when the credentials are there, ad hoc without (`docs/MACOS.md`, Signing); autostart through `SMAppService`.
 * Both: updates use the existing signed-manifest check (`docs/UPDATES.md`); the install source tells the person what to do and never installs by itself.
 
 ## Running the shared fixtures and checks

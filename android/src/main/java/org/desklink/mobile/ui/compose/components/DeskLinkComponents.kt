@@ -6,6 +6,7 @@
 
 package org.desklink.mobile.ui.compose.components
 
+import org.desklink.mobile.ui.compose.cardEdge
 import org.desklink.mobile.ui.compose.IconHues
 import org.desklink.mobile.ui.compose.DeskLinkMotion
 import org.desklink.mobile.ui.compose.DarkTokens
@@ -62,6 +63,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.LineBreak
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -115,7 +117,7 @@ fun GlyphSquircle(@DrawableRes icon: Int, modifier: Modifier = Modifier, size: D
         modifier
             .size(size)
             .background(t.surface2, shape)
-            .border(1.dp, t.hairline, shape),
+            .cardEdge(shape),
         contentAlignment = Alignment.Center,
     ) {
         Icon(
@@ -296,9 +298,10 @@ fun EmptyState(
             contentAlignment = Alignment.Center,
         ) { Icon(painterResource(icon), contentDescription = null, tint = ink, modifier = Modifier.size(38.dp)) }
         Spacer(Modifier.height(20.dp))
-        Text(title, style = DeskLinkType.stateTitle.copy(fontFamily = org.desklink.mobile.ui.compose.SerifFamily, fontSize = 28.sp, lineHeight = 30.sp, fontWeight = FontWeight.Normal, letterSpacing = (-0.5).sp), textAlign = TextAlign.Center)
+        Text(title, style = DeskLinkType.stateTitle.copy(fontFamily = org.desklink.mobile.ui.compose.SerifFamily, fontSize = 28.sp, lineHeight = 30.sp, fontWeight = FontWeight.Normal, letterSpacing = (-0.5).sp, lineBreak = LineBreak.Heading), textAlign = TextAlign.Center)
         Spacer(Modifier.height(6.dp))
-        Text(body, style = MaterialTheme.typography.bodyMedium, color = tokens.textDim, textAlign = TextAlign.Center)
+        // Balanced lines: a centred text that ends on one lone word looks like a mistake.
+        Text(body, style = MaterialTheme.typography.bodyMedium.copy(lineBreak = LineBreak.Heading), color = tokens.textDim, textAlign = TextAlign.Center)
         Spacer(Modifier.height(20.dp))
         action()
     }

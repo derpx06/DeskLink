@@ -14,7 +14,7 @@ ready, and the advisory is published once users can update.
 
 | Version | Supported |
 |---|---|
-| 0.3.x (beta) | Yes |
+| 0.4.x (beta) | Yes |
 | < 0.3 | No |
 
 The relay and TURN are compiled off in 0.3 (LAN only); the relay and TURN sections

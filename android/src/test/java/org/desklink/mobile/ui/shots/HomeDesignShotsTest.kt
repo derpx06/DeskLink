@@ -94,7 +94,7 @@ abstract class HomeDesignShots : ShotTest() {
         HomePage(
             busy().copy(
                 connection = DeviceConnection.AWAY, rttMs = 48, live = LiveSessions(screen = true, terminals = 2),
-                transfer = HomeTransfer("holiday-photos.zip", "42% · fast lane", 0.42f, upload = true), terminalAttention = true,
+                transfer = HomeTransfer("holiday-photos.zip", "fast, over Wi-Fi", 0.42f, upload = true), terminalAttention = true,
             ),
             noop,
         )

@@ -84,7 +84,7 @@ abstract class LegacyShots : ShotTest() {
         Box(Modifier.fillMaxSize().background(tokens.bg), contentAlignment = Alignment.BottomCenter) { DeskSnackbar("Saved to Notes", Modifier.padding(12.dp)) }
     }
 
-    private val hosts = listOf(CustomHostRow("192.168.1.20", "Pinged in 4 milliseconds"), CustomHostRow("my-pc.local", "Could not ping the computer"), CustomHostRow("office-desk.example.internal", "Pinging…"))
+    private val hosts = listOf(CustomHostRow("192.168.1.20", "Answered in 4 ms"), CustomHostRow("my-pc.local", "No answer. Check that DeskLink is open on it."), CustomHostRow("office-desk.example.internal", "Pinging…"))
     @Test fun addressesEmpty() = shoot("lg-addresses-empty") { CustomDevicesScreen(emptyList(), SnackbarHostState(), {}, { _, _ -> }, {}) }
     @Test fun addressesList() = shoot("lg-addresses") { CustomDevicesScreen(hosts, SnackbarHostState(), {}, { _, _ -> }, {}) }
     @Test fun addressDialog() = shoot("lg-address-dialog") { OverPage { AddressDialog(-1, hosts, {}, {}) } }

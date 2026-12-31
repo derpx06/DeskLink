@@ -4,11 +4,27 @@
 use serde_json::{json, Value};
 
 use crate::device_links::daemon::{DaemonCommand, DaemonHandle};
+use crate::find;
 use crate::present::guide::{self, Card, Do, Facts};
 use crate::present::needs::{self, PhoneFacts};
-use crate::{find, settings::TASKBAR_PAGE};
+#[cfg(not(target_os = "macos"))]
+use crate::settings::TASKBAR_PAGE;
+
+/// The icon in the menu bar.
+#[cfg(target_os = "macos")]
+fn corner() -> Card {
+    Card {
+        id: "top-bar",
+        icon: "desklink-keep-symbolic",
+        title: "DeskLink in the menu bar",
+        how: "Click its icon to send files, ring or lock in one click. Hold Command and drag it to move it.".into(),
+        not_now: None,
+        buttons: Vec::new(),
+    }
+}
 
 /// The icon by the clock, and how to keep it in sight.
+#[cfg(not(target_os = "macos"))]
 fn corner() -> Card {
     Card {
         id: "top-bar",

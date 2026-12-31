@@ -39,7 +39,8 @@ pub const OFFER_WAIT_SECS: i64 = 120;
 pub const ACCEPTED_VALID_SECS: i64 = 300;
 /// A pair request unanswered for this long (the pairing wait is 30 s) may be sent again.
 const ASK_AGAIN_SECS: i64 = 35;
-const MAX_NAME_CHARS: usize = 64;
+/// A longer name is refused; this computer's own is cut to it (`Config::local_device_info`).
+pub const MAX_NAME_CHARS: usize = 64;
 const MAX_OFFERS: usize = 8;
 const MAX_SEEN: usize = 256;
 

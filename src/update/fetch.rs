@@ -213,7 +213,7 @@ impl HttpsFetcher {
     }
 
     /// The TLS stream to `host`, whose certificate and name are checked.
-    #[cfg(not(windows))]
+    #[cfg(target_os = "linux")]
     fn secure(
         &self,
         host: &str,
@@ -240,9 +240,9 @@ impl HttpsFetcher {
             .map_err(|_| FetchError::Offline)
     }
 
-    /// The same by Windows itself: OpenSSL finds no trusted certificates there, and Windows fetches one it trusts only
-    /// when something asks for it.
-    #[cfg(windows)]
+    /// The same by Windows or macOS itself: OpenSSL finds no trusted certificates there, and Windows fetches one it trusts
+    /// only when something asks for it.
+    #[cfg(not(target_os = "linux"))]
     fn secure(
         &self,
         host: &str,
@@ -260,11 +260,15 @@ impl HttpsFetcher {
             .build()
             .map_err(|_| FetchError::Offline)?
             .connect(host, stream)
-            .map_err(|_| FetchError::Offline)
+            .map_err(|error| {
+                debug_log!("[DeskLink] No safe connection to {host}: {error}");
+                FetchError::Offline
+            })
     }
 }
 
 /// A socket whose every read and write is cut off at the shared deadline.
+#[cfg_attr(not(target_os = "linux"), derive(Debug))]
 struct Bounded {
     tcp: TcpStream,
     deadline: Instant,

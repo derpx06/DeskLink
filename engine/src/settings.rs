@@ -16,8 +16,13 @@ use crate::present::settings::{self, GROUPS, PARTS, ROWS};
 use crate::present::{about, history, updates, when, your_devices};
 use crate::state::need;
 
-/// The pages Windows has for what only it can change.
-const ABOUT_PAGE: &str = "ms-settings:about";
+/// The pages the system has for what only it can change.
+const ABOUT_PAGE: &str = if cfg!(target_os = "macos") {
+    "x-apple.systempreferences:com.apple.SystemProfiler.AboutExtension"
+} else {
+    "ms-settings:about"
+};
+#[cfg_attr(target_os = "macos", allow(dead_code))]
 pub(crate) const TASKBAR_PAGE: &str = "ms-settings:taskbar";
 
 /// `kind` is how it is drawn: "switch", "open" (leads somewhere), "button", "note", "step" (a need), "device", "edge",
@@ -128,6 +133,15 @@ impl Now<'_> {
                 ),
                 self.said(key, "open"),
             ],
+            "system_check" if cfg!(target_os = "macos") => vec![
+                row(
+                    "permissions",
+                    "open",
+                    "Permissions",
+                    "What macOS lets DeskLink do on this Mac",
+                ),
+                self.said(key, "open"),
+            ],
             "pair" | "downloads" | "history" | "system_check" | "logs" => {
                 vec![self.said(key, "open")]
             }
@@ -142,6 +156,12 @@ impl Now<'_> {
                 row["on"] = json!(crate::look::is_on(key));
                 vec![row]
             }
+            "tray" if cfg!(target_os = "macos") => vec![row(
+                key,
+                "note",
+                "Icon in the menu bar",
+                "Hold Command and drag it to move it. With many icons there, macOS can hide it behind the notch.",
+            )],
             "tray" => vec![button(
                 row(
                     key,
@@ -178,7 +198,7 @@ impl Now<'_> {
                 row["on"] = json!(config::keeps_screen_approval(self.id()));
                 let mut rows = vec![row];
                 // Computers do not know how to seal their keys for the helper.
-                if self.device.is_some_and(|device| matches!(device.device_type.as_str(), "phone" | "tablet")) {
+                if !cfg!(target_os = "macos") && self.device.is_some_and(|device| matches!(device.device_type.as_str(), "phone" | "tablet")) {
                     rows.push(self.full_control());
                 }
                 rows
@@ -492,7 +512,7 @@ pub(crate) fn place(daemon: &DaemonHandle, device: String, edge: Edge) {
 /// What pressing the row `key`, or its button, does here and leaves for the window.
 pub(crate) fn press(daemon: &DaemonHandle, device: &str, key: &str) -> Result<Value, String> {
     let folder = |path: Option<std::path::PathBuf>| {
-        let path = path.ok_or("Windows did not say where that folder is")?;
+        let path = path.ok_or("This computer did not say where that folder is")?;
         std::fs::create_dir_all(&path).map_err(|error| error.to_string())?;
         Ok(json!({ "open": path }))
     };

@@ -1,0 +1,7 @@
+DeskLink 0.4 beta (update the computer too):
+- Safer pairing: both people confirm the code
+- Home-screen widgets in the app's own colours and type
+- Files on the move are one calm card
+- Find my phone: stop the ring with the power or a volume button, without unlocking
+- A permission you allow is noticed at once
+- With two computers, Notes shows those of the one you picked

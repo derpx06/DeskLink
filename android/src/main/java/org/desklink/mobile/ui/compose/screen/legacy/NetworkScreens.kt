@@ -71,6 +71,8 @@ import org.desklink.mobile.ui.compose.components.DeskTextField
 import org.desklink.mobile.ui.compose.components.DialogAction
 import org.desklink.mobile.ui.compose.components.GroupRow
 import org.desklink.mobile.ui.compose.tokens
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 
 /** One address of the custom list and what the last check of it found (the words of the row; null while it is being checked is "Pinging…"). */
 class CustomHostRow(val address: String, val status: String)
@@ -131,9 +133,17 @@ fun CustomDevicesScreen(
                 Text(stringResource(R.string.type_address_body), style = DeskLinkType.lede, color = t.textDim)
                 // The field: a 2 dp accent ring and a soft halo while it has the keyboard.
                 val shape = RoundedCornerShape(24.dp)
+                val halo by androidx.compose.animation.core.animateFloatAsState(if (focused) 1f else 0f, androidx.compose.animation.core.tween(if (org.desklink.mobile.ui.compose.LocalReducedMotion.current) 0 else org.desklink.mobile.ui.compose.DeskLinkMotion.BASE), label = "halo")
+                val ring = t.accent
                 Box(
-                    Modifier.padding(top = 8.dp).fillMaxWidth().heightIn(min = 68.dp)
-                        .then(if (focused) Modifier.border(6.dp, t.accent.copy(alpha = 0.14f), RoundedCornerShape(30.dp)).padding(6.dp) else Modifier.padding(6.dp))
+                    // The halo is drawn outside the field, which keeps the width of the rows and the button.
+                    Modifier.padding(top = 14.dp, bottom = 6.dp).fillMaxWidth().heightIn(min = 56.dp)
+                        .drawBehind {
+                            if (halo > 0f) {
+                                val out = 3.dp.toPx()
+                                drawRoundRect(ring.copy(alpha = 0.14f * halo), androidx.compose.ui.geometry.Offset(-out, -out), androidx.compose.ui.geometry.Size(size.width + 2 * out, size.height + 2 * out), androidx.compose.ui.geometry.CornerRadius(27.dp.toPx()), androidx.compose.ui.graphics.drawscope.Stroke(6.dp.toPx()))
+                            }
+                        }
                         .background(t.surface, shape).border(if (focused) 2.dp else 1.dp, if (error != null) t.red else if (focused) t.accent else t.hairline, shape)
                         .padding(horizontal = 20.dp),
                     contentAlignment = Alignment.CenterStart,
@@ -158,7 +168,7 @@ fun CustomDevicesScreen(
                 // Saved addresses: tap to edit, the bin removes.
                 rows.forEachIndexed { i, row ->
                     Row(
-                        Modifier.fillMaxWidth().heightIn(min = 56.dp).background(if (row.address == editing) t.accentContainer else t.surface2, RoundedCornerShape(28.dp))
+                        Modifier.fillMaxWidth().heightIn(min = 56.dp).clip(RoundedCornerShape(24.dp)).background(if (row.address == editing) t.accentContainer else t.surface).border(1.dp, t.hairline, RoundedCornerShape(24.dp))
                             .clickable(role = Role.Button) { editing = row.address; text = row.address; error = null }.padding(start = 20.dp, end = 4.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {

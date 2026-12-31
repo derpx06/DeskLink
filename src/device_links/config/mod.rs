@@ -451,11 +451,13 @@ impl Config {
         &self.stored.device_id
     }
 
+    /// The name is cut to what an introduction may carry: a Mac's host name can be longer, and every device it is then
+    /// introduced to would refuse it.
     pub fn local_device_info(&self) -> DeviceInfo {
-        DeviceInfo::local(
-            self.stored.device_id.clone(),
-            self.stored.device_name.clone(),
-        )
+        let name: String = (self.stored.device_name.chars())
+            .take(crate::core::introductions::MAX_NAME_CHARS)
+            .collect();
+        DeviceInfo::local(self.stored.device_id.clone(), name.trim_end().to_string())
     }
 
     pub fn key(&self) -> &PKey<Private> {

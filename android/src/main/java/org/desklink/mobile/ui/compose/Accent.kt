@@ -87,7 +87,8 @@ fun DeskLinkColors.withAccent(a: AccentPalette): DeskLinkColors {
         val accent = a.dark
         copy(
             accent = accent, accentText = a.darkText, onAccent = ink,
-            accentContainer = accent.copy(alpha = 0.22f).compositeOver(bg),
+            // Over the card, not the page: a tonal button on a dark card was the same shade as the card. Dim words stay readable on it.
+            accentContainer = ensureContrast(accent.copy(alpha = 0.22f).compositeOver(surface), textDim, 4.5, surface),
             onAccentContainer = lerp(a.darkText, Color.White, 0.6f),
             primaryContainer = accent.copy(alpha = 0.38f).compositeOver(bg),
             onPrimaryContainer = lerp(a.darkText, Color.White, 0.75f),

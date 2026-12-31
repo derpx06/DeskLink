@@ -51,12 +51,13 @@ class FilesBehaviourTest {
         live: LiveTransfer? = null, files: List<TransferRecord>, actions: TransferActions, bucket: BucketView? = null,
         unsaved: List<UnpublishedFiles.Item> = emptyList(), sendAgain: List<SendAgain.Item> = emptyList(),
         onSendAgain: (String) -> Unit = {}, onDismissSendAgain: (String) -> Unit = {}, onRetry: (String) -> Unit = {}, onDiscard: (String) -> Unit = {},
+        alsoLive: List<Pair<LiveTransfer, () -> Unit>> = emptyList(),
     ) {
         BucketEngine.setViewsForTest(listOfNotNull(bucket).associateBy { it.deviceId })
         compose.setContent {
             DeskLinkFixedTheme(compose.activity, false) {
                 FilesTab(
-                    BucketUi(compose.activity, isConnected = { true }), "d1", "manas-82xf", live, files, 0, actions,
+                    BucketUi(compose.activity, isConnected = { true }), "d1", "manas-82xf", live, files, 0, actions, alsoLive = alsoLive,
                     unsaved = unsaved, sendAgain = sendAgain, onSendAgain = onSendAgain, onDismissSendAgain = onDismissSendAgain,
                     onRetryUnsaved = onRetry, onDiscardUnsaved = onDiscard,
                 )
@@ -71,10 +72,18 @@ class FilesBehaviourTest {
 
     @Test fun theRunningTransferHasOneCancelAndItWorks() {
         var cancelled = 0
-        show(LiveTransfer("holiday.mp4", true, 0.5f, "50%"), listOf(rec("a.pdf")), actions(cancel = { cancelled++ }))
-        compose.onAllNodesWithText("Cancel").assertCountEquals(1)
-        compose.onNodeWithText("Cancel").performClick()
+        show(LiveTransfer("holiday.mp4", true, 0.5f, "38 MiB/s"), listOf(rec("a.pdf")), actions(cancel = { cancelled++ }))
+        compose.onAllNodesWithContentDescription("Cancel holiday.mp4").assertCountEquals(1)
+        compose.onNodeWithContentDescription("Cancel holiday.mp4").performClick()
         assertEquals(1, cancelled)
+    }
+
+    @Test fun transfersThatGoOnAfterTheFirstEndedKeepTheirOwnCancel() {
+        val cancelled = mutableListOf<String>()
+        show(null, listOf(rec("a.pdf")), actions(), alsoLive = listOf("one.zip", "two.zip").map { LiveTransfer(it, true, 0.5f, "38 MiB/s") to { cancelled += it; Unit } })
+        compose.onNodeWithContentDescription("Cancel two.zip").performClick()
+        compose.onNodeWithContentDescription("Cancel one.zip").performClick()
+        assertEquals(listOf("two.zip", "one.zip"), cancelled)
     }
 
     @Test fun theEmptyStateTeachesAndItsButtonSends() {
@@ -124,9 +133,9 @@ class FilesBehaviourTest {
     @Test fun theBucketIsOneRowThatSaysWhereItStands() {
         val item = BucketItem("a.docx", 10, 5, null, BucketItem.State.SYNCED, null)
         show(null, listOf(rec("a.pdf")), actions(), BucketView("d1", "tree", Phase.UP_TO_DATE, listOf(item, item.copy(name = "b.docx", path = "b.docx")), emptyList(), null, 20, false, false, null))
-        compose.onNodeWithText("Up to date\u00A0· 2 items\u00A0· same on both").assertIsDisplayed()
+        compose.onNodeWithText("Up to date\u00A0· 2 items\u00A0· same\u00A0on\u00A0both").assertIsDisplayed()
         // One merged stop for the row, named with its status.
-        compose.onNodeWithContentDescription("Bucket, Up to date\u00A0· 2 items\u00A0· same on both").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Bucket, Up to date\u00A0· 2 items\u00A0· same\u00A0on\u00A0both").assertIsDisplayed()
     }
 
     @Test fun shareAndOpenWithGoToThatRow() {

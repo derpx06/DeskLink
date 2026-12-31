@@ -120,7 +120,7 @@ fun FileListRow(
             onClick = { if (unavailable) menu = true else actions.onOpen(record) },
             selected = selected, chevron = false, fileName = true, leadingSize = androidx.compose.ui.unit.DpSize(40.dp, 40.dp),
             onLongClick = { menu = true }, onLongClickLabel = moreLabel,
-            modifier = Modifier.semantics(mergeDescendants = true) { contentDescription = description },
+            modifier = Modifier.padding(horizontal = 14.dp).semantics(mergeDescendants = true) { contentDescription = description },
             leading = { FileThumb(kind, preview, record.name) },
             trailing = {
                 Box {
@@ -137,7 +137,8 @@ fun FileListRow(
                 }
             },
         )
-        if (divider) Hairline(Modifier.padding(start = 66.dp))
+        // Under the words: 14 dp in, the 40 dp picture and its 14 dp gap.
+        if (divider) Hairline(Modifier.padding(start = 68.dp))
     }
 }
 

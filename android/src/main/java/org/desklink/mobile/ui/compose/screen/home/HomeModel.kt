@@ -67,12 +67,18 @@ object HomeModel {
                         tr.resuming -> context.getString(R.string.home_transfer_resuming)
                         tr.failed -> context.getString(R.string.home_transfer_failed)
                         tr.finished -> context.getString(if (tr.upload) R.string.home_transfer_sent else R.string.home_transfer_received)
-                        else -> (tr.percent?.let { "$it%" } ?: context.getString(if (tr.upload) R.string.home_transfer_sending else R.string.home_transfer_receiving)) +
-                            (org.desklink.mobile.plugins.share.TransferNotification.laneWord(context, id, tr.upload, tr.title)?.let { " · $it" } ?: "")
+                        // The percent stands beside the name; the words are the way it travels.
+                        else -> org.desklink.mobile.plugins.share.TransferNotification.laneWord(context, id, tr.upload, tr.title)
+                            ?: context.getString(if (tr.upload) R.string.home_transfer_sending else R.string.home_transfer_receiving)
                     },
                     progress = if (tr.finished) 1f else tr.percent?.let { it / 100f },
                     upload = tr.upload,
                     active = !tr.finished && !tr.failed && !tr.saving,
+                    state = when {
+                        tr.failed -> org.desklink.mobile.ui.compose.screen.transfers.LiveState.FAILED
+                        tr.resuming -> org.desklink.mobile.ui.compose.screen.transfers.LiveState.PAUSED
+                        else -> org.desklink.mobile.ui.compose.screen.transfers.LiveState.RUNNING
+                    },
                 )
             },
             clipboardOn = device.isPluginEnabled(clipboardKey),

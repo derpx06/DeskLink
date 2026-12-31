@@ -181,7 +181,12 @@ pub(crate) type OwnedSocket = std::os::fd::OwnedFd;
 
 /// This process's UDP sockets bound to `port`, duplicated.
 pub(crate) fn udp_sockets_on(port: u16) -> Vec<OwnedSocket> {
-    let Ok(entries) = std::fs::read_dir("/proc/self/fd") else {
+    const OPEN: &str = if cfg!(target_os = "macos") {
+        "/dev/fd"
+    } else {
+        "/proc/self/fd"
+    };
+    let Ok(entries) = std::fs::read_dir(OPEN) else {
         return Vec::new();
     };
     entries
@@ -263,8 +268,31 @@ fn prefix_of(mask: IpAddr) -> u8 {
     }
 }
 
+/// The interfaces the way out goes through: the ones holding the address a socket to far away is given. Connecting a UDP
+/// socket sends nothing; both places are kept free for documentation (RFC 5737, RFC 3849).
+#[cfg(target_os = "macos")]
+pub(crate) fn default_route_interfaces() -> Vec<String> {
+    let ours: Vec<IpAddr> = [("0.0.0.0:0", "192.0.2.1:9"), ("[::]:0", "[2001:db8::1]:9")]
+        .iter()
+        .filter_map(|(here, there)| {
+            let socket = std::net::UdpSocket::bind(here).ok()?;
+            socket.connect(there).ok()?;
+            Some(socket.local_addr().ok()?.ip())
+        })
+        .collect();
+    let mut found: Vec<String> = interfaces()
+        .into_iter()
+        .filter(|one| ours.contains(&one.ip))
+        .map(|one| one.name)
+        .collect();
+    found.sort();
+    found.dedup();
+    found
+}
+
 /// The interfaces holding a default route, from `/proc/net/route` (IPv4)
 /// and `/proc/net/ipv6_route`.
+#[cfg(not(target_os = "macos"))]
 pub(crate) fn default_route_interfaces() -> Vec<String> {
     let read = |path: &str| std::fs::read_to_string(path).unwrap_or_default();
     let mut found = default_routes(&read("/proc/net/route"), &read("/proc/net/ipv6_route"));
@@ -274,6 +302,7 @@ pub(crate) fn default_route_interfaces() -> Vec<String> {
 }
 
 /// [`default_route_interfaces`] from the two files' text.
+#[cfg(any(test, not(target_os = "macos")))]
 pub(crate) fn default_routes(ipv4: &str, ipv6: &str) -> Vec<String> {
     let v4 = ipv4.lines().skip(1).filter_map(|line| {
         let cols: Vec<&str> = line.split_whitespace().collect();

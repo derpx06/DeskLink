@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<!-- Music and Spotify are asked what they play. -->
+	<key>com.apple.security.automation.apple-events</key>
+	<true/>
+	<!-- The microphone, while it is shared. -->
+	<key>com.apple.security.device.audio-input</key>
+	<true/>
+	<!-- GStreamer makes its picture and sound loops for this processor while it runs (ORC). -->
+	<key>com.apple.security.cs.allow-jit</key>
+	<true/>
+</dict>
+</plist>

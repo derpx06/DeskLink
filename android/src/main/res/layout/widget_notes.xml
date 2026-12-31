@@ -74,13 +74,17 @@
         android:paddingEnd="8dp">
 
         <ImageView
-            android:layout_width="20dp"
-            android:layout_height="20dp"
+            android:layout_width="32dp"
+            android:layout_height="32dp"
             android:importantForAccessibility="no"
+            android:background="@drawable/widget_tile_notes"
+            android:padding="7dp"
+            android:tint="@color/widget_hue_notes"
             android:src="@drawable/widget_ic_note" />
 
         <TextView
             android:id="@+id/n_row1_text"
+            android:fontFamily="@font/geist"
             android:layout_width="0dp"
             android:layout_height="wrap_content"
             android:layout_marginStart="10dp"
@@ -104,13 +108,17 @@
         android:paddingEnd="8dp">
 
         <ImageView
-            android:layout_width="20dp"
-            android:layout_height="20dp"
+            android:layout_width="32dp"
+            android:layout_height="32dp"
             android:importantForAccessibility="no"
+            android:background="@drawable/widget_tile_notes"
+            android:padding="7dp"
+            android:tint="@color/widget_hue_notes"
             android:src="@drawable/widget_ic_note" />
 
         <TextView
             android:id="@+id/n_row2_text"
+            android:fontFamily="@font/geist"
             android:layout_width="0dp"
             android:layout_height="wrap_content"
             android:layout_marginStart="10dp"
@@ -134,13 +142,17 @@
         android:paddingEnd="8dp">
 
         <ImageView
-            android:layout_width="20dp"
-            android:layout_height="20dp"
+            android:layout_width="32dp"
+            android:layout_height="32dp"
             android:importantForAccessibility="no"
+            android:background="@drawable/widget_tile_notes"
+            android:padding="7dp"
+            android:tint="@color/widget_hue_notes"
             android:src="@drawable/widget_ic_note" />
 
         <TextView
             android:id="@+id/n_row3_text"
+            android:fontFamily="@font/geist"
             android:layout_width="0dp"
             android:layout_height="wrap_content"
             android:layout_marginStart="10dp"
@@ -164,13 +176,17 @@
         android:paddingEnd="8dp">
 
         <ImageView
-            android:layout_width="20dp"
-            android:layout_height="20dp"
+            android:layout_width="32dp"
+            android:layout_height="32dp"
             android:importantForAccessibility="no"
+            android:background="@drawable/widget_tile_notes"
+            android:padding="7dp"
+            android:tint="@color/widget_hue_notes"
             android:src="@drawable/widget_ic_note" />
 
         <TextView
             android:id="@+id/n_row4_text"
+            android:fontFamily="@font/geist"
             android:layout_width="0dp"
             android:layout_height="wrap_content"
             android:layout_marginStart="10dp"
@@ -194,13 +210,17 @@
         android:paddingEnd="8dp">
 
         <ImageView
-            android:layout_width="20dp"
-            android:layout_height="20dp"
+            android:layout_width="32dp"
+            android:layout_height="32dp"
             android:importantForAccessibility="no"
+            android:background="@drawable/widget_tile_notes"
+            android:padding="7dp"
+            android:tint="@color/widget_hue_notes"
             android:src="@drawable/widget_ic_note" />
 
         <TextView
             android:id="@+id/n_row5_text"
+            android:fontFamily="@font/geist"
             android:layout_width="0dp"
             android:layout_height="wrap_content"
             android:layout_marginStart="10dp"
@@ -235,6 +255,7 @@
 
         <TextView
             android:id="@+id/n_message_text"
+            android:fontFamily="@font/geist"
             android:layout_width="0dp"
             android:layout_height="wrap_content"
             android:layout_marginStart="10dp"
@@ -248,9 +269,10 @@
 
     <TextView
         android:id="@+id/n_more"
+        android:fontFamily="@font/geist"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:paddingStart="38dp"
+        android:paddingStart="50dp"
         android:paddingEnd="8dp"
         android:textColor="@color/widget_text_dim"
         android:textSize="12sp"

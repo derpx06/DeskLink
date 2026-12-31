@@ -59,6 +59,9 @@ import org.desklink.mobile.ui.compose.LocalReducedMotion
 import org.desklink.mobile.ui.compose.REDUCE_MOTION_KEY
 import org.desklink.mobile.ui.compose.components.GroupRow
 import org.desklink.mobile.ui.compose.isHighContrast
+import org.desklink.mobile.ui.compose.pressScale
+import org.desklink.mobile.ui.compose.components.Haptic
+import org.desklink.mobile.ui.compose.components.rememberDeskHaptics
 import org.desklink.mobile.ui.compose.tokens
 
 @StringRes
@@ -190,10 +193,11 @@ internal fun AppearancePage(actions: SettingsActions) {
 @Composable
 private fun Card(content: @Composable () -> Unit) = GroupCard { Column(Modifier.padding(horizontal = 16.dp, vertical = 14.dp)) { content() } }
 
-/** A pill of choices on a quiet track: the chosen one fills with the accent (the colour cross-fades). Each choice is 48 dp to touch. */
+/** A pill of choices on a quiet track: the chosen one on the soft accent pill of every other switch (the colour cross-fades). Each choice is 48 dp to touch. */
 @Composable
 private fun Segmented(labels: List<String>, selected: Int, modifier: Modifier = Modifier, onSelect: (Int) -> Unit) {
     val t = tokens
+    val haptics = rememberDeskHaptics()
     // Very large text: the choices stack, each full width, so no word is cut.
     val stacked = androidx.compose.ui.platform.LocalDensity.current.fontScale > 1.3f
     val track = modifier.clip(if (stacked) DeskLinkShape.card else CircleShape).background(t.glassStrong, if (stacked) DeskLinkShape.card else CircleShape)
@@ -202,11 +206,11 @@ private fun Segmented(labels: List<String>, selected: Int, modifier: Modifier = 
         labels.forEachIndexed { i, label ->
             val on = i == selected
             val reduced = LocalReducedMotion.current
-            val fill by animateColorAsState(if (on) t.accent else Color.Transparent, tween(if (reduced) 0 else 250), label = "seg")
-            val ink by animateColorAsState(if (on) t.onAccent else t.textDim, tween(if (reduced) 0 else 250), label = "segInk")
+            val fill by animateColorAsState(if (!on) Color.Transparent else if (t.isHighContrast) t.accent else t.accent.copy(alpha = if (t.isDark) 0.28f else 0.18f), tween(if (reduced) 0 else 250), label = "seg")
+            val ink by animateColorAsState(if (!on) t.textDim else if (t.isHighContrast) t.onAccent else t.text, tween(if (reduced) 0 else 250), label = "segInk")
             Box(
                 Modifier.then(if (column) Modifier.fillMaxWidth() else Modifier.widthIn(min = 72.dp)).heightIn(min = 48.dp).clip(CircleShape).background(fill, CircleShape)
-                    .selectable(selected = on, role = Role.RadioButton, onClick = { onSelect(i) }).padding(horizontal = 16.dp),
+                    .selectable(selected = on, role = Role.RadioButton, onClick = { if (!on) haptics.perform(Haptic.TICK); onSelect(i) }).padding(horizontal = 16.dp),
                 contentAlignment = Alignment.Center,
             ) { Text(label, style = DeskLinkType.label, color = ink, maxLines = 1) }
         }
@@ -242,9 +246,10 @@ private fun Swatches(selected: AccentChoice, enabled: Boolean, modifier: Modifie
 @Composable
 private fun Swatch(on: Boolean, enabled: Boolean, name: String, disc: Modifier, onClick: () -> Unit, extra: @Composable () -> Unit = {}) {
     val t = tokens
-    val ring by animateDpAsState(if (on) 3.dp else 0.dp, tween(250), label = "ring")
+    val haptics = rememberDeskHaptics()
+    val ring by animateDpAsState(if (on) 3.dp else 0.dp, tween(if (LocalReducedMotion.current) 0 else 250), label = "ring")
     Box(
-        Modifier.size(48.dp).clip(CircleShape).selectable(selected = on, enabled = enabled, role = Role.RadioButton, onClick = onClick).semantics { contentDescription = name },
+        Modifier.size(48.dp).pressScale().clip(CircleShape).selectable(selected = on, enabled = enabled, role = Role.RadioButton, onClick = { haptics.perform(Haptic.TICK); onClick() }).semantics { contentDescription = name },
         contentAlignment = Alignment.Center,
     ) {
         Box(Modifier.size(40.dp).border(ring, if (on) t.text else Color.Transparent, CircleShape).padding(ring + 2.dp).then(disc), contentAlignment = Alignment.Center) {

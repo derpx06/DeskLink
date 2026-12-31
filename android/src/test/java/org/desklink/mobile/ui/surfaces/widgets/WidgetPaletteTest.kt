@@ -9,7 +9,9 @@ import androidx.test.core.app.ApplicationProvider
 import org.desklink.mobile.R
 import org.desklink.mobile.ui.compose.DarkTokens
 import org.desklink.mobile.ui.compose.DeskLinkColors
+import org.desklink.mobile.ui.compose.IconHues
 import org.desklink.mobile.ui.compose.LightTokens
+import org.desklink.mobile.ui.compose.hueTint
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -41,9 +43,25 @@ class WidgetPaletteTest {
         same("accent", R.color.widget_accent, t.accent)
         same("on accent", R.color.widget_on_accent, t.onAccent)
         same("tonal", R.color.widget_tonal, t.accentContainer)
-        same("tile", R.color.widget_tile, t.fill)
         same("glyph", R.color.widget_glyph, t.accentText)
         same("hairline", R.color.widget_hair, t.hairline)
+        // The icons wear Home's own hues (within the one step of 255 that rounding the mix to a hex value can cost).
+        fun near(name: String, res: Int, want: Color) {
+            val (a, b) = c.getColor(res) to want.toArgb()
+            for (shift in listOf(0, 8, 16, 24)) assertEquals("$name (${if (dark) "dark" else "light"}) ${Integer.toHexString(a)} / ${Integer.toHexString(b)}", ((b ushr shift) and 255).toFloat(), ((a ushr shift) and 255).toFloat(), 1f)
+        }
+        listOf(
+            Triple(IconHues.clipboard, R.color.widget_hue_clipboard, R.color.widget_hue_clipboard_tile),
+            Triple(IconHues.send, R.color.widget_hue_send, R.color.widget_hue_send_tile),
+            Triple(IconHues.notes, R.color.widget_hue_notes, R.color.widget_hue_notes_tile),
+            Triple(IconHues.terminals, R.color.widget_hue_terminals, R.color.widget_hue_terminals_tile),
+            Triple(IconHues.ring, R.color.widget_hue_ring, R.color.widget_hue_ring_tile),
+            Triple(IconHues.lock, R.color.widget_hue_lock, R.color.widget_hue_lock_tile),
+            Triple(IconHues.sound, R.color.widget_hue_sound, R.color.widget_hue_sound_tile),
+        ).forEach { (hue, glyph, tile) ->
+            near("glyph", glyph, t.hueTint(hue).glyph)
+            near("tile", tile, t.hueTint(hue).tile)
+        }
     }
 
     @Test fun lightIsTheAppsLightPalette() = check(false, LightTokens)

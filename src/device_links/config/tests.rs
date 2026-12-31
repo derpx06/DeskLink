@@ -1342,3 +1342,17 @@ fn a_phones_folders_are_its_own_and_go_with_the_pairing() {
         .is_empty());
     let _ = std::fs::remove_dir_all(dir);
 }
+
+/// A Mac's host name can be longer than an introduction may carry: devices it is introduced to would refuse it.
+#[test]
+fn this_computers_own_name_is_cut_to_what_an_introduction_carries() {
+    use crate::core::introductions::MAX_NAME_CHARS;
+    let dir = std::env::temp_dir().join(format!("desklink-name-{}", Uuid::new_v4()));
+    let mut config = Config::load_from_dir(dir.clone()).unwrap();
+    config.set_device_name_for_test(&"é".repeat(MAX_NAME_CHARS + 1));
+    let name = config.local_device_info().name;
+    assert_eq!(name, "é".repeat(MAX_NAME_CHARS));
+    config.set_device_name_for_test("Studio");
+    assert_eq!(config.local_device_info().name, "Studio");
+    let _ = fs::remove_dir_all(dir);
+}

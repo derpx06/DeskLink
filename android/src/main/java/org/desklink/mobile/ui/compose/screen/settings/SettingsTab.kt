@@ -53,6 +53,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.painterResource
@@ -114,7 +115,7 @@ import java.io.InputStreamReader
  * page's [route], optionally with a "#anchor" (a part of a long page: "sharing#files"), or "advanced/network".
  */
 enum class SettingsPage(val route: String, @StringRes val title: Int, @StringRes val summary: Int, @DrawableRes val icon: Int, val hue: androidx.compose.ui.graphics.Color) {
-    DEVICE("device", R.string.sg_device, R.string.sg_device_summary, R.drawable.sym_desktop_windows, IconHues.computer),
+    DEVICE("device", R.string.sg_device, R.string.sg_device_summary, R.drawable.ic_device_phone_32dp, IconHues.computer),
     SHARING("sharing", R.string.sg_sharing, R.string.sg_sharing_summary, R.drawable.sym_share, IconHues.link),
     CONTROL("control", R.string.sg_control, R.string.sg_control_summary, R.drawable.sym_mouse, IconHues.bucket),
     PRIVACY("privacy", R.string.sg_privacy, R.string.sg_privacy_summary, R.drawable.sym_shield, IconHues.lock),
@@ -453,7 +454,7 @@ private fun PageRow(page: SettingsPage, roomy: Boolean, summary: String, needsOk
     }
     val lit by androidx.compose.animation.core.animateFloatAsState(if (flash) 1f else 0f, androidx.compose.animation.core.tween(if (reduced) 0 else 600), label = "needs-ok")
     Row(
-        Modifier.fillMaxWidth().bringIntoViewRequester(bring).then(if (selected) Modifier.background(t.accentContainer) else if (lit > 0f) Modifier.background(t.accentContainer.copy(alpha = t.accentContainer.alpha * lit)) else Modifier)
+        Modifier.fillMaxWidth().bringIntoViewRequester(bring).rowWash(t.accentContainer, if (selected) 1f else lit)
             .semantics { if (selected) this.selected = true }.clickable(role = Role.Button, onClick = onClick).heightIn(min = 64.dp).padding(horizontal = 16.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
@@ -468,12 +469,21 @@ private fun PageRow(page: SettingsPage, roomy: Boolean, summary: String, needsOk
     }
 }
 
+/** The open or pointed-at row of a card: a rounded wash 6 dp inside its edges (a full-width band ran over the card's outline and corners). */
+private fun Modifier.rowWash(color: androidx.compose.ui.graphics.Color, strength: Float): Modifier = if (strength <= 0f) this else drawBehind {
+    val inset = 6.dp.toPx()
+    drawRoundRect(
+        color.copy(alpha = color.alpha * strength), androidx.compose.ui.geometry.Offset(inset, inset),
+        androidx.compose.ui.geometry.Size(size.width - inset * 2, size.height - inset * 2), androidx.compose.ui.geometry.CornerRadius(18.dp.toPx()),
+    )
+}
+
 /** "Get started guide" as the last row of the list's group. */
 @Composable
 private fun GuideRow(roomy: Boolean, selected: Boolean, onClick: () -> Unit) {
     val t = tokens
     Row(
-        Modifier.fillMaxWidth().then(if (selected) Modifier.background(t.accentContainer) else Modifier)
+        Modifier.fillMaxWidth().rowWash(t.accentContainer, if (selected) 1f else 0f)
             .semantics { if (selected) this.selected = true }.clickable(role = Role.Button, onClick = onClick).heightIn(min = 64.dp).padding(horizontal = 16.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
@@ -569,7 +579,8 @@ private fun DeskSwitch(desk: DeskSettings, actions: SettingsActions, key: String
         title,
         icon = icon,
         subtitle = subtitle,
-        checked = on,
+        // Off at the computer (or not possible there) is off, whatever was once chosen: an "on" switch over "Off on X" contradicts itself.
+        checked = on && !notAllowedHere && !notAvailable,
         enabled = live && !pending && !notAllowedHere && !notAvailable,
         onClick = { actions.onDeskSetting(key, !on) },
         // Not while saving: that answers itself in a moment.
@@ -749,7 +760,7 @@ private fun NotificationsGroup(desk: DeskSettings?, actions: SettingsActions, pr
         GroupRow(
             stringResource(R.string.select_ringtone),
             icon = R.drawable.sym_vibration,
-            subtitle = ringtoneTitle,
+            subtitle = ringtoneTitle.ifEmpty { null },
             onClick = {
                 val intent = Intent(RingtoneManager.ACTION_RINGTONE_PICKER)
                     .putExtra(RingtoneManager.EXTRA_RINGTONE_TYPE, RingtoneManager.TYPE_NOTIFICATION)

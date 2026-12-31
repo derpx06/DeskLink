@@ -47,7 +47,6 @@ import androidx.compose.ui.unit.sp
 import org.desklink.mobile.R
 import androidx.compose.ui.text.withStyle
 import org.desklink.mobile.ui.compose.DeskLinkType
-import org.desklink.mobile.ui.compose.components.FlatDivider
 import org.desklink.mobile.ui.compose.DeskTextButton
 import org.desklink.mobile.ui.compose.MonoFamily
 import org.desklink.mobile.ui.compose.PrimaryButton
@@ -166,7 +165,7 @@ private fun VerifyDownload(sha: String?, onCopy: (String) -> Unit, startOpen: Bo
     var open by rememberSaveable { mutableStateOf(startOpen) }
     val toggle = { open = !open }
     Column(Modifier.fillMaxWidth()) {
-        FlatDivider(start = 0.dp)
+        org.desklink.mobile.ui.compose.components.Hairline()
         Row(
             Modifier.fillMaxWidth().heightIn(min = 48.dp)
                 .semantics { if (open) collapse { toggle(); true } else expand { toggle(); true } }

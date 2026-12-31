@@ -39,6 +39,7 @@ class Ui3HomeLogicTest {
         val rule = "-".repeat(80)
         val text = "A one\n\nA two\n$rule\nB one\n"
         assertEquals(listOf("A one", "A two", "", "B one"), licenseParagraphs(text))
+        assertEquals("GPL\nVersion 2", licenseParagraphs("${" ".repeat(20)}GPL\n${" ".repeat(23)}Version 2").first())
     }
 
     @Test fun xiaomiFamilyIsRecognised() {

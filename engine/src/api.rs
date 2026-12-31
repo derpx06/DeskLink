@@ -1,4 +1,4 @@
-//! The C interface a native window (Windows' C#, later a Mac's Swift) uses. Six functions; everything else is JSON.
+//! The C interface a native window (Windows' C#, a Mac's Swift) uses. Six functions; everything else is JSON.
 //!
 //! The window *calls* by name (`{"call": "command", "with": {"SendPing": "<device>"}}`) and the engine *says* things to
 //! it: `{"state": …}` whenever what is shown has changed, `{"error": {"words", "lasting"}}` and more, once each.
@@ -128,7 +128,7 @@ pub extern "C" fn desklink_console() -> i32 {
             return pty::desk::run_client(id, embedded);
         }
         if args.get(1).is_some_and(|arg| arg == "--check") {
-            #[cfg(windows)]
+            #[cfg(not(target_os = "linux"))]
             crate::os::use_own_parts();
             return i32::from(crate::platform::run_check_cli());
         }
@@ -184,11 +184,10 @@ fn start(say: Say) -> Result<(), String> {
         return Err("DeskLink is already running".into());
     }
     crate::crash::install_crash_reporter();
+    #[cfg(not(target_os = "linux"))]
+    crate::os::use_own_parts();
     #[cfg(windows)]
-    {
-        crate::os::use_own_parts();
-        crate::os::jump_list::keep();
-    }
+    crate::os::jump_list::keep();
     gst::init()
         .map_err(|error| format!("DeskLink's sound and picture parts could not start: {error}"))?;
     let main = glib::MainLoop::new(None, false);
@@ -451,6 +450,10 @@ fn answer(call: Call) -> Result<Value, String> {
             if id == crate::os::notices_off::NEED {
                 return Ok(json!({ "open": crate::os::notices_off::PAGE }));
             }
+            #[cfg(target_os = "macos")]
+            if let Some(left) = crate::os::permissions::fix(&id) {
+                return Ok(left);
+            }
             return act(&engine.daemon, device.as_deref(), &id);
         }
         // The command line of a DeskLink that was started once more.
@@ -461,6 +464,32 @@ fn answer(call: Call) -> Result<Value, String> {
             let taken =
                 crate::sending::asked(&engine.daemon, words, move |message| tell(say, &message));
             return Ok(json!(taken));
+        }
+        // Files chosen in Finder, for the device the person uses most.
+        #[cfg(target_os = "macos")]
+        "send_files" => {
+            if !config::app_settings().file_manager_send {
+                return Err("Sending from Finder is turned off in DeskLink's settings".into());
+            }
+            let files = with::<Vec<String>>(call.with)?;
+            let words = ["--send-files".into(), "--".into()];
+            let say = engine.say;
+            crate::sending::asked(
+                &engine.daemon,
+                words
+                    .into_iter()
+                    .chain(files.into_iter().map(Into::into))
+                    .collect(),
+                move |message| tell(say, &message),
+            );
+        }
+        // What macOS lets DeskLink do, and what only the window can ask it: whether messages may be shown.
+        #[cfg(target_os = "macos")]
+        "permissions" => return Ok(crate::os::permissions::list()),
+        #[cfg(target_os = "macos")]
+        "messages_allowed" => {
+            crate::os::permissions::messages_allowed(with(call.with)?);
+            look();
         }
         // The update popup: asked for, or closed with ["skip" or "later", the version].
         "show_update" => crate::updates::asked(&|message| tell(engine.say, &message)),
@@ -728,7 +757,8 @@ fn answer(call: Call) -> Result<Value, String> {
                 }
             }
         }
-        // The swap chain that shows a device's screen, as a number; none while there is no picture.
+        // What shows a device's screen, as a number: a swap chain on Windows, on a Mac a layer the window has to release.
+        // None while there is no picture.
         "picture" => {
             let device: String = with(call.with)?;
             let stream = webrtc::screen::stream_for(&device);

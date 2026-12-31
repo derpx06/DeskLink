@@ -6,7 +6,7 @@ pkgname=desklink
 # value is inert. Set it to the deployed server (relay/deploy/DEPLOY.md) when the relay is enabled.
 _relay_url=''
 _update_url=''
-pkgver=0.3.0
+pkgver=0.4.0
 pkgrel=1
 pkgdesc='Use your Android phone and Linux desktop together'
 arch=('x86_64' 'aarch64')

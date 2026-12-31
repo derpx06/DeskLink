@@ -8,14 +8,13 @@ pub(crate) const PRIVACY: &str = "https://github.com/derpx06/DeskLink#privacy";
 
 /// What changed in this version, in plain words: the one line, then the list.
 pub(crate) const NEWS: (&str, &[&str]) = (
-    "The first public release, a beta: a steadier connection, notes and a calmer Home.",
+    "A beta: DeskLink for Windows, safer pairing, and a polish of every page.",
     &[
-        "Says \u{201c}Checking connection\u{2026}\u{201d} when the phone goes quiet, and recovers or gives up within seconds.",
-        "Comes back by itself after sleep, a new network or a restart.",
-        "File transfers pick up where they stopped and never arrive twice.",
-        "A Notes card on Home, and a layout that uses a big window.",
-        "Glide, sound both ways, and the phone's notes, snippets, contacts and calls here when you turn them on.",
-        "Pairing from the phone brings the connection up by itself.",
+        "Pair Linux and Windows computers with each other, and with phones and tablets.",
+        "Pairing by code is safer, and both people confirm it. Update DeskLink on both devices.",
+        "Files that are moving are one calm card, with a row for each.",
+        "What you allow on the phone is noticed at once.",
+        "Progress glides, new rows settle in and messages look like the rest of DeskLink.",
     ],
 );
 
