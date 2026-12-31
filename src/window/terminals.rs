@@ -220,7 +220,7 @@ impl Page {
         let empty = super::clipboard::empty_state(
             super::ui_kit::empty_scenes::EmptyKind::Terminals,
             "No terminals open",
-            "Start one here, or open one from the device. Both can type.",
+            "Start one here or on the device. Both can type.",
         );
         empty.root.add_css_class("dl-term-empty");
         let start = ui_kit::button(ButtonKind::Tonal, "New terminal", None);
@@ -1144,8 +1144,11 @@ fn detail_skeleton(info: &SessionInfo) -> (gtk::Box, Detail) {
     // Stacked (narrow), the panel is folded away unless asked for, so the
     // terminal keeps the height.
     let fold = {
-        let (side, details) = (side.clone(), details.clone());
+        let (side, details) = (side.downgrade(), details.downgrade());
         move |split: &gtk::Box| {
+            let (Some(side), Some(details)) = (side.upgrade(), details.upgrade()) else {
+                return;
+            };
             let stacked = split.orientation() == gtk::Orientation::Vertical;
             details.set_visible(stacked);
             side.set_visible(!stacked || details.is_active());
@@ -1597,7 +1600,7 @@ mod tests {
             assert_eq!(page.empty.title.label(), "No terminals open");
             assert_eq!(
                 page.empty.body.label(),
-                "Start one here, or open one from the device. Both can type."
+                "Start one here or on the device. Both can type."
             );
             let mut found = Vec::new();
             labels(page.empty.root.upcast_ref(), &mut found);

@@ -1024,7 +1024,7 @@ fn every_stylesheet_stays_on_the_type_scale() {
                     ),
                     "letter-spacing" => assert!(
                         value == "0.08em" || (value.starts_with('-') && value.ends_with("em")),
-                        "caps are 0.08em, tight titles negative em: {what}"
+                        "file types and the pairing code are 0.08em, tight titles negative em: {what}"
                     ),
                     _ => {}
                 }

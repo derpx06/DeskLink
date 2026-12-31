@@ -535,6 +535,21 @@ fn the_501st_snippet_is_refused_and_the_stored_cap_is_a_thousand() {
     assert_eq!(MAX_SNIPPET_ENTRIES, 1000);
 }
 
+/// A snippet stamped by a clock ahead of this one: pinning it again and
+/// deleting it are still newer than it, so the other side takes them.
+#[test]
+fn a_change_to_a_snippet_from_the_future_is_newer_than_it() {
+    let mut shelf = Shelf::default();
+    let id = add_in_shelf(&mut shelf, "ahead").unwrap();
+    let ahead = now_ms() + 60_000;
+    shelf.snippets.get_mut(&id).unwrap().modified = ahead;
+    add_in_shelf(&mut shelf, "ahead").unwrap();
+    assert_eq!(shelf.snippets[&id].modified, ahead + 1);
+    assert!(delete_in_shelf(&mut shelf, &id));
+    assert_eq!(shelf.snippets[&id].modified, ahead + 2);
+    assert!(!delete_in_shelf(&mut shelf, &id), "once");
+}
+
 /// The other side's edit lands while the person is typing over the version
 /// they loaded: both survive, the arrival as a conflicted copy, instead of
 /// the save overwriting it silently.

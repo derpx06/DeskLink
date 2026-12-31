@@ -103,6 +103,19 @@ impl Reminder {
             self.lead.clone()
         }
     }
+
+    /// What of `old` stays when this replaces it at `now`: an unchanged time
+    /// stays told and snoozed. A new time of a repeating one counts from now:
+    /// its start may be in the past, and those times were never missed.
+    pub(crate) fn keep_told(&mut self, old: Option<&Self>, now: i64) {
+        match old
+            .filter(|old| old.at == self.at && old.lead == self.lead && old.repeat == self.repeat)
+        {
+            Some(old) => (self.notified, self.snooze) = (old.notified, old.snooze),
+            None if self.repeat != Repeat::Never => self.notified = now,
+            None => {}
+        }
+    }
 }
 
 // ── The file format: the old `{"at":..,"fired":..}` still reads ───────────
@@ -513,6 +526,26 @@ mod tests {
     }
 
     /// Told once: after it is marked, nothing is due; missed times are one.
+    #[test]
+    fn a_new_time_on_a_repeating_reminder_does_not_ring_for_the_past() {
+        let tz = utc();
+        let (nine, three) = (at(&tz, 2026, 11, 20, 9, 0), at(&tz, 2026, 11, 20, 15, 0));
+        let mut daily = rem(nine, Repeat::Daily);
+        daily.keep_told(None, three);
+        assert_eq!(due(&daily, &tz, three + 60), None, "today's is not missed");
+        let tomorrow = at(&tz, 2026, 11, 21, 9, 0);
+        assert_eq!(due(&daily, &tz, tomorrow), Some(tomorrow));
+        // The same time saved again keeps what was told and the snooze.
+        daily.snooze = Some(three + 600);
+        let mut again = rem(nine, Repeat::Daily);
+        again.keep_told(Some(&daily), three + 60);
+        assert_eq!((again.notified, again.snooze), (three, Some(three + 600)));
+        // A one-off in the past is refused elsewhere, never marked told.
+        let mut once = rem(nine, Repeat::Never);
+        once.keep_told(None, three);
+        assert_eq!(once.notified, 0);
+    }
+
     #[test]
     fn missed_reminders_fire_once() {
         let tz = utc();

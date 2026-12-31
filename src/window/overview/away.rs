@@ -6,7 +6,7 @@
 
 use super::*;
 
-/// The away card: the mono "CAN'T REACH · LAST SEEN" line, the name in the
+/// The away card: the mono "Can't reach · last seen" line, the name in the
 /// serif face, the card with the dashed device and the one filled button,
 /// four dim places where the actions will be, and a line saying when they
 /// come back. Colours are tokens only.
@@ -17,13 +17,13 @@ pub(super) fn card(daemon: &DaemonHandle, device: &DeviceView) -> gtk::Box {
         .css_classes(["away"])
         .build();
     let seen = crate::window::last_seen_words(device)
-        .map(|words| format!(" · {}", words.to_uppercase()))
+        .map(|words| format!(" · {words}"))
         .unwrap_or_default();
     let kicker = gtk::Box::builder().spacing(8).build();
     kicker.append(&crate::window::ui_kit::status_dot(
         crate::window::ui_kit::Status::Idle,
     ));
-    let kicker_words = ellipsized(&format!("CAN'T REACH{seen}"), &["dl-micro"]);
+    let kicker_words = ellipsized(&format!("Can't reach{seen}"), &["dl-micro"]);
     // The whole row: at its natural width the letter-spaced line is cut.
     kicker_words.set_hexpand(true);
     kicker_words.set_xalign(0.0);

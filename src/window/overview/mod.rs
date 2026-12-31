@@ -370,7 +370,7 @@ fn show_round_trip(win: &DesklinkWindow, device: &DeviceView) {
         if let Some(label) = widget.downcast_ref::<gtk::Label>() {
             let words = chip
                 .as_ref()
-                .map(|chip| format!("· {}", chip.text.to_uppercase()))
+                .map(|chip| format!("· {}", chip.text))
                 .unwrap_or_default();
             if label.label() != words {
                 label.set_label(&words);

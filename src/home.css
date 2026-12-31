@@ -12,10 +12,8 @@ window.dl-collapsed .dl-panel { background-image: none; }
 .home-status-words, .home-chip-words {
   font-family: "Geist Mono", "JetBrains Mono", monospace;
   font-size: 0.8em; font-weight: 500;
-  letter-spacing: 0.08em;
   color: @dl_text_dim;
 }
-.home-chip-words { letter-spacing: 0.08em; }
 .home-chip {
   min-height: 36px;
   padding: 0 12px;
@@ -82,7 +80,7 @@ button.home-hero:hover { filter: brightness(1.04); }
 .dl-quick-title { font-size: 2em; letter-spacing: -0.02em; }
 .home-q-note {
   font-family: "Geist Mono", "JetBrains Mono", monospace;
-  font-size: 0.8em; font-weight: 500; letter-spacing: 0.08em; color: @dl_hint;
+  font-size: 0.8em; font-weight: 500; color: @dl_hint;
 }
 button.home-q {
   min-width: 0; min-height: 46px; padding: 0 10px;

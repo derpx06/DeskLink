@@ -174,7 +174,9 @@ fn draw(list: &gtk::ListBox, count: &gtk::Label, source: &Source) {
             .or_else(|| contact.emails.first().cloned())
             .or_else(|| contact.org.clone());
         if let Some(subtitle) = subtitle_for(&contact.name, subtitle) {
-            row.set_subtitle(&subtitle);
+            // As markup, like the title: "AT&T" is a name, and a sent card
+            // can hold no link.
+            row.set_subtitle(&glib::markup_escape_text(&subtitle));
         }
         row.add_prefix(&avatar(contact, 40));
         // Call, from the list: the phone places it, after asking. It shows
@@ -768,7 +770,7 @@ fn pick_a_contact() -> gtk::Widget {
     let empty = clipboard::empty_state(
         ui_kit::empty_scenes::EmptyKind::Contacts,
         "No contact chosen",
-        "Choose one in the list to call or message from here.",
+        "Choose one to call or message.",
     );
     empty.root.set_valign(gtk::Align::Center);
     empty.root.set_vexpand(true);
@@ -837,7 +839,7 @@ fn show_details(
     name.set_margin_top(4);
     top.append(&name);
     if let Some(org) = &contact.org {
-        let org = text(&org.to_uppercase(), &["dl-micro"]);
+        let org = text(org, &["dl-micro"]);
         org.set_wrap(true);
         org.set_wrap_mode(gtk::pango::WrapMode::WordChar);
         org.set_xalign(0.0);

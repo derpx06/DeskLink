@@ -331,13 +331,15 @@ fn fill_move_items(
         let item = menu_item(&format!("Move to {}", book.name));
         let (id, popover, anchor, weak) = (
             id.to_string(),
-            popover.clone(),
-            anchor.clone(),
+            popover.downgrade(),
+            anchor.downgrade(),
             weak.clone(),
         );
         item.connect_clicked(move |_| {
-            popover.popdown();
-            let Some(inner) = weak.upgrade() else {
+            if let Some(popover) = popover.upgrade() {
+                popover.popdown();
+            }
+            let (Some(inner), Some(anchor)) = (weak.upgrade(), anchor.upgrade()) else {
                 return;
             };
             let open = (inner.editor.open.borrow().as_ref()).is_some_and(|(open, _)| *open == id);
@@ -626,11 +628,12 @@ impl Inner {
         column.add_controller(click);
         let keys = gtk::EventControllerKey::new();
         {
-            let (weak, id, column) = (weak.clone(), id.clone(), column.clone());
-            keys.connect_key_pressed(move |_, key, _, _| {
+            // (The card owns these closures: a strong card in one is never freed.)
+            let (weak, id) = (weak.clone(), id.clone());
+            keys.connect_key_pressed(move |keys, key, _, _| {
                 // Only the card's own Enter: a button inside has its own.
                 if matches!(key, gtk::gdk::Key::Return | gtk::gdk::Key::KP_Enter)
-                    && column.is_focus()
+                    && keys.widget().is_some_and(|card| card.is_focus())
                 {
                     if let Some(inner) = weak.upgrade() {
                         inner.open_note(&id, None);
@@ -642,9 +645,9 @@ impl Inner {
         }
         column.add_controller(keys);
         {
-            let (weak, id, column) = (weak.clone(), id.clone(), column.clone());
+            let (weak, id, column) = (weak.clone(), id.clone(), column.downgrade());
             peek.connect_clicked(move |_| {
-                if let Some(inner) = weak.upgrade() {
+                if let (Some(inner), Some(column)) = (weak.upgrade(), column.upgrade()) {
                     inner.peek(&id, column.upcast_ref());
                 }
             });
@@ -691,11 +694,17 @@ impl Inner {
         };
         for (label, action) in entries {
             let item = menu_item(label);
-            let (weak, id, popover, column) =
-                (weak.clone(), id.clone(), popover.clone(), column.clone());
+            let (weak, id, popover, column) = (
+                weak.clone(),
+                id.clone(),
+                popover.downgrade(),
+                column.downgrade(),
+            );
             item.connect_clicked(move |_| {
-                popover.popdown();
-                if let Some(inner) = weak.upgrade() {
+                if let Some(popover) = popover.upgrade() {
+                    popover.popdown();
+                }
+                if let (Some(inner), Some(column)) = (weak.upgrade(), column.upgrade()) {
                     inner.card_action(&id, action, column.upcast_ref());
                 }
             });
@@ -704,9 +713,11 @@ impl Inner {
         if view != View::Trash {
             let moves = gtk::Box::new(gtk::Orientation::Vertical, 2);
             list.append(&moves);
-            let (weak, id, column) = (weak.clone(), id.clone(), column.clone());
+            let (weak, id, column) = (weak.clone(), id.clone(), column.downgrade());
             popover.connect_show(move |popover| {
-                fill_move_items(&moves, &id, popover, column.upcast_ref(), &weak);
+                if let Some(column) = column.upgrade() {
+                    fill_move_items(&moves, &id, popover, column.upcast_ref(), &weak);
+                }
             });
         }
         popover.set_child(Some(&list));
@@ -1009,7 +1020,7 @@ impl Inner {
         let local = local::read(|l| l.clone());
         let view = self.view.get();
         let grid = self.grid_mode.get();
-        self.title_label.set_label(&view.title().to_uppercase());
+        self.title_label.set_label(view.title());
         let (title, words) = view.empty();
         let typed = self.search.text();
         if typed.trim().is_empty() {
@@ -1635,6 +1646,7 @@ impl Page {
             Some("desklink-add-symbolic"),
         );
         super::transfers::mark_compact(&add);
+        add.add_css_class("dl-round-add");
         add.set_tooltip_text(Some("New note (Ctrl+N)"));
         // Grid or list: a two-button segmented switch, an icon each.
         let mode_grid = ui_kit::segment_icon("desklink-grid-view-symbolic", "Grid view");
@@ -1658,7 +1670,7 @@ impl Page {
         let title_label = gtk::Label::builder()
             .xalign(0.0)
             .css_classes(["dl-list-title"])
-            .label("ALL NOTES")
+            .label("All notes")
             .build();
         let count = gtk::Label::builder()
             .css_classes(["dl-list-title"])
@@ -2144,7 +2156,8 @@ impl Page {
                     .root
                     .root()
                     .and_then(|root| gtk::prelude::RootExt::focus(&root))
-                    .and_then(|focus| inner.grid.card_of(&focus));
+                    // The card itself: a button in it has Space for its own.
+                    .filter(|focus| inner.grid.card_of(focus).as_ref() == Some(focus));
                 if let Some(card) = card {
                     inner.peek(card.widget_name().as_str(), &card);
                     return glib::Propagation::Stop;
@@ -2581,6 +2594,13 @@ mod tests {
                 notes::new_note("second note").expect("b"),
             );
             let page = Page::new(&window);
+            // A redraw lets the old cards go (each owns its own closures).
+            let old = {
+                let local = local::read(|l| l.clone());
+                let (card, _) = page.inner.grid_card(&notes::note(&a).unwrap(), &local, &[]);
+                card.downgrade()
+            };
+            assert!(old.upgrade().is_none(), "a dropped card is freed");
             page.open_id(&a);
             let long = "word ".repeat(crate::core::notes::MAX_NOTE_BYTES / 5 + 10);
             let editor = Rc::clone(&page.inner.editor);

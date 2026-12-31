@@ -1297,7 +1297,7 @@ impl StageTitle {
     }
 
     fn set_subtitle(&self, text: &str) {
-        self.line.set_label(&text.to_uppercase());
+        self.line.set_label(text);
         self.line.set_visible(!text.is_empty());
     }
 

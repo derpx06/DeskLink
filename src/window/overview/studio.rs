@@ -188,7 +188,7 @@ fn notes_section(win: &DesklinkWindow, device: &DeviceView) -> gtk::Box {
         let age = crate::present::notes::modified_words(note.modified);
         let top = gtk::Box::builder().spacing(10).build();
         top.append(&title);
-        top.append(&text(&age.to_uppercase(), &["home-when"]));
+        top.append(&text(&age, &["home-when"]));
         words.append(&top);
         let preview = crate::window::notes::preview_of(note);
         if !preview.is_empty() {

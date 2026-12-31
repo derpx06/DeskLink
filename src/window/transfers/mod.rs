@@ -341,7 +341,7 @@ impl Page {
             .css_classes(["dl-files-controls"])
             .build();
         controls.append(&chips);
-        let sort = text("SORT \u{b7} NEWEST", &["dl-micro"]);
+        let sort = text("Newest first", &["dl-micro"]);
         // As high as a chip, from the top: a narrow row is higher, for the scrollbar.
         sort.set_valign(gtk::Align::Start);
         sort.set_height_request(38);

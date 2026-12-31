@@ -1326,11 +1326,13 @@ fn handle_identity_packet(
             .and_then(|config| config.trusted_protocol_version(&info.id))
             .is_some_and(|trusted_version| trusted_version > info.protocol_version)
     {
-        push_error(
-            errors,
-            format!(
-                "Refusing downgraded protocol from {}: {}",
-                info.name, info.protocol_version
+        // Logged, not shown: a beacon is not authenticated, so anyone on the
+        // network could put these words in the window.
+        crate::device_links::limits::log_limited(
+            "downgraded-beacon",
+            &format!(
+                "[Daemon] Ignored a beacon of protocol {} for {}",
+                info.protocol_version, info.id
             ),
         );
         return;

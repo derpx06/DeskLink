@@ -154,6 +154,39 @@ fn the_window_says_nothing_in_jargon() {
     );
 }
 
+/// Whether two or more words are all in capitals ("ALL GOOD", "SORT · NEWEST").
+fn shouts(words: &str) -> bool {
+    words
+        .split(' ')
+        .filter(|w| w.chars().any(char::is_alphabetic))
+        .count()
+        > 1
+        && !words.chars().any(char::is_lowercase)
+}
+
+/// Labels are written as they are read: capitals slow reading and turn "ms" and "MiB" into other units
+/// (GNOME's typography guidance: do not capitalise every letter).
+#[test]
+fn no_label_is_all_in_capitals() {
+    assert!(shouts("SORT \u{b7} NEWEST") && shouts("CAN'T REACH{}".trim_end_matches("{}")));
+    assert!(!shouts("PDF") && !shouts("Newest first") && !shouts("{} \u{b7} {}"));
+    let mut files = Vec::new();
+    sources(
+        &std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src/window"),
+        &mut files,
+    );
+    let mut found = Vec::new();
+    for file in files {
+        let text = std::fs::read_to_string(&file).unwrap();
+        for (line, literal) in shown_strings(&text) {
+            if shouts(&literal) {
+                found.push(format!("{}:{line}: {literal}", file.display()));
+            }
+        }
+    }
+    assert!(found.is_empty(), "all in capitals:\n{}", found.join("\n"));
+}
+
 #[test]
 fn jargon_is_found_as_whole_words_and_capitals() {
     assert!(crate::reasons::has_jargon("The WebRTC link failed"));

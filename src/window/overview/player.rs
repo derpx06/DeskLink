@@ -81,7 +81,7 @@ pub(super) fn open_window(
             .css_classes(["dl-player-head-title"])
             .build(),
     );
-    let source = format!("ON {}", device.name.to_uppercase());
+    let source = format!("On {}", device.name);
     heading.append(
         &gtk::Label::builder()
             .xalign(0.0)

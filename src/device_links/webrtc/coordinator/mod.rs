@@ -132,6 +132,21 @@ pub(crate) use recovery::{unavailable_words, HEALTHY_AFTER};
 /// deterministic remote initiator to rebuild its peer after this desktop
 /// process has restarted. The restart request is signed bootstrap signaling;
 /// it never carries paired feature traffic over LAN.
+/// This computer could not even begin a connection (no peer exists yet, so no
+/// worker or ladder will ever say so): the device's page shows why.
+fn start_refused(
+    devices: &Arc<Mutex<HashMap<String, DeviceView>>>,
+    device_id: &str,
+    error: String,
+) -> String {
+    crate::device_links::daemon::state::mark_error(
+        devices,
+        device_id,
+        format!("This computer could not start the connection: {error}"),
+    );
+    error
+}
+
 pub(crate) fn start_initiator(
     binding: SessionBinding,
     sessions: Arc<DeviceManager>,
@@ -191,9 +206,11 @@ fn start_claimed(
     let attempt_id = Uuid::new_v4().to_string();
     let impair_id = remote_device_id.clone();
     let wire = WebRtcWireBinding::from_attempt(local_device_id, remote_device_id, &attempt_id)?;
-    let transfer_manager = new_transfer_manager(&config)?;
+    let refused = |error| start_refused(&devices, &binding.device_id, error);
+    let transfer_manager = new_transfer_manager(&config).map_err(refused)?;
     let (sender, receiver) = mpsc::channel();
-    let peer = create_peer(true, sender, &ice_config_for(&binding, &config), &impair_id)?;
+    let peer = create_peer(true, sender, &ice_config_for(&binding, &config), &impair_id)
+        .map_err(refused)?;
     // Only if the session still has none, under the install's own lock.
     let replaced = match sessions
         .install_webrtc_peer_if_none(

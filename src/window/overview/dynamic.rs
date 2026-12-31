@@ -54,20 +54,20 @@ pub(super) enum Reach {
     Away,
 }
 
-/// The small-caps status line (upper case here, as it is shown):
-/// "CONNECTED · OVER WI-FI · 9 MS", "CONNECTED · VIA RELAY",
-/// "CONNECTING…", "CAN'T REACH · LAST SEEN 21:55".
+/// The small status line:
+/// "Connected · over Wi-Fi · 9 ms", "Connected · via relay",
+/// "Connecting…", "Can't reach · last seen 21:55".
 pub(super) fn status_line(reach: Reach, rtt_ms: Option<i64>, last_seen: Option<&str>) -> String {
     match reach {
         Reach::Wifi => match rtt_ms {
-            Some(ms) => format!("CONNECTED · OVER WI-FI · {ms} MS"),
-            None => "CONNECTED · OVER WI-FI".to_string(),
+            Some(ms) => format!("Connected · over Wi-Fi · {ms} ms"),
+            None => "Connected · over Wi-Fi".to_string(),
         },
-        Reach::Relay => "CONNECTED · VIA RELAY".to_string(),
-        Reach::Connecting => "CONNECTING…".to_string(),
+        Reach::Relay => "Connected · via relay".to_string(),
+        Reach::Connecting => "Connecting…".to_string(),
         Reach::Away => match last_seen {
-            Some(seen) => format!("CAN'T REACH · LAST SEEN {}", seen.to_uppercase()),
-            None => "CAN'T REACH".to_string(),
+            Some(seen) => format!("Can't reach · last seen {seen}"),
+            None => "Can't reach".to_string(),
         },
     }
 }
@@ -152,22 +152,22 @@ mod tests {
     fn the_status_line_says_where_the_phone_is() {
         assert_eq!(
             status_line(Reach::Wifi, Some(9), None),
-            "CONNECTED · OVER WI-FI · 9 MS"
+            "Connected · over Wi-Fi · 9 ms"
         );
         assert_eq!(
             status_line(Reach::Wifi, None, None),
-            "CONNECTED · OVER WI-FI"
+            "Connected · over Wi-Fi"
         );
         assert_eq!(
             status_line(Reach::Relay, Some(80), None),
-            "CONNECTED · VIA RELAY"
+            "Connected · via relay"
         );
-        assert_eq!(status_line(Reach::Connecting, None, None), "CONNECTING…");
+        assert_eq!(status_line(Reach::Connecting, None, None), "Connecting…");
         assert_eq!(
             status_line(Reach::Away, None, Some("21:55")),
-            "CAN'T REACH · LAST SEEN 21:55"
+            "Can't reach · last seen 21:55"
         );
-        assert_eq!(status_line(Reach::Away, None, None), "CAN'T REACH");
+        assert_eq!(status_line(Reach::Away, None, None), "Can't reach");
     }
 
     #[test]

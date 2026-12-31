@@ -137,10 +137,17 @@ pub(super) fn open(
     date_button.set_label(&date_words(&when));
     date_button.update_property(&[gtk::accessible::Property::Label("Date")]);
     {
+        // Save takes the calendar's date, and its month and year arrows change
+        // that too.
         let date_button = date_button.clone();
-        calendar.connect_day_selected(move |calendar| {
-            date_button.set_label(&date_words(&calendar.date()))
-        });
+        let show = move |calendar: &gtk::Calendar| {
+            date_button.set_label(&date_words(&calendar.date()));
+        };
+        calendar.connect_day_selected(show.clone());
+        calendar.connect_next_month(show.clone());
+        calendar.connect_prev_month(show.clone());
+        calendar.connect_next_year(show.clone());
+        calendar.connect_prev_year(show);
     }
     let (hour24, minute) = (when.hour() as u32, when.minute());
     let hour = if clock12 {
@@ -329,12 +336,7 @@ pub(super) fn open(
                         .push(rem::LEADS[(second.selected() as usize - 1) % rem::LEADS.len()]);
                 }
             }
-            // Unchanged times stay told; a new time asks again.
-            if let Some(old) = &old {
-                if old.at == r.at && old.lead == r.lead {
-                    r.notified = old.notified;
-                }
-            }
+            r.keep_told(old.as_ref(), now());
             r
         })
     };

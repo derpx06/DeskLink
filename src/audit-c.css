@@ -47,16 +47,11 @@ button.dl-btn.dl-btn-primary.dl-side-send:not(:disabled) { box-shadow: 0 10px 22
 
 /* ── Now playing window ────────────────────────────────────────────────── */
 .dl-player-head-title { font-size: 0.93em; font-weight: 600; }
-.dl-player-head-source { font-family: "Geist Mono", monospace; font-size: 0.86em; letter-spacing: 1px; color: @dl_hint; }
+.dl-player-head-source { font-family: "Geist Mono", monospace; font-size: 0.86em; color: @dl_hint; }
 
 /* A row's shortcut is plain mono text ("Ctrl L"), not key caps (Palette board). */
-.dl-palette > row .dl-palette-keys > * {
-  background-color: transparent; background-image: none; box-shadow: none; border: none;
-  min-width: 0; min-height: 0; padding: 0 2px; margin: 0;
-  font-family: "Geist Mono", monospace; font-size: 0.86em; color: @dl_hint;
-}
-.dl-palette > row .dl-palette-keys > label:not(.keycap) { font-size: 0; padding: 0; }
-.dl-palette > row:selected .dl-palette-keys > * { color: @dl_on_accent_container; }
+.dl-palette > row label.dl-palette-keys { font-family: "Geist Mono", monospace; font-size: 0.86em; color: @dl_hint; }
+.dl-palette > row:selected label.dl-palette-keys { color: @dl_on_accent_container; }
 
 /* ── Narrow window (<= 480 sp, the window's `.narrow`): display titles shrink
    in one place, so a page's header row, a hero and a name never need more than

@@ -27,14 +27,16 @@ pub(super) fn install_responder(
     events: Arc<Mutex<Vec<DaemonEvent>>>,
 ) -> Result<Arc<dyn PeerBackend>, String> {
     let wire = WebRtcWireBinding::from_attempt(local_device_id, remote_device_id, &attempt_id)?;
-    let transfer_manager = new_transfer_manager(&config)?;
+    let refused = |error| start_refused(&devices, remote_device_id, error);
+    let transfer_manager = new_transfer_manager(&config).map_err(refused)?;
     let (sender, receiver) = mpsc::channel();
     let peer = create_peer(
         false,
         sender,
         &ice_config_for(&binding, &config),
         remote_device_id,
-    )?;
+    )
+    .map_err(refused)?;
     let replaced = sessions
         .install_webrtc_peer(
             &binding,

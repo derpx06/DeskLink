@@ -738,6 +738,8 @@ impl Editor {
         self.save();
         let weak = Rc::downgrade(self);
         self.att.label.set_label("Adding\u{2026}");
+        // Not a status: the next look at a note's files replaces it.
+        self.att.last.set((notes::NoteStatus::default(), 1));
         self.att.retry.set_visible(false);
         self.att.row.set_visible(true);
         glib::spawn_future_local(async move {
@@ -755,6 +757,9 @@ impl Editor {
         let Some((id, _)) = self.open.borrow().clone() else {
             return;
         };
+        if !self.body.is_editable() {
+            return;
+        }
         self.save();
         let weak = Rc::downgrade(self);
         let note = id.clone();
@@ -820,7 +825,8 @@ impl Editor {
         if warn {
             super::toast_from(&self.body, "Note attachments are using most of their 2 GB.");
         }
-        let still_open = (self.open.borrow().as_ref()).is_some_and(|(open, _)| open == id);
+        let still_open = self.body.is_editable()
+            && (self.open.borrow().as_ref()).is_some_and(|(open, _)| open == id);
         if !still_open {
             if !lines.is_empty() {
                 let there = notes::every_note().iter().any(|(_, note)| note.id == id);

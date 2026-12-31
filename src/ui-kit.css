@@ -20,7 +20,7 @@
  *   Row title/body Geist            1     500 titles, 400 body (14 px)
  *   Description    Geist            0.93  400  row descriptions, secondary (13 px)
  *   Caption/hint   Geist            0.86  400  captions, hints (12 px)
- *   Mono caps      Geist Mono       0.8   500  labels, letter-spacing 0.08em (11 px)
+ *   Mono           Geist Mono       0.8   500  sizes, times, states (11 px)
  * Geist is bundled in 400, 500 and 600 only; 600 is the emphasis weight.
  * Exceptions (a canvas element needs the exact size): 0 (text hidden),
  * 0.7 (the rail's 14 px count badge), 4.857 (Home hero title, 68 px).
@@ -384,7 +384,7 @@ button.dl-btn.dl-side-send.rail { padding: 0; min-width: 0; }
   box-shadow: inset 0 0 0 2px @dl_accent_text;
   outline: none;
 }
-.dl-search > text > placeholder { color: @dl_text_faint; }
+.dl-search > text > placeholder { color: @dl_hint; }
 .dl-search > image { color: @dl_text_dim; -gtk-icon-size: 16px; }
 .dl-search:focus-within > image:first-child { color: @dl_accent_text; }
 .dl-search > image:last-child:not(:first-child) { color: @dl_text_faint; }
@@ -549,7 +549,9 @@ menubutton.device-card.drop-target > button { box-shadow: inset 0 0 0 2px @dl_ac
  * with only its icon does not push the title out. */
 .dl-shortcuts headerbar { padding-top: 10px; padding-bottom: 6px; }
 .dl-btn.dl-btn-bare { min-width: 40px; padding: 0; }
-.narrow .dl-header .dl-btn { min-width: 0; padding: 0 8px; }
+.narrow .dl-header .dl-btn { min-width: 24px; padding: 0 8px; }
+/* As tall as the 48 px switch beside it, so as wide: a circle. */
+.narrow .dl-header .dl-btn.dl-round-add { min-width: 32px; }
 
 /* ── Premium polish: one corner language, soft depth, calm motion ──────── */
 /* Panels 14, tiles and rows 10-12, buttons and fields 8, chips round. Depth
@@ -892,7 +894,7 @@ window.dl-player-window {
 }
 .dl-player-window headerbar, .dl-player-window toolbarview { background: none; box-shadow: none; color: @dl_text; }
 .dl-player-window windowtitle .title { font-size: 0.93em; font-weight: 600; }
-.dl-player-window windowtitle .subtitle { font-family: "Geist Mono", monospace; font-size: 0.8em; font-weight: 500; letter-spacing: 0.08em; color: @dl_text_faint; }
+.dl-player-window windowtitle .subtitle { font-family: "Geist Mono", monospace; font-size: 0.8em; font-weight: 500; color: @dl_hint; }
 .dl-player-window .dl-player { padding: 8px 32px 24px; }
 .dl-player-window .dl-art-big {
   border-radius: 24px;
@@ -928,7 +930,7 @@ window.dl-player-window {
 .dl-palette-head { padding: 16px 16px 12px; }
 .dl-palette-head entry, .dl-palette-head searchentry { font-size: 1.43em; background: none; box-shadow: none; }
 .dl-palette-esc { padding: 4px 8px; border-radius: 8px; background-color: @dl_surface_2; color: @dl_text_dim; }
-.dl-palette-group { font-family: "Geist Mono", monospace; font-size: 0.8em; font-weight: 500; letter-spacing: 0.08em; color: @dl_text_faint; }
+.dl-palette-group { font-family: "Geist Mono", monospace; font-size: 0.8em; font-weight: 500; color: @dl_hint; }
 .dl-palette > row { border-radius: 16px; }
 .dl-palette > row:selected { background-color: @dl_accent_container; box-shadow: none; color: @dl_on_accent_container; }
 .dl-palette > row:selected .dl-icon-square { background-color: alpha(@dl_accent, 0.28); color: @dl_on_accent_container; }

@@ -465,7 +465,7 @@ impl DesklinkWindow {
             .hexpand(true)
             .css_classes(["pair-right"])
             .build();
-        right.append(&text(&title.to_uppercase(), &["dl-micro"]));
+        right.append(&text(title, &["dl-micro"]));
         let heading = super::ui_kit::serif_title("Scan this with\n|your phone.", "pair-title");
         right.append(&heading);
         let steps = gtk::Box::builder()

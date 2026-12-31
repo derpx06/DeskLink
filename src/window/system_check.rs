@@ -185,9 +185,9 @@ pub(crate) fn show_dialog(parent: &impl IsA<gtk::Widget>) {
             };
             let to_look_at = rows.iter().filter(|row| row.level != Level::Ok).count();
             caption.set_label(&if to_look_at == 0 {
-                "ALL GOOD".to_string()
+                "All good".to_string()
             } else {
-                format!("{to_look_at} TO LOOK AT")
+                format!("{to_look_at} to look at")
             });
             body.append(&list(&rows, compact));
             if let Some(row) = super::rmem_fix::row() {

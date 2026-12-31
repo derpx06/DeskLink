@@ -1612,6 +1612,26 @@ fn keeping_the_phones_version_without_a_trash_says_so_and_can_be_forced() {
     let _ = fs::remove_dir_all(&base);
 }
 
+/// The conflict is listed before the phone's copy has arrived: choosing it
+/// then must not throw away this computer's version for nothing.
+#[test]
+fn keeping_the_phones_version_before_it_arrives_changes_nothing() {
+    let (base, root, mut worker) = scratch_bucket("bucket-not-here-yet");
+    fs::write(root.join("na.txt"), "desk").unwrap();
+    worker.pairs[0].book.conflicts.push(Conflict {
+        path: "na.txt".into(),
+        copy: "na (conflicted copy).txt".into(),
+        at: 0,
+    });
+    for how in [Resolve::Phone, Resolve::PhoneAnyway] {
+        worker.resolve("phone-b", BUCKET_ID, "na.txt", how);
+        assert_eq!(fs::read_to_string(root.join("na.txt")).unwrap(), "desk");
+        assert_eq!(worker.pairs[0].book.conflicts.len(), 1, "still a conflict");
+        assert!(take_report().is_some_and(|m| m.contains("not arrived yet")));
+    }
+    let _ = fs::remove_dir_all(&base);
+}
+
 /// Keeping this computer's version with no trash cannot discard the phone's
 /// copy: it stays, and the person is told so.
 #[test]

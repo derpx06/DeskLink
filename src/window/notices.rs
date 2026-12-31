@@ -160,8 +160,10 @@ impl DesklinkWindow {
                 toast.set_use_markup(false);
                 toast.set_timeout(5);
                 toast.set_button_label(Some("View"));
-                toast.set_action_name(Some("win.show-page"));
-                toast.set_action_target_value(Some(&"notifications".to_variant()));
+                toast.set_action_name(Some("app.show-page"));
+                toast.set_action_target_value(Some(
+                    &("notifications", device.id.as_str()).to_variant(),
+                ));
                 self.queue_toast(&toast);
             } else {
                 self.tell(Tell::Say(message));

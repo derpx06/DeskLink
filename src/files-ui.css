@@ -306,12 +306,11 @@ splitbutton.bucket-add > menubutton > button:focus-visible { outline: 2px solid 
 
 /* ── The canvas's Files (board 8): title row, chips and sort, the Bucket, the
  *    dark sending card, picture cards with a mono caption ────────────────── */
-/* Mono micro-labels: 11 px, letter-spaced, for sizes, states and shortcuts. */
+/* Mono micro-labels: 11 px, for sizes, states and shortcuts. */
 .dl-micro {
   font-family: "Geist Mono", "JetBrains Mono", monospace;
   font-size: 0.8em;
   font-weight: 500;
-  letter-spacing: 0.08em;
   font-feature-settings: "tnum";
   color: @dl_hint;
 }
@@ -374,7 +373,8 @@ button.dl-file-card .files-thumb-clip { border-radius: 22px 22px 0 0; }
 .dl-ft-video .files-thumb { background-image: linear-gradient(135deg, mix(@dl_stage, @dl_hero_2, 0.3), @dl_hero_2 70%, @dl_hero_screen_1); }
 .dl-ft-pdf .files-thumb { background-image: linear-gradient(135deg, @dl_surface_2, mix(@dl_surface_2, @dl_text, 0.1)); }
 .dl-ft-archive .files-thumb { background-image: linear-gradient(135deg, @dl_tint_green, mix(@dl_tint_green, @dl_tint_green_fg, 0.4)); }
-.dl-ft-image .files-glyph, .dl-ft-video .files-glyph { color: alpha(white, 0.9); }
+.dl-ft-image .files-glyph { color: @dl_tint_pink_fg; }
+.dl-ft-video .files-glyph { color: alpha(white, 0.9); }
 .dl-ft-archive .files-glyph { color: @dl_tint_green_fg; }
 button.dl-file-card .dl-file-words { padding: 10px 14px 12px 14px; }
 button.dl-file-card .files-name { font-weight: 600; font-size: 1em; }
