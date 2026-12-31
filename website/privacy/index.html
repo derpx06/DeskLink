@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <link rel="icon" href="../app-icon.svg" type="image/svg+xml">
   <title>Privacy policy · DeskLink</title>
-  <meta name="description" content="DeskLink's privacy policy for the Android app, the Linux desktop app and this website: what moves between your devices, the few internet requests, what is stored and how to delete it.">
+  <meta name="description" content="DeskLink's privacy policy for the Android app, the Linux and Windows apps and this website: what moves between your devices, the few internet requests, what is stored and how to delete it.">
   <link rel="canonical" href="https://desklink.derpx06.com/privacy/">
   <meta property="og:type" content="website">
   <meta property="og:title" content="Privacy policy · DeskLink">
@@ -33,9 +33,9 @@
 <main id="main">
   <article class="prose">
     <header class="mast">
-    <p class="kicker">Last updated 16 December 2026, for version 0.3</p>
+    <p class="kicker">Last updated 31 December 2026, for version 0.4</p>
     <h1>Privacy <em>policy</em></h1>
-    <p class="lede">This policy covers the DeskLink Android app (<code>org.desklink.mobile</code>), the DeskLink Linux desktop app and this website.</p>
+    <p class="lede">This policy covers the DeskLink Android app (<code>org.desklink.mobile</code>), the DeskLink apps for Linux and Windows and this website.</p>
     </header>
 
     <ul class="tldr">
@@ -73,7 +73,7 @@
       <li><strong>Notes and snippets</strong> you write, and <strong>terminal</strong> text you type into a terminal running on the computer.</li>
       <li><strong>Device details</strong> for pairing: device name, model type, an app-generated device ID and the device's certificate.</li>
     </ul>
-    <p>All of this travels directly between the two devices over an encrypted connection (WebRTC, with DTLS and SRTP, checked against the certificates you paired). In version 0.3 DeskLink works on your local network only: the relay is switched off and no STUN or TURN server is set, so there is no server in between, ours or anyone's.</p>
+    <p>All of this travels directly between the two devices over an encrypted connection (WebRTC, with DTLS and SRTP, checked against the certificates you paired). In version 0.4 DeskLink works on your local network only: the relay is switched off and no STUN or TURN server is set, so there is no server in between, ours or anyone's.</p>
     <p>The phone never reads your text messages, your call log or your location, and the computer cannot browse the phone's storage.</p>
 
     <h2 id="internet">Requests to the internet</h2>
@@ -112,6 +112,7 @@
       </tbody>
     </table></div>
     <p>To forget one phone, unpair it. To remove everything, uninstall DeskLink and delete those three <code>desklink</code> folders. With the Flatpak: <code class="wrap">flatpak uninstall --delete-data derx06.desklink.com</code>.</p>
+    <p>On Windows the same things are in <code class="wrap">%APPDATA%\desklink</code> and <code class="wrap">%LOCALAPPDATA%\DeskLink</code>. When you uninstall DeskLink it asks whether to delete them too; files you received stay.</p>
 
     <h3>On the phone</h3>
     <p>The app keeps its key and certificate, the list of paired computers, settings, notes (encrypted with a key in the Android Keystore), sync state, a list of files sent and received, a small privacy-filtered event log you can export, and crash reports, all in its private app storage. Files you receive are saved where you choose. App data is excluded from Android backups and device-to-device transfers.</p>

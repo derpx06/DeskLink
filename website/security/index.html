@@ -40,7 +40,7 @@
     <h2 id="report">How to report</h2>
     <ol>
       <li>Open <a href="https://github.com/derpx06/DeskLink/security/advisories/new" rel="noopener">Report a vulnerability</a> on the DeskLink repository (on GitHub: <strong>Security</strong>, then <strong>Report a vulnerability</strong>). Only the maintainers can read it.</li>
-      <li>Say which DeskLink version you used, how you installed it (APK, Flatpak, package), your phone model and Android version or your Linux distribution and desktop, and the steps that show the problem.</li>
+      <li>Say which DeskLink version you used, how you installed it (APK, Flatpak, package), your phone model and Android version or your Windows version, or your Linux distribution and desktop, and the steps that show the problem.</li>
       <li>Please do not open a public issue or post details anywhere until a fix is out.</li>
     </ol>
     <p>You should get a first reply within a week. Fixes ship as soon as they are ready, and the advisory is published once people can update. We are happy to credit you in it.</p>
@@ -52,8 +52,9 @@
           <ul>
             <li>The DeskLink Android app</li>
             <li>The DeskLink Linux desktop app, its GNOME Shell extension and its packages</li>
+            <li>The DeskLink Windows app and its setup</li>
             <li>The DeskLink protocol: discovery, pairing, the WebRTC link, file transfer</li>
-            <li>The relay server code in the repository, even though 0.3 ships with the relay switched off</li>
+            <li>The relay server code in the repository, even though 0.4 ships with the relay switched off</li>
             <li>This website</li>
           </ul>
       </div>
@@ -61,12 +62,12 @@
           <ul>
             <li>Bugs in other projects (Android, GNOME, GStreamer, KDE Connect): please report them there</li>
             <li>Attacks that need a device that is already compromised (root, or malware running as you)</li>
-            <li>Versions older than 0.3</li>
+            <li>Versions older than 0.4</li>
             <li>Scanner output with no working impact</li>
           </ul>
       </div>
     </div>
-    <p>Supported versions: <strong>0.3.x</strong> (beta). Earlier development builds were never published and are not supported.</p>
+    <p>Supported versions: <strong>0.4.x</strong> (beta). Earlier development builds were never published and are not supported.</p>
 
     <h2 id="model">How DeskLink protects you</h2>
     <h3>Pairing is by QR code and pins certificates</h3>
@@ -76,7 +77,7 @@
     <h3>Only your local network can knock</h3>
     <p>The computer listens on TCP 1716 to 1764 and accepts connections only from local addresses: private ranges, link-local, IPv6 unique-local, loopback, and 100.64.0.0/10 (used by phone hotspots and Tailscale). Anything else is dropped before a byte is read.</p>
     <h3>Nothing goes through a DeskLink server</h3>
-    <p>Version 0.3 works on your local network only. The relay is compiled in but switched off, and no STUN or TURN servers are set. There is no account and no cloud copy of anything.</p>
+    <p>Version 0.4 works on your local network only. The relay is compiled in but switched off, and no STUN or TURN servers are set. There is no account and no cloud copy of anything.</p>
     <h3>Extra locks you choose</h3>
     <ul>
       <li><strong>Session password</strong> (optional): asked once per connection before the phone can view or control the screen or open terminals.</li>

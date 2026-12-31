@@ -10,6 +10,13 @@ const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
 // on a phone the phone app comes first: the two hero buttons swap places
 if (/Android/i.test(navigator.userAgent)) { const a = $<HTMLAnchorElement>("#cta"), b = $<HTMLAnchorElement>("#cta2"); [a.textContent, b.textContent] = [b.textContent, a.textContent]; [a.href, b.href] = [b.href, a.href]; }
 
+// on Windows the download and the one-line install are the Windows ones
+if (/Windows NT/.test(navigator.userAgent)) {
+  const a = $<HTMLAnchorElement>("#cta"), line = "irm https://desklink.derpx06.com/install.ps1 | iex";
+  a.textContent = "Download for Windows"; a.href = "download/#windows";
+  $(".cli code").textContent = line; $(".cli button").dataset.copy = line;
+}
+
 const menu = $<HTMLDetailsElement>(".menu");
 document.addEventListener("click", (e) => { const t = e.target as Element; if (menu.open && (!menu.contains(t) || t.closest(".menu a"))) menu.open = false; });
 document.addEventListener("keydown", (e) => { if (e.key === "Escape" && menu.open) { menu.open = false; $("summary", menu).focus(); } });
