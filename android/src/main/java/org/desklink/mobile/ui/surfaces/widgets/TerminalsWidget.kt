@@ -47,6 +47,7 @@ class TerminalsWidget : FamilyWidget() {
                 spoken = listOfNotNull(DeskWidgets.spokenAction(context, action, false, reason), context.getString(R.string.widget_not_paired_hint).takeIf { facts == null }).joinToString(". ")
             }
         }
+        DeskWidgets.capText(context, v, R.id.term_title to 14f, R.id.term_sub to 12f)
         v.setTextViewText(R.id.term_title, title)
         v.setTextViewText(R.id.term_sub, sub)
         v.setImageViewResource(R.id.term_dot, DeskWidgets.dot(WidgetRules.status(facts).tone))

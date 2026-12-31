@@ -162,6 +162,11 @@ object DeskWidgets {
         }
     }
 
+    /** A widget cell cannot grow with the font: past 130 % these texts (id to its sp) stop scaling, so no line is cut in half. */
+    internal fun capText(context: Context, v: RemoteViews, vararg sizes: Pair<Int, Float>) {
+        if (fontScale(context) > 1.3f) sizes.forEach { (id, sp) -> v.setTextViewTextSize(id, android.util.TypedValue.COMPLEX_UNIT_DIP, sp * 1.3f) }
+    }
+
     internal fun fontScale(context: Context): Float = context.resources.configuration.fontScale
 
     /** "Lock arch-desk", or plain "Lock desk" when there is no computer to name. */
@@ -203,11 +208,7 @@ object DeskWidgets {
             title.setSpan(android.text.style.ForegroundColorSpan(context.getColor(R.color.widget_glyph)), plain.length, title.length, 0)
         }
         v.setTextViewText(R.id.w_name, title)
-        // A widget cell cannot grow with the font: past 130 % the text stops scaling (fixed dp, as at 130 %), so the name and the state are never cut.
-        if (fontScale(context) > 1.3f) {
-            v.setTextViewTextSize(R.id.w_name, android.util.TypedValue.COMPLEX_UNIT_DIP, 26f * 1.3f)
-            v.setTextViewTextSize(R.id.w_status, android.util.TypedValue.COMPLEX_UNIT_DIP, 11f * 1.3f)
-        }
+        capText(context, v, R.id.w_name to 26f, R.id.w_status to 11f)
         if (tap != null) {
             v.setOnClickPendingIntent(R.id.w_header, tap)
             val hint = if (name == null) context.getString(R.string.widget_not_paired_hint) else null

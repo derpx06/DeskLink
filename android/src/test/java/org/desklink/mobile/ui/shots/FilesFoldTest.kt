@@ -6,6 +6,8 @@ import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onAllNodesWithContentDescription
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.performClick
 import org.desklink.mobile.plugins.folders.BucketEngine
 import org.desklink.mobile.plugins.folders.BucketUi
@@ -41,18 +43,18 @@ class FilesFoldTest {
             DeskLinkFixedTheme(compose.activity, false) {
                 FilesTab(
                     BucketUi(compose.activity, isConnected = { true }), "d1", "manas-82xf",
-                    LiveTransfer("holiday.mp4", true, 0.5f, "50%"), emptyList(), 0, TransferActions({}, {}, { cancelled++ }, {}, {}, {}, {}),
+                    LiveTransfer("holiday.mp4", true, 0.5f, "38 MiB/s"), emptyList(), 0, TransferActions({}, {}, { cancelled++ }, {}, {}, {}, {}),
                     sendAgain = listOf(SendAgain.Item("s1", "d1", "holiday.mov", unreadable = false, at = 0L)),
                 )
             }
         }
         compose.onNodeWithText("holiday.mp4").assertExists()
         compose.onNodeWithText("50% · 1 file needs you").assertExists()
-        compose.onAllNodesWithText("Cancel").assertCountEquals(0)
+        compose.onAllNodesWithContentDescription("Cancel holiday.mp4").assertCountEquals(0)
         compose.onAllNodesWithText("Send again").assertCountEquals(0)
         compose.onNodeWithText("50% · 1 file needs you").performClick()
         compose.onAllNodesWithText("Send again").assertCountEquals(1)
-        compose.onNodeWithText("Cancel").performClick()
+        compose.onNodeWithContentDescription("Cancel holiday.mp4").performClick()
         assertEquals(1, cancelled)
     }
 }

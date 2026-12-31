@@ -761,12 +761,19 @@ class MainActivity : AppCompatActivity(), OnSharedPreferenceChangeListener {
             )
             route == SCAN -> ScanRoute()
             route == SHOW_CODE -> ShowCodeRoute()
-            route == DEVICES -> YourDevicesRoute()
+            route == DEVICES -> OnGlow { YourDevicesRoute() }
             route.startsWith(PAIR_PREFIX) -> PairRoute(route.removePrefix(PAIR_PREFIX))
-            route == SETTINGS -> SettingsContent(device)
+            route == SETTINGS -> OnGlow { SettingsContent(device) }
             route.startsWith(VIEWER_PREFIX) -> ViewerRoute(route.removePrefix(VIEWER_PREFIX))
             else -> LaunchedEffect(route) { pop() }
         }
+    }
+
+    /** A settings page opened over the tabs: it has no glow of its own, and there is no tab shell behind it to show through. */
+    @Composable
+    private fun OnGlow(page: @Composable () -> Unit) = Box(Modifier.fillMaxSize()) {
+        org.desklink.mobile.ui.compose.Atmosphere()
+        page()
     }
 
     // ---- get started guide ----------------------------------------------------------------------------------
@@ -1621,6 +1628,7 @@ class MainActivity : AppCompatActivity(), OnSharedPreferenceChangeListener {
             onBack = ::pop,
             offered = offered,
             onRemove = { removingId = it.id },
+            onPairAnother = { push(CHOOSE) },
             onOffer = { p ->
                 val app = DeskLinkApplication.getInstance()
                 val a = app.getDevice(p.a.id); val b = app.getDevice(p.b.id)
@@ -1739,7 +1747,7 @@ class MainActivity : AppCompatActivity(), OnSharedPreferenceChangeListener {
         if (running.saving) return LiveTransfer(running.title, running.upload, null, getString(R.string.files_saving_label))
         // The lane in its words ("fast, over Wi-Fi", "over the secure link", "through the internet (slower)"), as Home and the notification say it.
         val lane = org.desklink.mobile.plugins.share.TransferNotification.laneWord(this, running.deviceId, running.upload, running.title)
-        return LiveTransfer(running.title, running.upload, running.percent?.let { it / 100f }, listOfNotNull(running.percent?.let { "$it%" }, speed, lane).joinToString(" · "))
+        return LiveTransfer(running.title, running.upload, running.percent?.let { it / 100f }, listOfNotNull(speed, lane).joinToString(" · ").ifEmpty { getString(if (running.upload) R.string.home_transfer_sending else R.string.home_transfer_receiving) })
     }
 
     /** Read when used, so one object serves for as long as the computer does. */

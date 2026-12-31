@@ -30,7 +30,7 @@ data class ComputerRow(
 
 /** The newest file transfer with this computer. */
 @Immutable
-data class HomeTransfer(val name: String, val label: String, val progress: Float?, val upload: Boolean, val active: Boolean = true)
+data class HomeTransfer(val name: String, val label: String, val progress: Float?, val upload: Boolean, val active: Boolean = true, val state: org.desklink.mobile.ui.compose.screen.transfers.LiveState = org.desklink.mobile.ui.compose.screen.transfers.LiveState.RUNNING)
 
 /** What is running between the two right now: the coral row and the session-live notification. */
 @Immutable

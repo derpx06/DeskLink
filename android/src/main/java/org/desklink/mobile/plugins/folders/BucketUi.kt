@@ -5,6 +5,8 @@
  */
 package org.desklink.mobile.plugins.folders
 
+import org.desklink.mobile.ui.compose.cardEdge
+import org.desklink.mobile.ui.compose.DeskLinkShape
 import org.desklink.mobile.ui.compose.DeskLinkType
 import org.desklink.mobile.ui.compose.screenTopPadding
 import org.desklink.mobile.ui.compose.components.DeskToast
@@ -399,7 +401,7 @@ class BucketUi(
                 }
                 if (on && !selecting) {
                     Box(Modifier.align(Alignment.BottomEnd).navigationBarsPadding().padding(16.dp)) {
-                        PrimaryButton(stringResource(R.string.bucket_add), { plusMenu = true }, icon = R.drawable.sym_add)
+                        org.desklink.mobile.ui.compose.DeskExtendedFab(stringResource(R.string.bucket_add), R.drawable.sym_add, { plusMenu = true })
                         DropdownMenu(expanded = plusMenu, onDismissRequest = { plusMenu = false }) {
                             DropdownMenuItem(
                                 text = { Text(stringResource(R.string.bucket_add_files)) },
@@ -801,8 +803,8 @@ class BucketUi(
     @Composable
     private fun BucketInvite(desk: String, waiting: Boolean, offered: Boolean, onTurnOn: () -> Unit, onDecline: () -> Unit) {
         val t = tokens
-        // The same card as the Bucket row once it is on: surface, radius 16, 16 inside.
-        Column(Modifier.fillMaxWidth().background(t.surface, RoundedCornerShape(16.dp)).border(1.dp, t.hairline, RoundedCornerShape(16.dp)).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        // The same card as the Bucket row once it is on: surface, 16 inside.
+        Column(Modifier.fillMaxWidth().background(t.surface, DeskLinkShape.banner).cardEdge(DeskLinkShape.banner).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                 IconTile(R.drawable.sym_inventory, size = 44.dp, radius = 14.dp, container = t.hueTint(IconHues.bucket).tile, content = t.hueTint(IconHues.bucket).glyph)
                 Text(
@@ -814,8 +816,9 @@ class BucketUi(
             if (waiting) {
                 Text(stringResource(R.string.bucket_asking, desk), style = DeskLinkType.body, color = t.textDim)
             } else {
-                // The button first, the one-time folder note after it as a caption: what to do before how it works.
-                PrimaryButton(stringResource(R.string.bucket_turn_on), onTurnOn, icon = R.drawable.sym_inventory, height = 48.dp, modifier = Modifier.fillMaxWidth())
+                // The button first, the one-time folder note after it as a caption: what to do before how it works. Tonal: Send files is
+                // this page's one filled button.
+                org.desklink.mobile.ui.compose.DeskTonalButton(stringResource(R.string.bucket_turn_on), onTurnOn, icon = R.drawable.sym_inventory, height = 48.dp, modifier = Modifier.fillMaxWidth())
                 if (offered) DeskTextButton(stringResource(R.string.bucket_not_now), onDecline, Modifier.fillMaxWidth())
                 Text(stringResource(R.string.bucket_pick_hint), style = DeskLinkType.metaSmall, color = t.textDim)
             }
@@ -851,9 +854,9 @@ class BucketUi(
         val rowCd = stringResource(R.string.files_bucket_row_cd, title, said)
         Column {
             Banners(view, desk, deviceId, onFix, Modifier.padding(bottom = 8.dp))
-            // The Bucket card: surface, radius 16, 16 inside. A 40 dp neutral tile, the name and its state, then what it holds as a bar.
+            // The Bucket card: surface, 16 inside. A 40 dp neutral tile, the name and its state, then what it holds as a bar.
             Column(
-                Modifier.fillMaxWidth().pressScale().background(t.surface, RoundedCornerShape(16.dp)).border(1.dp, t.hairline, RoundedCornerShape(16.dp)).clip(RoundedCornerShape(16.dp))
+                Modifier.fillMaxWidth().pressScale().background(t.surface, DeskLinkShape.banner).cardEdge(DeskLinkShape.banner).clip(DeskLinkShape.banner)
                     .clickable(role = Role.Button, onClickLabel = stringResource(R.string.files_bucket_open)) { startActivity(BucketActivity.intent(context, deviceId)) }
                     .semantics(mergeDescendants = true) { contentDescription = rowCd }
                     .padding(16.dp),
@@ -890,7 +893,7 @@ class BucketUi(
     private fun Banner(text: String, action: String? = null, warn: Boolean = false, progress: Float? = null, action2: String? = null, onAction2: () -> Unit = {}, onAction: () -> Unit = {}) {
         val t = tokens
         Column(
-            Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(if (warn) t.coralContainer else t.surface2)
+            Modifier.fillMaxWidth().clip(DeskLinkShape.banner).background(if (warn) t.coralContainer else t.surface2)
                 .padding(start = 16.dp, end = 8.dp, top = 8.dp, bottom = if (action == null) 8.dp else 0.dp),
         ) {
             Text(text, style = DeskLinkType.body, modifier = Modifier.padding(vertical = 4.dp).padding(end = 8.dp))
@@ -935,6 +938,7 @@ class BucketUi(
         val outline by androidx.compose.animation.animateColorAsState(outlineTarget, androidx.compose.animation.core.tween(if (org.desklink.mobile.ui.compose.components.rememberReducedMotion()) 0 else 180), label = "tile-ring")
         Column(
             Modifier
+                .pressScale()
                 .clip(RoundedCornerShape(16.dp))
                 // A tap opens (or says why it cannot); a long press is the menu, which has Select. While selecting both toggle.
                 .combinedClickable(role = Role.Button, onLongClick = if (selecting) onToggle else onMenu, onLongClickLabel = if (selecting) stringResource(R.string.bucket_select) else moreLabel) {

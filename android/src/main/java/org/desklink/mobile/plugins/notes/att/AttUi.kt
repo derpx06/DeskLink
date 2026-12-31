@@ -297,7 +297,7 @@ private fun MediaCard(hash: String, mime: String, have: Boolean, video: Boolean,
     ) {
         if (b != null) {
             Image(b, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
-        } else {
+        } else if (!(video && have)) { // the play button is drawn there
             Icon(painterResource(if (video) R.drawable.sym_movie else if (have) R.drawable.sym_broken_image else R.drawable.sym_image), null, tint = t.textFaint, modifier = Modifier.size(36.dp))
         }
         if (video && have) {

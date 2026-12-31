@@ -48,6 +48,7 @@ class AccentCustomTest {
             assertTrue("$n onAccentContainer on accentContainer", contrastRatio(t.onAccentContainer, t.accentContainer) >= 4.5)
             assertTrue("$n onPrimaryContainer on primaryContainer", contrastRatio(t.onPrimaryContainer, t.primaryContainer) >= 4.5)
             assertTrue("$n text on accentContainer", contrastRatio(t.text, t.accentContainer) >= 4.5)
+            if (t.isDark) assertTrue("$n textDim on accentContainer", contrastRatio(t.textDim, t.accentContainer) >= 4.5)
             if (!t.isDark) assertTrue("$n light accent on white", contrastRatio(t.accent, Color.White) >= 4.5)
         }
     }

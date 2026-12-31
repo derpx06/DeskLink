@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
 package org.desklink.mobile.ui.compose.screen.settings
 
+import org.desklink.mobile.ui.compose.cardEdge
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.heightIn
@@ -25,6 +26,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.draw.clip
+import org.desklink.mobile.ui.compose.pressScale
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.unit.Dp
 import androidx.compose.foundation.layout.Column
@@ -121,7 +123,7 @@ internal fun GroupCard(modifier: Modifier = Modifier, content: @Composable andro
     val t = tokens
     val shape = androidx.compose.foundation.shape.RoundedCornerShape(24.dp)
     Column(
-        modifier.fillMaxWidth().clip(shape).background(t.surface, shape).border(1.dp, t.hairline, shape),
+        modifier.fillMaxWidth().clip(shape).background(t.surface, shape).cardEdge(shape),
         content = content,
     )
 }
@@ -146,15 +148,16 @@ internal fun SettingsTile(@androidx.annotation.DrawableRes icon: Int, done: Bool
     }
 }
 
-/** The one "Needs your OK" mark: a small accent-tonal chip. */
+/** The one "Needs your OK" mark: a small accent chip. */
 @Composable
 internal fun NeedsChip() {
     val t = tokens
     androidx.compose.material3.Text(
         stringResource(R.string.settings_needs_ok),
         style = DeskLinkType.metaSmall.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold),
-        color = t.onAccentContainer,
-        modifier = Modifier.clip(androidx.compose.foundation.shape.RoundedCornerShape(12.dp)).background(t.accentContainer).padding(horizontal = 10.dp, vertical = 4.dp),
+        // Solid: on the row's own accent wash a tonal chip could not be seen.
+        color = t.onAccent,
+        modifier = Modifier.clip(androidx.compose.foundation.shape.RoundedCornerShape(12.dp)).background(t.accent).padding(horizontal = 10.dp, vertical = 4.dp),
     )
 }
 
@@ -165,6 +168,7 @@ internal fun SetupRing(done: Int, total: Int, modifier: Modifier = Modifier) {
     val track = t.hairlineStrong
     val accent = t.accent
     val label = "$done/$total"
+    val frac by androidx.compose.animation.core.animateFloatAsState(if (total > 0) done.toFloat() / total else 0f, androidx.compose.animation.core.tween(if (org.desklink.mobile.ui.compose.LocalReducedMotion.current) 0 else org.desklink.mobile.ui.compose.DeskLinkMotion.SLOW), label = "setup-ring")
     Box(modifier.size(64.dp).semantics { contentDescription = label }, contentAlignment = Alignment.Center) {
         androidx.compose.foundation.Canvas(Modifier.size(64.dp)) {
             val stroke = 3.5.dp.toPx()
@@ -172,7 +176,7 @@ internal fun SetupRing(done: Int, total: Int, modifier: Modifier = Modifier) {
             val arc = androidx.compose.ui.geometry.Size(size.width - inset * 2, size.height - inset * 2)
             val topLeft = androidx.compose.ui.geometry.Offset(inset, inset)
             drawArc(track, 0f, 360f, false, topLeft, arc, style = androidx.compose.ui.graphics.drawscope.Stroke(stroke))
-            if (total > 0 && done > 0) drawArc(accent, -90f, 360f * done / total, false, topLeft, arc, style = androidx.compose.ui.graphics.drawscope.Stroke(stroke, cap = androidx.compose.ui.graphics.StrokeCap.Round))
+            if (frac > 0f) drawArc(accent, -90f, 360f * frac, false, topLeft, arc, style = androidx.compose.ui.graphics.drawscope.Stroke(stroke, cap = androidx.compose.ui.graphics.StrokeCap.Round))
         }
         androidx.compose.material3.Text(label, style = DeskLinkType.metaSmall.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold), color = t.text, modifier = Modifier.clearAndSetSemantics {})
     }
@@ -191,7 +195,7 @@ internal fun SettingsGroup(modifier: Modifier = Modifier, content: @Composable (
     val lines = androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf<List<Pair<Int, androidx.compose.ui.unit.Dp>>>(emptyList()) }
     androidx.compose.ui.layout.Layout(
         content = content,
-        modifier = modifier.fillMaxWidth().clip(shape).background(t.surface, shape).border(1.dp, t.hairline, shape)
+        modifier = modifier.fillMaxWidth().clip(shape).background(t.surface, shape).cardEdge(shape)
             .drawBehind {
                 lines.value.forEach { (y, start) ->
                     val left = if (layoutDirection == androidx.compose.ui.unit.LayoutDirection.Ltr) start.toPx() else 0f
@@ -246,7 +250,7 @@ internal fun SettingsSection(text: String, modifier: Modifier = Modifier, traili
 internal fun DangerPill(text: String, onClick: () -> Unit) {
     val t = tokens
     Box(
-        Modifier.fillMaxWidth().heightIn(min = 52.dp).clip(androidx.compose.foundation.shape.CircleShape).background(t.red.copy(alpha = 0.12f))
+        Modifier.fillMaxWidth().heightIn(min = 52.dp).pressScale().clip(androidx.compose.foundation.shape.CircleShape).background(t.red.copy(alpha = 0.12f))
             .clickable(role = androidx.compose.ui.semantics.Role.Button, onClick = onClick).padding(horizontal = 20.dp, vertical = 12.dp),
         contentAlignment = Alignment.Center,
     ) {

@@ -16,7 +16,7 @@ SPDX-License-Identifier: GPL-2.0-only OR GPL-3.0-only OR LicenseRef-KDE-Accepted
     <string name="connection_local">Local network</string>
     <string name="remote_path_direct">Over the internet</string>
     <string name="remote_path_turn">Through a relay server</string>
-    <string name="remote_path_with_rtt">%1$s · %2$d ms</string>
+    <string name="remote_path_with_rtt">%1$s · %2$d\u00A0ms</string>
 
     <string name="battery_percent">%1$d%%</string>
     <string name="battery_percent_charging">%1$d%% charging</string>
@@ -85,8 +85,8 @@ SPDX-License-Identifier: GPL-2.0-only OR GPL-3.0-only OR LicenseRef-KDE-Accepted
     <string name="share_nothing_toast">There was nothing in that to share.</string>
     <string name="home_short_internet">Connected · Internet</string>
     <string name="home_meta_connecting">Wi-Fi, then the internet</string>
-    <string name="home_meta_rtt">%1$d ms</string>
-    <string name="home_meta_relay">%1$d ms · encrypted</string>
+    <string name="home_meta_rtt">%1$d\u00A0ms</string>
+    <string name="home_meta_relay">%1$d\u00A0ms · encrypted</string>
     <string name="home_meta_encrypted">encrypted</string>
     <string name="home_offline_body">%1$s may be asleep or off the network. Your terminals keep running there.</string>
     <string name="home_trying_paths">Trying Wi-Fi, then the relay</string>
@@ -715,7 +715,8 @@ SPDX-License-Identifier: GPL-2.0-only OR GPL-3.0-only OR LicenseRef-KDE-Accepted
     <string name="snippets_select_body">Pin it once, then tap it to copy.</string>
     <string name="notes_select_body">Open a note, or start a new one.</string>
     <string name="files_live_retry">Share again</string>
-    <string name="files_live_dismiss">Dismiss</string>
+    <string name="files_live_dismiss_named">Dismiss %1$s</string>
+    <string name="files_live_cancel_named">Cancel %1$s</string>
     <string name="files_live_failed">Didn\'t finish</string>
     <string name="files_live_failed_download">Didn\'t finish. Ask %1$s to send it again.</string>
     <string name="files_live_paused">Paused. Continues when %1$s is back.</string>
@@ -1283,12 +1284,14 @@ SPDX-License-Identifier: GPL-2.0-only OR GPL-3.0-only OR LicenseRef-KDE-Accepted
     <string name="your_devices_title">Your devices</string>
     <string name="sum_your_devices">Every paired device, how it is connected and what it allows</string>
     <string name="your_devices_empty">No paired devices yet</string>
+    <string name="your_devices_empty_body">Pair a computer or another phone and it shows up here.</string>
+    <string name="your_devices_pair">Pair a device</string>
     <string name="your_devices_allows">%1$d of %2$d features ready</string>
     <string name="your_devices_not_here">Not available on %1$s: %2$s</string>
     <string name="your_devices_offer">Offer to connect %1$s and %2$s</string>
     <string name="your_devices_offer_sent">Offered. %1$s and %2$s will each be asked.</string>
     <string name="your_devices_offer_why">Both must be connected on one network.</string>
-    <string name="your_devices_ms">%1$d ms</string>
+    <string name="your_devices_ms">%1$d\u00A0ms</string>
     <string name="your_devices_introduce">Introduce two devices</string>
     <string name="your_devices_feat_screen">Screen</string>
     <string name="your_devices_feat_control">Remote control</string>
@@ -1405,7 +1408,7 @@ SPDX-License-Identifier: GPL-2.0-only OR GPL-3.0-only OR LicenseRef-KDE-Accepted
         <item quantity="one">%1$d item</item>
         <item quantity="other">%1$d items</item>
     </plurals>
-    <string name="files_bucket_row_in_step">Up to date&#160;· %1$s&#160;· same on both</string>
+    <string name="files_bucket_row_in_step">Up to date&#160;· %1$s&#160;· same&#160;on&#160;both</string>
     <string name="files_bucket_row_other">%1$s&#160;· %2$s</string>
     <string name="files_bucket_row_cd">%1$s, %2$s</string>
     <plurals name="files_attention">
@@ -1507,7 +1510,7 @@ SPDX-License-Identifier: GPL-2.0-only OR GPL-3.0-only OR LicenseRef-KDE-Accepted
     <string name="sum_settings_unpair_row">Disconnect and forget %1$s. You can pair again later</string>
     <string name="sum_settings_theme">Light, dark, or the same as this device</string>
     <string name="sum_settings_permissions">What DeskLink may use, and what needs allowing</string>
-    <string name="sum_about">Version, licenses and credits</string>
+    <string name="sum_about">Version, licences and credits</string>
     <string name="sum_update_check">See whether a newer DeskLink is available</string>
     <string name="sum_update_wifi">Wait for Wi-Fi before looking for a new version</string>
     <string name="sum_update_channel">Beta gets new features first</string>

@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
 package org.desklink.mobile.ui.compose.screen.guide
 
+import org.desklink.mobile.ui.compose.cardEdge
 import org.desklink.mobile.ui.compose.hueTint
 import org.desklink.mobile.ui.compose.screenTopPadding
 import androidx.annotation.DrawableRes
@@ -212,7 +213,7 @@ private fun CardView(
     val shape = DeskLinkShape.group
     // At the largest fonts the number goes, so the words keep the width.
     val badge = androidx.compose.ui.platform.LocalDensity.current.fontScale <= TextScale.LARGE
-    Column(modifier.fillMaxWidth().background(t.surface, shape).border(1.dp, t.hairline, shape).clip(shape).semantics(mergeDescendants = false) { if (done) stateDescription = doneLabel }) {
+    Column(modifier.fillMaxWidth().background(t.surface, shape).cardEdge(shape).clip(shape).semantics(mergeDescendants = false) { if (done) stateDescription = doneLabel }) {
         Row(Modifier.padding(16.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
             if (badge) StepBadge(card.icon, card.hue(), done, status is GuideStatus.Blocked || status is GuideStatus.NeedsPair)
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {

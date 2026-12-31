@@ -30,7 +30,6 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.rememberScrollState
@@ -230,15 +229,15 @@ fun FilesTab(
                 }
             }
             if (!folds || open) {
-                live?.let { l -> item(key = "files-live") { Box(Modifier.padding(top = gap)) { org.desklink.mobile.ui.compose.screen.transfers.LiveCard(l, actions.onCancelLive, onRetry = onRetryLive, onDismiss = onDismissLive) } } }
-                itemsIndexed(alsoLive, key = { i, _ -> "files-live-$i" }) { _, (l, cancel) ->
-                    Box(Modifier.padding(top = 8.dp)) { org.desklink.mobile.ui.compose.screen.transfers.LiveCard(l, cancel, onDismiss = cancel) }
-                }
+                // One card for everything that moves. The first transfer can end while others go on: they keep the card.
+                val rest = if (live != null) alsoLive else alsoLive.drop(1)
+                val cancelFirst = if (live != null) actions.onCancelLive else alsoLive.firstOrNull()?.second ?: {}
+                (live ?: alsoLive.firstOrNull()?.first)?.let { l -> item(key = "files-live") { Box(itemMotion().padding(top = gap)) { org.desklink.mobile.ui.compose.screen.transfers.LiveCard(l, cancelFirst, onRetry = onRetryLive.takeIf { live != null }, onDismiss = if (live != null) onDismissLive else cancelFirst, others = rest) } } }
                 if (sendAgain.isNotEmpty() || unsaved.isNotEmpty()) item(key = "files-notices") {
                     // Notices scroll inside a share of the screen: several of them, or a large font, must not push the files off it.
                     val screenHeight = androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp
                     val fraction = if (androidx.compose.ui.platform.LocalDensity.current.fontScale > 1.3f && screenHeight >= 600) 0.7f else 0.45f
-                    Column(Modifier.padding(top = gap).heightIn(max = (screenHeight * fraction).dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Column(itemMotion().padding(top = gap).heightIn(max = (screenHeight * fraction).dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         sendAgain.forEach { item -> SendAgainCard(item, onSendAgain, onDismissSendAgain) }
                         unsaved.forEach { item -> UnsavedCard(item, item.id in retrying, onRetryUnsaved, onDiscardUnsaved) }
                     }
@@ -247,10 +246,11 @@ fun FilesTab(
             if (shownRecords.isNotEmpty() && !error && !loading) item(key = "recent-chips") {
                 Column(itemMotion()) {
                     // Slides open under the title and closes the same way: the chips and the list follow it, nothing jumps.
+                    val still = org.desklink.mobile.ui.compose.LocalReducedMotion.current
                     androidx.compose.animation.AnimatedVisibility(
                         visible = searching,
-                        enter = androidx.compose.animation.expandVertically() + androidx.compose.animation.fadeIn(),
-                        exit = androidx.compose.animation.shrinkVertically() + androidx.compose.animation.fadeOut(),
+                        enter = if (still) androidx.compose.animation.EnterTransition.None else androidx.compose.animation.expandVertically() + androidx.compose.animation.fadeIn(),
+                        exit = if (still) androidx.compose.animation.ExitTransition.None else androidx.compose.animation.shrinkVertically() + androidx.compose.animation.fadeOut(),
                     ) {
                         PillSearchField(
                             query, { query = it; showAll = false }, stringResource(R.string.files_search_hint), stringResource(R.string.palette_clear),
@@ -287,7 +287,8 @@ fun FilesTab(
         // With no files the empty state has its own Send files button, so the floating one waits for the first.
         if (pending == null && (shownRecords.isNotEmpty() || live != null)) org.desklink.mobile.ui.compose.DeskExtendedFab(
             stringResource(R.string.home_send_files), R.drawable.sym_upload_file, actions.onSendFiles,
-            Modifier.align(Alignment.BottomEnd).padding(end = 16.dp, bottom = 16.dp + org.desklink.mobile.ui.compose.shell.LocalFloatingBarInset.current),
+            // Inside the list's own edge, as on Notes: beside the preview the list ends 28 dp before its pane does.
+            Modifier.align(Alignment.BottomEnd).padding(end = if (wide) 32.dp else 16.dp, bottom = 16.dp + org.desklink.mobile.ui.compose.shell.LocalFloatingBarInset.current),
         )
         pending?.let { r ->
             org.desklink.mobile.ui.compose.screen.transfers.UndoBar(
@@ -353,7 +354,7 @@ private fun NoticeCard(title: String, body: String, primary: String, onPrimary: 
     Column(
         Modifier
             .fillMaxWidth()
-            .background(t.coralContainer, RoundedCornerShape(16.dp))
+            .background(t.coralContainer, org.desklink.mobile.ui.compose.DeskLinkShape.banner)
             .padding(start = 16.dp, end = 8.dp, top = 12.dp, bottom = 4.dp),
     ) {
         Column(Modifier.padding(end = 8.dp).semantics(mergeDescendants = true) {}, verticalArrangement = Arrangement.spacedBy(2.dp)) {

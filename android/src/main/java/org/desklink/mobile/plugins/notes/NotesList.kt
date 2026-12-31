@@ -6,6 +6,7 @@
 package org.desklink.mobile.plugins.notes
 
 import org.desklink.mobile.ui.compose.itemMotion
+import org.desklink.mobile.ui.compose.screen.tabs.groupSurface
 import org.desklink.mobile.ui.compose.screenTopPadding
 import org.desklink.mobile.ui.compose.components.DeskToast
 import org.desklink.mobile.ui.compose.components.DialogAction
@@ -196,9 +197,7 @@ internal fun NotesUi.NotesListScreen(
                             val last = index == rows.lastIndex || (anyPinned && rows[index + 1].first.pinned != s.pinned)
                             val first = index == 0 || (anyPinned && rows[index - 1].first.pinned != s.pinned)
                             // One grouped surface per run of notes: the first row rounds the top, the last the bottom (24 dp).
-                            val corner = 24.dp
-                            val groupShape = RoundedCornerShape(topStart = if (first) corner else 0.dp, topEnd = if (first) corner else 0.dp, bottomStart = if (last) corner else 0.dp, bottomEnd = if (last) corner else 0.dp)
-                            Box(itemMotion().then(if (animateIn && index < 6) Modifier.enter(index) else Modifier).clip(groupShape).background(t.surface)) {
+                            Box(itemMotion().then(if (animateIn && index < 6) Modifier.enter(index) else Modifier).groupSurface(first, last)) {
                                 val open = editing.value == s.id || state.cursor == s.id
                                 val checked = s.id in state.selected
                                 val onOpen = { if (state.selecting) state.toggle(s.id) else editing.value = s.id }
@@ -404,7 +403,7 @@ private fun NotesUi.NoteRow(
             }
         }
         extra()
-        if (divider) Hairline(Modifier.padding(horizontal = 18.dp))
+        if (divider) Hairline(Modifier.padding(start = 18.dp))
     }
 }
 
@@ -463,16 +462,14 @@ internal fun NotesUi.SnippetsScreen(externalQuery: String, top: androidx.compose
                 itemsIndexed(snippets, key = { _, it -> it.id }) { i, snippet ->
                     val copyLabel = stringResource(R.string.snippets_copy_named, snippet.label)
                     val last = i == snippets.lastIndex
-                    val top = if (i == 0) 24.dp else 0.dp
-                    val bottom = if (last) 24.dp else 0.dp
-                    Column(itemMotion().fillMaxWidth().clip(RoundedCornerShape(top, top, bottom, bottom)).background(t.surface)) {
-                        Row(Modifier.fillMaxWidth().padding(start = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Column(itemMotion().fillMaxWidth().groupSurface(i == 0, last)) {
+                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                             // Copy is the snippet's one tap, anywhere on the row; the label names the snippet for TalkBack.
                             Row(
                                 Modifier.weight(1f).heightIn(min = 64.dp)
                                     .clickable(role = Role.Button, onClickLabel = copyLabel) { copy(host, snippet.text); haptics.perform(org.desklink.mobile.ui.compose.components.Haptic.SUCCESS) }
                                     .semantics(mergeDescendants = true) {}
-                                    .padding(vertical = 10.dp),
+                                    .padding(start = 16.dp, top = 10.dp, bottom = 10.dp, end = 12.dp),
                                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
                             ) {
                                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -481,7 +478,7 @@ internal fun NotesUi.SnippetsScreen(externalQuery: String, top: androidx.compose
                                         Text(snippet.text.trim().lineSequence().first(), fontFamily = MonoFamily, style = DeskLinkType.meta, color = t.textDim, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                     }
                                 }
-                                Icon(painterResource(R.drawable.sym_content_copy), contentDescription = null, tint = t.textFaint, modifier = Modifier.size(20.dp))
+                                Icon(painterResource(R.drawable.sym_content_copy), contentDescription = null, tint = t.textDim, modifier = Modifier.size(22.dp))
                             }
                             IconButton(
                                 onClick = {
@@ -492,11 +489,11 @@ internal fun NotesUi.SnippetsScreen(externalQuery: String, top: androidx.compose
                                 },
                                 modifier = Modifier.size(48.dp),
                             ) {
-                                Icon(painterResource(R.drawable.sym_delete), contentDescription = stringResource(R.string.snippets_delete, snippet.label), tint = t.textDim)
+                                Icon(painterResource(R.drawable.sym_delete), contentDescription = stringResource(R.string.snippets_delete, snippet.label), tint = t.textDim, modifier = Modifier.size(22.dp))
                             }
                             Spacer(Modifier.width(4.dp))
                         }
-                        if (!last) Hairline(Modifier.padding(horizontal = 16.dp))
+                        if (!last) Hairline(Modifier.padding(start = 16.dp))
                     }
                 }
                 item { Text(stringResource(R.string.snippets_copy_hint), style = DeskLinkType.metaSmall, color = t.textFaint, modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) }

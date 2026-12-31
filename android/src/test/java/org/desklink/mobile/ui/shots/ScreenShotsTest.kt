@@ -81,7 +81,7 @@ abstract class ScreenShots : ShotTest() {
         HomePage(
             home(DeviceConnection.AWAY) {
                 copy(
-                    live = LiveSessions(screen = true, terminals = 2), transfer = HomeTransfer("holiday-photos.zip", "42%", 0.42f, upload = true),
+                    live = LiveSessions(screen = true, terminals = 2), transfer = HomeTransfer("holiday-photos.zip", "Sending", 0.42f, upload = true),
                     historyCount = 3, recent = sampleFiles.take(2), clipboardOn = true, terminalAttention = true,
                 )
             },
@@ -92,7 +92,7 @@ abstract class ScreenShots : ShotTest() {
     @Test fun homeTransferOnly() = shoot("home-transfer") {
         HomePage(
             home(DeviceConnection.LOCAL) {
-                copy(rttMs = 9, transfer = HomeTransfer("holiday-photos.zip", "42% · fast lane", 0.42f, upload = false), historyCount = 7, recent = sampleFiles, clipboardOn = true)
+                copy(rttMs = 9, transfer = HomeTransfer("holiday-photos.zip", "fast, over Wi-Fi", 0.42f, upload = false), historyCount = 7, recent = sampleFiles, clipboardOn = true)
             },
             noopHome,
         )
@@ -195,7 +195,7 @@ abstract class ScreenShots : ShotTest() {
     @Test fun filesTabBusy() = shoot("files-busy") {
         FilesTab(
             BucketUi(compose.activity), "d1", desk,
-            live = org.desklink.mobile.ui.compose.screen.transfers.LiveTransfer("dataset-2026.zip", true, 0.64f, "64% · 38 MiB/s · fast, over Wi-Fi"),
+            live = org.desklink.mobile.ui.compose.screen.transfers.LiveTransfer("dataset-2026.zip", true, 0.64f, "38 MiB/s · fast, over Wi-Fi"),
             records = busyFiles, revision = 0, actions = TransferActions({}, {}, {}, {}, {}, {}, {}),
             savedIn = "the Downloads folder",
             unsaved = listOf(org.desklink.mobile.plugins.share.UnpublishedFiles.Item("u1", "report.pdf", 1_000_000, null, null, "d1", java.io.File("report.pdf"), storageFull = true)),

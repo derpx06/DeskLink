@@ -36,6 +36,8 @@ import androidx.compose.ui.semantics.toggleableState
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import org.desklink.mobile.R
+import org.desklink.mobile.ui.compose.itemMotion
+import org.desklink.mobile.ui.compose.screen.tabs.groupSurface
 import org.desklink.mobile.ui.compose.components.DeskDialog
 import org.desklink.mobile.ui.compose.components.DeskScreenFrame
 import org.desklink.mobile.ui.compose.components.DeskSearchField
@@ -89,14 +91,10 @@ fun NotificationFilterScreen(
             }
             // One rounded surface for "All" and the apps: the first row rounds the top, the last the bottom, a hairline between rows.
             val count = shown.size + 1
-            fun rowShape(i: Int) = androidx.compose.foundation.shape.RoundedCornerShape(
-                topStart = if (i == 0) 24.dp else 0.dp, topEnd = if (i == 0) 24.dp else 0.dp,
-                bottomStart = if (i == count - 1) 24.dp else 0.dp, bottomEnd = if (i == count - 1) 24.dp else 0.dp,
-            )
             @Composable fun Rule(i: Int) { if (i < count - 1) Box(Modifier.fillMaxWidth().padding(start = 16.dp).height(1.dp).background(tokens.hairline)) }
             LazyColumn(Modifier.fillMaxSize().dismissKeyboardOnScroll(), contentPadding = androidx.compose.foundation.layout.PaddingValues(start = 12.dp, end = 12.dp, bottom = 16.dp)) {
                 item {
-                    Column(Modifier.fillMaxWidth().clip(rowShape(0)).background(tokens.surface)) {
+                    Column(Modifier.fillMaxWidth().groupSurface(true, count == 1)) {
                         GroupRow(stringResource(R.string.all), checked = allEnabled, onClick = { onAll(!allEnabled) })
                         Rule(0)
                     }
@@ -106,7 +104,7 @@ fun NotificationFilterScreen(
                     val label = stringResource(R.string.privacy_options)
                     val tuneLabel = stringResource(R.string.privacy_options_for, app.name)
                     val priv = remember(app.pkg, privacyFor) { privacyOf(app.pkg) }
-                    Column(Modifier.fillMaxWidth().clip(rowShape(i)).background(tokens.surface)) {
+                    Column(itemMotion().fillMaxWidth().groupSurface(false, i == count - 1)) {
                         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                             Row(
                                 Modifier.weight(1f).heightIn(min = 56.dp)

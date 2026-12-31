@@ -45,6 +45,7 @@ import androidx.compose.ui.res.vectorResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import org.desklink.mobile.extensions.safeDrawingBottomPadding
+import org.desklink.mobile.ui.compose.screen.tabs.groupSurface
 import org.desklink.mobile.ui.compose.DeskLinkTheme
 import org.desklink.mobile.ui.compose.DeskLinkShape
 import org.desklink.mobile.ui.compose.DeskLinkType
@@ -133,7 +134,7 @@ private fun ShareScreenContent(
                 key = { _, device -> device.id }
             ) { i, device ->
                 // One grouped surface: the first row rounds the top, the last the bottom.
-                Box(Modifier.clip(org.desklink.mobile.ui.compose.screen.tabs.groupShape(i == 0, i == devices.lastIndex)).background(tokens.surface)) {
+                Box(Modifier.groupSurface(i == 0, i == devices.lastIndex)) {
                     ShareScreenRow(device, divider = i < devices.lastIndex, onClick = { if (!isSending) onDeviceClick(device.id) })
                 }
             }

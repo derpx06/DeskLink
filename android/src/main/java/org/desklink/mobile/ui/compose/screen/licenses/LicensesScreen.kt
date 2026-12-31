@@ -48,11 +48,14 @@ import org.desklink.mobile.ui.compose.components.ScreenHeader
 import org.desklink.mobile.ui.compose.components.safeContentHorizontal
 import org.desklink.mobile.ui.compose.tokens
 
+/** Lines a licence centres with spaces: they start at the left like the rest. */
+private val CENTRED = Regex("(?m)^ {12,}")
+
 /** The licence file as readable pieces: split on its rule lines, then by blank line so no piece is thousands of lines. Pure. */
 internal fun licenseParagraphs(text: String): List<String> =
     text.split("-".repeat(80)).filter { it.isNotBlank() }.flatMap { chunk ->
         // An empty string between licences is where the divider is drawn.
-        chunk.trim().split(Regex("\\n\\s*\\n")).map { it.trim() }.filter { it.isNotEmpty() } + ""
+        chunk.trim().split(Regex("\\n\\s*\\n")).map { it.replace(CENTRED, "").trim() }.filter { it.isNotEmpty() } + ""
     }.dropLastWhile { it.isEmpty() }
 
 /** Licences: the app's own header (like every pushed screen), the text in 13 sp mono, one centred column. */
@@ -85,6 +88,7 @@ fun LicensesScreen(
     }
 
     Box(Modifier.fillMaxSize().background(t.bg).safeContentHorizontal(), contentAlignment = Alignment.TopCenter) {
+        org.desklink.mobile.ui.compose.Atmosphere()
         Column(Modifier.widthIn(max = 720.dp).fillMaxSize().screenTopPadding()) {
             ScreenHeader(onBack = onBack) {
                 DeskIconButton(R.drawable.ic_arrow_upward_black_24dp, stringResource(R.string.licenses_scroll_top), onScrollTop)

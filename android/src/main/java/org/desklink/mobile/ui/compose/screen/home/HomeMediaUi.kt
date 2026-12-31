@@ -6,6 +6,7 @@
 
 package org.desklink.mobile.ui.compose.screen.home
 
+import org.desklink.mobile.ui.compose.cardEdge
 import org.desklink.mobile.ui.compose.screenTopPadding
 import org.desklink.mobile.ui.compose.components.DeskToast
 import android.os.Build
@@ -294,7 +295,7 @@ private fun BoxScope.Artwork(media: HomeMedia, corner: Dp, reduced: Boolean, ins
                     .fillMaxSize()
                     .clip(shape)
                     .background(accent.copy(alpha = 0.06f).compositeOver(t.surface))
-                    .border(1.dp, t.hairline, shape),
+                    .cardEdge(shape),
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(painterResource(R.drawable.sym_music_note), contentDescription = null, tint = accent.copy(alpha = 0.8f), modifier = Modifier.fillMaxSize(0.4f))

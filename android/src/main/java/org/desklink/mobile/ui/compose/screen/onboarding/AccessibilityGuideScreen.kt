@@ -6,6 +6,7 @@
 
 package org.desklink.mobile.ui.compose.screen.onboarding
 
+import org.desklink.mobile.ui.compose.cardEdge
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
@@ -71,7 +72,7 @@ fun AccessibilityGuideScreen(restart: Boolean, onOpenSettings: () -> Unit, onApp
     Box(Modifier.fillMaxSize().background(t.bg).safeContentHorizontal(), contentAlignment = Alignment.TopCenter) {
         Atmosphere()
         Column(Modifier.widthIn(max = 640.dp).fillMaxSize().screenTopPadding().navigationBarsPadding().padding(horizontal = 24.dp)) {
-            IconButton(onClick = onClose, modifier = Modifier.size(48.dp).background(t.surface, CircleShape).border(1.dp, t.hairline, CircleShape)) {
+            IconButton(onClick = onClose, modifier = Modifier.size(48.dp).background(t.surface, CircleShape).cardEdge(CircleShape)) {
                 Icon(painterResource(R.drawable.sym_close), contentDescription = stringResource(R.string.cancel), tint = t.text)
             }
             Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(16.dp)) {
@@ -80,7 +81,7 @@ fun AccessibilityGuideScreen(restart: Boolean, onOpenSettings: () -> Unit, onApp
                 SerifHeadline(stringResource(R.string.access_guide_title_a), stringResource(R.string.access_guide_title_b), size = 46.sp)
                 Text(stringResource(R.string.access_guide_body), style = DeskLinkType.lede, color = t.textDim)
                 val shape = RoundedCornerShape(24.dp)
-                Column(Modifier.fillMaxWidth().background(t.surface, shape).border(1.dp, t.hairline, shape)) {
+                Column(Modifier.fillMaxWidth().background(t.surface, shape).cardEdge(shape)) {
                     steps.forEachIndexed { i, s ->
                         Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                             Box(Modifier.size(34.dp).background(if (i == 0) t.accent else t.accentContainer, CircleShape).clearAndSetSemantics { }, contentAlignment = Alignment.Center) {

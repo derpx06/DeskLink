@@ -1,6 +1,11 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
 package org.desklink.mobile.ui.compose.screen.tabs
 
+import org.desklink.mobile.ui.compose.cardEdge
+import org.desklink.mobile.ui.compose.cardEdgeBrush
+import org.desklink.mobile.ui.compose.cardEdgeRest
+import org.desklink.mobile.ui.compose.isHighContrast
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -24,12 +29,13 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.wrapContentHeight
-import androidx.compose.foundation.progressSemantics
-import androidx.compose.animation.core.animateFloat
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.Alignment
@@ -39,7 +45,6 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -61,6 +66,10 @@ import org.desklink.mobile.R
 import org.desklink.mobile.ui.compose.DeskLinkType
 import org.desklink.mobile.ui.compose.MonoFamily
 import org.desklink.mobile.ui.compose.pressScale
+import org.desklink.mobile.ui.compose.pressable
+import org.desklink.mobile.ui.compose.DeskLinkMotion
+import org.desklink.mobile.ui.compose.components.Haptic
+import org.desklink.mobile.ui.compose.components.rememberDeskHaptics
 import org.desklink.mobile.ui.compose.tokens
 
 // Small pieces shared by the Files, Notes and Terminals tabs only (kept here so the shared design system is not touched).
@@ -112,7 +121,7 @@ fun MicroLabel(text: String, modifier: Modifier = Modifier) {
 @Composable
 fun SurfaceGroup(modifier: Modifier = Modifier, radius: Int = 24, content: @Composable () -> Unit) {
     val shape = RoundedCornerShape(radius.dp)
-    Column(modifier.fillMaxWidth().clip(shape).background(tokens.surface).border(1.dp, tokens.hairline, shape)) { content() }
+    Column(modifier.fillMaxWidth().clip(shape).background(tokens.surface).cardEdge(shape)) { content() }
 }
 
 /** Notes' and Terminals' search: the app's one search field ([org.desklink.mobile.ui.compose.components.GlassSearchField]). */
@@ -135,18 +144,23 @@ fun MonoWhen(text: String, modifier: Modifier = Modifier, color: Color = tokens.
 fun TonalChips(options: List<String>, selected: Int, onSelect: (Int) -> Unit, modifier: Modifier = Modifier) {
     val t = tokens
     val rest = if (t.isDark || t.isHighContrast) t.surface2 else t.glass
+    val haptics = rememberDeskHaptics()
+    val ms = if (org.desklink.mobile.ui.compose.LocalReducedMotion.current) 0 else DeskLinkMotion.BASE
     val scroll = rememberScrollState()
-    Row(modifier.scrollFade(scroll).horizontalScroll(scroll), horizontalArrangement = Arrangement.spacedBy(0.dp)) {
+    Row(modifier.scrollFade(scroll).horizontalScroll(scroll), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         options.forEachIndexed { i, label ->
             val on = i == selected
+            val fill by animateColorAsState(if (on) t.accentContainer else rest, tween(ms), label = "chip-fill")
+            val ink by animateColorAsState(if (on) t.onAccentContainer else t.textDim, tween(ms), label = "chip-ink")
+            val source = remember { MutableInteractionSource() }
             Box(
-                Modifier.selectable(selected = on, role = Role.RadioButton, onClick = { onSelect(i) }).minimumInteractiveComponentSize().padding(horizontal = 4.dp),
+                Modifier.selectable(selected = on, interactionSource = source, indication = null, role = Role.RadioButton, onClick = { if (!on) haptics.perform(Haptic.TICK); onSelect(i) }).minimumInteractiveComponentSize(),
                 contentAlignment = Alignment.Center,
             ) {
                 Text(
                     label, style = DeskLinkType.chip.copy(fontSize = 14.sp, fontWeight = FontWeight.Medium), maxLines = 1,
-                    color = if (on) t.onAccentContainer else t.textDim,
-                    modifier = Modifier.heightIn(min = 34.dp).background(if (on) t.accentContainer else rest, CircleShape).padding(horizontal = 16.dp, vertical = 6.dp).wrapContentHeight(),
+                    color = ink,
+                    modifier = Modifier.pressable(source, CircleShape).heightIn(min = 34.dp).background(fill).padding(horizontal = 16.dp, vertical = 6.dp).wrapContentHeight(),
                 )
             }
         }
@@ -200,9 +214,10 @@ fun SessionCard(
 ) {
     val t = tokens
     val shape = RoundedCornerShape(24.dp)
+    val source = remember { MutableInteractionSource() }
     Column(
-        modifier.fillMaxWidth().clip(shape).background(t.surface).border(if (selected) 2.dp else 1.dp, if (selected) t.accent else t.hairline, shape)
-            .selectable(selected = selected, role = Role.Button, onClick = onClick),
+        modifier.fillMaxWidth().pressScale(source).clip(shape).background(t.surface).then(if (selected) Modifier.border(2.dp, t.accent, shape) else Modifier.cardEdge(shape))
+            .selectable(selected = selected, interactionSource = source, indication = androidx.compose.material3.ripple(), role = Role.Button, onClick = onClick),
     ) {
         Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(start = 16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             Box(Modifier.size(8.dp).background(if (live) t.mintText else t.textFaint, CircleShape))
@@ -239,7 +254,7 @@ fun MonoChip(text: String, modifier: Modifier = Modifier) {
 fun ActionTile(@androidx.annotation.DrawableRes icon: Int, label: String, onClick: () -> Unit, modifier: Modifier = Modifier, danger: Boolean = false) {
     val t = tokens
     Column(
-        modifier.heightIn(min = 72.dp).clip(RoundedCornerShape(12.dp)).background(t.surface2).clickable(role = Role.Button, onClick = onClick).padding(horizontal = 4.dp, vertical = 10.dp),
+        modifier.heightIn(min = 72.dp).pressScale().clip(RoundedCornerShape(12.dp)).background(t.surface2).clickable(role = Role.Button, onClick = onClick).padding(horizontal = 4.dp, vertical = 10.dp),
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterVertically),
     ) {
         Icon(painterResource(icon), contentDescription = null, tint = if (danger) t.coralText else t.text, modifier = Modifier.size(22.dp))
@@ -251,26 +266,21 @@ fun ActionTile(@androidx.annotation.DrawableRes icon: Int, label: String, onClic
 fun groupShape(first: Boolean, last: Boolean, radius: Int = 24): RoundedCornerShape =
     RoundedCornerShape(topStart = if (first) radius.dp else 0.dp, topEnd = if (first) radius.dp else 0.dp, bottomStart = if (last) radius.dp else 0.dp, bottomEnd = if (last) radius.dp else 0.dp)
 
-/** A 6 dp progress bar with a sheen sliding across the filled part (still with "Remove animations"). */
+/**
+ * One row's share of a grouped surface in a lazy list: its [groupShape] corners, the surface and the hairline round the whole group
+ * (each row draws its own part of the outline, so the rows join into one card).
+ */
 @Composable
-fun ShimmerProgress(progress: Float, modifier: Modifier = Modifier) {
+fun Modifier.groupSurface(first: Boolean, last: Boolean): Modifier {
     val t = tokens
-    val reduced = org.desklink.mobile.ui.compose.LocalReducedMotion.current
-    val sweep = if (reduced) 0.5f else androidx.compose.animation.core.rememberInfiniteTransition(label = "sheen").animateFloat(
-        0f, 1f, androidx.compose.animation.core.infiniteRepeatable(androidx.compose.animation.core.tween(1600, easing = androidx.compose.animation.core.LinearEasing)), label = "sheen-x",
-    ).value
-    val p by androidx.compose.animation.core.animateFloatAsState(progress.coerceIn(0f, 1f), label = "bar")
-    Box(modifier.fillMaxWidth().heightIn(min = 6.dp).height(6.dp).clip(CircleShape).background(t.fill).progressSemantics(progress.coerceIn(0f, 1f))) {
-        Box(
-            Modifier.fillMaxWidth(p).height(6.dp).background(t.accent).drawWithContent {
-                drawContent()
-                if (!reduced) {
-                    // A plain translucent band (no gradient) sliding across the filled part.
-                    val band = size.width * 0.2f
-                    val x = (size.width + band) * sweep - band
-                    clipRect { drawRect(Color.White.copy(alpha = 0.3f), topLeft = androidx.compose.ui.geometry.Offset(x, 0f), size = androidx.compose.ui.geometry.Size(band, size.height)) }
-                }
-            },
-        )
+    return clip(groupShape(first, last)).background(t.surface).drawWithContent {
+        drawContent()
+        val line = 1.dp.toPx()
+        val r = 24.dp.toPx()
+        // An edge that goes on in the next row is drawn past this one, where the clip takes it.
+        val top = if (first) line / 2 else -2 * r
+        val bottom = if (last) size.height - line / 2 else size.height + 2 * r
+        val edge = if (first || t.isHighContrast) t.cardEdgeBrush(56.dp.toPx()) else SolidColor(t.cardEdgeRest)
+        clipRect { drawRoundRect(edge, androidx.compose.ui.geometry.Offset(line / 2, top), androidx.compose.ui.geometry.Size(size.width - line, bottom - top), androidx.compose.ui.geometry.CornerRadius(r - line / 2), style = androidx.compose.ui.graphics.drawscope.Stroke(line)) }
     }
 }

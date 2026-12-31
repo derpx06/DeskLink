@@ -40,7 +40,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -82,6 +81,7 @@ import org.desklink.mobile.ui.compose.DeskLinkType
 import org.desklink.mobile.ui.compose.components.BentoHeroCard
 import org.desklink.mobile.ui.compose.components.hairlineInset
 import org.desklink.mobile.ui.compose.components.BentoSmallCard
+import org.desklink.mobile.ui.compose.pressScale
 import org.desklink.mobile.ui.compose.DeskTextButton
 import org.desklink.mobile.ui.compose.IconHues
 import org.desklink.mobile.ui.compose.MonoFamily
@@ -726,61 +726,15 @@ private fun LiveStrip(live: LiveSessions, peer: String, onEnd: () -> Unit) {
     )
 }
 
+/** The moving file, drawn as on Files; the card opens Files. */
 @Composable
 private fun TransferRow(transfer: HomeTransfer, actions: HomeActions) {
-    val t = tokens
-    val shape = Radius20
-    val canCancel = HomeDerive.canCancel(transfer)
-    // At a large system font the Cancel button goes under the file, and the percentage under its name.
-    val big = LocalDensity.current.fontScale > TextScale.LARGE
-    val cancel: @Composable () -> Unit = {
-        TextButton(onClick = actions.onCancelTransfer, modifier = Modifier.heightIn(min = 48.dp)) {
-            Text(stringResource(R.string.cancel), color = t.accentText, style = DeskLinkType.label)
-        }
-    }
-    val file: @Composable (Modifier) -> Unit = { modifier ->
-        Row(
-            modifier
-                .clickable(role = Role.Button, onClick = actions.onOpenFiles)
-                .semantics(mergeDescendants = true) {}
-                .padding(start = 16.dp, top = 12.dp, bottom = 12.dp, end = if (canCancel && !big) 0.dp else 16.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(16.dp),
-        ) {
-            Icon(painterResource(if (transfer.upload) R.drawable.sym_upload else R.drawable.sym_download), contentDescription = null, tint = t.textDim, modifier = Modifier.size(24.dp))
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                val name: @Composable (Modifier) -> Unit = { Text(transfer.name, style = DeskLinkType.label, maxLines = org.desklink.mobile.ui.compose.screen.transfers.nameLines(transfer.name), overflow = TextOverflow.MiddleEllipsis, modifier = it) }
-                val label: @Composable () -> Unit = { Text(transfer.label, style = DeskLinkType.metaSmall.merge(DeskLinkType.tabular), color = t.textDim) }
-                if (big) {
-                    name(Modifier)
-                    label()
-                } else {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        name(Modifier.weight(1f))
-                        label()
-                    }
-                }
-                if (transfer.progress == null) {
-                    LinearProgressIndicator(Modifier.fillMaxWidth().height(4.dp), color = t.accent, trackColor = t.fill, gapSize = 0.dp)
-                } else {
-                    // The bar glides to each new value instead of jumping by whole percents.
-                    val shown by androidx.compose.animation.core.animateFloatAsState(transfer.progress, androidx.compose.animation.core.tween(if (rememberReducedMotion()) 0 else 300), label = "transfer-progress")
-                    LinearProgressIndicator({ shown }, Modifier.fillMaxWidth().height(4.dp), color = t.accent, trackColor = t.fill, drawStopIndicator = {}, gapSize = 0.dp)
-                }
-            }
-        }
-    }
-    if (big) {
-        Column(Modifier.fillMaxWidth().glass(shape).clip(shape)) {
-            file(Modifier.fillMaxWidth())
-            if (canCancel) Box(Modifier.fillMaxWidth().padding(end = 8.dp), contentAlignment = Alignment.CenterEnd) { cancel() }
-        }
-    } else {
-        Row(Modifier.fillMaxWidth().glass(shape).clip(shape), verticalAlignment = Alignment.CenterVertically) {
-            file(Modifier.weight(1f))
-            if (canCancel) cancel()
-        }
-    }
+    org.desklink.mobile.ui.compose.screen.transfers.TransferLine(
+        org.desklink.mobile.ui.compose.screen.transfers.LiveTransfer(transfer.name, transfer.upload, transfer.progress, transfer.label, transfer.state),
+        actions.onCancelTransfer.takeIf { HomeDerive.canCancel(transfer) },
+        Modifier.pressScale().glass(Radius20).clip(Radius20).clickable(role = Role.Button, onClick = actions.onOpenFiles),
+        merged = false,
+    )
 }
 
 /** "Showing 3 notifications from arch-desk here": only while some of the computer's are in the shade. */

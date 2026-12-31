@@ -1,22 +1,23 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- The widget's panel: the card colour, the design's soft accent glow from the top-left corner, and a hairline. Plain drawables, so RemoteViews can use it. -->
+<!-- The widget's panel: an edge lit from above (as the app's cards), the card colour 1 dp inside it, and the design's soft accent glow from the
+     top right corner. Plain drawables, so RemoteViews can use it. -->
 <layer-list xmlns:android="http://schemas.android.com/apk/res/android">
     <item>
         <shape android:shape="rectangle">
-            <solid android:color="@color/widget_bg" />
+            <gradient android:type="linear" android:angle="270" android:startColor="@color/widget_edge_top" android:endColor="@color/widget_edge" />
             <corners android:radius="@dimen/widget_radius" />
         </shape>
     </item>
-    <item>
+    <item android:left="1dp" android:top="1dp" android:right="1dp" android:bottom="1dp">
+        <shape android:shape="rectangle">
+            <solid android:color="@color/widget_bg" />
+            <corners android:radius="27dp" />
+        </shape>
+    </item>
+    <item android:left="1dp" android:top="1dp" android:right="1dp" android:bottom="1dp">
         <shape android:shape="rectangle">
             <gradient android:type="radial" android:centerX="1.0" android:centerY="0.0" android:gradientRadius="300dp" android:startColor="@color/widget_glow" android:endColor="@android:color/transparent" />
-            <corners android:radius="@dimen/widget_radius" />
-        </shape>
-    </item>
-    <item>
-        <shape android:shape="rectangle">
-            <stroke android:width="1dp" android:color="@color/widget_hair" />
-            <corners android:radius="@dimen/widget_radius" />
+            <corners android:radius="27dp" />
         </shape>
     </item>
 </layer-list>

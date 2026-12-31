@@ -6,12 +6,14 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.waitForUpOrCancellation
+import androidx.compose.foundation.indication
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
@@ -40,6 +42,14 @@ fun Modifier.enter(index: Int = 0): Modifier = composed {
         translationY = if (reduced) 0f else (1f - p) * rise
     }
 }
+
+/**
+ * The visible part of a control whose touch box is bigger than it looks (a chip in its 48 dp box): the ripple keeps to [shape] and the
+ * part presses in. The clickable carries the same [source] and `indication = null`.
+ */
+@Composable
+fun Modifier.pressable(source: androidx.compose.foundation.interaction.InteractionSource, shape: androidx.compose.ui.graphics.Shape): Modifier =
+    pressScale(source).clip(shape).indication(source, androidx.compose.material3.ripple())
 
 /** Scales to 0.97 on a spring while a finger is down (observes only: clicks and scrolls are untouched). Nothing under reduced motion. */
 fun Modifier.pressScale(): Modifier = composed {

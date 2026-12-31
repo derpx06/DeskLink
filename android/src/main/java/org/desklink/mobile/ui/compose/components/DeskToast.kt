@@ -80,6 +80,7 @@ object DeskToast {
         val dialog = android.app.Dialog(activity, android.R.style.Theme_Translucent_NoTitleBar).apply {
             setContentView(bar)
             window?.apply {
+                setWindowAnimations(android.R.style.Animation_Toast)
                 setGravity(if (top) Gravity.TOP else Gravity.BOTTOM)
                 setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
                 clearFlags(android.view.WindowManager.LayoutParams.FLAG_DIM_BEHIND)

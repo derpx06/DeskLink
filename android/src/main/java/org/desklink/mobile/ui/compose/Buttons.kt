@@ -52,7 +52,7 @@ enum class DeskButtonStyle { Primary, Tonal, Outlined, Danger }
 
 /** The design presses every tappable down to 97 % for 120 ms. */
 @Composable
-fun Modifier.pressScale(source: MutableInteractionSource): Modifier {
+fun Modifier.pressScale(source: androidx.compose.foundation.interaction.InteractionSource): Modifier {
     val pressed by source.collectIsPressedAsState()
     // With "Remove animations" the press is the ripple alone: nothing shrinks.
     val reduced = org.desklink.mobile.ui.compose.components.rememberReducedMotion()

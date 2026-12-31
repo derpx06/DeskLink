@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
 package org.desklink.mobile.ui.compose.components
 
+import org.desklink.mobile.ui.compose.cardEdge
 import org.desklink.mobile.ui.compose.DeskLinkFixed
 import androidx.annotation.DrawableRes
 import androidx.compose.foundation.background
@@ -81,7 +82,7 @@ fun HeroCard(modifier: Modifier = Modifier, padding: androidx.compose.foundation
                     drawRect(glow)
                 }
             }
-            .border(1.dp, t.hairline, shape)
+            .cardEdge(shape)
             .padding(padding),
         verticalArrangement = Arrangement.spacedBy(18.dp),
         content = { BlurBehindWindow(); Column(Modifier.background(t.glassStrong)) { content() } },

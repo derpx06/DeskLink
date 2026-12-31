@@ -448,7 +448,7 @@ class ActivitiesBehaviourTest {
     @Test fun theLatencyIsOneLeftToRightRunAndTheLiveBadgeShows() {
         desk()
         compose.onNodeWithText("Live").assertExists()
-        val node = compose.onNode(androidx.compose.ui.test.hasText("9 ms", substring = true).or(androidx.compose.ui.test.hasText("12 ms", substring = true))).fetchSemanticsNode()
+        val node = compose.onNode(androidx.compose.ui.test.hasText("9\u00A0ms", substring = true).or(androidx.compose.ui.test.hasText("12\u00A0ms", substring = true))).fetchSemanticsNode()
         val text = node.config[SemanticsProperties.Text].joinToString { it.text }
         assertTrue(text, text.startsWith("\u2066") && text.endsWith("\u2069"))
     }

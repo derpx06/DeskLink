@@ -82,6 +82,11 @@ abstract class WidgetShots {
                 if (computer != null) assertTrue("$name: \"$spoken\" does not say which computer", spoken.contains(computer))
                 assertTrue("$name: tappable ${v.id} is ${v.width / density} x ${v.height / density} dp, under 48", v.width / density >= 47.5f && v.height / density >= 47.5f)
             }
+            // A line cut in half: less room than the text needs, or a view that ends below its row.
+            if (v is TextView && v.text.isNotBlank()) {
+                assertTrue("$name: \"${v.text}\" is cut (${v.height - v.compoundPaddingTop - v.compoundPaddingBottom} of ${v.layout.height} px)", v.height - v.compoundPaddingTop - v.compoundPaddingBottom >= v.layout.height - density) // 1 dp: the serif's own spacing
+                (v.parent as? View)?.let { assertTrue("$name: \"${v.text}\" ends below its row", v.bottom <= it.height) }
+            }
             if (v is ViewGroup) (0 until v.childCount).forEach { walk(v.getChildAt(it)) }
         }
         walk(root)
@@ -119,9 +124,12 @@ abstract class WidgetShots {
 
     private val titles = NotesView.Titles(listOf("Shopping list", "Meeting notes", "Ideas for the weekend", "Wi-Fi passwords").map { NoteLine(it, it) }, 3)
 
-    @Test fun notesSmall() = shoot("notes-2x2", w2, h(2), { NotesWidget().draw(it, NotesView.Titles(titles.lines.take(1), 6)) })
-    @Test fun notesMedium() = shoot("notes-4x3", w4, h(3), { NotesWidget().draw(it, NotesView.Titles(titles.lines.take(3), 4)) })
-    @Test fun notesTall() = shoot("notes-4x4", w4, h(4), { NotesWidget().draw(it, titles) })
+    /** Seven notes on the real path: the size decides the rows and whether "+4 more" fits. */
+    private fun notesAt(context: Context, w: Float, h: Float) = NotesWidget().renderWith(context, SizeF(w, h), locked = false, unavailable = false) { titles.lines + List(3) { NoteLine("more-$it", "Note $it") } }
+
+    @Test fun notesSmall() = shoot("notes-2x2", w2, h(2), { notesAt(it, w2, h(2)) })
+    @Test fun notesMedium() = shoot("notes-4x3", w4, h(3), { notesAt(it, w4, h(3)) })
+    @Test fun notesTall() = shoot("notes-4x4", w4, h(4), { notesAt(it, w4, h(4)) })
     // The real render path, locked: a source that fails the test if it is read at all, with notes that would show if it were.
     @Test fun notesLocked() = shoot("notes-locked", w2, h(2), { NotesWidget().renderWith(it, SizeF(110f, 160f), locked = true) { fail("the notes were read while the phone is locked"); titles.lines } }, check = { root, ctx ->
         // The lock-screen rule: no row, no title, no text of any note is in the tree.
