@@ -7,6 +7,9 @@ edges and please report them. LAN only: the away-from-home relay is built but
 switched off.
 
 - **Pairing by code is safer, and both people now confirm it.** The six digits depend on a random number from each device, exchanged so that nobody between them can make both screens agree, and the device that asked is paired only after its person says the codes match too. Update DeskLink on both devices before pairing by code; with an older version on one of them, use the QR code. Devices already paired stay paired.
+- Android: a round of polish. Chips, keys, cards and rows answer a touch in their own shape, with a light vibration where something is chosen; lists share one card outline and one divider; progress and selection ease instead of jumping. With "Reduce motion" on, none of it moves.
+- Android: files on the move are one calm card with a row each: arrow, name, percent, a thin bar and a small cross. A paused one is grey.
+- Android: a computer screen card that cannot be used looks unavailable, a finished terminal has Restart on its own card, and an empty Your devices page offers to pair one.
 - Android: a ring from Find my phone can be stopped without unlocking the phone. The power button or a volume button ends it, as with a call, and Stop ringing is on the lock screen.
 - A request to pair waits a minute instead of 30 seconds, so there is time to compare the code on both devices, and an ended request says so.
 - Android: with two computers paired, Home and Notes show the notes of the computer you picked. They showed those of the first by name, so notes looked gone after a second computer was paired.
