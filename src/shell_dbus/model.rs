@@ -305,8 +305,7 @@ pub(super) fn shell_device(device: &DeviceView, settings: &AppSettings) -> Shell
         reachable: !matches!(
             device.status,
             DeviceStatus::Discovered | DeviceStatus::Unreachable
-        ) && crate::link_glyph::LinkState::of(device)
-            != crate::link_glyph::LinkState::Offline,
+        ) && crate::present::LinkState::of(device) != crate::present::LinkState::Offline,
         ready: device.feature_transport_ready,
         quiet: device.feature_transport_ready && device.quiet,
         // Only a live reading: a stale one would read as current in the top bar.
@@ -440,7 +439,7 @@ pub(super) fn actions(device: &DeviceView, settings: &AppSettings) -> Vec<&'stat
                 capability == crate::device_links::packet::PACKET_TYPE_TELEPHONY_REQUEST
             })
     }) {
-        for (action, ..) in crate::window::calls::buttons(status) {
+        for (action, ..) in crate::present::calls::buttons(status) {
             actions.push(match action {
                 "answer" => "call-answer",
                 "decline" => "call-decline",

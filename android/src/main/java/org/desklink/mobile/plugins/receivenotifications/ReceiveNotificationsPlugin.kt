@@ -108,7 +108,7 @@ class ReceiveNotificationsPlugin : Plugin() {
             return true
         }
 
-        val resultPendingIntent = PendingIntent.getActivity(context, 0, Intent(context, MainActivity::class.java), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+        val resultPendingIntent = PendingIntent.getActivity(context, 1747, Intent(context, MainActivity::class.java), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
 
         var largeIcon: Bitmap? = null
         val payload = np.payload

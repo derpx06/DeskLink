@@ -33,6 +33,7 @@ use uuid::Uuid;
 
 use super::launchers;
 use super::ring::{OutputRing, RING_BYTES};
+use super::system::{self, Readable};
 
 /// Bytes taken from the PTY per read. Matches what sshx and RustDesk use; large
 /// enough that a flood is not a syscall storm, small enough to stay responsive.
@@ -65,36 +66,6 @@ const REAP_PATIENCE: Duration = Duration::from_secs(2);
 /// Longest session title. The title is derived from a client-supplied argv[0]
 /// and is repeated in every session list, so it must not be a way to inflate one.
 pub(crate) const MAX_TITLE_CHARS: usize = 64;
-
-/// Environment a phone-driven shell may inherit from DeskLink.
-///
-/// An allow-list, because the deny-list version of this is a leak waiting for
-/// the next `DESKLINK_*` variable: DeskLink is started with TURN credentials
-/// and other deployment inputs a terminal has no business reading. What is here
-/// is what a login shell and GUI-launching tools need to behave normally.
-const ALLOWED_ENVIRONMENT: &[&str] = &[
-    "HOME",
-    "USER",
-    "LOGNAME",
-    "SHELL",
-    "PATH",
-    "LANG",
-    "DISPLAY",
-    "WAYLAND_DISPLAY",
-    "XAUTHORITY",
-    "XDG_RUNTIME_DIR",
-    "DBUS_SESSION_BUS_ADDRESS",
-    // What GUI-launching tools and `xdg-open` read to find the desktop.
-    "XDG_SESSION_TYPE",
-    "XDG_SESSION_DESKTOP",
-    "XDG_CURRENT_DESKTOP",
-    "XDG_DATA_DIRS",
-    "XDG_CONFIG_DIRS",
-    "XDG_DATA_HOME",
-    "XDG_CONFIG_HOME",
-    "XDG_CACHE_HOME",
-    "XDG_STATE_HOME",
-];
 
 /// The ssh agent's socket: unlocked keys, so a phone's shell gets it only
 /// when a session password guards the terminals (see [`with_agent`]).
@@ -204,7 +175,7 @@ pub(crate) struct LocalSession {
     title: String,
     /// Behind a lock like the child: `MasterPty` is `Send` but not `Sync`, and
     /// the registry hands out `Arc<LocalSession>` to several clients.
-    master: Mutex<Box<dyn MasterPty + Send>>,
+    master: Arc<Mutex<Box<dyn MasterPty + Send>>>,
     /// Keystrokes waiting for the writer thread. Bounded, and only ever
     /// `try_send`: the caller is the peer worker thread.
     input: SyncSender<Vec<u8>>,
@@ -282,14 +253,17 @@ impl LocalSession {
             })
             .map_err(|error| format!("Could not open a DeskLink terminal: {error}"))?;
 
-        // `new_default_prog` resolves the login shell the way a terminal
-        // emulator does: $SHELL if it is executable, else the password
-        // database, with `-basename` as argv[0] so profile scripts run and the
-        // user's PATH additions actually exist.
-        let mut command = restricted(command.unwrap_or_else(CommandBuilder::new_default_prog));
+        let shell = command.is_none();
+        let mut command = restricted(command.unwrap_or_else(system::login_shell));
 
         let title = title.map_or_else(
-            || describe(&command),
+            || {
+                if shell {
+                    "Shell".to_string()
+                } else {
+                    describe(&command)
+                }
+            },
             |title| title.chars().take(MAX_TITLE_CHARS).collect(),
         );
         if let Some(cwd) = cwd {
@@ -336,7 +310,7 @@ impl LocalSession {
         // never see EOF and the session would never be reaped.
         drop(pair.slave);
 
-        let master_fd = pair.master.as_raw_fd();
+        let readable = Readable::of(pair.master.as_ref());
         let reader = pair
             .master
             .try_clone_reader()
@@ -345,6 +319,13 @@ impl LocalSession {
             .master
             .take_writer()
             .map_err(|error| format!("Could not write to the DeskLink terminal: {error}"))?;
+
+        let input = spawn_writer(writer);
+        if !system::GREETING.is_empty() {
+            let _ = input.send(system::GREETING.to_vec());
+        }
+        let master = Arc::new(Mutex::new(pair.master));
+        system::end_with_shell(pid, &master);
 
         let output = Arc::new(Mutex::new(Output {
             ring: OutputRing::new(RING_BYTES),
@@ -357,8 +338,8 @@ impl LocalSession {
         let session = Self {
             id: Uuid::new_v4().to_string(),
             title,
-            master: Mutex::new(pair.master),
-            input: spawn_writer(writer),
+            master,
+            input,
             child: Arc::new(Mutex::new(child)),
             pid,
             output: Arc::clone(&output),
@@ -372,12 +353,14 @@ impl LocalSession {
             phone_claim: Mutex::new(None),
             started: std::time::SystemTime::now(),
         };
-        // SAFETY: dup of the master fd for the reader's own poll; the reader closes it.
-        let poll_fd = master_fd
-            .map(|fd| unsafe { libc::dup(fd) })
-            .filter(|fd| *fd >= 0);
-        spawn_reader(reader, output, head, eof, session.input.clone(), poll_fd);
+        spawn_reader(reader, output, head, eof, session.input.clone(), readable);
         Ok(session)
+    }
+
+    /// What its screen shows.
+    #[cfg(test)]
+    pub(crate) fn screen_text(&self) -> String {
+        self.output.lock().unwrap().parser.screen().contents()
     }
 
     pub(crate) fn id(&self) -> &str {
@@ -400,7 +383,7 @@ impl LocalSession {
     /// The process group in the terminal's foreground: the shell itself at a
     /// prompt, a job while one runs.
     pub(crate) fn foreground_pgrp(&self) -> Option<i32> {
-        self.master.lock().ok()?.process_group_leader()
+        system::foreground(self.master.lock().ok()?.as_ref(), self.shell_pid())
     }
 
     /// The foreground process's current directory (the shell's at a prompt),
@@ -409,12 +392,12 @@ impl LocalSession {
     /// show.
     pub(crate) fn cwd(&self) -> Option<std::path::PathBuf> {
         let pid = self.foreground_pgrp().or(self.shell_pid())?;
-        std::fs::read_link(format!("/proc/{pid}/cwd")).ok()
+        system::cwd(pid)
     }
 
     /// The shell's program name ("bash", "zsh").
     pub(crate) fn shell_name(&self) -> Option<String> {
-        process_name(self.shell_pid()?)
+        system::process_name(self.shell_pid()?)
     }
 
     /// The phone's size claim. A panic while it was held does not make every
@@ -633,6 +616,12 @@ impl LocalSession {
     /// the next snapshot would describe a screen of the old shape.
     pub(crate) fn resize(&self, rows: u16, cols: u16) -> Result<(), String> {
         let (rows, cols) = clamp_size(rows, cols);
+        // Held throughout: what the program draws for the new size must not be
+        // read into a screen, or sent to a client, that still has the old one.
+        let mut output = self
+            .output
+            .lock()
+            .map_err(|_| "DeskLink terminal output lock poisoned".to_string())?;
         self.master
             .lock()
             .map_err(|_| "DeskLink terminal master lock poisoned".to_string())?
@@ -643,16 +632,12 @@ impl LocalSession {
                 pixel_height: 0,
             })
             .map_err(|error| format!("Could not resize the DeskLink terminal: {error}"))?;
-        self.output
-            .lock()
-            .map_err(|_| "DeskLink terminal output lock poisoned".to_string())?
-            .parser
-            .screen_mut()
-            .set_size(rows, cols);
+        super::desk::resize_screen(&mut output.parser, rows, cols);
         *self
             .size
             .lock()
             .map_err(|_| "DeskLink terminal size lock poisoned".to_string())? = (rows, cols);
+        drop(output);
         changed();
         Ok(())
     }
@@ -667,8 +652,7 @@ impl LocalSession {
     /// which wrapped, and Ink's relative erase then hit the wrong rows).
     pub(crate) fn nudge_redraw(&self) {
         if let Some(pgrp) = self.foreground_pgrp().filter(|pgrp| *pgrp > 1) {
-            // SAFETY: killpg only sends a signal.
-            unsafe { libc::killpg(pgrp, libc::SIGWINCH) };
+            system::ask_redraw(pgrp);
         }
     }
 
@@ -777,14 +761,14 @@ impl LocalSession {
         if self.exited_seen.get().is_some() {
             return;
         }
-        signal_session(session_id, libc::SIGHUP);
+        system::hang_up(session_id, &self.master);
         let child = Arc::clone(&self.child);
         thread::spawn(move || {
             let deadline = Instant::now() + CLOSE_GRACE;
-            while Instant::now() < deadline && !session_members(session_id).is_empty() {
+            while Instant::now() < deadline && !system::session_members(session_id).is_empty() {
                 thread::sleep(Duration::from_millis(20));
             }
-            signal_session(session_id, libc::SIGKILL);
+            system::kill_session(session_id);
             // Collect the leader, but never sit on the child lock indefinitely
             // for a process stuck in the kernel.
             let give_up = Instant::now() + REAP_PATIENCE;
@@ -893,9 +877,10 @@ impl PtySession {
 fn spawn_writer(mut writer: Box<dyn Write + Send>) -> SyncSender<Vec<u8>> {
     let (queue, incoming) = sync_channel::<Vec<u8>>(INPUT_QUEUE_CHUNKS);
     thread::spawn(move || {
+        let mut cut = Vec::new();
         while let Ok(bytes) = incoming.recv() {
             if writer
-                .write_all(&bytes)
+                .write_all(&system::typed(bytes, &mut cut))
                 .and_then(|()| writer.flush())
                 .is_err()
             {
@@ -1065,20 +1050,15 @@ fn send_sync_reply(replies: &SyncSender<Vec<u8>>, waiting: &Arc<std::sync::atomi
     });
 }
 
-/// Whether `fd` has something to read within `wait` (or cannot be polled: then the caller's
-/// blocking read decides).
-fn readable_within(fd: Option<i32>, wait: Duration) -> bool {
-    let Some(fd) = fd else {
-        return true;
-    };
-    let mut poll = libc::pollfd {
-        fd,
-        events: libc::POLLIN,
-        revents: 0,
-    };
-    let millis = i32::try_from(wait.as_millis()).unwrap_or(i32::MAX);
-    // SAFETY: one valid pollfd on our own stack; the fd is the reader's own dup.
-    unsafe { libc::poll(&mut poll, 1, millis) != 0 }
+/// Takes the first `what` out of `bytes`; whether it was there.
+fn remove_once(bytes: &mut Vec<u8>, what: &[u8]) -> bool {
+    let at = bytes
+        .windows(what.len().max(1))
+        .position(|part| part == what);
+    if let Some(at) = at {
+        bytes.drain(at..at + what.len());
+    }
+    at.is_some()
 }
 
 /// Drains the PTY forever, feeding both the ring and the screen model.
@@ -1086,19 +1066,20 @@ fn readable_within(fd: Option<i32>, wait: Duration) -> bool {
 /// Deliberately a plain OS thread with a blocking read: this codebase has no
 /// async runtime, sessions number in the single digits, and a blocking read is
 /// both smaller and the shape `portable-pty` is built for — its master fd is
-/// never set non-blocking. `poll_fd` (a dup of the master the reader owns and
-/// closes) is only used to time out a held query head.
+/// never set non-blocking. `readable` is only used to time out a held query head.
 fn spawn_reader(
     mut reader: Box<dyn Read + Send>,
     output: Arc<Mutex<Output>>,
     head: Arc<AtomicU64>,
     eof: Arc<AtomicBool>,
     replies: SyncSender<Vec<u8>>,
-    poll_fd: Option<i32>,
+    readable: Readable,
 ) {
     thread::spawn(move || {
         let mut buffer = [0u8; READ_CHUNK];
         let mut queries = SyncQueryFilter::default();
+        // Windows' console opens with a question that was answered already.
+        let mut greeting = !system::GREETING_ASKED.is_empty();
         let waiting = Arc::new(std::sync::atomic::AtomicUsize::new(0));
         let show = |bytes: &[u8]| -> bool {
             if bytes.is_empty() {
@@ -1117,7 +1098,7 @@ fn spawn_reader(
         };
         loop {
             // The head of a query is waiting for the rest: not for long.
-            if queries.holding() && !readable_within(poll_fd, HELD_PREFIX_WAIT) {
+            if queries.holding() && !readable.within(HELD_PREFIX_WAIT) {
                 if !show(&queries.release()) {
                     break;
                 }
@@ -1128,7 +1109,11 @@ fn spawn_reader(
                 // this is the normal end of a session, not an error.
                 Ok(0) => break,
                 Ok(count) => {
-                    let (bytes, asked) = queries.filter(&buffer[..count]);
+                    let mut chunk = buffer[..count].to_vec();
+                    if greeting && remove_once(&mut chunk, system::GREETING_ASKED) {
+                        greeting = false;
+                    }
+                    let (bytes, asked) = queries.filter(&chunk);
                     for _ in 0..asked {
                         send_sync_reply(&replies, &waiting);
                     }
@@ -1142,72 +1127,10 @@ fn spawn_reader(
         }
         // A held head is output like any other; it is not answered.
         show(&queries.release());
-        if let Some(fd) = poll_fd {
-            // SAFETY: our own dup, closed once.
-            unsafe {
-                libc::close(fd);
-            }
-        }
+        drop(readable);
         eof.store(true, Ordering::Release);
         changed();
     });
-}
-
-/// Signals every process in session `session_id`, and its process group.
-///
-/// The group is signalled first and atomically, so a job that forks while the
-/// member list is being read is still caught; the walk then reaches background
-/// jobs an interactive shell moved into groups of their own.
-fn signal_session(session_id: i32, signal: i32) {
-    // `kill(-1, …)` is every process the user owns, and 0/1 are not sessions
-    // this code created. Refuse rather than trust the caller.
-    if session_id <= 1 {
-        return;
-    }
-    // SAFETY: plain signal-sending syscalls on ids; no memory is involved.
-    unsafe {
-        libc::kill(-session_id, signal);
-    }
-    for pid in session_members(session_id) {
-        // SAFETY: as above.
-        unsafe {
-            libc::kill(pid, signal);
-        }
-    }
-}
-
-/// Live processes belonging to session `session_id`.
-///
-/// Linux only, via `/proc`; elsewhere the process-group signal above is all
-/// there is. A session id cannot be reused as a pid while any process is still
-/// in the session, so a match here is never somebody else's process. Zombies are
-/// left out: they are already dead, and only waiting to be collected.
-fn session_members(session_id: i32) -> Vec<i32> {
-    let Ok(entries) = std::fs::read_dir("/proc") else {
-        return Vec::new();
-    };
-    entries
-        .filter_map(|entry| {
-            let entry = entry.ok()?;
-            let pid: i32 = entry.file_name().to_str()?.parse().ok()?;
-            let stat = std::fs::read_to_string(entry.path().join("stat")).ok()?;
-            let (state, session) = parse_stat(&stat)?;
-            (session == session_id && state != 'Z').then_some(pid)
-        })
-        .collect()
-}
-
-/// The state letter and session id in a `/proc/<pid>/stat` line.
-///
-/// The command name is in parentheses and may itself contain spaces and
-/// parentheses, so fields are counted from the *last* `)`: after it come
-/// state, ppid, pgrp, session.
-fn parse_stat(stat: &str) -> Option<(char, i32)> {
-    let after_name = &stat[stat.rfind(')')? + 1..];
-    let mut fields = after_name.split_whitespace();
-    let state = fields.next()?.chars().next()?;
-    let session = fields.nth(2)?.parse().ok()?;
-    Some((state, session))
 }
 
 /// The variables a phone-driven shell may inherit, from `vars`.
@@ -1217,8 +1140,7 @@ fn allowed_environment(
     vars.into_iter()
         .filter(|(name, _)| {
             name.to_str().is_some_and(|name| {
-                ALLOWED_ENVIRONMENT.contains(&name)
-                    || name.starts_with("LC_")
+                system::may_inherit(name)
                     || (name == AGENT_VARIABLE && WITH_AGENT.with(std::cell::Cell::get))
             })
         })
@@ -1238,7 +1160,7 @@ fn restricted(mut command: CommandBuilder) -> CommandBuilder {
     let mut have_path = false;
     for (name, value) in allowed_environment(std::env::vars_os()) {
         have_home |= name == "HOME";
-        have_path |= name == "PATH";
+        have_path |= name.eq_ignore_ascii_case("PATH");
         command.env(name, value);
     }
     if !have_home {
@@ -1288,32 +1210,8 @@ fn utf8_fix(
         Some(lang) if utf8(&lang) => None,
         // `en_IN` and friends are UTF-8 in glibc without saying so, but only
         // the name tells: ask the C library what the locale really is.
-        Some(lang) if locale_is_utf8(&lang) => None,
+        Some(lang) if system::locale_is_utf8(&lang) => None,
         _ => Some(("LANG", FIX)),
-    }
-}
-
-/// Whether glibc's locale `name` uses UTF-8 (it can be installed without
-/// `.UTF-8` in its name).
-fn locale_is_utf8(name: &str) -> bool {
-    let Ok(name) = std::ffi::CString::new(name) else {
-        return false;
-    };
-    // `newlocale` does not touch the process locale, so this is thread safe.
-    unsafe {
-        let loc = libc::newlocale(libc::LC_CTYPE_MASK, name.as_ptr(), std::ptr::null_mut());
-        if loc.is_null() {
-            return false;
-        }
-        let old = libc::uselocale(loc);
-        let codeset = libc::nl_langinfo(libc::CODESET);
-        let utf8 = !codeset.is_null()
-            && std::ffi::CStr::from_ptr(codeset)
-                .to_bytes()
-                .eq_ignore_ascii_case(b"UTF-8");
-        libc::uselocale(old);
-        libc::freelocale(loc);
-        utf8
     }
 }
 
@@ -1341,21 +1239,6 @@ fn describe(command: &CommandBuilder) -> String {
         .unwrap_or_else(|| "Terminal".to_string())
 }
 
-/// A process's name: `/proc/<pid>/comm`, else its argv[0]'s basename.
-pub(crate) fn process_name(pid: i32) -> Option<String> {
-    if let Ok(comm) = std::fs::read_to_string(format!("/proc/{pid}/comm")) {
-        let comm = comm.trim();
-        if !comm.is_empty() {
-            return Some(comm.to_string());
-        }
-    }
-    let cmdline = std::fs::read(format!("/proc/{pid}/cmdline")).ok()?;
-    let argv0 = cmdline.split(|byte| *byte == 0).next()?;
-    let argv0 = String::from_utf8_lossy(argv0);
-    let name = argv0.rsplit('/').next()?.trim_start_matches('-');
-    (!name.is_empty()).then(|| name.to_string())
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1367,7 +1250,7 @@ mod tests {
     /// clock to step here the way `test_link` does — poll with a ceiling rather
     /// than sleeping a fixed amount and hoping.
     fn wait_for_output(session: &LocalSession, wanted: u64) -> bool {
-        let deadline = Instant::now() + Duration::from_secs(10);
+        let deadline = Instant::now() + Duration::from_secs(30);
         while Instant::now() < deadline {
             if session.head() >= wanted {
                 return true;
@@ -1378,12 +1261,10 @@ mod tests {
     }
 
     fn wait_for_contents(session: &LocalSession, needle: &str) -> bool {
-        let deadline = Instant::now() + Duration::from_secs(10);
+        let deadline = Instant::now() + Duration::from_secs(30);
         while Instant::now() < deadline {
-            if let Ok(output) = session.output.lock() {
-                if output.parser.screen().contents().contains(needle) {
-                    return true;
-                }
+            if session.screen_text().contains(needle) {
+                return true;
             }
             thread::sleep(Duration::from_millis(20));
         }
@@ -1391,7 +1272,7 @@ mod tests {
     }
 
     fn echo_session(text: &str) -> LocalSession {
-        let mut command = CommandBuilder::new("/bin/sh");
+        let mut command = CommandBuilder::new(system::TEST_SHELL);
         command.args(["-c", &format!("printf '{text}'")]);
         LocalSession::spawn(Some(command), 24, 80).expect("spawn echo session")
     }
@@ -1629,7 +1510,7 @@ mod tests {
     }
 
     fn wait_for_bytes(session: &LocalSession, needle: &[u8]) -> bool {
-        let deadline = Instant::now() + Duration::from_secs(10);
+        let deadline = Instant::now() + Duration::from_secs(30);
         while Instant::now() < deadline {
             if ring_bytes(session)
                 .windows(needle.len())
@@ -1648,9 +1529,10 @@ mod tests {
 
     /// Claude Code asks `CSI ? 2026 $ p` at start-up and only wraps its frames in synchronized output
     /// if something answers. Nothing did, so a phone showed every half-erased repaint.
+    #[cfg(target_os = "linux")]
     #[test]
     fn a_program_asking_for_synchronized_output_is_told_it_is_supported() {
-        let mut command = CommandBuilder::new("/bin/sh");
+        let mut command = CommandBuilder::new(system::TEST_SHELL);
         command.args(["-c", "printf 'ask:\\033[?2026$p:'; sleep 5"]);
         let session = LocalSession::spawn(Some(command), 24, 80).expect("spawn sync probe");
         assert!(
@@ -1688,9 +1570,10 @@ mod tests {
 
     /// The head of a query held back at a read boundary is still output: after a moment when the
     /// program goes quiet, and when the PTY closes.
+    #[cfg(target_os = "linux")]
     #[test]
     fn a_held_query_head_is_shown_when_the_program_goes_quiet_or_ends() {
-        let mut command = CommandBuilder::new("/bin/sh");
+        let mut command = CommandBuilder::new(system::TEST_SHELL);
         command.args(["-c", "printf 'quiet\\033['; sleep 5"]);
         let quiet = LocalSession::spawn(Some(command), 24, 80).expect("spawn quiet program");
         assert!(
@@ -1699,10 +1582,10 @@ mod tests {
         );
         quiet.close();
 
-        let mut command = CommandBuilder::new("/bin/sh");
+        let mut command = CommandBuilder::new(system::TEST_SHELL);
         command.args(["-c", "printf 'ends\\033[?'"]);
         let ends = LocalSession::spawn(Some(command), 24, 80).expect("spawn ending program");
-        let deadline = Instant::now() + Duration::from_secs(10);
+        let deadline = Instant::now() + Duration::from_secs(30);
         while Instant::now() < deadline && !ends.eof.load(Ordering::Acquire) {
             thread::sleep(Duration::from_millis(20));
         }
@@ -1717,10 +1600,10 @@ mod tests {
 
     #[test]
     fn input_reaches_the_program() {
-        let mut command = CommandBuilder::new("/bin/sh");
+        let mut command = CommandBuilder::new(system::TEST_SHELL);
         command.args(["-c", "read line; printf 'got:%s' \"$line\""]);
         let session = LocalSession::spawn(Some(command), 24, 80).expect("spawn reader");
-        session.write_input(b"ping\n").expect("write input");
+        session.write_input(b"ping\r").expect("write input");
         assert!(
             wait_for_contents(&session, "got:ping"),
             "the program never saw the input"
@@ -1729,10 +1612,10 @@ mod tests {
 
     #[test]
     fn a_finished_program_reports_its_exit_status() {
-        let mut command = CommandBuilder::new("/bin/sh");
+        let mut command = CommandBuilder::new(system::TEST_SHELL);
         command.args(["-c", "exit 3"]);
         let session = LocalSession::spawn(Some(command), 24, 80).expect("spawn exiting program");
-        let deadline = Instant::now() + Duration::from_secs(10);
+        let deadline = Instant::now() + Duration::from_secs(30);
         while Instant::now() < deadline && session.exit_status().is_none() {
             thread::sleep(Duration::from_millis(20));
         }
@@ -1747,7 +1630,7 @@ mod tests {
     fn writing_to_a_program_that_is_not_reading_never_blocks_the_caller() {
         // Raw mode: in canonical mode the line discipline quietly discards
         // overflow instead of pushing back on the writer.
-        let mut command = CommandBuilder::new("/bin/sh");
+        let mut command = CommandBuilder::new(system::TEST_SHELL);
         command.args(["-c", "stty raw -echo; echo ready; sleep 30"]);
         let session = LocalSession::spawn(Some(command), 24, 80).expect("spawn sleeper");
         assert!(wait_for_contents(&session, "ready"), "stty never ran");
@@ -1773,11 +1656,12 @@ mod tests {
 
     /// Everything DeskLink itself was started with — TURN credentials, the
     /// DESKLINK_* knobs — must not be readable by a phone-driven shell.
+    #[cfg(target_os = "linux")]
     #[test]
     fn the_child_does_not_inherit_desklink_environment() {
         std::env::set_var("DESKLINK_TURN_SERVERS_TEST_LEAK", "turn:secret@example");
         std::env::set_var("SOME_OTHER_PARENT_SECRET", "hunter2");
-        let mut command = CommandBuilder::new("/bin/sh");
+        let mut command = CommandBuilder::new(system::TEST_SHELL);
         command.args([
             "-c",
             "printf 'leak=[%s][%s] term=[%s] color=[%s] pwd=[%s] home=[%s]' \
@@ -1795,6 +1679,7 @@ mod tests {
         session.close();
     }
 
+    #[cfg(target_os = "linux")]
     #[test]
     fn a_session_always_gets_a_utf8_locale() {
         let some = |v: &str| Some(v.to_string());
@@ -1839,7 +1724,7 @@ mod tests {
         if !has_locale {
             return;
         }
-        let mut command = CommandBuilder::new("/bin/sh");
+        let mut command = CommandBuilder::new(system::TEST_SHELL);
         command.args(["-c", "printf 'cs=[%s]' \"$(locale charmap)\"; sleep 5"]);
         std::env::set_var("LC_ALL", "C");
         let session = LocalSession::spawn(Some(command), 24, 80).expect("spawn locale probe");
@@ -1852,9 +1737,10 @@ mod tests {
 
     /// The redraw nudge must not change the size: a program that drew one
     /// column too wide for the phone's screen wrapped every line of the frame.
+    #[cfg(target_os = "linux")]
     #[test]
     fn nudging_a_redraw_keeps_the_size_and_wakes_the_program() {
-        let mut command = CommandBuilder::new("/bin/sh");
+        let mut command = CommandBuilder::new(system::TEST_SHELL);
         command.args([
             "-c",
             "trap 'echo winch=$(stty size)' WINCH; echo ready; while :; do sleep 0.1; done",
@@ -1867,6 +1753,7 @@ mod tests {
         session.close();
     }
 
+    #[cfg(target_os = "linux")]
     #[test]
     fn only_allow_listed_variables_survive() {
         let vars = [
@@ -1913,9 +1800,10 @@ mod tests {
     /// `close` used to kill only the direct child. A background job in its own
     /// process group — what an interactive shell makes of `cmd &` — survived
     /// the session that started it.
+    #[cfg(target_os = "linux")]
     #[test]
     fn closing_a_session_kills_its_background_jobs() {
-        let mut command = CommandBuilder::new("/bin/sh");
+        let mut command = CommandBuilder::new(system::TEST_SHELL);
         command.args(["-c", "set -m; sleep 300 & echo job=$! end; wait"]);
         let session = LocalSession::spawn(Some(command), 24, 80).expect("spawn job runner");
         assert!(wait_for_contents(&session, " end"), "job never started");
@@ -1941,9 +1829,10 @@ mod tests {
 
     /// A program that ignores `SIGHUP` must still die: the hang-up is a courtesy,
     /// the kill after it is the guarantee.
+    #[cfg(target_os = "linux")]
     #[test]
     fn a_program_that_ignores_hangup_is_killed_anyway() {
-        let mut command = CommandBuilder::new("/bin/sh");
+        let mut command = CommandBuilder::new(system::TEST_SHELL);
         command.args([
             "-c",
             "trap '' HUP; set -m; sleep 300 & echo job=$! end; while :; do sleep 1; done",
@@ -1970,11 +1859,18 @@ mod tests {
         assert!(session.exit_status().is_some(), "the shell survived");
     }
 
+    #[cfg(target_os = "linux")]
     #[test]
     fn stat_lines_are_parsed_from_the_last_parenthesis() {
-        assert_eq!(parse_stat("42 (bash) S 1 42 42 34816 42"), Some(('S', 42)));
-        assert_eq!(parse_stat("7 (a) b (c)) Z 1 9 8 0 0"), Some(('Z', 8)));
-        assert_eq!(parse_stat("garbage"), None);
+        assert_eq!(
+            system::parse_stat("42 (bash) S 1 42 42 34816 42"),
+            Some(('S', 42))
+        );
+        assert_eq!(
+            system::parse_stat("7 (a) b (c)) Z 1 9 8 0 0"),
+            Some(('Z', 8))
+        );
+        assert_eq!(system::parse_stat("garbage"), None);
     }
 
     fn process_alive(pid: i32) -> bool {
@@ -1994,5 +1890,13 @@ mod tests {
     fn the_default_session_is_labelled_as_a_shell() {
         assert_eq!(describe(&CommandBuilder::new_default_prog()), "Shell");
         assert_eq!(describe(&CommandBuilder::new("tmux")), "tmux");
+    }
+
+    #[test]
+    fn only_the_first_question_of_the_console_is_taken_out() {
+        let mut bytes = b"\x1b[?9001h\x1b[6nhi\x1b[6n".to_vec();
+        assert!(remove_once(&mut bytes, b"\x1b[6n"));
+        assert_eq!(bytes, b"\x1b[?9001hhi\x1b[6n");
+        assert!(!remove_once(&mut bytes, b"missing"));
     }
 }

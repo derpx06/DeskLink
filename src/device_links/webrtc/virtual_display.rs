@@ -551,7 +551,7 @@ pub(crate) fn selftest(pixels: (i32, i32)) -> Result<String, String> {
     let before = connectors();
     let pipeline = gst::Pipeline::new();
     let capture =
-        super::screen::pipewire_source(&source.fd, source.node_id, source.pipewire_serial)?;
+        super::desk_screen::pipewire_source(&source.fd, source.node_id, source.pipewire_serial)?;
     let caps = gst::ElementFactory::make("capsfilter")
         .property(
             "caps",

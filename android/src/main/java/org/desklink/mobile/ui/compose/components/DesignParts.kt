@@ -210,7 +210,7 @@ fun DeviceHeader(
       }
         if (summary != null) {
             Spacer(Modifier.height(7.dp))
-            Text(summary, style = DeskLinkType.rowSummary, color = t.textDim)
+            Text(org.desklink.mobile.ui.compose.ltrRun(summary), style = DeskLinkType.rowSummary, color = t.textDim)
         }
         Spacer(Modifier.height(13.dp))
         Column(content = below)
@@ -379,7 +379,7 @@ fun FileTile(
             )
         }
         Text(name, style = DeskLinkType.tileName, color = t.text, maxLines = 1, overflow = TextOverflow.MiddleEllipsis, modifier = Modifier.padding(top = 7.dp))
-        Text(meta, style = DeskLinkType.tileMeta, color = t.textDim, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(org.desklink.mobile.ui.compose.ltrRun(meta), style = DeskLinkType.tileMeta, color = t.textDim, maxLines = 1, overflow = TextOverflow.Ellipsis)
     } }
 }
 
@@ -432,13 +432,13 @@ fun TerminalPreviewBlock(
                 // At a large font the name takes its own lines and the meta goes under it.
                 Column(Modifier.fillMaxWidth().heightIn(min = if (trailing != null) 48.dp else 0.dp).padding(start = 2.dp, end = if (trailing != null) 48.dp else 2.dp, bottom = 8.dp), verticalArrangement = Arrangement.Center) {
                     Text(name, style = DeskLinkType.cardName, color = t.text, maxLines = 3, overflow = TextOverflow.Ellipsis)
-                    Text(meta, style = DeskLinkType.cardMeta, color = t.textDim, maxLines = 2)
+                    Text(org.desklink.mobile.ui.compose.ltrRun(meta), style = DeskLinkType.cardMeta, color = t.textDim, maxLines = 2)
                 }
             } else {
                 Row(Modifier.fillMaxWidth().heightIn(min = if (trailing != null) 48.dp else 0.dp).padding(start = 2.dp, end = if (trailing != null) 48.dp else 2.dp, bottom = if (trailing != null) 0.dp else 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = if (trailing != null) Alignment.CenterVertically else Alignment.Bottom) {
                     // The name takes what the meta leaves (fill), so a short name still pushes the meta to the end of the row.
                     Text(name, style = DeskLinkType.cardName, color = t.text, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Text(meta, style = DeskLinkType.cardMeta, color = t.textDim, maxLines = 1)
+                    Text(org.desklink.mobile.ui.compose.ltrRun(meta), style = DeskLinkType.cardMeta, color = t.textDim, maxLines = 1)
                 }
             }
             Column(

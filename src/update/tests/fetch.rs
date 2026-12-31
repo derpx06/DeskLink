@@ -231,7 +231,10 @@ fn errors_and_resets_are_codes() {
         .local_addr()
         .unwrap()
         .port();
-    assert_eq!(fetcher(closed, "/").get(None), Err(FetchError::Offline));
+    let mut nobody = fetcher(closed, "/");
+    // Windows tries a closed port for two seconds.
+    nobody.set_total(Duration::from_secs(5));
+    assert_eq!(nobody.get(None), Err(FetchError::Offline));
 }
 
 #[test]

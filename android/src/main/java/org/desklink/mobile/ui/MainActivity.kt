@@ -462,6 +462,24 @@ class MainActivity : AppCompatActivity(), OnSharedPreferenceChangeListener {
         super.onStop()
     }
 
+    override fun onTopResumedActivityChanged(top: Boolean) {
+        super.onTopResumedActivityChanged(top)
+        shown = top
+    }
+
+    override fun onResume() {
+        super.onResume()
+        // Before Android 10 only one window is resumed at a time.
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) shown = true
+        // Also after one of Android's own dialogs (battery), which stops nothing here: the ongoing notification counts again.
+        BackgroundService.instance?.refreshNotification()
+    }
+
+    override fun onPause() {
+        shown = false
+        super.onPause()
+    }
+
     override fun onStart() {
         super.onStart()
         org.desklink.mobile.helpers.CrashLoop.clear(this)
@@ -469,7 +487,7 @@ class MainActivity : AppCompatActivity(), OnSharedPreferenceChangeListener {
         // A question from the computer whose heads-up was missed opens now that the person is here.
         org.desklink.mobile.plugins.capture.PhoneCapture.openIfWaiting(this)
         org.desklink.mobile.plugins.audio.PhoneAudio.openIfWaiting(this)
-        // A permission or access changed in Android's settings meanwhile: the computers' "Ask on phone" rows follow.
+        // A permission or access changed in Android's settings meanwhile: the computers' "Ask on device" rows follow.
         org.desklink.mobile.plugins.desksettings.Asks.reportAll()
     }
 
@@ -514,7 +532,9 @@ class MainActivity : AppCompatActivity(), OnSharedPreferenceChangeListener {
 
     private fun select(id: String?) {
         selectedId = id
+        val another = id != null && id != selection.getString(STATE_SELECTED_DEVICE, null)
         selection.edit { putString(STATE_SELECTED_DEVICE, id) }
+        if (another) org.desklink.mobile.plugins.notes.NotesStore.follow(this)
         // The widgets follow the computer picked here.
         DeskSurfaces.refresh(this)
     }
@@ -562,6 +582,8 @@ class MainActivity : AppCompatActivity(), OnSharedPreferenceChangeListener {
         }
         DeskLinkApplication.getInstance().devices.values
             .firstOrNull { it.pairStatus == PairState.RequestedByPeer && it.isReachable }
+            // The one that scanned the code on screen is asked about there.
+            ?.takeUnless { SHOW_CODE in stack && it.deviceId == org.desklink.mobile.QrShower.approving.value }
             ?.let { asking -> if (stack.none { it == pairRoute(asking.deviceId) }) push(pairRoute(asking.deviceId)) }
         offerStayConnected(paired)
     }
@@ -660,8 +682,9 @@ class MainActivity : AppCompatActivity(), OnSharedPreferenceChangeListener {
             val id = route.removePrefix(PAIR_PREFIX)
             val device = DeskLinkApplication.getInstance().getDevice(id)
             // Only a pairing still in progress is answered; never one just accepted or done,
-            // which would unpair the computer the person has just paired.
-            if (id != accepted && (device?.pairStatus == PairState.RequestedByPeer || device?.pairStatus == PairState.Requested)) {
+            // which would unpair the computer the person has just paired. One this device asked for
+            // waits for the computer after "They match", and can be called off until it answers.
+            if (device?.pairStatus == PairState.Requested || device?.pairStatus == PairState.RequestedByPeer && id != accepted) {
                 device.cancelPairing()
             }
         }
@@ -693,7 +716,7 @@ class MainActivity : AppCompatActivity(), OnSharedPreferenceChangeListener {
         onboardingSeen = true
     }
 
-    /** The computer "They match" was tapped for, until its pairing settles. */
+    /** The computer whose request was just accepted here, until the acceptance is out. */
     private var accepted: String? = null
 
     /** The last pairing failure per computer, for the pairing screen. */
@@ -1206,7 +1229,11 @@ class MainActivity : AppCompatActivity(), OnSharedPreferenceChangeListener {
             onGuide = { openGuide() },
             onAllActions = { push(ACTIONS) },
             onSearch = { push(ACTIONS_SEARCH) },
-            onFixBackground = { org.desklink.mobile.helpers.OemBackground.open(this, android.os.Build.MANUFACTURER); }, 
+            onFixBackground = {
+                org.desklink.mobile.helpers.OemBackground.open(this, android.os.Build.MANUFACTURER)
+                // Being fixed: the stops already counted say nothing about it. The next one brings the card back.
+                org.desklink.mobile.helpers.ServiceWatchdog.dismissBanner(this)
+            },
             onDismissBackground = { org.desklink.mobile.helpers.ServiceWatchdog.dismissBanner(this) },
             onFeatureStep = { featureId, step -> featureStep(device, featureId, step) },
             onAddTiles = { if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) offerTiles() else showMessage(getString(R.string.guide_tiles_how)) },
@@ -1258,6 +1285,10 @@ class MainActivity : AppCompatActivity(), OnSharedPreferenceChangeListener {
      * at once (through the plugin's own explanation), or just where to turn it on at the computer. Nothing is sent to it.
      */
     private fun explainBlocked(device: Device, action: String, title: String, blocker: org.desklink.mobile.ui.compose.screen.home.Blocker) {
+        // Never possible with this computer: nothing to ask it, and no problem to announce.
+        if (blocker == org.desklink.mobile.ui.compose.screen.home.Blocker.CANT_EXTEND || blocker == org.desklink.mobile.ui.compose.screen.home.Blocker.CANT_UNLOCK) {
+            return showMessage(getString(HomeDerive.message(blocker), title, device.name))
+        }
         val health = if (HomeModel.PEER_FEATURES.containsKey(action)) HomeModel.health(device, action) else null
         val peerLine = health?.takeIf { it.side == org.desklink.mobile.plugins.permissions.Health.Side.PEER }
         val message = when {
@@ -1329,7 +1360,7 @@ class MainActivity : AppCompatActivity(), OnSharedPreferenceChangeListener {
     private fun setPluginEnabled(device: Device, key: String, on: Boolean) {
         CoroutineScope(Dispatchers.IO + org.desklink.mobile.helpers.Guarded.handler("background")).launch {
             device.setPluginEnabled(key, on)
-            // The desk's "Ask on phone" rows follow this phone's state.
+            // The desk's "Ask on device" rows follow this phone's state.
             runCatching { device.getPlugin(DeskSettingsPlugin::class.java)?.sendReport() }
         }
         tick++
@@ -1652,7 +1683,8 @@ class MainActivity : AppCompatActivity(), OnSharedPreferenceChangeListener {
         // Pairing callbacks make the screen follow at once instead of on the next tick.
         androidx.compose.runtime.DisposableEffect(device) {
             val callback = object : org.desklink.mobile.PairingHandler.PairingCallback {
-                override fun incomingPairRequest() = runOnUiThread { pairFailures.remove(id); tick++ }
+                override fun incomingPairRequest() = runOnUiThread { pairFailures.remove(id); accepted = null; tick++ }
+                override fun codeReady() = runOnUiThread { tick++ }
                 override fun pairingSuccessful() = runOnUiThread { tick++ }
                 override fun pairingFailed(error: String) = runOnUiThread {
                     // Your own cancel is not a failure: no banner (the other side's cancel and real failures keep their words).
@@ -1662,7 +1694,7 @@ class MainActivity : AppCompatActivity(), OnSharedPreferenceChangeListener {
                 override fun unpaired(device: Device) = runOnUiThread { accepted = null; tick++ }
             }
             device?.addPairingCallback(callback)
-            onDispose { device?.removePairingCallback(callback) }
+            onDispose { device?.removePairingCallback(callback); accepted = null }
         }
         LaunchedEffect(device?.pairStatus) {
             device?.hidePairingNotification()
@@ -1674,17 +1706,22 @@ class MainActivity : AppCompatActivity(), OnSharedPreferenceChangeListener {
             }
         }
         device ?: return
+        // Both people compare the code, whoever asked.
+        val code = device.verificationKey
         val stage = when (device.pairStatus) {
-            PairState.RequestedByPeer -> PairStage.ASKED
-            PairState.Requested -> PairStage.WAITING
+            PairState.RequestedByPeer -> if (device.pairingHandler.answerable) PairStage.ASKED else PairStage.WAITING
+            PairState.Requested -> if (code != null && !device.pairingHandler.confirmed) PairStage.ASKED else PairStage.WAITING
             else -> PairStage.IDLE
         }
         PairCodeScreen(
-            PairCodeState(device.name, device.verificationKey, stage, message = pairFailures[id].takeIf { stage == PairStage.IDLE }),
+            PairCodeState(device.name, code, stage, message = pairFailures[id].takeIf { stage == PairStage.IDLE }),
             onCancel = { onBack(pairRoute(id)) },
             onMatch = {
-                accepted = id
-                device.acceptPairing()
+                if (device.pairStatus == PairState.Requested) device.pairingHandler.confirmPairing() else {
+                    accepted = id
+                    device.acceptPairing()
+                }
+                tick++
             },
             onRequest = {
                 pairFailures.remove(id)
@@ -1789,14 +1826,12 @@ class MainActivity : AppCompatActivity(), OnSharedPreferenceChangeListener {
                 clipboardOn = it.isPluginEnabled(HomeModel.clipboardKey),
                 notificationsOn = it.isPluginEnabled(Plugin.getPluginKey(NotificationsPlugin::class.java)),
                 key = SslHelper.getCertificateHash(it.certificate).filter(Char::isLetterOrDigit).uppercase().take(8).chunked(2).joinToString(":"),
-                // Mouse receiver and Lock device wait on the same one Accessibility switch as its own row: counted there, once.
-                pluginPermissions = it.pluginsWithoutPermissions.values.filter { p -> it.isPluginEnabled(p.pluginKey) && p !is org.desklink.mobile.plugins.mousereceiver.MouseReceiverPlugin && p !is org.desklink.mobile.plugins.lockdevice.LockDevicePlugin }.map { p -> p.displayName to { showPluginPermission(p, optional = false) } } +
-                    it.pluginsWithoutOptionalPermissions.values.filter { p -> it.isPluginEnabled(p.pluginKey) }.map { p -> p.displayName to { showPluginPermission(p, optional = true) } },
                 // The desk-only switches are a desk's alone: a phone's report has the generic parts only.
                 remote = it.getPlugin(DeskSettingsPlugin::class.java)?.settings?.takeIf { s -> s.fromDesk },
                 peerReport = org.desklink.mobile.plugins.permissions.PeerPermissions.get(it.deviceId),
                 kind = org.desklink.mobile.plugins.permissions.PeerKind.of(it.deviceType),
                 peerVersion = it.deviceInfo.appVersion,
+                lacks = it.lacks,
                 phoneMediaOn = it.isPluginEnabled(Plugin.getPluginKey(MprisReceiverPlugin::class.java)),
                 pending = it.getPlugin(DeskSettingsPlugin::class.java)?.pending.orEmpty(),
                 callsOn = it.isPluginEnabled(Plugin.getPluginKey(org.desklink.mobile.plugins.telephony.TelephonyPlugin::class.java)),
@@ -2021,7 +2056,7 @@ class MainActivity : AppCompatActivity(), OnSharedPreferenceChangeListener {
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         when {
             requestCode == RESULT_NEEDS_RELOAD -> CoroutineScope(Dispatchers.IO + org.desklink.mobile.helpers.Guarded.handler("background")).launch {
-                DeskLinkApplication.getInstance().devices.values.forEach(Device::reloadPluginsFromSettings)
+                org.desklink.mobile.helpers.PluginAccess.reloadGranted()
             }
             requestCode == STORAGE_LOCATION_CONFIGURED && resultCode == RESULT_OK && data != null ->
                 ShareDestination.saveStorageLocationPreference(this, data.data)
@@ -2047,7 +2082,7 @@ class MainActivity : AppCompatActivity(), OnSharedPreferenceChangeListener {
         }
         // A new permission: reload the plugins that waited for it.
         CoroutineScope(Dispatchers.IO + org.desklink.mobile.helpers.Guarded.handler("background")).launch {
-            DeskLinkApplication.getInstance().devices.values.forEach(Device::reloadPluginsFromSettings)
+            org.desklink.mobile.helpers.PluginAccess.reloadGranted()
         }
     }
 
@@ -2058,6 +2093,14 @@ class MainActivity : AppCompatActivity(), OnSharedPreferenceChangeListener {
     }
 
     companion object {
+        /**
+         * The window the person uses now, with the banners of what a computer asks: their notifications need not pop up over them.
+         * Not merely on the screen: on a tablet in desktop mode another app's window can cover this one, which stays resumed.
+         */
+        @Volatile
+        var shown = false
+            internal set
+
         /** The system's "tile preferences" intent for the clipboard tile (a long-press on it). */
         @JvmStatic
         fun isClipboardTileLongPress(intent: Intent): Boolean {

@@ -436,11 +436,8 @@ pub(crate) fn activate(app: &DesklinkApplication, id: &str) {
     match kind {
         "terminal" => crate::device_links::pty::desk::open_on_desktop(rest),
         "transfer" => {
-            let uri = gio::File::for_path(rest).uri();
-            if gio::AppInfo::launch_default_for_uri(&uri, gio::AppLaunchContext::NONE).is_err() {
-                // No path: file names are personal data.
-                eprintln!("[Search] Could not open a received file");
-            }
+            // Says so when the file is no longer there.
+            app.activate_action("open-received", Some(&rest.to_variant()));
         }
         "contact" => {
             if let Some((device, uid)) = rest.split_once(':') {

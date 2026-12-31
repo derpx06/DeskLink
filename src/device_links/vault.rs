@@ -469,11 +469,16 @@ mod tests {
         std::fs::write(&blocked, b"").unwrap();
         seal_later(&blocked, &later, b"purpose", b"[5]".to_vec());
         assert!(!write_pending());
+        // Not while a batch (another test's) is being written: what fails in it is put back at its end.
+        let writing = WRITING
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
         assert!(PENDING
             .lock()
             .unwrap()
             .as_ref()
             .is_some_and(|queue| queue.contains_key(&later)));
+        drop(writing);
         std::fs::remove_file(&blocked).unwrap();
         flush();
         assert_eq!(open(&blocked, &later, b"purpose").unwrap(), b"[5]");

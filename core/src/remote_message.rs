@@ -10,8 +10,11 @@ use uuid::Uuid;
 use super::wire::WebRtcWireBinding;
 
 pub const VERSION: i64 = 1;
-/// Widest clock skew the peer tolerates on a control message.
-pub const MAX_AGE: Duration = Duration::from_secs(60);
+/// Widest clock skew the peer tolerates on a control message: the same five
+/// minutes pairing, signaling and the handover allow (and Android's
+/// `WebRtcRemoteSession`). At one minute, devices whose clocks were 90 s apart
+/// connected and shared files, but no screen, control or photo ever started.
+pub const MAX_AGE: Duration = Duration::from_secs(5 * 60);
 /// The longest text a capture result may carry (the phone's cap, F3).
 pub const MAX_CAPTURE_TEXT_BYTES: usize = 32 * 1024;
 

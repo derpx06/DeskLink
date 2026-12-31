@@ -26,6 +26,8 @@ pub(super) fn platform() -> Platform {
         capture: Arc::new(PortalCapture),
         input: Arc::new(PortalInput),
         hands_free: Arc::new(BluezCalls),
+        full_control: None,
+        lacks: &[],
     }
 }
 
@@ -115,10 +117,10 @@ struct BusNotifications;
 
 impl Notifier for BusNotifications {
     fn start(&self) {
-        crate::device_links::desk_notifications::start();
+        crate::device_links::desk_notes::start();
     }
     fn unavailable(&self) -> Option<&'static str> {
-        crate::device_links::desk_notifications::unavailable()
+        crate::device_links::desk_notes::unavailable()
     }
     fn close(&self, id: &str) {
         crate::device_links::desk_notifications::close_from_phone(id);
@@ -218,7 +220,7 @@ fn probe_screen_halves() -> ScreenHalves {
     // (Ubuntu, Debian, Fedora, openSUSE): look only after registering it, or this
     // computer would say it cannot show another screen when it can.
     if !cfg!(test) {
-        crate::device_links::webrtc::register_bundled_paintable_sink();
+        crate::device_links::webrtc::desk_screen::register_picture_sink();
     }
     let found = |name: &str| cfg!(test) || gst::ElementFactory::find(name).is_some();
     ScreenHalves {

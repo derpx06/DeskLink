@@ -26,6 +26,9 @@ enum class Blocker {
 
     /** An older peer, or one that has not reported: what it needs cannot be seen yet. */
     CANT_TELL,
+
+    /** The computer says it can never do this ([org.desklink.mobile.protocol.desklinkv9.Caps.lacks]): there is nothing to ask or turn on. */
+    CANT_EXTEND, CANT_UNLOCK,
 }
 
 /** What a tap on a blocked action does besides saying why: nothing from it ever reaches the computer. */
@@ -129,7 +132,7 @@ object HomeDerive {
         Blocker.PERMISSION -> Fix.ALLOW
         Blocker.UNLOCK_OFF -> Fix.ASK_COMPUTER
         Blocker.ASK_PEER -> Fix.ASK_PEER
-        Blocker.UPDATE, Blocker.DESK_OFF, Blocker.NOT_SAME_WIFI, Blocker.PEER_BLOCKED, Blocker.CANT_TELL -> Fix.NONE
+        Blocker.UPDATE, Blocker.DESK_OFF, Blocker.NOT_SAME_WIFI, Blocker.PEER_BLOCKED, Blocker.CANT_TELL, Blocker.CANT_EXTEND, Blocker.CANT_UNLOCK -> Fix.NONE
     }
 
     /** The one line a tap says, formatted with the action's name and then the computer's. */
@@ -148,6 +151,8 @@ object HomeDerive {
         Blocker.PEER_BLOCKED -> org.desklink.mobile.R.string.home_blocked_peer
         Blocker.ASK_FIX -> org.desklink.mobile.R.string.home_blocked_ask_fix
         Blocker.CANT_TELL -> org.desklink.mobile.R.string.health_blocked_cant_tell
+        Blocker.CANT_EXTEND -> org.desklink.mobile.R.string.cant_extend
+        Blocker.CANT_UNLOCK -> org.desklink.mobile.R.string.cant_unlock
     }
 
     /** The word for a device's kind: for names and icons only, never behaviour. */
@@ -220,6 +225,8 @@ object HomeDerive {
         Blocker.PEER_BLOCKED -> org.desklink.mobile.R.string.home_needs_peer_fix
         Blocker.ASK_FIX -> org.desklink.mobile.R.string.home_needs_ask_fix
         Blocker.CANT_TELL -> org.desklink.mobile.R.string.health_needs_cant_tell
+        Blocker.CANT_EXTEND -> org.desklink.mobile.R.string.cant_extend
+        Blocker.CANT_UNLOCK -> org.desklink.mobile.R.string.cant_unlock
         Blocker.NOT_SAME_WIFI -> org.desklink.mobile.R.string.home_needs_same_wifi
     }
 

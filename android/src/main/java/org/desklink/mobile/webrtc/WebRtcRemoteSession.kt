@@ -240,7 +240,7 @@ data class WebRtcRemoteSessionControlMessage(
     companion object {
         const val VERSION = 1
         const val MESSAGE_TYPE = "desklink.remote-session.v1"
-        private const val MAX_AGE_MILLIS = 60_000L
+        private const val MAX_AGE_MILLIS = 5 * 60 * 1000L // as the desktop's remote_message.rs, pairing, signaling and the handover
         /** Largest side of a computer's screen: the desk's `MAX_SCREEN_SIDE` (three 4K monitors are 11520 wide). */
         private const val MAX_SCREEN_SIDE = 16384
         val AUDIO_ACTIONS = setOf("mute", "unmute", "volume")
@@ -328,6 +328,9 @@ class WebRtcRemoteSessionController(
     private var screenWidth: Int? = null
     private var screenHeight: Int? = null
 
+    /** The sealed link to the computer's full-control helper; it goes with the view it came up for ([clearScreen]). */
+    private var controlLink: ControlLink? = null
+
     private data class Lease(
         val id: String,
         val ownerDeviceId: String,
@@ -388,7 +391,7 @@ class WebRtcRemoteSessionController(
         controlWanted = false
         readyAt = 0L
         clearLease()
-        clearGeometry()
+        clearScreen()
         val id = UUID.randomUUID().toString()
         sessionId = id
         this.direction = direction
@@ -545,7 +548,7 @@ class WebRtcRemoteSessionController(
         when (message.kind) {
             WebRtcRemoteSessionControlKind.REQUEST_VIEW -> {
                 clearLease()
-                clearGeometry()
+                clearScreen()
                 sessionId = message.remoteSessionId
                 direction = requireNotNull(message.direction) { "DeskLink remote view has no direction" }
                 state = WebRtcRemoteSessionState.REQUESTING_VIEW
@@ -676,7 +679,18 @@ class WebRtcRemoteSessionController(
     private fun isCurrent(message: WebRtcRemoteSessionControlMessage) =
         sessionId == message.remoteSessionId
 
-    /** Adds required lease metadata to a local input packet. */
+    @Synchronized
+    fun controlLink(): ControlLink? = controlLink
+
+    /** False, and nothing kept, when no computer's screen is asked for or shown here. */
+    @Synchronized
+    fun setControlLink(link: ControlLink?): Boolean {
+        if (link != null && (sessionId == null || direction != WebRtcScreenDirection.DESKTOP_TO_PHONE)) return false
+        controlLink = link
+        return true
+    }
+
+    /** Adds required lease metadata to a local input packet, sealed first while full control is on. */
     @Synchronized
     fun prepareOutboundInput(packet: NetworkPacket, generation: Long): NetworkPacket {
         val current = requireNotNull(lease) { "DeskLink remote control is not enabled" }
@@ -685,10 +699,11 @@ class WebRtcRemoteSessionController(
             "DeskLink remote-control lease does not belong to this session"
         }
         require(current.expiresAt > System.currentTimeMillis()) { "DeskLink remote-control lease expired" }
-        packet[REMOTE_SESSION_ID_FIELD] = requireNotNull(sessionId)
-        packet[LEASE_ID_FIELD] = current.id
-        packet[INPUT_SEQUENCE_FIELD] = nextSequence()
-        return packet
+        val outbound = controlLink?.takeIf(ControlLink::isOn)?.seal(packet) ?: packet
+        outbound[REMOTE_SESSION_ID_FIELD] = requireNotNull(sessionId)
+        outbound[LEASE_ID_FIELD] = current.id
+        outbound[INPUT_SEQUENCE_FIELD] = nextSequence()
+        return outbound
     }
 
     /** A lease that ran out leaves the session viewing, so control can be
@@ -832,7 +847,8 @@ class WebRtcRemoteSessionController(
         lease = null
     }
 
-    private fun clearGeometry() {
+    private fun clearScreen() {
+        controlLink = null
         screenWidth = null
         screenHeight = null
     }
@@ -841,7 +857,7 @@ class WebRtcRemoteSessionController(
         controlQueued = false
         controlWanted = false
         clearLease()
-        clearGeometry()
+        clearScreen()
         sessionId = null
         direction = null
         state = newState

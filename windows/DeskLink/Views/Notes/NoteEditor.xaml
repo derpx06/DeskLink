@@ -1,0 +1,131 @@
+<UserControl x:Class="DeskLink.Views.Notes.NoteEditor"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:theme="using:DeskLink.Theme"
+             xmlns:notes="using:DeskLink.Views.Notes">
+    <UserControl.Resources>
+        <ResourceDictionary>
+        <ResourceDictionary.MergedDictionaries><ResourceDictionary Source="ms-appx:///Theme/Tinted.xaml" /></ResourceDictionary.MergedDictionaries>
+        <Style x:Key="ToolToggle" TargetType="ToggleButton" BasedOn="{StaticResource DefaultToggleButtonStyle}">
+            <Setter Property="Width" Value="36" /><Setter Property="Height" Value="34" /><Setter Property="Padding" Value="0" />
+            <Setter Property="Background" Value="Transparent" /><Setter Property="BorderThickness" Value="0" />
+        </Style>
+        <Style x:Key="ToolButton" TargetType="Button" BasedOn="{StaticResource SubtleButtonStyle}">
+            <Setter Property="MinWidth" Value="32" /><Setter Property="Height" Value="34" /><Setter Property="Padding" Value="8,0" />
+        </Style>
+        </ResourceDictionary>
+    </UserControl.Resources>
+    <Grid RowDefinitions="Auto,Auto,*,Auto" SizeChanged="Fit" AllowDrop="True" DragOver="Over" Drop="Dropped">
+        <Grid ColumnDefinitions="Auto,*,Auto,Auto,Auto,Auto" ColumnSpacing="4" Padding="20,12,20,6">
+            <Button Style="{StaticResource ToolButton}" Click="Back" ToolTipService.ToolTip="All notes (Alt+Left)" AutomationProperties.Name="All notes">
+                <StackPanel Orientation="Horizontal" Spacing="8"><FontIcon Glyph="&#xE72B;" FontSize="14" /><TextBlock Text="All notes" /></StackPanel>
+                <Button.KeyboardAccelerators><KeyboardAccelerator Key="Left" Modifiers="Menu" /></Button.KeyboardAccelerators>
+            </Button>
+            <TextBlock x:Name="SavedLine" Grid.Column="1" Style="{StaticResource DlSmall}" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="12,0" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" AutomationProperties.LiveSetting="Polite" />
+            <Button x:Name="Bell" Grid.Column="2" Style="{StaticResource ToolButton}" Click="Remind" ToolTipService.ToolTip="Remind me" AutomationProperties.Name="Remind me">
+                <StackPanel Orientation="Horizontal" Spacing="8"><FontIcon Glyph="&#xEA8F;" FontSize="15" /><TextBlock x:Name="BellWords" /></StackPanel>
+            </Button>
+            <ToggleButton x:Name="Pinned" Grid.Column="3" Style="{StaticResource ToolToggle}" Click="Pin" ToolTipService.ToolTip="Pin (Ctrl+Shift+P)" AutomationProperties.Name="Pin">
+                <FontIcon Glyph="&#xE718;" FontSize="15" />
+                <ToggleButton.KeyboardAccelerators><KeyboardAccelerator Key="P" Modifiers="Control,Shift" Invoked="PinKey" /></ToggleButton.KeyboardAccelerators>
+            </ToggleButton>
+            <Button Grid.Column="4" Style="{StaticResource ToolButton}" ToolTipService.ToolTip="How this page looks" AutomationProperties.Name="How this page looks">
+                <FontIcon Glyph="&#xE790;" FontSize="15" />
+                <Button.Flyout>
+                    <Flyout Placement="BottomEdgeAlignedRight">
+                        <StackPanel Spacing="16" Width="290">
+                            <StackPanel Spacing="8">
+                                <TextBlock Text="Colour" Style="{StaticResource DlStrong}" />
+                                <StackPanel x:Name="Swatches" Orientation="Horizontal" Spacing="6" />
+                            </StackPanel>
+                            <TextBox x:Name="Icon" Header="Icon" PlaceholderText="An emoji (press Windows + .)" MaxLength="16" TextChanged="PickIcon" />
+                            <RadioButtons x:Name="Fonts" Header="Letters" MaxColumns="3" SelectionChanged="PickFont">
+                                <RadioButton Content="Normal" MinWidth="0" Tag="" /><RadioButton Content="Serif" MinWidth="0" Tag="serif" FontFamily="Georgia" /><RadioButton Content="Mono" MinWidth="0" Tag="mono" FontFamily="Consolas" />
+                            </RadioButtons>
+                            <ToggleSwitch x:Name="Wide" Header="Wide page" Toggled="PickWide" />
+                            <ToggleSwitch x:Name="Small" Header="Small text" Toggled="PickSmall" />
+                        </StackPanel>
+                    </Flyout>
+                </Button.Flyout>
+            </Button>
+            <Button Grid.Column="5" Style="{StaticResource ToolButton}" ToolTipService.ToolTip="More" AutomationProperties.Name="More">
+                <FontIcon Glyph="&#xE712;" FontSize="15" />
+                <Button.Flyout><MenuFlyout x:Name="Menu" Placement="BottomEdgeAlignedRight" Opening="FillMenu" /></Button.Flyout>
+            </Button>
+        </Grid>
+
+        <StackPanel Grid.Row="1" Padding="24,0" Spacing="6">
+            <Grid x:Name="Trashed" ColumnDefinitions="*,Auto" ColumnSpacing="12" Background="{ThemeResource DlWarnSoftBrush}" CornerRadius="12" Padding="16,8">
+                <TextBlock x:Name="TrashedWords" Style="{StaticResource DlBody}" VerticalAlignment="Center" />
+                <Button Grid.Column="1" Content="Restore" Click="Restore" />
+            </Grid>
+            <Grid x:Name="FilesTrouble" ColumnDefinitions="*,Auto" ColumnSpacing="12" Background="{ThemeResource DlRaisedBrush}" CornerRadius="12" Padding="16,8">
+                <TextBlock x:Name="FilesWords" Style="{StaticResource DlDim}" VerticalAlignment="Center" />
+                <Button x:Name="FilesAgain" Grid.Column="1" Content="Try again" Click="RetryFiles" />
+            </Grid>
+            <Grid x:Name="FindBar" ColumnDefinitions="Auto,Auto,Auto,Auto,Auto" ColumnSpacing="4" HorizontalAlignment="Right" Visibility="Collapsed">
+                <TextBox x:Name="Find" Width="220" PlaceholderText="Find in this note" TextChanged="FindTyped" KeyDown="FindKey" />
+                <TextBlock x:Name="Found" Grid.Column="1" Style="{StaticResource DlSmall}" VerticalAlignment="Center" MinWidth="52" TextAlignment="Center" theme:Live.Says="Polite" />
+                <Button Grid.Column="2" Style="{StaticResource ToolButton}" Click="FindBefore" ToolTipService.ToolTip="Previous (Shift+Enter)" AutomationProperties.Name="Previous"><FontIcon Glyph="&#xE70E;" FontSize="12" /></Button>
+                <Button Grid.Column="3" Style="{StaticResource ToolButton}" Click="FindNext" ToolTipService.ToolTip="Next (Enter)" AutomationProperties.Name="Next"><FontIcon Glyph="&#xE70D;" FontSize="12" /></Button>
+                <Button Grid.Column="4" Style="{StaticResource ToolButton}" Click="CloseFind" ToolTipService.ToolTip="Close (Esc)" AutomationProperties.Name="Close"><FontIcon Glyph="&#xE711;" FontSize="12" /></Button>
+            </Grid>
+        </StackPanel>
+
+        <ScrollViewer x:Name="Scroll" Grid.Row="2">
+            <!-- The grid keeps the sheet as wide as it may be: a scroller alone makes it only as wide as its words. -->
+            <Grid Background="Transparent" Tapped="Beside">
+            <StackPanel x:Name="Sheet" MaxWidth="820" Padding="32,12,32,80">
+                <Border x:Name="Cover" Height="72" CornerRadius="16" Opacity=".32" Margin="0,0,0,16" />
+                <TextBlock x:Name="IconBig" FontSize="40" Margin="0,0,0,4" />
+                <TextBox x:Name="Called" PlaceholderText="Untitled" FontFamily="{ThemeResource DlSerif}" FontSize="44" TextWrapping="Wrap" Margin="0,0,0,10"
+                         TextChanged="TitleTyped" PreviewKeyDown="TitleKey" Paste="TitlePasted" AutomationProperties.Name="Title">
+                    <TextBox.Resources>
+                        <ResourceDictionary><ResourceDictionary.MergedDictionaries><ResourceDictionary Source="ms-appx:///Theme/Bare.xaml" /></ResourceDictionary.MergedDictionaries></ResourceDictionary>
+                    </TextBox.Resources>
+                </TextBox>
+                <notes:MarkdownBox x:Name="Text" />
+            </StackPanel>
+            </Grid>
+        </ScrollViewer>
+
+        <!-- What can be done to the text, always in the same place under it. -->
+        <Border x:Name="Tools" Grid.Row="3" BorderBrush="{ThemeResource DlCardLineBrush}" BorderThickness="0,1,0,0" Padding="16,6">
+            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+                <ScrollViewer HorizontalScrollMode="Auto" HorizontalScrollBarVisibility="Hidden" VerticalScrollMode="Disabled" VerticalScrollBarVisibility="Disabled">
+                    <StackPanel x:Name="ToolRow" Orientation="Horizontal" Spacing="2">
+                        <DropDownButton x:Name="Heading" Content="Text" Height="34" Background="Transparent" BorderThickness="0" AutomationProperties.Name="Kind of line">
+                            <DropDownButton.Flyout>
+                                <MenuFlyout Placement="Top">
+                                    <MenuFlyoutItem Text="Text" Tag="0" Click="PickHeading" KeyboardAcceleratorTextOverride="Ctrl+0" />
+                                    <MenuFlyoutItem Text="Heading 1" Tag="1" Click="PickHeading" KeyboardAcceleratorTextOverride="Ctrl+1" />
+                                    <MenuFlyoutItem Text="Heading 2" Tag="2" Click="PickHeading" KeyboardAcceleratorTextOverride="Ctrl+2" />
+                                    <MenuFlyoutItem Text="Heading 3" Tag="3" Click="PickHeading" KeyboardAcceleratorTextOverride="Ctrl+3" />
+                                </MenuFlyout>
+                            </DropDownButton.Flyout>
+                        </DropDownButton>
+                        <ToggleButton x:Name="Bold" Tag="bold" Click="Press" Style="{StaticResource ToolToggle}" ToolTipService.ToolTip="Bold (Ctrl+B)" AutomationProperties.Name="Bold"><FontIcon Glyph="&#xE8DD;" FontSize="14" /></ToggleButton>
+                        <ToggleButton x:Name="Italic" Tag="italic" Click="Press" Style="{StaticResource ToolToggle}" ToolTipService.ToolTip="Italic (Ctrl+I)" AutomationProperties.Name="Italic"><FontIcon Glyph="&#xE8DB;" FontSize="14" /></ToggleButton>
+                        <ToggleButton x:Name="Underline" Tag="underline" Click="Press" Style="{StaticResource ToolToggle}" ToolTipService.ToolTip="Underline (Ctrl+U)" AutomationProperties.Name="Underline"><FontIcon Glyph="&#xE8DC;" FontSize="14" /></ToggleButton>
+                        <ToggleButton x:Name="Strike" Tag="strike" Click="Press" Style="{StaticResource ToolToggle}" ToolTipService.ToolTip="Strikethrough (Ctrl+Shift+X)" AutomationProperties.Name="Strikethrough"><FontIcon Glyph="&#xEDE0;" FontSize="14" /></ToggleButton>
+                        <ToggleButton x:Name="Highlight" Tag="highlight" Click="Press" Style="{StaticResource ToolToggle}" ToolTipService.ToolTip="Highlight (Ctrl+Shift+H)" AutomationProperties.Name="Highlight"><FontIcon Glyph="&#xE7E6;" FontSize="14" /></ToggleButton>
+                        <Button Style="{StaticResource ToolButton}" ToolTipService.ToolTip="Text colour" AutomationProperties.Name="Text colour"><FontIcon Glyph="&#xE8D3;" FontSize="14" />
+                            <Button.Flyout><Flyout x:Name="InkFlyout" Placement="Top"><StackPanel x:Name="Inks" Orientation="Horizontal" Spacing="6" /></Flyout></Button.Flyout>
+                        </Button>
+                        <Border Width="1" Height="20" Background="{ThemeResource DlCardLineBrush}" Margin="6,0" />
+                        <ToggleButton x:Name="Bullet" Tag="bullet" Click="Press" Style="{StaticResource ToolToggle}" ToolTipService.ToolTip="List (Ctrl+Shift+8)" AutomationProperties.Name="List"><FontIcon Glyph="&#xE8FD;" FontSize="14" /></ToggleButton>
+                        <ToggleButton x:Name="Todo" Tag="task" Click="Press" Style="{StaticResource ToolToggle}" ToolTipService.ToolTip="To-do (Ctrl+Shift+9)" AutomationProperties.Name="To-do"><FontIcon Glyph="&#xE73A;" FontSize="14" /></ToggleButton>
+                        <ToggleButton x:Name="Quote" Tag="quote" Click="Press" Style="{StaticResource ToolToggle}" ToolTipService.ToolTip="Quote" AutomationProperties.Name="Quote"><FontIcon Glyph="&#xE9B2;" FontSize="14" /></ToggleButton>
+                        <Border Width="1" Height="20" Background="{ThemeResource DlCardLineBrush}" Margin="6,0" />
+                        <Button Tag="link" Click="PressLink" Style="{StaticResource ToolButton}" ToolTipService.ToolTip="Link (Ctrl+K)" AutomationProperties.Name="Link"><FontIcon Glyph="&#xE71B;" FontSize="14" /></Button>
+                        <Button Click="PickFiles" Style="{StaticResource ToolButton}" ToolTipService.ToolTip="Add a photo or a file" AutomationProperties.Name="Add a photo or a file"><FontIcon Glyph="&#xE723;" FontSize="14" /></Button>
+                        <Button Style="{StaticResource ToolButton}" ToolTipService.ToolTip="Insert (or type /)" AutomationProperties.Name="Insert"><FontIcon Glyph="&#xE710;" FontSize="14" />
+                            <Button.Flyout><MenuFlyout x:Name="Blocks" Placement="Top" /></Button.Flyout>
+                        </Button>
+                    </StackPanel>
+                </ScrollViewer>
+                <TextBlock x:Name="Count" Grid.Column="1" Style="{StaticResource DlSmall}" VerticalAlignment="Center" />
+            </Grid>
+        </Border>
+    </Grid>
+</UserControl>

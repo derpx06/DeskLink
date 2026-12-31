@@ -4,6 +4,21 @@ use super::*;
 
 // ── The source changes ─────────────────────────────────────────────────────
 
+/// v0.3.0 took the copied picture away before it was read, and nobody was told.
+#[test]
+fn a_copied_picture_that_cannot_be_sent_says_so() {
+    let rig = Rig::new("picture-gone");
+    let source = rig.source("clipboard.png", &payload(3 * BLOCK_BYTES as usize, 7));
+    let doomed = source.clone();
+    *rig.ab.frame_hook.lock().unwrap() = Some(Box::new(move |_| {
+        let _ = fs::remove_file(&doomed);
+        Fate::Deliver
+    }));
+    let id = rig.a().start_send_as(&source, Some("image/png")).unwrap();
+    let reason = eventually("the failure", || failed_with(&id));
+    assert_eq!(reason, "The file no longer exists.");
+}
+
 #[test]
 fn a_file_deleted_mid_send_fails_with_the_file_no_longer_exists() {
     let rig = Rig::new("deleted");

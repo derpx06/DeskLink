@@ -377,7 +377,7 @@ class WebRtcFileTransferManager(
                         return
                     }
                     entry.restarts++
-                    val fresh = newSender(sender.wire, UUID.randomUUID().toString(), randomToken(), source, sender.filename, stat.size, stat.mtime, sender.metaForRestart(), sender.isSpooled(), emptyList())
+                    val fresh = newSender(currentWire ?: sender.wire, UUID.randomUUID().toString(), randomToken(), source, sender.filename, stat.size, stat.mtime, sender.metaForRestart(), sender.isSpooled(), emptyList())
                     entry.sender = fresh
                     sends[fresh.transferId] = entry
                     armTick()
@@ -410,7 +410,7 @@ class WebRtcFileTransferManager(
 
     /** The same transfer offered again (a busy receiver): the hashes already read go with it, so nothing stored is lost. */
     private fun cloneSender(old: FileSender) = newSender(
-        old.wire, old.transferId, old.token, old.sourceForRestart(), old.filename, old.totalSize, old.mtime, old.metaForRestart(), old.isSpooled(), old.hashesSnapshot(),
+        currentWire ?: old.wire, old.transferId, old.token, old.sourceForRestart(), old.filename, old.totalSize, old.mtime, old.metaForRestart(), old.isSpooled(), old.hashesSnapshot(),
     )
 
     private fun cleanupSend(id: String, sender: FileSender, keepSource: Boolean = false) {
@@ -566,7 +566,7 @@ class WebRtcFileTransferManager(
         if (stored == null && ref == null && message.clipboard != true) {
             val short = 2 * totalSize + org.desklink.mobile.plugins.share.UnpublishedFiles.RESERVE_BYTES - destination.freeBytes()
             if (short > 0) {
-                val words = "Not enough space on the phone. Free up ${android.text.format.Formatter.formatShortFileSize(appContext, short)} and send it again."
+                val words = "Not enough space on the phone. Free up ${org.desklink.mobile.helpers.Sizes.iec(short)} and send it again."
                 link.sendControl(reply(wire, id, message.transferToken, WebRtcFileAction.ERROR).copy(code = FileCodes.STORAGE_FULL, message = words))
                 return
             }

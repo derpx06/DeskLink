@@ -23,6 +23,7 @@ use gtk::glib::{self, Variant};
 use gtk::prelude::*;
 
 use crate::application::DesklinkApplication;
+use crate::present::sending;
 
 pub(crate) mod file_manager;
 pub use file_manager::run_remove_cli;
@@ -134,15 +135,15 @@ pub(crate) fn parse(args: &[String], cwd: &Path) -> Request {
 pub fn run_cli(args: &[String]) -> glib::ExitCode {
     let cwd = std::env::current_dir().unwrap_or_default();
     let request = parse(args, &cwd);
-    let title = "Can't send to phone";
-    if request.paths.len() + request.remote > file_manager::MAX_ENTRIES {
+    let title = "Can't send";
+    if request.paths.len() + request.remote > sending::MAX_ENTRIES {
         file_manager::tell(
             title,
-            &file_manager::too_many_message(request.paths.len() + request.remote),
+            &sending::too_many_message(request.paths.len() + request.remote),
         );
         return glib::ExitCode::FAILURE;
     }
-    let (paths, mut skipped) = file_manager::classify(&request.paths);
+    let (paths, mut skipped) = sending::classify(&request.paths);
     skipped.remote = request.remote;
     if paths.is_empty() {
         let body = skipped
@@ -502,7 +503,7 @@ thread_local! {
 
 fn say(app: &DesklinkApplication, title: &str, body: &str) {
     let notification = gio::Notification::new(title);
-    notification.set_body(Some(body));
+    notification.set_body(Some(&body_text(body)));
     notification.set_icon(&gio::ThemedIcon::new("derx06.desklink.com-symbolic"));
     app.send_notification(Some("direct-action"), &notification);
 }
@@ -651,7 +652,7 @@ pub(crate) fn add_bucket_action(app: &DesklinkApplication) {
 
 fn to_bucket(app: &DesklinkApplication, device: &str, paths: Vec<PathBuf>) {
     // The action is reachable by any process of this user's session.
-    if !BURST.with(|burst| burst.borrow_mut().allow(std::time::Instant::now())) {
+    if !SENDING.with(|sending| sending.borrow_mut().allow(std::time::Instant::now())) {
         say(
             app,
             "Too many requests",
@@ -693,8 +694,7 @@ fn to_bucket(app: &DesklinkApplication, device: &str, paths: Vec<PathBuf>) {
 }
 
 thread_local! {
-    static BURST: std::cell::RefCell<file_manager::Burst> = std::cell::RefCell::default();
-    static RECENT: std::cell::RefCell<file_manager::Recent> = std::cell::RefCell::default();
+    static SENDING: std::cell::RefCell<sending::Sending> = std::cell::RefCell::default();
 }
 
 /// The `send-files` action's work: capped, rate limited, every path checked
@@ -705,39 +705,16 @@ fn send(app: &DesklinkApplication, device: &str, paths: &[String]) {
     if app.daemon_handle().is_none() {
         return;
     }
-    if paths.len() > file_manager::MAX_ENTRIES {
-        say(
-            app,
-            "Can't send to phone",
-            &file_manager::too_many_message(paths.len()),
-        );
-        return;
-    }
-    if !BURST.with(|burst| burst.borrow_mut().allow(std::time::Instant::now())) {
-        say(
-            app,
-            "Too many send requests",
-            "Wait a few seconds and try again.",
-        );
+    let now = std::time::Instant::now();
+    if let Some(no) = SENDING.with(|sending| sending.borrow_mut().refuse(paths.len(), now)) {
+        say(app, &no.title, &no.body);
         return;
     }
     let requested: Vec<PathBuf> = paths.iter().map(PathBuf::from).collect();
     let (app, device) = (app.clone(), device.to_string());
     glib::spawn_future_local(async move {
-        let checked = gio::spawn_blocking(move || {
-            let (paths, skipped) = file_manager::classify(&requested);
-            let keyed: Vec<(String, (u64, i64))> = paths
-                .into_iter()
-                .map(|path| {
-                    let key = file_manager::fingerprint(&path);
-                    (path, key)
-                })
-                .collect();
-            (keyed, skipped)
-        })
-        .await;
-        if let Ok((keyed, skipped)) = checked {
-            queue_checked(&app, device, keyed, skipped, LOOKS);
+        if let Ok(checked) = gio::spawn_blocking(move || sending::check(&requested)).await {
+            queue_checked(&app, device, checked, sending::LOOKS);
         }
     });
 }
@@ -746,124 +723,52 @@ fn send(app: &DesklinkApplication, device: &str, paths: &[String]) {
 fn queue_checked(
     app: &DesklinkApplication,
     device: String,
-    keyed: Vec<(String, (u64, i64))>,
-    skipped: file_manager::Skipped,
+    checked: sending::Checked,
     looks_left: u32,
 ) {
-    use crate::device_links::daemon::handle::PairedPhones;
+    use crate::device_links::daemon::{handle::PairedPhones, DaemonCommand};
     let Some(daemon) = app.daemon_handle() else {
         return;
     };
-    let devices = daemon.devices();
-    // DeskLink may have started for this very request: which phones there are, and
-    // which of several is here, is known a moment later.
-    let early = daemon.paired_phones() == PairedPhones::Pending || is_open(&devices, &device);
-    if early && looks_left > 0 {
+    let answer = SENDING.with(|sending| {
+        sending.borrow_mut().plan(
+            (
+                &daemon.devices(),
+                daemon.paired_phones() != PairedPhones::Pending,
+            ),
+            &device,
+            &checked,
+            looks_left,
+            std::time::Instant::now(),
+        )
+    });
+    let Some(answer) = answer else {
         let weak = app.downgrade();
-        glib::timeout_add_local_once(std::time::Duration::from_millis(250), move || {
+        glib::timeout_add_local_once(sending::LOOK_AGAIN, move || {
             if let Some(app) = weak.upgrade() {
-                queue_checked(&app, device, keyed, skipped, looks_left - 1);
+                queue_checked(&app, device, checked, looks_left - 1);
             }
         });
         return;
-    }
-    let device = device.as_str();
-    let now = std::time::Instant::now();
-    let before = keyed.len();
-    let target = choose_phone(&devices, device);
-    let paths: Vec<String> = keyed
-        .into_iter()
-        .filter(|(path, (size, mtime))| {
-            // Only a request that will go somewhere counts as "just sent".
-            target.is_none()
-                || RECENT.with(|recent| {
-                    recent
-                        .borrow_mut()
-                        .fresh((path.clone(), *size, *mtime), now)
-                })
-        })
-        .map(|(path, _)| path)
-        .collect();
-    let again = before - paths.len();
-    if paths.is_empty() {
-        let body = skipped.message().unwrap_or_else(|| {
-            if again > 0 {
-                "Those files were just sent.".into()
-            } else {
-                "Select one or more files to send.".into()
-            }
-        });
-        say(app, "Can't send to phone", &body);
-        return;
-    }
-    let notification = match target {
-        Some(phone) => {
-            for path in &paths {
-                daemon.send(crate::device_links::daemon::DaemonCommand::SendFile(
-                    phone.id.clone(),
-                    PathBuf::from(path),
-                ));
-            }
-            let what = match paths.len() {
-                1 => Path::new(&paths[0])
-                    .file_name()
-                    .map(|name| name.to_string_lossy().into_owned())
-                    .unwrap_or_else(|| "1 file".to_string()),
-                count => format!("{count} files"),
-            };
-            let notification = gio::Notification::new(&format!("Sending {what} to {}", phone.name));
-            let mut body = Vec::new();
-            if !phone.feature_transport_ready {
-                body.push(file_manager::waiting_body(&phone.name));
-            }
-            if again > 0 {
-                body.push(format!("{again} were just sent and are not sent twice."));
-            }
-            body.extend(skipped.message());
-            if !body.is_empty() {
-                notification.set_body(Some(&body.join(" ")));
-            }
-            notification
-        }
-        None => {
-            let notification = gio::Notification::new("No phone to send to");
-            let body = if device.is_empty() {
-                "Pair a device in DeskLink first."
-            } else {
-                "That phone isn't paired with this computer."
-            };
-            notification.set_body(Some(body));
-            notification
-        }
     };
+    if let Some((phone, paths)) = answer.send {
+        for path in paths {
+            daemon.send(DaemonCommand::SendFile(phone.clone(), path));
+        }
+    }
+    let notification = gio::Notification::new(&answer.title);
+    if !answer.body.is_empty() {
+        notification.set_body(Some(&body_text(&answer.body)));
+    }
     notification.set_icon(&gio::ThemedIcon::new("derx06.desklink.com-symbolic"));
     app.send_notification(Some("send-files"), &notification);
 }
 
-/// Whether it is still open which phone is meant: none named, several paired and
-/// none of them connected.
-fn is_open(devices: &[crate::device_links::device::DeviceView], named: &str) -> bool {
-    let mut paired = devices.iter().filter(|device| device.trusted);
-    named.is_empty()
-        && !devices
-            .iter()
-            .any(|d| d.trusted && d.feature_transport_ready)
-        && paired.nth(1).is_some()
-}
-
-/// The phone to send to: the one named (and only it: a phone that is not
-/// paired, or gone, gets nothing), else the connected one, else any paired.
-fn choose_phone<'a>(
-    devices: &'a [crate::device_links::device::DeviceView],
-    named: &str,
-) -> Option<&'a crate::device_links::device::DeviceView> {
-    let paired = || devices.iter().filter(|candidate| candidate.trusted);
-    if !named.is_empty() {
-        return paired().find(|candidate| candidate.id == named);
-    }
-    paired()
-        .find(|candidate| candidate.feature_transport_ready)
-        .or_else(|| paired().next())
+/// A body with a phone's name in it, which is anything: markup only where the
+/// server reads markup, else the escapes themselves would show.
+fn body_text(body: &str) -> String {
+    use crate::notice_text::{safe, MAX_BODY};
+    safe(body, MAX_BODY, crate::device_links::asks::body_markup())
 }
 
 /// The command a script or entry runs: this binary, quoted for `sh`.
@@ -1666,56 +1571,6 @@ mod tests {
             "\"/a\\\\\\\\b/\\\\$c/100%%/d\\\\`e\"",
             "a backslash is four, a dollar two plus itself, a percent doubled"
         );
-    }
-
-    #[test]
-    fn a_named_phone_gets_the_files_or_nobody_does() {
-        let phone = |id: &str, trusted: bool, ready: bool| {
-            let info = crate::device_links::device_info::DeviceInfo {
-                id: id.into(),
-                name: id.into(),
-                device_type: "phone".into(),
-                protocol_version: 9,
-                incoming_capabilities: Vec::new(),
-                outgoing_capabilities: Vec::new(),
-                caps: Vec::new(),
-                instance_id: None,
-                app_version: None,
-            };
-            let mut device =
-                crate::device_links::device::DeviceView::from_info(&info, String::new(), trusted);
-            device.feature_transport_ready = ready;
-            device
-        };
-        let devices = [
-            phone("p1", true, true),
-            phone("p2", true, false),
-            phone("x", false, true),
-        ];
-        let id =
-            |found: Option<&crate::device_links::device::DeviceView>| found.map(|d| d.id.clone());
-        assert_eq!(
-            id(choose_phone(&devices, "p2")),
-            Some("p2".into()),
-            "the one named"
-        );
-        assert_eq!(
-            id(choose_phone(&devices, "gone")),
-            None,
-            "never another phone"
-        );
-        assert_eq!(id(choose_phone(&devices, "x")), None, "not paired");
-        assert_eq!(
-            id(choose_phone(&devices, "")),
-            Some("p1".into()),
-            "unnamed: the connected one"
-        );
-        // Several paired and none here yet: worth a moment's wait. Not otherwise.
-        let away = [phone("p1", true, false), phone("p2", true, false)];
-        assert!(is_open(&away, ""));
-        assert!(!is_open(&away, "p2"));
-        assert!(!is_open(&away[..1], ""));
-        assert!(!is_open(&devices, ""));
     }
 
     #[test]

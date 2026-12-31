@@ -50,7 +50,6 @@ const GTK_ALLOW: &[(&str, &str)] = &[
     // UI glue that is not under window/ but is GTK by nature.
     ("remote_control.rs", "the remote-screen window (GTK)"),
     ("about.rs", "the About dialog"),
-    ("link_glyph.rs", "a GTK widget"),
     ("theme_hint.rs", "reads libadwaita's colour scheme"),
     ("desk_menu.rs", "menu entries that take a gtk::Window"),
     ("bidi.rs", "asks GTK for the default text direction"),
@@ -74,7 +73,15 @@ const GTK_ALLOW: &[(&str, &str)] = &[
         "device_links/daemon/clipboard.rs",
         "pixbuf encode of clipboard images",
     ),
-    ("device_links/mpris.rs", "glib traits through gtk::prelude"),
+    (
+        "device_links/daemon/desk_clipboard.rs",
+        "the Linux clipboard under Wayland is GTK's",
+    ),
+    ("device_links/special_keys.rs", "GDK's names for keys"),
+    (
+        "device_links/desk_players.rs",
+        "glib traits through gtk::prelude",
+    ),
     (
         "device_links/folders/worker.rs",
         "glib traits through gtk::prelude",
@@ -133,7 +140,7 @@ const DIRECT_OS_CALLS: &[(&str, &[&str])] = &[
     ("virtual_display::supported", &[]),
     ("preauthorize_remote_control", &[]),
     ("desk_notifications::close_from_phone", &[]),
-    ("desk_notifications::unavailable", &[]),
+    ("desk_notes::unavailable", &[]),
 ];
 
 fn src() -> PathBuf {

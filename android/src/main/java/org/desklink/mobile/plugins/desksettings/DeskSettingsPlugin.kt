@@ -17,6 +17,7 @@ import org.desklink.mobile.plugins.permissions.Grant
 import org.desklink.mobile.plugins.permissions.Neutral
 import org.desklink.mobile.plugins.permissions.PeerPermissions
 import org.desklink.mobile.plugins.permissions.PermissionReport
+import org.desklink.mobile.protocol.desklinkv9.Caps
 import org.desklink.mobile.protocol.desklinkv9.DeskLinkProtocol
 import org.json.JSONObject
 
@@ -80,7 +81,7 @@ class DeskSettingsPlugin : Plugin() {
         markStale()
         // This phone's state, and the asks that could not go out before (each once).
         sendReport(force = true)
-        val again = book.toRetry()
+        val again = book.toRetry().filterNot(::never)
         again.forEach { sendAsk(it) }
         if (again.isNotEmpty()) redrawNowAndAfterTheWait()
     }
@@ -98,11 +99,19 @@ class DeskSettingsPlugin : Plugin() {
     /** [key] (either vocabulary) in the one name this peer's asks, reports and answers use: the ask book is keyed by it. */
     private fun wire(key: String) = Asks.wireKey(key, device.deviceType)
 
+    /** The computer says it can never do [key]: it is not asked, whatever its report says. */
+    private fun never(key: String): Boolean = when (Neutral.fromWire(key)) {
+        Neutral.UNLOCK -> device.cannot(Caps.UNLOCK_NONE)
+        Neutral.DND -> device.cannot(Caps.DND_NONE)
+        else -> false
+    }
+
     /**
      * Whether this peer can be asked for [key] (either vocabulary) and it is off there: its asks.json features say so, or its own
      * `desklink.permissions` report has the key off without a reason that asking cannot fix.
      */
     fun askable(key: String): Boolean {
+        if (never(key)) return false
         if (settings?.features?.get(wire(key)) == false) return true
         val neutral = Neutral.fromWire(key) ?: return false
         val report = PeerPermissions.get(device.deviceId)?.takeIf { !it.legacy } ?: return false
@@ -118,7 +127,7 @@ class DeskSettingsPlugin : Plugin() {
      */
     fun askDesk(requested: String, manual: Boolean = true): Boolean {
         val key = wire(requested)
-        if (!Asks.mayAsk(key, device.deviceType) || !book.mayAsk(key, manual)) return false
+        if (never(key) || !Asks.mayAsk(key, device.deviceType) || !book.mayAsk(key, manual)) return false
         if (!device.hasActiveWebRtcFeatureTransport) {
             // Not lost: said ("Couldn't reach"), and sent once the link is ready.
             book.asked(key, delivered = false)
@@ -203,7 +212,16 @@ class DeskSettingsPlugin : Plugin() {
     fun set(key: String, value: Boolean) {
         val packet = requestPacket(key, value) ?: return
         pending = pending + (key to value)
-        pendingAt[key] = android.os.SystemClock.elapsedRealtime()
+        val asked = android.os.SystemClock.elapsedRealtime()
+        pendingAt[key] = asked
+        // No report brought the asked value: the switch goes back to what the desk says, and that is said.
+        android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({
+            if (pendingAt[key] == asked && pending[key] == value) {
+                pending = pending - key
+                org.desklink.mobile.ui.surfaces.DeskSurfaces.refresh(context)
+                org.desklink.mobile.ui.compose.components.DeskToast.show(context, context.getString(org.desklink.mobile.R.string.desk_setting_not_changed, device.name), true)
+            }
+        }, PENDING_MAX_MS)
         org.desklink.mobile.ui.surfaces.DeskSurfaces.refresh(context)
         device.sendPacket(packet, object : org.desklink.mobile.UserActionCallback() {
             override fun onSuccess() = Unit

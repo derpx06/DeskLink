@@ -37,7 +37,6 @@ SPDX-License-Identifier: GPL-2.0-only OR GPL-3.0-only OR LicenseRef-KDE-Accepted
 
     <!-- Device -->
     <string name="device_encryption">Encryption</string>
-    <string name="device_tap_permission">Tap to allow</string>
     <string name="device_unpair_title">Unpair %1$s?</string>
     <string name="device_unpair_message">The two devices will stop trusting each other until you pair them again.</string>
     <string name="device_try_again">Try again</string>
@@ -196,6 +195,7 @@ SPDX-License-Identifier: GPL-2.0-only OR GPL-3.0-only OR LicenseRef-KDE-Accepted
     <string name="capture_ask_text">%1$s wants the text in a picture</string>
     <string name="capture_ask_qr">%1$s wants a QR code</string>
     <string name="capture_tap">Tap to open the camera</string>
+    <string name="capture_taken">Picture taken. Tap to check and send it.</string>
     <string name="capture_to_clipboard">It goes to the computer\'s clipboard</string>
     <string name="capture_to_pdf">It goes to the computer as a PDF</string>
     <string name="capture_to_text">The text goes to the computer, nothing else</string>
@@ -486,7 +486,8 @@ SPDX-License-Identifier: GPL-2.0-only OR GPL-3.0-only OR LicenseRef-KDE-Accepted
     <string name="home_unlock_asking">Asking %1$s…</string>
 
     <string name="handoff_title">You locked %1$s</string>
-    <string name="handoff_text">Continue %1$s on your phone?</string>
+    <string name="handoff_text">Continue %1$s on this device?</string>
+    <string name="handoff_text_terminal">Continue your terminal on this device?</string>
     <string name="handoff_not_now">Not now</string>
     <string name="handoff_continue">Continue</string>
 
@@ -621,7 +622,7 @@ SPDX-License-Identifier: GPL-2.0-only OR GPL-3.0-only OR LicenseRef-KDE-Accepted
     <string name="widget_notes_preview_3">Ideas for the weekend</string>
     <string name="widget_notes_preview_4">Wi-Fi passwords</string>
     <string name="widget_notes_preview_5">Reading list</string>
-    <string name="widget_notes_locked">Unlock your phone to see your notes</string>
+    <string name="widget_notes_locked">Unlock this device to see your notes</string>
     <string name="widget_notes_locked_hint">Tap to open</string>
     <string name="widget_notes_none">No notes yet. Tap + to write one.</string>
     <string name="notes_unavailable">Notes cannot be opened right now. Try again in a moment.</string>
@@ -785,6 +786,7 @@ SPDX-License-Identifier: GPL-2.0-only OR GPL-3.0-only OR LicenseRef-KDE-Accepted
     <string name="filter_private_chip">Private</string>
     <string name="privacy_options_for">Privacy options for %1$s</string>
     <string name="glide_stop">Stop Glide</string>
+    <string name="pairing_ended_there">%1$s ended the pairing. Pair again to use it here.</string>
     <string name="pairing_replaced_twin">%1$s is paired again; its earlier pairing was replaced</string>
     <string name="glide_took_over">%1$s took over Glide from %2$s</string>
     <string name="glide_refused_off">%1$s tried to glide here, but Glide is off for it</string>
@@ -915,7 +917,7 @@ SPDX-License-Identifier: GPL-2.0-only OR GPL-3.0-only OR LicenseRef-KDE-Accepted
     <string name="bucket_all">All files</string>
     <string name="bucket_used_of">%1$s of %2$s</string>
     <string name="bucket_hero_body">One shared folder, the same here and on %1$s.</string>
-    <string name="bucket_pick_hint">Android asks once: pick Documents/DeskLink Bucket.</string>
+    <string name="bucket_pick_hint">Android asks once: tap “Use this folder”, then Allow.</string>
     <string name="bucket_asking">Waiting for %1$s to set up its side…</string>
     <string name="bucket_folder_failed">Android did not let DeskLink keep access to that folder</string>
     <string name="bucket_add">Add</string>
@@ -1117,7 +1119,7 @@ SPDX-License-Identifier: GPL-2.0-only OR GPL-3.0-only OR LicenseRef-KDE-Accepted
     <string name="settings_perm_contacts_summary">Share contacts with %1$s</string>
     <string name="qr_error_generic">Pairing did not work. Check you are on the same Wi-Fi, then scan again.</string>
     <string name="welcome_install_title">Install DeskLink on your computer</string>
-    <string name="welcome_install_text">DeskLink needs its Linux app on your computer too: %1$s</string>
+    <string name="welcome_install_text">Install DeskLink on your computer too: %1$s</string>
     <string name="welcome_install_copy">Copy link</string>
     <string name="welcome_install_share">Send to my computer</string>
     <string name="welcome_install_copied">Link copied</string>
@@ -1125,7 +1127,7 @@ SPDX-License-Identifier: GPL-2.0-only OR GPL-3.0-only OR LicenseRef-KDE-Accepted
     <string name="settings_desk_shows_notifications">%1$s shows them</string>
     <string name="settings_desk_shows_notifications_summary">Turn off to stop %1$s showing them</string>
     <string name="share_queue_full">Only %1$d files are kept waiting for the computer. Send the rest again afterwards.</string>
-    <string name="unlock_first">Unlock your phone first.</string>
+    <string name="unlock_first">Unlock this device first.</string>
     <string name="export_logs_failed">The log could not be saved.</string>
     <string name="scan_camera_error">The camera could not start. Close other apps that use it, or pair with a nearby computer below.</string>
     <string name="remote_control_ask_again">Ask for control again</string>
@@ -1503,7 +1505,7 @@ SPDX-License-Identifier: GPL-2.0-only OR GPL-3.0-only OR LicenseRef-KDE-Accepted
     <string name="sum_settings_session_gate">Fingerprint or screen lock before terminals and screen</string>
     <string name="sum_settings_unlock_nearby">Unlock %1$s from here when nearby. Turned on at %1$s</string>
     <string name="sum_settings_unpair_row">Disconnect and forget %1$s. You can pair again later</string>
-    <string name="sum_settings_theme">Light, dark, or the same as your phone</string>
+    <string name="sum_settings_theme">Light, dark, or the same as this device</string>
     <string name="sum_settings_permissions">What DeskLink may use, and what needs allowing</string>
     <string name="sum_about">Version, licenses and credits</string>
     <string name="sum_update_check">See whether a newer DeskLink is available</string>
@@ -1528,11 +1530,11 @@ SPDX-License-Identifier: GPL-2.0-only OR GPL-3.0-only OR LicenseRef-KDE-Accepted
     <string name="home_notifications_off">Notifications are off</string>
     <string name="home_notifications_turn_on">Turn on</string>
 
-    <!-- Ask on phone / Ask on computer: the words are asks.json's (pinned by AsksTest) -->
+    <!-- Ask on device / Ask on computer: the words are asks.json's (pinned by AsksTest) -->
     <string name="ask_prompt">%1$s asks to %2$s</string>
     <string name="ask_allow">Allow</string>
     <string name="ask_not_now">Not now</string>
-    <string name="ask_on_phone">Ask on phone</string>
+    <string name="ask_on_phone">Ask on device</string>
     <string name="ask_on_computer">Ask on computer</string>
     <string name="trusted_allow_all_summary">Find computers on any network</string>
     <string name="settings_needs_ok">Needs your OK</string>
@@ -1566,6 +1568,8 @@ SPDX-License-Identifier: GPL-2.0-only OR GPL-3.0-only OR LicenseRef-KDE-Accepted
     <!-- Notes and Terminals, redesigned -->
     <string name="notes_new_short">New</string>
     <string name="notes_saving">Saving…</string>
+    <string name="notes_not_written">Not saved: this device\'s storage may be full. Free some space and keep this note open.</string>
+    <string name="desk_setting_not_changed">%1$s did not change this setting. Try again, or change it there.</string>
     <string name="notes_saved_phone">Saved on this device</string>
     <string name="notes_saved_both">Saved on both</string>
     <string name="notes_yesterday">Yesterday</string>
@@ -1607,7 +1611,7 @@ SPDX-License-Identifier: GPL-2.0-only OR GPL-3.0-only OR LicenseRef-KDE-Accepted
     <string name="ring_from">Ringing from %1$s</string>
     <string name="ring_phone_is_ringing">Your phone is ringing so you can find it.</string>
     <string name="ring_stop">Stop ringing</string>
-    <string name="ring_notification_text">Your phone is ringing so you can find it.</string>
+    <string name="ring_notification_text">Press the power button or a volume button to stop it. No need to unlock.</string>
     <string name="notif_access_setup_title">Turn on notification access</string>
     <string name="notif_access_setup_steps">1. Tap App info.\n2. Tap the three dots (top right), then Allow restricted settings, and confirm.\n3. Come back and tap Notification access, then switch DeskLink on.\n\nOn some phones the switch stays grey until step 2.</string>
     <string name="notif_access_setup_open">Notification access</string>
@@ -1639,6 +1643,12 @@ SPDX-License-Identifier: GPL-2.0-only OR GPL-3.0-only OR LicenseRef-KDE-Accepted
     <string name="remote_screen_declined">%1$s said no to sharing its screen.</string>
     <string name="remote_control_peer_off">%1$s has not allowed control. Ask it to allow control.</string>
     <string name="remote_control_blocked_accessibility_off">View only: %1$s needs DeskLink turned on in Accessibility before it can be controlled.</string>
+    <string name="full_control_changed_title">Full control was set up again</string>
+    <string name="full_control_changed_text">%1$s has a new full-control helper. If you turned it off and on again there, continue. If not, choose Not now.</string>
+    <string name="full_control_changed_continue">Continue</string>
+    <string name="full_control_changed_not_now">Not now</string>
+    <string name="full_control_windows_screen">Real Windows security screen</string>
+    <string name="full_control_ended">Full control stopped. The lock screen and permission prompts of %1$s cannot be used from here.</string>
     <string name="screen_offered_by">%1$s offers its screen. Open its screen to watch.</string>
     <string name="viewer_requesting">Asking %1$s to share its screen</string>
     <string name="viewer_waiting_for_approval">Waiting for %1$s to allow…</string>

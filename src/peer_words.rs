@@ -30,6 +30,29 @@ pub(crate) fn peer_label(name: &str, device_type: &str) -> String {
     }
 }
 
+/// A device's glyph and the word for it, from the identity packet's type
+/// ("phone", "tablet", "tv", "laptop", "desktop"). The glyphs are bundled in
+/// the app's resources, so every distribution shows the same distinct ones.
+pub(crate) fn device_kind(device_type: &str) -> (&'static str, &'static str) {
+    match device_type.to_lowercase().as_str() {
+        "phone" | "smartphone" => ("desklink-device-phone-symbolic", "Phone"),
+        "tablet" => ("desklink-device-tablet-symbolic", "Tablet"),
+        "tv" | "television" => ("desklink-device-tv-symbolic", "TV"),
+        "laptop" => ("desklink-device-laptop-symbolic", "Laptop"),
+        "desktop" => ("desklink-device-desktop-symbolic", "Computer"),
+        _ => ("desklink-device-generic-symbolic", "Device"),
+    }
+}
+
+pub(crate) fn device_type_icon(device_type: &str) -> &'static str {
+    device_kind(device_type).0
+}
+
+/// "phone" → "Phone", "tv" → "TV".
+pub(crate) fn device_type_label(device_type: &str) -> String {
+    device_kind(device_type).1.to_string()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -59,6 +82,7 @@ mod tests {
     /// the literal-truth leftovers; anything else with a generic "the phone",
     /// "your phone", "a phone", "phones" fails here: say the peer's name,
     /// `peer_noun`, or "device".
+    #[cfg(target_os = "linux")]
     #[test]
     fn production_text_does_not_assume_a_peer_is_a_phone() {
         const FILES: &[&str] = &[
@@ -71,8 +95,12 @@ mod tests {
             "shared_fixtures.rs",
             "send_to/file_manager.rs",
             "window/onboarding/steps.rs",
-            "window/updates/words.rs",
-            "link_glyph.rs",
+            "present/updates/mod.rs",
+            "present/about.rs",
+            "present/sending.rs",
+            "present/link.rs",
+            "present/calls.rs",
+            "present/contacts.rs",
             "remote_control.rs",
             "shell_dbus/extension.rs",
             "shell_dbus/model.rs",
@@ -82,13 +110,10 @@ mod tests {
             // installed and scanned is the phone's (the board's copy).
             "Open DeskLink on your phone",
             "Get the phone app",
-            "turn on again when the phone is back",
             "lets a phone act without your say",
             "Your |phone",
             "Scan this with |your phone",
             "Scan this with\\n|your phone",
-            "Can't reach |this phone",
-            "open on the phone. We keep trying",
             "Applies to every paired phone. Answer or decline",
             "Applies to every paired phone. This computer's players",
             "No phone is connected to make the call.",
@@ -104,7 +129,6 @@ mod tests {
             "On the \
                    phone, turn off battery limits",
             "from the phone's camera",
-            "use the phone as its",
             "On your phone: touch and hold",
             "no phone paired",
             "paired phones known",

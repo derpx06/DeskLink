@@ -72,6 +72,7 @@ import org.apache.commons.io.IOUtils
 import org.desklink.mobile.BackgroundService
 import org.desklink.mobile.BuildConfig
 import org.desklink.mobile.R
+import org.desklink.mobile.protocol.desklinkv9.Caps
 import org.desklink.mobile.helpers.CreateFileParams
 import org.desklink.mobile.helpers.CreateFileResultContract
 import org.desklink.mobile.helpers.DeviceHelper
@@ -282,7 +283,7 @@ private fun SettingsList(
         file.registerOnSharedPreferenceChangeListener(listener)
         onDispose { file.unregisterOnSharedPreferenceChangeListener(listener) }
     }
-    val entries = remember(name, pages, desk != null, desk?.kind) { SettingsIndex.entries(context, name, pages, hasDesk = desk != null, computer = desk?.kind.let { it == null || it == org.desklink.mobile.plugins.permissions.PeerKind.DESKTOP }) }
+    val entries = remember(name, pages, desk != null, desk?.kind, desk?.lacks) { SettingsIndex.entries(context, name, pages, hasDesk = desk != null, computer = desk?.kind.let { it == null || it == org.desklink.mobile.plugins.permissions.PeerKind.DESKTOP }, lacks = desk?.lacks.orEmpty()) }
     val missing = remember(waitingPermissions, name) { if (waitingPermissions > 0) missingPermissionTitles(context, name) else emptyList() }
     val results = remember(entries, query) { SettingsSearch.search(entries, query) }
     SettingsColumn(stringResource(R.string.settings), null) {
@@ -728,7 +729,7 @@ private fun NotificationsGroup(desk: DeskSettings?, actions: SettingsActions, pr
         if (!dndSync && deskAskable(desk, "dndSync")) {
             AskRow(desk, "dndSync", stringResource(R.string.settings_dnd_share, desk.name), R.drawable.sym_notifications, stringResource(R.string.settings_turn_on_at, desk.name))
         } else {
-            val dndSubtitle = stringResource(if (!desk.ready || desk.remote == null) R.string.settings_waiting_for else if (dndSync) R.string.settings_dnd_share_on else R.string.settings_turn_on_at, desk.name)
+            val dndSubtitle = stringResource(if (Caps.DND_NONE in desk.lacks) R.string.cant_dnd else if (!desk.ready || desk.remote == null) R.string.settings_waiting_for else if (dndSync) R.string.settings_dnd_share_on else R.string.settings_turn_on_at, desk.name)
             val dndWhy = stringResource(R.string.settings_dnd_share, desk.name) + ": " + dndSubtitle
             GroupRow(
                 stringResource(R.string.settings_dnd_share, desk.name),
@@ -869,7 +870,7 @@ private fun SoundGroup(desk: DeskSettings?, actions: SettingsActions) {
     val listenerOn = remember(tick) { org.desklink.mobile.helpers.NotificationAccessRoute.enabled(context) }
     SettingsGroup {
         // The same switches as Home's Sound tile, then what each side may do unasked.
-        SoundRows(desk.id, desk.name, desk.ready, desk.kind == org.desklink.mobile.plugins.permissions.PeerKind.DESKTOP)
+        SoundRows(desk.id, desk.name, desk.ready, desk.kind == org.desklink.mobile.plugins.permissions.PeerKind.DESKTOP, mic = Caps.MIC_NONE !in desk.lacks)
         GroupRow(
             stringResource(R.string.settings_desk_may_play, desk.name),
             icon = R.drawable.sym_volume_up,
@@ -1163,11 +1164,12 @@ private fun PrivacyGroup(desk: DeskSettings?, actions: SettingsActions, prefs: a
                 stringResource(R.string.settings_unlock_nearby),
                 icon = R.drawable.sym_lock_open,
                 subtitle = when {
+                    Caps.UNLOCK_NONE in desk.lacks -> stringResource(R.string.cant_unlock)
                     !live -> waiting
                     remote?.unlockNearby == true -> stringResource(R.string.settings_unlock_nearby_on, desk.name)
                     else -> stringResource(R.string.settings_unlock_nearby_off, desk.name)
                 },
-                enabled = live,
+                enabled = live && Caps.UNLOCK_NONE !in desk.lacks,
             )
             GroupRow(
                 stringResource(R.string.device_encryption),
@@ -1258,7 +1260,7 @@ private fun AdvancedGroup(desk: DeskSettings?, actions: SettingsActions, prefs: 
     // Read when the person comes back (a permission or a custom device changes while they are away), not on every recomposition.
     val back = rememberResumeTick()
     val yourComputer = stringResource(R.string.settings_your_computer)
-    val waiting = remember(back, desk?.name, desk?.pluginPermissions?.size) { waitingPermissions(context, desk?.name ?: yourComputer, desk?.pluginPermissions?.size ?: 0) }
+    val waiting = remember(back, desk?.name) { waitingPermissions(context, desk?.name ?: yourComputer) }
     val customCount = remember(back) { CustomDevicesActivity.getCustomDeviceList(context).size }
     val stopped by org.desklink.mobile.helpers.Guarded.stopped.collectAsState()
     if (stopped.isNotEmpty()) {

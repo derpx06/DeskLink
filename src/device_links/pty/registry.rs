@@ -418,7 +418,7 @@ pub(crate) fn tilde(path: &std::path::Path) -> String {
         .and_then(|home| path.strip_prefix(&home).ok().map(|rest| rest.to_owned()))
     {
         Some(rest) if rest.as_os_str().is_empty() => "~".to_string(),
-        Some(rest) => format!("~/{}", rest.display()),
+        Some(rest) => format!("~{}{}", std::path::MAIN_SEPARATOR, rest.display()),
         None => path.display().to_string(),
     }
 }
@@ -429,9 +429,12 @@ pub(crate) fn resolve_cwd(asked: &str, home: &std::path::Path) -> Option<std::pa
     let asked = asked.trim();
     let path = if asked == "~" {
         home.to_path_buf()
-    } else if let Some(rest) = asked.strip_prefix("~/") {
+    } else if let Some(rest) = asked
+        .strip_prefix('~')
+        .and_then(|rest| rest.strip_prefix(std::path::is_separator))
+    {
         home.join(rest)
-    } else if asked.starts_with('/') {
+    } else if std::path::Path::new(asked).is_absolute() {
         std::path::PathBuf::from(asked)
     } else {
         return None;
@@ -497,17 +500,18 @@ pub(crate) fn registry() -> &'static Mutex<TerminalRegistry> {
 
 #[cfg(test)]
 mod tests {
+    use super::super::system;
     use super::*;
     use std::time::{Duration, Instant};
 
     fn exiting_command() -> CommandBuilder {
-        let mut command = CommandBuilder::new("/bin/sh");
+        let mut command = CommandBuilder::new(system::TEST_SHELL);
         command.args(["-c", "exit 0"]);
         command
     }
 
     fn sleeping_command() -> CommandBuilder {
-        let mut command = CommandBuilder::new("/bin/sh");
+        let mut command = CommandBuilder::new(system::TEST_SHELL);
         command.args(["-c", "sleep 30"]);
         command
     }
@@ -516,7 +520,12 @@ mod tests {
     fn a_start_folder_must_be_a_readable_directory() {
         let home = std::env::temp_dir();
         assert_eq!(resolve_cwd("~", &home), Some(home.clone()));
-        assert_eq!(resolve_cwd("/", &home), Some(std::path::PathBuf::from("/")));
+        // `/`, or a drive.
+        let root = home.ancestors().last().unwrap();
+        assert_eq!(
+            resolve_cwd(root.to_str().unwrap(), &home),
+            Some(root.into())
+        );
         assert_eq!(resolve_cwd("relative/dir", &home), None);
         assert_eq!(resolve_cwd("~/surely-not-here-desklink", &home), None);
         assert_eq!(

@@ -4,6 +4,7 @@ package org.desklink.mobile.ui
 import org.desklink.mobile.R
 import org.desklink.mobile.ui.compose.model.device.DeviceConnection
 import org.desklink.mobile.ui.compose.screen.guide.Guide
+import org.desklink.mobile.ui.compose.screen.guide.GuideStatus
 import org.desklink.mobile.ui.compose.screen.home.Blocker
 import org.desklink.mobile.ui.compose.screen.home.ComputerRow
 import org.desklink.mobile.ui.compose.screen.home.Everything
@@ -146,5 +147,18 @@ class EverythingTest {
         assertEquals(PaletteModel.Action.EXTEND_SCREEN, extend.open)
         // Its state is the desk screen's: off exactly when the computer cannot show its screen.
         assertEquals(PaletteModel.Action.DESK_SCREEN, extend.action)
+    }
+
+    @Test fun aComputerThatCannotExtendOrBeUnlockedSaysSoInsteadOfOfferingIt() {
+        val windows = state(offers = HomeOffers(lacks = setOf("extend.none", "unlock.none"))).copy(unlockBlocker = Blocker.CANT_UNLOCK)
+        assertEquals(FeatureStatus.Off(Blocker.CANT_EXTEND), Everything.status(f("extend"), windows))
+        assertEquals(FeatureStatus.Off(Blocker.CANT_UNLOCK), Everything.status(f("unlock"), windows))
+        assertEquals(R.string.cant_extend, Everything.line(f("extend"), Everything.status(f("extend"), windows)))
+        assertEquals("its screen still opens", FeatureStatus.Ready, Everything.status(f("desk-screen"), windows))
+        assertEquals("an older computer is as before", FeatureStatus.Ready, Everything.status(f("extend"), state()))
+        fun card(id: String) = Guide.cards.first { it.id == id }
+        assertEquals(GuideStatus.Blocked(Blocker.CANT_EXTEND), Guide.status(card("extend"), windows))
+        assertEquals(GuideStatus.Ready, Guide.status(card("desk_screen"), windows))
+        assertEquals(GuideStatus.Ready, Guide.status(card("extend"), state()))
     }
 }

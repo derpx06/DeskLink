@@ -9,8 +9,6 @@
 
 use super::*;
 
-use glib::translate::IntoGlib;
-
 /// Debug builds: an `e2e-*` id, or a window `fake-device`, glides with no
 /// phone (its packets are logged instead of sent).
 #[cfg(debug_assertions)]
@@ -218,7 +216,7 @@ pub(super) fn react(event: Event, glide: Option<&mut Glide>) -> (Vec<Out>, After
 /// Carries out what the state machine asked, for `device`. A Release the
 /// desktop refuses falls back to disabling the session, so the pointer is
 /// never left captured.
-fn perform(device: Option<&str>, outs: Vec<Out>, portal: Option<&mut Portal>) {
+fn perform(device: Option<&str>, outs: Vec<Out>, portal: Option<&mut EdgeSession>) {
     let Some(device) = device else {
         return;
     };
@@ -310,7 +308,7 @@ pub(crate) fn shutdown() {
 
 /// Everything the worker holds between turns.
 pub(super) struct State {
-    pub(super) portal: Option<Portal>,
+    pub(super) portal: Option<EdgeSession>,
     pub(super) glide: Option<Glide>,
     /// The setting the session was made for.
     pub(super) current: Option<GlideSetting>,
@@ -337,7 +335,7 @@ pub(super) struct State {
     pub(super) gone_once: bool,
     /// The person just set Glide to this phone: if the phone says Glide is
     /// off there, it is asked once, so the prompt comes without hunting for
-    /// "Ask on phone" ([`auto_ask`]).
+    /// "Ask on device" ([`auto_ask`]).
     pub(super) auto_ask: Option<String>,
     /// The first check (the setting read at start is not the person acting).
     pub(super) checked_once: bool,
@@ -357,7 +355,7 @@ impl State {
             consent: Consent::new(),
             was_ready: false,
             was_here: true,
-            suspended: suspended_so_far(),
+            suspended: capture::suspended_so_far(),
             disables: VecDeque::new(),
             gone_once: false,
             auto_ask: None,
@@ -463,17 +461,15 @@ pub(super) fn nap(state: &State) -> Duration {
 }
 
 pub(super) fn worker(context: &glib::MainContext, commands: &Receiver<Command>) {
-    let connection = match gio::bus_get_sync(gio::BusType::Session, None::<&gio::Cancellable>) {
-        Ok(connection) => connection,
-        Err(_) => {
-            set_status(|status| {
-                status.availability = Availability::Unavailable("The desktop bus is not running")
-            });
+    let desk = match capture::connect() {
+        Ok(desk) => desk,
+        Err(why) => {
+            set_status(|status| status.availability = Availability::Unavailable(why));
             end_worker();
             return;
         }
     };
-    if !wait_until_available(context, &connection) {
+    if !wait_until_available(context, &desk) {
         end_worker();
         return;
     }
@@ -481,7 +477,7 @@ pub(super) fn worker(context: &glib::MainContext, commands: &Receiver<Command>) 
     // A panic must not leave the pointer captured, nor the top bar saying
     // glide is on: release, then say glide stopped.
     let ran = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-        run(context, commands, &connection, &mut state)
+        run(context, commands, &desk, &mut state)
     }));
     state.release_all();
     if ran.is_err() {
@@ -496,12 +492,11 @@ pub(super) fn worker(context: &glib::MainContext, commands: &Receiver<Command>) 
 /// Checks the portal until Glide can work: a transient or stale answer is
 /// asked again (2 s, 5 s, 15 s, then every minute, and at once when the
 /// portal or its backend changes owner). `false`: final, or shutting down.
-fn wait_until_available(context: &glib::MainContext, connection: &gio::DBusConnection) -> bool {
-    use crate::device_links::portal_health::{retry_delay, watch};
-    let (changed, _subscriptions) = watch(connection);
+fn wait_until_available(context: &glib::MainContext, desk: &capture::Desk) -> bool {
+    let (changed, _held) = capture::watch_availability(desk);
     let mut attempt = 0;
     loop {
-        let (availability, retry) = check_availability(connection);
+        let (availability, retry) = capture::check_availability(desk);
         let before = status().availability;
         set_status(|status| status.availability = availability.clone());
         if before != availability {
@@ -540,7 +535,7 @@ fn end_worker() {
 fn run(
     context: &glib::MainContext,
     commands: &Receiver<Command>,
-    connection: &gio::DBusConnection,
+    desk: &capture::Desk,
     state: &mut State,
 ) {
     let mut checked = Instant::now()
@@ -615,7 +610,7 @@ fn run(
         let signals: Vec<Signal> = state
             .portal
             .as_ref()
-            .map(Portal::take_signals)
+            .map(EdgeSession::take_signals)
             .unwrap_or_default();
         events.extend(signals.into_iter().map(Event::Signal));
         for event in events {
@@ -655,7 +650,7 @@ fn run(
 
         if checked.elapsed() >= CHECK_EVERY {
             checked = Instant::now();
-            check(context, connection, state, &mut outs);
+            check(context, desk, state, &mut outs);
         }
 
         let target = state.current.as_ref().map(|setting| setting.device.clone());
@@ -697,12 +692,12 @@ pub(super) fn auto_ask(pending: bool, allowed: Option<bool>, locked: bool) -> Au
 /// the session was made for, and the session follows.
 fn check(
     context: &glib::MainContext,
-    connection: &gio::DBusConnection,
+    desk: &capture::Desk,
     state: &mut State,
     outs: &mut Vec<Out>,
 ) {
     let now = Instant::now();
-    let suspended = suspended_so_far();
+    let suspended = capture::suspended_so_far();
     if slept(
         std::mem::replace(&mut state.suspended, suspended),
         suspended,
@@ -898,7 +893,7 @@ fn check(
             });
             // The notice is posted by the window's tick; the dialog follows.
             crate::device_links::daemon::state::nudge_tickers();
-            let opened = Portal::open(context, connection);
+            let opened = EdgeSession::open(context, desk);
             set_status(|status| status.asking = false);
             match opened {
                 Ok(opened) => {
@@ -915,7 +910,7 @@ fn check(
                     state.consent.answered(Instant::now(), outcome);
                     let words = match state.consent.held() {
                         Some(why) => why.words().to_string(),
-                        None => plain(&error),
+                        None => capture::plain(&error),
                     };
                     state.held_shown = state.consent.held();
                     set_status(|status| {
@@ -1004,7 +999,7 @@ fn check(
                         if state.arm_failures == ARM_RETRIES {
                             let words = format!(
                                 "Glide could not set up the screen edge ({}). It keeps trying.",
-                                plain(&error)
+                                capture::plain(&error)
                             );
                             set_status(|status| {
                                 status.problem = Some(words);
@@ -1061,19 +1056,10 @@ pub(super) fn desk_key(code: u32, mods: Mods) -> Option<gdk::Key> {
         // Quitting: a key not known is not worth waiting for.
         None if SHUTDOWN.load(std::sync::atomic::Ordering::Acquire) => None,
         None => {
-            let (sender, receiver) = mpsc::sync_channel(1);
-            glib::MainContext::default().invoke(move || {
-                let found = gdk::Display::default().and_then(|display| {
-                    display
-                        .translate_key(code + 8, level.level_state(), 0)
-                        .map(|(key, ..)| key.into_glib())
-                });
-                let _ = sender.send(found);
-            });
             // A main thread that did not answer in time is "don't know", and
             // is not remembered as "no key types this".
-            match receiver.recv_timeout(KEY_LOOKUP) {
-                Ok(found) => {
+            match capture::key_typed(code, level) {
+                Some(found) => {
                     if let Ok(mut cache) = CACHE.lock() {
                         cache.get_or_insert_with(KeyCache::default).put(
                             (code, level),
@@ -1083,7 +1069,7 @@ pub(super) fn desk_key(code: u32, mods: Mods) -> Option<gdk::Key> {
                     }
                     found
                 }
-                Err(_) => None,
+                None => None,
             }
         }
     }?;

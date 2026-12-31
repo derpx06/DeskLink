@@ -16,6 +16,8 @@ mod fetch;
 mod misc;
 mod model;
 mod open;
+// About the source itself: one system is enough.
+#[cfg(target_os = "linux")]
 mod scan;
 mod sim;
 mod strict;
@@ -23,7 +25,12 @@ mod strict;
 pub(super) const NOW: u64 = 1_795_003_600;
 
 pub(super) fn fixture_dir() -> std::path::PathBuf {
-    std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("testdata/update")
+    // In the repository's root, wherever in it this crate is (the Windows engine: `engine/`).
+    std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .ancestors()
+        .map(|folder| folder.join("testdata/update"))
+        .find(|fixtures| fixtures.is_dir())
+        .expect("testdata/update")
 }
 
 pub(super) fn fixture(path: &str) -> Vec<u8> {

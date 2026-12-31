@@ -587,6 +587,7 @@ fn consent_survives_reconfirmation_but_not_unpairing_or_a_new_certificate() {
     let _ = fs::remove_dir_all(dir);
 }
 
+#[cfg(unix)]
 /// Everything a fresh config creates is for this user only: no group or
 /// other bits on any file or directory (the session-password hash, every
 /// pairing certificate and the partial transfers live here).
@@ -900,6 +901,7 @@ fn a_half_finished_transfer_state_move_is_finished_later() {
     let _ = fs::remove_dir_all(&base);
 }
 
+#[cfg(unix)]
 /// A settings file that cannot be rewritten (a full or read-only disk)
 /// does not stop DeskLink from starting.
 #[test]

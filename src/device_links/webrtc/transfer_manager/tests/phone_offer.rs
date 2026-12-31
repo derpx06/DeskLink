@@ -60,7 +60,8 @@ fn a_dropped_frame_says_which_transfer_and_why() {
         crate::device_links::webrtc::transfer_manager::MAX_TRANSFER_BYTES + 1,
     ));
     eventually("the refusal", || hand.reply(FileAction::Error));
-    assert!(failed_with(id(1)).is_some_and(|words| words.contains("12 GiB")));
+    assert!(failed_with(id(1))
+        .is_some_and(|words| words.contains(concat!("12 ", crate::present::files::gib!()))));
     assert_eq!(why(&hand), "refused");
     // A finished one.
     let (data, hashes) = three_blocks(51);

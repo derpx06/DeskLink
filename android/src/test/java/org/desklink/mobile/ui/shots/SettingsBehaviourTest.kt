@@ -188,6 +188,17 @@ class SettingsBehaviourTest {
         compose.onAllNodesWithText("Open Accessibility settings").assertCountEquals(0)
     }
 
+    @Test fun aComputerThatCannotSaysWhyOnEachRow() {
+        val windows = deskSettings().copy(lacks = setOf("mic.none", "unlock.none", "dnd.none"))
+        val route = androidx.compose.runtime.mutableStateOf("sharing")
+        val actions = SettingsActions(onPhoneClipboard = {}, onPhoneNotifications = {}, onDeskSetting = { _, _ -> }, onPhoneMedia = {}, onUnpair = {}, onEncryptionInfo = {}, onRecreate = {}, onMessage = {})
+        compose.setContent { DeskLinkFixedTheme(compose.activity, false) { SettingsTab(windows, actions, route.value, onOpen = {}, onBack = {}, waitingPermissions = 0, about = {}) } }
+        listOf("This computer can't use this device as a microphone", "This computer has no Do Not Disturb to share").forEach { compose.onNodeWithText(it).assertExists() }
+        route.value = "privacy"
+        compose.waitForIdle()
+        compose.onNodeWithText("Windows has no one-tap unlock. With Full control turned on there, type its password on Computer screen").assertExists()
+    }
+
     @Test fun controlIsOneClickAwayWithoutAnAnchor() {
         show("control", deskSettings().copy(accessibilityOn = true))
         compose.onAllNodesWithText("Let $desk control this device")[0].assertIsDisplayed()

@@ -4,38 +4,23 @@
 //! They used to be created 0644 in 0755 directories, safe only while the
 //! home directory happened to be 0700.
 
-use std::fs::{self, DirBuilder, File, OpenOptions};
+use std::fs::{self, File, OpenOptions};
 use std::io::Write;
-use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt, PermissionsExt};
 use std::path::Path;
 
-pub(crate) const DIR_MODE: u32 = 0o700;
-pub(crate) const FILE_MODE: u32 = 0o600;
+use crate::sys;
 
 /// `create_dir_all` with every directory it makes 0700; `path` itself is
 /// tightened to 0700 if it already existed wider.
 pub(crate) fn create_dir_all(path: &Path) -> std::io::Result<()> {
-    DirBuilder::new()
-        .recursive(true)
-        .mode(DIR_MODE)
-        .create(path)?;
-    // A shared sticky directory (/tmp, /var/tmp) is nobody's to lock: as root
-    // that would cut every other user off from it.
-    // One that is private already is left alone: on a read-only disk even that
-    // change is refused, and the app would not start over a healthy folder.
-    let mode = fs::metadata(path)?.permissions().mode();
-    if mode & 0o1000 != 0 || mode & 0o777 == DIR_MODE {
-        return Ok(());
-    }
-    fs::set_permissions(path, fs::Permissions::from_mode(DIR_MODE))
+    sys::private_dir_builder().create(path)?;
+    sys::lock_dir(path)
 }
 
 /// Options for a file created 0600 (an existing one keeps its mode: see
 /// [`tighten_tree`]).
 pub(crate) fn options() -> OpenOptions {
-    let mut options = OpenOptions::new();
-    options.mode(FILE_MODE);
-    options
+    sys::private_options()
 }
 
 /// A new file at `path` (truncating), 0600 from the first byte.
@@ -46,7 +31,7 @@ pub(crate) fn create(path: &Path) -> std::io::Result<File> {
 /// `fs::write` at 0600.
 pub(crate) fn write(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
     let mut file = create(path)?;
-    let _ = file.set_permissions(fs::Permissions::from_mode(FILE_MODE));
+    sys::make_file_private(&file);
     file.write_all(bytes)
 }
 
@@ -58,15 +43,11 @@ pub(crate) fn tighten_tree(root: &Path) {
         let Ok(metadata) = fs::symlink_metadata(path) else {
             return;
         };
-        let want = if metadata.is_dir() {
-            DIR_MODE
-        } else if metadata.is_file() {
-            FILE_MODE
-        } else {
+        if !metadata.is_dir() && !metadata.is_file() {
             return;
-        };
-        if metadata.permissions().mode() & 0o777 & !want != 0 {
-            let _ = fs::set_permissions(path, fs::Permissions::from_mode(want));
+        }
+        if sys::is_wide(&metadata) {
+            sys::make_private(path);
         }
         if metadata.is_dir() && depth < 8 {
             if let Ok(entries) = fs::read_dir(path) {
@@ -79,8 +60,10 @@ pub(crate) fn tighten_tree(root: &Path) {
     visit(root, 0);
 }
 
-#[cfg(test)]
+#[cfg(all(test, unix))]
 mod tests {
+    use std::os::unix::fs::PermissionsExt;
+
     use super::*;
 
     fn mode(path: &Path) -> u32 {
@@ -142,8 +125,10 @@ mod tests {
     }
 }
 
-#[cfg(test)]
+#[cfg(all(test, unix))]
 mod sticky_tests {
+    use std::os::unix::fs::PermissionsExt;
+
     use super::*;
 
     #[test]

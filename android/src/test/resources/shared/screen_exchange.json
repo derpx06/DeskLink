@@ -39,7 +39,7 @@
   ],
   "timeoutsSeconds": {
     "requesting": 150,
-    "grantedWithoutScreenReady": 30
+    "grantedWithoutScreenReady": 60
   },
   "transitions": [
     {

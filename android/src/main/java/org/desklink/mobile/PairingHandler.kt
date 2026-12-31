@@ -19,6 +19,7 @@ import org.desklink.mobile.protocol.desklinkv9.DeskLinkProtocol
 import org.desklink.mobile.helpers.security.SslHelper
 import org.desklink.mobile.R
 import java.security.MessageDigest
+import java.security.SecureRandom
 import java.security.cert.Certificate
 import java.nio.ByteBuffer
 import java.util.Locale
@@ -35,6 +36,9 @@ class PairingHandler(private val device: Device, private val callback: PairingCa
 
     interface PairingCallback {
         fun incomingPairRequest()
+
+        /** This side asked and there is a code to compare now. */
+        fun codeReady() = Unit
 
         fun pairingFailed(error: String)
 
@@ -67,6 +71,35 @@ class PairingHandler(private val device: Device, private val callback: PairingCa
     var negotiatedCertificate: Certificate? = null
         private set
     private var lastNotPairedNotice = 0L
+
+    /**
+     * The two random numbers behind the six digits, swapped so that neither side (nor anyone between them) can choose its own
+     * after seeing the other's:
+     *
+     * 1. request `{pair, timestamp, commit}`: only the hash of the asker's number;
+     * 2. answer `{pair, nonce}`: the asked side's number;
+     * 3. `{pair, reveal}`: the asker's number, which must match its hash.
+     *
+     * Without the commitment the code could be searched: it hung on the keys and the asker's timestamp alone, so a man in the
+     * middle tried keys until both screens agreed. Mirrored on the desktop (`pairing.rs`, `Exchange`). Null in a QR pairing.
+     */
+    private class Exchange(val commit: String = "") {
+        val mine = ByteArray(NONCE_LENGTH).also(SecureRandom()::nextBytes)
+        /** The peer's number: with it there is a code to compare. */
+        var theirs: ByteArray? = null
+        /** On the asking side: this person said the codes match. */
+        var confirmed = false
+        /** On the asking side: the peer accepted. */
+        var accepted = false
+    }
+
+    @Volatile private var exchange: Exchange? = null
+
+    /** The pending request came with the proof of the QR code this device shows: there is no code to compare. */
+    @Volatile private var askedByQr = false
+
+    /** This side asked, and its person has already said that the codes match. */
+    val confirmed: Boolean get() = exchange?.confirmed == true
 
     // Whether this device takes the leading role against the peer.
     //
@@ -150,6 +183,9 @@ class PairingHandler(private val device: Device, private val callback: PairingCa
 
     fun packetReceived(np: NetworkPacket) {
         val wantsPair = np.getBoolean("pair")
+        // Steps 2 and 3 of the [Exchange]: neither a request nor an acceptance, and the timer runs on.
+        if (wantsPair && np.has("nonce")) return receiveNonce(np.getString("nonce"))
+        if (wantsPair && np.has("reveal")) return receiveReveal(np.getString("reveal"))
         // A crossing request this side would follow but whose stamp is far from this clock (a replay, or a skewed
         // clock) is ignored *before* the timer is touched: re-arming here would let such packets keep our own
         // request alive forever. The desktop makes the same check before it adopts one.
@@ -169,8 +205,19 @@ class PairingHandler(private val device: Device, private val callback: PairingCa
             when (state) {
                 PairState.Requested -> {
                     if (incomingTimestamp == -1L) {
-                        // The peer answered us: the ordinary happy path.
-                        pairingDone()
+                        // The peer answered us: the ordinary happy path. A scanned QR code vouched for its certificate; without
+                        // one it counts together with this person's own yes to the code, and never before there is one:
+                        // anyone between the two devices can send an acceptance.
+                        val pending = exchange
+                        if (proofSent) {
+                            pairingDone()
+                        } else if (pending?.theirs == null) {
+                            refuse(R.string.error_no_safe_code)
+                        } else {
+                            pending.accepted = true
+                            armTimer()
+                            finishRequest()
+                        }
                     } else if (localGoesFirst()) {
                         // Both sides asked at once and this one leads. Its
                         // request stands; the peer will prompt when it arrives.
@@ -188,10 +235,7 @@ class PairingHandler(private val device: Device, private val callback: PairingCa
                         // off its own timestamp, so the two screens showed
                         // different codes.
                         Log.i("PairingHandler", "Adopting the peer's crossing pair request; this device follows")
-                        pairingTimestamp = incomingTimestamp
-                        state = PairState.RequestedByPeer
-                        armTimer()
-                        callback.incomingPairRequest()
+                        answerRequest(np, incomingTimestamp)
                     }
                 }
                 PairState.RequestedByPeer -> {
@@ -240,30 +284,22 @@ class PairingHandler(private val device: Device, private val callback: PairingCa
                 }
 
                 PairState.NotPaired -> {
-                    if (device.protocolVersion >= 8) {
-                        if (incomingTimestamp == -1L) {
-                            // Drop it, and **do not tear anything down**. This
-                            // used to call `unpaired(device)`, whose teardown
-                            // does `edit { clear() }` on the whole per-device
-                            // preferences file — so a single malformed packet,
-                            // from an unauthenticated peer before any pairing
-                            // existed, wiped this device's stored state.
-                            Log.w("PairingHandler", "Ignoring a pair request with no timestamp")
-                            return
-                        }
-                        if (!timestampIsPlausible(incomingTimestamp)) {
-                            Log.w("PairingHandler", "Ignoring a pair request with an implausible timestamp")
-                            callback.pairingFailed(device.context.getString(R.string.error_clocks_not_match))
-                            return
-                        }
-                        pairingTimestamp = incomingTimestamp
+                    if (incomingTimestamp == -1L) {
+                        // Drop it, and **do not tear anything down**. This
+                        // used to call `unpaired(device)`, whose teardown
+                        // does `edit { clear() }` on the whole per-device
+                        // preferences file — so a single malformed packet,
+                        // from an unauthenticated peer before any pairing
+                        // existed, wiped this device's stored state.
+                        Log.w("PairingHandler", "Ignoring a pair request with no timestamp")
+                        return
                     }
-
-                    state = PairState.RequestedByPeer
-                    armTimer()
-                    callback.incomingPairRequest()
-                    // An introduction this person said yes to, for this very certificate: no key to compare (docs/ANY-TO-ANY.md 5.2).
-                    if (runCatching { org.desklink.mobile.plugins.introduce.Introductions.autoAccept(device) }.getOrDefault(false)) acceptPairing()
+                    if (!timestampIsPlausible(incomingTimestamp)) {
+                        Log.w("PairingHandler", "Refusing a pair request with an implausible timestamp")
+                        refuse(R.string.error_clocks_not_match)
+                        return
+                    }
+                    answerRequest(np, incomingTimestamp)
                 }
             }
         } else {
@@ -283,40 +319,134 @@ class PairingHandler(private val device: Device, private val callback: PairingCa
                 PairState.Paired -> {
                     state = PairState.NotPaired
                     callback.unpaired(device)
+                    // Said once: otherwise the computer is simply gone from here.
+                    val said = device.context.getString(R.string.pairing_ended_there, device.name)
+                    android.os.Handler(android.os.Looper.getMainLooper()).post {
+                        org.desklink.mobile.ui.compose.components.DeskToast.show(device.context, said, true)
+                    }
                 }
             }
         }
     }
+
+    /** The peer's request becomes the negotiation; the answer is our number. The person is asked once there is a code. */
+    private fun answerRequest(np: NetworkPacket, timestamp: Long) {
+        val commit = np.getString("commit")
+        if (!answeringAllowed(System.currentTimeMillis())) return refuse(R.string.error_too_many_requests)
+        if (commit.length != NONCE_LENGTH * 2) {
+            refuse(R.string.error_no_safe_code)
+            // Its request came by itself, so no screen here waits for the answer.
+            val said = device.context.getString(R.string.error_no_safe_code)
+            android.os.Handler(android.os.Looper.getMainLooper()).post {
+                org.desklink.mobile.ui.compose.components.DeskToast.show(device.context, said, true)
+            }
+            return
+        }
+        val fresh = Exchange(commit)
+        synchronized(stateLock) {
+            proofSent = false
+            askedByQr = false
+            exchange = fresh
+            pairingTimestamp = timestamp
+            state = PairState.RequestedByPeer
+        }
+        armTimer()
+        device.sendPacket(pairPacket(true).apply { this["nonce"] = hex(fresh.mine) })
+    }
+
+    /** Each of these two is taken once, and only by the side and in the state it belongs to. */
+    private fun receiveNonce(nonce: String) {
+        val mine = synchronized(stateLock) {
+            val pending = exchange
+            if (state != PairState.Requested || pending == null || pending.theirs != null) return
+            pending.theirs = unhex(nonce) ?: return
+            pending.mine
+        }
+        device.sendPacket(pairPacket(true).apply { this["reveal"] = hex(mine) })
+        callback.codeReady()
+        // An introduction this person said yes to, for this very certificate: no code to compare (docs/ANY-TO-ANY.md 5.2).
+        if (runCatching { org.desklink.mobile.plugins.introduce.Introductions.vouchedFor(device) }.getOrDefault(false)) confirmPairing()
+    }
+
+    private fun receiveReveal(reveal: String) {
+        val honest = synchronized(stateLock) {
+            val pending = exchange
+            if (state != PairState.RequestedByPeer || pending == null || pending.theirs != null) return
+            val nonce = unhex(reveal)?.takeIf { commitment(it) == pending.commit }
+            pending.theirs = nonce
+            nonce != null
+        }
+        if (!honest) return refuse(R.string.error_no_safe_code)
+        callback.incomingPairRequest()
+        if (runCatching { org.desklink.mobile.plugins.introduce.Introductions.autoAccept(device) }.getOrDefault(false)) acceptPairing()
+    }
+
+    /** The asking side's person says the codes match. Paired once the peer has accepted too. */
+    fun confirmPairing() {
+        synchronized(stateLock) {
+            val pending = exchange
+            if (state != PairState.Requested || pending?.theirs == null) {
+                Log.w("PairingHandler", "Ignoring a confirmation: there is no code to compare")
+                return
+            }
+            negotiatedCertificate = device.certificate
+            pending.confirmed = true
+        }
+        finishRequest()
+    }
+
+    private fun finishRequest() {
+        val done = synchronized(stateLock) {
+            (state == PairState.Requested && exchange?.let { it.confirmed && it.accepted } == true).also { if (it) exchange = null }
+        }
+        if (!done) return
+        cancelTimer()
+        pairingDone()
+    }
+
+    /** Ends a negotiation that cannot be made safe: the peer hears it at once and the person why. */
+    private fun refuse(why: Int) {
+        cancelTimer()
+        state = PairState.NotPaired
+        sendPairFalse()
+        callback.pairingFailed(device.context.getString(why))
+    }
+
+    private fun pairPacket(pair: Boolean) = NetworkPacket(NetworkPacket.PACKET_TYPE_PAIR).apply { this["pair"] = pair }
 
     /** Whether a peer's request stamp is within 5 minutes of this clock; the desktop's `timestamp_is_plausible`. */
     @VisibleForTesting
     internal fun timestampIsPlausible(timestamp: Long): Boolean =
         abs(timestamp - System.currentTimeMillis() / 1000L) <= allowedTimestampDifferenceSeconds
 
-    fun verificationKey(): String? {
-        return if (device.protocolVersion >= 8) {
-            if (state != PairState.Requested && state != PairState.RequestedByPeer) {
-                return null
-            } else {
-                getVerificationKey(SslHelper.certificate, device.certificate, pairingTimestamp)
-            }
-        } else {
-            getVerificationKeyV7(SslHelper.certificate, device.certificate)
+    /** The six digits both screens show, once both numbers are here. */
+    fun verificationKey(): String? = synchronized(stateLock) {
+        val pending = exchange ?: return null
+        val theirs = pending.theirs ?: return null
+        val (asker, asked) = when (state) {
+            PairState.Requested -> pending.mine to theirs
+            PairState.RequestedByPeer -> theirs to pending.mine
+            else -> return null
         }
+        verificationCode(SslHelper.certificate.publicKey.encoded, device.certificate.publicKey.encoded, asker, asked, pairingTimestamp)
     }
 
+    /** The peer asked and there is something to answer: its code to compare, or the proof of the code it scanned. */
+    val answerable: Boolean
+        get() = synchronized(stateLock) { state == PairState.RequestedByPeer && (askedByQr || exchange?.theirs != null) }
+
     fun requestPairing() {
+        if (state == PairState.RequestedByPeer) {
+            // Asking back is not an answer: nobody here has said the codes match. Its question comes up again.
+            if (answerable) callback.incomingPairRequest()
+            return
+        }
+
         cancelTimer()
 
         if (state == PairState.Paired) {
             Log.w("PairingHandler", "requestPairing was called on an already paired device")
             callback.pairingFailed(device.context.getString(R.string.error_already_paired))
-            return
-        }
-
-        if (state == PairState.RequestedByPeer) {
-            Log.w("PairingHandler", "Pairing already started by the other end, accepting their request.")
-            acceptPairing()
             return
         }
 
@@ -328,11 +458,15 @@ class PairingHandler(private val device: Device, private val callback: PairingCa
         // Re-sending a request must not restamp the negotiation. A peer already
         // sitting in RequestedByPeer ignores the duplicate and keeps the
         // original timestamp, so a fresh one here leaves the two users comparing
-        // different 8-character keys for the same pairing.
-        if (state != PairState.Requested) {
-            pairingTimestamp = System.currentTimeMillis() / 1000L
+        // different codes for the same pairing.
+        val asking = synchronized(stateLock) {
+            proofSent = false
+            val pending = exchange.takeIf { state == PairState.Requested }
+                ?: Exchange().also { pairingTimestamp = System.currentTimeMillis() / 1000L }
+            exchange = pending
+            state = PairState.Requested
+            pending
         }
-        state = PairState.Requested
         armTimer()
 
         val statusCallback: Device.SendPacketStatusCallback = object : Device.SendPacketStatusCallback() {
@@ -348,6 +482,7 @@ class PairingHandler(private val device: Device, private val callback: PairingCa
         val np = NetworkPacket(NetworkPacket.PACKET_TYPE_PAIR)
         np["pair"] = true
         np["timestamp"] = pairingTimestamp
+        np["commit"] = commitment(asking.mine)
         device.sendPacket(np, statusCallback)
     }
 
@@ -361,6 +496,10 @@ class PairingHandler(private val device: Device, private val callback: PairingCa
         synchronized(stateLock) {
             if (state != PairState.RequestedByPeer) {
                 Log.w("PairingHandler", "Ignoring accept: no pairing request is pending")
+                return
+            }
+            if (!askedByQr && exchange?.theirs == null) {
+                Log.w("PairingHandler", "Ignoring accept: there is no code to compare yet")
                 return
             }
             if (expectedTimestamp != null && expectedTimestamp != pairingTimestamp) {
@@ -401,6 +540,7 @@ class PairingHandler(private val device: Device, private val callback: PairingCa
             // desktop that lost its record is repaired, but leave our state.
             if (state != PairState.Paired) {
                 negotiatedCertificate = verifiedCertificate
+                exchange = null
                 state = PairState.Requested
                 armTimer()
                 false
@@ -432,6 +572,8 @@ class PairingHandler(private val device: Device, private val callback: PairingCa
             if (state != PairState.NotPaired) return false
             pairingTimestamp = System.currentTimeMillis() / 1000L
             negotiatedCertificate = certificate
+            exchange = null
+            askedByQr = true
             state = PairState.RequestedByPeer
             armTimer()
         }
@@ -567,43 +709,61 @@ class PairingHandler(private val device: Device, private val callback: PairingCa
          * How long a pairing negotiation waits, in either direction.
          *
          * One value for both roles, matching the desktop's `PAIR_TIMEOUT_SECS`
-         * and the 30s the protocol documents. The old 25s-incoming / 30s-outgoing
+         * and the 60 s the protocol documents (two people compare and confirm). The old 25s-incoming / 30s-outgoing
          * split existed only because expiry was silent: if both sides gave up in
          * the same second, each reported that the other had failed. `armTimer`
          * now sends `pair:false`, so the ordering trick is no longer load-bearing.
          */
-        private const val pairTimeoutSeconds = 30
+        private const val pairTimeoutSeconds = 60
 
         private const val allowedTimestampDifferenceSeconds = 300 // 5 minutes: the signaling's window (MAX_AGE_MILLIS), and the desktop's
         private const val notPairedNoticeIntervalMillis = 5_000L
 
-        // Concatenate in a deterministic order so on both devices the result is the same
-        private fun sortedConcat(a: ByteArray, b: ByteArray): ByteArray {
-            return if (Arrays.compareUnsigned(a, b) < 0) {
-                b + a
-            } else {
-                a + b
-            }
-        }
+        private const val NONCE_LENGTH = 32
 
         /**
-         * Six digits both screens show: SHA-256 over the two keys (larger
-         * first), then the timestamp in decimal ASCII when there is one; the
-         * first four digest bytes, big-endian, mod 10^6, zero-padded. Pinned
-         * on the desktop too (`pairing.rs`, `verification_key`).
+         * How many pair requests this app answers in a minute. Whoever asks learns the code the asked side *would* show before
+         * revealing its own number, so unlimited silent retries would be guesses at a chosen code. The same on the desktop.
          */
-        internal fun verificationCode(a: ByteArray, b: ByteArray, timestamp: Long?): String {
-            val input = sortedConcat(a, b) + (timestamp?.toString()?.toByteArray(Charsets.US_ASCII) ?: ByteArray(0))
-            val hash = MessageDigest.getInstance("SHA-256").digest(input)
+        private const val ANSWERS_PER_MINUTE = 10
+        private val answered = ArrayDeque<Long>()
+
+        @VisibleForTesting
+        internal fun answeringAllowed(now: Long): Boolean = synchronized(answered) {
+            answered.removeAll { abs(now - it) >= 60_000L }
+            (answered.size < ANSWERS_PER_MINUTE).also { if (it) answered.addLast(now) }
+        }
+
+        @VisibleForTesting
+        internal fun forgetAnswered() = synchronized(answered) { answered.clear() }
+
+        private fun hex(bytes: ByteArray) = bytes.joinToString("") { "%02x".format(Locale.ROOT, it) }
+
+        private fun unhex(text: String): ByteArray? {
+            if (text.length != NONCE_LENGTH * 2 || !text.all { it in '0'..'9' || it in 'a'..'f' }) return null
+            return ByteArray(NONCE_LENGTH) { text.substring(it * 2, it * 2 + 2).toInt(16).toByte() }
+        }
+
+        private fun sha256(vararg parts: ByteArray): ByteArray =
+            MessageDigest.getInstance("SHA-256").apply { parts.forEach(::update) }.digest()
+
+        @VisibleForTesting
+        internal fun commitment(nonce: ByteArray): String = hex(sha256("desklink-pair-commit-v1".toByteArray(Charsets.US_ASCII), nonce))
+
+        /**
+         * Six digits both screens show: SHA-256 over a label, the two keys (larger first), the asker's and the asked side's
+         * numbers and the timestamp in decimal ASCII; the first four digest bytes, big-endian, mod 10^6, zero-padded. Pinned on
+         * the desktop too (`pairing.rs`, `verification_code`).
+         */
+        internal fun verificationCode(a: ByteArray, b: ByteArray, asker: ByteArray, asked: ByteArray, timestamp: Long): String {
+            val (larger, smaller) = if (Arrays.compareUnsigned(a, b) < 0) b to a else a to b
+            val hash = sha256(
+                "desklink-pair-code-v1".toByteArray(Charsets.US_ASCII), larger, smaller, asker, asked,
+                timestamp.toString().toByteArray(Charsets.US_ASCII),
+            )
             val value = ByteBuffer.wrap(hash, 0, 4).int.toLong() and 0xFFFFFFFFL
             return String.format(Locale.ROOT, "%06d", value % 1_000_000)
         }
-
-        fun getVerificationKey(certificateA: Certificate, certificateB: Certificate, timestamp: Long): String =
-            verificationCode(certificateA.publicKey.encoded, certificateB.publicKey.encoded, timestamp)
-
-        fun getVerificationKeyV7(certificateA: Certificate, certificateB: Certificate): String =
-            verificationCode(certificateA.publicKey.encoded, certificateB.publicKey.encoded, null)
     }
 
 }

@@ -56,7 +56,7 @@ pub(super) fn open(
 ) {
     let Some(window) = parent.root() else { return };
     let tz = glib::TimeZone::local();
-    let clock12 = rem::clock_12h();
+    let clock12 = crate::desktop_env::clock_12h();
     let existing = local::read(|l| l.reminder(id));
     let start = existing.clone().unwrap_or_else(|| {
         // The next quarter hour after an hour from now.

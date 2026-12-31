@@ -11,7 +11,8 @@ pub(super) fn release_held_portal_inputs(
     portal: &dyn DesktopSession,
     held_inputs: &mut std::collections::HashSet<(bool, i32)>,
 ) {
-    for (is_key, code) in held_inputs.drain() {
+    // What the OS did not take now stays held here, to be let go later.
+    held_inputs.retain(|&(is_key, code)| {
         let action = if is_key {
             PortalInputAction::Key {
                 keysym: code,
@@ -23,8 +24,8 @@ pub(super) fn release_held_portal_inputs(
                 pressed: false,
             }
         };
-        let _ = portal.apply(action);
-    }
+        portal.apply(action).is_err()
+    });
 }
 
 pub(crate) fn dispatch_desktop_remote_input(
@@ -46,6 +47,13 @@ pub(crate) fn dispatch_desktop_remote_input(
             .ok_or_else(|| "DeskLink remote session has not started".to_string())?;
         authorize_desktop_remote_input(session, packet, &binding.device_id, now_millis())?
     };
+    // Sealed for the helper, which alone can open it and has its own limits.
+    if let (Some(number), Some(sealed)) = (packet.get_i64("sealed"), packet.get_str("ct")) {
+        return match crate::platform::Platform::current().full_control {
+            Some(full) => full.sealed(&binding.device_id, number, sealed),
+            None => Err("This computer has no helper for full control".into()),
+        };
+    }
     // Not past what a person (or glide, 500 a second) can produce, and never
     // a backlog: while the portal is slow or wedged, input waiting seconds
     // would be replayed as stale clicks and keys when it came back. Releases
@@ -62,6 +70,9 @@ pub(crate) fn dispatch_desktop_remote_input(
     };
     if actions.is_empty() {
         return Ok(());
+    }
+    if actions.iter().any(is_press) {
+        tell_when_blocked(&binding.device_id);
     }
     let mut command = DesktopPortalCommand::Input(actions);
     let give_up = std::time::Instant::now() + RELEASE_WAIT;
@@ -87,6 +98,35 @@ pub(crate) fn dispatch_desktop_remote_input(
             }
         }
     }
+}
+
+fn is_press(action: &PortalInputAction) -> bool {
+    matches!(
+        action,
+        PortalInputAction::Button { pressed: true, .. }
+            | PortalInputAction::Key { pressed: true, .. }
+            | PortalInputAction::TypeText { .. }
+    )
+}
+
+/// Where the OS drops the input for the window in front without an error, the person at the peer is told, once a
+/// minute at most for each reason: their taps just did nothing.
+pub(super) fn tell_when_blocked(device_id: &str) {
+    static TOLD: Mutex<Vec<(&str, std::time::Instant)>> = Mutex::new(Vec::new());
+    let Some(why) = crate::platform::Platform::current().input.blocked() else {
+        return;
+    };
+    let Ok(mut told) = TOLD.lock() else {
+        return;
+    };
+    told.retain(|(_, at)| at.elapsed() < std::time::Duration::from_secs(60));
+    if told.iter().any(|(said, _)| *said == why) {
+        return;
+    }
+    told.push((why, std::time::Instant::now()));
+    let mut packet = NetworkPacket::new(crate::device_links::packet::PACKET_TYPE_PING);
+    packet.set("message", why);
+    crate::device_links::desk_features::send(device_id, &packet);
 }
 
 /// How long a release waits for room in a full portal queue.

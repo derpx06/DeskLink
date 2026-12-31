@@ -98,34 +98,18 @@ impl ButtonKind {
     }
 }
 
-/// A state, for the status dot and the status pill (`UI-REDESIGN.md`
-/// 2.8.12). Each has its own shape as well as its colour.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum Status {
-    /// Connected, done: a disc.
-    Ok,
-    /// Connecting, reconnecting, nothing yet: a ring.
-    Idle,
-    /// Can't reach, failed: a triangle.
-    Err,
-    /// Needs you: a diamond.
-    Warn,
-    /// The phone is using this computer: a square.
-    Live,
-}
+pub(crate) use crate::present::Status;
 
-impl Status {
-    pub(crate) const ALL: [Status; 5] = [Self::Ok, Self::Idle, Self::Err, Self::Warn, Self::Live];
-
-    pub(crate) fn class(self) -> &'static str {
-        match self {
-            Self::Ok => "ok",
-            Self::Idle => "idle",
-            Self::Err => "err",
-            Self::Warn => "warn",
-            Self::Live => "live",
-        }
-    }
+/// The 6 px coral dot: another device is using this right now.
+pub(crate) fn presence_dot(accessible: &str) -> gtk::Box {
+    let dot = gtk::Box::builder()
+        .valign(gtk::Align::Center)
+        .css_classes(["dot", "coral"])
+        .accessible_role(gtk::AccessibleRole::Img)
+        .tooltip_text(accessible)
+        .build();
+    dot.update_property(&[gtk::accessible::Property::Label(accessible)]);
+    dot
 }
 
 /// How a tile looks (`UI-REDESIGN.md` 2.8.7).
@@ -912,6 +896,17 @@ pub(crate) fn progress_row(fraction: f64) -> gtk::Box {
             .build(),
     );
     row
+}
+
+/// Puts the Serif titles choice on `window` as a class (`dl-plain-titles`
+/// when off) for the stylesheets.
+pub(crate) fn apply_look_flags(window: &impl gtk::prelude::IsA<gtk::Widget>) {
+    use gtk::prelude::WidgetExt;
+    if accent::load_flag("serif", true) {
+        window.remove_css_class("dl-plain-titles");
+    } else {
+        window.add_css_class("dl-plain-titles");
+    }
 }
 
 #[cfg(test)]

@@ -13,6 +13,45 @@ fn foreign_certificate_pem() -> String {
     pem
 }
 
+/// `asker` asks and both sides swap their numbers: both have a code to show.
+fn ask(net: &Arc<TestNetwork>, asker: &mut TestPeer, asked: &mut TestPeer) {
+    asker.request_pair();
+    net.advance(0);
+    swap_numbers(net, asker, asked);
+}
+
+fn swap_numbers(net: &Arc<TestNetwork>, asker: &mut TestPeer, asked: &mut TestPeer) {
+    asked.pump();
+    net.advance(0);
+    asker.pump();
+    net.advance(0);
+    asked.pump();
+}
+
+/// Saying yes to a device that asked ends like any other pairing: each side's
+/// window is told who it is, goes to it and says so.
+#[test]
+fn accepting_a_request_tells_both_windows_who_was_paired() {
+    let net = TestNetwork::new();
+    let (mut desktop, mut phone) = peer_pair(&net, "desktop-1", "phone-1");
+    let told = |events: &std::sync::Mutex<Vec<DaemonEvent>>| {
+        events
+            .lock()
+            .unwrap()
+            .iter()
+            .filter(|event| matches!(event, DaemonEvent::PairedByQr { .. }))
+            .count()
+    };
+
+    ask(&net, &mut phone, &mut desktop);
+    desktop.accept();
+    assert_eq!(told(&desktop.events), 1);
+    net.advance(0);
+    phone.pump();
+    phone.accept();
+    assert_eq!(told(&phone.events), 1);
+}
+
 /// Spec scenario 19: drop the socket while paired, reconnect, and the
 /// pairing survives. The user must never be asked to re-pair because the
 /// WiFi blinked.
@@ -21,12 +60,11 @@ fn a_paired_session_survives_a_dropped_link_and_reconnects_still_paired() {
     let net = TestNetwork::new();
     let (mut desktop, mut phone) = peer_pair(&net, "desktop-1", "phone-1");
 
-    desktop.request_pair();
-    net.advance(0);
-    phone.pump();
+    ask(&net, &mut desktop, &mut phone);
     phone.accept();
     net.advance(0);
     desktop.pump();
+    desktop.accept();
     assert_eq!(desktop.pair_state(), PairState::Paired);
 
     desktop.drop_link();
@@ -58,7 +96,7 @@ fn an_unanswered_request_expires_on_the_virtual_clock() {
     desktop.request_pair();
     assert_eq!(desktop.pair_state(), PairState::Requested);
 
-    net.advance(29_000);
+    net.advance((crate::device_links::pairing::PAIR_TIMEOUT_SECS as u64 - 1) * 1000);
     assert!(desktop.tick().is_empty(), "not yet due");
     assert_eq!(desktop.pair_state(), PairState::Requested);
 
@@ -112,11 +150,9 @@ fn the_reconciler_corrects_a_stale_trusted_flag_rather_than_re_asserting_it() {
 #[test]
 fn an_acceptance_that_could_not_be_sent_leaves_no_half_pairing() {
     let net = TestNetwork::new();
-    let (desktop, mut phone) = peer_pair(&net, "desktop-1", "phone-1");
+    let (mut desktop, mut phone) = peer_pair(&net, "desktop-1", "phone-1");
 
-    desktop.request_pair();
-    net.advance(0);
-    phone.pump();
+    ask(&net, &mut desktop, &mut phone);
     assert_eq!(phone.pair_state(), PairState::RequestedByPeer);
 
     // The link dies between the prompt appearing and the user tapping
@@ -158,13 +194,11 @@ fn an_expiring_request_tells_the_peer_to_stop_waiting() {
         (&mut right, &mut left)
     };
 
-    leader.request_pair();
-    net.advance(0);
-    follower.pump();
+    ask(&net, leader, follower);
     assert_eq!(follower.pair_state(), PairState::RequestedByPeer);
 
     // Nobody touches the prompt.
-    net.advance(31_000);
+    net.advance((crate::device_links::pairing::PAIR_TIMEOUT_SECS as u64 + 1) * 1000);
     assert_eq!(leader.tick(), vec![leader.peer_id()]);
     assert_eq!(leader.pair_state(), PairState::NotPaired);
 
@@ -187,12 +221,11 @@ fn rejecting_a_trusted_device_removes_the_persisted_record() {
     let net = TestNetwork::new();
     let (mut desktop, mut phone) = peer_pair(&net, "desktop-1", "phone-1");
 
-    desktop.request_pair();
-    net.advance(0);
-    phone.pump();
+    ask(&net, &mut desktop, &mut phone);
     phone.accept();
     net.advance(0);
     desktop.pump();
+    desktop.accept();
     assert!(phone.is_trusted(), "trusted to begin with");
 
     phone.reject();
@@ -1080,12 +1113,11 @@ fn a_peer_that_missed_an_unpair_is_told_the_next_time_it_sends_anything() {
     let net = TestNetwork::new();
     let (mut desktop, mut phone) = peer_pair(&net, "desktop-1", "phone-1");
 
-    desktop.request_pair();
-    net.advance(0);
-    phone.pump();
+    ask(&net, &mut desktop, &mut phone);
     phone.accept();
     net.advance(0);
     desktop.pump();
+    desktop.accept();
     assert!(desktop.is_trusted() && phone.is_trusted());
 
     // The desktop unpairs while its `pair:false` cannot reach the phone —
@@ -1124,12 +1156,11 @@ fn a_peer_that_missed_an_unpair_is_told_the_next_time_it_sends_anything() {
 
 fn paired_pair(net: &Arc<TestNetwork>) -> (TestPeer, TestPeer) {
     let (mut desktop, mut phone) = peer_pair(net, "desktop-1", "phone-1");
-    desktop.request_pair();
-    net.advance(0);
-    phone.pump();
+    ask(net, &mut desktop, &mut phone);
     phone.accept();
     net.advance(0);
     desktop.pump();
+    desktop.accept();
     assert!(desktop.is_trusted() && phone.is_trusted());
     (desktop, phone)
 }
@@ -1184,6 +1215,14 @@ fn an_unpair_that_arrives_on_a_superseded_link_is_honoured() {
     );
     assert!(!desktop.is_trusted());
     assert_eq!(desktop.pair_state(), PairState::NotPaired);
+    let events = desktop.events.lock().unwrap();
+    assert!(
+        matches!(
+            events.last(),
+            Some(crate::device_links::daemon::DaemonEvent::DeskNotice { message }) if message.contains("ended the pairing")
+        ),
+        "the person is told, once: {events:?}"
+    );
 }
 
 /// The notice is damped: a peer that still believes it is paired will send
@@ -1282,7 +1321,7 @@ fn crossing_pair_requests_still_produce_exactly_one_prompt_and_one_key() {
 
     net.advance(0);
     leader.pump();
-    follower.pump();
+    swap_numbers(&net, leader, follower);
 
     assert_eq!(
         leader.pair_state(),
@@ -1314,6 +1353,7 @@ fn crossing_pair_requests_still_produce_exactly_one_prompt_and_one_key() {
     follower.accept();
     net.advance(0);
     leader.pump();
+    leader.accept();
     assert_eq!(leader.pair_state(), PairState::Paired);
     assert_eq!(follower.pair_state(), PairState::Paired);
 }
@@ -1326,18 +1366,14 @@ fn crossing_pair_requests_still_produce_exactly_one_prompt_and_one_key() {
 #[test]
 fn asking_again_does_not_change_the_key_the_peer_is_showing() {
     let net = TestNetwork::new();
-    let (desktop, mut phone) = peer_pair(&net, "desktop-1", "phone-1");
+    let (mut desktop, mut phone) = peer_pair(&net, "desktop-1", "phone-1");
 
-    desktop.request_pair();
-    net.advance(0);
-    phone.pump();
+    ask(&net, &mut desktop, &mut phone);
     let shown = phone.verification_key();
 
     // The user gets impatient and taps Pair again a minute later.
     net.advance(60_000);
-    desktop.request_pair();
-    net.advance(0);
-    phone.pump();
+    ask(&net, &mut desktop, &mut phone);
 
     assert_eq!(
         desktop.verification_key(),
@@ -1363,11 +1399,9 @@ fn asking_again_does_not_change_the_key_the_peer_is_showing() {
 #[test]
 fn a_replaced_link_cannot_inherit_an_in_flight_pair_prompt() {
     let net = TestNetwork::new();
-    let (desktop, mut phone) = peer_pair(&net, "desktop-1", "phone-1");
+    let (mut desktop, mut phone) = peer_pair(&net, "desktop-1", "phone-1");
 
-    desktop.request_pair();
-    net.advance(0);
-    phone.pump();
+    ask(&net, &mut desktop, &mut phone);
     assert_eq!(phone.pair_state(), PairState::RequestedByPeer);
 
     let honest_certificate = phone.trusted_certificate();
@@ -1422,12 +1456,11 @@ fn mark_ready(peer: &TestPeer) {
 fn paired_desk_showing_a_code(net: &Arc<TestNetwork>) -> (TestPeer, TestPeer, String, Vec<u8>) {
     use crate::device_links::pairing_qr;
     let (mut desktop, mut phone) = peer_pair(net, "desktop-1", "phone-1");
-    desktop.request_pair();
-    net.advance(0);
-    phone.pump();
+    ask(net, &mut desktop, &mut phone);
     phone.accept();
     net.advance(0);
     desktop.pump();
+    desktop.accept();
     assert!(desktop.is_trusted());
     mark_ready(&desktop);
     let desk_der = desktop
@@ -1678,7 +1711,7 @@ fn two_peers_complete_a_pairing_handshake() {
     assert_eq!(desktop.pair_state(), PairState::Requested);
     assert_eq!(net.advance(0), 1);
 
-    phone.pump();
+    swap_numbers(&net, &mut desktop, &mut phone);
     assert_eq!(phone.pair_state(), PairState::RequestedByPeer);
 
     // Both users are shown the same code, computed from the two real keys.
@@ -1689,6 +1722,7 @@ fn two_peers_complete_a_pairing_handshake() {
     assert_eq!(phone.pair_state(), PairState::Paired);
     net.advance(0);
     desktop.pump();
+    desktop.accept();
 
     assert_eq!(desktop.pair_state(), PairState::Paired);
     assert!(
@@ -1711,9 +1745,7 @@ fn a_rejected_request_leaves_neither_side_paired() {
     let net = TestNetwork::new();
     let (mut desktop, mut phone) = peer_pair(&net, "desktop-1", "phone-1");
 
-    desktop.request_pair();
-    net.advance(0);
-    phone.pump();
+    ask(&net, &mut desktop, &mut phone);
     assert_eq!(phone.pair_state(), PairState::RequestedByPeer);
 
     phone.reject();
@@ -1731,15 +1763,14 @@ fn a_duplicated_acceptance_does_not_restart_the_negotiation() {
     let net = TestNetwork::new();
     let (mut desktop, mut phone) = peer_pair(&net, "desktop-1", "phone-1");
 
-    desktop.request_pair();
-    net.advance(0);
-    phone.pump();
+    ask(&net, &mut desktop, &mut phone);
 
     // Every line from here on arrives twice.
     net.set_duplicate(true);
     phone.accept();
     net.advance(0);
     desktop.pump();
+    desktop.accept();
 
     assert_eq!(desktop.pair_state(), PairState::Paired);
     net.advance(60_000);
@@ -1773,12 +1804,11 @@ fn a_dropped_link_is_reconciled_to_unreachable() {
     let net = TestNetwork::new();
     let (mut desktop, mut phone) = peer_pair(&net, "desktop-1", "phone-1");
 
-    desktop.request_pair();
-    net.advance(0);
-    phone.pump();
+    ask(&net, &mut desktop, &mut phone);
     phone.accept();
     net.advance(0);
     desktop.pump();
+    desktop.accept();
     assert_eq!(desktop.pair_state(), PairState::Paired);
 
     desktop.reconcile();
@@ -1860,6 +1890,7 @@ fn pair_request(timestamp: i64) -> NetworkPacket {
     let mut request = NetworkPacket::new(crate::device_links::packet::PACKET_TYPE_PAIR);
     request.set("pair", true);
     request.set("timestamp", timestamp);
+    request.set("commit", "0".repeat(64));
     request
 }
 
@@ -2006,14 +2037,13 @@ fn a_pairing_is_made_again_after_an_unpair_from_either_side() {
         assert_eq!(desktop.pair_state(), PairState::NotPaired);
         assert_eq!(phone.pair_state(), PairState::NotPaired);
 
-        desktop.request_pair();
-        net.advance(0);
-        phone.pump();
+        ask(&net, &mut desktop, &mut phone);
         assert_eq!(phone.pair_state(), PairState::RequestedByPeer);
         assert_eq!(desktop.verification_key(), phone.verification_key());
         phone.accept();
         net.advance(0);
         desktop.pump();
+        desktop.accept();
         assert_eq!(desktop.pair_state(), PairState::Paired);
         assert!(desktop.is_trusted() && phone.is_trusted());
         assert_eq!(desktop.trusted_certificate(), certificate);
@@ -2293,11 +2323,9 @@ fn wait_for(within: std::time::Duration, mut done: impl FnMut() -> bool) -> bool
 #[test]
 fn a_phone_started_pairing_the_desk_accepts_starts_the_negotiation_when_the_desk_initiates() {
     let net = TestNetwork::new();
-    let (mut desk, phone) = pair_by_roles(&net, true);
+    let (mut desk, mut phone) = pair_by_roles(&net, true);
     assert!(desk.local_id() < phone.local_id());
-    phone.request_pair();
-    net.advance(0);
-    desk.pump();
+    ask(&net, &mut phone, &mut desk);
     desk.accept();
     assert!(desk.is_trusted());
     assert!(
@@ -2317,11 +2345,9 @@ fn a_phone_started_pairing_the_desk_accepts_starts_the_negotiation_when_the_desk
 #[test]
 fn a_phone_started_pairing_the_desk_accepts_asks_the_phone_to_offer_when_the_phone_initiates() {
     let net = TestNetwork::new();
-    let (mut desk, phone) = pair_by_roles(&net, false);
+    let (mut desk, mut phone) = pair_by_roles(&net, false);
     assert!(desk.local_id() > phone.local_id());
-    phone.request_pair();
-    net.advance(0);
-    desk.pump();
+    ask(&net, &mut phone, &mut desk);
     desk.accept();
     assert!(desk.is_trusted());
     let signal = crate::device_links::packet::PACKET_TYPE_WEBRTC_SIGNAL_V1;
@@ -2350,14 +2376,12 @@ fn a_phone_started_pairing_the_desk_accepts_asks_the_phone_to_offer_when_the_pho
 fn accepting_a_phone_that_takes_no_webrtc_starts_nothing() {
     let net = TestNetwork::new();
     let (a, b) = peer_pair(&net, "desk-nocap", "phone-nocap");
-    let (mut desk, phone) = if a.local_id() < b.local_id() {
+    let (mut desk, mut phone) = if a.local_id() < b.local_id() {
         (a, b)
     } else {
         (b, a)
     };
-    phone.request_pair();
-    net.advance(0);
-    desk.pump();
+    ask(&net, &mut phone, &mut desk);
     desk.accept();
     std::thread::sleep(std::time::Duration::from_millis(600));
     assert!(desk
@@ -2557,18 +2581,19 @@ fn pressing_pair_ends_the_owed_unpair() {
     ));
 }
 
-/// The sibling orientation of F-QA2-1: the phone asked, and the desk USER
-/// presses Pair (not Accept) while the request is pending. `request_packet`
-/// in `RequestedByPeer` is an acceptance and must start the negotiation too.
+/// The phone asked, and the desk's person presses Pair (not Accept) while
+/// the request is pending ("Pair again" on the old record's page does): they
+/// have not said the codes match, so it pairs nothing. The answer does.
 #[test]
-fn pressing_pair_on_a_pending_phone_request_starts_the_negotiation() {
+fn pressing_pair_on_a_pending_phone_request_does_not_answer_it() {
     let net = TestNetwork::new();
-    let (mut desk, phone) = pair_by_roles(&net, true);
-    phone.request_pair();
-    net.advance(0);
-    desk.pump();
+    let (mut desk, mut phone) = pair_by_roles(&net, true);
+    ask(&net, &mut phone, &mut desk);
     assert_eq!(desk.pair_state(), PairState::RequestedByPeer);
     desk.request_pair();
+    assert_eq!(desk.pair_state(), PairState::RequestedByPeer);
+    assert!(!desk.is_trusted());
+    desk.accept();
     assert!(desk.is_trusted());
     assert!(
         wait_for(std::time::Duration::from_secs(5), || desk_attempt(&desk)),
@@ -2580,10 +2605,8 @@ fn pressing_pair_on_a_pending_phone_request_starts_the_negotiation() {
 #[test]
 fn a_double_accept_starts_one_negotiation() {
     let net = TestNetwork::new();
-    let (mut desk, phone) = pair_by_roles(&net, true);
-    phone.request_pair();
-    net.advance(0);
-    desk.pump();
+    let (mut desk, mut phone) = pair_by_roles(&net, true);
+    ask(&net, &mut phone, &mut desk);
     desk.accept();
     assert!(wait_for(
         std::time::Duration::from_secs(5),
@@ -2611,12 +2634,11 @@ fn a_desk_started_pairing_reaches_the_negotiation_in_both_orientations() {
     for lower_is_desk in [true, false] {
         let net = TestNetwork::new();
         let (mut desk, mut phone) = pair_by_roles(&net, lower_is_desk);
-        desk.request_pair();
-        net.advance(0);
-        phone.pump();
+        ask(&net, &mut desk, &mut phone);
         phone.accept();
         net.advance(0);
         desk.pump();
+        desk.accept();
         assert!(desk.is_trusted());
         if lower_is_desk {
             assert!(
@@ -2646,10 +2668,8 @@ fn a_desk_started_pairing_reaches_the_negotiation_in_both_orientations() {
 #[test]
 fn an_unpair_right_after_the_accept_stops_the_scheduled_offer() {
     let net = TestNetwork::new();
-    let (mut desk, phone) = pair_by_roles(&net, true);
-    phone.request_pair();
-    net.advance(0);
-    desk.pump();
+    let (mut desk, mut phone) = pair_by_roles(&net, true);
+    ask(&net, &mut phone, &mut desk);
     desk.accept();
     desk.unpair();
     std::thread::sleep(std::time::Duration::from_millis(1_500));
@@ -2673,12 +2693,11 @@ fn a_responder_phones_restart_request_revives_a_desk_whose_ladder_is_spent() {
         (b, a)
     };
     // Paired both ways (no capabilities advertised: nothing starts by itself).
-    phone.request_pair();
-    net.advance(0);
-    desk.pump();
+    ask(&net, &mut phone, &mut desk);
     desk.accept();
     net.advance(0);
     phone.pump();
+    phone.accept();
     assert!(desk.is_trusted() && phone.is_trusted());
     let id = phone.local_id();
     desk.sessions

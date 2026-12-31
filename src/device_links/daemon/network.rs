@@ -1,7 +1,7 @@
 use openssl::ssl::{SslAcceptor, SslConnector, SslMethod, SslStream, SslVerifyMode};
 use socket2::{Domain, Protocol, SockRef, Socket, TcpKeepalive, Type};
 use std::io::{Read, Write};
-use std::net::{IpAddr, Shutdown, SocketAddr, TcpListener, TcpStream, UdpSocket};
+use std::net::{IpAddr, SocketAddr, TcpListener, TcpStream, UdpSocket};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
@@ -28,7 +28,7 @@ pub(super) fn bind_udp_listener() -> Result<UdpSocket, String> {
 
 pub(super) fn bind_tcp_listener() -> Result<TcpListener, String> {
     for port in MIN_TCP_PORT..=MAX_TCP_PORT {
-        if let Ok(listener) = TcpListener::bind(("0.0.0.0", port)) {
+        if let Ok(listener) = crate::sys::listen(port) {
             return Ok(listener);
         }
     }
@@ -54,9 +54,8 @@ pub(super) const KEEPALIVE_COUNT: u32 = 3;
 pub(super) fn enable_keepalive(stream: &TcpStream) {
     let keepalive = TcpKeepalive::new()
         .with_time(KEEPALIVE_IDLE)
-        .with_interval(KEEPALIVE_INTERVAL);
-    #[cfg(not(any(target_os = "windows", target_os = "openbsd")))]
-    let keepalive = keepalive.with_retries(KEEPALIVE_COUNT);
+        .with_interval(KEEPALIVE_INTERVAL)
+        .with_retries(KEEPALIVE_COUNT);
 
     if let Err(error) = SockRef::from(stream).set_tcp_keepalive(&keepalive) {
         eprintln!("[Daemon] Could not enable TCP keepalive on a device link: {error}");
@@ -102,9 +101,9 @@ fn is_idle_read(error: &std::io::Error) -> bool {
 /// The LAN carrier: newline-framed packets over pinned TLS on TCP.
 pub(crate) struct TlsLinkTransport {
     stream: Arc<Mutex<SslStream<TcpStream>>>,
-    /// The socket's descriptor, to wait for data *without* the stream mutex.
+    /// The socket itself, to wait for data *without* the stream mutex.
     /// Valid as long as `stream` is, and the transport owns an `Arc` of it.
-    fd: std::os::fd::RawFd,
+    socket: crate::sys::RawSocket,
 }
 
 /// How long the reader waits for data before it looks at the link again
@@ -114,12 +113,11 @@ pub(crate) const IDLE_POLL: Duration = Duration::from_secs(1);
 
 impl TlsLinkTransport {
     pub(crate) fn new(stream: Arc<Mutex<SslStream<TcpStream>>>) -> Self {
-        use std::os::fd::AsRawFd;
-        let fd = stream
+        let socket = stream
             .lock()
-            .map(|stream| stream.get_ref().as_raw_fd())
-            .unwrap_or(-1);
-        Self { stream, fd }
+            .map(|stream| crate::sys::raw_socket(stream.get_ref()))
+            .unwrap_or(crate::sys::NO_SOCKET);
+        Self { stream, socket }
     }
 
     /// Reads one byte, waiting up to `wait` for it (outside the stream mutex).
@@ -153,25 +151,8 @@ impl TlsLinkTransport {
 
     /// Whether the socket is readable (or has hung up) within `wait`.
     fn readable_within(&self, wait: Duration) -> bool {
-        wait_readable(self.fd, wait)
+        crate::sys::wait_readable(self.socket, wait)
     }
-}
-
-/// `poll(2)` on one descriptor for input. Errors and hang-ups count as
-/// readable, so the read that follows reports them.
-pub(crate) fn wait_readable(fd: std::os::fd::RawFd, wait: Duration) -> bool {
-    if fd < 0 {
-        return true;
-    }
-    let mut poll = libc::pollfd {
-        fd,
-        events: libc::POLLIN,
-        revents: 0,
-    };
-    let millis = wait.as_millis().min(i32::MAX as u128) as i32;
-    // SAFETY: one valid pollfd, count 1.
-    let ready = unsafe { libc::poll(&mut poll, 1, millis) };
-    ready != 0
 }
 
 impl LinkTransport for TlsLinkTransport {
@@ -191,7 +172,7 @@ impl LinkTransport for TlsLinkTransport {
     /// while the replacement is already live.
     fn shutdown(&self) {
         if let Ok(stream) = self.stream.lock() {
-            let _ = stream.get_ref().shutdown(Shutdown::Both);
+            crate::sys::shut_down(stream.get_ref());
         }
     }
 
@@ -286,43 +267,13 @@ pub(super) fn source_allowed(source: SocketAddr) -> bool {
     false
 }
 
-/// This computer's addresses, each with its interface, from `getifaddrs`
-/// (interfaces that are up only).
+/// This computer's addresses, each with its interface (those that are up only).
 pub(crate) fn local_interfaces() -> Vec<(String, IpAddr)> {
-    let mut found = Vec::new();
-    let mut list: *mut libc::ifaddrs = std::ptr::null_mut();
-    // SAFETY: `getifaddrs` fills `list` with a linked list we only read and
-    // then free once; every pointer is checked before it is dereferenced.
-    unsafe {
-        if libc::getifaddrs(&mut list) != 0 {
-            return found;
-        }
-        let mut cursor = list;
-        while !cursor.is_null() {
-            let entry = &*cursor;
-            cursor = entry.ifa_next;
-            if entry.ifa_addr.is_null() || entry.ifa_flags & libc::IFF_UP as u32 == 0 {
-                continue;
-            }
-            let name = std::ffi::CStr::from_ptr(entry.ifa_name)
-                .to_string_lossy()
-                .into_owned();
-            let ip = match i32::from((*entry.ifa_addr).sa_family) {
-                libc::AF_INET => {
-                    let address = &*(entry.ifa_addr as *const libc::sockaddr_in);
-                    IpAddr::from(u32::from_be(address.sin_addr.s_addr).to_be_bytes())
-                }
-                libc::AF_INET6 => {
-                    let address = &*(entry.ifa_addr as *const libc::sockaddr_in6);
-                    IpAddr::from(address.sin6_addr.s6_addr)
-                }
-                _ => continue,
-            };
-            found.push((name, ip));
-        }
-        libc::freeifaddrs(list);
-    }
-    found
+    crate::sys::interfaces()
+        .into_iter()
+        .filter(|one| one.up)
+        .map(|one| (one.name, one.ip))
+        .collect()
 }
 
 /// Interfaces that never reach a phone: loopback, containers, VMs, VPNs.
@@ -366,39 +317,7 @@ pub(crate) fn network_view(
     view
 }
 
-/// The interfaces holding a default route, from `/proc/net/route` (IPv4)
-/// and `/proc/net/ipv6_route`.
-pub(crate) fn default_route_interfaces() -> Vec<String> {
-    let read = |path: &str| std::fs::read_to_string(path).unwrap_or_default();
-    let mut found = default_routes(&read("/proc/net/route"), &read("/proc/net/ipv6_route"));
-    found.sort();
-    found.dedup();
-    found
-}
-
-/// [`default_route_interfaces`] from the two files' text.
-fn default_routes(ipv4: &str, ipv6: &str) -> Vec<String> {
-    let v4 = ipv4.lines().skip(1).filter_map(|line| {
-        let cols: Vec<&str> = line.split_whitespace().collect();
-        // Iface Destination Gateway Flags RefCnt Use Metric Mask ...; flag 1 = up.
-        let up = cols
-            .get(3)
-            .and_then(|flags| u32::from_str_radix(flags, 16).ok())
-            .is_some_and(|flags| flags & 1 != 0);
-        (cols.len() > 7 && cols[1] == "00000000" && cols[7] == "00000000" && up)
-            .then(|| cols[0].to_string())
-    });
-    let v6 = ipv6.lines().filter_map(|line| {
-        let cols: Vec<&str> = line.split_whitespace().collect();
-        // dest prefix src prefix next-hop metric refcnt use flags iface
-        (cols.len() == 10
-            && cols[0].bytes().all(|b| b == b'0')
-            && cols[1] == "00"
-            && cols[9] != "lo")
-            .then(|| cols[9].to_string())
-    });
-    v4.chain(v6).collect()
-}
+pub(crate) use crate::sys::default_route_interfaces;
 
 /// The view last acted on (seeded when the daemon starts).
 static LAST_VIEW: Mutex<Option<NetworkView>> = Mutex::new(None);
@@ -514,7 +433,7 @@ impl HandshakeDeadline {
                     if let Err(std::sync::mpsc::RecvTimeoutError::Timeout) =
                         wait.recv_timeout(limit)
                     {
-                        let _ = socket.shutdown(std::net::Shutdown::Both);
+                        crate::sys::shut_down(&socket);
                     }
                 });
         }
@@ -649,22 +568,6 @@ mod tests {
         assert_eq!(
             changed_interfaces(&before, &linked),
             vec!["virbr0".to_string()]
-        );
-    }
-
-    #[test]
-    fn default_routes_are_read_from_the_kernel_tables() {
-        let v4 =
-            "Iface\tDestination\tGateway\tFlags\tRefCnt\tUse\tMetric\tMask\tMTU\tWindow\tIRTT\n\
-            wlp2s0\t00000000\t0101A8C0\t0003\t0\t0\t600\t00000000\t0\t0\t0\n\
-            wlp2s0\t0001A8C0\t00000000\t0001\t0\t0\t600\t00FFFFFF\t0\t0\t0\n\
-            docker0\t000011AC\t00000000\t0001\t0\t0\t0\t0000FFFF\t0\t0\t0\n";
-        let v6 = "00000000000000000000000000000000 00 00000000000000000000000000000000 00 fe800000000000000000000000000001 00000258 00000001 00000000 00000003 wlp2s0\n\
-            00000000000000000000000000000000 00 00000000000000000000000000000000 00 00000000000000000000000000000000 ffffffff 00000001 00000000 00200200 lo\n\
-            fe800000000000000000000000000000 40 00000000000000000000000000000000 00 00000000000000000000000000000000 00000100 00000001 00000000 00000001 veth1\n";
-        assert_eq!(
-            default_routes(v4, v6),
-            vec!["wlp2s0".to_string(), "wlp2s0".to_string()]
         );
     }
 
@@ -812,8 +715,12 @@ mod tests {
         enable_keepalive(&stream);
         let socket = SockRef::from(&stream);
         assert!(socket.keepalive().unwrap());
-        assert_eq!(socket.tcp_keepalive_time().unwrap(), KEEPALIVE_IDLE);
-        assert_eq!(socket.tcp_keepalive_interval().unwrap(), KEEPALIVE_INTERVAL);
+        // Windows takes the times but does not tell them back.
+        #[cfg(unix)]
+        {
+            assert_eq!(socket.tcp_keepalive_time().unwrap(), KEEPALIVE_IDLE);
+            assert_eq!(socket.tcp_keepalive_interval().unwrap(), KEEPALIVE_INTERVAL);
+        }
         assert_eq!(socket.tcp_keepalive_retries().unwrap(), KEEPALIVE_COUNT);
         assert!(stream.nodelay().unwrap());
     }

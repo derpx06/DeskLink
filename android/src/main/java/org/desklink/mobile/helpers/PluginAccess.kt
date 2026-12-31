@@ -47,9 +47,23 @@ object PluginAccess {
         if (linkReady) loadedNow.forEach(send)
     }
 
+    /**
+     * Read by every screen that lists permissions (`rememberResumeTick`). Android starts an accessibility service or a notification
+     * listener a moment after its switch is turned on, when the person is back here already: what was read on return says "missing".
+     */
+    val changes = androidx.compose.runtime.mutableIntStateOf(0)
+
+    /** A permission or access may have changed: the screens and the line of the ongoing notification follow. */
+    @JvmStatic
+    fun changed() {
+        changes.intValue++
+        org.desklink.mobile.BackgroundService.instance?.refreshNotification()
+    }
+
     /** Every paired, reachable computer, off the main thread: [Asks.report] and the notification listener call this first. */
     @JvmStatic
     fun reloadGranted() {
+        changed()
         val devices = runCatching { org.desklink.mobile.DeskLinkApplication.getInstance().devices.values.toList() }.getOrDefault(emptyList())
         devices.forEach { device -> runCatching { device.reloadIfAccessGranted() } }
     }

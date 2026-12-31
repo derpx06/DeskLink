@@ -38,6 +38,15 @@ class SyncDigest(private val myInstance: () -> String) {
         linkGeneration++
     }
 
+    /**
+     * A feature came back mid-link: what the peer said it holds was true when the link came up, not since the feature was off (that
+     * sent it an empty state), so nothing is skipped on its word any more.
+     */
+    @Synchronized
+    fun forgetPeerHave() {
+        if (peerHave != null) peerHave = emptyMap()
+    }
+
     /** Everything applied from the peer is forgotten (it was unpaired, or the plugin that held it was removed). */
     @Synchronized
     fun forgetAll() {

@@ -95,6 +95,9 @@ class BackgroundService : Service() {
         }
     }
 
+    /** The same from any thread: what needs attention changed (a permission given or taken back). */
+    fun refreshNotification() = onDeviceConnectionStateChanged()
+
     private var lastForegroundKey: String? = null
 
     private fun registerLinkProviders() {

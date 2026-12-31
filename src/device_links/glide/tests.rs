@@ -1,6 +1,9 @@
 //! Tests of glide: the state machine's edges, keys and hand-back, the phone's
 //! reports, the portal's backoffs and the worker's decisions, without a portal.
 
+use super::capture::suspended_so_far;
+#[cfg(target_os = "linux")]
+use super::portal::zones_error;
 use super::*;
 
 #[test]
@@ -320,6 +323,9 @@ fn esc_with_super_always_comes_back_where_it_crossed() {
     let esc = glide.input(Captured::Key(KEY_ESC, true), &keys, now);
     assert_eq!(sent(&esc)[0]["specialKey"], 14);
     assert!(glide.gliding());
+    // Held, and then Super: the same shortcut in the other order.
+    glide.input(Captured::Key(125, true), &keys, now);
+    assert!(!glide.gliding());
 }
 
 #[test]
@@ -522,6 +528,7 @@ fn a_burst_of_armings_waits_for_the_minute_and_is_never_refused() {
     );
 }
 
+#[cfg(target_os = "linux")]
 /// A session GNOME dropped (at a lock) answers GetZones with "denied":
 /// before, that was retried three times and then glide stayed off for the
 /// run, the dead session kept so even "Ask again" could not help. Now it
@@ -993,7 +1000,7 @@ fn an_accepted_entry_replays_what_was_held_and_then_streams() {
     assert!(glide.accepted(&keys, at).is_empty());
 }
 
-/// Held input is bounded, and Esc+Super still brings the pointer back
+/// Held input is bounded, and Super+Esc still brings the pointer back
 /// while the phone has not answered.
 #[test]
 fn held_input_is_bounded_and_esc_super_works_while_waiting() {
@@ -1006,7 +1013,7 @@ fn held_input_is_bounded_and_esc_super_works_while_waiting() {
     assert_eq!(glide.held.len(), HELD_MAX);
     glide.input(Captured::Key(125, true), &keys, now);
     let outs = glide.input(Captured::Key(KEY_ESC, true), &keys, now);
-    assert!(released_at(&outs).is_some(), "Esc+Super comes back");
+    assert!(released_at(&outs).is_some(), "Super+Esc comes back");
     assert!(!glide.gliding());
     assert!(glide.held.is_empty());
 }
@@ -1596,4 +1603,30 @@ fn another_phones_clipboard_does_not_glide() {
     assert!(glide_packet("glide-b", "glide: a's secret".into()).is_none());
     assert!(glide_packet("glide-a", "glide: a's secret".into()).is_some());
     assert!(glide_packet("glide-b", "glide: typed at the desk".into()).is_some());
+}
+
+#[test]
+fn retries_back_off_to_a_minute() {
+    let secs: Vec<u64> = (0..6).map(|n| retry_delay(n).as_secs()).collect();
+    assert_eq!(secs, [2, 5, 15, 60, 60, 60]);
+}
+
+/// An accent key alone types nothing: the letter after it arrives whole, and one it does not fit keeps the accent.
+#[test]
+fn an_accent_reaches_the_phone_on_its_letter() {
+    let dead = |keyval: u32| unsafe { glib::translate::from_glib::<u32, gdk::Key>(keyval) };
+    let key = key_of;
+    let (typed, waiting) = accented(None, dead(0xfe53));
+    assert!(typed.is_empty() && waiting.is_some());
+    let after = |accent, letter| accented(Some(dead(accent)), letter);
+    assert_eq!(after(0xfe53, key('a')), (vec![key('ã')], None));
+    assert_eq!(after(0xfe51, key('E')), (vec![key('É')], None));
+    assert_eq!(after(0xfe57, key(' ')), (vec![key('"')], None));
+    assert_eq!(after(0xfe51, key('t')), (vec![key('\''), key('t')], None));
+    assert_eq!(
+        after(0xfe51, dead(0xfe51)),
+        (vec![key('\''), key('\'')], None)
+    );
+    let escape = dead(0xff1b);
+    assert_eq!(after(0xfe51, escape), (vec![escape], None));
 }

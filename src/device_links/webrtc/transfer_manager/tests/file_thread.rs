@@ -74,6 +74,7 @@ fn wakeups_of(tid: i64) -> u64 {
         .unwrap_or(0)
 }
 
+#[cfg(target_os = "linux")]
 /// Measured: an idle file thread (a peer with no transfer) used to wake 20
 /// times a second; now it wakes for a command or once in five seconds.
 #[test]

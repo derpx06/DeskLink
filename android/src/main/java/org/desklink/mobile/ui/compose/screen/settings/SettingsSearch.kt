@@ -4,6 +4,7 @@ package org.desklink.mobile.ui.compose.screen.settings
 import android.content.Context
 import androidx.annotation.StringRes
 import org.desklink.mobile.R
+import org.desklink.mobile.protocol.desklinkv9.Caps
 
 /** A setting as the search sees it: the page it lives on, its title, and the line under it. */
 data class SettingsEntry(val page: SettingsPage, val title: String, val summary: String? = null, val keywords: String = "", val anchor: String? = null,
@@ -29,6 +30,8 @@ object SettingsIndex {
         @StringRes val keywords: Int? = null,
         /** The part of a long page the row is in ("files" on Sharing): where a result or a link lands. */
         val anchor: String? = null,
+        /** What a computer that cannot do it says ([Caps]), and the line that is true then. */
+        val unless: Pair<String, Int>? = null,
     ) {
         val route: String get() = anchor?.let(page::at) ?: page.route
     }
@@ -52,7 +55,7 @@ object SettingsIndex {
         Row(SettingsPage.SHARING, R.string.settings_desk_notifications_here, R.string.settings_desk_notifications_here_summary, keywords = R.string.kw_settings_desk_notifications_here, anchor = "notifications"),
         Row(SettingsPage.SHARING, R.string.settings_command_alerts, R.string.settings_command_alerts_summary, keywords = R.string.kw_settings_command_alerts, anchor = "notifications"),
         Row(SettingsPage.SHARING, R.string.settings_activity_on, R.string.settings_activity_on_summary, keywords = R.string.kw_settings_activity_on, anchor = "notifications"),
-        Row(SettingsPage.SHARING, R.string.settings_dnd_share, R.string.sum_settings_dnd_share, keywords = R.string.kw_settings_dnd_share, anchor = "notifications"),
+        Row(SettingsPage.SHARING, R.string.settings_dnd_share, R.string.sum_settings_dnd_share, keywords = R.string.kw_settings_dnd_share, anchor = "notifications", unless = Caps.DND_NONE to R.string.cant_dnd),
         Row(SettingsPage.SHARING, R.string.select_ringtone, R.string.sum_select_ringtone, keywords = R.string.kw_select_ringtone, anchor = "notifications"),
         Row(SettingsPage.SHARING, R.string.settings_phone_clipboard, R.string.sum_settings_phone_clipboard, keywords = R.string.kw_settings_phone_clipboard, anchor = "clipboard"),
         Row(SettingsPage.SHARING, R.string.settings_desk_clipboard, R.string.settings_desk_clipboard_summary, keywords = R.string.kw_settings_desk_clipboard, anchor = "clipboard"),
@@ -78,7 +81,7 @@ object SettingsIndex {
         Row(SettingsPage.CONTROL, R.string.mousepad_scroll_direction_title, R.string.settings_scroll_reverse_summary, keywords = R.string.kw_mousepad_scroll_direction_title),
         Row(SettingsPage.PRIVACY, R.string.settings_session_password, R.string.sum_settings_session_password, keywords = R.string.kw_settings_session_password),
         Row(SettingsPage.PRIVACY, R.string.settings_session_gate, R.string.sum_settings_session_gate, keywords = R.string.kw_settings_session_gate),
-        Row(SettingsPage.PRIVACY, R.string.settings_unlock_nearby, R.string.sum_settings_unlock_nearby, keywords = R.string.kw_settings_unlock_nearby),
+        Row(SettingsPage.PRIVACY, R.string.settings_unlock_nearby, R.string.sum_settings_unlock_nearby, keywords = R.string.kw_settings_unlock_nearby, unless = Caps.UNLOCK_NONE to R.string.cant_unlock),
         Row(SettingsPage.PRIVACY, R.string.device_encryption, R.string.settings_paired_key, keywords = R.string.kw_device_encryption),
         Row(SettingsPage.PRIVACY, R.string.privacy_policy, R.string.privacy_policy_summary, keywords = R.string.kw_privacy_policy),
         Row(SettingsPage.PRIVACY, R.string.settings_unpair_row, R.string.sum_settings_unpair_row, keywords = R.string.kw_settings_unpair_row),
@@ -104,12 +107,12 @@ object SettingsIndex {
     fun rowsFor(page: SettingsPage, hasDesk: Boolean, computer: Boolean = true): List<Row> =
         rows.filter { it.page == page && (hasDesk || !it.needsDesk) && (computer || !it.needsComputer) }
 
-    fun entries(context: Context, deskName: String, pages: List<SettingsPage>, hasDesk: Boolean = true, computer: Boolean = true): List<SettingsEntry> {
+    fun entries(context: Context, deskName: String, pages: List<SettingsPage>, hasDesk: Boolean = true, computer: Boolean = true, lacks: Set<String> = emptySet()): List<SettingsEntry> {
         // A line that wants a number ("%d devices added manually") has no words to search yet: it is left out.
         fun text(id: Int) = runCatching { context.getString(id, deskName) }.getOrDefault("")
         return pages.flatMap { page ->
             listOf(SettingsEntry(page, text(page.title), text(page.summary), pageWords(page)?.let(::text).orEmpty(), isPage = true)) +
-                rowsFor(page, hasDesk, computer).map { SettingsEntry(page, text(it.title), it.summary?.let(::text)?.takeIf(String::isNotEmpty), it.keywords?.let(::text).orEmpty(), it.anchor) }
+                rowsFor(page, hasDesk, computer).map { SettingsEntry(page, text(it.title), (it.unless?.takeIf { (cap) -> cap in lacks }?.second ?: it.summary)?.let(::text)?.takeIf(String::isNotEmpty), it.keywords?.let(::text).orEmpty(), it.anchor) }
         }
     }
 }

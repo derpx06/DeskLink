@@ -20,108 +20,15 @@ use super::notes_reminder as rem;
 use super::ui_kit::{self, ButtonKind};
 use super::{clipboard, toast_from, DesklinkWindow};
 use crate::device_links::notes::{self, Note};
+#[cfg(test)]
+use crate::present::notes::plain_words;
+pub(in crate::window) use crate::present::notes::preview_of;
+use crate::present::notes::{
+    self as shared, card_preview, grid_preview, modified_words, now_secs, View, INDEX_LIMIT,
+};
 
 /// Reminders are checked this often.
 const REMIND_EVERY: u32 = 15;
-
-/// Which notes the page shows.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum View {
-    All,
-    Pinned,
-    Recent,
-    Tasks,
-    Reminders,
-    Archive,
-    Trash,
-}
-
-/// "Recent": changed within a week.
-const RECENT_MS: i64 = 7 * 24 * 3600 * 1000;
-
-impl View {
-    const ALL: [View; 7] = [
-        View::All,
-        View::Pinned,
-        View::Recent,
-        View::Tasks,
-        View::Reminders,
-        View::Archive,
-        View::Trash,
-    ];
-
-    /// Whether `note` (a trashed one only in [`View::Trash`], whose list is
-    /// the trash) belongs to this view at `now` (ms).
-    fn includes(self, note: &Note, now: i64) -> bool {
-        match self {
-            Self::Trash => true,
-            Self::Archive => note.is_archived(),
-            Self::All | Self::Tasks | Self::Reminders => !note.is_archived(),
-            Self::Pinned => note.pinned && !note.is_archived(),
-            Self::Recent => !note.is_archived() && now - note.modified < RECENT_MS,
-        }
-    }
-
-    fn title(self) -> &'static str {
-        match self {
-            Self::All => "All notes",
-            Self::Pinned => "Pinned",
-            Self::Reminders => "Reminders",
-            Self::Tasks => "To-dos",
-            Self::Recent => "Recent",
-            Self::Archive => "Archive",
-            Self::Trash => "Trash",
-        }
-    }
-
-    #[cfg(any(debug_assertions, test))]
-    fn key(self) -> &'static str {
-        match self {
-            Self::All => "all",
-            Self::Pinned => "pinned",
-            Self::Reminders => "reminders",
-            Self::Tasks => "tasks",
-            Self::Recent => "recent",
-            Self::Archive => "archive",
-            Self::Trash => "trash",
-        }
-    }
-
-    #[cfg(any(debug_assertions, test))]
-    fn from_key(key: &str) -> Option<Self> {
-        Self::ALL.into_iter().find(|view| view.key() == key)
-    }
-
-    /// Lists of tasks or reminders, not of notes.
-    fn is_items(self) -> bool {
-        matches!(self, Self::Tasks | Self::Reminders)
-    }
-
-    /// What an empty list says: (title, words).
-    fn empty(self) -> (&'static str, &'static str) {
-        match self {
-            Self::Pinned => (
-                "Nothing pinned",
-                "Pin a note from its card or header to keep it first.",
-            ),
-            Self::Reminders => (
-                "No reminders",
-                "Use the bell in a note to be reminded on this computer.",
-            ),
-            Self::Tasks => ("No to-dos", "Checklist items in a note appear here."),
-            Self::Recent => ("Nothing recent", "Notes changed this week appear here."),
-            Self::Archive => (
-                "Nothing archived",
-                "Archive a note from its menu to tuck it away. It stays in search.",
-            ),
-            Self::Trash => (
-                "The trash is empty",
-                "Deleted notes stay here for 30 days, then go for good.",
-            ),
-            _ => ("No matching notes", "Try other words."),
-        }
-    }
-}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum TaskShow {
@@ -135,80 +42,19 @@ struct NoteIndex {
     tasks: Vec<Task>,
 }
 
-/// A note is read for tasks only up to this size.
-const INDEX_LIMIT: usize = 400_000;
-
-/// marks and its bold, italic and code marks left out.
-pub(in crate::window) fn plain_words(line: &str) -> String {
-    // An attachment's line is its name, not the reference's text.
-    match crate::device_links::notes::parse_ref(line) {
-        Some(reference) => reference.name,
-        None => md::plain_line(line),
-    }
-}
-
-fn body_lines(note: &Note) -> impl Iterator<Item = &str> {
-    let label = note.label();
-    note.body
-        .lines()
-        .map(str::trim)
-        .filter(|line| !line.is_empty())
-        .filter(move |line| line.trim_start_matches(['#', ' ']) != label)
-}
-
-/// A note's first line other than its title, as plain words ("" when it has none).
-pub(in crate::window) fn preview_of(note: &Note) -> String {
-    body_lines(note).next().map(plain_words).unwrap_or_default()
-}
-
-/// Fires the reminders that are due (a notification each); whether any was.
-/// Needs no window: the app's own tick calls it too (the autostarted service
-/// has none), and a locked or blocked vault is left alone, not read as "note
-/// gone".
+/// Tells the reminders that are due (a notification each); whether any was. Needs no window: the app's own tick calls it
+/// too (the autostarted service has none).
 fn fire_due_reminders() -> bool {
-    if !notes::available() {
-        return false;
-    }
-    let (now, tz, clock12) = (now_secs(), glib::TimeZone::local(), rem::clock_12h());
-    let due: Vec<(String, i64)> = local::read(|l| {
-        l.reminders_by_time(now)
-            .into_iter()
-            .filter_map(|(id, r)| rem::due(&r, &tz, now).map(|fire| (id, fire)))
-            .collect()
-    });
-    if due.is_empty() {
-        return false;
-    }
-    let all = notes::every_note();
-    for (id, fire) in due {
-        let note = all.iter().find(|(_, note)| note.id == id).map(|(_, n)| n);
-        match (note, local::read(|l| l.reminder(&id))) {
-            (Some(note), Some(r)) => {
-                let (title, body) =
-                    rem::notification(&r, &note.label(), now, &tz, clock12, &card_preview(note));
-                let notification = crate::application::desk_notification(&title);
-                notification.set_body(Some(&body));
-                let target = id.to_variant();
-                notification.add_button_with_target_value(
-                    "Snooze 10 min",
-                    "app.note-snooze",
-                    Some(&target),
-                );
-                notification.add_button_with_target_value(
-                    "Open note",
-                    "app.note-open",
-                    Some(&target),
-                );
-                notification.set_default_action_and_target_value("app.note-open", Some(&target));
-                if let Some(app) = gio::Application::default() {
-                    app.send_notification(Some(&format!("note-reminder-{id}")), &notification);
-                }
-                local::change(|l| l.with_reminder(&id, |r| rem::mark_told(r, fire)));
-            }
-            _ => local::change(|l| l.set_reminder(&id, None)),
+    let due = shared::take_due();
+    if let Some(app) = gio::Application::default() {
+        for told in &due {
+            crate::application::tell(
+                &app,
+                crate::present::messages::Tell::Say(crate::present::messages::reminder(told)),
+            );
         }
     }
-    true
+    !due.is_empty()
 }
 
 /// What the app's tick does for notes with no window open.
@@ -217,38 +63,6 @@ pub(crate) fn tick_reminders() {
         fire_due_reminders();
         notes::purge_expired(now_secs() * 1000);
     }
-}
-
-/// The first words of a note's text, for its card: up to 3 lines' worth.
-fn card_preview(note: &Note) -> String {
-    let mut out = String::new();
-    for line in body_lines(note).take(6) {
-        let words = plain_words(line);
-        if words.is_empty() {
-            continue;
-        }
-        if !out.is_empty() {
-            out.push(' ');
-        }
-        out.push_str(&words);
-        if out.chars().count() > 240 {
-            break;
-        }
-    }
-    out.chars().take(240).collect()
-}
-
-pub(in crate::window) fn modified_words(modified: i64) -> String {
-    let now = glib::DateTime::now_local().ok();
-    glib::DateTime::from_unix_local(modified / 1000)
-        .ok()
-        .zip(now.as_ref())
-        .map(|(when, now)| super::history::time_label(now, &when))
-        .unwrap_or_default()
-}
-
-fn now_secs() -> i64 {
-    glib::real_time() / 1_000_000
 }
 
 /// How the notes are laid out: a grid of cards (the default), or a list
@@ -307,28 +121,6 @@ impl std::fmt::Debug for Page {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.write_str("notes::Page")
     }
-}
-
-/// A grid card's preview: up to 8 lines of the note read from its Markdown
-/// (`md::card_lines`), a long line cut at 160 characters, 600 in all. The flag
-/// says more was left out (the card fades its last line).
-fn grid_preview(note: &Note) -> (String, bool) {
-    let lines = md::card_lines(&note.body, &note.label());
-    let mut out = String::new();
-    let mut more = false;
-    for (n, line) in lines.iter().enumerate() {
-        if n >= 8 || out.chars().count() > 600 {
-            more = true;
-            break;
-        }
-        if !out.is_empty() {
-            out.push('\n');
-        }
-        let cut: String = line.chars().take(160).collect();
-        more |= cut.len() < line.len();
-        out.push_str(&cut);
-    }
-    (out.chars().take(600).collect(), more)
 }
 
 /// About how tall a grid card is, for dealing it into a column: the title, the
@@ -569,7 +361,12 @@ impl Inner {
     fn reminder_chip(local: &local::Local, id: &str) -> Option<(String, &'static str)> {
         let r = local.reminder(id)?;
         let now = now_secs();
-        let words = rem::chip_words(&r, now, &glib::TimeZone::local(), rem::clock_12h());
+        let words = rem::chip_words(
+            &r,
+            now,
+            &glib::TimeZone::local(),
+            crate::desktop_env::clock_12h(),
+        );
         Some((
             words,
             if rem::overdue(&r, now) {
@@ -963,7 +760,7 @@ impl Inner {
             .wrap_mode(gtk::WrapMode::WordChar)
             .left_margin(4)
             .right_margin(4)
-            .pixels_below_lines(3)
+            .pixels_above_lines(ed::LINE_GAP)
             .css_classes(["note-body", "note-preview"])
             .build();
         view.update_property(&[gtk::accessible::Property::Label("Complete note")]);
@@ -1135,7 +932,12 @@ impl Inner {
     /// the note it belongs to; a click opens the note, the bell edits it.
     fn reminder_row(self: &Rc<Self>, note: &Note, r: &rem::Reminder) -> gtk::ListBoxRow {
         let now = now_secs();
-        let words = rem::chip_words(r, now, &glib::TimeZone::local(), rem::clock_12h());
+        let words = rem::chip_words(
+            r,
+            now,
+            &glib::TimeZone::local(),
+            crate::desktop_env::clock_12h(),
+        );
         let what = if r.text.trim().is_empty() {
             note.label()
         } else {
@@ -1314,7 +1116,11 @@ impl Inner {
         self.elsewhere
             .set_visible(all.is_empty() && !notes::every_note().is_empty());
         self.shell
-            .set_visible_child_name(if all.is_empty() { "blank" } else { "notes" });
+            .set_visible_child_name(if all.is_empty() && notes::trashed_notes().is_empty() {
+                "blank"
+            } else {
+                "notes"
+            });
         for (v, chip) in &self.filters {
             chip.set_active(*v == view);
         }
@@ -1396,7 +1202,7 @@ impl Inner {
                 if let Some(note) = note {
                     anchor
                         .clipboard()
-                        .set_text(&ed::note_text(&note.title, &note.body));
+                        .set_text(&shared::note_text(&note.title, &note.body));
                     toast_from(anchor, "Note copied");
                 }
                 return;
@@ -1503,7 +1309,7 @@ impl Inner {
         }
         // Reminders of notes that are gone: not those only in the trash (a
         // restore brings them back), and nothing while the shelf is not loaded.
-        if notes::available() {
+        if notes::complete() {
             let all = notes::every_note();
             let known: std::collections::HashSet<&str> =
                 all.iter().map(|(_, n)| n.id.as_str()).collect();
@@ -2544,13 +2350,114 @@ impl Page {
     }
 }
 
+/// Notes and Snippets with no phone to show pages for (they are the user's,
+/// paired or not): its own view in the window, switched between the two.
+#[derive(Debug)]
+pub(super) struct Solo {
+    pub(super) root: gtk::Widget,
+    pub(super) notes: Page,
+    stack: adw::ViewStack,
+    snippets: gtk::Box,
+    shown: Cell<u64>,
+}
+
+impl Solo {
+    pub(super) fn new(win: &DesklinkWindow) -> Self {
+        let notes = Page::new(win);
+        let snippets = gtk::Box::builder()
+            .orientation(gtk::Orientation::Vertical)
+            .margin_top(12)
+            .margin_bottom(28)
+            .margin_start(18)
+            .margin_end(18)
+            .build();
+        let stack = adw::ViewStack::new();
+        stack.add_titled_with_icon(
+            &notes.root,
+            Some("notes"),
+            "Notes",
+            "desklink-edit-note-symbolic",
+        );
+        stack.add_titled_with_icon(
+            &gtk::ScrolledWindow::builder()
+                .hscrollbar_policy(gtk::PolicyType::Never)
+                .child(
+                    &adw::Clamp::builder()
+                        .maximum_size(720)
+                        .child(&snippets)
+                        .build(),
+                )
+                .build(),
+            Some("snippets"),
+            "Snippets",
+            "desklink-keep-symbolic",
+        );
+        let back = gtk::Button::builder()
+            .icon_name("go-previous-symbolic")
+            .tooltip_text("Back")
+            .build();
+        back.update_property(&[gtk::accessible::Property::Label("Back")]);
+        {
+            let win = win.downgrade();
+            back.connect_clicked(move |_| {
+                if let Some(win) = win.upgrade() {
+                    win.leave_solo();
+                }
+            });
+        }
+        // The switcher is in the header, or along the bottom when narrow
+        // (`apply_layout`).
+        let switcher = adw::ViewSwitcher::builder()
+            .stack(&stack)
+            .policy(adw::ViewSwitcherPolicy::Wide)
+            .build();
+        switcher.set_widget_name("solo-switcher");
+        let header = adw::HeaderBar::builder().title_widget(&switcher).build();
+        header.pack_start(&back);
+        // New note is the notes tab's action only.
+        header.pack_end(&notes.bar);
+        {
+            let add = notes.bar.clone();
+            stack.connect_visible_child_name_notify(move |stack| {
+                add.set_visible(stack.visible_child_name().as_deref() == Some("notes"));
+            });
+        }
+        let bar = adw::ViewSwitcherBar::builder().stack(&stack).build();
+        bar.set_widget_name("solo-bar");
+        let view = adw::ToolbarView::new();
+        view.add_top_bar(&header);
+        view.add_bottom_bar(&bar);
+        view.set_content(Some(&stack));
+        Self {
+            root: view.upcast(),
+            notes,
+            stack,
+            snippets,
+            shown: Cell::new(u64::MAX),
+        }
+    }
+
+    pub(super) fn show(&self, which: &str) {
+        self.stack.set_visible_child_name(which);
+        self.update();
+    }
+
+    pub(super) fn update(&self) {
+        self.notes.update();
+        let generation = notes::generation();
+        if self.shown.replace(generation) != generation {
+            super::clipboard::fill_snippets(&self.snippets);
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
 
     #[test]
     fn the_smart_views_pick_their_notes() {
-        let now = 100 * RECENT_MS;
+        let now = 100 * shared::RECENT_MS;
         let mut n = Note {
             modified: now - 1,
             ..Default::default()
@@ -2559,7 +2466,7 @@ mod tests {
         assert!(!View::Pinned.includes(&n, now) && !View::Archive.includes(&n, now));
         n.pinned = true;
         assert!(View::Pinned.includes(&n, now));
-        n.modified = now - RECENT_MS;
+        n.modified = now - shared::RECENT_MS;
         assert!(
             !View::Recent.includes(&n, now),
             "a week is no longer recent"
@@ -2727,106 +2634,5 @@ mod tests {
         notes::edit_note(&oldest, |n| n.pinned = false).unwrap();
         assert!(!notes::note(&oldest).unwrap().pinned);
         assert!(notes::notes().iter().all(|n| !n.pinned), "no pin left");
-    }
-}
-
-/// Notes and Snippets with no phone to show pages for (they are the user's,
-/// paired or not): its own view in the window, switched between the two.
-#[derive(Debug)]
-pub(super) struct Solo {
-    pub(super) root: gtk::Widget,
-    pub(super) notes: Page,
-    stack: adw::ViewStack,
-    snippets: gtk::Box,
-    shown: Cell<u64>,
-}
-
-impl Solo {
-    pub(super) fn new(win: &DesklinkWindow) -> Self {
-        let notes = Page::new(win);
-        let snippets = gtk::Box::builder()
-            .orientation(gtk::Orientation::Vertical)
-            .margin_top(12)
-            .margin_bottom(28)
-            .margin_start(18)
-            .margin_end(18)
-            .build();
-        let stack = adw::ViewStack::new();
-        stack.add_titled_with_icon(
-            &notes.root,
-            Some("notes"),
-            "Notes",
-            "desklink-edit-note-symbolic",
-        );
-        stack.add_titled_with_icon(
-            &gtk::ScrolledWindow::builder()
-                .hscrollbar_policy(gtk::PolicyType::Never)
-                .child(
-                    &adw::Clamp::builder()
-                        .maximum_size(720)
-                        .child(&snippets)
-                        .build(),
-                )
-                .build(),
-            Some("snippets"),
-            "Snippets",
-            "desklink-keep-symbolic",
-        );
-        let back = gtk::Button::builder()
-            .icon_name("go-previous-symbolic")
-            .tooltip_text("Back")
-            .build();
-        back.update_property(&[gtk::accessible::Property::Label("Back")]);
-        {
-            let win = win.downgrade();
-            back.connect_clicked(move |_| {
-                if let Some(win) = win.upgrade() {
-                    win.leave_solo();
-                }
-            });
-        }
-        // The switcher is in the header, or along the bottom when narrow
-        // (`apply_layout`).
-        let switcher = adw::ViewSwitcher::builder()
-            .stack(&stack)
-            .policy(adw::ViewSwitcherPolicy::Wide)
-            .build();
-        switcher.set_widget_name("solo-switcher");
-        let header = adw::HeaderBar::builder().title_widget(&switcher).build();
-        header.pack_start(&back);
-        // New note is the notes tab's action only.
-        header.pack_end(&notes.bar);
-        {
-            let add = notes.bar.clone();
-            stack.connect_visible_child_name_notify(move |stack| {
-                add.set_visible(stack.visible_child_name().as_deref() == Some("notes"));
-            });
-        }
-        let bar = adw::ViewSwitcherBar::builder().stack(&stack).build();
-        bar.set_widget_name("solo-bar");
-        let view = adw::ToolbarView::new();
-        view.add_top_bar(&header);
-        view.add_bottom_bar(&bar);
-        view.set_content(Some(&stack));
-        Self {
-            root: view.upcast(),
-            notes,
-            stack,
-            snippets,
-            shown: Cell::new(u64::MAX),
-        }
-    }
-
-    pub(super) fn show(&self, which: &str) {
-        self.stack.set_visible_child_name(which);
-        self.update();
-    }
-
-    pub(super) fn update(&self) {
-        self.notes.update();
-        let generation = notes::generation();
-        if self.shown.replace(generation) != generation {
-            super::clipboard::fill_snippets(&self.snippets);
-        }
     }
 }

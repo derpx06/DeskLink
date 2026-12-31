@@ -8,7 +8,7 @@
 //! AND the phone's address to sit on a subnet a local interface is directly
 //! attached to.
 
-use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
+use std::net::IpAddr;
 
 /// RFC 1918 and 169.254/16 (IPv4); fe80::/10 and fc00::/7 (IPv6). Not
 /// loopback, not CGNAT (100.64/10: a carrier's shared space), not global.
@@ -80,54 +80,10 @@ pub(crate) fn is_nearby(local: IpAddr, remote: IpAddr, interfaces: &[(IpAddr, u8
 
 /// Every address of every local interface, with its prefix length.
 pub(crate) fn local_interfaces() -> Vec<(IpAddr, u8)> {
-    let mut found = Vec::new();
-    let mut list: *mut libc::ifaddrs = std::ptr::null_mut();
-    // SAFETY: getifaddrs fills a linked list that freeifaddrs releases; only
-    // fields it documents are read, and every pointer is null-checked.
-    unsafe {
-        if libc::getifaddrs(&mut list) != 0 {
-            return found;
-        }
-        let mut entry = list;
-        while !entry.is_null() {
-            let current = &*entry;
-            if let (Some(ip), Some(mask)) = (
-                sockaddr_ip(current.ifa_addr),
-                sockaddr_ip(current.ifa_netmask),
-            ) {
-                found.push((ip, prefix_of(mask)));
-            }
-            entry = current.ifa_next;
-        }
-        libc::freeifaddrs(list);
-    }
-    found
-}
-
-/// # Safety
-/// `address` is null or points to a valid `sockaddr` of the family it names.
-unsafe fn sockaddr_ip(address: *const libc::sockaddr) -> Option<IpAddr> {
-    if address.is_null() {
-        return None;
-    }
-    match i32::from((*address).sa_family) {
-        libc::AF_INET => {
-            let v4 = &*(address as *const libc::sockaddr_in);
-            Some(IpAddr::V4(Ipv4Addr::from(u32::from_be(v4.sin_addr.s_addr))))
-        }
-        libc::AF_INET6 => {
-            let v6 = &*(address as *const libc::sockaddr_in6);
-            Some(IpAddr::V6(Ipv6Addr::from(v6.sin6_addr.s6_addr)))
-        }
-        _ => None,
-    }
-}
-
-fn prefix_of(mask: IpAddr) -> u8 {
-    match mask {
-        IpAddr::V4(mask) => u32::from(mask).count_ones() as u8,
-        IpAddr::V6(mask) => u128::from(mask).count_ones() as u8,
-    }
+    crate::sys::interfaces()
+        .into_iter()
+        .filter_map(|one| Some((one.ip, one.prefix?)))
+        .collect()
 }
 
 /// Parses a candidate's address as webrtcbin reports it (a bare IP, maybe

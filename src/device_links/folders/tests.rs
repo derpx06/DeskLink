@@ -241,27 +241,31 @@ fn names_that_another_system_cannot_hold_are_not_synced() {
     }
     assert!(bucket_path_ok("A/B", true) && bucket_path_ok("A/B/c.txt", false));
     assert!(!bucket_path_ok("A/B/C", true) && !bucket_path_ok("A/B/C/d.txt", false));
-    // Scanned from disk: listed with why, never synced.
-    let (base, root, worker) = scratch_bucket("bucket-names");
-    fs::write(root.join("ok.txt"), "1").unwrap();
-    fs::write(root.join("a:b.txt"), "1").unwrap();
-    fs::write(root.join("dot."), "1").unwrap();
-    // Not text (Linux allows it): listed too, not skipped in silence.
+    // Windows cannot even hold such a file.
+    #[cfg(unix)]
     {
-        use std::os::unix::ffi::OsStrExt;
-        fs::write(
-            root.join(std::ffi::OsStr::from_bytes(b"bad\xffname.txt")),
-            "1",
-        )
-        .unwrap();
+        // Scanned from disk: listed with why, never synced.
+        let (base, root, worker) = scratch_bucket("bucket-names");
+        fs::write(root.join("ok.txt"), "1").unwrap();
+        fs::write(root.join("a:b.txt"), "1").unwrap();
+        fs::write(root.join("dot."), "1").unwrap();
+        // Not text (Linux allows it): listed too, not skipped in silence.
+        {
+            use std::os::unix::ffi::OsStrExt;
+            fs::write(
+                root.join(std::ffi::OsStr::from_bytes(b"bad\xffname.txt")),
+                "1",
+            )
+            .unwrap();
+        }
+        let (found, _, _, skipped) = scan(&worker.pairs[0].pair).unwrap();
+        assert_eq!(found.keys().collect::<Vec<_>>(), ["ok.txt"]);
+        assert_eq!(skipped.len(), 3, "{skipped:?}");
+        assert!(skipped
+            .iter()
+            .all(|line| line.contains("the name can't sync")));
+        let _ = fs::remove_dir_all(&base);
     }
-    let (found, _, _, skipped) = scan(&worker.pairs[0].pair).unwrap();
-    assert_eq!(found.keys().collect::<Vec<_>>(), ["ok.txt"]);
-    assert_eq!(skipped.len(), 3, "{skipped:?}");
-    assert!(skipped
-        .iter()
-        .all(|line| line.contains("the name can't sync")));
-    let _ = fs::remove_dir_all(&base);
 }
 
 #[test]
@@ -270,6 +274,7 @@ fn depth_three_is_refused_and_reported_everywhere() {
     fs::create_dir_all(root.join("A/B/C/D")).unwrap();
     fs::write(root.join("A/B/ok.txt"), "x").unwrap();
     fs::write(root.join("A/B/C/deep.txt"), "x").unwrap();
+    #[cfg(unix)]
     std::os::unix::fs::symlink(base.join("elsewhere"), root.join("link")).unwrap();
     // From outside, in the Bucket folder: listed as not synced.
     let (found, _, _, skipped) = scan(&worker.pairs[0].pair).unwrap();
@@ -282,7 +287,7 @@ fn depth_three_is_refused_and_reported_everywhere() {
         .iter()
         .any(|line| line == "A/B/C (more than 2 folders deep)"));
     assert!(
-        skipped.iter().any(|line| line.starts_with("link (")),
+        cfg!(not(unix)) || skipped.iter().any(|line| line.starts_with("link (")),
         "links listed"
     );
     // From the phone: a deeper path is dropped, a dir entry needs no hash.
@@ -716,8 +721,11 @@ fn reading_never_creates_folders() {
         root.join("ghost/deep/x.txt")
     );
     assert!(!root.join("ghost").exists());
+    #[cfg(unix)]
     std::os::unix::fs::symlink(&base, root.join("link")).unwrap();
-    assert!(read_path(&root, "link/x").is_err() && read_path(&root, "../x").is_err());
+    #[cfg(unix)]
+    assert!(read_path(&root, "link/x").is_err());
+    assert!(read_path(&root, "../x").is_err());
     // A removal of a file in a folder that is not here: no folder made.
     let mut mine = entry("aaa", (1, 0));
     mine.size = 3;
@@ -1121,13 +1129,24 @@ fn a_file_over_1_gb_is_refused_with_the_documented_words() {
     assert_eq!(report.too_big, 1);
     assert_eq!(
         report.message().unwrap(),
-        "Files over 1 GiB can't go in the Bucket"
+        concat!(
+            "Files over 1 ",
+            crate::present::files::gib!(),
+            " can't go in the Bucket"
+        )
     );
     // In the Bucket folder from outside, and from the phone.
     fs::copy(&big, root.join("huge.bin")).unwrap();
     let (found, _, _, skipped) = scan(&worker.pairs[0].pair).unwrap();
     assert!(!found.contains_key("huge.bin"));
-    assert_eq!(skipped, ["huge.bin (over 1 GiB)"]);
+    assert_eq!(
+        skipped,
+        [concat!(
+            "huge.bin (over 1 ",
+            crate::present::files::gib!(),
+            ")"
+        )]
+    );
     let mut packet = NetworkPacket::new(PACKET_TYPE_FOLDERS);
     packet.set(
         "entries",
@@ -1196,10 +1215,11 @@ fn an_add_is_limited_in_items_and_bytes_and_the_bucket_is_full_at_10_gb() {
     );
     assert_eq!(adds.len(), 2);
     assert!(report.full);
-    assert!(report
-        .message()
-        .unwrap()
-        .contains("The Bucket is full (10 GiB)"));
+    assert!(report.message().unwrap().contains(concat!(
+        "The Bucket is full (10 ",
+        crate::present::files::gib!(),
+        ")"
+    )));
     // The item cap of a Bucket.
     let mut report = Report::default();
     let adds = collect_free(
@@ -1221,6 +1241,7 @@ fn adding_a_folder_copies_what_is_in_it_within_the_depth() {
     fs::create_dir_all(outside.join("Empty")).unwrap();
     fs::write(outside.join("Day 1/a.jpg"), "a").unwrap();
     fs::write(outside.join("Day 1/Raw/r.cr2"), "r").unwrap();
+    #[cfg(unix)]
     std::os::unix::fs::symlink(outside.join("Day 1/a.jpg"), outside.join("link.jpg")).unwrap();
     worker.handle(Message::Import {
         device: "phone-b".into(),
@@ -1610,6 +1631,7 @@ fn keeping_the_desks_version_without_a_trash_says_the_phones_copy_was_kept() {
     let _ = fs::remove_dir_all(&base);
 }
 
+#[cfg(unix)]
 /// A folder that cannot be listed is not an empty one: its files are kept
 /// in the scan (nothing is tombstoned, so nothing is deleted on the phone);
 /// a folder that is really gone still takes its files with it.
@@ -1746,13 +1768,25 @@ fn what_an_add_left_out_is_said_plainly() {
     for part in [
         "Added 3 items to the Bucket",
         "No.",
-        "Files over 1 GiB can't go in the Bucket (2)",
+        concat!(
+            "Files over 1 ",
+            crate::present::files::gib!(),
+            " can't go in the Bucket (2)"
+        ),
         "Some items were more than 2 folders deep and were left out (4)",
         "Some names can't sync, so they were left out (1)",
-        "The Bucket is full (10 GiB)",
+        concat!(
+            "The Bucket is full (10 ",
+            crate::present::files::gib!(),
+            ")"
+        ),
         "This computer is low on disk space",
         "Only 500 items can be added at once; 5 were left out",
-        "Only 5 GiB can be added at once; 1 were left out",
+        concat!(
+            "Only 5 ",
+            crate::present::files::gib!(),
+            " can be added at once; 1 were left out"
+        ),
         "2 items could not be moved",
         "Hidden and temporary items don't sync, so they were left out (6)",
         "2 items could not be copied",
@@ -2097,6 +2131,7 @@ fn removing_the_last_file_with_the_folder_still_there_is_applied() {
     let _ = fs::remove_dir_all(&base);
 }
 
+#[cfg(unix)]
 /// A folder that is gone, unreadable, or swapped for another is not a
 /// deliberate removal: nothing is tombstoned.
 #[test]
@@ -2483,7 +2518,9 @@ fn target_paths_stay_under_the_root_and_never_through_a_link() {
     fs::create_dir_all(&root).unwrap();
     let outside = root.with_extension("outside");
     fs::create_dir_all(&outside).unwrap();
+    #[cfg(unix)]
     std::os::unix::fs::symlink(&outside, root.join("link")).unwrap();
+    #[cfg(unix)]
     assert!(target_path(&root, "link/x").is_err());
     assert!(target_path(&root, "../x").is_err());
     let made = target_path(&root, "new/dir/file.txt").unwrap();
@@ -2891,6 +2928,7 @@ fn random_edits_on_both_sides_converge() {
 /// Names that differ only in case, files and folders alike: the one that
 /// sorts first in byte order syncs; the others (and what is below them)
 /// are listed, never offered.
+#[cfg(target_os = "linux")]
 #[test]
 fn a_scan_syncs_the_first_of_names_that_differ_only_in_case() {
     let (_base, root, worker) = scratch_bucket("bucket-case-scan");
@@ -2962,6 +3000,7 @@ fn a_manifest_with_two_paths_that_differ_only_in_case_loses_the_later() {
 /// The desk's own copy of the later name is listed as not synced and is
 /// never an item, so it cannot read "Waiting…"; once the first name is
 /// gone the other syncs.
+#[cfg(target_os = "linux")]
 #[test]
 fn the_later_name_is_not_synced_never_waiting_and_syncs_once_alone() {
     let (_base, root, mut worker) = scratch_bucket("bucket-case-ui");
@@ -2998,6 +3037,7 @@ const CASE_LOSERS: [&str; 3] = ["a.txt", "é", "dir"];
 
 /// Golden: the shared case-clash vector, from a disk scan and from a
 /// manifest alike.
+#[cfg(target_os = "linux")]
 #[test]
 fn the_shared_case_clash_vector_gives_the_same_winners_everywhere() {
     let (_base, root, worker) = scratch_bucket("bucket-case-vector");
@@ -3039,6 +3079,7 @@ fn the_shared_case_clash_vector_gives_the_same_winners_everywhere() {
 /// A phone path that clashes in case with one the desk already has is
 /// never downloaded, whichever name would sort first; the desk's entry
 /// and file are left alone and the phone's is listed as not synced.
+#[cfg(target_os = "linux")]
 #[test]
 fn a_phone_path_that_clashes_with_a_desk_path_is_never_downloaded() {
     // (desk has, phone sends): the phone's loses, then the phone's would win.

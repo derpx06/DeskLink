@@ -6,7 +6,6 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.text.format.DateUtils
-import android.text.format.Formatter
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -122,7 +121,7 @@ internal class UpdateUi(
             beta = store.channel(Version.parseLenient(BuildConfig.VERSION_NAME) ?: Version(0, 0, 0)) == Channel.BETA,
             notes = c.notes,
             source = source,
-            sizeText = c.size?.takeIf { it > 0 }?.let { Formatter.formatShortFileSize(context, it) },
+            sizeText = c.size?.takeIf { it > 0 }?.let { org.desklink.mobile.helpers.Sizes.iec(it) },
             sha256 = c.apkSha256,
             required = required,
             requiredReason = c.requiredReason,

@@ -200,6 +200,21 @@ class DeviceTest {
         Assert.assertNotNull(device.deviceInfo.certificate)
     }
 
+    /** A computer that sends no caps, or none of the "cannot" ones, is treated as before; one that says it cannot is believed. */
+    @Test
+    fun whatAComputerCannotDoComesFromItsCaps() {
+        val none = listOf("extend.none", "mic.none", "unlock.none", "dnd.none")
+        val device = Device(context, "testDevice")
+        none.forEach { Assert.assertFalse(it, device.cannot(it)) }
+        device.updateDeviceInfo(device.deviceInfo.copy(caps = setOf("files", "notes")))
+        none.forEach { Assert.assertFalse(it, device.cannot(it)) }
+        device.updateDeviceInfo(device.deviceInfo.copy(caps = none.toSet() + "files"))
+        none.forEach { Assert.assertTrue(it, device.cannot(it)) }
+        Assert.assertEquals(none.toSet(), device.lacks)
+        device.updateDeviceInfo(device.deviceInfo.copy(caps = null))
+        none.forEach { Assert.assertFalse(it, device.cannot(it)) }
+    }
+
     @Test
     @Throws(CertificateException::class)
     fun testPairingDone() {

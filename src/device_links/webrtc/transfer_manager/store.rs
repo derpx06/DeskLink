@@ -139,7 +139,7 @@ impl Store {
         // `~/Downloads` on another disk) is resolved once, here, and the real
         // directory is what files go into; the check against a link swapped
         // in later then applies to that real directory.
-        let destination_root = fs::canonicalize(&destination_root)
+        let destination_root = crate::sys::real_path(&destination_root)
             .map_err(|error| format!("Could not resolve DeskLink download directory: {error}"))?;
         ensure_directory_not_symlink(&destination_root)?;
         note_state_root(&state_root);
@@ -279,7 +279,7 @@ impl Store {
         // The file is new: its data and length are all there is to persist.
         file.sync_data()
             .map_err(|error| format!("Could not persist DeskLink transfer state: {error}"))?;
-        fs::rename(temporary, path).map_err(|error| {
+        crate::sys::replace_file(&temporary, &path).map_err(|error| {
             format!("Could not atomically update DeskLink transfer state: {error}")
         })?;
         if sync_dir {
@@ -416,7 +416,7 @@ impl Store {
             }
             // Under the new name: the partial file first, then the sidecar and
             // the checkpoint (which never claim more than the file holds).
-            fs::rename(self.part_path(old)?, self.part_path(id)?)
+            crate::sys::replace_file(&self.part_path(old)?, &self.part_path(id)?)
                 .map_err(|error| format!("Could not carry on a partial download: {error}"))?;
             let mut moved = held;
             moved.transfer_id = id.to_string();
@@ -570,6 +570,10 @@ impl Store {
         } else {
             filename
         };
+        #[cfg(windows)]
+        let allowed = crate::core::file_protocol::windows_name(filename);
+        #[cfg(windows)]
+        let filename = allowed.as_str();
         let taken = |name: &str| -> Result<bool, String> {
             Ok(fs::symlink_metadata(self.destination_path(name)?).is_ok())
         };
@@ -641,7 +645,7 @@ impl Store {
                     // The partials are 0600; a finished download is an
                     // ordinary file (0666 minus the umask), whichever way it
                     // was put in place.
-                    set_download_mode(&target);
+                    crate::sys::make_shared(&target);
                     if let Err(error) = sync_directory(&self.destination_root) {
                         debug_log!("[DeskLink] {error}");
                     }
@@ -682,22 +686,13 @@ impl Store {
     /// The room for a receive: the less of the state folder's and the
     /// Downloads folder's (they can be on different filesystems).
     pub fn free_bytes(&self) -> Option<u64> {
-        let state = free_on(&self.state_root);
-        let downloads = free_on(&self.destination_root);
+        let state = crate::sys::free_on(&self.state_root);
+        let downloads = crate::sys::free_on(&self.destination_root);
         match (state, downloads) {
             (Some(a), Some(b)) => Some(a.min(b)),
             (a, b) => a.or(b),
         }
     }
-}
-
-fn free_on(dir: &Path) -> Option<u64> {
-    use std::os::unix::ffi::OsStrExt;
-    let path = std::ffi::CString::new(dir.as_os_str().as_bytes()).ok()?;
-    let mut stat: libc::statvfs = unsafe { std::mem::zeroed() };
-    // SAFETY: `path` is a valid C string and `stat` a valid out pointer.
-    let status = unsafe { libc::statvfs(path.as_ptr(), &mut stat) };
-    (status == 0).then(|| (stat.f_bavail as u64).saturating_mul(stat.f_frsize as u64))
 }
 
 /// The hidden file a copy is staged in beside its target: one per transfer
@@ -980,52 +975,27 @@ fn place_file(
         Err(error) if error.kind() == ErrorKind::AlreadyExists => Err(error),
         // No hard links here either: a rename, once nothing is in the way.
         // (A dangling link at the target is something in the way.)
-        Err(_) if fs::symlink_metadata(target).is_err() => fs::rename(&staged, target),
+        Err(_) if fs::symlink_metadata(target).is_err() => {
+            crate::sys::replace_file(&staged, target)
+        }
         Err(error) => Err(error),
     });
     let _ = fs::remove_file(&staged);
     placed
 }
 
-/// This process's umask, from `/proc` (reading it with `umask(2)` would
-/// change it for a moment, for every thread).
-fn current_umask() -> u32 {
-    fs::read_to_string("/proc/self/status")
-        .ok()
-        .and_then(|status| {
-            status
-                .lines()
-                .find_map(|line| line.strip_prefix("Umask:"))
-                .and_then(|value| u32::from_str_radix(value.trim(), 8).ok())
-        })
-        .unwrap_or(0o022)
-}
-
-/// The mode of a delivered file: `0666 & !umask`.
-pub(super) fn download_mode() -> u32 {
-    0o666 & !current_umask()
-}
-
-fn set_download_mode(path: &Path) {
-    use std::os::unix::fs::PermissionsExt;
-    let _ = fs::set_permissions(path, fs::Permissions::from_mode(download_mode()));
-}
-
 /// Why a hard link may be refused for a reason a copy gets round.
 fn cannot_link(error: &std::io::Error) -> bool {
-    matches!(
-        error.raw_os_error(),
-        Some(libc::EXDEV) | Some(libc::EPERM) | Some(libc::ENOTSUP) | Some(libc::EMLINK)
-    ) || error.kind() == ErrorKind::CrossesDevices
+    crate::sys::cannot_link(error) || error.kind() == ErrorKind::CrossesDevices
 }
 
 /// What went wrong, for a person: no room, not allowed, or the system's words.
 pub(super) fn plain_io(action: &str, error: &std::io::Error) -> String {
-    match error.raw_os_error() {
-        Some(libc::ENOSPC) | Some(libc::EDQUOT) => {
+    match error.kind() {
+        ErrorKind::StorageFull | ErrorKind::QuotaExceeded => {
             format!("There is no room to {action}. Free some space and try again.")
         }
-        Some(libc::EACCES) | Some(libc::EPERM) | Some(libc::EROFS) => {
+        ErrorKind::PermissionDenied | ErrorKind::ReadOnlyFilesystem => {
             format!("DeskLink is not allowed to {action} in the downloads folder.")
         }
         _ => format!("Could not {action}: {error}"),
@@ -1103,8 +1073,7 @@ pub(super) fn ensure_regular_file(path: &Path) -> Result<(), String> {
 }
 
 pub(super) fn sync_directory(path: &Path) -> Result<(), String> {
-    File::open(path)
-        .and_then(|directory| directory.sync_all())
+    crate::sys::sync_dir(path)
         .map_err(|error| format!("Could not persist DeskLink transfer directory: {error}"))
 }
 
@@ -1122,7 +1091,7 @@ pub(super) fn is_storage_full(error: &std::io::Error) -> bool {
     matches!(
         error.kind(),
         ErrorKind::StorageFull | ErrorKind::QuotaExceeded
-    ) || matches!(error.raw_os_error(), Some(libc::ENOSPC | libc::EDQUOT))
+    )
 }
 
 /// What to show for a peer's error. It is the other device's text, so it is
@@ -1456,8 +1425,11 @@ mod tests {
         fs::write(&path, serde_json::to_vec(&unsafe_name).unwrap()).unwrap();
         assert!(store.load_receive(ID).unwrap().is_none());
         // A symlink where the checkpoint belongs is not a checkpoint.
-        std::os::unix::fs::symlink("/etc/hostname", &path).unwrap();
-        assert!(store.load_receive(ID).unwrap().is_none());
+        #[cfg(unix)]
+        {
+            std::os::unix::fs::symlink("/etc/hostname", &path).unwrap();
+            assert!(store.load_receive(ID).unwrap().is_none());
+        }
         let _ = fs::remove_dir_all(base);
     }
 
@@ -1484,7 +1456,7 @@ mod tests {
             filename: "a.txt".to_string(),
             total_size: 3,
             mtime: 5,
-            source: PathBuf::from("/home/me/a.txt"),
+            source: std::env::temp_dir().join("a.txt"),
             history: true,
             clipboard_mime: None,
             folder: None,
@@ -1583,7 +1555,7 @@ mod tests {
             filename: "a.txt".to_string(),
             total_size: 3,
             mtime: 5,
-            source: PathBuf::from("/home/me/a.txt"),
+            source: std::env::temp_dir().join("a.txt"),
             history: true,
             clipboard_mime: None,
             folder: None,
@@ -1636,7 +1608,7 @@ mod tests {
             filename: "a.txt".to_string(),
             total_size: 3,
             mtime: 5,
-            source: PathBuf::from("/home/me/a.txt"),
+            source: std::env::temp_dir().join("a.txt"),
             history: true,
             clipboard_mime: None,
             folder: None,
@@ -1682,11 +1654,14 @@ mod tests {
             "README (2)"
         );
         // A dangling symlink occupies a name too.
-        std::os::unix::fs::symlink("/nonexistent", downloads.join("dangling.txt")).unwrap();
-        assert_eq!(
-            store.available_destination_name("dangling.txt").unwrap(),
-            "dangling (2).txt"
-        );
+        #[cfg(unix)]
+        {
+            std::os::unix::fs::symlink("/nonexistent", downloads.join("dangling.txt")).unwrap();
+            assert_eq!(
+                store.available_destination_name("dangling.txt").unwrap(),
+                "dangling (2).txt"
+            );
+        }
         let _ = fs::remove_dir_all(base);
     }
 
@@ -1726,6 +1701,7 @@ mod tests {
         let _ = fs::remove_dir_all(base);
     }
 
+    #[cfg(unix)]
     #[test]
     fn a_symlink_at_the_destination_is_never_followed_or_replaced() {
         let (store, base) = store("symlink-destination");
@@ -1745,6 +1721,7 @@ mod tests {
         let _ = fs::remove_dir_all(base);
     }
 
+    #[cfg(unix)]
     #[test]
     fn a_symlink_planted_at_a_temporary_path_is_never_written_through() {
         let (store, base) = store("symlink-tmp");
@@ -1785,6 +1762,7 @@ mod tests {
         let _ = fs::remove_dir_all(base);
     }
 
+    #[cfg(unix)]
     #[test]
     fn a_symlinked_state_directory_is_refused_and_a_symlinked_downloads_one_is_resolved() {
         let base = root("symlink-dirs");
@@ -1797,7 +1775,7 @@ mod tests {
         let store = Store::new(base.join("state"), base.join("link")).unwrap();
         assert_eq!(
             store.destination_path("a.bin").unwrap(),
-            fs::canonicalize(&real).unwrap().join("a.bin")
+            crate::sys::real_path(&real).unwrap().join("a.bin")
         );
         let _ = fs::remove_dir_all(base);
     }
@@ -1850,8 +1828,8 @@ mod tests {
 
     #[test]
     fn a_full_disk_is_recognised() {
-        assert!(is_storage_full(&std::io::Error::from_raw_os_error(
-            libc::ENOSPC
+        assert!(is_storage_full(&std::io::Error::from(
+            ErrorKind::QuotaExceeded
         )));
         assert!(is_storage_full(&std::io::Error::from(
             ErrorKind::StorageFull

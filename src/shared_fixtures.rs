@@ -169,7 +169,7 @@ fn the_webrtc_profile_is_the_phones_and_the_removed_types_stay_out() {
         .map(|name| name.to_string())
         .collect();
     ours.sort();
-    assert_eq!(ours.len(), 38);
+    assert_eq!(ours.len(), 39);
     assert_eq!(ours, strings(&f["desk"]), "the desk's profile");
     assert_eq!(ours, strings(&f["phone"]), "and the device's, equal today");
 
@@ -386,7 +386,7 @@ fn the_wire_values_are_the_desks() {
     // turned on, or stopped by Android after it ran. Each worded apart.
     let denials = &f["controlDenials"];
     for (key, stopped) in [("accessibilityOff", false), ("stoppedByAndroid", true)] {
-        let notice = crate::remote_control::denial_words(denials[key].as_str().unwrap(), "P");
+        let notice = crate::viewer::denial_words(denials[key].as_str().unwrap(), "P");
         assert_eq!(
             notice.contains("is not running"),
             stopped,
@@ -394,9 +394,9 @@ fn the_wire_values_are_the_desks() {
         );
         assert!(notice.contains("accessibility service"), "{key}: {notice}");
     }
-    let catch_all = crate::remote_control::typing_words("?", "P");
+    let catch_all = crate::viewer::typing_words("?", "P");
     for code in codes {
-        let words = crate::remote_control::typing_words(&code, "P");
+        let words = crate::viewer::typing_words(&code, "P");
         assert_eq!(words == catch_all, code == TYPING_TEXT_REFUSED, "{code}");
     }
 

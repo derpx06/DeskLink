@@ -458,13 +458,8 @@ pub(crate) fn phone_art(data: &str) -> Option<PhoneArt> {
 
 /// `$XDG_RUNTIME_DIR/desklink/art/<id>.jpg`, for the MPRIS `artUrl`.
 fn write_phone_art(id: &str, jpeg: &[u8]) -> Option<std::path::PathBuf> {
-    use std::os::unix::fs::DirBuilderExt;
     let dir = gtk::glib::user_runtime_dir().join("desklink").join("art");
-    std::fs::DirBuilder::new()
-        .recursive(true)
-        .mode(0o700)
-        .create(&dir)
-        .ok()?;
+    crate::sys::private_dir_builder().create(&dir).ok()?;
     let file = dir.join(format!("{id}.jpg"));
     std::fs::write(&file, jpeg).ok()?;
     Some(file)
@@ -687,6 +682,7 @@ mod tests {
         );
     }
 
+    #[cfg(unix)]
     /// A FIFO (or anything not a regular file) is refused before it can block
     /// the art thread for ever.
     #[test]

@@ -24,10 +24,13 @@ use std::rc::Rc;
 use adw::prelude::*;
 use gtk::{gdk, gio, glib};
 
+#[cfg(test)]
 use super::super::notes_md::Edit;
-use super::super::ui_kit;
-use super::{popover_item, Editor, TEXT_WIDTH};
+use super::super::{own_drop, ui_kit, Drag};
+use super::{popover_item, Editor, LINE_GAP, TEXT_WIDTH};
 use crate::device_links::notes::{self, AttRef};
+use crate::present::notes::att::{add_lines, insert_edit, line_start, renamed_line, status_words};
+pub(super) use crate::present::notes::att::{delete_edit, without_refs};
 
 /// The space between a card and the next line.
 const GAP: i32 = 12;
@@ -153,7 +156,7 @@ pub(super) fn state_key(line: &str) -> u64 {
     })
 }
 
-/// Hides the reference line and reserves the card's height under it (Live
+/// Hides the reference line and reserves the card's height above it (Live
 /// mode, called by the styling). `false` when `line` is not a reference.
 pub(super) fn style(buffer: &gtk::TextBuffer, number: i32, line: &str) -> bool {
     let Some(reference) = notes::parse_ref(line) else {
@@ -169,7 +172,7 @@ pub(super) fn style(buffer: &gtk::TextBuffer, number: i32, line: &str) -> bool {
     let name = format!("att-{}", slot_for(&reference));
     let tag = table.lookup(&name).unwrap_or_else(|| {
         let tag = gtk::TextTag::new(Some(&name));
-        tag.set_pixels_below_lines(slot_for(&reference));
+        tag.set_pixels_above_lines(slot_for(&reference));
         tag.set_editable(false);
         table.add(&tag);
         tag
@@ -179,160 +182,6 @@ pub(super) fn style(buffer: &gtk::TextBuffer, number: i32, line: &str) -> bool {
     }
     buffer.apply_tag(&tag, &start, &end);
     true
-}
-
-// ── Pure edits ─────────────────────────────────────────────────────────────
-
-/// The char offset where line `index` of `text` starts.
-fn line_start(lines: &[&str], index: usize) -> usize {
-    lines[..index].iter().map(|l| l.chars().count() + 1).sum()
-}
-
-/// What Backspace or Delete (`forward`) does at char `caret` of `text` when a
-/// reference line is involved: the whole line goes (with one newline), so a
-/// card is removed as a unit and its text never half-deleted. `None` when no
-/// reference line is touched.
-pub(super) fn delete_edit(text: &str, caret: usize, forward: bool) -> Option<Edit> {
-    let lines: Vec<&str> = text.split('\n').collect();
-    let mut at = 0;
-    let mut index = 0;
-    for (i, line) in lines.iter().enumerate() {
-        let len = line.chars().count();
-        if caret <= at + len {
-            index = i;
-            break;
-        }
-        at += len + 1;
-        index = i;
-    }
-    let column = caret - at;
-    let is_ref = |i: usize| lines.get(i).is_some_and(|l| notes::parse_ref(l).is_some());
-    let target = if is_ref(index) {
-        index
-    } else if !forward && column == 0 && index > 0 && is_ref(index - 1) {
-        index - 1
-    } else if forward && column == lines[index].chars().count() && is_ref(index + 1) {
-        index + 1
-    } else {
-        return None;
-    };
-    let start = line_start(&lines, target);
-    let len = lines[target].chars().count();
-    // The newline after it; the last line takes the one before.
-    let (from, to) = if target + 1 < lines.len() {
-        (start, start + len + 1)
-    } else if start > 0 {
-        (start - 1, start + len)
-    } else {
-        (start, start + len)
-    };
-    Some(Edit {
-        start: from,
-        end: to,
-        text: String::new(),
-        select: (from, from),
-    })
-}
-
-/// `lines` at the end of `body`, each on its own line.
-fn add_lines(body: &mut String, lines: &[String]) {
-    if !body.is_empty() && !body.ends_with('\n') {
-        body.push('\n');
-    }
-    body.push_str(&lines.join("\n"));
-}
-
-/// Puts `lines` (reference lines) after the line the caret is on: on an empty
-/// line they take its place. A blank line follows when they end the text, so
-/// the person can keep typing.
-pub(super) fn insert_edit(text: &str, caret: usize, lines: &[String]) -> Edit {
-    let all: Vec<&str> = text.split('\n').collect();
-    let mut at = 0;
-    let mut index = 0;
-    for (i, line) in all.iter().enumerate() {
-        let len = line.chars().count();
-        index = i;
-        if caret <= at + len {
-            break;
-        }
-        at += len + 1;
-    }
-    let current = all[index];
-    let end = at + current.chars().count();
-    let joined = lines.join("\n");
-    let last = index + 1 == all.len();
-    let (start, mut text) = if current.is_empty() {
-        (at, joined)
-    } else {
-        (end, format!("\n{joined}"))
-    };
-    if last {
-        text.push('\n');
-    }
-    let caret_after = start + text.chars().count();
-    Edit {
-        start,
-        end: start,
-        text,
-        select: (caret_after, caret_after),
-    }
-}
-
-/// Renames the reference on a line: only its text changes (`name` is cleaned:
-/// one line, at most 80 characters).
-pub(super) fn renamed_line(reference: &AttRef, name: &str) -> String {
-    let name: String = name
-        .chars()
-        .map(|c| if c.is_control() { ' ' } else { c })
-        .take(80)
-        .collect();
-    notes::format_ref(&AttRef {
-        image: reference.image,
-        name: name.trim().to_string(),
-        hash: reference.hash.clone(),
-    })
-}
-
-/// `text` without its attachment lines (for the counts, Copy and the like:
-/// the words a person wrote).
-pub(super) fn without_refs(text: &str) -> String {
-    if !text.contains("desklink-attachment:") {
-        return text.to_string();
-    }
-    text.split('\n')
-        .filter(|line| notes::parse_ref(line).is_none())
-        .collect::<Vec<_>>()
-        .join("\n")
-}
-
-/// "3 files" / "1 file".
-fn files_words(count: usize) -> String {
-    format!("{count} {}", if count == 1 { "file" } else { "files" })
-}
-
-/// The status line of a note's attachments (`None`: nothing to say).
-pub(super) fn status_words(status: &notes::NoteStatus) -> Option<String> {
-    if status.failed > 0 {
-        Some(format!(
-            "{} of {} could not be fetched",
-            files_words(status.failed),
-            status.total
-        ))
-    } else if status.syncing > 0 {
-        Some(format!(
-            "Syncing {} of {}",
-            status.syncing,
-            files_words(status.total)
-        ))
-    } else if status.waiting > 0 {
-        Some(format!(
-            "Waiting for the device to send {} of {}",
-            status.waiting,
-            files_words(status.total)
-        ))
-    } else {
-        None
-    }
 }
 
 /// A short size: "1.4 MB".
@@ -600,17 +449,26 @@ impl Editor {
         let body = self.body.clone();
         drop.connect_enter(move |_, _, _| {
             body.add_css_class("dl-att-drop");
+            own_drop(body.upcast_ref(), Drag::Over);
             gdk::DragAction::COPY
         });
         let body = self.body.clone();
-        drop.connect_leave(move |_| body.remove_css_class("dl-att-drop"));
-        let (weak, body) = (Rc::downgrade(self), self.body.clone());
-        drop.connect_drop(move |_, value, _, _| {
+        drop.connect_leave(move |_| {
             body.remove_css_class("dl-att-drop");
+            own_drop(body.upcast_ref(), Drag::Left);
+        });
+        let (weak, body) = (Rc::downgrade(self), self.body.clone());
+        drop.connect_drop(move |_, value, x, y| {
+            body.remove_css_class("dl-att-drop");
+            own_drop(body.upcast_ref(), Drag::Dropped);
             let Ok(list) = value.get::<gdk::FileList>() else {
                 return false;
             };
             let paths: Vec<PathBuf> = list.files().iter().filter_map(|file| file.path()).collect();
+            // On the line they were dropped on, not where the cursor happened to be.
+            let (_, y) =
+                body.window_to_buffer_coords(gtk::TextWindowType::Widget, x as i32, y as i32);
+            body.buffer().place_cursor(&body.line_at_y(y).0);
             if let Some(editor) = weak.upgrade() {
                 editor.attach_paths(paths);
             }
@@ -698,8 +556,8 @@ impl Editor {
             let card = &cards[used];
             card.shared.line.set(number as i32);
             card.show(self, &reference, column);
-            self.body
-                .move_overlay(&card.widget, self.side.get(), rect.y() + 2);
+            let top = rect.y() - slot_for(&reference) + LINE_GAP + 2;
+            self.body.move_overlay(&card.widget, self.side.get(), top);
             card.widget.set_visible(true);
             used += 1;
         }
@@ -1560,7 +1418,7 @@ mod tests {
         let a = line('a');
         assert_eq!(without_refs(&format!("one\n{a}\ntwo")), "one\ntwo");
         assert_eq!(without_refs("plain"), "plain");
-        assert_eq!(crate::window::notes::plain_words(&a), "p");
+        assert_eq!(crate::present::notes::plain_words(&a), "p");
     }
 
     #[test]

@@ -10,7 +10,9 @@
 //! Control), which records [`DESK_APPROVAL`] in memory — gone on restart,
 //! unpairing or a new certificate, exactly like a remembered portal grant.
 
-use std::cell::Cell;
+use std::cell::{Cell, RefCell};
+use std::collections::VecDeque;
+use std::time::{Duration, Instant};
 
 use x11rb::connection::{Connection, RequestConnection as _};
 use x11rb::cookie::VoidCookie;
@@ -20,9 +22,7 @@ use x11rb::rust_connection::RustConnection;
 
 use super::remote_desktop_portal::{DesktopSession, PortalStream};
 
-/// The remembered "approved at the desk" grant for the X11 path, stored where
-/// a portal restore token would be (`config::remote_desktop_token`).
-pub(crate) const DESK_APPROVAL: &str = "desklink-x11-desk-approval";
+pub(crate) use super::desktop_session::DESK_APPROVAL;
 
 /// One wheel click in the portal's smooth-scroll units (mutter's step).
 const SCROLL_STEP: f64 = 10.0;
@@ -30,6 +30,10 @@ const SCROLL_STEP: f64 = 10.0;
 /// otherwise be 200 clicks.
 const MAX_SCROLL_CLICKS: i32 = 20;
 const XK_SHIFT_L: u32 = 0xffe1;
+/// How long a borrowed key keeps its character after its last use. An app reads
+/// the mapping when it gets to the key, not when the key was pressed: one that is
+/// changed sooner types the next character twice ("本本" for "日本").
+const BORROWED_REST: Duration = Duration::from_millis(100);
 
 /// Whether desktop shares should use this module instead of the portal.
 pub(crate) fn wanted() -> bool {
@@ -84,13 +88,44 @@ impl Keymap {
         })
     }
 
-    /// The last keycode with nothing on it, free to borrow for a character
-    /// the layout cannot type.
-    fn spare(&self) -> Option<u8> {
+    /// The keycodes with nothing on them, free to borrow for characters the
+    /// layout cannot type (14 on a usual one).
+    fn spares(&self) -> Vec<u8> {
         self.rows()
             .filter(|(_, row)| row.iter().all(|&keysym| keysym == 0))
             .map(|(keycode, _)| keycode)
-            .last()
+            .collect()
+    }
+}
+
+/// The spare keycodes, and the characters now on them.
+struct Borrowed {
+    free: Vec<u8>,
+    /// Keycode, keysym and last use, the longest unused first.
+    used: VecDeque<(u8, u32, Instant)>,
+}
+
+impl Borrowed {
+    /// The keycode for `keysym`, whether it must be put there first, and how long
+    /// to wait before that. `None` when the layout has no free key at all.
+    fn key(&mut self, keysym: u32, now: Instant) -> Option<(u8, bool, Duration)> {
+        let known = self.used.iter().position(|(_, on, _)| *on == keysym);
+        let (keycode, wait) = match (known, self.free.pop()) {
+            (Some(at), free) => {
+                self.free.extend(free);
+                (self.used.remove(at)?.0, Duration::ZERO)
+            }
+            (None, Some(free)) => (free, Duration::ZERO),
+            (None, None) => {
+                let (keycode, _, last) = self.used.pop_front()?;
+                (
+                    keycode,
+                    (last + BORROWED_REST).saturating_duration_since(now),
+                )
+            }
+        };
+        self.used.push_back((keycode, keysym, now + wait));
+        Some((keycode, known.is_none(), wait))
     }
 }
 
@@ -120,8 +155,7 @@ pub(crate) struct X11Desktop {
     height: i32,
     xtest: bool,
     keymap: Keymap,
-    /// The keysym currently borrowed onto `keymap.spare()`, if any.
-    borrowed: Cell<Option<u32>>,
+    borrowed: RefCell<Borrowed>,
     motion_rest: Cell<(f64, f64)>,
     scroll_rest: Cell<(f64, f64)>,
 }
@@ -165,18 +199,22 @@ impl X11Desktop {
                 "[DeskLink] This X server has no XTest extension: the device can watch this desktop but not control it"
             );
         }
+        let keymap = Keymap {
+            min_keycode,
+            per_keycode: mapping.keysyms_per_keycode,
+            keysyms: mapping.keysyms,
+        };
         Ok(Self {
             conn,
             root,
             width,
             height,
             xtest,
-            keymap: Keymap {
-                min_keycode,
-                per_keycode: mapping.keysyms_per_keycode,
-                keysyms: mapping.keysyms,
-            },
-            borrowed: Cell::new(None),
+            borrowed: RefCell::new(Borrowed {
+                free: keymap.spares(),
+                used: VecDeque::new(),
+            }),
+            keymap,
             motion_rest: Cell::new((0.0, 0.0)),
             scroll_rest: Cell::new((0.0, 0.0)),
         })
@@ -220,28 +258,31 @@ impl X11Desktop {
         self.fake(xproto::BUTTON_RELEASE_EVENT, button, 0, 0)
     }
 
-    /// Puts `keysym` on the spare keycode (as xdotool does) for a character
+    /// Puts `keysym` on a spare keycode (as xdotool does) for a character
     /// the layout has no key for.
-    // ponytail: one borrowed keycode, and clients see the remap through an
-    // async MappingNotify; a fast run of unmapped characters can race it.
     fn borrow_keycode(&self, keysym: u32) -> Result<u8, String> {
-        let keycode = self
-            .keymap
-            .spare()
+        let (keycode, new, wait) = self
+            .borrowed
+            .borrow_mut()
+            .key(keysym, Instant::now())
             .ok_or("The X keyboard layout has no free key to type this character with")?;
-        if self.borrowed.get() != Some(keysym) {
-            let per = self.keymap.per_keycode.max(1);
-            let keysyms = vec![keysym; usize::from(per)];
-            self.sent(self.conn.change_keyboard_mapping(1, keycode, per, &keysyms))?;
+        if new {
+            std::thread::sleep(wait);
+            self.put(keycode, keysym)?;
             // A round trip, so the mapping is in place before the key press.
             self.conn
                 .get_input_focus()
                 .map_err(|error| error.to_string())?
                 .reply()
                 .map_err(|error| error.to_string())?;
-            self.borrowed.set(Some(keysym));
         }
         Ok(keycode)
+    }
+
+    fn put(&self, keycode: u8, keysym: u32) -> Result<(), String> {
+        let per = self.keymap.per_keycode.max(1);
+        let keysyms = vec![keysym; usize::from(per)];
+        self.sent(self.conn.change_keyboard_mapping(1, keycode, per, &keysyms))
     }
 }
 
@@ -355,15 +396,9 @@ impl DesktopSession for X11Desktop {
 
 impl Drop for X11Desktop {
     fn drop(&mut self) {
-        // Give the borrowed keycode back to the layout.
-        if let (Some(_), Some(keycode)) = (self.borrowed.get(), self.keymap.spare()) {
-            let per = self.keymap.per_keycode.max(1);
-            let _ = self.sent(self.conn.change_keyboard_mapping(
-                1,
-                keycode,
-                per,
-                &vec![0; usize::from(per)],
-            ));
+        // Give the borrowed keycodes back to the layout.
+        for (keycode, _, _) in &self.borrowed.borrow().used {
+            let _ = self.put(*keycode, 0);
         }
     }
 }
@@ -391,7 +426,36 @@ mod tests {
         assert_eq!(map.lookup(XK_SHIFT_L), Some((10, false)));
         assert_eq!(map.lookup(0x20ac), None); // € is not on this layout
         assert_eq!(map.lookup(0), None);
-        assert_eq!(map.spare(), Some(11));
+        assert_eq!(map.spares(), [11]);
+    }
+
+    #[test]
+    fn a_borrowed_key_is_not_changed_while_an_app_may_still_read_it() {
+        let mut keys = Borrowed {
+            free: vec![97, 8],
+            used: VecDeque::new(),
+        };
+        let start = Instant::now();
+        let after = |ms| start + Duration::from_millis(ms);
+        // Two characters in one go sit on two keys ...
+        assert_eq!(keys.key(0x65e5, start), Some((8, true, Duration::ZERO)));
+        assert_eq!(keys.key(0x672c, start), Some((97, true, Duration::ZERO)));
+        // ... the release finds the key of its press ...
+        assert_eq!(keys.key(0x65e5, after(1)), Some((8, false, Duration::ZERO)));
+        // ... and a third waits until the longest unused one has rested.
+        assert_eq!(
+            keys.key(0x8a9e, after(30)),
+            Some((97, true, Duration::from_millis(70)))
+        );
+        assert_eq!(
+            keys.key(0x20ac, after(500)),
+            Some((8, true, Duration::ZERO))
+        );
+        let mut none = Borrowed {
+            free: vec![],
+            used: VecDeque::new(),
+        };
+        assert_eq!(none.key(0x20ac, start), None);
     }
 
     #[test]

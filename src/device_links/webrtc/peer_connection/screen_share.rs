@@ -18,7 +18,7 @@ impl DesktopWebRtcPeer {
     pub(crate) fn start_desktop_screen_capture(
         &self,
         owner: u64,
-        source: crate::device_links::webrtc::screen::DesktopSource,
+        source: crate::device_links::webrtc::desk_screen::DesktopSource,
         width: i32,
         height: i32,
         request: crate::device_links::webrtc::screen::ScreenRequest,
@@ -32,7 +32,7 @@ impl DesktopWebRtcPeer {
     pub(crate) fn retry_desktop_screen_capture(
         &self,
         owner: u64,
-        source: crate::device_links::webrtc::screen::DesktopSource,
+        source: crate::device_links::webrtc::desk_screen::DesktopSource,
         width: i32,
         height: i32,
         request: crate::device_links::webrtc::screen::ScreenRequest,
@@ -44,7 +44,7 @@ impl DesktopWebRtcPeer {
         &self,
         owner: u64,
         own_only: bool,
-        source: crate::device_links::webrtc::screen::DesktopSource,
+        source: crate::device_links::webrtc::desk_screen::DesktopSource,
         width: i32,
         height: i32,
         request: crate::device_links::webrtc::screen::ScreenRequest,

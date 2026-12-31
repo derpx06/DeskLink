@@ -1,0 +1,227 @@
+//! Opening this computer's screen for a phone on Windows. Windows asks nobody, so DeskLink does: a share starts only
+//! after the person at this computer pressed Allow for that phone.
+
+use gst::prelude::*;
+
+use super::screens::{screens, WindowsDesktop, NO_SCREEN};
+use crate::core::media::ScreenSource;
+use crate::device_links::webrtc::coordinator::{
+    approved_here, start_capture_retrying, Opened, Opening,
+};
+use crate::device_links::webrtc::desktop_session::{PortalStream, LOCKED_HERE};
+use crate::device_links::webrtc::screen::Held;
+use crate::device_links::webrtc::PeerBackend;
+use crate::platform::Platform;
+
+/// The element that shows the phone's picture: it draws into a swap chain the window displays.
+pub(crate) const PICTURE_SINK: &str = "d3d12swapchainsink";
+
+/// The swap chain `sink` draws into, which the window puts in its own picture. It lives as long as the stream.
+pub(crate) fn picture_of(sink: &gst::Element) -> Option<usize> {
+    let chain = sink.property::<gst::glib::Pointer>("swapchain") as usize;
+    (chain != 0).then_some(chain)
+}
+
+/// The window's picture is now this many real pixels.
+pub(crate) fn resize_picture(sink: &gst::Element, width: u32, height: u32) {
+    sink.emit_by_name::<()>("resize", &[&width.max(1), &height.max(1)]);
+}
+
+/// It comes with GStreamer here.
+pub(crate) fn register_picture_sink() {}
+
+/// Nothing outlives DeskLink here.
+pub(crate) fn clear_dead_screens() {}
+
+pub(super) const NO_EXTEND: &str =
+    "DeskLink for Windows cannot make your device a second display yet. Mirror the screen instead.";
+
+/// A share's picture source, ready to link.
+pub(crate) struct Frames {
+    pub(crate) element: gst::Element,
+    pub(crate) held: Held,
+    pub(crate) pinned: Option<(i32, i32)>,
+}
+
+pub(crate) enum DesktopSource {
+    /// The monitor to read; `None` is the main one.
+    Monitor(Option<usize>),
+    /// Windows' own screen in front of it, as the helper sees it for this device (`control`).
+    Secure(String),
+}
+
+/// The mark of [`DesktopSource::Secure`] on its way through the shared code.
+struct ByHelper(String);
+
+impl TryFrom<ScreenSource> for DesktopSource {
+    type Error = String;
+
+    fn try_from(source: ScreenSource) -> Result<Self, String> {
+        match source {
+            ScreenSource::WholeScreen => Ok(Self::Monitor(None)),
+            ScreenSource::Approved { handle, .. } => match handle.downcast::<ByHelper>() {
+                Ok(helper) => Ok(Self::Secure(helper.0)),
+                Err(handle) => handle
+                    .downcast::<usize>()
+                    .map(|monitor| Self::Monitor(Some(*monitor)))
+                    .map_err(|_| "The screen stream was not opened by this backend".to_string()),
+            },
+        }
+    }
+}
+
+impl DesktopSource {
+    pub(crate) fn open(self) -> Result<Frames, String> {
+        let lit = super::power::display_on("Showing this screen on your device")
+            .inspect_err(|error| eprintln!("[DeskLink] {error}"))
+            .ok();
+        let monitor = match self {
+            Self::Secure(device) => {
+                let (element, held) = super::control::pictures(&device)?;
+                return Ok(Frames {
+                    element,
+                    held: Some(Box::new((held, lit))),
+                    pinned: None,
+                });
+            }
+            Self::Monitor(monitor) => monitor,
+        };
+        let mut source = gst::ElementFactory::make("d3d11screencapturesrc")
+            .property("show-cursor", true)
+            .property("do-timestamp", true);
+        if let Some(monitor) = monitor {
+            source = source.property("monitor-handle", monitor as u64);
+        }
+        let element = source.build().map_err(|error| {
+            format!("DeskLink screen capture needs GStreamer d3d11screencapturesrc: {error}")
+        })?;
+        Ok(Frames {
+            element,
+            held: Some(Box::new(lit)),
+            pinned: None,
+        })
+    }
+}
+
+/// Where a share's frames come from: the monitor being shown, for this device.
+pub(crate) struct CaptureFrom(String);
+
+impl CaptureFrom {
+    pub(crate) fn source(
+        &self,
+        stream: PortalStream,
+        extend: Option<(i32, i32)>,
+    ) -> Result<ScreenSource, String> {
+        if extend.is_some() {
+            return Err(NO_EXTEND.into());
+        }
+        // Read anew: a handle does not survive a monitor being unplugged or its resolution changing.
+        let screen = *screens()
+            .get(stream.node_id.saturating_sub(1) as usize)
+            .ok_or(NO_SCREEN)?;
+        let helper = Platform::current().full_control;
+        if helper.is_some_and(|helper| helper.secure(&self.0) == Some(true)) {
+            let by_helper = ByHelper(self.0.clone());
+            return Ok(ScreenSource::approved(
+                by_helper,
+                stream.node_id,
+                None,
+                None,
+            ));
+        }
+        Ok(ScreenSource::approved(
+            screen.handle,
+            stream.node_id,
+            None,
+            None,
+        ))
+    }
+}
+
+/// Opens the screen `opening` asks for, asking the person at this computer first unless they allowed this phone before.
+pub(crate) fn open_screen(opening: &Opening) -> Result<Opened, String> {
+    let Opening {
+        device_id,
+        id,
+        cancel,
+        peer,
+        request,
+        ..
+    } = *opening;
+    if request.extend.is_some() {
+        return Err(NO_EXTEND.into());
+    }
+    // Turned on for this device with an administrator's approval: nobody needs to be here, and the lock screen opens too.
+    let full = Platform::current()
+        .full_control
+        .filter(|helper| helper.allowed(device_id));
+    if crate::desktop_env::locked()
+        && !(full.as_ref()).is_some_and(|helper| helper.secure(device_id).is_some())
+    {
+        // Nobody can press Allow under the lock screen, and Windows lets nothing of ours capture it.
+        return Err(LOCKED_HERE.into());
+    }
+    if full.is_none() {
+        approved_here(device_id, false, cancel)?;
+    }
+    let from = CaptureFrom(device_id.to_string());
+    let desk = WindowsDesktop::open()?;
+    let screen = desk.screen().stream(0);
+    // Right after a display change or a wake-up Windows refuses to duplicate the screen for a moment.
+    start_capture_retrying(cancel, std::thread::sleep, |attempt| {
+        let start = if attempt == 1 {
+            <dyn PeerBackend>::start_desktop_screen_capture
+        } else {
+            <dyn PeerBackend>::retry_desktop_screen_capture
+        };
+        start(
+            &**peer,
+            id,
+            from.source(screen, None)?,
+            screen.width,
+            screen.height,
+            request,
+        )
+    })?;
+    Ok(Opened {
+        portal: Box::new(desk),
+        width: screen.width,
+        height: screen.height,
+        can_control: true,
+        from,
+        shown: Default::default(),
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_second_display_is_refused_with_a_reason() {
+        let stream = PortalStream {
+            node_id: 1,
+            width: 1,
+            height: 1,
+            pipewire_serial: None,
+        };
+        assert_eq!(
+            CaptureFrom(String::new())
+                .source(stream, Some((1080, 2400)))
+                .err()
+                .as_deref(),
+            Some(NO_EXTEND)
+        );
+    }
+
+    /// Meanwhile `powercfg /requests`, as administrator, names this program under DISPLAY, and no longer afterwards.
+    #[test]
+    #[ignore = "by hand: ask Windows who keeps the display on"]
+    fn the_display_stays_on_while_it_is_shared() {
+        gst::init().unwrap();
+        let frames = DesktopSource::Monitor(None).open().unwrap();
+        std::thread::sleep(std::time::Duration::from_secs(12));
+        drop(frames);
+        std::thread::sleep(std::time::Duration::from_secs(12));
+    }
+}

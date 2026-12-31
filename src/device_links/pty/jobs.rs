@@ -122,17 +122,6 @@ impl JobWatch {
     }
 }
 
-/// Whether process `pid` is stopped (`T`, e.g. by Ctrl-Z).
-fn is_stopped(pid: i32) -> bool {
-    std::fs::read_to_string(format!("/proc/{pid}/stat"))
-        .ok()
-        .and_then(|stat| {
-            let state = stat.rsplit_once(')')?.1.trim_start().chars().next()?;
-            Some(state == 'T' || state == 't')
-        })
-        .unwrap_or(false)
-}
-
 /// Starts the once-a-second watch, once.
 pub(crate) fn start_watch() {
     static STARTED: std::sync::Once = std::sync::Once::new();
@@ -173,8 +162,8 @@ fn watch_once(jobs: &mut HashMap<String, JobWatch>) -> bool {
             session.foreground_pgrp(),
             shell,
             Instant::now(),
-            |group| super::session::process_name(group).unwrap_or_else(|| "command".to_string()),
-            is_stopped,
+            |group| super::system::process_name(group).unwrap_or_else(|| "command".to_string()),
+            super::system::is_stopped,
         );
         if let Some((job, ran)) = finished {
             // Who hears it (alerts on, terminal access, password proved) is

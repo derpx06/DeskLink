@@ -36,13 +36,13 @@ import org.desklink.mobile.ui.compose.tokens
 
 /** Home's Sound tile: every sound the two can share, each one switch away, and calls over Bluetooth. */
 @Composable
-fun SoundSheet(deviceId: String, name: String, ready: Boolean, desk: Boolean, onDismiss: () -> Unit) {
-    DeskBottomSheet(onDismiss) { SoundSheetContent(deviceId, name, ready, desk) }
+fun SoundSheet(deviceId: String, name: String, ready: Boolean, desk: Boolean, mic: Boolean = true, onDismiss: () -> Unit) {
+    DeskBottomSheet(onDismiss) { SoundSheetContent(deviceId, name, ready, desk, mic) }
 }
 
 /** The sheet's own content (a screenshot test draws it without the window a sheet lives in). */
 @Composable
-internal fun SoundSheetContent(deviceId: String, name: String, ready: Boolean, desk: Boolean) {
+internal fun SoundSheetContent(deviceId: String, name: String, ready: Boolean, desk: Boolean, mic: Boolean = true) {
     Column(
         Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).navigationBarsPadding().padding(horizontal = 16.dp).padding(bottom = 24.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),
@@ -51,7 +51,7 @@ internal fun SoundSheetContent(deviceId: String, name: String, ready: Boolean, d
             stringResource(R.string.sound_with, name), style = DeskLinkType.screenTitle, color = tokens.text,
             modifier = Modifier.padding(horizontal = 8.dp).semantics { heading() },
         )
-        SettingsGroup { SoundRows(deviceId, name, ready, desk, named = false) }
+        SettingsGroup { SoundRows(deviceId, name, ready, desk, named = false, mic = mic) }
         if (desk && org.desklink.mobile.plugins.telephony.TelephonyPlugin.canCall(LocalContext.current)) SettingsGroup { CallsHereRow() }
     }
 }
@@ -66,10 +66,11 @@ internal fun deskSoundSwitch(deviceId: String, name: String): Pair<Boolean, () -
 
 /**
  * The switches: the computer's sound here, this phone's there, this phone as its microphone. They show what really happens.
- * [named]: the rows name the computer (Settings, searched); the sheet's title already does.
+ * [named]: the rows name the computer (Settings, searched); the sheet's title already does. [mic] false: the computer says it cannot
+ * use this phone's microphone, so that row is dimmed and says so.
  */
 @Composable
-internal fun SoundRows(deviceId: String, name: String, ready: Boolean, desk: Boolean, named: Boolean = true) {
+internal fun SoundRows(deviceId: String, name: String, ready: Boolean, desk: Boolean, named: Boolean = true, mic: Boolean = true) {
     val context = LocalContext.current
     val hearing = PhoneAudio.hearingFrom == deviceId
     val (hear, toggleHear) = deskSoundSwitch(deviceId, name)
@@ -92,7 +93,7 @@ internal fun SoundRows(deviceId: String, name: String, ready: Boolean, desk: Boo
         val sound = source == "system"
         val live = PhoneAudio.sendingTo == deviceId && PhoneAudio.sendingSource == source
         val on = live || PhoneAudio.offer?.let { it.deviceId == deviceId && it.source == source } == true
-        val can = !sound || Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q
+        val can = if (sound) Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q else mic
         GroupRow(
             stringResource(
                 when {
@@ -103,7 +104,7 @@ internal fun SoundRows(deviceId: String, name: String, ready: Boolean, desk: Boo
             ),
             icon = if (sound) R.drawable.sym_music_note else R.drawable.sym_mic,
             subtitle = when {
-                !can -> stringResource(R.string.audio_unsupported)
+                !can -> stringResource(if (sound) R.string.audio_unsupported else R.string.cant_mic)
                 live -> stringResource(R.string.sound_live_there, name)
                 else -> stringResource(if (sound) R.string.sound_phone_there_summary else R.string.sound_phone_mic_summary)
             },

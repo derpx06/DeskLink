@@ -40,6 +40,7 @@ fn a_received_file_is_complete_only_once_it_is_placed_recorded_and_listed() {
     assert!(hand.link.sent(FileAction::Error).is_empty());
 }
 
+#[cfg(unix)]
 /// A destination that refuses the file: the sender is asked to wait (never
 /// `error`, never `complete`), nothing is listed as received, the verified
 /// part stays, and the file is placed on a later try once the folder allows it.
@@ -97,7 +98,7 @@ fn placing_copes_with_another_filesystem_a_taken_name_and_a_missing_folder() {
         std::env::temp_dir().join(format!("desklink-place-{}", uuid::Uuid::new_v4().simple()));
     let (state, downloads) = (base.join("state"), base.join("dl"));
     let store = Store::new(state, downloads.clone()).unwrap();
-    let exdev = |_: &Path, _: &Path| Err(std::io::Error::from_raw_os_error(libc::EXDEV));
+    let exdev = |_: &Path, _: &Path| Err(std::io::Error::from(std::io::ErrorKind::CrossesDevices));
     let write_part = |id: &str, bytes: &[u8]| {
         fs::write(store.part_path(id).unwrap(), bytes).unwrap();
     };
@@ -108,25 +109,18 @@ fn placing_copes_with_another_filesystem_a_taken_name_and_a_missing_folder() {
     assert_eq!(names(&downloads), ["a.bin"], "no staging file left behind");
     assert!(!store.part_path("p1").unwrap().exists(), "part goes after");
     // A delivered file is 0666 & !umask whichever way it got there.
+    #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt;
         let mode = |path: &Path| fs::metadata(path).unwrap().permissions().mode() & 0o777;
-        assert_eq!(
-            mode(&path),
-            crate::device_links::webrtc::transfer_manager::store::download_mode(),
-            "copy fallback"
-        );
+        assert_eq!(mode(&path), crate::sys::download_mode(), "copy fallback");
         write_part("p1b", b"linked");
         let linked = store
             .publish_with("p1b", "linked.bin", "linked.bin", &|from, to| {
                 fs::hard_link(from, to)
             })
             .unwrap();
-        assert_eq!(
-            mode(&linked),
-            crate::device_links::webrtc::transfer_manager::store::download_mode(),
-            "hard link"
-        );
+        assert_eq!(mode(&linked), crate::sys::download_mode(), "hard link");
     }
     // The same name again: the next free one, the first untouched.
     write_part("p2", b"second file");
@@ -141,13 +135,14 @@ fn placing_copes_with_another_filesystem_a_taken_name_and_a_missing_folder() {
     assert_eq!(fs::read(third).unwrap(), b"third file");
     // A refusal for any other reason keeps the part and says why in words.
     write_part("p4", b"fourth file");
-    let nospace = |_: &Path, _: &Path| Err(std::io::Error::from_raw_os_error(libc::ENOSPC));
+    let nospace = |_: &Path, _: &Path| Err(std::io::Error::from(std::io::ErrorKind::StorageFull));
     let error = store
         .publish_with("p4", "d.bin", "d.bin", &nospace)
         .unwrap_err();
     assert!(error.contains("no room"), "{error}");
     assert!(store.part_path("p4").unwrap().exists(), "the part is kept");
-    let denied = |_: &Path, _: &Path| Err(std::io::Error::from_raw_os_error(libc::EACCES));
+    let denied =
+        |_: &Path, _: &Path| Err(std::io::Error::from(std::io::ErrorKind::PermissionDenied));
     let error = store
         .publish_with("p4", "d.bin", "d.bin", &denied)
         .unwrap_err();
@@ -212,7 +207,7 @@ fn a_send_is_finishing_until_the_receiver_says_complete_and_an_error_then_is_a_f
 // ── Placing across filesystems, hostile names, links ───────────────────────
 
 fn exdev(_: &Path, _: &Path) -> std::io::Result<()> {
-    Err(std::io::Error::from_raw_os_error(libc::EXDEV))
+    Err(std::io::Error::from(std::io::ErrorKind::CrossesDevices))
 }
 
 /// A stall never replaces "Finishing…", and ending one puts it back.
@@ -284,6 +279,7 @@ fn a_long_cjk_name_can_be_placed_across_filesystems() {
     let _ = fs::remove_dir_all(&base);
 }
 
+#[cfg(unix)]
 /// A link left at the name (pointing nowhere) is never written through or
 /// replaced: the file goes to the next free name, by either way of placing.
 #[test]
@@ -338,14 +334,19 @@ fn an_old_stage_file_is_swept_and_a_fresh_one_is_kept() {
     let other = downloads.join(".desklink-notes.txt");
     fs::write(&other, b"z").unwrap();
     let link = downloads.join(".desklink-link.stage");
+    #[cfg(unix)]
     std::os::unix::fs::symlink(&fresh, &link).unwrap();
     let _store = Store::new(base.join("state"), downloads.clone()).unwrap();
     assert!(!old.exists(), "swept");
     assert!(fresh.exists() && lookalike_dir.exists() && other.exists());
-    assert!(fs::symlink_metadata(&link).is_ok(), "a link is not touched");
+    assert!(
+        cfg!(not(unix)) || fs::symlink_metadata(&link).is_ok(),
+        "a link is not touched"
+    );
     let _ = fs::remove_dir_all(&base);
 }
 
+#[cfg(unix)]
 /// `~/Downloads` as a link (to another disk, say): its target is used.
 #[test]
 fn a_downloads_folder_that_is_a_symlink_works() {

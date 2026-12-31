@@ -7,6 +7,7 @@ import io.mockk.every
 import io.mockk.mockk
 import org.desklink.mobile.Device
 import org.desklink.mobile.NetworkPacket
+import org.desklink.mobile.plugins.Plugin
 import org.desklink.mobile.plugins.mousereceiver.MouseReceiverService
 import org.desklink.mobile.protocol.desklinkv9.DeskLinkProtocol
 import org.desklink.mobile.session.DeviceManager
@@ -46,6 +47,27 @@ class ControlAfterAccessibilityTest {
     @Test
     fun `a viewer never asked about (Accessibility off, no prompt possible) is told what is missing, then granted when it is turned on`() =
         denyThenConnect(consent = false)
+
+    /** A share older than the ten minutes a yes is remembered came back after a dropped link as view only, with nobody asked. */
+    @Test
+    fun `a share controlled when the link drops is still allowed control, and one only watched is not`() {
+        for (controlled in listOf(true, false)) {
+            ScreenExchange.Consent.clear() // the yes has run out
+            val device = mockk<Device>(relaxed = true)
+            every { device.deviceId } returns "viewer-1"
+            every { device.getPlugin(any<Class<Plugin>>()) } returns null
+            val sessions = DeviceManager()
+            sessions.register("viewer-1", mockk<SessionTransport>(relaxed = true), PairingState.PAIRED)
+            val coordinator = WebRtcSessionCoordinator(app, device, sessions, terminal = mockk<TerminalClient>(relaxed = true), onStateChanged = { _, _ -> })
+            val remote = field(coordinator, "remoteSession").get(coordinator) as WebRtcRemoteSessionController
+            val id = remote.beginView(WebRtcScreenDirection.PHONE_TO_DESKTOP)
+            remote.markScreenReady(WebRtcScreenDirection.PHONE_TO_DESKTOP)
+            if (controlled) remote.grantPeerControl(id, WebRtcWireBinding.fromAttempt("holder", "viewer-1", attempt))
+            val close = coordinator.javaClass.getDeclaredMethod("closeLocked", Boolean::class.java).apply { isAccessible = true }
+            synchronized(field(coordinator, "lock").get(coordinator)) { close.invoke(coordinator, false) }
+            assertEquals(if (controlled) true else null, ScreenExchange.Consent.control("viewer-1"))
+        }
+    }
 
     private fun denyThenConnect(consent: Boolean) {
         val device = mockk<Device>(relaxed = true)

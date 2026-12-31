@@ -5,6 +5,7 @@
 //! Sibling edges: `imp`, `words`.
 
 use super::*;
+use crate::present::messages::questions;
 
 impl DesklinkWindow {
     /// Starts a shared shell at the desk off the GTK thread (a cold start waits
@@ -87,25 +88,14 @@ impl DesklinkWindow {
             .filter(|device| matches!(device.status, DeviceStatus::PairRequestedByPeer))
         {
             // The borrow is resolved to a bool before the notification call.
-            // Holding a `RefMut` across `send_app_notification` risked a panic
+            // Holding a `RefMut` across `tell` risked a panic
             // if GIO ever pumped the main loop and re-entered this timeout.
             let is_new = imp
                 .notified_pair_requests
                 .borrow_mut()
                 .insert(device.id.clone());
             if is_new {
-                let body = device
-                    .verification_key
-                    .as_ref()
-                    .map(|key| format!("Verification code: {}", spaced_code(key)))
-                    .unwrap_or_else(|| {
-                        "Open DeskLink to accept or reject the request.".to_string()
-                    });
-                self.send_app_notification(
-                    &format!("pair-request-{}", device.id),
-                    &crate::application::notice_text::title(&device.name, "Pairing request"),
-                    &body,
-                );
+                self.tell(Tell::Say(messages::pair_request(device)));
             }
             // A dismissed dialog stays dismissed until the code changes; the
             // device's overview still offers Pair and Reject.
@@ -144,25 +134,13 @@ impl DesklinkWindow {
             .notified_remote_notifications
             .borrow_mut()
             .take_withdrawn();
-        if let Some(application) = self.application().filter(|_| !withdrawn.is_empty()) {
-            for id in withdrawn {
-                application.withdraw_notification(&format!("phone-notification-{id}"));
-            }
+        for id in withdrawn {
+            self.tell(Tell::Unsay(messages::mirrored_id_of(&id)));
         }
         // Once per batch, and never blocking the main loop (C2).
         let locked = !announce.is_empty() && crate::desktop_env::locked_for_ui();
         for (device, notification) in announce {
-            let unique_id = format!("{}:{}", device.id, notification.id);
-            let settings = crate::device_links::config::app_settings();
-            // One paragraph, cut, and private text kept off a locked screen.
-            let (title, body) = crate::application::notice_text::mirrored(
-                &device.name,
-                &notification.app_name,
-                &notification.title,
-                super::notifications::body(notification),
-                locked,
-                settings.caller_on_lock_screen,
-            );
+            let message = messages::mirrored(device, notification, locked);
             // In front of the user: a toast (none when it lands in the list being
             // read); otherwise the desktop's own.
             if self.is_active() && self.is_visible() {
@@ -173,7 +151,12 @@ impl DesklinkWindow {
                 {
                     continue;
                 }
-                let toast = adw::Toast::new(&banner_line(&format!("{title} — {body}")));
+                let said = [message.title.as_str(), message.body.as_str()]
+                    .into_iter()
+                    .filter(|part| !part.is_empty())
+                    .collect::<Vec<_>>()
+                    .join(" — ");
+                let toast = adw::Toast::new(&banner_line(&said));
                 toast.set_use_markup(false);
                 toast.set_timeout(5);
                 toast.set_button_label(Some("View"));
@@ -181,12 +164,7 @@ impl DesklinkWindow {
                 toast.set_action_target_value(Some(&"notifications".to_variant()));
                 self.queue_toast(&toast);
             } else {
-                self.send_phone_notification(
-                    &format!("phone-notification-{unique_id}"),
-                    &title,
-                    &body,
-                    notification.app_icon.as_deref(),
-                );
+                self.tell(Tell::Say(message));
             }
         }
     }
@@ -204,21 +182,13 @@ impl DesklinkWindow {
             .find(|device| device.id == id)
             .map(|device| device.name)
             .unwrap_or_default();
-        let (command, message) = match action {
-            QuickAction::Ring => (
-                DaemonCommand::SendFindPhone(id),
-                format!("Asking {name} to ring"),
-            ),
-            QuickAction::Lock => (
-                DaemonCommand::SendLockRequest(id, true),
-                format!("Asking {name} to lock"),
-            ),
-            QuickAction::Ping => (DaemonCommand::SendPing(id), format!("Nudging {name}")),
-            QuickAction::Clipboard => (
-                DaemonCommand::SendClipboard(id),
-                format!("Sending the clipboard to {name}"),
-            ),
+        let command = match action {
+            QuickAction::Ring => DaemonCommand::SendFindPhone(id),
+            QuickAction::Lock => DaemonCommand::SendLockRequest(id, true),
+            QuickAction::Ping => DaemonCommand::SendPing(id),
+            QuickAction::Clipboard => DaemonCommand::SendClipboard(id),
         };
+        let message = sent_words(&command, &name).unwrap_or_default();
         daemon.send(command);
         self.show_feature_toast(&message);
     }
@@ -233,104 +203,24 @@ impl DesklinkWindow {
             notified.retain(|id| keep(id));
             ended
         };
+        for id in ended {
+            self.tell(Tell::Unsay(messages::pair_request_id(&id)));
+        }
+    }
+
+    /// Says it as the desktop's own notification.
+    pub(super) fn tell(&self, tell: Tell) {
         if let Some(application) = self.application() {
-            for id in ended {
-                application.withdraw_notification(&format!("pair-request-{id}"));
-            }
+            crate::application::tell(&application, tell);
         }
     }
 
-    fn send_app_notification(&self, id: &str, title: &str, body: &str) {
-        self.send_app_notification_for(id, title, body, None);
-    }
-
-    /// A notification that opens the window when clicked, on `page` if one is
-    /// named. The default action is explicit: GLib's freedesktop backend
-    /// (Plasma, Xfce, MATE, Cinnamon, dunst) offers a click only for one, and
-    /// without it clicking a phone's notification did nothing.
-    fn send_app_notification_for(&self, id: &str, title: &str, body: &str, page: Option<&str>) {
-        let Some(application) = self.application() else {
-            return;
-        };
-        let markup = crate::device_links::asks::body_markup();
-        let notification = gio::Notification::new(&crate::application::notice_text::safe(
-            title,
-            crate::application::notice_text::MAX_TITLE,
-            markup,
-        ));
-        notification.set_body(Some(&crate::application::notice_text::safe(
-            body,
-            crate::application::notice_text::MAX_BODY,
-            markup,
-        )));
-        notification.set_icon(&gio::ThemedIcon::new("derx06.desklink.com-symbolic"));
-        match page {
-            Some(page) => crate::application::open_on_click(
-                &notification,
-                "app.show-page",
-                Some(&page.to_variant()),
-            ),
-            None => crate::application::open_on_click(&notification, "app.show-window", None),
-        }
-        application.send_notification(Some(id), &notification);
-    }
-
-    /// A phone's notification as the desktop's own: opens the Notifications
-    /// page; the app's icon when the phone sent one.
-    fn send_phone_notification(&self, id: &str, title: &str, body: &str, icon: Option<&str>) {
-        let Some(application) = self.application() else {
-            return;
-        };
-        let markup = crate::device_links::asks::body_markup();
-        let notification = gio::Notification::new(&crate::application::notice_text::safe(
-            title,
-            crate::application::notice_text::MAX_TITLE,
-            markup,
-        ));
-        notification.set_body(Some(&crate::application::notice_text::safe(
-            body,
-            crate::application::notice_text::MAX_BODY,
-            markup,
-        )));
-        match icon.and_then(crate::device_links::app_icons::png) {
-            Some(png) => notification.set_icon(&gio::BytesIcon::new(&glib::Bytes::from(&*png))),
-            None => notification.set_icon(&gio::ThemedIcon::new("derx06.desklink.com-symbolic")),
-        }
-        crate::application::open_on_click(
-            &notification,
-            "app.show-page",
-            Some(&"notifications".to_variant()),
-        );
-        application.send_notification(Some(id), &notification);
-    }
-
-    /// [`Self::send_feature_notification`], only when the window is not the
-    /// one in front (a toast there is seen).
+    /// As the desktop's own notification, only when the window is not the one in front (a toast there is seen).
     pub(super) fn notify_if_unseen(&self, id: &str, title: &str, body: &str) {
         if !self.is_active() {
-            self.send_feature_notification(id, title, body);
+            let message = Message::new(id, title, body).weighs(Weight::High);
+            self.tell(Tell::Say(message.opens_window()));
         }
-    }
-
-    pub(super) fn send_feature_notification(&self, id: &str, title: &str, body: &str) {
-        let Some(application) = self.application() else {
-            return;
-        };
-        let markup = crate::device_links::asks::body_markup();
-        let notification = gio::Notification::new(&crate::application::notice_text::safe(
-            title,
-            crate::application::notice_text::MAX_TITLE,
-            markup,
-        ));
-        notification.set_body(Some(&crate::application::notice_text::safe(
-            body,
-            crate::application::notice_text::MAX_BODY,
-            markup,
-        )));
-        notification.set_priority(gio::NotificationPriority::High);
-        notification.set_icon(&gio::ThemedIcon::new("derx06.desklink.com-symbolic"));
-        crate::application::open_on_click(&notification, "app.show-window", None);
-        application.send_notification(Some(id), &notification);
     }
 
     /// Tells the user how each transfer ended. The Transfers page shows the
@@ -357,19 +247,15 @@ impl DesklinkWindow {
 
     fn announce_transfer(&self, done: &Finished, device: &str) {
         let name = &done.name;
-        let (message, notify) = match &done.outcome {
-            Outcome::Received(path) => (
-                format!("Received {name} from {device}. Saved in {}", saved_in(path)),
-                true,
-            ),
-            Outcome::Sent => (format!("Sent {name} to {device}"), false),
-            Outcome::Cancelled => (format!("Cancelled {name}"), false),
+        let message = match &done.outcome {
+            Outcome::Received(path) => {
+                format!("Received {name} from {device}. Saved in {}", saved_in(path))
+            }
+            Outcome::Sent => format!("Sent {name} to {device}"),
+            Outcome::Cancelled => format!("Cancelled {name}"),
             Outcome::Failed(reason) => {
                 let what = if done.incoming { "receive" } else { "send" };
-                (
-                    format!("Could not {what} {name}{}", super::because(reason)),
-                    true,
-                )
+                format!("Could not {what} {name}{}", super::because(reason))
             }
         };
         // Names and reasons come from the peer; toasts read markup by default.
@@ -394,41 +280,9 @@ impl DesklinkWindow {
             toast.set_action_target_value(Some(&target.to_variant()));
         }
         self.queue_toast(&toast);
-        if notify {
-            self.notify_transfer(done, device);
+        if let Some(message) = messages::transfer(done, device) {
+            self.tell(Tell::Say(message));
         }
-    }
-
-    /// The desktop's own notice for a finished transfer: the phone and what
-    /// happened in the title, "Open" and "Show in folder" for a received file.
-    fn notify_transfer(&self, done: &Finished, device: &str) {
-        use crate::application::notice_text as text;
-        let Some(application) = self.application() else {
-            return;
-        };
-        let markup = crate::device_links::asks::body_markup();
-        let (title, body) = match &done.outcome {
-            Outcome::Received(path) => text::file_received(device, &done.name, &saved_in(path)),
-            Outcome::Failed(reason) => text::file_failed(device, &done.name, reason, done.incoming),
-            _ => return,
-        };
-        let notification =
-            crate::application::desk_notification(&text::safe(&title, text::MAX_TITLE, markup));
-        notification.set_body(Some(&text::safe(&body, text::MAX_BODY, markup)));
-        crate::application::open_on_click(&notification, "app.show-window", None);
-        if let Outcome::Received(path) = &done.outcome {
-            let target = path.to_string_lossy().to_variant();
-            notification.add_button_with_target_value("Open", "app.open-received", Some(&target));
-            notification.add_button_with_target_value(
-                "Show in folder",
-                "app.show-received",
-                Some(&target),
-            );
-        }
-        application.send_notification(
-            Some(&format!("desklink-transfer-{}", done.id)),
-            &notification,
-        );
     }
 
     /// Shows the standing problem, if any, in the banner and keeps it there
@@ -554,7 +408,9 @@ impl DesklinkWindow {
         toast.set_action_name(Some("win.error-details"));
         toast.set_action_target_value(Some(&raw.to_variant()));
         self.queue_toast(&toast);
-        self.send_app_notification("desklink-error", "DeskLink", &message);
+        self.tell(Tell::Say(
+            Message::new("desklink-error", "DeskLink", &message).opens_window(),
+        ));
     }
 
     pub(super) fn show_error_details(&self, raw: &str) {
@@ -668,10 +524,8 @@ impl DesklinkWindow {
         if already {
             return;
         }
-        let kind = link_kind_words(url);
-        let shown: String = url.chars().take(200).collect();
-        let dialog =
-            crate::window::ui_kit::alert(Some(&format!("Open {kind} from {phone}?")), Some(&shown));
+        let question = questions::open_link(phone, url);
+        let dialog = crate::window::ui_kit::alert(Some(&question.title), Some(&question.words));
         dialog.add_response("cancel", "_Cancel");
         dialog.add_response("open", "_Open");
         // Accent, but Cancel is the default: Enter never opens a link.
@@ -692,8 +546,8 @@ impl DesklinkWindow {
     /// the default (Enter, Escape and closing all decline); nothing is paired
     /// by the offer, only by this answer and the pinned handshake after it.
     pub(super) fn ask_to_connect(&self, nonce: &str, introducer: &str, name: &str) {
-        let (title, body) = connect_words(introducer, name);
-        let dialog = crate::window::ui_kit::alert(Some(&title), Some(&body));
+        let question = questions::connect(nonce, introducer, name);
+        let dialog = crate::window::ui_kit::alert(Some(&question.title), Some(&question.words));
         dialog.add_response("decline", "_Decline");
         dialog.add_response("accept", "_Connect");
         dialog.set_response_appearance("accept", adw::ResponseAppearance::Suggested);
@@ -880,23 +734,6 @@ fn banner_line(words: &str) -> String {
         Some((at, _)) => format!("{}…", &words[..at]),
         None => words.to_string(),
     }
-}
-
-/// The words of the "Connect to <name>?" question: what was offered, by whom,
-/// and what saying yes does and does not do.
-pub(super) fn connect_words(introducer: &str, name: &str) -> (String, String) {
-    let by = if introducer.is_empty() {
-        "A paired device".to_string()
-    } else {
-        introducer.to_string()
-    };
-    (
-        format!("Connect to {name}?"),
-        format!(
-            "{by} offered {name}. Connecting pairs this computer with it; \
-             it can use only what you then allow."
-        ),
-    )
 }
 
 #[cfg(test)]

@@ -31,7 +31,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 
 /**
- * Ask on phone / Ask on computer (shared fixture asks.json): a desk's ask is a prompt the person answers, never a switch flipped;
+ * Ask on device / Ask on computer (shared fixture asks.json): a desk's ask is a prompt the person answers, never a switch flipped;
  * the phone's state goes back in its own report; the phone's asks to the desk follow the fixture's states.
  */
 @RunWith(RobolectricTestRunner::class)
@@ -149,6 +149,14 @@ class AsksTest {
         val report = reports().last()
         assertEquals("on", report.getString("prompts"))
         assertFalse(report.getJSONObject("features")!!.getBoolean("contacts"))
+    }
+
+    @Test
+    fun theNoticeIsQuietOnlyWhileTheAppShowsItsBanner() {
+        fun quiet() = Asks.notice(app, DESK, "Desk", Asks.Feature.GLIDE).groupAlertBehavior == Notification.GROUP_ALERT_SUMMARY
+        assertFalse(quiet())
+        org.desklink.mobile.ui.MainActivity.shown = true
+        try { assertTrue(quiet()) } finally { org.desklink.mobile.ui.MainActivity.shown = false }
     }
 
     @Test

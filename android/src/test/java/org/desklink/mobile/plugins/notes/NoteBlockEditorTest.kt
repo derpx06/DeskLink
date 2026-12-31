@@ -108,7 +108,7 @@ class NoteBlockEditorTest {
         focused(0).performTextReplacement("/ima")
         compose.onNodeWithText("Image").assertExists()
         compose.onNodeWithText("Coming soon").assertDoesNotExist()
-        compose.onNodeWithText("A photo from your phone").assertExists()
+        compose.onNodeWithText("A photo from this device").assertExists()
     }
 
     @Test fun theToolbarWrapsASelectionInBoldAndShowsActiveHeadings() {

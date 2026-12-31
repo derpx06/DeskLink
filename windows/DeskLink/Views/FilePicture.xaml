@@ -1,0 +1,8 @@
+<UserControl x:Class="DeskLink.Views.FilePicture"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <Grid Background="{ThemeResource DlRaisedBrush}">
+        <FontIcon x:Name="Kind" FontSize="{x:Bind GlyphSize}" Foreground="{ThemeResource DlHintBrush}" />
+        <Image x:Name="Picture" Stretch="UniformToFill" HorizontalAlignment="Center" VerticalAlignment="Center" />
+    </Grid>
+</UserControl>

@@ -1,0 +1,23 @@
+1 24 "control.manifest"
+1 ICON "../windows/DeskLink/Assets/DeskLink.ico"
+
+1 VERSIONINFO
+FILEVERSION 0,3,0,0
+PRODUCTVERSION 0,3,0,0
+BEGIN
+  BLOCK "StringFileInfo"
+  BEGIN
+    BLOCK "040904B0"
+    BEGIN
+      VALUE "FileDescription", "DeskLink full control"
+      VALUE "ProductName", "DeskLink"
+      VALUE "OriginalFilename", "desklink-control.exe"
+      VALUE "FileVersion", "0.3.0"
+      VALUE "ProductVersion", "0.3.0"
+    END
+  END
+  BLOCK "VarFileInfo"
+  BEGIN
+    VALUE "Translation", 0x409, 1200
+  END
+END

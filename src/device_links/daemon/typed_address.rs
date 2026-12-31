@@ -23,7 +23,8 @@ use super::validation::connect_to_device;
 use super::DaemonWorker;
 
 /// What was typed: an address or a name, and the port if one was given.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Deserialize)]
+#[serde(try_from = "String")]
 pub struct TypedAddress {
     pub host: Host,
     pub port: Option<u16>,
@@ -105,6 +106,13 @@ fn valid_name(host: &str) -> Result<String, &'static str> {
         return Err(bad);
     }
     Ok(name.to_ascii_lowercase())
+}
+
+impl TryFrom<String> for TypedAddress {
+    type Error = &'static str;
+    fn try_from(typed: String) -> Result<Self, Self::Error> {
+        parse(&typed)
+    }
 }
 
 impl DaemonWorker {

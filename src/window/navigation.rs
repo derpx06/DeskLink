@@ -553,7 +553,7 @@ impl DesklinkWindow {
     /// Built once.
     pub(super) fn build_header(&self) {
         let imp = self.imp();
-        ui_kit::accent::apply_look_flags(self);
+        ui_kit::apply_look_flags(self);
         let slot = gtk::Box::builder().spacing(8).build();
         let bar = ui_kit::header_bar("", &[slot.clone().upcast()]);
         bar.set_hexpand(true);

@@ -10,6 +10,7 @@
 use super::*;
 use crate::device_links::config::AppSettings;
 use crate::device_links::daemon::{DaemonCommand, DaemonHandle};
+use crate::present::updates::result_text;
 use crate::update::{Command, Decision, Snapshot, Status};
 use crate::window::prefs;
 use std::time::Duration;
@@ -21,50 +22,6 @@ fn plain_row(title: &str, subtitle: &str) -> adw::ActionRow {
         .use_markup(false)
         .subtitle_lines(0)
         .build()
-}
-
-/// "today, 20:04", or the date for an older check (local time).
-fn checked_text(at: u64) -> String {
-    let Ok(time) = glib::DateTime::from_unix_local(at as i64) else {
-        return String::new();
-    };
-    let hm = time
-        .format("%H:%M")
-        .map(|s| s.to_string())
-        .unwrap_or_default();
-    let today = glib::DateTime::now_local()
-        .map(|now| now.format("%Y-%m-%d").ok() == time.format("%Y-%m-%d").ok())
-        .unwrap_or(false);
-    if today {
-        format!("today, {hm}")
-    } else {
-        let day = time
-            .format("%e %b")
-            .map(|s| s.trim().to_string())
-            .unwrap_or_default();
-        format!("{day}, {hm}")
-    }
-}
-
-/// The line under "Check for updates": the last result, or the version.
-pub(super) fn result_text(snapshot: &Snapshot) -> String {
-    match &snapshot.last_check {
-        // Nothing at the address, and never was: not a fault, so not told as
-        // one. After a first manifest a 404 is a failure like any other.
-        Status::Failed {
-            reason: "missing", ..
-        } if snapshot.last_checked == 0 => words::none_published(&snapshot.installed.to_string()),
-        Status::Failed { .. } => words::CHECK_FAILED.to_string(),
-        _ if snapshot.last_checked == 0 => format!("DeskLink {}", snapshot.installed),
-        _ => format!(
-            "{} · {}",
-            words::UP_TO_DATE,
-            words::up_to_date_detail(
-                &snapshot.installed.to_string(),
-                &checked_text(snapshot.last_checked)
-            )
-        ),
-    }
 }
 
 fn check_row(window_of: impl Fn() -> Option<DesklinkWindow> + Clone + 'static) -> adw::ActionRow {
@@ -120,19 +77,21 @@ fn check_row(window_of: impl Fn() -> Option<DesklinkWindow> + Clone + 'static) -
                 spinner.stop();
                 spinner.set_visible(false);
             }
-            let found = matches!(
-                now.manual_decision,
-                Decision::Available(_) | Decision::Required(_)
-            );
             if now.generation == before {
                 row.set_subtitle(words::CHECK_FAILED);
-            } else if found && !matches!(now.last_check, Status::Failed { .. }) {
-                row.set_subtitle(&format!("DeskLink {}", now.installed));
-                if let Some(window) = window_of() {
-                    show_requested(&window);
-                }
             } else {
                 row.set_subtitle(&result_text(&now));
+                let found = matches!(
+                    now.manual_decision,
+                    Decision::Available(_) | Decision::Required(_)
+                );
+                if let (true, false, Some(window)) = (
+                    found,
+                    matches!(now.last_check, Status::Failed { .. }),
+                    window_of(),
+                ) {
+                    show_requested(&window);
+                }
             }
             if let Some(button) = button.upgrade() {
                 button.set_sensitive(true);
@@ -252,7 +211,7 @@ fn all_versions_row() -> adw::ActionRow {
     prefs::with_icon(&row, "desklink-download-symbolic");
     row.add_suffix(&gtk::Image::from_icon_name("desklink-open-in-new-symbolic"));
     row.set_activatable(true);
-    row.connect_activated(|_| super::dialog::open_link(super::model::RELEASES_PAGE));
+    row.connect_activated(|_| super::dialog::open_link(words::RELEASES_PAGE));
     row
 }
 

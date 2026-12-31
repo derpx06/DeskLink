@@ -192,7 +192,10 @@ fn tile(item: &Item, downloads: Option<PathBuf>) -> gtk::Box {
         "Save",
         Box::new({
             let (path, name) = (path.clone(), item.name.clone());
-            move |button| match downloads.as_deref().map(|dir| save_to(dir, &path, &name)) {
+            move |button| match downloads
+                .as_deref()
+                .map(|dir| gallery::save_to(dir, &path, &name))
+            {
                 Some(Ok(saved)) => toast_from(
                     button,
                     &format!(
@@ -361,49 +364,6 @@ fn open_image(widget: &impl IsA<gtk::Widget>, path: &Path) {
     );
 }
 
-/// `name`, or `name (2)`, `name (3)`... in `dir`.
-fn free_name(dir: &Path, name: &str) -> PathBuf {
-    let first = dir.join(name);
-    if !first.exists() {
-        return first;
-    }
-    let (stem, ext) = match name.rsplit_once('.') {
-        Some((stem, ext)) if !stem.is_empty() => (stem, format!(".{ext}")),
-        _ => (name, String::new()),
-    };
-    (2..)
-        .map(|n| dir.join(format!("{stem} ({n}){ext}")))
-        .find(|path| !path.exists())
-        .unwrap_or(first)
-}
-
-/// A copy into the Downloads folder; never overwrites.
-fn save_to(dir: &Path, from: &Path, name: &str) -> Result<PathBuf, String> {
-    std::fs::create_dir_all(dir).map_err(|error| error.to_string())?;
-    // `create_new`: a name taken between the check and the copy is never
-    // overwritten; the next free one is tried.
-    for _ in 0..16 {
-        let target = free_name(dir, name);
-        let mut out = match std::fs::OpenOptions::new()
-            .write(true)
-            .create_new(true)
-            .open(&target)
-        {
-            Ok(out) => out,
-            Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => continue,
-            Err(error) => return Err(error.to_string()),
-        };
-        let copied =
-            std::fs::File::open(from).and_then(|mut input| std::io::copy(&mut input, &mut out));
-        if let Err(error) = copied {
-            let _ = std::fs::remove_file(&target);
-            return Err(error.to_string());
-        }
-        return Ok(target);
-    }
-    Err("no free name".to_string())
-}
-
 impl DesklinkWindow {
     /// A toast for each image that arrived since the last look.
     pub(super) fn show_gallery_arrivals(&self, devices: &[DeviceView]) {
@@ -412,12 +372,9 @@ impl DesklinkWindow {
                 .iter()
                 .find(|device| device.id == arrived.device_id)
                 .map_or("your device", |device| device.name.as_str());
-            self.notify_if_unseen(
-                "desklink-gallery-arrived",
-                &format!("Photo or screenshot from {phone}"),
-                "It is on the Files page, ready to copy or save.",
-            );
-            let toast = adw::Toast::new(&format!("Photo or screenshot from {phone}"));
+            let words = crate::present::messages::gallery_arrived(&arrived.device_id, phone);
+            self.notify_if_unseen("desklink-gallery-arrived", &words.title, &words.body);
+            let toast = adw::Toast::new(&words.title);
             toast.set_use_markup(false);
             toast.set_timeout(8);
             toast.set_button_label(Some("Copy"));
@@ -508,22 +465,6 @@ mod tests {
             );
             assert_eq!(DECODING.with(std::cell::Cell::get), 0);
         });
-    }
-
-    #[test]
-    fn saving_never_overwrites_and_keeps_the_extension() {
-        let (from, downloads) = (dir(), dir());
-        let image = from.join("x");
-        std::fs::write(&image, b"png").unwrap();
-        let first = save_to(&downloads, &image, "shot.png").unwrap();
-        let second = save_to(&downloads, &image, "shot.png").unwrap();
-        let third = save_to(&downloads, &image, "shot.png").unwrap();
-        let names: Vec<_> = [first, second, third]
-            .iter()
-            .map(|p| p.file_name().unwrap().to_string_lossy().into_owned())
-            .collect();
-        assert_eq!(names, ["shot.png", "shot (2).png", "shot (3).png"]);
-        assert_eq!(free_name(&downloads, "noext").file_name().unwrap(), "noext");
     }
 
     fn all_buttons(widget: &gtk::Widget, found: &mut Vec<gtk::Button>) {

@@ -45,7 +45,7 @@ impl Span {
 }
 
 /// The xterm 256-colour cube and grey ramp, for indexes 16 to 255.
-fn xterm(index: u8) -> (u8, u8, u8) {
+pub(crate) fn xterm(index: u8) -> (u8, u8, u8) {
     const LEVELS: [u8; 6] = [0, 95, 135, 175, 215, 255];
     match index {
         16..=231 => {

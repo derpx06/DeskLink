@@ -963,7 +963,11 @@ impl Engine {
                     &message,
                     "the offer was not valid",
                     Some(if too_big {
-                        "That file is over 12 GiB, which DeskLink does not receive."
+                        concat!(
+                            "That file is over 12 ",
+                            crate::present::files::gib!(),
+                            ", which DeskLink does not receive."
+                        )
                     } else {
                         "The device sent a file DeskLink could not accept."
                     }),
@@ -1265,6 +1269,11 @@ pub(crate) mod words {
     /// Between the sender's `done` and the receiver's `complete`.
     pub fn finishing() -> String {
         "Finishing…".to_string()
+    }
+
+    /// The name a copied picture has in the list, once it failed.
+    pub fn copied_picture() -> String {
+        "Copied picture".to_string()
     }
 
     pub fn source_gone() -> String {

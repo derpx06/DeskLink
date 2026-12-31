@@ -2,6 +2,9 @@
 package org.desklink.mobile.ui.settings
 
 import androidx.test.core.app.ApplicationProvider
+import org.desklink.mobile.R
+import org.desklink.mobile.protocol.desklinkv9.Caps
+import org.desklink.mobile.ui.compose.screen.settings.SettingsEntry
 import org.desklink.mobile.ui.compose.screen.settings.SettingsIndex
 import org.desklink.mobile.ui.compose.screen.settings.SettingsPage
 import org.desklink.mobile.ui.compose.screen.settings.SettingsSearch
@@ -33,6 +36,13 @@ class SettingsKeywordsTest {
         assertTrue(found("dark").isNotEmpty())
         assertTrue(found("ssid").isNotEmpty())
         assertTrue(found("forget").isNotEmpty())
+    }
+
+    @Test fun whatAComputerCannotDoIsNotPromised() {
+        val windows = SettingsIndex.entries(context, "pc", SettingsPage.entries, lacks = setOf(Caps.UNLOCK_NONE))
+        val line = { all: List<SettingsEntry> -> all.first { it.title == context.getString(R.string.settings_unlock_nearby, "pc") || it.title == context.getString(R.string.settings_unlock_nearby, "manas-82xf") }.summary }
+        assertEquals(context.getString(R.string.cant_unlock), line(windows))
+        assertTrue(line(entries) != line(windows))
     }
 
     @Test fun everyRowHasSynonymsAndTheyAreNotShown() {

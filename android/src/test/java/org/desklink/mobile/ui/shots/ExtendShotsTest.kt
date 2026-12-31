@@ -56,7 +56,7 @@ abstract class ExtendShots : ShotTest() {
 
     @Test fun asking() = shoot("ext-asking", status("Requesting live screen", waiting = true))
     @Test fun lookAtDesk() = shoot("ext-allow-on-desk", status("Waiting for you to allow it on $desk. Look at its screen.", waiting = true))
-    @Test fun nothingHappened() = shoot("ext-nothing-happened", status("Nothing happened yet", waiting = false, timedOut = true))
+    @Test fun nothingHappened() = shoot("ext-nothing-happened", status("Nobody has allowed it on manas-82xf yet. Allow it there, or try again.", waiting = false, timedOut = true))
     @Test fun refused() = shoot("ext-refused", status("The link to $desk dropped.", waiting = false))
 
     @Composable

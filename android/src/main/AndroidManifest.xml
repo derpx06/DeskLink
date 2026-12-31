@@ -117,7 +117,7 @@ SPDX-License-Identifier: GPL-2.0-only OR GPL-3.0-only OR LicenseRef-KDE-Accepted
         <service
             android:name="org.desklink.mobile.plugins.audio.PhoneAudioService"
             android:exported="false"
-            android:foregroundServiceType="microphone|mediaProjection" />
+            android:foregroundServiceType="microphone|mediaProjection|connectedDevice" />
         <activity
             android:name="org.desklink.mobile.plugins.audio.PhoneAudioActivity"
             android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboardHidden|uiMode|density|locale|layoutDirection"
@@ -152,14 +152,14 @@ SPDX-License-Identifier: GPL-2.0-only OR GPL-3.0-only OR LicenseRef-KDE-Accepted
             android:excludeFromRecents="true"
             android:taskAffinity=""
             android:theme="@style/Theme.Transparent" />
-        <!-- F3 "Insert from phone": the photo, scan, text or QR code a desk asked for. -->
+        <!-- F3 "Insert from phone": the photo, scan, text or QR code a desk asked for.
+             In DeskLink's own window: a tablet in desktop mode floats a new one, and puts its other windows over the camera then. -->
         <activity
             android:name="org.desklink.mobile.plugins.capture.CaptureActivity"
             android:configChanges="uiMode|orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden|density"
             android:exported="false"
             android:windowSoftInputMode="adjustResize"
-            android:launchMode="singleTop"
-            android:taskAffinity="" />
+            android:launchMode="singleTop" />
 
         <activity
             android:name="org.desklink.mobile.ui.MainActivity"
@@ -228,7 +228,9 @@ SPDX-License-Identifier: GPL-2.0-only OR GPL-3.0-only OR LicenseRef-KDE-Accepted
             android:excludeFromRecents="true"
             android:exported="false"
             android:label="@string/findmyphone_title"
-            android:launchMode="singleInstance" />
+            android:launchMode="singleInstance"
+            android:showWhenLocked="true"
+            android:turnScreenOn="true" />
 
         <!-- End on the coral live-session notification. Not exported. -->
         <receiver

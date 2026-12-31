@@ -31,7 +31,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 /**
- * Ask on phone / Ask on computer (shared fixture asks.json): one mechanism, both ways.
+ * Ask on device / Ask on computer (shared fixture asks.json): one mechanism, both ways.
  *
  * Incoming: the desk asks this phone to turn on a [Feature] with `desklink.settings.request {set: {<key>: true}}`. Nothing is turned
  * on from the packet: a heads-up prompt (Allow / Not now) and a banner in the app wait for the person, and only Allow (through
@@ -281,8 +281,9 @@ object Asks {
             .setContentTitle(title)
             .setContentText(text)
             .setStyle(NotificationCompat.BigTextStyle().bigText(text))
-            // Heads-up: the channel is high importance; the priority is the same for Android 7.
+            // Heads-up (the channel is high importance; the priority is the same for Android 7), unless its banner is on the screen.
             .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setSilent(org.desklink.mobile.ui.MainActivity.shown)
             .setCategory(NotificationCompat.CATEGORY_RECOMMENDATION)
             .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
             .setPublicVersion(public)
@@ -329,6 +330,7 @@ object Asks {
 
     /** Every connected desk hears this phone's state if it changed (the app came to the front: a permission may have changed). */
     fun reportAll() {
+        org.desklink.mobile.helpers.PluginAccess.changed()
         val devices = runCatching { DeskLinkApplication.getInstance().devices.values.filter { it.isPaired } }.getOrDefault(emptyList())
         if (devices.isEmpty()) return
         // Back from Android's settings: access granted there loads its plugin before the report is made.

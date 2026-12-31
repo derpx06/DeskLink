@@ -1,4 +1,4 @@
-//! Ask on phone / Ask on computer: one mechanism, both ways
+//! Ask on device / Ask on computer: one mechanism, both ways
 //! (`testdata/asks.json`, shared with the phone).
 //!
 //! A device asks its peer to turn on a feature only the peer can turn on with
@@ -99,12 +99,12 @@ pub(crate) fn words(state: AskState, device: &str) -> String {
     }
 }
 
-/// The button that asks: "Ask on phone", or "Ask again" once asked.
+/// The button that asks: "Ask on device", or "Ask again" once asked.
 pub(crate) fn ask_label(state: Option<AskState>) -> &'static str {
     if state.is_some() {
         "Ask again"
     } else {
-        "Ask on phone"
+        "Ask on device"
     }
 }
 
@@ -239,7 +239,7 @@ pub(crate) fn phone_on(device_id: &str, key: &str) -> Option<bool> {
     })
 }
 
-/// Whether the phone sends the ask report at all (a build with Ask on phone).
+/// Whether the phone sends the ask report at all (a build with Ask on device).
 pub(crate) fn phone_reports(device_id: &str) -> bool {
     with_reports(|reports| reports.contains_key(device_id))
 }
@@ -506,7 +506,10 @@ pub(crate) fn on_phone_request(device_id: &str, packet: &NetworkPacket) {
     for key in asked_keys(packet, settings.lets_keep_awake(device_id)) {
         // The phone repeats a fresh ask when its link comes back, before it
         // has heard the answer given meanwhile: that is not a new question.
-        if is_on(&settings, device_id, key) || declined_lately(device_id, key, now) {
+        if !can_be_on(key)
+            || is_on(&settings, device_id, key)
+            || declined_lately(device_id, key, now)
+        {
             debug_log!("[Asks] {device_id} asks for {key}, which was answered already");
             continue;
         }
@@ -587,6 +590,76 @@ pub(crate) fn take_incoming(device_id: &str, key: &str) -> Option<&'static str> 
         })?;
         Some(pending.remove(index).key)
     })
+}
+
+/// What came of the person's answer to an ask.
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) enum Answered {
+    /// The computer is locked: the ask stays.
+    Locked,
+    /// It was not waiting any more: nothing was turned on.
+    Expired,
+    /// Declined, or turned on (with a word to show).
+    Done(Option<String>),
+    /// Allowed to see and control the screen: the grant itself is the window's to make, as each system has its own.
+    Control,
+}
+
+/// The person answered `device`'s ask for `key` here. Only an ask that is waiting turns anything on, and only from this
+/// click: a phone's packet never does.
+pub(crate) fn answer(
+    daemon: &super::daemon::DaemonHandle,
+    device: &str,
+    key: &str,
+    allow: bool,
+) -> Answered {
+    use super::daemon::DaemonCommand;
+    // What lets a phone into the terminals, the unlock or the screen is not
+    // granted from a lock screen's notification button: the ask stays.
+    if allow
+        && matches!(key, "terminalAccess" | "unlockNearby" | "control")
+        && crate::desktop_env::locked_sampled() == Some(true)
+    {
+        post_again(device, key);
+        return Answered::Locked;
+    }
+    let Some(key) = take_incoming(device, key) else {
+        return Answered::Expired;
+    };
+    if !allow {
+        note_declined_here(device, key);
+        super::desk_features::push_declined(device, key);
+        return Answered::Done(None);
+    }
+    let id = device.to_string();
+    let mut words = None;
+    match key {
+        "terminalAccess" => daemon.send(DaemonCommand::SetTerminalAccess(id, true)),
+        "unlockNearby" => daemon.send(DaemonCommand::SetUnlockNearby(id, true)),
+        "galleryAccepted" => daemon.send(DaemonCommand::SetGalleryAccept(id, true)),
+        "keepAwakeAllowed" => daemon.send(DaemonCommand::SetKeepAwakeFrom(id, true)),
+        "dndSync" => daemon.send(DaemonCommand::SetDndShare(id, true)),
+        "glide" => {
+            let devices = daemon.devices();
+            words = super::glide::moved_words(
+                super::config::app_settings()
+                    .glide
+                    .as_ref()
+                    .map(|glide| glide.device.as_str()),
+                &id,
+                |device| {
+                    devices
+                        .iter()
+                        .find(|view| view.id == device)
+                        .map(|view| view.name.clone())
+                },
+            );
+            daemon.send(DaemonCommand::SetGlide(id, Some(super::glide::Edge::Right)))
+        }
+        "control" => return Answered::Control,
+        _ => {}
+    }
+    Answered::Done(words)
 }
 
 /// Asks already posted as a notification (so each is posted once per ask).
@@ -794,9 +867,20 @@ pub(crate) fn desk_report(
 ) -> serde_json::Value {
     let features: serde_json::Map<String, serde_json::Value> = TO_DESK
         .iter()
+        .filter(|(key, _)| can_be_on(key))
         .map(|(key, _)| (key.to_string(), is_on(settings, device_id, key).into()))
         .collect();
     serde_json::Value::Object(features)
+}
+
+/// Whether this system can do the [`TO_DESK`] feature `key` at all.
+fn can_be_on(key: &str) -> bool {
+    use crate::core::caps::{NO_DND_CAP, NO_UNLOCK_CAP};
+    !match key {
+        "unlockNearby" => super::caps::lacks(NO_UNLOCK_CAP),
+        "dndSync" => super::caps::lacks(NO_DND_CAP),
+        _ => false,
+    }
 }
 
 /// Whether the [`TO_DESK`] feature `key` is on for `device_id`.

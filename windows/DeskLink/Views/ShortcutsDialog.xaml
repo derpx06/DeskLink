@@ -1,0 +1,33 @@
+<!-- Every key that does something. -->
+<ContentDialog x:Class="DeskLink.Views.ShortcutsDialog"
+               xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+               xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+               xmlns:local="using:DeskLink.Views"
+               Title="Keyboard shortcuts" CloseButtonText="Close" DefaultButton="Close"
+               Style="{StaticResource DefaultContentDialogStyle}">
+    <ScrollViewer Width="452" Height="420" Padding="0,0,16,0">
+        <ItemsRepeater TabFocusNavigation="Local" x:Name="Groups">
+            <ItemsRepeater.Layout><StackLayout /></ItemsRepeater.Layout>
+            <ItemsRepeater.ItemTemplate>
+                <DataTemplate x:DataType="local:KeyGroup">
+                    <StackPanel Margin="0,4,0,14">
+                        <TextBlock Text="{x:Bind Title}" Style="{StaticResource DlStrong}" Margin="0,0,0,4" AutomationProperties.HeadingLevel="Level2" />
+                        <ItemsRepeater TabFocusNavigation="Local" ItemsSource="{x:Bind Keys}">
+                            <ItemsRepeater.Layout><StackLayout /></ItemsRepeater.Layout>
+                            <ItemsRepeater.ItemTemplate>
+                                <DataTemplate x:DataType="local:KeyRow">
+                                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12" Padding="0,6">
+                                        <TextBlock Text="{x:Bind Does}" Style="{StaticResource DlBody}" VerticalAlignment="Center" />
+                                        <Border Grid.Column="1" Padding="8,2" CornerRadius="6" BorderThickness="1" BorderBrush="{ThemeResource DlCardLineBrush}" Background="{ThemeResource DlGroundBrush}">
+                                            <TextBlock Text="{x:Bind Keys}" Style="{StaticResource DlSmall}" />
+                                        </Border>
+                                    </Grid>
+                                </DataTemplate>
+                            </ItemsRepeater.ItemTemplate>
+                        </ItemsRepeater>
+                    </StackPanel>
+                </DataTemplate>
+            </ItemsRepeater.ItemTemplate>
+        </ItemsRepeater>
+    </ScrollViewer>
+</ContentDialog>

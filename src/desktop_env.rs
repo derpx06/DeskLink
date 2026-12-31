@@ -492,6 +492,19 @@ fn names_a_full_desktop(name: &str) -> bool {
     !name.trim().is_empty() && !crate::platform::is_wlroots(name)
 }
 
+/// Whether the locale shows a 12-hour clock (it has AM/PM).
+pub(crate) fn clock_12h() -> bool {
+    gtk::glib::DateTime::now_local()
+        .ok()
+        .and_then(|now| now.format("%p").ok())
+        .is_some_and(|half| !half.trim().is_empty())
+}
+
+/// How the time of day is written here, for `DateTime::format`.
+pub(crate) fn clock_format() -> &'static str {
+    "%H:%M"
+}
+
 /// Locks this session every way a desktop might listen: logind's `Lock`,
 /// else the session-bus screensavers; and on a bare compositor that ignored
 /// both (no swayidle/hypridle/xss-lock `lock` hook), a locker started here.

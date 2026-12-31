@@ -25,6 +25,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.progressSemantics
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.runtime.Composable
@@ -55,6 +56,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import org.desklink.mobile.ui.compose.edgeFadeBrush
+import org.desklink.mobile.ui.compose.isHighContrast
 import org.desklink.mobile.R
 import org.desklink.mobile.ui.compose.DeskLinkType
 import org.desklink.mobile.ui.compose.MonoFamily
@@ -128,10 +130,11 @@ fun MonoWhen(text: String, modifier: Modifier = Modifier, color: Color = tokens.
     Text(text.uppercase(), style = TextStyle(fontFamily = TabFonts.mono, fontSize = 11.sp, lineHeight = 16.sp), color = color, maxLines = 1, modifier = modifier)
 }
 
-/** Tonal filter chips: 34 dp pills (48 dp targets), the chosen one in the accent container, the rest on surface-2; one row that scrolls sideways. */
+/** Tonal filter chips: 34 dp pills (48 dp targets), the chosen one in the accent container, the rest on glass (surface-2 is a warm beige that reads as yellow on the light page's lavender); one row that scrolls sideways. */
 @Composable
 fun TonalChips(options: List<String>, selected: Int, onSelect: (Int) -> Unit, modifier: Modifier = Modifier) {
     val t = tokens
+    val rest = if (t.isDark || t.isHighContrast) t.surface2 else t.glass
     val scroll = rememberScrollState()
     Row(modifier.scrollFade(scroll).horizontalScroll(scroll), horizontalArrangement = Arrangement.spacedBy(0.dp)) {
         options.forEachIndexed { i, label ->
@@ -143,7 +146,7 @@ fun TonalChips(options: List<String>, selected: Int, onSelect: (Int) -> Unit, mo
                 Text(
                     label, style = DeskLinkType.chip.copy(fontSize = 14.sp, fontWeight = FontWeight.Medium), maxLines = 1,
                     color = if (on) t.onAccentContainer else t.textDim,
-                    modifier = Modifier.heightIn(min = 34.dp).background(if (on) t.accentContainer else t.surface2, CircleShape).padding(horizontal = 16.dp, vertical = 6.dp),
+                    modifier = Modifier.heightIn(min = 34.dp).background(if (on) t.accentContainer else rest, CircleShape).padding(horizontal = 16.dp, vertical = 6.dp).wrapContentHeight(),
                 )
             }
         }

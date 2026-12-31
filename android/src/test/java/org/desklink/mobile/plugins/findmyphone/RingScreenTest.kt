@@ -107,7 +107,7 @@ class RingScreenTest {
         plugin("d").onPacketReceived(NetworkPacket("desklink.findmyphone.request"))
         val n = notifications.allNotifications.single()
         assertEquals(listOf("Stop ringing", "Found it"), n.actions.map { it.title.toString() })
-        assertEquals("Your phone is ringing so you can find it.", n.extras.getCharSequence(android.app.Notification.EXTRA_BIG_TEXT).toString())
+        assertEquals("Press the power button or a volume button to stop it. No need to unlock.", n.extras.getCharSequence(android.app.Notification.EXTRA_BIG_TEXT).toString())
         assertEquals(60_000L, n.timeoutAfter)
         for (action in n.actions) {
             val sent = shadowOf(action.actionIntent).savedIntent

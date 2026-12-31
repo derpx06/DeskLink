@@ -161,9 +161,6 @@ object AttMessages {
         },
     )
 
-    /** "12.3 MB" style size for captions. */
-    fun size(context: Context, bytes: Long): String = android.text.format.Formatter.formatShortFileSize(context, bytes)
-
     /** "1:05" for a duration in ms. */
     fun duration(ms: Long): String {
         val s = ms / 1000

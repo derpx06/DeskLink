@@ -11,12 +11,13 @@ use super::*;
 /// "The Bucket": on or off for this phone.
 pub(super) fn bucket_row(device: &DeviceView) -> adw::SwitchRow {
     let on = crate::device_links::folders::bucket_on(&device.id);
+    let said = settings::said("bucket", &device.name);
     let row = adw::SwitchRow::builder()
-        .title(esc(format!("Bucket with {}", device.name)))
-        .subtitle("One place for files, pictures, text and links on the device and the computer")
+        .title(esc(&said.title))
+        .subtitle(&said.line)
         .active(on)
         .build();
-    with_icon(&row, "folder-symbolic");
+    with_icon(&row, said.icon);
     let id = device.id.clone();
     row.connect_active_notify(move |row| {
         if row.is_active() {
@@ -44,217 +45,6 @@ fn grey_out(row: &impl IsA<adw::ActionRow>, device: &DeviceView) {
     row.set_sensitive(false);
     row.set_subtitle(&esc(&words));
     row.update_property(&[gtk::accessible::Property::Description(&words)]);
-}
-
-/// Unlock with the phone: off unless turned on here, and explained.
-pub(super) fn unlock_nearby_row(
-    daemon: &DaemonHandle,
-    settings: &AppSettings,
-    device: &DeviceView,
-) -> adw::SwitchRow {
-    let phone = &device.name;
-    let explained = format!(
-        "When this computer is locked, {phone} can unlock it after you approve on the \
-         phone — only on the same network{}. Other phones cannot.",
-        if RELAY_ENABLED {
-            ", never through the relay"
-        } else {
-            ""
-        }
-    );
-    let row = adw::SwitchRow::builder()
-        .title(format!("Unlock with {phone} nearby"))
-        .use_markup(false)
-        .active(settings.unlocks_from(&device.id))
-        .build();
-    // Set after `use_markup(false)`: a subtitle given to the builder is read
-    // as markup first, and a phone named `A & B` was a warning.
-    row.set_subtitle(&explained);
-    with_icon(&row, "changes-allow-symbolic");
-    row.update_property(&[gtk::accessible::Property::Description(&explained)]);
-    let (daemon, id) = (daemon.clone(), device.id.clone());
-    toggled(&row, move |row| {
-        daemon.send(DaemonCommand::SetUnlockNearby(id.clone(), row.is_active()))
-    });
-    follow(&row, |settings, id| settings.unlocks_from(id));
-    // The peer approves the unlock: a computer cannot.
-    if device.lacks("unlock.approve") {
-        grey_out(&row, device);
-    }
-    row
-}
-
-/// Photos and screenshots the phone sends on its own (W12): off unless turned
-/// on here (the phone has its own switch too).
-pub(super) fn gallery_row(
-    daemon: &DaemonHandle,
-    settings: &AppSettings,
-    device: &DeviceView,
-) -> adw::SwitchRow {
-    let phone = &device.name;
-    let explained = format!(
-        "New screenshots and photos from {phone} appear on the Files page, kept for 30 days \
-         (up to 200 MB). {phone} has its own switch too."
-    );
-    let row = adw::SwitchRow::builder()
-        .title(format!("Accept photos and screenshots from {phone}"))
-        .use_markup(false)
-        .active(settings.accepts_gallery_from(&device.id))
-        .build();
-    row.set_subtitle(&explained);
-    with_icon(&row, "image-x-generic-symbolic");
-    row.update_property(&[gtk::accessible::Property::Description(&explained)]);
-    let (daemon, id) = (daemon.clone(), device.id.clone());
-    toggled(&row, move |row| {
-        daemon.send(DaemonCommand::SetGalleryAccept(id.clone(), row.is_active()))
-    });
-    follow(&row, |settings, id| settings.accepts_gallery_from(id));
-    row
-}
-
-/// Do Not Disturb shared with the phone (W14): off unless turned on here.
-pub(super) fn dnd_row(
-    daemon: &DaemonHandle,
-    settings: &AppSettings,
-    device: &DeviceView,
-) -> adw::SwitchRow {
-    let phone = &device.name;
-    let supported = crate::device_links::dnd::desk_state().is_some();
-    let mut explained = if supported {
-        format!("Do Not Disturb on {phone} silences banners here, and the other way round.")
-    } else {
-        "This desktop has no Do Not Disturb that DeskLink can switch".to_string()
-    };
-    if supported && settings.shares_dnd_with(&device.id) && device.dnd_can_set == Some(false) {
-        explained.push_str(&format!(
-            " {phone} can't be controlled from here until you allow Do Not Disturb access on it."
-        ));
-    }
-    let row = adw::SwitchRow::builder()
-        .title(format!("Share Do Not Disturb with {phone}"))
-        .use_markup(false)
-        .active(settings.shares_dnd_with(&device.id))
-        .sensitive(supported)
-        .build();
-    row.set_subtitle(&explained);
-    with_icon(&row, "notifications-disabled-symbolic");
-    row.update_property(&[gtk::accessible::Property::Description(&explained)]);
-    let (daemon, id) = (daemon.clone(), device.id.clone());
-    toggled(&row, move |row| {
-        daemon.send(DaemonCommand::SetDndShare(id.clone(), row.is_active()))
-    });
-    follow(&row, |settings, id| settings.shares_dnd_with(id));
-    // The peer hosts the Do Not Disturb that is followed: a computer has none.
-    if device.lacks("dnd.host") {
-        grey_out(&row, device);
-    }
-    row
-}
-
-/// Walk-away lock: off unless turned on here, and explained.
-pub(super) fn walk_away_row(
-    daemon: &DaemonHandle,
-    settings: &AppSettings,
-    device: &DeviceView,
-) -> adw::SwitchRow {
-    let phone = &device.name;
-    let explained = format!(
-        "Locks this computer a minute after {phone} is out of reach (three if its screen was \
-         off), with ten seconds to cancel. It never unlocks."
-    );
-    let row = adw::SwitchRow::builder()
-        .title(format!("Lock when I walk away with {phone}"))
-        .use_markup(false)
-        .active(settings.locks_when_away(&device.id))
-        .build();
-    row.set_subtitle(&explained);
-    with_icon(&row, "system-lock-screen-symbolic");
-    row.update_property(&[gtk::accessible::Property::Description(&explained)]);
-    let (daemon, id) = (daemon.clone(), device.id.clone());
-    toggled(&row, move |row| {
-        daemon.send(DaemonCommand::SetWalkAwayLock(id.clone(), row.is_active()))
-    });
-    follow(&row, |settings, id| settings.locks_when_away(id));
-    row
-}
-
-pub(super) fn command_alerts_row(
-    daemon: &DaemonHandle,
-    settings: &AppSettings,
-    device: &DeviceView,
-) -> adw::SwitchRow {
-    let row = adw::SwitchRow::builder()
-        .title("Command alerts")
-        .use_markup(false)
-        .active(settings.alerts_commands_to(&device.id))
-        .build();
-    row.set_subtitle(&format!(
-        "Tell {} when a terminal command that ran over 10 seconds finishes",
-        device.name
-    ));
-    with_icon(&row, "alarm-symbolic");
-    let (daemon, id) = (daemon.clone(), device.id.clone());
-    toggled(&row, move |row| {
-        daemon.send(DaemonCommand::SetCommandAlerts(id.clone(), row.is_active()))
-    });
-    follow(&row, |settings, id| settings.alerts_commands_to(id));
-    row
-}
-
-/// Whether this phone may switch keep-awake from its side: off, with the
-/// reason in the subtitle.
-pub(super) fn phone_keep_awake_row(
-    daemon: &DaemonHandle,
-    settings: &AppSettings,
-    device: &DeviceView,
-) -> adw::SwitchRow {
-    let row = adw::SwitchRow::builder()
-        .title("Let this device keep the computer awake")
-        .use_markup(false)
-        .active(settings.lets_keep_awake(&device.id))
-        .build();
-    row.set_subtitle(&format!(
-        "{} may turn \"keep awake\" on. A laptop kept awake in a bag gets hot.",
-        device.name
-    ));
-    with_icon(&row, "weather-clear-night-symbolic");
-    let (daemon, id) = (daemon.clone(), device.id.clone());
-    toggled(&row, move |row| {
-        daemon.send(DaemonCommand::SetKeepAwakeFrom(id.clone(), row.is_active()))
-    });
-    follow(&row, |settings, id| settings.lets_keep_awake(id));
-    row
-}
-
-pub(super) fn terminal_access_row(daemon: &DaemonHandle, device: &DeviceView) -> adw::SwitchRow {
-    let warning = format!("Lets {} open terminals on this computer", device.name);
-    // `active` is set before the handler is connected, so building the row
-    // from persisted state does not itself send a command.
-    let row = adw::SwitchRow::builder()
-        .title("Terminal access")
-        .use_markup(false)
-        .active(device.terminal_access)
-        .build();
-    row.set_subtitle(&warning);
-    with_icon(&row, "utilities-terminal-symbolic");
-    row.update_property(&[gtk::accessible::Property::Description(&warning)]);
-    let (daemon, id) = (daemon.clone(), device.id.clone());
-    toggled(&row, move |row| {
-        debug_log!("[UI] Terminal access for {id} set to {}", row.is_active());
-        daemon.send(DaemonCommand::SetTerminalAccess(
-            id.clone(),
-            row.is_active(),
-        ));
-    });
-    follow(&row, |_, id| {
-        crate::device_links::config::terminal_access_allowed(id)
-    });
-    // The peer opens the terminal: it needs the terminal client, which a
-    // computer does not have yet.
-    if device.lacks("terminal.client") {
-        grey_out(&row, device);
-    }
-    row
 }
 
 /// Approve, while at the desk, the phone controlling this computer — so
@@ -297,20 +87,16 @@ pub(in crate::window) fn approve_remote_control(window: &DesklinkWindow, id: &st
 
 /// Keep the approval across restarts: off unless turned on here, and explained.
 pub(super) fn keep_approval_row(device: &DeviceView) -> adw::SwitchRow {
-    let phone = &device.name;
-    let explained = format!(
-        "After you approve once, {phone} can see and control this computer with nobody here, \
-         also after a restart. So can anyone holding {phone} unlocked."
-    );
+    let said = settings::said("keep_approval", &device.name);
     let row = adw::SwitchRow::builder()
-        .title("Don't ask again on this computer")
+        .title(&said.title)
+        .subtitle(esc(&said.line))
         .active(crate::device_links::config::keeps_screen_approval(
             &device.id,
         ))
         .build();
-    row.set_subtitle(&esc(&explained));
-    with_icon(&row, "input-mouse-symbolic");
-    row.update_property(&[gtk::accessible::Property::Description(&explained)]);
+    with_icon(&row, said.icon);
+    row.update_property(&[gtk::accessible::Property::Description(&said.line)]);
     let id = device.id.clone();
     toggled(&row, move |row| {
         crate::device_links::config::set_keeps_screen_approval(&id, row.is_active());
@@ -335,23 +121,16 @@ pub(super) fn keep_approval_row(device: &DeviceView) -> adw::SwitchRow {
 /// under way), because the page is redrawn when either changes and a label
 /// set by hand would be lost.
 pub(super) fn remote_control_row(device: &DeviceView, approving: bool) -> adw::ActionRow {
-    const APPROVED: &str = "Approved until DeskLink restarts";
-    const KEPT: &str = "Approved, also after restarts";
-    const NOT_APPROVED: &str = "This computer asks you to approve each time";
     const WAITING: &str =
         "Choose the screen, turn on \u{201c}Allow Remote Interaction\u{201d}, then Share";
 
     let approved = crate::device_links::config::remote_desktop_token(&device.id).is_some();
-    let row = adw::ActionRow::builder()
-        .title("Let the device control mouse and keyboard")
-        .subtitle(match (approving, approved) {
-            (true, _) => WAITING,
-            (false, true) if crate::device_links::config::keeps_screen_approval(&device.id) => KEPT,
-            (false, true) => APPROVED,
-            (false, false) => NOT_APPROVED,
-        })
-        .build();
-    with_icon(&row, "input-mouse-symbolic");
+    let row = said_row("remote_control", &device.name);
+    row.set_subtitle(if approving {
+        WAITING
+    } else {
+        settings::control_line(&device.id)
+    });
     let approve = gtk::Button::builder()
         .label(match (approving, approved) {
             (true, _) => "Cancel",
@@ -404,42 +183,8 @@ pub(in crate::window) fn ask_unpair(
     name: &str,
     unpair: impl Fn() + 'static,
 ) {
-    crate::window::confirm(
-        anchor,
-        &format!("Unpair {name}?"),
-        "It can connect again only after pairing again.",
-        "_Unpair",
-        unpair,
-    );
-}
-
-/// The question before "Remove <name>": a reachable device is unpaired (it
-/// is sent `pair:false`); one that is away or was reset or reinstalled is
-/// only forgotten here (it is told when it next speaks, as for any unpair).
-/// Its notes notebook stays on this computer, listed as not paired.
-fn remove_question(device: &DeviceView) -> (String, String, &'static str) {
-    let away = device.reinstalled_as.is_some()
-        || !matches!(
-            device.status,
-            crate::device_links::device::DeviceStatus::Paired
-        );
-    let notes = format!(
-        "Its notes stay on this computer, under \u{201c}{} (not paired)\u{201d}.",
-        device.name
-    );
-    let body = if device.reinstalled_as.is_some() {
-        format!(
-            "This is the old pairing of {}, from before it was reset or reinstalled. {notes}",
-            device.name
-        )
-    } else if away {
-        format!(
-            "It is not connected, so it is only forgotten here. It can connect again only after pairing again. {notes}"
-        )
-    } else {
-        format!("It can connect again only after pairing again. {notes}")
-    };
-    (format!("Remove {}?", device.name), body, "_Remove")
+    let (heading, body, verb) = settings::unpair_question(name);
+    crate::window::confirm(anchor, &heading, body, verb, unpair);
 }
 
 /// Asks "Remove <name>?" once, in the app's own dialog, then unpairs it.
@@ -448,7 +193,7 @@ pub(crate) fn ask_remove(
     daemon: &DaemonHandle,
     device: &DeviceView,
 ) {
-    let (heading, body, verb) = remove_question(device);
+    let (heading, body, verb) = settings::remove_question(device);
     let (daemon, id) = (daemon.clone(), device.id.clone());
     crate::window::confirm(anchor, &heading, &body, verb, move || {
         debug_log!("[UI] Remove clicked for {}", id);
@@ -458,17 +203,15 @@ pub(crate) fn ask_remove(
 
 /// "Unpair Pixel 9…", red, after asking.
 pub(super) fn unpair_row(daemon: &DaemonHandle, device: &DeviceView) -> adw::ActionRow {
+    let said = settings::said("unpair", &device.name);
     let row = adw::ActionRow::builder()
-        .title(esc(format!("Unpair {}…", device.name)))
-        .subtitle("It can connect again only after pairing again")
+        .title(esc(&said.title))
+        .subtitle(&said.line)
         .activatable(true)
         .css_classes(["error"])
         .build();
     // Like every other row, an icon tile first (in the error tone).
-    row.add_prefix(&ui_kit::icon_square(
-        "desklink-link-off-symbolic",
-        Tone::Error,
-    ));
+    row.add_prefix(&ui_kit::icon_square(said.icon, Tone::Error));
     let (daemon, id, name) = (daemon.clone(), device.id.clone(), device.name.clone());
     row.connect_activated(move |row| {
         let (daemon, id) = (daemon.clone(), id.clone());
@@ -478,38 +221,6 @@ pub(super) fn unpair_row(daemon: &DaemonHandle, device: &DeviceView) -> adw::Act
         });
     });
     row
-}
-
-/// The words under the glide switch: what it does, or (until the phone says
-/// it allows glide) what to do on the phone first. Glide stays off until then.
-pub(super) fn glide_explained(
-    phone: &str,
-    allowed: Option<bool>,
-    locked: bool,
-    service_off: bool,
-    computer: &str,
-) -> String {
-    if service_off {
-        return format!(
-            "{}. Android switches it off after an update or a force-stop.",
-            crate::device_links::glide::service_words(phone)
-        );
-    }
-    if locked {
-        return format!(
-            "{}. It works again as soon as {phone} is unlocked.",
-            crate::device_links::glide::unlock_words(phone)
-        );
-    }
-    if allowed == Some(true) {
-        format!(
-            "Move the pointer past the edge of this screen to use {phone} with this mouse and \
-             keyboard. Esc+Super brings it back. GNOME asks once each time DeskLink starts or the \
-             screen locks."
-        )
-    } else {
-        format!("{phone} needs to allow “Let {computer} control this device” first.")
-    }
 }
 
 /// Each feature in `keys` (`asks::TO_PHONE`) that is off on the phone: what
@@ -600,38 +311,7 @@ pub(super) fn add_glide_rows(
         .as_ref()
         .filter(|glide| glide.device == device.id)
         .map(|glide| glide.edge);
-    // Set to this phone, but its link is not up: the barrier waits for the
-    // phone's own report, so say that instead of "needs to allow".
-    let waiting = current.is_some() && !device.feature_transport_ready;
-    let explained = match status.ready.filter(|edge| current == Some(*edge)) {
-        _ if waiting => {
-            format!("Waiting for {phone} to connect. Glide is ready as soon as it does.")
-        }
-        Some(edge) => format!(
-            "Ready: move the pointer off the {} edge of this screen to use {phone}. Esc+Super \
-             brings it back.",
-            match edge {
-                Edge::Left => "left",
-                Edge::Right => "right",
-                Edge::Top => "top",
-                Edge::Bottom => "bottom",
-            }
-        ),
-        None if crate::device_links::glide::phone_allows(&device.id).is_none()
-            || crate::device_links::webrtc::coordinator::is_dozing(&device.id) =>
-        {
-            crate::device_links::glide::why_for(device, settings)
-                .map(|why| why.words)
-                .unwrap_or_else(|| format!("Waiting for {phone} to say whether Glide is allowed."))
-        }
-        None => glide_explained(
-            &phone,
-            crate::device_links::glide::phone_allows(&device.id),
-            crate::device_links::glide::phone_locked(&device.id),
-            crate::device_links::glide::phone_needs_service(&device.id),
-            &crate::device_links::glide::desk_name(),
-        ),
-    };
+    let explained = crate::present::glide::line(device, settings, status);
     let switch = adw::SwitchRow::builder()
         .title(esc(format!("Glide onto {phone}")))
         .subtitle(esc(&explained))
@@ -639,12 +319,7 @@ pub(super) fn add_glide_rows(
         .build();
     with_icon(&switch, "input-mouse-symbolic");
     switch.update_property(&[gtk::accessible::Property::Description(&explained)]);
-    follow(&switch, |settings, id| {
-        settings
-            .glide
-            .as_ref()
-            .is_some_and(|glide| glide.device == id)
-    });
+    follow(&switch, "glide");
     group.add(&switch);
 
     // The arrangement: a phone slot on each side of this screen.
@@ -737,7 +412,7 @@ pub(super) fn add_glide_rows(
         });
         daemon.send(DaemonCommand::SetGlide(id.clone(), edge));
     });
-    // On here, off on the phone: said, with Ask on phone where the phone
+    // On here, off on the phone: said, with Ask on device where the phone
     // takes it. (A locked phone is not "off": the row above says to unlock
     // it.)
     if current.is_some() && crate::device_links::glide::phone_needs_service(&device.id) {
@@ -779,51 +454,6 @@ pub(super) fn add_glide_rows(
     }
 }
 
-/// This phone's own choice for one of the switches that were once
-/// computer-wide: it shows what applies to the phone (its own choice, else the
-/// computer-wide switch above) and a click makes it the phone's own.
-pub(super) fn peer_pref_row(
-    daemon: &DaemonHandle,
-    settings: &AppSettings,
-    device: &DeviceView,
-    pref: crate::device_links::config::PeerPref,
-) -> adw::SwitchRow {
-    use crate::device_links::config::PeerPref;
-    let (title, icon, read): (String, &str, fn(&AppSettings, &str) -> bool) = match pref {
-        PeerPref::Clipboard => (
-            format!("Share the clipboard with {}", device.name),
-            "edit-paste-symbolic",
-            |settings, id| settings.shares_clipboard_with(id),
-        ),
-        PeerPref::ForwardNotifications => (
-            format!("Send this computer's notifications to {}", device.name),
-            "preferences-system-notifications-symbolic",
-            |settings, id| settings.forwards_notifications_to(id),
-        ),
-        PeerPref::DeskMic => (
-            format!("{} may hear this computer's microphone", device.name),
-            "audio-input-microphone-symbolic",
-            |settings, id| settings.lets_hear_microphone(id),
-        ),
-    };
-    let row = adw::SwitchRow::builder()
-        .title(esc(title))
-        .subtitle("For this device only. It starts as the computer-wide switch.")
-        .active(read(settings, &device.id))
-        .build();
-    with_icon(&row, icon);
-    let (daemon, id) = (daemon.clone(), device.id.clone());
-    toggled(&row, move |row| {
-        daemon.send(DaemonCommand::SetPeerPref(
-            id.clone(),
-            pref,
-            row.is_active(),
-        ))
-    });
-    follow(&row, read);
-    row
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -861,8 +491,9 @@ mod tests {
             );
             for (device, live) in [(&phone, true), (&desk, false)] {
                 let rows = [
-                    unlock_nearby_row(&daemon, &settings, device).upcast::<adw::ActionRow>(),
-                    terminal_access_row(&daemon, device).upcast(),
+                    switch_row(&daemon, &settings, Some(device), "unlock")
+                        .upcast::<adw::ActionRow>(),
+                    switch_row(&daemon, &settings, Some(device), "terminal").upcast(),
                 ];
                 for row in rows {
                     assert_eq!(row.is_sensitive(), live, "{}", row.title());
@@ -874,7 +505,7 @@ mod tests {
                         row.title()
                     );
                 }
-                let dnd = dnd_row(&daemon, &settings, device);
+                let dnd = switch_row(&daemon, &settings, Some(device), "dnd");
                 if !live {
                     assert!(!dnd.is_sensitive());
                     assert_eq!(dnd.subtitle().unwrap(), "Not available on Studio");

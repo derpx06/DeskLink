@@ -8,6 +8,10 @@
 //! (the remembered grant).
 
 use super::*;
+use crate::device_links::webrtc::desk_screen::{DesktopSource, Frames};
+
+/// What must stay open for as long as the source runs.
+pub(crate) type Held = Option<Box<dyn std::any::Any + Send>>;
 
 /// The lifetime-bound source-to-WebRTC chain for a desktop share.
 /// Retaining the portal FD and request sink pad is part of the capture: the
@@ -23,73 +27,33 @@ pub(crate) struct DesktopScreenCapture {
     /// nothing else would report.
     frames: Arc<AtomicU64>,
     payload_type: u32,
-    _pipewire_fd: Option<OwnedFd>,
+    _held: Held,
     /// Stops the adaptive bitrate controller; see [`spawn_bitrate_controller`].
     rate_control_stop: Arc<AtomicBool>,
     /// S3: the phone is on the local network; set after the attach.
     on_lan: Arc<AtomicBool>,
+    pace: Arc<super::pace::Pace>,
     #[cfg_attr(not(test), allow(dead_code))]
     chain_stats: ChainStats,
 }
 
-/// Where a desktop share's frames come from.
-pub(crate) enum DesktopSource {
-    /// A portal-approved PipeWire stream.
-    PipeWire {
-        fd: OwnedFd,
-        node_id: u32,
-        serial: Option<u64>,
-        /// An extended display (F2): the pixel size pinned on PipeWire,
-        /// which is what creates the virtual monitor at that size.
-        virtual_size: Option<(i32, i32)>,
-    },
-    /// The X11 root window, for desktops without a portal (`x11_desktop`).
-    X11,
-    /// One wlroots output read directly (an extended display on sway or
-    /// Hyprland, `wlr_extend`).
-    WlrOutput(String),
-    /// An area of the X screen (an extended display on X11, `x11_extend`).
-    X11Region(i32, i32, i32, i32),
-}
-
-/// The webrtcbin backend's reading of a neutral [`ScreenSource`]: the opaque
-/// handle of an approved stream is the PipeWire file descriptor this
-/// backend's capture put there.
-impl TryFrom<crate::core::media::ScreenSource> for DesktopSource {
-    type Error = String;
-
-    fn try_from(source: crate::core::media::ScreenSource) -> Result<Self, String> {
-        use crate::core::media::ScreenSource;
-        match source {
-            ScreenSource::WholeScreen => Ok(Self::X11),
-            ScreenSource::Approved {
-                handle,
-                stream_id,
-                serial,
-                virtual_size,
-            } => {
-                let handle = match handle.downcast::<super::wlr_capture::WlrOutputSource>() {
-                    Ok(output) => return Ok(Self::WlrOutput(output.name)),
-                    Err(other) => other,
-                };
-                let handle =
-                    match handle.downcast::<crate::device_links::webrtc::x11_extend::X11Region>() {
-                        Ok(area) => {
-                            return Ok(Self::X11Region(area.x, area.y, area.width, area.height))
-                        }
-                        Err(other) => other,
-                    };
-                let fd = handle
-                    .downcast::<OwnedFd>()
-                    .map_err(|_| "The screen stream was not opened by this backend".to_string())?;
-                Ok(Self::PipeWire {
-                    fd: *fd,
-                    node_id: stream_id,
-                    serial,
-                    virtual_size,
-                })
-            }
-        }
+/// What the capture is asked for, before scaling and converting.
+pub(super) fn capture_caps(
+    capture: Option<&str>,
+    pinned: Option<(i32, i32)>,
+    fps: i32,
+) -> gst::Caps {
+    let fps = gst::Fraction::new(fps.clamp(1, MAX_FPS as i32), 1);
+    let caps = gst::Caps::builder("video/x-raw");
+    match pinned {
+        Some((width, height)) => caps
+            .field("width", width)
+            .field("height", height)
+            .field("max-framerate", fps)
+            .build(),
+        // Windows' capture settles on 30 fps unless told (`gstd3d11screencapturesrc` fixate), whatever the viewer asked for.
+        None if capture == Some("d3d11screencapturesrc") => caps.field("framerate", fps).build(),
+        None => caps.build(),
     }
 }
 
@@ -103,41 +67,16 @@ impl DesktopScreenCapture {
         request: ScreenRequest,
         continuity: Option<RtpContinuity>,
     ) -> Result<Self, String> {
-        let (source, pipewire_fd, pinned) = match source {
-            DesktopSource::PipeWire { node_id: 0, .. } => {
-                return Err(
-                    "The desktop portal returned invalid screen stream metadata".to_string()
-                );
-            }
-            DesktopSource::PipeWire {
-                fd,
-                node_id,
-                serial,
-                virtual_size,
-            } => (
-                pipewire_source(&fd, node_id, serial)?,
-                Some(fd),
-                virtual_size,
-            ),
-            DesktopSource::X11 => (x11_source()?, None, None),
-            DesktopSource::X11Region(x, y, width, height) => {
-                let source = x11_source()?;
-                // ximagesrc's end coordinates are inclusive.
-                source.set_property("startx", x.max(0) as u32);
-                source.set_property("starty", y.max(0) as u32);
-                source.set_property("endx", (x + width - 1).max(0) as u32);
-                source.set_property("endy", (y + height - 1).max(0) as u32);
-                (source, None, None)
-            }
-            DesktopSource::WlrOutput(name) => {
-                (super::wlr_capture::wlr_output_source(&name)?, None, None)
-            }
-        };
+        let Frames {
+            element,
+            held,
+            pinned,
+        } = source.open()?;
         Self::attach_source_sized(
             pipeline,
             webrtcbin,
-            source,
-            pipewire_fd,
+            element,
+            held,
             (width, height),
             request,
             continuity,
@@ -153,7 +92,7 @@ impl DesktopScreenCapture {
         pipeline: &gst::Pipeline,
         webrtcbin: &gst::Element,
         source: gst::Element,
-        pipewire_fd: Option<OwnedFd>,
+        held: Held,
         width: i32,
         height: i32,
         request: ScreenRequest,
@@ -163,7 +102,7 @@ impl DesktopScreenCapture {
             pipeline,
             webrtcbin,
             source,
-            pipewire_fd,
+            held,
             (width, height),
             request,
             continuity,
@@ -179,7 +118,7 @@ impl DesktopScreenCapture {
         pipeline: &gst::Pipeline,
         webrtcbin: &gst::Element,
         source: gst::Element,
-        pipewire_fd: Option<OwnedFd>,
+        held: Held,
         (width, height): (i32, i32),
         request: ScreenRequest,
         continuity: Option<RtpContinuity>,
@@ -199,17 +138,8 @@ impl DesktopScreenCapture {
         // the GPU path then refused: not-negotiated on the first frame, and
         // every reconnect to that stream failed (`gst_caps_is_fixed`
         // assertion, "error use input buffers: -22") until the share ended.
-        let caps = match pinned {
-            Some((w, h)) => gst::Caps::builder("video/x-raw")
-                .field("width", w)
-                .field("height", h)
-                .field(
-                    "max-framerate",
-                    gst::Fraction::new(request.fps.clamp(1, MAX_FPS as i32), 1),
-                )
-                .build(),
-            None => gst::Caps::new_empty_simple("video/x-raw"),
-        };
+        let capture = source.factory().map(|factory| factory.name());
+        let caps = capture_caps(capture.as_deref(), pinned, request.fps);
         let system_memory = gst::ElementFactory::make("capsfilter")
             .property("caps", caps)
             .build()
@@ -237,6 +167,7 @@ impl DesktopScreenCapture {
         let frames = Arc::new(AtomicU64::new(0));
         let chain_stats = ChainStats::default();
         let queue_sink = queue.static_pad("sink");
+        let pace = Arc::new(super::pace::Pace::default());
         let build = || -> Result<(gst::Pad, u32), String> {
             // Bind to the pad of the **negotiated** video section. When the
             // phone offered, `webrtcbin` has already created that sink pad, and
@@ -318,6 +249,9 @@ impl DesktopScreenCapture {
                     gst::PadProbeReturn::Ok
                 },
             );
+            pace.hold(&src_pad);
+            pace.steer(&encoder);
+            pace.one_full_picture_at_a_time(&encoder);
             // A chain that dies (its PipeWire node gone, a replaced share)
             // sends EOS. Into webrtcbin's shared, max-bundled sink that ends
             // the screen track for good, and with the reused `screen_ssrc` the
@@ -333,7 +267,7 @@ impl DesktopScreenCapture {
                 }
             });
             if crate::debug_logging() {
-                chain_stats.watch(&queue_sink, &encoder);
+                chain_stats.watch(&queue_sink, &encoder, &pace);
             }
             if let Err(error) = src_pad.link(&sink_pad) {
                 return fail(format!(
@@ -361,8 +295,10 @@ impl DesktopScreenCapture {
                     chain_stats.clone(),
                     continuity.map(|continuity| continuity.ssrc),
                     Arc::clone(&on_lan),
+                    Arc::clone(&pace),
                 ),
                 on_lan,
+                pace,
                 chain_stats,
                 pipeline: pipeline.clone(),
                 webrtcbin: webrtcbin.clone(),
@@ -370,7 +306,7 @@ impl DesktopScreenCapture {
                 sink_pad,
                 frames,
                 payload_type,
-                _pipewire_fd: pipewire_fd,
+                _held: held,
             }),
             Err(error) => {
                 for element in &elements {
@@ -480,8 +416,10 @@ impl DesktopScreenCapture {
     /// once the chain's output pad is idle; otherwise the caller keeps the
     /// capture (see the peer's `retired_captures`) and the peer's `close`, which
     /// sets the whole pipeline to NULL with `webrtcbin` first, releases it.
+    #[allow(clippy::result_large_err)] // the caller keeps the capture it gets back
     pub(crate) fn stop(self) -> Result<(), Self> {
         self.rate_control_stop.store(true, Ordering::Relaxed);
+        self.pace.end();
         // Unlink from `webrtcbin` first so nothing new can enter it.
         self.detach();
         if !self.wait_until_idle(IDLE_TIMEOUT) {
@@ -503,6 +441,10 @@ impl DesktopScreenCapture {
         else {
             return true;
         };
+        let until = std::time::Instant::now() + timeout;
+        if !self.pace.wait_until_sent(until) {
+            return false;
+        }
         let (idle, waiting) = std::sync::mpsc::channel();
         // An IDLE probe runs when the pad has no data passing through it: at
         // once for a quiet chain, or as soon as a parked thread gets back out.
@@ -512,7 +454,10 @@ impl DesktopScreenCapture {
         }) else {
             return true;
         };
-        if waiting.recv_timeout(timeout).is_ok() {
+        if waiting
+            .recv_timeout(until.saturating_duration_since(std::time::Instant::now()))
+            .is_ok()
+        {
             true
         } else {
             pad.remove_probe(probe);
@@ -561,109 +506,3 @@ const IDLE_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(2);
 
 /// VP8's payload type when the peer's offer does not make one visible.
 const DEFAULT_VP8_PAYLOAD: u32 = 96;
-
-/// Debug builds: the real desktop-share path without a phone — GNOME portal
-/// (resuming `device_id`'s remembered grant, or asking at the desktop),
-/// PipeWire capture of this screen, the exact encoder chain the phone gets,
-/// and one pointer nudge through the portal. Blocks for a few seconds.
-#[cfg(debug_assertions)]
-pub(crate) fn desktop_share_selftest(device_id: &str) -> Result<String, String> {
-    use crate::device_links::webrtc::remote_desktop_portal::{DesktopSession, RemoteDesktopPortal};
-    gst::init().map_err(|error| error.to_string())?;
-    let cancel = std::sync::atomic::AtomicBool::new(false);
-    let stored = crate::device_links::config::remote_desktop_token(device_id);
-    let resumed = stored.is_some();
-    let started = std::time::Instant::now();
-    let (portal, source) = RemoteDesktopPortal::start(
-        "",
-        &cancel,
-        stored.as_deref(),
-        crate::device_links::config::keeps_screen_approval(device_id),
-    )?;
-    let consent = started.elapsed();
-    crate::device_links::config::set_remote_desktop_token(device_id, source.token_to_remember());
-    let remembered = source.restore_token.is_some();
-
-    let pipeline = gst::Pipeline::new();
-    let capture = pipewire_source(&source.fd, source.node_id, source.pipewire_serial)?;
-    let (scale, convert, rate, filter, queue, encoder, payloader) =
-        encoder_chain(source.width, source.height, ScreenRequest::FALLBACK)?;
-    let sink = gst::ElementFactory::make("fakesink")
-        .property("sync", false)
-        .build()
-        .map_err(|error| error.to_string())?;
-    let system_memory = gst::ElementFactory::make("capsfilter")
-        .property("caps", gst::Caps::new_empty_simple("video/x-raw"))
-        .build()
-        .map_err(|error| error.to_string())?;
-    let chain = [
-        capture,
-        system_memory,
-        scale,
-        convert,
-        rate,
-        filter,
-        queue,
-        encoder,
-        payloader.clone(),
-        sink,
-    ];
-    pipeline
-        .add_many(chain.iter())
-        .map_err(|error| error.to_string())?;
-    gst::Element::link_many(chain.iter()).map_err(|error| error.to_string())?;
-    let packets = Arc::new(AtomicU64::new(0));
-    let counter = Arc::clone(&packets);
-    payloader
-        .static_pad("src")
-        .ok_or("payloader has no src pad")?
-        .add_probe(
-            gst::PadProbeType::BUFFER | gst::PadProbeType::BUFFER_LIST,
-            move |_, _| {
-                counter.fetch_add(1, Ordering::Relaxed);
-                gst::PadProbeReturn::Ok
-            },
-        );
-    pipeline
-        .set_state(gst::State::Playing)
-        .map_err(|error| format!("capture pipeline would not start: {error}"))?;
-    let mut first_packet = None;
-    let mut bus_error = None;
-    let bus = pipeline.bus().ok_or("pipeline has no bus")?;
-    while started.elapsed() < consent + std::time::Duration::from_secs(4) {
-        if first_packet.is_none() && packets.load(Ordering::Relaxed) > 0 {
-            first_packet = Some(started.elapsed() - consent);
-        }
-        if let Some(message) = bus.timed_pop_filtered(
-            gst::ClockTime::from_mseconds(50),
-            &[gst::MessageType::Error],
-        ) {
-            if let gst::MessageView::Error(error) = message.view() {
-                bus_error = Some(format!("{} ({:?})", error.error(), error.debug()));
-                break;
-            }
-        }
-    }
-    let total = packets.load(Ordering::Relaxed);
-    let _ = pipeline.set_state(gst::State::Null);
-    let input = portal
-        .pointer_motion(1.0, 0.0)
-        .and_then(|_| portal.pointer_motion(-1.0, 0.0));
-    drop(portal);
-    if let Some(error) = bus_error {
-        return Err(format!("capture failed after {total} packets: {error}"));
-    }
-    Ok(format!(
-        "screen {}x{}, devices granted={} (3 = keyboard+pointer), grant {} in {:.1}s, \
-         remembered={remembered}, first RTP after {:?}, {total} RTP packet groups in 4s, input={}",
-        source.width,
-        source.height,
-        source.granted_device_types,
-        if resumed { "resumed" } else { "asked" },
-        consent.as_secs_f32(),
-        first_packet,
-        input
-            .map(|_| "ok".to_string())
-            .unwrap_or_else(|error| error),
-    ))
-}

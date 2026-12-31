@@ -1,0 +1,73 @@
+<UserControl x:Class="DeskLink.Views.BucketCard"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:model="using:DeskLink.Model">
+    <Border x:Name="Card" Style="{StaticResource DlCard}" AllowDrop="True" DragOver="Over" DragLeave="Left" Drop="Dropped">
+        <StackPanel Spacing="14">
+            <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="16">
+                <Border Width="44" Height="44" CornerRadius="12" Background="{ThemeResource DlAccentSoftBrush}" VerticalAlignment="Top">
+                    <FontIcon Glyph="&#xE8F7;" FontSize="22" Foreground="{ThemeResource DlAccentBrush}" />
+                </Border>
+                <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="2">
+                    <TextBlock x:Name="Heading" Style="{StaticResource DlCardTitle}" />
+                    <TextBlock x:Name="Words" Style="{StaticResource DlDim}" />
+                </StackPanel>
+                <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                    <Button x:Name="Refuse" Content="Not now" Click="Decline" />
+                    <Button x:Name="TurnOn" Content="Turn on" Click="Accept" Style="{StaticResource AccentButtonStyle}" />
+                    <Button x:Name="Retry" Content="Try again" Click="Again" />
+                    <Button x:Name="Open" AutomationProperties.Name="Open the Bucket" Click="OpenFolder"><StackPanel Orientation="Horizontal" Spacing="8"><FontIcon Glyph="&#xE838;" FontSize="16" /><TextBlock Text="Open" /></StackPanel></Button>
+                    <Button x:Name="More" Width="36" Height="36" Padding="0" Style="{StaticResource SubtleButtonStyle}" AutomationProperties.Name="More" ToolTipService.ToolTip="More">
+                        <FontIcon Glyph="&#xE712;" FontSize="16" />
+                        <Button.Flyout>
+                            <MenuFlyout Placement="BottomEdgeAlignedRight" Opening="FillMenu" x:Name="Menu" />
+                        </Button.Flyout>
+                    </Button>
+                </StackPanel>
+            </Grid>
+
+            <Grid x:Name="Room" RowDefinitions="Auto,Auto" RowSpacing="8">
+                <ProgressBar x:Name="Used" Maximum="1" AutomationProperties.Name="Bucket space used" />
+                <TextBlock x:Name="Size" Grid.Row="1" Style="{StaticResource DlSmall}" />
+            </Grid>
+
+            <Border x:Name="Problem" Background="{ThemeResource DlWarnSoftBrush}" CornerRadius="12" Padding="16,12">
+                <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="14">
+                    <FontIcon Glyph="&#xE7BA;" FontSize="18" Foreground="{ThemeResource DlWarnBrush}" />
+                    <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                        <TextBlock x:Name="ProblemTitle" Style="{StaticResource DlStrong}" />
+                        <TextBlock x:Name="ProblemDetail" Style="{StaticResource DlDim}" />
+                    </StackPanel>
+                    <Button x:Name="Fix" Grid.Column="2" Click="FixIt" VerticalAlignment="Center" />
+                </Grid>
+            </Border>
+
+            <ItemsRepeater TabFocusNavigation="Local" x:Name="Conflicts">
+                <ItemsRepeater.Layout><StackLayout Spacing="8" /></ItemsRepeater.Layout>
+                <ItemsRepeater.ItemTemplate>
+                    <DataTemplate x:DataType="model:Conflict">
+                        <Border Background="{ThemeResource DlWarnSoftBrush}" CornerRadius="12" Padding="16,12">
+                            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="14">
+                                <StackPanel VerticalAlignment="Center">
+                                    <TextBlock Text="{x:Bind Path}" Style="{StaticResource DlStrong}" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" />
+                                    <TextBlock Text="Changed on both devices. Which one should stay?" Style="{StaticResource DlDim}" />
+                                </StackPanel>
+                                <DropDownButton Grid.Column="1" Content="Choose" VerticalAlignment="Center">
+                                    <DropDownButton.Flyout>
+                                        <MenuFlyout Placement="BottomEdgeAlignedRight">
+                                            <MenuFlyoutItem Text="Keep both" Tag="{x:Bind}" Click="KeepBoth" />
+                                            <MenuFlyoutItem Text="Keep this computer's" Tag="{x:Bind}" Click="KeepHere" />
+                                            <MenuFlyoutItem Text="Keep the other device's" Tag="{x:Bind}" Click="KeepThere" />
+                                            <MenuFlyoutItem Text="Replace this computer's for good" Tag="{x:Bind}" Click="KeepThereForGood" Visibility="{x:Bind ForGoodShown}" />
+                                        </MenuFlyout>
+                                    </DropDownButton.Flyout>
+                                </DropDownButton>
+                            </Grid>
+                        </Border>
+                    </DataTemplate>
+                </ItemsRepeater.ItemTemplate>
+            </ItemsRepeater>
+            <TextBlock x:Name="NotSynced" Style="{StaticResource DlSmall}" />
+        </StackPanel>
+    </Border>
+</UserControl>

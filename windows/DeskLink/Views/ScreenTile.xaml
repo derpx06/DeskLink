@@ -1,0 +1,53 @@
+<!-- The way to the device's screen: the one bright thing on Home. The little phone stands up when pointed at. -->
+<Button x:Class="DeskLink.Views.ScreenTile"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        HorizontalAlignment="Stretch" VerticalAlignment="Stretch" UseSystemFocusVisuals="True" FocusVisualMargin="-3"
+        PointerEntered="Lift" PointerExited="Rest" PointerCanceled="Rest" PointerCaptureLost="Rest" GotFocus="Lift" LostFocus="Rest">
+    <Button.Template>
+        <ControlTemplate TargetType="Button">
+            <Grid x:Name="Tile" Background="{ThemeResource DlHeroBrush}" CornerRadius="{StaticResource DlHeroRadius}">
+                <VisualStateManager.VisualStateGroups>
+                    <VisualStateGroup x:Name="CommonStates">
+                        <VisualState x:Name="Normal" /><VisualState x:Name="PointerOver" />
+                        <VisualState x:Name="Pressed"><VisualState.Setters><Setter Target="Tile.Opacity" Value=".9" /></VisualState.Setters></VisualState>
+                        <VisualState x:Name="Disabled"><VisualState.Setters><Setter Target="Tile.Opacity" Value=".5" /></VisualState.Setters></VisualState>
+                    </VisualStateGroup>
+                </VisualStateManager.VisualStateGroups>
+                <ContentPresenter HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch" />
+            </Grid>
+        </ControlTemplate>
+    </Button.Template>
+    <Grid>
+        <!-- The phone, cut by the tile's edge. -->
+        <Grid x:Name="Phone" Width="104" Height="212" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,30,28,-60" Rotation="8" CenterPoint="52,106,0">
+            <Grid.RotationTransition><ScalarTransition Duration="0:0:0.35" /></Grid.RotationTransition>
+            <Grid.TranslationTransition><Vector3Transition Duration="0:0:0.35" /></Grid.TranslationTransition>
+            <Border Background="#10122E" CornerRadius="20" />
+            <Border CornerRadius="15" Margin="5" Background="{ThemeResource DlHeroBrush}" />
+            <!-- A little lighter than the tile, in whatever colour that is. -->
+            <Border CornerRadius="15" Margin="5">
+                <Border.Background>
+                    <LinearGradientBrush StartPoint="0,0" EndPoint=".4,1"><GradientStop Color="#66FFFFFF" Offset="0" /><GradientStop Color="#14FFFFFF" Offset="1" /></LinearGradientBrush>
+                </Border.Background>
+                <StackPanel Padding="10,14" Spacing="8">
+                    <Border Background="#E6FFFFFF" Height="5" Width="34" CornerRadius="2.5" HorizontalAlignment="Left" />
+                    <Border Background="#40FFFFFF" Height="44" CornerRadius="8" />
+                    <Grid ColumnDefinitions="*,*" ColumnSpacing="6">
+                        <Border Background="#33FFFFFF" Height="28" CornerRadius="6" /><Border Grid.Column="1" Background="#33FFFFFF" Height="28" CornerRadius="6" />
+                    </Grid>
+                    <Border x:Name="Tall" Background="#26FFFFFF" Height="28" CornerRadius="6" />
+                </StackPanel>
+            </Border>
+        </Grid>
+        <StackPanel HighContrastAdjustment="None" VerticalAlignment="Bottom" HorizontalAlignment="Left" Margin="22" Spacing="2" MaxWidth="180">
+            <TextBlock x:Name="Heading" Foreground="{ThemeResource DlOnHeroBrush}" FontSize="20" FontWeight="SemiBold" TextWrapping="Wrap" />
+            <TextBlock x:Name="Words" Text="See it and control it" Foreground="{ThemeResource DlOnHeroBrush}" Opacity=".9" TextWrapping="Wrap" />
+            <Border x:Name="Opens" Background="#33FFFFFF" CornerRadius="8" Padding="14,7" HorizontalAlignment="Left" Margin="0,12,0,0">
+                <StackPanel Orientation="Horizontal" Spacing="8">
+                    <TextBlock Text="Open" Foreground="{ThemeResource DlOnHeroBrush}" FontWeight="SemiBold" /><FontIcon Glyph="&#xE76C;" FontSize="11" Foreground="{ThemeResource DlOnHeroBrush}" />
+                </StackPanel>
+            </Border>
+        </StackPanel>
+    </Grid>
+</Button>

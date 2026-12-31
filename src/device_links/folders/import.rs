@@ -81,12 +81,7 @@ impl Collector<'_> {
             self.report.bad_names += 1;
             return;
         }
-        if crate::send_to::file_manager::is_protected(
-            src,
-            &metadata,
-            &self.protected.0,
-            &self.protected.1,
-        ) {
+        if crate::device_links::own_files::is_protected(src, &self.protected.0, &self.protected.1) {
             self.report.hidden += 1;
             return;
         }
@@ -171,12 +166,12 @@ pub(super) fn collect_with_free(
         used_items: used.1,
         bytes: 0,
         free,
-        protected: crate::send_to::file_manager::protected_set(),
+        protected: crate::device_links::own_files::protected_set(),
     };
     let dest = if into.is_empty() {
         dest_root.to_path_buf()
     } else {
-        dest_root.join(into)
+        place(dest_root, into)
     };
     let mut taken = HashSet::new();
     for source in sources.iter().take(MAX_BUCKET_ITEMS) {
@@ -239,7 +234,12 @@ pub(crate) fn import_bytes(
 ) -> Result<(), String> {
     let text = name.ends_with(".txt") || name.ends_with(".url");
     if text && bytes.len() > MAX_TEXT_ITEM_BYTES {
-        return Err("That text is too long for the Bucket (1 MiB at most)".into());
+        return Err(concat!(
+            "That text is too long for the Bucket (1 ",
+            crate::present::files::mib!(),
+            " at most)"
+        )
+        .into());
     }
     if bytes.is_empty() {
         return Err("Nothing to add".into());
@@ -249,7 +249,12 @@ pub(crate) fn import_bytes(
         return Err("That name cannot be used".into());
     }
     if bytes.len() as u64 > MAX_FILE_BYTES {
-        return Err("Files over 1 GiB can't go in the Bucket".into());
+        return Err(concat!(
+            "Files over 1 ",
+            crate::present::files::gib!(),
+            " can't go in the Bucket"
+        )
+        .into());
     }
     send_message(Message::ImportBytes {
         device: device_id.to_string(),

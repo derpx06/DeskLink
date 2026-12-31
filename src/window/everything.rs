@@ -259,7 +259,7 @@ pub(super) fn rows(facts: &Facts) -> Vec<Row> {
         })
     };
     let gate = |feature: Feature| blocker(feature, phone).map(|need| from_need(&need));
-    // Off on the phone: Ask on phone (a request there; the person allows it).
+    // Off on the phone: Ask on device (a request there; the person allows it).
     let step = |key: &str| requirements::phone_step(phone, key).map(|need| from_need(&need));
     let on_phone = |action: Action, words: &str| -> Gate {
         feature_of(action).and_then(gate).unwrap_or_else(|| {
@@ -402,7 +402,7 @@ pub(super) fn rows(facts: &Facts) -> Vec<Row> {
                     .trim()
             ),
             None => format!(
-                "On {name}, tap Desk screen to watch this screen and use the phone as its \
+                "On {name}, tap Desk screen to watch this screen and use {name} as its \
                  trackpad and keyboard."
             ),
         },
@@ -1326,9 +1326,8 @@ mod tests {
         assert_eq!(unique.len(), ids.len(), "{ids:?}");
         let cards = guide::cards(&guide::Facts {
             phone: facts.base.phone.clone(),
-            extension: Some(ExtensionStatus::Off),
             displays: true,
-            firewall: None,
+            ..guide::Facts::default()
         });
         for card in &cards {
             assert!(ids.contains(&card.id), "the guide's {} card", card.id);
@@ -1636,7 +1635,7 @@ mod tests {
             .any(|t| t == PACKET_TYPE_SETTINGS_REQUEST));
         assert_eq!(
             glide(&said_no).1,
-            fix("Ask on phone", Fix::AskPhone("p".into(), "glide", false))
+            fix("Ask on device", Fix::AskPhone("p".into(), "glide", false))
         );
         // Locked: unlock it, nothing to click here.
         let locked = glide(&with_phone(|p| {
@@ -1836,8 +1835,9 @@ mod tests {
     /// that is also an action is listed once.
     #[test]
     fn find_anything_finds_every_feature_page_and_setting_by_title_and_synonym() {
+        use super::super::palette::feature_entries;
         use super::super::palette_model::{
-            build, feature_entries, fold, search, PhoneState, Sources, Target, FEATURE_WORDS,
+            build, fold, search, subpages, PhoneState, Sources, Target, FEATURE_WORDS,
             PAGE_SYNONYMS,
         };
         let rows = rows(&facts());
@@ -1846,7 +1846,7 @@ mod tests {
             paired: true,
             phone: Some(PhoneState::from_device(&device)),
             pages: super::super::PAGES.to_vec(),
-            settings: super::super::prefs::subpages(true),
+            settings: subpages(true),
             features: feature_entries(&rows),
             ..Sources::default()
         };

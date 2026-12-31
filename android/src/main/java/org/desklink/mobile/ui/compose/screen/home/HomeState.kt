@@ -60,6 +60,8 @@ data class HomeOffers(
     val lock: Boolean = true,
     /** Terminals can ever work with this kind of device (Compat); false greys the tab's entry points, never hides them. */
     val terminals: Boolean = true,
+    /** What the computer says it can never do ([org.desklink.mobile.protocol.desklinkv9.Caps.lacks]). */
+    val lacks: Set<String> = emptySet(),
     /** Why an action above is false, by [PaletteModel.Action] id (the computer's own "off" when missing). */
     val why: Map<String, Blocker> = emptyMap(),
     /**

@@ -389,6 +389,13 @@ public class SharePlugin extends Plugin {
                 text = text.trim();
                 if (text.isEmpty()) return false;
                 boolean isUrl = isLinkText(text);
+                // Text goes to the computer's clipboard, and one that shares none drops it.
+                org.desklink.mobile.plugins.clipboard.ClipboardPlugin clipboard = isUrl ? null : device.getPlugin(org.desklink.mobile.plugins.clipboard.ClipboardPlugin.class);
+                if (clipboard != null && clipboard.deskIgnoresClipboard()) {
+                    String said = context.getString(R.string.clipboard_desk_off, device.getName());
+                    new Handler(Looper.getMainLooper()).post(() -> DeskToast.show(context, said, true));
+                    return true;
+                }
                 NetworkPacket np = new NetworkPacket(SharePlugin.PACKET_TYPE_SHARE_REQUEST);
                 np.set(isUrl ? "url" : "text", text);
                 device.sendUserAction(np); // the person is told when it could not go

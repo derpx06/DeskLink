@@ -97,7 +97,7 @@ abstract class ActivitiesShots : ShotTest() {
     @Test fun stageWaitingFrame() = shootDark("a-stage-waiting-frame", stage("Screen approved, waiting for the first picture…"))
     @Test fun stageConnected() = shootDark("a-stage-connected", stage("Live screen connected"))
     @Test fun stageControl() = shootDark("a-stage-control", stage("Remote control enabled"))
-    @Test fun stagePaused() = shootDark("a-stage-paused", stage("Screen sharing paused"))
+    @Test fun stagePaused() = shootDark("a-stage-paused", stage("The computer is locked. Its screen shows here once it is unlocked."))
     @Test fun stageStopped() = shootDark("a-stage-stopped", stage("Screen sharing stopped"))
     @Test fun stageInterrupted() = shootDark("a-stage-interrupted", stage("The connection to the computer was interrupted"))
 
@@ -110,7 +110,7 @@ abstract class ActivitiesShots : ShotTest() {
     @Test fun statusMirrorTimeout() = shootDark("a-status-mirror-timeout", status(false, false, "The computer has not answered. Approve the screen-sharing prompt on your computer, then tap Try again.", timedOut = true))
     @Test fun statusMirrorError() = shootDark("a-status-mirror-error", status(false, false, "Could not show live screen"))
     @Test fun statusExtendAsking() = shootDark("a-status-extend-asking", status(true, true, "Requesting live screen"))
-    @Test fun statusExtendNothing() = shootDark("a-status-extend-nothing", status(true, false, "Nothing happened yet", timedOut = true))
+    @Test fun statusExtendNothing() = shootDark("a-status-extend-nothing", status(true, false, "Nobody has allowed it on manas-82xf yet. Allow it there, or try again.", timedOut = true))
     @Test fun statusExtendStopped() = shootDark("a-status-extend-stopped", status(true, false, "The link to $desk dropped."))
 
     // ---- Insert from phone --------------------------------------------------------------------

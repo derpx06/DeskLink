@@ -205,30 +205,62 @@ impl HttpsFetcher {
         }
         request.push_str("\r\n");
         if url.https {
-            let mut builder =
-                openssl::ssl::SslConnector::builder(openssl::ssl::SslMethod::tls_client())
-                    .map_err(|_| FetchError::Offline)?;
-            builder
-                .set_min_proto_version(Some(openssl::ssl::SslVersion::TLS1_2))
-                .map_err(|_| FetchError::Offline)?;
-            #[cfg(test)]
-            if let Some(root) = &self.extra_root {
-                let mut store = openssl::x509::store::X509StoreBuilder::new()
-                    .map_err(|_| FetchError::Offline)?;
-                store
-                    .add_cert(root.clone())
-                    .map_err(|_| FetchError::Offline)?;
-                builder.set_cert_store(store.build());
-            }
-            let connector = builder.build();
-            let stream = Bounded::new(tcp, deadline)?;
-            let tls = connector
-                .connect(&url.host, stream)
-                .map_err(|_| FetchError::Offline)?;
+            let tls = self.secure(&url.host, Bounded::new(tcp, deadline)?)?;
             exchange(tls, &request, deadline)
         } else {
             exchange(Bounded::new(tcp, deadline)?, &request, deadline)
         }
+    }
+
+    /// The TLS stream to `host`, whose certificate and name are checked.
+    #[cfg(not(windows))]
+    fn secure(
+        &self,
+        host: &str,
+        stream: Bounded,
+    ) -> Result<openssl::ssl::SslStream<Bounded>, FetchError> {
+        let mut builder =
+            openssl::ssl::SslConnector::builder(openssl::ssl::SslMethod::tls_client())
+                .map_err(|_| FetchError::Offline)?;
+        builder
+            .set_min_proto_version(Some(openssl::ssl::SslVersion::TLS1_2))
+            .map_err(|_| FetchError::Offline)?;
+        #[cfg(test)]
+        if let Some(root) = &self.extra_root {
+            let mut store =
+                openssl::x509::store::X509StoreBuilder::new().map_err(|_| FetchError::Offline)?;
+            store
+                .add_cert(root.clone())
+                .map_err(|_| FetchError::Offline)?;
+            builder.set_cert_store(store.build());
+        }
+        let connector = builder.build();
+        connector
+            .connect(host, stream)
+            .map_err(|_| FetchError::Offline)
+    }
+
+    /// The same by Windows itself: OpenSSL finds no trusted certificates there, and Windows fetches one it trusts only
+    /// when something asks for it.
+    #[cfg(windows)]
+    fn secure(
+        &self,
+        host: &str,
+        stream: Bounded,
+    ) -> Result<native_tls::TlsStream<Bounded>, FetchError> {
+        let mut builder = native_tls::TlsConnector::builder();
+        builder.min_protocol_version(Some(native_tls::Protocol::Tlsv12));
+        #[cfg(test)]
+        if let Some(root) = &self.extra_root {
+            let der = root.to_der().map_err(|_| FetchError::Offline)?;
+            let root = native_tls::Certificate::from_der(&der).map_err(|_| FetchError::Offline)?;
+            builder.add_root_certificate(root);
+        }
+        builder
+            .build()
+            .map_err(|_| FetchError::Offline)?
+            .connect(host, stream)
+            .map_err(|_| FetchError::Offline)
     }
 }
 

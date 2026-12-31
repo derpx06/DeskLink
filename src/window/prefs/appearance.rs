@@ -11,8 +11,9 @@ use std::cell::RefCell;
 use adw::prelude::*;
 use gtk::glib;
 
-use crate::application::{appearance_scheme, load_appearance, save_appearance};
+use crate::application::appearance_scheme;
 use crate::window::ui_kit::{self, accent, tokens, ButtonKind};
+use accent::{load_appearance, save_appearance};
 
 /// A swatch's id and its button.
 type Pick = (&'static str, glib::WeakRef<gtk::CheckButton>);
@@ -1135,7 +1136,7 @@ pub(in crate::window) fn look_rows() -> [adw::SwitchRow; 2] {
     serif.connect_active_notify(|row| {
         accent::save_flag("serif", row.is_active());
         if let Some(window) = row.root() {
-            accent::apply_look_flags(&window);
+            ui_kit::apply_look_flags(&window);
         }
     });
     let density = adw::SwitchRow::builder()

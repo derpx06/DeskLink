@@ -99,7 +99,7 @@ pub(crate) fn warn_at(limit: u64) -> u64 {
 
 /// "10 GiB".
 pub(crate) fn limit_words(limit: u64) -> String {
-    format!("{} GiB", limit >> 30)
+    crate::present::files::size_words(limit).replace(".0 ", " ")
 }
 
 /// Whether `size` more bytes fit: `None` if so, else why not. `used` is what
@@ -114,15 +114,7 @@ pub(crate) fn refusal(limit: u64, used: u64, free: Option<u64>, size: u64) -> Op
     }
 }
 
-/// Free bytes on the disk holding `path`.
-pub(crate) fn free_on(path: &Path) -> Option<u64> {
-    use std::os::unix::ffi::OsStrExt;
-    let path = std::ffi::CString::new(path.as_os_str().as_bytes()).ok()?;
-    let mut stat: libc::statvfs = unsafe { std::mem::zeroed() };
-    // SAFETY: `path` is a valid C string and `stat` a valid out pointer.
-    (unsafe { libc::statvfs(path.as_ptr(), &mut stat) } == 0)
-        .then(|| (stat.f_bavail as u64).saturating_mul(stat.f_frsize as u64))
-}
+pub(crate) use crate::sys::free_on;
 
 #[cfg(test)]
 mod tests {
@@ -145,7 +137,10 @@ mod tests {
     #[test]
     fn the_warning_starts_at_four_fifths() {
         assert_eq!(warn_at(10 << 30), 8 << 30);
-        assert_eq!(limit_words(25 << 30), "25 GiB");
+        assert_eq!(
+            limit_words(25 << 30),
+            concat!("25 ", crate::present::files::gib!())
+        );
     }
 
     #[test]
@@ -160,7 +155,10 @@ mod tests {
     fn a_raised_limit_lets_the_same_file_in() {
         assert_eq!(refusal(1 << 30, 1 << 30, None, 1), Some(Held::Limit));
         assert_eq!(refusal(5 << 30, 1 << 30, None, 1), None);
-        assert_eq!(limit_words(LIMIT_CHOICES_GIB[1] << 30), "5 GiB");
+        assert_eq!(
+            limit_words(LIMIT_CHOICES_GIB[1] << 30),
+            concat!("5 ", crate::present::files::gib!())
+        );
     }
 
     #[test]

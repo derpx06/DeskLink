@@ -289,8 +289,9 @@ fn write_endpoints(all: &HashMap<String, SocketAddr>) {
             // Where phones were seen is private to this user (0700 / 0600).
             path.parent()
                 .map_or(Ok(()), crate::device_links::private_fs::create_dir_all)
-                .and_then(|()| crate::device_links::private_fs::write(&path, text.as_bytes()))
                 .map_err(|error| error.to_string())
+                // Whole or not at all: a crash halfway would forget every address.
+                .and_then(|()| crate::device_links::config::write_private(&path, text.as_bytes()))
         });
     if let Err(error) = written {
         eprintln!("[Daemon] Could not remember the devices' addresses: {error}");
@@ -1051,9 +1052,13 @@ impl DaemonWorker {
                 // Virtual interfaces (docker0, virbr0, tun0...) would advertise addresses the phone
                 // cannot reach, and Android's NSD keeps only one of them.
                 // ponytail: interfaces present at start only; re-run on a network change if needed.
-                for (name, _) in super::network::local_interfaces() {
+                for (name, ip) in super::network::local_interfaces() {
                     if is_virtual_interface(&name) {
-                        let _ = daemon.disable_interface(mdns_sd::IfKind::Name(name));
+                        // By address too: Windows' adapters have longer names than ours for them.
+                        let _ = daemon.disable_interface(vec![
+                            mdns_sd::IfKind::Name(name),
+                            mdns_sd::IfKind::Addr(ip),
+                        ]);
                     }
                 }
                 let protocol = info.protocol_version.to_string();
@@ -1183,20 +1188,9 @@ fn directed_broadcasts(interfaces: &[(std::net::IpAddr, u8)]) -> Vec<std::net::I
 
 /// Container, VM and tunnel interfaces: not where a phone is.
 fn is_virtual_interface(name: &str) -> bool {
-    [
-        "docker",
-        "br-",
-        "veth",
-        "virbr",
-        "tun",
-        "wg",
-        "tailscale",
-        "vmnet",
-        "lxc",
-        "podman",
-    ]
-    .iter()
-    .any(|prefix| name.starts_with(prefix))
+    (name != "lo" && super::network::is_virtual_interface(name))
+        || name.starts_with("tailscale")
+        || name.starts_with("lxc")
 }
 
 /// Sends the identity beacon straight to each paired device that is not
@@ -1649,6 +1643,7 @@ mod tests {
         assert_eq!(book.due("other", start).len(), 1);
     }
 
+    #[cfg(unix)]
     /// A network change starts the beacon burst at once and gives every dead
     /// address a fresh chance.
     /// Where phones were seen is written 0600 in a 0700 folder.
@@ -2162,7 +2157,7 @@ mod tests {
     /// The words reach the person as they are, and never blame a permission.
     #[test]
     fn a_firewall_refusing_the_announcement_is_named() {
-        let refused = announce_error(&std::io::Error::from_raw_os_error(1));
+        let refused = announce_error(&std::io::ErrorKind::PermissionDenied.into());
         assert!(refused.contains("firewall"), "{refused}");
         let offline = announce_error(&std::io::Error::from_raw_os_error(101));
         assert!(offline.contains("(os error 101)"), "{offline}");

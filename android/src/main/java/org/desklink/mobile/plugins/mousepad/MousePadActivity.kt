@@ -91,6 +91,8 @@ import org.desklink.mobile.plugins.screen.ScreenPoint
 import org.desklink.mobile.plugins.screen.ViewWait
 import org.desklink.mobile.ui.compose.DeskLinkDarkTheme
 import androidx.compose.material3.SegmentedButton
+import org.desklink.mobile.ui.compose.components.DeskDialog
+import org.desklink.mobile.ui.compose.components.DialogAction
 import org.desklink.mobile.ui.compose.components.TabularNumbers
 import org.desklink.mobile.ui.compose.components.connectionStatsLabel
 import org.desklink.mobile.ui.compose.components.rememberConnectionStats
@@ -129,7 +131,6 @@ class MousePadActivity : AppCompatActivity(), SharedPreferences.OnSharedPreferen
     // The remote-control surface is a screen viewer first. Trackpad remains
     // available as an explicit mode instead of hiding the phone display.
     private var controlMode by mutableStateOf(ControlMode.Touch)
-    private var statusText by mutableStateOf("")
 
     private var currentSensitivity = 1.0f
     private var displayDpiMultiplier = 1.0f
@@ -156,7 +157,6 @@ class MousePadActivity : AppCompatActivity(), SharedPreferences.OnSharedPreferen
         deviceId = intent.getStringExtra("deviceId")
         viewTurns = androidx.preference.PreferenceManager.getDefaultSharedPreferences(this).getInt(turnsKey(), 0).mod(4)
         displayDpiMultiplier = STANDARD_DPI / resources.displayMetrics.xdpi
-        statusText = getString(R.string.remote_screen_requesting)
 
         prefs.registerOnSharedPreferenceChangeListener(this)
         applyPrefs()
@@ -164,7 +164,7 @@ class MousePadActivity : AppCompatActivity(), SharedPreferences.OnSharedPreferen
         // Fixed defaults: touch mode, the whole desktop shown (no longer settings).
         fillScreen = false
         // Extend is a second monitor of a computer: a phone or tablet's screen is only ever shown as Mirror (a tablet's default is Extend).
-        displayMode = org.desklink.mobile.plugins.screen.ScreenDisplay.forPeer(peerIsPhone(), org.desklink.mobile.plugins.screen.ScreenDisplay.requested(this, deviceId.orEmpty()))
+        displayMode = org.desklink.mobile.plugins.screen.ScreenDisplay.forPeer(mirrorOnly(), org.desklink.mobile.plugins.screen.ScreenDisplay.requested(this, deviceId.orEmpty()))
         if (displayMode == org.desklink.mobile.plugins.screen.ScreenDisplay.EXTEND) {
             controlMode = ControlMode.Touch
             fillScreen = false
@@ -374,6 +374,13 @@ class MousePadActivity : AppCompatActivity(), SharedPreferences.OnSharedPreferen
                 plugin.extendNotice = null
             }
         }
+        val fullControlEnded = plugin?.fullControlEnded == true
+        LaunchedEffect(fullControlEnded) {
+            if (fullControlEnded) {
+                DeskToast.show(this@MousePadActivity, getString(R.string.full_control_ended, DeskNames.of(deviceId)), true)
+                plugin.fullControlEnded = false
+            }
+        }
         // F2: an extended display follows this view's size (a fold, multi-window, a late inset): compared with what the
         // computer was actually asked for, so a request sent without a size is corrected too. Debounced.
         val measured = viewMeasured?.area
@@ -402,12 +409,17 @@ class MousePadActivity : AppCompatActivity(), SharedPreferences.OnSharedPreferen
             requestDesktopScreen()
         }
         ImmersiveDesktop(controlEnabled, live)
+        // The password typed last, and whether it was for control: right once what it was asked for is there.
+        var typed by remember { mutableStateOf<Pair<String, Boolean>?>(null) }
+        org.desklink.mobile.ui.SessionGate.OfferOnceAccepted(
+            this@MousePadActivity, deviceId.orEmpty(), typed?.first, accepted = prompt == null && if (typed?.second == true) controlEnabled else live,
+        ) { typed = null }
         if (plugin != null && prompt != null) {
             SessionPasswordDialog(
                 wrong = prompt.wrong,
                 onSubmit = { password ->
                     DeskLinkApplication.getInstance().setSessionPassword(deviceId, password)
-                    org.desklink.mobile.ui.SessionGate.offerToRemember(this@MousePadActivity, deviceId.orEmpty(), password)
+                    typed = password to prompt.control
                     plugin.passwordPrompt = null
                     // Control is asked for again by the loop above as the prompt clears;
                     // asking here as well would spend two guesses on one password.
@@ -419,6 +431,22 @@ class MousePadActivity : AppCompatActivity(), SharedPreferences.OnSharedPreferen
                     // still leaves the picture.
                     if (prompt.control) controlPasswordDeclined = true else finish()
                 },
+            )
+        }
+        // Another full-control helper answered than the one remembered for this computer: only the person can say whether it is theirs.
+        val changedHelper = plugin?.changedHelper
+        if (plugin != null && prompt == null && changedHelper != null) {
+            DeskDialog(
+                onDismissRequest = { plugin.changedHelper = null },
+                title = stringResource(R.string.full_control_changed_title),
+                // Continue trusts what it names: not on a tap through another window.
+                protectTouches = true,
+                text = { Text(stringResource(R.string.full_control_changed_text, DeskNames.of(deviceId))) },
+                confirm = DialogAction(stringResource(R.string.full_control_changed_continue)) {
+                    plugin.changedHelper = null
+                    mousePadPlugin()?.trustHelper(changedHelper)
+                },
+                dismiss = DialogAction(stringResource(R.string.full_control_changed_not_now)) { plugin.changedHelper = null },
             )
         }
     }
@@ -705,8 +733,9 @@ class MousePadActivity : AppCompatActivity(), SharedPreferences.OnSharedPreferen
                 )
             }
             // Live but without control, the amber notice says so (see ImmersiveDesktop).
-            if (plugin?.remoteLive == true && ScreenControlPlugin.latestStatus != getString(R.string.remote_screen_paused)) FrameStallStrip(plugin, Modifier.align(Alignment.TopCenter))
-            if (plugin?.remoteLive != true) {
+            val locked = plugin?.pausedByLock == true
+            if (plugin?.remoteLive == true && !locked) FrameStallStrip(plugin, Modifier.align(Alignment.TopCenter))
+            if (plugin?.remoteLive != true || locked) {
                 StatusOverlay(live = plugin?.remoteLive == true, modifier = Modifier.align(if (plugin?.remoteLive == true) Alignment.TopCenter else Alignment.Center))
             }
         }
@@ -764,13 +793,14 @@ class MousePadActivity : AppCompatActivity(), SharedPreferences.OnSharedPreferen
         val wait = if (requesting && requestedAt != null) ViewWait.of(requestedAt, now) else ViewWait.ASKING
         val stage = if (extendAskPending) getString(R.string.remote_screen_requesting) else when (wait) {
             ViewWait.LOOK_AT_DESK -> getString(R.string.remote_screen_look_at_desk, deviceName())
-            ViewWait.NOTHING_HAPPENED -> getString(R.string.remote_screen_nothing_happened)
+            ViewWait.NOTHING_HAPPENED -> getString(R.string.remote_screen_nothing_happened, deviceName())
             ViewWait.ASKING -> ScreenControlPlugin.latestStatus
         }
         val waiting = wait != ViewWait.NOTHING_HAPPENED && (stage.isBlank() || stage in setOf(
             getString(R.string.remote_screen_requesting),
             getString(R.string.remote_screen_look_at_desk, deviceName()),
             getString(R.string.remote_screen_waiting_frame),
+            getString(R.string.remote_screen_paused),
             getString(R.string.remote_control_requesting),
             getString(R.string.remote_screen_connected),
         ))
@@ -816,6 +846,10 @@ class MousePadActivity : AppCompatActivity(), SharedPreferences.OnSharedPreferen
 
     private fun peerIsPhone(): Boolean =
         DeskLinkApplication.getInstance().getDevice(deviceId)?.deviceType?.let(org.desklink.mobile.webrtc.ScreenExchange::neutralPeer) == true
+
+    /** A phone or tablet's screen, or a computer that cannot add a second screen: Extend is greyed. */
+    private fun mirrorOnly(): Boolean =
+        peerIsPhone() || DeskLinkApplication.getInstance().getDevice(deviceId)?.cannot(org.desklink.mobile.protocol.desklinkv9.Caps.EXTEND_NONE) == true
 
     /**
      * Only while the activity is started: a stopped one (screen off, another app) releases its
@@ -1015,6 +1049,7 @@ class MousePadActivity : AppCompatActivity(), SharedPreferences.OnSharedPreferen
                     },
                 )
             }
+            if (plugin?.windowsScreen == true) WindowsScreenMark(Modifier.align(Alignment.TopCenter))
             DeskControls(
                 visible = controlsVisible,
                 deviceName = deviceName,
@@ -1040,7 +1075,7 @@ class MousePadActivity : AppCompatActivity(), SharedPreferences.OnSharedPreferen
                 screenLabel = screenControlPlugin()?.takeIf { it.remoteScreenCount > 1 }?.let { stringResource(R.string.remote_screen_of, it.remoteScreenIndex + 1, it.remoteScreenCount) },
                 onSwitchScreen = { touch(); DeskLinkApplication.getInstance().switchRemoteScreen(deviceId) },
                 reason = denial,
-                noticeVisible = dismissedKey != noticeKey,
+                noticeVisible = dismissedKey != noticeKey && plugin?.pausedByLock != true,
                 onDismissNotice = { dismissedKey = noticeKey },
                 // A holder that only needs Accessibility turned on is asked again with its own name for it: the new request makes the
                 // holder say it once more (a notification that opens the setup).
@@ -1059,7 +1094,7 @@ class MousePadActivity : AppCompatActivity(), SharedPreferences.OnSharedPreferen
                 onBackKey = { touch(); mousePadPlugin()?.sendBackClick() },
                 onHome = { touch(); mousePadPlugin()?.sendMiddleClick() },
                 onRecents = { touch(); mousePadPlugin()?.sendForwardClick() },
-                extendUnavailableOn = if (peerIsPhone()) deviceName() else null,
+                extendUnavailableOn = if (mirrorOnly()) deviceName() else null,
                 onDisplay = { mode ->
                     touch()
                     if (mode != displayMode) {
@@ -1233,20 +1268,13 @@ class MousePadActivity : AppCompatActivity(), SharedPreferences.OnSharedPreferen
             sentArea = viewMeasured?.area
             org.desklink.mobile.plugins.screen.ScreenDisplay.viewArea = sentArea
         }
-        if (screenControlPlugin() == null) {
-            statusText = getString(R.string.remote_screen_plugin_missing)
-            return
-        }
+        // No plugin: the computer is out of reach. Asked all the same: the coordinator says so and asks again once it is back.
+        screenControlPlugin()?.onRemoteScreenRequesting()
         val requested = DeskLinkApplication.getInstance().requestRemoteView(
             deviceId,
             org.desklink.mobile.webrtc.WebRtcScreenDirection.DESKTOP_TO_PHONE,
         )
-        screenControlPlugin()?.onRemoteScreenRequesting()
-        statusText = if (requested) {
-            getString(R.string.remote_screen_requesting)
-        } else {
-            getString(R.string.remote_screen_error)
-        }
+        if (!requested) ScreenControlPlugin.unreachable(getString(R.string.remote_screen_error))
     }
 
     private fun sendStopScreen() {

@@ -110,7 +110,7 @@ impl DesktopWebRtcPeer {
             return;
         };
         let shared = Arc::new(Mutex::new((
-            std::time::Instant::now() - Duration::from_secs(5),
+            None::<std::time::Instant>,
             Settings::default(),
         )));
         rtpbin.connect_pad_added(move |_, pad| {
@@ -128,8 +128,11 @@ impl DesktopWebRtcPeer {
                 let size = buffer.size();
                 let settings = {
                     let mut state = shared.lock().unwrap_or_else(|e| e.into_inner());
-                    if state.0.elapsed() >= Duration::from_secs(1) {
-                        state.0 = std::time::Instant::now();
+                    if state
+                        .0
+                        .is_none_or(|at| at.elapsed() >= Duration::from_secs(1))
+                    {
+                        state.0 = Some(std::time::Instant::now());
                         state.1 = parse(&std::fs::read_to_string(&path).unwrap_or_default());
                     }
                     state.1

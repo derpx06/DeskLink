@@ -25,12 +25,26 @@ use super::notes_reminder as reminder;
 use super::toast_from;
 use super::ui_kit;
 use crate::device_links::notes::{self, Note};
+use crate::present::notes::note_text;
 
 /// Saved this long after the last keystroke.
 const SAVE_AFTER: Duration = Duration::from_millis(400);
 /// Styling gets this long per slice, so typing stays under a frame.
 const SLICE: Duration = Duration::from_millis(6);
 const TEXT_WIDTH: i32 = 720;
+/// The room (px) between lines. Always above a line, never below: GTK ends the
+/// program when the pointer is in the room below a line with hidden text
+/// (`gtk_text_iter_set_visible_line_index` counts the hidden bytes twice).
+pub(super) const LINE_GAP: i32 = 3;
+/// The keys a note has with Ctrl that the window has too: Find, a link, the
+/// three headings.
+const ASKED_FIRST: [gdk::Key; 5] = [
+    gdk::Key::f,
+    gdk::Key::k,
+    gdk::Key::_1,
+    gdk::Key::_2,
+    gdk::Key::_3,
+];
 /// The room (px) a rendered list line leaves for its box or dot, and how much
 /// further in each level of nesting goes.
 const MARKER_ROOM: i32 = 26;
@@ -181,17 +195,6 @@ impl Default for Look {
             hl_bg: none,
             colours: [none; 6],
         }
-    }
-}
-
-/// A note as one text: the title, a blank line, the words (either may be
-/// missing).
-pub(super) fn note_text(title: &str, body: &str) -> String {
-    let (title, body) = (title.trim(), body.trim());
-    match (title.is_empty(), body.is_empty()) {
-        (false, false) => format!("{title}\n\n{body}"),
-        (false, true) => title.to_string(),
-        _ => body.to_string(),
     }
 }
 
@@ -427,9 +430,9 @@ impl Editor {
             .wrap_mode(gtk::WrapMode::WordChar)
             .left_margin(20)
             .right_margin(20)
-            .top_margin(8)
+            .top_margin(8 - LINE_GAP)
             .bottom_margin(96)
-            .pixels_below_lines(3)
+            .pixels_above_lines(LINE_GAP)
             .vexpand(true)
             .css_classes(["note-body"])
             .build();
@@ -780,12 +783,12 @@ impl Editor {
             let tag = tag(&format!("h{level}"));
             tag.set_scale(scale);
             tag.set_weight(700);
-            tag.set_pixels_above_lines(if level < 3 { 10 } else { 4 });
+            tag.set_pixels_above_lines(LINE_GAP + if level < 3 { 10 } else { 4 });
         }
         let quote = tag("quote");
         quote.set_paragraph_background_rgba(Some(&look.quote_bg));
         quote.set_left_margin(side + 14);
-        quote.set_pixels_above_lines(2);
+        quote.set_pixels_above_lines(LINE_GAP + 2);
         let block = tag("codeblock");
         block.set_family(Some("monospace"));
         block.set_paragraph_background_rgba(Some(&look.code_bg));
@@ -827,7 +830,7 @@ impl Editor {
         let callout = tag("callout");
         callout.set_paragraph_background_rgba(Some(&look.quote_bg));
         callout.set_left_margin(side + 14);
-        callout.set_pixels_above_lines(2);
+        callout.set_pixels_above_lines(LINE_GAP + 2);
         tag("summary").set_weight(700);
     }
 
@@ -841,7 +844,7 @@ impl Editor {
         self.complete_box.set_visible(false);
         match note {
             Some(note) => {
-                self.saved.set_label(saved_words(
+                self.saved.set_label(&saved_words(
                     crate::device_links::desk_features::ready_devices().len(),
                 ));
                 self.title.set_text(&note.title);
@@ -1059,14 +1062,14 @@ impl Editor {
             Ok(Some(modified)) => {
                 self.dirty.set(false);
                 self.open.replace(Some((id, modified)));
-                self.saved.set_label(saved_words(
+                self.saved.set_label(&saved_words(
                     crate::device_links::desk_features::ready_devices().len(),
                 ));
             }
             // Nothing to save (the text is what is stored).
             Ok(None) => {
                 self.dirty.set(false);
-                self.saved.set_label(saved_words(
+                self.saved.set_label(&saved_words(
                     crate::device_links::desk_features::ready_devices().len(),
                 ));
             }
@@ -1104,6 +1107,15 @@ impl Editor {
     // ── Reacting to the text ───────────────────────────────────────────────
 
     fn connect_text(self: &Rc<Self>) {
+        // Enter in the title goes on to the text.
+        let body = self.body.downgrade();
+        self.title.connect_activate(move |_| {
+            if let Some(body) = body.upgrade() {
+                let buffer = body.buffer();
+                buffer.place_cursor(&buffer.start_iter());
+                body.grab_focus();
+            }
+        });
         let weak = Rc::downgrade(self);
         self.title.connect_changed(move |_| {
             if let Some(editor) = weak.upgrade() {
@@ -1590,8 +1602,12 @@ impl Editor {
         match super::notes_local::read(|l| l.reminder(&id)) {
             Some(r) => {
                 let now = glib::real_time() / 1_000_000;
-                let words =
-                    reminder::chip_words(&r, now, &glib::TimeZone::local(), reminder::clock_12h());
+                let words = reminder::chip_words(
+                    &r,
+                    now,
+                    &glib::TimeZone::local(),
+                    crate::desktop_env::clock_12h(),
+                );
                 self.chips.append(&chip(
                     &words,
                     if reminder::overdue(&r, now) {
@@ -1656,6 +1672,49 @@ impl Editor {
         self.edit_with(|t, s| md::toggle_wrap(t, s, open, close));
     }
 
+    /// Asks where the chosen words lead (Ctrl+K, the link button).
+    fn ask_link(self: &Rc<Self>) {
+        let (address, is_link) = md::link_address(&self.text(), self.selection());
+        let entry = gtk::Entry::builder()
+            .text(&address)
+            .placeholder_text("example.org")
+            .input_purpose(gtk::InputPurpose::Url)
+            .activates_default(true)
+            .width_request(320)
+            .build();
+        entry.update_property(&[gtk::accessible::Property::Label("Address")]);
+        let dialog = ui_kit::alert(Some("Link"), Some("Where the words lead."));
+        dialog.set_extra_child(Some(&entry));
+        dialog.add_response("cancel", "_Cancel");
+        if is_link {
+            dialog.add_response("remove", "_Remove link");
+        }
+        dialog.add_response("save", if is_link { "_Save" } else { "_Add" });
+        dialog.set_response_appearance("save", adw::ResponseAppearance::Suggested);
+        dialog.set_default_response(Some("save"));
+        dialog.set_close_response("cancel");
+        let filled = |entry: &gtk::Entry| !entry.text().trim().is_empty();
+        dialog.set_response_enabled("save", filled(&entry));
+        let weak = dialog.downgrade();
+        entry.connect_changed(move |entry| {
+            if let Some(dialog) = weak.upgrade() {
+                dialog.set_response_enabled("save", filled(entry));
+            }
+        });
+        let (weak, field) = (Rc::downgrade(self), entry.clone());
+        dialog.choose(&self.body, gtk::gio::Cancellable::NONE, move |response| {
+            let Some(editor) = weak.upgrade() else { return };
+            match response.as_str() {
+                "save" => editor.edit_with(|t, s| md::set_link(t, s, &field.text())),
+                "remove" => editor.edit_with(|t, s| md::set_link(t, s, "")),
+                _ => {
+                    editor.body.grab_focus();
+                }
+            }
+        });
+        entry.grab_focus();
+    }
+
     fn block(&self, block: Block) {
         self.edit_with(|t, s| md::toggle_block(t, s, block));
     }
@@ -1700,7 +1759,7 @@ impl Editor {
             add(button.upcast_ref());
         }
         let link = tool("desklink-link-symbolic", "Link (Ctrl+K)");
-        wire(&link, self, |e| e.edit_with(md::insert_link));
+        wire(&link, self, |e| e.ask_link());
         add(link.upcast_ref());
         // Underline, strikethrough and highlight: the marks the phone writes.
         let marks: [(&str, &str, Action); 3] = [
@@ -1939,7 +1998,41 @@ impl Editor {
             }
         });
         self.body.add_controller(keys);
-        // Ctrl+F and Ctrl+Shift+P (pin) anywhere in the pane.
+        // Some of a note's keys are the window's too (`ASKED_FIRST`), and the
+        // window's shortcuts run before any widget's: in a note they are the
+        // note's. Added to the window after those, so this runs first (as
+        // `hand_keys_to_terminals`).
+        let (weak, done) = (Rc::downgrade(self), Cell::new(false));
+        self.body.connect_realize(move |body| {
+            let Some(window) = body.root().filter(|_| !done.replace(true)) else {
+                return;
+            };
+            let keys = gtk::EventControllerKey::new();
+            keys.set_propagation_phase(gtk::PropagationPhase::Capture);
+            let weak = weak.clone();
+            keys.connect_key_pressed(move |_, key, _, state| {
+                let chord = gdk::ModifierType::CONTROL_MASK
+                    | gdk::ModifierType::SHIFT_MASK
+                    | gdk::ModifierType::ALT_MASK;
+                let Some(editor) = weak.upgrade().filter(|_| {
+                    state & chord == gdk::ModifierType::CONTROL_MASK
+                        && ASKED_FIRST.contains(&key.to_lower())
+                }) else {
+                    return glib::Propagation::Proceed;
+                };
+                let focus = editor.body.root().and_then(|root| root.focus());
+                let inside = focus.is_some_and(|focus| focus.is_ancestor(&editor.root));
+                // Find is for the whole note, the rest for its text.
+                if key.to_lower() == gdk::Key::f && inside {
+                    editor.open_find();
+                } else if !(editor.body.has_focus() && editor.key(key, state)) {
+                    return glib::Propagation::Proceed;
+                }
+                glib::Propagation::Stop
+            });
+            window.add_controller(keys);
+        });
+        // Ctrl+Shift+P (pin) anywhere in the pane.
         let pane = gtk::EventControllerKey::new();
         pane.set_propagation_phase(gtk::PropagationPhase::Capture);
         let weak = Rc::downgrade(self);
@@ -1950,10 +2043,6 @@ impl Editor {
             let ctrl = state.contains(gdk::ModifierType::CONTROL_MASK);
             let shift = state.contains(gdk::ModifierType::SHIFT_MASK);
             match key {
-                gdk::Key::f | gdk::Key::F if ctrl && !shift => {
-                    editor.open_find();
-                    glib::Propagation::Stop
-                }
                 gdk::Key::p | gdk::Key::P if ctrl && shift => {
                     let on = !editor.pin.is_active();
                     editor.pin.set_active(on);
@@ -2012,7 +2101,7 @@ impl Editor {
             match (base, shift) {
                 (gdk::Key::b, false) => self.wrap("**", "**"),
                 (gdk::Key::i, false) => self.wrap("*", "*"),
-                (gdk::Key::k, false) => self.edit_with(md::insert_link),
+                (gdk::Key::k, false) => self.ask_link(),
                 (gdk::Key::u, false) => self.wrap("<u>", "</u>"),
                 (gdk::Key::x, true) => self.wrap("~~", "~~"),
                 (gdk::Key::h, true) => self.wrap("==", "=="),
@@ -2792,6 +2881,67 @@ mod tests {
         });
     }
 
+    /// The pointer may be anywhere in a note: GTK ends the program ("Byte index
+    /// 130 is off the end of the line") when it is in the room below a line
+    /// with hidden text, so no line may have room below it.
+    #[test]
+    fn the_pointer_can_be_anywhere_in_a_note() {
+        crate::test_display::run(|| {
+            let hash = "a".repeat(64);
+            let card = format!("[drop me.txt](desklink-attachment:{hash})");
+            assert!(notes::parse_ref(&card).is_some());
+            let body = format!(
+                "# **Plan**\nx\n{card}\n\n{card}\ny\n> **q**\nz\n- [ ] **a**\n1. b\n**last**"
+            );
+            let editor = editor();
+            let window = gtk::Window::builder()
+                .default_width(900)
+                .default_height(900)
+                .build();
+            window.set_child(Some(&editor.stack));
+            window.present();
+            editor.load(Some(&note(&body)));
+            let peek = gtk::TextBuffer::new(None);
+            editor.render_markdown(&peek, &body);
+            let until = std::time::Instant::now() + std::time::Duration::from_millis(600);
+            while std::time::Instant::now() < until {
+                glib::MainContext::default().iteration(false);
+            }
+            let view = &editor.body;
+            for buffer in [view.buffer(), peek] {
+                view.set_buffer(Some(&buffer));
+                let (top, height) = view.line_yrange(&buffer.end_iter());
+                for y in 0..top + height + 200 {
+                    for x in [0, 60, 200, 800] {
+                        // Its answer is "outside the letters" for most; that
+                        // it answers is the test.
+                        let _ = view.iter_at_position(x, y);
+                    }
+                }
+            }
+        });
+    }
+
+    /// A key the note binds with Ctrl and the window binds too never reaches
+    /// the note unless it is asked first.
+    #[test]
+    fn a_notes_keys_the_window_has_too_are_asked_first() {
+        let window = crate::application::ACCELS.iter();
+        let pages = crate::window::PAGE_ACCELS.iter();
+        for (_, accel) in window.chain(pages) {
+            let Some(name) = accel.strip_prefix("<control>") else {
+                continue;
+            };
+            let Some(key) = gdk::Key::from_name(name) else {
+                continue;
+            };
+            let notes = "b i u k f y v c x 1 2 3".split(' ');
+            if notes.into_iter().any(|own| own == name) {
+                assert!(ASKED_FIRST.contains(&key), "{accel}");
+            }
+        }
+    }
+
     /// Typing `- ` makes a bullet, `# ` a heading: the marker is the text,
     /// hidden at once.
     #[test]
@@ -2859,13 +3009,9 @@ mod tests {
     }
 }
 
-/// The editor's "saved" line: synced only when a device is connected to receive it.
-fn saved_words(ready_devices: usize) -> &'static str {
-    if ready_devices > 0 {
-        "SAVED \u{b7} SYNCED WITH YOUR DEVICE"
-    } else {
-        "SAVED \u{b7} SYNCS WHEN YOUR DEVICE CONNECTS"
-    }
+/// Where the note stands, as the small line in capitals has it.
+fn saved_words(ready_devices: usize) -> String {
+    crate::present::notes::saved_words(ready_devices).to_uppercase()
 }
 
 #[cfg(test)]

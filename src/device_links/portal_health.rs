@@ -4,11 +4,10 @@
 //! capabilities" for the whole session while the backend has them; a check
 //! made once would then hide Glide and Extend until DeskLink restarts.
 //!
-//! [`classify`] and [`retry_delay`] are pure; [`check`] reads the bus.
+//! [`classify`] is pure; [`check`] reads the bus.
 
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
-use std::time::Duration;
 
 use gtk::gio;
 use gtk::glib::{self, prelude::*};
@@ -104,17 +103,6 @@ pub(crate) fn classify(bits: u32, frontend: Option<u32>, backend: Backend) -> He
         Backend::Value(value) if value & bits == bits => Health::FrontendStale,
         Backend::Value(_) => Health::Unsupported,
     }
-}
-
-/// How long to wait before the `attempt`th (from 0) re-check: 2 s, 5 s, 15 s,
-/// then every minute.
-pub(crate) fn retry_delay(attempt: u32) -> Duration {
-    Duration::from_secs(match attempt {
-        0 => 2,
-        1 => 5,
-        2 => 15,
-        _ => 60,
-    })
 }
 
 fn read(
@@ -268,11 +256,5 @@ mod tests {
             );
         }
         assert!(is_stale_words(stale_words_for(Kde)) && !is_stale_words("Glide"));
-    }
-
-    #[test]
-    fn retries_back_off_to_a_minute() {
-        let secs: Vec<u64> = (0..6).map(|n| retry_delay(n).as_secs()).collect();
-        assert_eq!(secs, [2, 5, 15, 60, 60, 60]);
     }
 }

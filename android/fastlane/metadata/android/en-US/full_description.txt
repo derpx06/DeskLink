@@ -1,4 +1,4 @@
-DeskLink connects your Android phone to your Linux computer. Pair once by scanning a QR code, and the two work together over your Wi-Fi. No account, no ads, no tracking.
+DeskLink connects your Android phone to your Windows or Linux computer. Pair once by scanning a QR code, and the two work together over your Wi-Fi. No account, no ads, no tracking.
 
 <b>Shared terminals</b>
 - Open terminals that run on your computer and pick them up on your phone, or start one on the phone and keep typing at your desk.
@@ -22,7 +22,7 @@ DeskLink connects your Android phone to your Linux computer. Pair once by scanni
 - On the same Wi-Fi, the devices talk directly over an encrypted connection.
 - No account and no sign-up. Pairing keys stay on your devices.
 
-DeskLink needs the DeskLink desktop app on your Linux computer.
+DeskLink needs the DeskLink desktop app on your Windows or Linux computer.
 
 <b>Permissions</b>
 - Accessibility service (optional, explained and agreed to first): lets the computer control your phone, type into apps and carry its pointer onto the screen. DeskLink does not collect or share data through it.

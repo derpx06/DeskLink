@@ -143,6 +143,12 @@ pub(crate) fn available() -> bool {
     store().lock().is_ok_and(|store| store.is_some())
 }
 
+/// Whether the lists hold every saved note. A file that could not be read
+/// leaves a loaded but empty shelf: a note missing from it is not gone.
+pub(crate) fn complete() -> bool {
+    available() && super::vault::blocked_under("notes").is_empty()
+}
+
 const FILE: &str = "shelf.sealed";
 const AAD: &[u8] = b"desklink-snippets-and-notes";
 

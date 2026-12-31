@@ -100,7 +100,7 @@ fn the_guidance_is_the_documented_one_per_source() {
     // The release page is the manifest's, else the repository's.
     let p = popup(&component(0), Version(0, 3, 0), true, false, Source::Manual);
     assert!(p.release_url.as_deref().unwrap().ends_with("/v0.4.0"));
-    assert!(RELEASES_PAGE.starts_with("https://github.com/derpx06/DeskLink/"));
+    assert!(words::RELEASES_PAGE.starts_with("https://github.com/derpx06/DeskLink/"));
 }
 
 #[test]
@@ -908,11 +908,18 @@ fn nothing_published_yet_is_not_a_failed_check() {
         skipped: None,
         generation: 1,
     };
-    let text = super::settings::result_text;
+    let text = words::result_text;
     assert_eq!(
         text(&snapshot),
         "DeskLink 0.3.0 · No update has been published yet"
     );
     snapshot.last_checked = 1;
     assert_eq!(text(&snapshot), words::CHECK_FAILED);
+    // One that was put off is not "up to date".
+    snapshot.last_check = Status::Idle;
+    snapshot.manual_decision = Decision::Available(component(0));
+    assert_eq!(
+        text(&snapshot),
+        "DeskLink 0.4.0 is available · You have 0.3.0"
+    );
 }

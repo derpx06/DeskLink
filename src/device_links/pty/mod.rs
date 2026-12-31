@@ -15,3 +15,7 @@ pub(crate) mod registry;
 pub(crate) mod remote;
 pub(crate) mod ring;
 pub(crate) mod session;
+#[cfg(target_os = "linux")]
+pub(crate) mod system;
+#[cfg(not(target_os = "linux"))]
+pub(crate) use crate::os::terminal as system;

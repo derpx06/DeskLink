@@ -345,12 +345,15 @@ object BucketEngine {
             val live = buckets[deviceId] ?: return@execute onDone(AddResult(failed = uris.size))
             val tree = tree(live) ?: return@execute onDone(AddResult(failed = uris.size))
             val sources = uris.map { uri ->
-                val (rawName, size) = app.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE), null, null, null)?.use { c ->
-                    if (c.moveToFirst()) (c.getString(0) ?: "File") to (if (c.isNull(1)) -1L else c.getLong(1)) else null
-                } ?: ((uri.lastPathSegment ?: "File") to -1L)
+                // One the sharing app no longer lets us read counts as failed when it is copied; the others still go.
+                val (rawName, size) = runCatching {
+                    app.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE), null, null, null)?.use { c ->
+                        if (c.moveToFirst()) (c.getString(0) ?: "File") to (if (c.isNull(1)) -1L else c.getLong(1)) else null
+                    }
+                }.getOrNull() ?: ((uri.lastPathSegment ?: "File") to -1L)
                 Source(uri, join(into, safeName(rawName)), false, size)
             }
-            onDone(copyAll(live, tree, sources, extraTooDeep = 0))
+            onDone(copied(live, sources) { copyAll(live, tree, sources, extraTooDeep = 0) })
         }
     }
 
@@ -362,7 +365,7 @@ object BucketEngine {
             val tree = tree(live) ?: return@execute onDone(AddResult(failed = 1))
             val from = SafTree(app.contentResolver, source)
             val rootName = safeName(runCatching { DocumentsContract.getTreeDocumentId(source).substringAfterLast(':').substringAfterLast('/') }.getOrNull().orEmpty().ifBlank { "Folder" })
-            val top = uniquePath(tree, join(into, rootName))
+            val top = runCatching { uniquePath(tree, join(into, rootName)) }.getOrNull() ?: return@execute onDone(AddResult(failed = 1))
             val walked = runCatching { from.walk() }.getOrNull() ?: return@execute onDone(AddResult(failed = 1))
             val sources = mutableListOf(Source(source, top, true, 0))
             var tooDeep = 0
@@ -371,8 +374,17 @@ object BucketEngine {
                 if (FolderSync.skipReason(path, item.dir) == Skip.TOO_DEEP) { tooDeep++; continue }
                 sources += Source(from.uri(item), path, item.dir, if (item.dir) 0 else item.size)
             }
-            onDone(copyAll(live, tree, sources, tooDeep, from))
+            onDone(copied(live, sources) { copyAll(live, tree, sources, tooDeep, from) })
         }
+    }
+
+    /** The person hears how an add ended, whatever went wrong in it (the folder may be on a card that was taken out). */
+    private fun copied(live: Live, sources: List<Source>, copy: () -> AddResult): AddResult = runCatching(copy).getOrElse {
+        Log.w(TAG, "An add ended early: ${it.javaClass.simpleName}")
+        live.adding = null
+        live.dirtyAt = 0
+        publish()
+        AddResult(failed = sources.size)
     }
 
     private fun copyAll(live: Live, tree: SafTree, sources: List<Source>, extraTooDeep: Int, from: SafTree? = null): AddResult {
@@ -388,15 +400,15 @@ object BucketEngine {
         fun step() { live.adding = done to total; publish() }
         for (d in dirs) {
             if (cancelAdding.get()) { cancelled = true; break }
-            if (FolderSync.skipReason(d.path, true) == null) tree.mkdirs(d.path)
+            if (FolderSync.skipReason(d.path, true) == null) runCatching { tree.mkdirs(d.path) }
             done++
             step()
         }
         for (f in wanted) {
             if (cancelled || cancelAdding.get()) { cancelled = true; break }
             step()
-            val target = uniquePath(tree, f.path)
             val ok = runCatching {
+                val target = uniquePath(tree, f.path)
                 app.contentResolver.openInputStream(f.uri)?.use { input -> tree.place(target, input, null) != null } ?: false
             }.onFailure { Log.w(TAG, "Could not add a file: ${it.javaClass.simpleName}") }.getOrDefault(false)
             if (ok) added++ else failed++
@@ -418,7 +430,8 @@ object BucketEngine {
         val tree = live?.let(::tree)
         val (name, bytes) = FolderSync.textItem(text, System.currentTimeMillis()) ?: return@execute onDone(false)
         if (tree == null || FolderSync.admit(listOf(bytes.size.toLong()), bucketBytes(live), bucketItems(live), live.limit).accepted.isEmpty()) return@execute onDone(false)
-        val placed = tree.place(uniquePath(tree, join(into, name)), bytes.inputStream(), null)
+        val placed = runCatching { tree.place(uniquePath(tree, join(into, name)), bytes.inputStream(), null) }
+            .onFailure { Log.w(TAG, "Could not add a text: ${it.javaClass.simpleName}") }.getOrNull()
         if (placed != null) touched(live)
         onDone(placed != null)
     }
@@ -541,11 +554,11 @@ object BucketEngine {
         for (top in paths.filter { p -> paths.none { it != p && p.startsWith("$it/") } }) {
             val prefix = "$top/"
             val all = listOf(top) + live.manifest.filter { (p, e) -> !e.deleted && p.startsWith(prefix) }.keys.sorted()
-            for (p in all) {
-                val item = tree.find(p) ?: continue
+            for (p in all) runCatching {
+                val item = tree.find(p) ?: return@runCatching
                 val rel = p.substringAfterLast('/', p).let { if (p == top) it else top.substringAfterLast('/') + "/" + p.removePrefix(prefix) }
                 if (item.dir) out.mkdirs(rel) else if (tree.open(item)?.use { out.place(rel, it, null) } != null) copied++
-            }
+            }.onFailure { Log.w(TAG, "Could not copy a file out: ${it.javaClass.simpleName}") }
         }
         onDone(copied)
     }
@@ -1009,6 +1022,8 @@ object BucketEngine {
         live.userPaused = paused
         if (!paused) {
             live.dirtyAt = 0
+            // The computer's requests were refused meanwhile: the list goes again, and it asks for what it still lacks.
+            live.scannedAt = null
             requestMore(live)
             pumpSends(live)
         }

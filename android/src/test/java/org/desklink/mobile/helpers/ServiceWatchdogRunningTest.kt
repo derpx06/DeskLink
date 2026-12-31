@@ -23,4 +23,12 @@ class ServiceWatchdogRunningTest {
         assertFalse(ServiceWatchdog.deliberate(android.app.ApplicationExitInfo.REASON_LOW_MEMORY))
         assertFalse(ServiceWatchdog.deliberate(null))
     }
+
+    @Test
+    fun anUpdateFromBeforeTheServiceStartedDoesNotHideAKill() {
+        val update = android.app.ApplicationExitInfo.REASON_PACKAGE_UPDATED
+        assertTrue(ServiceWatchdog.onPurpose(update, exitAt = 20, since = 10))
+        assertFalse(ServiceWatchdog.onPurpose(update, exitAt = 10, since = 20))
+        assertFalse(ServiceWatchdog.onPurpose(android.app.ApplicationExitInfo.REASON_LOW_MEMORY, exitAt = 20, since = 10))
+    }
 }

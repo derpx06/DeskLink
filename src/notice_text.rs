@@ -79,7 +79,7 @@ pub(crate) fn file_failed(
         format!(
             "Could not {what} {}{}",
             shorten(name, 80),
-            crate::window::because(&shorten(reason, 120))
+            crate::reasons::because(&shorten(reason, 120))
         ),
     )
 }

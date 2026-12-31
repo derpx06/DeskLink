@@ -157,7 +157,7 @@ pub struct PeerPrefs {
 }
 
 /// The per-device switches ([`AppSettings::peer_pref`], [`AppSettings::set_peer_pref`]).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
 pub enum PeerPref {
     Clipboard,
     ForwardNotifications,

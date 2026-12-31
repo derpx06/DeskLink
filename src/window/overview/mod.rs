@@ -11,7 +11,7 @@
 //! May depend on: the `window` helpers and pages it links to, `ui_kit`,
 //! `device_links` (`activity`, `config`, `daemon`, `device`, `features`,
 //! `folders`, `glide`, `media_art`, `media_seek`, `packet`, `pty`, `webrtc`),
-//! `terminal_previews`, `remote_control`, `link_glyph`.
+//! `terminal_previews`, `remote_control`; the words are `present`.
 
 use adw::prelude::*;
 use adw::subclass::prelude::*;
@@ -31,7 +31,7 @@ use crate::device_links::packet::{
 };
 use crate::device_links::webrtc::terminal_bridge::attached_devices;
 use crate::device_links::webrtc::transfer_board::TransferRow;
-use crate::link_glyph::{LinkState, Presentation};
+use crate::present::{phone_away, LinkState, Presentation};
 
 pub(in crate::window) mod avatar;
 mod away;
@@ -212,7 +212,7 @@ pub(super) fn update(win: &DesklinkWindow, daemon: &DaemonHandle, device: &Devic
             super::refresh::large_text(),
         );
         page.append(&shelves);
-    } else if device.status == DeviceStatus::PairRequestedByPeer {
+    } else if device.status == DeviceStatus::PairRequestedByPeer || device.needs_code_check() {
         page.append(&super::pairing::pair_request_view(daemon, device));
     } else if device.status == DeviceStatus::PairRequested {
         page.append(&super::pairing::pair_waiting_view(daemon, device));
@@ -364,7 +364,7 @@ fn show_round_trip(win: &DesklinkWindow, device: &DeviceView) {
     let Some((_, body)) = win.imp().bodies.borrow().get("home").cloned() else {
         return;
     };
-    let chip = crate::link_glyph::rtt_chip(device);
+    let chip = crate::present::rtt_chip(device);
     for widget in named_widgets(body.upcast_ref(), "hero-rtt") {
         if let Some(label) = widget.downcast_ref::<gtk::Label>() {
             let words = chip
@@ -375,7 +375,7 @@ fn show_round_trip(win: &DesklinkWindow, device: &DeviceView) {
                 label.set_label(&words);
             }
             // Set in place and only on change: the label is never rebuilt.
-            for quality in crate::link_glyph::RttQuality::ALL {
+            for quality in crate::present::RttQuality::ALL {
                 let on = chip
                     .as_ref()
                     .and_then(|chip| chip.quality)
@@ -519,13 +519,13 @@ fn gliding_onto(device_id: &str) -> bool {
 }
 
 /// The coral in-use bar while gliding. No End button: every click goes to
-/// the phone then; Esc+Super is the way back.
+/// the phone then; Super+Esc is the way back.
 fn glide_bar(device: &DeviceView) -> gtk::Box {
     banner(
         BannerKind::Live,
         "desklink-mouse-symbolic",
         &format!("Controlling {}", device.name),
-        Some("This mouse and keyboard are on the device. Esc+Super to return."),
+        Some("This mouse and keyboard are on the device. Super+Esc to return."),
     )
     .root
 }

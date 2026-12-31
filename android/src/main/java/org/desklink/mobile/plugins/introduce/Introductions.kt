@@ -47,7 +47,7 @@ object Introductions {
         if (result is IntroductionBook.Result.Refused) Log.i(TAG, "Refused an introduction from ${device.deviceId}: ${result.why}")
         offersState.value = book().offers()
         // Nobody looks at the phone: the question must not lapse unseen (120 s) with the app closed.
-        if (result is IntroductionBook.Result.Accepted && !org.desklink.mobile.helpers.LifecycleHelper.isInForeground) {
+        if (result is IntroductionBook.Result.Accepted && !org.desklink.mobile.ui.MainActivity.shown) {
             offersState.value.lastOrNull()?.let { runCatching { notifyOffer(app, device.name, it) } }
         }
         return result is IntroductionBook.Result.Accepted
@@ -139,10 +139,13 @@ object Introductions {
 
     /** An incoming pair request from [device]: accepted without a key only when our own yes stands for the certificate on its link. */
     fun autoAccept(device: Device): Boolean {
-        if (!book().hasYes(device.deviceId) || !book().yesFor(device.deviceId, fingerprintOf(device))) return false
+        if (!vouchedFor(device)) return false
         book().clearYes(device.deviceId)
         return true
     }
+
+    /** Whether our own yes stands for exactly the certificate on [device]'s link: there is no code to compare then. */
+    fun vouchedFor(device: Device): Boolean = book().hasYes(device.deviceId) && book().yesFor(device.deviceId, fingerprintOf(device))
 
     private val retryExecutor = java.util.concurrent.Executors.newSingleThreadScheduledExecutor { r -> Thread(r, "desklink-introduce").apply { isDaemon = true } }
 }

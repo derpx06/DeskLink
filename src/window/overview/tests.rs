@@ -87,11 +87,11 @@ fn only_web_addresses_and_site_names_become_links() {
 /// model), else the last word.
 #[test]
 fn the_name_puts_its_italic_on_the_model() {
-    assert_eq!(hero::title_words("realme 14 5G"), "realme |14 5G");
-    assert_eq!(hero::title_words("Xiaomi Pad 7"), "Xiaomi Pad |7");
-    assert_eq!(hero::title_words("Pixel"), "Pixel");
-    assert_eq!(hero::title_words("Aman's Phone"), "Aman's Phone");
-    assert_eq!(hero::title_words("7 Pro"), "7 Pro");
+    assert_eq!(crate::present::title_words("realme 14 5G"), "realme |14 5G");
+    assert_eq!(crate::present::title_words("Xiaomi Pad 7"), "Xiaomi Pad |7");
+    assert_eq!(crate::present::title_words("Pixel"), "Pixel");
+    assert_eq!(crate::present::title_words("Aman's Phone"), "Aman's Phone");
+    assert_eq!(crate::present::title_words("7 Pro"), "7 Pro");
 }
 
 #[test]
@@ -1005,17 +1005,15 @@ fn the_bento_reflows_with_the_width_and_never_overflows() {
             let (column, row, span, _) = root.query_child(&cell);
             (column, row, span)
         };
+        // The main loop does not run from here on: a refresh would put the cards in a new grid.
         studio::relayout(&root, 800, false);
-        spin();
         let (hero, quick) = (place("home-w-device"), place("home-w-quick"));
         assert_eq!((quick.0, quick.2), (0, 6), "stacked, full width");
         assert_eq!(quick.1, hero.1 + 1, "under the hero");
         assert_eq!(place("home-w-notifications").2, 3, "cards still two");
         studio::relayout(&root, 1440, false);
-        spin();
         assert_eq!(place("home-w-quick").1, place("home-w-device").1);
         studio::relayout(&root, 500, false);
-        spin();
         assert_eq!(place("home-w-notes").2, 6, "one column");
         assert_ne!(place("home-w-notes").1, place("home-w-notifications").1);
         let (min, _, _, _) = root.measure(gtk::Orientation::Horizontal, -1);
@@ -1047,7 +1045,7 @@ fn quick_has_the_drop_strip_and_one_chip_per_supported_action() {
             })
             .collect();
         assert!(
-            ["Clipboard", "Photo", "Ring", "Lock"]
+            ["Clipboard", "Photo", "Ring", "Lock", "Hand off"]
                 .iter()
                 .all(|name| labels.iter().any(|l| l == name)),
             "{labels:?}"
@@ -1754,7 +1752,7 @@ fn home_says_when_the_phone_is_not_sharing_what_plays() {
         );
         assert!(words.iter().any(|w| w.contains("off on Pad")), "{words:?}");
         assert!(
-            words.iter().any(|w| w.contains("Ask on phone")),
+            words.iter().any(|w| w.contains("Ask on device")),
             "{words:?}"
         );
         // It shares now: no card (the player shows when something plays).

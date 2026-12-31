@@ -12,7 +12,7 @@ use crate::device_links::transport::{should_surface_send_error, FeatureTransport
 use crate::device_links::webrtc::terminal_bridge;
 use std::sync::Arc;
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, serde::Deserialize)]
 pub enum DaemonCommand {
     Discover,
     RequestPair(String),
@@ -385,13 +385,14 @@ impl DaemonWorker {
                 }
             }
             DaemonCommand::LockAndHandOff => {
-                let message = match crate::device_links::desk_features::lock_and_hand_off() {
-                    Ok(()) => "Handed off. Carry on in the terminal on your device".to_string(),
-                    Err(error) => format!("Could not hand off: {error}"),
-                };
-                crate::device_links::webrtc::capture::notify(
-                    crate::device_links::daemon::DaemonEvent::HandOffNotice { message },
-                );
+                // Done is told by the locked screen and the phone's own offer: a notice here would only sit on the lock screen.
+                if let Err(error) = crate::device_links::desk_features::lock_and_hand_off() {
+                    crate::device_links::webrtc::capture::notify(
+                        crate::device_links::daemon::DaemonEvent::HandOffNotice {
+                            message: format!("Could not hand off: {error}"),
+                        },
+                    );
+                }
             }
             DaemonCommand::NetworkChanged => self.network_changed(),
             DaemonCommand::Resumed => {
@@ -585,9 +586,12 @@ impl DaemonWorker {
     }
 
     fn stop_phone_remote_control(&self, device_id: &str) {
-        self.feature_command(device_id, false, |transport| {
-            transport.stop_phone_remote_control()
-        });
+        // Closing the window on a device that is away, or no longer paired, asks nothing of the person.
+        let stopped = FeatureTransport::for_device(&self.sessions, device_id)
+            .and_then(|transport| transport.stop_phone_remote_control());
+        if let Err(error) = stopped {
+            debug_log!("[DeskLink] Nothing to stop on {device_id}: {error}");
+        }
     }
 
     /// A microphone switch is read when a phone asks: one already going to a
@@ -1127,6 +1131,8 @@ fn command_failure(error: &str) -> CommandFailure {
         CommandFailure::Unreachable
     } else if error.contains("replaced by a newer session generation")
         || error.contains("Stale DeskLink session")
+        // An open screen window asking again: the end of the pairing was said when it happened.
+        || error == crate::device_links::transport::NOT_PAIRED
         // Remote control clicked while the link is being rebuilt: the screen window says
         // "Connecting" and asks again once it is back.
         || error.contains("needs a ready WebRTC session")
@@ -1285,6 +1291,10 @@ mod tests {
         );
         assert_eq!(
             command_failure("DeskLink remote control needs a ready WebRTC session"),
+            CommandFailure::Recovering
+        );
+        assert_eq!(
+            command_failure(crate::device_links::transport::NOT_PAIRED),
             CommandFailure::Recovering
         );
         assert_eq!(

@@ -24,9 +24,9 @@ object ScreenExchange {
     const val ME = "me"
     const val YOU = "you"
 
-    /** A viewer waits this long for any answer, and this long from `view-granted` for `screen-ready`. */
+    /** A viewer waits this long for any answer, and this long from `view-granted` for `screen-ready` (as long as the holder's prompt stays up). */
     const val REQUEST_TIMEOUT_SECONDS = 150L
-    const val GRANTED_TIMEOUT_SECONDS = 30L
+    const val GRANTED_TIMEOUT_SECONDS = 60L
 
     /** A viewer that sent `wantControl` waits this long after `screen-ready` for the holder's control answer before asking as before. */
     const val VIEWER_GRACE_SECONDS = 3L

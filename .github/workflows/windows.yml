@@ -1,0 +1,138 @@
+name: Windows
+
+on:
+  push:
+    branches: [master]
+    paths: &paths ['windows/**', 'engine/**', 'control/**', 'src/**', 'core/**', 'relay/**', '.github/workflows/windows.yml']
+  pull_request:
+    paths: *paths
+  # The release workflow takes the two setups from here.
+  workflow_call:
+  workflow_dispatch:
+
+concurrency:
+  group: windows-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  setup:
+    name: setup (${{ matrix.arch }})
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: x64
+            runner: windows-2025
+            gstreamer: x86_64
+            sum: 7c43ad886d746267f818e84aeaddafca1f7d41099a35ef0762b7bef181d3df11
+          - arch: arm64
+            runner: windows-11-arm
+            gstreamer: arm64
+            sum: 661c3954b81a86036ba988c5b387e9feeaec31920387a6a7d47f4408be92e69d
+    defaults:
+      run:
+        shell: pwsh
+    env:
+      GSTREAMER: 1.28.10
+      DESKLINK_RELAY_URL: ${{ vars.DESKLINK_RELAY_URL }}
+      DESKLINK_UPDATE_URL: ${{ vars.DESKLINK_UPDATE_URL }}
+      DOTNET_CLI_TELEMETRY_OPTOUT: 1
+    steps:
+      # Git for Windows would change every line's end, and with it the signed samples the update tests read.
+      - run: git config --global core.autocrlf false
+
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            engine/target
+          key: windows-${{ matrix.arch }}-${{ hashFiles('engine/Cargo.lock', 'control/Cargo.lock') }}
+          restore-keys: windows-${{ matrix.arch }}-
+
+      - name: GStreamer and Inno Setup
+        env:
+          FILE: gstreamer-1.0-msvc-${{ matrix.gstreamer }}-1.28.10.exe
+          SUM: ${{ matrix.sum }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          function Install($address, $sum, $folder) {
+              $file = "$env:RUNNER_TEMP\$(Split-Path $address -Leaf)"
+              curl.exe -fsSL --retry 5 --retry-all-errors -o $file $address
+              if ($LASTEXITCODE) { throw "Could not download $address" }
+              if ((Get-FileHash $file).Hash -ne $sum) { throw "$address is not the file it was" }
+              $run = Start-Process $file -PassThru -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/NOICONS', '/TYPE=devel', "/DIR=$folder"
+              $null = $run.Handle
+              $run.WaitForExit()
+              if ($run.ExitCode) { throw "$file ended with $($run.ExitCode)" }
+              Remove-Item $file
+          }
+          Install "https://gstreamer.freedesktop.org/data/pkg/windows/$env:GSTREAMER/msvc/$env:FILE" $env:SUM C:\gstreamer
+          Install https://github.com/jrsoftware/issrc/releases/download/is-7_1_1/innosetup-7.1.1-x64.exe 8a5a6711c3766a6e5fb74f280ba0e3551e719ce94538d901fdbd1f8f9920b3f0 C:\inno
+          # The engine is linked to GStreamer's own copies of GLib and OpenSSL.
+          @('PKG_CONFIG_PATH=C:\gstreamer\lib\pkgconfig', 'OPENSSL_DIR=C:\gstreamer', 'OPENSSL_LIBS=ssl:crypto', 'OPENSSL_NO_VENDOR=1') >> $env:GITHUB_ENV
+          'C:\gstreamer\bin' >> $env:GITHUB_PATH
+
+          # The runner has a newer .NET too, and warnings nobody has seen yet are errors.
+          '{ "sdk": { "version": "10.0.100", "rollForward": "latestFeature" } }' > global.json
+
+      - name: Engine
+        run: |
+          cargo build --release --locked --manifest-path engine/Cargo.toml
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          cargo build --release --locked --manifest-path control/Cargo.toml --target-dir engine/target
+
+      - name: Full control tests
+        run: cargo test --locked --manifest-path control/Cargo.toml --target-dir engine/target --config 'profile.dev.debug=0'
+
+      - name: Engine tests
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $built = cargo test --no-run --locked --manifest-path engine/Cargo.toml --config 'profile.dev.debug=0' --message-format json
+          if ($LASTEXITCODE) { throw 'The tests do not compile' }
+          $exe = ($built | ConvertFrom-Json | Where-Object { $_.executable -and $_.target.name -eq 'desklink_engine' }).executable
+          # Windows' own PowerShell, which the terminal tests start: the script puts what they need into its profile.
+          powershell.exe -NoProfile -ExecutionPolicy Bypass -File engine/windows/run-tests.ps1 -exe $exe -limit 1200
+          exit $LASTEXITCODE
+
+      # The log is not readable without a login, so say what failed as annotations.
+      - name: What failed
+        if: failure()
+        run: |
+          $folder = "engine/target/debug/deps"
+          foreach ($file in 'again.txt', 'out.txt', 'err.txt') {
+              if (-not (Test-Path "$folder/$file")) { continue }
+              $lines = Select-String "$folder/$file" -Pattern '^(test .*FAILED|test result|failures:)|panicked at' -Context 0, 2 | Select-Object -First 14 | ForEach-Object { "$_".Substring(0, [Math]::Min(300, "$_".Length)) -replace "\r?\n", '|' }
+              "::error title=${file}::$($lines -join '|')"
+          }
+
+      - name: The setup
+        run: windows/package.ps1 -Engine engine/target/release -GStreamer C:\gstreamer -Arch ${{ matrix.arch }} -Inno C:\inno\ISCC.exe
+
+      # As a person gets it: installed without a question, started, and removed again.
+      - name: Install, start and remove it
+        run: |
+          $ErrorActionPreference = 'Stop'
+          function Run($file, $arguments) { $run = Start-Process $file -ArgumentList $arguments -PassThru; $null = $run.Handle; $run.WaitForExit(); if ($run.ExitCode) { throw "$file ended with $($run.ExitCode)" } }
+          $env:PATH = ($env:PATH -split ';' | Where-Object { $_ -notlike '*gstreamer*' }) -join ';'
+          $app = "$env:LOCALAPPDATA\Programs\DeskLink"
+          Run "windows\out\DeskLink-setup-${{ matrix.arch }}.exe" '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART'
+          if (-not (Get-Process DeskLink -ErrorAction SilentlyContinue)) { Start-Process "$app\DeskLink.exe" }
+          Start-Sleep 25
+          Get-Content "$env:LOCALAPPDATA\DeskLink\app.log" -Tail 20 -ErrorAction SilentlyContinue
+          if (-not (Get-Process DeskLink -ErrorAction SilentlyContinue)) { throw 'DeskLink does not stay open' }
+          if (Select-String "$env:LOCALAPPDATA\DeskLink\app.log" -Pattern 'Unhandled:' -Quiet -ErrorAction SilentlyContinue) { throw 'DeskLink met an error at its start' }
+          Run "$app\unins000.exe" '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART'
+
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: windows-${{ matrix.arch }}
+          path: windows/out/DeskLink-setup-*.exe
+          if-no-files-found: error

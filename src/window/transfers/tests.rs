@@ -333,8 +333,8 @@ fn buttons(widget: &gtk::Widget, found: &mut Vec<gtk::Button>) {
 fn dismissing_or_retrying_the_only_failure_removes_its_row() {
     crate::test_display::run(|| {
         let (daemon, commands) = DaemonHandle::detached();
-        let failures = Failures::new();
-        let rows = |failures: &Failures| {
+        let failures = FailureList::new();
+        let rows = |failures: &FailureList| {
             let mut count = 0;
             let mut child = failures.list.first_child();
             while let Some(next) = child {
@@ -343,7 +343,7 @@ fn dismissing_or_retrying_the_only_failure_removes_its_row() {
             }
             count
         };
-        failures.kept.borrow_mut().push(failure("a"));
+        failures.kept.borrow_mut().keep(failure("a"));
         failures.sync(&daemon, "phone");
         assert_eq!(rows(&failures), 1);
         assert!(failures.list.is_visible());
@@ -352,7 +352,7 @@ fn dismissing_or_retrying_the_only_failure_removes_its_row() {
         assert_eq!(rows(&failures), 0, "dismissed");
         assert!(!failures.list.is_visible());
 
-        failures.kept.borrow_mut().push(failure("b"));
+        failures.kept.borrow_mut().keep(failure("b"));
         failures.sync(&daemon, "phone");
         let mut found = Vec::new();
         buttons(failures.list.upcast_ref(), &mut found);
@@ -381,8 +381,8 @@ fn dismissing_or_retrying_the_only_failure_removes_its_row() {
 fn the_failure_rows_do_not_keep_their_list_alive() {
     crate::test_display::run(|| {
         let (daemon, _commands) = DaemonHandle::detached();
-        let failures = Failures::new();
-        failures.kept.borrow_mut().push(failure("c"));
+        let failures = FailureList::new();
+        failures.kept.borrow_mut().keep(failure("c"));
         failures.sync(&daemon, "phone");
         let weak = Rc::downgrade(&failures);
         drop(failures);
@@ -414,10 +414,10 @@ fn a_failed_send_says_the_file_the_reason_and_the_fix() {
     }
     crate::test_display::run(|| {
         let (daemon, _commands) = DaemonHandle::detached();
-        let failures = Failures::new();
+        let failures = FailureList::new();
         let mut out_of_space = failure("space");
         out_of_space.reason = reason_words("Pixel 9 ran out of space");
-        failures.kept.borrow_mut().push(out_of_space);
+        failures.kept.borrow_mut().keep(out_of_space);
         failures.sync(&daemon, "phone");
         let mut words = Vec::new();
         labels(failures.list.upcast_ref(), &mut words);

@@ -1,0 +1,23 @@
+<!-- For toggle buttons beside words that matter more: what is on is tinted, not filled. A contrast theme keeps Windows' own. -->
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <ResourceDictionary.ThemeDictionaries>
+        <ResourceDictionary x:Key="Light">
+            <SolidColorBrush x:Key="ToggleButtonBackgroundChecked" Color="#E6E8FB" />
+            <SolidColorBrush x:Key="ToggleButtonBackgroundCheckedPointerOver" Color="#E6E8FB" />
+            <SolidColorBrush x:Key="ToggleButtonBackgroundCheckedPressed" Color="#E6E8FB" />
+            <SolidColorBrush x:Key="ToggleButtonForegroundChecked" Color="#3B47D1" />
+            <SolidColorBrush x:Key="ToggleButtonForegroundCheckedPointerOver" Color="#3B47D1" />
+            <SolidColorBrush x:Key="ToggleButtonForegroundCheckedPressed" Color="#3B47D1" />
+        </ResourceDictionary>
+        <ResourceDictionary x:Key="Default">
+            <SolidColorBrush x:Key="ToggleButtonBackgroundChecked" Color="#262A52" />
+            <SolidColorBrush x:Key="ToggleButtonBackgroundCheckedPointerOver" Color="#262A52" />
+            <SolidColorBrush x:Key="ToggleButtonBackgroundCheckedPressed" Color="#262A52" />
+            <SolidColorBrush x:Key="ToggleButtonForegroundChecked" Color="#A9B4FF" />
+            <SolidColorBrush x:Key="ToggleButtonForegroundCheckedPointerOver" Color="#A9B4FF" />
+            <SolidColorBrush x:Key="ToggleButtonForegroundCheckedPressed" Color="#A9B4FF" />
+        </ResourceDictionary>
+        <ResourceDictionary x:Key="HighContrast" />
+    </ResourceDictionary.ThemeDictionaries>
+</ResourceDictionary>

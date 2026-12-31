@@ -42,7 +42,7 @@ class PingPlugin : Plugin() {
         }
 
         val mutableUpdateFlags = PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-        val resultPendingIntent = PendingIntent.getActivity(context, 0, Intent(context, MainActivity::class.java), mutableUpdateFlags)
+        val resultPendingIntent = PendingIntent.getActivity(context, 1746, Intent(context, MainActivity::class.java), mutableUpdateFlags) // its own code: 0 is the service's, whose device it would lose
 
         val (id: Int, message: String) = if (np.has("message")) {
             val id = System.currentTimeMillis().toInt()

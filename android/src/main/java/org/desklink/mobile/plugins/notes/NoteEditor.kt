@@ -38,6 +38,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -123,6 +124,8 @@ internal fun NotesUi.EditorScreen(start: String, embedded: Boolean, inPane: Bool
     var trashed by remember { mutableStateOf(first?.isTrashed == true) }
     var archived by remember { mutableStateOf(first?.isArchived == true) }
     var refused by remember { mutableStateOf(false) }
+    /** Why this note could not be made, once said: the save is tried again every 2 s, the words are not. */
+    var said by remember { mutableIntStateOf(0) }
     // The page look (icon, cover, font, width, small text) is the note's meta; a note not saved yet keeps it here until it has an id.
     fun lookOf(n: Note?) = PageLook.of(n?.icon, n?.cover, n?.font, n?.width, n?.small == true)
     var look by remember { mutableStateOf(lookOf(first)) }
@@ -139,16 +142,25 @@ internal fun NotesUi.EditorScreen(start: String, embedded: Boolean, inPane: Bool
         shown = NotesStore.note(context, made)?.modified ?: shown
     }
 
+    /** What the store did not take stays as a draft, for this editor made anew and for the next one opened. */
+    fun keep() = NoteDrafts.put(NoteDrafts.key(id), NoteDrafts.Draft(title, body, pinned, shown))
+
     fun save() {
         // Over the cap: kept in the editor and in memory, not saved (the banner says why).
-        if (dirty && !Shelf.syncable(body)) NoteDrafts.put(NoteDrafts.key(id), NoteDrafts.Draft(title, body, pinned, shown))
+        if (dirty && !Shelf.syncable(body)) keep()
         if (!dirty || !Shelf.syncable(body)) return
         dirty = false
         NoteDrafts.clear(NoteDrafts.key(id))
         val current = id
         if (current == null) {
             if (title.isBlank() && body.isBlank()) return
-            create() ?: run { dirty = true; DeskToast.show(context, NotesStore.noNoteReason()) }
+            create() ?: run {
+                dirty = true
+                keep()
+                val why = NotesStore.noNoteReason()
+                if (why != said) DeskToast.show(context, why)
+                said = why
+            }
         } else {
             // The version this save left, read in the same step as the save: a read afterwards could be the desk's edit that
             // landed in between, which the next save would then type over without a word.
@@ -160,9 +172,10 @@ internal fun NotesUi.EditorScreen(start: String, embedded: Boolean, inPane: Bool
             } else if (NotesStore.editLost(saved)) {
                 // The notes could not be opened (Keystore not answering): the edit stays unsaved and is tried again below.
                 dirty = true
+                keep()
             } else if (NotesStore.note(context, current)?.let { it.isTrashed && (it.title != title || it.body != body) } == true) {
                 // Trashed on the computer while typing: the text is not lost, kept as a draft, and the person is told why it is not saved.
-                NoteDrafts.put(NoteDrafts.key(id), NoteDrafts.Draft(title, body, pinned, shown))
+                keep()
                 DeskToast.show(context, R.string.notes_trashed_edit_kept, true)
             }
         }
@@ -199,7 +212,7 @@ internal fun NotesUi.EditorScreen(start: String, embedded: Boolean, inPane: Bool
 
     // Autosave half a second after the last keystroke, and on leaving.
     LaunchedEffect(title, body, pinned) {
-        if (dirty && !Shelf.syncable(body)) NoteDrafts.put(NoteDrafts.key(id), NoteDrafts.Draft(title, body, pinned, shown))
+        if (dirty && !Shelf.syncable(body)) keep()
         if (dirty) {
             delay(500)
             save()
@@ -249,7 +262,7 @@ internal fun NotesUi.EditorScreen(start: String, embedded: Boolean, inPane: Bool
 
     // (A trashed note cannot be shortened: it must not hold the person in it.)
     val tooLong = !trashed && !Shelf.syncable(body)
-    fun leave() { if (tooLong) DeskToast.show(context, R.string.notes_too_long) else { save(); onDone() } }
+    fun leave() { if (tooLong) DeskToast.show(context, R.string.notes_too_long) else { said = 0; save(); onDone() } }
     val readOnly = trashed
 
     fun trash() {
@@ -380,8 +393,10 @@ internal fun NotesUi.EditorScreen(start: String, embedded: Boolean, inPane: Bool
             // Where the note is: "Saving…" while typing, then on the phone, and on both when a computer is connected.
             // Read from the live link every 2 s while the editor is open: a link that drops must stop saying "both".
             val bothSides by rememberSynced()
+            val unsaved by notWritten.collectAsState()
             val status = when {
                 tooLong -> null
+                unsaved -> R.string.notes_not_written
                 dirty -> R.string.notes_saving
                 id == null -> null
                 bothSides -> R.string.notes_saved_both
@@ -389,8 +404,9 @@ internal fun NotesUi.EditorScreen(start: String, embedded: Boolean, inPane: Bool
             }
             if (status != null) {
                 Row(Modifier.padding(horizontal = 12.dp).heightIn(min = 24.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    if (status != R.string.notes_saving) Icon(painterResource(R.drawable.sym_check_circle), contentDescription = null, tint = t.mintText, modifier = Modifier.size(16.dp))
-                    Text(stringResource(status), style = DeskLinkType.metaSmall, color = t.textFaint)
+                    if (status == R.string.notes_not_written) Icon(painterResource(R.drawable.sym_info), contentDescription = null, tint = t.coralText, modifier = Modifier.size(16.dp))
+                    else if (status != R.string.notes_saving) Icon(painterResource(R.drawable.sym_check_circle), contentDescription = null, tint = t.mintText, modifier = Modifier.size(16.dp))
+                    Text(stringResource(status), style = DeskLinkType.metaSmall, color = if (status == R.string.notes_not_written) t.coralText else t.textFaint)
                 }
             }
             if (readOnly) {

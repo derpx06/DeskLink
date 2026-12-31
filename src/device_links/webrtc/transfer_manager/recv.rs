@@ -1,7 +1,6 @@
 //! The receiving half: offers, frames, blocks, checkpoints, pauses.
 
 use std::fs::File;
-use std::os::unix::fs::FileExt;
 use std::sync::atomic::Ordering;
 use std::time::Instant;
 
@@ -327,7 +326,7 @@ impl Incoming {
         let written = if ctx.faults.disk_full {
             Err(std::io::Error::from(std::io::ErrorKind::StorageFull))
         } else {
-            self.file.write_all_at(frame.payload, header.offset)
+            crate::sys::write_all_at(&self.file, frame.payload, header.offset)
         };
         if let Err(error) = written {
             if is_storage_full(&error) {
@@ -465,7 +464,11 @@ impl Engine {
             self.refused(
                 &message,
                 "over 12 GiB",
-                Some("That file is over 12 GiB, which DeskLink does not receive."),
+                Some(concat!(
+                    "That file is over 12 ",
+                    crate::present::files::gib!(),
+                    ", which DeskLink does not receive."
+                )),
             );
             return refuse(code::TOO_LARGE, None);
         }

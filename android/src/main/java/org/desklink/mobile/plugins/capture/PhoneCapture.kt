@@ -76,32 +76,13 @@ object PhoneCapture {
         this.deskName = deskName
         current = request
         opened = false
-        val open = Intent(context, CaptureActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
         main.postDelayed({
             if (current?.captureId == request.captureId && !opened) {
                 Log.i(TAG, "capture ${request.kind} timed out")
                 finish(context, "timeout")
             }
         }, TIMEOUT_MS)
-        val tap = PendingIntent.getActivity(context, NOTIFICATION_ID, open, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
-        val notification = NotificationCompat.Builder(context, NotificationHelper.Channels.REQUESTS)
-            .setSmallIcon(R.drawable.ic_notification)
-            .setContentTitle(context.getString(titleFor(request.kind), deskName))
-            .setContentText(context.getString(R.string.capture_tap))
-            .setContentIntent(tap)
-            .setPriority(NotificationCompat.PRIORITY_HIGH)
-            .setCategory(NotificationCompat.CATEGORY_CALL)
-            .setAutoCancel(true)
-            .setTimeoutAfter(TIMEOUT_MS)
-            .build()
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
-            ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
-        ) {
-            NotificationManagerCompat.from(context).notify(NOTIFICATION_ID, notification)
-        }
-        // The heads-up always goes up (a background start may be silently refused); in front the
-        // screen opens at once too, and takes the heads-up down.
-        if (LifecycleHelper.isInForeground) runCatching { context.startActivity(open) }
+        show(context, request, R.string.capture_tap)
         // Notifications off: nobody will see it, so the computer is told now, not after two minutes.
         when (RequestReach.check(context, NotificationHelper.Channels.REQUESTS)) {
             RequestReach.Verdict.NOTIFICATIONS_OFF -> {
@@ -113,6 +94,41 @@ object PhoneCapture {
         }
         return previous
     }
+
+    /**
+     * The heads-up always goes up (a background start may be silently refused); in front the
+     * screen opens at once too, and takes the heads-up down.
+     */
+    private fun show(context: Context, request: CaptureRequest, words: Int) {
+        val open = screen(context)
+        // Tapped over another app, that app is what comes back afterwards.
+        val away = Intent(open).putExtra(EXTRA_AWAY, !LifecycleHelper.isInForeground)
+        val tap = PendingIntent.getActivity(context, NOTIFICATION_ID, away, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+        val notification = NotificationCompat.Builder(context, NotificationHelper.Channels.REQUESTS)
+            .setSmallIcon(R.drawable.ic_notification)
+            .setContentTitle(context.getString(titleFor(request.kind), deskName))
+            .setContentText(context.getString(words))
+            .setContentIntent(tap)
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setCategory(NotificationCompat.CATEGORY_CALL)
+            .setAutoCancel(true)
+            .setTimeoutAfter(TIMEOUT_MS)
+            .build()
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
+            ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
+        ) {
+            NotificationManagerCompat.from(context).notify(NOTIFICATION_ID, notification)
+        }
+        if (LifecycleHelper.isInForeground) runCatching { context.startActivity(open) }
+    }
+
+    private fun screen(context: Context) =
+        Intent(context, CaptureActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+
+    /** The picture is taken, but the camera left [CaptureActivity] behind another window: it comes back, or the heads-up asks for the tap. */
+    fun taken(context: Context) = current?.let { show(context, it, R.string.capture_taken) }
+
+    const val EXTRA_AWAY = "away"
 
     /** A request this young is still the computer's: older ones are not opened by merely opening DeskLink. */
     const val OPEN_WITHIN_MS = 30_000L
@@ -130,7 +146,7 @@ object PhoneCapture {
     fun openIfWaiting(context: Context) {
         val waiting = current ?: return
         if (opened || !openable(System.currentTimeMillis() - waiting.at)) return
-        runCatching { context.startActivity(Intent(context, CaptureActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)) }
+        runCatching { context.startActivity(screen(context)) }
     }
 
     fun titleFor(kind: String) = when (kind) {

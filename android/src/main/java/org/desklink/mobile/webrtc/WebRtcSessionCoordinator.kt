@@ -780,7 +780,10 @@ class WebRtcSessionCoordinator(
                     // F2 (D1): Mirror or Extend, with this view's pixels and density for Extend.
                     val display = if (direction == WebRtcScreenDirection.DESKTOP_TO_PHONE && desk) {
                         org.desklink.mobile.plugins.screen.ScreenDisplay.ask(
-                            org.desklink.mobile.plugins.screen.ScreenDisplay.requested(context, device.deviceId),
+                            org.desklink.mobile.plugins.screen.ScreenDisplay.forPeer(
+                                device.cannot(org.desklink.mobile.protocol.desklinkv9.Caps.EXTEND_NONE),
+                                org.desklink.mobile.plugins.screen.ScreenDisplay.requested(context, device.deviceId),
+                            ),
                             org.desklink.mobile.plugins.screen.ScreenDisplay.viewArea,
                             context.resources.displayMetrics.density,
                         )
@@ -937,7 +940,7 @@ class WebRtcSessionCoordinator(
         }, seconds, TimeUnit.SECONDS)
     }
 
-    /** `view-granted` from a phone or tablet holder: its person may still be answering Android's prompt, so `screen-ready` has 30 s (each repeat restarts that). */
+    /** `view-granted` from a phone or tablet holder: its person may still be answering Android's prompt, so `screen-ready` has 60 s (each repeat restarts that). */
     private fun scheduleGrantedTimeout(remoteSessionId: String) {
         val epoch = ++grantedEpoch // caller holds lock
         recoveryExecutor.schedule({
@@ -961,10 +964,11 @@ class WebRtcSessionCoordinator(
     private fun surfaceRemoteFailure(control: Boolean, error: Throwable) {
         Log.w(TAG, "Remote ${if (control) "control" else "view"} request failed", error)
         publish("RemoteSessionFailed", error.message)
-        val plugin = device.getPlugin(ScreenControlPlugin::class.java) ?: return
+        // Null while the device is out of reach: the viewer may be open all the same.
+        val plugin = device.getPlugin(ScreenControlPlugin::class.java)
         if (control) {
             // The phone could not even ask: not the computer's refusal, so nothing sticks.
-            plugin.onRemoteControlUnavailable()
+            plugin?.onRemoteControlUnavailable()
         } else {
             // These are `require` failures ("session is not active", "transport
             // is not ready"); the user needs to know to wait and retry.
@@ -973,13 +977,17 @@ class WebRtcSessionCoordinator(
             // not for an error on a link that is up.
             val linkReady = synchronized(lock) { activeBinding != null && transport?.isReadyForPackets() == true }
             if (resumesAfterViewFailure(notReady, linkReady)) resumeScreen.set(true)
-            plugin.onRemoteViewFailed(
-                if (notReady) context.getString(R.string.remote_screen_not_ready) else error.message,
-            )
+            val why = if (notReady) context.getString(R.string.remote_screen_not_ready) else error.message
+            plugin?.onRemoteViewFailed(why) ?: ScreenControlPlugin.unreachable(why.orEmpty())
         }
     }
 
     fun remoteSessionSnapshot(): WebRtcRemoteSessionController.Snapshot = remoteSession.snapshot()
+
+    /** Full control's sealed link; the remote session holds it, so it ends with the view and with the connection. */
+    fun controlLink(): ControlLink? = remoteSession.controlLink()
+
+    fun setControlLink(link: ControlLink?): Boolean = remoteSession.setControlLink(link)
 
     private val typingReports = TypingReports()
 
@@ -2393,7 +2401,7 @@ class WebRtcSessionCoordinator(
                 } else if (org.desklink.mobile.plugins.mousereceiver.AccessibilityGate.acquire(context) == null) {
                     // No prompt here: the desk asks for control on every share (and again, backing off), so a phone
                     // without the service posted "<desk> wants to control this phone" for merely viewing it (16:31).
-                    // The desk's window says why and offers Ask on phone, whose Allow opens the setup; only a stop
+                    // The desk's window says why and offers Ask on device, whose Allow opens the setup; only a stop
                     // that Android made is told here, once.
                     org.desklink.mobile.plugins.mousereceiver.AccessibilitySetupActivity.tellIfStopped(context)
                     remoteSession.controlRequestTimedOut(message.remoteSessionId) // back to viewing, not left "requesting"
@@ -3358,6 +3366,9 @@ class WebRtcSessionCoordinator(
         if (resumesAfterLinkLoss(remote.direction, remote.state)) {
             resumeScreen.set(true)
         }
+        // Controlled when the link went: the kept share carries on as it was. The yes is timed from the tap, so a share older than
+        // that window came back as view only, with nobody asked.
+        if (keepsControl(remote.direction, remote.state)) ScreenExchange.Consent.markControl(device.deviceId, true)
         releaseHeldInput(); remoteSession.stop()
         endAudioWithPeerLocked()
         // This phone's screen was being shared: the capture waits for the next connection instead of ending with this one.
@@ -3561,6 +3572,10 @@ class WebRtcSessionCoordinator(
         /** The view of the desk is asked for again on the next feature-ready when the link was lost in this state. */
         internal fun resumesAfterLinkLoss(direction: WebRtcScreenDirection?, state: WebRtcRemoteSessionState): Boolean =
             direction == WebRtcScreenDirection.DESKTOP_TO_PHONE && state in RESUMABLE_REMOTE_STATES
+
+        /** This phone was being controlled when the link went: the share kept for the computer keeps that too. */
+        internal fun keepsControl(direction: WebRtcScreenDirection?, state: WebRtcRemoteSessionState): Boolean =
+            direction == WebRtcScreenDirection.PHONE_TO_DESKTOP && state == WebRtcRemoteSessionState.CONTROLLING
 
         /** A view request that failed is asked for again when the link returns only if there was no usable link to send it on. */
         internal fun resumesAfterViewFailure(notReadyError: Boolean, linkReady: Boolean): Boolean = notReadyError && !linkReady

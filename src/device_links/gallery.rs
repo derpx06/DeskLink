@@ -273,11 +273,8 @@ pub(crate) fn store_in(
     part: &Path,
     now: u64,
 ) -> Result<PathBuf, String> {
-    use std::os::unix::fs::{DirBuilderExt, PermissionsExt};
     let dir = device_dir(root, device);
-    std::fs::DirBuilder::new()
-        .recursive(true)
-        .mode(0o700)
+    crate::sys::private_dir_builder()
         .create(&dir)
         .map_err(|error| format!("Could not make the photos folder: {error}"))?;
     // Kept under the type it really is, never the extension the sender chose
@@ -300,7 +297,7 @@ pub(crate) fn store_in(
             .and_then(|_| std::fs::remove_file(part))
             .map_err(|error| format!("Could not keep the photo: {error}"))?;
     }
-    let _ = std::fs::set_permissions(&target, std::fs::Permissions::from_mode(0o600));
+    crate::sys::make_private(&target);
     trim_in(root, now, KEEP_BYTES, KEEP_SECONDS);
     GENERATION.fetch_add(1, Ordering::Relaxed);
     Ok(target)
@@ -377,6 +374,49 @@ pub(crate) fn forget(device: &str) {
     }
 }
 
+/// `name`, or `name (2)`, `name (3)`... in `dir`.
+fn free_name(dir: &Path, name: &str) -> PathBuf {
+    let first = dir.join(name);
+    if !first.exists() {
+        return first;
+    }
+    let (stem, ext) = match name.rsplit_once('.') {
+        Some((stem, ext)) if !stem.is_empty() => (stem, format!(".{ext}")),
+        _ => (name, String::new()),
+    };
+    (2..)
+        .map(|n| dir.join(format!("{stem} ({n}){ext}")))
+        .find(|path| !path.exists())
+        .unwrap_or(first)
+}
+
+/// A copy into the Downloads folder; never overwrites.
+pub(crate) fn save_to(dir: &Path, from: &Path, name: &str) -> Result<PathBuf, String> {
+    std::fs::create_dir_all(dir).map_err(|error| error.to_string())?;
+    // `create_new`: a name taken between the check and the copy is never
+    // overwritten; the next free one is tried.
+    for _ in 0..16 {
+        let target = free_name(dir, name);
+        let mut out = match std::fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(&target)
+        {
+            Ok(out) => out,
+            Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => continue,
+            Err(error) => return Err(error.to_string()),
+        };
+        let copied =
+            std::fs::File::open(from).and_then(|mut input| std::io::copy(&mut input, &mut out));
+        if let Err(error) = copied {
+            let _ = std::fs::remove_file(&target);
+            return Err(error.to_string());
+        }
+        return Ok(target);
+    }
+    Err("no free name".to_string())
+}
+
 /// An image that has just arrived, for the toast.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Arrived {
@@ -412,6 +452,22 @@ pub(crate) fn take_arrived() -> Vec<Arrived> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn saving_never_overwrites_and_keeps_the_extension() {
+        let (from, downloads) = (scratch(), scratch());
+        let image = from.join("x");
+        std::fs::write(&image, b"png").unwrap();
+        let first = save_to(&downloads, &image, "shot.png").unwrap();
+        let second = save_to(&downloads, &image, "shot.png").unwrap();
+        let third = save_to(&downloads, &image, "shot.png").unwrap();
+        let names: Vec<_> = [first, second, third]
+            .iter()
+            .map(|p| p.file_name().unwrap().to_string_lossy().into_owned())
+            .collect();
+        assert_eq!(names, ["shot.png", "shot (2).png", "shot (3).png"]);
+        assert_eq!(free_name(&downloads, "noext").file_name().unwrap(), "noext");
+    }
 
     /// With no window to toast them, arrivals do not pile up.
     #[test]
@@ -495,7 +551,6 @@ mod tests {
 
     #[test]
     fn a_stored_image_is_listed_newest_first_and_private() {
-        use std::os::unix::fs::PermissionsExt;
         let (root, src) = (scratch(), scratch());
         let a = store_in(&root, "ph/one", "../a b.png", &file(&src, "p1", 10), 1000).unwrap();
         let b = store_in(&root, "ph/one", "b.png", &file(&src, "p2", 20), 2000).unwrap();
@@ -526,18 +581,13 @@ mod tests {
         .unwrap();
         assert!(kept.file_name().unwrap().len() <= 255);
         assert!(a.starts_with(&root) && !a.to_string_lossy().contains(".."));
-        assert_eq!(
-            std::fs::metadata(&a).unwrap().permissions().mode() & 0o077,
-            0
-        );
-        assert_eq!(
-            std::fs::metadata(a.parent().unwrap())
-                .unwrap()
-                .permissions()
-                .mode()
-                & 0o077,
-            0
-        );
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let mode = |path: &Path| std::fs::metadata(path).unwrap().permissions().mode();
+            assert_eq!(mode(&a) & 0o077, 0);
+            assert_eq!(mode(a.parent().unwrap()) & 0o077, 0);
+        }
         assert!(list_in(&root, "other").is_empty());
     }
 

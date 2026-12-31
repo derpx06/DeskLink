@@ -21,6 +21,13 @@ class ClipboardImagesReceiveTest {
     @get:Rule
     val tmp = TemporaryFolder()
 
+    /** FileProvider keeps its path strategy in a static map: a previous test's Robolectric cache directory would be the root here. */
+    @org.junit.Before
+    fun forgetEarlierProviderRoots() {
+        val cache = androidx.core.content.FileProvider::class.java.getDeclaredField("sCache").apply { isAccessible = true }
+        (cache.get(null) as MutableMap<*, *>).clear()
+    }
+
     private fun packet(file: File, size: Long) = NetworkPacket(DeskLinkProtocol.PACKET_TYPE_SHARE_REQUEST).apply {
         this["filename"] = "copy.png"
         this["clipboard"] = true

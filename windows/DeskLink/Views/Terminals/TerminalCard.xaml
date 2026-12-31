@@ -1,0 +1,25 @@
+<UserControl x:Class="DeskLink.Views.Terminals.TerminalCard"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <Button x:Name="Whole" Style="{StaticResource DlQuiet}" Click="Press" Padding="16" CornerRadius="16" VerticalAlignment="Stretch"
+            Background="{ThemeResource DlCardBrush}" BorderBrush="{ThemeResource DlCardLineBrush}" BorderThickness="1">
+        <Grid RowDefinitions="Auto,Auto,*" RowSpacing="12">
+            <Grid ColumnDefinitions="Auto,*" ColumnSpacing="12">
+                <Border x:Name="Tile" Width="40" Height="40" CornerRadius="10"><FontIcon x:Name="Glyph" Glyph="&#xE756;" FontSize="18" /></Border>
+                <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                    <TextBlock x:Name="Heading" Style="{StaticResource DlStrong}" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" />
+                    <TextBlock x:Name="Origin" Style="{StaticResource DlSmall}" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" />
+                </StackPanel>
+            </Grid>
+            <StackPanel Grid.Row="1" Orientation="Horizontal" Spacing="8">
+                <Ellipse x:Name="Dot" Width="8" Height="8" VerticalAlignment="Center" />
+                <TextBlock x:Name="State" Style="{StaticResource DlSmall}" TextWrapping="NoWrap" />
+            </StackPanel>
+            <!-- A look at its last lines. The same dark in every theme, as the terminal itself is. -->
+            <Border Grid.Row="2" Background="#0E0F11" CornerRadius="10" Padding="12,10" Height="124" RequestedTheme="Dark">
+                <TextBlock x:Name="Lines" FontFamily="Cascadia Mono, Consolas" FontSize="11" LineHeight="17" LineStackingStrategy="BlockLineHeight"
+                           Foreground="#D9DBE0" TextWrapping="NoWrap" TextTrimming="Clip" AutomationProperties.AccessibilityView="Raw" />
+            </Border>
+        </Grid>
+    </Button>
+</UserControl>

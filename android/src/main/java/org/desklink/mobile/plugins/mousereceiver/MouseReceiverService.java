@@ -61,7 +61,7 @@ public class MouseReceiverService extends AccessibilityService {
         MouseReceiverService.instance = this;
         Log.i("MouseReceiverService", "created");
         org.desklink.mobile.plugins.inputdevicesreceiver.InputDevicesReceiverPlugin.reportAllowedToAll();
-        // Ask on phone for control (asks.json toPhone "control"): the desks hear it is on or off now.
+        // Ask on device for control (asks.json toPhone "control"): the desks hear it is on or off now.
         org.desklink.mobile.plugins.desksettings.Asks.INSTANCE.reportAll();
     }
 
@@ -106,7 +106,15 @@ public class MouseReceiverService extends AccessibilityService {
                 | View.SYSTEM_UI_FLAG_LAYOUT_STABLE
                 | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION);
 
-        windowManager.addView(cursorView, cursorLayout);
+        cursorView.setVisibility(View.GONE);
+        try {
+            windowManager.addView(cursorView, cursorLayout);
+        } catch (RuntimeException e) {
+            // Android restarted the service before this ran and its window token is gone (BadTokenException): no pointer
+            // is drawn, taps still work, and the connection that follows adds it. Uncaught, it took the whole app down.
+            Log.w("MouseReceiverService", "pointer not shown", e);
+            cursorView = null;
+        }
 
         hideRunnable = () -> {
             shown = false;
@@ -116,8 +124,6 @@ public class MouseReceiverService extends AccessibilityService {
         };
         runHandler = new Handler();
         choreographer = Choreographer.getInstance();
-
-        cursorView.setVisibility(View.GONE);
     }
 
     private View edgeCue;
@@ -561,7 +567,7 @@ public class MouseReceiverService extends AccessibilityService {
         org.desklink.mobile.plugins.inputdevicesreceiver.InputDevicesReceiverPlugin.endActive(true);
         if (instance == this) instance = null;
         org.desklink.mobile.plugins.inputdevicesreceiver.InputDevicesReceiverPlugin.reportAllowedToAll();
-        // Ask on phone for control (asks.json toPhone "control"): the desks hear it is on or off now.
+        // Ask on device for control (asks.json toPhone "control"): the desks hear it is on or off now.
         org.desklink.mobile.plugins.desksettings.Asks.INSTANCE.reportAll();
         if (windowManager != null && cursorView != null) {
             try {
@@ -582,7 +588,7 @@ public class MouseReceiverService extends AccessibilityService {
         org.desklink.mobile.plugins.inputdevicesreceiver.InputDevicesReceiverPlugin.endActive(true);
         if (instance == this) instance = null;
         org.desklink.mobile.plugins.inputdevicesreceiver.InputDevicesReceiverPlugin.reportAllowedToAll();
-        // Ask on phone for control (asks.json toPhone "control"): the desks hear it is on or off now.
+        // Ask on device for control (asks.json toPhone "control"): the desks hear it is on or off now.
         org.desklink.mobile.plugins.desksettings.Asks.INSTANCE.reportAll();
         return super.onUnbind(intent);
     }

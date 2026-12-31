@@ -1,23 +1,38 @@
-//! The InputCapture portal session ([`Portal`]): its D-Bus calls and signals,
+//! The InputCapture portal session ([`EdgeSession`]): its D-Bus calls and signals,
 //! arming the barrier with backoffs, sleep detection and the availability
 //! check.
 //!
 //! Sibling edges: `machine` (zones and barriers). Outside: gio D-Bus, `eis`.
 
-use super::*;
+use gtk::gio;
+use gtk::prelude::*;
 
-/// A portal signal, queued by its handler for the worker.
-#[derive(Debug, Clone, PartialEq)]
-pub(super) enum Signal {
-    Activated { id: u32, cursor: (f64, f64) },
-    Deactivated,
-    Disabled,
-    ZonesChanged,
-    Closed,
+use super::*;
+use crate::device_links::eis;
+use crate::device_links::webrtc::remote_desktop_portal::{
+    lookup, object_path, options, pipewire_fd_index, request, token, tuple, PORTAL_BUS,
+    PORTAL_PATH, SESSION_INTERFACE,
+};
+
+const INTERFACE: &str = "org.freedesktop.portal.InputCapture";
+
+/// The way to the desktop: the session bus.
+pub(super) type Desk = gio::DBusConnection;
+
+pub(super) fn connect() -> Result<Desk, &'static str> {
+    gio::bus_get_sync(gio::BusType::Session, None::<&gio::Cancellable>)
+        .map_err(|_| "The desktop bus is not running")
+}
+
+/// Set when the portal or its backend changed owner: Glide may work now. Watched while the second part is held.
+pub(super) fn watch_availability(
+    desk: &Desk,
+) -> (std::sync::Arc<std::sync::atomic::AtomicBool>, impl Sized) {
+    crate::device_links::portal_health::watch(desk)
 }
 
 /// The live InputCapture session. Dropping it closes it.
-pub(super) struct Portal {
+pub(super) struct EdgeSession {
     /// Told to this session's EIS reader, so a late word from an older one
     /// is ignored.
     pub(super) generation: u64,
@@ -35,7 +50,7 @@ pub(super) struct Portal {
     pub(super) armed_at: VecDeque<Instant>,
 }
 
-impl Portal {
+impl EdgeSession {
     /// CreateSession (the consent dialog), and its signals and EIS socket.
     pub(super) fn open(
         context: &glib::MainContext,
@@ -418,7 +433,7 @@ impl Portal {
     }
 }
 
-impl Drop for Portal {
+impl Drop for EdgeSession {
     fn drop(&mut self) {
         for id in self.subscriptions.drain(..) {
             self.connection.signal_unsubscribe(id);
@@ -439,20 +454,6 @@ impl Drop for Portal {
             None::<&gio::Cancellable>,
         );
     }
-}
-
-pub(super) const MINUTE: Duration = Duration::from_secs(60);
-
-/// Why an arming failed, and so what follows.
-#[derive(Debug, PartialEq, Eq)]
-pub(super) enum ArmError {
-    /// The desktop no longer knows the session: GNOME drops its half when the
-    /// screen locks and the portal's half lingers, answering every GetZones
-    /// with "denied". Only a new session (a new dialog) can work.
-    Gone(String),
-    /// Anything else (zones changed mid-way, no edge yet, Enable refused):
-    /// tried again, never given up.
-    Retry(String),
 }
 
 /// GetZones is the first thing every arming asks, so it is where a session
@@ -479,29 +480,6 @@ pub(super) fn zones_error(error: String) -> ArmError {
     }
 }
 
-/// When the barrier may next be armed, given the armings of the last minute.
-pub(super) fn next_arm_at(armed: &VecDeque<Instant>, now: Instant) -> Instant {
-    armed
-        .iter()
-        .rev()
-        .nth(REARMS_PER_MINUTE - 1)
-        .map_or(now, |at| (*at + MINUTE).max(now))
-}
-
-/// How long after the `failures`-th failed arming in a row to try again: at
-/// once (the zones are read afresh), then 1, 5, 15, 30 s, then every minute.
-/// Before, three failures turned glide off for the rest of the run.
-pub(super) fn arm_retry_after(failures: u32) -> Duration {
-    const STEPS: [u64; 6] = [0, 1, 5, 15, 30, 60];
-    let step = (failures.max(1) as usize - 1).min(STEPS.len() - 1);
-    Duration::from_secs(STEPS[step])
-}
-
-/// Failed armings in a row before the window says so (it keeps trying).
-pub(super) const ARM_RETRIES: u32 = 3;
-/// The most GetZones + SetPointerBarriers + Enable may take together.
-pub(super) const ARM_DEADLINE: Duration = Duration::from_secs(5);
-
 /// Time spent suspended since boot: `CLOCK_BOOTTIME` counts a suspend and
 /// `CLOCK_MONOTONIC` does not, while a wall-clock step (NTP, a manual change)
 /// moves neither.
@@ -523,24 +501,6 @@ pub(super) fn suspended_so_far() -> Duration {
     };
     let monotonic = read(libc::CLOCK_MONOTONIC);
     read(libc::CLOCK_BOOTTIME).saturating_sub(monotonic)
-}
-
-/// The computer slept since the last look: its suspended time grew.
-pub(super) fn slept(suspended_before: Duration, suspended_now: Duration) -> bool {
-    suspended_now.saturating_sub(suspended_before) > Duration::from_secs(5)
-}
-
-/// How long to wait before arming again after the desktop disabled the edge
-/// `disables` times this minute: at once for the first two (a monitor change
-/// sends Disabled and ZonesChanged), then backing off like a failed arming,
-/// so a desktop that keeps disabling it is not re-armed six times a minute
-/// for ever.
-pub(super) fn rearm_delay(disables: usize) -> Duration {
-    if disables < 3 {
-        Duration::ZERO
-    } else {
-        arm_retry_after(disables as u32 - 1)
-    }
 }
 
 /// Whether this session can glide: X11 (captured by DeskLink itself), or Wayland with a portal that has InputCapture
@@ -597,11 +557,6 @@ fn wlr_wanted(connection: &gio::DBusConnection) -> bool {
     ) && super::wlr::supported()
 }
 
-fn next_generation() -> u64 {
-    static GENERATIONS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
-    GENERATIONS.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
-}
-
 /// Plain words for a portal failure.
 pub(super) fn plain(error: &str) -> String {
     if error.contains("cancelled") || error.contains("denied") {
@@ -611,4 +566,36 @@ pub(super) fn plain(error: &str) -> String {
     } else {
         error.to_string()
     }
+}
+
+/// The keyval an evdev `code` types with `mods` in this desktop's keymap (`Some(None)`: none does), asked of GDK on
+/// the main thread; `None` when that did not answer in time.
+pub(super) fn key_typed(code: u32, mods: Mods) -> Option<Option<u32>> {
+    use glib::translate::IntoGlib;
+    let (sender, receiver) = mpsc::sync_channel(1);
+    glib::MainContext::default().invoke(move || {
+        let found = gdk::Display::default().and_then(|display| {
+            display
+                .translate_key(code + 8, level_state(mods), 0)
+                .map(|(key, ..)| key.into_glib())
+        });
+        let _ = sender.send(found);
+    });
+    receiver.recv_timeout(KEY_LOOKUP).ok()
+}
+
+/// The GDK modifier state that picks a key's level.
+fn level_state(mods: Mods) -> gdk::ModifierType {
+    let mut state = gdk::ModifierType::empty();
+    if mods.shift {
+        state |= gdk::ModifierType::SHIFT_MASK;
+    }
+    if mods.caps {
+        state |= gdk::ModifierType::LOCK_MASK;
+    }
+    if mods.altgr {
+        // XKB's Mod5 is AltGr (ISO_Level3_Shift) on common layouts.
+        state |= gdk::ModifierType::from_bits_retain(1 << 7);
+    }
+    state
 }

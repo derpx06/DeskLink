@@ -64,15 +64,18 @@ import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.disabled
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.stateDescription
@@ -86,6 +89,7 @@ import org.desklink.mobile.plugins.screen.ScreenDisplay
 import org.desklink.mobile.ui.compose.DeskLinkColors
 import org.desklink.mobile.ui.compose.MonoFamily
 import org.desklink.mobile.ui.compose.ltrRun
+import org.desklink.mobile.ui.compose.components.DeskToast
 import org.desklink.mobile.ui.compose.components.TextAndTrailing
 import org.desklink.mobile.ui.compose.tokens
 import org.desklink.mobile.ui.compose.components.rememberReducedMotion
@@ -125,8 +129,9 @@ internal class ChromeColors(t: DeskLinkColors) {
     val live = t.mint
     /** The Extend indicator: the live green at low strength, so it reads as "on" without a second colour. */
     val extendTint = t.mint.copy(alpha = 0.16f)
-    val endFill = t.red.copy(alpha = 0.16f)
-    val endInk = t.red
+    // Solid, never see-through: the desk's screen behind it can be any colour, red included. The light theme's red is too pale on its own tint.
+    val endFill = t.red.copy(alpha = 0.16f).compositeOver(t.bg)
+    val endInk = if (t.isDark) t.red else t.redFill
     val notice = t.surface2
     val noticeIcon = t.amber
     val action = t.accentText
@@ -182,7 +187,7 @@ fun DeskControls(
     /** F2: "mirror" or "extend", and switching between them (re-asks the desk). */
     display: String = ScreenDisplay.MIRROR,
     onDisplay: (String) -> Unit = {},
-    /** The shared screen is a phone or tablet's: Extend (a second display) exists only on a computer, so it is greyed, saying where it is not available. */
+    /** The shared screen's owner cannot add a second display (a phone, a tablet, a computer that says so): Extend is greyed, saying where it is not available. */
     extendUnavailableOn: String? = null,
     /** The shared screen is a phone or tablet's: touch wording (Back, Home, Recents, no Touchpad, no Mirror/Extend) instead of a computer's mouse buttons. */
     touchHolder: Boolean = false,
@@ -277,6 +282,7 @@ fun DeskControls(
                     // F2: Mirror | Extend, under the name (a computer's shares only: a phone or tablet is only ever mirrored).
                     if (!touchHolder) Bar {
                         Row(Modifier.padding(3.dp).selectableGroup(), verticalAlignment = Alignment.CenterVertically) {
+                            val context = LocalContext.current
                             listOf(ScreenDisplay.MIRROR to R.string.remote_display_mirror, ScreenDisplay.EXTEND to R.string.remote_display_extend).forEach { (value, label) ->
                                 val selected = display == value
                                 val unavailable = value == ScreenDisplay.EXTEND && extendUnavailableOn != null
@@ -284,8 +290,11 @@ fun DeskControls(
                                 Box(
                                     Modifier
                                         .heightIn(min = 48.dp)
-                                        .selectable(selected = selected, enabled = !unavailable, role = Role.RadioButton) { onDisplay(value) }
-                                        .semantics { whyNot?.let { stateDescription = it } },
+                                        .selectable(selected = selected, role = Role.RadioButton) {
+                                            // A tap on the greyed half says why.
+                                            if (whyNot != null) DeskToast.show(context, whyNot, true) else onDisplay(value)
+                                        }
+                                        .semantics { whyNot?.let { stateDescription = it; disabled() } },
                                     contentAlignment = Alignment.Center,
                                 ) {
                                     Text(
@@ -381,6 +390,29 @@ private fun NameBar(deviceName: String, rttMs: Long?, live: Boolean, extend: Boo
 }
 
 /**
+ * On one of Windows' own screens (the lock screen, a permission prompt), and only there: full control's helper said so itself, under
+ * the seal, so a drawing of such a screen never has it (docs/FULL-CONTROL.md). It stays when the bars go.
+ */
+@Composable
+internal fun WindowsScreenMark(modifier: Modifier = Modifier) {
+    val c = chrome()
+    Row(
+        modifier
+            .windowInsetsPadding(WindowInsets.displayCutout)
+            .padding(top = 68.dp)
+            .background(c.notice, BarShape)
+            .border(1.dp, c.edge, BarShape)
+            .padding(horizontal = 12.dp, vertical = 6.dp)
+            .semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite },
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Icon(painterResource(R.drawable.sym_shield), contentDescription = null, tint = c.noticeIcon, modifier = Modifier.size(18.dp))
+        Text(stringResource(R.string.full_control_windows_screen), style = org.desklink.mobile.ui.compose.DeskLinkType.meta, color = c.ink)
+    }
+}
+
+/**
  * The flat notice over the picture: what is missing (a headline), why (the computer's own words, at most two lines), one action
  * (Ask again, only when asking again can change something) and a dismiss. A polite live region, so it is read when it appears.
  */
@@ -408,7 +440,7 @@ internal fun DeskNotice(
     ) {
         Icon(painterResource(R.drawable.sym_front_hand), contentDescription = null, tint = c.noticeIcon, modifier = Modifier.size(18.dp))
         val words: @Composable () -> Unit = {
-            Column {
+            Column(Modifier.padding(vertical = 8.dp)) {
                 Text(headline, style = org.desklink.mobile.ui.compose.DeskLinkType.meta.copy(fontWeight = FontWeight.SemiBold), color = c.ink)
                 reason?.takeIf(String::isNotBlank)?.let {
                     // The computer's own words, whole where the screen is tall; on a short one (a phone on its side) two lines, so the picture stays in view.

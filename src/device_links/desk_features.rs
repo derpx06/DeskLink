@@ -965,6 +965,7 @@ fn confirm_unlocked(device_id: &str, route: crate::desktop_env::Route) {
 /// The refusal for a lock screen that stayed up after `route`.
 fn unlock_stayed(route: &crate::desktop_env::Route) -> Refusal {
     match route {
+        #[cfg(target_os = "linux")]
         crate::desktop_env::Route::Signal { .. } => Refusal::Failed,
         _ => Refusal::Unsupported,
     }
@@ -1050,6 +1051,25 @@ pub(crate) fn handoff_possible() -> bool {
     handoff_phones()
         .iter()
         .any(|(phone, access)| *access && newest_for(phone).is_some())
+}
+
+/// Why a terminal cannot be handed to `phone` although it has access, asked
+/// before anything is locked: afterwards nobody is at the computer to read it.
+pub(crate) fn handoff_refusal(phone: &str, name: &str) -> Option<String> {
+    refusal(
+        super::features::peer_accepts(phone, PACKET_TYPE_HANDOFF),
+        super::webrtc::terminal_bridge::password_proved(phone),
+        name,
+    )
+}
+
+fn refusal(accepts: bool, password_proved: bool, name: &str) -> Option<String> {
+    if !accepts {
+        return Some(format!("Update DeskLink on {name} to hand off to it"));
+    }
+    (!password_proved).then(|| {
+        format!("Open Terminals on {name} and enter the session password first. Nothing was locked")
+    })
 }
 
 /// The newest running terminal `phone` may see.
@@ -1398,6 +1418,7 @@ mod tests {
         assert!(settings.stay_awake, "the allowed phone turned it on");
     }
 
+    #[cfg(target_os = "linux")]
     #[test]
     fn unlock_and_alerts_are_per_phone() {
         let mut settings = AppSettings::default();
@@ -1532,6 +1553,16 @@ mod tests {
     }
 
     #[test]
+    fn a_hand_off_that_would_fail_is_refused_before_the_lock() {
+        assert_eq!(refusal(true, true, "Pixel"), None);
+        let old = refusal(false, true, "Pixel").unwrap();
+        assert!(old.contains("Update DeskLink on Pixel"), "{old}");
+        let password = refusal(true, false, "Pixel").unwrap();
+        assert!(password.contains("Terminals on Pixel"), "{password}");
+        assert!(password.contains("Nothing was locked"), "{password}");
+    }
+
+    #[test]
     fn lock_and_hand_off_always_locks_first() {
         use std::cell::RefCell;
         let order = RefCell::new(Vec::<String>::new());
@@ -1600,6 +1631,7 @@ mod tests {
         assert!(crate::device_links::webrtc::terminal_bridge::password_proved("c3-phone"));
     }
 
+    #[cfg(target_os = "linux")]
     /// A lock screen that ignored logind's Unlock is named as such to the
     /// phone; a signalled swaylock/hyprlock that stayed up is a failure.
     #[test]

@@ -72,25 +72,6 @@ pub(super) fn status_line(reach: Reach, rtt_ms: Option<i64>, last_seen: Option<&
     }
 }
 
-/// "48% · charging, full in 40 min", "48% · on battery",
-/// "97% · fully charged" (a charger at 95 % and over, or a full report).
-pub(super) fn battery_line(percent: i64, charging: bool, full_in_min: Option<i64>) -> String {
-    if charging && percent >= 100 {
-        return format!("{percent}% · fully charged");
-    }
-    if charging {
-        return match full_in_min {
-            // A peer's number: beyond a day it is not an estimate worth showing.
-            Some(m) if (60..=24 * 60).contains(&m) => {
-                format!("{percent}% · charging, full in {} h {} min", m / 60, m % 60)
-            }
-            Some(m) if m > 0 && m < 60 => format!("{percent}% · charging, full in {m} min"),
-            _ => format!("{percent}% · charging"),
-        };
-    }
-    format!("{percent}% · on battery")
-}
-
 /// How much to scale the drawing (1.0 is its own 96 px phone) for a hero
 /// `width` px wide: 1.0 up to 420 px, 1.55 (about 150 px) from 1100 px, in
 /// between continuously.
@@ -187,26 +168,6 @@ mod tests {
             "CAN'T REACH · LAST SEEN 21:55"
         );
         assert_eq!(status_line(Reach::Away, None, None), "CAN'T REACH");
-    }
-
-    #[test]
-    fn the_battery_line_says_what_the_charge_is_doing() {
-        assert_eq!(
-            battery_line(48, true, Some(40)),
-            "48% · charging, full in 40 min"
-        );
-        assert_eq!(
-            battery_line(48, true, Some(95)),
-            "48% · charging, full in 1 h 35 min"
-        );
-        assert_eq!(battery_line(48, true, None), "48% · charging");
-        assert_eq!(
-            battery_line(48, true, Some(i64::MAX / 60_000)),
-            "48% · charging",
-            "an absurd estimate is not shown"
-        );
-        assert_eq!(battery_line(48, false, Some(40)), "48% · on battery");
-        assert_eq!(battery_line(100, true, None), "100% · fully charged");
     }
 
     #[test]

@@ -166,12 +166,12 @@ fn a_capture_that_fails_to_start_is_tried_again_a_few_times() {
 /// A share that failed is said at the desk too, except a refusal made there.
 #[test]
 fn a_failed_share_is_told_at_the_desk_unless_declined_there() {
-    use super::super::remote_desktop_portal::plain_portal_error;
+    use super::super::desktop_session::plain_portal_error;
     assert!(!super::tell_desk_about_failure(&plain_portal_error(
         "Desktop permission request was denied"
     )));
     assert!(!super::tell_desk_about_failure(
-        super::super::remote_desktop_portal::LOCKED_HERE
+        super::super::desktop_session::LOCKED_HERE
     ));
     assert!(super::tell_desk_about_failure(&plain_portal_error(
         "Could not attach video to the negotiated WebRTC screen track"
@@ -1235,7 +1235,7 @@ fn recovery_backoff_gives_up_instead_of_retrying_forever() {
 
 #[test]
 fn motion_is_coalesced_without_crossing_clicks() {
-    use super::super::remote_desktop_portal::PortalInputAction as A;
+    use super::super::desktop_session::PortalInputAction as A;
     let merged = coalesce_motion(vec![
         A::AbsoluteMotion(1.0, 1.0),
         A::AbsoluteMotion(2.0, 2.0),
@@ -2389,8 +2389,8 @@ struct RefusingMoves {
 }
 
 impl DesktopSession for RefusingMoves {
-    fn active(&self) -> crate::device_links::webrtc::remote_desktop_portal::PortalStream {
-        crate::device_links::webrtc::remote_desktop_portal::PortalStream {
+    fn active(&self) -> crate::device_links::webrtc::desktop_session::PortalStream {
+        crate::device_links::webrtc::desktop_session::PortalStream {
             node_id: 1,
             width: 100,
             height: 100,
@@ -2400,7 +2400,7 @@ impl DesktopSession for RefusingMoves {
     fn stream_count(&self) -> usize {
         1
     }
-    fn next_stream(&self) -> crate::device_links::webrtc::remote_desktop_portal::PortalStream {
+    fn next_stream(&self) -> crate::device_links::webrtc::desktop_session::PortalStream {
         self.active()
     }
     fn knows_active_pixels(&self) -> bool {

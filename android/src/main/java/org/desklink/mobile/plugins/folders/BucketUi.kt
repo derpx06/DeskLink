@@ -149,7 +149,7 @@ import org.desklink.mobile.ui.compose.screen.transfers.rememberFilePreview
 import org.desklink.mobile.ui.compose.tokens
 import java.io.File
 import androidx.activity.ComponentActivity
-import org.desklink.mobile.plugins.folders.BucketActivity.Companion.documentsUri
+import org.desklink.mobile.plugins.folders.BucketActivity.Companion.folderUri
 import org.desklink.mobile.plugins.folders.BucketActivity.Companion.skipText
 import org.desklink.mobile.plugins.folders.BucketActivity.Companion.summaryText
 import org.desklink.mobile.plugins.folders.BucketActivity.Companion.MAX_SHARED
@@ -356,8 +356,8 @@ class BucketUi(
             if (embedded) {
                 EmbeddedBody(
                     view, desk, deviceId, on, below, above, sectionGap, sidePadding, topPadding,
-                    onTurnOn = { pickFolder.launch(documentsUri()) },
-                    onFix = { fresh -> fixFresh = fresh; pickFix.launch(BucketActivity.fixUri()) },
+                    onTurnOn = { pickFolder.launch(folderUri()) },
+                    onFix = { fresh -> fixFresh = fresh; pickFix.launch(folderUri()) },
                 )
                 return@Column
             }
@@ -392,10 +392,10 @@ class BucketUi(
                         desk,
                         waiting = false,
                         offered = view?.offered == true,
-                        onTurnOn = { pickFolder.launch(documentsUri()) },
+                        onTurnOn = { pickFolder.launch(folderUri()) },
                         onDecline = { BucketEngine.decline(deviceId) },
                     )
-                    else -> Content(view!!, desk, deviceId, path, selected, onFix = { fresh -> fixFresh = fresh; pickFix.launch(BucketActivity.fixUri()) }, onOpen = { path = it; selected = emptySet() }, onSelect = { p -> selected = if (p in selected) selected - p else selected + p }, onSaveCopy = { p -> selected = setOf(p); pickDestination.launch(null) })
+                    else -> Content(view!!, desk, deviceId, path, selected, onFix = { fresh -> fixFresh = fresh; pickFix.launch(folderUri()) }, onOpen = { path = it; selected = emptySet() }, onSelect = { p -> selected = if (p in selected) selected - p else selected + p }, onSaveCopy = { p -> selected = setOf(p); pickDestination.launch(null) })
                 }
                 if (on && !selecting) {
                     Box(Modifier.align(Alignment.BottomEnd).navigationBarsPadding().padding(16.dp)) {
@@ -877,7 +877,7 @@ class BucketUi(
                 if (summary == null && view.bytes > 0) {
                     DeskProgressBar((view.bytes.toFloat() / view.limit).coerceIn(0.02f, 1f), Modifier.height(6.dp).fillMaxWidth(), track = t.fill)
                     Text(
-                        stringResource(R.string.bucket_used_of, org.desklink.mobile.helpers.Sizes.iec(view.bytes), org.desklink.mobile.helpers.Sizes.iec(view.limit)),
+                        org.desklink.mobile.ui.compose.ltrRun(stringResource(R.string.bucket_used_of, org.desklink.mobile.helpers.Sizes.iec(view.bytes), org.desklink.mobile.helpers.Sizes.iec(view.limit))),
                         style = DeskLinkType.metaSmall, color = t.textDim,
                     )
                 }

@@ -76,7 +76,7 @@ fn write_atomic(path: &std::path::Path, bytes: &[u8], mode: u32) -> Result<(), S
     file.write_all(bytes).map_err(|err| err.to_string())?;
     file.sync_all().map_err(|err| err.to_string())?;
     drop(file);
-    fs::rename(&tmp, path).map_err(|err| err.to_string())?;
+    crate::sys::replace_file(&tmp, path).map_err(|err| err.to_string())?;
     if let Some(dir) = path.parent() {
         if let Ok(dir) = fs::File::open(dir) {
             let _ = dir.sync_all();
@@ -93,7 +93,7 @@ pub(crate) fn desklink_config_root() -> PathBuf {
         .join("desklink")
 }
 
-pub(super) fn config_dir() -> PathBuf {
+pub(crate) fn config_dir() -> PathBuf {
     dirs::config_dir()
         .unwrap_or_else(std::env::temp_dir)
         .join("desklink")

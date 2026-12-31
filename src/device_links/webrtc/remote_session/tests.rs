@@ -237,7 +237,7 @@ fn validation_mirrors_the_peers_rules() {
         .validate(&wire, "01234567-89ab-cdef-0123-456789abcdef", 1_000)
         .is_err());
 
-    // Sequence must be positive and the clock within a minute.
+    // Sequence must be positive and the clock within five minutes.
     let mut bad_sequence = ok.clone();
     bad_sequence.sequence = 0;
     assert!(bad_sequence
@@ -245,6 +245,9 @@ fn validation_mirrors_the_peers_rules() {
         .is_err());
     assert!(ok
         .validate(&wire, "01234567-89ab-cdef-0123-456789abcdef", 200_000)
+        .is_ok());
+    assert!(ok
+        .validate(&wire, "01234567-89ab-cdef-0123-456789abcdef", 400_000)
         .is_err());
 
     // A grant without an expiry, or already expired, is refused.
@@ -1031,14 +1034,14 @@ mod screen_exchange {
                 .unwrap(),
             super::session::GRANTED_WITHOUT_READY_TIMEOUT.as_secs()
         );
-        // 29 s after a grant: still waiting. A restated grant restarts it.
+        // 59 s after a grant: still waiting. A restated grant restarts it.
         let (mut viewer, id) = viewer_in("WaitingForApproval");
-        viewer.age(Duration::from_secs(29));
+        viewer.age(Duration::from_secs(59));
         assert!(viewer.expire_pending(Instant::now()).is_none());
         viewer
             .accept(&from_holder(ControlKind::ViewGranted, &id), 1_000)
             .unwrap();
-        viewer.age(Duration::from_secs(29));
+        viewer.age(Duration::from_secs(59));
         assert!(viewer.expire_pending(Instant::now()).is_none());
         viewer.age(Duration::from_secs(2));
         assert!(viewer.expire_pending(Instant::now()).is_some());

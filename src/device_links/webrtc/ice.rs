@@ -47,26 +47,41 @@ pub(crate) struct IceServerConfig {
 /// socket on every interface and a `gupnp-igd` thread per ICE agent, for a
 /// LAN link that needs neither. Off, before gathering starts.
 fn disable_upnp(webrtcbin: &gst::Element) {
-    if !webrtcbin.has_property(ICE_AGENT_PROPERTY, None) {
-        return;
-    }
-    let ice = webrtcbin.property::<gst_webrtc::WebRTCICE>(ICE_AGENT_PROPERTY);
-    if !ice.has_property("agent", None) {
-        return;
-    }
-    let agent = ice.property::<gst::glib::Object>("agent");
-    if agent.has_property("upnp", None) {
+    if let Some(agent) = agent(webrtcbin).filter(|agent| agent.has_property("upnp", None)) {
         agent.set_property("upnp", false);
     }
+}
+
+/// libnice's own agent of `webrtcbin`, when this build shows it.
+fn agent(webrtcbin: &gst::Element) -> Option<gst::glib::Object> {
+    if !webrtcbin.has_property(ICE_AGENT_PROPERTY, None) {
+        return None;
+    }
+    let ice = webrtcbin.property::<gst_webrtc::WebRTCICE>(ICE_AGENT_PROPERTY);
+    ice.has_property("agent", None)
+        .then(|| ice.property::<gst::glib::Object>("agent"))
+}
+
+/// The UDP sockets of `webrtcbin` that are bound to `port`.
+pub(super) fn sockets_on(webrtcbin: &gst::Element, port: u16) -> Vec<crate::sys::OwnedSocket> {
+    #[cfg(unix)]
+    let sockets = {
+        let _ = webrtcbin;
+        crate::sys::udp_sockets_on(port)
+    };
+    // Windows has no safe list of a process's own sockets; libnice knows its own.
+    #[cfg(windows)]
+    let sockets = agent(webrtcbin)
+        .map(|agent| crate::sys::sockets_of_agent(&agent, port))
+        .unwrap_or_default();
+    sockets
 }
 
 /// Whether the agent of `webrtcbin` has UPnP on (tests); `None` when the
 /// agent does not expose it.
 #[cfg(test)]
 fn upnp_enabled(webrtcbin: &gst::Element) -> Option<bool> {
-    let ice = webrtcbin.property::<gst_webrtc::WebRTCICE>(ICE_AGENT_PROPERTY);
-    ice.has_property("agent", None)
-        .then(|| ice.property::<gst::glib::Object>("agent"))
+    agent(webrtcbin)
         .filter(|agent| agent.has_property("upnp", None))
         .map(|agent| agent.property::<bool>("upnp"))
 }

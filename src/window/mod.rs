@@ -36,7 +36,6 @@
 //! Each page module (`overview`, `bucket`, `prefs`, ...) depends on this
 //! module, never on another page's internals.
 
-pub(crate) mod announce;
 mod bucket;
 mod call_audio;
 pub(crate) mod calls;
@@ -58,10 +57,7 @@ mod notes;
 pub(crate) use notes::tick_reminders;
 mod notes_clipboard;
 mod notes_editor;
-mod notes_local;
-mod notes_md;
 mod notes_page;
-mod notes_reminder;
 mod notes_reminder_ui;
 pub(crate) mod notifications;
 mod onboarding;
@@ -74,7 +70,7 @@ pub(crate) use updates::{on_window_presented, show_requested};
 mod fit_tests;
 mod pairing;
 mod palette;
-mod palette_model;
+use crate::present::find as palette_model;
 mod pdf_view;
 pub(crate) mod prefs;
 mod sidebar;
@@ -101,11 +97,13 @@ mod imp;
 mod navigation;
 mod notices;
 mod refresh;
-mod words;
+pub(crate) use crate::present::files::saved_in;
+use crate::present::messages::{self, Message, Tell, Weight};
+pub(crate) use crate::present::needs::can_send_feature;
+use crate::present::*;
 use blocks::*;
 #[cfg(debug_assertions)]
 use debug_verbs::*;
-use words::*;
 
 // The crate-facing surface (everything else stays inside).
 pub(crate) use blocks::{confirm, remember_send_folder, send_files_dialog};
@@ -120,7 +118,10 @@ pub(crate) fn snooze_note_reminder(id: &str, minutes: u32) {
     let now = gtk::glib::real_time() / 1_000_000;
     notes_local::change(|l| l.with_reminder(id, |r| notes_reminder::snooze(r, now, minutes)));
 }
-pub(crate) use words::{because, device_type_icon, device_type_label};
+use crate::present::notes::{local as notes_local, md as notes_md, reminder as notes_reminder};
+pub(crate) use crate::present::when::last_seen_words;
+pub(crate) use crate::present::{device_type_icon, device_type_label};
+pub(crate) use crate::reasons::because;
 
 /// Whether a Ctrl+digit page shortcut does anything now. Not over a dialog
 /// (as Ctrl+N is not), and the pages of a phone only for a paired one: a
@@ -190,23 +191,6 @@ const FIRST_FADE_MS: u32 = 180;
 /// flat lists: they read best at one width, however big the window is).
 const FILES_WIDTH: i32 = ui_kit::page_frame::GRID_MAX;
 
-const PAGES: &[(&str, &str, &str)] = &[
-    ("home", "Home", "desklink-home-symbolic"),
-    ("files", "Files", "desklink-folder-symbolic"),
-    ("notes", "Notes", "desklink-edit-note-symbolic"),
-    (
-        "notifications",
-        "Notifications",
-        "desklink-notifications-symbolic",
-    ),
-    ("terminals", "Terminals", "desklink-terminal-symbolic"),
-    ("contacts", "Contacts", "desklink-person-symbolic"),
-    ("settings", "Settings", "desklink-settings-symbolic"),
-    // Not in the sidebar: reached from Home's "See all", the header menu and
-    // Find anything (`everything_page`).
-    ("actions", "All actions", "desklink-bolt-symbolic"),
-];
-
 /// Ctrl+1 to Ctrl+6 open the main pages in sidebar order (`win.show-page`);
 /// Settings is Ctrl+, (`app.preferences`). Shown in the shortcuts dialog.
 pub(crate) const PAGE_ACCELS: [(&str, &str); 6] = [
@@ -223,6 +207,8 @@ pub(crate) const PAGE_ACCELS: [(&str, &str); 6] = [
 /// box of its own. Ctrl+K is shown in the shortcuts dialog, on the search
 /// buttons and as key caps in the sidebar's search field.
 pub(crate) const PALETTE_ACCEL: &str = "<control>k";
+
+use palette_model::PAGES;
 
 /// How many of [`PAGES`] are in the sidebar's main list; Settings is the
 /// footer, and the pages after it have no sidebar row.
@@ -298,20 +284,6 @@ pub(crate) fn approve_control(window: &DesklinkWindow, device_id: &str) {
     prefs::approve_remote_control(window, device_id);
 }
 
-pub(crate) fn link_kind_words(url: &str) -> &'static str {
-    match url
-        .split_once(':')
-        .map(|(scheme, _)| scheme.to_ascii_lowercase())
-        .as_deref()
-    {
-        Some("mailto") => "an email link",
-        Some("sms") => "a text message link",
-        Some("geo") => "a map location",
-        Some("tel") => "a device number link",
-        _ => "a link",
-    }
-}
-
 #[derive(Clone, Copy)]
 enum QuickAction {
     Ring,
@@ -369,47 +341,6 @@ fn take_retry(target: &str) -> bool {
     })
 }
 
-/// Where a received file is, for a person: "Downloads", or the folder's name.
-pub(crate) fn saved_in(path: &std::path::Path) -> String {
-    saved_in_with(
-        path,
-        crate::device_links::transfer_log::downloads_dir().as_deref(),
-    )
-}
-
-/// [`saved_in`] given the received-files folder. A Downloads that is a link is
-/// the same folder as the one its files were put in (the real directory).
-fn saved_in_with(path: &std::path::Path, downloads: Option<&std::path::Path>) -> String {
-    let folder = path.parent();
-    if let (Some(folder), Some(downloads)) = (folder, downloads) {
-        let same = |a: &std::path::Path, b: &std::path::Path| {
-            a == b
-                || std::fs::canonicalize(a)
-                    .ok()
-                    .zip(std::fs::canonicalize(b).ok())
-                    .is_some_and(|(a, b)| a == b)
-        };
-        if same(folder, downloads) {
-            // The received-files folder, inside Downloads.
-            return format!(
-                "Downloads/{}",
-                crate::device_links::transfer_log::RECEIVED_FOLDER
-            );
-        }
-        if downloads
-            .parent()
-            .is_some_and(|parent| same(folder, parent))
-        {
-            // A file received before the folder existed: loose in Downloads.
-            return "Downloads".to_string();
-        }
-    }
-    folder
-        .and_then(std::path::Path::file_name)
-        .map(|name| name.to_string_lossy().into_owned())
-        .unwrap_or_else(|| "your downloads folder".to_string())
-}
-
 /// How long the window may stay hidden before it gives its memory back.
 const HIDDEN_TRIM_SECONDS: u32 = 20;
 
@@ -438,21 +369,6 @@ impl Drop for RefreshGuard<'_> {
     fn drop(&mut self) {
         self.0.set(false);
     }
-}
-
-/// "14:02" for `time`, or nothing.
-/// "last seen 14:02" (or "last seen 3 Oct 14:02") while the phone's link is
-/// down and what it last reported is stale; `None` while it is live.
-pub(crate) fn last_seen_words(device: &DeviceView) -> Option<String> {
-    if device.feature_transport_ready {
-        return None;
-    }
-    let seen = glib::DateTime::from_unix_local(device.last_seen? as i64).ok()?;
-    let today = glib::DateTime::now_local()
-        .ok()
-        .is_some_and(|now| now.ymd() == seen.ymd());
-    let format = if today { "%H:%M" } else { "%-d %b %H:%M" };
-    Some(format!("last seen {}", seen.format(format).ok()?))
 }
 
 fn clock_time(time: Option<glib::DateTime>) -> String {
@@ -603,28 +519,6 @@ fn named_widgets(root: &gtk::Widget, prefix: &str) -> Vec<gtk::Widget> {
     found
 }
 
-/// Whether the window offers what `packet_type` does for `device`: this
-/// build sends it, the phone's identity lists it, and for the phone-screen
-/// capability the effective screen permission is not a refusal (its build
-/// lacks it after the handover, or it reports the screen blocked). While the
-/// handover is pending the tile stays and says "Connecting…".
-pub(crate) fn can_send_feature(device: &DeviceView, packet_type: &str) -> bool {
-    use crate::device_links::permissions::{Effective, Key, Why};
-    FeatureRegistry::desktop()
-        .outgoing_capabilities()
-        .iter()
-        .any(|capability| capability == packet_type)
-        && device
-            .incoming_capabilities
-            .iter()
-            .any(|capability| capability == packet_type)
-        && !(packet_type == crate::device_links::packet::PACKET_TYPE_MOUSEPAD_REQUEST
-            && matches!(
-                device.permission(Key::Screen),
-                Some(Effective::Disabled(Why::Peer(_) | Why::Here(_)))
-            ))
-}
-
 /// Whether `packet_type` can run on `device` now, by the window's own check: this build sends it,
 /// the phone takes it, and nothing the window shows as a need stands in the way
 /// (`requirements::blocker`). The tray, the search provider and the send-to
@@ -633,22 +527,6 @@ pub(crate) fn can_use_feature(device: &DeviceView, packet_type: &'static str) ->
     use requirements::{blocker, Feature, PhoneFacts};
     can_send_feature(device, packet_type)
         && blocker(Feature::Send(packet_type), &PhoneFacts::from_device(device)).is_none()
-}
-
-/// Why an action on `device` cannot run now, if it cannot.
-fn unavailable_reason(device: &DeviceView) -> Option<String> {
-    if device.was_reinstalled() {
-        return Some(crate::link_glyph::reinstalled_words(&device.name));
-    }
-    match device.status {
-        DeviceStatus::Paired if device.gave_up() => Some(format!("Can't reach {}", device.name)),
-        DeviceStatus::Paired if device.feature_transport_ready && device.quiet => {
-            Some(format!("Checking the connection to {}…", device.name))
-        }
-        DeviceStatus::Paired if device.feature_transport_ready => None,
-        DeviceStatus::Paired => Some(format!("Connecting to {}…", device.name)),
-        _ => Some(format!("{} is offline", device.name)),
-    }
 }
 
 /// What a file or folder launcher reports: a failure is told ("Could not open the PDF"), not only

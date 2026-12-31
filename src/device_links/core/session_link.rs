@@ -223,8 +223,9 @@ impl SessionLink {
         self.carrier().pairing_transport()
     }
 
-    pub fn verification_key(&self, timestamp: i64) -> String {
-        PairingHandler::verification_key(&self.local_public_der, &self.remote_public_der, timestamp)
+    /// The code to compare in `pairing`, once both numbers are here.
+    pub fn verification_key(&self, pairing: &PairingHandler) -> Option<String> {
+        pairing.code(&self.local_public_der, &self.remote_public_der)
     }
 
     pub fn close(&self) {

@@ -33,7 +33,7 @@ pub(super) fn unavailable(control: &gtk::Button, need: &Need) {
 
 /// The Quick panel's body (canvas): a drop-zone strip ("Drop files here to
 /// send", a Choose pill) and one row of pill chips, Clipboard, Photo, Sound,
-/// Ring and Lock, for what this build and the phone can do, sharing the row.
+/// Ring, Lock and Hand off, for what this build and the phone can do, sharing the row.
 pub(super) fn tiles(daemon: &DaemonHandle, device: &DeviceView) -> gtk::Box {
     let kind = device_type_label(&device.device_type);
     let root = gtk::Box::builder()
@@ -213,6 +213,25 @@ pub(super) fn tiles(daemon: &DaemonHandle, device: &DeviceView) -> gtk::Box {
         }
         super::add_wrapped(&chips, &lock);
     }
+    {
+        let hand = chip("desklink-terminal-symbolic", "Hand off");
+        hand.set_tooltip_text(Some(&format!(
+            "Lock this computer and carry on in its terminal on {}",
+            device.name
+        )));
+        match blocked(Feature::HandOff) {
+            Some(need) => unavailable(&hand, &need),
+            None => {
+                let (id, name) = (device.id.clone(), device.name.clone());
+                hand.connect_clicked(move |button| {
+                    if let Some(window) = button.root().and_downcast::<DesklinkWindow>() {
+                        hand_off(&window, &id, &name);
+                    }
+                });
+            }
+        }
+        super::add_wrapped(&chips, &hand);
+    }
     // Glide is off until someone turns it on: this is where, one click. Shown
     // when this computer can glide and the phone takes the pointer; why it
     // cannot is told in the phone's Settings page.
@@ -266,8 +285,10 @@ pub(super) fn tiles(daemon: &DaemonHandle, device: &DeviceView) -> gtk::Box {
             super::add_wrapped(&chips, &glide);
         }
     }
-    // Six make 3 + 3, not five and a lone one under them.
-    if chips.child_at_index(5).is_some() {
+    // Six make 3 + 3 and seven 4 + 3, never a lone one under the rest.
+    if chips.child_at_index(6).is_some() {
+        chips.set_max_children_per_line(4);
+    } else if chips.child_at_index(5).is_some() {
         chips.set_max_children_per_line(3);
     }
     chips.set_visible(chips.first_child().is_some());
@@ -304,21 +325,17 @@ fn chip(icon: &str, label: &str) -> gtk::Button {
     button
 }
 
-/// The small prompt Hand off shows with no open terminal: (heading, body,
-/// button).
-pub(super) fn no_terminal_words(phone: &str) -> (&'static str, String, &'static str) {
-    (
-        "No terminal to hand off",
-        format!("Start one now? It opens on {phone} and this computer locks."),
-        "Start one",
-    )
-}
+pub(super) use crate::present::terminals::no_terminal_words;
 
 /// Hand off (the Home tile, the palette): lock here and carry on in the
 /// newest terminal the phone may see. With none (a terminal opened here is
 /// private until it is made public), a small prompt offers to start one for
 /// the phone, and then hands it off.
 pub(in crate::window) fn hand_off(window: &DesklinkWindow, phone_id: &str, phone: &str) {
+    if let Some(why) = crate::device_links::desk_features::handoff_refusal(phone_id, phone) {
+        window.show_feature_toast(&why);
+        return;
+    }
     if crate::device_links::pty::registry::newest_session_for(phone_id).is_some() {
         gtk::prelude::WidgetExt::activate_action(window, "app.lock-hand-off", None).ok();
         return;

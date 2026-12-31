@@ -222,6 +222,9 @@ class NetworkPacket private constructor(
         return has(key)
     }
 
+    /** The body alone, as JSON (what [ControlLink][org.desklink.mobile.webrtc.ControlLink] seals). */
+    internal fun bodyJson(): String = mBody.toString()
+
     @Throws(JSONException::class)
     fun serialize(): String {
         val jo = JSONObject()

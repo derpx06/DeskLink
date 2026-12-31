@@ -1,16 +1,17 @@
 # DeskLink
 <img width="1024" height="500" alt="feature-graphic-1024x500" src="https://github.com/user-attachments/assets/2c98469a-4e59-40e8-9250-cb217750fcad" />
 
-Use your Android phone and your  desktop together (checked on GNOME, KDE
-Plasma, Xfce, Cinnamon, MATE and sway). DeskLink is a Rust, GTK 4 and libadwaita
-desktop app; it pairs with the DeskLink Android app (Android 7.0 or newer).
+Use your Android phone and your computer together: Linux (checked on GNOME, KDE
+Plasma, Xfce, Cinnamon, MATE and sway), and soon Windows 10 and 11. DeskLink is written
+in Rust, with GTK 4 and libadwaita on Linux and WinUI 3 on Windows; it pairs with
+the DeskLink Android app (Android 7.0 or newer).
 
 **0.3.0 is a beta**, the first public release: it works, and it is still being
 shaped. Please report problems on the issue tracker.
 
 - See your phone's screen on the desktop, with low latency.
 - Control the computer's mouse and keyboard from the phone, after you approve
-  it through the GNOME remote desktop prompt.
+  it at the computer.
 - Shared terminals between phone and desk, including one tap to start Claude
   Code or Codex on the computer.
 - Phone notifications on the desktop, with replies and actions.
@@ -28,6 +29,13 @@ DeskLink speaks DeskLink Protocol v9. It grew out of KDE Connect but is not a
 KDE product and does not interoperate with KDE Connect peers.
 
 ## Install
+
+### Windows
+
+Coming soon: the app is being finished and tested, and no release has a setup for it yet. What it cannot do yet, and how
+to build it: [`windows/README.md`](windows/README.md).
+
+### Linux
 
 ```sh
 curl -fsSL https://desklink.derpx06.com/install.sh | sh

@@ -501,10 +501,9 @@ class NotificationsPlugin : Plugin(), NotificationReceiver.NotificationListener 
 
     private fun extractText(notification: Notification): String? {
         val extras = notification.extras
-        if (extras.containsKey(NotificationCompat.EXTRA_BIG_TEXT)) {
-            return extractStringFromExtra(extras, NotificationCompat.EXTRA_BIG_TEXT)
-        }
-        return extractStringFromExtra(extras, NotificationCompat.EXTRA_TEXT)
+        // An app can choose the long form and leave it empty: its ordinary text is then what the phone shows.
+        return extractStringFromExtra(extras, NotificationCompat.EXTRA_BIG_TEXT)?.takeIf { it.isNotBlank() }
+            ?: extractStringFromExtra(extras, NotificationCompat.EXTRA_TEXT)
     }
 
     private fun getMessageAt(
@@ -740,6 +739,8 @@ class NotificationsPlugin : Plugin(), NotificationReceiver.NotificationListener 
             sendFromBackground(intent)
         } catch (e: PendingIntent.CanceledException) {
             Log.w(TAG, "Notification action failed: its app cancelled it", e)
+            // As for one not found: the computer drops a card whose buttons do nothing.
+            key.let(::sendNotificationCancellation)
         }
     }
 

@@ -8,6 +8,26 @@ use super::*;
 /// The phone's H.264 never goes to a decoder that holds each frame until the next one
 /// (`vah264dec`, measured 197 ms a frame at 5 fps) while another decoder can take it.
 #[test]
+fn windows_capture_is_asked_for_the_viewers_frame_rate() {
+    use super::desktop_capture::capture_caps;
+    gst::init().unwrap();
+    let rate = |factory, fps| {
+        let caps = capture_caps(Some(factory), None, fps);
+        caps.structure(0)
+            .unwrap()
+            .get::<gst::Fraction>("framerate")
+            .ok()
+    };
+    assert_eq!(
+        rate("d3d11screencapturesrc", 60),
+        Some(gst::Fraction::new(60, 1))
+    );
+    // PipeWire and the helper's pictures keep their own pace.
+    assert_eq!(rate("pipewiresrc", 60), None);
+    assert_eq!(rate("appsrc", 60), None);
+}
+
+#[test]
 fn a_decoder_that_holds_a_frame_is_tried_last() {
     let names = |list: &[&str]| list.iter().map(|n| n.to_string()).collect::<Vec<_>>();
     assert_eq!(
@@ -134,6 +154,7 @@ fn a_phone_h264_frame_is_shown_without_waiting_for_the_next() {
 }
 
 /// The stats line's `udp drops` reads the kernel's counter on Linux.
+#[cfg(target_os = "linux")]
 #[test]
 fn the_kernels_udp_receive_buffer_drops_are_read() {
     assert!(udp_receive_buffer_drops().is_some());
@@ -303,12 +324,12 @@ fn a_reshare_reads_the_phones_report_from_the_rtp_session() {
             .field("rb-round-trip", 3_277u32)
             .build()
     };
-    let (report, bytes) = report_for_source(
+    let (report, totals) = report_for_source(
         [source(7, false, true), source(42, true, true)].into_iter(),
         42,
     )
     .expect("our own source, reported on");
-    assert_eq!(bytes, 4_000);
+    assert_eq!(totals.bytes, 4_000);
     assert!((report.loss - 0.25).abs() < 1e-9);
     assert!((report.jitter_ms.unwrap() - 10.0).abs() < 1e-9);
     assert!((report.rtt_ms.unwrap() - 50.0).abs() < 0.1);
@@ -340,9 +361,9 @@ fn a_reshare_reads_the_report_kept_on_the_phones_source_too() {
             .field("rb-round-trip", 3_277u32)
             .build()
     };
-    let (report, bytes) = report_for_source([phone(42), ours.clone()].into_iter(), 42)
+    let (report, totals) = report_for_source([phone(42), ours.clone()].into_iter(), 42)
         .expect("the phone's report about our stream");
-    assert_eq!(bytes, 4_000);
+    assert_eq!(totals.bytes, 4_000);
     assert!((report.loss - 0.25).abs() < 1e-9);
     assert!((report.jitter_ms.unwrap() - 10.0).abs() < 1e-9);
     assert!((report.rtt_ms.unwrap() - 50.0).abs() < 0.1);
@@ -857,6 +878,7 @@ fn the_sender_report_is_read_from_the_phones_video_source() {
     assert_eq!(sender_report([source(5_000, false)].into_iter()), None);
 }
 
+#[cfg(unix)]
 /// The harness folder gets frames of the phone's screen: only a real folder
 /// of this user's that nobody else can write is taken, and files are made
 /// 0600 and never written through a link.
@@ -867,14 +889,14 @@ fn the_frame_folder_must_be_private_and_its_files_are() {
     let _ = std::fs::remove_dir_all(&base);
     std::fs::create_dir(&base).unwrap();
     std::fs::set_permissions(&base, std::fs::Permissions::from_mode(0o700)).unwrap();
-    assert!(private_dir(&base));
+    assert!(crate::sys::is_own_dir(&base));
     std::fs::set_permissions(&base, std::fs::Permissions::from_mode(0o777)).unwrap();
-    assert!(!private_dir(&base), "world-writable");
+    assert!(!crate::sys::is_own_dir(&base), "world-writable");
     std::fs::set_permissions(&base, std::fs::Permissions::from_mode(0o700)).unwrap();
     let link = base.with_extension("link");
     let _ = std::fs::remove_file(&link);
     std::os::unix::fs::symlink(&base, &link).unwrap();
-    assert!(!private_dir(&link), "a link to a folder");
+    assert!(!crate::sys::is_own_dir(&link), "a link to a folder");
 
     let file = open_private(&base, "frames.csv", true).unwrap();
     assert_eq!(file.metadata().unwrap().permissions().mode() & 0o777, 0o600);
@@ -1086,8 +1108,8 @@ fn a_falling_target_scales_the_picture_down_and_a_rising_one_waits_before_growin
     assert_eq!(fps_cap_for(8_000_000, 60), 60);
     assert_eq!(fps_cap_for(400_000, 10), 10, "never above what was asked");
     assert_eq!(
-        (max_quantizer_for(400_000), max_quantizer_for(4_000_000)),
-        (56, 50)
+        [400_000, 700_000, 4_000_000].map(max_quantizer_for),
+        [63, 56, 50]
     );
 }
 
@@ -1135,4 +1157,63 @@ fn jitter_on_a_nearly_silent_stream_is_not_congestion() {
 fn a_local_pair_seeds_the_lan_start_bitrate() {
     assert_eq!(seeded_start_bitrate(START_BITRATE, true), LAN_START_BITRATE);
     assert_eq!(seeded_start_bitrate(START_BITRATE, false), START_BITRATE);
+}
+
+/// The far side's count of what is missing, over the packets sent meanwhile. A repaired packet takes its loss back.
+#[test]
+fn loss_is_counted_over_what_was_sent_since() {
+    let at = |packets, lost| bitrate::Totals {
+        bytes: 0,
+        packets,
+        lost,
+    };
+    assert_eq!(at(1100, 60).loss_since(&at(1000, 10)), Some(0.5));
+    assert_eq!(at(1100, 5).loss_since(&at(1000, 10)), Some(0.0));
+    assert_eq!(at(1010, 900).loss_since(&at(1000, 10)), Some(1.0));
+    assert_eq!(at(1000, 10).loss_since(&at(1000, 10)), None, "nothing sent");
+    assert_eq!(at(3, 0).loss_since(&at(1000, 10)), None, "a new stream");
+}
+
+/// Packets arrive and no picture shows: a full one is asked for after a second, and nobody asks once one is shown.
+#[test]
+fn a_full_picture_is_asked_for_until_one_is_shown() {
+    gst::init().unwrap();
+    let asked = Arc::new(AtomicU64::new(0));
+    let count = Arc::clone(&asked);
+    let src = gst::Pad::builder(gst::PadDirection::Src)
+        .event_function(move |_, _, event| {
+            if event
+                .structure()
+                .is_some_and(|s| s.name() == "GstForceKeyUnit")
+            {
+                count.fetch_add(1, Ordering::Relaxed);
+            }
+            true
+        })
+        .build();
+    let sink = gst::Pad::builder(gst::PadDirection::Sink)
+        .chain_function(|_, _, _| Ok(gst::FlowSuccess::Ok))
+        .build();
+    src.link(&sink).unwrap();
+    sink.set_active(true).unwrap();
+    src.set_active(true).unwrap();
+    src.push_event(gst::event::StreamStart::new("s"));
+    src.push_event(gst::event::Segment::new(&gst::FormattedSegment::<
+        gst::ClockTime,
+    >::new()));
+    let shown = Arc::new(AtomicU64::new(0));
+    let seen = Arc::clone(&shown);
+    inbound::ask_until_shown(&src, move || seen.load(Ordering::Relaxed) > 0);
+    let push = || src.push(gst::Buffer::new()).unwrap();
+    push();
+    push();
+    assert_eq!(asked.load(Ordering::Relaxed), 0, "the first second");
+    std::thread::sleep(std::time::Duration::from_millis(1050));
+    push();
+    push();
+    assert_eq!(asked.load(Ordering::Relaxed), 1);
+    shown.store(1, Ordering::Relaxed);
+    std::thread::sleep(std::time::Duration::from_millis(2050));
+    push();
+    assert_eq!(asked.load(Ordering::Relaxed), 1, "a picture is shown");
 }

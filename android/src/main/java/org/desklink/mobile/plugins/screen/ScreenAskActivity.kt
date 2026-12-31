@@ -78,7 +78,7 @@ class ScreenAskActivity : AppCompatActivity() {
         val next = intent.getStringExtra(EXTRA_DEVICE_ID) ?: return
         if (next == deviceId) return
         notNow()
-        startActivity(android.content.Intent(this, ScreenAskActivity::class.java).putExtra(EXTRA_DEVICE_ID, next))
+        startActivity(android.content.Intent(this, ScreenAskActivity::class.java).putExtra(EXTRA_DEVICE_ID, next).putExtra(EXTRA_WITH_CONTROL, intent.getBooleanExtra(EXTRA_WITH_CONTROL, false)))
     }
 
     private fun allow() {

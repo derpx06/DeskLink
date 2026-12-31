@@ -1,0 +1,18 @@
+//! Knowing that a text field has the focus, so the phone brings its keyboard up. Not on Windows yet: the phone's
+//! keyboard button does it.
+
+pub(crate) struct TextFocusWatcher;
+
+impl TextFocusWatcher {
+    pub(crate) fn start(_on_change: impl Fn(bool) + Send + 'static) -> Self {
+        Self
+    }
+    pub(crate) fn clicked(&self) {}
+}
+
+pub(crate) fn hold_accessibility(_holder: &str, _wanted: bool) {}
+
+/// Windows needs no program started again for this.
+pub(crate) fn take_restart_hint() -> bool {
+    false
+}

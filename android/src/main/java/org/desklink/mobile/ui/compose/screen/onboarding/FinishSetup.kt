@@ -72,7 +72,6 @@ import org.desklink.mobile.ui.compose.screen.settings.PermissionRow
 import org.desklink.mobile.ui.compose.screen.settings.actionLabel
 import org.desklink.mobile.ui.compose.screen.settings.permissionRows
 import org.desklink.mobile.ui.compose.screen.settings.rememberPermissionAsker
-import org.desklink.mobile.ui.compose.screen.settings.rememberResumeTick
 import org.desklink.mobile.ui.compose.tokens
 
 /** "Allow all": every runtime permission still missing, in one system request. Those Android will not ask for again are left to their row's "Open settings". */
@@ -107,8 +106,7 @@ internal fun rememberAllowAll(rows: List<PermissionRow>, asker: PermissionAsker)
     var asking by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(asker.asked) { if (asker.asked > 0) asking = false }
     // Back in front means no system request is up (also after a restart that saved asking = true with its request lost).
-    val resumed = rememberResumeTick()
-    LaunchedEffect(resumed) { asking = false }
+    androidx.lifecycle.compose.LifecycleEventEffect(androidx.lifecycle.Lifecycle.Event.ON_RESUME) { asking = false }
     val context = LocalContext.current
     val prefs = androidx.preference.PreferenceManager.getDefaultSharedPreferences(context)
     val step = if (asking) null else currentStep(steps, rows)

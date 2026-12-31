@@ -14,9 +14,7 @@ pub(super) struct RowWidgets {
     /// Paused, waiting or preparing, in a word (hidden while it moves).
     pill: gtk::Box,
     pill_state: Cell<Option<RowState>>,
-    /// When `done` was last sampled, and the smoothed rate since.
-    sample: Cell<(std::time::Instant, u64)>,
-    rate: Cell<f64>,
+    pace: Cell<Pace>,
 }
 
 /// Keeps `grid` showing the transfers moving now: a quarter-second timer
@@ -26,7 +24,7 @@ pub(super) fn follow(
     grid: &gtk::FlowBox,
     daemon: DaemonHandle,
     device: Rc<RefCell<(String, String)>>,
-    failures: Rc<Failures>,
+    failures: Rc<FailureList>,
 ) -> Rc<dyn Fn()> {
     let rows: Rc<RefCell<HashMap<String, RowWidgets>>> = Rc::default();
     let weak = grid.downgrade();
@@ -87,7 +85,7 @@ fn refresh(
     daemon: &DaemonHandle,
     widgets: &RefCell<HashMap<String, RowWidgets>>,
     selected: &(String, String),
-    failures: &Rc<Failures>,
+    failures: &Rc<FailureList>,
 ) {
     let device = selected.1.as_str();
     failures.sync(daemon, &selected.0);
@@ -111,19 +109,9 @@ fn refresh(
             add_card(grid, &widgets.row);
             widgets
         });
-        // A smoothed rate, so the estimate does not jump on every poll.
-        let (at, done) = shown.sample.get();
-        let elapsed = at.elapsed().as_secs_f64();
-        if elapsed >= 1.0 {
-            let instant = row.done.saturating_sub(done) as f64 / elapsed;
-            let rate = shown.rate.get();
-            shown.rate.set(if rate == 0.0 {
-                instant
-            } else {
-                rate * 0.7 + instant * 0.3
-            });
-            shown.sample.set((std::time::Instant::now(), row.done));
-        }
+        let mut pace = shown.pace.get();
+        let rate = pace.look(row.done);
+        shown.pace.set(pace);
         let mut text = subtitle(
             row,
             if device.is_empty() {
@@ -132,7 +120,7 @@ fn refresh(
                 device
             },
         );
-        let rate = rate_text(shown.rate.get(), row.total.saturating_sub(row.done));
+        let rate = rate_text(rate, row.total.saturating_sub(row.done));
         let held = crate::device_links::webrtc::transfer_board::note(&row.id).is_some();
         if shows_rate(row, held) && !rate.is_empty() {
             text = format!("{text} · {rate}");
@@ -341,7 +329,6 @@ pub(super) fn new_row(daemon: &DaemonHandle, row: &TransferRow) -> RowWidgets {
         bar,
         pill,
         pill_state: Cell::new(None),
-        sample: Cell::new((std::time::Instant::now(), row.done)),
-        rate: Cell::new(0.0),
+        pace: Cell::new(Pace::start(row.done)),
     }
 }

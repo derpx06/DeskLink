@@ -3,8 +3,8 @@
 //!
 //! Feature code asks a service for what it wants ("keep the computer awake",
 //! "lock the session") and never names a portal, a bus or a library. An OS
-//! port is then a new set of adapters: `linux` is the only one today, `fake`
-//! (tests) records calls. A service an OS cannot offer is simply not
+//! port is then a new set of adapters: `linux` here, the others in
+//! `engine/src/os/<system>/platform.rs`; `fake` (tests) records calls. A service an OS cannot offer is simply not
 //! advertised to peers, which grey the feature with the reason
 //! (`docs/ADDING-A-PLATFORM.md`).
 //!
@@ -14,11 +14,13 @@
 //! doc says otherwise. Methods never panic on a missing OS facility: they
 //! return `None`, `false` or an `Err` with words for the person.
 //!
-//! May depend on: std, `crate::tray` data types (menu entries, actions).
+//! May depend on: std, `crate::tray` data types (menu entries, actions; Linux only: elsewhere
+//! the app's own language draws its tray).
 
 use std::any::Any;
 use std::sync::Arc;
 
+#[cfg(target_os = "linux")]
 use crate::tray::{TrayActions, TrayEntry};
 
 /// A held "do not sleep" request: dropping it releases the request, so a
@@ -65,6 +67,12 @@ pub trait Notifier: Send + Sync {
     fn unavailable(&self) -> Option<&'static str>;
     /// Closes the notification with `id` (a peer dismissed it).
     fn close(&self, id: &str);
+    /// Rings once so the computer is found; `false`: this system has no ring of its own, the shared players are tried.
+    fn ring(&self) -> bool {
+        false
+    }
+    /// Ends a ring still sounding.
+    fn hush(&self) {}
 }
 
 /// The local media players (the computer's Now Playing).
@@ -98,6 +106,7 @@ pub trait Pty: Send + Sync {
 }
 
 /// The notification-area indicator.
+#[cfg(target_os = "linux")]
 pub trait Tray: Send + Sync {
     /// Shows the indicator; `Err` when this desktop has no way to.
     /// The returned handle is main-thread only.
@@ -105,6 +114,7 @@ pub trait Tray: Send + Sync {
 }
 
 /// One shown indicator (main thread).
+#[cfg(target_os = "linux")]
 pub trait TrayHandle {
     /// Whether a host is actually showing it on screen.
     fn hosted(&self) -> bool;
@@ -146,6 +156,14 @@ pub trait InputInjector: Send + Sync {
     /// Asks the OS once, ahead of time, for permission to control this
     /// computer for `device_id`; `Ok(true)` when remembered.
     fn preauthorize(&self, device_id: &str) -> Result<bool, String>;
+    /// Why the window in front takes no input from a peer though the OS says nothing, in words for the peer.
+    fn blocked(&self) -> Option<&'static str> {
+        None
+    }
+    /// The OS asks for permission on a screen of its own, which gives a peer no picture and takes nothing from it.
+    fn asks_on_its_own_screen(&self) -> bool {
+        false
+    }
 }
 
 /// A phone paired with this computer over Bluetooth.
@@ -208,6 +226,30 @@ pub trait HandsFree: Send + Sync {
     ) -> Result<Box<dyn std::any::Any>, String>;
 }
 
+/// A helper that reaches what the OS keeps from ordinary programs: administrator windows, permission prompts, the lock
+/// screen (docs/FULL-CONTROL.md). The device seals its input for the helper; this side only carries it.
+pub trait FullControl: Send + Sync {
+    /// Whether it was turned on for this device, as it is paired now.
+    fn allowed(&self, device_id: &str) -> bool;
+    /// A share to this device needs the helper. False when it may not or the helper does not answer; harmless twice.
+    fn begin(&self, device_id: &str) -> bool;
+    /// The device can take part now: it is asked to prove itself.
+    fn greet(&self, device_id: &str);
+    fn end(&self, device_id: &str);
+    /// The device's part of proving who is who.
+    fn heed(&self, device_id: &str, body: &serde_json::Map<String, serde_json::Value>);
+    fn sealed(&self, device_id: &str, number: i64, sealed: &str) -> Result<(), String>;
+    /// The device no longer holds input: no key or button stays down.
+    fn let_go(&self, device_id: &str);
+    fn show_screen(&self, device_id: &str, number: usize);
+    /// Whether the OS's own screen is in front, which only the helper sees. `None` while there is no helper.
+    fn secure(&self, device_id: &str) -> Option<bool>;
+    /// Whether device and helper have proved themselves to each other: until then the helper shows and takes nothing.
+    fn linked(&self, device_id: &str) -> bool;
+    /// The device may no longer: it was unpaired, or the person turned it off.
+    fn forget(&self, device_id: &str);
+}
+
 /// One implementation of every service, built once at start-up.
 #[derive(Clone)]
 pub struct Platform {
@@ -217,24 +259,25 @@ pub struct Platform {
     pub media: Arc<dyn Media>,
     pub clipboard: Arc<dyn Clipboard>,
     pub pty: Arc<dyn Pty>,
+    #[cfg(target_os = "linux")]
     pub tray: Arc<dyn Tray>,
     pub capture: Arc<dyn Capture>,
     pub input: Arc<dyn InputInjector>,
     pub hands_free: Arc<dyn HandsFree>,
+    /// Where the OS needs one.
+    pub full_control: Option<Arc<dyn FullControl>>,
+    /// What this system can never do, as said in the identity's `caps` (`extend.none`): peers say so instead of
+    /// offering it.
+    pub lacks: &'static [&'static str],
 }
 
 impl Platform {
-    /// The Linux adapters (portals, logind, freedesktop bus services).
-    pub fn linux() -> Self {
-        super::linux::platform()
-    }
-
     /// The process's one platform: the adapters of the OS this build runs
     /// on, built on first use. The application, the daemon and every caller
     /// without a context of its own (a window row, a worker thread, a free
     /// function) get the same instance, so no service is built twice.
     pub fn current() -> Self {
         static CURRENT: std::sync::OnceLock<Platform> = std::sync::OnceLock::new();
-        CURRENT.get_or_init(Platform::linux).clone()
+        CURRENT.get_or_init(super::adapters).clone()
     }
 }

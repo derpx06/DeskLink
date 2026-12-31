@@ -19,6 +19,7 @@
     <string name="unlock_refused_wrong_device">That unlock request was for another tablet.</string>
     <string name="unlock_refused_unsupported">%1$s\'s lock screen can\'t be unlocked from the tablet. Unlock it at the computer.</string>
     <string name="handoff_text">Continue %1$s on your tablet?</string>
+    <string name="handoff_text_terminal">Continue your terminal on your tablet?</string>
     <string name="widget_desk_preview_status">Connected · Tablet 82%</string>
     <string name="widget_battery">Tablet %1$d%%</string>
     <string name="widget_battery_charging">Tablet %1$d%%, charging</string>
@@ -29,7 +30,6 @@
     <string name="unlock_first">Unlock your tablet first.</string>
     <string name="sum_settings_theme">Light, dark, or the same as your tablet</string>
     <string name="ring_phone_is_ringing">Your tablet is ringing so you can find it.</string>
-    <string name="ring_notification_text">Your tablet is ringing so you can find it.</string>
     <string name="channel_find_phone">Find my tablet</string>
     <string name="findmyphone_title">Find my tablet</string>
     <string name="about_copy_details_summary">Version, Android version, tablet model and paired computers. Nothing personal.</string>

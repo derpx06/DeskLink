@@ -1,6 +1,6 @@
 # Adding a platform (Windows, macOS)
 
-DeskLink's desk app is Linux only today. This page is the checklist for a port: what to write, what to reuse, what to advertise, how to package and how to check it. It follows the readiness restructure (`docs/READINESS-SCAN.md`); the Linux app itself is unchanged by it.
+DeskLink's desk app runs on Linux (GTK) and Windows (`windows/`, a native window on `engine/`; its interface is `docs/ENGINE-API.md`). This page is the checklist for a port: what to write, what to reuse, what to advertise, how to package and how to check it. It follows the readiness restructure (`docs/READINESS-SCAN.md`); the Linux app itself is unchanged by it.
 
 A port needs **a new UI plus OS adapters**. The engine (pairing, links, WebRTC negotiation, features, files, notes, terminals' wire) is reused as it is.
 
@@ -17,7 +17,7 @@ The UI boundary is enforced: only `window/`, `application/`, `main.rs` and the l
 
 ## Adapters to implement
 
-All traits live in `src/platform/services.rs` (read the doc comment of each: it is the contract). The Linux adapters are in `src/platform/linux.rs`; `src/platform/fake.rs` has test fakes to copy from. The set is built once by `Platform::current()` (today `Platform::linux()`; add `Platform::windows()` or `macos()` and choose in `current()` by `cfg`): the daemon is handed it and every other caller asks `Platform::current()`, so no OS call is reached any other way (`readiness_guards::os_services_are_reached_through_the_platform_except_the_allowlist`, whose allowlist is empty).
+All traits live in `src/platform/services.rs` (read the doc comment of each: it is the contract). The Linux adapters are in `src/platform/linux.rs`; `src/platform/fake.rs` has test fakes to copy from. The set is built once by `Platform::current()` (each system gives its own `adapters()`: `platform/linux.rs`, `engine/src/os/<system>/platform.rs`): the daemon is handed it and every other caller asks `Platform::current()`, so no OS call is reached any other way (`readiness_guards::os_services_are_reached_through_the_platform_except_the_allowlist`, whose allowlist is empty).
 
 | # | Trait | What the OS must do | Linux adapter uses | Windows hint | macOS hint |
 |---|---|---|---|---|---|
@@ -47,6 +47,17 @@ For a `PeerBackend` the screen and audio calls take `core::media` types, never a
 
 A peer decides what it offers the user from this computer's `caps` (identity packet) and its packet lists, never from the device type. A feature the OS cannot do is **not advertised**, and the peers grey it with the reason; nothing else is needed.
 
+Four things have no packet type or half of their own to leave out, so an OS that lacks them **says so** in `caps` (`core/src/caps.rs`; `Caps.kt` on Android). Absent means "as before", so older builds keep working:
+
+| String | The computer cannot | The peer |
+|---|---|---|
+| `extend.none` | be a second screen (Extend) | greys Extend, starts in Mirror |
+| `mic.none` | use the phone as its microphone | greys the microphone row |
+| `unlock.none` | be unlocked by the phone | never asks, greys Unlock |
+| `dnd.none` | follow the phone's Do Not Disturb | greys the row |
+
+The adapter lists them in `Platform.lacks`.
+
 | Cap | Advertise when |
 |---|---|
 | `screen.share` | `Capture::screen_halves().share` |
@@ -65,7 +76,7 @@ The frozen identifiers (`org.desklink.mobile`, `derx06.desklink.com`, the `deskl
 
 ## Packaging and signing
 
-* Windows: an MSI or MSIX, Authenticode-signed; ship the GStreamer runtime (or the chosen WebRTC library); a firewall rule for TCP 1716-1764 and UDP 1716 (the LAN listener and discovery); autostart through the Run key.
+* Windows (done: `windows/`): an Inno Setup installer for one person, no administrator needed; signing is still open; it brings GStreamer along; the firewall rule for TCP 1716-1764 and UDP 1716 is asked for on Home; autostart through the Run key.
 * macOS: a notarised, hardened-runtime app bundle with a Developer ID signature; entitlements for network client/server and screen recording; the Accessibility and Screen Recording permissions are asked from the person on first use (the adapter's `Err` text says what to enable); autostart through a login item.
 * Both: updates use the existing signed-manifest check (`docs/UPDATES.md`); the install source tells the person what to do and never installs by itself.
 

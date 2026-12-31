@@ -142,7 +142,7 @@ internal fun BlockRow(c: EditorController, s: BlockState, index: Int, number: In
     val vt = remember(inner) { SentinelTransformation(inner) }
     // Bumped when the engine refused or ignored a field change, so the field is shown the engine's value again.
     var tick by remember { mutableIntStateOf(0) }
-    val shown = remember(s.value, tick) { Sentinel.show(s.value) }
+    val shown = remember(s.value, tick) { c.redrawn(s.key); Sentinel.show(s.value) }
     val clipboard = LocalClipboardManager.current
     val cleanClipboard = remember(clipboard) { CleanClipboard(clipboard) }
     val up = stringResource(R.string.ne_move_up)
@@ -153,7 +153,7 @@ internal fun BlockRow(c: EditorController, s: BlockState, index: Int, number: In
         CustomAccessibilityAction(down) { c.apply(state.moveDown(s.key)) !is EditResult.NoOp },
     )
     val showHandle = !c.readOnly && (hasFocus || hovered || c.reorder)
-    val focusMod = Modifier.focusRequester(req).onFocusChanged { hasFocus = it.isFocused || it.hasFocus; if (hasFocus) c.focused = s.key }
+    val focusMod = Modifier.focusRequester(req).onFocusChanged { hasFocus = it.isFocused || it.hasFocus; if (hasFocus) c.arrived(s.key) }
 
     // An attachment line (notes-att-v1) is drawn as a card; its text stays an ordinary paragraph line, so nothing is lost on a peer that does not know it.
     val attRef = if (b is Paragraph) org.desklink.mobile.plugins.notes.att.AttRef.parse(b.text) else null

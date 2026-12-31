@@ -45,6 +45,9 @@ import androidx.compose.ui.zIndex
 import org.desklink.mobile.plugins.notes.editor.Block.Divider
 import org.desklink.mobile.ui.compose.LocalReducedMotion
 
+/** How long a new block's field may take to get the cursor (nanoseconds); after that typing goes where it is typed. */
+private const val ARRIVES_WITHIN = 1_000_000_000L
+
 private val HEADING_KEYS = mapOf(Key.Zero to BlockType.PARAGRAPH, Key.One to BlockType.H1, Key.Two to BlockType.H2, Key.Three to BlockType.H3)
 private val LIST_KEYS = mapOf(Key.Seven to BlockType.NUMBERED, Key.Eight to BlockType.BULLET, Key.Nine to BlockType.TODO)
 
@@ -75,7 +78,50 @@ class EditorController(
     var focused by mutableLongStateOf(-1L)
 
     /** A block asked to take focus; the row with that key does and clears it. */
-    var focusTarget by mutableStateOf<Long?>(null)
+    private var asked by mutableStateOf<Long?>(null)
+    var focusTarget: Long?
+        get() = asked
+        set(key) {
+            asked = key
+            if (key != null) { onItsWay = key; until = System.nanoTime() + ARRIVES_WITHIN }
+        }
+
+    /**
+     * The block the cursor is on its way to. A new block's field takes focus only some frames after Enter, and what is typed
+     * meanwhile (a fast typist, a computer's keyboard) still reaches the old field: it belongs to the new one.
+     */
+    private var onItsWay = -1L
+    private var until = 0L
+
+    /** The text a field reported last, until it is drawn again with the note's own. */
+    private var shows: Pair<Long, String>? = null
+
+    /** Where typing into [key] belongs now, when that is another block. */
+    private fun elsewhere(key: Long): BlockState? =
+        if (onItsWay == key || onItsWay < 0 || System.nanoTime() > until) null
+        else state.blocks.firstOrNull { it.key == onItsWay && it.current !is Divider }
+
+    /** The field of [key] has the cursor. */
+    fun arrived(key: Long) { focused = key; onItsWay = -1L }
+
+    /** The field of [key] is drawn with the note's own text again. */
+    fun redrawn(key: Long) { if (shows?.first == key) shows = null }
+
+    /** What changed in the old field, from [had] to [new], is done in [to] at its cursor. */
+    private fun carry(had: String, new: TextFieldValue, to: BlockState) {
+        val same = had.commonPrefixWith(new.text.take(new.selection.end)).length
+        val rest = minOf(had.length - same, had.commonSuffixWith(new.text.substring(same)).length)
+        val typed = new.text.substring(same, new.text.length - rest)
+        val gone = had.length - rest - same
+        val (text, at) = to.value.text to to.value.selection
+        focused = to.key
+        when {
+            typed == "\n" -> enter(to.key, at.min)
+            typed.isNotEmpty() -> onValue(to.key, TextFieldValue(text.replaceRange(at.min, at.max, typed), TextRange(at.min + typed.length)))
+            gone > 0 && at.collapsed && at.min == 0 -> onSentinelDeleted(to.key)
+            gone > 0 -> (at.min - if (at.collapsed) gone else 0).coerceAtLeast(0).let { onValue(to.key, TextFieldValue(text.removeRange(it, at.max), TextRange(it))) }
+        }
+    }
     var slashIndex by mutableIntStateOf(0)
     private var slashOff by mutableStateOf<Pair<Long, Int>?>(null)
     var reorder by mutableStateOf(false)
@@ -153,6 +199,9 @@ class EditorController(
     fun onValue(key: Long, new: TextFieldValue) {
         if (readOnly) return
         val old = state.blocks.getOrNull(idx(key))?.value ?: return
+        val had = shows?.takeIf { it.first == key }?.second ?: old.text
+        elsewhere(key)?.let { carry(had, new, it); shows = key to new.text; return }
+        shows = key to new.text
         if (new.text.length == old.text.length + 1 && new.selection.collapsed && new.selection.start > 0) {
             val at = new.selection.start - 1
             if (new.text[at] == '\n' && new.text.removeRange(at, at + 1) == old.text) { enter(key, at); return }
@@ -382,6 +431,7 @@ class EditorController(
     /** Keys on a focused block (a hardware keyboard). True when the key was used. */
     fun onKey(key: Long, e: KeyEvent, layout: TextLayoutResult?): Boolean {
         if (e.type != KeyEventType.KeyDown || readOnly) return false
+        elsewhere(key)?.let { return onKey(it.key, e, null) }
         val i = idx(key)
         if (i < 0) return false
         val s = state.blocks[i]

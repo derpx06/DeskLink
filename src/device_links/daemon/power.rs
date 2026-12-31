@@ -110,7 +110,7 @@ mod tests {
     use super::*;
 
     fn fd() -> Result<SleepGuard, String> {
-        Ok(SleepGuard::new(std::fs::File::open("/dev/null").unwrap()))
+        Ok(SleepGuard::new(()))
     }
 
     fn awake() -> StayAwake {

@@ -3,6 +3,7 @@
 //! with a bar, GNOME with an AppIndicator extension). The same actions are in
 //! the application window.
 
+use crate::present::needs::ask_rows;
 use gtk::gio;
 use gtk::prelude::*;
 
@@ -11,40 +12,11 @@ use crate::device_links::config::AppSettings;
 use crate::device_links::daemon::DaemonCommand;
 use crate::device_links::device::DeviceView;
 use crate::device_links::transfer_log::LoggedFile;
+use crate::present::tray::{header_words, Mark};
 use crate::tray::TrayEntry;
 
 /// Recent files the menu lists.
 const RECENT: usize = 5;
-
-/// "Connected · 82% · charging", "last seen 14:02", "Connecting…".
-pub(crate) fn status_words(device: &DeviceView) -> String {
-    if device.feature_transport_ready && device.quiet {
-        return "Checking connection…".to_string();
-    }
-    if device.feature_transport_ready {
-        let mut parts = vec!["Connected".to_string()];
-        if let Some(battery) = device.battery_status.as_ref() {
-            parts.push(format!("{}%", battery.current_charge));
-            if battery.is_charging {
-                parts.push("charging".to_string());
-            }
-        }
-        return parts.join(" · ");
-    }
-    if device.was_reinstalled() {
-        return "Reset or reinstalled · Pair again or Remove".to_string();
-    }
-    if device.gave_up() {
-        return "Can't reach · Try again".to_string();
-    }
-    if matches!(
-        device.status,
-        crate::device_links::device::DeviceStatus::Paired
-    ) {
-        return "Connecting…".to_string();
-    }
-    crate::window::last_seen_words(device).unwrap_or_else(|| "Not connected".to_string())
-}
 
 /// "Incoming call: Alice", "On a call with Alice" — no timer, so the menu
 /// is not rebuilt every second.
@@ -58,47 +30,6 @@ fn call_line(status: &crate::device_links::device::CallStatus) -> String {
         CallState::Held => format!("On hold: {caller}"),
         CallState::Talking if status.muted => format!("On a call with {caller} (muted)"),
         CallState::Talking => format!("On a call with {caller}"),
-    }
-}
-
-/// The heading of a phone's section: "realme 14 5G · Connected · 82% ⚡".
-fn header_words(device: &DeviceView) -> String {
-    let mut words = format!("{} · ", device.name);
-    if device.feature_transport_ready && device.quiet {
-        words.push_str("Checking connection…");
-    } else if device.feature_transport_ready {
-        words.push_str("Connected");
-        if let Some(battery) = device
-            .battery_status
-            .as_ref()
-            .filter(|battery| battery.current_charge >= 0)
-        {
-            words.push_str(&format!(" · {}%", battery.current_charge));
-            if battery.is_charging {
-                words.push_str(" ⚡");
-            }
-        }
-    } else {
-        words.push_str(&status_words(device));
-    }
-    words
-}
-
-/// The tray's tooltip when nothing is live: one line per paired phone,
-/// "realme 14 5G · Connected · 82% ⚡".
-pub(crate) fn tooltip(devices: &[DeviceView]) -> String {
-    let lines: Vec<String> = devices
-        .iter()
-        .filter(|device| device.trusted)
-        .map(header_words)
-        .collect();
-    if lines.is_empty() {
-        return "No device paired".to_string();
-    }
-    // What needs a person comes first: "2 things need attention: ...".
-    match crate::device_links::fix_ask::attention(devices) {
-        Some(attention) => format!("{attention}\n{}", lines.join("\n")),
-        None => lines.join("\n"),
     }
 }
 
@@ -130,25 +61,13 @@ fn call_icon(action: &str) -> &'static str {
     }
 }
 
-/// The tray icon, one of four states: a phone using this computer or
-/// waiting on an answer (attention), a phone connected, a phone being
-/// reached (connecting), or none (offline).
+/// The tray icon's name for what goes on.
 pub(crate) fn tray_icon(devices: &[DeviceView]) -> &'static str {
-    let phones = || devices.iter().filter(|device| device.trusted);
-    let asking = !ask_rows(devices, &crate::device_links::asks::incoming()).is_empty();
-    if asking || phones().any(|device| crate::application::session_line(device).is_some()) {
-        crate::tray::ICON_LIVE
-    } else if phones().any(|device| device.feature_transport_ready) {
-        crate::tray::ICON_CONNECTED
-    } else if phones().any(|device| {
-        matches!(
-            device.status,
-            crate::device_links::device::DeviceStatus::Paired
-        )
-    }) {
-        crate::tray::ICON_CONNECTING
-    } else {
-        crate::tray::ICON_OFFLINE
+    match Mark::of(devices) {
+        Mark::Live => crate::tray::ICON_LIVE,
+        Mark::Connected => crate::tray::ICON_CONNECTED,
+        Mark::Connecting => crate::tray::ICON_CONNECTING,
+        Mark::Offline => crate::tray::ICON_OFFLINE,
     }
 }
 
@@ -172,7 +91,7 @@ fn phone_primary(phone: &DeviceView, settings: &AppSettings) -> Vec<TrayEntry> {
     let mut menu = Vec::new();
     if let Some(status) = phone.call_status.as_ref() {
         menu.push(TrayEntry::Label(call_line(status)));
-        for (action, label, ..) in crate::window::calls::buttons(status) {
+        for (action, label, ..) in crate::present::calls::buttons(status) {
             menu.push(
                 TrayEntry::action(label, format!("call-{action}:{}", phone.id))
                     .icon(call_icon(action)),
@@ -185,8 +104,8 @@ fn phone_primary(phone: &DeviceView, settings: &AppSettings) -> Vec<TrayEntry> {
         let fix = match why.fix {
             WhyFix::None => None,
             WhyFix::Reconnect => Some(("Try again", "reconnect")),
-            WhyFix::AskGlide => Some(("Ask on phone", "ask-glide")),
-            WhyFix::AskControl => Some(("Ask on phone", "ask-control")),
+            WhyFix::AskGlide => Some(("Ask on device", "ask-glide")),
+            WhyFix::AskControl => Some(("Ask on device", "ask-control")),
             WhyFix::TurnOnAgain => Some(("Turn on again", "glide-again")),
         };
         if let Some((label, verb)) = fix {
@@ -350,22 +269,6 @@ pub(crate) fn ask_lines(devices: &[DeviceView]) -> Vec<String> {
         .collect()
 }
 
-/// `(line, device, key)` for each ask from a paired phone (tested).
-pub(crate) fn ask_rows(
-    devices: &[DeviceView],
-    asks: &[crate::device_links::asks::Incoming],
-) -> Vec<(String, String, &'static str)> {
-    asks.iter()
-        .filter_map(|ask| {
-            let phone = devices
-                .iter()
-                .find(|device| device.trusted && device.id == ask.device)?;
-            let line = crate::device_links::asks::prompt(&phone.name, ask.key)?;
-            Some((line, ask.device.clone(), ask.key))
-        })
-        .collect()
-}
-
 /// The asks at the top of the menu: what is asked, Allow, Not now. The
 /// menu works where notifications show no buttons.
 fn ask_entries(rows: &[(String, String, &'static str)]) -> Vec<TrayEntry> {
@@ -463,7 +366,7 @@ pub(crate) fn entries(
 
     let live: Vec<(&DeviceView, String)> = phones
         .iter()
-        .filter_map(|phone| crate::application::session_line(phone).map(|line| (*phone, line)))
+        .filter_map(|phone| crate::present::session_line(phone).map(|line| (*phone, line)))
         .collect();
     for (phone, line) in &live {
         menu.push(TrayEntry::Label(format!("● {line}")));
@@ -782,6 +685,7 @@ mod tests {
     use super::*;
     use crate::device_links::device::{BatteryStatus, DeviceStatus};
     use crate::device_links::device_info::DeviceInfo;
+    use crate::present::tray::tooltip;
 
     pub(crate) fn phone(id: &str, ready: bool) -> DeviceView {
         let info = DeviceInfo {
@@ -1201,7 +1105,7 @@ mod tests {
             label: "Phone p1 · Connected · 82% ⚡".into(),
             icon: "phone-symbolic".into(),
         }));
-        assert!(menu.contains(&TrayEntry::Label("● Phone p1 — using 1 terminal".into())));
+        assert!(menu.contains(&TrayEntry::Label("● Phone p1 is using 1 terminal".into())));
         // The tooltip names each phone and its battery when nothing is live.
         assert_eq!(
             tooltip(&[phone("p9", false), phone("x", false)])

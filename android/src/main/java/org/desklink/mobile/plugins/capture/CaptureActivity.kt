@@ -63,6 +63,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -94,6 +95,12 @@ class CaptureActivity : AppCompatActivity() {
     private var text by mutableStateOf("")
     private var busy by mutableStateOf(false)
     private var shot: File? = null
+    /** The camera is open and has not answered. */
+    private var waiting = false
+    /** Answers still to come from a camera opened for a request that was replaced meanwhile. */
+    private var stale = 0
+    /** The picture was whole while this was hidden behind another window. */
+    private var leftBehind = false
     private var sent = false
 
     enum class Stage { DENIED, STARTING, PHOTO, CORNERS, PAGE, TEXT, QR, QR_RESULT }
@@ -104,8 +111,17 @@ class CaptureActivity : AppCompatActivity() {
     }
 
     private val takePicture = registerForActivityResult(ActivityResultContracts.TakePicture()) { ok ->
+        // A newer request closed the camera of the one before: that answer must not end the new one.
+        if (stale > 0) { stale--; return@registerForActivityResult }
+        waiting = false
+        openCap.removeCallbacks(watch)
+        val asked = PhoneCapture.current
+        if (asked != null && asked.captureId != request?.captureId) return@registerForActivityResult // onNewIntent starts it
+        PhoneCapture.opened(this)
         val file = shot
-        if (!ok || file == null || !file.exists() || file.length() == 0L) {
+        // Brought back from behind another window the camera says "cancelled", with the picture taken.
+        val taken = ok || leftBehind
+        if (!taken || file == null || !file.exists() || file.length() == 0L) {
             // Back from the camera: nothing taken. With pages already scanned, stay on them.
             if (pages.isEmpty()) cancel("user") else stage = Stage.PAGE
             return@registerForActivityResult
@@ -116,8 +132,9 @@ class CaptureActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         request = PhoneCapture.opened(this) ?: return finish()
-        // The computer stops waiting for an answer after about 150 s: a camera left open past 120 s ends here and says so, not on a result nobody takes.
-        openCap.postDelayed({ if (!sent && !isFinishing) { DeskToast.show(this, R.string.capture_timed_out, true); cancel("timeout") } }, OPEN_CAP_MS)
+        shot = savedInstanceState?.getString(SHOT)?.let(::File)
+        waiting = shot != null
+        armCap()
         setContent {
             DeskLinkDarkTheme(this) {
                 // The desk withdrew it, or it timed out: nothing more to do here.
@@ -127,20 +144,42 @@ class CaptureActivity : AppCompatActivity() {
                 org.desklink.mobile.ui.compose.components.PrimerHost()
             }
         }
-        if (savedInstanceState == null) {
+        // Made anew by Android (another language, say) the pictures are gone: it starts over, unless the camera is still open.
+        if (!waiting) {
             if (ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) begin()
             // The primer (why, will / will not) comes first; Open settings when Android will no longer ask; Not now ends the request.
             else org.desklink.mobile.helpers.PermissionRecovery.requestOrExplain(this, arrayOf(Manifest.permission.CAMERA), onDeclined = ::denied) { cameraPermission.launch(Manifest.permission.CAMERA) }
         }
     }
 
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        if (waiting) outState.putString(SHOT, shot?.path)
+    }
+
+    /**
+     * The computer keeps a request for 10 minutes (`FORGET_AFTER`, webrtc/capture.rs): one still open just before that ends here
+     * and says so, not on a result nobody takes. Counted from the request, so a scan of many pages has all of it.
+     */
+    private fun armCap() {
+        openCap.removeCallbacks(cap)
+        openCap.postDelayed(cap, ((request?.at ?: return) + OPEN_CAP_MS - System.currentTimeMillis()).coerceIn(0, OPEN_CAP_MS))
+    }
+
+    private val cap = Runnable { if (!sent && !isFinishing) { DeskToast.show(this, R.string.capture_timed_out, true); cancel("timeout") } }
+
     /** A newer request while this one is open (it replaced it): start over with it. */
     override fun onNewIntent(intent: android.content.Intent) {
         super.onNewIntent(intent)
+        if (intent.getBooleanExtra(PhoneCapture.EXTRA_AWAY, false)) this.intent = intent
         val next = PhoneCapture.opened(this) ?: return
         if (next.captureId == request?.captureId) return
+        openCap.removeCallbacks(watch)
+        if (waiting) { waiting = false; stale++ }
         cleanUp()
+        shot = null
         request = next
+        armCap()
         stage = Stage.STARTING
         filter = ScanFilter.COLOUR
         text = ""
@@ -155,7 +194,29 @@ class CaptureActivity : AppCompatActivity() {
         val file = File(PhoneCapture.folder(this), "shot-${System.currentTimeMillis()}.jpg")
         shot = file
         val uri: Uri = FileProvider.getUriForFile(this, "$packageName.fileprovider", file)
-        runCatching { takePicture.launch(uri) }.onFailure { cancel("unsupported") }
+        leftBehind = false
+        runCatching { takePicture.launch(uri) }.onFailure { return cancel("unsupported") }
+        waiting = true
+        openCap.removeCallbacks(watch)
+        openCap.postDelayed(watch, WATCH_MS)
+    }
+
+    /**
+     * Tablets with floating windows give the camera a screen of its own, and leave this one behind the others when it
+     * closes: Android then keeps the picture until this is opened again. A whole picture while this is hidden says so.
+     */
+    private val watch = object : Runnable {
+        private var before = 0L
+
+        override fun run() {
+            val size = shot?.length() ?: return
+            val whole = size > 0 && size == before
+            before = size
+            if (whole && !lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) {
+                leftBehind = true
+                PhoneCapture.taken(this@CaptureActivity)
+            } else openCap.postDelayed(this, WATCH_MS)
+        }
     }
 
     private fun onShot(file: File) {
@@ -405,6 +466,12 @@ class CaptureActivity : AppCompatActivity() {
         }
     }
 
+    /** Asked for over another app: DeskLink's window goes back behind it. */
+    override fun finish() {
+        if (!isTaskRoot && intent.getBooleanExtra(PhoneCapture.EXTRA_AWAY, false)) moveTaskToBack(true)
+        super.finish()
+    }
+
     private val openCap = android.os.Handler(android.os.Looper.getMainLooper())
 
     override fun onDestroy() {
@@ -415,6 +482,8 @@ class CaptureActivity : AppCompatActivity() {
     }
 
     private companion object {
-        const val OPEN_CAP_MS = 120_000L
+        const val OPEN_CAP_MS = 580_000L
+        const val SHOT = "shot"
+        const val WATCH_MS = 1_500L
     }
 }

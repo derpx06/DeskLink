@@ -123,6 +123,31 @@ pub(super) fn pick_and_send_files(daemon: &DaemonHandle, id: &str, widget: &impl
     });
 }
 
+/// Where a drag is, for a place that takes drops itself.
+pub(super) enum Drag {
+    Over,
+    Left,
+    Dropped,
+}
+
+/// The window says "Drop to send to Pixel 9" while files are over it. Not over
+/// a place that takes them itself; and the window does not hear of a drop there,
+/// so its words would stay.
+pub(super) fn own_drop(place: &gtk::Widget, drag: Drag) {
+    let Some(window) = place.root().and_downcast::<DesklinkWindow>() else {
+        return;
+    };
+    let (hint, whole) = (window.imp().drop_hint.get(), window.imp().split_view.get());
+    match drag {
+        Drag::Over => hint.set_visible(false),
+        Drag::Left => hint.set_visible(whole.has_css_class("drop-over")),
+        Drag::Dropped => {
+            whole.remove_css_class("drop-over");
+            hint.set_visible(false);
+        }
+    }
+}
+
 /// Lets files be dropped on `target`, sent to the device `resolve` names
 /// (with the daemon), or refused with a word why when it names none. Folders
 /// are refused too: only files travel. `hover(true)` while files are dragged
@@ -141,18 +166,29 @@ pub(super) fn accept_dropped_files_hover(
     let hover = std::rc::Rc::new(hover);
     {
         let (resolve, hover) = (resolve.clone(), hover.clone());
-        drop.connect_enter(move |_, _, _| {
+        drop.connect_enter(move |drop, _, _| {
+            if let Some(place) = drop.widget() {
+                own_drop(&place, Drag::Over);
+            }
             hover(resolve().is_some());
             gtk::gdk::DragAction::COPY
         });
     }
     {
         let hover = hover.clone();
-        drop.connect_leave(move |_| hover(false));
+        drop.connect_leave(move |drop| {
+            hover(false);
+            if let Some(place) = drop.widget() {
+                own_drop(&place, Drag::Left);
+            }
+        });
     }
     let widget = target.as_ref().downgrade();
-    drop.connect_drop(move |_, value, _, _| {
+    drop.connect_drop(move |drop, value, _, _| {
         hover(false);
+        if let Some(place) = drop.widget() {
+            own_drop(&place, Drag::Dropped);
+        }
         let Ok(files) = value.get::<gtk::gdk::FileList>() else {
             return false;
         };

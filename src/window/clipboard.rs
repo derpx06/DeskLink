@@ -22,7 +22,7 @@ pub(super) struct EmptyState {
     pub(super) root: gtk::Box,
     pub(super) title: gtk::Label,
     pub(super) body: gtk::Label,
-    /// The one button that takes the step the words name (Ask on phone…);
+    /// The one button that takes the step the words name (Ask on device…);
     /// hidden while there is none ([`EmptyState::set_step`]).
     pub(super) action: gtk::Button,
     step: std::rc::Rc<std::cell::RefCell<Option<super::requirements::Need>>>,
@@ -56,7 +56,7 @@ pub(super) fn empty_state(
     root.set_margin_bottom(32);
     root.set_margin_start(16);
     root.set_margin_end(16);
-    let action = super::ui_kit::button(super::ui_kit::ButtonKind::Tonal, "Ask on phone", None);
+    let action = super::ui_kit::button(super::ui_kit::ButtonKind::Tonal, "Ask on device", None);
     action.set_halign(gtk::Align::Center);
     action.set_visible(false);
     let step = std::rc::Rc::new(std::cell::RefCell::new(None::<super::requirements::Need>));
@@ -96,7 +96,7 @@ pub(super) fn history_key(on: bool, step: Option<&super::requirements::Need>) ->
 /// "From Pixel 9 · 2 min ago": a history row's second line.
 fn history_subtitle(from: &str, at: u64, now: &gtk::glib::DateTime) -> String {
     let when = gtk::glib::DateTime::from_unix_local(at as i64)
-        .map(|when| super::history::time_label(now, &when))
+        .map(|when| crate::present::when::time_label(now, &when))
         .unwrap_or_default();
     format!("From {from} · {when}")
 }
@@ -172,7 +172,7 @@ fn full_text_tip(row: &adw::ActionRow, text: &str) {
 /// The clipboard history: a quiet line about what could not be checked, then
 /// the list (the sharing switch and its words are above it, in the tab).
 /// Empty it teaches: sharing off has "Turn on sharing" (`turn_on`); on, it
-/// carries "Ask on phone" while the phone has yet to allow it (`step`).
+/// carries "Ask on device" while the phone has yet to allow it (`step`).
 pub(super) fn history_box(
     on: bool,
     step: Option<&super::requirements::Need>,

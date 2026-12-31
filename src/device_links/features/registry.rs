@@ -5,25 +5,27 @@ use crate::device_links::packet::{
     PACKET_TYPE_ACTIVITY, PACKET_TYPE_BATTERY, PACKET_TYPE_CLIPBOARD,
     PACKET_TYPE_CLIPBOARD_CONNECT, PACKET_TYPE_CONTACTS_REQUEST_ALL_UIDS_TIMESTAMPS,
     PACKET_TYPE_CONTACTS_REQUEST_VCARDS_BY_UID, PACKET_TYPE_CONTACTS_RESPONSE_UIDS_TIMESTAMPS,
-    PACKET_TYPE_CONTACTS_RESPONSE_VCARDS, PACKET_TYPE_FILE_LANE, PACKET_TYPE_FINDMYPHONE_REQUEST,
-    PACKET_TYPE_FIX_REQUEST, PACKET_TYPE_FOLDERS, PACKET_TYPE_HANDOFF, PACKET_TYPE_INTRODUCE,
-    PACKET_TYPE_LOCK, PACKET_TYPE_LOCK_REQUEST, PACKET_TYPE_MOUSEPAD_REQUEST, PACKET_TYPE_MPRIS,
-    PACKET_TYPE_MPRIS_REQUEST, PACKET_TYPE_NOTES, PACKET_TYPE_NOTES_ATT_V1,
-    PACKET_TYPE_NOTES_META_V1, PACKET_TYPE_NOTIFICATION, PACKET_TYPE_NOTIFICATION_ACTION,
-    PACKET_TYPE_NOTIFICATION_REPLY, PACKET_TYPE_NOTIFICATION_REQUEST, PACKET_TYPE_PERMISSIONS,
-    PACKET_TYPE_PING, PACKET_TYPE_SCREEN_ERROR, PACKET_TYPE_SCREEN_READY,
-    PACKET_TYPE_SCREEN_REQUEST, PACKET_TYPE_SCREEN_STOP, PACKET_TYPE_SETTINGS,
-    PACKET_TYPE_SETTINGS_REQUEST, PACKET_TYPE_SHARE_INPUT_DEVICES,
-    PACKET_TYPE_SHARE_INPUT_DEVICES_REQUEST, PACKET_TYPE_SHARE_REQUEST, PACKET_TYPE_SNIPPETS,
-    PACKET_TYPE_SYNC_HAVE, PACKET_TYPE_TELEPHONY, PACKET_TYPE_TELEPHONY_REQUEST,
-    PACKET_TYPE_UNLOCK_REQUEST,
+    PACKET_TYPE_CONTACTS_RESPONSE_VCARDS, PACKET_TYPE_CONTROL, PACKET_TYPE_FILE_LANE,
+    PACKET_TYPE_FINDMYPHONE_REQUEST, PACKET_TYPE_FIX_REQUEST, PACKET_TYPE_FOLDERS,
+    PACKET_TYPE_HANDOFF, PACKET_TYPE_INTRODUCE, PACKET_TYPE_LOCK, PACKET_TYPE_LOCK_REQUEST,
+    PACKET_TYPE_MOUSEPAD_REQUEST, PACKET_TYPE_MPRIS, PACKET_TYPE_MPRIS_REQUEST, PACKET_TYPE_NOTES,
+    PACKET_TYPE_NOTES_ATT_V1, PACKET_TYPE_NOTES_META_V1, PACKET_TYPE_NOTIFICATION,
+    PACKET_TYPE_NOTIFICATION_ACTION, PACKET_TYPE_NOTIFICATION_REPLY,
+    PACKET_TYPE_NOTIFICATION_REQUEST, PACKET_TYPE_PERMISSIONS, PACKET_TYPE_PING,
+    PACKET_TYPE_SCREEN_ERROR, PACKET_TYPE_SCREEN_READY, PACKET_TYPE_SCREEN_REQUEST,
+    PACKET_TYPE_SCREEN_STOP, PACKET_TYPE_SETTINGS, PACKET_TYPE_SETTINGS_REQUEST,
+    PACKET_TYPE_SHARE_INPUT_DEVICES, PACKET_TYPE_SHARE_INPUT_DEVICES_REQUEST,
+    PACKET_TYPE_SHARE_REQUEST, PACKET_TYPE_SNIPPETS, PACKET_TYPE_SYNC_HAVE, PACKET_TYPE_TELEPHONY,
+    PACKET_TYPE_TELEPHONY_REQUEST, PACKET_TYPE_UNLOCK_REQUEST,
 };
 
 /// Packets the desktop can act on when they arrive over the authenticated
 /// WebRTC transport. Each entry has a matching arm in
 /// `packet_handler::dispatch_webrtc_feature_packet` and a DeskLink Android
 /// plugin that actually sends it.
-const DESKTOP_INCOMING: [&str; 35] = [
+const DESKTOP_INCOMING: [&str; 36] = [
+    // Full control (Windows only): the phone's half of proving who is who. See `here`.
+    PACKET_TYPE_CONTROL,
     // Live activities (W13): the phone's ongoing items.
     PACKET_TYPE_ACTIVITY,
     // The fast file lane (W18): a marker both ways.
@@ -77,7 +79,7 @@ const DESKTOP_INCOMING: [&str; 35] = [
     PACKET_TYPE_SCREEN_READY,
     PACKET_TYPE_SCREEN_REQUEST,
     PACKET_TYPE_SCREEN_STOP,
-    // The phone's own settings report (Ask on phone: what it has on).
+    // The phone's own settings report (Ask on device: what it has on).
     PACKET_TYPE_SETTINGS,
     // A phone changing an allow-listed desk setting, or asking for one
     // (Ask on computer: a prompt here, never a change).
@@ -92,7 +94,9 @@ const DESKTOP_INCOMING: [&str; 35] = [
 /// Packets the desktop can construct from a command path, and that a DeskLink
 /// Android plugin can consume. `desklink.systemvolume.request` is absent: the
 /// phone has no receiver for it.
-const DESKTOP_OUTGOING: [&str; 36] = [
+const DESKTOP_OUTGOING: [&str; 37] = [
+    // Full control (Windows only): the helper's half.
+    PACKET_TYPE_CONTROL,
     // Folder sync (F8): both ways.
     PACKET_TYPE_FILE_LANE,
     PACKET_TYPE_FOLDERS,
@@ -162,7 +166,9 @@ const DESKTOP_OUTGOING: [&str; 36] = [
 /// control plane is `desklink.remote-session.v1` on the control channel, and
 /// the screen packet types exist only so the Android application loads its
 /// screen plugin (see `DESKTOP_INCOMING`). They never cross the wire.
-const WEBRTC_PROFILE: [&str; 38] = [
+const WEBRTC_PROFILE: [&str; 39] = [
+    // Full control (docs/FULL-CONTROL.md).
+    PACKET_TYPE_CONTROL,
     // Live activities (W13).
     PACKET_TYPE_ACTIVITY,
     // Folder sync (F8).
@@ -379,8 +385,17 @@ impl FeatureRegistry {
     }
 }
 
+/// Whether this computer has a handler for `packet_type`. Only Windows needs a helper for full control.
+fn here(packet_type: &str) -> bool {
+    packet_type != PACKET_TYPE_CONTROL || cfg!(windows)
+}
+
 fn capabilities(values: &[&str]) -> Vec<String> {
-    let mut result: Vec<_> = values.iter().map(|value| (*value).to_string()).collect();
+    let mut result: Vec<_> = values
+        .iter()
+        .filter(|value| here(value))
+        .map(|value| (*value).to_string())
+        .collect();
     result.sort();
     result.dedup();
     result
@@ -408,11 +423,22 @@ mod tests {
         }
     }
 
+    /// A list without full control, which is offered on Windows alone; the rest is the same on every system.
+    fn everywhere(list: &[String]) -> Vec<String> {
+        let rest: Vec<String> = list
+            .iter()
+            .filter(|capability| *capability != PACKET_TYPE_CONTROL)
+            .cloned()
+            .collect();
+        assert_eq!(rest.len() != list.len(), cfg!(windows), "desklink.control");
+        rest
+    }
+
     #[test]
     fn stable_webrtc_profile_advertises_only_implemented_directions() {
         let registry = FeatureRegistry::desktop();
         assert_eq!(
-            registry.incoming_capabilities(),
+            everywhere(registry.incoming_capabilities()),
             strings(&[
                 "desklink.activity",
                 "desklink.battery",
@@ -452,7 +478,7 @@ mod tests {
             ])
         );
         assert_eq!(
-            registry.outgoing_capabilities(),
+            everywhere(registry.outgoing_capabilities()),
             strings(&[
                 "desklink.clipboard",
                 "desklink.clipboard.connect",
@@ -513,6 +539,7 @@ mod tests {
                 "desklink.contacts.request_vcards_by_uid",
                 "desklink.contacts.response_uids_timestamps",
                 "desklink.contacts.response_vcards",
+                "desklink.control",
                 "desklink.filelane.v1",
                 "desklink.findmyphone.request",
                 "desklink.fix.request",
@@ -570,7 +597,7 @@ mod tests {
         assert!(webrtc_capabilities(&advertised).is_empty());
         assert_eq!(
             WEBRTC_PROFILE.len(),
-            38,
+            39,
             "Android's WebRtcFeatureProfile.enabled"
         );
     }
@@ -583,8 +610,8 @@ mod tests {
     #[test]
     fn the_desks_handover_lists_are_pinned_both_ways() {
         let registry = FeatureRegistry::desktop();
-        let incoming = webrtc_capabilities(registry.incoming_capabilities());
-        let outgoing = webrtc_capabilities(registry.outgoing_capabilities());
+        let incoming = everywhere(&webrtc_capabilities(registry.incoming_capabilities()));
+        let outgoing = everywhere(&webrtc_capabilities(registry.outgoing_capabilities()));
         // Delta resync is sent and received by both sides.
         for list in [&incoming, &outgoing] {
             assert!(
@@ -599,6 +626,7 @@ mod tests {
         // arrives).
         let mut one_way: Vec<String> = WEBRTC_PROFILE
             .iter()
+            .filter(|capability| **capability != PACKET_TYPE_CONTROL)
             .filter(|capability| {
                 let (i, o) = (
                     incoming.iter().any(|c| c == *capability),
@@ -702,7 +730,10 @@ mod tests {
     #[test]
     fn the_profile_is_what_the_registries_implement() {
         let registry = FeatureRegistry::desktop();
-        for capability in WEBRTC_PROFILE {
+        for capability in WEBRTC_PROFILE
+            .iter()
+            .filter(|capability| **capability != PACKET_TYPE_CONTROL || cfg!(windows))
+        {
             assert!(
                 registry
                     .incoming_capabilities()

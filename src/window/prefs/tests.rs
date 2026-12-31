@@ -3,6 +3,7 @@
 //! display (Xvfb).
 
 use super::*;
+use crate::present::settings::deep;
 
 /// Searching settings finds a row by its title or its words, hides the
 /// rest and any group left empty, and gives every row back when the
@@ -47,13 +48,12 @@ fn searching_settings_filters_rows_and_keeps_hidden_ones_hidden() {
 /// Computer-wide switches on a per-phone page say they are (J18).
 #[test]
 fn computer_wide_rows_say_they_apply_to_every_phone() {
-    for text in [
-        COMPUTER_WIDE_CLIPBOARD_SUBTITLE,
-        COMPUTER_WIDE_MUSIC_SUBTITLE,
-    ] {
-        assert!(text.contains("every paired"), "{text}");
+    let app = AppSettings::default();
+    let row = |key| settings::switch(key, &app, None).unwrap();
+    for key in ["clipboard", "pause_music", "calls_here"] {
+        assert!(row(key).line.contains("every paired"), "{key}");
     }
-    assert!(COMPUTER_WIDE_CLIPBOARD_TITLE.contains("this computer"));
+    assert!(row("clipboard").title.contains("this computer"));
 }
 
 /// The groups, in the order the phone's Settings uses too.
@@ -238,7 +238,12 @@ fn each_settings_group_holds_the_rows_the_contract_lists() {
         assert_eq!(groups.len(), table.len());
         // The parts of a section with several, each under its own heading.
         let parts = [
-            vec!["Connection", "Appearance", "Desktop integration"],
+            vec![
+                "Connection",
+                "Your devices",
+                "Appearance",
+                "Desktop integration",
+            ],
             vec!["Notifications", "Clipboard", "Calls", "Sound", "Files"],
             vec![],
             vec![],
@@ -290,19 +295,28 @@ fn the_relay_reads_as_its_host() {
 #[test]
 fn the_glide_row_says_what_to_turn_on_until_the_phone_allows_it() {
     let says = "Pixel needs to allow “Let Desk control this device” first.";
-    assert_eq!(glide_explained("Pixel", None, false, false, "Desk"), says);
     assert_eq!(
-        glide_explained("Pixel", Some(false), false, false, "Desk"),
+        crate::present::glide::explained("Pixel", None, false, false, "Desk"),
         says
     );
-    assert!(glide_explained("Pixel", Some(true), false, false, "Desk")
-        .starts_with("Move the pointer past"));
+    assert_eq!(
+        crate::present::glide::explained("Pixel", Some(false), false, false, "Desk"),
+        says
+    );
+    assert!(
+        crate::present::glide::explained("Pixel", Some(true), false, false, "Desk")
+            .starts_with("Move the pointer past")
+    );
     // A locked phone: the step, not a setting to turn on.
-    assert!(glide_explained("Pixel", Some(false), true, false, "Desk")
-        .starts_with("Unlock Pixel to use Glide"));
+    assert!(
+        crate::present::glide::explained("Pixel", Some(false), true, false, "Desk")
+            .starts_with("Unlock Pixel to use Glide")
+    );
     // Accessibility off on the phone: its switch is on, so the words say where to go.
-    assert!(glide_explained("Pixel", Some(false), false, true, "Desk")
-        .starts_with("Turn on DeskLink in Pixel's Accessibility settings"));
+    assert!(
+        crate::present::glide::explained("Pixel", Some(false), false, true, "Desk")
+            .starts_with("Turn on DeskLink in Pixel's Accessibility settings")
+    );
 }
 
 /// Each of the six sections has one place in the list, in order, with its
@@ -426,7 +440,7 @@ fn every_original_settings_row_is_still_reachable() {
             .filter(|title| *title != "Status" && after.contains(title))
             .collect();
         assert!(shown.is_empty(), "relay toggles shown: {shown:?}");
-        if !RELAY_ENABLED {
+        if !crate::device_links::relay_link::RELAY_ENABLED {
             assert!(!after.iter().any(|title| title == "Away from home"));
             let page_lines = PAGES.map(|(_, _, summary)| summary).join(" ");
             assert!(!page_lines.to_lowercase().contains("away from home"));
@@ -482,7 +496,7 @@ fn searching_settings_reaches_every_page_and_clearing_restores_them() {
         search.set_text("glide");
         search.emit_by_name::<()>("search-changed", &[]);
         assert!(
-            homes[8] != control.parent() && control.is_visible(),
+            homes[9] != control.parent() && control.is_visible(),
             "Screen and control moved to the results and shows its matching rows"
         );
         assert_eq!(plain(&control.title()), "Screen and control");
@@ -501,8 +515,8 @@ fn searching_settings_reaches_every_page_and_clearing_restores_them() {
             assert!(group.get_visible());
             assert_eq!(&plain(&group.title()), head, "its own heading is back");
         }
-        assert_eq!(heads[3], "Notifications");
-        assert_eq!(heads[8], "", "a section of one has the page's title");
+        assert_eq!(heads[4], "Notifications");
+        assert_eq!(heads[9], "", "a section of one has the page's title");
     });
 }
 
@@ -866,7 +880,7 @@ const OLD_CONTRACT: &[(&str, &str, &[&str])] = &[
         "This device",
         &[
             "Keep this computer awake while a device is connected",
-            "Let this device keep the computer awake",
+            "Let the device keep this computer awake",
             "Start at login",
             "This computer's name",
             "Pair another device…",
@@ -1034,12 +1048,15 @@ fn deep_links_land_on_the_right_section() {
     assert_eq!(target("Updates"), 4);
     assert_eq!(target("Advanced"), 5);
     // The unpaired dialog's pages in Find anything: those with no phone.
-    let alone: Vec<_> = subpages(false).iter().map(|page| page.title).collect();
+    let alone: Vec<_> = crate::present::find::subpages(false)
+        .iter()
+        .map(|page| page.title)
+        .collect();
     assert_eq!(
         alone,
         ["This device", "Privacy and security", "Updates", "Advanced"]
     );
-    assert_eq!(subpages(true).len(), 6);
+    assert_eq!(crate::present::find::subpages(true).len(), 6);
     crate::test_display::run(|| {
         OPEN.with(|slot| slot.set(None));
         let (view, _daemon) = view_for_tests();
@@ -1110,7 +1127,7 @@ fn a_link_carries_its_section_and_part() {
     assert_eq!((section_of(0), part_of(0)), (0, None));
     assert_eq!(section_of(3), 3);
     // The parts are the headings of the groups `groups()` builds.
-    for (section, parts) in SECTION_PARTS.iter().enumerate() {
+    for (section, parts) in (0..GROUPS.len()).map(parts_of).enumerate() {
         if !parts.is_empty() {
             assert_eq!(deep(section, parts[0]) >> 8, 1);
         }
@@ -1139,7 +1156,7 @@ fn a_link_to_a_part_leaves_its_heading_in_view() {
         for part in ["Files", "Clipboard", "Sound"] {
             show_group(deep(1, part));
             pump(700);
-            let index = SECTION_PARTS[1].iter().position(|p| *p == part).unwrap();
+            let index = parts_of(1).iter().position(|p| *p == part).unwrap();
             let home = HOMES
                 .with(|homes| {
                     homes
@@ -1161,7 +1178,7 @@ fn a_link_to_a_part_leaves_its_heading_in_view() {
             // the top of the page (it needs no scrolling), and the rest are not.
             // (Its own flag: whether the page is on screen depends on the window.)
             assert!(home.get_visible(), "{part}: its tab is chosen");
-            let others = SECTION_PARTS[1].len() - 1;
+            let others = parts_of(1).len() - 1;
             let hidden = HOMES.with(|homes| {
                 homes
                     .borrow()
@@ -1250,7 +1267,7 @@ fn setup_is_one_line_until_the_steps_are_asked_for() {
 /// above the fields, once the second is typed in.
 #[test]
 fn the_session_password_dialog_says_when_the_two_differ() {
-    use super::computer_rows::password_problem;
+    use settings::password_problem;
     assert_eq!(
         password_problem("hunter22", "hunter2"),
         Some("The passwords don\u{2019}t match")
@@ -1296,7 +1313,7 @@ fn appearance_choice_rows_are_as_tall_as_their_wrapped_choices() {
         spin();
         assert!(window.show_page("settings"));
         spin();
-        super::debug_open("0.1", "");
+        super::debug_open("0.2", "");
         spin();
         fn flows(widget: &gtk::Widget, found: &mut Vec<gtk::FlowBox>) {
             if let Some(flow) = widget.downcast_ref::<gtk::FlowBox>() {
@@ -1387,6 +1404,25 @@ fn settings_dialog_has_a_page_per_section_and_search() {
     });
 }
 
+/// "Your devices" folds a list of devices: its button said "1 setting".
+#[test]
+fn a_fold_button_counts_what_is_in_it() {
+    crate::test_display::run(|| {
+        let said = |title: &str| {
+            let group = groups::group(title);
+            group.add(&adw::ActionRow::new());
+            groups::fold(&group).unwrap();
+            super::super::named_widgets(group.upcast_ref(), "")
+                .iter()
+                .filter_map(|widget| widget.downcast_ref::<gtk::Label>())
+                .map(|label| label.label().to_string())
+                .find(|label| label.starts_with('1'))
+        };
+        assert_eq!(said("Your devices").as_deref(), Some("1 device"));
+        assert_eq!(said("Appearance").as_deref(), Some("1 setting"));
+    });
+}
+
 /// A page opens calm: its first group shows its rows, the others sit behind
 /// a header button, and typing in the search opens every one of them.
 #[test]
@@ -1458,10 +1494,10 @@ fn a_link_opens_the_settings_dialog_at_its_part() {
 
 #[test]
 fn an_everyday_word_finds_the_setting_by_its_own_name() {
-    assert_eq!(search::meant("dark mode"), Some("Style"));
-    assert_eq!(search::meant("Startup"), Some("Start at login"));
-    assert_eq!(search::meant("zqx"), None);
-    assert_eq!(search::meant("a"), None);
+    assert_eq!(settings::meant("dark mode"), Some("Style"));
+    assert_eq!(settings::meant("Startup"), Some("Start at login"));
+    assert_eq!(settings::meant("zqx"), None);
+    assert_eq!(settings::meant("a"), None);
 }
 
 /// Not a check: `DESKLINK_SHOT_DIR=… cargo test shot_settings -- --ignored`

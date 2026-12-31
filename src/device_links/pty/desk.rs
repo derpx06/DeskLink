@@ -13,7 +13,8 @@
 //!
 //! Wire format, both directions: `[kind: u8][len: u32 BE][payload]`.
 //! Client → host: `INPUT` bytes, `RESIZE` (rows u16, cols u16).
-//! Host → client: `OUTPUT` bytes, `EXIT` (status u32).
+//! Host → client: `OUTPUT` bytes, `EXIT` (status u32), `SIZE` (rows u16, cols
+//! u16) ahead of the first output written for that size.
 //! The client's first line is `ATTACH <id> <rows> <cols>[ embedded]\n`.
 //!
 //! `embedded` is the DeskLink window's own terminal (the Terminals page). Its
@@ -22,8 +23,6 @@
 //! at the desk: the window calls [`desk_acted`] on a real key press instead.
 
 use std::io::{BufRead, BufReader, Read, Write};
-use std::os::unix::fs::PermissionsExt;
-use std::os::unix::net::UnixStream;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use std::thread;
@@ -31,14 +30,16 @@ use std::time::Duration;
 
 use super::session::{PtySession, Resync};
 
-const INPUT: u8 = 0;
-const RESIZE: u8 = 1;
-const OUTPUT: u8 = 2;
-const EXIT: u8 = 3;
+pub(crate) const INPUT: u8 = 0;
+pub(crate) const RESIZE: u8 = 1;
+pub(crate) const OUTPUT: u8 = 2;
+pub(crate) const EXIT: u8 = 3;
+pub(crate) const SIZE: u8 = 4;
 /// Largest frame either side accepts.
 const MAX_FRAME: usize = 256 * 1024;
 
-use super::hostd::{owned_by_us, socket_path, Host};
+use super::hostd::{socket_path, Host};
+use super::system::{self, owned_by_us, UnixStream, TERMINALS};
 
 /// Desk clients served at once; a window per session is a handful, never this many.
 const MAX_CLIENTS: usize = 32;
@@ -47,15 +48,19 @@ const ATTACH_LINE_MAX: u64 = 256;
 const ATTACH_LINE_WITHIN: Duration = Duration::from_secs(5);
 static CLIENTS: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
 
-pub(super) struct ClientSlot;
+pub(super) struct ClientSlot(&'static std::sync::atomic::AtomicUsize);
 
 impl ClientSlot {
     pub(super) fn claim() -> Option<Self> {
+        Self::claim_of(&CLIENTS)
+    }
+
+    fn claim_of(clients: &'static std::sync::atomic::AtomicUsize) -> Option<Self> {
         use std::sync::atomic::Ordering;
-        if CLIENTS.fetch_add(1, Ordering::AcqRel) < MAX_CLIENTS {
-            Some(Self)
+        if clients.fetch_add(1, Ordering::AcqRel) < MAX_CLIENTS {
+            Some(Self(clients))
         } else {
-            CLIENTS.fetch_sub(1, Ordering::AcqRel);
+            clients.fetch_sub(1, Ordering::AcqRel);
             None
         }
     }
@@ -63,7 +68,7 @@ impl ClientSlot {
 
 impl Drop for ClientSlot {
     fn drop(&mut self) {
-        CLIENTS.fetch_sub(1, std::sync::atomic::Ordering::AcqRel);
+        self.0.fetch_sub(1, std::sync::atomic::Ordering::AcqRel);
     }
 }
 
@@ -75,7 +80,19 @@ pub(crate) fn encode(kind: u8, payload: &[u8]) -> Vec<u8> {
     frame
 }
 
-fn read_frame(reader: &mut impl Read) -> std::io::Result<(u8, Vec<u8>)> {
+pub(crate) fn size_bytes((rows, cols): (u16, u16)) -> [u8; 4] {
+    let ([a, b], [c, d]) = (rows.to_be_bytes(), cols.to_be_bytes());
+    [a, b, c, d]
+}
+
+/// Rows and columns of a `RESIZE` or `SIZE`.
+pub(crate) fn size_from(payload: &[u8]) -> Option<(u16, u16)> {
+    let [a, b, c, d] = *payload else { return None };
+    let (rows, cols) = (u16::from_be_bytes([a, b]), u16::from_be_bytes([c, d]));
+    Some((rows.clamp(1, 1000), cols.clamp(1, 1000)))
+}
+
+pub(crate) fn read_frame(reader: &mut impl Read) -> std::io::Result<(u8, Vec<u8>)> {
     let mut header = [0u8; 5];
     reader.read_exact(&mut header)?;
     let len = u32::from_be_bytes([header[1], header[2], header[3], header[4]]) as usize;
@@ -85,6 +102,54 @@ fn read_frame(reader: &mut impl Read) -> std::io::Result<(u8, Vec<u8>)> {
     let mut payload = vec![0u8; len];
     reader.read_exact(&mut payload)?;
     Ok((header[0], payload))
+}
+
+/// Gives a screen model another size. vt100 0.16 cuts a row where it is told to: a character two cells wide loses its
+/// second half there, and the next erase of that row panics. So such a character is blanked first, on both screens (a
+/// full-screen program has one of its own). Cursor, colours and what the program saved stay as they were.
+pub(crate) fn resize_screen<C: vt100::Callbacks>(
+    parser: &mut vt100::Parser<C>,
+    rows: u16,
+    cols: u16,
+) {
+    if cols < parser.screen().size().1 {
+        // Through a parser of its own: the program's may be in the middle of a sequence.
+        let mut own = vt100::Parser::new(1, 1, 0);
+        std::mem::swap(own.screen_mut(), parser.screen_mut());
+        let (here, other) = if own.screen().alternate_screen() {
+            ("\x1b[?47h", "\x1b[?47l")
+        } else {
+            ("\x1b[?47l", "\x1b[?47h")
+        };
+        let back = own.screen().scrollback();
+        own.screen_mut().set_scrollback(0);
+        blank_cut(&mut own, cols);
+        own.process(other.as_bytes());
+        blank_cut(&mut own, cols);
+        own.process(here.as_bytes());
+        own.screen_mut().set_scrollback(back);
+        std::mem::swap(own.screen_mut(), parser.screen_mut());
+    }
+    parser.screen_mut().set_size(rows, cols);
+}
+
+/// Blanks the wide characters that start in column `cols` (from 1) of the screen shown. The cursor goes by `d` and `G`,
+/// which, unlike `H`, do not count from the program's scroll region.
+fn blank_cut(parser: &mut vt100::Parser, cols: u16) {
+    let screen = parser.screen();
+    let (row, col) = screen.cursor_position();
+    let mut keys: String = (0..screen.size().0)
+        .filter(|row| {
+            screen
+                .cell(*row, cols.saturating_sub(1))
+                .is_some_and(vt100::Cell::is_wide)
+        })
+        .map(|row| format!("\x1b[{}d\x1b[{cols}G\x1b[X", row + 1))
+        .collect();
+    if !keys.is_empty() {
+        keys += &format!("\x1b[{}d\x1b[{}G", row + 1, col + 1);
+        parser.process(keys.as_bytes());
+    }
 }
 
 /// `ATTACH <id> <rows> <cols>[ embedded]` → the parts, bounded like the
@@ -215,13 +280,13 @@ pub(super) fn serve(stream: UnixStream, host: &'static Host) -> Result<(), Strin
                     break;
                 }
             }
-            Ok((RESIZE, payload)) if payload.len() == 4 => {
-                let rows = u16::from_be_bytes([payload[0], payload[1]]);
-                let cols = u16::from_be_bytes([payload[2], payload[3]]);
-                desk_size = Some((rows.clamp(1, 1000), cols.clamp(1, 1000)));
-                // A terminal window resized is the person acting; the
-                // embedded one resizes with the page's layout.
-                session.desk_window_resized(window, rows, cols, !embedded);
+            Ok((RESIZE, payload)) => {
+                if let Some((rows, cols)) = size_from(&payload) {
+                    desk_size = Some((rows, cols));
+                    // A terminal window resized is the person acting; the
+                    // embedded one resizes with the page's layout.
+                    session.desk_window_resized(window, rows, cols, !embedded);
+                }
             }
             Ok(_) => {}
             Err(_) => break,
@@ -262,6 +327,7 @@ fn keep_writing(mut write: impl FnMut() -> Result<(), String>, alive: impl Fn() 
 
 fn pump_output(session: &PtySession, mut stream: UnixStream, stop: &AtomicBool) {
     let mut offset = None;
+    let mut told = None;
     while !stop.load(Ordering::Acquire) {
         // Read before looking, so output landing in between ends the wait.
         let seen = super::session::change_generation();
@@ -277,6 +343,14 @@ fn pump_output(session: &PtySession, mut stream: UnixStream, stop: &AtomicBool) 
             Resync::Bytes { from, data } => (from + data.len() as u64, data),
         };
         offset = Some(next);
+        // Read after the output: that way none goes ahead of its size.
+        let size = session.size();
+        if told != Some(size) {
+            told = Some(size);
+            if stream.write_all(&encode(SIZE, &size_bytes(size))).is_err() {
+                return;
+            }
+        }
         if !data.is_empty() {
             if stream.write_all(&encode(OUTPUT, &data)).is_err() {
                 return;
@@ -301,28 +375,34 @@ pub(crate) fn new_desk_session() -> Result<String, String> {
 /// [`new_desk_session`] owned by `owner`: a phone's id makes it that phone's
 /// too (Hand off starts one to carry on in).
 pub(crate) fn new_session_for(owner: &str) -> Result<String, String> {
-    super::remote::prepare(false);
-    let info = super::registry::registry()
-        .lock()
-        .map_err(|_| "terminal registry lock poisoned".to_string())?
-        .create(None, 24, 80, owner)?;
-    open_on_desktop(&info.id);
-    Ok(info.id)
+    let id = start_session(owner, None)?;
+    open_on_desktop(&id);
+    Ok(id)
 }
 
 /// [`new_desk_session`] in `folder` (`~/api`, `/srv`), which must be an
 /// existing readable directory.
 pub(crate) fn new_desk_session_in(folder: &str) -> Result<String, String> {
-    let home = std::env::var_os("HOME")
-        .map(std::path::PathBuf::from)
-        .ok_or("No home folder")?;
-    let cwd = super::registry::resolve_cwd(folder, &home).ok_or("That folder is not available")?;
+    let id = start_session(DESK_OWNER, Some(folder))?;
+    open_on_desktop(&id);
+    Ok(id)
+}
+
+/// Starts a session, in `folder` when there is one, and opens no window for it.
+pub(crate) fn start_session(owner: &str, folder: Option<&str>) -> Result<String, String> {
+    let cwd = match folder {
+        Some(folder) => {
+            let home = dirs::home_dir().ok_or("No home folder")?;
+            let cwd = super::registry::resolve_cwd(folder, &home);
+            Some(cwd.ok_or("That folder is not available")?)
+        }
+        None => None,
+    };
     super::remote::prepare(false);
     let info = super::registry::registry()
         .lock()
         .map_err(|_| "terminal registry lock poisoned".to_string())?
-        .create_in(None, 24, 80, DESK_OWNER, Some(&cwd), None)?;
-    open_on_desktop(&info.id);
+        .create_in(None, 24, 80, owner, cwd.as_deref(), None)?;
     Ok(info.id)
 }
 
@@ -340,9 +420,7 @@ pub(crate) fn open_on_desktop(id: &str) {
 }
 
 fn open_blocking(id: &str) {
-    let exe = super::host::own_executable(false)
-        .to_string_lossy()
-        .into_owned();
+    let exe = system::helper().to_string_lossy().into_owned();
     let title = "DeskLink terminal";
     let client = super::host::attach_client(&exe, id);
     let in_flatpak = super::host::in_flatpak();
@@ -356,9 +434,7 @@ fn open_blocking(id: &str) {
             command.args(["--host", &program]).args(&args);
             command
         } else {
-            let mut command = std::process::Command::new(&program);
-            command.args(&args);
-            command
+            system::window_command(&program, &args)
         };
         if let Ok(mut child) = command
             .stdin(std::process::Stdio::null())
@@ -396,49 +472,11 @@ pub(crate) fn terminal_app_available() -> bool {
         return true;
     }
     let path = std::env::var_os("PATH").unwrap_or_default();
-    let found = |program: &str| std::env::split_paths(&path).any(|dir| dir.join(program).is_file());
+    let found =
+        |program: &str| system::find_program(std::ffi::OsStr::new(program), &path).is_some();
     TERMINALS.iter().any(|(program, _)| found(program))
         || std::env::var("TERMINAL").is_ok_and(|program| !program.is_empty() && found(&program))
 }
-
-/// Terminal programs and how each is told to run a command: the arguments
-/// that come before it (`{title}` is the window title). `x-terminal-emulator`
-/// is Debian's alternatives link, the user's choice on Debian and Ubuntu.
-const TERMINALS: [(&str, &[&str]); 22] = [
-    // The first seven are the original order, unchanged: a GNOME or KDE
-    // machine picks exactly what it always did.
-    ("kgx", &["--title", "{title}", "--"]),
-    ("ptyxis", &["--new-window", "--"]),
-    ("gnome-terminal", &["--title", "{title}", "--"]),
-    ("konsole", &["-e"]),
-    ("xdg-terminal-exec", &[]),
-    // Other desktops' own terminals, before the general-purpose ones.
-    ("xfce4-terminal", &["--title", "{title}", "-x"]),
-    ("mate-terminal", &["--title", "{title}", "-x"]),
-    ("lxterminal", &["--title={title}", "-e"]),
-    ("qterminal", &["-e"]),
-    // COSMIC's own: everything after `-e` is the program and its arguments (src/main.rs of
-    // pop-os/cosmic-term); it has no title option. Ghostty: "`ghostty -e fish --with --custom
-    // --args`" (ghostty.org/docs/config/reference, `command`). Neither run on a live desktop here.
-    ("cosmic-term", &["-e"]),
-    ("ghostty", &["-e"]),
-    ("x-terminal-emulator", &["-e"]),
-    ("kitty", &["--title", "{title}"]),
-    ("alacritty", &["--title", "{title}", "-e"]),
-    ("foot", &["--title", "{title}"]),
-    ("wezterm", &["start", "--"]),
-    ("terminator", &["--title", "{title}", "-x"]),
-    ("urxvt", &["-title", "{title}", "-e"]),
-    ("st", &["-t", "{title}", "-e"]),
-    ("sakura", &["--title", "{title}", "-x"]),
-    ("cool-retro-term", &["-e"]),
-    ("xterm", &["-T", "{title}", "-e"]),
-];
-// Not listed: tilix, termite and deepin-terminal. Their `-e` takes one string
-// to hand to a shell, not an argument list, so the attach command would need
-// shell quoting that has not been checked against their documentation. Only
-// the first five and xterm have been used on a live desktop; the rest follow
-// each program's documented "run this command" flag and are unverified.
 
 /// The commands to try, in order, to show the session in a window: the
 /// user's `$TERMINAL` first (as `terminal -e command`, the common convention),
@@ -463,7 +501,7 @@ fn terminal_attempts(
             ));
         }
     }
-    for (program, before) in TERMINALS {
+    for &(program, before) in TERMINALS {
         let mut args: Vec<String> = before
             .iter()
             .map(|arg| arg.replace("{title}", title))
@@ -504,69 +542,17 @@ pub(crate) fn installed_terminals() -> std::collections::BTreeSet<String> {
     TERMINALS
         .iter()
         .map(|(program, _)| *program)
-        .filter(|program| {
-            std::env::split_paths(&path).any(|dir| {
-                dir.join(program)
-                    .metadata()
-                    .is_ok_and(|meta| meta.is_file() && meta.permissions().mode() & 0o111 != 0)
-            })
-        })
+        .filter(|program| system::find_program(std::ffi::OsStr::new(program), &path).is_some())
         .map(str::to_string)
         .collect()
 }
 
 // ---- client (`desklink --attach-terminal <id>`, inside the desk window) -----
 
-/// Puts the controlling terminal back as it was, however the client ends.
-struct RawMode(libc::termios);
-
-impl RawMode {
-    fn enable() -> Option<Self> {
-        let mut original: libc::termios = unsafe { std::mem::zeroed() };
-        if unsafe { libc::tcgetattr(libc::STDIN_FILENO, &mut original) } != 0 {
-            return None;
-        }
-        let mut raw = original;
-        unsafe { libc::cfmakeraw(&mut raw) };
-        unsafe { libc::tcsetattr(libc::STDIN_FILENO, libc::TCSANOW, &raw) };
-        Some(Self(original))
-    }
-}
-
-impl Drop for RawMode {
-    fn drop(&mut self) {
-        unsafe { libc::tcsetattr(libc::STDIN_FILENO, libc::TCSANOW, &self.0) };
-    }
-}
-
-/// The set holding only `SIGWINCH`.
-fn winch_set() -> libc::sigset_t {
-    // SAFETY: `sigemptyset` initialises the set before `sigaddset` reads it.
-    unsafe {
-        let mut set: libc::sigset_t = std::mem::zeroed();
-        libc::sigemptyset(&mut set);
-        libc::sigaddset(&mut set, libc::SIGWINCH);
-        set
-    }
-}
-
-fn window_size() -> (u16, u16) {
-    let mut size: libc::winsize = unsafe { std::mem::zeroed() };
-    if unsafe { libc::ioctl(libc::STDOUT_FILENO, libc::TIOCGWINSZ, &mut size) } == 0
-        && size.ws_row > 0
-    {
-        (size.ws_row, size.ws_col)
-    } else {
-        (24, 80)
-    }
-}
-
-/// Runs the desk client until the session ends or the window closes.
-pub(crate) fn run_client(id: &str, embedded: bool) -> i32 {
-    let Some(path) = socket_path() else {
-        eprintln!("DeskLink is not running.");
-        return 1;
-    };
+/// Joins session `id` through the private socket: its output and end come out ([`read_frame`]), keys and sizes go in
+/// ([`encode`]). Starts the terminal host when none answers.
+pub(crate) fn attach(id: &str, rows: u16, cols: u16, embedded: bool) -> Result<UnixStream, String> {
+    let path = socket_path().ok_or("DeskLink is not running.")?;
     // No host answering: start one (it holds terminals while it runs).
     if UnixStream::connect(&path).is_err() {
         let _ = super::hostd::spawn_detached();
@@ -579,35 +565,31 @@ pub(crate) fn run_client(id: &str, embedded: bool) -> i32 {
     }
     // A socket that is not ours (or a link to one) is not a DeskLink to type into.
     if !owned_by_us(&path) {
-        eprintln!("DeskLink is not running.");
-        return 1;
+        return Err("DeskLink is not running.".into());
     }
-    let mut stream = match UnixStream::connect(path) {
+    let mut stream =
+        UnixStream::connect(path).map_err(|error| format!("DeskLink is not running ({error})."))?;
+    let embedded = if embedded { " embedded" } else { "" };
+    stream
+        .write_all(format!("ATTACH {id} {rows} {cols}{embedded}\n").as_bytes())
+        .map_err(|error| format!("DeskLink is not running ({error})."))?;
+    Ok(stream)
+}
+
+/// Runs the desk client until the session ends or the window closes.
+pub(crate) fn run_client(id: &str, embedded: bool) -> i32 {
+    system::take_console();
+    let (rows, cols) = system::window_size();
+    let mut stream = match attach(id, rows, cols, embedded) {
         Ok(stream) => stream,
-        Err(error) => {
-            eprintln!("DeskLink is not running ({error}).");
+        Err(reason) => {
+            eprintln!("{reason}");
             return 1;
         }
     };
-    let (rows, cols) = window_size();
-    if stream
-        .write_all(
-            format!(
-                "ATTACH {id} {rows} {cols}{}\n",
-                if embedded { " embedded" } else { "" }
-            )
-            .as_bytes(),
-        )
-        .is_err()
-    {
-        return 1;
-    }
-    let raw = RawMode::enable();
-    // Blocked here, before the threads below exist, so they inherit the mask
-    // and the resize thread receives SIGWINCH with `sigtimedwait`.
-    let winch = winch_set();
-    // SAFETY: a valid, initialised signal set; only this thread's mask changes.
-    unsafe { libc::pthread_sigmask(libc::SIG_BLOCK, &winch, std::ptr::null_mut()) };
+    let raw = system::RawMode::enable();
+    // Before the threads below exist: on Linux they inherit the signal mask.
+    let sizes = system::SizeChanges::watch();
 
     // Keyboard → session, and window size changes (on SIGWINCH, without a
     // handler: the resize thread waits for the signal itself, and looks
@@ -619,16 +601,10 @@ pub(crate) fn run_client(id: &str, embedded: bool) -> i32 {
     let _ = std::thread::Builder::new()
         .name("desk-in".into())
         .spawn(move || {
-            let mut stdin = std::io::stdin();
-            let mut buffer = [0u8; 4096];
-            loop {
-                match stdin.read(&mut buffer) {
-                    Ok(0) | Err(_) => break,
-                    Ok(n) => {
-                        if writer.write_all(&encode(INPUT, &buffer[..n])).is_err() {
-                            break;
-                        }
-                    }
+            let mut keys = system::Keys::new();
+            while let Ok(bytes) = keys.read() {
+                if bytes.is_empty() || writer.write_all(&encode(INPUT, &bytes)).is_err() {
+                    break;
                 }
             }
         });
@@ -636,20 +612,16 @@ pub(crate) fn run_client(id: &str, embedded: bool) -> i32 {
         let _ = std::thread::Builder::new()
             .name("desk-size".into())
             .spawn(move || {
-                let mut last = window_size();
-                let timeout = libc::timespec {
-                    tv_sec: 5,
-                    tv_nsec: 0,
-                };
+                let mut last = system::window_size();
                 loop {
-                    // SAFETY: valid set and timeout; no siginfo is wanted.
-                    unsafe { libc::sigtimedwait(&winch, std::ptr::null_mut(), &timeout) };
-                    let now = window_size();
+                    sizes.wait();
+                    let now = system::window_size();
                     if now != last {
                         last = now;
-                        let mut payload = now.0.to_be_bytes().to_vec();
-                        payload.extend_from_slice(&now.1.to_be_bytes());
-                        if resizer.write_all(&encode(RESIZE, &payload)).is_err() {
+                        if resizer
+                            .write_all(&encode(RESIZE, &size_bytes(now)))
+                            .is_err()
+                        {
                             break;
                         }
                     }
@@ -679,6 +651,29 @@ pub(crate) fn run_client(id: &str, embedded: bool) -> i32 {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn a_grid_made_narrower_through_an_emoji_can_still_be_erased() {
+        let mut parser = vt100::Parser::new(3, 6, 10);
+        // The emoji is in the fourth and fifth of six columns, on both screens; then half a colour.
+        parser.process("abc😀\x1b[?1049habc😀\x1b[3".as_bytes());
+        super::resize_screen(&mut parser, 3, 4);
+        assert_eq!(parser.screen().size(), (3, 4));
+        assert_eq!(parser.screen().contents(), "abc");
+        assert_eq!(parser.screen().cursor_position(), (0, 3));
+        parser.process(b"1m\x1b[2;1Hx\x1b[1;1H\x1b[K");
+        assert_eq!(parser.screen().contents(), "\nx", "the colour is whole");
+        assert_eq!(parser.screen().fgcolor(), vt100::Color::Idx(1));
+        parser.process(b"\x1b[?1049l");
+        assert_eq!(parser.screen().contents(), "abc");
+        parser.process(b"\x1b[1;1H\x1b[K");
+        assert_eq!(parser.screen().contents(), "");
+        // A character that still fits stays.
+        parser.process("\x1b[1;1Ha😀".as_bytes());
+        super::resize_screen(&mut parser, 3, 3);
+        assert_eq!(parser.screen().contents(), "a😀");
+    }
+
+    #[cfg(target_os = "linux")]
     #[test]
     fn every_terminal_gets_the_attach_command_last_and_a_titled_window() {
         let client: Vec<String> = ["/usr/bin/desklink", "--attach-terminal", "7"]
@@ -714,6 +709,7 @@ mod tests {
         assert_eq!(xfce.1[..3], ["--title", "DeskLink terminal", "-x"]);
     }
 
+    #[cfg(target_os = "linux")]
     #[test]
     fn the_original_terminals_keep_their_order_and_gnome_still_starts_with_kgx() {
         let client = vec!["desklink".to_string()];
@@ -741,6 +737,7 @@ mod tests {
         }
     }
 
+    #[cfg(target_os = "linux")]
     #[test]
     fn cosmic_and_ghostty_run_the_attach_command_after_dash_e() {
         let client = vec!["desklink".to_string(), "--attach-terminal".to_string()];
@@ -751,6 +748,7 @@ mod tests {
         }
     }
 
+    #[cfg(target_os = "linux")]
     #[test]
     fn a_terminal_that_exits_with_an_error_at_once_counts_as_failed() {
         let start = |script: &str| {
@@ -771,6 +769,7 @@ mod tests {
         let _ = running.wait();
     }
 
+    #[cfg(target_os = "linux")]
     #[test]
     fn the_users_terminal_is_tried_first_and_never_through_a_shell() {
         let client = vec!["desklink".to_string(), "--attach-terminal".to_string()];
@@ -824,6 +823,7 @@ mod tests {
         );
     }
 
+    #[cfg(unix)]
     #[test]
     fn only_a_real_entry_of_ours_is_trusted() {
         let dir =
@@ -839,23 +839,28 @@ mod tests {
 
     #[test]
     fn clients_are_capped_and_the_slot_comes_back() {
+        // Its own count: the tests beside this one connect through the real one.
+        static CLIENTS: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
         let held: Vec<_> = (0..MAX_CLIENTS)
-            .map(|_| ClientSlot::claim().expect("free"))
+            .map(|_| ClientSlot::claim_of(&CLIENTS).expect("free"))
             .collect();
-        assert!(ClientSlot::claim().is_none(), "the cap is firm");
+        assert!(ClientSlot::claim_of(&CLIENTS).is_none(), "the cap is firm");
         assert!(
-            ClientSlot::claim().is_none(),
+            ClientSlot::claim_of(&CLIENTS).is_none(),
             "and a refusal does not leak a count"
         );
         drop(held);
-        assert!(ClientSlot::claim().is_some(), "free again once they end");
+        assert!(
+            ClientSlot::claim_of(&CLIENTS).is_some(),
+            "free again once they end"
+        );
     }
 
     /// A quiet shell never makes the pump write, so only a stop flag ends it:
     /// the window count must fall when the desk window closes.
     #[test]
     fn closing_the_window_of_a_quiet_session_ends_the_attachment() {
-        let mut command = portable_pty::CommandBuilder::new("/bin/sh");
+        let mut command = portable_pty::CommandBuilder::new(system::TEST_SHELL);
         command.args(["-c", "sleep 30"]);
         let info = super::super::registry::registry()
             .lock()
@@ -890,7 +895,7 @@ mod tests {
     /// for it; the first thing typed at the desk takes the size back.
     #[test]
     fn a_window_opening_over_a_phones_claim_leaves_its_size_until_typed_in() {
-        let mut command = portable_pty::CommandBuilder::new("/bin/sh");
+        let mut command = portable_pty::CommandBuilder::new(system::TEST_SHELL);
         command.args(["-c", "sleep 30"]);
         let info = super::super::registry::registry()
             .lock()
@@ -915,6 +920,8 @@ mod tests {
         assert!(session.has_desk_window());
         assert_eq!(session.size(), (30, 50), "the window did not squeeze it");
         assert!(!session.desk_sets_size() && session.phone_sets_size());
+        // The window is told, before anything drawn for that size.
+        assert_eq!(read_frame(&mut client).unwrap(), (SIZE, vec![0, 30, 0, 50]));
 
         client.write_all(&encode(INPUT, b"x")).unwrap();
         let until = std::time::Instant::now() + Duration::from_secs(5);
@@ -922,6 +929,7 @@ mod tests {
             std::thread::sleep(Duration::from_millis(10));
         }
         assert_eq!(session.size(), (40, 120), "typing at the desk took it back");
+        while read_frame(&mut client).unwrap() != (SIZE, vec![0, 40, 0, 120]) {}
         assert!(session.desk_sets_size());
         drop(client);
         let _ = served.join();
@@ -938,7 +946,7 @@ mod tests {
     }
 
     fn quiet_session() -> (String, Arc<PtySession>) {
-        let mut command = portable_pty::CommandBuilder::new("/bin/sh");
+        let mut command = portable_pty::CommandBuilder::new(system::TEST_SHELL);
         command.args(["-c", "sleep 30"]);
         let info = super::super::registry::registry()
             .lock()
@@ -1039,7 +1047,7 @@ mod tests {
     /// the release and then read the size could catch the old one.)
     #[test]
     fn the_claim_is_never_seen_released_before_the_size_is_back() {
-        let mut command = portable_pty::CommandBuilder::new("/bin/sh");
+        let mut command = portable_pty::CommandBuilder::new(system::TEST_SHELL);
         command.args(["-c", "sleep 30"]);
         let info = super::super::registry::registry()
             .lock()

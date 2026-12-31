@@ -18,6 +18,18 @@ fn env(exe: &str, os: &str) -> Env {
 }
 
 #[test]
+fn windows_is_updated_with_its_setup() {
+    let mut e = env("C:\\Users\\me\\DeskLink.exe", "");
+    e.windows = true;
+    assert_eq!(detect(&e), Source::Setup);
+    let Guidance::Command { command, .. } = Source::Setup.guidance() else {
+        panic!("no command")
+    };
+    // The line on the website and at the head of the script itself.
+    assert!(include_str!("../../../packaging/install.ps1").contains(command));
+}
+
+#[test]
 fn the_install_source_is_found_in_the_documented_order() {
     let mut e = env("/usr/bin/desklink", "ID=debian\n");
     assert_eq!(detect(&e), Source::Package(Family::Debian));

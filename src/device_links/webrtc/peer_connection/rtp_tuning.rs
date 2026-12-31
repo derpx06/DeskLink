@@ -102,13 +102,52 @@ pub(super) fn retransmit_by_media_section(webrtcbin: &gst::Element) {
             .sdp()
             .as_text()
             .ok()?;
-        let kind = media_kind_of_ssrc(&sdp, ssrc)?;
-        if jitterbuffer.has_property("do-retransmission", None) {
-            jitterbuffer.set_property("do-retransmission", kind == "video");
+        if let Some(kind) = media_kind_of_ssrc(&sdp, ssrc) {
+            wait_for_repairs(&jitterbuffer, kind == "video");
+            return None;
         }
+        // A computer lists the SSRC of neither its picture ([`without_video_ssrcs`]) nor its sound: the first packet says
+        // which it is. Sound made to wait like a picture stopped for 300 ms at every lost packet.
+        let sdp = sdp.to_string();
+        let is_picture = move |packet: &gst::BufferRef| {
+            let mut head = [0u8; 2];
+            packet.copy_to_slice(0, &mut head).ok()?;
+            Some(media_kind_of_payload(&sdp, head[1] & 0x7f)? == "video")
+        };
+        let buffer = jitterbuffer.downgrade();
+        let kinds = gst::PadProbeType::BUFFER | gst::PadProbeType::BUFFER_LIST;
+        jitterbuffer
+            .static_pad("sink")?
+            .add_probe(kinds, move |_, info| {
+                let picture = match &info.data {
+                    Some(gst::PadProbeData::Buffer(packet)) => is_picture(packet),
+                    Some(gst::PadProbeData::BufferList(list)) => list.get(0).and_then(&is_picture),
+                    _ => None,
+                };
+                if let (Some(picture), Some(buffer)) = (picture, buffer.upgrade()) {
+                    wait_for_repairs(&buffer, picture);
+                }
+                gst::PadProbeReturn::Remove
+            });
         None
     });
 }
+
+fn wait_for_repairs(jitterbuffer: &gst::Element, picture: bool) {
+    if jitterbuffer.has_property("do-retransmission", None) {
+        jitterbuffer.set_property("do-retransmission", picture);
+    }
+    if picture {
+        jitterbuffer.set_property(JITTER_BUFFER_PROPERTY, REPAIR_WAIT_MS);
+        // Else the very first packet waits that long too, and with it the first picture.
+        jitterbuffer.set_property("faststart-min-packets", 3u32);
+    }
+}
+
+/// How long a picture waits for a lost packet to be sent again. Packets in order never wait: only one that is missing
+/// holds those behind it, and a picture without it is broken anyway. The alternative, a new full picture, costs a
+/// round trip and many times the packets; at 40 ms every loss on a line 30 ms or more away became one.
+const REPAIR_WAIT_MS: u32 = 300;
 
 /// webrtcbin's stats, waiting at most [`STATS_WAIT`].
 pub(super) fn webrtcbin_stats(webrtcbin: &gst::Element) -> Option<Vec<gst::Structure>> {
@@ -189,8 +228,8 @@ pub(crate) fn receive_buffer_is_small() -> bool {
 /// the stream lost 185 packets), and every drop became a PLI and another
 /// keyframe. webrtcbin exposes no socket, so this finds it by port among this
 /// process's descriptors. Returns the size the kernel reports afterwards.
-pub(super) fn widen_receive_buffer(port: u16) -> Option<usize> {
-    udp_sockets_on(port)
+pub(super) fn widen_receive_buffer(webrtcbin: &gst::Element, port: u16) -> Option<usize> {
+    super::super::ice::sockets_on(webrtcbin, port)
         .iter()
         .filter_map(|fd| {
             let socket = socket2::SockRef::from(fd);
@@ -199,33 +238,6 @@ pub(super) fn widen_receive_buffer(port: u16) -> Option<usize> {
         })
         .max()
         .inspect(|size| GRANTED_RECEIVE_BYTES.store(*size, std::sync::atomic::Ordering::Relaxed))
-}
-
-/// This process's UDP sockets bound to `port`, duplicated.
-pub(super) fn udp_sockets_on(port: u16) -> Vec<std::os::fd::OwnedFd> {
-    let Ok(entries) = std::fs::read_dir("/proc/self/fd") else {
-        return Vec::new();
-    };
-    entries
-        .flatten()
-        .filter_map(|entry| entry.file_name().to_str()?.parse::<i32>().ok())
-        // SAFETY: borrowed only to duplicate it at once; a descriptor closed
-        // in between fails the duplication.
-        .filter_map(|fd| {
-            unsafe { std::os::fd::BorrowedFd::borrow_raw(fd) }
-                .try_clone_to_owned()
-                .ok()
-        })
-        .filter(|fd| {
-            let socket = socket2::SockRef::from(fd);
-            socket.r#type().ok() == Some(socket2::Type::DGRAM)
-                && socket
-                    .local_addr()
-                    .ok()
-                    .and_then(|address| address.as_socket())
-                    .is_some_and(|address| address.port() == port)
-        })
-        .collect()
 }
 
 /// The kind (`video`, `audio`) of the m-section that lists `ssrc`.
@@ -240,6 +252,18 @@ fn media_kind_of_ssrc(sdp: &str, ssrc: u32) -> Option<&str> {
         }
     }
     None
+}
+
+/// The kind of the m-section whose payload types include `payload`: `m=<kind> <port> <proto> <pt> <pt>…`.
+pub(super) fn media_kind_of_payload(sdp: &str, payload: u8) -> Option<&str> {
+    sdp.lines().find_map(|line| {
+        let mut words = line.strip_prefix("m=")?.split_ascii_whitespace();
+        let kind = words.next()?;
+        words
+            .skip(2)
+            .any(|known| known.parse() == Ok(payload))
+            .then_some(kind)
+    })
 }
 
 /// How long a stats request may take before the reading is given up.

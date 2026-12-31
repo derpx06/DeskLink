@@ -28,7 +28,7 @@ use uuid::Uuid;
 use super::device_info::DeviceInfo;
 
 mod cleanup;
-mod files;
+pub(crate) mod files;
 mod screen_approvals;
 mod settings;
 use cleanup::*;
@@ -184,6 +184,15 @@ fn now_millis() -> u128 {
 /// Settings that features removed in 0.3 stored (dropped on load; every other
 /// unknown key is kept for a build that knows it).
 const REMOVED_SETTING_KEYS: [&str; 3] = ["run_commands", "call_audio", "call_audio_devices"];
+
+/// The certificate `device_id` is paired with, read from the settings file: for a caller with no [`Config`] at hand.
+#[cfg_attr(not(windows), allow(dead_code))]
+pub(crate) fn certificate_on_disk(device_id: &str) -> Option<String> {
+    let bytes = fs::read(config_dir().join("config.json")).ok()?;
+    let stored: serde_json::Value = serde_json::from_slice(&bytes).ok()?;
+    let device = stored.get("trusted_devices")?.get(device_id)?;
+    Some(device.get("certificate_pem")?.as_str()?.to_string())
+}
 
 impl Config {
     pub fn load() -> Result<Self, String> {

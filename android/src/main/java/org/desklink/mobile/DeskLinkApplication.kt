@@ -386,6 +386,7 @@ class DeskLinkApplication : Application() {
             discard = { message, error -> Log.w("DeskLink/Terminal", message, error) },
             password = sessionPasswords.computeIfAbsent(id) { AtomicReference() },
             onJobFinished = { finished -> org.desklink.mobile.plugins.terminal.TerminalAttentionNotifier.jobFinished(this, id, finished) },
+            onNoneLeft = { org.desklink.mobile.plugins.terminal.TerminalAttentionBadge.clear(id) },
         ).also { client ->
             // The live-session notification follows the attached sessions, whoever changed them.
             // The job lives exactly as long as the client (shutDownTerminalClient).

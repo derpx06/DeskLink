@@ -806,13 +806,19 @@ pub(crate) fn forget_in(dir: &Path, device_id: &str) {
     GENERATION.fetch_add(1, Ordering::Relaxed);
 }
 
+/// By name, as a phone lists them: a contact that is only a number comes after every name.
+fn by_name(contact: &Contact) -> (bool, String) {
+    let named = contact.name.starts_with(char::is_alphabetic);
+    (!named, contact.name.to_lowercase())
+}
+
 /// `device_id`'s contacts, by name.
 pub(crate) fn list(device_id: &str) -> Vec<Contact> {
     let mut contacts: Vec<Contact> = with_book(device_id, |book, _| {
         book.contacts.values().cloned().collect()
     })
     .unwrap_or_default();
-    contacts.sort_by_cached_key(|contact| contact.name.to_lowercase());
+    contacts.sort_by_cached_key(by_name);
     contacts
 }
 
@@ -836,7 +842,7 @@ pub(crate) fn list_for_search(device_id: &str) -> Vec<Contact> {
             .collect()
     })
     .unwrap_or_default();
-    contacts.sort_by_cached_key(|contact| contact.name.to_lowercase());
+    contacts.sort_by_cached_key(by_name);
     contacts
 }
 
@@ -919,6 +925,15 @@ mod tests {
         ONE_STORE
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner())
+    }
+
+    #[test]
+    fn names_come_before_bare_numbers() {
+        let mut names = ["+46 70", "mara", "Åsa", "0123", "Ben"]
+            .map(|name| parse_vcard("u", &format!("FN:{name}\nTEL:1")).unwrap());
+        names.sort_by_cached_key(by_name);
+        let names = names.map(|contact| contact.name);
+        assert_eq!(names, ["Ben", "mara", "Åsa", "+46 70", "0123"]);
     }
 
     #[test]
@@ -1257,7 +1272,6 @@ X-UNKNOWN:ignored\r\nREV:2026-10-01T10:00:00Z\r\nEND:VCARD\r\n";
 
     #[test]
     fn the_cache_is_encrypted_private_and_bound_to_its_phone() {
-        use std::os::unix::fs::PermissionsExt;
         let dir = std::env::temp_dir().join(format!("desklink-contacts-{}", uuid::Uuid::new_v4()));
         let mut book = Book::default();
         book.contacts.insert(
@@ -1272,10 +1286,14 @@ X-UNKNOWN:ignored\r\nREV:2026-10-01T10:00:00Z\r\nEND:VCARD\r\n";
             !String::from_utf8_lossy(&raw).contains("Secret"),
             "not plain text"
         );
-        let mode = |path: &Path| std::fs::metadata(path).unwrap().permissions().mode() & 0o777;
-        assert_eq!(mode(&path), 0o600);
-        assert_eq!(mode(&dir.join("key")), 0o600);
-        assert_eq!(mode(&dir), 0o700);
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let mode = |path: &Path| std::fs::metadata(path).unwrap().permissions().mode() & 0o777;
+            assert_eq!(mode(&path), 0o600);
+            assert_eq!(mode(&dir.join("key")), 0o600);
+            assert_eq!(mode(&dir), 0o700);
+        }
         assert_eq!(
             load(&dir, "phone-1").unwrap().contacts["a"].name,
             "Secret Name"

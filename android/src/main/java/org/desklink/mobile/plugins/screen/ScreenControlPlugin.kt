@@ -77,6 +77,15 @@ class ScreenControlPlugin : Plugin() {
      * clears this, and repeats the request. */
     var passwordPrompt by mutableStateOf<PasswordPrompt?>(null)
 
+    /** The certificate of another full-control helper than the one remembered for this computer: the viewer asks the person about it. */
+    var changedHelper by mutableStateOf<ByteArray?>(null)
+
+    /** Full control's helper itself said that one of Windows' own screens is shown (the lock screen, a permission prompt). */
+    var windowsScreen by mutableStateOf(false)
+
+    /** Full control ended while the screen is shown: said once, for the input is not sealed any more. */
+    var fullControlEnded by mutableStateOf(false)
+
     /** [control]: the refused request was for control, not the view. */
     data class PasswordPrompt(val wrong: Boolean, val control: Boolean)
     private val frameSeen = AtomicBoolean(false)
@@ -108,8 +117,9 @@ class ScreenControlPlugin : Plugin() {
         // handover, so clearing it here wiped every desktop picture before it
         // started — frames decoded, renderer never fed. The coordinator clears
         // it when the peer closes.
+        // Nor the status: an open viewer still shows why its view ended, and it is every device's (another one unloading
+        // blanked it, which the viewer took for "connecting" and showed a spinner for good).
         resetView()
-        latestStatus = ""
         super.onDestroy()
     }
 
@@ -210,8 +220,12 @@ class ScreenControlPlugin : Plugin() {
 
     fun clearOffer() { offeredBy = null }
 
+    /** The view ended: a frame still on its way must not bring it back and cover the reason with "Waiting". */
+    @Volatile private var viewOver = false
+
     /** First frame of the current view reached a renderer. */
     private fun noteRemoteFrame() {
+        if (viewOver) return
         lastFrameAt = android.os.SystemClock.elapsedRealtime()
         if (frameSeen.compareAndSet(false, true)) {
             Log.i(TAG, "First desktop frame ${viewRequestedAt?.let { ViewWait.clockMs() - it } ?: -1} ms after the view request")
@@ -227,6 +241,7 @@ class ScreenControlPlugin : Plugin() {
 
     fun onRemoteScreenRequesting() {
         remoteControlEnabled = false
+        viewOver = false
         resetView()
         viewRequestedAt = ViewWait.clockMs()
         latestStatus = context.getString(R.string.remote_screen_requesting)
@@ -247,13 +262,17 @@ class ScreenControlPlugin : Plugin() {
         }
         if (screenCount != null) remoteScreenCount = screenCount
         if (screenIndex != null) remoteScreenIndex = screenIndex
+        viewOver = false
         if (!frameSeen.get()) {
             latestStatus = context.getString(R.string.remote_screen_waiting_frame)
         }
     }
 
+    /** The computer is locked: asking for control goes on meanwhile and must not hide it. */
+    val pausedByLock get() = latestStatus == context.getString(R.string.remote_screen_paused)
+
     fun onRemoteControlRequesting() {
-        latestStatus = context.getString(R.string.remote_control_requesting)
+        if (!pausedByLock) latestStatus = context.getString(R.string.remote_control_requesting)
     }
 
     fun onRemoteControlGranted() {
@@ -291,7 +310,7 @@ class ScreenControlPlugin : Plugin() {
 
     /** The phone could not ask (no live view yet, link not ready): not a refusal, so nothing sticks and asking goes on. */
     fun onRemoteControlUnavailable() {
-        if (!remoteControlEnabled) latestStatus = context.getString(R.string.remote_control_requesting)
+        if (!remoteControlEnabled && !pausedByLock) latestStatus = context.getString(R.string.remote_control_requesting)
     }
 
     /** A view or control request was refused for the session password. A lockout is only shown:
@@ -324,6 +343,7 @@ class ScreenControlPlugin : Plugin() {
 
     /** The view is over (released, denied, failed, or the connection went). */
     fun onRemoteSessionEnded(reason: String? = null) {
+        viewOver = true
         remoteControlEnabled = false
         resetView()
         latestStatus = reason?.takeIf(String::isNotBlank)
@@ -383,6 +403,9 @@ class ScreenControlPlugin : Plugin() {
     }
 
     private fun resetView() {
+        changedHelper = null
+        windowsScreen = false
+        fullControlEnded = false
         remoteControlRefused = false
         controlDenial = null
         desktopTextFocus = DesktopTextFocus()
@@ -426,7 +449,7 @@ class ScreenControlPlugin : Plugin() {
                 }
                 screenSessionActive = false
                 remoteControlEnabled = false
-                latestStatus = ""
+                latestStatus = context.getString(R.string.remote_screen_stopped)
             }
         }
         return np.type in SCREEN_PACKET_TYPES
@@ -438,6 +461,7 @@ class ScreenControlPlugin : Plugin() {
         quality: Int = DEFAULT_QUALITY
     ) {
         screenSessionActive = true
+        viewOver = false
         remoteControlEnabled = false
         latestStatus = context.getString(R.string.remote_screen_requesting)
         device.sendPacket(
@@ -747,6 +771,9 @@ class ScreenControlPlugin : Plugin() {
 
         var latestStatus: String by mutableStateOf("")
             private set
+
+        /** The view could not be asked for: the device is out of reach, so it has no plugin to say it. */
+        fun unreachable(why: String) { latestStatus = why }
 
         /** Each device's loaded plugin, as Compose state. */
         private val current = androidx.compose.runtime.mutableStateMapOf<String, ScreenControlPlugin>()

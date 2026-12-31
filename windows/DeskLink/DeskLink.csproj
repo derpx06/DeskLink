@@ -1,0 +1,58 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows10.0.26100.0</TargetFramework>
+    <TargetPlatformMinVersion>10.0.17763.0</TargetPlatformMinVersion>
+    <RootNamespace>DeskLink</RootNamespace>
+    <AssemblyName>DeskLink</AssemblyName>
+    <Version>0.3.0</Version>
+    <Platforms>x64;ARM64</Platforms>
+    <RuntimeIdentifiers>win-x64;win-arm64</RuntimeIdentifiers>
+    <RuntimeIdentifier Condition="'$(RuntimeIdentifier)' == '' and '$(Platform)' == 'ARM64'">win-arm64</RuntimeIdentifier>
+    <RuntimeIdentifier Condition="'$(RuntimeIdentifier)' == ''">win-x64</RuntimeIdentifier>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <UseWinUI>true</UseWinUI>
+    <ApplicationIcon>Assets\DeskLink.ico</ApplicationIcon>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <!-- Everything comes with the app: a computer needs nothing installed first. -->
+    <WindowsPackageType>None</WindowsPackageType>
+    <!-- Not for a package: without it "publish" leaves out DeskLink.pri, every screen of the app. -->
+    <EnableMsixTooling>true</EnableMsixTooling>
+    <WindowsAppSDKSelfContained>true</WindowsAppSDKSelfContained>
+    <SelfContained>true</SelfContained>
+    <JsonSerializerIsReflectionEnabledByDefault>false</JsonSerializerIsReflectionEnabledByDefault>
+    <DefineConstants>$(DefineConstants);DISABLE_XAML_GENERATED_MAIN</DefineConstants>
+    <!-- Where desklink_engine.dll, desklink-terminal.exe and desklink-control.exe are. -->
+    <EngineDir Condition="'$(EngineDir)' == ''">..\engine\</EngineDir>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- The parts used, not the whole kit: the rest is 50 MB for artificial intelligence, widgets and search. -->
+    <PackageReference Include="Microsoft.WindowsAppSDK.WinUI" Version="2.7.2" />
+    <PackageReference Include="Microsoft.WindowsAppSDK.Foundation" Version="2.7.2" />
+    <!-- Draws the terminal. -->
+    <PackageReference Include="Microsoft.Graphics.Win2D" Version="1.4.0" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- Twice the size when precompiled, and hardly any of it is used. -->
+    <PublishReadyToRunExclude Include="Microsoft.Windows.SDK.NET.dll" />
+    <!-- The Linux app's own serif. -->
+    <Content Include="..\..\src\fonts\InstrumentSerif-*.ttf" Link="Assets\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="Assets\**" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+  <ItemGroup>
+    <None Include="$(EngineDir)desklink_engine.dll;$(EngineDir)desklink-terminal.exe;$(EngineDir)desklink-control.exe" Link="%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+  <!-- Lists without a layout of their own share one hidden in WinUI, which can be gone when the next page needs it
+       (seen after the display's scaling changed): that page then cannot be made and DeskLink ends. -->
+  <Target Name="ListsHaveALayout" BeforeTargets="BeforeBuild">
+    <ItemGroup><LookedAt Include="**\*.xaml" Exclude="bin\**;obj\**" /></ItemGroup>
+    <ItemGroup>
+      <WithoutLayout Include="%(LookedAt.FullPath)" Condition="$([System.Text.RegularExpressions.Regex]::IsMatch($([System.IO.File]::ReadAllText('%(LookedAt.FullPath)')), '&lt;ItemsRepeater(\s[^&gt;]*)?&gt;(?!\s*&lt;ItemsRepeater\.Layout)'))" />
+    </ItemGroup>
+    <Error Condition="'@(WithoutLayout)' != ''" Text="An ItemsRepeater without an ItemsRepeater.Layout in @(WithoutLayout->'%(Filename)')" />
+  </Target>
+</Project>

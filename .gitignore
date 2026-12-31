@@ -4,7 +4,9 @@
 /build-flatpak/
 /.flatpak-builder/
 /core/target/
+/engine/target/
 /.worktrees/
 /target-lean/
 website/assets-src/
 __pycache__/
+/control/target/

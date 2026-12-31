@@ -32,8 +32,12 @@ pub(crate) fn strip_isolates(text: &str) -> String {
 pub(crate) fn ltr_run(text: &str) -> String {
     // GTK's statics may only be asked on its thread, after it started: a
     // plain thread (a test, the tray's bus) gets LTR, as no window is shown.
+    #[cfg(target_os = "linux")]
     let rtl = gtk::is_initialized_main_thread()
         && gtk::Widget::default_direction() == gtk::TextDirection::Rtl;
+    // Other systems' text boxes keep such a run together by themselves.
+    #[cfg(not(target_os = "linux"))]
+    let rtl = false;
     ltr_run_for(text, rtl)
 }
 

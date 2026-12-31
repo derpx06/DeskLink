@@ -84,15 +84,7 @@ thread_local! {
 }
 
 /// The top bar on this desktop, for Settings.
-#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
-pub enum ExtensionStatus {
-    Active,
-    /// Written for this user; GNOME loads it at the next login.
-    NeedsLogin,
-    Off,
-    /// The running GNOME Shell is newer than this DeskLink's extension supports.
-    OutOfDate,
-}
+pub use crate::present::needs::ExtensionStatus;
 
 pub fn extension_status() -> ExtensionStatus {
     status_of(

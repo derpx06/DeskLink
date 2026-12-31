@@ -39,6 +39,7 @@ use adw::subclass::prelude::*;
 use gtk::{gio, glib};
 
 use crate::device_links::daemon::DaemonHandle;
+use crate::present::messages;
 use crate::DesklinkWindow;
 
 mod actions;
@@ -46,16 +47,16 @@ mod indicator;
 pub(crate) use crate::notice_text;
 mod shortcuts;
 mod styles;
+mod tell;
 use styles::*;
+pub(crate) use tell::tell;
 
 // The crate-facing surface (everything else stays inside).
 #[cfg(test)]
 pub(crate) use styles::modern_css;
 #[cfg(test)]
 pub(crate) use styles::STYLESHEETS;
-pub(crate) use styles::{
-    appearance_scheme, load_appearance, reload_styles, save_appearance, token_color,
-};
+pub(crate) use styles::{appearance_scheme, reload_styles, token_color};
 
 /// The key bindings (detailed action, accelerator), besides the page keys of
 /// `window::PAGE_ACCELS`. The shortcuts dialog lists these; a test reads both.
@@ -156,7 +157,7 @@ mod imp {
                     crate::device_links::private_fs::tighten_tree(
                         &crate::device_links::config::desklink_config_root(),
                     );
-                    if let Some(dir) = crate::crash_dir() {
+                    if let Some(dir) = crate::crash::crash_dir() {
                         crate::device_links::private_fs::tighten_tree(&dir);
                     }
                     crate::device_links::private_fs::tighten_tree(
@@ -187,8 +188,7 @@ mod imp {
             self.hold.replace(Some(obj.hold()));
             obj.start_session_indicator();
             crate::bucket_progress::start(&obj);
-            obj.watch_network();
-            obj.watch_resume();
+            obj.watch_signs();
             crate::startup("indicators and network watch ready");
             for (action, accel) in ACCELS {
                 obj.set_accels_for_action(action, &[accel]);
@@ -218,6 +218,15 @@ mod imp {
             install_brand_styles();
             round_when_composited();
             crate::startup("styles and fonts ready");
+            // Started at login no window is asked for, and it is the window
+            // that says what a phone sends (calls, notifications, pairing,
+            // errors): made now, not shown, as after closing it.
+            let app = self.obj().downgrade();
+            glib::idle_add_local_once(move || {
+                if let Some(app) = app.upgrade() {
+                    app.main_window();
+                }
+            });
             // A logout, a reboot or `kill` quits like File > Quit does, so
             // glide gives the pointer back on the way out.
             // (Not GLib's signal sources: they run on the main loop, so a
@@ -332,42 +341,6 @@ mod imp {
     impl AdwApplicationImpl for DesklinkApplication {}
 }
 
-/// A web link's host, for a button ("Open example.com").
-fn link_host(url: &str) -> &str {
-    let rest = url
-        .split_once(':')
-        .map_or(url, |(_, rest)| rest)
-        .trim_start_matches('/');
-    let host = rest.split(['/', '?', '#']).next().unwrap_or(rest);
-    let host = host.rsplit('@').next().unwrap_or(host);
-    if host.is_empty() {
-        "link"
-    } else {
-        host
-    }
-}
-
-/// The held-links notification's (title, body).
-fn held_links_words(phone: &str, links: &[String]) -> (String, String) {
-    let title = match links.len() {
-        1 => format!("1 more link from {phone}"),
-        n => format!("{n} more links from {phone}"),
-    };
-    let hosts: Vec<&str> = links
-        .iter()
-        .rev()
-        .take(3)
-        .map(|url| link_host(url))
-        .collect();
-    (
-        title,
-        format!(
-            "Not opened yet, so they do not fill the screen: {}",
-            hosts.join(", ")
-        ),
-    )
-}
-
 /// `DESKLINK_DEBUG`: the moment the window's first frame is on screen
 /// (the frame clock's first `after-paint`), the number a launch is judged by.
 fn first_paint(window: &DesklinkWindow) {
@@ -382,53 +355,6 @@ fn first_paint(window: &DesklinkWindow) {
             clock.disconnect(id);
         }
     })));
-}
-
-/// Which phones' "approve it at this computer" notices to post and which to
-/// take down, given the phones waiting now and those already announced.
-fn approval_changes(
-    waiting: &[String],
-    shown: &mut std::collections::HashSet<String>,
-) -> (Vec<String>, Vec<String>) {
-    let gone: Vec<String> = shown
-        .iter()
-        .filter(|device| !waiting.contains(device))
-        .cloned()
-        .collect();
-    for device in &gone {
-        shown.remove(device);
-    }
-    let fresh = waiting
-        .iter()
-        .filter(|device| shown.insert((*device).clone()))
-        .cloned()
-        .collect();
-    (fresh, gone)
-}
-
-/// The phone Glide's "Capture Input" dialog is up for, if it is.
-fn glide_waiting(asking: bool, phone: Option<String>) -> Vec<String> {
-    phone.filter(|_| asking).into_iter().collect()
-}
-
-/// The Bucket questions (a phone asked, the desk has not turned it on) not
-/// yet told about: each is returned once. `told` forgets a question once it is
-/// gone, so a phone that asks again later is told again.
-fn new_bucket_questions(
-    offers: &[crate::device_links::folders::Offer],
-    told: &mut std::collections::HashSet<String>,
-) -> Vec<crate::device_links::folders::Offer> {
-    told.retain(|device| {
-        offers
-            .iter()
-            .any(|offer| offer.bucket && &offer.device == device)
-    });
-    offers
-        .iter()
-        .filter(|offer| offer.bucket)
-        .filter(|offer| told.insert(offer.device.clone()))
-        .cloned()
-        .collect()
 }
 
 /// GTK picks a window's frame once, when it is first shown: opened before the
@@ -468,31 +394,14 @@ impl DesklinkApplication {
             .build()
     }
 
-    /// The one notification for the web links held from `device_id`: "N
-    /// more links from <phone>", an Open button for each of the newest
-    /// three; withdrawn when none is left.
     /// Brings the main window up (a dialog on a hidden window is never seen).
     pub(crate) fn raise_main_window(&self) {
         present_window(&self.main_window());
     }
 
+    /// The one notification for the web links held from `device_id`; withdrawn when none is left.
     pub(crate) fn show_held_links(&self, device_id: &str) {
-        let id = format!("held-links-{device_id}");
-        let Some((phone, links)) = crate::device_links::daemon::held_links(device_id) else {
-            self.withdraw_notification(&id);
-            return;
-        };
-        let (title, body) = held_links_words(&phone, &links);
-        let notification = crate::application::desk_notification(&title);
-        notification.set_body(Some(&body));
-        for url in links.iter().rev().take(3) {
-            notification.add_button_with_target_value(
-                &format!("Open {}", link_host(url)),
-                "app.open-held-link",
-                Some(&(device_id, url.as_str()).to_variant()),
-            );
-        }
-        self.send_notification(Some(&id), &notification);
+        self.tell(messages::held_links(device_id));
     }
 
     /// Like [`Self::dial_with`], for a text message.
@@ -660,69 +569,30 @@ impl DesklinkApplication {
     /// the window, the tray). Only an ask that is waiting turns anything on,
     /// and only from this click: a phone's packet never does.
     pub(crate) fn answer_ask(&self, device: &str, key: &str, allow: bool) {
-        use crate::device_links::daemon::DaemonCommand;
-        // What lets a phone into the terminals, the unlock or the screen is not
-        // granted from a lock screen's notification button: the ask stays.
-        if allow
-            && matches!(key, "terminalAccess" | "unlockNearby" | "control")
-            && crate::desktop_env::locked_sampled() == Some(true)
-        {
-            self.main_window()
-                .show_feature_toast("Unlock this computer to allow that");
-            crate::device_links::asks::post_again(device, key);
-            return;
-        }
-        let Some(key) = crate::device_links::asks::take_incoming(device, key) else {
-            // Nothing is turned on for a request that is gone (the gate holds); the click says so.
-            self.main_window()
-                .show_feature_toast("That request has expired");
-            return;
-        };
-        self.withdraw_notification(&crate::device_links::asks::notice_id(device, key));
-        if !allow {
-            crate::device_links::asks::note_declined_here(device, key);
-            crate::device_links::desk_features::push_declined(device, key);
-            return;
-        }
+        use crate::device_links::asks::{self, Answered};
         let Some(daemon) = self.daemon_handle() else {
             return;
         };
-        let id = device.to_string();
-        match key {
-            "terminalAccess" => daemon.send(DaemonCommand::SetTerminalAccess(id, true)),
-            "unlockNearby" => daemon.send(DaemonCommand::SetUnlockNearby(id, true)),
-            "galleryAccepted" => daemon.send(DaemonCommand::SetGalleryAccept(id, true)),
-            "keepAwakeAllowed" => daemon.send(DaemonCommand::SetKeepAwakeFrom(id, true)),
-            "dndSync" => daemon.send(DaemonCommand::SetDndShare(id, true)),
-            "glide" => {
-                let devices = daemon.devices();
-                if let Some(words) = crate::device_links::glide::moved_words(
-                    crate::device_links::config::app_settings()
-                        .glide
-                        .as_ref()
-                        .map(|glide| glide.device.as_str()),
-                    &id,
-                    |device| {
-                        devices
-                            .iter()
-                            .find(|view| view.id == device)
-                            .map(|view| view.name.clone())
-                    },
-                ) {
-                    self.main_window().show_feature_toast(&words);
-                }
-                daemon.send(DaemonCommand::SetGlide(
-                    id,
-                    Some(crate::device_links::glide::Edge::Right),
-                ))
-            }
+        let answered = asks::answer(&daemon, device, key, allow);
+        if !matches!(answered, Answered::Locked | Answered::Expired) {
+            self.withdraw_notification(&asks::notice_id(device, key));
+        }
+        match answered {
+            Answered::Locked => self
+                .main_window()
+                .show_feature_toast("Unlock this computer to allow that"),
+            // Nothing is turned on for a request that is gone (the gate holds); the click says so.
+            Answered::Expired => self
+                .main_window()
+                .show_feature_toast("That request has expired"),
+            Answered::Done(None) => {}
+            Answered::Done(Some(words)) => self.main_window().show_feature_toast(&words),
             // A portal grant: Allow opens the desktop's own dialog.
-            "control" => {
+            Answered::Control => {
                 let window = self.main_window();
                 present_window(&window);
                 crate::window::approve_control(&window, device);
             }
-            _ => {}
         }
     }
 
@@ -785,15 +655,11 @@ impl DesklinkApplication {
                     }
                 }
                 CloseAction::Hide => {
-                    // Once, ever: closing did not quit, and nothing said so (J16).
-                    if take_first_hide(&crate::device_links::config::desklink_config_root()) {
-                        let note =
-                            crate::application::desk_notification("DeskLink is still running");
-                        note.set_body(Some(
-                            "Closing the window keeps DeskLink connected in the background. \
-                             Quit it from the tray or the app menu.",
-                        ));
-                        app.send_notification(Some("desklink-background"), &note);
+                    // Closing did not quit, and nothing said so (J16).
+                    if let Some(message) =
+                        messages::first_hide(&crate::device_links::config::desklink_config_root())
+                    {
+                        tell::tell(&app, messages::Tell::Say(message));
                     }
                 }
             }
@@ -858,57 +724,6 @@ pub(crate) fn close_dialog(dialog: adw::Dialog, content: &impl IsA<gtk::Widget>)
     dialog
 }
 
-/// The indicator's line for `device`, if it is using this computer.
-pub(crate) fn session_line(device: &crate::device_links::device::DeviceView) -> Option<String> {
-    use crate::device_links::device::DesktopSession;
-    let screen = match device.desktop_session {
-        DesktopSession::None => None,
-        DesktopSession::Viewing => Some("viewing the screen"),
-        DesktopSession::Controlling => Some("controlling the screen"),
-    };
-    let terminals = match device.terminal_sessions_attached {
-        0 => None,
-        1 => Some("1 terminal".to_string()),
-        count => Some(format!("{count} terminals")),
-    };
-    // Sound is a use of this computer too: its sound or microphone going to
-    // the phone, or the phone's playing here. With the window closed the
-    // top bar and the tray are all that say so.
-    let sound = device.sound.as_ref().and_then(|sound| {
-        match (sound.sending.as_deref(), sound.hearing.as_deref()) {
-            (Some("mic"), _) => Some("sending its microphone"),
-            (Some(_), _) => Some("sending its sound"),
-            (None, Some(_)) if sound.hearing_live => Some("playing the device's sound"),
-            _ => None,
-        }
-    });
-    // An Insert waiting on the phone (a photo, a scan) is a use too.
-    let capture = device
-        .capture
-        .as_ref()
-        .map(|capture| match capture.kind.as_str() {
-            "scan" => "waiting for a scan",
-            "text" => "waiting for text from a picture",
-            "qr" => "waiting for a QR code",
-            _ => "waiting for a photo",
-        });
-    let mut parts: Vec<String> = Vec::new();
-    parts.extend(screen.map(str::to_string));
-    if let Some(terminals) = terminals {
-        parts.push(if screen.is_some() {
-            terminals
-        } else {
-            format!("using {terminals}")
-        });
-    }
-    parts.extend(sound.map(str::to_string));
-    parts.extend(capture.map(str::to_string));
-    if parts.is_empty() {
-        return None;
-    }
-    Some(format!("{} — {}", device.name, parts.join(", ")))
-}
-
 /// Whether `dir` holds a crash report newer than the last one told, marking
 /// it told.
 fn take_unreported_crash(dir: &std::path::Path) -> bool {
@@ -921,7 +736,7 @@ fn take_unreported_crash(dir: &std::path::Path) -> bool {
         .ok();
     let newest = entries
         .flatten()
-        .filter(|entry| crate::is_crash_report(&entry.file_name().to_string_lossy()))
+        .filter(|entry| crate::crash::is_crash_report(&entry.file_name().to_string_lossy()))
         .filter_map(|entry| entry.metadata().ok()?.modified().ok())
         .max();
     let Some(newest) = newest else {
@@ -964,17 +779,6 @@ pub(crate) fn close_action(way_back: bool, can_notify: bool, repeated: bool) -> 
 /// True the first time it is called for `told` (and remembers it).
 fn take_hide_notice(told: &mut bool) -> bool {
     !std::mem::replace(told, true)
-}
-
-/// Whether this is the first time the window was closed (and remembers it):
-/// the note about DeskLink staying in the background is shown once.
-pub(crate) fn take_first_hide(dir: &std::path::Path) -> bool {
-    let marker = dir.join(".background-told");
-    if marker.exists() {
-        return false;
-    }
-    let _ = std::fs::create_dir_all(dir);
-    std::fs::write(&marker, b"").is_ok()
 }
 
 /// What `app.call` may do for whoever activates it (any process on the
@@ -1086,29 +890,10 @@ pub(crate) fn open_on_click(
     }
 }
 
-/// Whether `device` has asked to turn on a Bucket and is waiting for the
-/// answer.
-pub(crate) fn bucket_ask_pending(
-    offers: &[crate::device_links::folders::Offer],
-    device: &str,
-) -> bool {
-    offers
-        .iter()
-        .any(|offer| offer.bucket && offer.device == device)
-}
-
-#[cfg(test)]
-mod approval_notice_tests;
-#[cfg(test)]
-mod bucket_ask_tests;
 #[cfg(test)]
 mod call_action_tests;
 #[cfg(test)]
 mod close_tests;
-#[cfg(test)]
-mod first_hide_tests;
-#[cfg(test)]
-mod held_links_tests;
 #[cfg(test)]
 mod primary_only_tests;
 #[cfg(test)]

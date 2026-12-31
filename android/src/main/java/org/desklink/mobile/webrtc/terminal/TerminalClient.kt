@@ -135,6 +135,8 @@ class TerminalClient(
     private val password: AtomicReference<String?> = AtomicReference(),
     /** Called on the client thread for each `finished` event; the notifier decides whether to alert. */
     private val onJobFinished: (TerminalJobFinished) -> Unit = {},
+    /** The computer has no terminal at all: nothing there can need the person any more. */
+    private val onNoneLeft: () -> Unit = {},
 ) {
     private class Session(val id: String) {
         var info: TerminalSessionInfo? = null
@@ -496,6 +498,7 @@ class TerminalClient(
                 launchers = control.launchers.orEmpty()
                 folders = control.folders.orEmpty()
                 val listed = control.sessions.orEmpty()
+                if (listed.isEmpty()) onNoneLeft()
                 val ids = listed.map { it.terminalId }.toSet()
                 sessions.values.filter { it.id !in ids }.forEach { markGone(it) }
                 listed.forEach { info ->

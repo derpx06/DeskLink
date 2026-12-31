@@ -334,7 +334,7 @@ impl Rig {
             super::super::file_lane::LaneTarget,
         )>,
     ) -> Self {
-        let base = std::env::temp_dir().join(format!(
+        let base = temp_root().join(format!(
             "desklink-v2-{label}-{}",
             uuid::Uuid::new_v4().simple()
         ));
@@ -527,7 +527,7 @@ impl Hand {
     }
 
     fn with_peer(label: &str, peer: &str) -> Self {
-        let base = std::env::temp_dir().join(format!(
+        let base = temp_root().join(format!(
             "desklink-v2-hand-{label}-{}",
             uuid::Uuid::new_v4().simple()
         ));
@@ -674,8 +674,13 @@ fn pull_after_blocks(rig: &Rig, blocks: usize) {
     }));
 }
 
+/// The folder for temporary files under its full name, as the store gives it: Windows may say `RUNNER~1`.
+fn temp_root() -> PathBuf {
+    crate::sys::real_path(&std::env::temp_dir()).unwrap()
+}
+
 fn scratch(label: &str) -> PathBuf {
-    std::env::temp_dir().join(format!(
+    temp_root().join(format!(
         "desklink-{label}-{}",
         uuid::Uuid::new_v4().simple()
     ))

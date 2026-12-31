@@ -33,6 +33,8 @@ object WebRtcFeatureProfile {
         DeskLinkProtocol.PACKET_TYPE_CONTACTS_REQUEST_VCARDS_BY_UIDS,
         DeskLinkProtocol.PACKET_TYPE_CONTACTS_RESPONSE_UIDS_TIMESTAMPS,
         DeskLinkProtocol.PACKET_TYPE_CONTACTS_RESPONSE_VCARDS,
+        // Full control: the handshake with a Windows computer's helper, both ways.
+        DeskLinkProtocol.PACKET_TYPE_CONTROL,
         DeskLinkProtocol.PACKET_TYPE_FINDMYPHONE_REQUEST,
         // Fix requests (docs/HEALTH.md): both ways, a request for the person to fix one named requirement; advertised with fixrequest.v1.
         DeskLinkProtocol.PACKET_TYPE_FIX_REQUEST,

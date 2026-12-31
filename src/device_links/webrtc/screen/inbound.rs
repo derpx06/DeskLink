@@ -308,6 +308,7 @@ impl Drop for ScreenStreamInner {
 }
 
 impl ScreenStream {
+    #[cfg(target_os = "linux")]
     /// The GTK paintable this stream renders into.
     ///
     /// Must be called on the main thread — the returned object belongs to GTK.
@@ -321,16 +322,16 @@ impl ScreenStream {
             .flatten()
     }
 
+    /// What draws the picture, for `desk_screen` to hand to the window.
+    #[cfg(not(target_os = "linux"))]
+    pub(crate) fn sink(&self) -> Option<&gst::Element> {
+        (!self.inner.stopped.load(Ordering::Acquire)).then_some(&self.inner.sink)
+    }
+
     /// Asks the sender for a keyframe the way a decoder does (an upstream
     /// `GstForceKeyUnit`, which the RTP session turns into a PLI).
     pub(crate) fn request_keyframe(&self) -> bool {
-        self.inner
-            .source_pad
-            .send_event(gst::event::CustomUpstream::new(
-                gst::Structure::builder("GstForceKeyUnit")
-                    .field("all-headers", true)
-                    .build(),
-            ))
+        self.inner.source_pad.send_event(full_picture_wanted())
     }
 
     /// How long ago the last decoded frame entered the display sink
@@ -473,12 +474,12 @@ fn build_incoming_video(pipeline: &gst::Pipeline, pad: &gst::Pad) -> Result<Scre
     #[cfg(test)]
     let sink_factory = SINK_FACTORY.with(std::cell::Cell::get);
     #[cfg(not(test))]
-    let sink_factory = "gtk4paintablesink";
+    let sink_factory = crate::device_links::webrtc::desk_screen::PICTURE_SINK;
     let sink = gst::ElementFactory::make(sink_factory)
         .property("sync", false)
         .build()
         .map_err(|error| {
-            format!("DeskLink screen display needs the GStreamer gtk4paintablesink plugin: {error}")
+            format!("DeskLink screen display needs the GStreamer {sink_factory} plugin: {error}")
         })?;
 
     pipeline
@@ -644,10 +645,46 @@ fn build_incoming_video(pipeline: &gst::Pipeline, pad: &gst::Pad) -> Result<Scre
         }
     });
 
+    let view = Arc::downgrade(&inner);
+    ask_until_shown(pad, move || {
+        view.upgrade().is_none_or(|view| {
+            view.stopped.load(Ordering::Acquire) || view.shown.load(Ordering::Relaxed) > 0
+        })
+    });
     if crate::debug_logging() {
         watch_inbound(pad, &inner);
     }
     Ok(ScreenStream { inner })
+}
+
+/// Asks for a full picture while packets arrive and none has been shown: after a second, then less and less often.
+/// The decoder asks for itself, but it is only built once a first full picture came through whole; on a line that
+/// loses packets it did not, and the window stayed black with nobody asking. `over`: one is shown, or the view closed
+/// (the pad outlives it, and every later view of the phone was asked for full pictures by those before it).
+pub(super) fn ask_until_shown(pad: &gst::Pad, over: impl Fn() -> bool + Send + Sync + 'static) {
+    let next = Mutex::new((None, std::time::Duration::from_secs(1)));
+    pad.add_probe(gst::PadProbeType::BUFFER, move |pad, _| {
+        if over() {
+            return gst::PadProbeReturn::Remove;
+        }
+        let now = std::time::Instant::now();
+        let mut next = next.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+        let (due, wait) = &mut *next;
+        if now >= *due.get_or_insert(now + *wait) {
+            *wait = (*wait * 2).min(std::time::Duration::from_secs(8));
+            *due = Some(now + *wait);
+            pad.send_event(full_picture_wanted());
+        }
+        gst::PadProbeReturn::Ok
+    });
+}
+
+fn full_picture_wanted() -> gst::Event {
+    gst::event::CustomUpstream::new(
+        gst::Structure::builder("GstForceKeyUnit")
+            .field("all-headers", true)
+            .build(),
+    )
 }
 
 /// What this desk has received from the phone's video stream so far.
@@ -748,7 +785,7 @@ pub(crate) fn frame_dir() -> Option<&'static std::path::Path> {
             return None;
         }
         let dir = std::path::PathBuf::from(std::env::var_os("DESKLINK_FRAME_DIR")?);
-        if private_dir(&dir) {
+        if crate::sys::is_own_dir(&dir) {
             Some(dir)
         } else {
             eprintln!(
@@ -761,15 +798,6 @@ pub(crate) fn frame_dir() -> Option<&'static std::path::Path> {
     .as_deref()
 }
 
-/// A directory itself (not a link to one), owned by this user, with no group
-/// or other write permission.
-pub(super) fn private_dir(dir: &std::path::Path) -> bool {
-    use std::os::unix::fs::MetadataExt;
-    std::fs::symlink_metadata(dir).is_ok_and(|meta| {
-        meta.is_dir() && meta.uid() == unsafe { libc::getuid() } && meta.mode() & 0o022 == 0
-    })
-}
-
 /// Opens `name` in `dir` for this user only (0600), never through a link at
 /// that name: appended to, or emptied first.
 pub(crate) fn open_private(
@@ -777,15 +805,14 @@ pub(crate) fn open_private(
     name: &str,
     append: bool,
 ) -> std::io::Result<std::fs::File> {
-    use std::os::unix::fs::OpenOptionsExt;
-    std::fs::OpenOptions::new()
-        .write(true)
-        .create(true)
-        .append(append)
-        .truncate(!append)
-        .mode(0o600)
-        .custom_flags(libc::O_NOFOLLOW)
-        .open(dir.join(name))
+    crate::sys::no_follow(
+        crate::sys::private_options()
+            .write(true)
+            .create(true)
+            .append(append)
+            .truncate(!append),
+    )
+    .open(dir.join(name))
 }
 
 /// The per-frame record stops growing here (about 300 000 frames).

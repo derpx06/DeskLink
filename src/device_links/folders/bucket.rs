@@ -340,8 +340,8 @@ impl Worker {
                 }
             }
             let name = path.rsplit('/').next().unwrap_or(path);
-            let target = unique_in(&root.join(dest), name);
-            moved |= fs::rename(root.join(path), target).is_ok();
+            let target = unique_in(&place(&root, dest), &on_disk(name));
+            moved |= fs::rename(place(&root, path), target).is_ok();
         }
         tell(&report);
         if moved {
@@ -409,8 +409,8 @@ impl Worker {
                 );
                 removed = true;
             }
-            if fs::symlink_metadata(root.join(path)).is_ok() {
-                removed |= trash(&root.join(path));
+            if fs::symlink_metadata(place(&root, path)).is_ok() {
+                removed |= trash(&place(&root, path));
             }
         }
         // Everything removed on purpose: the empty folder is meant, so the

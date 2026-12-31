@@ -173,6 +173,26 @@ impl DeviceSession {
     }
 }
 
+#[derive(Clone)]
+pub struct SessionBinding {
+    pub device_id: String,
+    pub session_id: SessionId,
+    pub generation: ConnectionGeneration,
+    pub link: Arc<SessionLink>,
+    pub cancellation: Arc<AtomicBool>,
+}
+
+impl std::fmt::Debug for SessionBinding {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter
+            .debug_struct("SessionBinding")
+            .field("device_id", &self.device_id)
+            .field("session_id", &self.session_id)
+            .field("generation", &self.generation)
+            .finish_non_exhaustive()
+    }
+}
+
 #[cfg(test)]
 mod replay_cache_tests {
     use super::ReplayCache;
@@ -211,25 +231,5 @@ mod replay_cache_tests {
         cache.accept("a".to_string());
         cache.clear();
         assert!(cache.accept("a".to_string()));
-    }
-}
-
-#[derive(Clone)]
-pub struct SessionBinding {
-    pub device_id: String,
-    pub session_id: SessionId,
-    pub generation: ConnectionGeneration,
-    pub link: Arc<SessionLink>,
-    pub cancellation: Arc<AtomicBool>,
-}
-
-impl std::fmt::Debug for SessionBinding {
-    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        formatter
-            .debug_struct("SessionBinding")
-            .field("device_id", &self.device_id)
-            .field("session_id", &self.session_id)
-            .field("generation", &self.generation)
-            .finish_non_exhaustive()
     }
 }

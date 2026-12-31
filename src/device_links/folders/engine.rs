@@ -357,11 +357,11 @@ impl Worker {
                     .filter(|(path, entry)| path.starts_with(&below_prefix) && !entry.deleted)
                     .map(|(path, entry)| (path.clone(), entry.clone()))
                     .collect();
-                let target = root.join(folder);
+                let target = place(&root, folder);
                 let tidy = !below.is_empty()
                     && target.is_dir()
                     && below.iter().all(|(path, entry)| {
-                        removals.contains_key(path) && unchanged(&root.join(path), Some(entry))
+                        removals.contains_key(path) && unchanged(&place(&root, path), Some(entry))
                     })
                     && count_below(&target, MAX_BUCKET_ITEMS) == below.len();
                 if tidy && trash(&target) {
@@ -486,7 +486,7 @@ impl Worker {
             // the next scan tells the other side it is still here.
             folder_deletes.sort_by_key(|(path, _)| std::cmp::Reverse(path.len()));
             for (path, entry) in folder_deletes {
-                let target = root.join(&path);
+                let target = place(&root, &path);
                 if !target.exists() || fs::remove_dir(&target).is_ok() {
                     manifest.insert(path, entry);
                 } else if let Some(ours) = manifest.get(&path).cloned() {

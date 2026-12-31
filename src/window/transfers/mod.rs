@@ -11,7 +11,7 @@
 //! are made on a worker thread ([`crate::thumbnails`]).
 //!
 //! Layout: this file holds the rows the page reads, the debug rows, the grid
-//! helpers and the [`Page`]; `model` is what a card says (no widgets), `live` the
+//! helpers and the [`Page`]; `present::files` is what a card says (no widgets), `live` the
 //! moving rows and their timer, `failures` the failed transfers, `cards` the
 //! received and sent rows with previews. No cycles.
 
@@ -31,22 +31,22 @@ use crate::device_links::daemon::{DaemonCommand, DaemonHandle};
 use crate::device_links::device::DeviceView;
 use crate::device_links::transfer_log::LoggedFile;
 use crate::device_links::webrtc::transfer_board::TransferRow;
-use crate::thumbnails::FileKind;
 
 mod cards;
 mod failures;
 mod live;
-mod model;
+use crate::present::files::*;
+use crate::present::when::*;
 use cards::*;
 use failures::*;
 use live::*;
-use model::*;
 
 // What the rest of the module's parent uses (everything else stays inside).
+pub(super) use crate::present::files::{fraction, glyph_for, Filter};
+pub(super) use crate::present::when::when_words;
 pub(super) use cards::{
     card_tile, fill_preview, forget_pictures, reveal_on_hover, size_and_time, size_cell,
 };
-pub(super) use model::{fraction, glyph_for, when_words, Filter};
 
 /// Often enough that a progress bar looks alive, rarely enough to cost nothing.
 const POLL_INTERVAL: Duration = Duration::from_millis(250);
@@ -285,7 +285,7 @@ impl Page {
         }
         choose.set_tooltip_text(Some("Send files to the device (Ctrl+O)"));
 
-        let failures = Failures::new();
+        let failures = FailureList::new();
         let moving = grid();
         moving.set_visible(false);
         moving.set_max_children_per_line(1);
@@ -332,8 +332,6 @@ impl Page {
             .vscrollbar_policy(gtk::PolicyType::Never)
             .propagate_natural_height(true)
             .hexpand(true)
-            // A visible scrollbar is the cue that more chips are beside.
-            .overlay_scrolling(false)
             .build();
         // The chips and, at the end, how the list is ordered (newest first).
         let controls = gtk::Box::builder()
@@ -342,7 +340,9 @@ impl Page {
             .build();
         controls.append(&chips);
         let sort = text("SORT \u{b7} NEWEST", &["dl-micro"]);
-        sort.set_valign(gtk::Align::Center);
+        // As high as a chip, from the top: a narrow row is higher, for the scrollbar.
+        sort.set_valign(gtk::Align::Start);
+        sort.set_height_request(38);
         controls.append(&sort);
 
         let history = gtk::Box::builder()

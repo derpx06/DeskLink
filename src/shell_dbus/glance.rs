@@ -31,16 +31,16 @@ pub(crate) fn devices_json(devices: &[DeviceView]) -> String {
         .map(|device| {
             serde_json::json!({
                 "name": device.name,
-                "words": crate::desk_menu::status_words(device),
+                "words": crate::present::status_words(device),
                 "ready": device.feature_transport_ready && !device.quiet,
                 // Only a live reading: a stale one would read as current.
                 "battery": live_battery(device).map(|b| b.current_charge),
                 "charging": live_battery(device).is_some_and(|b| b.is_charging),
-                "live": crate::application::session_line(device),
+                "live": crate::present::session_line(device),
             })
         })
         .collect();
-    serde_json::json!({ "devices": paired, "summary": crate::desk_menu::tooltip(devices) })
+    serde_json::json!({ "devices": paired, "summary": crate::present::tray::tooltip(devices) })
         .to_string()
 }
 

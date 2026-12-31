@@ -16,7 +16,7 @@ use super::DesklinkWindow;
 use crate::device_links::config::AppSettings;
 use crate::device_links::daemon::{DaemonCommand, DaemonHandle};
 use crate::device_links::device::DeviceView;
-use crate::device_links::relay_link::RELAY_ENABLED;
+use crate::present::settings;
 
 mod appearance;
 mod computer_rows;
@@ -38,16 +38,16 @@ use search::*;
 pub(in crate::window) use appearance::{choose_accent, choose_system_look, choose_theme};
 pub(crate) use groups::show_dialog;
 pub(super) use phone_rows::approve_remote_control;
+pub(super) use settings::GROUPS;
+use settings::PAGES;
 #[cfg(test)]
-pub(super) use search::{fits, SYNONYMS};
-pub(super) use search::{GROUPS, ROWS};
+pub(super) use settings::ROWS;
+#[cfg(test)]
+pub(super) use settings::{fits, SYNONYMS};
 
-/// A switch that follows a setting a phone can also change, and how to read
-/// it. Synced in place each refresh: rebuilding the page would move focus.
-type LiveSwitch = (
-    glib::WeakRef<adw::SwitchRow>,
-    fn(&AppSettings, &str) -> bool,
-);
+/// A switch that follows a setting a phone can also change, and the setting's
+/// key. Synced in place each refresh: rebuilding the page would move focus.
+type LiveSwitch = (glib::WeakRef<adw::SwitchRow>, &'static str);
 
 thread_local! {
     static LIVE: std::cell::RefCell<Vec<LiveSwitch>> = const { std::cell::RefCell::new(Vec::new()) };
@@ -68,19 +68,73 @@ fn toggled(row: &adw::SwitchRow, handler: impl Fn(&adw::SwitchRow) + 'static) {
     });
 }
 
-fn follow(row: &adw::SwitchRow, read: fn(&AppSettings, &str) -> bool) {
-    LIVE.with(|live| live.borrow_mut().push((row.downgrade(), read)));
+fn follow(row: &adw::SwitchRow, key: &'static str) {
+    LIVE.with(|live| live.borrow_mut().push((row.downgrade(), key)));
+}
+
+/// A row that is not a switch, with its words from `present::settings`.
+fn said_row(key: &str, phone: &str) -> adw::ActionRow {
+    let said = settings::said(key, phone);
+    let row = adw::ActionRow::builder()
+        .title(esc(&said.title))
+        .subtitle(esc(&said.line))
+        .build();
+    with_icon(&row, said.icon);
+    row
+}
+
+/// A [`said_row`] that leads somewhere when it is pressed.
+fn link_row(key: &str) -> adw::ActionRow {
+    let row = said_row(key, "");
+    row.set_activatable(true);
+    row.add_suffix(
+        &gtk::Image::builder()
+            .icon_name("desklink-chevron-right-symbolic")
+            .accessible_role(gtk::AccessibleRole::Presentation)
+            .build(),
+    );
+    row
+}
+
+/// The setting `key` of `present::settings`, as a switch that follows it.
+fn switch_row(
+    daemon: &DaemonHandle,
+    settings: &AppSettings,
+    device: Option<&DeviceView>,
+    key: &'static str,
+) -> adw::SwitchRow {
+    let shown = settings::switch(key, settings, device).expect("a key of present::settings");
+    let row = adw::SwitchRow::builder()
+        .title(esc(&shown.title))
+        .subtitle(esc(&shown.line))
+        .subtitle_lines(0)
+        .active(shown.on)
+        .sensitive(!shown.blocked)
+        .build();
+    with_icon(&row, shown.icon);
+    row.update_property(&[gtk::accessible::Property::Description(&shown.line)]);
+    let (daemon, id) = (
+        daemon.clone(),
+        device.map(|device| device.id.clone()).unwrap_or_default(),
+    );
+    toggled(&row, move |row| {
+        if let Some(command) = settings::command(key, &id, row.is_active()) {
+            daemon.send(command);
+        }
+    });
+    follow(&row, key);
+    row
 }
 
 /// Shows changes made from a phone (or anywhere) on the open switches.
 fn sync_live(device_id: &str) {
-    let settings = crate::device_links::config::app_settings();
+    let app = crate::device_links::config::app_settings();
     LIVE.with(|live| {
-        live.borrow_mut().retain(|(row, read)| {
+        live.borrow_mut().retain(|(row, key)| {
             let Some(row) = row.upgrade() else {
                 return false;
             };
-            let value = read(&settings, device_id);
+            let value = settings::is_on(key, &app, device_id);
             if row.is_active() != value {
                 SYNCING.with(|syncing| syncing.set(true));
                 row.set_active(value);
@@ -212,7 +266,7 @@ fn page_key(daemon: &DaemonHandle, device: &DeviceView, approving: bool) -> Stri
         (
             top_bar_key(),
             (0..5)
-                .map(|index| section_status(index, &settings, device, &glide_status))
+                .map(|index| settings::section_status(index, &settings, device, &glide_status))
                 .collect::<Vec<_>>(),
             connection_line(device),
         ),
@@ -239,51 +293,6 @@ fn page_key(daemon: &DaemonHandle, device: &DeviceView, approving: bool) -> Stri
 fn hide_group_header(group: &adw::PreferencesGroup) {
     if let Some(header) = group.first_child().and_then(|inner| inner.first_child()) {
         header.set_visible(false);
-    }
-}
-
-/// What a section is set to now, in one short line for its card.
-fn section_status(
-    index: usize,
-    settings: &AppSettings,
-    device: &DeviceView,
-    glide: &crate::device_links::glide::Status,
-) -> String {
-    use crate::device_links::glide::Availability;
-    let on = |value: bool| if value { "on" } else { "off" };
-    match index {
-        0 => format!(
-            "{} · {} style",
-            if settings.start_at_login.unwrap_or(true) {
-                "Starts at login"
-            } else {
-                "Does not start at login"
-            },
-            match crate::application::load_appearance().as_str() {
-                "light" => "Light",
-                "dark" => "Dark",
-                _ => "System",
-            }
-        ),
-        1 => format!(
-            "Notifications {} · Clipboard {}",
-            on(settings.shows_notifications(&device.id)),
-            on(settings.clipboard_sync)
-        ),
-        2 => match glide.availability {
-            Availability::Available => "Glide is available".to_string(),
-            Availability::Checking => "Checking Glide…".to_string(),
-            Availability::PortalStale => "Glide is waiting for a restart".to_string(),
-            Availability::Unavailable(_) => "Glide is not available here".to_string(),
-        },
-        3 => format!("Terminal access is {}", on(device.terminal_access)),
-        4 => if settings.update_check {
-            "Checks for updates by itself"
-        } else {
-            "Checks only when you ask"
-        }
-        .to_string(),
-        _ => String::new(),
     }
 }
 
@@ -457,37 +466,6 @@ fn side_list(nav: &adw::NavigationView) -> gtk::Widget {
     side.upcast()
 }
 
-/// The six sections of Settings, in order: the index into [`GROUPS`], the
-/// glyph and the one line the list shows under the title.
-const PAGES: [(usize, &str, &str); 6] = [
-    (
-        0,
-        "desklink-device-desktop-symbolic",
-        "Stay awake, start at login, style, tray icon",
-    ),
-    (
-        1,
-        "desklink-share-symbolic",
-        "Notifications, clipboard, calls, sound, files",
-    ),
-    (2, "desklink-mouse-symbolic", "Glide and remote control"),
-    (
-        3,
-        "desklink-lock-symbolic",
-        "Password, terminals, unlock, unpair",
-    ),
-    (4, "desklink-refresh-symbolic", "Check for updates, channel"),
-    (
-        5,
-        "desklink-tune-symbolic",
-        if RELAY_ENABLED {
-            "Away from home, history, checks"
-        } else {
-            "History, checks, crash reports, about"
-        },
-    ),
-];
-
 thread_local! {
     /// The subpage open (an index into [`GROUPS`]) and the view it is in:
     /// a rebuild (a setting changed) puts the person back on the same page.
@@ -530,33 +508,7 @@ thread_local! {
         const { std::cell::RefCell::new(Vec::new()) };
 }
 
-/// The parts of the sections that have several, in the order they are built.
-pub(in crate::window) const SECTION_PARTS: [&[&str]; 6] = [
-    &["Connection", "Appearance", "Desktop integration"],
-    &["Notifications", "Clipboard", "Calls", "Sound", "Files"],
-    &[],
-    &[],
-    &[],
-    &[],
-];
-
-/// A link to `section` ([`GROUPS`]) or, with `part` one of its
-/// [`SECTION_PARTS`], to that part: the one number `Target::Settings` and
-/// [`show_group`] carry. A part nobody built is the section itself.
-pub(in crate::window) fn deep(section: usize, part: &str) -> usize {
-    match SECTION_PARTS[section].iter().position(|p| *p == part) {
-        Some(part) => section | ((part + 1) << 8),
-        None => {
-            debug_assert!(false, "no part {part} in section {section}");
-            section
-        }
-    }
-}
-
-/// The section of a link made by [`deep`] (or a plain section index).
-pub(in crate::window) fn section_of(link: usize) -> usize {
-    link & 0xff
-}
+pub(in crate::window) use settings::{parts_of, section_of};
 
 fn part_of(link: usize) -> Option<usize> {
     (link >> 8).checked_sub(1)
@@ -793,7 +745,7 @@ fn build_view(
         let chosen = chosen.min(parts.len() - 1);
         if parts.len() > 1 {
             let homes = shown.clone();
-            let (bar, buttons) = tabs(SECTION_PARTS[index], chosen, move |part| {
+            let (bar, buttons) = tabs(&parts_of(index), chosen, move |part| {
                 TAB.with(|slot| slot.borrow_mut().insert(index, part));
                 for (at, home) in homes.borrow().iter().enumerate() {
                     home.set_visible(at == part);
@@ -879,7 +831,7 @@ fn build_view(
         let status = if index == 5 {
             summary.to_string()
         } else {
-            section_status(index, settings, device, glide_status)
+            settings::section_status(index, settings, device, glide_status)
         };
         let status = if index == 0 && !needs.is_empty() {
             format!("{} to set up · {status}", needs.len())
@@ -1112,23 +1064,6 @@ pub(super) fn show_privacy() {
     show_group(3);
 }
 
-/// The subpages "Find anything" lists: those a phone has, or the computer-wide
-/// ones that exist with none (the settings dialog).
-pub(super) fn subpages(paired: bool) -> Vec<super::palette_model::SettingsPage> {
-    PAGES
-        .iter()
-        .filter(|(index, _, _)| paired || [0, 3, 4, 5].contains(index))
-        .map(
-            |(index, icon, summary)| super::palette_model::SettingsPage {
-                index: *index,
-                title: GROUPS[*index],
-                summary,
-                icon,
-            },
-        )
-        .collect()
-}
-
 /// Opens subpage `index` (an index into [`GROUPS`]) the next time Settings
 /// shows, or now when it is built.
 pub(super) fn show_group(link: usize) {
@@ -1201,6 +1136,13 @@ pub(super) fn debug_dialog(anchor: &impl IsA<gtk::Widget>, name: &str) {
 /// Debug e2e: `settings-page list|N|search`, to walk the pages in a screenshot.
 #[cfg(debug_assertions)]
 pub(super) fn debug_open(id: &str, arg: &str) {
+    // "N.P": section N at its part P, where Settings opens next (as a link does it).
+    if let Some((section, part)) = id.split_once('.') {
+        if let (Ok(section), Ok(part)) = (section.parse::<usize>(), part.parse::<usize>()) {
+            show_group(section | ((part + 1) << 8));
+        }
+        return;
+    }
     let Some(nav) = NAV.with(|slot| slot.borrow().upgrade()) else {
         return;
     };
@@ -1231,13 +1173,8 @@ pub(super) fn debug_open(id: &str, arg: &str) {
                 search.set_text(&arg.replace('_', " "));
             }
         }
-        // "N" opens a section, "N.P" its part P (a link, as a deep link does).
         number => {
-            if let Some((section, part)) = number.split_once('.') {
-                if let (Ok(section), Ok(part)) = (section.parse::<usize>(), part.parse::<usize>()) {
-                    show_group(section | ((part + 1) << 8));
-                }
-            } else if let Ok(index) = number.parse::<usize>() {
+            if let Ok(index) = number.parse::<usize>() {
                 nav.push_by_tag(&tag(index));
             }
         }
@@ -1500,11 +1437,11 @@ fn go_to(dialog: &adw::PreferencesDialog, pages: &[adw::PreferencesPage], folds:
         return;
     };
     dialog.set_visible_page_name(&tag(index));
-    let Some(part) = part.and_then(|(section, part)| SECTION_PARTS[section].get(part)) else {
+    let Some(part) = part.and_then(|(section, part)| parts_of(section).get(part).copied()) else {
         return;
     };
     for (section, title, unfold) in folds.borrow().iter() {
-        if *section == index && title == part {
+        if *section == index && *title == part {
             unfold(true);
         }
     }
@@ -1515,7 +1452,7 @@ fn go_to(dialog: &adw::PreferencesDialog, pages: &[adw::PreferencesPage], folds:
             super::named_widgets(page.upcast_ref(), "")
                 .into_iter()
                 .filter_map(|widget| widget.downcast::<adw::PreferencesGroup>().ok())
-                .find(|group| plain(&group.title()) == *part)
+                .find(|group| plain(&group.title()) == part)
         });
     if let Some(group) = group {
         // Once laid out, taking the focus also scrolls it into view.
@@ -1597,7 +1534,7 @@ fn say_nothing_matches(dialog: &adw::PreferencesDialog) {
                 if let Some(page) = page.upgrade() {
                     page.set_title(&ui_kit::search::nothing_matches(&entry.text()));
                 }
-                let name = search::meant(&entry.text());
+                let name = settings::meant(&entry.text());
                 meant.set_visible(name.is_some());
                 if let Some(name) = name {
                     meant.set_label(&format!("Show {name}"));

@@ -1,0 +1,66 @@
+<!-- A newer DeskLink: what is in it, and how to get it. -->
+<ContentDialog x:Class="DeskLink.Views.UpdateDialog"
+               xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+               xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+               xmlns:model="using:DeskLink.Model"
+               xmlns:theme="using:DeskLink.Theme"
+               xmlns:find="using:DeskLink.Views.Find"
+               DefaultButton="Primary" Style="{StaticResource DefaultContentDialogStyle}"
+               PrimaryButtonClick="Primary" SecondaryButtonClick="Second">
+    <ScrollViewer Padding="0,0,16,0" Margin="0,0,-16,0">
+        <StackPanel Width="440" Spacing="16">
+            <!-- The computer, the phone, and the new number. -->
+            <Grid x:Name="Banner" Height="148" CornerRadius="{StaticResource DlHeroRadius}" Background="{ThemeResource DlHeroBrush}" AutomationProperties.AccessibilityView="Raw">
+                <Canvas Width="300" Height="148" HorizontalAlignment="Right">
+                    <Ellipse Canvas.Left="156" Canvas.Top="22" Width="104" Height="104" Stroke="#29FFFFFF" />
+                    <Ellipse Canvas.Left="122" Canvas.Top="-12" Width="172" Height="172" Stroke="#1AFFFFFF" />
+                    <Ellipse Canvas.Left="86" Canvas.Top="-48" Width="244" Height="244" Stroke="#0FFFFFFF" />
+                    <Border Canvas.Left="122" Canvas.Top="46" Width="86" Height="54" CornerRadius="7" BorderThickness="2" BorderBrush="#F2FFFFFF" Background="#1FFFFFFF" />
+                    <Border Canvas.Left="110" Canvas.Top="104" Width="110" Height="6" CornerRadius="3" Background="#F2FFFFFF" />
+                    <Border Canvas.Left="240" Canvas.Top="34" Width="40" Height="76" CornerRadius="10" BorderThickness="2" BorderBrush="#F2FFFFFF" Background="#1FFFFFFF" />
+                    <Ellipse Canvas.Left="257.8" Canvas.Top="98" Width="4.4" Height="4.4" Fill="#F2FFFFFF" />
+                    <Border Canvas.Left="207" Canvas.Top="29" Width="34" Height="34" CornerRadius="17" Background="White">
+                        <FontIcon Glyph="&#xE74A;" FontSize="16" FontWeight="Bold" Foreground="#3B47D1" />
+                    </Border>
+                </Canvas>
+                <TextBlock x:Name="Number" FontFamily="{StaticResource DlSerif}" FontSize="52" Foreground="{ThemeResource DlOnHeroBrush}" VerticalAlignment="Bottom" Margin="22,0,0,10" />
+            </Grid>
+            <TextBlock x:Name="Body" Style="{StaticResource DlBody}" theme:Live.Says="Assertive" />
+            <StackPanel x:Name="Step" Orientation="Horizontal" Spacing="10">
+                <Border Background="{ThemeResource DlRaisedBrush}" CornerRadius="8" Padding="12,5"><TextBlock x:Name="From" Style="{StaticResource DlDim}" /></Border>
+                <FontIcon Glyph="&#xE72A;" FontSize="12" Foreground="{ThemeResource DlHintBrush}" AutomationProperties.AccessibilityView="Raw" />
+                <Border Background="{ThemeResource DlAccentSoftBrush}" CornerRadius="8" Padding="12,5"><TextBlock x:Name="To" Style="{StaticResource DlStrong}" Foreground="{ThemeResource DlOnAccentSoftBrush}" /></Border>
+            </StackPanel>
+            <ItemsRepeater TabFocusNavigation="Local" x:Name="News">
+                <ItemsRepeater.Layout><StackLayout Spacing="12" /></ItemsRepeater.Layout>
+                <ItemsRepeater.ItemTemplate>
+                    <DataTemplate x:DataType="model:OfferNote">
+                        <Grid ColumnDefinitions="Auto,*" ColumnSpacing="12">
+                            <Border Width="36" Height="36" CornerRadius="10" Background="{ThemeResource DlRaisedBrush}"><FontIcon Glyph="{x:Bind find:FindRow.Glyph(Icon)}" FontSize="16" Foreground="{ThemeResource DlDimBrush}" /></Border>
+                            <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                                <TextBlock Text="{x:Bind Title}" Style="{StaticResource DlStrong}" />
+                                <TextBlock Text="{x:Bind Detail}" Style="{StaticResource DlSmall}" Visibility="{x:Bind theme:Show.IfAny(Detail)}" />
+                            </StackPanel>
+                        </Grid>
+                    </DataTemplate>
+                </ItemsRepeater.ItemTemplate>
+            </ItemsRepeater>
+
+            <!-- How to get it, in place of the picture and the news. -->
+            <StackPanel x:Name="Guide" Spacing="10" Visibility="Collapsed">
+                <TextBlock x:Name="Run" Style="{StaticResource DlStrong}" theme:Live.Says="Assertive" />
+                <Border x:Name="CommandBox" Background="{ThemeResource DlRaisedBrush}" CornerRadius="10" Padding="14,8,8,8">
+                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
+                        <TextBlock x:Name="Command" FontFamily="Cascadia Mono,Consolas" FontSize="13" TextWrapping="Wrap" IsTextSelectionEnabled="True" VerticalAlignment="Center" />
+                        <Button x:Name="CopyIt" Grid.Column="1" Click="Copy" />
+                    </Grid>
+                </Border>
+                <TextBlock x:Name="CommandNote" Style="{StaticResource DlDim}" />
+                <TextBlock x:Name="Words" Style="{StaticResource DlBody}" />
+                <TextBlock x:Name="Lag" Style="{StaticResource DlSmall}" />
+                <TextBlock x:Name="Promise" Style="{StaticResource DlSmall}" />
+            </StackPanel>
+            <TextBlock x:Name="Installed" Style="{StaticResource DlSmall}" />
+        </StackPanel>
+    </ScrollViewer>
+</ContentDialog>

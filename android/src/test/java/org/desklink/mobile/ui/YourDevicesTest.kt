@@ -18,8 +18,16 @@ class YourDevicesTest {
         val (_, total, phoneNotHere) = YourDevices.summarise(PeerKind.PHONE, Negotiation.OK, null)
         assertEquals(Neutral.KEYS.size, total)
         assertTrue(phoneNotHere.containsAll(listOf(Neutral.KEEP_AWAKE, Neutral.UNLOCK, Neutral.TERMINALS)))
-        val (_, _, deskNotHere) = YourDevices.summarise(PeerKind.DESKTOP, Negotiation.OK, null)
-        assertTrue(deskNotHere.containsAll(listOf(Neutral.GLIDE, Neutral.DND, Neutral.CALLS, Neutral.CONTACTS)))
+    }
+
+    /** The computer uses these on this device: they work, so they are neither "Not available" nor missing from the count. */
+    @Test
+    fun whatAComputerUsesHereIsNotCalledUnavailable() {
+        val (_, total, notHere) = YourDevices.summarise(PeerKind.DESKTOP, Negotiation.OK, null)
+        val theirs = listOf(Neutral.GLIDE, Neutral.DND, Neutral.CALLS, Neutral.CONTACTS)
+        assertTrue(notHere.none(theirs::contains))
+        assertEquals(Neutral.KEYS.size - theirs.size, total)
+        assertTrue("between two phones they really do not work", YourDevices.summarise(PeerKind.PHONE, Negotiation.OK, null).third.containsAll(theirs))
     }
 
     @Test

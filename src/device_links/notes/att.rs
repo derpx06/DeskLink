@@ -185,7 +185,7 @@ pub(crate) fn clean_name(raw: &str) -> String {
         .next()
         .unwrap_or_default()
         .chars()
-        .filter(|c| !c.is_control())
+        .filter(|c| !c.is_control() && !crate::device_links::webrtc::file_protocol::is_bidi(*c))
         .collect();
     let base = base.trim();
     let base = if base.is_empty() { "file" } else { base };

@@ -17,28 +17,46 @@ use std::collections::BTreeSet;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, RwLock};
 
+#[cfg(target_os = "linux")]
 use gtk::gio;
+#[cfg(target_os = "linux")]
 use gtk::glib::{self, prelude::*};
 
 /// Ends a remote-control approval that is waiting for the desktop's dialog.
+#[cfg(target_os = "linux")]
 pub(crate) fn cancel_preauthorize() {
     linux::cancel_preauthorize();
 }
 
+/// Looks at this computer now (slow: buses and GStreamer's registry).
+#[cfg(target_os = "linux")]
+fn look() -> Vec<Check> {
+    evaluate(&Probe::real())
+}
+
+#[cfg(not(target_os = "linux"))]
+use crate::os::{checks::look, platform::adapters};
+#[cfg(target_os = "linux")]
+use linux::platform as adapters;
+
 #[cfg(test)]
 pub(crate) mod fake;
+#[cfg(target_os = "linux")]
 mod linux;
+#[cfg(target_os = "linux")]
 mod probe;
+#[cfg(target_os = "linux")]
 mod rules;
 mod services;
-#[cfg(test)]
+#[cfg(all(test, target_os = "linux"))]
 mod services_tests;
-#[cfg(test)]
+#[cfg(all(test, target_os = "linux"))]
 use probe::*;
-#[cfg(test)]
+#[cfg(all(test, target_os = "linux"))]
 use rules::*;
 
 // The crate-facing surface (everything else stays inside).
+#[cfg(target_os = "linux")]
 pub(crate) use rules::{evaluate, is_gnome_shell, is_wlroots, x11_session};
 pub use services::*;
 
@@ -218,6 +236,7 @@ impl Check {
 pub const SHARE_THROUGH_DESKTOP: &str = "Through your desktop's own screen sharing.";
 
 /// The facts [`evaluate`] judges. `Default` is an empty machine.
+#[cfg(target_os = "linux")]
 #[derive(Debug, Clone, Default)]
 pub struct Probe {
     /// `XDG_CURRENT_DESKTOP`, colon-separated and possibly empty (a bare
@@ -313,7 +332,7 @@ pub fn as_text(rows: &[Check], distro: Option<Distro>) -> String {
 /// `desklink --check`: probes without opening a window, prints the report and
 /// returns the exit status (1 when the phone link itself cannot work).
 pub fn run_check_cli() -> i32 {
-    let rows = evaluate(&Probe::real());
+    let rows = look();
     use std::io::Write;
     // A closed pipe (`desklink --check | head`) is not a crash.
     let _ = std::io::stdout().write_all(as_text(&rows, distro()).as_bytes());
@@ -360,6 +379,17 @@ pub fn report() -> Option<Arc<Vec<Check>>> {
     REPORT.read().ok()?.clone()
 }
 
+/// Whether the row is about a part of the desktop that started wrongly and only a restart of it mends.
+pub(crate) fn is_stale(row: &Check) -> bool {
+    #[cfg(target_os = "linux")]
+    return crate::device_links::portal_health::is_stale_words(&row.detail);
+    #[cfg(not(target_os = "linux"))]
+    return {
+        let _ = row;
+        false
+    };
+}
+
 /// How many probes have finished.
 pub fn generation() -> u64 {
     GENERATION.load(Ordering::Acquire)
@@ -374,7 +404,7 @@ fn store(rows: Vec<Check>) {
 
 /// Debug builds only (the screenshot harness): a machine missing what the
 /// phone link needs, so the standing-problem banner shows.
-#[cfg(debug_assertions)]
+#[cfg(all(debug_assertions, target_os = "linux"))]
 pub fn fake_missing_link() {
     store(evaluate(&Probe {
         config_writable: true,
@@ -423,15 +453,13 @@ fn spawn_probe(log: bool, after: std::time::Duration) {
             if PROBING.swap(true, Ordering::AcqRel) {
                 return;
             }
-            let rows = evaluate(&Probe::real());
+            let rows = look();
             if log {
                 for row in rows.iter().filter(|row| row.level == Level::Missing) {
                     eprintln!("[DeskLink] {}: {} {}", row.title, row.detail, row.tech);
                 }
             }
-            let stale = rows
-                .iter()
-                .any(|row| crate::device_links::portal_health::is_stale_words(&row.detail));
+            let stale = rows.iter().any(is_stale);
             store(rows);
             PROBING.store(false, Ordering::Release);
             crate::device_links::daemon::state::wake_ui();
@@ -482,16 +510,20 @@ fn and_list(names: &[String]) -> String {
     }
 }
 
+#[cfg(target_os = "linux")]
 const NOTIFICATIONS: &str = "org.freedesktop.Notifications";
 
+#[cfg(target_os = "linux")]
 const WATCHER: &str = "org.kde.StatusNotifierWatcher";
 
+#[cfg(target_os = "linux")]
 const PORTAL: &str = "org.freedesktop.portal.Desktop";
 
+#[cfg(target_os = "linux")]
 pub(super) const LOGIND: &str = "org.freedesktop.login1";
 
 /// DeskLink's UDP discovery port, also KDE Connect's and GSConnect's.
 const DISCOVERY_PORT: u16 = crate::device_links::daemon::network::UDP_PORT;
 
-#[cfg(test)]
+#[cfg(all(test, target_os = "linux"))]
 mod tests;

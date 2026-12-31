@@ -16,7 +16,7 @@ use super::{
 };
 use crate::device_links::daemon::{DaemonCommand, DaemonHandle};
 use crate::device_links::device::{DeviceStatus, DeviceView};
-use crate::link_glyph::Presentation;
+use crate::present::Presentation;
 
 /// The titles of the pairing dialog (the window closes it when a scan pairs).
 pub(super) const PAIR_TITLE: &str = "Pair another device";
@@ -282,10 +282,16 @@ fn present_app_dialog(anchor: &gtk::Button) {
             }
         }
         "open" => {
-            let _ = gtk::gio::AppInfo::launch_default_for_uri(
+            let opened = gtk::gio::AppInfo::launch_default_for_uri(
                 &format!("https://{INSTALL_ADDRESS}"),
                 gtk::gio::AppLaunchContext::NONE,
             );
+            if let (Err(_), Some(anchor)) = (opened, anchor_weak.upgrade()) {
+                super::toast_from(
+                    &anchor,
+                    "No web browser could be opened. Copy the address instead.",
+                );
+            }
         }
         _ => {}
     });
@@ -708,7 +714,7 @@ fn discovery_row(daemon: &DaemonHandle, device: DeviceView) -> adw::ActionRow {
             pair.connect_clicked(move |_| daemon.send(DaemonCommand::RequestPair(id.clone())));
             row.add_suffix(&pair);
         }
-        DeviceStatus::PairRequested => {
+        DeviceStatus::PairRequested if !device.needs_code_check() => {
             if let Some(key) = &device.verification_key {
                 row.add_suffix(&code(key));
             }
@@ -719,7 +725,7 @@ fn discovery_row(daemon: &DaemonHandle, device: DeviceView) -> adw::ActionRow {
                     .build(),
             );
         }
-        DeviceStatus::PairRequestedByPeer => {
+        DeviceStatus::PairRequested | DeviceStatus::PairRequestedByPeer => {
             // The code over its two buttons, so the phone's name keeps its
             // room in a narrow dialog.
             let stack = gtk::Box::builder()
@@ -986,7 +992,7 @@ fn pair_page(device: &DeviceView, title: &str, help: &str) -> gtk::Box {
     view
 }
 
-/// The phone asked to pair: the code to compare, and Cancel / Pair.
+/// Either side asked to pair: the code to compare, and Cancel / Pair.
 pub(super) fn pair_request_view(daemon: &DaemonHandle, device: &DeviceView) -> gtk::Box {
     let view = pair_page(
         device,
@@ -1036,11 +1042,7 @@ pub(super) fn pair_waiting_view(daemon: &DaemonHandle, device: &DeviceView) -> g
     let view = pair_page(
         device,
         &format!("Waiting for {}", device.name),
-        if device.verification_key.is_some() {
-            "Accept on the device if it shows this code."
-        } else {
-            "Accept the request on the device."
-        },
+        "Accept the request on the device.",
     );
     if let Some(key) = &device.verification_key {
         view.append(&pairing_code_label(key));

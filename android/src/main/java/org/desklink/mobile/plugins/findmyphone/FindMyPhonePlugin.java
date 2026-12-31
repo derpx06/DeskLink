@@ -50,6 +50,8 @@ public class FindMyPhonePlugin extends Plugin {
     private boolean holdsVolume = false;
     private FlashlightManager flashlightManager;
     private Vibrator vibrator;
+    /** Power and volume end the ring, locked or not. */
+    private RingButtons buttons;
     /** The ringtone could not be played on the last ring: vibrate and flash instead. */
     private boolean silent;
     private boolean audioFailureLogged;
@@ -80,6 +82,7 @@ public class FindMyPhonePlugin extends Plugin {
         flashlightManager = new FlashlightManager(context);
 
         vibrator = ContextCompat.getSystemService(context, Vibrator.class);
+        buttons = new RingButtons(context, this::endRing);
         // The player is built when the phone rings, never here: a ringtone that cannot be prepared
         // (no audio device, a missing or not-yet-unlocked file) must not unload the plugin.
         return true;
@@ -192,11 +195,15 @@ public class FindMyPhonePlugin extends Plugin {
     /** A ring that nobody stops ends by itself after a minute (sound, light and notification). */
     private void scheduleRingLimit() {
         ringLimit.removeCallbacksAndMessages(null);
-        ringLimit.postDelayed(() -> {
-            stopPlaying();
-            stopFlashing();
-            hideNotification();
-        }, RingVolume.RING_LIMIT_MS);
+        ringLimit.postDelayed(this::endRing, RingVolume.RING_LIMIT_MS);
+        buttons.start();
+    }
+
+    /** Sound, light and notification, all at once. */
+    void endRing() {
+        stopPlaying();
+        stopFlashing();
+        hideNotification();
     }
 
     private MediaPlayer preparePlayer() {
@@ -253,6 +260,7 @@ public class FindMyPhonePlugin extends Plugin {
 
     void stopPlaying() {
         RingState.end(getDevice() == null ? null : getDevice().getDeviceId());
+        if (buttons != null) buttons.stop();
         if (audioManager == null) {
             // The Plugin was destroyed (probably the device disconnected)
             return;

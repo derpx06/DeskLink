@@ -85,6 +85,9 @@ object DeskLinkProtocol {
     /** Both ways: the desk's unlock nonce (`{nonce, reason}`), or the phone asking for one (`{ask: true}`). */
     const val PACKET_TYPE_UNLOCK_REQUEST = "desklink.unlock.request"
 
+    /** Both ways: the handshake with a Windows computer's full-control helper (docs/FULL-CONTROL.md), `{k: "ready"|"h1"|"h2"|"fin"|"on"|"off", ...}`. */
+    const val PACKET_TYPE_CONTROL = "desklink.control"
+
     /** Desk → phone: continue this terminal (`{sessionId, title, path}`) after Lock & Hand Off. */
     const val PACKET_TYPE_HANDOFF = "desklink.handoff"
 

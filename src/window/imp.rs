@@ -133,9 +133,9 @@ pub struct DesklinkWindow {
     /// then fails takes it down and is answered in its place.
     pub last_feature_toast: RefCell<Option<(glib::WeakRef<adw::Toast>, std::time::Instant)>>,
     pub notified_pair_requests: RefCell<HashSet<String>>,
-    pub notified_remote_notifications: RefCell<announce::Tracker>,
+    pub notified_remote_notifications: RefCell<messages::announce::Tracker>,
     /// Ringing calls ("device:callId") whose notification is up.
-    pub notified_calls: RefCell<HashSet<String>>,
+    pub ringing: RefCell<messages::calls::Ringing>,
     /// What the call bar was last drawn from.
     pub call_bar_key: RefCell<String>,
     /// The pairing dialog on screen for each incoming request, with the

@@ -315,7 +315,7 @@ fn the_phone_screen_tile_follows_the_effective_screen_permission() {
 /// a sidebar row that said otherwise. Both now derive from `Presentation`.
 #[test]
 fn status_presentation_never_reports_an_unreachable_device_as_connected() {
-    use crate::link_glyph::Presentation;
+    use crate::present::Presentation;
     let mut device = phone();
     device.status = DeviceStatus::Unreachable;
     assert_eq!(Presentation::of(&device).word, "Can't reach");
@@ -462,13 +462,16 @@ fn unrelated_errors_keep_their_own_words() {
 fn every_device_type_has_its_own_glyph_and_name() {
     let kinds: Vec<_> = ["phone", "tablet", "tv", "laptop", "desktop", "unknown"]
         .iter()
-        .map(|kind| device_kind(kind))
+        .map(|kind| crate::present::device_kind(kind))
         .collect();
     let glyphs: std::collections::HashSet<_> = kinds.iter().map(|(glyph, _)| glyph).collect();
     assert_eq!(glyphs.len(), 6, "a tablet must not look like a device");
-    assert_eq!(device_kind("tablet").1, "Tablet");
-    assert_eq!(device_kind("TV").1, "TV");
-    assert_eq!(device_kind("toaster"), device_kind("unknown"));
+    assert_eq!(crate::present::device_kind("tablet").1, "Tablet");
+    assert_eq!(crate::present::device_kind("TV").1, "TV");
+    assert_eq!(
+        crate::present::device_kind("toaster"),
+        crate::present::device_kind("unknown")
+    );
     // Every glyph is bundled in the resources.
     let resources = include_str!("../desklink.gresource.xml");
     for (glyph, _) in kinds {
@@ -693,28 +696,6 @@ fn send_again_ignores_a_path_nobody_offered() {
     assert!(take_retry(&format!("p\n/f{}", MAX_RETRIES + 4)));
 }
 
-#[test]
-fn a_saved_file_says_downloads_even_when_downloads_is_a_link() {
-    use std::path::Path;
-    let base = std::env::temp_dir().join(format!("desklink-saved-{}", uuid::Uuid::new_v4()));
-    let real = base.join("disk/files");
-    std::fs::create_dir_all(real.join("DeskLink")).unwrap();
-    let link = base.join("Downloads");
-    std::os::unix::fs::symlink(&real, &link).unwrap();
-    let received = link.join("DeskLink");
-    let file = std::fs::canonicalize(&real).unwrap().join("DeskLink/a.pdf");
-    assert_eq!(saved_in_with(&file, Some(&received)), "Downloads/DeskLink");
-    // An older file, loose in Downloads, still says Downloads.
-    let old = std::fs::canonicalize(&real).unwrap().join("old.pdf");
-    assert_eq!(saved_in_with(&old, Some(&received)), "Downloads");
-    assert_eq!(saved_in_with(&file, None), "DeskLink");
-    assert_eq!(
-        saved_in_with(Path::new("/home/u/Music/a.pdf"), Some(&received)),
-        "Music"
-    );
-    let _ = std::fs::remove_dir_all(&base);
-}
-
 /// Every error on the Home hero reads as a sentence; the library's words
 /// are only in the details.
 #[test]
@@ -860,13 +841,13 @@ fn the_banner_shows_every_sentence_whole_at_420_px() {
         .into_iter()
         .flat_map(|denial| {
             [false, true].into_iter().filter_map(move |askable| {
-                crate::remote_control::status_notice(crate::remote_control::Seen {
+                crate::viewer::status_notice(crate::viewer::Seen {
                     state: Some(crate::device_links::webrtc::remote_session::SessionState::Viewing),
                     has_picture: true,
                     denial: Some(denial),
                     phone: "Pixel 9",
                     askable,
-                    ..crate::remote_control::Seen::default()
+                    ..crate::viewer::Seen::default()
                 })
                 .map(|notice| notice.text)
             })
@@ -881,7 +862,7 @@ fn the_banner_shows_every_sentence_whole_at_420_px() {
             let banner = adw::Banner::builder()
                 .use_markup(false)
                 .title(&long)
-                .button_label("Ask on phone")
+                .button_label("Ask on device")
                 .revealed(true)
                 .build();
             let window = gtk::Window::builder()
@@ -915,7 +896,7 @@ fn the_banner_shows_every_sentence_whole_at_420_px() {
                 let banner = adw::Banner::builder()
                     .use_markup(false)
                     .title(text.as_str())
-                    .button_label("Ask on phone")
+                    .button_label("Ask on device")
                     .revealed(true)
                     .build();
                 let window = gtk::Window::builder()
@@ -1016,17 +997,17 @@ fn a_call_goes_out_from_the_wanted_phone_and_otherwise_deterministically() {
     let devices = || vec![phone("Pixel", "p2"), phone("Galaxy", "g1")];
     let name = |device: Option<DeviceView>| device.map(|device| device.name);
     assert_eq!(
-        name(super::calls::pick_phone(devices(), Some("p2"))),
+        name(crate::present::calls::pick_phone(devices(), Some("p2"))),
         Some("Pixel".into()),
         "the wanted phone, though another sorts first"
     );
     assert_eq!(
-        name(super::calls::pick_phone(devices(), None)),
+        name(crate::present::calls::pick_phone(devices(), None)),
         Some("Galaxy".into()),
         "no wish: by name"
     );
     assert_eq!(
-        name(super::calls::pick_phone(
+        name(crate::present::calls::pick_phone(
             devices().into_iter().rev().collect(),
             None
         )),
@@ -1034,7 +1015,7 @@ fn a_call_goes_out_from_the_wanted_phone_and_otherwise_deterministically() {
         "whatever order the map gave"
     );
     assert_eq!(
-        super::calls::pick_phone(devices(), Some("gone")).map(|d| d.name),
+        crate::present::calls::pick_phone(devices(), Some("gone")).map(|d| d.name),
         None
     );
 }

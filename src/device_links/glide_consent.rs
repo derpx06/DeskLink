@@ -71,7 +71,7 @@ impl Why {
                  or in a few minutes."
             }
             Why::Locked => {
-                "Paused: the screen was locked or the computer slept, and GNOME ends Glide then. \
+                "Paused: the screen was locked or the computer slept, and the desktop ends Glide then. \
                  Glide asks again when you unlock."
             }
             Why::Closed => {

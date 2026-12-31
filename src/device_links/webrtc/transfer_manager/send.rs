@@ -1,12 +1,12 @@
 //! The sending half: queue, offer, blocks, windows, restarts.
 
 use std::fs::File;
-use std::os::unix::fs::FileExt;
 use std::path::Path;
 use std::time::{Duration, Instant};
 
 use openssl::sha::Sha256;
 
+use super::super::beside;
 use super::super::file_protocol::{
     blocks_for, code, hash_of_hashes, hex, id_bytes, next_pass, payload_capacity, reason, unhex32,
     validate_filename, FileAction, FileControl, FolderRef, FrameHeader, ACTIVE_PER_DIRECTION,
@@ -156,7 +156,7 @@ impl LaneWriter {
     /// Ends the connection now (the writer thread finds the socket dead).
     fn close(&self) {
         if let Some(socket) = &self.socket {
-            let _ = socket.shutdown(std::net::Shutdown::Both);
+            crate::sys::shut_down(socket);
         }
     }
 }
@@ -348,7 +348,11 @@ impl Outgoing {
             return Err("DeskLink shared path is not a regular file".to_string());
         }
         if metadata.len() > MAX_TRANSFER_BYTES {
-            return Err("DeskLink does not send files over 12 GiB".to_string());
+            return Err(concat!(
+                "DeskLink does not send files over 12 ",
+                crate::present::files::gib!()
+            )
+            .to_string());
         }
         let source = std::path::absolute(source)
             .map_err(|error| format!("Could not resolve DeskLink shared file: {error}"))?;
@@ -889,7 +893,8 @@ impl Outgoing {
                 let stalled = active
                     && unacked
                     && now.saturating_duration_since(self.lane_ack_at)
-                        > super::super::file_lane::STALL_LIMIT;
+                        > super::super::file_lane::STALL_LIMIT
+                            .max(3 * beside::time_for(BLOCK_BYTES));
                 if writer.has_failed() || stalled {
                     let why = if stalled { "stalled" } else { "write failed" };
                     self.leave_lane(net, why, None);
@@ -1033,7 +1038,7 @@ impl Outgoing {
     }
 
     /// Reads and frames the next piece of the current block.
-    fn next_frame(&mut self) -> Result<Vec<u8>, Trouble> {
+    fn next_frame(&mut self, frame_max: usize) -> Result<Vec<u8>, Trouble> {
         #[cfg(test)]
         if self.fail_read {
             return Err(Trouble::Failed(
@@ -1047,7 +1052,7 @@ impl Outgoing {
         }
         let block = self.next_offset / BLOCK_BYTES;
         let block_end = ((block + 1) * BLOCK_BYTES).min(self.total);
-        let length = (payload_capacity(self.frame_max) as u64).min(block_end - self.next_offset);
+        let length = (payload_capacity(frame_max) as u64).min(block_end - self.next_offset);
         let last = self.next_offset + length == block_end;
         let header = FrameHeader {
             last_of_block: last,
@@ -1064,9 +1069,11 @@ impl Outgoing {
         frame.resize(FRAME_HEADER_BYTES + length as usize, 0);
         let offset = self.next_offset;
         let timed = Stages::on().then(Instant::now);
-        let read = self
-            .source_file()?
-            .read_exact_at(&mut frame[FRAME_HEADER_BYTES..], offset);
+        let read = crate::sys::read_exact_at(
+            self.source_file()?,
+            &mut frame[FRAME_HEADER_BYTES..],
+            offset,
+        );
         if let Some(at) = timed {
             self.stages.read += at.elapsed();
             self.stages.started.get_or_insert(at);
@@ -1120,7 +1127,7 @@ impl Outgoing {
         let start = index * BLOCK_BYTES;
         let length = BLOCK_BYTES.min(self.total - start) as usize;
         let mut block = vec![0u8; length];
-        match self.source_file()?.read_exact_at(&mut block, start) {
+        match crate::sys::read_exact_at(self.source_file()?, &mut block, start) {
             Ok(()) => {}
             Err(error) if error.kind() == std::io::ErrorKind::UnexpectedEof => {
                 return Err(Trouble::Changed)
@@ -1573,7 +1580,10 @@ impl Engine {
                         }
                         break;
                     }
-                    match outgoing.next_frame() {
+                    let Some(frame_max) = beside::frame_now(outgoing.frame_max) else {
+                        break;
+                    };
+                    match outgoing.next_frame(frame_max) {
                         Ok(frame) => {
                             let timed = Stages::on().then(Instant::now);
                             let sent_frame = match &outgoing.lane {
@@ -1625,6 +1635,7 @@ impl Engine {
         let net = self.net.clone();
         let outgoing = self.outgoing.remove(index);
         let id = outgoing.id.clone();
+        Self::show_failed_copy(net.as_deref(), &outgoing);
         let tell = |why: &str, text: &str| {
             if let (Some(net), true) = (&net, outgoing.offered) {
                 let mut cancel = net.msg(FileAction::Cancel, &outgoing.id, &outgoing.token);
@@ -1700,6 +1711,20 @@ impl Engine {
         Ok(())
     }
 
+    /// A copied picture has no row while it goes; one that fails gets it now, so the person is told.
+    fn show_failed_copy(net: Option<&Net>, outgoing: &Outgoing) {
+        if let (Some(net), true) = (net, outgoing.clipboard_mime.is_some()) {
+            board::begin(row_for(
+                &net.wire,
+                &outgoing.id,
+                &words::copied_picture(),
+                false,
+                outgoing.total,
+                0,
+            ));
+        }
+    }
+
     /// Ends a send badly: the receiver is told (when it was ever told of
     /// it), the record goes and the person is shown why.
     pub(super) fn end_outgoing(&mut self, index: usize, net: Option<&Net>, ending: Ending) {
@@ -1716,6 +1741,10 @@ impl Engine {
             net.send(error);
         }
         let id = outgoing.id.clone();
+        // Refused: that device does not share the clipboard, so nothing went wrong.
+        if ending.code != code::REFUSED {
+            Self::show_failed_copy(net, &outgoing);
+        }
         outgoing.discard(&self.store);
         board::finish(&id, Outcome::Failed(ending.words));
     }

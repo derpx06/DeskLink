@@ -12,8 +12,6 @@ import android.content.Intent
 import android.os.Build
 import android.provider.Settings
 import androidx.core.content.ContextCompat
-import androidx.core.content.edit
-import androidx.preference.PreferenceManager
 import org.desklink.mobile.helpers.BatteryExemption
 import org.desklink.mobile.helpers.NotificationAccessRoute
 import org.desklink.mobile.helpers.OemBackground
@@ -74,11 +72,7 @@ object FixTargets {
                     SystemSettingsOpener.open(activity, Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, activity.packageName))
                 }
             Target.BATTERY -> { BatteryExemption.request(activity); true }
-            Target.AUTOSTART -> {
-                // No signal exists for autostart: the visit is the only thing remembered (the Settings row does the same).
-                PreferenceManager.getDefaultSharedPreferences(activity).edit { putBoolean(org.desklink.mobile.ui.compose.screen.settings.KEY_OEM_VISITED, true) }
-                OemBackground.open(activity, Build.MANUFACTURER)
-            }
+            Target.AUTOSTART -> OemBackground.open(activity, Build.MANUFACTURER)
             Target.DND -> SystemSettingsOpener.open(activity, Intent(Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS))
             Target.RUNTIME -> PermissionRecovery.requestOrExplain(activity, plan.permissions.toTypedArray(), onDeclined = onDeclined, launch = launch)
             Target.SWITCH -> false

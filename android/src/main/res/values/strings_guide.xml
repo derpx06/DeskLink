@@ -85,7 +85,7 @@
     <string name="guide_find_button">Ring your %2$s</string>
 
     <string name="guide_lock_title">Lock and unlock</string>
-    <string name="guide_lock_how">Lock %1$s from here. Unlock too, once it allows.</string>
+    <string name="guide_lock_how">Lock %1$s from here. Unlock too, if it allows that.</string>
     <string name="guide_lock_button">Lock your %2$s</string>
 
     <string name="guide_glide_title">Glide: the mouse moves onto the phone</string>
@@ -97,7 +97,7 @@
     <string name="guide_tiles_button">Add a tile</string>
 
     <string name="guide_topbar_title">Top-bar menu</string>
-    <string name="guide_topbar_how">On GNOME, send files, ring or lock from the top bar.</string>
+    <string name="guide_topbar_how">If your computer has a top bar, send files, ring or lock from DeskLink\'s menu there.</string>
 
     <string name="guide_trouble_title">Can\'t connect?</string>
     <string name="guide_trouble_how">Use the same Wi-Fi, allow DeskLink in the firewall, and let it run in the background.</string>

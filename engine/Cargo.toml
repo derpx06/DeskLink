@@ -1,0 +1,105 @@
+[package]
+name = "desklink-engine"
+version = "0.3.0"
+edition = "2021"
+license = "GPL-3.0-or-later"
+publish = false
+rust-version = "1.85"
+description = "The desk engine for the Windows app (and a later Mac app): the Linux app's own source files behind a small C interface."
+
+[lib]
+name = "desklink_engine"
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+arboard = "3.6.1"
+base64 = "0.22"
+desklink-relay = { path = "../relay", default-features = false }
+desklink-core = { path = "../core" }
+dirs = "6"
+gtk = { path = "gtk-shim", package = "gtk-shim" }
+hostname = "0.4"
+libc = "0.2"
+mdns-sd = { version = "0.21", default-features = false }
+openssl = "0.10"
+portable-pty = "0.9"
+qrcode = { version = "0.14", default-features = false }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+socket2 = { version = "0.6", features = ["all"] }
+tungstenite = { version = "0.30", features = ["native-tls"] }
+unicode-normalization = "0.1"
+uuid = { version = "1", features = ["v4"] }
+vt100 = "0.16"
+gst = { package = "gstreamer", version = "0.23.6" }
+gst-webrtc = { package = "gstreamer-webrtc", version = "0.23.5", features = ["v1_22"] }
+gst-video = { package = "gstreamer-video", version = "0.23.6" }
+gst-sdp = { package = "gstreamer-sdp", version = "0.23.5" }
+
+[dev-dependencies]
+desklink-core = { path = "../core", features = ["test-support"] }
+# The full relay, to test the client against a real server.
+desklink-relay = { path = "../relay" }
+
+[build-dependencies]
+embed-resource = "3"
+
+[target.'cfg(windows)'.dependencies]
+windows = { version = "0.62", features = [
+    "ApplicationModel",
+    "Foundation_Collections",
+    "Media_Control",
+    "Storage_Streams",
+    "UI_Notifications_Management",
+    "Win32_NetworkManagement_WindowsFirewall",
+    "Win32_System_Com",
+    "Win32_System_Com_StructuredStorage",
+    "Win32_System_Registry",
+    "Win32_System_SystemInformation",
+    "Win32_System_Threading",
+    "Win32_System_Variant",
+    "Win32_UI_Shell",
+    "Win32_UI_Shell_Common",
+    "Win32_UI_Shell_PropertiesSystem",
+    "Win32_UI_WindowsAndMessaging",
+] }
+anyhow = "1"
+native-tls = "0.2"
+uds_windows = "1.2"
+windows-sys = { version = "0.61", features = [
+    "Win32_Foundation",
+    "Win32_Graphics_Gdi",
+    "Win32_Media_Audio",
+    "Win32_NetworkManagement_IpHelper",
+    "Win32_NetworkManagement_Ndis",
+    "Win32_NetworkManagement_WiFi",
+    "Win32_Networking_WinSock",
+    "Win32_Storage_FileSystem",
+    "Win32_Security",
+    "Win32_System_Console",
+    "Win32_System_DataExchange",
+    "Win32_System_Diagnostics_Debug",
+    "Win32_System_Diagnostics_ToolHelp",
+    "Win32_System_IO",
+    "Win32_System_LibraryLoader",
+    "Win32_System_Memory",
+    "Win32_System_Pipes",
+    "Win32_System_Power",
+    "Win32_System_Registry",
+    "Win32_System_RemoteDesktop",
+    "Win32_System_Shutdown",
+    "Win32_System_SystemInformation",
+    "Win32_System_StationsAndDesktops",
+    "Win32_System_Threading",
+    "Win32_System_WindowsProgramming",
+    "Win32_UI_Accessibility",
+    "Win32_UI_Input_KeyboardAndMouse",
+    "Win32_UI_Shell",
+    "Win32_UI_WindowsAndMessaging",
+] }
+
+[workspace]
+
+[lints.rust]
+# The Linux app's own terminal widget; its files are compiled here too.
+unexpected_cfgs = { level = "warn", check-cfg = ['cfg(feature, values("vte"))'] }

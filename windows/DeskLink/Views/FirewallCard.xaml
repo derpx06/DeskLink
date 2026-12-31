@@ -1,0 +1,17 @@
+<!-- Windows Firewall keeps the devices out, and the button that lets them in. Not there otherwise. -->
+<UserControl x:Class="DeskLink.Views.FirewallCard"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:theme="using:DeskLink.Theme"
+             Visibility="Collapsed">
+    <Border Style="{StaticResource DlCard}" Padding="16,14">
+        <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="14">
+            <FontIcon Glyph="&#xE83D;" FontSize="20" Foreground="{ThemeResource DlWarnBrush}" />
+            <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="2">
+                <TextBlock x:Name="Title" Style="{StaticResource DlStrong}" TextWrapping="Wrap" theme:Live.Says="Polite" />
+                <TextBlock x:Name="Words" Style="{StaticResource DlSmall}" TextWrapping="Wrap" />
+            </StackPanel>
+            <Button x:Name="Let" Grid.Column="2" Style="{StaticResource AccentButtonStyle}" VerticalAlignment="Center" Click="LetIn" />
+        </Grid>
+    </Border>
+</UserControl>

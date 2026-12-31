@@ -1,0 +1,28 @@
+<UserControl x:Class="DeskLink.Views.People.CallBar"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:theme="using:DeskLink.Theme" SizeChanged="Fit" Visibility="Collapsed" AutomationProperties.LandmarkType="Custom">
+    <UserControl.Resources>
+        <Storyboard x:Name="Pulse" RepeatBehavior="Forever">
+            <DoubleAnimation Storyboard.TargetName="Halo" Storyboard.TargetProperty="Opacity" From=".5" To="0" Duration="0:0:1.4" />
+            <DoubleAnimation Storyboard.TargetName="HaloSize" Storyboard.TargetProperty="ScaleX" From="1" To="1.6" Duration="0:0:1.4"><DoubleAnimation.EasingFunction><CubicEase /></DoubleAnimation.EasingFunction></DoubleAnimation>
+            <DoubleAnimation Storyboard.TargetName="HaloSize" Storyboard.TargetProperty="ScaleY" From="1" To="1.6" Duration="0:0:1.4"><DoubleAnimation.EasingFunction><CubicEase /></DoubleAnimation.EasingFunction></DoubleAnimation>
+        </Storyboard>
+    </UserControl.Resources>
+    <Border Background="{ThemeResource DlGoodSoftBrush}" BorderBrush="{ThemeResource DlCardLineBrush}" BorderThickness="1" CornerRadius="16" Padding="16,12" Margin="20,14,20,0">
+        <Border.ChildTransitions><TransitionCollection><EntranceThemeTransition FromVerticalOffset="-24" /></TransitionCollection></Border.ChildTransitions>
+        <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="16">
+            <Grid Width="44" Height="44" VerticalAlignment="Center">
+                <Ellipse x:Name="Halo" Fill="{ThemeResource DlGoodBrush}" Opacity="0" RenderTransformOrigin=".5,.5"><Ellipse.RenderTransform><ScaleTransform x:Name="HaloSize" /></Ellipse.RenderTransform></Ellipse>
+                <Ellipse Fill="{ThemeResource DlGoodBrush}" />
+                <FontIcon Glyph="&#xE717;" FontSize="20" Foreground="{ThemeResource DlCardBrush}" />
+            </Grid>
+            <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                <TextBlock x:Name="Who" Style="{StaticResource DlStrong}" FontSize="16" LineHeight="22" MaxLines="2" TextTrimming="CharacterEllipsis" theme:Live.Says="Assertive" />
+                <TextBlock x:Name="Line" Style="{StaticResource DlDim}" MaxLines="3" TextTrimming="CharacterEllipsis" />
+                <TextBlock x:Name="Hint" Style="{StaticResource DlSmall}" />
+            </StackPanel>
+            <StackPanel x:Name="Buttons" Grid.Column="2" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center" />
+        </Grid>
+    </Border>
+</UserControl>

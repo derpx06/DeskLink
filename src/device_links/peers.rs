@@ -15,6 +15,10 @@ pub(crate) fn forget_peer(device_id: &str) {
         device_id,
         "The device was unpaired",
     );
+    // First: whichever side unpaired, paired again it must be allowed anew by an administrator.
+    if let Some(full) = crate::platform::Platform::current().full_control {
+        full.forget(device_id);
+    }
     forget_identity_state(device_id);
     forget_live_and_connection_state(device_id);
 }
@@ -82,6 +86,7 @@ mod tests {
     /// cleared by [`forget_peer`] (listed in `FORGOTTEN`) or deliberately not
     /// (`KEPT`, with the reason). A new store fails this test until it is
     /// listed, which is how a forgotten one is noticed.
+    #[cfg(target_os = "linux")]
     #[test]
     fn every_per_device_store_is_forgotten_or_kept_on_purpose() {
         const FORGOTTEN: &[&str] = &[
@@ -150,7 +155,7 @@ mod tests {
             "remote_control.rs:TICKS",
             // Notes' colours, reminders and saved searches: keyed by note id,
             // not by phone; they go when their note does (`Local::prune`).
-            "window/notes_local.rs:LOCAL",
+            "present/notes/local.rs:LOCAL",
             // Notes attachments, keyed by content hash (not by phone): what a
             // blob's transfer shows, the plaintext copies a send reads (removed
             // when it is acknowledged, when the link ends, or a day on), and the
@@ -168,7 +173,6 @@ mod tests {
             // Who owns a bus name (the Shell, KRunner): not a device's.
             "shell_dbus/clients.rs:OWNERS",
             "window/calls.rs:ANSWERED_HERE",
-            "window/calls.rs:LAST_LIVE",
             "window/transfers/cards.rs:SHOWN",
             "window/transfers/cards.rs:FAILED",
             "window/transfers/cards.rs:WAITING",
@@ -210,13 +214,14 @@ mod tests {
             "device_links/contacts.rs:FORGOTTEN",
             // Rebuilt from the transfer board's rows at every sample, which
             // `finish_device` has emptied.
-            "bucket_progress.rs:TRACKER",
+            "present/progress.rs:TRACKER",
             // Monitors by output name, each removed with the share that made it.
             "device_links/webrtc/wlr_extend.rs:MADE",
             // The daemon's own device table, not a record of a phone.
             "device_links/desk_features.rs:DAEMON",
-            // Keyed by D-Bus sender/serial and by app, not by phone.
+            // Keyed by app, and by D-Bus sender/serial: not by phone.
             "device_links/desk_notifications.rs:STATE",
+            "device_links/desk_notes.rs:PENDING",
             // Keyed by media player.
             "device_links/mpris.rs:SHOWN",
             // A settle thread's own entry: it removes it when it ends.

@@ -3,6 +3,9 @@ package org.desklink.mobile.plugins.mousereceiver
 
 import android.app.Application
 import android.os.Looper
+import android.view.View
+import android.view.ViewGroup
+import android.view.WindowManager
 import androidx.core.content.edit
 import androidx.preference.PreferenceManager
 import androidx.test.core.app.ApplicationProvider
@@ -62,6 +65,27 @@ class MouseReceiverServiceTeardownTest {
         assertFalse(MouseReceiverService.move(1, 1))
         assertFalse(MouseReceiverService.click())
         assertFalse(MouseReceiverService.setPos(5, 5))
+    }
+
+    /** The system restarted the service before onServiceConnected ran, so its window token is dead (seen on a Pad 7 right after an update). */
+    @Test
+    fun aDeadWindowTokenCostsThePointerNotTheApp() {
+        val restarted = Robolectric.buildService(RestartedService::class.java).create().get()
+        restarted.connect()
+        assertTrue("moves are still taken", MouseReceiverService.move(3, 3))
+        shadowOf(Looper.getMainLooper()).idle()
+        restarted.onDestroy()
+    }
+
+    class RestartedService : MouseReceiverService() {
+        fun connect() = onServiceConnected()
+
+        override fun getSystemService(name: String): Any? {
+            val real = super.getSystemService(name) as? WindowManager ?: return super.getSystemService(name)
+            return object : WindowManager by real {
+                override fun addView(view: View?, params: ViewGroup.LayoutParams?) = throw WindowManager.BadTokenException("token is not valid")
+            }
+        }
     }
 
     @Test

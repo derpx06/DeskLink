@@ -264,20 +264,10 @@ pub(super) fn summary(view: &PairView, device: &DeviceView) -> gtk::Box {
     } else {
         Status::Ok
     }));
-    let counts = Counts {
-        total: view.items.len(),
-        synced: view
-            .items
-            .iter()
-            .filter(|item| item.state == ItemState::Synced)
-            .count(),
-        failed: view
-            .items
-            .iter()
-            .filter(|item| item.state == ItemState::Failed)
-            .count(),
-        paused: crate::bucket_progress::summary(&device.id).is_some_and(|sum| sum.paused),
-    };
+    let counts = counts(
+        view,
+        crate::bucket_progress::summary(&device.id).is_some_and(|sum| sum.paused),
+    );
     let (status, ages) = sync_status(connected, &device.name, &view.phase, &counts);
     let parts = vec![status];
     let size = format!(
@@ -334,50 +324,6 @@ pub(super) fn summary(view: &PairView, device: &DeviceView) -> gtk::Box {
         speed: Some(speed.downgrade()),
     });
     words
-}
-
-/// What the one sync line is made from.
-pub(super) struct Counts {
-    pub(super) total: usize,
-    pub(super) synced: usize,
-    pub(super) failed: usize,
-    /// Every file still moving is paused.
-    pub(super) paused: bool,
-}
-
-/// The one overall sync line, and whether "last synced" may follow it (only
-/// when idle): "Up to date", "Syncing 3 of 12", "Waiting for Pixel 9",
-/// "Paused", "Sync problem: 2 files failed".
-pub(super) fn sync_status(
-    connected: bool,
-    phone: &str,
-    phase: &Phase,
-    counts: &Counts,
-) -> (String, bool) {
-    if !connected {
-        return (format!("Waiting for {phone}"), false);
-    }
-    if counts.failed > 0 {
-        let files = if counts.failed == 1 { "file" } else { "files" };
-        return (
-            format!("Sync problem: {} {files} failed", counts.failed),
-            false,
-        );
-    }
-    match phase {
-        Phase::Syncing(_) if counts.paused => ("Paused".into(), false),
-        Phase::Syncing(_) => (
-            format!(
-                "Syncing {} of {}",
-                counts.synced.min(counts.total),
-                counts.total
-            ),
-            false,
-        ),
-        Phase::Scanning => ("Checking\u{2026}".into(), false),
-        Phase::Problem(_) => ("Sync problem".into(), false),
-        _ => ("Up to date".into(), true),
-    }
 }
 
 thread_local! {
@@ -576,96 +522,22 @@ pub(super) fn more_menu(view: &PairView, device: &DeviceView) -> gtk::MenuButton
 }
 
 /// What needs the user: a size warning, a held empty folder, a problem.
-/// What the Bucket's size says: a warning from 8 GiB, "full" at 10 GiB, where
-/// adding more is refused.
-pub(super) fn size_notice(bytes: u64) -> Option<(String, String)> {
-    let limit = folders::limit();
-    let words = folders::limit_words(limit);
-    if bytes >= limit {
-        Some((
-            format!("The Bucket is full ({words})"),
-            "Nothing more can be added until you remove something or raise the limit (\u{22EF} menu).".to_string(),
-        ))
-    } else if bytes > folders::warn_at(limit) {
-        Some((
-            "The Bucket is getting big".to_string(),
-            format!(
-                "{} of {words} — the device keeps a copy of everything in it.",
-                crate::bucket_progress::size_words(bytes)
-            ),
-        ))
-    } else {
-        None
-    }
-}
-
 pub(super) fn problem_banner(view: &PairView) -> Option<gtk::Box> {
-    let (icon, headline, detail, confirm) = match &view.phase {
-        Phase::EmptyHeld => (
-            "desklink-warning-symbolic",
-            "The Bucket folder is empty here".to_string(),
-            "Is its drive connected? Nothing is deleted on the device until you say so."
-                .to_string(),
-            true,
-        ),
-        Phase::Problem(problem) => (
-            "desklink-warning-symbolic",
-            "Something needs a look".to_string(),
-            problem.clone(),
-            false,
-        ),
-        Phase::TooMany => (
-            "desklink-warning-symbolic",
-            "The Bucket is full".to_string(),
-            "Only the first 10,000 items sync.".to_string(),
-            false,
-        ),
-        Phase::NotOnPhone => (
-            "desklink-warning-symbolic",
-            "Not set up on the device".to_string(),
-            "Turn on the Bucket in DeskLink on the device.".to_string(),
-            false,
-        ),
-        _ if folders::held(&view.pair.device).is_some() => {
-            let (headline, detail) = match folders::held(&view.pair.device) {
-                Some(folders::Held::Disk) => (
-                    "Syncing is paused: this computer is low on disk space",
-                    "Free some space and it goes on by itself.",
-                ),
-                _ => (
-                    "Syncing is paused: the Bucket is full",
-                    "Remove something or raise the limit (\u{22EF} menu) and it goes on by itself.",
-                ),
-            };
-            (
-                "desklink-warning-symbolic",
-                headline.to_string(),
-                detail.to_string(),
-                false,
-            )
-        }
-        _ if crate::device_links::webrtc::transfer_board::waiting_for_space(&view.pair.device) => (
-            "desklink-warning-symbolic",
-            "The device has no space".to_string(),
-            "Syncing waits and goes on by itself once the device has room. Nothing is deleted."
-                .to_string(),
-            false,
-        ),
-        _ if size_notice(view.bytes).is_some() => {
-            let (headline, detail) = size_notice(view.bytes).unwrap_or_default();
-            ("desklink-inventory-symbolic", headline, detail, false)
-        }
-        _ => return None,
+    let problem = problem(view)?;
+    let icon = if problem.mild {
+        "desklink-inventory-symbolic"
+    } else {
+        "desklink-warning-symbolic"
     };
     let notice = ui_kit::banner::banner(
         ui_kit::banner::BannerKind::Warn,
         icon,
-        &headline,
-        Some(&detail),
+        &problem.title,
+        Some(&problem.detail),
     );
     notice.root.add_css_class("files-notice");
-    if matches!(&view.phase, Phase::Problem(problem) if problem == folders::FOLDER_MISSING) {
-        let create = ui_kit::button(ButtonKind::Outline, "Create folder", None);
+    if problem.fix == Some(Fix::CreateFolder) {
+        let create = ui_kit::button(ButtonKind::Outline, Fix::CreateFolder.label(), None);
         create.set_valign(gtk::Align::Center);
         let root = view.pair.root.clone();
         create.connect_clicked(move |button| {
@@ -695,19 +567,15 @@ pub(super) fn problem_banner(view: &PairView) -> Option<gtk::Box> {
         });
         notice.add_action(&off);
     }
-    if confirm {
-        let button = ui_kit::button(ButtonKind::Outline, "It's empty on purpose", None);
+    if let Some((question, detail, yes)) = problem.fix.and_then(Fix::question) {
+        let button = ui_kit::button(ButtonKind::Outline, Fix::EmptyOnPurpose.label(), None);
         button.set_valign(gtk::Align::Center);
         let id = view.pair.device.clone();
         button.connect_clicked(move |button| {
             let id = id.clone();
-            crate::window::confirm(
-                button,
-                "Empty the Bucket on the device too?",
-                "Everything in it is removed from the device (to its trash).",
-                "Empty it",
-                move || crate::window::folder_queued(folders::confirm_empty(&id, BUCKET_ID)),
-            );
+            crate::window::confirm(button, question, detail, yes, move || {
+                crate::window::folder_queued(folders::confirm_empty(&id, BUCKET_ID))
+            });
         });
         notice.add_action(&button);
     }
