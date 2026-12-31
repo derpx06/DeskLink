@@ -6,6 +6,8 @@
 
 package org.desklink.mobile.ui.compose.screen.transfers
 
+import org.desklink.mobile.ui.compose.screen.tabs.groupSurface
+import org.desklink.mobile.ui.compose.DeskLinkShape
 import org.desklink.mobile.ui.compose.itemMotion
 import org.desklink.mobile.ui.compose.screenTopPadding
 import org.desklink.mobile.ui.compose.DeskLinkFixed
@@ -110,6 +112,8 @@ import org.desklink.mobile.ui.compose.components.IconTile
 import org.desklink.mobile.ui.compose.components.SectionHeader
 import org.desklink.mobile.ui.compose.components.ScreenHeader
 import org.desklink.mobile.ui.compose.components.shimmer
+import org.desklink.mobile.ui.compose.components.rowTilesFit
+import androidx.compose.animation.animateContentSize
 import org.desklink.mobile.ui.compose.components.glass
 import org.desklink.mobile.ui.compose.DeskLinkType
 import org.desklink.mobile.ui.compose.tokens
@@ -196,7 +200,7 @@ fun androidx.compose.foundation.lazy.LazyListScope.recentTransfers(
         seen += items.size
         item(key = "day$day") {
             val context = LocalContext.current
-            org.desklink.mobile.ui.compose.components.GroupLabel(dayLabel(context, day), top = if (base == 0) gap else 14.dp)
+            org.desklink.mobile.ui.compose.components.GroupLabel(dayLabel(context, day), itemMotion().padding(start = 4.dp), top = if (base == 0) gap else 14.dp)
         }
         if (grid) item(key = "grid$day") {
             @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
@@ -207,9 +211,8 @@ fun androidx.compose.foundation.lazy.LazyListScope.recentTransfers(
                 items.forEach { record -> FileGridCard(record, deskName, revision, actions, Modifier.width(200.dp)) }
             }
         } else itemsIndexed(items, key = { _, r -> r.id }) { i, record ->
-            // One grouped surface per day: the first row rounds the top, the last the bottom (16 dp).
-            val groupShape = RoundedCornerShape(topStart = if (i == 0) 16.dp else 0.dp, topEnd = if (i == 0) 16.dp else 0.dp, bottomStart = if (i == items.lastIndex) 16.dp else 0.dp, bottomEnd = if (i == items.lastIndex) 16.dp else 0.dp)
-            Box(itemMotion().padding(top = if (i == 0) 6.dp else 0.dp).clip(groupShape).background(tokens.surface).padding(horizontal = 14.dp)) {
+            // One grouped surface per day: the first row rounds the top, the last the bottom.
+            Box(itemMotion().padding(top = if (i == 0) 6.dp else 0.dp).groupSurface(i == 0, i == items.lastIndex)) {
                 // Decided once, when the row first composes: a row scrolled back into view does not enter again.
                 val enters = remember { animateIn }
                 FileListRow(record, deskName, revision, actions, divider = i < items.lastIndex, selected = record.id == selectedId, index = base + i, animateIn = enters)
@@ -227,40 +230,62 @@ fun androidx.compose.foundation.lazy.LazyListScope.recentTransfers(
 const val RECENT_LIMIT = 12
 
 /**
- * The transfer running now: a slim card that stays above the list (a 64 dp row with a thin progress line under the words and
- * Cancel at the end). Above [org.desklink.mobile.ui.compose.TextScale.LARGE] the name may take two lines, so the card grows
- * rather than clips.
+ * What is moving now, as one calm card above the list: a row per file ([TransferLine]). A failed one says so in words, with "Share
+ * again" under them when this phone sent it.
  */
 @Composable
-fun LiveCard(live: LiveTransfer, onCancel: () -> Unit, modifier: Modifier = Modifier, onRetry: (() -> Unit)? = null, onDismiss: () -> Unit = {}) {
+fun LiveCard(live: LiveTransfer, onCancel: () -> Unit, modifier: Modifier = Modifier, onRetry: (() -> Unit)? = null, onDismiss: () -> Unit = {}, others: List<Pair<LiveTransfer, () -> Unit>> = emptyList()) {
     val t = tokens
-    val large = LocalDensity.current.fontScale > org.desklink.mobile.ui.compose.TextScale.LARGE
-    val failed = live.state == LiveState.FAILED
+    val still = org.desklink.mobile.ui.compose.LocalReducedMotion.current
     Column(
-        modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).then(if (failed) Modifier.background(t.coralContainer) else Modifier.background(t.surface))
-            .semantics(mergeDescendants = true) {},
+        modifier.fillMaxWidth().clip(DeskLinkShape.banner).background(t.surface).border(1.dp, t.hairline, DeskLinkShape.banner)
+            .then(if (still) Modifier else Modifier.animateContentSize()),
     ) {
-        Row(Modifier.heightIn(min = 64.dp).padding(start = 16.dp, end = 4.dp, top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
-                Text(live.name, style = DeskLinkType.body.copy(fontWeight = FontWeight.Medium), maxLines = if (large) nameLines(live.name) else 1, overflow = TextOverflow.MiddleEllipsis, color = if (failed) t.coralText else t.text)
-                // The words are the transfer's own: percent, speed and the lane ("fast, over Wi-Fi", "over the secure link", ...), never cut.
-                Text(live.label, style = DeskLinkType.metaSmall.copy(fontFeatureSettings = "tnum"), color = if (failed) t.text else t.textDim)
-            }
-            if (failed) {
-                if (onRetry != null) DeskTextButton(stringResource(R.string.files_live_retry), onRetry)
-                DeskTextButton(stringResource(R.string.files_live_dismiss), onDismiss)
-            } else {
-                DeskTextButton(stringResource(R.string.cancel), onCancel)
+        TransferLine(live, if (live.state == LiveState.FAILED) onDismiss else onCancel)
+        if (live.state == LiveState.FAILED && onRetry != null) DeskTextButton(stringResource(R.string.files_live_retry), onRetry, Modifier.padding(start = if (rowTilesFit()) 50.dp else 0.dp, bottom = 4.dp))
+        others.forEach { (l, cancel) ->
+            org.desklink.mobile.ui.compose.components.Hairline(Modifier.padding(start = if (rowTilesFit()) 66.dp else 14.dp))
+            TransferLine(l, cancel)
+        }
+    }
+}
+
+/**
+ * One moving file, the same on Files and Home: an arrow for its direction, the name and the percent, a thin bar, one line of words and a
+ * small cross ([onCancel]; null shows none). Held by a lost link it is grey; failed, the tile and the words are coral and there is no bar.
+ * [merged] is false where the row itself is a button, which then takes the words as its own name.
+ */
+@Composable
+fun TransferLine(live: LiveTransfer, onCancel: (() -> Unit)?, modifier: Modifier = Modifier, merged: Boolean = true) {
+    val t = tokens
+    val failed = live.state == LiveState.FAILED
+    val paused = live.state == LiveState.PAUSED
+    val percent = live.progress?.takeIf { !failed }?.let { "${(it * 100).toInt()}%" }
+    // At a large font the name needs the whole line: the percent joins the words under the bar.
+    val large = !rowTilesFit()
+    Row(modifier.fillMaxWidth().heightIn(min = 64.dp).padding(start = 14.dp, end = if (onCancel == null) 16.dp else 4.dp, top = 10.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.weight(1f).then(if (merged) Modifier.semantics(mergeDescendants = true) {} else Modifier), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            if (!large) IconTile(
+                if (live.upload) R.drawable.sym_arrow_upward else R.drawable.sym_arrow_downward, size = 40.dp,
+                container = if (failed) t.coralContainer else if (paused) t.fill else t.accentContainer,
+                content = if (failed) t.coralText else if (paused) t.textDim else t.onAccentContainer,
+            )
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(live.name, Modifier.weight(1f), style = DeskLinkType.body.copy(fontWeight = FontWeight.Medium), color = t.text, maxLines = if (large) nameLines(live.name) else 1, overflow = TextOverflow.MiddleEllipsis)
+                    if (percent != null && !large) Text(percent, style = DeskLinkType.metaSmall.merge(DeskLinkType.tabular), color = t.textDim, maxLines = 1)
+                }
+                if (!failed) {
+                    if (live.progress == null) LinearProgressIndicator(Modifier.fillMaxWidth().height(4.dp).clip(RoundedCornerShape(2.dp)), color = if (paused) t.textFaint else t.accent, trackColor = t.fill, gapSize = 0.dp)
+                    else DeskProgressBar(live.progress, Modifier.height(4.dp), color = if (paused) t.textFaint else t.accent, track = t.fill)
+                }
+                // The words are the transfer's own (speed and the way it travels, or why it waits), never cut.
+                Text(listOfNotNull(percent.takeIf { large }, live.label.ifBlank { null }?.let { org.desklink.mobile.ui.compose.isolatedRun(it) }).joinToString(" · "), style = DeskLinkType.metaSmall.merge(DeskLinkType.tabular), color = if (failed) t.coralText else t.textDim)
             }
         }
-        if (!failed) Box(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 10.dp)) {
-            when {
-                // Held by a lost link: a still bar at where it stopped, not a moving one.
-                live.state == LiveState.PAUSED -> DeskProgressBar(live.progress ?: 0f, Modifier.height(4.dp), track = t.fill)
-                live.progress == null -> LinearProgressIndicator(Modifier.fillMaxWidth().height(4.dp).clip(RoundedCornerShape(2.dp)), color = t.accent, trackColor = t.fill, gapSize = 0.dp)
-                else -> org.desklink.mobile.ui.compose.screen.tabs.ShimmerProgress(live.progress)
-            }
-        } else Spacer(Modifier.height(6.dp))
+        if (onCancel != null) IconButton(onClick = onCancel, modifier = Modifier.size(48.dp)) {
+            Icon(painterResource(R.drawable.sym_close), contentDescription = stringResource(if (failed) R.string.files_live_dismiss_named else R.string.files_live_cancel_named, live.name), tint = t.textDim, modifier = Modifier.size(18.dp))
+        }
     }
 }
 

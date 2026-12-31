@@ -13,6 +13,7 @@ import org.desklink.mobile.plugins.share.SendAgain
 import org.desklink.mobile.plugins.share.TransferRecord
 import org.desklink.mobile.plugins.share.UnpublishedFiles
 import org.desklink.mobile.ui.compose.screen.tabs.FilesTab
+import org.desklink.mobile.ui.compose.screen.transfers.LiveState
 import org.desklink.mobile.ui.compose.screen.transfers.LiveTransfer
 import org.desklink.mobile.ui.compose.screen.transfers.TransferActions
 import org.junit.After
@@ -63,9 +64,9 @@ abstract class FilesRedesignShots : ShotTest() {
 
     @After fun clear() = BucketEngine.setViewsForTest(emptyMap())
 
-    private fun tab(live: LiveTransfer? = null, files: List<TransferRecord> = records, banners: Boolean = false, savedIn: String = "") = @androidx.compose.runtime.Composable {
+    private fun tab(live: LiveTransfer? = null, files: List<TransferRecord> = records, banners: Boolean = false, savedIn: String = "", also: List<LiveTransfer> = emptyList()) = @androidx.compose.runtime.Composable {
         FilesTab(
-            ui, "d1", desk, live, files, 0, noop, savedIn = savedIn,
+            ui, "d1", desk, live, files, 0, noop, savedIn = savedIn, alsoLive = also.map { it to {} },
             unsaved = if (banners) listOf(UnpublishedFiles.Item("u1", "report.pdf", 1_000_000, null, null, "d1", java.io.File("report.pdf"), storageFull = true)) else emptyList(),
             sendAgain = if (banners) listOf(SendAgain.Item("s1", "d1", "holiday.mov", unreadable = false, at = 0L)) else emptyList(),
         )
@@ -74,9 +75,16 @@ abstract class FilesRedesignShots : ShotTest() {
     @Test fun list() { bucket(view()); shoot("f2-list", tab()) }
     @Test fun empty() { bucket(null); shoot("f2-empty", tab(files = emptyList())) }
     @Test fun emptyBucketOn() { bucket(view(items = emptyList())); shoot("f2-empty-bucket", tab(files = emptyList())) }
+    @Test fun several() {
+        bucket(view())
+        shoot("f2-several", tab(live = LiveTransfer("holiday-video.mp4", true, 0.65f, "38 MiB/s · fast, over Wi-Fi"), also = listOf(
+            LiveTransfer("dataset-2026.zip", false, 0.4f, "Paused. Continues when $desk is back.", LiveState.PAUSED),
+            LiveTransfer("holiday.mov", false, null, "Didn't finish. Ask $desk to send it again.", LiveState.FAILED),
+        )))
+    }
     @Test fun busy() {
         bucket(view(Phase.SYNCING, summary = ProgressSummary(2, 40_000_000, 120_000_000, 90, 3_000_000, false)))
-        shoot("f2-busy", tab(live = LiveTransfer("holiday-video.mp4", true, 0.65f, "65% · 38 MiB/s · fast, over Wi-Fi"), banners = true, savedIn = "the Downloads folder"))
+        shoot("f2-busy", tab(live = LiveTransfer("holiday-video.mp4", true, 0.65f, "38 MiB/s · fast, over Wi-Fi"), banners = true, savedIn = "the Downloads folder"))
     }
     @Test fun saving() { bucket(view()); shoot("f2-saving", tab(live = LiveTransfer("holiday-photos.zip", false, null, "Saving…"))) }
     @Test fun bucketOff() { bucket(null); shoot("f2-bucket-off", tab()) }

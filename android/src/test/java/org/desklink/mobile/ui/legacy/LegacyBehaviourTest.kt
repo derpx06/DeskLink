@@ -169,9 +169,9 @@ class LegacyBehaviourTest {
     @Test fun tappingARowEditsItAndTheBinRemovesIt() {
         val saved = mutableListOf<Pair<Int, String>>()
         val deleted = mutableListOf<Int>()
-        val rows = listOf(CustomHostRow("192.168.1.20", "Pinged in 4 milliseconds"), CustomHostRow("my-pc.local", "Could not ping the computer"))
+        val rows = listOf(CustomHostRow("192.168.1.20", "Answered in 4 ms"), CustomHostRow("my-pc.local", "No answer. Check that DeskLink is open on it."))
         inline { CustomDevicesScreen(rows, SnackbarHostState(), {}, { i, h -> saved += i to h }, { deleted += it }) }
-        compose.onNodeWithText("Pinged in 4 milliseconds").assertExists()
+        compose.onNodeWithText("Answered in 4 ms").assertExists()
         compose.onNodeWithContentDescription("Remove my-pc.local").performClick()
         assertEquals(listOf(1), deleted)
         compose.onNodeWithText("my-pc.local").performClick()
@@ -237,6 +237,6 @@ class LegacyBehaviourTest {
             }
         }
         compose.onNodeWithText("All").assertDoesNotExist()
-        compose.onNodeWithText("Notifications will be synchronized for the selected apps.").assertExists()
+        compose.onNodeWithText("Only the apps you turn on here send their notifications to your computer.").assertExists()
     }
 }

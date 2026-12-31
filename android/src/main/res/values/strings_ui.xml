@@ -715,7 +715,8 @@ SPDX-License-Identifier: GPL-2.0-only OR GPL-3.0-only OR LicenseRef-KDE-Accepted
     <string name="snippets_select_body">Pin it once, then tap it to copy.</string>
     <string name="notes_select_body">Open a note, or start a new one.</string>
     <string name="files_live_retry">Share again</string>
-    <string name="files_live_dismiss">Dismiss</string>
+    <string name="files_live_dismiss_named">Dismiss %1$s</string>
+    <string name="files_live_cancel_named">Cancel %1$s</string>
     <string name="files_live_failed">Didn\'t finish</string>
     <string name="files_live_failed_download">Didn\'t finish. Ask %1$s to send it again.</string>
     <string name="files_live_paused">Paused. Continues when %1$s is back.</string>
@@ -1283,6 +1284,8 @@ SPDX-License-Identifier: GPL-2.0-only OR GPL-3.0-only OR LicenseRef-KDE-Accepted
     <string name="your_devices_title">Your devices</string>
     <string name="sum_your_devices">Every paired device, how it is connected and what it allows</string>
     <string name="your_devices_empty">No paired devices yet</string>
+    <string name="your_devices_empty_body">Pair a computer or another phone and it shows up here.</string>
+    <string name="your_devices_pair">Pair a device</string>
     <string name="your_devices_allows">%1$d of %2$d features ready</string>
     <string name="your_devices_not_here">Not available on %1$s: %2$s</string>
     <string name="your_devices_offer">Offer to connect %1$s and %2$s</string>

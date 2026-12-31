@@ -51,12 +51,13 @@ class FilesBehaviourTest {
         live: LiveTransfer? = null, files: List<TransferRecord>, actions: TransferActions, bucket: BucketView? = null,
         unsaved: List<UnpublishedFiles.Item> = emptyList(), sendAgain: List<SendAgain.Item> = emptyList(),
         onSendAgain: (String) -> Unit = {}, onDismissSendAgain: (String) -> Unit = {}, onRetry: (String) -> Unit = {}, onDiscard: (String) -> Unit = {},
+        alsoLive: List<Pair<LiveTransfer, () -> Unit>> = emptyList(),
     ) {
         BucketEngine.setViewsForTest(listOfNotNull(bucket).associateBy { it.deviceId })
         compose.setContent {
             DeskLinkFixedTheme(compose.activity, false) {
                 FilesTab(
-                    BucketUi(compose.activity, isConnected = { true }), "d1", "manas-82xf", live, files, 0, actions,
+                    BucketUi(compose.activity, isConnected = { true }), "d1", "manas-82xf", live, files, 0, actions, alsoLive = alsoLive,
                     unsaved = unsaved, sendAgain = sendAgain, onSendAgain = onSendAgain, onDismissSendAgain = onDismissSendAgain,
                     onRetryUnsaved = onRetry, onDiscardUnsaved = onDiscard,
                 )
@@ -71,10 +72,18 @@ class FilesBehaviourTest {
 
     @Test fun theRunningTransferHasOneCancelAndItWorks() {
         var cancelled = 0
-        show(LiveTransfer("holiday.mp4", true, 0.5f, "50%"), listOf(rec("a.pdf")), actions(cancel = { cancelled++ }))
-        compose.onAllNodesWithText("Cancel").assertCountEquals(1)
-        compose.onNodeWithText("Cancel").performClick()
+        show(LiveTransfer("holiday.mp4", true, 0.5f, "38 MiB/s"), listOf(rec("a.pdf")), actions(cancel = { cancelled++ }))
+        compose.onAllNodesWithContentDescription("Cancel holiday.mp4").assertCountEquals(1)
+        compose.onNodeWithContentDescription("Cancel holiday.mp4").performClick()
         assertEquals(1, cancelled)
+    }
+
+    @Test fun transfersThatGoOnAfterTheFirstEndedKeepTheirOwnCancel() {
+        val cancelled = mutableListOf<String>()
+        show(null, listOf(rec("a.pdf")), actions(), alsoLive = listOf("one.zip", "two.zip").map { LiveTransfer(it, true, 0.5f, "38 MiB/s") to { cancelled += it; Unit } })
+        compose.onNodeWithContentDescription("Cancel two.zip").performClick()
+        compose.onNodeWithContentDescription("Cancel one.zip").performClick()
+        assertEquals(listOf("two.zip", "one.zip"), cancelled)
     }
 
     @Test fun theEmptyStateTeachesAndItsButtonSends() {

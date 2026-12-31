@@ -197,7 +197,7 @@ SPDX-License-Identifier: GPL-2.0-only OR GPL-3.0-only OR LicenseRef-KDE-Accepted
     <string name="share">Share</string>
     <string name="share_received_file">Share \"%s\"</string>
     <string name="title_activity_notification_filter">Notification filter</string>
-    <string name="filter_apps_info">Notifications will be synchronized for the selected apps.</string>
+    <string name="filter_apps_info">Only the apps you turn on here send their notifications to your computer.</string>
     <string name="show_notification_if_screen_off">Send notifications only if the screen is off</string>
     <string name="add_device_dialog_title">Add device</string>
     <string name="add_device_hint">Computer’s address</string>
@@ -407,8 +407,8 @@ SPDX-License-Identifier: GPL-2.0-only OR GPL-3.0-only OR LicenseRef-KDE-Accepted
     <string name="mpris_keepwatching">Continue playing</string>
     <string name="notification_channel_keepwatching">Continue playing</string>
 
-    <string name="ping_result">Pinged in %1$d milliseconds</string>
-    <string name="ping_failed">Could not ping the computer</string>
+    <string name="ping_result">Answered in %1$d ms</string>
+    <string name="ping_failed">No answer. Check that DeskLink is open on it.</string>
     <string name="ping_in_progress">Pinging…</string>
 
     <string name="device_host_invalid">That address doesn’t look right. Use something like 192.168.1.20 or my-pc.local.</string>

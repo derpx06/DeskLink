@@ -143,12 +143,11 @@ internal fun featureName(key: String): Int = when (key) {
 }
 
 @Composable
-fun YourDevicesScreen(devices: List<YourDevice>, onBack: () -> Unit, onOffer: (OfferPair) -> Unit, offered: String? = null, onRemove: ((YourDevice) -> Unit)? = null) {
+fun YourDevicesScreen(devices: List<YourDevice>, onBack: () -> Unit, onOffer: (OfferPair) -> Unit, offered: String? = null, onRemove: ((YourDevice) -> Unit)? = null, onPairAnother: (() -> Unit)? = null) {
     val t = tokens
     SettingsColumn(stringResource(R.string.your_devices_title), onBack) {
-        if (devices.isEmpty()) Column(Modifier.fillMaxWidth().padding(vertical = 48.dp, horizontal = 24.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(16.dp)) {
-            Icon(painterResource(R.drawable.sym_desktop_windows), contentDescription = null, tint = t.textDim, modifier = Modifier.size(48.dp))
-            Text(stringResource(R.string.your_devices_empty), style = DeskLinkType.rowTitle, color = t.textDim, textAlign = TextAlign.Center)
+        if (devices.isEmpty()) org.desklink.mobile.ui.compose.components.EmptyState(R.drawable.sym_devices, stringResource(R.string.your_devices_empty), stringResource(R.string.your_devices_empty_body)) {
+            if (onPairAnother != null) org.desklink.mobile.ui.compose.PrimaryButton(stringResource(R.string.your_devices_pair), onPairAnother, icon = R.drawable.sym_add, height = 48.dp)
         }
         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) { devices.forEach { d -> DeviceCard(d, onRemove) } }
         val pairs = YourDevices.offers(devices)
@@ -179,7 +178,7 @@ private fun DeviceCard(d: YourDevice, onRemove: ((YourDevice) -> Unit)? = null) 
     val state = if (d.reinstalled) stringResource(R.string.device_reinstalled_chip) else connectionShort(d.connection) + (d.rttMs?.let { " \u00b7 " + stringResource(R.string.your_devices_ms, it) } ?: "")
     val removeLabel = stringResource(R.string.remove_device_menu, d.name)
     val hold = if (onRemove == null) Modifier else Modifier.combinedClickable(onLongClickLabel = removeLabel, onLongClick = { onRemove(d) }, onClick = {})
-    Column(Modifier.padding(horizontal = 4.dp).fillMaxWidth().clip(shape).background(t.surface).border(1.dp, t.hairline, shape).then(hold)) {
+    Column(Modifier.fillMaxWidth().clip(shape).background(t.surface).border(1.dp, t.hairline, shape).then(hold)) {
         Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
             Box(Modifier.size(48.dp).background(if (live) t.accentContainer else t.fill, DeskLinkShape.card).clearAndSetSemantics { }, contentAlignment = Alignment.Center) {
                 Icon(painterResource(d.icon), contentDescription = null, tint = if (live) t.onAccentContainer else t.textDim, modifier = Modifier.size(26.dp))
