@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
 package org.desklink.mobile.ui.compose.components
 
+import org.desklink.mobile.ui.compose.cardEdge
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -90,7 +91,7 @@ private val Radius28 = RoundedCornerShape(28.dp)
 @Composable
 fun Modifier.glass(shape: androidx.compose.ui.graphics.Shape = Radius20, strong: Boolean = false): Modifier {
     val t = tokens
-    return background(if (strong) t.glassStrong else t.glass, shape).border(1.dp, t.hairline, shape)
+    return background(if (strong) t.glassStrong else t.glass, shape).cardEdge(shape)
 }
 
 /** The accent gradient of primary controls, the current-tab pill and the app mark: accent text colour into accent. */
@@ -373,7 +374,7 @@ fun FileTile(
         Box(
             Modifier.fillMaxWidth().aspectRatio(3f / 4f).clip(shape)
                 .background(if (t.isHighContrast) Brush.verticalGradient(listOf(t.surface2, t.surface2)) else if (tone != null) Brush.linearGradient(listOf(tone.page.first, tone.page.second)) else Brush.verticalGradient(listOf(hue.copy(alpha = 0.55f), hue.copy(alpha = 0.18f))))
-                .border(1.dp, t.hairline, shape),
+                .cardEdge(shape),
         ) {
             if (preview != null) preview() else {
                 if (tone != null && !t.isHighContrast) Box(Modifier.fillMaxWidth().fillMaxHeight(0.42f).background(Brush.linearGradient(listOf(tone.band.first, tone.band.second))))

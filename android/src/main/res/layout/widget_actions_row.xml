@@ -18,27 +18,28 @@
         android:gravity="center"
         android:minHeight="48dp"
         android:orientation="vertical"
-        android:paddingTop="2dp"
-        android:paddingBottom="2dp">
+        android:paddingTop="0dp"
+        android:paddingBottom="0dp">
 
         <ImageView
             android:id="@+id/act_screen_icon"
             android:layout_width="48dp"
-            android:layout_height="32dp"
+            android:layout_height="36dp"
             android:background="@drawable/widget_hero_tile"
             android:importantForAccessibility="no"
             android:paddingStart="13dp"
-            android:paddingTop="5dp"
+            android:paddingTop="7dp"
             android:paddingEnd="13dp"
-            android:paddingBottom="5dp"
+            android:paddingBottom="7dp"
             android:src="@drawable/sym_desktop_windows"
             android:tint="@color/widget_on_accent" />
 
         <TextView
             android:id="@+id/act_screen_label"
+            android:fontFamily="@font/geist"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="4dp"
+            android:layout_marginTop="2dp"
             android:ellipsize="end"
             android:gravity="center"
             android:importantForAccessibility="no"
@@ -58,27 +59,28 @@
         android:gravity="center"
         android:minHeight="48dp"
         android:orientation="vertical"
-        android:paddingTop="2dp"
-        android:paddingBottom="2dp">
+        android:paddingTop="0dp"
+        android:paddingBottom="0dp">
 
         <ImageView
             android:id="@+id/act_files_icon"
             android:layout_width="48dp"
-            android:layout_height="32dp"
-            android:background="@drawable/widget_chip"
+            android:layout_height="36dp"
+            android:background="@drawable/widget_tile_send"
             android:importantForAccessibility="no"
             android:paddingStart="13dp"
-            android:paddingTop="5dp"
+            android:paddingTop="7dp"
             android:paddingEnd="13dp"
-            android:paddingBottom="5dp"
+            android:paddingBottom="7dp"
             android:src="@drawable/sym_upload_file"
-            android:tint="@color/widget_glyph" />
+            android:tint="@color/widget_hue_send" />
 
         <TextView
             android:id="@+id/act_files_label"
+            android:fontFamily="@font/geist"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="4dp"
+            android:layout_marginTop="2dp"
             android:ellipsize="end"
             android:gravity="center"
             android:importantForAccessibility="no"
@@ -98,27 +100,28 @@
         android:gravity="center"
         android:minHeight="48dp"
         android:orientation="vertical"
-        android:paddingTop="2dp"
-        android:paddingBottom="2dp">
+        android:paddingTop="0dp"
+        android:paddingBottom="0dp">
 
         <ImageView
             android:id="@+id/act_clipboard_icon"
             android:layout_width="48dp"
-            android:layout_height="32dp"
-            android:background="@drawable/widget_chip"
+            android:layout_height="36dp"
+            android:background="@drawable/widget_tile_clipboard"
             android:importantForAccessibility="no"
             android:paddingStart="13dp"
-            android:paddingTop="5dp"
+            android:paddingTop="7dp"
             android:paddingEnd="13dp"
-            android:paddingBottom="5dp"
+            android:paddingBottom="7dp"
             android:src="@drawable/sym_content_paste"
-            android:tint="@color/widget_glyph" />
+            android:tint="@color/widget_hue_clipboard" />
 
         <TextView
             android:id="@+id/act_clipboard_label"
+            android:fontFamily="@font/geist"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="4dp"
+            android:layout_marginTop="2dp"
             android:ellipsize="end"
             android:gravity="center"
             android:importantForAccessibility="no"
@@ -138,27 +141,28 @@
         android:gravity="center"
         android:minHeight="48dp"
         android:orientation="vertical"
-        android:paddingTop="2dp"
-        android:paddingBottom="2dp">
+        android:paddingTop="0dp"
+        android:paddingBottom="0dp">
 
         <ImageView
             android:id="@+id/act_ring_icon"
             android:layout_width="48dp"
-            android:layout_height="32dp"
-            android:background="@drawable/widget_chip"
+            android:layout_height="36dp"
+            android:background="@drawable/widget_tile_ring"
             android:importantForAccessibility="no"
             android:paddingStart="13dp"
-            android:paddingTop="5dp"
+            android:paddingTop="7dp"
             android:paddingEnd="13dp"
-            android:paddingBottom="5dp"
+            android:paddingBottom="7dp"
             android:src="@drawable/sym_notifications_active"
-            android:tint="@color/widget_glyph" />
+            android:tint="@color/widget_hue_ring" />
 
         <TextView
             android:id="@+id/act_ring_label"
+            android:fontFamily="@font/geist"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="4dp"
+            android:layout_marginTop="2dp"
             android:ellipsize="end"
             android:gravity="center"
             android:importantForAccessibility="no"
@@ -178,27 +182,28 @@
         android:gravity="center"
         android:minHeight="48dp"
         android:orientation="vertical"
-        android:paddingTop="2dp"
-        android:paddingBottom="2dp">
+        android:paddingTop="0dp"
+        android:paddingBottom="0dp">
 
         <ImageView
             android:id="@+id/act_lock_icon"
             android:layout_width="48dp"
-            android:layout_height="32dp"
-            android:background="@drawable/widget_chip"
+            android:layout_height="36dp"
+            android:background="@drawable/widget_tile_lock"
             android:importantForAccessibility="no"
             android:paddingStart="13dp"
-            android:paddingTop="5dp"
+            android:paddingTop="7dp"
             android:paddingEnd="13dp"
-            android:paddingBottom="5dp"
+            android:paddingBottom="7dp"
             android:src="@drawable/sym_lock"
-            android:tint="@color/widget_glyph" />
+            android:tint="@color/widget_hue_lock" />
 
         <TextView
             android:id="@+id/act_lock_label"
+            android:fontFamily="@font/geist"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="4dp"
+            android:layout_marginTop="2dp"
             android:ellipsize="end"
             android:gravity="center"
             android:importantForAccessibility="no"

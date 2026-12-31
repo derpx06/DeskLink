@@ -1,9 +1,12 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
 package org.desklink.mobile.ui.compose
 
+import androidx.compose.foundation.border
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.unit.dp
 
 // Gradients that depend on a token are made here, so a screen never writes a colour or a Brush literal (GradientSourceScanTest).
 
@@ -45,3 +48,21 @@ fun rainbowSweepBrush(): Brush = Brush.sweepGradient((0..6).map { Color.hsv(it *
 
 /** The update sheet's banner: a deep diagonal from [top] to [bottom]. */
 fun updateBannerBrush(top: Color, bottom: Color): Brush = Brush.linearGradient(listOf(top, bottom))
+
+/**
+ * The 1 dp edge of a card, lit from above: over the first [reach] px a dark card's edge goes from a bright rim to the hairline, a light
+ * card's from almost nothing to a firmer line, as if it stood on the page. High contrast keeps its one strong line.
+ */
+fun DeskLinkColors.cardEdgeBrush(reach: Float): Brush = when {
+    isHighContrast -> SolidColor(hairline)
+    isDark -> Brush.verticalGradient(listOf(Color(0x38FFFFFF), cardEdgeRest), endY = reach)
+    else -> Brush.verticalGradient(listOf(hairline.copy(alpha = 0.05f), cardEdgeRest), endY = reach)
+}
+
+/** The edge below the lit part, and of a grouped card's later rows. */
+val DeskLinkColors.cardEdgeRest: Color get() = if (isHighContrast || isDark) hairline else hairline.copy(alpha = 0.13f)
+
+/** The edge every card wears ([cardEdgeBrush]). */
+@androidx.compose.runtime.Composable
+fun androidx.compose.ui.Modifier.cardEdge(shape: androidx.compose.ui.graphics.Shape): androidx.compose.ui.Modifier =
+    border(1.dp, tokens.cardEdgeBrush(with(androidx.compose.ui.platform.LocalDensity.current) { 56.dp.toPx() }), shape)

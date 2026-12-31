@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Play/Pause of the large desk widget: 48 dp to touch, a 34 dp disc to see, as Home's player. -->
+<ripple xmlns:android="http://schemas.android.com/apk/res/android" android:color="@color/widget_ripple">
+    <item>
+        <inset android:inset="7dp">
+            <shape android:shape="oval"><solid android:color="@color/widget_text" /></shape>
+        </inset>
+    </item>
+</ripple>

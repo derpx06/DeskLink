@@ -6,6 +6,7 @@
 
 package org.desklink.mobile.ui.compose.screen.pairing
 
+import org.desklink.mobile.ui.compose.cardEdge
 import androidx.annotation.DrawableRes
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearOutSlowInEasing
@@ -160,7 +161,7 @@ private fun OptionCard(@DrawableRes icon: Int, title: String, sub: String, onCli
     val t = tokens
     val shape = RoundedCornerShape(28.dp)
     Row(
-        Modifier.fillMaxWidth().heightIn(min = 88.dp).background(t.surface, shape).border(1.dp, t.hairline, shape).clickable(role = Role.Button, onClick = onClick).padding(18.dp),
+        Modifier.fillMaxWidth().heightIn(min = 88.dp).background(t.surface, shape).cardEdge(shape).clickable(role = Role.Button, onClick = onClick).padding(18.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(16.dp),
     ) {

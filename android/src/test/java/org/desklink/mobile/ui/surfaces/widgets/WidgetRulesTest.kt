@@ -146,6 +146,10 @@ class WidgetRulesTest {
         assertEquals(4, WidgetRules.noteRows(260f))
         assertEquals(5, WidgetRules.noteRows(900f))
         assertEquals(1, WidgetRules.noteRows(0f))
+        // Three rows in 214 dp leave 6 dp: "+4 more" was drawn cut in half there.
+        assertFalse(WidgetRules.moreFits(214f, 1f))
+        assertTrue(WidgetRules.moreFits(228f, 1f))
+        assertFalse(WidgetRules.moreFits(228f, 1.3f))
     }
 
     // ---- terminals ----------------------------------------------------------------------------------------------

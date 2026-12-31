@@ -1,6 +1,11 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
 package org.desklink.mobile.ui.compose.screen.tabs
 
+import org.desklink.mobile.ui.compose.cardEdge
+import org.desklink.mobile.ui.compose.cardEdgeBrush
+import org.desklink.mobile.ui.compose.cardEdgeRest
+import org.desklink.mobile.ui.compose.isHighContrast
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -40,7 +45,6 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -117,7 +121,7 @@ fun MicroLabel(text: String, modifier: Modifier = Modifier) {
 @Composable
 fun SurfaceGroup(modifier: Modifier = Modifier, radius: Int = 24, content: @Composable () -> Unit) {
     val shape = RoundedCornerShape(radius.dp)
-    Column(modifier.fillMaxWidth().clip(shape).background(tokens.surface).border(1.dp, tokens.hairline, shape)) { content() }
+    Column(modifier.fillMaxWidth().clip(shape).background(tokens.surface).cardEdge(shape)) { content() }
 }
 
 /** Notes' and Terminals' search: the app's one search field ([org.desklink.mobile.ui.compose.components.GlassSearchField]). */
@@ -212,7 +216,7 @@ fun SessionCard(
     val shape = RoundedCornerShape(24.dp)
     val source = remember { MutableInteractionSource() }
     Column(
-        modifier.fillMaxWidth().pressScale(source).clip(shape).background(t.surface).border(if (selected) 2.dp else 1.dp, if (selected) t.accent else t.hairline, shape)
+        modifier.fillMaxWidth().pressScale(source).clip(shape).background(t.surface).then(if (selected) Modifier.border(2.dp, t.accent, shape) else Modifier.cardEdge(shape))
             .selectable(selected = selected, interactionSource = source, indication = androidx.compose.material3.ripple(), role = Role.Button, onClick = onClick),
     ) {
         Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(start = 16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -276,6 +280,7 @@ fun Modifier.groupSurface(first: Boolean, last: Boolean): Modifier {
         // An edge that goes on in the next row is drawn past this one, where the clip takes it.
         val top = if (first) line / 2 else -2 * r
         val bottom = if (last) size.height - line / 2 else size.height + 2 * r
-        clipRect { drawRoundRect(t.hairline, androidx.compose.ui.geometry.Offset(line / 2, top), androidx.compose.ui.geometry.Size(size.width - line, bottom - top), androidx.compose.ui.geometry.CornerRadius(r - line / 2), style = androidx.compose.ui.graphics.drawscope.Stroke(line)) }
+        val edge = if (first || t.isHighContrast) t.cardEdgeBrush(56.dp.toPx()) else SolidColor(t.cardEdgeRest)
+        clipRect { drawRoundRect(edge, androidx.compose.ui.geometry.Offset(line / 2, top), androidx.compose.ui.geometry.Size(size.width - line, bottom - top), androidx.compose.ui.geometry.CornerRadius(r - line / 2), style = androidx.compose.ui.graphics.drawscope.Stroke(line)) }
     }
 }

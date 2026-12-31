@@ -6,6 +6,7 @@
 
 package org.desklink.mobile.ui.compose.screen.onboarding
 
+import org.desklink.mobile.ui.compose.cardEdge
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -62,10 +63,10 @@ internal fun SetupStepsContent(rows: List<PermissionRow>, onAllowAll: () -> Unit
         }
         PrimaryButton(stringResource(R.string.setup_allow_all), onAllowAll, Modifier.fillMaxWidth())
         val shape = RoundedCornerShape(24.dp)
-        Column(Modifier.fillMaxWidth().background(t.bg, shape).border(1.dp, t.hairline, shape)) {
+        Column(Modifier.fillMaxWidth().background(t.bg, shape).cardEdge(shape)) {
             missing.forEachIndexed { i, row ->
                 Row(Modifier.heightIn(min = 64.dp).padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                    Box(Modifier.size(40.dp).background(t.surface, RoundedCornerShape(13.dp)).border(1.dp, t.hairline, RoundedCornerShape(13.dp)).clearAndSetSemantics { }, contentAlignment = Alignment.Center) {
+                    Box(Modifier.size(40.dp).background(t.surface, RoundedCornerShape(13.dp)).cardEdge(RoundedCornerShape(13.dp)).clearAndSetSemantics { }, contentAlignment = Alignment.Center) {
                         Icon(painterResource(row.icon), null, tint = t.text, modifier = Modifier.size(20.dp))
                     }
                     Column(Modifier.weight(1f)) {

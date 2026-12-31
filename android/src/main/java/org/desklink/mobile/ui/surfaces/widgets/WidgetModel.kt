@@ -224,4 +224,7 @@ object WidgetRules {
 
     /** How many 48 dp note rows fit a widget this tall (dp): the header takes 56 (8 + 48). */
     fun noteRows(heightDp: Float): Int = ((heightDp - 56f) / 48f).toInt().coerceIn(1, 5)
+
+    /** "+4 more" is shown only where its line fits under the rows (8 + 48 + the rows + 8): half a line is worse than none, and "Notes" opens them all. */
+    fun moreFits(heightDp: Float, fontScale: Float): Boolean = heightDp >= 64f + 48f * noteRows(heightDp) + 18f * fontScale
 }

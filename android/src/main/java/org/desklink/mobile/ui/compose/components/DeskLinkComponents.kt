@@ -6,6 +6,7 @@
 
 package org.desklink.mobile.ui.compose.components
 
+import org.desklink.mobile.ui.compose.cardEdge
 import org.desklink.mobile.ui.compose.IconHues
 import org.desklink.mobile.ui.compose.DeskLinkMotion
 import org.desklink.mobile.ui.compose.DarkTokens
@@ -116,7 +117,7 @@ fun GlyphSquircle(@DrawableRes icon: Int, modifier: Modifier = Modifier, size: D
         modifier
             .size(size)
             .background(t.surface2, shape)
-            .border(1.dp, t.hairline, shape),
+            .cardEdge(shape),
         contentAlignment = Alignment.Center,
     ) {
         Icon(

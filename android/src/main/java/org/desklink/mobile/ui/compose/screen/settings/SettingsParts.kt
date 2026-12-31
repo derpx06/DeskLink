@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
 package org.desklink.mobile.ui.compose.screen.settings
 
+import org.desklink.mobile.ui.compose.cardEdge
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.heightIn
@@ -122,7 +123,7 @@ internal fun GroupCard(modifier: Modifier = Modifier, content: @Composable andro
     val t = tokens
     val shape = androidx.compose.foundation.shape.RoundedCornerShape(24.dp)
     Column(
-        modifier.fillMaxWidth().clip(shape).background(t.surface, shape).border(1.dp, t.hairline, shape),
+        modifier.fillMaxWidth().clip(shape).background(t.surface, shape).cardEdge(shape),
         content = content,
     )
 }
@@ -194,7 +195,7 @@ internal fun SettingsGroup(modifier: Modifier = Modifier, content: @Composable (
     val lines = androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf<List<Pair<Int, androidx.compose.ui.unit.Dp>>>(emptyList()) }
     androidx.compose.ui.layout.Layout(
         content = content,
-        modifier = modifier.fillMaxWidth().clip(shape).background(t.surface, shape).border(1.dp, t.hairline, shape)
+        modifier = modifier.fillMaxWidth().clip(shape).background(t.surface, shape).cardEdge(shape)
             .drawBehind {
                 lines.value.forEach { (y, start) ->
                     val left = if (layoutDirection == androidx.compose.ui.unit.LayoutDirection.Ltr) start.toPx() else 0f

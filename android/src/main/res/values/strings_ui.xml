@@ -16,7 +16,7 @@ SPDX-License-Identifier: GPL-2.0-only OR GPL-3.0-only OR LicenseRef-KDE-Accepted
     <string name="connection_local">Local network</string>
     <string name="remote_path_direct">Over the internet</string>
     <string name="remote_path_turn">Through a relay server</string>
-    <string name="remote_path_with_rtt">%1$s · %2$d ms</string>
+    <string name="remote_path_with_rtt">%1$s · %2$d\u00A0ms</string>
 
     <string name="battery_percent">%1$d%%</string>
     <string name="battery_percent_charging">%1$d%% charging</string>
@@ -85,8 +85,8 @@ SPDX-License-Identifier: GPL-2.0-only OR GPL-3.0-only OR LicenseRef-KDE-Accepted
     <string name="share_nothing_toast">There was nothing in that to share.</string>
     <string name="home_short_internet">Connected · Internet</string>
     <string name="home_meta_connecting">Wi-Fi, then the internet</string>
-    <string name="home_meta_rtt">%1$d ms</string>
-    <string name="home_meta_relay">%1$d ms · encrypted</string>
+    <string name="home_meta_rtt">%1$d\u00A0ms</string>
+    <string name="home_meta_relay">%1$d\u00A0ms · encrypted</string>
     <string name="home_meta_encrypted">encrypted</string>
     <string name="home_offline_body">%1$s may be asleep or off the network. Your terminals keep running there.</string>
     <string name="home_trying_paths">Trying Wi-Fi, then the relay</string>
@@ -1291,7 +1291,7 @@ SPDX-License-Identifier: GPL-2.0-only OR GPL-3.0-only OR LicenseRef-KDE-Accepted
     <string name="your_devices_offer">Offer to connect %1$s and %2$s</string>
     <string name="your_devices_offer_sent">Offered. %1$s and %2$s will each be asked.</string>
     <string name="your_devices_offer_why">Both must be connected on one network.</string>
-    <string name="your_devices_ms">%1$d ms</string>
+    <string name="your_devices_ms">%1$d\u00A0ms</string>
     <string name="your_devices_introduce">Introduce two devices</string>
     <string name="your_devices_feat_screen">Screen</string>
     <string name="your_devices_feat_control">Remote control</string>
@@ -1408,7 +1408,7 @@ SPDX-License-Identifier: GPL-2.0-only OR GPL-3.0-only OR LicenseRef-KDE-Accepted
         <item quantity="one">%1$d item</item>
         <item quantity="other">%1$d items</item>
     </plurals>
-    <string name="files_bucket_row_in_step">Up to date&#160;· %1$s&#160;· same on both</string>
+    <string name="files_bucket_row_in_step">Up to date&#160;· %1$s&#160;· same&#160;on&#160;both</string>
     <string name="files_bucket_row_other">%1$s&#160;· %2$s</string>
     <string name="files_bucket_row_cd">%1$s, %2$s</string>
     <plurals name="files_attention">

@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
 package org.desklink.mobile.ui.compose.screen.transfers
 
+import org.desklink.mobile.ui.compose.cardEdge
 import org.desklink.mobile.ui.compose.screenTopPadding
 import android.text.format.DateUtils
 import androidx.compose.foundation.Image
@@ -137,5 +138,5 @@ private fun PaneBody(record: TransferRecord, deskName: String, revision: Int, ac
 @Composable
 private fun SurfaceDetail(content: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit) {
     val shape = RoundedCornerShape(24.dp)
-    Column(Modifier.fillMaxSize().clip(shape).background(tokens.surface).border(1.dp, tokens.hairline, shape).padding(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp), content = content)
+    Column(Modifier.fillMaxSize().clip(shape).background(tokens.surface).cardEdge(shape).padding(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp), content = content)
 }

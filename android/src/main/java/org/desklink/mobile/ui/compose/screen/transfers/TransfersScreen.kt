@@ -6,6 +6,7 @@
 
 package org.desklink.mobile.ui.compose.screen.transfers
 
+import org.desklink.mobile.ui.compose.cardEdge
 import org.desklink.mobile.ui.compose.screen.tabs.groupSurface
 import org.desklink.mobile.ui.compose.DeskLinkShape
 import org.desklink.mobile.ui.compose.itemMotion
@@ -238,7 +239,7 @@ fun LiveCard(live: LiveTransfer, onCancel: () -> Unit, modifier: Modifier = Modi
     val t = tokens
     val still = org.desklink.mobile.ui.compose.LocalReducedMotion.current
     Column(
-        modifier.fillMaxWidth().clip(DeskLinkShape.banner).background(t.surface).border(1.dp, t.hairline, DeskLinkShape.banner)
+        modifier.fillMaxWidth().clip(DeskLinkShape.banner).background(t.surface).cardEdge(DeskLinkShape.banner)
             .then(if (still) Modifier else Modifier.animateContentSize()),
     ) {
         TransferLine(live, if (live.state == LiveState.FAILED) onDismiss else onCancel)

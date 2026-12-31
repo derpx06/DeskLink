@@ -19,7 +19,23 @@
     <color name="widget_accent_2">#FF3B47D1</color>
     <color name="widget_glow">#333B47D1</color>
     <color name="widget_hair">#17181C28</color>
-    <!-- Shortcut tiles: the faint fill with the glyph in the accent text colour, as Home's Shortcuts grid. -->
-    <color name="widget_tile">#0D15181F</color>
+    <!-- The accent as text: the italic end of a computer's name, and the Computer screen tile. -->
     <color name="widget_glyph">#FF3B47D1</color>
+    <!-- The app's own icon colours (IconHues through hueTint), as Home's Shortcuts wear them: a glyph and its soft tile. -->
+    <color name="widget_hue_clipboard">#FF274787</color>
+    <color name="widget_hue_clipboard_tile">#294F86F7</color>
+    <color name="widget_hue_send">#FF085B4A</color>
+    <color name="widget_hue_send_tile">#2919A98C</color>
+    <color name="widget_hue_notes">#FF7A4F13</color>
+    <color name="widget_hue_notes_tile">#29E0952B</color>
+    <color name="widget_hue_terminals">#FF4A3883</color>
+    <color name="widget_hue_terminals_tile">#298B6CF0</color>
+    <color name="widget_hue_ring">#FF7A2840</color>
+    <color name="widget_hue_ring_tile">#29E0517A</color>
+    <color name="widget_hue_lock">#FF1B562E</color>
+    <color name="widget_hue_lock_tile">#293AA05A</color>
+    <color name="widget_hue_sound">#FF7A3A1E</color>
+    <color name="widget_hue_sound_tile">#29E0703F</color>
+    <color name="widget_edge_top">#FFF1F1F3</color>
+    <color name="widget_edge">#FFE0E1E2</color>
 </resources>

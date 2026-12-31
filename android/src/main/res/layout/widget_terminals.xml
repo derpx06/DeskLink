@@ -19,11 +19,11 @@
         android:id="@+id/term_icon"
         android:layout_width="40dp"
         android:layout_height="40dp"
-        android:background="@drawable/widget_icon_square"
+        android:background="@drawable/widget_tile_terminals"
         android:importantForAccessibility="no"
         android:padding="9dp"
         android:src="@drawable/sym_terminal"
-        android:tint="@color/widget_on_tonal" />
+        android:tint="@color/widget_hue_terminals" />
 
     <LinearLayout
         android:layout_width="0dp"
@@ -43,7 +43,7 @@
             android:text="@string/widget_terminals_new"
             android:textColor="@color/widget_text"
             android:textSize="14sp"
-            android:textStyle="bold" />
+            android:fontFamily="@font/geist_semibold" />
 
         <LinearLayout
             android:layout_width="match_parent"
@@ -63,6 +63,7 @@
 
             <TextView
                 android:id="@+id/term_sub"
+                android:fontFamily="@font/geist"
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
                 android:layout_weight="1"

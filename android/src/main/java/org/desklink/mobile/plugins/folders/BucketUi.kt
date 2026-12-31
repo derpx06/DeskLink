@@ -5,6 +5,7 @@
  */
 package org.desklink.mobile.plugins.folders
 
+import org.desklink.mobile.ui.compose.cardEdge
 import org.desklink.mobile.ui.compose.DeskLinkShape
 import org.desklink.mobile.ui.compose.DeskLinkType
 import org.desklink.mobile.ui.compose.screenTopPadding
@@ -803,7 +804,7 @@ class BucketUi(
     private fun BucketInvite(desk: String, waiting: Boolean, offered: Boolean, onTurnOn: () -> Unit, onDecline: () -> Unit) {
         val t = tokens
         // The same card as the Bucket row once it is on: surface, 16 inside.
-        Column(Modifier.fillMaxWidth().background(t.surface, DeskLinkShape.banner).border(1.dp, t.hairline, DeskLinkShape.banner).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Column(Modifier.fillMaxWidth().background(t.surface, DeskLinkShape.banner).cardEdge(DeskLinkShape.banner).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                 IconTile(R.drawable.sym_inventory, size = 44.dp, radius = 14.dp, container = t.hueTint(IconHues.bucket).tile, content = t.hueTint(IconHues.bucket).glyph)
                 Text(
@@ -855,7 +856,7 @@ class BucketUi(
             Banners(view, desk, deviceId, onFix, Modifier.padding(bottom = 8.dp))
             // The Bucket card: surface, 16 inside. A 40 dp neutral tile, the name and its state, then what it holds as a bar.
             Column(
-                Modifier.fillMaxWidth().pressScale().background(t.surface, DeskLinkShape.banner).border(1.dp, t.hairline, DeskLinkShape.banner).clip(DeskLinkShape.banner)
+                Modifier.fillMaxWidth().pressScale().background(t.surface, DeskLinkShape.banner).cardEdge(DeskLinkShape.banner).clip(DeskLinkShape.banner)
                     .clickable(role = Role.Button, onClickLabel = stringResource(R.string.files_bucket_open)) { startActivity(BucketActivity.intent(context, deviceId)) }
                     .semantics(mergeDescendants = true) { contentDescription = rowCd }
                     .padding(16.dp),

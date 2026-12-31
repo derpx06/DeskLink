@@ -3,6 +3,7 @@
  */
 package org.desklink.mobile.ui.compose.screen.devices
 
+import org.desklink.mobile.ui.compose.cardEdge
 import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -178,7 +179,7 @@ private fun DeviceCard(d: YourDevice, onRemove: ((YourDevice) -> Unit)? = null) 
     val state = if (d.reinstalled) stringResource(R.string.device_reinstalled_chip) else connectionShort(d.connection) + (d.rttMs?.let { " \u00b7 " + stringResource(R.string.your_devices_ms, it) } ?: "")
     val removeLabel = stringResource(R.string.remove_device_menu, d.name)
     val hold = if (onRemove == null) Modifier else Modifier.combinedClickable(onLongClickLabel = removeLabel, onLongClick = { onRemove(d) }, onClick = {})
-    Column(Modifier.fillMaxWidth().clip(shape).background(t.surface).border(1.dp, t.hairline, shape).then(hold)) {
+    Column(Modifier.fillMaxWidth().clip(shape).background(t.surface).cardEdge(shape).then(hold)) {
         Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
             Box(Modifier.size(48.dp).background(if (live) t.accentContainer else t.fill, DeskLinkShape.card).clearAndSetSemantics { }, contentAlignment = Alignment.Center) {
                 Icon(painterResource(d.icon), contentDescription = null, tint = if (live) t.onAccentContainer else t.textDim, modifier = Modifier.size(26.dp))
@@ -221,7 +222,7 @@ internal fun YourDevicesSheetContent(devices: List<YourDevice>, onPairAnother: (
         if (devices.isEmpty()) Text(stringResource(R.string.your_devices_empty), style = DeskLinkType.rowSummary, color = t.textDim, modifier = Modifier.padding(vertical = 16.dp))
         else {
             val shape = RoundedCornerShape(24.dp)
-            Column(Modifier.fillMaxWidth().background(t.bg, shape).border(1.dp, t.hairline, shape)) {
+            Column(Modifier.fillMaxWidth().background(t.bg, shape).cardEdge(shape)) {
                 devices.forEachIndexed { i, d ->
                     val live = d.connection != DeviceConnection.OFFLINE && d.connection != DeviceConnection.UNAVAILABLE
                     Row(Modifier.heightIn(min = 72.dp).padding(horizontal = 16.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
@@ -265,7 +266,7 @@ fun ComputersSheetBody(
             org.desklink.mobile.ui.compose.screen.onboarding.Eyebrow(stringResource(R.string.your_devices_paired, computers.size), Modifier.padding(bottom = 6.dp))
         }
         val shape = RoundedCornerShape(24.dp)
-        Column(Modifier.fillMaxWidth().background(t.bg, shape).border(1.dp, t.hairline, shape)) {
+        Column(Modifier.fillMaxWidth().background(t.bg, shape).cardEdge(shape)) {
             computers.forEachIndexed { i, c ->
                 val selected = c.id == selectedId
                 val live = c.connection != DeviceConnection.OFFLINE && c.connection != DeviceConnection.UNAVAILABLE

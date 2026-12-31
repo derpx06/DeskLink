@@ -40,18 +40,19 @@
             <ImageView
                 android:id="@+id/widget_lock_icon"
                 android:layout_width="48dp"
-                android:layout_height="32dp"
-                android:background="@drawable/widget_chip"
+                android:layout_height="36dp"
+                android:background="@drawable/widget_tile_lock"
                 android:importantForAccessibility="no"
                 android:paddingStart="13dp"
-                android:paddingTop="5dp"
+                android:paddingTop="7dp"
                 android:paddingEnd="13dp"
-                android:paddingBottom="5dp"
+                android:paddingBottom="7dp"
                 android:src="@drawable/sym_lock"
-                android:tint="@color/widget_glyph" />
+                android:tint="@color/widget_hue_lock" />
 
             <TextView
                 android:id="@+id/widget_lock_label"
+                android:fontFamily="@font/geist"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="3dp"
@@ -80,18 +81,19 @@
             <ImageView
                 android:id="@+id/widget_clipboard_icon"
                 android:layout_width="48dp"
-                android:layout_height="32dp"
-                android:background="@drawable/widget_chip"
+                android:layout_height="36dp"
+                android:background="@drawable/widget_tile_clipboard"
                 android:importantForAccessibility="no"
                 android:paddingStart="13dp"
-                android:paddingTop="5dp"
+                android:paddingTop="7dp"
                 android:paddingEnd="13dp"
-                android:paddingBottom="5dp"
+                android:paddingBottom="7dp"
                 android:src="@drawable/sym_content_paste"
-                android:tint="@color/widget_glyph" />
+                android:tint="@color/widget_hue_clipboard" />
 
             <TextView
                 android:id="@+id/widget_clipboard_label"
+                android:fontFamily="@font/geist"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="3dp"
@@ -127,18 +129,19 @@
             <ImageView
                 android:id="@+id/widget_ring_icon"
                 android:layout_width="48dp"
-                android:layout_height="32dp"
-                android:background="@drawable/widget_chip"
+                android:layout_height="36dp"
+                android:background="@drawable/widget_tile_ring"
                 android:importantForAccessibility="no"
                 android:paddingStart="13dp"
-                android:paddingTop="5dp"
+                android:paddingTop="7dp"
                 android:paddingEnd="13dp"
-                android:paddingBottom="5dp"
+                android:paddingBottom="7dp"
                 android:src="@drawable/sym_notifications_active"
-                android:tint="@color/widget_glyph" />
+                android:tint="@color/widget_hue_ring" />
 
             <TextView
                 android:id="@+id/widget_ring_label"
+                android:fontFamily="@font/geist"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="3dp"
@@ -166,22 +169,22 @@
 
             <FrameLayout
                 android:layout_width="64dp"
-                android:layout_height="32dp"
+                android:layout_height="36dp"
                 android:importantForAccessibility="no">
 
                 <ImageView
                 android:id="@+id/widget_terminals_icon"
                 android:layout_width="48dp"
-                android:layout_height="32dp"
+                android:layout_height="36dp"
                 android:layout_gravity="center"
-                android:background="@drawable/widget_chip"
+                android:background="@drawable/widget_tile_terminals"
                 android:importantForAccessibility="no"
                 android:paddingStart="13dp"
-                android:paddingTop="5dp"
+                android:paddingTop="7dp"
                 android:paddingEnd="13dp"
-                android:paddingBottom="5dp"
+                android:paddingBottom="7dp"
                 android:src="@drawable/sym_terminal"
-                android:tint="@color/widget_glyph" />
+                android:tint="@color/widget_hue_terminals" />
 
                 <TextView
                     android:id="@+id/widget_badge"
@@ -197,12 +200,13 @@
                     android:textColor="@color/widget_on_coral"
                     android:textSize="11dp"
                     tools:ignore="SpUsage"
-                    android:textStyle="bold"
+                    android:fontFamily="@font/geist_semibold"
                     android:visibility="gone" />
             </FrameLayout>
 
             <TextView
                 android:id="@+id/widget_terminals_label"
+                android:fontFamily="@font/geist"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="3dp"

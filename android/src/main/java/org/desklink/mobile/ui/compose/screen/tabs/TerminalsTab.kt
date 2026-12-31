@@ -466,7 +466,7 @@ fun TerminalsContent(
     }
     }
     }) { headHeight ->
-        val top = headHeight + gap - 14.dp
+        val top = headHeight + gap - 6.dp
         Box(Modifier.fillMaxSize().widthIn(max = 720.dp).padding(side)) {
         val noticeTop = Modifier.padding(top = top)
         when (panel) {
@@ -660,7 +660,13 @@ private fun SessionRow(
         lines = preview, selected = selected, onClick = onOpen, trailing = menu,
         emptyHint = stringResource(R.string.terminal_preview_open),
         footer = {
-            Text(org.desklink.mobile.ui.compose.isolatedRun(origin), style = DeskLinkType.metaSmall, color = tokens.textDim, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(start = 4.dp, top = 2.dp, bottom = 6.dp))
+            val place = @Composable { m: Modifier -> Text(org.desklink.mobile.ui.compose.isolatedRun(origin), style = DeskLinkType.metaSmall, color = tokens.textDim, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = m.padding(start = 4.dp)) }
+            // Large text, or a button beside the state: one under the other.
+            if (action == null && androidx.compose.ui.platform.LocalDensity.current.fontScale <= 1.3f) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) { place(Modifier.weight(1f)); PillLabel(pill, exitCode) }
+                return@SessionCard
+            }
+            place(Modifier.padding(top = 2.dp, bottom = 6.dp))
             if (action == null) PillLabel(pill, exitCode)
             else Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) { PillLabel(pill, exitCode); action() }
         },

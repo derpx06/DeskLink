@@ -17,7 +17,7 @@ import org.desklink.mobile.plugins.notes.NotesStore
 import org.desklink.mobile.plugins.notes.listed
 
 class NotesWidget : FamilyWidget() {
-    override val sizes = listOf(SizeF(110f, 110f), SizeF(110f, 160f), SizeF(110f, 210f), SizeF(110f, 260f))
+    override val sizes = listOf(110f, 132f, 160f, 180f, 210f, 228f, 260f, 276f).map { SizeF(110f, it) } // each row count, without and with room for "+4 more"
     override val background = true
 
     override fun render(context: Context, facts: ComputerFacts?, size: SizeF): RemoteViews =
@@ -27,10 +27,10 @@ class NotesWidget : FamilyWidget() {
     fun renderWith(context: Context, size: SizeF, locked: Boolean, unavailable: Boolean = NotesStore.unavailable.value, notes: () -> List<NoteLine>): RemoteViews {
         // The notes are read only when the phone is unlocked: a locked phone never loads their text into the widget.
         val lines = if (locked) emptyList() else notes()
-        return draw(context, WidgetRules.notes(lines, locked, unavailable, WidgetRules.noteRows(size.height)))
+        return draw(context, WidgetRules.notes(lines, locked, unavailable, WidgetRules.noteRows(size.height)), WidgetRules.moreFits(size.height, DeskWidgets.fontScale(context)))
     }
 
-    fun draw(context: Context, view: NotesView): RemoteViews {
+    fun draw(context: Context, view: NotesView, moreFits: Boolean = true): RemoteViews {
         val v = views(context, R.layout.widget_notes)
         val rows = listOf(R.id.n_row1, R.id.n_row2, R.id.n_row3, R.id.n_row4, R.id.n_row5)
         val texts = listOf(R.id.n_row1_text, R.id.n_row2_text, R.id.n_row3_text, R.id.n_row4_text, R.id.n_row5_text)
@@ -41,9 +41,9 @@ class NotesWidget : FamilyWidget() {
         v.setOnClickPendingIntent(R.id.n_title, DeskWidgets.openNote(context, ""))
         v.setOnClickPendingIntent(R.id.n_new, DeskWidgets.newNote(context))
         when (view) {
-            NotesView.Hidden -> message(v, context.getString(R.string.widget_notes_locked) + "\n" + context.getString(R.string.widget_notes_locked_hint), DeskWidgets.openNote(context, ""), R.drawable.widget_ic_lock)
-            NotesView.Empty -> message(v, context.getString(R.string.widget_notes_none), DeskWidgets.newNote(context), R.drawable.widget_ic_note)
-            NotesView.Unavailable -> message(v, context.getString(R.string.widget_notes_unavailable), DeskWidgets.openNote(context, ""), R.drawable.widget_ic_warning)
+            NotesView.Hidden -> message(context, v, listOfNotNull(context.getString(R.string.widget_notes_locked), context.getString(R.string.widget_notes_locked_hint).takeIf { DeskWidgets.fontScale(context) <= 1.15f }).joinToString("\n"), DeskWidgets.openNote(context, ""), R.drawable.widget_ic_lock)
+            NotesView.Empty -> message(context, v, context.getString(R.string.widget_notes_none), DeskWidgets.newNote(context), R.drawable.widget_ic_note)
+            NotesView.Unavailable -> message(context, v, context.getString(R.string.widget_notes_unavailable), DeskWidgets.openNote(context, ""), R.drawable.widget_ic_warning)
             is NotesView.Titles -> {
                 view.lines.forEachIndexed { i, line ->
                     v.show(rows[i], true)
@@ -51,7 +51,7 @@ class NotesWidget : FamilyWidget() {
                     v.setContentDescription(rows[i], context.getString(R.string.widget_notes_open, line.title))
                     v.setOnClickPendingIntent(rows[i], DeskWidgets.openNote(context, line.id))
                 }
-                if (view.more > 0) {
+                if (view.more > 0 && moreFits) {
                     v.show(R.id.n_more, true)
                     v.setTextViewText(R.id.n_more, context.resources.getQuantityString(R.plurals.widget_notes_more, view.more, view.more))
                 }
@@ -61,9 +61,11 @@ class NotesWidget : FamilyWidget() {
     }
 
     /** The one line in place of the titles, with an icon that says the same thing (a lock, a note, a warning). */
-    private fun message(v: RemoteViews, text: String, tap: PendingIntent, icon: Int) {
+    private fun message(context: Context, v: RemoteViews, text: String, tap: PendingIntent, icon: Int) {
         v.show(R.id.n_message, true)
         v.setImageViewResource(R.id.n_message_icon, icon)
+        v.show(R.id.n_message_icon, DeskWidgets.fontScale(context) <= 1.15f) // large text needs its width: the words say the same
+        DeskWidgets.capText(context, v, R.id.n_message_text to 13f)
         v.setTextViewText(R.id.n_message_text, text)
         v.setContentDescription(R.id.n_message, text)
         v.setOnClickPendingIntent(R.id.n_message, tap)

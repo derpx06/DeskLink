@@ -23,6 +23,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import org.desklink.mobile.ui.compose.cardEdgeBrush
 import org.desklink.mobile.ui.compose.DeskLinkMotion
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Composable
@@ -175,10 +176,10 @@ fun BentoSmallCard(
 
 /** A 1 dp line just inside [shape], over the content: the card edge that needs no border. */
 fun Modifier.hairlineInset(shape: androidx.compose.ui.graphics.Shape): Modifier = composed {
-    val line = tokens.hairline
+    val t = tokens
     drawBehind {
         val outline = shape.createOutline(size, layoutDirection, this)
-        drawOutline(outline, line, style = Stroke(width = 1.dp.toPx()))
+        drawOutline(outline, t.cardEdgeBrush(56.dp.toPx()), style = Stroke(width = 1.dp.toPx()))
     }
 }
 
