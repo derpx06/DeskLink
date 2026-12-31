@@ -15,6 +15,9 @@ ignore = [
   # unsynchronised. DeskLink calls them once at start-up, before any other
   # thread exists; 0.8 is a breaking upgrade, to do with the next toolkit bump.
   { id = "RUSTSEC-2026-0244", reason = "called once, single-threaded, at start-up" },
+  # Withdrawn on 2026-12-27 for lifetimes that wrong Rust code could stretch; there is no advisory, and only gtk4 0.9 uses it.
+  # The one version left, 0.3.8, needs Rust 1.87; Debian 13 ships 1.85. Out with the next toolkit bump.
+  { crate = "field-offset@0.3.6", reason = "0.3.8 does not build on Debian 13" },
 ]
 
 [licenses]
