@@ -7,6 +7,9 @@ pub mod handshake;
 pub mod route;
 pub mod transport;
 
+#[cfg(test)]
+mod lab;
+
 /// The only control for everything off the LAN: the relay client and its
 /// TURN. There is no setting or row that turns either on or off. On, the
 /// relay (`relay_url` in config.json, else the built-in `DEFAULT_RELAY_URL`)
@@ -17,6 +20,13 @@ pub mod transport;
 /// still compiles and its tests still run (they start the client directly,
 /// against a loopback relay).
 pub const RELAY_ENABLED: bool = false;
+
+/// [`RELAY_ENABLED`], or the network lab (`relay/lab/`): a test binary with
+/// `DESKLINK_RELAY_LAB=1`. `cfg!(test)` is never true in an app, so no
+/// variable can switch a released build on.
+pub fn enabled() -> bool {
+    RELAY_ENABLED || (cfg!(test) && std::env::var("DESKLINK_RELAY_LAB").as_deref() == Ok("1"))
+}
 
 #[cfg(test)]
 mod release_guard_tests {

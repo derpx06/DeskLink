@@ -831,7 +831,7 @@ impl DaemonWorker {
                         &persisted,
                         &mut book,
                         Instant::now(),
-                        |id| sessions.wants_bootstrap_connection(id),
+                        |id| sessions.wants_lan_link(id),
                     )
                 };
                 for (info, ip, port) in targets {
@@ -1310,7 +1310,7 @@ fn handle_identity_packet(
     // socket died is never offered a replacement connection.
     // ...unless this beacon comes from a restarted process: then the socket
     // and WebRTC peer this side holds are the dead previous instance's.
-    if !sessions.wants_bootstrap_connection(&info.id)
+    if !sessions.wants_lan_link(&info.id)
         && !sessions.peer_restarted(&info.id, info.instance_id.as_deref())
     {
         return;

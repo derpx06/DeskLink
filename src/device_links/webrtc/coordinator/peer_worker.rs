@@ -103,6 +103,7 @@ pub(super) fn spawn_event_worker(
         // Data-channel liveness clocks; see `PEER_DEAD_AFTER`. They only count
         // once the handover is feature-ready, so slow ICE is not mistaken for
         // a dead peer — the ICE state machine owns that phase.
+        let away = binding.link.local_ip().is_none();
         let mut last_inbound = std::time::Instant::now();
         let mut last_probe = std::time::Instant::now();
         let mut was_ready = false;
@@ -160,8 +161,8 @@ pub(super) fn spawn_event_worker(
                 event,
                 Some(PeerEvent::Envelope { .. } | PeerEvent::Binary { .. })
             ) {
-                last_inbound = std::time::Instant::now();
-                note_data_inbound(&binding.device_id);
+                last_inbound = heard_now(away);
+                note_data_inbound(&binding.device_id, last_inbound);
                 crate::device_links::daemon::state::clear_quiet(&devices, &binding.device_id);
             }
             let ready = sessions
@@ -169,8 +170,8 @@ pub(super) fn spawn_event_worker(
                 .unwrap_or(false);
             if ready && !was_ready {
                 // Start the silence budget at the moment features go live.
-                last_inbound = std::time::Instant::now();
-                note_data_inbound(&binding.device_id);
+                last_inbound = heard_now(away);
+                note_data_inbound(&binding.device_id, last_inbound);
             }
             if ready && !was_ready {
                 clear_leaving(&binding.device_id);
@@ -822,6 +823,7 @@ pub(super) fn rebuild_peer(
             exhausted_words(
                 &binding.device_id,
                 &device_name(devices, &binding.device_id),
+                sessions.bootstrap_is_relay(&binding.device_id),
             ),
         );
         return;

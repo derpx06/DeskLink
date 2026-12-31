@@ -671,15 +671,28 @@ fn an_awake_phone_is_probed_every_two_seconds_and_judged_on_both_paths() {
     let s = Duration::from_secs;
     // A healthy phone sees the old LAN rate; only a data channel that did not
     // answer the desk's probe escalates it.
-    assert_eq!(heartbeat_idle(false, None), HEARTBEAT_IDLE);
+    assert_eq!(heartbeat_idle(false, None, false), HEARTBEAT_IDLE);
     assert_eq!(
-        heartbeat_idle(false, Some(s(2))),
+        heartbeat_idle(false, Some(s(2)), false),
         HEARTBEAT_IDLE,
         "answering"
     );
-    assert_eq!(heartbeat_idle(false, Some(s(3))), HEARTBEAT_IDLE_AWAKE);
+    // Over the relay a healthy, awake phone is asked half as often; a quiet,
+    // dozing or not yet ready one exactly as on the LAN.
     assert_eq!(
-        heartbeat_idle(true, Some(s(60))),
+        heartbeat_idle(false, Some(s(2)), true),
+        crate::device_links::daemon::HEARTBEAT_IDLE_RELAY
+    );
+    for relay in [true, false] {
+        assert_eq!(
+            heartbeat_idle(false, Some(s(3)), relay),
+            HEARTBEAT_IDLE_AWAKE
+        );
+        assert_eq!(heartbeat_idle(true, Some(s(0)), relay), HEARTBEAT_IDLE);
+        assert_eq!(heartbeat_idle(false, None, relay), HEARTBEAT_IDLE);
+    }
+    assert_eq!(
+        heartbeat_idle(true, Some(s(60)), false),
         HEARTBEAT_IDLE,
         "the thaw stays 10 s"
     );
@@ -700,7 +713,7 @@ fn an_awake_phone_is_probed_every_two_seconds_and_judged_on_both_paths() {
     let tick = |silence: Duration, dozing: bool, data: Option<Duration>| {
         desktop.sessions.liveness_tick(
             std::time::Instant::now() + silence,
-            |_| heartbeat_idle(dozing, data),
+            |_| heartbeat_idle(dozing, data, false),
             |_| lan_dead_after(dozing, None, data),
         )
     };
@@ -739,7 +752,7 @@ fn a_stale_data_clock_without_a_ready_peer_does_not_tighten_the_lan_rules() {
     let stale = Some(std::time::Duration::from_secs(120));
     assert_eq!(scoped_data_silence(false, stale), None);
     assert_eq!(
-        heartbeat_idle(false, scoped_data_silence(false, stale)),
+        heartbeat_idle(false, scoped_data_silence(false, stale), false),
         HEARTBEAT_IDLE
     );
     assert_eq!(

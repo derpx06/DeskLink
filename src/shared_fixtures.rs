@@ -447,3 +447,28 @@ fn the_phones_copies_of_the_shared_vectors_are_the_desks() {
     }
     assert!(compared > 20, "only {compared} shared vectors found");
 }
+
+/// A later DeskLink beside this one: what it adds is skipped, the rest works.
+#[test]
+fn a_later_peers_additions_are_skipped() {
+    use crate::device_links::device_info::DeviceInfo;
+    use crate::device_links::features::webrtc_capabilities;
+    use crate::device_links::packet::NetworkPacket;
+    use crate::device_links::webrtc::WebRtcSignalingMessage;
+    let f = load(include_str!("../testdata/future_peer.json"));
+    let packet = NetworkPacket::deserialize(f["identity"].to_string().as_bytes()).unwrap();
+    let info = DeviceInfo::from_identity_packet(&packet).expect("a later identity is accepted");
+    assert_eq!(info.name, "Later");
+    assert_eq!(
+        webrtc_capabilities(&info.incoming_capabilities),
+        [f["knownCapability"].as_str().unwrap()]
+    );
+    let mut signal = NetworkPacket::new("desklink.webrtc.signal.v1");
+    signal.body = f["signal"].as_object().unwrap().clone();
+    let message = WebRtcSignalingMessage::from_network_packet(&signal).unwrap();
+    assert_eq!(
+        String::from_utf8(message.canonical_bytes().unwrap()).unwrap(),
+        f["signalCanonical"].as_str().unwrap(),
+        "what is signed does not change with unknown fields"
+    );
+}

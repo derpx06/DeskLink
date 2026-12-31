@@ -43,20 +43,34 @@ use crate::device_links::device::DeviceView;
 use crate::device_links::device_info::DeviceInfo;
 use crate::device_links::packet::{NetworkPacket, PACKET_TYPE_HEARTBEAT};
 
+/// Six rungs, then "unavailable". The last ones are long on purpose: a relay
+/// that is updated or rebooted is away for minutes, and a ladder of 78 s left
+/// every desk that stays on one network unreachable until it changed.
+/// Mirrored by Android's `LADDER_SECONDS`.
 const LADDER: [Duration; 6] = [
     Duration::from_secs(1),
     Duration::from_secs(2),
-    Duration::from_secs(5),
     Duration::from_secs(10),
-    Duration::from_secs(30),
-    Duration::from_secs(30),
+    Duration::from_secs(60),
+    Duration::from_secs(300),
+    Duration::from_secs(1800),
 ];
-const CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
+/// From this wait on, the status says why instead of "connecting…".
+const LONG_WAIT: Duration = Duration::from_secs(60);
+/// Per address: the relay has an IPv6 and an IPv4 one, and a network with
+/// broken IPv6 must not cost the whole wait of a person.
+const CONNECT_TIMEOUT: Duration = Duration::from_secs(5);
 const POLL: Duration = Duration::from_millis(50);
+/// The same while a connection is being made, for this long after a message.
+const HURRY_POLL: Duration = Duration::from_millis(5);
+const HURRY_FOR: Duration = Duration::from_secs(2);
+/// How long an early TURN answer is kept for the negotiation it was asked for.
+const TURN_READY_FOR: Duration = Duration::from_secs(60);
 const PING_EVERY: Duration = Duration::from_secs(20);
 const SILENCE_LIMIT: Duration = Duration::from_secs(60);
 const HANDSHAKE_SPACING: Duration = Duration::from_secs(2);
-const TURN_TIMEOUT: Duration = Duration::from_secs(2);
+/// As long as the relay gives its own TURN provider.
+const TURN_TIMEOUT: Duration = Duration::from_secs(5);
 /// A handshake not finished by then (a lost frame) is started again.
 const HANDSHAKE_TIMEOUT: Duration = Duration::from_secs(10);
 /// Online this long counts as a working relay: the reconnect ladder restarts.
@@ -131,6 +145,26 @@ pub fn ice_servers_for(device_id: &str) -> Vec<IceServer> {
     answer.recv_timeout(TURN_TIMEOUT).unwrap_or_default()
 }
 
+/// The last refusal of TURN credentials per device; cleared by a grant.
+fn refusals() -> &'static Mutex<HashMap<String, ErrorCode>> {
+    static REFUSALS: OnceLock<Mutex<HashMap<String, ErrorCode>>> = OnceLock::new();
+    REFUSALS.get_or_init(Default::default)
+}
+
+/// Whether today's share of relayed connections is used up for `device_id`.
+pub fn relay_share_used_up(device_id: &str) -> bool {
+    refusals()
+        .lock()
+        .is_ok_and(|refusals| refusals.get(device_id) == Some(&ErrorCode::TurnQuota))
+}
+
+/// The device was unpaired.
+pub fn forget_peer(device_id: &str) {
+    if let Ok(mut refusals) = refusals().lock() {
+        refusals.remove(device_id);
+    }
+}
+
 /// Everything the client needs from the daemon.
 pub struct Context {
     pub config: Arc<Mutex<Config>>,
@@ -164,8 +198,55 @@ struct Peer {
     identity: Option<DeviceInfo>,
     /// The transport while this link is the device's bootstrap link.
     attached: Option<Arc<RelayLinkTransport>>,
-    /// TURN requests waiting for an answer.
-    turn_waiters: Vec<Sender<Vec<IceServer>>>,
+    turn: TurnRequests,
+}
+
+/// One peer's TURN questions to the relay. The relay is asked as soon as its
+/// link carries the peer, so the answer is there when the negotiation wants
+/// it. It is used once: a rebuild asks again, and so hears what is true by
+/// then (the phone's `TurnRequests`).
+#[derive(Default)]
+struct TurnRequests {
+    waiters: Vec<Sender<Vec<IceServer>>>,
+    /// The link just attached: ask at the next turn of the loop.
+    wanted: bool,
+    asked: Option<Instant>,
+    ready: Option<(Vec<IceServer>, Instant)>,
+}
+
+impl TurnRequests {
+    /// Whether to send a question now: one still unanswered serves everybody.
+    fn ask(&mut self, now: Instant) -> bool {
+        if self.asked.is_some_and(|asked| now - asked < TURN_TIMEOUT) {
+            return false;
+        }
+        self.asked = Some(now);
+        true
+    }
+
+    /// The early answer, once, while it is fresh.
+    fn take(&mut self, now: Instant) -> Option<Vec<IceServer>> {
+        let (servers, at) = self.ready.take()?;
+        (now - at < TURN_READY_FOR).then_some(servers)
+    }
+
+    /// The relay's answer; empty for a refusal.
+    fn answered(&mut self, servers: Vec<IceServer>, now: Instant) {
+        self.asked = None;
+        if self.waiters.is_empty() && !servers.is_empty() {
+            self.ready = Some((servers, now));
+            return;
+        }
+        for waiter in self.waiters.drain(..) {
+            let _ = waiter.send(servers.clone());
+        }
+    }
+
+    /// The peer is gone: nobody waits, and what the relay said is old.
+    fn reset(&mut self) {
+        self.answered(Vec::new(), Instant::now());
+        self.ready = None;
+    }
 }
 
 type Socket = WebSocket<MaybeTlsStream<TcpStream>>;
@@ -268,7 +349,14 @@ impl Client {
                         Next::Retry(delay) => {
                             self.rung += 1;
                             self.retry_at = Some(Instant::now() + delay);
-                            set_status(RelayStatus::Connecting);
+                            set_status(if delay < LONG_WAIT {
+                                RelayStatus::Connecting
+                            } else {
+                                RelayStatus::Unavailable(format!(
+                                    "{reason}. Trying again in {} min",
+                                    delay.as_secs() / 60
+                                ))
+                            });
                         }
                         Next::Unavailable => {
                             eprintln!("[DeskLink] Relay unavailable: {reason}");
@@ -340,6 +428,8 @@ impl Client {
         let mut last_inbound = Instant::now();
         let mut last_ping = Instant::now();
         let mut last_tick = Instant::now();
+        let mut busy = Instant::now();
+        let mut hurrying = false;
         let result = loop {
             if self.shutting_down() {
                 break Ok(());
@@ -347,11 +437,28 @@ impl Client {
             if let Err(stop) = self.drain_commands(&mut socket, &mut peers) {
                 break Err(stop);
             }
-            if let Err(stop) = self.drain_outbound(&mut socket, &mut peers) {
-                break Err(stop);
+            match self.drain_outbound(&mut socket, &mut peers) {
+                Ok(true) => busy = Instant::now(),
+                Ok(false) => {}
+                Err(stop) => break Err(stop),
+            }
+            // The read is also the longest a message of ours waits: short
+            // while a connection is being made, when each one counts.
+            let hurry = busy.elapsed() < HURRY_FOR
+                && peers.iter().any(|(_, peer)| {
+                    peer.attached.is_some()
+                        && !self
+                            .context
+                            .sessions
+                            .holds_paired_transport(&peer.device_id)
+                });
+            if hurry != hurrying {
+                hurrying = hurry;
+                set_read_timeout(&mut socket, if hurry { HURRY_POLL } else { POLL });
             }
             match socket.read() {
                 Ok(Message::Text(text)) => {
+                    busy = Instant::now();
                     last_inbound = Instant::now();
                     match serde_json::from_str::<ServerMessage>(&text) {
                         Ok(message) => {
@@ -401,9 +508,7 @@ impl Client {
         // Every relay link dies with the connection.
         for peer in peers.values_mut() {
             detach(peer);
-            for waiter in peer.turn_waiters.drain(..) {
-                let _ = waiter.send(Vec::new());
-            }
+            peer.turn.reset();
         }
         let _ = socket.close(Some(tungstenite::protocol::CloseFrame {
             code: CloseCode::Normal,
@@ -491,7 +596,7 @@ impl Client {
                     last_start: None,
                     identity: None,
                     attached: None,
-                    turn_waiters: Vec::new(),
+                    turn: TurnRequests::default(),
                 },
             );
         }
@@ -514,8 +619,15 @@ impl Client {
                         let _ = reply.send(Vec::new());
                         continue;
                     };
-                    peer.turn_waiters.push(reply);
-                    send(socket, &ClientMessage::Turn { peer: fp.clone() })?;
+                    let now = Instant::now();
+                    if let Some(servers) = peer.turn.take(now) {
+                        let _ = reply.send(servers);
+                        continue;
+                    }
+                    peer.turn.waiters.push(reply);
+                    if peer.turn.ask(now) {
+                        send(socket, &ClientMessage::Turn { peer: fp.clone() })?;
+                    }
                 }
             }
         }
@@ -526,7 +638,13 @@ impl Client {
         &mut self,
         socket: &mut Socket,
         peers: &mut HashMap<String, Peer>,
-    ) -> Result<(), Stop> {
+    ) -> Result<bool, Stop> {
+        for (fp, peer) in peers.iter_mut() {
+            if std::mem::take(&mut peer.turn.wanted) && peer.turn.ask(Instant::now()) {
+                send(socket, &ClientMessage::Turn { peer: fp.clone() })?;
+            }
+        }
+        let mut sent = false;
         while let Ok(outbound) = self.outbound_rx.try_recv() {
             let Some(peer) = peers.get_mut(&outbound.fp) else {
                 continue;
@@ -535,9 +653,10 @@ impl Client {
             // saw the transport close.
             if let Ok(frame) = peer.link.seal(&outbound.plaintext) {
                 send_data(socket, &outbound.fp, frame)?;
+                sent = true;
             }
         }
-        Ok(())
+        Ok(sent)
     }
 
     fn on_message(
@@ -562,9 +681,7 @@ impl Client {
                     peer.link.reset();
                     peer.identity = None;
                     detach(peer);
-                    for waiter in peer.turn_waiters.drain(..) {
-                        let _ = waiter.send(Vec::new());
-                    }
+                    peer.turn.reset();
                 }
             }
             ServerMessage::Msg { from, data } => {
@@ -596,17 +713,23 @@ impl Client {
                 peer, ice_servers, ..
             } => {
                 if let Some(peer) = peers.get_mut(&peer) {
-                    for waiter in peer.turn_waiters.drain(..) {
-                        let _ = waiter.send(ice_servers.clone());
+                    if let Ok(mut refusals) = refusals().lock() {
+                        refusals.remove(&peer.device_id);
                     }
+                    peer.turn.answered(ice_servers, Instant::now());
                 }
             }
             ServerMessage::Error { code, to } => {
                 if let Some(peer) = peers.get_mut(&to) {
                     if matches!(code, ErrorCode::TurnDenied | ErrorCode::TurnQuota) {
-                        for waiter in peer.turn_waiters.drain(..) {
-                            let _ = waiter.send(Vec::new());
+                        eprintln!(
+                            "[DeskLink] No relayed path for {}: {code:?}",
+                            peer.device_id
+                        );
+                        if let Ok(mut refusals) = refusals().lock() {
+                            refusals.insert(peer.device_id.clone(), code);
                         }
+                        peer.turn.answered(Vec::new(), Instant::now());
                     }
                 }
             }
@@ -718,7 +841,13 @@ impl Client {
         }
         let info = peer.identity.clone()?;
         let sessions = &self.context.sessions;
-        if !force && !sessions.wants_bootstrap_connection(&peer.device_id) {
+        // Attaching registers a new session, which closes a working peer. So a
+        // link nobody signals on stays in reserve while features still flow:
+        // a LAN socket that closed alone is the redialer's to replace.
+        if !force
+            && (!sessions.wants_bootstrap_connection(&peer.device_id)
+                || sessions.holds_paired_transport(&peer.device_id))
+        {
             return None;
         }
         let local_public_der = self
@@ -769,6 +898,7 @@ impl Client {
                     peer.device_id
                 );
                 peer.attached = Some(Arc::clone(&transport));
+                peer.turn.wanted = true;
                 Some(transport)
             }
             Err(error) => {
@@ -994,6 +1124,8 @@ mod tests {
         );
         // A reset sets the rung back to 0: the ladder is whole again.
         assert_eq!(after_failure(0), Next::Retry(LADDER[0]));
+        // A server update or reboot is ridden out: at least half an hour.
+        assert!(LADDER.iter().sum::<Duration>() >= Duration::from_secs(30 * 60));
         assert!(
             LADDER.windows(2).all(|pair| pair[0] <= pair[1]),
             "it only climbs"
@@ -1030,6 +1162,43 @@ mod tests {
             Some("relay.example")
         );
         assert_eq!(host_of("wss:///v1"), None);
+    }
+
+    #[test]
+    fn an_early_turn_answer_is_used_once_and_a_question_is_asked_once() {
+        let at = Instant::now();
+        let after = |seconds| at + Duration::from_secs(seconds);
+        let servers = || {
+            vec![IceServer {
+                urls: vec!["turn:turn.example.org:3478".into()],
+                username: Some("u".into()),
+                credential: Some("p".into()),
+            }]
+        };
+        let mut turn = TurnRequests::default();
+        assert!(turn.ask(at));
+        assert!(!turn.ask(after(1)), "one question is out");
+        turn.answered(servers(), after(1));
+        assert!(turn.take(after(2)).is_some());
+        assert!(turn.take(after(2)).is_none(), "a rebuild asks again");
+
+        // A negotiation that comes before the answer joins the question.
+        assert!(turn.ask(after(3)));
+        let (reply, waiting) = std::sync::mpsc::channel();
+        turn.waiters.push(reply);
+        turn.answered(servers(), after(4));
+        assert_eq!(waiting.try_recv().unwrap().len(), 1);
+        assert!(turn.take(after(4)).is_none());
+
+        // Too old, lost, refused.
+        turn.answered(servers(), after(5));
+        assert!(turn.take(after(5) + TURN_READY_FOR).is_none());
+        assert!(turn.ask(after(70)) && turn.ask(after(70) + TURN_TIMEOUT));
+        turn.answered(Vec::new(), after(80));
+        assert!(turn.take(after(80)).is_none());
+        turn.answered(servers(), after(81));
+        turn.reset();
+        assert!(turn.take(after(81)).is_none());
     }
 
     #[test]
@@ -1122,7 +1291,6 @@ mod tests {
         {
             thread::sleep(Duration::from_millis(100));
         }
-        shutdown.store(true, std::sync::atomic::Ordering::Release);
         assert!(
             sessions_a.has_ready_webrtc(&info_b.id),
             "A never became feature-ready"
@@ -1130,6 +1298,24 @@ mod tests {
         assert!(
             sessions_b.has_ready_webrtc(&info_a.id),
             "B never became feature-ready"
+        );
+
+        // A computer that comes home is found: the LAN is still looked for.
+        assert!(sessions_a.wants_lan_link(&info_b.id));
+        assert!(!sessions_a.wants_bootstrap_connection(&info_b.id));
+
+        // The bootstrap socket closing alone (as a LAN one does when a phone
+        // refreshes it) leaves the relay link in reserve: the working
+        // connection is the same one, on the same session.
+        let before = sessions_a.current_binding(&info_b.id).unwrap();
+        before.link.close();
+        thread::sleep(Duration::from_secs(3));
+        let after = sessions_a.current_binding(&info_b.id).unwrap();
+        shutdown.store(true, std::sync::atomic::Ordering::Release);
+        assert_eq!(before.generation, after.generation);
+        assert!(
+            sessions_a.has_ready_webrtc(&info_b.id),
+            "a link in reserve tore down a working connection"
         );
         let _ = std::fs::remove_dir_all(dir_a);
         let _ = std::fs::remove_dir_all(dir_b);

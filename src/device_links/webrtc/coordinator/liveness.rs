@@ -127,10 +127,26 @@ fn data_inbound() -> &'static Mutex<std::collections::HashMap<String, std::time:
     HEARD.get_or_init(Default::default)
 }
 
-/// Records data-channel traffic from `device_id` now.
-pub(super) fn note_data_inbound(device_id: &str) {
+/// Records data-channel traffic from `device_id`: [`heard_now`].
+pub(super) fn note_data_inbound(device_id: &str, at: std::time::Instant) {
     if let Ok(mut heard) = data_inbound().lock() {
-        heard.insert(device_id.to_string(), std::time::Instant::now());
+        heard.insert(device_id.to_string(), at);
+    }
+}
+
+/// How much later this desk's data-channel clock starts for a phone met
+/// through the relay. Every probe there costs somebody's mobile data, and the
+/// phone's own (`PEER_PROBE_AFTER`, 5 s) already says it is alive; at home the
+/// desk asks after 2 s, away after 6, and each later rule moves with it.
+pub(super) const AWAY_SLACK: std::time::Duration = std::time::Duration::from_secs(4);
+
+/// The moment to count silence from, for a message that arrives now.
+pub(super) fn heard_now(away: bool) -> std::time::Instant {
+    let now = std::time::Instant::now();
+    if away {
+        now + AWAY_SLACK
+    } else {
+        now
     }
 }
 
