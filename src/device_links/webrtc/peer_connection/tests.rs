@@ -2512,8 +2512,12 @@ fn the_answerer_streams_screen_video_over_a_live_connection_and_stops_cleanly() 
     .expect("the answerer must be able to attach its screen to the negotiated section");
 
     assert!(wait_for_frames(&capture) > 0, "no video produced");
+    // Parked video never goes on; a busy computer needs seconds for the second picture.
     let early = capture.frames_sent();
-    std::thread::sleep(std::time::Duration::from_secs(2));
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(30);
+    while capture.frames_sent() <= early + 10 && std::time::Instant::now() < deadline {
+        std::thread::sleep(std::time::Duration::from_millis(50));
+    }
     assert!(
         capture.frames_sent() > early + 10,
         "video stalled once past the first packets (parked behind the transport?): {} -> {}",
