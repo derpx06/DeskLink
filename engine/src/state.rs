@@ -73,7 +73,9 @@ fn here() -> Vec<Value> {
         crate::os::control::need(),
         crate::os::notices_off::need(),
     ];
-    #[cfg(not(windows))]
+    #[cfg(target_os = "macos")]
+    let first = crate::os::permissions::needs();
+    #[cfg(target_os = "linux")]
     let first = [None];
     (first.into_iter().flatten())
         .chain(needs.iter().map(need))

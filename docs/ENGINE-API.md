@@ -60,6 +60,9 @@ them all (`windows/DeskLink/Shell/After.cs`).
 | `visible` | bool | A window is shown: news comes faster |
 | `closed` | | The window was closed and DeskLink goes on |
 | `started_with` | its command line | DeskLink was started once more (Windows). True: that was files to send |
+| `send_files` | Mac only: the paths of files chosen in Finder | sends them as the right-click menus of the other systems do, and says in a message what became of it; refused while the switch for it is off |
+| `permissions` | Mac only: nothing | `[{id, title, line, allowed}]`: what macOS lets DeskLink do. `allowed` is null when macOS has not said. `fix` with the id asks for one |
+| `messages_allowed` | Mac only: whether macOS lets the app show messages | nothing; the needs in the state follow |
 | `appearance`, `set_appearance` | – / the change | Theme, accent, text size. Works before `desklink_start` |
 | `command` | a `DaemonCommand` | Anything the engine can do, by name: `{"SendPing": device}` |
 | `quick` | [device, command] | The same, pressed by a person: answers with what to say meanwhile |
@@ -170,7 +173,7 @@ them all (`windows/DeskLink/Shell/After.cs`).
 | `viewer_ask_again` | device | Ask once more |
 | `viewer_press` | [device, action] | A button of the window |
 | `viewer_point`, `viewer_type` | [device, body] | The mouse, in the device's own pixels; what is typed |
-| `picture` | device | The picture's swap chain, as a number (Windows) |
+| `picture` | device | What shows the picture, as a number: its swap chain (Windows), or a layer the caller has to release (Mac) |
 | `picture_size` | [device, width, height] | The size it is shown at |
 
 ## Adding a call
