@@ -149,8 +149,8 @@ internal fun FinishSetupCard(rows: List<PermissionRow>, expanded: Boolean, onExp
     val shape = androidx.compose.foundation.shape.RoundedCornerShape(28.dp)
     val reduced = org.desklink.mobile.ui.compose.components.rememberReducedMotion()
     val turn by androidx.compose.animation.core.animateFloatAsState(if (expanded) 180f else 0f, androidx.compose.animation.core.tween(org.desklink.mobile.ui.compose.DeskLinkMotion.ms(org.desklink.mobile.ui.compose.DeskLinkMotion.BASE, reduced)), label = "chevron")
-    // At a large font the title and its sentence need the whole width: the Open button goes under them.
-    val crowded = androidx.compose.ui.platform.LocalDensity.current.fontScale >= 1.3f
+    // At a large font or in a narrow window the title and its sentence need the whole width: the Open button goes under them.
+    val crowded = androidx.compose.ui.platform.LocalDensity.current.fontScale >= 1.3f || androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp < 360
     val state = stringResource(if (expanded) R.string.home_setup_expanded else R.string.home_setup_collapsed)
     // A quiet card: a hairline, amber only on the glyph. It names the first permission missing, as the desktop's Settings dot does.
     Column(Modifier.fillMaxWidth().clip(shape).background(t.accentContainer)) {
