@@ -1564,15 +1564,25 @@ fn next_envelope(events: &mpsc::Receiver<PeerEvent>, channel: WebRtcChannel) -> 
 /// (`do-timestamp`), and like it never waiting on the clock itself: a
 /// live `audiotestsrc` started on a running connection often sat in its
 /// own clock wait after two buffers, which `pipewiresrc` (pushed by
-/// PipeWire) never does. Bounded, so it cannot run on.
+/// PipeWire) never does. A buffer comes every 10 ms, as sound does: unpaced,
+/// all of it was sent and played within half a second, and a test that looked
+/// a moment later found a stream that had ended. Bounded, so it cannot run on.
 fn audio_source() -> gst::Element {
-    gst::ElementFactory::make("audiotestsrc")
+    let source = gst::ElementFactory::make("audiotestsrc")
         .property("is-live", false)
         .property("do-timestamp", true)
         .property("samplesperbuffer", 480i32)
-        .property("num-buffers", 2_000i32)
+        .property("num-buffers", 10_000i32)
         .build()
+        .unwrap();
+    source
+        .static_pad("src")
         .unwrap()
+        .add_probe(gst::PadProbeType::BUFFER, |_, _| {
+            std::thread::sleep(std::time::Duration::from_millis(10));
+            gst::PadProbeReturn::Ok
+        });
+    source
 }
 
 /// Waits until `peer` has an incoming audio pad, then plays it.

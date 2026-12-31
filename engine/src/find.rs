@@ -362,11 +362,19 @@ mod tests {
     #[test]
     fn this_apps_own_settings_are_found() {
         let items: Vec<_> = own_rows().collect();
-        for (typed, title) in [
+        #[cfg(not(target_os = "macos"))]
+        let wanted = [
             ("full control", "Full control"),
             ("admin", "Full control"),
             ("tray", "Icon by the clock"),
-        ] {
+        ];
+        #[cfg(target_os = "macos")]
+        let wanted = [
+            ("permissions", "Permissions"),
+            ("accessibility", "Permissions"),
+            ("tray", "Icon in the menu bar"),
+        ];
+        for (typed, title) in wanted {
             let found = find::search(&items, typed);
             assert_eq!(items[found[0].items[0]].title, title, "{typed}");
         }

@@ -249,7 +249,8 @@ fn names_that_another_system_cannot_hold_are_not_synced() {
         fs::write(root.join("ok.txt"), "1").unwrap();
         fs::write(root.join("a:b.txt"), "1").unwrap();
         fs::write(root.join("dot."), "1").unwrap();
-        // Not text (Linux allows it): listed too, not skipped in silence.
+        // Not text (Linux allows it): listed too, not skipped in silence. A Mac's file system refuses to make such a file.
+        #[cfg(not(target_os = "macos"))]
         {
             use std::os::unix::ffi::OsStrExt;
             fs::write(
@@ -260,7 +261,8 @@ fn names_that_another_system_cannot_hold_are_not_synced() {
         }
         let (found, _, _, skipped) = scan(&worker.pairs[0].pair).unwrap();
         assert_eq!(found.keys().collect::<Vec<_>>(), ["ok.txt"]);
-        assert_eq!(skipped.len(), 3, "{skipped:?}");
+        let bad = if cfg!(target_os = "macos") { 2 } else { 3 };
+        assert_eq!(skipped.len(), bad, "{skipped:?}");
         assert!(skipped
             .iter()
             .all(|line| line.contains("the name can't sync")));

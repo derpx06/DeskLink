@@ -226,7 +226,7 @@ const SWITCHES: &[Kind] = &[
             "Adds Send to phone to the right-click menu of Files, Dolphin, Nemo and Thunar. Files \
              shows it after a restart (nautilus -q)."
         } else if cfg!(target_os = "macos") {
-            "In Finder, right-click files, then Services, Send with DeskLink."
+            "In Finder, right-click files, then Services, Send with DeskLink"
         } else {
             "Right-click files, then \"Send to\", to find your devices there. Windows 11 has it \
              under \"Show more options\"."

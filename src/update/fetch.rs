@@ -260,11 +260,15 @@ impl HttpsFetcher {
             .build()
             .map_err(|_| FetchError::Offline)?
             .connect(host, stream)
-            .map_err(|_| FetchError::Offline)
+            .map_err(|error| {
+                debug_log!("[DeskLink] No safe connection to {host}: {error}");
+                FetchError::Offline
+            })
     }
 }
 
 /// A socket whose every read and write is cut off at the shared deadline.
+#[cfg_attr(not(target_os = "linux"), derive(Debug))]
 struct Bounded {
     tcp: TcpStream,
     deadline: Instant,
