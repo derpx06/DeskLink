@@ -55,7 +55,7 @@ fun updateBannerBrush(top: Color, bottom: Color): Brush = Brush.linearGradient(l
  */
 fun DeskLinkColors.cardEdgeBrush(reach: Float): Brush = when {
     isHighContrast -> SolidColor(hairline)
-    isDark -> Brush.verticalGradient(listOf(Color(0x38FFFFFF), cardEdgeRest), endY = reach)
+    isDark -> Brush.verticalGradient(listOf(DeskLinkFixed.cardRim, cardEdgeRest), endY = reach)
     else -> Brush.verticalGradient(listOf(hairline.copy(alpha = 0.05f), cardEdgeRest), endY = reach)
 }
 

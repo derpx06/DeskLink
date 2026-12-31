@@ -319,6 +319,8 @@ object DeskLinkFixed {
     val bandA = listOf(Color(0xFF9C2F8E), Color(0xFF5A1D63))
     val bandB = listOf(Color(0xFF3B5BB5), Color(0xFF223A7D))
     val bandC = listOf(Color(0xFFD65A5A), Color(0xFF9A2F3B))
+    /** The lit top of a dark card's edge: white 22 %. */
+    val cardRim = Color(0x38FFFFFF)
     /** The scrim of a pill over a page ("Page 3 of 66"): dark in every theme. */
     val pill = Color(0xD60E1016)
     /** The hairline round it: white 14 %. */
