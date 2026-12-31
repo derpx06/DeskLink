@@ -55,12 +55,14 @@ object NotesStore {
 
     private var books: NotesBooks? = null
 
-    /** The paired computers, id to name: the notebooks there are. */
+    /** The paired computers, id to name, the one picked in the app first: the notebooks there are, and whose is shown. */
     internal var computers: () -> Map<String, String> = ::pairedComputers
 
     internal fun pairedComputers(): Map<String, String> = runCatching {
-        DeskLinkApplication.getInstance().devices.values.filter { it.isPaired && NotesPlugin.syncsWith(it) }
-            .sortedWith(compareBy({ it.name }, { it.deviceId })).associate { it.deviceId to it.name }
+        val app = DeskLinkApplication.getInstance()
+        val picked = org.desklink.mobile.ui.surfaces.DeskSurfaces.currentDesk(app)?.deviceId
+        app.devices.values.filter { it.isPaired && NotesPlugin.syncsWith(it) }
+            .sortedWith(compareBy({ it.deviceId != picked }, { it.name }, { it.deviceId })).associate { it.deviceId to it.name }
     }.getOrDefault(emptyMap())
     private lateinit var file: AtomicFile
     private val worker = org.desklink.mobile.helpers.Guarded.Scheduled("DeskLink-notes")
@@ -105,8 +107,11 @@ object NotesStore {
     fun notebooks(context: Context): Pair<List<Pair<String, String>>, String> =
         read(context, emptyList<Pair<String, String>>() to NotesBooks.LOCAL) { b, c -> b.listing(c).map { it to (b.names[it].orEmpty()) } to b.current(c) }
 
-    /** Shows notebook [id]. */
-    fun select(context: Context, id: String) {
+    /** Another computer was picked in the app: its notebook is shown, whichever was picked in Notes before. */
+    fun follow(context: Context) = worker.execute { select(context.applicationContext, null) }
+
+    /** Shows notebook [id]; null = that of the computer picked in the app. */
+    fun select(context: Context, id: String?) {
         read(context, Unit) { b, _ -> b.selected = id }
         synchronized(this) { saveSoon() }
         _revision.value++
