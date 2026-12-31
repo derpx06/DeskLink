@@ -555,7 +555,7 @@ fun TerminalsContent(
                             val preview = previews[session.id]
                             val name = names[session.id].orEmpty()
                             val finished = session.gone || session.exitStatus != null
-                            Column {
+                            Box(if (org.desklink.mobile.ui.compose.LocalReducedMotion.current) Modifier else Modifier.animateItem()) {
                                 SessionRow(
                                     name = name,
                                     // The folder; the computer's name when the folder is already the row's name (a session with no name of its own).
@@ -568,12 +568,8 @@ fun TerminalsContent(
                                     menu = { SessionMenu(name, connected, onRename = { renaming = session.id }, onEnd = { ending = session.id }) },
                                     onOpen = { if (twoPane) selectedId = session.id else actions.onOpen(session.id) },
                                     selected = twoPane && session.id == (selectedId?.takeIf { id -> live.any { it.id == id } } ?: live.firstOrNull()?.id),
+                                    action = if (finished && connected) ({ DeskTextButton(stringResource(R.string.terminal_restart), { actions.onRestart(session) }, enabled = !busy) }) else null,
                                 )
-                                if (finished && connected) {
-                                    Row(Modifier.fillMaxWidth().padding(end = 8.dp), horizontalArrangement = Arrangement.End) {
-                                        DeskTextButton(stringResource(R.string.terminal_restart), { actions.onRestart(session) }, enabled = !busy)
-                                    }
-                                }
                             }
                         }
                         item(key = "footnote", span = full) {
@@ -654,6 +650,8 @@ private fun SessionRow(
     menu: @Composable () -> Unit,
     onOpen: () -> Unit,
     selected: Boolean = false,
+    /** Beside the state, inside the card: "Restart" of a finished session. */
+    action: (@Composable () -> Unit)? = null,
 ) {
     SessionCard(
         name = org.desklink.mobile.ui.compose.isolatedRun(name),
@@ -663,7 +661,8 @@ private fun SessionRow(
         emptyHint = stringResource(R.string.terminal_preview_open),
         footer = {
             Text(org.desklink.mobile.ui.compose.isolatedRun(origin), style = DeskLinkType.metaSmall, color = tokens.textDim, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(start = 4.dp, top = 2.dp, bottom = 6.dp))
-            PillLabel(pill, exitCode)
+            if (action == null) PillLabel(pill, exitCode)
+            else Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) { PillLabel(pill, exitCode); action() }
         },
     )
 }
@@ -704,11 +703,11 @@ private fun Notice(modifier: Modifier, icon: Int, title: String, message: String
 @Composable
 private fun Loading(modifier: Modifier) {
     val label = stringResource(R.string.terminal_loading)
-    Column(modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 8.dp).semantics { contentDescription = label }, verticalArrangement = Arrangement.spacedBy(16.dp)) {
+    Column(modifier.fillMaxSize().padding(vertical = 8.dp).semantics { contentDescription = label }, verticalArrangement = Arrangement.spacedBy(16.dp)) {
         repeat(2) {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Box(Modifier.fillMaxWidth(0.35f).height(16.dp).clip(RoundedCornerShape(4.dp)).shimmer())
-                Box(Modifier.fillMaxWidth().height(96.dp).clip(RoundedCornerShape(20.dp)).shimmer())
+                Box(Modifier.fillMaxWidth().height(96.dp).clip(RoundedCornerShape(24.dp)).shimmer())
             }
         }
     }
