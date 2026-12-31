@@ -3,12 +3,10 @@ import "./site.css";
 import "./home.css";
 import "./theme";
 import "./copy";
+import { STORE, platform } from "./platform";
 
 const $ = <T extends HTMLElement>(s: string, r: ParentNode = document) => r.querySelector<T>(s)!;
 const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
-
-// on a phone the phone app comes first: the two hero buttons swap places
-if (/Android/i.test(navigator.userAgent)) { const a = $<HTMLAnchorElement>("#cta"), b = $<HTMLAnchorElement>("#cta2"); [a.textContent, b.textContent] = [b.textContent, a.textContent]; [a.href, b.href] = [b.href, a.href]; }
 
 // one line installs DeskLink: Linux or Windows, first the one the visitor is on
 const cli = $(".cli"), lines: Record<string, string> = { linux: "curl -fsSL https://desklink.derpx06.com/install.sh | sh", windows: "irm https://desklink.derpx06.com/install.ps1 | iex" };
@@ -17,7 +15,16 @@ const pick = (os: string) => {
   cli.querySelectorAll<HTMLElement>("[data-os]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.os === os)));
 };
 cli.addEventListener("click", (e) => { const b = (e.target as Element).closest<HTMLElement>("[data-os]"); if (b) pick(b.dataset.os!); });
-if (/Windows NT/.test(navigator.userAgent)) { const a = $<HTMLAnchorElement>("#cta"); a.textContent = "Download for Windows"; a.href = "download/#windows"; pick("windows"); }
+
+cli.hidden = platform === "android" || platform === "ios"; // it is for a computer's terminal
+
+// the buttons say what there is for the visitor's own device
+const cta = $<HTMLAnchorElement>("#cta"), cta2 = $<HTMLAnchorElement>("#cta2"), to = (a: HTMLAnchorElement, text: string, href: string) => { a.textContent = text; a.href = href; };
+if (platform === "windows") { to(cta, "Download for Windows", "download/#windows"); pick("windows"); }
+if (platform === "android") { STORE ? to(cta, "Get it on Google Play", STORE) : to(cta, "Android app: coming soon", "download/#android"); to(cta2, "Get the computer app", "download/#linux"); }
+if (platform === "mac") $(".assure").textContent = "No Mac app yet. DeskLink links Android with Windows and Linux.";
+if (platform === "ios") $(".assure").textContent = "No iPhone or iPad app. DeskLink links Android with Windows and Linux.";
+if (platform === "mac" || platform === "ios") to(cta, "See what it runs on", "download/");
 
 const menu = $<HTMLDetailsElement>(".menu");
 document.addEventListener("click", (e) => { const t = e.target as Element; if (menu.open && (!menu.contains(t) || t.closest(".menu a"))) menu.open = false; });
