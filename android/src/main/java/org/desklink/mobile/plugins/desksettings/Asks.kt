@@ -330,6 +330,7 @@ object Asks {
 
     /** Every connected desk hears this phone's state if it changed (the app came to the front: a permission may have changed). */
     fun reportAll() {
+        org.desklink.mobile.helpers.PluginAccess.changed()
         val devices = runCatching { DeskLinkApplication.getInstance().devices.values.filter { it.isPaired } }.getOrDefault(emptyList())
         if (devices.isEmpty()) return
         // Back from Android's settings: access granted there loads its plugin before the report is made.

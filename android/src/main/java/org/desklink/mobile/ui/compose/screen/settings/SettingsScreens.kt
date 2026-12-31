@@ -144,8 +144,6 @@ data class DeskSettings(
     val notificationsOn: Boolean,
     /** "3C:91:0B:7E", the start of its certificate fingerprint. */
     val key: String,
-    /** Plugins this computer uses that wait for a permission, as (name, open its dialog). */
-    val pluginPermissions: List<Pair<String, () -> Unit>> = emptyList(),
     /** What the desk itself reports (`desklink.settings`); null from an older desk or before it arrives. */
     val remote: org.desklink.mobile.plugins.desksettings.DeskSettingsState? = null,
     /** What this device says it allows this phone ([org.desklink.mobile.plugins.permissions.PeerPermissions]); null before it reports. */
@@ -292,7 +290,13 @@ internal fun SettingsColumn(title: String, onBack: (() -> Unit)?, subtitle: Stri
 internal fun rememberResumeTick(): Int {
     var tick by remember { mutableIntStateOf(0) }
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { tick++ }
-    return tick
+    val changes = org.desklink.mobile.helpers.PluginAccess.changes.intValue
+    // Once more when what Android starts late (the notification listener) should be up: only then is it said not to be running.
+    androidx.compose.runtime.LaunchedEffect(changes) {
+        kotlinx.coroutines.delay(org.desklink.mobile.helpers.ListenerRebind.STUCK_AFTER_MS + 1_000)
+        tick++
+    }
+    return tick + changes
 }
 
 // ---- settings ------------------------------------------------------------------------------------------------
@@ -421,7 +425,8 @@ internal data class PermissionNeeds(
                 accessibility = any { org.desklink.mobile.plugins.inputdevicesreceiver.Glide.allowed(context, it.deviceId) },
                 notificationAccess = any {
                     it.isPluginEnabled(plugin(org.desklink.mobile.plugins.notifications.NotificationsPlugin::class.java)) ||
-                        it.isPluginEnabled(plugin(org.desklink.mobile.plugins.mprisreceiver.MprisReceiverPlugin::class.java))
+                        it.isPluginEnabled(plugin(org.desklink.mobile.plugins.mprisreceiver.MprisReceiverPlugin::class.java)) ||
+                        it.isPluginEnabled(plugin(org.desklink.mobile.plugins.activity.ActivityPlugin::class.java))
                 },
                 calls = any { it.isPluginEnabled(plugin(org.desklink.mobile.plugins.telephony.TelephonyPlugin::class.java)) },
                 contacts = any {
@@ -505,14 +510,12 @@ internal fun PermissionsSection(desk: DeskSettings?) {
     val asker = rememberPermissionAsker()
     val asked = asker.asked
     val deskName = desk?.name ?: stringResource(R.string.settings_your_computer)
-    val tapToGrant = stringResource(R.string.device_tap_permission)
     val ask = asker.ask
     // Access granted but the listener not bound: ask Android to bind it (rate limited, off the main thread, no visible change).
     androidx.compose.runtime.LaunchedEffect(tick) {
         withContext(Dispatchers.IO) { org.desklink.mobile.helpers.ListenerRebind.requestIfNeeded(context.applicationContext) }
     }
-    val rows = remember(tick, asked, desk) { permissionRows(context, deskName, ask) } +
-        desk?.pluginPermissions.orEmpty().map { (name, open) -> PermissionRow(R.drawable.sym_info, name, tapToGrant, false, allow = open) }
+    val rows = remember(tick, asked, desk) { permissionRows(context, deskName, ask) }
     val waiting = rows.count { !it.granted && !it.unknown }
     // What counts: rows Android can report on (an "Open"-only page is not a missing permission).
     val counted = rows.filter { it.granted || !it.unknown }
@@ -639,8 +642,8 @@ fun missingPermissionTitles(context: Context, deskName: String): List<String> =
     permissionRows(context, deskName, request = { }).filter { !it.granted && !it.unknown }.map { it.title }
 
 /** How many permissions a feature needs that are still missing (the amber dot on the Settings tab). */
-fun waitingPermissions(context: Context, deskName: String, extra: Int = 0): Int =
-    permissionRows(context, deskName, request = { }).count { !it.granted && !it.unknown } + extra
+fun waitingPermissions(context: Context, deskName: String): Int =
+    permissionRows(context, deskName, request = { }).count { !it.granted && !it.unknown }
 
 @Composable
 private fun pluralsString(id: Int, count: Int) = androidx.compose.ui.res.pluralStringResource(id, count, count)
@@ -711,7 +714,7 @@ internal fun permissionRows(
             id = "notification_access",
         ))
         // Allowed in Android's list but not bound: nothing is mirrored, which the row above alone would not say.
-        if (needs.notificationAccess && org.desklink.mobile.helpers.ListenerRebind.allowedButUnbound(context)) {
+        if (needs.notificationAccess && org.desklink.mobile.helpers.ListenerRebind.stuck(context)) {
             add(PermissionRow(
                 R.drawable.sym_notifications, context.getString(R.string.settings_listener_unbound_title), context.getString(R.string.settings_listener_unbound_summary, desk),
                 granted = false, id = "notification_listener_unbound",
@@ -754,13 +757,11 @@ internal fun permissionRows(
                     Build.MANUFACTURER.equals("samsung", ignoreCase = true) -> R.string.settings_perm_oem_summary_samsung
                     else -> R.string.settings_perm_oem_summary
                 }, desk),
-                // Only battery optimisation has a signal; autostart does not, so "done" needs both that and a visit.
-                granted = org.desklink.mobile.helpers.OemBackground.done(power?.isIgnoringBatteryOptimizations(context.packageName), org.desklink.mobile.helpers.OemBackground.settled(context, prefs.getBoolean(KEY_OEM_VISITED, false))) == true,
+                granted = org.desklink.mobile.helpers.OemBackground.settled(context, prefs.getBoolean(KEY_OEM_VISITED, false)),
                 unknown = true,
                 id = "oem",
                 review = { org.desklink.mobile.helpers.OemBackground.open(context, Build.MANUFACTURER) },
                 allow = {
-                    prefs.edit { putBoolean(KEY_OEM_VISITED, true) }
                     // App info (Battery usage → Allow background activity) underneath, and on
                     // ColorOS its auto-launch list on top; back from that lands on app info.
                     org.desklink.mobile.helpers.SystemSettingsOpener.tryStart(context, Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", context.packageName, null)))

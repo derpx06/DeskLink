@@ -15,6 +15,20 @@ import org.robolectric.RobolectricTestRunner
 
 @RunWith(RobolectricTestRunner::class)
 class PermissionNeedsTest {
+    @get:org.junit.Rule val compose = androidx.compose.ui.test.junit4.createComposeRule()
+
+    /** Accessibility and notification access start after the person is back: the lists are read again when they do. */
+    @Test
+    fun aListOfPermissionsIsReadAgainWhenAnAccessStartsAfterTheReturn() {
+        val seen = mutableListOf<Int>()
+        compose.setContent { seen += org.desklink.mobile.ui.compose.screen.settings.rememberResumeTick() }
+        compose.waitForIdle()
+        val before = seen.last()
+        org.desklink.mobile.helpers.PluginAccess.changed()
+        compose.waitForIdle()
+        assertTrue("$before -> $seen", seen.last() != before)
+    }
+
     private val app = ApplicationProvider.getApplicationContext<Application>()
 
     @Test

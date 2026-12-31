@@ -72,6 +72,15 @@ object ListenerRebind {
     fun allowedButUnbound(context: Context) = NotificationAccessRoute.enabled(context) &&
         !org.desklink.mobile.plugins.notifications.NotificationReceiver.isListenerConnected()
 
+    /** Android binds the listener a moment after access is given: "not running" is said only of one that stayed unbound for this long. */
+    const val STUCK_AFTER_MS = 5_000L
+
+    /** Pure: [firstAt] is when it was first found unbound (0: not yet). */
+    fun stuck(unbound: Boolean, firstAt: Long, now: Long) = unbound && firstAt != 0L && now - firstAt >= STUCK_AFTER_MS
+
+    @Synchronized
+    fun stuck(context: Context) = stuck(allowedButUnbound(context), firstAt, android.os.SystemClock.elapsedRealtime())
+
     @Synchronized
     fun requestIfNeeded(context: Context, connected: Boolean = org.desklink.mobile.plugins.notifications.NotificationReceiver.isListenerConnected()): Boolean {
         val now = android.os.SystemClock.elapsedRealtime()
@@ -137,10 +146,10 @@ object OemBackground {
     /** The first candidate that [resolves]; null when none do. */
     fun pick(candidates: List<Intent>, resolves: (Intent) -> Boolean): Intent? = candidates.firstOrNull(resolves)
 
-    /** True where Android can say it: battery optimisation exempt. Null on others (no signal exists for autostart). */
-    fun done(exempt: Boolean?, visited: Boolean): Boolean? = if (exempt == true && visited) true else null
-
+    /** Whichever button leads here, the visit is remembered: where Android has no signal for autostart it is all there is to go by. */
     fun open(context: Context, manufacturer: String): Boolean {
+        androidx.preference.PreferenceManager.getDefaultSharedPreferences(context).edit()
+            .putBoolean(org.desklink.mobile.ui.compose.screen.settings.KEY_OEM_VISITED, true).apply()
         // Started in order, not pre-checked: resolveActivity is null for another app's page on API 30+ without <queries>.
         val candidates = candidates(manufacturer, context.packageName)
         if (candidates.any { SystemSettingsOpener.tryStart(context, it) }) return true

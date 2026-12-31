@@ -30,6 +30,13 @@ class PermissionLogicTest {
         assertTrue(ListenerRebind.shouldRebind(gap + 1, 1, accessGranted = true, connected = false))
     }
 
+    @Test fun aListenerAndroidIsStillStartingIsNotCalledStopped() {
+        assertFalse(ListenerRebind.stuck(unbound = true, firstAt = 0, now = 9_000))
+        assertFalse(ListenerRebind.stuck(unbound = true, firstAt = 1_000, now = 2_000))
+        assertTrue(ListenerRebind.stuck(unbound = true, firstAt = 1_000, now = 6_000))
+        assertFalse(ListenerRebind.stuck(unbound = false, firstAt = 1_000, now = 60_000))
+    }
+
     @Test fun oemCandidatesPerManufacturerEndWithTheGenericList() {
         val xiaomi = OemBackground.candidates("Xiaomi", "p")
         assertEquals("com.miui.securitycenter", xiaomi.first().component?.packageName)
@@ -46,16 +53,17 @@ class PermissionLogicTest {
         assertNull(OemBackground.pick(list) { false })
     }
 
-    @Test fun oemDoneNeedsExemptionAndAVisit() {
+    @Test fun oemIsSettledByAVisitHoweverThePersonGotThere() {
         // No signal for autostart outside Xiaomi: the visit is what counts there.
         val app = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.content.Context>()
         assertNull(OemBackground.autostartAllowed(app, "realme"))
         assertTrue(OemBackground.settled(app, visited = true))
         assertFalse(OemBackground.settled(app, visited = false))
-        assertEquals(true, OemBackground.done(true, true))
-        assertNull(OemBackground.done(true, false))
-        assertNull(OemBackground.done(false, true))
-        assertNull(OemBackground.done(null, true))
+        // Every way there counts as the visit (Home's Fix did not, so the need stayed listed for good).
+        val prefs = androidx.preference.PreferenceManager.getDefaultSharedPreferences(app)
+        prefs.edit().clear().commit()
+        OemBackground.open(app, "realme")
+        assertTrue(prefs.getBoolean(org.desklink.mobile.ui.compose.screen.settings.KEY_OEM_VISITED, false))
     }
 
     @Test fun batteryFallsBackToTheListWhenTheDialogCannotResolve() {

@@ -199,7 +199,7 @@ object HomeModel {
     fun blocker(device: Device, key: String): Blocker? = blocker(
         loaded = device.loadedPlugins[key] != null && !device.pluginsWithoutPermissions.containsKey(key),
         enabledHere = device.isPluginEnabled(key),
-        needsPermission = device.pluginsWithoutPermissions.containsKey(key),
+        needsPermission = device.waitsForPermission(key),
     )
 
     fun blocker(loaded: Boolean, enabledHere: Boolean, needsPermission: Boolean): Blocker? = when {

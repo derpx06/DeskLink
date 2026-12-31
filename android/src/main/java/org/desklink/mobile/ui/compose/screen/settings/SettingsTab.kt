@@ -1260,7 +1260,7 @@ private fun AdvancedGroup(desk: DeskSettings?, actions: SettingsActions, prefs: 
     // Read when the person comes back (a permission or a custom device changes while they are away), not on every recomposition.
     val back = rememberResumeTick()
     val yourComputer = stringResource(R.string.settings_your_computer)
-    val waiting = remember(back, desk?.name, desk?.pluginPermissions?.size) { waitingPermissions(context, desk?.name ?: yourComputer, desk?.pluginPermissions?.size ?: 0) }
+    val waiting = remember(back, desk?.name) { waitingPermissions(context, desk?.name ?: yourComputer) }
     val customCount = remember(back) { CustomDevicesActivity.getCustomDeviceList(context).size }
     val stopped by org.desklink.mobile.helpers.Guarded.stopped.collectAsState()
     if (stopped.isNotEmpty()) {
