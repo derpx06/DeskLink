@@ -532,7 +532,9 @@ class MainActivity : AppCompatActivity(), OnSharedPreferenceChangeListener {
 
     private fun select(id: String?) {
         selectedId = id
+        val another = id != null && id != selection.getString(STATE_SELECTED_DEVICE, null)
         selection.edit { putString(STATE_SELECTED_DEVICE, id) }
+        if (another) org.desklink.mobile.plugins.notes.NotesStore.follow(this)
         // The widgets follow the computer picked here.
         DeskSurfaces.refresh(this)
     }

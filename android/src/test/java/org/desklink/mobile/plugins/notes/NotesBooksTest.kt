@@ -66,6 +66,36 @@ class NotesBooksTest {
         assertNull(books.books[a])
     }
 
+    /** The first by name was shown whichever was picked, so a second computer's empty notebook hid the notes of the first. */
+    @Test
+    fun theNotebookOfTheComputerPickedInTheAppIsShown() {
+        val devices = org.desklink.mobile.DeskLinkApplication.getInstance().devices
+        val picked = app.getSharedPreferences("stored_menu_selection", android.content.Context.MODE_PRIVATE)
+        for ((id, name) in two) devices[id] = io.mockk.mockk(relaxed = true) {
+            io.mockk.every { deviceId } returns id
+            io.mockk.every { this@mockk.name } returns name
+            io.mockk.every { isPaired } returns true
+            io.mockk.every { deviceType } returns org.desklink.mobile.DeviceType.LAPTOP
+        }
+        try {
+            NotesStore.computers = NotesStore::pairedComputers
+            NotesStore.select(app, null) // the store outlives a test: another one's pick may still be there
+            assertEquals(a, NotesStore.notebooks(app).second)
+            picked.edit().putString("selected_device", b).commit()
+            assertEquals(b, NotesStore.notebooks(app).second)
+            // One picked in Notes stays until another computer is picked in the app.
+            NotesStore.select(app, a)
+            assertEquals(a, NotesStore.notebooks(app).second)
+            NotesStore.follow(app)
+            val end = System.currentTimeMillis() + 5000
+            while (NotesStore.notebooks(app).second != b && System.currentTimeMillis() < end) Thread.sleep(10)
+            assertEquals(b, NotesStore.notebooks(app).second)
+        } finally {
+            two.keys.forEach(devices::remove)
+            picked.edit().clear().commit()
+        }
+    }
+
     @Test
     fun aNoteFromOneComputerIsNeverIndexedToTheOther() {
         NotesStore.computers = { two }
