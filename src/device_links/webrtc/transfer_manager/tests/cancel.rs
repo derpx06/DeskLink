@@ -83,16 +83,17 @@ fn the_sender_cancelling_cleans_up_both_sides_and_later_frames_are_ignored() {
 #[test]
 fn the_receiver_cancelling_cleans_up_both_sides() {
     let rig = Rig::new("cancel-receiver");
-    let source = rig.source("f.bin", &payload(6 * BLOCK_BYTES as usize, 22));
-    rig.ab.freeze();
+    // More than may be unacknowledged, and no block is ever acknowledged: the
+    // file cannot end before the cancel, however late this thread looks.
+    let source = rig.source("f.bin", &payload(12 * BLOCK_BYTES as usize, 22));
+    *rig.ba.control_hook.lock().unwrap() = Some(Box::new(|control| match control.action {
+        FileAction::BlockAck => Fate::Drop,
+        _ => Fate::Deliver,
+    }));
     let id = rig.a().start_send(&source).unwrap();
     // Let a little arrive first.
-    rig.ab.thaw();
-    eventually("the receiver to know the transfer", || {
-        rig.b()
-            .probe(|engine| engine.incoming_ids())
-            .first()
-            .cloned()
+    eventually("a block to arrive", || {
+        (!rig.ba.sent(FileAction::BlockAck).is_empty()).then_some(())
     });
     rig.b().cancel_transfer(&id, code::USER).unwrap();
     eventually("both to clean up", || {
