@@ -41,6 +41,19 @@ class CaptureLeftBehindTest {
         screen.destroy()
     }
 
+    /** Camera refused: the page that says so stays, though the computer was told and the request is over. */
+    @Test
+    fun aRefusedCameraKeepsItsPageOpen() {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        PhoneCapture.request(app, "Desk", CaptureRequest.of("d", "refused", "photo", "file")!!)
+        val screen = Robolectric.buildActivity(CaptureActivity::class.java).setup()
+        CaptureActivity::class.java.getDeclaredMethod("denied").apply { isAccessible = true }.invoke(screen.get())
+        shadowOf(Looper.getMainLooper()).idleFor(1, TimeUnit.SECONDS)
+        assertEquals(null, PhoneCapture.current)
+        org.junit.Assert.assertFalse(screen.get().isFinishing)
+        screen.destroy()
+    }
+
     /** The file the camera was asked to write. */
     private fun android.content.Intent.clipDataFile(app: Application): String {
         val uri = getParcelableExtra(android.provider.MediaStore.EXTRA_OUTPUT, android.net.Uri::class.java)!!

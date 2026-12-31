@@ -7,7 +7,6 @@
 package org.desklink.mobile.ui.surfaces
 
 import org.desklink.mobile.ui.compose.components.DeskToast
-import android.content.ComponentName
 import android.content.Context
 import android.os.BatteryManager
 import android.os.Build
@@ -187,10 +186,7 @@ object DeskSurfaces {
                 runCatching { DeskWidgetProvider.updateAll(app) }
                 runCatching { org.desklink.mobile.ui.surfaces.widgets.DeskWidgets.updateAll(app) }
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
-                    listOf(LockDeskTileService::class.java, KeepAwakeTileService::class.java, RingDeskTileService::class.java,
-                        org.desklink.mobile.plugins.clipboard.ClipboardTileService::class.java).forEach {
-                        runCatching { TileService.requestListeningState(app, ComponentName(app, it)) }
-                    }
+                    DeskTileService.refreshShown()
                 }
             }, DeskSurfaceRules.nextRefreshDelay(lastRefreshAt, SystemClock.elapsedRealtime()))
         }

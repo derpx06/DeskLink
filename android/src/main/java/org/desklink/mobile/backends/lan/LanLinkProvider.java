@@ -277,8 +277,9 @@ public class LanLinkProvider extends BaseLinkProvider {
         return rateLimit(lastConnectionTimeByIp, address);
     }
 
+    // (Every limit here runs on the time since boot: the wall clock set back an hour kept a computer out for that hour.)
     private static boolean rateLimit(ConcurrentHashMap<InetAddress, Long> times, InetAddress address) {
-        long now = System.currentTimeMillis();
+        long now = android.os.SystemClock.elapsedRealtime();
         Long last = times.get(address);
         if (last != null && (last + MILLIS_DELAY_BETWEEN_CONNECTIONS_TO_SAME_DEVICE > now)) {
             return true;
@@ -419,7 +420,7 @@ public class LanLinkProvider extends BaseLinkProvider {
     }
 
     boolean rateLimitByDeviceId(String deviceId) {
-        long now = System.currentTimeMillis();
+        long now = android.os.SystemClock.elapsedRealtime();
         Long last =  lastConnectionTimeByDeviceId.get(deviceId);
         if (last != null && (last + MILLIS_DELAY_BETWEEN_CONNECTIONS_TO_SAME_DEVICE > now)) {
             return true;
@@ -574,6 +575,10 @@ public class LanLinkProvider extends BaseLinkProvider {
             // Start a new thread because some Android versions don't allow calling sslSocket.getOutputStream() from the callback
             ThreadHelper.execute(() -> {
                 String mode = clientMode ? "client" : "server";
+                // The identity is read after the handshake, outside its deadline: a peer that drips it gets one here,
+                // called off only by success (whatever else happens, the socket closes).
+                java.util.concurrent.Future<?> deadline =
+                        HANDSHAKE_WATCHDOG.schedule(() -> closeQuietly(socket), HANDSHAKE_DEADLINE_MS, java.util.concurrent.TimeUnit.MILLISECONDS);
                 try {
                     NetworkPacket secureIdentityPacket;
                     if (protocolVersion >= 8) {
@@ -606,6 +611,7 @@ public class LanLinkProvider extends BaseLinkProvider {
                     } else {
                         secureIdentityPacket = identityPacket;
                     }
+                    deadline.cancel(false);
                     Certificate certificate = event.getPeerCertificates()[0];
                     DeviceInfo deviceInfo = DeviceInfo.fromIdentityPacketAndCert(secureIdentityPacket, certificate);
                     Log.i("DeskLink/LanLinkProvider", "Handshake as " + mode + " successful with " + deviceInfo.name + " secured with " + event.getCipherSuite());
@@ -1064,7 +1070,7 @@ public class LanLinkProvider extends BaseLinkProvider {
             setupUdpListener();
         }
         dialBackoff.reset();
-        networkBurstUntil = System.currentTimeMillis() + BURST_OFFSETS_MILLIS[BURST_OFFSETS_MILLIS.length - 1];
+        networkBurstUntil = android.os.SystemClock.elapsedRealtime() + BURST_OFFSETS_MILLIS[BURST_OFFSETS_MILLIS.length - 1];
         announceBurst(network, false, true);
     }
 
@@ -1078,7 +1084,7 @@ public class LanLinkProvider extends BaseLinkProvider {
         }
         // A screen-on or connectivity refresh re-announces only: restarting NSD resets its back-off
         // and its radio work, and is for a network change (started if it is not running).
-        if (System.currentTimeMillis() < networkBurstUntil) return;
+        if (android.os.SystemClock.elapsedRealtime() < networkBurstUntil) return;
         announceBurst(null, false, false);
     }
 
@@ -1092,11 +1098,11 @@ public class LanLinkProvider extends BaseLinkProvider {
 
     private void announceBurst(@Nullable Network network, boolean restartDiscovery, boolean force) {
         // Only the outbound churn is throttled, and never a network coming back.
-        if (!NetworkReturn.burstAllowed(System.currentTimeMillis(), lastBroadcast, force)) {
+        if (!NetworkReturn.burstAllowed(android.os.SystemClock.elapsedRealtime(), lastBroadcast, force)) {
             Log.i("LanLinkProvider", "announceBurst: relax cowboy");
             return;
         }
-        lastBroadcast = System.currentTimeMillis();
+        lastBroadcast = android.os.SystemClock.elapsedRealtime();
         synchronized (mdnsDiscovery) {
             if (restartDiscovery) mdnsDiscovery.stopDiscovering();
             mdnsDiscovery.startDiscovering();

@@ -691,6 +691,11 @@ internal fun permissionRows(
             org.desklink.mobile.helpers.SystemSettingsOpener.open(context, Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", context.packageName, null)))
         } else request(arrayOf(*permissions))
     }
+    /** Tries again off the main thread, says so at once, and the rows are read again after it. */
+    fun retry(work: () -> Unit) {
+        org.desklink.mobile.ui.compose.components.DeskToast.show(context, R.string.settings_trying_again)
+        Thread { work(); org.desklink.mobile.helpers.PluginAccess.changed() }.start()
+    }
     fun open(intent: Intent) = {
         org.desklink.mobile.helpers.SystemSettingsOpener.open(context, intent)
         Unit
@@ -718,7 +723,7 @@ internal fun permissionRows(
             add(PermissionRow(
                 R.drawable.sym_notifications, context.getString(R.string.settings_listener_unbound_title), context.getString(R.string.settings_listener_unbound_summary, desk),
                 granted = false, id = "notification_listener_unbound",
-                allow = { Thread { org.desklink.mobile.helpers.ListenerRebind.requestIfNeeded(context) }.start() },
+                allow = { retry { org.desklink.mobile.helpers.ListenerRebind.requestIfNeeded(context) } },
             ))
         }
         if (needs.calls && org.desklink.mobile.plugins.telephony.TelephonyPlugin.canCall(context)) {
@@ -773,7 +778,7 @@ internal fun permissionRows(
             add(PermissionRow(
                 R.drawable.sym_info, context.getString(R.string.settings_lan_down_title), context.getString(R.string.settings_lan_down_summary),
                 granted = false, id = "lan_listener",
-                allow = { Thread { org.desklink.mobile.helpers.LanListener.retry() }.start() },
+                allow = { retry { org.desklink.mobile.helpers.LanListener.retry() } },
             ))
         }
         add(PermissionRow(

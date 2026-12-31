@@ -1263,6 +1263,8 @@ class WebRtcSessionCoordinator(
             recoveryInProgress = false
         }
         recoveryExecutor.shutdownNow()
+        // Posted from here too: the cleanup thread may only get to it after the runner stopped taking work.
+        fileTransfers.close("WebRTC session closed")
         fileRunner.shutdown()
         transportCleanup.close()
         remoteActionExecutor.close()
@@ -1287,6 +1289,8 @@ class WebRtcSessionCoordinator(
             }
         }
         recoveryExecutor.shutdownNow()
+        // Posted from here too: the cleanup thread may only get to it after the runner stopped taking work.
+        fileTransfers.close("WebRTC session closed")
         fileRunner.shutdown()
         transportCleanup.close()
         remoteActionExecutor.close()

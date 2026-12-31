@@ -487,6 +487,18 @@ class FileTransferManagerTest {
     }
 
     @Test
+    fun aHeldFileReadAgainFromTheStartStartsAtItsStart() {
+        val file = tmp.newFile("again.bin").apply { writeBytes(data(1000)) }
+        org.robolectric.Robolectric.setupContentProvider(FilesProvider::class.java, "org.desklink.test.files")
+        FilesProvider.files["again"] = file
+        val source = org.desklink.mobile.webrtc.UriFileSource(phoneContext, android.net.Uri.parse("content://org.desklink.test.files/again"))
+        assertTrue(source.hold())
+        source.open(0).use { it.readNBytes(300) }
+        assertArrayEquals(file.readBytes(), source.open(0).use { it.readBytes() })
+        source.close()
+    }
+
+    @Test
     fun aSourceNotOpenedWhileTheGrantLastedIsReportedInWordsNotSilently() {
         org.robolectric.Robolectric.setupContentProvider(FilesProvider::class.java, "org.desklink.test.files")
         FilesProvider.files["gone"] = tmp.newFile("gone.bin").apply { writeBytes(data(100)) }

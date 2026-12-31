@@ -2,8 +2,11 @@
 package org.desklink.mobile.ui
 
 import android.Manifest
+import android.content.Intent
 import android.content.pm.PackageManager
+import android.net.Uri
 import android.os.Bundle
+import android.provider.Settings
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.appcompat.app.AppCompatActivity
@@ -11,8 +14,10 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import org.desklink.mobile.R
+import org.desklink.mobile.helpers.SystemSettingsOpener
 import org.desklink.mobile.helpers.TrustedNetworkHelper
 import org.desklink.mobile.ui.compose.DeskLinkTheme
+import org.desklink.mobile.ui.compose.components.DeskToast
 import org.desklink.mobile.ui.compose.screen.legacy.TrustedNetworksScreen
 
 /**
@@ -23,13 +28,24 @@ import org.desklink.mobile.ui.compose.screen.legacy.TrustedNetworksScreen
 class TrustedNetworksActivity : AppCompatActivity() {
     private val helper: TrustedNetworkHelper by lazy { TrustedNetworkHelper(applicationContext) }
     private var allowAll by mutableStateOf(true)
+    private var current by mutableStateOf<String?>(null)
     private var networks by mutableStateOf<List<String>>(emptyList())
 
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<String>, grantResults: IntArray) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
-        val granted = PackageManager.PERMISSION_GRANTED in grantResults
-        org.desklink.mobile.helpers.PermissionRecovery.onResult(this, granted)
-        if (granted) chooseAllowAll(false)
+        org.desklink.mobile.helpers.PermissionRecovery.onResult(this, PackageManager.PERMISSION_GRANTED in grantResults)
+        if (helper.hasPermissions) chooseAllowAll(false)
+        // "Approximate" does not give the Wi-Fi name: its switch is on the app's permission page.
+        else if (PackageManager.PERMISSION_GRANTED in grantResults) {
+            DeskToast.show(this, R.string.trusted_networks_precise, true)
+            SystemSettingsOpener.open(this, Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", packageName, null)))
+        }
+    }
+
+    /** Back from the Wi-Fi or Location settings: the name may be readable now. */
+    override fun onResume() {
+        super.onResume()
+        current = helper.currentSSID
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -42,20 +58,23 @@ class TrustedNetworksActivity : AppCompatActivity() {
                 TrustedNetworksScreen(
                     allowAll = allowAll,
                     networks = networks,
-                    current = if (allowAll) null else helper.currentSSID,
+                    current = current,
                     onBack = ::finish,
                     onAllowAll = ::chooseAllowAll,
                     onAdd = { name -> save(networks + name) },
                     onRemove = { name -> save(networks - name) },
+                    onLocationSettings = { SystemSettingsOpener.open(this, Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS)) },
                 )
             }
         }
     }
 
     private fun chooseAllowAll(on: Boolean) {
-        if (helper.hasPermissions) {
+        // Back to every network needs no permission: it must not be the way out that asks for one.
+        if (on || helper.hasPermissions) {
             helper.allNetworksAllowed = on
             allowAll = on
+            current = helper.currentSSID
         } else {
             allowAll = true // cannot be turned off without the permission
             PermissionsAlertDialogFragment.Builder()

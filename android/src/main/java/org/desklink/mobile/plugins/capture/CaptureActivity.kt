@@ -123,7 +123,12 @@ class CaptureActivity : AppCompatActivity() {
         val taken = ok || leftBehind
         if (!taken || file == null || !file.exists() || file.length() == 0L) {
             // Back from the camera: nothing taken. With pages already scanned, stay on them.
-            if (pages.isEmpty()) cancel("user") else stage = Stage.PAGE
+            // "Retake" and then Back in the camera: the picture that was on screen stays.
+            when {
+                photo != null && stage != Stage.PAGE && stage != Stage.STARTING -> {}
+                pages.isEmpty() -> cancel("user")
+                else -> stage = Stage.PAGE
+            }
             return@registerForActivityResult
         }
         onShot(file)
@@ -138,7 +143,7 @@ class CaptureActivity : AppCompatActivity() {
         setContent {
             DeskLinkDarkTheme(this) {
                 // The desk withdrew it, or it timed out: nothing more to do here.
-                LaunchedEffect(PhoneCapture.current) { if (PhoneCapture.current == null && !sent) finish() }
+                LaunchedEffect(PhoneCapture.current) { if (PhoneCapture.current == null && !sent && stage != Stage.DENIED) finish() }
                 BackHandler { cancel("user") }
                 CaptureScreen()
                 org.desklink.mobile.ui.compose.components.PrimerHost()

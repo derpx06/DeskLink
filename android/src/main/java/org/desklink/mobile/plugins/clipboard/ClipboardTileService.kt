@@ -18,7 +18,12 @@ class ClipboardTileService : TileService() {
     /** Like the other desk tiles: the desk's name, or "Not connected" and unavailable. */
     override fun onStartListening() {
         super.onStartListening()
-        org.desklink.mobile.ui.surfaces.DeskTileService.render(this, org.desklink.mobile.ui.surfaces.TileKind.CLIPBOARD)
+        org.desklink.mobile.ui.surfaces.DeskTileService.shown(this, org.desklink.mobile.ui.surfaces.TileKind.CLIPBOARD)
+    }
+
+    override fun onStopListening() {
+        org.desklink.mobile.ui.surfaces.DeskTileService.hidden(this)
+        super.onStopListening()
     }
 
     override fun onClick() {

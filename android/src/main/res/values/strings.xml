@@ -260,7 +260,12 @@ SPDX-License-Identifier: GPL-2.0-only OR GPL-3.0-only OR LicenseRef-KDE-Accepted
     <string name="trusted_networks">Trusted networks</string>
     <string name="trusted_networks_desc">Find computers only on networks you choose</string>
     <string name="add_trusted_network">Add %1s</string>
-    <string name="empty_trusted_networks_list_text">Add a Wi-Fi name to limit discovery to it</string>
+    <string name="empty_trusted_networks_list_text">No Wi-Fi chosen yet, so DeskLink looks for computers on none. Add the one you are on.</string>
+    <string name="trusted_networks_no_name">DeskLink cannot see your Wi-Fi name. Connect to Wi-Fi and turn on Location, then come back here.</string>
+    <string name="trusted_networks_location">Open Location settings</string>
+    <string name="trusted_networks_precise">Turn on precise location, so DeskLink can read the Wi-Fi name</string>
+    <string name="settings_trying_again">Trying again…</string>
+    <string name="link_no_app">No app on this phone can open this link</string>
     <string name="allow_all_networks_text">Allow all</string>
     <string name="trusted_network_remove_title">Remove %1$s?</string>
     <string name="trusted_network_remove">Remove</string>

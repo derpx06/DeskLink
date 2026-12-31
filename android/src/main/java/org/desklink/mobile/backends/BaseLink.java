@@ -16,7 +16,6 @@ import org.desklink.mobile.DeviceInfo;
 import org.desklink.mobile.NetworkPacket;
 
 import java.io.IOException;
-import java.util.ArrayList;
 
 
 public abstract class BaseLink {
@@ -27,7 +26,8 @@ public abstract class BaseLink {
 
     protected final Context context;
     private final BaseLinkProvider linkProvider;
-    private final ArrayList<PacketReceiver> receivers = new ArrayList<>();
+    // (The reader thread delivers while another adds or removes.)
+    private final java.util.concurrent.CopyOnWriteArrayList<PacketReceiver> receivers = new java.util.concurrent.CopyOnWriteArrayList<>();
 
     protected BaseLink(@NonNull Context context, @NonNull BaseLinkProvider linkProvider) {
         this.context = context;

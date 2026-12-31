@@ -227,6 +227,7 @@ class TerminalActivity : AppCompatActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        org.desklink.mobile.plugins.handoff.HandoffPlugin.opened(this, intent)
         deviceId = intent.getStringExtra(EXTRA_DEVICE_ID).orEmpty()
         val saved = savedInstanceState?.let {
             TerminalRoute.Saved(
@@ -260,6 +261,7 @@ class TerminalActivity : AppCompatActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
+        org.desklink.mobile.plugins.handoff.HandoffPlugin.opened(this, intent)
         if (intent.getStringExtra(EXTRA_DEVICE_ID).orEmpty() != deviceId) {
             client?.abandonCreate()
             // This screen is the other computer's from now on: nothing here would ever detach these.

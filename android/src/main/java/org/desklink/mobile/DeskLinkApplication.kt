@@ -209,6 +209,12 @@ class DeskLinkApplication : Application() {
         }
     }
 
+    /** Another language, dark mode or text size: the widgets and tiles are drawn anew too. */
+    override fun onConfigurationChanged(newConfig: android.content.res.Configuration) {
+        super.onConfigurationChanged(newConfig)
+        org.desklink.mobile.ui.surfaces.DeskSurfaces.refresh(this)
+    }
+
     /** What start-up used to run in parallel at once, now one after the other on a worker; each step fails alone. */
     private fun housekeeping() {
         // The transfer history keeps 30 days: pruned once per start.

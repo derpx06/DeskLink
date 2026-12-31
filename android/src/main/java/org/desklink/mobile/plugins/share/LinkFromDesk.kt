@@ -26,7 +26,7 @@ object LinkFromDesk {
         val id = url.hashCode()
         val open = PendingIntent.getActivity(
             context, id,
-            Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+            Intent(context, OpenActivity::class.java).putExtra(EXTRA_URL, url).putExtra(EXTRA_ID, id).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
         val copy = PendingIntent.getBroadcast(
@@ -58,6 +58,18 @@ object LinkFromDesk {
     }
 
     private const val TAG = "link-from-desk"
+
+    /** "Open": the link opens and the notification goes (Android removes it for a tap on it, not for a button). Shows nothing itself. */
+    class OpenActivity : android.app.Activity() {
+        override fun onCreate(savedInstanceState: android.os.Bundle?) {
+            super.onCreate(savedInstanceState)
+            val url = intent.getStringExtra(EXTRA_URL)
+            if (url != null && org.desklink.mobile.helpers.SystemSettingsOpener.tryStart(this, Intent(Intent.ACTION_VIEW, Uri.parse(url)))) {
+                NotificationManagerCompat.from(this).cancel(TAG, intent.getIntExtra(EXTRA_ID, 0))
+            } else org.desklink.mobile.ui.compose.components.DeskToast.system(this, R.string.link_no_app, long = true)
+            finish()
+        }
+    }
 
     /** "Copy": on the clipboard as the desk's copy (never sent back), and the notification goes. */
     class CopyReceiver : BroadcastReceiver() {
