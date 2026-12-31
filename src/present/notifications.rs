@@ -74,9 +74,15 @@ pub(crate) fn is_hidden_content(text: &str) -> bool {
 /// What the empty list says: an empty list with the phone connected may also
 /// mean the phone never got notification access (J11), which nothing else
 /// shows.
-pub(crate) fn empty_line(phone: &str, connected: bool, access: Option<bool>) -> String {
+pub(crate) fn empty_line(phone: &str, kind: &str, connected: bool, access: Option<bool>) -> String {
     if access == Some(false) {
         format!("Turn on notification access in DeskLink on {phone}.")
+    } else if connected && crate::peer_words::is_computer(kind) {
+        // A computer has no such permission: it has a switch of its own.
+        format!(
+            "{phone}'s notifications show up here. Nothing yet? Turn on sending notifications in \
+             DeskLink's settings on {phone}."
+        )
     } else if connected {
         format!(
             "{phone}'s notifications show up here. Nothing yet? Allow notification access in \
@@ -143,6 +149,7 @@ pub(crate) fn empty_words(device: &DeviceView, filter: Filter) -> (String, Strin
         "All quiet".into(),
         empty_line(
             name,
+            &device.device_type,
             device.feature_transport_ready,
             device.notification_access,
         ),

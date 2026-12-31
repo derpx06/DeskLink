@@ -300,7 +300,7 @@ fn state_notice(seen: Seen) -> Option<Notice> {
         say(if seen.answered {
             format!("Waiting for {phone}: confirm sharing there")
         } else {
-            format!("Waiting for {phone}: tap Allow there")
+            format!("Waiting for {phone}: choose Allow there")
         })
     };
     if seen.desk_shared {

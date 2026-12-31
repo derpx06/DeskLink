@@ -58,6 +58,10 @@ button.home-hero:hover { filter: brightness(1.04); }
 .home-mock.tablet .home-mock-block { min-height: 12px; margin-top: 5px; }
 .home-mock.tablet .home-mock-cell { min-height: 9px; }
 .home-mock.tablet .home-mock-row { margin-top: 4px; }
+/* A laptop: that screen, straight, on a wider base; the whole of it tilts. */
+.home-mock-laptop { margin: 4px 10px 0 0; transform: rotate(-4deg); }
+.home-mock-laptop .home-mock.tablet { margin: 0 8px; border-radius: 9px 9px 3px 3px; transform: none; }
+.home-mock-base { min-width: 116px; min-height: 6px; border-radius: 2px 2px 7px 7px; background-color: shade(@dl_hero_ink, 1.9); box-shadow: 0 10px 20px alpha(black, 0.35); }
 .home-mock-screen {
   border-radius: 12px; padding: 8px 6px;
   background-image: linear-gradient(170deg, @dl_hero_screen_1, @dl_hero_screen_2 70%);

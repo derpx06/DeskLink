@@ -489,7 +489,8 @@ impl PhoneState {
             ping: can(PACKET_TYPE_PING),
             lock: can(PACKET_TYPE_LOCK_REQUEST),
             screen,
-            captures: if screen {
+            // A computer has no camera to hold up.
+            captures: if screen && !crate::peer_words::is_computer(&device.device_type) {
                 super::capture::offered(&device.id)
                     .map(|(index, _)| index)
                     .collect()

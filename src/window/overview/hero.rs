@@ -211,6 +211,22 @@ fn phone_mock(tablet: bool) -> gtk::Box {
     body
 }
 
+/// A little laptop: the wide screen of [`phone_mock`] on its base.
+fn laptop_mock() -> gtk::Box {
+    let screen = phone_mock(true);
+    screen.set_halign(gtk::Align::Fill);
+    let laptop = gtk::Box::builder()
+        .orientation(gtk::Orientation::Vertical)
+        .halign(gtk::Align::End)
+        .valign(gtk::Align::Start)
+        .accessible_role(gtk::AccessibleRole::Presentation)
+        .css_classes(["home-mock-laptop"])
+        .build();
+    laptop.append(&screen);
+    laptop.append(&piece("home-mock-base"));
+    laptop
+}
+
 /// Room `.home-mock` (home.css) takes on the tile: its width, padding, margin and tilt.
 const PHONE_MOCK_WIDTH: i32 = 82;
 
@@ -225,9 +241,10 @@ pub(super) fn hero_tile(daemon: &DaemonHandle, device: &DeviceView) -> gtk::Butt
         .vexpand(true)
         .build();
     // The little phone is laid over the tile's right side: the words keep clear
-    // of it and wrap. (A tablet's picture sits above the words.)
+    // of it and wrap. (A tablet's or a laptop's picture sits above the words.)
     let tablet = device.device_type.eq_ignore_ascii_case("tablet");
-    if !tablet {
+    let computer = crate::peer_words::is_computer(&device.device_type);
+    if !tablet && !computer {
         words.set_margin_end(PHONE_MOCK_WIDTH);
     }
     words.append(
@@ -257,7 +274,11 @@ pub(super) fn hero_tile(daemon: &DaemonHandle, device: &DeviceView) -> gtk::Butt
     ));
     words.append(&open);
     overlay.set_child(Some(&words));
-    overlay.add_overlay(&phone_mock(tablet));
+    overlay.add_overlay(&if computer {
+        laptop_mock()
+    } else {
+        phone_mock(tablet)
+    });
     let button = gtk::Button::builder()
         .css_classes(["home-hero"])
         .child(&overlay)

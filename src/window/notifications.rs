@@ -1474,13 +1474,15 @@ mod tests {
 
     #[test]
     fn an_empty_list_with_the_phone_connected_points_at_notification_access() {
-        assert!(
-            empty_line("Pixel", true, None).contains("notification access in DeskLink on Pixel")
-        );
-        assert!(!empty_line("Pixel", false, None).contains("access"));
+        assert!(empty_line("Pixel", "phone", true, None)
+            .contains("notification access in DeskLink on Pixel"));
+        assert!(!empty_line("Pixel", "phone", false, None).contains("access"));
         // The phone said so: it is the answer, connected or not.
-        assert!(empty_line("Pixel", true, Some(false)).starts_with("Turn on notification access"));
-        assert!(!empty_line("Pixel", true, Some(true)).starts_with("Turn on"));
+        assert!(empty_line("Pixel", "phone", true, Some(false))
+            .starts_with("Turn on notification access"));
+        assert!(!empty_line("Pixel", "phone", true, Some(true)).starts_with("Turn on"));
+        // A computer has a switch, not Android's permission.
+        assert!(!empty_line("Studio", "laptop", true, None).contains("access"));
     }
 
     /// Every widget under `root`, depth first.

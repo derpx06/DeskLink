@@ -10,7 +10,7 @@ namespace DeskLink;
 public partial class App : Application
 {
     [System.Runtime.InteropServices.LibraryImport("user32.dll", EntryPoint = "MessageBoxW", StringMarshalling = System.Runtime.InteropServices.StringMarshalling.Utf16)]
-    private static partial int MessageBox(nint window, string words, string title, uint kind);
+    internal static partial int MessageBox(nint window, string words, string title, uint kind);
 
     readonly AppActivationArguments? by;
     readonly bool hidden;

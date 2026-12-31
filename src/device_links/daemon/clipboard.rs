@@ -389,6 +389,18 @@ pub(crate) fn note_from_phone(text: &str, device_id: &str) {
     }
 }
 
+/// Text a phone sent on purpose (shared, or read by its camera) goes on the
+/// clipboard: listed on the Clipboard page as from that phone, like its copies.
+pub(crate) fn place_from_phone(text: &str, device_name: &str, device_id: &str) {
+    remember(text, Some(device_name), Some(device_id));
+    note_from_phone(text, device_id);
+    crate::platform::Platform::current()
+        .clipboard
+        .set_text_from_peer(text);
+    // The page shows it now, not at its next look.
+    super::state::nudge_tickers();
+}
+
 /// Whether `text` was put here by a phone other than `device_id`.
 pub(crate) fn from_another_phone(text: &str, device_id: &str) -> bool {
     FROM_PHONE.lock().map_or(true, |placed| {
@@ -1057,6 +1069,20 @@ mod tests {
         assert!(!tell_too_large("clip-off-phone"));
         forget_peer_profile("clip-on-phone");
         forget_peer_profile("clip-off-phone");
+    }
+
+    /// Text shared from a phone was put on the clipboard but never listed, or
+    /// listed after a restart as copied at this computer.
+    #[test]
+    fn text_a_phone_sends_is_listed_as_from_that_phone() {
+        place_from_phone("shared from the phone", "Pixel", "share-phone");
+        let listed = history()
+            .into_iter()
+            .find(|item| item.text == "shared from the phone")
+            .expect("listed");
+        assert_eq!(listed.from.as_deref(), Some("Pixel"));
+        assert_eq!(listed.device.as_deref(), Some("share-phone"));
+        assert!(from_another_phone("shared from the phone", "another"));
     }
 
     /// CLIPBOARD-1/2/3: the poll and the image send both ask whether the

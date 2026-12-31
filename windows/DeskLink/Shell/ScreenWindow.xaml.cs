@@ -55,7 +55,9 @@ public sealed partial class ScreenWindow : Window
         AppWindow.TitleBar.PreferredHeightOption = TitleBarHeightOption.Tall;
         AppWindow.TitleBar.PreferredTheme = TitleBarTheme.Dark;
         AppWindow.SetIcon("Assets/DeskLink.ico");
-        Fit(9, 20);
+        // Until the picture says its own shape: a phone stands, a computer and a tablet lie.
+        var lies = Desk.State.Devices.FirstOrDefault(d => d.Id == device)?.DeviceType is "laptop" or "desktop" or "tablet";
+        Fit(lies ? 16 : 9, lies ? 10 : 20);
         Desk.Changed += Known;
         Desk.Happened += Heard;
         look.Tick += (_, _) => Look();

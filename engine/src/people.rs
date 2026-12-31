@@ -221,7 +221,7 @@ pub(crate) fn page(device: &DeviceView, terms: &str) -> Value {
                 "picture": picture(contact),
             })
         }).collect::<Vec<_>>(),
-        "empty": empty_words(&device.name, step.is_some(), ready),
+        "empty": empty_words(&device.name, &device.device_type, step.is_some(), ready),
         "step": step.as_ref().map(super::state::need),
         "answers": contacts::answers(&device.id),
         "no_refresh": (!can_refresh).then(|| format!("Connect {} to refresh its contacts", device.name)),
