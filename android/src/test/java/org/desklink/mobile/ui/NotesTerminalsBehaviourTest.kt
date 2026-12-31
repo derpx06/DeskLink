@@ -18,6 +18,8 @@ import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import org.desklink.mobile.plugins.notes.Note
+import org.desklink.mobile.plugins.notes.NoteDrafts
 import org.desklink.mobile.plugins.notes.NotesActivity
 import org.desklink.mobile.plugins.notes.NotesStore
 import org.desklink.mobile.plugins.notes.NotesUi
@@ -129,9 +131,10 @@ class NotesTerminalsBehaviourTest {
         clear()
         val id = NotesStore.newNote(ctx, "Saved one", "body")!!
         var ready = false
+        val notWritten = kotlinx.coroutines.flow.MutableStateFlow(false)
         compose.setContent {
             DeskLinkFixedTheme(ctx, false) {
-                NotesTab(remember { NotesUi(ctx, mutableStateOf(id), syncReady = { ready }) }, ctx, "desk", clipboardOn = true, onClipboard = {}, onSendClipboard = {}, onMessage = {})
+                NotesTab(remember { NotesUi(ctx, mutableStateOf(id), syncReady = { ready }, notWritten = notWritten) }, ctx, "desk", clipboardOn = true, onClipboard = {}, onSendClipboard = {}, onMessage = {})
             }
         }
         compose.onNodeWithText("Saved on this device").assertExists()
@@ -141,6 +144,32 @@ class NotesTerminalsBehaviourTest {
         // And back when it drops.
         ready = false
         compose.waitUntil(5_000) { compose.onAllNodesWithText("Saved on this device").fetchSemanticsNodes().isNotEmpty() }
+        // A save that did not reach the disk is never called saved.
+        notWritten.value = true
+        compose.waitUntil(5_000) { compose.onAllNodesWithText("Not saved", substring = true).fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithText("Saved on this device").assertDoesNotExist()
+    }
+
+    /** A full notebook takes no new note: what was typed stays as a draft instead of going with the editor. */
+    @Test fun aNewNoteThatCannotBeMadeIsKept() {
+        val key = NoteDrafts.key(null)
+        NotesStore.with(ctx) { s ->
+            s.notes.clear()
+            repeat(Shelf.MAX_NOTES) { s.notes["n$it"] = Note("n$it", "n$it", created = 1, modified = 1) }
+            Unit to true
+        }
+        NoteDrafts.put(key, NoteDrafts.Draft("Typed", "words", false))
+        try {
+            notes(mutableStateOf(NotesActivity.fresh()))
+            compose.waitUntil(5_000) { org.robolectric.shadows.ShadowToast.shownToastCount() > 0 || compose.onAllNodesWithText("Typed").fetchSemanticsNodes().isNotEmpty() }
+            compose.mainClock.advanceTimeBy(6_000)
+            settle()
+            assertEquals("Typed", NoteDrafts.get(key)?.title)
+            assertEquals("words", NoteDrafts.get(key)?.body)
+        } finally {
+            NoteDrafts.clear(key)
+            clear()
+        }
     }
 
     @Test fun theSyncDefaultIsFalseWithNoPairedComputer() {

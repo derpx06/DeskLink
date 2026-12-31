@@ -37,7 +37,6 @@ SPDX-License-Identifier: GPL-2.0-only OR GPL-3.0-only OR LicenseRef-KDE-Accepted
 
     <!-- Device -->
     <string name="device_encryption">Encryption</string>
-    <string name="device_tap_permission">Tap to allow</string>
     <string name="device_unpair_title">Unpair %1$s?</string>
     <string name="device_unpair_message">The two devices will stop trusting each other until you pair them again.</string>
     <string name="device_try_again">Try again</string>
@@ -1569,6 +1568,8 @@ SPDX-License-Identifier: GPL-2.0-only OR GPL-3.0-only OR LicenseRef-KDE-Accepted
     <!-- Notes and Terminals, redesigned -->
     <string name="notes_new_short">New</string>
     <string name="notes_saving">Saving…</string>
+    <string name="notes_not_written">Not saved: this device\'s storage may be full. Free some space and keep this note open.</string>
+    <string name="desk_setting_not_changed">%1$s did not change this setting. Try again, or change it there.</string>
     <string name="notes_saved_phone">Saved on this device</string>
     <string name="notes_saved_both">Saved on both</string>
     <string name="notes_yesterday">Yesterday</string>

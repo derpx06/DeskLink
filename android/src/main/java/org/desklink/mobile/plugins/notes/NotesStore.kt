@@ -72,6 +72,11 @@ object NotesStore {
     /** Bumped on every change, for screens to redraw. */
     val revision: StateFlow<Int> = _revision
 
+    private val _notWritten = MutableStateFlow(false)
+
+    /** The last save did not reach the disk (it is full, or cannot be written): the text is only in memory, and saving is tried again. */
+    val notWritten: StateFlow<Boolean> = _notWritten
+
     private val _unavailable = MutableStateFlow(false)
 
     /**
@@ -178,12 +183,13 @@ object NotesStore {
     }
 
     private var saveFailures = 0
+    private var retryQueued = false
 
-    /** A failed write is tried again with a growing delay, up to 5 times (the edit is still in memory; a later edit saves too). */
+    /** A failed write is tried again with a growing delay, up to half a minute, until it goes through: the edit is still in memory. */
     private fun retrySave() {
-        val n = synchronized(this) { ++saveFailures }
-        if (n > 5) return
-        worker.schedule({ saveSoon() }, 2000L * n, java.util.concurrent.TimeUnit.MILLISECONDS)
+        // One at a time: every edit meanwhile fails too, and each would start a row of its own.
+        val n = synchronized(this) { if (retryQueued) return; retryQueued = true; ++saveFailures }
+        worker.schedule({ synchronized(this) { retryQueued = false; saveSoon() } }, (2000L * n).coerceAtMost(30_000L), java.util.concurrent.TimeUnit.MILLISECONDS)
     }
 
     /** Opens the file off the main thread, before any screen needs it. */
@@ -260,7 +266,7 @@ object NotesStore {
             }
         }.onFailure { Log.e(TAG, "Could not save the snippets and notes", it) }
             .onSuccess { synchronized(this) { saveFailures = 0 } }
-            .isSuccess
+            .isSuccess.also { _notWritten.value = !it }
     }
 
     // ---- sync --------------------------------------------------------------------------------------------

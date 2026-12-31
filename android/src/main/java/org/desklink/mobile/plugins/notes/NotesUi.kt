@@ -146,6 +146,7 @@ class NotesUi(
     internal val undoable: ((message: String, undo: () -> Unit) -> Unit)? = null,
     /** Whether notes can reach a computer right now: a paired one with its WebRTC feature link up (notes are feature traffic). */
     internal val syncReady: () -> Boolean = ::computerSyncReady,
+    internal val notWritten: kotlinx.coroutines.flow.StateFlow<Boolean> = NotesStore.notWritten,
 ) {
     /** The notes list ([externalQuery]: the Notes tab's own search field; [floatingNew]: the New note button floats over the list). See NotesList.kt. */
     @Composable

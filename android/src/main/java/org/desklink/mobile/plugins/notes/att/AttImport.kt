@@ -85,7 +85,7 @@ object AttImport {
 
     /** A manifest name: no path, no control characters, at most 80 code points (the extension is kept when it is cut). */
     fun cleanName(raw: String): String {
-        val base = raw.substringAfterLast('/').substringAfterLast('\\').filter { !it.isISOControl() }.trim().ifEmpty { "file" }
+        val base = org.desklink.mobile.ui.compose.withoutBidiControls(raw.substringAfterLast('/').substringAfterLast('\\')).filter { !it.isISOControl() }.trim().ifEmpty { "file" }
         if (base.codePointCount(0, base.length) <= 80) return base
         val dot = base.lastIndexOf('.')
         val ext = if (dot > 0 && base.length - dot <= 10) base.substring(dot) else ""
