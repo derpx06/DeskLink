@@ -110,7 +110,7 @@ jobs:
           foreach ($file in 'again.txt', 'out.txt', 'err.txt') {
               if (-not (Test-Path "$folder/$file")) { continue }
               $lines = Select-String "$folder/$file" -Pattern '^(test .*FAILED|test result|failures:)|panicked at' -Context 0, 2 | Select-Object -First 14 | ForEach-Object { "$_".Substring(0, [Math]::Min(300, "$_".Length)) -replace "\r?\n", '|' }
-              "::error title=$file::$($lines -join '|')"
+              "::error title=${file}::$($lines -join '|')"
           }
 
       - name: The setup

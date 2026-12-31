@@ -42,4 +42,5 @@ if ($again -eq 0 -and (Select-String again.txt -Pattern "^test result: ok\. $($f
     "all $($failed.Count) passed at the second try"; exit 0
 }
 "failed again:"; Select-String again.txt -Pattern '^test (\S+) .*FAILED$' | ForEach-Object { "    $($_.Matches[0].Groups[1].Value)" }
+Select-String again-err.txt, again.txt -Pattern 'panicked at' -Context 0, 5 | Select-Object -First 20 | ForEach-Object { $_.Line; $_.Context.PostContext }
 exit $code
