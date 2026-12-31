@@ -11,9 +11,6 @@ pub(super) struct RowWidgets {
     pub(super) subtitle: gtk::Label,
     percent: gtk::Label,
     bar: gtk::ProgressBar,
-    /// Paused, waiting or preparing, in a word (hidden while it moves).
-    pill: gtk::Box,
-    pill_state: Cell<Option<RowState>>,
     pace: Cell<Pace>,
 }
 
@@ -21,7 +18,7 @@ pub(super) struct RowWidgets {
 /// that runs only while something moves or the page shows, and stops
 /// otherwise. The returned function starts it again when it has stopped.
 pub(super) fn follow(
-    grid: &gtk::FlowBox,
+    grid: &gtk::Box,
     daemon: DaemonHandle,
     device: Rc<RefCell<(String, String)>>,
     failures: Rc<FailureList>,
@@ -68,7 +65,7 @@ pub(super) fn follow(
 /// Whether the progress cards need the timer: the page shows, or a card or
 /// a transfer is there.
 fn needs_timer(
-    grid: &gtk::FlowBox,
+    grid: &gtk::Box,
     daemon: &DaemonHandle,
     rows: &RefCell<HashMap<String, RowWidgets>>,
 ) -> bool {
@@ -81,7 +78,7 @@ fn needs_timer(
 }
 
 fn refresh(
-    grid: &gtk::FlowBox,
+    grid: &gtk::Box,
     daemon: &DaemonHandle,
     widgets: &RefCell<HashMap<String, RowWidgets>>,
     selected: &(String, String),
@@ -97,16 +94,20 @@ fn refresh(
     widgets.retain(|id, shown| {
         let alive = rows.iter().any(|row| row.id == *id);
         if !alive {
-            if let Some(child) = shown.row.parent() {
-                grid.remove(&child);
-            }
+            grid.remove(&shown.row);
         }
         alive
     });
     for row in &rows {
         let shown = widgets.entry(row.id.clone()).or_insert_with(|| {
             let widgets = new_row(daemon, row);
-            add_card(grid, &widgets.row);
+            if grid
+                .ancestor(gtk::ScrolledWindow::static_type())
+                .is_some_and(|page| page.is_mapped())
+            {
+                widgets.row.add_css_class("dl-arrive");
+            }
+            grid.append(&widgets.row);
             widgets
         });
         let mut pace = shown.pace.get();
@@ -131,30 +132,18 @@ fn refresh(
         match fraction(row) {
             Some(fraction) => {
                 ui_kit::set_progress(&shown.bar, fraction);
-                // The speed in mono, as the canvas has it; the percent until
-                // there is one.
-                shown.percent.set_label(&match rate.split_once(" · ") {
-                    _ if !shows_rate(row, held) || rate.is_empty() => {
-                        ui_kit::percent_text(fraction)
-                    }
-                    Some((speed, _)) => speed.to_uppercase(),
-                    None => rate.to_uppercase(),
-                });
+                shown.percent.set_label(&ui_kit::percent_text(fraction));
             }
             None => {
                 shown.bar.pulse();
                 shown.percent.set_label("");
             }
         }
-        let state = row_state(row, held);
-        if shown.pill_state.replace(Some(state)) != Some(state) {
-            match state.pill() {
-                Some((status, word)) => {
-                    ui_kit::update_pill(&shown.pill, status, word);
-                    shown.pill.set_visible(true);
-                }
-                None => shown.pill.set_visible(false),
-            }
+        // Paused, waiting or preparing: the words say which, the colour rests.
+        if row_state(row, held).pill().is_some() {
+            shown.row.add_css_class("resting");
+        } else {
+            shown.row.remove_css_class("resting");
         }
     }
     // The region around the list (its head and the list) shows only while
@@ -229,7 +218,7 @@ fn waiting_menu(device_id: &str, name: &str) -> gtk::MenuButton {
         move |_| fill()
     });
     let button = gtk::MenuButton::builder()
-        .icon_name("view-list-symbolic")
+        .icon_name("desklink-view-list-symbolic")
         .tooltip_text("Waiting files")
         .valign(gtk::Align::Center)
         .css_classes(["dl-icon-btn"])
@@ -241,60 +230,63 @@ fn waiting_menu(device_id: &str, name: &str) -> gtk::MenuButton {
     button
 }
 
-/// A transfer moving now, as the canvas's dark card: SENDING or RECEIVING and
-/// its speed in mono, the name, a progress bar, what it is doing in words,
-/// and Cancel.
+/// A transfer moving now, one row of the card beside the Bucket: which way it
+/// goes as a mark, the name and how far it is, the bar, what it is doing in
+/// words, and a cross that cancels it.
 pub(super) fn new_row(daemon: &DaemonHandle, row: &TransferRow) -> RowWidgets {
     let card = gtk::Box::builder()
+        .spacing(14)
+        .css_classes(["dl-moving-row"])
+        .build();
+    card.append(&ui_kit::icon_square(
+        if row.incoming {
+            "desklink-arrow-downward-symbolic"
+        } else {
+            "desklink-arrow-upward-symbolic"
+        },
+        ui_kit::Tone::Accent,
+    ));
+    let words = gtk::Box::builder()
         .orientation(gtk::Orientation::Vertical)
-        .spacing(10)
-        .css_classes(["files-row", "moving", "dl-sending"])
+        .spacing(6)
+        .hexpand(true)
+        .valign(gtk::Align::Center)
         .build();
     let top = gtk::Box::builder().spacing(12).build();
-    let eyebrow = text(
-        if row.incoming { "RECEIVING" } else { "SENDING" },
-        &["dl-micro"],
-    );
-    eyebrow.set_hexpand(true);
-    eyebrow.set_xalign(0.0);
-    top.append(&eyebrow);
+    let name = ellipsized(&row.name, &["files-bucket-title"]);
+    name.set_ellipsize(gtk::pango::EllipsizeMode::Middle);
+    name.set_hexpand(true);
+    top.append(&name);
     let percent = gtk::Label::builder()
         .xalign(1.0)
-        .css_classes(["dl-micro"])
+        .css_classes(["dl-moving-part", "numeric"])
         .accessible_role(gtk::AccessibleRole::Presentation)
         .build();
     top.append(&percent);
-    card.append(&top);
-    let name = ellipsized(&row.name, &["files-name", "dl-sending-name"]);
-    name.set_ellipsize(gtk::pango::EllipsizeMode::Middle);
-    card.append(&name);
+    words.append(&top);
     let bar = ui_kit::progress(0.0);
     bar.update_property(&[gtk::accessible::Property::Label(&row.name)]);
-    card.append(&bar);
+    words.append(&bar);
     // Wraps rather than ellipsizes: direction, lane, progress and rate do not
     // fit one line, and the lane ("fast, over Wi-Fi") was the part cut off.
     let subtitle = gtk::Label::builder()
         .xalign(0.0)
         .wrap(true)
         .wrap_mode(gtk::pango::WrapMode::WordChar)
-        .css_classes(["dl-secondary", "numeric", "dl-sending-words"])
+        .css_classes(["dl-secondary", "numeric"])
         .build();
-    card.append(&subtitle);
-    let pill = ui_kit::status_pill(Status::Idle, "Paused");
-    pill.set_visible(false);
-    pill.set_halign(gtk::Align::Start);
-    card.append(&pill);
-    let buttons = gtk::Box::builder().spacing(8).build();
+    words.append(&subtitle);
+    card.append(&words);
+    let buttons = gtk::Box::builder()
+        .spacing(8)
+        .valign(gtk::Align::Center)
+        .build();
     if crate::device_links::daemon::file_transfer::is_waiting_row(&row.id) {
         buttons.append(&waiting_menu(&row.device_id, &row.name));
     }
     // A file still being copied has no transfer to cancel yet.
     if !row.preparing {
-        let cancel = gtk::Button::builder()
-            .label("Cancel")
-            .css_classes(["dl-sending-cancel"])
-            .tooltip_text("Cancel this transfer")
-            .build();
+        let cancel = ui_kit::icon_button("desklink-close-symbolic", "Cancel this transfer");
         cancel.update_property(&[gtk::accessible::Property::Label(&format!(
             "Cancel {} {}",
             if row.incoming { "receiving" } else { "sending" },
@@ -327,8 +319,6 @@ pub(super) fn new_row(daemon: &DaemonHandle, row: &TransferRow) -> RowWidgets {
         subtitle,
         percent,
         bar,
-        pill,
-        pill_state: Cell::new(None),
         pace: Cell::new(Pace::start(row.done)),
     }
 }

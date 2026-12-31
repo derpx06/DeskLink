@@ -778,13 +778,25 @@ impl DesklinkWindow {
     /// window, leaving the icon (the tooltip and the accessible name stay).
     pub(super) fn hide_for_narrow(&self) {
         let narrow = self.imp().narrow.get();
+        // A button left with its icon alone is as wide as its icon wants.
+        let bare = |label: &gtk::Widget, shown: bool| {
+            label.set_visible(shown);
+            if let Some(button) = label.ancestor(gtk::Button::static_type()) {
+                let words = super::sidebar::labels_in(&button);
+                if words.iter().any(|label| label.get_visible()) {
+                    button.remove_css_class("dl-btn-bare");
+                } else {
+                    button.add_css_class("dl-btn-bare");
+                }
+            }
+        };
         for label in named_widgets(self.imp().content_header.upcast_ref(), "narrow-hide") {
-            label.set_visible(!narrow);
+            bare(&label, !narrow);
         }
         // The page's own buttons that say their words in a wide window only.
         let compact = narrow || self.imp().compact.get();
         for label in named_widgets(self.imp().main_stack.upcast_ref(), "narrow-hide") {
-            label.set_visible(!narrow);
+            bare(&label, !narrow);
         }
         // Notes and Notifications have fuller headers: their words go when
         // the page is compact, and Notes' tab switcher is in the header, or
@@ -793,7 +805,7 @@ impl DesklinkWindow {
         let pages: &gtk::Widget = self.imp().main_stack.upcast_ref();
         for root in [header, pages] {
             for label in named_widgets(root, "compact-hide") {
-                label.set_visible(!compact);
+                bare(&label, !compact);
             }
         }
         // The switcher also drops under the header when it would not leave

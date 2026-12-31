@@ -89,7 +89,7 @@ pub(crate) enum AskState {
 /// What the person is told about an ask to `device`, in one line.
 pub(crate) fn words(state: AskState, device: &str) -> String {
     match state {
-        AskState::Waiting => format!("Waiting for {device}: tap Allow there"),
+        AskState::Waiting => format!("Waiting for {device}: choose Allow there"),
         AskState::Declined => format!("{device} said not now"),
         AskState::TimedOut => format!("{device} didn't answer"),
         AskState::Undelivered => format!("Couldn't reach {device}"),

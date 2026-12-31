@@ -72,7 +72,7 @@
                         <Button Grid.Column="2" Content="End" Click="EndSession" />
                     </Grid>
                 </Border>
-                <StackPanel x:Name="Moving" Spacing="8" />
+                <StackPanel x:Name="Moving" Background="{ThemeResource DlCardBrush}" BorderBrush="{ThemeResource DlCardLineBrush}" BorderThickness="1" CornerRadius="12" Padding="14,0" />
 
                 <!-- What is done most. -->
                 <ItemsRepeater TabFocusNavigation="Local" x:Name="Tiles">

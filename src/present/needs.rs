@@ -795,7 +795,7 @@ impl Need {
                 format!("This works again as soon as {name} is unlocked.")
             }
             (Side::Peer, _, Some(fix)) => {
-                format!("{name} asks to {}: tap Allow there.", fix.words())
+                format!("{name} asks to {}: choose Allow there.", fix.words())
             }
             (Side::Peer, ..) => format!("This works again as soon as {name} is set up."),
             (Side::Here, _, Some(fix)) => format!("To fix it: {}.", fix.words()),

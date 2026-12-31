@@ -706,8 +706,8 @@ fn the_other_pages_use_a_big_window() {
             }
             // The one-a-line list of moving files is not a card grid.
             for moving in named_widgets(window.upcast_ref(), "moving") {
-                let moving = moving.downcast::<gtk::FlowBox>().unwrap();
-                assert_eq!(moving.max_children_per_line(), 1);
+                let moving = moving.downcast::<gtk::Box>().unwrap();
+                assert_eq!(moving.orientation(), gtk::Orientation::Vertical);
             }
         };
         check(true);

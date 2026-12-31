@@ -221,7 +221,8 @@ pub(super) fn update(win: &DesklinkWindow, daemon: &DaemonHandle, device: &Devic
     }
     let clamp = adw::Clamp::builder()
         .maximum_size(HOME_WIDTH)
-        .tightening_threshold(800)
+        // A hard limit, as on every page: the easing set Home 13 px further in.
+        .tightening_threshold(HOME_WIDTH)
         .child(&page)
         .build();
     // Wider on a big window, for two columns (`apply_layout`).
@@ -353,7 +354,7 @@ fn paint_activities(
         }
         for widget in named_widgets(root, &format!("activity-bar:{index}")) {
             if let Some(bar) = widget.downcast_ref::<gtk::ProgressBar>() {
-                bar.set_fraction(f64::from(item.progress.clamp(0, 100)) / 100.0);
+                super::ui_kit::glide_to(bar, f64::from(item.progress.clamp(0, 100)) / 100.0);
             }
         }
     }
@@ -504,7 +505,7 @@ fn refresh_in_place(win: &DesklinkWindow, daemon: &DaemonHandle) {
         };
         if let Some(bar) = widget.downcast_ref::<gtk::ProgressBar>() {
             match super::transfers::fraction(row) {
-                Some(fraction) => bar.set_fraction(fraction),
+                Some(fraction) => super::ui_kit::glide_to(bar, fraction),
                 None => bar.pulse(),
             }
         } else if let Some(label) = widget.downcast_ref::<gtk::Label>() {

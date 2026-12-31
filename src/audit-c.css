@@ -99,6 +99,9 @@ toast button { border-radius: 999px; }
 .home-mock { transition: transform 220ms ease-out; }
 button.home-hero:hover .home-mock { transform: translateY(-4px) rotate(3deg); }
 button.home-hero:hover .home-mock.tablet { transform: translateY(-4px) rotate(-2deg); }
+.home-mock-laptop { transition: transform 220ms ease-out; }
+button.home-hero:hover .home-mock-laptop { transform: translateY(-4px) rotate(-1deg); }
+button.home-hero:hover .home-mock-laptop .home-mock.tablet { transform: none; }
 .home-hero-open { transition: background-color 140ms ease-out; }
 button.home-hero:hover .home-hero-open { background-color: alpha(white, 0.28); }
 

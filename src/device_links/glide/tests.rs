@@ -903,7 +903,7 @@ fn an_entry_the_phone_never_answers_is_given_back_after_a_second() {
 fn an_ask_waits_for_the_phone_and_ends_clearly() {
     assert_eq!(
         ask_words("Pixel", PhoneAsk::Waiting),
-        "Waiting for Pixel: tap Allow there"
+        "Waiting for Pixel: choose Allow there"
     );
     assert_eq!(
         ask_words("Pixel", PhoneAsk::TimedOut),

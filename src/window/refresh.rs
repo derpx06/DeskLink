@@ -658,9 +658,10 @@ impl DesklinkWindow {
         let mut stack = vec![self.imp().main_stack.get().upcast::<gtk::Widget>()];
         while let Some(widget) = stack.pop() {
             match widget.widget_name().as_str() {
-                "responsive" => {
+                "responsive" | "responsive-wide" => {
                     if let Some(row) = widget.downcast_ref::<gtk::Box>() {
-                        row.set_orientation(if compact || large {
+                        let roomy = wide || widget.widget_name() == "responsive";
+                        row.set_orientation(if compact || large || !roomy {
                             gtk::Orientation::Vertical
                         } else {
                             gtk::Orientation::Horizontal
@@ -692,16 +693,17 @@ impl DesklinkWindow {
                 // Settings: the pages listed beside the open one on a big window.
                 "settings-side" => widget.set_visible(wide),
                 // The Bucket's "modified" column goes on a narrow window.
+                "wide-only" => widget.set_visible(wide),
                 "files-modified" => widget.set_visible(!narrow),
                 "settings-back" => widget.set_visible(!wide),
                 // ... and the overview does not repeat the six sections or
                 // the search that the side list has.
                 "settings-overview-rows" | "settings-overview-search" => widget.set_visible(!wide),
-                // The open terminal's bar: one line on a wide window, the name
-                // over the actions (which wrap) otherwise.
+                // The open terminal's bar: one line, the name over the actions
+                // only where the page is narrow or the text large.
                 "term-bar" => {
                     if let Some(bar) = widget.downcast_ref::<gtk::Box>() {
-                        bar.set_orientation(if wide && !large {
+                        bar.set_orientation(if !compact && !large {
                             gtk::Orientation::Horizontal
                         } else {
                             gtk::Orientation::Vertical

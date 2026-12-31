@@ -442,6 +442,8 @@ impl DesklinkApplication {
             match builder.add_from_resource("/derx06/desklink/com/shortcuts-dialog.ui") {
                 Ok(()) => {
                     if let Some(dialog) = builder.object::<adw::Dialog>("shortcuts_dialog") {
+                        // The kit's slim header bar put its search field on the edge.
+                        dialog.add_css_class("dl-shortcuts");
                         dialog.present(Some(&parent));
                         return;
                     }

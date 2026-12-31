@@ -2000,7 +2000,7 @@ mod tests {
                 ..seen
             })
             .unwrap();
-            assert_eq!(waiting.text, "Waiting for realme 14 5G: tap Allow there");
+            assert_eq!(waiting.text, "Waiting for realme 14 5G: choose Allow there");
         }
         let ended = |timed_out, ended| {
             status_notice(Seen {

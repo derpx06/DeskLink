@@ -36,7 +36,7 @@ public sealed partial class ContactsPage : Page, ITakesOne
     {
         InitializeComponent();
         List.ItemsSource = rows;
-        Pick.Say("No contact chosen", "Choose one in the list to see its numbers and call or message from here.");
+        Pick.Say("No contact chosen", "Choose one in the list to call or message from here.");
         Loaded += (_, _) => { Desk.Changed += Read; Read(); };
         Unloaded += (_, _) => Desk.Changed -= Read;
         ActualThemeChanged += (_, _) => DrawOne();

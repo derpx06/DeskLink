@@ -15,6 +15,11 @@ pub(crate) fn peer_noun(device_type: &str) -> &'static str {
     }
 }
 
+/// A laptop or a desktop computer.
+pub(crate) fn is_computer(device_type: &str) -> bool {
+    peer_noun(device_type) == "computer"
+}
+
 /// "your phone", "your tablet", "your computer", "your device".
 pub(crate) fn peer_possessive(device_type: &str) -> String {
     format!("your {}", peer_noun(device_type))

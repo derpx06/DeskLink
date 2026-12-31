@@ -41,6 +41,16 @@ static partial class Program
             Task.Run(async () => await running.RedirectActivationToAsync(by)).Wait(TimeSpan.FromSeconds(10));
             return;
         }
+        // Windows tells copies in different folders apart, so the check above lets a second one through. The name lives until this process ends.
+        using var only = new Mutex(false, @"Local\DeskLink.Running");
+        bool first;
+        // A few seconds, as the copy an update replaces may still be closing. "Abandoned" is one that ended without a goodbye.
+        try { first = only.WaitOne(TimeSpan.FromSeconds(5)); } catch (AbandonedMutexException) { first = true; }
+        if (!first)
+        {
+            if (args is not ["--background", ..]) App.MessageBox(0, "DeskLink is already open, from another folder. Look for its icon by the clock.\n\nTo keep only one, uninstall the other in Settings, Apps.", "DeskLink", 0x10040);
+            return;
+        }
         Application.Start(start =>
         {
             var window = DispatcherQueue.GetForCurrentThread();

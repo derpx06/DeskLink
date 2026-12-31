@@ -25,6 +25,7 @@ public sealed partial class NotesBoard : UserControl
     {
         InitializeComponent();
         Cards.ItemsSource = cards;
+        Theme.Motion.Settles(Cards, cards);
         Tasks.ItemsSource = todos;
         TestDoor.Verbs["show_notes"] = with => { Draw(System.Text.Json.JsonSerializer.Deserialize(with, Wire.Default.NoteList)!); return null; };
     }

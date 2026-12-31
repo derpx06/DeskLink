@@ -37,7 +37,7 @@
     "askOnPhone": "Ask on device",
     "askOnComputer": "Ask on computer",
     "askAgain": "Ask again",
-    "waiting": "Waiting for {device}: tap Allow there",
+    "waiting": "Waiting for {device}: choose Allow there",
     "declined": "{device} said not now",
     "timedOut": "{device} didn't answer",
     "undelivered": "Couldn't reach {device}",

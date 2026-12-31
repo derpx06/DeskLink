@@ -123,6 +123,7 @@ pub(super) fn tiles(daemon: &DaemonHandle, device: &DeviceView) -> gtk::Box {
     // Wraps: chips squeezed into one line lose their names ("Clipb…").
     let chips = gtk::FlowBox::builder()
         .selection_mode(gtk::SelectionMode::None)
+        .homogeneous(true)
         .min_children_per_line(2)
         .max_children_per_line(5)
         .column_spacing(8)
@@ -150,7 +151,10 @@ pub(super) fn tiles(daemon: &DaemonHandle, device: &DeviceView) -> gtk::Box {
         }
         super::add_wrapped(&chips, &clip);
     }
-    if desktop_sends(PACKET_TYPE_MOUSEPAD_REQUEST) {
+    // A computer has no camera to hold up.
+    if desktop_sends(PACKET_TYPE_MOUSEPAD_REQUEST)
+        && !crate::peer_words::is_computer(&device.device_type)
+    {
         let photo = chip("desklink-photo-camera-symbolic", "Photo");
         photo.set_tooltip_text(Some(&format!(
             "A photo, scan or QR code from {}'s camera",

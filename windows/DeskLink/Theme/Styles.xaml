@@ -1,7 +1,8 @@
 <!-- Shapes and type. Three radii: 8 for a control, 16 for a card, 20 for the one hero. The system's own font is the voice
      of the controls; the serif names things that are the person's: a device, a page, a card. -->
 <ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
-                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                    xmlns:theme="using:DeskLink.Theme">
     <CornerRadius x:Key="ControlCornerRadius">8</CornerRadius>
     <CornerRadius x:Key="OverlayCornerRadius">12</CornerRadius>
     <CornerRadius x:Key="NavigationViewContentGridCornerRadius">12,0,0,0</CornerRadius>
@@ -58,11 +59,13 @@
         <Setter Property="HorizontalAlignment" Value="Stretch" />
         <Setter Property="CornerRadius" Value="12" />
         <Setter Property="FontWeight" Value="SemiBold" />
+        <Setter Property="theme:Motion.Press" Value="True" />
     </Style>
     <!-- A row or a tile that is a button without looking like one until it is pointed at. -->
     <Style x:Key="DlQuiet" TargetType="Button" BasedOn="{StaticResource SubtleButtonStyle}">
         <Setter Property="HorizontalAlignment" Value="Stretch" />
         <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+        <Setter Property="theme:Motion.Press" Value="True" />
     </Style>
     <Style x:Key="DlLink" TargetType="HyperlinkButton" BasedOn="{StaticResource DefaultHyperlinkButtonStyle}">
         <Setter Property="Padding" Value="8,4" />

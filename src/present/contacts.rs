@@ -135,8 +135,10 @@ pub(crate) fn avatar_slot(name: &str) -> usize {
 
 /// The empty page's words. With a step its words and button come from it;
 /// without one the phone shares them, or cannot be asked (an older build).
-pub(crate) fn empty_words(phone: &str, step: bool, reachable: bool) -> String {
-    if step {
+pub(crate) fn empty_words(phone: &str, kind: &str, step: bool, reachable: bool) -> String {
+    if crate::peer_words::is_computer(kind) {
+        format!("Contacts come from a phone, and {phone} is a computer. Choose or pair your phone to see them.")
+    } else if step {
         String::new()
     } else if !reachable {
         format!("{phone} is away. Its contacts show here once it is back and shares them.")

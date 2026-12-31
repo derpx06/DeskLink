@@ -694,9 +694,12 @@ impl Page {
 
         if list.is_empty() && !self.asking.get() {
             self.empty.title.set_label("No contacts yet");
-            self.empty
-                .body
-                .set_label(&empty_words(&device.name, step.is_some(), ready));
+            self.empty.body.set_label(&empty_words(
+                &device.name,
+                &device.device_type,
+                step.is_some(),
+                ready,
+            ));
             self.empty.set_step(step.as_ref());
             // With no step to take first, the empty page can just ask again
             // (when the phone is there to ask).
@@ -765,7 +768,7 @@ fn pick_a_contact() -> gtk::Widget {
     let empty = clipboard::empty_state(
         ui_kit::empty_scenes::EmptyKind::Contacts,
         "No contact chosen",
-        "Choose one in the list to see its numbers and call or message from here.",
+        "Choose one in the list to call or message from here.",
     );
     empty.root.set_valign(gtk::Align::Center);
     empty.root.set_vexpand(true);
@@ -1167,16 +1170,18 @@ mod tests {
             no_match_words(" zed "),
             "Nothing matches \u{201c}zed\u{201d}"
         );
-        assert!(empty_words("Pixel 9", false, true).starts_with("Pixel 9 has no contacts"));
+        assert!(empty_words("Pixel 9", "phone", false, true).starts_with("Pixel 9 has no contacts"));
         assert_eq!(
-            empty_words("Pixel 9", false, false),
+            empty_words("Pixel 9", "phone", false, false),
             "Pixel 9 is away. Its contacts show here once it is back and shares them."
         );
         assert_eq!(
-            empty_words("Pixel 9", true, false),
+            empty_words("Pixel 9", "phone", true, false),
             "",
             "a step has its own words"
         );
+        let laptop = empty_words("Studio", "laptop", false, true);
+        assert!(laptop.contains("Studio is a computer"), "{laptop}");
     }
 
     /// The pane belongs to the phone and the contact it was opened for: it

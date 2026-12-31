@@ -25,7 +25,7 @@ use gtk::{gio, glib};
 
 use adw::subclass::prelude::*;
 
-use super::ui_kit::{self, ButtonKind, Status};
+use super::ui_kit::{self, ButtonKind};
 use super::{ellipsized, text, DesklinkWindow};
 use crate::device_links::daemon::{DaemonCommand, DaemonHandle};
 use crate::device_links::device::DeviceView;
@@ -286,19 +286,21 @@ impl Page {
         choose.set_tooltip_text(Some("Send files to the device (Ctrl+O)"));
 
         let failures = FailureList::new();
-        let moving = grid();
-        moving.set_visible(false);
-        moving.set_max_children_per_line(1);
-        // One a line at any width: not one of the card grids.
+        let moving = gtk::Box::builder()
+            .orientation(gtk::Orientation::Vertical)
+            .visible(false)
+            .build();
         moving.set_widget_name("moving");
-        moving.set_homogeneous(false);
-        moving.set_row_spacing(0);
-        moving.add_css_class("files-list");
+        // One file sits in the middle of a card as tall as the Bucket's.
+        moving.set_vexpand(true);
+        moving.set_valign(gtk::Align::Center);
         moving.update_property(&[gtk::accessible::Property::Label("Moving now")]);
-        // The canvas's dark cards beside the Bucket: no heading of their own.
+        // One card beside the Bucket, a row a file: no heading of its own.
         let moving_region = gtk::Box::builder()
             .orientation(gtk::Orientation::Vertical)
             .css_classes(["dl-moving-column"])
+            // Said, or the list's own expanding would stretch the page's top.
+            .vexpand(false)
             .build();
         moving_region.append(&moving);
         moving_region.set_visible(false);
@@ -384,7 +386,7 @@ impl Page {
             .orientation(gtk::Orientation::Vertical)
             .spacing(16)
             .build();
-        // The Bucket and, while something moves, its dark card beside it
+        // The Bucket and, while something moves, its card beside it
         // (stacked on a compact window).
         let top = gtk::Box::builder()
             .spacing(12)
@@ -394,6 +396,12 @@ impl Page {
         slot.set_hexpand(true);
         top.append(&slot);
         top.append(&moving_region);
+        // Beside each other they are halves, whatever the words say, so the
+        // card keeps its width while a file moves.
+        top.bind_property("orientation", &top, "homogeneous")
+            .transform_to(|_, side: gtk::Orientation| Some(side == gtk::Orientation::Horizontal))
+            .sync_create()
+            .build();
         page.append(&controls);
         page.append(&top);
         page.append(&sections);
@@ -412,8 +420,8 @@ impl Page {
         let view_switch = gtk::Box::builder()
             .css_classes(["dl-segmented", "dl-view-switch"])
             .build();
-        let grid_button = ui_kit::segment_icon("view-grid-symbolic", "Show as cards");
-        let list_button = ui_kit::segment_icon("view-list-symbolic", "Show as a list");
+        let grid_button = ui_kit::segment_icon("desklink-grid-view-symbolic", "Show as cards");
+        let list_button = ui_kit::segment_icon("desklink-view-list-symbolic", "Show as a list");
         list_button.set_group(Some(&grid_button));
         grid_button.set_active(true);
         for (button, as_list) in [(&grid_button, false), (&list_button, true)] {

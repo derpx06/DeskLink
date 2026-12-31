@@ -43,9 +43,7 @@ box.files-li { min-height: 40px; padding: 6px 0; }
 .files-conflict { color: @dl_warn_text; }
 
 /* What is moving: the same rows, a thin bar under the name. */
-.files-row.moving { padding: 8px 0; }
-.files-row.moving .files-glyph { min-width: 40px; }
-.files-list > flowboxchild { padding: 0; }
+.files-list > flowboxchild, #card-grid > flowboxchild, #history-grid > flowboxchild { padding: 0; }
 .files-row .files-name { font-weight: 500; }
 
 /* Notices: flat, a tint and no edge (failed transfers, waiting, problems). */
@@ -350,41 +348,24 @@ button.dl-link-btn:hover { background-color: alpha(@dl_accent_text, 0.1); }
 button.dl-link-btn:focus-visible { outline: 2px solid @dl_accent_text; outline-offset: 2px; }
 progressbar.dl-bucket-bar > trough { min-height: 8px; border-radius: 4px; }
 progressbar.dl-bucket-bar > trough > progress { min-height: 8px; border-radius: 4px; background-image: linear-gradient(90deg, @dl_hero_1, @dl_accent_fill); }
-/* What moves: the dark card, on the stage tokens (dark in both styles). */
-.dl-moving-column { min-width: 300px; }
-.dl-files-top > .dl-moving-column { margin-top: 0; }
-.files-row.moving.dl-sending {
-  padding: 18px;
-  margin-bottom: 8px;
+/* What moves: one card beside the Bucket, on the same surface, a row a file. */
+.dl-moving-column {
+  min-width: 300px;
+  padding: 4px 18px;
   border-radius: 24px;
-  background-color: @dl_stage;
-  background-image: linear-gradient(155deg, mix(@dl_stage, @dl_hero_2, 0.58), mix(@dl_stage, @dl_hero_2, 0.33));
-  color: @dl_on_stage;
-  box-shadow: 0 12px 28px alpha(@dl_stage, 0.3);
+  background-color: @dl_surface;
+  box-shadow: inset 0 0 0 1px @dl_edge;
 }
-.dl-sending .dl-micro { color: @dl_on_stage_dim; }
-.dl-sending .dl-sending-name { font-size: 1em; font-weight: 600; color: @dl_on_stage; }
-.dl-sending .dl-sending-words { color: @dl_on_stage_dim; font-size: 0.86em; }
-.dl-sending progressbar > trough { min-height: 6px; border-radius: 3px; background-color: alpha(@dl_on_stage, 0.18); }
-.dl-sending progressbar > trough > progress { min-height: 6px; border-radius: 3px; background-color: @dl_stage_ring; background-image: none; }
-.dl-sending .dl-pill { background-color: alpha(@dl_on_stage, 0.14); color: @dl_on_stage; }
-.dl-sending .dl-icon-btn { color: @dl_on_stage; }
-button.dl-sending-cancel {
-  min-height: 28px;
-  padding: 0 14px;
-  border: none;
-  border-radius: 999px;
-  background-image: none;
-  background-color: alpha(@dl_terminal_coral, 0.22);
-  color: @dl_terminal_coral;
-  box-shadow: none;
-  font-size: 0.86em;
-  font-weight: 600;
-}
-button.dl-sending-cancel:hover { background-color: alpha(@dl_terminal_coral, 0.32); }
-button.dl-sending-cancel:focus-visible { outline: 2px solid @dl_stage_ring; outline-offset: 2px; }
+.dl-moving-row { padding: 14px 0; }
+.dl-moving-row + .dl-moving-row { border-top: 1px solid @dl_hairline; }
+.dl-moving-part { font-weight: 600; color: @dl_accent_text; }
+.dl-moving-row.resting .dl-moving-part { color: @dl_text_dim; }
+.dl-moving-row.resting progressbar > trough > progress { background-color: alpha(@dl_text_dim, 0.6); }
+.dl-moving-row .dl-icon-btn { min-width: 32px; min-height: 32px; margin-right: -6px; }
+.dl-moving-row .dl-icon-btn image { -gtk-icon-size: 18px; }
 /* The file cards: 24 px corners, a 104 px picture with the extension on it. */
-button.dl-file-card { padding: 0; border-radius: 22px; transition: background-color 140ms ease-out, box-shadow 140ms ease-out; }
+button.dl-file-card { padding: 0; border-radius: 22px; transition: background-color 140ms ease-out, box-shadow 140ms ease-out, transform 140ms ease-out; }
+button.dl-file-card:active { transform: scale(0.98); }
 button.dl-file-card:hover { box-shadow: inset 0 0 0 1px @dl_hairline_strong, 0 6px 16px alpha(@dl_terminal_bg, 0.12); }
 button.dl-file-card .files-thumb-clip { border-radius: 22px 22px 0 0; }
 /* A card with no preview: the canvas's tone for the kind of file, the

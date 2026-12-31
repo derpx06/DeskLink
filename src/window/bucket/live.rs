@@ -66,7 +66,7 @@ fn set_text(label: &gtk::Label, text: &str) {
 
 fn set_bar(bar: &gtk::ProgressBar, fraction: f64, text: &str) {
     if (bar.fraction() - fraction).abs() > f64::EPSILON {
-        bar.set_fraction(fraction);
+        crate::window::ui_kit::glide_to(bar, fraction);
     }
     bar.update_property(&[gtk::accessible::Property::ValueText(text)]);
 }

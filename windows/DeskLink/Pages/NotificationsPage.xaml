@@ -50,6 +50,7 @@
                     <ItemsRepeater.ItemTemplate>
                         <DataTemplate x:DataType="model:NotificationEntry">
                             <StackPanel>
+                                <Border Height="12" Visibility="{x:Bind theme:Show.If(Value.Apart), Mode=OneWay}" />
                                 <Grid ColumnDefinitions="Auto,Auto,*,Auto" ColumnSpacing="8" Margin="4,12,0,6" Visibility="{x:Bind theme:Show.IfAny(Value.Lead, Value), Mode=OneWay}">
                                     <TextBlock Text="{x:Bind Value.Lead, Mode=OneWay}" Style="{StaticResource DlStrong}" VerticalAlignment="Center" AutomationProperties.HeadingLevel="Level2" />
                                     <Border Grid.Column="1" CornerRadius="9" Padding="7,1" Background="{ThemeResource DlRaisedBrush}" VerticalAlignment="Center">

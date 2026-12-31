@@ -23,6 +23,7 @@ public sealed partial class HomePage : Page
     {
         InitializeComponent();
         Notifications.ItemsSource = notices;
+        Motion.Settles(Notifications, notices);
         Loaded += (_, _) => { Desk.Changed += Draw; Draw(); };
         Unloaded += (_, _) => Desk.Changed -= Draw;
         ActualThemeChanged += (_, _) => Draw();
@@ -47,6 +48,7 @@ public sealed partial class HomePage : Page
         // Whichever device asks: it waits, and its words name it. The same rows again would take the focus and a press from
         // their buttons.
         if (Asks.ItemsSource is not Ask[] asked || !asked.SequenceEqual(Desk.State.Asks)) Asks.ItemsSource = Desk.State.Asks;
+        Asks.Visibility = Show.If(Desk.State.Asks.Length > 0); // empty it would still take a gap
         // The firewall has its own card; two at a time are enough to read.
         var needs = Desk.State.Needs.Where(need => need.Id != "firewall").Take(2).ToList();
         if (Needs.ItemsSource is not List<Need> needed || !needed.SequenceEqual(needs)) Needs.ItemsSource = needs;

@@ -37,7 +37,7 @@
                     </StackPanel>
                 </Grid>
 
-                <StackPanel x:Name="Moving" Spacing="8" Visibility="Collapsed" />
+                <StackPanel x:Name="Moving" Background="{ThemeResource DlCardBrush}" BorderBrush="{ThemeResource DlCardLineBrush}" BorderThickness="1" CornerRadius="{StaticResource DlCardRadius}" Padding="20,4" Visibility="Collapsed" />
 
                 <views:BucketCard x:Name="Bucket" />
 

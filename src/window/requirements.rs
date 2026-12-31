@@ -934,7 +934,7 @@ mod tests {
         let mut asked = off.clone();
         asked.glide_ask = Some(crate::device_links::glide::PhoneAsk::Waiting);
         let need = glide_need(asked.clone()).expect("listed");
-        assert_eq!(need.title, "Waiting for Pixel 9: tap Allow there");
+        assert_eq!(need.title, "Waiting for Pixel 9: choose Allow there");
         assert_eq!(need.fix, Fix::None);
         asked.glide_ask = Some(crate::device_links::glide::PhoneAsk::TimedOut);
         let need = glide_need(asked).expect("listed");

@@ -6,6 +6,11 @@ The first public release. It works and is still being shaped: expect rough
 edges and please report them. LAN only: the away-from-home relay is built but
 switched off.
 
+- Linux, a polish of every page: messages have DeskLink's own look and sit over the page, not half over the sidebar; the battery is on the phone's name line; quick buttons are one width; progress glides instead of jumping, a new notification or moving file settles into place and a changed count gives a small beat (none of it with animations off); a lone notification no longer reads as part of the group above it; an open terminal's bar is one line; the note editor's bar is centred; Home, Files and the other pages share one left edge.
+- Files, on Linux and Windows: what moves is one calm card with a row per file (which way, name, percent, bar, one line of words, a cross to cancel); a paused file is grey.
+- Laptop to laptop, tried end to end between Linux and Windows: a laptop is drawn as a laptop on Linux too and has no Photo button there, its screen opens in a wide window on Windows, and Notifications and Contacts say what fits a computer. Text sent to a computer is now listed in its clipboard history, as from the device that sent it.
+- Fixed on Windows: a second copy of DeskLink in another folder no longer runs beside the first. Both used one identity and kept dropping each other's connection.
+- Windows, a polish: buttons give a little when pressed, new rows settle in and progress glides (none of it with animations off); the music bar has its own line in a narrow window.
 - **Pairing by code is safer, and both people now confirm it.** The six digits depend on a random number from each device, exchanged so that nobody between them can make both screens agree, and the device that asked is paired only after its person says the codes match too. Update DeskLink on both devices before pairing by code; with an older version on one of them, use the QR code. Devices already paired stay paired.
 - Android: a ring from Find my phone can be stopped without unlocking the phone. The power button or a volume button ends it, as with a call, and Stop ringing is on the lock screen.
 - A request to pair waits a minute instead of 30 seconds, so there is time to compare the code on both devices, and an ended request says so.
