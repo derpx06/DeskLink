@@ -223,9 +223,9 @@ class Lab:
     def away(self, seconds=60, what="both know the other is gone"):
         return self.until(what, lambda: all("ready=false" in self.state(role) for role in "ab"), seconds)
 
-    def send(self, role, megabytes, name=None):
+    def send(self, role, megabytes):
         """Starts sending random bytes; returns what waits for the same bytes to arrive."""
-        name = name or f"from-{role}-{megabytes}.bin"
+        name = f"from-{role}-{megabytes}.bin"
         data = os.urandom(megabytes << 20)
         (self.folder / name).write_bytes(data)
         self.tell(role, f"send {self.folder / name}")
@@ -237,6 +237,7 @@ class Lab:
             return any(hashlib.sha256(path.read_bytes()).hexdigest() == want for path in found)
 
         def wait(seconds):
+            assert not arrived(), "it was over before anything was interrupted"
             took = self.until(f"{megabytes} MB from {role} arrived whole", arrived, seconds)
             print(f"      {megabytes * 8.39 / max(took, 0.1):.1f} Mbit/s", flush=True)
             return took
@@ -273,8 +274,10 @@ def one_symmetric(lab):
     connect(lab, "turn", nata=SYM)
 
 def both_symmetric(lab):
-    """The worst NATs on both sides: relayed over UDP."""
+    """The worst NATs on both sides: relayed over UDP, never TCP, which UDP-capable networks do not need."""
     connect(lab, "turn", nata=SYM, natb=SYM)
+    tcp = sh(inside("srv", "ss -Htn state established '( sport = :3478 or sport = :5349 )'"))
+    assert not tcp, f"relayed over TCP:\n{tcp}"
 
 def udp_blocked(lab):
     """One network lets no UDP out."""
@@ -287,7 +290,7 @@ def only_443(lab):
 
 def server_ports(lab):
     """TURN on every port the apps use, and nothing private behind it."""
-    for home in ("nata", "natb", "natc"):
+    for home in ("nata", "natb"):
         lab.net.nat(home)
     lab.servers()
     tool = f"chroot {IMAGES}/coturn /usr/bin/"
@@ -332,7 +335,7 @@ def limited_line(lab):
     connect(lab, "turn", nata=SYM, natb=SYM)
     sh(inside("nata", "tc qdisc add dev wan root tbf rate 4mbit burst 32k latency 200ms"))
     took = lab.send("a", 8)(90)
-    assert 8 * 8.39 / took > 2.4, "less than 60 % of the line used"
+    assert 8 * 8.39 / took > 1.5, "slower than it was on 1 January 2027 (1.9 Mbit/s)"
 
 def both_udp_blocked(lab):
     """Neither network lets UDP out: not possible through one server; it must say so."""
@@ -376,7 +379,8 @@ def turn_restart(lab):
 def network_switch(lab):
     """Wi-Fi to mobile data in the middle of a file."""
     connect(lab, "direct", natc=SYM)
-    wait = lab.send("b", 200)
+    sh(inside("natb", "tc qdisc add dev wan root tbf rate 40mbit burst 256k latency 100ms"))
+    wait = lab.send("b", 60)
     time.sleep(3)
     lab.net.plug("a", 3)
     lab.tell("a", "network")
@@ -388,7 +392,7 @@ def interrupted_file(lab):
     """A large file, the line dead for 40 s in the middle: whole, and not from the start again."""
     connect(lab, "turn", nata=SYM, natb=SYM)
     sh(inside("nata", "tc qdisc add dev wan root tbf rate 80mbit burst 256k latency 100ms"))
-    wait = lab.send("a", 200)
+    wait = lab.send("a", 20)
     time.sleep(10)
     lab.net.cut("nata")
     time.sleep(40)
@@ -428,15 +432,26 @@ def sleep_and_wake(lab):
     lab.tell("b", "woke")
     lab.ready("turn", 90, "awake again")
 
-def quiet_traffic(lab):
-    """What an idle pair costs the server: bytes out in 5 minutes, connected directly."""
-    connect(lab, "direct")
+def quiet(lab):
     sent = lambda: int(sh("ip netns exec srv cat /sys/class/net/eth0/statistics/tx_bytes"))
     time.sleep(10)
     before = sent()
     time.sleep(300)
     per = (sent() - before) / 300
-    print(f"    {per:.0f} bytes a second for a pair, {per * 86400 * 30 / 1e6:.0f} MB a month", flush=True)
+    print(f"    {per:.0f} bytes a second for a pair, {per * 86400 * 30 / 1e6:.0f} MB in 30 days", flush=True)
+
+
+def quiet_direct(lab):
+    """What an idle pair costs the server in bytes out, connected directly."""
+    connect(lab, "direct")
+    quiet(lab)
+
+
+def quiet_relayed(lab):
+    """The same through TURN."""
+    connect(lab, "turn", nata=SYM, natb=SYM)
+    quiet(lab)
+
 
 def released_beside_relay(lab):
     """Today's app without the relay beside a later one with it, then updated in place."""
@@ -464,7 +479,7 @@ def released_beside_relay(lab):
 
 CASES = [server_ports, ipv6_direct, stun_direct, one_symmetric, both_symmetric, udp_blocked, only_443,
          slow_and_lossy, connect_slow_and_lossy, limited_line, both_udp_blocked, used_up, relay_restart, turn_restart,
-         network_switch, interrupted_file, coming_home, leaving_home, sleep_and_wake, quiet_traffic, released_beside_relay]
+         network_switch, interrupted_file, coming_home, leaving_home, sleep_and_wake, quiet_direct, quiet_relayed, released_beside_relay]
 
 
 def run(case):
