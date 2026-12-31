@@ -1510,7 +1510,7 @@ SPDX-License-Identifier: GPL-2.0-only OR GPL-3.0-only OR LicenseRef-KDE-Accepted
     <string name="sum_settings_unpair_row">Disconnect and forget %1$s. You can pair again later</string>
     <string name="sum_settings_theme">Light, dark, or the same as this device</string>
     <string name="sum_settings_permissions">What DeskLink may use, and what needs allowing</string>
-    <string name="sum_about">Version, licenses and credits</string>
+    <string name="sum_about">Version, licences and credits</string>
     <string name="sum_update_check">See whether a newer DeskLink is available</string>
     <string name="sum_update_wifi">Wait for Wi-Fi before looking for a new version</string>
     <string name="sum_update_channel">Beta gets new features first</string>

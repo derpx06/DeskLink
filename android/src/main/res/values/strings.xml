@@ -291,7 +291,7 @@ SPDX-License-Identifier: GPL-2.0-only OR GPL-3.0-only OR LicenseRef-KDE-Accepted
     <string name="donate">Donate</string>
     <string name="source_code">Source code</string>
     <string name="source_code_url" translatable="false">https://github.com/derpx06/DeskLink</string>
-    <string name="licenses">Licenses</string>
+    <string name="licenses">Licences</string>
     <string name="licenses_own" translatable="false">© 2026 derpx06 and the authors named in the source code. DeskLink is free software under the GNU General Public License, version 2 or 3. It comes with no warranty.</string>
 
     <string name="about">About</string>
