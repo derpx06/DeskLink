@@ -460,6 +460,8 @@ impl Page {
             keep
         });
         let mut previous: Option<gtk::Box> = None;
+        // Only what joins a list already on screen settles in, not a first fill.
+        let joining = !cards.is_empty() && self.list.is_mapped();
         let mut built = false;
         let now = glib::DateTime::now_local().ok();
         for notification in notifications {
@@ -501,6 +503,9 @@ impl Page {
                 None => {
                     let fresh = build_card(daemon, &device.id, notification, key);
                     built = true;
+                    if joining {
+                        fresh.widget.add_css_class("dl-arrive");
+                    }
                     self.list.append(&fresh.widget);
                     cards.push(fresh);
                 }
@@ -577,7 +582,20 @@ impl Page {
             keep
         });
         let mut previous: Option<gtk::Widget> = None;
+        // A lone notification after a group has no heading of its own: the
+        // space a heading would have keeps it out of the group above.
+        let mut after_group = false;
         for (app, ids) in &groups {
+            for (index, id) in ids.iter().enumerate() {
+                if let Some(card) = by_id.get(id.as_str()) {
+                    if after_group && index == 0 && ids.len() == 1 {
+                        card.widget.add_css_class("apart");
+                    } else {
+                        card.widget.remove_css_class("apart");
+                    }
+                }
+            }
+            after_group = ids.len() > 1;
             if ids.len() > 1 {
                 let first = notifications.iter().find(|n| n.id == ids[0]);
                 let heading = headings.entry(app.clone()).or_insert_with(|| {

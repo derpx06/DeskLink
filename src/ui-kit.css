@@ -409,6 +409,8 @@ searchbar.dl-search-bar > revealer > box {
 /* Above the page's bottom edge, clear of its last row and the primary
  * buttons there. */
 .dl-toasts toast { margin: 0 12px 24px 12px; }
+/* Over the page, not half over the sidebar (256 sp and the panel's edge). */
+window.dl-beside .dl-toasts toast { margin-left: 278px; }
 
 /* ── Progress ──────────────────────────────────────────────────────────── */
 progressbar.dl-progress > trough {
@@ -545,6 +547,8 @@ menubutton.device-card.drop-target > button { box-shadow: inset 0 0 0 2px @dl_ac
 
 /* A header's actions on a narrow window: no 88 px floor, so a filled button
  * with only its icon does not push the title out. */
+.dl-shortcuts headerbar { padding-top: 10px; padding-bottom: 6px; }
+.dl-btn.dl-btn-bare { min-width: 40px; padding: 0; }
 .narrow .dl-header .dl-btn { min-width: 0; padding: 0 8px; }
 
 /* ── Premium polish: one corner language, soft depth, calm motion ──────── */

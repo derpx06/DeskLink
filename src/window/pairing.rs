@@ -130,7 +130,7 @@ pub(super) fn welcome_page(win: &DesklinkWindow, daemon: &DaemonHandle) -> Rc<Ce
         .hexpand(true)
         .vexpand(true)
         .propagate_natural_height(false)
-        .css_classes(["welcome-ground"])
+        .css_classes(["dl-panel", "welcome-ground"])
         .child(
             &adw::Clamp::builder()
                 .maximum_size(600)
@@ -231,22 +231,15 @@ fn ghost_sidebar() -> gtk::Box {
         .margin_top(4)
         .css_classes(["ghost-pages"])
         .build();
-    for name in [
-        "Home",
-        "Files",
-        "Notes",
-        "Notifications",
-        "Terminals",
-        "Contacts",
-    ] {
+    for (_, name, icon) in super::PAGES.iter().take(super::MAIN_PAGES) {
         let row = gtk::Box::builder()
             .spacing(12)
             .css_classes(["ghost-page"])
             .build();
         row.append(
-            &gtk::Box::builder()
-                .valign(gtk::Align::Center)
-                .css_classes(["ghost-glyph"])
+            &gtk::Image::builder()
+                .icon_name(*icon)
+                .pixel_size(20)
                 .build(),
         );
         row.append(&text(name, &[]));
@@ -561,7 +554,10 @@ impl DesklinkWindow {
         foot.append(&note);
         // "Close  Esc": quiet, with the key it answers to.
         let close = button(ButtonKind::Tonal, "Close", None);
-        let face = gtk::Box::builder().spacing(8).build();
+        let face = gtk::Box::builder()
+            .spacing(8)
+            .halign(gtk::Align::Center)
+            .build();
         face.append(&gtk::Label::new(Some("Close")));
         face.append(&text("Esc", &["dl-mono", "ob-arrow"]));
         close.set_child(Some(&face));

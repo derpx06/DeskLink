@@ -396,7 +396,7 @@ impl Editor {
 
         // The toolbar wraps onto a second row rather than clip.
         let toolbar = gtk::FlowBox::builder()
-            .halign(gtk::Align::Start)
+            .halign(gtk::Align::Center)
             .selection_mode(gtk::SelectionMode::None)
             .homogeneous(false)
             .max_children_per_line(30)
@@ -1849,6 +1849,9 @@ impl Editor {
         );
         wire(&attach, self, |e| e.choose_attachments());
         add(attach.upcast_ref());
+        // The line is asked for its own tools only: a flow keeps the spacing
+        // of every column it may have, which left the bar's end empty.
+        toolbar.set_max_children_per_line(toolbar.observe_children().n_items().max(1));
     }
 
     /// Puts quick-insert block `id` at the caret.

@@ -412,8 +412,8 @@ impl Page {
         let view_switch = gtk::Box::builder()
             .css_classes(["dl-segmented", "dl-view-switch"])
             .build();
-        let grid_button = ui_kit::segment_icon("view-grid-symbolic", "Show as cards");
-        let list_button = ui_kit::segment_icon("view-list-symbolic", "Show as a list");
+        let grid_button = ui_kit::segment_icon("desklink-grid-view-symbolic", "Show as cards");
+        let list_button = ui_kit::segment_icon("desklink-view-list-symbolic", "Show as a list");
         list_button.set_group(Some(&grid_button));
         grid_button.set_active(true);
         for (button, as_list) in [(&grid_button, false), (&list_button, true)] {

@@ -138,6 +138,7 @@ pub(super) fn remote_control_row(device: &DeviceView, approving: bool) -> adw::A
             (false, false) => "Approve…",
         })
         .valign(gtk::Align::Center)
+        .css_classes(["dl-btn", "dl-btn-tonal"])
         .build();
     let forget = gtk::Button::builder()
         .label("Forget")

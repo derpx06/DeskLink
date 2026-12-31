@@ -332,12 +332,23 @@ pub(super) fn sync_header(win: &DesklinkWindow) {
     } else {
         win.remove_css_class("dl-collapsed");
     }
+    sync_beside(win);
+}
+
+/// `dl-beside` on the window while the full sidebar stands beside the page:
+/// a message is then centred on the page, not on the window (ui-kit.css).
+fn sync_beside(win: &DesklinkWindow) {
+    if win.imp().rail.get() || win.imp().split_view.is_collapsed() {
+        win.remove_css_class("dl-beside");
+    } else {
+        win.add_css_class("dl-beside");
+    }
 }
 
 /// Every label under `widget`, not those in a popover of it (the phone
 /// switcher belongs to the card but is not part of its face: its names and
 /// "Pair another device" must stay).
-fn labels_in(widget: &gtk::Widget) -> Vec<gtk::Label> {
+pub(super) fn labels_in(widget: &gtk::Widget) -> Vec<gtk::Label> {
     let mut out = Vec::new();
     let mut stack = vec![widget.clone()];
     while let Some(next) = stack.pop() {
@@ -656,6 +667,7 @@ impl Sidebar {
     /// tooltip instead (a row greyed for a reason keeps its own tooltip).
     pub(super) fn set_rail(&self, win: &DesklinkWindow, rail: bool) {
         let imp = win.imp();
+        sync_beside(win);
         // Leaving the rail the names fade in (below), so none shows cut
         // while the column is still growing.
         let leaving = self.last_rail.replace(Some(rail)) == Some(true) && !rail;
@@ -916,8 +928,8 @@ impl Sidebar {
 
     /// The device card: a tinted tile for the phone's glyph, its name,
     /// under it a status dot and the state in words
-    /// ("Connected \u{b7} Wi-Fi"), then the battery chip. In a rail only the tile
-    /// shows, ringed with the battery.
+    /// ("Connected \u{b7} Wi-Fi"); the battery ends the name's line. In a rail
+    /// only the tile shows, ringed with the battery.
     fn update_card(&self, win: &DesklinkWindow, device: &DeviceView) {
         let words = Presentation::of(device);
         let seen = super::last_seen_words(device);
@@ -1004,13 +1016,12 @@ impl Sidebar {
             .valign(gtk::Align::Center)
             .build();
         let name_line = gtk::Box::builder().spacing(6).build();
-        // The battery chip sits under the status line, so the name and the
-        // state read whole in a 276 px sidebar.
-        let mut battery_chip = None;
         let name = super::ellipsized(&device.name, &["device-name"]);
         name.set_hexpand(true);
         name.set_tooltip_text(Some(&device.name));
         name_line.append(&name);
+        // The battery ends the name line: under the state it made a third
+        // line, and beside the state it cut "Connected \u{b7} Wi-Fi".
         // The chevron ends the name line, so the state under it has the
         // card's whole width.
         let chevron = gtk::Image::builder()
@@ -1020,7 +1031,6 @@ impl Sidebar {
             .valign(gtk::Align::Center)
             .accessible_role(gtk::AccessibleRole::Presentation)
             .build();
-        name_line.append(&chevron);
         if let Some((percent, charging)) = battery {
             let chip = gtk::Box::builder()
                 .spacing(2)
@@ -1063,8 +1073,9 @@ impl Sidebar {
             } else {
                 format!("Battery {percent}%")
             }));
-            battery_chip = Some(chip);
+            name_line.append(&chip);
         }
+        name_line.append(&chevron);
         lines.append(&name_line);
         let status = gtk::Box::builder()
             .spacing(6)
@@ -1087,11 +1098,6 @@ impl Sidebar {
         }
         status.append(&word);
         lines.append(&status);
-        if let Some(chip) = battery_chip {
-            chip.set_halign(gtk::Align::Start);
-            chip.set_margin_top(2);
-            lines.append(&chip);
-        }
         content.append(&lines);
         // Link quality, and the round trip in its tooltip (set in place).
         let bars = bars_glyph();
@@ -1207,6 +1213,12 @@ impl Sidebar {
         }
         self.rows_key.replace(key);
         for (name, row, end, _) in &self.rows {
+            // The count it showed, so only one that changed gives a beat.
+            let before = end
+                .first_child()
+                .and_downcast::<gtk::Label>()
+                .filter(|label| label.has_css_class("count-badge"))
+                .map(|label| label.label());
             while let Some(child) = end.first_child() {
                 end.remove(&child);
             }
@@ -1255,6 +1267,9 @@ impl Sidebar {
                 Some(words::Badge::Count(n)) => {
                     let count = super::text(&words::badge_text(n), &["count-badge"]);
                     count.set_xalign(0.5);
+                    if before.is_some_and(|before| before != count.label()) {
+                        count.add_css_class("dl-beat");
+                    }
                     end.append(&count);
                 }
                 Some(words::Badge::Dot) => {

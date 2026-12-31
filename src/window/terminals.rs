@@ -1028,7 +1028,15 @@ fn detail_skeleton(info: &SessionInfo) -> (gtk::Box, Detail) {
         "Open in terminal window",
         Some("desklink-open-in-new-symbolic"),
     );
-    super::transfers::mark_compact(&open);
+    // Its words only on a wide window: with them the bar's one line was wider
+    // than a mid page beside the side panel.
+    if let Some(label) = open
+        .child()
+        .and_then(|content| content.last_child())
+        .filter(|child| child.is::<gtk::Label>())
+    {
+        label.set_widget_name("wide-only");
+    }
     open.set_tooltip_text(Some("Open in terminal window"));
     open.set_valign(gtk::Align::Center);
     let id = info.id.clone();
@@ -1065,12 +1073,11 @@ fn detail_skeleton(info: &SessionInfo) -> (gtk::Box, Detail) {
         .spacing(8)
         .margin_start(16)
         .margin_end(16)
-        .margin_top(4)
-        .margin_bottom(4)
+        .margin_top(6)
+        .margin_bottom(6)
         .css_classes(["dl-term-bar"])
         .build();
-    // One line on a wide window; the name over the actions otherwise (the side
-    // panel takes a share of a mid one).
+    // One line; the name over the actions on a compact window.
     bar.set_widget_name("term-bar");
     bar.append(&left);
     bar.append(&actions);

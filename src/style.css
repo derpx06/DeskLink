@@ -117,14 +117,13 @@ label.dl-label.card-status.ok { color: @dl_success_text; }
 .dl-card-glyph.off { opacity: 0.55; }
 /* The battery chip: percent, a bolt while charging; amber when low. */
 .dl-batt {
-  padding: 1px 7px;
-  border-radius: 999px;
-  background-color: alpha(@dl_text, 0.07);
   color: @dl_text_dim;
   font-size: 0.8em;
   font-weight: 600;
 }
-.dl-batt.low { color: @dl_warn_text; background-color: @dl_warn_container; }
+.dl-batt.low { padding: 1px 7px; border-radius: 999px; color: @dl_warn_text; background-color: @dl_warn_container; }
+/* The transfer line runs just inside the card's lower edge. */
+.dl-card-line { margin-top: -6px; margin-bottom: 4px; }
 /* The rail: the card is the tile alone, ringed with the battery. */
 menubutton.device-card.rail > button { padding: 5px; }
 /* A count that has no number: a quiet accent dot. */
@@ -840,6 +839,19 @@ progressbar.thin > trough { background-color: @surface_2; }
 @keyframes ob-rise {
   from { opacity: 0; transform: translateY(12px); }
   to { opacity: 1; transform: translateY(0); }
+}
+/* Something new on a page that already shows (a notification, a moving file):
+   it settles into place. A count that changed gives a small beat. */
+.dl-arrive { animation: dl-arrive 200ms ease-out both; }
+@keyframes dl-arrive {
+  from { opacity: 0; transform: translateY(-6px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+.dl-beat { animation: dl-beat 220ms ease-out; }
+@keyframes dl-beat {
+  from { transform: scale(1); }
+  40% { transform: scale(1.18); }
+  to { transform: scale(1); }
 }
 /* Key caps of the "Try it" step: a raised, rounded key in the accent family. */
 .ob-keycap {

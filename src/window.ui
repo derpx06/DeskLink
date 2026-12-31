@@ -38,6 +38,9 @@
     </child>
     <property name="content">
       <object class="AdwToastOverlay" id="toast_overlay">
+        <style>
+          <class name="dl-toasts"/>
+        </style>
         <property name="child">
           <object class="GtkStack" id="main_stack">
             <property name="transition-type">crossfade</property>
@@ -174,6 +177,9 @@
                                         <property name="margin-end">22</property>
                                         <property name="margin-bottom">8</property>
                                         <property name="accessible-role">presentation</property>
+                                        <style>
+                                          <class name="dl-card-line"/>
+                                        </style>
                                       </object>
                                     </child>
                                     <!-- "Find anything": the pill under the phone card, with its key (above the pages). -->

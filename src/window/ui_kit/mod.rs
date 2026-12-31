@@ -840,11 +840,6 @@ pub(crate) fn toast(text: &str) -> adw::Toast {
         .build()
 }
 
-/// Gives an overlay's toasts the inverse look.
-pub(crate) fn style_toasts(overlay: &adw::ToastOverlay) {
-    overlay.add_css_class("dl-toasts");
-}
-
 /// The toast's look as a plain widget (the component sheet; an `AdwToast`
 /// cannot be shown on its own).
 pub(crate) fn toast_preview(text: &str) -> gtk::Box {
@@ -867,11 +862,32 @@ pub(crate) fn progress(fraction: f64) -> gtk::ProgressBar {
     bar
 }
 
+/// Moves the bar to `fraction`: gliding when it goes forward on screen, at
+/// once when it goes back (a restart), is hidden, or animations are off.
+pub(crate) fn glide_to(bar: &gtk::ProgressBar, fraction: f64) {
+    /// Under the 250 ms between two looks at a transfer, so one glide ends
+    /// before the next begins.
+    const GLIDE_MS: u32 = 220;
+    let from = bar.fraction();
+    if !bar.is_mapped() || fraction <= from {
+        bar.set_fraction(fraction);
+        return;
+    }
+    adw::TimedAnimation::new(
+        bar,
+        from,
+        fraction,
+        GLIDE_MS,
+        adw::PropertyAnimationTarget::new(bar, "fraction"),
+    )
+    .play();
+}
+
 /// Sets the fraction; at 100% the bar turns success-coloured, and screen
 /// readers get the percentage as the value text.
 pub(crate) fn set_progress(bar: &gtk::ProgressBar, fraction: f64) {
     let fraction = fraction.clamp(0.0, 1.0);
-    bar.set_fraction(fraction);
+    glide_to(bar, fraction);
     if fraction >= 1.0 {
         bar.add_css_class("done");
     } else {

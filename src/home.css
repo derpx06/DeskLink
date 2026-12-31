@@ -7,7 +7,7 @@
   background-image: radial-gradient(circle 280px at 87% 80px, alpha(@dl_accent_fill, 0.17), transparent);
 }
 window.dl-collapsed .dl-panel { background-image: none; }
-.overview-page { margin: 0 36px; }
+.overview-page { margin: 0 32px; }
 .home-status { font-family: "Geist Mono", monospace; }
 .home-status-words, .home-chip-words {
   font-family: "Geist Mono", "JetBrains Mono", monospace;

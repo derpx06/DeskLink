@@ -318,7 +318,9 @@ fn off_card(device: &DeviceView, asked: bool) -> gtk::Box {
         .spacing(16)
         .css_classes(["files-offer"])
         .build();
-    card.set_widget_name("responsive");
+    // Beside a moving file its words had a column of a few letters: the
+    // button goes under them until the page is wide.
+    card.set_widget_name("responsive-wide");
     let lead = gtk::Box::builder().spacing(14).hexpand(true).build();
     let glyph = ui_kit::icon("desklink-directory-sync-symbolic", 24);
     glyph.add_css_class("files-glyph");

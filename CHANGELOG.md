@@ -6,6 +6,7 @@ The first public release. It works and is still being shaped: expect rough
 edges and please report them. LAN only: the away-from-home relay is built but
 switched off.
 
+- Linux, a polish of every page: messages have DeskLink's own look and sit over the page, not half over the sidebar; the battery is on the phone's name line; quick buttons are one width; progress glides instead of jumping, a new notification or moving file settles into place and a changed count gives a small beat (none of it with animations off); a lone notification no longer reads as part of the group above it; an open terminal's bar is one line; the note editor's bar is centred; Home, Files and the other pages share one left edge.
 - **Pairing by code is safer, and both people now confirm it.** The six digits depend on a random number from each device, exchanged so that nobody between them can make both screens agree, and the device that asked is paired only after its person says the codes match too. Update DeskLink on both devices before pairing by code; with an older version on one of them, use the QR code. Devices already paired stay paired.
 - Android: a ring from Find my phone can be stopped without unlocking the phone. The power button or a volume button ends it, as with a call, and Stop ringing is on the lock screen.
 - A request to pair waits a minute instead of 30 seconds, so there is time to compare the code on both devices, and an ended request says so.

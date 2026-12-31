@@ -14,6 +14,8 @@
 .narrow .files-page { padding: 8px 0 24px 0; }
 .files-list > .files-item + .files-item,
 .files-list > flowboxchild + flowboxchild { border-top: 1px solid @dl_hairline; }
+/* Cards of their own: a gap between them, no line. */
+.files-list#moving > flowboxchild + flowboxchild { border-top: none; }
 /* Rows are 52 px (a 40 px tile and 6 above and below); the open Bucket's are
  * 44 (a file manager's list). Text sits on the column's edges, the hover
  * and selection tint is the row's. */
@@ -45,7 +47,7 @@ box.files-li { min-height: 40px; padding: 6px 0; }
 /* What is moving: the same rows, a thin bar under the name. */
 .files-row.moving { padding: 8px 0; }
 .files-row.moving .files-glyph { min-width: 40px; }
-.files-list > flowboxchild { padding: 0; }
+.files-list > flowboxchild, #card-grid > flowboxchild, #history-grid > flowboxchild { padding: 0; }
 .files-row .files-name { font-weight: 500; }
 
 /* Notices: flat, a tint and no edge (failed transfers, waiting, problems). */
@@ -384,7 +386,8 @@ button.dl-sending-cancel {
 button.dl-sending-cancel:hover { background-color: alpha(@dl_terminal_coral, 0.32); }
 button.dl-sending-cancel:focus-visible { outline: 2px solid @dl_stage_ring; outline-offset: 2px; }
 /* The file cards: 24 px corners, a 104 px picture with the extension on it. */
-button.dl-file-card { padding: 0; border-radius: 22px; transition: background-color 140ms ease-out, box-shadow 140ms ease-out; }
+button.dl-file-card { padding: 0; border-radius: 22px; transition: background-color 140ms ease-out, box-shadow 140ms ease-out, transform 140ms ease-out; }
+button.dl-file-card:active { transform: scale(0.98); }
 button.dl-file-card:hover { box-shadow: inset 0 0 0 1px @dl_hairline_strong, 0 6px 16px alpha(@dl_terminal_bg, 0.12); }
 button.dl-file-card .files-thumb-clip { border-radius: 22px 22px 0 0; }
 /* A card with no preview: the canvas's tone for the kind of file, the

@@ -123,6 +123,7 @@ pub(super) fn tiles(daemon: &DaemonHandle, device: &DeviceView) -> gtk::Box {
     // Wraps: chips squeezed into one line lose their names ("Clipb…").
     let chips = gtk::FlowBox::builder()
         .selection_mode(gtk::SelectionMode::None)
+        .homogeneous(true)
         .min_children_per_line(2)
         .max_children_per_line(5)
         .column_spacing(8)

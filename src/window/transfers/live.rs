@@ -106,6 +106,12 @@ fn refresh(
     for row in &rows {
         let shown = widgets.entry(row.id.clone()).or_insert_with(|| {
             let widgets = new_row(daemon, row);
+            if grid
+                .ancestor(gtk::ScrolledWindow::static_type())
+                .is_some_and(|page| page.is_mapped())
+            {
+                widgets.row.add_css_class("dl-arrive");
+            }
             add_card(grid, &widgets.row);
             widgets
         });
@@ -229,7 +235,7 @@ fn waiting_menu(device_id: &str, name: &str) -> gtk::MenuButton {
         move |_| fill()
     });
     let button = gtk::MenuButton::builder()
-        .icon_name("view-list-symbolic")
+        .icon_name("desklink-view-list-symbolic")
         .tooltip_text("Waiting files")
         .valign(gtk::Align::Center)
         .css_classes(["dl-icon-btn"])
@@ -275,16 +281,21 @@ pub(super) fn new_row(daemon: &DaemonHandle, row: &TransferRow) -> RowWidgets {
     // fit one line, and the lane ("fast, over Wi-Fi") was the part cut off.
     let subtitle = gtk::Label::builder()
         .xalign(0.0)
+        .hexpand(true)
         .wrap(true)
         .wrap_mode(gtk::pango::WrapMode::WordChar)
         .css_classes(["dl-secondary", "numeric", "dl-sending-words"])
         .build();
-    card.append(&subtitle);
+    // Cancel sits at the end of the words, so the card is as low as the Bucket.
+    let foot = gtk::Box::builder().spacing(12).build();
+    foot.append(&subtitle);
     let pill = ui_kit::status_pill(Status::Idle, "Paused");
     pill.set_visible(false);
     pill.set_halign(gtk::Align::Start);
-    card.append(&pill);
-    let buttons = gtk::Box::builder().spacing(8).build();
+    let buttons = gtk::Box::builder()
+        .spacing(8)
+        .valign(gtk::Align::Center)
+        .build();
     if crate::device_links::daemon::file_transfer::is_waiting_row(&row.id) {
         buttons.append(&waiting_menu(&row.device_id, &row.name));
     }
@@ -316,7 +327,9 @@ pub(super) fn new_row(daemon: &DaemonHandle, row: &TransferRow) -> RowWidgets {
         });
         buttons.append(&cancel);
     }
-    card.append(&buttons);
+    foot.append(&buttons);
+    card.append(&foot);
+    card.append(&pill);
     card.update_property(&[gtk::accessible::Property::Label(&format!(
         "{}, {}",
         row.name,

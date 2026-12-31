@@ -1661,7 +1661,7 @@ impl Page {
             .label("ALL NOTES")
             .build();
         let count = gtk::Label::builder()
-            .css_classes(["dl-secondary", "dl-when"])
+            .css_classes(["dl-list-title"])
             .valign(gtk::Align::Center)
             .build();
         let top = gtk::Box::builder()
