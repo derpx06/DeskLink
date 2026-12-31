@@ -34,6 +34,8 @@ jobs:
       # No SDK step: the runner image ships the Android SDK with platform android-37.0 (the old
       # `sdkmanager platforms;android-37` name no longer exists, and setup-android failed before it).
       - uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a # v4
+      - name: Ask Google's mirror of Maven Central first
+        run: mkdir -p ~/.gradle/init.d && cp "$GITHUB_WORKSPACE/.github/maven-mirror.init.gradle" ~/.gradle/init.d/
       - name: Unit tests
         shell: bash
         run: |
