@@ -115,8 +115,10 @@ class SettingsBehaviourTest {
 
     @Test fun aBuildWithoutUpdatesDoesNotSayItChecksDaily() {
         show(null, configured = false)
-        compose.onNode(hasScrollAction()).performScrollToNode(hasText("Version ", substring = true))
-        compose.onNode(hasText("Version ", substring = true)).assertIsDisplayed()
+        // The row of Updates: About, under it, says the version too.
+        val updates = hasText("Updates") and hasText("Version ", substring = true)
+        compose.onNode(hasScrollAction()).performScrollToNode(updates)
+        compose.onNode(updates).assertIsDisplayed()
         assertTrue(compose.onAllNodesWithText("checks daily", substring = true).fetchSemanticsNodes().isEmpty())
     }
 
