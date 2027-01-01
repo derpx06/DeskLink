@@ -340,7 +340,7 @@ impl AppSettings {
     /// compiled out (`relay_link::RELAY_ENABLED`): then nothing relay-related
     /// runs, is offered to the phone, or can be switched on from it.
     pub fn relay_configured(&self) -> bool {
-        crate::device_links::relay_link::RELAY_ENABLED && !self.relay_url().is_empty()
+        crate::device_links::relay_link::enabled() && !self.relay_url().is_empty()
     }
 
     /// Whether DeskLink should reach paired phones through the relay: compiled

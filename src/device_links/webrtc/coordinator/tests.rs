@@ -220,12 +220,32 @@ fn the_notice_waits_for_the_portal_to_take_a_moment() {
     assert_eq!(APPROVAL_NOTICE_AFTER, Duration::from_millis(1500));
 }
 
+/// Met through the relay, the phone's own 5 s probe is what keeps the two in
+/// touch: this desk asks only when that one is missing, and says "Checking"
+/// only after its own went unanswered.
+#[test]
+fn away_from_home_the_desk_leaves_the_probing_to_the_phone() {
+    use super::liveness::{heard_now, AWAY_SLACK};
+    use super::{liveness, Liveness, DESK_PROBE_AFTER, PEER_PROBE_AFTER, QUIET_AFTER};
+    use std::time::Duration;
+    let start = heard_now(false);
+    assert!(heard_now(true) >= start + AWAY_SLACK);
+    let ago = |silence: Duration| liveness(silence.saturating_sub(AWAY_SLACK), silence, false);
+    assert_eq!(ago(PEER_PROBE_AFTER), Liveness::Fine);
+    assert_eq!(
+        ago(PEER_PROBE_AFTER + Duration::from_secs(1)),
+        Liveness::Probe
+    );
+    assert!(DESK_PROBE_AFTER + AWAY_SLACK > PEER_PROBE_AFTER);
+    assert!(QUIET_AFTER > DESK_PROBE_AFTER);
+}
+
 /// An unpaired phone leaves no liveness behind (the maps would only grow).
 #[test]
 fn unpairing_forgets_what_was_heard_from_a_phone() {
     use super::{data_silence, forget_liveness, note_data_inbound};
     let id = format!("forgotten-{}", uuid::Uuid::new_v4());
-    note_data_inbound(&id);
+    note_data_inbound(&id, std::time::Instant::now());
     note_heartbeat(&id, &{
         let mut packet = NetworkPacket::new(crate::device_links::packet::PACKET_TYPE_HEARTBEAT);
         packet.set("dozing", true);
@@ -1736,16 +1756,23 @@ fn an_unanswered_offer_is_sent_again_sooner_than_a_slow_negotiation() {
     let secs = std::time::Duration::from_secs;
     let stalled = super::negotiation_stalled;
     assert_eq!(super::liveness::ANSWER_TIMEOUT, secs(5), "Android's");
-    assert_eq!(stalled(secs(4), true, false), None);
-    assert_eq!(stalled(secs(5), true, false), Some(secs(5)));
+    assert_eq!(stalled(secs(4), true, false, false), None);
+    assert_eq!(stalled(secs(5), true, false, false), Some(secs(5)));
     assert_eq!(
-        stalled(secs(9), false, false),
+        stalled(secs(9), false, false, false),
         None,
         "answered: still going"
     );
-    assert_eq!(stalled(secs(9), true, true), None, "dozing");
-    assert_eq!(stalled(secs(10), false, false), Some(secs(10)));
-    assert_eq!(stalled(secs(10), true, true), Some(secs(10)));
+    assert_eq!(stalled(secs(9), true, true, false), None, "dozing");
+    assert_eq!(stalled(secs(10), false, false, false), Some(secs(10)));
+    assert_eq!(stalled(secs(10), true, true, false), Some(secs(10)));
+    assert_eq!(
+        stalled(secs(19), false, false, true),
+        None,
+        "a slow line away"
+    );
+    assert_eq!(stalled(secs(20), false, false, true), Some(secs(20)));
+    assert_eq!(stalled(secs(5), true, false, true), Some(secs(5)));
 }
 
 /// Feature-ready no longer resets the ladder: only a minute of healthy
@@ -2141,24 +2168,33 @@ fn a_phone_without_the_liveness_channel_is_told_to_update() {
     );
     let id = "old-app-phone";
     assert_eq!(
-        super::exhausted_words(id, "Pixel 9"),
+        super::exhausted_words(id, "Pixel 9", false),
         "Can't reach Pixel 9 · Try again"
     );
     super::note_lacking(id, true);
-    assert!(super::exhausted_words(id, "Pixel 9").starts_with("Can't reach"));
+    assert!(super::exhausted_words(id, "Pixel 9", false).starts_with("Can't reach"));
     super::note_lacking(id, true);
     assert_eq!(
-        super::exhausted_words(id, "Pixel 9"),
+        super::exhausted_words(id, "Pixel 9", false),
         "Update DeskLink on Pixel 9"
     );
     assert!(!super::is_unavailable(&super::exhausted_words(
-        id, "Pixel 9"
+        id, "Pixel 9", false
     )));
     // One good connection forgets it.
     super::note_lacking(id, false);
     assert!(super::is_unavailable(&super::exhausted_words(
-        id, "Pixel 9"
+        id, "Pixel 9", false
     )));
+}
+
+/// Off the LAN the words say why and what helps, and still offer "Try again".
+#[test]
+fn a_phone_met_through_the_relay_is_unreachable_with_a_reason() {
+    let words = super::exhausted_words("away-phone", "Pixel 9", true);
+    assert!(words.contains("Try another network"), "{words}");
+    assert!(super::is_unavailable(&words));
+    assert!(super::recovery::unavailable_away_words("Pixel 9", true).contains("used up"));
 }
 
 /// Review finding E: several signs within a second are one.

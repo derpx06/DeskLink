@@ -30,11 +30,13 @@ use super::{
 mod audio_tracks;
 mod callbacks;
 mod impair;
+mod relay_hold;
 mod rtp_tuning;
 mod screen_share;
 mod selected_pair;
 mod video_sdp;
 use callbacks::*;
+use relay_hold::RelayHold;
 use rtp_tuning::*;
 #[cfg(test)]
 use selected_pair::*;
@@ -175,6 +177,7 @@ pub struct DesktopWebRtcPeer {
     webrtcbin: gst::Element,
     channels: Arc<Mutex<HashMap<WebRtcChannel, WebRTCDataChannel>>>,
     events: Sender<PeerEvent>,
+    relay_hold: RelayHold,
     initiator: bool,
     offer_requested: Arc<AtomicBool>,
     closed: Arc<AtomicBool>,
@@ -316,6 +319,7 @@ impl DesktopWebRtcPeer {
         let audio_wanted = Arc::new(Mutex::new(None));
         let audio_muted = Arc::new(AtomicBool::new(false));
         let held: Arc<Mutex<Held>> = Arc::default();
+        let relay_hold = RelayHold::new(ice.relay_only);
         install_webrtcbin_callbacks(
             &webrtcbin,
             &pipeline,
@@ -326,6 +330,7 @@ impl DesktopWebRtcPeer {
             Arc::clone(&audio_wanted),
             Arc::clone(&audio_muted),
             Arc::clone(&held),
+            relay_hold.clone(),
         )?;
 
         if let Err(error) = pipeline.set_state(gst::State::Playing) {
@@ -342,6 +347,7 @@ impl DesktopWebRtcPeer {
             webrtcbin,
             channels,
             events,
+            relay_hold,
             initiator,
             offer_requested,
             screen_resume: Mutex::new(None),
@@ -482,9 +488,21 @@ impl DesktopWebRtcPeer {
         if candidate.is_empty() || candidate.len() > 16 * 1024 {
             return Err("Invalid DeskLink WebRTC ICE candidate".to_string());
         }
-        self.webrtcbin
-            .emit_by_name::<()>("add-ice-candidate", &[&sdp_m_line_index, &candidate]);
+        self.give_candidate(sdp_m_line_index, Some(candidate.to_string()));
         Ok(())
+    }
+
+    /// `None`: the phone has no more.
+    fn give_candidate(&self, sdp_m_line_index: u32, candidate: Option<String>) {
+        let (webrtcbin, closed) = (self.webrtcbin.downgrade(), Arc::clone(&self.closed));
+        self.relay_hold.pass(candidate.clone().as_deref(), move || {
+            let Some(webrtcbin) = webrtcbin.upgrade() else {
+                return;
+            };
+            if !closed.load(Ordering::Acquire) {
+                webrtcbin.emit_by_name::<()>("add-ice-candidate", &[&sdp_m_line_index, &candidate]);
+            }
+        });
     }
 
     /// Tells the local ICE agent that the peer has finished gathering.
@@ -499,8 +517,7 @@ impl DesktopWebRtcPeer {
     /// in this transport times out a connecting peer, so "never reaches failed"
     /// means "never recovers".
     pub fn end_of_candidates(&self, sdp_m_line_index: u32) {
-        self.webrtcbin
-            .emit_by_name::<()>("add-ice-candidate", &[&sdp_m_line_index, &None::<String>]);
+        self.give_candidate(sdp_m_line_index, None);
     }
 
     /// Bytes already queued on `channel` and not yet handed to the network.

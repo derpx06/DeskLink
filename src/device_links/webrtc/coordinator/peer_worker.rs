@@ -110,6 +110,7 @@ pub(super) fn spawn_event_worker(
         // Data-channel liveness clocks; see `PEER_DEAD_AFTER`. They only count
         // once the handover is feature-ready, so slow ICE is not mistaken for
         // a dead peer — the ICE state machine owns that phase.
+        let away = binding.link.is_relay();
         let mut last_inbound = std::time::Instant::now();
         let mut last_probe = std::time::Instant::now();
         let mut was_ready = false;
@@ -172,8 +173,8 @@ pub(super) fn spawn_event_worker(
                 Some(PeerEvent::Envelope { .. } | PeerEvent::Binary { .. })
             );
             if inbound {
-                last_inbound = std::time::Instant::now();
-                note_data_inbound(&binding.device_id);
+                last_inbound = heard_now(away);
+                note_data_inbound(&binding.device_id, last_inbound);
                 crate::device_links::daemon::state::clear_quiet(&devices, &binding.device_id);
             }
             if let Some(PeerEvent::Envelope { channel, bytes, .. }) = &event {
@@ -189,8 +190,8 @@ pub(super) fn spawn_event_worker(
                 .unwrap_or(false);
             if ready && !was_ready {
                 // Start the silence budget at the moment features go live.
-                last_inbound = std::time::Instant::now();
-                note_data_inbound(&binding.device_id);
+                last_inbound = heard_now(away);
+                note_data_inbound(&binding.device_id, last_inbound);
             }
             // What waited behind a quiet spell goes now, not at the daemon's next tick.
             if inbound && ready && sessions.has_pending_features(&binding).unwrap_or(false) {
@@ -232,6 +233,7 @@ pub(super) fn spawn_event_worker(
                         started.elapsed(),
                         unanswered,
                         is_dozing(&binding.device_id),
+                        away,
                     )
                 })
                 .flatten();
@@ -875,6 +877,7 @@ pub(super) fn rebuild_peer(
             exhausted_words(
                 &binding.device_id,
                 &device_name(devices, &binding.device_id),
+                sessions.bootstrap_is_relay(&binding.device_id),
             ),
         );
         return;

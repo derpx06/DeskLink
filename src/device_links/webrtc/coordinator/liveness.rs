@@ -39,6 +39,18 @@ pub(crate) const TRANSIENT_DISCONNECT_GRACE: std::time::Duration =
 /// How long a fresh peer may take to reach feature-ready before it is rebuilt.
 /// The measured LAN path is under 1 s; 10 s leaves room for a slow phone.
 pub(crate) const NEGOTIATION_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(10);
+/// [`NEGOTIATION_TIMEOUT`] over the relay (Android's
+/// `FEATURE_READY_TIMEOUT_AWAY_MS`): on a train's 4G (300 ms, 3 % lost) every
+/// attempt takes about 9 s, and ones that were nearly there were thrown away.
+pub(crate) const NEGOTIATION_TIMEOUT_AWAY: std::time::Duration = std::time::Duration::from_secs(20);
+
+pub(crate) fn negotiation_timeout(away: bool) -> std::time::Duration {
+    if away {
+        NEGOTIATION_TIMEOUT_AWAY
+    } else {
+        NEGOTIATION_TIMEOUT
+    }
+}
 
 /// How long this side's offer may go without an answer before a new one is
 /// sent (Android's `ANSWER_TIMEOUT_MS`): after a drop the first offer often
@@ -52,11 +64,12 @@ pub(super) fn negotiation_stalled(
     age: std::time::Duration,
     unanswered: bool,
     dozing: bool,
+    away: bool,
 ) -> Option<std::time::Duration> {
     let limit = if unanswered && !dozing {
         ANSWER_TIMEOUT
     } else {
-        NEGOTIATION_TIMEOUT
+        negotiation_timeout(away)
     };
     (age >= limit).then_some(limit)
 }
@@ -127,10 +140,26 @@ fn data_inbound() -> &'static Mutex<std::collections::HashMap<String, std::time:
     HEARD.get_or_init(Default::default)
 }
 
-/// Records data-channel traffic from `device_id` now.
-pub(super) fn note_data_inbound(device_id: &str) {
+/// Records data-channel traffic from `device_id`: [`heard_now`].
+pub(super) fn note_data_inbound(device_id: &str, at: std::time::Instant) {
     if let Ok(mut heard) = data_inbound().lock() {
-        heard.insert(device_id.to_string(), std::time::Instant::now());
+        heard.insert(device_id.to_string(), at);
+    }
+}
+
+/// How much later this desk's data-channel clock starts for a phone met
+/// through the relay. Every probe there costs somebody's mobile data, and the
+/// phone's own (`PEER_PROBE_AFTER`, 5 s) already says it is alive; at home the
+/// desk asks after 2 s, away after 6, and each later rule moves with it.
+pub(super) const AWAY_SLACK: std::time::Duration = std::time::Duration::from_secs(4);
+
+/// The moment to count silence from, for a message that arrives now.
+pub(super) fn heard_now(away: bool) -> std::time::Instant {
+    let now = std::time::Instant::now();
+    if away {
+        now + AWAY_SLACK
+    } else {
+        now
     }
 }
 

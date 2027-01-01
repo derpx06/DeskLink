@@ -282,8 +282,12 @@ impl DeviceManager {
     pub fn handover_window_open(&self, binding: &SessionBinding) -> Result<bool, SessionError> {
         self.with_session(binding, |session| match session.webrtc_handover.as_ref() {
             Some(handover) => {
+                let away = session
+                    .active_link
+                    .as_ref()
+                    .is_some_and(|link| link.is_relay());
                 handover.started_at.elapsed()
-                    < crate::device_links::webrtc::coordinator::NEGOTIATION_TIMEOUT
+                    < crate::device_links::webrtc::coordinator::negotiation_timeout(away)
             }
             None => session
                 .active_link

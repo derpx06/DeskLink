@@ -60,6 +60,7 @@ pub(super) fn install_webrtcbin_callbacks(
     audio_wanted: Arc<Mutex<Option<(crate::device_links::webrtc::audio::Output, String)>>>,
     audio_muted: Arc<AtomicBool>,
     held: Arc<Mutex<Held>>,
+    relay_hold: RelayHold,
 ) -> Result<(), String> {
     // `on-negotiation-needed` deliberately does nothing.
     //
@@ -77,7 +78,11 @@ pub(super) fn install_webrtcbin_callbacks(
     webrtcbin.connect("on-ice-candidate", false, move |values| {
         let sdp_m_line_index = values[1].get::<u32>().unwrap_or_default();
         let candidate = values[2].get::<String>().unwrap_or_else(|_| String::new());
-        let _ = ice_events.send(local_ice_event(sdp_m_line_index, candidate));
+        let events = ice_events.clone();
+        let kind = Some(candidate.clone()).filter(|candidate| !candidate.is_empty());
+        relay_hold.pass(kind.as_deref(), move || {
+            let _ = events.send(local_ice_event(sdp_m_line_index, candidate));
+        });
         None
     });
 

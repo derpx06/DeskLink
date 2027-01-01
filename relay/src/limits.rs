@@ -312,6 +312,7 @@ impl TurnQuota {
         for tier in network.tiers() {
             let cap = match tier {
                 NetKey::V6Wide(_) => limits.turn_per_ipv6_48_per_day,
+                NetKey::V4(_) => limits.turn_per_ipv4_per_day,
                 _ => limits.turn_per_network_per_day,
             };
             let key = self.hashed(&format!("net\n{tier}"));
@@ -435,7 +436,7 @@ mod tests {
         let mut net = NetLimits::new(limits);
         let v4 = NetKey::of("100.64.0.1".parse().unwrap());
         let v6 = NetKey::of("2001:db8::1".parse().unwrap());
-        for _ in 0..64 {
+        for _ in 0..256 {
             assert!(net.open_network(v4));
         }
         assert!(!net.open_network(v4));
@@ -486,15 +487,15 @@ mod tests {
             subnet(1).tiers().nth(1).unwrap().to_string(),
             "20010db80007::/48"
         );
-        for n in 0..4 {
+        for n in 0..32 {
             for _ in 0..8 {
                 assert!(net.open_network(subnet(n)));
             }
         }
-        // 4 x 8 fills the /48's 32 even though /64 number 5 is untouched.
-        assert!(!net.open_network(subnet(4)));
+        // 32 x 8 fills the /48's 256 even though the next /64 is untouched.
+        assert!(!net.open_network(subnet(32)));
         net.close_network(subnet(0));
-        assert!(net.open_network(subnet(4)));
+        assert!(net.open_network(subnet(32)));
         // Another /48 is unaffected.
         assert!(net.open_network(NetKey::of("2001:db8:8::1".parse().unwrap())));
 
@@ -547,7 +548,7 @@ mod tests {
         let limits = Limits::default();
         let mut quota = TurnQuota::default();
         let net = NetKey::of("100.64.0.1".parse().unwrap());
-        for i in 0..48 {
+        for i in 0..300 {
             quota
                 .try_grant("A", &format!("peer{i}"), net, DAY, &limits)
                 .unwrap();

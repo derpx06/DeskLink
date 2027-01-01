@@ -42,6 +42,14 @@ class RelaySwitchTest {
         assertEquals(false, PreferenceManager.getDefaultSharedPreferences(app).getBoolean(RelaySettings.KEY_ENABLED, true))
     }
 
+    /** The desk's `LADDER` (relay_link/client.rs), read from its source so the two cannot drift. */
+    @Test
+    fun theLadderIsTheDesks() {
+        val source = listOf("../src/device_links/relay_link/client.rs", "src/device_links/relay_link/client.rs").map(::File).first { it.exists() }.readText()
+        val ladder = source.substringAfter("const LADDER: [Duration; 6] = [").substringBefore("];")
+        assertEquals(Regex("""from_secs\((\d+)\)""").findAll(ladder).map { it.groupValues[1].toLong() }.toList(), RelayLinkProvider.LADDER_SECONDS.toList())
+    }
+
     @Test
     fun nothingRelayRunsWhileCompiledOut() {
         assumeFalse(BuildConfig.RELAY_ENABLED)

@@ -30,6 +30,11 @@ pub(super) const UNPAIRED_LINK_MAX: std::time::Duration = std::time::Duration::f
 const STALE_SESSION_MAX: std::time::Duration = std::time::Duration::from_secs(300);
 pub(crate) const HEARTBEAT_IDLE: std::time::Duration = std::time::Duration::from_secs(10);
 
+/// The same over a relay link of a phone whose data channel is healthy: every
+/// probe there is paid traffic, and the data channel already vouches for the
+/// phone. One slow answer still fits below [`HEARTBEAT_DEAD`].
+pub(crate) const HEARTBEAT_IDLE_RELAY: std::time::Duration = std::time::Duration::from_secs(20);
+
 /// The LAN probe cadence once a phone that is not dozing has gone suspiciously
 /// quiet on the data channel ([`LAN_ESCALATE_AFTER`]); otherwise, and while it
 /// dozes (the deliberate thaw), [`HEARTBEAT_IDLE`].
@@ -84,15 +89,17 @@ pub(super) fn scoped_data_silence(
 
 /// The LAN probe cadence: [`HEARTBEAT_IDLE`] for a dozing phone (the thaw) and
 /// for one whose data channel is answering, [`HEARTBEAT_IDLE_AWAKE`] once the
-/// data channel has been silent past [`LAN_ESCALATE_AFTER`].
+/// data channel has been silent past [`LAN_ESCALATE_AFTER`]. `relay` is
+/// whether the link runs through the relay ([`HEARTBEAT_IDLE_RELAY`]).
 pub(super) fn heartbeat_idle(
     dozing: bool,
     data_silence: Option<std::time::Duration>,
+    relay: bool,
 ) -> std::time::Duration {
-    if !dozing && data_silence.is_some_and(|silence| silence >= LAN_ESCALATE_AFTER) {
-        HEARTBEAT_IDLE_AWAKE
-    } else {
-        HEARTBEAT_IDLE
+    match data_silence {
+        Some(silence) if !dozing && silence >= LAN_ESCALATE_AFTER => HEARTBEAT_IDLE_AWAKE,
+        Some(_) if !dozing && relay => HEARTBEAT_IDLE_RELAY,
+        _ => HEARTBEAT_IDLE,
     }
 }
 
@@ -254,6 +261,11 @@ fn run_liveness_tick(
         .collect();
     let data_silence =
         |device_id: &str| scoped_data_silence(ready.contains(device_id), clock(device_id));
+    let relayed: std::collections::HashSet<&str> = ready
+        .iter()
+        .copied()
+        .filter(|device_id| sessions.bootstrap_is_relay(device_id))
+        .collect();
     // LAN silences of leaving phones, read BEFORE the tick: `liveness_tick` holds the
     // sessions lock while it calls `dead_after`, so the closure must never lock it again
     // (`sessions.silence` inside it deadlocked the daemon on every `leaving` report).
@@ -279,7 +291,13 @@ fn run_liveness_tick(
     };
     let tick = sessions.liveness_tick(
         std::time::Instant::now(),
-        |device_id| heartbeat_idle(is_dozing(device_id), data_silence(device_id)),
+        |device_id| {
+            heartbeat_idle(
+                is_dozing(device_id),
+                data_silence(device_id),
+                relayed.contains(device_id),
+            )
+        },
         dead_after,
     );
     // Features queued while a ready phone was quiet go out, in order, once it
@@ -702,7 +720,7 @@ impl DaemonWorker {
             Some(_) => {}
         }
         // Compiled out: no relay thread, no connection, no TURN requests.
-        if crate::device_links::relay_link::RELAY_ENABLED {
+        if crate::device_links::relay_link::enabled() {
             crate::device_links::relay_link::client::start(
                 crate::device_links::relay_link::client::Context {
                     config: Arc::clone(&self.config),

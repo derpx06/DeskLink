@@ -5,13 +5,16 @@
 //! presence rule testable with plain channels.
 
 use std::collections::{HashMap, HashSet};
+use std::net::TcpStream;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::mpsc::{channel, Receiver, Sender};
 use std::sync::Arc;
+use std::time::Duration;
 
 use serde_json::Value;
 
 use crate::protocol::{ErrorCode, ServerMessage, CLOSE_RATE_LIMITED, CLOSE_REPLACED};
+use crate::wake::{self, Sleeper, Waker};
 
 /// Forwarded bytes allowed to wait for one slow receiver. Past this the
 /// sender is told the peer is offline instead of the relay buffering for it.
@@ -30,24 +33,33 @@ pub enum Outbound {
 #[derive(Clone)]
 pub struct Outbox {
     tx: Sender<Outbound>,
+    /// Told after every send: the owner sleeps on the other end.
+    wake: Waker,
     queued: Arc<AtomicUsize>,
 }
 
 pub struct Inbox {
     rx: Receiver<Outbound>,
+    wake: Sleeper,
     queued: Arc<AtomicUsize>,
 }
 
-pub fn outbox() -> (Outbox, Inbox) {
+pub fn outbox() -> std::io::Result<(Outbox, Inbox)> {
     let (tx, rx) = channel();
+    let (wake, woken) = wake::pair()?;
     let queued = Arc::new(AtomicUsize::new(0));
-    (
+    Ok((
         Outbox {
             tx,
+            wake,
             queued: queued.clone(),
         },
-        Inbox { rx, queued },
-    )
+        Inbox {
+            rx,
+            wake: woken,
+            queued,
+        },
+    ))
 }
 
 impl Outbox {
@@ -67,11 +79,14 @@ impl Outbox {
             return false;
         }
         self.queued.fetch_add(text.len(), Ordering::Relaxed);
-        self.tx.send(Outbound::Frame(text)).is_ok()
+        let sent = self.tx.send(Outbound::Frame(text)).is_ok();
+        self.wake.wake();
+        sent
     }
 
     fn close(&self, code: u16, reason: &'static str) {
         let _ = self.tx.send(Outbound::Close(code, reason));
+        self.wake.wake();
     }
 }
 
@@ -82,6 +97,11 @@ impl Inbox {
             self.queued.fetch_sub(text.len(), Ordering::Relaxed);
         }
         Some(next)
+    }
+
+    /// Sleeps until `socket` can be read, something was queued, or `timeout`.
+    pub fn wait(&self, socket: &TcpStream, timeout: Duration) {
+        self.wake.wait(socket, timeout);
     }
 }
 
@@ -231,7 +251,7 @@ mod tests {
     use serde_json::json;
 
     fn join(hub: &mut Hub, fp: &str, conn: u64) -> Inbox {
-        let (outbox, inbox) = outbox();
+        let (outbox, inbox) = outbox().unwrap();
         hub.register(fp, conn, outbox);
         inbox
     }

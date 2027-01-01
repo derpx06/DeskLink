@@ -69,6 +69,7 @@ fn forget_live_and_connection_state(device_id: &str) {
     crate::device_links::gallery::forget(device_id);
     features::forget_peer_profile(device_id);
     super::caps::forget_peer(device_id);
+    super::relay_link::client::forget_peer(device_id);
     webrtc::audio_session::end_all(device_id);
     webrtc::capture::end(device_id);
     webrtc::remote_session::forget(device_id);
@@ -123,6 +124,7 @@ mod tests {
             "device_links/asks.rs:REPORTS",
             "device_links/permissions/store.rs:PEERS",
             "device_links/caps.rs:PEERS",
+            "device_links/relay_link/client.rs:REFUSALS",
             "core/introductions/mod.rs:BOOK",
             "device_links/daemon/discovery.rs:KNOWN",
             "device_links/daemon/discovery.rs:PERSISTED",
