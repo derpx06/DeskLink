@@ -475,6 +475,7 @@ public struct CheckRow: Decodable, Equatable, Sendable {
 public struct AboutWords: Decodable, Equatable, Sendable {
     public let version: String
     public let by: String
+    public let profile: String
     public let copyright: String
     public let website: String
     public let repo: String

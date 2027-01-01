@@ -107,7 +107,13 @@ private struct SideBar: View {
                 }
                 .buttonStyle(.main).opacity(desk.current?.blocker("files") == nil ? 1 : 0.55).help("Send files (⌘O)")
                 Button { if let about = desk.attempt({ try desk.ask(AboutWords.self, "about") }) { Files.open(about.repo) } } label: {
-                    Label("Star on GitHub", systemImage: "star").frame(maxWidth: .infinity, alignment: .leading)
+                    Label {
+                        VStack(alignment: .leading, spacing: 1) {
+                            Text("Star on GitHub")
+                            Text("Want to contribute?").voice(.small, .dim)
+                        }
+                    } icon: { Image(systemName: "star") }
+                    .frame(maxWidth: .infinity, alignment: .leading)
                 }
                 .buttonStyle(.quiet).help("See the code, star it or help build it")
             }

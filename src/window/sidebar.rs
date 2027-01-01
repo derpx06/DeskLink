@@ -10,7 +10,10 @@ use gtk::glib;
 use super::ui_kit::{button, status_dot, status_pill, ButtonKind, Tone};
 use super::{DesklinkWindow, MAIN_PAGES, PAGES};
 use crate::device_links::device::DeviceView;
-use crate::present::{about::STAR, link_bars, Presentation};
+use crate::present::{
+    about::{INVITE, REPO, STAR},
+    link_bars, Presentation,
+};
 use crate::window::ui_kit::presence_dot;
 
 /// Where the last selected device is kept: `~/.config/desklink/last-device`,
@@ -424,15 +427,26 @@ impl Sidebar {
                 )
                 .build();
             content.append(&glyph);
-            content.append(
-                &gtk::Label::builder()
-                    .label(*title)
+            let words = |text: &str, classes: &[&str]| {
+                gtk::Label::builder()
+                    .label(text)
                     .xalign(0.0)
                     .hexpand(true)
                     .ellipsize(gtk::pango::EllipsizeMode::End)
-                    .css_classes(["nav-label"])
-                    .build(),
-            );
+                    .css_classes(classes.to_vec())
+                    .build()
+            };
+            if *name == STAR_ROW {
+                let two = gtk::Box::builder()
+                    .orientation(gtk::Orientation::Vertical)
+                    .valign(gtk::Align::Center)
+                    .build();
+                two.append(&words(title, &["nav-label"]));
+                two.append(&words(INVITE, &["nav-label", "nav-sub"]));
+                content.append(&two);
+            } else {
+                content.append(&words(title, &["nav-label"]));
+            }
             let end = gtk::Box::builder()
                 .spacing(8)
                 .valign(gtk::Align::Center)
@@ -454,7 +468,7 @@ impl Sidebar {
                 if let Some(window) = window.upgrade() {
                     if row.widget_name() == STAR_ROW {
                         let told = window.downgrade();
-                        crate::about::star(&window, move |words| {
+                        crate::about::visit(&window, REPO, move |words| {
                             if let Some(window) = told.upgrade() {
                                 window.show_feature_toast(words);
                             }

@@ -76,7 +76,13 @@
                 </Button>
             </NavigationView.PaneFooter>
             <NavigationView.FooterMenuItems>
-                <NavigationViewItem x:Name="StarRow" Content="Star on GitHub" SelectsOnInvoked="False" ToolTipService.ToolTip="Star on GitHub: see the code, star it or help build it"><NavigationViewItem.Icon><FontIcon Glyph="&#xE734;" /></NavigationViewItem.Icon></NavigationViewItem>
+                <NavigationViewItem x:Name="StarRow" SelectsOnInvoked="False" AutomationProperties.Name="Star on GitHub" ToolTipService.ToolTip="Star on GitHub: see the code, star it or help build it">
+                    <NavigationViewItem.Icon><FontIcon Glyph="&#xE734;" /></NavigationViewItem.Icon>
+                    <StackPanel Margin="0,6">
+                        <TextBlock Text="Star on GitHub" />
+                        <TextBlock Text="Want to contribute?" Style="{StaticResource DlSmall}" TextWrapping="NoWrap" />
+                    </StackPanel>
+                </NavigationViewItem>
             </NavigationView.FooterMenuItems>
             <Grid HighContrastAdjustment="Auto" RowDefinitions="Auto,Auto,*">
                 <shell:Glow Grid.RowSpan="3" />

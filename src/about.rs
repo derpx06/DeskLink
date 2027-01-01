@@ -41,7 +41,7 @@ pub(crate) fn present(parent: &impl IsA<gtk::Widget>, daemon: Option<&DaemonHand
         .website(WEBSITE)
         .issue_url(ISSUES)
         .license_type(gtk::License::Gpl30)
-        .developers(vec![format!("{DEVELOPER} https://github.com/{DEVELOPER}")])
+        .developers(vec![format!("{DEVELOPER} {PROFILE}")])
         // Translators: Replace "translator-credits" with your name/username, and optionally an email or URL.
         .translator_credits(gettext("translator-credits"))
         .copyright(COPYRIGHT)
@@ -63,8 +63,9 @@ pub(crate) fn present(parent: &impl IsA<gtk::Widget>, daemon: Option<&DaemonHand
         ))
         .debug_info_filename("desklink-details.txt")
         .build();
+    about.add_link(&format!("Made by {DEVELOPER}"), PROFILE);
     about.add_link(STAR, REPO);
-    about.add_link("Help build DeskLink", CONTRIBUTE);
+    about.add_link(INVITE, CONTRIBUTE);
     about.add_link("Privacy", PRIVACY);
     for (name, whose, licence) in NOTICES {
         about.add_legal_section(name, *whose, gtk::License::Custom, Some(licence));
@@ -72,9 +73,13 @@ pub(crate) fn present(parent: &impl IsA<gtk::Widget>, daemon: Option<&DaemonHand
     about.present(Some(parent));
 }
 
-/// Opens DeskLink's page on GitHub in the browser; `failed` is told when none opens.
-pub(crate) fn star(parent: &impl IsA<gtk::Window>, failed: impl FnOnce(&str) + 'static) {
-    gtk::UriLauncher::new(REPO).launch(Some(parent), gtk::gio::Cancellable::NONE, move |opened| {
+/// Opens one of DeskLink's own pages in the browser; `failed` is told when none opens.
+pub(crate) fn visit(
+    parent: &impl IsA<gtk::Window>,
+    url: &str,
+    failed: impl FnOnce(&str) + 'static,
+) {
+    gtk::UriLauncher::new(url).launch(Some(parent), gtk::gio::Cancellable::NONE, move |opened| {
         if let Err(error) = opened {
             eprintln!("[DeskLink] Could not open the browser: {error}");
             failed("Could not open a browser. DeskLink is at github.com/derpx06/DeskLink");

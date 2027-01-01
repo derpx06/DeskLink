@@ -99,12 +99,13 @@ private struct AboutSheet: View {
                 Image(nsImage: NSApp.applicationIconImage).resizable().frame(width: 64, height: 64).accessibilityHidden(true)
                 VStack(alignment: .leading) {
                     Text("DeskLink").font(Voice.serif(34))
-                    Text("Version \(about.version) · \(about.by)").voice(.body, .dim).textSelection(.enabled)
+                    Text("Version \(about.version)").voice(.body, .dim).textSelection(.enabled)
+                    Button("Made by \(about.by)") { Files.open(about.profile) }.buttonStyle(.link)
                 }
             }
             HStack(spacing: 14) {
                 Button("Star on GitHub") { Files.open(about.repo) }
-                Button("Help Build DeskLink") { Files.open(about.contribute) }
+                Button("Want to contribute?") { Files.open(about.contribute) }
             }
             .buttonStyle(.link)
             HStack(spacing: 14) {
