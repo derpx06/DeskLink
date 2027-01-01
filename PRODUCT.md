@@ -29,7 +29,7 @@ Phone and desk as one (owner, 2026-12-07): everything works both ways, smoothly,
 "End-to-end encrypted" is allowed (owner, 2026-12-15): the link is mutual TLS straight between the paired devices (and an end-to-end layer through the optional relay), with no server in the middle that could read it.
 
 ## Brand
-Name: DeskLink. Never presented as a KDE product; no KDE artwork. Icon colours blue #4F88FF→#3B5BF0, teal #30BCA2, coral #FF6A55. App accent for marketing assets: periwinkle #A9B4FF on near-black (owner's choice, 2026-12-04).
+Name: DeskLink. Never presented as a KDE product; no KDE artwork. Icon: a screen and a phone in periwinkle and white on near-black ink, coral #FF6F5E where they meet; drawn everywhere by scripts/icon.py. App accent for marketing assets: periwinkle #A9B4FF on near-black (owner's choice, 2026-12-04).
 
 ## Voice
 Plain, confident, short. Names actions the way the apps do. No hype words.
