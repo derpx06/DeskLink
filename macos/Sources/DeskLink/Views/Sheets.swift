@@ -103,6 +103,11 @@ private struct AboutSheet: View {
                 }
             }
             HStack(spacing: 14) {
+                Button("Star on GitHub") { Files.open(about.repo) }
+                Button("Help Build DeskLink") { Files.open(about.contribute) }
+            }
+            .buttonStyle(.link)
+            HStack(spacing: 14) {
                 Button("Website") { Files.open(about.website) }
                 Button("Report a Problem") { Files.open(about.issues) }
                 Button("Privacy") { Files.open(about.privacy) }

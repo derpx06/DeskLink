@@ -22,6 +22,11 @@
                         <Setter Property="MinHeight" Value="60" />
                     </Style>
                 </ListView.ItemContainerStyle>
+                <ListView.Footer>
+                    <Button Style="{StaticResource DlQuiet}" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" MinHeight="48" Margin="0,8,0,0" Padding="16,0" Click="ShowAbout">
+                        <StackPanel Orientation="Horizontal" Spacing="14"><FontIcon Glyph="&#xE946;" FontSize="18" Foreground="{ThemeResource DlDimBrush}" /><TextBlock Text="About DeskLink" Style="{StaticResource DlStrong}" VerticalAlignment="Center" /></StackPanel>
+                    </Button>
+                </ListView.Footer>
                 <ListView.ItemTemplate>
                     <DataTemplate x:DataType="model:SectionEntry">
                         <Grid ColumnDefinitions="Auto,*" ColumnSpacing="14">

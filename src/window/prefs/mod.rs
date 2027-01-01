@@ -894,7 +894,28 @@ fn build_view(
     tour.connect_activated(|row| {
         row.activate_action("win.welcome-tour", None).ok();
     });
-    help.append(&ui_kit::row_group(&[guide, tour]));
+    // About: also at the end of Advanced and in the main menu, but looked for here.
+    let about = ui_kit::list_row(
+        "desklink-info-symbolic",
+        Tone::Neutral,
+        "About DeskLink",
+        Some(&format!(
+            "Version {}, what's new, website and credits",
+            crate::config::VERSION
+        )),
+    );
+    about.set_widget_name("settings-about");
+    about.set_activatable(true);
+    about.add_suffix(
+        &gtk::Image::builder()
+            .icon_name("desklink-chevron-right-symbolic")
+            .accessible_role(gtk::AccessibleRole::Presentation)
+            .build(),
+    );
+    about.connect_activated(|row| {
+        row.activate_action("app.about", None).ok();
+    });
+    help.append(&ui_kit::row_group(&[guide, tour, about]));
     list.append(&help);
 
     // Search: the matching rows themselves, under their group's name.

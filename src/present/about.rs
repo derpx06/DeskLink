@@ -2,7 +2,13 @@
 
 pub(crate) const DEVELOPER: &str = "derpx06";
 pub(crate) const COPYRIGHT: &str = "© 2026 derpx06 and the authors named in the source code";
-pub(crate) const WEBSITE: &str = "https://github.com/derpx06/DeskLink";
+pub(crate) const WEBSITE: &str = "https://desklink.derpx06.com";
+/// Where the code is: what "Star on GitHub" opens.
+pub(crate) const REPO: &str = "https://github.com/derpx06/DeskLink";
+pub(crate) const STAR: &str = "Star on GitHub";
+/// How to help build it, for who comes new.
+pub(crate) const CONTRIBUTE: &str =
+    "https://github.com/derpx06/DeskLink/blob/master/CONTRIBUTING.md";
 pub(crate) const ISSUES: &str = "https://github.com/derpx06/DeskLink/issues";
 pub(crate) const PRIVACY: &str = "https://github.com/derpx06/DeskLink#privacy";
 

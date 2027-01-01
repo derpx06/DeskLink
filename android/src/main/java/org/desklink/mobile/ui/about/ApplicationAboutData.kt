@@ -21,6 +21,7 @@ fun getApplicationAboutData(context: Context): AboutData = AboutData(
     developerURL = context.getString(R.string.about_developer_url),
     bugURL = context.getString(R.string.about_issues_url),
     sourceCodeURL = context.getString(R.string.source_code_url),
+    contributeURL = context.getString(R.string.contribute_url),
     privacyURL = context.getString(R.string.privacy_policy_url),
 )
 

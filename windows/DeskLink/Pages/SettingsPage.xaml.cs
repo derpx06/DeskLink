@@ -55,6 +55,8 @@ public sealed partial class SettingsPage : Page, ITakesOne
 
     static string? Device => Desk.Current?.Id;
 
+    void ShowAbout(object sender, RoutedEventArgs e) => After.Open("about");
+
     protected override void OnNavigatedTo(NavigationEventArgs e)
     {
         alone = e.Parameter as string == Alone;

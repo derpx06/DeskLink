@@ -63,11 +63,23 @@ pub(crate) fn present(parent: &impl IsA<gtk::Widget>, daemon: Option<&DaemonHand
         ))
         .debug_info_filename("desklink-details.txt")
         .build();
+    about.add_link(STAR, REPO);
+    about.add_link("Help build DeskLink", CONTRIBUTE);
     about.add_link("Privacy", PRIVACY);
     for (name, whose, licence) in NOTICES {
         about.add_legal_section(name, *whose, gtk::License::Custom, Some(licence));
     }
     about.present(Some(parent));
+}
+
+/// Opens DeskLink's page on GitHub in the browser; `failed` is told when none opens.
+pub(crate) fn star(parent: &impl IsA<gtk::Window>, failed: impl FnOnce(&str) + 'static) {
+    gtk::UriLauncher::new(REPO).launch(Some(parent), gtk::gio::Cancellable::NONE, move |opened| {
+        if let Err(error) = opened {
+            eprintln!("[DeskLink] Could not open the browser: {error}");
+            failed("Could not open a browser. DeskLink is at github.com/derpx06/DeskLink");
+        }
+    });
 }
 
 /// The lines "Troubleshooting" offers to copy into a bug report: versions,

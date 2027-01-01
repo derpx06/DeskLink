@@ -13,7 +13,7 @@ public sealed partial class AboutDialog : ContentDialog
     {
         InitializeComponent();
         Version.Text = $"Version {about.Version} \u00B7 {about.By}";
-        (Site.NavigateUri, Issues.NavigateUri, Private.NavigateUri) = (new(about.Website), new(about.Issues), new(about.Privacy));
+        (Site.NavigateUri, Star.NavigateUri, Help.NavigateUri, Issues.NavigateUri, Private.NavigateUri) = (new(about.Website), new(about.Repo), new(about.Contribute), new(about.Issues), new(about.Privacy));
         (Lead.Text, News.ItemsSource) = (about.News.Lead, about.News.Lines);
         Details.Text = about.Details.Trim();
         (Mine.Text, Notices.ItemsSource) = (about.Copyright, about.Notices);

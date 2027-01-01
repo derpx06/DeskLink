@@ -21,7 +21,18 @@ struct SettingsPage: View {
                 if let leave { Button("Back", action: leave).keyboardShortcut(.cancelAction) }
             }
             HStack(alignment: .top, spacing: 24) {
-                VStack(spacing: 4) { ForEach(all.indices, id: \.self) { at in section(at) } }.frame(width: 232)
+                VStack(spacing: 4) {
+                    ForEach(all.indices, id: \.self) { at in section(at) }
+                    Button { shell.open(dialog: "about") } label: {
+                        HStack(spacing: 12) {
+                            Image(systemName: "info.circle").frame(width: 22).foregroundStyle(Color.dl(.dim))
+                            Text("About DeskLink").voice(.strong)
+                            Spacer(minLength: 0)
+                        }
+                    }
+                    .buttonStyle(.quiet(radius: 10, padding: 9)).padding(.top, 8)
+                }
+                .frame(width: 232)
                 ScrollViewReader { place in
                     ScrollView {
                         LazyVStack(alignment: .leading, spacing: 6) {
